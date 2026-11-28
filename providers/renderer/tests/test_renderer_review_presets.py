@@ -50,8 +50,8 @@ def test_the_vocabulary_merges_the_three_review_presets_marked():
         assert not review_only(VOCAB, name) and "review_only" not in VOCAB["presets"][name], name
     assert not review_only(VOCAB, "explode") and not review_only(VOCAB, None)
     shared = json.loads(K.VOCABULARY.read_text(encoding="utf-8"))
-    assert not (set(NAMES) | {"focus_card", "title_card"}) & set(shared["presets"])             # the shared vocabulary file, and so the skill's checker, never holds them
-    assert set(DATA["review_presets"]) == set(NAMES) | {"focus_card", "title_card"} and set(DATA["review_presets"]) <= set(DATA["presets"])      # each has its timing beside the others
+    assert not (set(NAMES) | {"focus_card", "title_card", "carousel"}) & set(shared["presets"])             # the shared vocabulary file, and so the skill's checker, never holds them
+    assert set(DATA["review_presets"]) == set(NAMES) | {"focus_card", "title_card", "carousel"} and set(DATA["review_presets"]) <= set(DATA["presets"])      # each has its timing beside the others
 
 
 def test_a_clash_with_a_vocabulary_preset_is_refused(monkeypatch):

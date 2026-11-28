@@ -399,6 +399,97 @@
     "MIT"
    ],
    "may_cross_face": true,
+   "name": "oh:carousel",
+   "namespace": "oh",
+   "natural_duration": 4.0,
+   "params": {
+    "asset": {
+     "required": true,
+     "type": "image"
+    },
+    "asset2": {
+     "type": "image"
+    },
+    "asset3": {
+     "type": "image"
+    },
+    "asset4": {
+     "type": "image"
+    },
+    "asset5": {
+     "type": "image"
+    },
+    "asset6": {
+     "type": "image"
+    },
+    "backdrop": {
+     "default": "blur",
+     "type": "choice",
+     "values": [
+      "blur",
+      "none"
+     ]
+    },
+    "label": {
+     "max": 40,
+     "type": "text"
+    },
+    "motion": {
+     "default": "row",
+     "type": "choice",
+     "values": [
+      "ring",
+      "stack",
+      "row"
+     ]
+    }
+   },
+   "preset": "carousel",
+   "runtimes": [
+    "renderat"
+   ],
+   "samples": [
+    {
+     "asset": "slot-1"
+    },
+    {
+     "asset": "slot-1",
+     "asset2": "slot-2",
+     "asset3": "slot-3",
+     "motion": "ring"
+    },
+    {
+     "asset": "slot-1",
+     "asset2": "slot-2",
+     "asset3": "slot-3",
+     "backdrop": "none",
+     "label": "Three ways to save",
+     "motion": "stack"
+    },
+    {
+     "asset": "slot-1",
+     "asset2": "slot-2",
+     "asset3": "slot-3",
+     "asset4": "slot-4",
+     "asset5": "slot-5",
+     "asset6": "slot-6",
+     "backdrop": "blur",
+     "motion": "row"
+    }
+   ],
+   "source": "openhora",
+   "use_when": "one to six of the speaker's pictures are tall cards that turn one after another, over the speaker's own blurred shot"
+  },
+  {
+   "band": "frame",
+   "engines": [
+    "ffmpeg"
+   ],
+   "kind": "layout",
+   "license": [
+    "MIT"
+   ],
+   "may_cross_face": true,
    "name": "oh:cutaway",
    "namespace": "oh",
    "natural_duration": 1.5,
@@ -1091,12 +1182,13 @@
    "use_when": "one keyword the speaker says is shown large on a full-screen card, over the speaker's own sharp shot"
   }
  ],
- "blocks_sha256": "70e7ef8f28569c5c9a4a0077b0b32bd7c285eeeb97b3a323f5d7a195a9b99609",
+ "blocks_sha256": "b6527a8a8ea23b85b541bb6098e69960d21f32f7750a467d35a8d86dbe118f98",
  "engines": {
   "ffmpeg": {
    "presets": {
     "aside": "oh:aside",
     "caption": "hf:caption-highlight",
+    "carousel": "oh:carousel",
     "cutaway": "oh:cutaway",
     "focus_card": "oh:focus-card",
     "keyword": "hf:spring-pop",
