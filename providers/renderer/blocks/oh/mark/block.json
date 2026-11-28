@@ -9,7 +9,7 @@
   "MIT"
  ],
  "source": "openhora",
- "use_when": "one short phrase the speaker says should stand out, with a drawn underline, circle, arrow, X or strike",
+ "use_when": "one short phrase the speaker says stands out, with a drawn underline, circle, arrow, X or strike and a replacement",
  "params": {
   "text": {
    "type": "text",
@@ -30,6 +30,10 @@
   },
   "color": {
    "type": "color"
+  },
+  "replace": {
+   "type": "text",
+   "max": 24
   }
  },
  "samples": [
@@ -48,12 +52,12 @@
   },
   {
    "text": "Pay in full",
-   "mark": "cross"
+   "mark": "cross",
+   "replace": "Pay what you can"
   },
   {
    "text": "The old way",
-   "mark": "strike",
-   "color": "accent"
+   "mark": "strike"
   }
  ],
  "natural_duration": 1.2,

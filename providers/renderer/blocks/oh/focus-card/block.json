@@ -9,7 +9,7 @@
   "MIT"
  ],
  "source": "openhora",
- "use_when": "a picture of the speaker's is shown as a card while the speaker's own shot stays behind it, blurred",
+ "use_when": "a picture of the speaker's is shown as a card over the speaker's own sharp shot",
  "params": {
   "asset": {
    "type": "image",
@@ -27,14 +27,6 @@
     "check"
    ],
    "default": "none"
-  },
-  "backdrop": {
-   "type": "choice",
-   "values": [
-    "blur",
-    "none"
-   ],
-   "default": "blur"
   }
  },
  "samples": [
@@ -49,8 +41,7 @@
   {
    "asset": "slot-1",
    "label": "A small picture",
-   "stamp": "check",
-   "backdrop": "none"
+   "stamp": "check"
   }
  ],
  "natural_duration": 1.5,

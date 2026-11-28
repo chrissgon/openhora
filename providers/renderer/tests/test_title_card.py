@@ -1,7 +1,7 @@
-"""The title card (video P4c): `oh:title-card`, a first-contract layout page that draws one keyword large on a full-screen card, over the speaker's own shot (blurred by the
-compose, see test_backdrop_compose.py). Three styles (`a`, `b`, `c`: the maintainer's A, B and C of P4-6; c is the default), a backdrop of `blur` or `none` only (a solid colour was
-removed on 2026-11-28). The page is a pure renderAt(t, data), passes the determinism lint, and keeps the keyword inside the safe side margins. Drawing tests skip without the
-kit's Chromium. All texts are fictional."""
+"""The title card (video P4c): `oh:title-card`, a first-contract layout page that draws one keyword large on a full-screen card, over the speaker's own sharp shot. Two styles,
+both taken whole from the HyperFrames registry: `calm` (`titlecard-calm`, the default) and `slam` (`headline-slam`); they replace the three styles of the first draft (2026-11-28). The
+card takes no `backdrop`. The page is a pure renderAt(t, data), passes the determinism lint, and keeps its headline inside the frame. Drawing tests skip without the kit's Chromium.
+All texts are fictional."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,9 @@ import _blocks
 import _cdp
 import _edl
 import _frames
+import _vocab
 from _lint import lint
+from _text import Refusal
 from _vocab import load_data, load_vocabulary
 from test_cutaway_look import COLORS, decode
 from test_transitions_edl import beats_of, entry, synthetic_edl
@@ -23,30 +25,45 @@ from test_transitions_edl import beats_of, entry, synthetic_edl
 DATA = load_data()
 VOCAB = load_vocabulary(str(K.VOCABULARY))
 LOOKS = DATA["presets"]["title_card"]["looks"]
+CALM, SLAM = LOOKS["styles"]["calm"], LOOKS["styles"]["slam"]
 BLOCKS = Path(K.BLOCKS)
 PAGE = BLOCKS / "oh" / "title-card" / "renderat.html"
 REL = "oh/title-card/renderat.html"
 needs_browser = pytest.mark.skipif(not K.BROWSER, reason=K.SKIP_BROWSER)
-SIDE = 65
-DURATION = 2.0
+DURATION = 3.0
 FORTY = "Stop splitting every single purchase now"
 ACCENTED = "Promo\u00e7\u00e3o s\u00f3 hoje, j\u00e1!"
+CQH, CQW = 19.2, 10.8                      # one container unit of the registry's frame, in px of ours
 
 
 def block() -> dict:
     return json.loads((PAGE.parent / "block.json").read_text(encoding="utf-8"))
 
 
+def refused(fn, *args) -> Refusal:
+    with pytest.raises(Refusal) as caught:
+        fn(*args)
+    return caught.value
+
+
 def test_the_page_passes_the_determinism_lint_and_names_its_preset_parameters_and_looks():
     html = PAGE.read_text(encoding="utf-8")
     assert lint(html) == [] and "innerHTML" not in html and "window.renderAt" in html
     assert re.search(r'<meta name="pv-preset" content="([^"]*)">', html).group(1) == "title_card"
-    assert set(re.search(r'<meta name="pv-params" content="([^"]*)">', html).group(1).split(",")) == {"text", "note", "style", "color", "backdrop"}
+    assert set(re.search(r'<meta name="pv-params" content="([^"]*)">', html).group(1).split(",")) == {"text", "note", "style", "color"}
     assert set(re.search(r'<meta name="pv-looks" content="([^"]*)">', html).group(1).split(",")) == set(LOOKS)
-    assert set(re.findall(r"\bP\.([a-z0-9_]+)", html)) == {"text", "note", "style", "color"}          # `backdrop` is the compose's: the page is always transparent
+    assert set(re.findall(r"\bP\.([a-z0-9_]+)", html)) == {"text", "note", "style", "color"}          # no `backdrop`: the page is always transparent over the sharp shot
     assert set(re.findall(r"\bL\.([a-z0-9_]+)", html)) == set(LOOKS)
-    assert set(re.findall(r"\bS\.([a-z0-9_]+)", html)) == set(LOOKS["styles"]["a"])
-    assert "'solid'" not in html
+    script = html.split("<script>", 1)[1]
+    assert "backdrop" not in script and "gsap" not in script.lower()
+    for style, keys in (("C", CALM), ("M", SLAM)):
+        assert set(re.findall(r"\b%s\.([a-z0-9_]+)" % style, html)) == set(keys), style          # every number of a style is read from the looks, and none is left unused
+
+
+def test_the_page_header_names_both_sources_the_commit_and_the_licence():
+    head = PAGE.read_text(encoding="utf-8").split("<html>", 1)[0]
+    assert "registry/components/titlecard-calm/titlecard-calm.html" in head and "registry/components/headline-slam/headline-slam.html" in head
+    assert "b4cc674f" in head and "Apache-2.0" in head and "hf-runtime/NOTICE.md" in head
 
 
 def test_check_block_accepts_the_block_and_it_is_the_review_preset_as_a_frame_band_layout():
@@ -57,30 +74,57 @@ def test_check_block_accepts_the_block_and_it_is_the_review_preset_as_a_frame_ba
     assert doc["params"] == DATA["review_presets"]["title_card"]["params"] == VOCAB["presets"]["title_card"]["params"]
     assert VOCAB["presets"]["title_card"]["review_only"] is True and VOCAB["presets"]["title_card"]["main"] == "text"
     assert doc["params"]["text"] == {"type": "text", "max": 40, "required": True} and doc["params"]["note"] == {"type": "text", "max": 60}
-    assert doc["params"]["style"] == {"type": "choice", "values": ["a", "b", "c"], "default": "c"}
-    assert doc["params"]["backdrop"] == {"type": "choice", "values": ["blur", "none"], "default": "blur"}
+    assert doc["params"]["style"] == {"type": "choice", "values": ["calm", "slam"], "default": "calm"}
+    assert set(doc["params"]) == {"text", "note", "style", "color"}
     texts = [s["text"] for s in doc["samples"]]
     assert len(texts) >= 3 and len(min(texts, key=len).split()) == 1 and FORTY in texts and any(re.search(r"[^\x00-\x7f]", t) for t in texts)
+    assert {s.get("style", "calm") for s in doc["samples"]} == {"calm", "slam"}
     for sample in doc["samples"]:
         assert _blocks.check_params(doc, sample, VOCAB) == sample
 
 
-def test_the_pages_defaults_equal_the_review_presets():
+def test_the_pages_default_style_is_calm_the_mapped_earlier_default():
     html = PAGE.read_text(encoding="utf-8")
-    params = DATA["review_presets"]["title_card"]["params"]
-    assert re.search(r"P\.style === undefined \? '([a-z]+)'", html).group(1) == params["style"]["default"] == "c"
-    assert params["backdrop"]["default"] == "blur"
+    assert re.search(r"P\.style === undefined \? '([a-z]+)'", html).group(1) == DATA["review_presets"]["title_card"]["params"]["style"]["default"] == "calm"
 
 
-def test_the_look_holds_the_picked_numbers_for_the_three_styles():
-    common = {k: v for k, v in LOOKS.items() if k != "styles"}
-    assert common == {"max_w": 930, "max_h": 1100, "start_size": 360, "enter_seconds": 0.28, "exit_seconds": 0.2, "rise_em": 0.18, "enter_scale": 0.08, "note_delay": 0.12}
-    assert LOOKS["styles"] == {
-        "a": {"caps": True, "fg": "accent", "note_style": "none", "note_color": "muted", "note_size": 0, "note_caps": False},
-        "b": {"caps": False, "fg": "text", "note_style": "small", "note_color": "muted", "note_size": 54, "note_caps": False},
-        "c": {"caps": True, "fg": "text", "note_style": "small", "note_color": "accent", "note_size": 50, "note_caps": True}}
+@pytest.mark.parametrize("old", ["a", "b", "c", "A", "solid"])
+def test_a_request_for_one_of_the_three_earlier_styles_is_refused_with_the_closed_value_code(old):
+    err = refused(_vocab.check_params, VOCAB, "title_card", {"text": "Interest", "style": old})
+    assert err.code == "bad_choice" and err.field == "params.style"
+    err = refused(_edl.check_beats, beats_of(layouts=[entry("a1", "title_card", {"text": "Interest", "style": old}, 4, 9)]), synthetic_edl(), VOCAB)
+    assert err.code == "bad_choice" and err.field.endswith(".params.style")
+    for good in ("calm", "slam"):
+        assert _vocab.check_params(VOCAB, "title_card", {"text": "Interest", "style": good})["style"] == good
+
+
+def test_a_request_that_sets_a_backdrop_is_refused_because_the_card_takes_none():
+    for value in ("blur", "none", "solid"):
+        err = refused(_edl.check_beats, beats_of(layouts=[entry("a1", "title_card", {"text": "Interest", "backdrop": value}, 4, 9)]), synthetic_edl(), VOCAB)
+        assert err.code == "undeclared_param" and err.field.endswith(".params.backdrop"), value
+    assert refused(_vocab.check_params, VOCAB, "title_card", {"text": "Interest", "backdrop": "none"}).code == "undeclared_param"
+
+
+def test_the_look_holds_the_registrys_numbers_converted_to_the_frame():
+    assert LOOKS["max_h"] == 1100 and set(LOOKS) == {"max_h", "styles"}
+    # titlecard-calm: 78cqw wide, 6cqh between, a 3.2cqmin kicker and a 17cqmin headline (cqmin is 10.8 px: the frame's narrow side), the rises in cqh
+    assert CALM["lockup_w"] == pytest.approx(78 * CQW) and CALM["gap_px"] == pytest.approx(6 * CQH)
+    assert CALM["kicker_px"] == pytest.approx(3.2 * CQW) and CALM["headline_px"] == pytest.approx(17 * CQW)
+    assert (CALM["kicker_weight"], CALM["kicker_spacing_em"], CALM["kicker_color"]) == (600, 0.18, "#b8c0cc")
+    assert (CALM["headline_weight"], CALM["headline_line"], CALM["headline_spacing_em"], CALM["fg"]) == (600, 0.94, -0.055, "#f7f7f2")
+    assert (CALM["in"], CALM["out"], CALM["kicker_in"], CALM["headline_at"], CALM["headline_in"]) == (1.2, 0.55, 0.5, 0.28, 0.72)
+    assert CALM["kicker_rise_px"] == pytest.approx(2.2 * CQH) and CALM["headline_rise_px"] == pytest.approx(3.2 * CQH)
+    assert CALM["hold_drift_px"] == pytest.approx(-0.65 * CQH) and CALM["out_rise_px"] == pytest.approx(-2.1 * CQH)
+    # headline-slam: 10.5cqw type, a 56cqw rest cap, 90cqw wide, 0.62 em a character, the shake in cqw and cqh
+    assert SLAM["font_px"] == pytest.approx(10.5 * CQW) and SLAM["fit_px"] == pytest.approx(56 * CQW) and SLAM["min_font_px"] == pytest.approx(3.5 * CQW)
+    assert SLAM["width_px"] == pytest.approx(90 * CQW) and SLAM["min_height_px"] == pytest.approx(22 * CQH) and SLAM["gap_px"] == pytest.approx(2 * CQW)
+    assert (SLAM["weight"], SLAM["line"], SLAM["char_em"], SLAM["fg"], SLAM["accent"], SLAM["accent_word"]) == (900, 0.88, 0.62, "#f8fafc", "#71f5a7", 1)
+    assert SLAM["spacing_px"] == pytest.approx(-0.5 * CQW) and SLAM["shadow"] == "0 23.04px 86.4px rgba(0, 0, 0, 0.52)"
+    assert (SLAM["in"], SLAM["out"], SLAM["land"], SLAM["from_scale"]) == (0.72, 0.46, 0.58, 1.6) and SLAM["shake_frame"] == pytest.approx(1 / 30, abs=1e-6)
+    assert SLAM["shake"] == [[pytest.approx(0.55 * CQW), pytest.approx(-0.3 * CQH)], [pytest.approx(-0.38 * CQW), pytest.approx(0.2 * CQH)]]
+    assert SLAM["hold_drift_px"] == pytest.approx(-0.55 * CQH) and SLAM["out_rise_px"] == pytest.approx(-120 * CQH)
     cfg = DATA["presets"]["title_card"]
-    assert (cfg["anchor"], cfg["min_duration"], cfg["max_duration"], cfg["tail"], cfg["settled"], cfg["page_images"]) == ("window", 1.0, None, 0.3, 0.4, False)
+    assert (cfg["anchor"], cfg["min_duration"], cfg["max_duration"], cfg["tail"], cfg["settled"], cfg["page_images"]) == ("window", 1.75, None, 0.55, 1.0, False)
 
 
 def test_the_block_is_pinned_catalogued_and_mapped_by_the_ffmpeg_engine():
@@ -95,21 +139,29 @@ def test_the_block_is_pinned_catalogued_and_mapped_by_the_ffmpeg_engine():
 def test_the_title_card_is_a_review_only_text_layout_a_script_cannot_name():
     shared = json.loads(K.VOCABULARY.read_text(encoding="utf-8"))
     assert "title_card" not in shared["presets"] and "title_card" in VOCAB["presets"]
-    assert _edl.BACKDROPS == ("blur", "none")
+    assert _edl.BACKDROPS == ("blur", "none")                    # the choice stays for the carousel (P4d); the title card does not take it
 
 
-def test_a_title_card_with_the_default_backdrop_blurs_its_frames_and_one_with_none_does_not():
-    edl = synthetic_edl()
-    tl = _edl.resolve_timeline(edl, beats_of(layouts=[entry("a1", "title_card", {"text": "Interest"}, 4, 9)]), VOCAB, DATA)
-    (beat,) = tl["beats"]
-    assert tl["blurs"] == [{"id": "a1", "start_frame": beat["start_frame"], "end_frame": beat["end_frame"]}]
-    sharp = _edl.resolve_timeline(edl, beats_of(layouts=[entry("a1", "title_card", {"text": "Interest", "backdrop": "none"}, 4, 9)]), VOCAB, DATA)
-    assert "blurs" not in sharp and len(sharp["beats"]) == 1
+@pytest.mark.parametrize("params", [{"text": "Interest"}, {"text": "Interest", "style": "slam"}, {"text": "Interest", "note": "What nobody tells you", "style": "calm"}])
+def test_a_title_card_has_no_blur_row_and_the_timeline_has_no_blurs_key(params):
+    tl = _edl.resolve_timeline(synthetic_edl(), beats_of(layouts=[entry("a1", "title_card", params, 4, 9)]), VOCAB, DATA)
+    assert len(tl["beats"]) == 1 and "blurs" not in tl
 
 
 # ---------------------------------------------------------------- drawing
 
-def draw(tmp_path, params, times=(1.2,), duration=DURATION):
+PROBE = ("(function () { const k = document.getElementById('kw'), n = document.getElementById('note'), h = document.getElementById('hs'), l = document.getElementById('lockup'),"
+         "calm = document.getElementById('calm'), slam = document.getElementById('slam'), a = k.getBoundingClientRect(), b = n.getBoundingClientRect(), c = h.getBoundingClientRect(),"
+         "w = Array.from(h.children).map(function (s) { return [s.textContent, getComputedStyle(s).color]; });"
+         "return JSON.stringify({calm: calm.style.display, slam: slam.style.display, kw: [a.left, a.top, a.width, a.height], kw_size: parseFloat(k.style.fontSize), kw_color: getComputedStyle(k).color,"
+         "kw_text: k.textContent, kw_opacity: k.style.opacity, kw_scroll: k.scrollWidth, kw_client: k.clientWidth,"
+         "note: n.style.display === 'none' ? null : n.textContent, note_size: parseFloat(n.style.fontSize || '0'), note_color: getComputedStyle(n).color, note_caps: getComputedStyle(n).textTransform,"
+         "note_opacity: n.style.opacity, note_top: b.top, lockup_opacity: l.style.opacity,"
+         "hs: [c.left, c.top, c.width, c.height], hs_size: parseFloat(h.style.fontSize), hs_opacity: h.style.opacity, hs_transform: h.style.transform, words: w, slam_transform: slam.style.transform,"
+         "words_box: h.children.length ? [h.children[0].getBoundingClientRect().left, h.children[h.children.length - 1].getBoundingClientRect().right] : null}); })()")
+
+
+def draw(tmp_path, params, times=(1.5,), duration=DURATION):
     """Open the page and draw it at each time. Returns a list of (facts about the page, screenshot bytes) per time."""
     serve, _ = _frames.load_templates([REL])
     out = []
@@ -118,13 +170,9 @@ def draw(tmp_path, params, times=(1.2,), duration=DURATION):
         page = chrome.new_page(1080, 1920)
         page.open("/t/" + REL, {"colors": COLORS, "fonts": {}, "images": {}})
         payload = {"params": params, "look": json.loads(json.dumps(LOOKS)), "zones": {}, "duration": duration}
-        probe = ("(function () { const k = document.getElementById('kw'), n = document.getElementById('note'), a = k.getBoundingClientRect(), b = n.getBoundingClientRect();"
-                 "return JSON.stringify({text: k.textContent, size: parseFloat(k.style.fontSize), color: k.style.color, caps: k.style.textTransform, opacity: k.style.opacity,"
-                 "note: n.style.display === 'none' ? null : n.textContent, note_size: parseFloat(n.style.fontSize || '0'), note_color: n.style.color, note_caps: n.style.textTransform,"
-                 "kw: [a.left, a.top, a.width, a.height], nb: [b.left, b.top, b.width, b.height]}); })()")
         for t in times:
             page.frame(t, payload)
-            out.append((json.loads(page.evaluate(probe)), page.screenshot()))
+            out.append((json.loads(page.evaluate(PROBE)), page.screenshot()))
     return out
 
 
@@ -136,90 +184,116 @@ def alpha(shot, x, y):
 
 def count(shot, test):
     _, _, rows, bpp = shot
-    return sum(1 for y in range(0, 1920, 8) for x in range(0, 1080, 8) if rows[y][x * bpp + 3] > 250 and test(*rows[y][x * bpp:x * bpp + 3]))
+    return sum(1 for y in range(0, 1920, 6) for x in range(0, 1080, 6) if rows[y][x * bpp + 3] > 250 and test(*rows[y][x * bpp:x * bpp + 3]))
 
 
-def whitish(r, g, b):
-    return r > 235 and g > 235 and b > 235
-
-
-def yellowish(r, g, b):          # the accent #FFC93C
-    return r > 235 and 170 < g < 230 and b < 110
+def greenish(r, g, b):          # the slam accent #71f5a7
+    return 90 < r < 140 and g > 220 and 140 < b < 190
 
 
 @needs_browser
-def test_the_same_time_drawn_twice_gives_the_same_picture_and_the_entry_moves(tmp_path):
-    shots = draw(tmp_path, {"text": "Interest", "note": "What nobody tells you"}, times=(1.2, 0.0, 1.2, 1.2))
+@pytest.mark.parametrize("style", ["calm", "slam"])
+def test_the_same_time_drawn_twice_gives_the_same_picture_and_the_entry_moves(tmp_path, style):
+    shots = draw(tmp_path, {"text": "Interest", "note": "What nobody tells you", "style": style}, times=(1.5, 0.0, 1.5, 1.5))
     assert shots[0][1] == shots[2][1] == shots[3][1]          # pure in (t, data): the frames in between change nothing
-    assert shots[1][1] != shots[0][1] and float(shots[1][0]["opacity"]) == 0.0
+    assert shots[1][1] != shots[0][1]
 
 
 @needs_browser
-@pytest.mark.parametrize("backdrop", ["blur", "none", None])
-def test_every_corner_is_transparent_for_blur_none_and_the_default(tmp_path, backdrop):
-    params = {"text": "Interest"} if backdrop is None else {"text": "Interest", "backdrop": backdrop}
+@pytest.mark.parametrize("params", [{"text": "Interest"}, {"text": "Interest", "style": "slam"}, {"text": "Interest", "style": "calm", "note": "A small line"}])
+def test_every_corner_is_transparent_the_page_never_paints_a_backdrop(tmp_path, params):
     ((_, shot),) = draw(tmp_path, params)
     decoded = decode(shot)
-    for x, y in ((3, 3), (1076, 3), (3, 1916), (1076, 1916)):
+    for x, y in ((3, 3), (1076, 3), (3, 1916), (1076, 1916), (540, 100)):
         assert alpha(decoded, x, y) == 0
 
 
 @needs_browser
-@pytest.mark.parametrize("text", ["Interest", FORTY, ACCENTED, "Go", "Name every dollar today before the month ends"])
-@pytest.mark.parametrize("style", ["a", "b", "c"])
-def test_the_keyword_stays_inside_the_safe_margins_and_the_looks_box_and_the_frame(tmp_path, text, style):
-    ((facts, _),) = draw(tmp_path, {"text": text, "note": "A short line above it", "style": style})
+@pytest.mark.parametrize("text", ["Interest", FORTY, ACCENTED, "Go", "Name every dollar today before the month ends", "Responsabilidade"])
+def test_calm_keeps_the_headline_inside_the_lockup_and_the_frame_and_never_breaks_a_word(tmp_path, text):
+    ((facts, _),) = draw(tmp_path, {"text": text, "note": "A short line above it"})
     x, y, w, h = facts["kw"]
-    assert SIDE <= x and x + w <= 1080 - SIDE and w <= LOOKS["max_w"] + 1 and h <= LOOKS["max_h"] + 1
-    assert 0 <= y and y + h <= 1920 and facts["size"] <= LOOKS["start_size"]
-    assert facts["text"].replace("\n", " ") == text
-    if facts["note"] is not None:
-        nx, ny, nw, nh = facts["nb"]
-        assert SIDE <= nx and nx + nw <= 1080 - SIDE and ny + nh <= y + 1        # the note lies above the keyword, inside the margins
+    left = (1080 - CALM["lockup_w"]) / 2
+    assert facts["calm"] == "flex" and facts["slam"] == "none"
+    assert abs(x - left) < 1 and w <= CALM["lockup_w"] + 1 and h <= LOOKS["max_h"] + 1 and 0 <= y and y + h <= 1920
+    assert facts["kw_scroll"] <= facts["kw_client"] + 1           # no word overflows its line: the loop shrinks the type instead of breaking a word
+    assert facts["kw_size"] <= CALM["headline_px"] and facts["kw_text"] == text
 
 
 @needs_browser
-def test_a_word_is_drawn_as_large_as_the_start_size_allows_and_a_phrase_on_two_lines_fills_its_box(tmp_path):
-    ((word, _), (phrase, _)) = draw(tmp_path, {"text": "Rate"}) + draw(tmp_path / "b", {"text": "Pare de parcelar tudo"})
-    assert "\n" not in word["text"] and word["size"] <= LOOKS["start_size"]
-    assert phrase["text"].count("\n") == 1                                    # the larger type wins, so two lines
-    one_line = draw(tmp_path / "c", {"text": "Pare de parcelar tudo"})[0][0]
-    assert phrase["size"] >= 100 and phrase["kw"][3] <= LOOKS["max_h"] + 1 and one_line["kw"][2] <= LOOKS["max_w"] + 1
-    assert phrase["text"].count("\n") == 1
+def test_calm_draws_a_short_word_at_the_registrys_size_and_a_phrase_smaller_only_when_it_must(tmp_path):
+    ((word, _), (long, _)) = draw(tmp_path, {"text": "Go"}) + draw(tmp_path / "b", {"text": "Responsabilidade"})
+    assert word["kw_size"] == pytest.approx(CALM["headline_px"])
+    assert long["kw_size"] < CALM["headline_px"]
 
 
 @needs_browser
-def test_a_tie_between_one_line_and_two_is_one_line(tmp_path):
-    ((facts, _),) = draw(tmp_path, {"text": "A B"}, times=(1.2,))
-    assert "\n" not in facts["text"]
-    ((facts, _),) = draw(tmp_path / "b", {"text": "Aster"})
-    assert "\n" not in facts["text"]
+def test_calm_kicker_is_the_note_in_the_registrys_mono_capitals_and_is_left_out_with_no_note(tmp_path):
+    ((with_note, _), (without, _)) = draw(tmp_path, {"text": "Interest", "note": "design principle"}) + draw(tmp_path / "b", {"text": "Interest"})
+    assert with_note["note"] == "design principle" and with_note["note_caps"] == "uppercase"
+    assert with_note["note_size"] == pytest.approx(CALM["kicker_px"]) and with_note["note_color"] == "rgb(184, 192, 204)"          # #b8c0cc
+    assert with_note["kw_color"] == "rgb(247, 247, 242)"                                                                           # #f7f7f2
+    assert without["note"] is None and without["kw_text"] == "Interest"
+    assert with_note["note_top"] < with_note["kw"][1]                                                                              # the kicker lies above the headline
 
 
 @needs_browser
-def test_the_three_styles_set_capitals_colours_and_the_note_as_picked(tmp_path):
-    params = {"text": "Interest", "note": "What nobody tells you"}
-    a, b, c = (draw(tmp_path / s, dict(params, style=s))[0] for s in "abc")
-    assert (a[0]["caps"], b[0]["caps"], c[0]["caps"]) == ("uppercase", "none", "uppercase")
-    assert a[0]["note"] is None and b[0]["note"] == params["note"] and c[0]["note"] == params["note"]          # style a has no small line
-    assert b[0]["note_size"] == 54 and c[0]["note_size"] == 50 and (b[0]["note_caps"], c[0]["note_caps"]) == ("none", "uppercase")
-    assert count(decode(a[1]), yellowish) > 20 and count(decode(a[1]), whitish) == 0          # the keyword in the accent colour
-    assert count(decode(b[1]), whitish) > 20 and count(decode(c[1]), whitish) > 20
-    assert count(decode(c[1]), yellowish) > 5 and count(decode(b[1]), yellowish) == 0         # c: the note in the accent colour; b: the note in the muted one
-    default = draw(tmp_path / "d", params)[0]
-    assert default[1] == c[1]                                                                   # no `style` given: c
+def test_calm_color_overrides_the_headline_colour(tmp_path):
+    ((facts, _),) = draw(tmp_path, {"text": "Interest", "color": "#FF3B30"})
+    assert facts["kw_color"] == "rgb(255, 59, 48)"
 
 
 @needs_browser
-def test_the_color_parameter_overrides_the_keyword_colour(tmp_path):
-    ((facts, shot),) = draw(tmp_path, {"text": "Interest", "style": "b", "color": "#FF3B30"})
-    assert facts["color"] in ("rgb(255, 59, 48)", "#ff3b30", "#FF3B30")
+def test_calm_enters_kicker_first_then_headline_and_leaves_with_the_lockup(tmp_path):
+    shots = draw(tmp_path, {"text": "Interest", "note": "What nobody tells you"}, times=(0.0, 0.2, 0.4, 1.0, 1.5, 2.8, 3.0), duration=3.0)
+    f = [s[0] for s in shots]
+    assert float(f[0]["note_opacity"]) == 0 and float(f[0]["kw_opacity"]) == 0
+    assert float(f[1]["note_opacity"]) > 0.5 and float(f[1]["kw_opacity"]) == 0                    # the kicker is in by 0.5 s, the headline starts at 0.28 s
+    assert 0 < float(f[2]["kw_opacity"]) < 1 and float(f[3]["kw_opacity"]) == 1 and float(f[3]["note_opacity"]) == 1
+    assert float(f[4]["lockup_opacity"]) == 1 and float(f[5]["lockup_opacity"]) < 1 and float(f[6]["lockup_opacity"]) == 0          # the out is the last 0.55 s
 
 
 @needs_browser
-def test_the_note_enters_later_than_the_keyword_and_both_fade_at_the_end(tmp_path):
-    shots = draw(tmp_path, {"text": "Interest", "note": "What nobody tells you", "style": "c"}, times=(0.2, 1.0, 1.95, 2.0))
-    note_opacity = [float(s[0]["opacity"]) for s in shots]
-    assert note_opacity[0] > 0.8 and note_opacity[1] == 1.0                    # the keyword is in by 0.28 s
-    assert note_opacity[2] < 0.5 and float(note_opacity[3]) == 0.0                    # fading over the last 0.2 s
-    assert shots[0][0]["nb"][1] > shots[1][0]["nb"][1]                          # the note is still rising at 0.2 s (delayed 0.12 s)
+@pytest.mark.parametrize("text", ["Ship it today", "Interest", FORTY, ACCENTED])
+def test_slam_is_one_line_inside_the_width_at_rest_and_its_size_follows_the_registrys_rule(tmp_path, text):
+    ((facts, _),) = draw(tmp_path, {"text": text, "style": "slam"}, times=(1.5,))
+    assert facts["slam"] == "flex" and facts["calm"] == "none"
+    left, right = facts["words_box"]
+    assert left >= (1080 - SLAM["width_px"]) / 2 - 1 and right <= (1080 + SLAM["width_px"]) / 2 + 1
+    assert right - left <= SLAM["fit_px"] + 1                                                    # the rest width is under the cap that keeps the 1.6 overshoot inside the width
+    assert [w[0] for w in facts["words"]] == text.split()
+    registry_size = max(SLAM["min_font_px"], SLAM["fit_px"] / (len(text) * SLAM["char_em"])) if len(text) * SLAM["font_px"] * SLAM["char_em"] > SLAM["fit_px"] else SLAM["font_px"]
+    assert facts["hs_size"] <= registry_size + 0.01                                              # the registry's size, or smaller by the measured guard
+
+
+@needs_browser
+def test_slam_colours_the_second_word_green_and_a_single_word_has_no_accent(tmp_path):
+    ((two, shot_two),) = draw(tmp_path, {"text": "Ship it today", "style": "slam"})
+    assert [w[1] for w in two["words"]] == ["rgb(248, 250, 252)", "rgb(113, 245, 167)", "rgb(248, 250, 252)"]
+    assert count(decode(shot_two), greenish) > 5
+    ((one, shot_one),) = draw(tmp_path / "b", {"text": "Interest", "style": "slam"})
+    assert [w[1] for w in one["words"]] == ["rgb(248, 250, 252)"] and count(decode(shot_one), greenish) == 0
+
+
+@needs_browser
+def test_slam_has_no_kicker_so_a_note_is_omitted_and_a_calm_card_with_no_note_draws_none(tmp_path):
+    ((slam, shot_slam), (calm, _)) = draw(tmp_path, {"text": "Ship it today", "note": "A line the source has no place for", "style": "slam"}) + draw(tmp_path / "b", {"text": "Ship it today"})
+    ((slam_plain, shot_plain),) = draw(tmp_path / "c", {"text": "Ship it today", "style": "slam"})
+    assert slam["calm"] == "none"                                       # the calm layout, which holds the note, is hidden altogether
+    assert shot_slam == shot_plain                                      # and a note changes no pixel of the slam
+    assert calm["note"] is None
+
+
+@needs_browser
+def test_slam_lands_from_1_6_with_a_three_frame_shake_holds_and_whips_up(tmp_path):
+    times = (0.0, 0.3, 0.58, 0.6, 0.62, 0.7, 1.5, 2.45, 2.6)
+    shots = draw(tmp_path, {"text": "Ship it today", "style": "slam"}, times=times, duration=2.6)
+    f = {t: s[0] for t, s in zip(times, shots)}
+    scale = lambda t: float(re.search(r"scale\(([-0-9.]+)\)", f[t]["hs_transform"]).group(1))
+    assert float(f[0.0]["hs_opacity"]) == 0 and scale(0.0) == pytest.approx(1.6)
+    assert 1 < scale(0.3) < 1.6 and scale(0.7) == pytest.approx(1.0) and float(f[0.7]["hs_opacity"]) == 1
+    assert f[0.0]["slam_transform"] == "translate(0px, 0px)" and f[0.7]["slam_transform"] == "translate(0px, 0px)"      # the stage is at rest before the landing and after the third frame
+    shaken = [f[t]["slam_transform"] for t in (0.6, 0.62)]
+    assert all(s != "translate(0px, 0px)" for s in shaken) and shaken[0] != shaken[1]
+    ty = lambda t: float(re.search(r"translateY\(([-0-9.]+)px\)", f[t]["hs_transform"]).group(1))
+    assert -SLAM["hold_drift_px"] * 1.01 >= -ty(1.5) >= 0 and ty(2.6) < -1000                          # a quiet drift in the hold, the whip up at the end

@@ -160,7 +160,7 @@
    "min_duration": 1.2,
    "max_duration": 2.4,
    "tail": 0.3,
-   "settled": 0.4,
+   "settled": 0.8,
    "looks": {}
   },
   "sticker": {
@@ -168,7 +168,7 @@
    "min_duration": 0.8,
    "max_duration": 1.8,
    "tail": 0.3,
-   "settled": 0.4,
+   "settled": 0.55,
    "looks": {}
   },
   "nametag": {
@@ -184,16 +184,27 @@
    "min_duration": 1.5,
    "max_duration": null,
    "tail": 0.2,
-   "settled": 0.65,
+   "settled": 0.9,
    "page_images": true,
    "looks": {
     "width_frac": 0.6,
-    "radius_px": 28,
     "max_height": 1300,
-    "push": 0.04,
     "enter_seconds": 0.22,
-    "enter_from": 0.06,
     "exit_seconds": 0.18,
+    "swap_start": 0.2,
+    "swap_seconds": 0.7,
+    "defocus_blur_px": 6,
+    "defocus_dim": 0.5,
+    "defocus_scale": 0.92,
+    "radius_px": 22,
+    "border_px": 1.728,
+    "border_color": "#34405a",
+    "surface": "#151c2c",
+    "bar_px": 14.4,
+    "bar_color": "#b8bcc2",
+    "shadow_y_px": 42.24,
+    "shadow_blur_px": 96,
+    "shadow_color": "rgba(7, 10, 18, 0.72)",
     "stamp_delay": 0.55,
     "stamp_seconds": 0.4,
     "stamp_from": 1.8,
@@ -206,24 +217,26 @@
   },
   "title_card": {
    "anchor": "window",
-   "min_duration": 1.0,
+   "min_duration": 1.75,
    "max_duration": null,
-   "tail": 0.3,
-   "settled": 0.4,
+   "tail": 0.55,
+   "settled": 1.0,
    "page_images": false,
    "looks": {
-    "max_w": 930,
     "max_h": 1100,
-    "start_size": 360,
-    "enter_seconds": 0.28,
-    "exit_seconds": 0.2,
-    "rise_em": 0.18,
-    "enter_scale": 0.08,
-    "note_delay": 0.12,
     "styles": {
-     "a": {"caps": true, "fg": "accent", "note_style": "none", "note_color": "muted", "note_size": 0, "note_caps": false},
-     "b": {"caps": false, "fg": "text", "note_style": "small", "note_color": "muted", "note_size": 54, "note_caps": false},
-     "c": {"caps": true, "fg": "text", "note_style": "small", "note_color": "accent", "note_size": 50, "note_caps": true}
+     "calm": {
+      "lockup_w": 842.4, "gap_px": 115.2, "kicker_px": 34.56, "kicker_weight": 600, "kicker_spacing_em": 0.18, "kicker_color": "#b8c0cc",
+      "headline_px": 183.6, "headline_weight": 600, "headline_line": 0.94, "headline_spacing_em": -0.055, "fg": "#f7f7f2",
+      "in": 1.2, "out": 0.55, "kicker_in": 0.5, "kicker_rise_px": 42.24, "headline_at": 0.28, "headline_in": 0.72, "headline_rise_px": 61.44,
+      "hold_drift_px": -12.48, "out_rise_px": -40.32
+     },
+     "slam": {
+      "font_px": 113.4, "min_font_px": 37.8, "fit_px": 604.8, "char_em": 0.62, "width_px": 972, "min_height_px": 422.4, "gap_px": 21.6,
+      "weight": 900, "line": 0.88, "spacing_px": -5.4, "fg": "#f8fafc", "accent": "#71f5a7", "accent_word": 1, "shadow": "0 23.04px 86.4px rgba(0, 0, 0, 0.52)",
+      "in": 0.72, "out": 0.46, "land": 0.58, "from_scale": 1.6, "shake_frame": 0.0333333, "shake": [[5.94, -5.76], [-4.104, 3.84]],
+      "hold_drift_px": -10.56, "out_rise_px": -2304
+     }
     }
    }
   }
@@ -253,6 +266,10 @@
     },
     "color": {
      "type": "color"
+    },
+    "replace": {
+     "type": "text",
+     "max": 24
     }
    }
   },
@@ -315,7 +332,7 @@
   },
   "focus_card": {
    "kind": "layout",
-   "summary": "a picture of yours as a card in the middle, over your own shot blurred and greyed",
+   "summary": "a picture of yours as a card in the middle, over your own shot",
    "main": "label",
    "params": {
     "asset": {
@@ -334,20 +351,12 @@
       "check"
      ],
      "default": "none"
-    },
-    "backdrop": {
-     "type": "choice",
-     "values": [
-      "blur",
-      "none"
-     ],
-     "default": "blur"
     }
    }
   },
   "title_card": {
    "kind": "layout",
-   "summary": "one keyword large on a full-screen card, over your own shot blurred and greyed",
+   "summary": "one keyword large on a full-screen card, over your own shot",
    "main": "text",
    "params": {
     "text": {
@@ -362,22 +371,13 @@
     "style": {
      "type": "choice",
      "values": [
-      "a",
-      "b",
-      "c"
+      "calm",
+      "slam"
      ],
-     "default": "c"
+     "default": "calm"
     },
     "color": {
      "type": "color"
-    },
-    "backdrop": {
-     "type": "choice",
-     "values": [
-      "blur",
-      "none"
-     ],
-     "default": "blur"
     }
    }
   }

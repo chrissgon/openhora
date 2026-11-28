@@ -9,7 +9,7 @@
   "MIT"
  ],
  "source": "openhora",
- "use_when": "one keyword the speaker says is shown large on a full-screen card, with the speaker's own shot behind it, blurred",
+ "use_when": "one keyword the speaker says is shown large on a full-screen card, over the speaker's own sharp shot",
  "params": {
   "text": {
    "type": "text",
@@ -23,22 +23,13 @@
   "style": {
    "type": "choice",
    "values": [
-    "a",
-    "b",
-    "c"
+    "calm",
+    "slam"
    ],
-   "default": "c"
+   "default": "calm"
   },
   "color": {
    "type": "color"
-  },
-  "backdrop": {
-   "type": "choice",
-   "values": [
-    "blur",
-    "none"
-   ],
-   "default": "blur"
   }
  },
  "samples": [
@@ -48,13 +39,15 @@
   {
    "text": "Stop splitting every single purchase now",
    "note": "Before you swipe the card",
-   "style": "b"
+   "style": "calm"
+  },
+  {
+   "text": "Ship it today",
+   "style": "slam"
   },
   {
    "text": "Promo\u00e7\u00e3o s\u00f3 hoje, j\u00e1!",
-   "note": "O que ningu\u00e9m te conta",
-   "style": "a",
-   "backdrop": "none"
+   "style": "slam"
   }
  ],
  "natural_duration": 2.0,

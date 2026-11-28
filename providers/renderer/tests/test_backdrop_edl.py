@@ -1,4 +1,5 @@
-"""P4b: the blurred shot, the edit-list side. `_edl.resolve_blurs` (which beats blur the speaker's shot, and over which frames), the timeline's `blurs` key (only a
+"""P4b: the blurred shot, the edit-list side. Since 2026-11-28 (P4c) no preset declares `backdrop`: the picture card and the title card draw over the sharp shot, and the carousel (P4d)
+will declare it again. The machinery is held on a copy of the vocabulary where the picture card declares it (`VOCAB_BD`), and what the two cards do now has its own tests below. `_edl.resolve_blurs` (which beats blur the speaker's shot, and over which frames), the timeline's `blurs` key (only a
 timeline with a blurred span has it), the defaults' bounds (`_edl.check_backdrop_config`) and the render's `blurs_drawn` (`_render._blur_summary`). No limit on the
 face, no count (the maintainer, 2026-11-28). Offline, synthetic, fictional."""
 from __future__ import annotations
@@ -18,13 +19,15 @@ from test_transitions_edl import beats_of, entry, synthetic_edl
 
 DATA = load_data()
 VOCAB = load_vocabulary(str(K.VOCABULARY))
+VOCAB_BD = copy.deepcopy(VOCAB)          # a vocabulary in which the picture card declares the choice, as the carousel will
+VOCAB_BD["presets"]["focus_card"]["params"]["backdrop"] = {"type": "choice", "values": list(_edl.BACKDROPS), "default": "blur"}
 
 
 def card(bid, a, b, **params):
     return entry(bid, "focus_card", dict({"asset": "a" + bid[1:]}, **params), a, b)
 
 
-def resolve(layouts=(), overlays=(), vocab=VOCAB, data=DATA):
+def resolve(layouts=(), overlays=(), vocab=VOCAB_BD, data=DATA):
     return _edl.resolve_timeline(synthetic_edl(), beats_of(overlays=overlays, layouts=layouts), vocab, data)
 
 
@@ -66,7 +69,7 @@ def test_a_beat_clipped_by_the_next_one_gives_the_clipped_frames_and_a_dropped_o
 
 
 def test_a_text_beat_with_a_backdrop_parameter_is_clipped_by_a_picture_and_its_row_follows():
-    vocab = copy.deepcopy(VOCAB)
+    vocab = copy.deepcopy(VOCAB_BD)
     vocab["presets"]["list"]["params"]["backdrop"] = {"type": "choice", "values": ["blur", "none"], "default": "blur"}
     tl = resolve([entry("a1", "cutaway", {"asset": "a1"}, 8, 10)], [entry("k1", "list", {"items": "One"}, 4, 12)], vocab=vocab)
     beats = {b["id"]: b for b in tl["beats"]}
@@ -79,7 +82,7 @@ def test_a_text_beat_with_a_backdrop_parameter_is_clipped_by_a_picture_and_its_r
 def test_a_blur_row_with_an_unchecked_data_file_is_refused_only_when_a_beat_blurs():
     broken = copy.deepcopy(DATA)
     del broken["backdrop"]
-    assert refused(resolve, [card("a1", 4, 9)], (), VOCAB, broken).code == "bad_backdrop_config"
+    assert refused(resolve, [card("a1", 4, 9)], (), VOCAB_BD, broken).code == "bad_backdrop_config"
     assert "blurs" not in resolve([card("a1", 4, 9, backdrop="none")], data=broken)        # a post that blurs nothing never reads the key (S2)
     assert "blurs" not in resolve(data=broken)
 
@@ -108,10 +111,11 @@ def test_the_committed_defaults_are_accepted_and_each_bound_is_refused():
         assert refused(_edl.check_backdrop_config, dict(DATA, **broken) if broken else {}).code == "bad_backdrop_config"
 
 
-def test_the_choice_names_and_the_review_preset_agree():
-    assert _edl.BACKDROPS == ("blur", "none")      # a solid colour was removed on 2026-11-28 (P4c)
-    spec = VOCAB["presets"]["focus_card"]["params"]["backdrop"]
-    assert tuple(spec["values"]) == _edl.BACKDROPS and spec["default"] == "blur"
+def test_the_choice_names_stay_for_the_carousel_and_no_review_preset_declares_them_now():
+    assert _edl.BACKDROPS == ("blur", "none")      # a solid colour was removed on 2026-11-28 (P4c); the blur and `_media.blur_stage` stay for the carousel (P4d)
+    for preset in ("focus_card", "title_card"):
+        assert "backdrop" not in VOCAB["presets"][preset]["params"] and "backdrop" not in DATA["review_presets"][preset]["params"]
+    assert not [n for n, spec in VOCAB["presets"].items() if "backdrop" in spec["params"]]
     assert DATA["backdrop"]["blur"] == {"sigma": 40, "darken": 0.5, "saturation": 0.5}      # the maintainer's pick (P4-5, "Desfoque medio")
 
 
@@ -126,7 +130,7 @@ def test_the_plan_of_a_render_has_a_blurs_key_only_when_a_beat_blurs():
     edl = synthetic_edl()
     for layouts, expect in (([card("a1", 4, 9)], True), ([card("a1", 4, 9, backdrop="none")], False), ([], False)):
         beats = beats_of(layouts=layouts)
-        tl = _edl.resolve_timeline(edl, beats, VOCAB, DATA)
+        tl = _edl.resolve_timeline(edl, beats, VOCAB_BD, DATA)
         plan = _render.compose_plan(DATA, edl, tl, {"a1": {"kind": "png", "width": 64, "height": 64}}, {}, "/in/rec")
         assert ("blurs" in plan) is expect
         if expect:
@@ -156,37 +160,53 @@ def dry_run(kit_docs, tmp_path, monkeypatch, params, layouts=True):
                           ffmpeg="ffmpeg", ffprobe="ffprobe", browser={"path": "chrome"}, dry_run=True, blocks_dir=K.oh_blocks())
 
 
-def test_a_dry_run_with_a_card_names_the_blurred_span_and_draws_the_stage_and_one_without_is_what_it_was(kit_docs, tmp_path, monkeypatch):
-    for name in "abc":
+def test_a_dry_run_with_a_picture_card_draws_it_over_the_sharp_shot_and_names_no_blurred_span(kit_docs, tmp_path, monkeypatch):
+    for name in "ab":
         (tmp_path / name).mkdir()
     with_card = dry_run(kit_docs, tmp_path / "a", monkeypatch, {"stamp": "x"})
-    (row,) = with_card["blurs_drawn"]
-    assert row["id"] == "a1" and row["start_frame"] < row["end_frame"] <= with_card["out_seconds"] * 30 + 1
     card = next(b for b in with_card["beats_drawn"] if b["id"] == "a1")
-    assert (card["preset"], card["block"]) == ("focus_card", "oh:focus-card") and (card["start_frame"], card["end_frame"]) == (row["start_frame"], row["end_frame"])
-    graph = with_card["ffmpeg_argv"][with_card["ffmpeg_argv"].index("-filter_complex") + 1]
-    assert "[bk_out]" in graph and "gblur=sigma=40:steps=3" in graph
-    sharp = dry_run(kit_docs, tmp_path / "b", monkeypatch, {"backdrop": "none"})
-    assert "blurs_drawn" not in sharp and "bk_" not in " ".join(sharp["ffmpeg_argv"])
-    none = dry_run(kit_docs, tmp_path / "c", monkeypatch, {}, layouts=False)
+    assert (card["preset"], card["block"]) == ("focus_card", "oh:focus-card")
+    assert "blurs_drawn" not in with_card and "bk_" not in " ".join(with_card["ffmpeg_argv"])          # no row, no label, no gblur: the card is drawn over the sharp shot
+    none = dry_run(kit_docs, tmp_path / "b", monkeypatch, {}, layouts=False)
     assert "blurs_drawn" not in none and "bk_" not in " ".join(none["ffmpeg_argv"])
 
 
-# ---------------------------------------------------------------- the solid colour was removed (2026-11-28, P4c)
+def test_a_dry_run_with_a_title_card_names_no_blurred_span_either(kit_docs, tmp_path, monkeypatch):
+    data, edl, beats, vocab = kit_docs
+    beats = copy.deepcopy(beats)
+    beats["layouts"] = [dict(entry("a1", "title_card", {"text": "Interest", "style": "slam"}, 22, 32), beat=7)]
+    beats["slots"] = []                                                                              # a text layout has no picture slot
+    (tmp_path / "edl.json").write_text(json.dumps(edl))
+    (tmp_path / "beats.json").write_text(json.dumps(beats))
+    monkeypatch.setattr(_render, "check_recording", lambda *a, **k: {})
+    out = _render.render(edl_path=str(tmp_path / "edl.json"), beats_path=str(tmp_path / "beats.json"), src="unused.mp4", out=str(tmp_path / "out"),
+                         platform_path=str(K.INSTAGRAM), vocabulary_path=str(K.VOCABULARY), asset_files={}, asset_sha256s={},
+                         ffmpeg="ffmpeg", ffprobe="ffprobe", browser={"path": "chrome"}, dry_run=True, blocks_dir=K.oh_blocks())
+    card = next(b for b in out["beats_drawn"] if b["id"] == "a1")
+    assert (card["preset"], card["block"]) == ("title_card", "oh:title-card")
+    assert "blurs_drawn" not in out and "bk_" not in " ".join(out["ffmpeg_argv"])
+
+
+# ---------------------------------------------------------------- the solid colour was removed (2026-11-28, P4c), and the two cards take no backdrop at all
 
 @pytest.mark.parametrize("preset,params", [("focus_card", {"asset": "a1"}), ("title_card", {"text": "Interest"})])
-def test_a_beats_file_asking_for_a_solid_backdrop_is_refused_with_the_closed_value_code_and_never_mapped(preset, params):
-    vocab_entry = VOCAB["presets"][preset]["params"]["backdrop"]
-    assert vocab_entry["values"] == ["blur", "none"] and vocab_entry["default"] == "blur"
-    err = refused(_edl.check_beats, beats_of(layouts=[entry("a1", preset, dict(params, backdrop="solid"), 4, 9)]), synthetic_edl(), VOCAB)
+def test_a_beats_file_setting_a_backdrop_on_a_card_is_refused_whatever_the_value(preset, params):
+    for value in ("blur", "none", "solid"):
+        err = refused(_edl.check_beats, beats_of(layouts=[entry("a1", preset, dict(params, backdrop=value), 4, 9)]), synthetic_edl(), VOCAB)
+        assert err.code == "undeclared_param" and err.field.endswith(".params.backdrop"), (preset, value)
+    assert refused(_vocab.check_params, VOCAB, preset, dict(params, backdrop="solid")).code == "undeclared_param"
+
+
+def test_a_preset_that_declares_the_choice_still_refuses_solid_with_the_closed_value_code_and_never_maps_it():
+    spec = VOCAB_BD["presets"]["focus_card"]["params"]["backdrop"]
+    assert spec["values"] == ["blur", "none"] and spec["default"] == "blur"
+    err = refused(_edl.check_beats, beats_of(layouts=[entry("a1", "focus_card", {"asset": "a1", "backdrop": "solid"}, 4, 9)]), synthetic_edl(), VOCAB_BD)
     assert err.code == "bad_choice" and err.field.endswith(".params.backdrop")
     for good in ("blur", "none"):
-        assert _vocab.check_params(VOCAB, preset, dict(params, backdrop=good))["backdrop"] == good
-    assert refused(_vocab.check_params, VOCAB, preset, dict(params, backdrop="solid")).code == "bad_choice"
+        assert _vocab.check_params(VOCAB_BD, "focus_card", {"asset": "a1", "backdrop": good})["backdrop"] == good
 
 
-def test_a_title_card_blurs_by_default_and_a_none_backdrop_gives_no_row():
-    tl = resolve([entry("a1", "title_card", {"text": "Interest"}, 4, 9)])
-    (beat,) = tl["beats"]
-    assert tl["blurs"] == [{"id": "a1", "start_frame": beat["start_frame"], "end_frame": beat["end_frame"]}]
-    assert "blurs" not in resolve([entry("a1", "title_card", {"text": "Interest", "backdrop": "none"}, 4, 9)])
+def test_a_title_card_and_a_picture_card_give_no_blur_row():
+    for preset, params in (("title_card", {"text": "Interest"}), ("focus_card", {"asset": "a1"})):
+        tl = _edl.resolve_timeline(synthetic_edl(), beats_of(layouts=[entry("a1", preset, params, 4, 9)]), VOCAB, DATA)
+        assert len(tl["beats"]) == 1 and "blurs" not in tl, preset

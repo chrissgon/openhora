@@ -455,14 +455,6 @@
      "required": true,
      "type": "image"
     },
-    "backdrop": {
-     "default": "blur",
-     "type": "choice",
-     "values": [
-      "blur",
-      "none"
-     ]
-    },
     "label": {
      "max": 40,
      "type": "text"
@@ -492,13 +484,12 @@
     },
     {
      "asset": "slot-1",
-     "backdrop": "none",
      "label": "A small picture",
      "stamp": "check"
     }
    ],
    "source": "openhora",
-   "use_when": "a picture of the speaker's is shown as a card while the speaker's own shot stays behind it, blurred"
+   "use_when": "a picture of the speaker's is shown as a card over the speaker's own sharp shot"
   },
   {
    "band": "card",
@@ -648,6 +639,10 @@
       "none"
      ]
     },
+    "replace": {
+     "max": 24,
+     "type": "text"
+    },
     "text": {
      "max": 24,
      "required": true,
@@ -674,16 +669,16 @@
     },
     {
      "mark": "cross",
+     "replace": "Pay what you can",
      "text": "Pay in full"
     },
     {
-     "color": "accent",
      "mark": "strike",
      "text": "The old way"
     }
    ],
    "source": "openhora",
-   "use_when": "one short phrase the speaker says should stand out, with a drawn underline, circle, arrow, X or strike"
+   "use_when": "one short phrase the speaker says stands out, with a drawn underline, circle, arrow, X or strike and a replacement"
   },
   {
    "band": "card",
@@ -1017,6 +1012,9 @@
    ],
    "samples": [
     {
+     "glyph": "check"
+    },
+    {
      "glyph": "bulb",
      "side": "right"
     },
@@ -1030,7 +1028,7 @@
     }
    ],
    "source": "openhora",
-   "use_when": "a drawn symbol pops beside the speaker's point"
+   "use_when": "a drawn symbol pops beside the speaker's point; a check or an X pops in a round halo"
   },
   {
    "band": "frame",
@@ -1046,14 +1044,6 @@
    "namespace": "oh",
    "natural_duration": 2.0,
    "params": {
-    "backdrop": {
-     "default": "blur",
-     "type": "choice",
-     "values": [
-      "blur",
-      "none"
-     ]
-    },
     "color": {
      "type": "color"
     },
@@ -1062,12 +1052,11 @@
      "type": "text"
     },
     "style": {
-     "default": "c",
+     "default": "calm",
      "type": "choice",
      "values": [
-      "a",
-      "b",
-      "c"
+      "calm",
+      "slam"
      ]
     },
     "text": {
@@ -1086,21 +1075,23 @@
     },
     {
      "note": "Before you swipe the card",
-     "style": "b",
+     "style": "calm",
      "text": "Stop splitting every single purchase now"
     },
     {
-     "backdrop": "none",
-     "note": "O que ningu\u00e9m te conta",
-     "style": "a",
+     "style": "slam",
+     "text": "Ship it today"
+    },
+    {
+     "style": "slam",
      "text": "Promo\u00e7\u00e3o s\u00f3 hoje, j\u00e1!"
     }
    ],
    "source": "openhora",
-   "use_when": "one keyword the speaker says is shown large on a full-screen card, with the speaker's own shot behind it, blurred"
+   "use_when": "one keyword the speaker says is shown large on a full-screen card, over the speaker's own sharp shot"
   }
  ],
- "blocks_sha256": "30fde1e660e9f6cc68a96e6c274788288a39a4b1a1a5308079f990ca3552cbe5",
+ "blocks_sha256": "5c6a706566ce8ef65c477c779a1067eddc8527d623c0d549fda23562649d4bae",
  "engines": {
   "ffmpeg": {
    "presets": {
