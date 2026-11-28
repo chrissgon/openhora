@@ -37,7 +37,7 @@ licence and the changes, and each `block.json` points here in its `notice` field
 | `hf:lt-mask-reveal` | `lt-mask-reveal` / `lt-mask-reveal.html` | `7f348ec3124e211f7ec8e7241f21220134504ab713143e3f9dc10e016892e2e3` | Apache-2.0 | Copyright 2026 HeyGen, Inc. | Rewritten as one fragment of our contract; name and role line read from the payload; pixel sizes by arithmetic; the role line at half the name's size and never under 36 px; theme tokens and the allow-listed fonts; openhora, 2026-11-27 | `blocks/hf/lt-mask-reveal/gsap.html` |
 
 The source files are not in this repository: the hashes name the files the ports were written from, and a port quotes no sample text of its source. Our own blocks
-(`blocks/oh/*`, MIT, the repository's licence) are not derivative and carry no entry here. The licence review of these six entries is the maintainer's (decision
+(`blocks/oh/*`, MIT, the repository's licence) are not derivative and carry no entry here, except the pages listed under "Pages adapted from the registry as `oh:` blocks" below. The licence review of these six entries is the maintainer's (decision
 `docs/decisions/2026-11-08-v3b-4-hf-ports.md`); this notice is the text it reviews.
 
 <!-- admitted: hf:text-shimmer -->
@@ -49,3 +49,21 @@ The source files are not in this repository: the hashes name the files the ports
 ## Admitted component `hf:char-slam-explode`
 
 `registry/components/char-slam-explode/char-slam-explode.html` of the registry repository at commit `b4cc674f7f312e77ded32e0b53006cc0bad6723b` (Apache License 2.0, notices in the repository's own LICENSE, which the image carries). Fetched at image build from the raw-file URL at that commit, pinned by sha256 in `registry.sha256`; not committed here. Served with the edits `E1` (the CDN GSAP line becomes the vendored one; a font family name becomes the host's) and no other. Determinism test recorded 2026-11-27: 2 samples, 108 frames, 4 runs.
+
+## Pages adapted from the registry as `oh:` blocks (P4c)
+
+Four of our own pages under `providers/renderer/blocks/oh/` take the design of a registry component whole (its look and its motion, the numbers converted to our frame) and draw it
+from our clock, as a pure function with no GSAP at run time. They are derivative works of the registry's components (heygen-com/hyperframes at commit `b4cc674f7f312e77ded32e0b53006cc0bad6723b`,
+Apache License 2.0; the repository's LICENSE ends "Copyright 2026 HeyGen, Inc.", it carries no NOTICE file and the component files carry no per-file header). The licence text is
+`LICENSE-registry-Apache-2.0.txt` in this folder. Each page starts with a comment that names its source component, the commit and the licence. The `license` field of the four `block.json` files
+still says `MIT` (the repository's licence for our own part); whether it should also list `Apache-2.0` is the maintainer's licence review.
+
+| Block | Source component and file at the commit | Source file sha256 | Licence | Copyright line as found | Changes | Our file |
+|-------|-----------------------------------------|--------------------|---------|-------------------------|---------|----------|
+| `oh:focus-card` | `focus-swap` / `focus-swap.html` | `09fe0acc1f5089f44e44c0188487a37c1110ffcae87c24d4c3242cb7abf1f8eb` | Apache-2.0 | Copyright 2026 HeyGen, Inc. | The card's look and the swap's numbers; one card, with our picture, label chip and stamp; drawn from the clock; openhora, 2026-11-28 | `blocks/oh/focus-card/renderat.html` |
+| `oh:title-card` (style `calm`) | `titlecard-calm` / `titlecard-calm.html` | `5d6833d8bf512352e67d39a7b1f4133fe1bd84a9d0c76f528c6f40eea9e950ae` | Apache-2.0 | Copyright 2026 HeyGen, Inc. | Kicker and headline read from the `note` and `text` slots; a long phrase shrinks to fit; drawn from the clock; the theme's fonts; openhora, 2026-11-28 | `blocks/oh/title-card/renderat.html` |
+| `oh:title-card` (style `slam`) | `headline-slam` / `headline-slam.html` | `b16ac28b01bf7f352d6a3f267838253de85794cd9bedd8065b48d7675e9295cd` | Apache-2.0 | Copyright 2026 HeyGen, Inc. | Headline read from the `text` slot; a measured guard on the width; drawn from the clock; the theme's fonts; openhora, 2026-11-28 | `blocks/oh/title-card/renderat.html` |
+| `oh:mark` (marks `strike` and `cross`) | `strikethrough-replace` / `strikethrough-replace.html` | `8ef7447fe6e1f122cec5f601b3388b8cb4c18eb0c7341dd7e5af3dac53e65e10` | Apache-2.0 | Copyright 2026 HeyGen, Inc. | The line and the replacement's rise; the words read from the `text` and `replace` slots; the cross is the same bar on two diagonals; drawn from the clock; openhora, 2026-11-28 | `blocks/oh/mark/renderat.html` |
+| `oh:sticker` (glyphs `check` and `cross`) | `success-check` / `success-check.html` | `49f306892b85ecdbe9510593b8dc8d76b2e3c7becfff06726d967407ff01c393` | Apache-2.0 | Copyright 2026 HeyGen, Inc. | Halo, ring, tick and pop as in the source, scaled to our size; the X in red is ours (four arms from the centre); drawn from the clock; openhora, 2026-11-28 | `blocks/oh/sticker/renderat.html` |
+
+The source files are not in this repository: the hashes name the files the pages were written from, and no page quotes a sample text of its source.
