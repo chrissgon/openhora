@@ -118,9 +118,9 @@ def test_the_look_holds_the_registrys_numbers_converted_to_the_frame():
     assert CALM["kicker_rise_px"] == pytest.approx(2.2 * CQH, abs=0.01) and CALM["headline_rise_px"] == pytest.approx(3.2 * CQH, abs=0.01)
     assert CALM["hold_drift_px"] == pytest.approx(-0.65 * CQH, abs=0.01) and CALM["out_rise_px"] == pytest.approx(-2.1 * CQH, abs=0.01)
     assert CALM["shadow"] == "0 5.64px 21.15px rgba(0, 0, 0, 0.52)"          # slam's source shadow (1.2cqh 4.5cqh at 0.52 black), added to calm by us: no flat background behind a title
-    # headline-slam, enlarged for the portrait frame (the maintainer, 2026-11-28): up to 220 px, at most 3 lines, 900 px wide; the source's other numbers are in em of the type (its base is 10.5cqw = 99.12 px)
+    # headline-slam, enlarged for the portrait frame and then reduced (the maintainer, 2026-11-28): up to 160 px, at most 3 lines, 820 px wide; the source's other numbers are in em of the type (its base is 10.5cqw = 99.12 px)
     base = 10.5 * CQW
-    assert (SLAM["max_px"], SLAM["max_lines"], SLAM["wrap_px"]) == (220, 3, 900)
+    assert (SLAM["max_px"], SLAM["max_lines"], SLAM["wrap_px"]) == (160, 3, 820)
     assert SLAM["spacing_em"] == pytest.approx(-0.5 * CQW / base, abs=1e-3) and SLAM["gap_em"] == pytest.approx(2 * CQW / base, abs=1e-3) and SLAM["min_height_em"] == pytest.approx(22 * CQH / base, abs=1e-3)
     assert (SLAM["weight"], SLAM["line"], SLAM["fg"], SLAM["accent"], SLAM["accent_word"]) == (900, 0.88, "#f8fafc", "accent", 1)
     assert SLAM["shadow"] == "0 0.0569em 0.2134em rgba(0, 0, 0, 0.52)"
@@ -271,15 +271,15 @@ def test_slam_fills_the_width_wrapping_at_the_spaces_in_at_most_three_lines(tmp_
 @needs_browser
 def test_slam_draws_20_characters_large_28_on_two_or_three_lines_and_a_word_at_the_cap(tmp_path):
     ((twenty, _),) = draw(tmp_path, {"text": "Pare de gastar \u00e0 toa", "style": "slam"}, times=(1.5,))
-    assert twenty["hs_size"] >= 150                                                                   # was 42.6 px, the registry clip's own size
+    assert twenty["hs_size"] >= 130                                                                   # was 42.6 px, the registry clip's own size
     ((long, _),) = draw(tmp_path / "b", {"text": "Pare de parcelar toda compra", "style": "slam"}, times=(1.5,))
-    assert 2 <= len({w[2] for w in long["words"]}) <= 3 and long["hs"][2] <= 900 + 1 and long["hs_size"] >= 100
+    assert 2 <= len({w[2] for w in long["words"]}) <= 3 and long["hs"][2] <= 820 + 1 and long["hs_size"] >= 90
     left, right = long["words_box"]
-    assert right - left >= 0.6 * 900                                                                   # the widest line fills most of the 900 px
+    assert right - left >= 0.6 * 820                                                                   # the widest line fills most of the 820 px
     ((word, _),) = draw(tmp_path / "c", {"text": "Dinheiro", "style": "slam"}, times=(1.5,))
-    assert len({w[2] for w in word["words"]}) == 1 and 150 <= word["hs_size"] <= SLAM["max_px"] and word["hs"][2] <= 900 + 1
+    assert len({w[2] for w in word["words"]}) == 1 and 100 <= word["hs_size"] <= 160 and word["hs"][2] <= 820 + 1
     ((huge, _),) = draw(tmp_path / "d", {"text": "Pneumoultramicroscopicossilicovulcanoconiotico", "style": "slam"}, times=(1.5,))
-    assert huge["hs"][2] <= 900 + 1 and huge["hs_size"] < word["hs_size"]                              # only a word too wide for the line shrinks below the cap
+    assert huge["hs"][2] <= 820 + 1 and huge["hs_size"] < word["hs_size"]                              # only a word too wide for the line shrinks below the cap
 
 
 @needs_browser
@@ -320,4 +320,4 @@ def test_slam_lands_from_1_6_with_a_three_frame_shake_holds_and_whips_up(tmp_pat
     shaken = [f[t]["slam_transform"] for t in (0.6, 0.62)]
     assert all(s != "translate(0px, 0px)" for s in shaken) and shaken[0] != shaken[1]
     ty = lambda t: float(re.search(r"translateY\(([-0-9.]+)px\)", f[t]["hs_transform"]).group(1))
-    assert 0.03 * 220 >= -ty(1.5) >= 0 and ty(2.6) < -1000                          # a quiet drift in the hold, the whip up at the end
+    assert 0.03 * 160 >= -ty(1.5) >= 0 and ty(2.6) < -1000                          # a quiet drift in the hold, the whip up at the end
