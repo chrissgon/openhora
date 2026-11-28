@@ -7,7 +7,9 @@ Run: uv run --with pytest==9.1.1 pytest scripts/tests/test_typecheck_interface.p
 """
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -39,12 +41,41 @@ def test_the_config_checks_only_the_office_with_strict_types_and_emits_nothing()
     assert config["include"] == ["../../interface/js/office/**/*.js"]
     assert not (REPO / "interface" / "package.json").exists() and not (REPO / "package.json").exists() and not (REPO / "node_modules").exists(), "no package, no lock file, no modules"
     for path in (REPO / "interface" / "js" / "office").rglob("*.js"):
-        assert path.read_text(encoding="utf-8").split("\n", 40)[:40].count("// @ts-check") == 1, f"{path.relative_to(REPO)} opts in to the check"
+        leading = []
+        for line in path.read_text(encoding="utf-8").split("\n"):    # the compiler honours the pragma only among the leading comments
+            if not (line.startswith("//") or not line.strip()):
+                break
+            leading.append(line)
+        assert "// @ts-check" in leading, f"{path.relative_to(REPO)} opts in to the check in its leading comments"
 
 
 @needs_node
 def test_the_office_modules_pass_the_type_check():
     done = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True, timeout=600)
-    if done.returncode == 2:
+    if done.returncode == 2 and not os.environ.get("CI"):
         pytest.skip(f"the compiler could not be fetched or run (no network to the npm registry?): {done.stderr.strip()[-200:]}")
     assert done.returncode == 0, f"type errors:\n{done.stdout}\n{done.stderr}"
+
+
+def runner():
+    spec = importlib.util.spec_from_file_location("typecheck_interface", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_classifier_fails_on_any_diagnostic_and_exits_2_only_when_none_was_printed():
+    classify = runner().classify
+    ts8010 = "interface/js/office/poses.js(3,24): error TS8010: Type annotations can only be used in TypeScript files.\n"
+    ts5023 = "error TS5023: Unknown compiler option 'nope'.\n"
+    assert classify(0, "", "") == 0
+    assert classify(2, ts8010, "") == 1, "a JSDoc error in a .js file is a failure, not a skip"
+    assert classify(2, ts5023, "") == 1, "a config error is a failure"
+    assert classify(2, "", ts5023) == 1, "a diagnostic on stderr counts too"
+    assert classify(1, "interface/js/office/walk.js(1,1): error TS2322: x\n", "") == 1
+    assert classify(1, "", "npm error code E404\nnpm error 404 Not Found") == 2, "no diagnostic: the compiler could not be fetched"
+    assert classify(127, "", "") == 2
+
+
+def test_the_runner_stops_npm_install_scripts():
+    assert 'npm_config_ignore_scripts="true"' in SCRIPT.read_text(encoding="utf-8")

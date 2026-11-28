@@ -36,12 +36,12 @@ export function fitScale({ cssW, cssH, dpr, roomW, roomH }) {
 
 /**
  * Make the scene in `host`, or null when the browser gives no 2D context (the view then says so and lists every agent).
- * options: {context(canvas), raf, caf, hidden(), reduced(), onPick(name|null), onFrame(timestamp), dpr()}.
+ * options: {context(canvas), raf, caf, hidden(), reduced(), onPick(name|null), onFrame(timestamp), onDraw(), dpr()}.
  * @param {HTMLElement} host
  * @param {{context: (canvas: HTMLCanvasElement) => any, raf: (fn: (timestamp: number) => void) => any, caf: (handle: any) => void, hidden: () => boolean,
- *   reduced: () => boolean, onPick?: (name: string | null) => void, onFrame?: (timestamp: number) => void, dpr?: () => number}} options
+ *   reduced: () => boolean, onPick?: (name: string | null) => void, onFrame?: (timestamp: number) => void, onDraw?: () => void, dpr?: () => number}} options
  */
-export function createOfficeScene(host, { context, raf, caf, hidden, reduced, onPick, onFrame, dpr = () => (typeof window !== "undefined" && window.devicePixelRatio) || 1 }) {
+export function createOfficeScene(host, { context, raf, caf, hidden, reduced, onPick, onFrame, onDraw, dpr = () => (typeof window !== "undefined" && window.devicePixelRatio) || 1 }) {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("class", "wb-office-canvas");
   canvas.setAttribute("aria-hidden", "true");
@@ -127,11 +127,26 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
     return { left, top, right: left + SPRITE_W * view.css, bottom: top + SPRITE_H * view.css };
   }
 
+  // A frame is drawn only when what it shows changed: a figure moved, took another pose or frame, or something asked for it (new data, a size, the tokens).
+  // The loop may run at 30 frames a second while a figure types for hours, but the typing frame changes every 120 ms.
+  let force = true;
+  let lastSignature = "";
+
+  function ask() {
+    force = true;
+    loop.requestRender();
+  }
+
   /** @param {number} timestamp */
   function render(timestamp) {
     if (onFrame) onFrame(timestamp);
     if (!room || !walkers) return;
     const view = layout(room);
+    const figuresNow = walkers.positions();
+    const signature = `${view.cssW}|${view.cssH}|${view.dpr}|${figuresNow.map((f) => `${f.name},${f.x},${f.y},${f.pose},${f.frame},${f.dir}`).join(";")}`;
+    if (!force && signature === lastSignature) return;
+    force = false;
+    lastSignature = signature;
     const width = Math.round(view.cssW * view.dpr);
     const height = Math.round(view.cssH * view.dpr);
     if (canvas.width !== width) canvas.width = width;
@@ -159,7 +174,7 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
     }
     // the figures, back to front
     const byName = new Map(agents.map((a) => [a.name, a]));
-    const figures = walkers.positions().filter((f) => byName.has(f.name)).sort((a, b) => a.y - b.y);
+    const figures = figuresNow.filter((f) => byName.has(f.name)).sort((a, b) => a.y - b.y);
     drawn = { scale: view, list: [] };
     for (const figure of figures) {
       const agent = byName.get(figure.name);
@@ -175,17 +190,18 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
       }
       drawn.list.push({ name: figure.name, rect: rectOf(figure, view) });
     }
+    if (onDraw) onDraw();
   }
 
   // The colours come from the page's tokens, so they are read again when the system's scheme or the person's choice of light or dark changes.
   const query = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
   const onScheme = () => {
-    if (readTones()) loop.requestRender();
+    if (readTones()) ask();
   };
   if (query && query.addEventListener) query.addEventListener("change", onScheme);
   const observer = typeof MutationObserver === "function" && typeof document !== "undefined" && document.documentElement ? new MutationObserver(onScheme) : null;
   if (observer) observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-pui-mode"] });
-  const sizer = typeof ResizeObserver === "function" ? new ResizeObserver(() => loop.requestRender()) : null;
+  const sizer = typeof ResizeObserver === "function" ? new ResizeObserver(() => ask()) : null;
   if (sizer) sizer.observe(canvas);
   readTones();
 
@@ -219,10 +235,10 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
       agents = nextAgents;
       walkers = nextWalkers;
       signature = key;
-      if (readTones() || changed) loop.requestRender();
+      if (readTones() || changed) ask();
     },
     requestRender() {
-      loop.requestRender();
+      ask();
     },
     /** Start the figures' animation (walking, typing, waving; ambient: held to the scheduler's rate); false under reduced motion, where one frame is drawn instead. */
     startWalk() {
@@ -232,7 +248,7 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
       loop.stop("walk");
     },
     /**
-     * The CSS point (relative to the host) of the top centre of a figure standing at `tile`.
+     * The CSS point (relative to the host) of the top of the hair of the figure standing at `tile`.
      * @param {Tile} tile
      */
     screenOf(tile) {
@@ -256,7 +272,7 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
       loop.setHidden(value);
     },
     resize() {
-      loop.requestRender();
+      ask();
     },
     stats() {
       return loop.stats();

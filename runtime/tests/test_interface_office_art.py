@@ -18,6 +18,19 @@ from test_interface_lobby import needs_node, run_node
 OFFICE = st.REPO / "interface" / "js" / "office"
 ART = OFFICE / "art"
 
+OFFICE_POSES = ["stand", "walk", "type", "raise_hand", "sit", "wait"]
+EDGE_POSES = ["cheer/down", "cheer/left", "cheer/right", "cheer/up", "play/down", "play/up", "rps/left", "rps/right", "rps/up"]
+# sha256 of the RGBA buffer of one fixed look, measured on the port: a later edit of the painter that changes a pixel changes one of these
+GOLDEN = {
+    "type/up/0": "333f9557fb8d1d2eabf50c427179044c9aa5dbf607da939e2c4dd725d4150e29",
+    "type/up/1": "16ee0070dab4f6f04502694b559cad1e2136116e7079c8cf7ae2f622bb8cd7a6",
+    "walk/down/2": "6f8d04e9bb50123bd1eba9ab06bfa441f2c66dd47597fdeb18598dfb2143d192",
+    "walk/left/1": "427fff999df2c3f99451c87c6668a7365b8836a91bca8c7a4f09fb15deb00a22",
+    "raise_hand/down/1": "30e11a91738238f88e6ab3f140ad60889517a427b8dd42b4f2fac7e7a731f986",
+    "sit/up/0": "cab2a308d8ab689503177fc59b0023275c719195d47e2a41a8076c7c7472f427",
+    "stand/down/0": "401c10ef57f4cf7bb62245f3ac1313408b7002a911cb37db1ebdfcc5c3b28b57",
+}
+
 SCRIPT = r"""
 import { renderCharacter, POSE_FRAMES, POSE_DURATION, CHAR_W, CHAR_H, CHAR_AX, CHAR_AY } from "@JS@/office/art/character/render.js";
 import { appearanceKey, HAIR_STYLES } from "@JS@/office/art/character/appearance.js";
@@ -25,6 +38,7 @@ import { HAIR } from "@JS@/office/art/character/hair.js";
 import { TILE } from "@JS@/office/art/api.js";
 import { lookFor, hueOf } from "@JS@/office/look.js";
 import { fnv1a32 } from "@JS@/office/hash.js";
+import { createHash } from "node:crypto";
 import { fnv1a32 as fromModel } from "@JS@/office/office-model.js";
 import { ANIMATED, frameAt, poseFor } from "@JS@/office/poses.js";
 import { buildRoom } from "@JS@/office/room.js";
@@ -48,19 +62,18 @@ const edgeTouch = (buf) => {
 
 await section("frames", () => {
   const look = lookFor("engineering");
-  const res = { poses: Object.keys(POSE_FRAMES), count: 0, empty: [], badSize: [], outside: [], edge: [], anchors: new Set() };
+  const res = { poses: Object.keys(POSE_FRAMES), count: 0, empty: [], badSize: [], edge: new Set(), anchors: new Set() };
   for (const pose of res.poses) for (const dir of DIRS) for (let frame = 0; frame < POSE_FRAMES[pose]; frame++) {
     const sprite = renderCharacter({ appearance: look, dir, pose, frame });
     const { buf } = sprite;
     res.count += 1;
     res.anchors.add(`${sprite.ax},${sprite.ay}`);
     if (buf.w !== CHAR_W || buf.h !== CHAR_H || buf.data.length !== CHAR_W * CHAR_H * 4) res.badSize.push(`${pose}/${dir}/${frame}`);
-    const box = buf.bounds();
-    if (!box || buf.countOpaque() === 0) res.empty.push(`${pose}/${dir}/${frame}`);
-    else if (box.x < 0 || box.y < 0 || box.x + box.w > CHAR_W || box.y + box.h > CHAR_H) res.outside.push(`${pose}/${dir}/${frame}`);
-    if (OFFICE_POSES.includes(pose) && edgeTouch(buf) > 0) res.edge.push(`${pose}/${dir}/${frame}`);
+    if (buf.countOpaque() === 0) res.empty.push(`${pose}/${dir}/${frame}`);
+    if (edgeTouch(buf) > 0) res.edge.add(`${pose}/${dir}`);
   }
   res.anchors = [...res.anchors];
+  res.edge = [...res.edge].sort();
   res.constants = [CHAR_W, CHAR_H, CHAR_AX, CHAR_AY, TILE];
   res.durations = Object.keys(POSE_DURATION).length;
   return res;
@@ -161,6 +174,15 @@ await section("walkers", () => {
   return res;
 });
 
+// golden hashes: the sha256 of the RGBA buffer of a few frames of one fixed look, so that an edit of the painter cannot change a pixel unnoticed
+await section("golden", () => {
+  const look = { skin: "#f1c9a5", hair: "#6b4226", hairStyle: "side_part", eyes: "#2f5f8f", top: "#39aac6", topAccent: "#94cddb", topStyle: "hoodie", bottom: "#3c4354",
+    shoes: "#20222a", accessory: "glasses", accessoryColor: "#3b6fb5", lanyard: null, look: "f", facialHair: "none", bottomStyle: "pants" };
+  const hash = (pose, dir, frame) => createHash("sha256").update(renderCharacter({ appearance: look, dir, pose, frame }).buf.data).digest("hex");
+  return Object.fromEntries([["type", "up", 0], ["type", "up", 1], ["walk", "down", 2], ["walk", "left", 1], ["raise_hand", "down", 1], ["sit", "up", 0], ["stand", "down", 0]]
+    .map(([pose, dir, frame]) => [`${pose}/${dir}/${frame}`, hash(pose, dir, frame)]));
+});
+
 console.log(JSON.stringify(out));
 """
 
@@ -179,8 +201,9 @@ def test_every_pose_direction_and_frame_draws_a_figure_inside_the_24_by_34_sheet
     assert f["count"] == 4 * (2 + 4 + 4 + 2 + 4 + 15 * 2) == 184, "four directions of every frame of every pose"
     assert f["constants"] == [24, 34, 12, 31, 16], "the sheet and the anchor are the painter's"
     assert f["anchors"] == ["12,31"], "every frame, the right view included, has the anchor at the centre of the feet"
-    assert f["empty"] == [] and f["badSize"] == [] and f["outside"] == [], "no frame is empty, none is of another size and no pixel is outside the sheet"
-    assert f["edge"] == [], "the poses the office uses never touch the sheet's border: nothing of them is cut off"
+    assert f["empty"] == [] and f["badSize"] == [], "no frame is empty and none is of another size"
+    assert f["edge"] == EDGE_POSES, "only these poses of the painter reach the border of the sheet (as in the source); the six the office uses never do"
+    assert not {e.split("/")[0] for e in f["edge"]} & set(OFFICE_POSES)
 
 
 @needs_node
@@ -188,6 +211,11 @@ def test_the_same_request_gives_the_same_pixels_and_the_right_view_is_the_left_o
     s = got["same"]
     assert s["same"] is True and s["flipped"] is True and s["differentFromFront"] is True
     assert s["anchor"] == [12, 31, 12, 31]
+
+
+@needs_node
+def test_rendered_frames_match_their_golden_hashes(got):
+    assert got["golden"] == GOLDEN, "the painter's pixels changed: if that was meant, measure the hashes again and say so"
 
 
 @needs_node

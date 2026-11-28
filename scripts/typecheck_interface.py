@@ -31,6 +31,16 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "scripts" / "typecheck" / "tsconfig.json"
 
 
+def classify(returncode: int, stdout: str, stderr: str) -> int:
+    """The exit code for what the compiler did: 0 clean, 1 when it printed any diagnostic (a type error, a JSDoc error or an option error all mean the
+    check failed), 2 when it ran and printed none (it could not be fetched or run)."""
+    if returncode == 0:
+        return 0
+    if re.search(r"error TS\d+", stdout + "\n" + stderr):
+        return 1
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Type-check the office modules (JSDoc types) with the pinned TypeScript compiler.")
     parser.add_argument("--typescript-version", default=TYPESCRIPT_VERSION, help=f"exact compiler version to fetch (default {TYPESCRIPT_VERSION}, the pinned one)")
@@ -40,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
         print("node and npx are needed to run the type check; neither was found on the PATH", file=sys.stderr)
         return 2
     with tempfile.TemporaryDirectory(prefix="wb-typecheck-") as cache:
-        env = dict(os.environ, npm_config_cache=cache, npm_config_update_notifier="false", npm_config_fund="false", npm_config_audit="false")
+        env = dict(os.environ, npm_config_cache=cache, npm_config_update_notifier="false", npm_config_fund="false", npm_config_audit="false", npm_config_ignore_scripts="true")
         command = [npx, "--yes", "-p", f"typescript@{args.typescript_version}", "tsc", "-p", str(CONFIG)]
         print("running: " + " ".join(command[1:]), file=sys.stderr)
         try:
@@ -50,15 +60,16 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     if done.stdout:
         sys.stdout.write(done.stdout)
-    if done.returncode == 0:
+    code = classify(done.returncode, done.stdout, done.stderr)
+    if code == 0:
         print("type check clean", file=sys.stderr)
-        return 0
-    if re.search(r"error TS[1-47]\d{3}", done.stdout):    # TS5xxx and TS6xxx are option and config errors, not type errors
+    elif code == 1:
+        sys.stderr.write(done.stderr)
         print("type errors found", file=sys.stderr)
-        return 1
-    sys.stderr.write(done.stderr)
-    print("the compiler could not be fetched or run", file=sys.stderr)
-    return 2
+    else:
+        sys.stderr.write(done.stderr)
+        print("the compiler could not be fetched or run", file=sys.stderr)
+    return code
 
 
 if __name__ == "__main__":

@@ -65,13 +65,12 @@ export function createOfficeView(frame, {
   }
 
   const scene = createOfficeScene(frame.sceneHost, {
-    context, raf, caf, hidden, reduced, onPick: (name) => name && open(name),
+    context, raf, caf, hidden, reduced, onPick: (name) => name && open(name), onDraw: () => placeLabels(),
     onFrame: (stamp) => {
       if (!walkers) return;
       const dt = lastStamp === null ? 0 : Math.min(100, Math.max(0, stamp - lastStamp));
       lastStamp = stamp;
       walkers.advance(dt, clock(), random);
-      placeLabels();
       if (!walkers.animating() && scene) {
         scene.stopWalk();
         lastStamp = null;
@@ -109,7 +108,7 @@ export function createOfficeView(frame, {
     timer = setTimer(() => {
       timer = null;
       if (disposed || !walkers) return;
-      if (!walkers.moving()) walkers.advance(WANDER_TICK_MS, clock(), random);
+      if (!walkers.animating()) walkers.advance(WANDER_TICK_MS, clock(), random);   // while the loop runs its frames let the time pass, once
       if (walkers.moving()) wake();
       armTimer();
     }, WANDER_TICK_MS);

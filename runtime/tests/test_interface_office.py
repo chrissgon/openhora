@@ -282,9 +282,10 @@ function recordingContext(log) {
   for (const name of ["fillRect", "clearRect", "drawImage", "save", "restore", "translate", "scale", "putImageData"]) ctx[name] = (...a) => log.push([name, ...a]);
   return ctx;
 }
+const styleWrites = { count: 0 };
 function stubFrame() {
   const patch = document.createElement.bind(document);
-  document.createElement = (tag) => { const n = patch(tag); n.style = { props: {}, setProperty(k, v) { this.props[k] = v; } }; return n; };
+  document.createElement = (tag) => { const n = patch(tag); n.style = { props: {}, setProperty(k, v) { this.props[k] = v; styleWrites.count += 1; } }; return n; };
   return { sceneHost: new FakeNode("div"), main: new FakeNode("main") };
 }
 const all = (root) => [...root.walk()];
@@ -386,6 +387,39 @@ await section("walkingView", () => {
   let back = 0;
   while (back < 4000 && d.frameRun()) back += 1;
   return { quiet, frames, waving, back, ended: d.queue.length };
+});
+
+/** One agent works and one is idle, so the loop runs (typing) and an idle figure also has its wander timer. */
+function mixedSnapshot() {
+  const snap = stillSnapshot();
+  snap.details[P].status.requests = [{ id: 14, title: "Spring campaign", state: "ready", routing: false,
+    tasks: [{ id: 5, key: "build", skill: "eng-implement", state: "running", agent: "engineering", title: "Build the page" }] }];
+  return snap;
+}
+
+await section("onePassOfTime", () => {
+  const d = driver();
+  d.view.update({ snapshot: mixedSnapshot(), route, now: NOW, reload: 1 });
+  d.frameRun();
+  // the loop runs (engineering types) while the others sit idle: their wander timer must not let time pass on top of the loop's own
+  const fire = () => { const [fn] = d.timers[d.timers.length - 1]; fn(); };
+  for (let i = 0; i < 60; i++) fire();      // 60 s of timer: idle figures would have wandered (they rest 4 to 12 s) if each tick advanced them
+  const mark = d.logs[0].length;
+  for (let i = 0; i < 20; i++) d.frameRun();
+  const spots = new Set(d.logs[0].slice(mark).filter((e) => e[0] === "drawImage").map((e) => `${e[2]},${e[3]}`));
+  return { spots: spots.size, agents: 4, queue: d.queue.length };
+});
+
+await section("noRepaint", () => {
+  const d = driver();
+  const one = waitingSnapshot(true);
+  one.details[P].agents = [agent("marketing")];        // one figure, so that nobody else wanders or walks
+  d.view.update({ snapshot: one, route, now: NOW, reload: 1 });
+  for (let i = 0; i < 900; i++) d.frameRun();                                    // marketing walks to the board (about 4 s) and starts waving
+  const writesAtRest = styleWrites.count, imagesAtRest = draws(d.logs[0], "drawImage");
+  for (let i = 0; i < 100; i++) d.frameRun();                                    // 100 loop ticks of 16 ms: 1.6 s of waving, a frame every 320 ms
+  const repainted = draws(d.logs[0], "drawImage") - imagesAtRest;
+  return { repainted, labelWrites: styleWrites.count - writesAtRest, ticks: 100 };
 });
 
 await section("stillView", () => {
@@ -674,6 +708,21 @@ def test_without_a_2d_context_the_office_says_why_and_lists_every_agent(got):
     assert o["rows"] == 30 and o["figures"] == 24 and o["note"] == ["6 more agents are not drawn; they are listed below.", False]
     assert o["labels"] <= 12, "at most MAX_LABELS labels"
     assert got["loading"]["count"] == "Loading the agents..." and got["loading"]["queued"] == 0
+
+
+@needs_node
+def test_with_the_loop_running_the_wander_timer_lets_no_time_pass_so_it_passes_once(got):
+    t = got["onePassOfTime"]
+    assert t["queue"] == 1, "the typing keeps the loop running"
+    assert t["spots"] == t["agents"], f"no idle figure got up: the timer's time was not added to the loop's ({t['spots']} places for 4 figures)"
+
+
+@needs_node
+def test_a_frame_whose_figures_did_not_change_paints_nothing_and_rewrites_no_label(got):
+    n = got["noRepaint"]
+    assert n["ticks"] == 100 and n["repainted"] > 0, "a waving figure is repainted when its frame changes"
+    assert n["repainted"] <= 100 * 16 / 320 + 2 and n["repainted"] < 100 / 3 / 2, f"about one repaint every 320 ms while it waves, not one for each of the loop's frames: {n['repainted']}"
+    assert n["labelWrites"] == 2 * n["repainted"], "the labels are placed after a repaint only (two properties each)"
 
 
 @needs_node
