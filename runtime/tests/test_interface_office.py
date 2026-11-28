@@ -30,15 +30,18 @@ import { escapeStep } from "@JS@/frame/escape.js";
 import * as fm from "@JS@/floor-model.js";
 import * as model from "@JS@/model.js";
 import { officeOf, fnv1a32 } from "@JS@/office/office-model.js";
+import { lookFor } from "@JS@/office/look.js";
+import { appearanceKey } from "@JS@/office/art/character/appearance.js";
 import { buildRoom, MAX_SEATS } from "@JS@/office/room.js";
 import { BLOCKED, FREE, SEAT, WalkGrid, PathFinder } from "@JS@/office/astar.js";
 import { createWalkers, placeOf, seeded, WANDER_MS } from "@JS@/office/walk.js";
 import { createSprites } from "@JS@/office/sprites.js";
-import { paintPlaceholder } from "@JS@/office/placeholder.js";
 import { fitScale } from "@JS@/office/scene.js";
 import { EN, word } from "@JS@/office/words.js";
 import { createOfficeView } from "@JS@/views/office.js";
 
+// the browser's ImageData, which the art's sprites make from a buffer
+globalThis.ImageData = class ImageData { constructor(data, width, height) { this.data = data; this.width = width; this.height = height; } };
 const out = { errors: [] };
 async function section(name, fn) {
   try { out[name] = await fn(); } catch (e) { out.errors.push(`${name}: ${e && e.stack}`); }
@@ -66,6 +69,20 @@ function snapshotOf(extra = {}) {
   return { loaded: true, projects: [{ id: P, name: "Larkspur Studio", config: { accepted: true } }], details: { [P]: detail }, tasks: {} };
 }
 
+/** Nobody runs and nobody waits: every agent is idle at its seat (nothing animates). */
+function stillSnapshot() {
+  const snap = snapshotOf();
+  snap.details[P].status.requests = [];
+  snap.details[P].status.pending = [];
+  return snap;
+}
+/** Only marketing waits for the person: it walks to the board and waves; with its decision answered it walks back and sits. */
+function waitingSnapshot(waits) {
+  const snap = stillSnapshot();
+  if (waits) snap.details[P].status.pending = [{ id: 4, kind: "question", title: "Which tone?", task_id: 9, agent: "marketing", created_at: ago(1) }];
+  return snap;
+}
+
 // ---- 1. the router and Escape
 await section("router", () => {
   const route = router.parse(`#/p/${P}/office`);
@@ -78,7 +95,7 @@ await section("model", () => {
   const snap = snapshotOf();
   const found = officeOf(snap, P, NOW);
   return { count: found.count, rows: model.waitingRows(snap, NOW, P).length, ready: found.ready, accepted: found.accepted,
-    agents: found.agents.map((a) => ({ name: a.name, display: a.display, state: a.state, decisions: a.decisions, link: a.link, hue: a.look.hue })),
+    agents: found.agents.map((a) => ({ name: a.name, display: a.display, state: a.state, decisions: a.decisions, link: a.link, key: appearanceKey(a.look), top: a.look.top })),
     missing: [officeOf(snap, "ffffffffffff", NOW), officeOf({ projects: snap.projects, details: {} }, P, NOW)],
     fnv: [fnv1a32(""), fnv1a32("a"), fnv1a32("foobar")],
     unaccepted: officeOf({ ...snap, projects: [{ id: P, name: "Larkspur Studio", config: { accepted: false } }] }, P, NOW).agents.map((a) => a.state) };
@@ -231,27 +248,27 @@ await section("reduced", () => {
   walkers.retarget(agents, { reduced: true });
   const at = walkers.positions()[2];
   walkers.advance(WANDER_MS * 3, 0, () => 0);
-  return { moving: walkers.moving(), at: [at.x, at.y], board0: [room.board[0].x, room.board[0].y], after: walkers.positions().map((p) => [p.x, p.y, p.pose]) };
+  return { moving: walkers.moving(), at: [at.x, at.y], board0: [room.board[0].x, room.board[0].y], after: walkers.positions().map((p) => [p.x, p.y, p.pose, p.frame]) };
 });
 
 // ---- 8. the sprite cache
 await section("sprites", () => {
-  const calls = [];
-  const sprites = createSprites({ paint: (ctx, spec) => calls.push(spec), surface: (w, h) => ({ canvas: { w, h, id: calls.length }, ctx: {} }) });
-  const look = { hue: 120 };
-  const right = sprites.get(look, "walk", 0, "right");
-  const left = sprites.get(look, "walk", 0, "left");
+  const surfaces = [];
+  const sprites = createSprites({
+    surface: (w, h) => { const made = { canvas: { w, h, id: surfaces.length }, ctx: { putImageData: (data) => { made.data = data; } } }; surfaces.push(made); return made; },
+    imageData: (buf) => ({ width: buf.w, height: buf.h, data: buf.data }),
+  });
+  const look = lookFor("engineering");
+  const other = lookFor("design");
+  const a = sprites.get(look, "walk", 0, "right");
+  const b = sprites.get(look, "walk", 0, "left");
   sprites.get(look, "walk", 0, "right");
+  sprites.get(look, "walk", 4, "right");      // a frame past the last wraps round to frame 0: the cache hit
   sprites.get(look, "walk", 1, "right");
-  sprites.get(look, "stand", 0, "down");
-  sprites.get({ hue: 121 }, "stand", 0, "down");
-  const log = [];
-  const ctx = { fillStyle: "", fillRect: (...a) => log.push([ctx.fillStyle, ...a]) };
-  paintPlaceholder(ctx, { look, pose: "walk", frame: 0, dir: "up" });
-  const colours = [...new Set(log.map((l) => l[0]))];
-  return { paints: calls.length, same: right.image === left.image, mirror: [right.mirror, left.mirror], size: sprites.size(), dirs: calls.map((c) => c.dir),
-    surfaceSize: [right.image.w, right.image.h], colours, rects: log.length, body: log.find((l) => l[1] === 4 && l[2] === 10), head: log.find((l) => l[1] === 5 && l[2] === 2),
-    stripe: log.filter((l) => l[3] === 1 && l[4] === 12).length };
+  sprites.get(look, "type", 0, "up");
+  sprites.get(other, "type", 0, "up");
+  return { paints: sprites.paints(), surfaces: surfaces.length, sameRight: a.image === sprites.get(look, "walk", 0, "right").image, differentLeft: a.image !== b.image,
+    size: sprites.size(), imageSize: [a.w, a.h], surfaceSize: [a.image.w, a.image.h], put: surfaces.every((m) => m.data && m.data.width === 24 && m.data.height === 34) };
 });
 
 // ---- 9. the zoom
@@ -262,12 +279,13 @@ await section("zoomWhole", () => fitScale({ cssW: 400, cssH: 300, dpr: 1, roomW:
 // ---- 10, 11, 7b. the view
 function recordingContext(log) {
   const ctx = { fillStyle: "", imageSmoothingEnabled: true };
-  for (const name of ["fillRect", "clearRect", "drawImage", "save", "restore", "translate", "scale"]) ctx[name] = (...a) => log.push([name, ...a]);
+  for (const name of ["fillRect", "clearRect", "drawImage", "save", "restore", "translate", "scale", "putImageData"]) ctx[name] = (...a) => log.push([name, ...a]);
   return ctx;
 }
+const styleWrites = { count: 0 };
 function stubFrame() {
   const patch = document.createElement.bind(document);
-  document.createElement = (tag) => { const n = patch(tag); n.style = { props: {}, setProperty(k, v) { this.props[k] = v; } }; return n; };
+  document.createElement = (tag) => { const n = patch(tag); n.style = { props: {}, setProperty(k, v) { this.props[k] = v; styleWrites.count += 1; } }; return n; };
   return { sceneHost: new FakeNode("div"), main: new FakeNode("main") };
 }
 const all = (root) => [...root.walk()];
@@ -298,6 +316,7 @@ await section("view", () => {
   const before = { queued: d.queue.length };
   d.frameRun();
   const log = d.logs[0];
+  const figureDraws = draws(log, "drawImage");
   const rows = byClass(d.frame.main, "wb-office-row");
   const count = byClass(d.frame.main, "wb-office-count")[0];
   const fourText = count.textContent;
@@ -326,7 +345,7 @@ await section("view", () => {
   return {
     queuedAfterUpdate: before.queued, countText: [fourText, one], regionAttrs: [region.attrs.role, region.attrs["aria-labelledby"]], listLabel: list.attrs["aria-label"],
     rows: rows.map((r) => [r.children[0].textContent, r.children[1].textContent, r.attrs.href, r.children.length > 2 ? r.children[2].textContent : null]),
-    rowLabels: rows.map((r) => r.attrs["aria-label"]), rowClick, figureDraws: draws(log, "drawImage"), mirrorSaves: draws(log, "save"),
+    rowLabels: rows.map((r) => r.attrs["aria-label"]), rowClick, figureDraws, mirrorSaves: draws(log, "save"),
     labels: labels.map((l) => [l.attrs["aria-hidden"], l.hidden, l.children[0].textContent, l.children[1].textContent, Object.keys(l.style.props)]),
     picked, idleFrames, stats, same, kept, left: [byClass(d.frame.main, "wb-office-panel").length, byClass(d.frame.sceneHost, "wb-office-labels").length, all(d.frame.sceneHost).filter((n) => n.tagName === "CANVAS").length],
     warnMarks: log.filter((e) => e[0] === "fillRect" && e[3] !== undefined && e[3] === e[4]).length,
@@ -357,16 +376,58 @@ await section("reducedView", () => {
 
 await section("walkingView", () => {
   const d = driver();
-  const snap = snapshotOf();
-  snap.details[P].status.pending = [];
-  d.view.update({ snapshot: snap, route, now: NOW, reload: 1 });
-  while (d.frameRun()) { if (d.queue.length > 5) break; }
+  d.view.update({ snapshot: waitingSnapshot(false), route, now: NOW, reload: 1 });
+  d.frameRun();
   const quiet = [d.queue.length, d.timers.length, d.timers[0] && d.timers[0][1]];
-  const waiting = snapshotOf();
-  d.view.update({ snapshot: waiting, route, now: NOW, reload: 2 });
+  d.view.update({ snapshot: waitingSnapshot(true), route, now: NOW, reload: 2 });
   let frames = 0;
-  while (d.frameRun() && frames < 400) frames += 1;
-  return { quiet, frames, ended: d.queue.length };
+  while (frames < 400 && d.frameRun()) frames += 1;
+  const waving = d.queue.length;
+  d.view.update({ snapshot: waitingSnapshot(false), route, now: NOW, reload: 3 });
+  let back = 0;
+  while (back < 4000 && d.frameRun()) back += 1;
+  return { quiet, frames, waving, back, ended: d.queue.length };
+});
+
+/** One agent works and one is idle, so the loop runs (typing) and an idle figure also has its wander timer. */
+function mixedSnapshot() {
+  const snap = stillSnapshot();
+  snap.details[P].status.requests = [{ id: 14, title: "Spring campaign", state: "ready", routing: false,
+    tasks: [{ id: 5, key: "build", skill: "eng-implement", state: "running", agent: "engineering", title: "Build the page" }] }];
+  return snap;
+}
+
+await section("onePassOfTime", () => {
+  const d = driver();
+  d.view.update({ snapshot: mixedSnapshot(), route, now: NOW, reload: 1 });
+  d.frameRun();
+  // the loop runs (engineering types) while the others sit idle: their wander timer must not let time pass on top of the loop's own
+  const fire = () => { const [fn] = d.timers[d.timers.length - 1]; fn(); };
+  for (let i = 0; i < 60; i++) fire();      // 60 s of timer: idle figures would have wandered (they rest 4 to 12 s) if each tick advanced them
+  const mark = d.logs[0].length;
+  for (let i = 0; i < 20; i++) d.frameRun();
+  const spots = new Set(d.logs[0].slice(mark).filter((e) => e[0] === "drawImage").map((e) => `${e[2]},${e[3]}`));
+  return { spots: spots.size, agents: 4, queue: d.queue.length };
+});
+
+await section("noRepaint", () => {
+  const d = driver();
+  const one = waitingSnapshot(true);
+  one.details[P].agents = [agent("marketing")];        // one figure, so that nobody else wanders or walks
+  d.view.update({ snapshot: one, route, now: NOW, reload: 1 });
+  for (let i = 0; i < 900; i++) d.frameRun();                                    // marketing walks to the board (about 4 s) and starts waving
+  const writesAtRest = styleWrites.count, imagesAtRest = draws(d.logs[0], "drawImage");
+  for (let i = 0; i < 100; i++) d.frameRun();                                    // 100 loop ticks of 16 ms: 1.6 s of waving, a frame every 320 ms
+  const repainted = draws(d.logs[0], "drawImage") - imagesAtRest;
+  return { repainted, labelWrites: styleWrites.count - writesAtRest, ticks: 100 };
+});
+
+await section("stillView", () => {
+  const d = driver();
+  d.view.update({ snapshot: stillSnapshot(), route, now: NOW, reload: 1 });
+  const first = d.frameRun();
+  const after = [d.frameRun(), d.frameRun(), d.frameRun()];
+  return { first, after, queue: d.queue.length, figureDraws: draws(d.logs[0], "drawImage") };
 });
 
 await section("fallback", () => {
@@ -477,7 +538,7 @@ def test_the_office_number_counts_open_decisions_not_agents(got):
     assert by["engineering"]["link"] == f"#/p/{PROJECT}/floor/engineering/inbox/2"
     assert by["planning"]["link"] == f"#/p/{PROJECT}/lobby/conversation/request/14", "a plan of a request opens in the conversation"
     assert by["design"]["link"] == f"#/p/{PROJECT}/floor/design", "an agent with no decision links to its floor"
-    assert len({a["hue"] for a in m["agents"]}) == 4 and all(0 <= a["hue"] < 360 for a in m["agents"])
+    assert len({a["key"] for a in m["agents"]}) == 4 and all(re.fullmatch(r"#[0-9a-f]{6}", a["top"]) for a in m["agents"]), "four agents, four looks, each with its accent as the top"
     assert m["missing"] == [{"ready": False}, {"ready": False}]
     assert m["fnv"] == [2166136261, 3826002220, 3214735720], "32-bit FNV-1a"
     assert m["unaccepted"] == ["off"] * 4, "a project that is not accepted shows its agents off"
@@ -539,8 +600,8 @@ def test_each_state_has_its_place_and_an_unreachable_place_is_reached_at_once(go
     assert p["waiting"] == p["board2"], "one that waits stands at the board, in its turn"
     assert w["startMoving"] is False, "a figure that arrives is placed, not walked in"
     assert w["walkMoving"] is True and w["walkPose"] == "walk", "a change of state walks"
-    assert w["mid"]["moved"] is True and w["mid"]["dir"] in ("up", "right", "down", "left") and w["mid"]["frame"] in (0, 1)
-    assert w["arrived"] == [w["board0"]["x"], w["board0"]["y"], False, "stand"]
+    assert w["mid"]["moved"] is True and w["mid"]["dir"] in ("up", "right", "down", "left") and w["mid"]["frame"] in (0, 1, 2, 3), "a walk has four frames"
+    assert w["arrived"] == [w["board0"]["x"], w["board0"]["y"], False, "raise_hand"], "one that waits for the person stands at the board and waves"
     assert w["unreachable"][0] is False and w["unreachable"][1] == w["unreachable"][2], "no path: on the place at once, nothing to walk"
     assert w["beforeWander"] is False and w["wandering"] is True, "an idle figure at rest for WANDER_MS gets up"
     assert w["noRepeatOnRetarget"] is False, "a reload that changes nothing does not send a figure back"
@@ -555,7 +616,8 @@ def test_each_state_has_its_place_and_an_unreachable_place_is_reached_at_once(go
 def test_reduced_motion_places_agents_without_a_walk_and_a_hidden_tab_draws_nothing(got):
     r = got["reduced"]
     assert r["moving"] is False and r["at"] == r["board0"], "reduced motion: on the place at once"
-    assert all(p[2] == "stand" for p in r["after"]) and r["after"][0][:2] != r["board0"], "and nobody wanders"
+    assert [p[2] for p in r["after"]] == ["sit", "sit", "raise_hand", "sit"] and r["after"][0][:2] != r["board0"], "and nobody wanders"
+    assert all(p[3] == 0 for p in r["after"]), "every figure holds frame 0"
     assert got["reducedView"]["moving"] == 1 and got["reducedView"]["timers"] == 0, "one frame for the change, then no walking frames and no wander timer"
     h = got["hidden"]
     assert h["queued"] == 0 and h["ran"] is False and not any(h["draws"]), "a hidden document schedules and draws nothing"
@@ -563,14 +625,12 @@ def test_reduced_motion_places_agents_without_a_walk_and_a_hidden_tab_draws_noth
 
 
 @needs_node
-def test_the_sprite_cache_paints_each_pose_once_and_mirrors_left(got):
-    s = got["sprites"]
-    assert s["paints"] == 4, "right/walk/0, right/walk/1, down/stand/0 and another hue; the second right/walk/0 and the left one are the cache"
-    assert s["same"] is True and s["mirror"] == [False, True], "left is the right image, mirrored when drawn"
-    assert "left" not in s["dirs"] and s["size"] == {"w": 16, "h": 24} and s["surfaceSize"] == [16, 24]
-    assert all(re.fullmatch(r"hsl\(120 \d+% \d+%\)", c) for c in s["colours"]), "the placeholder writes hsl strings of the agent's hue only"
-    assert s["body"][1:] == [4, 10, 8, 12] and s["head"][1:] == [5, 2, 6, 7] and s["body"][0] == "hsl(120 45% 55%)" and s["head"][0] == "hsl(120 30% 75%)"
-    assert s["stripe"] == 1, "a figure seen from behind has a 1 px darker stripe down its back"
+def test_the_sprite_cache_paints_each_look_pose_frame_and_direction_once_at_the_painters_size(got):
+    c = got["sprites"]
+    assert c["paints"] == 5 == c["surfaces"], "right/walk/0, left/walk/0, right/walk/1, up/type/0 and another look; a repeat and a frame past the last are the cache"
+    assert c["sameRight"] is True and c["differentLeft"] is True, "the renderer draws left and right itself (right is its flipped left): nothing is mirrored when drawn"
+    assert c["size"] == {"w": 24, "h": 34, "ax": 12, "ay": 31} and c["imageSize"] == [24, 34] == c["surfaceSize"], "the size and the anchor are the painter's"
+    assert c["put"] is True, "every surface got the figure's image data"
 
 
 @needs_node
@@ -595,7 +655,7 @@ def test_turning_reduced_motion_on_stops_the_wander_and_settles_the_figures_and_
 @needs_node
 def test_a_snapshot_that_stops_being_ready_leaves_what_was_shown_and_the_count_alone(got):
     s = got["staleView"]
-    assert s["count"] == "4 decisions waiting for you" and s["rows"] == 4 and s["figures"] == 4 and s["queued"] == 0
+    assert s["count"] == "4 decisions waiting for you" and s["rows"] == 4 and s["figures"] == 4 and s["queued"] == 1
 
 
 @needs_node
@@ -622,8 +682,8 @@ def test_the_view_draws_the_room_lists_every_agent_and_shows_the_count(got):
     assert v["picked"]["planning"] == f"#/p/{PROJECT}/lobby/conversation/request/14" and v["picked"]["nowhere"] == "#/"
     assert len(v["labels"]) == 4 and all(l[0] == "true" for l in v["labels"]), "the labels are decoration: the list is the accessible twin"
     assert all("--wb-x" in l[4] and "--wb-y" in l[4] for l in v["labels"]) and not any(l[1] for l in v["labels"])
-    assert v["idleFrames"] == [False, False, False] and v["stats"][0] == 0, "no frame is scheduled while nothing moves"
-    assert v["same"] == 0, "an update that changes nothing draws nothing"
+    assert v["idleFrames"] == [True, True, True] and v["stats"][0] == 1, "frames go on while an agent types or waves, one at a time"
+    assert v["same"] == 1, "an update that changes nothing adds no frame to the one the running loop has"
     assert v["kept"] is True, "the list is rebuilt only when its text or links changed"
     assert v["left"] == [0, 0, 0], "dispose removes the panel, the labels and the canvas"
 
@@ -632,7 +692,10 @@ def test_the_view_draws_the_room_lists_every_agent_and_shows_the_count(got):
 def test_a_figure_walks_frame_by_frame_and_the_loop_stops_when_it_arrives(got):
     w = got["walkingView"]
     assert w["quiet"][0] == 0, "nothing runs while everybody sits"
-    assert 0 < w["frames"] < 400 and w["ended"] == 0, "a walk is some frames and then none"
+    assert w["frames"] == 400 and w["waving"] == 1, "one that waits walks to the board and waves: its frames go on"
+    assert 0 < w["back"] < 4000 and w["ended"] == 0, "a walk back to the seat is some frames and then none: a seated figure that is idle does not animate"
+    s = got["stillView"]
+    assert s["first"] is True and s["after"] == [False, False, False] and s["queue"] == 0 and s["figureDraws"] == 4, "an office where nobody works, waits or walks is drawn once and then still"
 
 
 @needs_node
@@ -648,6 +711,21 @@ def test_without_a_2d_context_the_office_says_why_and_lists_every_agent(got):
 
 
 @needs_node
+def test_with_the_loop_running_the_wander_timer_lets_no_time_pass_so_it_passes_once(got):
+    t = got["onePassOfTime"]
+    assert t["queue"] == 1, "the typing keeps the loop running"
+    assert t["spots"] == t["agents"], f"no idle figure got up: the timer's time was not added to the loop's ({t['spots']} places for 4 figures)"
+
+
+@needs_node
+def test_a_frame_whose_figures_did_not_change_paints_nothing_and_rewrites_no_label(got):
+    n = got["noRepaint"]
+    assert n["ticks"] == 100 and n["repainted"] > 0, "a waving figure is repainted when its frame changes"
+    assert n["repainted"] <= 100 * 16 / 320 + 2 and n["repainted"] < 100 / 3 / 2, f"about one repaint every 320 ms while it waves, not one for each of the loop's frames: {n['repainted']}"
+    assert n["labelWrites"] == 2 * n["repainted"], "the labels are placed after a repaint only (two properties each)"
+
+
+@needs_node
 def test_the_words_use_plural_rules_and_fall_back_to_english(got):
     w = got["words"]
     assert (w["one"], w["zero"], w["many"]) == ("1 decision waiting for you", "0 decisions waiting for you", "4 decisions waiting for you")
@@ -660,11 +738,14 @@ def test_the_words_use_plural_rules_and_fall_back_to_english(got):
 
 def test_the_office_writes_nothing_loads_no_3d_and_styles_every_class_it_builds():
     files = sorted(OFFICE.glob("*.js")) + [JS / "views" / "office.js"]
-    assert {f.name for f in files} >= {"astar.js", "office-model.js", "placeholder.js", "room.js", "scene.js", "sprites.js", "walk.js", "words.js", "office.js"}
+    assert {f.name for f in files} >= {"astar.js", "hash.js", "look.js", "office-model.js", "poses.js", "room.js", "scene.js", "sprites.js", "walk.js", "words.js", "office.js"}
     css = interface_css()
+    assert not (OFFICE / "placeholder.js").exists(), "nothing but the art's renderer paints a figure"
     for path in files:
         text = path.read_text(encoding="utf-8")
-        assert not re.search(r"\bapi\.|from \"\.\./api\.js\"|from \"\./api\.js\"|\bfetch\(", text), f"{path.name} reads or writes through the client"
+        if path.name != "look.js":      # the figures' colours are the art's own (office/art/) and the look's palettes (look.js); no other module writes a colour
+            assert not re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(", text), f"{path.name} writes a colour of its own: the page's tokens decide"
+        assert not re.search(r"\bapi\.|from \"\.\./api\.js\"|from \"\./api\.js\"|\bfetch\(", text.replace("./art/api.js", "")), f"{path.name} reads or writes through the client"   # art/api.js is the art's own typedef module
         assert not re.search(r"scene/engine\.js|js/three\.js|from \"[./]*three\.js\"|vendor/three", text), f"{path.name} loads the 3D scene"
         assert not re.search(r"localStorage|sessionStorage|innerHTML|insertAdjacentHTML|setAttribute\(\"style\"", text), path.name
         assert not re.search(r"https?://", text), path.name
