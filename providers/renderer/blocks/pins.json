@@ -45,7 +45,7 @@
   "oh/sticker/block.json": "391aa79bebf14ae5953200bfbdf42c111e3276befb1ed78dc3f6df276c16846e",
   "oh/sticker/renderat.html": "ca786b249236ecefb1b74c4557080cce2ede8c20a46518d47ee030336c60ae08",
   "oh/title-card/block.json": "046240f5d18929afd80259dd4c8f369bb2e3d43fde98fe3c822dec6cee2d23bc",
-  "oh/title-card/renderat.html": "7bde9ad5b25c51bdb9f8dea15eb64685a62b0ebb26647c013330f595273f6dde"
+  "oh/title-card/renderat.html": "87891c34469a60a2c63dce91dea6e6034ad0cce84b7a203ee27afd8c6f1a8aa4"
  },
  "note": "sha256 of every block file, every engines file and the hf: allowlist. A file whose hash differs is refused, and a render records the sha256 of this file as blocks_sha256. Rewritten by `ffmpeg.py pin-blocks --confirmed` after a reviewed change, together with catalogue.json."
 }

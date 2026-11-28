@@ -114,7 +114,7 @@ function drawSlam(t, data, M, P) {
     const span = document.createElement('span');
     span.className = 'w';
     span.textContent = word;
-    if (i === M.accent_word) span.style.color = M.accent;
+    if (i === M.accent_word) span.style.color = col(M.accent);
     hs.appendChild(span);
   });
   // The source's size rule (from the character count, so that the line fits `fit_px`), counted for at most `ref_chars` characters: a longer phrase keeps the size of the source's own

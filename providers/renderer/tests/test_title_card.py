@@ -121,7 +121,7 @@ def test_the_look_holds_the_registrys_numbers_converted_to_the_frame():
     # headline-slam: 10.5cqw type, a 56cqw line, 0.62 em a character counted for at most 20 characters (the clip's phrase), the shake in cqw and cqh
     assert SLAM["font_px"] == pytest.approx(10.5 * CQW, abs=0.05) and SLAM["fit_px"] == SLAM["wrap_px"] == pytest.approx(56 * CQW, abs=0.05) and SLAM["ref_chars"] == 20
     assert SLAM["min_height_px"] == pytest.approx(22 * CQH, abs=0.05) and SLAM["gap_px"] == pytest.approx(2 * CQW, abs=0.05)
-    assert (SLAM["weight"], SLAM["line"], SLAM["char_em"], SLAM["fg"], SLAM["accent"], SLAM["accent_word"]) == (900, 0.88, 0.62, "#f8fafc", "#71f5a7", 1)
+    assert (SLAM["weight"], SLAM["line"], SLAM["char_em"], SLAM["fg"], SLAM["accent"], SLAM["accent_word"]) == (900, 0.88, 0.62, "#f8fafc", "accent", 1)
     assert SLAM["spacing_px"] == pytest.approx(-0.5 * CQW, abs=0.01)
     assert (SLAM["in"], SLAM["out"], SLAM["land"], SLAM["from_scale"]) == (0.72, 0.46, 0.58, 1.6) and SLAM["shake_frame"] == pytest.approx(1 / 30, abs=1e-6)
     assert SLAM["shake"] == [[pytest.approx(0.55 * CQW, abs=0.01), pytest.approx(-0.3 * CQH, abs=0.01)], [pytest.approx(-0.38 * CQW, abs=0.01), pytest.approx(0.2 * CQH, abs=0.01)]]
@@ -190,8 +190,8 @@ def count(shot, test):
     return sum(1 for y in range(0, 1920, 6) for x in range(0, 1080, 6) if rows[y][x * bpp + 3] > 250 and test(*rows[y][x * bpp:x * bpp + 3]))
 
 
-def greenish(r, g, b):          # the slam accent #71f5a7
-    return 90 < r < 140 and g > 220 and 140 < b < 190
+def greenish(r, g, b):          # the slam accent: the theme's #FFC93C (the clip's yellow), not the source's green
+    return r > 235 and 170 < g < 230 and b < 110
 
 
 @needs_browser
@@ -289,7 +289,7 @@ def test_slam_draws_the_clips_phrase_as_the_clip_does_and_a_28_character_phrase_
 @needs_browser
 def test_slam_colours_the_second_word_green_and_a_single_word_has_no_accent(tmp_path):
     ((two, shot_two),) = draw(tmp_path, {"text": "Ship it today", "style": "slam"})
-    assert [w[1] for w in two["words"]] == ["rgb(248, 250, 252)", "rgb(113, 245, 167)", "rgb(248, 250, 252)"]
+    assert [w[1] for w in two["words"]] == ["rgb(248, 250, 252)", "rgb(255, 201, 60)", "rgb(248, 250, 252)"]
     assert count(decode(shot_two), greenish) > 5
     ((one, shot_one),) = draw(tmp_path / "b", {"text": "Interest", "style": "slam"})
     assert [w[1] for w in one["words"]] == ["rgb(248, 250, 252)"] and count(decode(shot_one), greenish) == 0
