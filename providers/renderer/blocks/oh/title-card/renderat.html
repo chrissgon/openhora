@@ -95,17 +95,18 @@ function drawCalm(t, data, C, P) {
 
 // `slam`: the source's headline, one line. The size comes from the character count as in the source (so that the 1.6 overshoot stays inside the width); a measured guard
 // shrinks a phrase of wide letters whose real width is over the cap. Its envelope is IN (the slam and the three-frame shake), a HOLD drifting up and back, OUT (the whip up).
-function drawSlam(t, data, M, P) {
+function drawSlam(t, data, M, P, L) {
   const hs = document.getElementById('hs');
   const stage = document.getElementById('slam');
   hs.replaceChildren();
   hs.style.transform = 'none';
   hs.style.width = M.wrap_px + 'px';
-  hs.style.minHeight = M.min_height_px + 'px';
-  hs.style.columnGap = M.gap_px + 'px';
+
   hs.style.fontWeight = M.weight;
   hs.style.lineHeight = String(M.line);
-  hs.style.letterSpacing = M.spacing_px + 'px';
+  hs.style.letterSpacing = M.spacing_em + 'em';
+  hs.style.columnGap = M.gap_em + 'em';
+  hs.style.minHeight = M.min_height_em + 'em';
   hs.style.textShadow = M.shadow;
   hs.style.color = col(P.color || M.fg);
   hs.style.flexWrap = 'wrap';
@@ -117,26 +118,25 @@ function drawSlam(t, data, M, P) {
     if (i === M.accent_word) span.style.color = col(M.accent);
     hs.appendChild(span);
   });
-  // The source's size rule (from the character count, so that the line fits `fit_px`), counted for at most `ref_chars` characters: a longer phrase keeps the size of the source's own
-  // clip and wraps onto more lines inside `wrap_px`, at the spaces, never inside a word; only a single word wider than the width shrinks the type.
-  const counted = Math.min(P.text.length, M.ref_chars);
-  let fs = M.font_px;
-  if (counted * M.font_px * M.char_em > M.fit_px) fs = M.fit_px / (counted * M.char_em);
-  hs.style.fontSize = fs.toFixed(2) + 'px';
+  // Sized for the portrait frame (the maintainer's choice, 2026-11-28): the largest type, from `max_px` down by 6 percent a step, at which the words wrap at the spaces into at most
+  // `max_lines` lines no wider than `wrap_px` and no taller than `max_h`; a word is never broken. Everything else of the source is in em of the type, so it scales with it.
+  let fs = M.max_px;
+  hs.style.fontSize = fs + 'px';
   const spans = Array.from(hs.children);
+  const lines = function () { return new Set(spans.map(function (e) { return Math.round(e.getBoundingClientRect().top); })).size; };
   const widest = function () { return spans.reduce(function (m, e) { return Math.max(m, e.getBoundingClientRect().width); }, 0); };
-  while (widest() > M.wrap_px && fs > SIZE_FLOOR) { fs = fs * 0.94; hs.style.fontSize = fs.toFixed(2) + 'px'; }
+  while ((widest() > M.wrap_px || lines() > M.max_lines || hs.offsetHeight > L.max_h) && fs > SIZE_FLOOR) { fs = fs * 0.94; hs.style.fontSize = fs.toFixed(2) + 'px'; }
   const D = data.duration;
   const scale = D < M.in + M.out ? D / (M.in + M.out) : 1;
   const IN = M.in * scale, OUT = M.out * scale, LAND = M.land * scale, SF = M.shake_frame * scale;
   const HOLD = Math.max(0, D - IN - OUT), OUT_START = IN + HOLD;
   const p = expoOut(seg(t, 0, LAND));
   let y = 0;
-  if (HOLD > 0 && t >= IN) y = t < IN + HOLD / 2 ? M.hold_drift_px * sineInOut(seg(t, IN, IN + HOLD / 2)) : M.hold_drift_px * sineInOut(1 - seg(t, IN + HOLD / 2, IN + HOLD));
+  if (HOLD > 0 && t >= IN) y = fs * (t < IN + HOLD / 2 ? M.hold_drift_em * sineInOut(seg(t, IN, IN + HOLD / 2)) : M.hold_drift_em * sineInOut(1 - seg(t, IN + HOLD / 2, IN + HOLD)));
   if (t >= OUT_START) y += M.out_rise_px * power4In(seg(t, OUT_START, OUT_START + OUT));
   hs.style.opacity = p.toFixed(3);
   hs.style.transform = 'translateY(' + y.toFixed(2) + 'px) scale(' + (M.from_scale + (1 - M.from_scale) * p).toFixed(4) + ')';
-  const a = M.shake[0], b = M.shake[1];                                                            // the stage's three frames: out to a, over to b, back to rest
+  const a = M.shake_em[0].map(function (v) { return v * fs; }), b = M.shake_em[1].map(function (v) { return v * fs; });                                                            // the stage's three frames: out to a, over to b, back to rest
   const s1 = power2Out(seg(t, LAND, LAND + SF)), s2 = power2Out(seg(t, LAND + SF, LAND + 2 * SF)), s3 = power2Out(seg(t, LAND + 2 * SF, LAND + 3 * SF));
   const sx = t < LAND + SF ? a[0] * s1 : (t < LAND + 2 * SF ? a[0] + (b[0] - a[0]) * s2 : b[0] * (1 - s3));
   const sy = t < LAND + SF ? a[1] * s1 : (t < LAND + 2 * SF ? a[1] + (b[1] - a[1]) * s2 : b[1] * (1 - s3));
@@ -151,7 +151,7 @@ window.renderAt = function (t, data) {
   calm.style.display = style === 'calm' ? 'flex' : 'none';
   slam.style.display = style === 'slam' ? 'flex' : 'none';
   const L = data.look;
-  if (style === 'slam') drawSlam(t, data, L.styles.slam, P);
+  if (style === 'slam') drawSlam(t, data, L.styles.slam, P, L);
   else drawCalm(t, data, L.styles.calm, P);
 };
 </script>
