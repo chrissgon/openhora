@@ -449,46 +449,65 @@ def test_f12_the_transitions_are_drawn_twice_identically_and_the_speaker_changes
     assert cruns[0].out["sha256"] == cruns[1].out["sha256"], [r.out["sha256"] for r in cruns]
 
 
-# ---------------------------------------------------------------- F14 the picture card over the sharp shot (P4b, P4c, C5)
+# ---------------------------------------------------------------- F14 the carousel over the blurred shot and the picture card over the sharp one (P4b, P4c, P4d, C5)
 
-def with_focus_card(lab, beats_file: Path, name: str) -> Path:
-    """A copy of the cutaway case's beats file whose one layout is a `focus_card` (stamp x; no backdrop: since P4c the card draws over the sharp shot) on the same slot and words."""
+CAROUSEL_SLOTS = {"asset": "beat2", "asset2": "beat2-asset2", "asset3": "beat2-asset3"}
+
+
+def with_cards(lab, beats_file: Path, edl: dict, name: str) -> Path:
+    """A copy of the cutaway case's beats file whose one layout is a `carousel` (three pictures, motion ring, backdrop blur) on the same words, and a `focus_card` (stamp x; no backdrop:
+    since P4c the card draws over the sharp shot) on the words after it, with a slot for each picture."""
     doc = json.loads(Path(beats_file).read_text())
     (layout,) = [e for e in doc["layouts"] if e["preset"] == "cutaway"]
-    layout["preset"], layout["params"] = "focus_card", {"asset": layout["params"]["asset"], "stamp": "x"}
+    later = [w["index"] for w in edl["words"] if w["index"] > layout["word_to"]]
+    assert len(later) >= 6, "the case has too few words after the cutaway for a second card"
+    slot = next(r for r in doc["slots"] if r["slot"] == layout["params"]["asset"])
+    layout["preset"], layout["params"] = "carousel", dict(CAROUSEL_SLOTS, motion="ring", backdrop="blur")
+    doc["slots"] = [r for r in doc["slots"] if r is not slot] + [dict(slot, slot=CAROUSEL_SLOTS[k], param=k, type="image") for k in CAROUSEL_SLOTS]
+    second = {"id": "a9", "beat": 3, "preset": "focus_card", "params": {"asset": "beat3-card", "stamp": "x"}, "word_from": later[0], "word_to": later[-1], "score": 1.0}
+    doc["layouts"].append(second)
+    doc["slots"].append(dict(slot, slot="beat3-card", beat=3, param="asset", type="image"))
     return K.write_json(lab.folder / name, doc)
 
 
 @legs("F14", ("ffmpeg",))
-def test_f14_the_card_over_the_sharp_shot_is_one_sha256_at_four_and_at_two_cpus_and_the_speaker_changes_only_where_the_edit_list_says(engine, lab):
-    """P4b, C5, as changed by P4c. The cutaway case with its layout turned into a `focus_card` (stamp x, the contract kit's picture), rendered at 4 and at 2 cpus: one
-    sha256 (C9). The card takes no backdrop now: the answer has no `blurs_drawn`, the graph has no `bk_` label, the card is in `beats_drawn` with its block, and the band of
-    every output frame outside the card's span is the source frame the kept ranges name (the frames inside are drawn on). The offline test of `test_backdrop_compose.py` proves
-    the blur machinery (which the carousel, P4d, will use) on every frame's md5 on the host's ffmpeg; this leg is the image's ffmpeg 5.1."""
+def test_f14_the_carousel_over_the_blurred_shot_and_the_card_over_the_sharp_one_are_one_sha256_at_four_and_at_two_cpus_and_the_speaker_changes_only_where_the_edit_list_says(engine, lab):
+    """P4b, P4c, P4d, C5. The cutaway case with its layout turned into a `carousel` (three of the contract kit's pictures, `ring`, backdrop `blur`) and a `focus_card` (stamp x) on the
+    words after it, rendered at 4 and at 2 cpus: one sha256 (C9). The answer's `blurs_drawn` is what `_edl.resolve_timeline` makes of the beats (the carousel's span alone: the card
+    takes no backdrop), both are in `beats_drawn` with their blocks, and the band of every output frame outside the two beats' spans is the source frame the kept ranges name
+    (the frames inside are drawn on); a frame inside the blurred span differs from its source frame. The offline test of `test_backdrop_compose.py` proves the blur on every frame's md5
+    on the host's ffmpeg; this leg is the image's ffmpeg 5.1."""
     lab.need(engine)
     transcript = K.build_transcript(CUTAWAY_SENTENCES)
     rec = lab.recording("cutaway", transcript)
     edl_file, beats_file, doc = lab.documents("cutaway-nozoom", rec, transcript, CUTAWAY_POST, ("--zoom", "none", "--push-in", "0"))      # no zoom: a zoomed range scales the band, so frames outside the span could not be read exactly
     assert C.unzoomed_ranges(doc) == list(range(len(doc["kept"])))
-    beats = with_focus_card(lab, beats_file, "beats-f14.json")
+    beats = with_cards(lab, beats_file, doc, "beats-f14.json")
     picture = cutaway_picture(lab.folder)
-    runs = [lab.render(engine, "f14-a-" + engine, rec, edl_file, beats, 4, "0-3", assets={"beat2": picture}),
-            lab.render(engine, "f14-b-" + engine, rec, edl_file, beats, 2, "0-1", assets={"beat2": picture})]
+    assets = {slot: picture for slot in list(CAROUSEL_SLOTS.values()) + ["beat3-card"]}
+    runs = [lab.render(engine, "f14-a-" + engine, rec, edl_file, beats, 4, "0-3", assets=assets),
+            lab.render(engine, "f14-b-" + engine, rec, edl_file, beats, 2, "0-1", assets=assets)]
     for run in runs:
         assert run.rc == 0, (run.out, run.err[-2000:])
     if runs[0].out["sha256"] != runs[1].out["sha256"]:
         listed = [("cpus %s" % s, r.out_dir, Path(r.out["path"]).name, r.out["sha256"]) for s, r in zip(("4", "2"), runs)]
-        pytest.fail("the card over the blurred shot is not independent of the cpu count: %s" % json.dumps(C.mismatch_report(lab.runner(), listed), indent=1))
+        pytest.fail("the carousel over the blurred shot is not independent of the cpu count: %s" % json.dumps(C.mismatch_report(lab.runner(), listed), indent=1))
     from _vocab import load_data, load_vocabulary
     timeline = _edl.resolve_timeline(doc, json.loads(Path(beats).read_text()), load_vocabulary(str(K.VOCABULARY)), load_data())
-    assert "blurs" not in timeline and all("blurs_drawn" not in r.out for r in runs)
-    assert not any("bk_" in a for r in runs for a in r.out.get("ffmpeg_argv", []))
-    want_rows = [(b["id"], b["start_frame"], b["end_frame"]) for b in timeline["beats"] if b["preset"] == "focus_card"]
-    assert [(b["preset"], b["block"]) for b in runs[0].out["beats_drawn"] if b["preset"] == "focus_card"] == [("focus_card", "oh:focus-card")]
-    inside = {f for _, a, b in want_rows for f in range(a, b)}
+    want_rows = [(r["id"], r["start_frame"], r["end_frame"]) for r in timeline["blurs"]]
+    carousel = [b for b in timeline["beats"] if b["preset"] == "carousel"]
+    assert len(carousel) == 1 and want_rows == [(carousel[0]["id"], carousel[0]["start_frame"], carousel[0]["end_frame"])]          # the card has no backdrop: one blurred span, the carousel's
+    assert want_rows and [(r["id"], r["start_frame"], r["end_frame"]) for r in runs[0].out["blurs_drawn"]] == want_rows == \
+        [(r["id"], r["start_frame"], r["end_frame"]) for r in runs[1].out["blurs_drawn"]]
+    drawn = [(b["preset"], b["block"]) for b in runs[0].out["beats_drawn"] if b["preset"] in ("carousel", "focus_card")]
+    assert sorted(drawn) == [("carousel", "oh:carousel"), ("focus_card", "oh:focus-card")]
+    spans = [b for b in timeline["beats"] if b["preset"] in ("carousel", "focus_card")]
+    inside = {f for b in spans for f in range(b["start_frame"], b["end_frame"])}
+    blurred = {f for _, a, b in want_rows for f in range(a, b)}
     got, want = lab.band(Path(runs[0].out["path"])), C.expected_sources(doc["kept"])
-    assert len(got) == doc["out_frames"] and inside
+    assert len(got) == doc["out_frames"] and inside and blurred <= inside
     assert [f for f in range(len(got)) if f not in inside and got[f] != want[f]] == []
+    assert any(got[f] != want[f] for f in blurred)          # the speaker's shot is blurred over the carousel's span
 
 
 # ---------------------------------------------------------------- F13 the caption block a video chooses (P2a)
