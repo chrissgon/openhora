@@ -455,15 +455,6 @@
      "required": true,
      "type": "image"
     },
-    "backdrop": {
-     "default": "blur",
-     "type": "choice",
-     "values": [
-      "blur",
-      "solid",
-      "none"
-     ]
-    },
     "label": {
      "max": 40,
      "type": "text"
@@ -493,13 +484,12 @@
     },
     {
      "asset": "slot-1",
-     "backdrop": "solid",
      "label": "A small picture",
      "stamp": "check"
     }
    ],
    "source": "openhora",
-   "use_when": "a picture of the speaker's is shown as a card while the speaker's own shot stays behind it, blurred"
+   "use_when": "a picture of the speaker's is shown as a card over the speaker's own sharp shot"
   },
   {
    "band": "card",
@@ -644,8 +634,14 @@
       "underline",
       "circle",
       "arrow",
+      "cross",
+      "strike",
       "none"
      ]
+    },
+    "replace": {
+     "max": 24,
+     "type": "text"
     },
     "text": {
      "max": 24,
@@ -670,10 +666,19 @@
     {
      "mark": "arrow",
      "text": "Start here"
+    },
+    {
+     "mark": "cross",
+     "replace": "Pay what you can",
+     "text": "Pay in full"
+    },
+    {
+     "mark": "strike",
+     "text": "The old way"
     }
    ],
    "source": "openhora",
-   "use_when": "one short phrase the speaker says should stand out, with a drawn underline, circle or arrow"
+   "use_when": "one short phrase the speaker says stands out, with a drawn underline, circle, arrow, X or strike and a replacement"
   },
   {
    "band": "card",
@@ -987,7 +992,8 @@
       "bulb",
       "question",
       "exclaim",
-      "eye"
+      "eye",
+      "cross"
      ]
     },
     "side": {
@@ -1006,6 +1012,9 @@
    ],
    "samples": [
     {
+     "glyph": "check"
+    },
+    {
      "glyph": "bulb",
      "side": "right"
     },
@@ -1013,13 +1022,76 @@
      "color": "accent",
      "glyph": "question",
      "side": "left"
+    },
+    {
+     "glyph": "cross"
     }
    ],
    "source": "openhora",
-   "use_when": "a drawn symbol pops beside the speaker's point"
+   "use_when": "a drawn symbol pops beside the speaker's point; a check or an X pops in a round halo"
+  },
+  {
+   "band": "frame",
+   "engines": [
+    "ffmpeg"
+   ],
+   "kind": "layout",
+   "license": [
+    "MIT"
+   ],
+   "may_cross_face": true,
+   "name": "oh:title-card",
+   "namespace": "oh",
+   "natural_duration": 2.0,
+   "params": {
+    "color": {
+     "type": "color"
+    },
+    "note": {
+     "max": 60,
+     "type": "text"
+    },
+    "style": {
+     "default": "calm",
+     "type": "choice",
+     "values": [
+      "calm",
+      "slam"
+     ]
+    },
+    "text": {
+     "max": 40,
+     "required": true,
+     "type": "text"
+    }
+   },
+   "preset": "title_card",
+   "runtimes": [
+    "renderat"
+   ],
+   "samples": [
+    {
+     "text": "Interest"
+    },
+    {
+     "note": "Before you swipe the card",
+     "style": "calm",
+     "text": "Stop splitting every single purchase now"
+    },
+    {
+     "style": "slam",
+     "text": "Ship it today"
+    },
+    {
+     "style": "slam",
+     "text": "Promo\u00e7\u00e3o s\u00f3 hoje, j\u00e1!"
+    }
+   ],
+   "source": "openhora",
+   "use_when": "one keyword the speaker says is shown large on a full-screen card, over the speaker's own sharp shot"
   }
  ],
- "blocks_sha256": "0daff9f2bcbe699694b8cbefb6273f6b2fffc6765c1145b474b4dea7ef503a91",
+ "blocks_sha256": "70e7ef8f28569c5c9a4a0077b0b32bd7c285eeeb97b3a323f5d7a195a9b99609",
  "engines": {
   "ffmpeg": {
    "presets": {
@@ -1035,7 +1107,8 @@
     "pip": "oh:pip",
     "quote": "hf:testimonial-card",
     "split": "oh:split",
-    "sticker": "oh:sticker"
+    "sticker": "oh:sticker",
+    "title_card": "oh:title-card"
    },
    "runtimes": [
     "renderat",

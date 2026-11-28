@@ -160,7 +160,7 @@
    "min_duration": 1.2,
    "max_duration": 2.4,
    "tail": 0.3,
-   "settled": 0.4,
+   "settled": 0.8,
    "looks": {}
   },
   "sticker": {
@@ -168,7 +168,7 @@
    "min_duration": 0.8,
    "max_duration": 1.8,
    "tail": 0.3,
-   "settled": 0.4,
+   "settled": 0.55,
    "looks": {}
   },
   "nametag": {
@@ -184,31 +184,62 @@
    "min_duration": 1.5,
    "max_duration": null,
    "tail": 0.2,
-   "settled": 0.65,
+   "settled": 0.9,
    "page_images": true,
    "looks": {
     "width_frac": 0.6,
-    "radius_px": 28,
     "max_height": 1300,
-    "push": 0.04,
     "enter_seconds": 0.22,
-    "enter_from": 0.06,
     "exit_seconds": 0.18,
+    "swap_start": 0.2,
+    "swap_seconds": 0.7,
+    "defocus_blur_px": 6,
+    "defocus_dim": 0.5,
+    "defocus_scale": 0.92,
+    "radius_px": 22,
+    "border_px": 1.728,
+    "border_color": "#34405a",
+    "surface": "#151c2c",
+    "bar_px": 14.4,
+    "bar_color": "#b8bcc2",
+    "shadow_y_px": 42.24,
+    "shadow_blur_px": 96,
+    "shadow_color": "rgba(7, 10, 18, 0.72)",
     "stamp_delay": 0.55,
-    "stamp_seconds": 0.4,
-    "stamp_from": 1.8,
-    "stamp_size": 0.26,
-    "stamp_stroke": 64,
-    "stamp_tilt": -8,
-    "stamp_x_color": "#FF3B30",
-    "stamp_check_color": "#34C759"
+    "stamp_width_frac": 0.5,
+    "stamp_height_frac": 0.8
+   }
+  },
+  "title_card": {
+   "anchor": "window",
+   "min_duration": 1.75,
+   "max_duration": null,
+   "tail": 0.55,
+   "settled": 1.0,
+   "page_images": false,
+   "looks": {
+    "max_h": 1100,
+    "styles": {
+     "calm": {
+      "lockup_w": 736, "gap_px": 24, "kicker_px": 15.04, "kicker_weight": 600, "kicker_spacing_em": 0.18, "kicker_color": "#b8c0cc",
+      "headline_px": 93, "headline_weight": 600, "headline_line": 0.94, "headline_spacing_em": -0.055, "fg": "#f7f7f2",
+      "in": 1.2, "out": 0.55, "kicker_in": 0.5, "kicker_rise_px": 10.34, "headline_at": 0.28, "headline_in": 0.72, "headline_rise_px": 15.04,
+      "hold_drift_px": -3.06, "out_rise_px": -9.87, "shadow": "0 5.64px 21.15px rgba(0, 0, 0, 0.52)"
+     },
+     "slam": {
+      "max_px": 160, "max_lines": 3, "wrap_px": 820, "weight": 900, "line": 0.88, "spacing_em": -0.0476, "gap_em": 0.1907, "min_height_em": 1.043,
+      "fg": "#f8fafc", "accent": "accent", "accent_word": 1, "shadow": "0 0.0569em 0.2134em rgba(0, 0, 0, 0.52)",
+      "in": 0.72, "out": 0.46, "land": 0.58, "from_scale": 1.6, "shake_frame": 0.0333333, "shake_em": [[0.0524, -0.0142], [-0.0362, 0.0095]],
+      "hold_drift_em": -0.0261, "out_rise_px": -2304
+     }
+    }
    }
   }
  },
  "review_presets": {
   "mark": {
    "kind": "overlay",
-   "summary": "a short phrase drawn large with a hand-drawn underline, circle or arrow",
+   "summary": "a short phrase drawn large with a hand-drawn underline, circle, arrow, X over it or strike through it",
    "main": "text",
    "params": {
     "text": {
@@ -222,12 +253,18 @@
       "underline",
       "circle",
       "arrow",
+      "cross",
+      "strike",
       "none"
      ],
      "default": "underline"
     },
     "color": {
      "type": "color"
+    },
+    "replace": {
+     "type": "text",
+     "max": 24
     }
    }
   },
@@ -250,7 +287,8 @@
       "bulb",
       "question",
       "exclaim",
-      "eye"
+      "eye",
+      "cross"
      ],
      "required": true
     },
@@ -289,7 +327,7 @@
   },
   "focus_card": {
    "kind": "layout",
-   "summary": "a picture of yours as a card in the middle, over your own shot blurred and greyed",
+   "summary": "a picture of yours as a card in the middle, over your own shot",
    "main": "label",
    "params": {
     "asset": {
@@ -308,15 +346,33 @@
       "check"
      ],
      "default": "none"
+    }
+   }
+  },
+  "title_card": {
+   "kind": "layout",
+   "summary": "one keyword large on a full-screen card, over your own shot",
+   "main": "text",
+   "params": {
+    "text": {
+     "type": "text",
+     "max": 40,
+     "required": true
     },
-    "backdrop": {
+    "note": {
+     "type": "text",
+     "max": 60
+    },
+    "style": {
      "type": "choice",
      "values": [
-      "blur",
-      "solid",
-      "none"
+      "calm",
+      "slam"
      ],
-     "default": "blur"
+     "default": "calm"
+    },
+    "color": {
+     "type": "color"
     }
    }
   }
@@ -364,6 +420,12 @@
    "blur_to_card": {"lead": 2, "intensity": [0.5, 1.0, 0.5], "sigma": 24, "darken": 0.5},
    "dip": {"lead": 1, "intensity": [0.6, 1.0, 0.6]}
   }
+ },
+ "success_check": {
+  "note": "The success-check design of the registry (video P4c, registry/components/success-check/success-check.html at b4cc674f, Apache-2.0), in the source's units: an 82 px box (`box`), a 64-unit mark (`mark`), the ring's opacity (`ring`), the stroke (`stroke`), the tick's dash (`dash`), the pop (`pop` s, ease-out-back `back`, from `pop_from` scale, `spin` degrees and `blur` px), the drawing (`draw` s from `draw_at` s, power2.out). `green` is the source's pair; `red` is ours, with `arm` units from the centre to the end of each arm of the X. One source for the sticker's glyphs `check` and `cross` and for the picture card's stamps `check` and `x`: the beat's page data carries it (`used_by`).",
+  "used_by": ["sticker", "focus_card"],
+  "box": 82, "mark": 64, "ring": 0.28, "stroke": 5, "dash": 36, "pop": 0.34, "back": 1.8, "pop_from": 0.72, "spin": -18, "blur": 7, "draw_at": 0.12, "draw": 0.42, "arm": 11.5,
+  "green": {"halo": "#dcfce7", "ink": "#16a34a"}, "red": {"halo": "#fee2e2", "ink": "#FF3B30"}
  },
  "backdrop": {
   "note": "The blurred shot under a beat whose `backdrop` is `blur` (video P4b): ffmpeg blurs, greys and darkens the speaker's own picture over the beat's frames, under every card, picture and caption. Defaults only: the bounds are validity (_edl.check_backdrop_config). No limit on the face (P4-1, 2026-11-28). `saturation` 1 keeps the colour and 0 is fully grey; `darken` mixes toward the theme's bg.",

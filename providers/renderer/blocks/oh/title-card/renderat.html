@@ -1,0 +1,159 @@
+<!doctype html>
+<!--
+  oh:title-card: a port of two components of the HyperFrames registry, Apache-2.0, at commit b4cc674f:
+    style `calm`: registry/components/titlecard-calm/titlecard-calm.html (the small mono kicker above a large headline, the rise, the drift, the fade out);
+    style `slam`: registry/components/headline-slam/headline-slam.html (the headline scaling down from 1.6, the three-frame shake, the drift, the whip up and out).
+  Neither source file carries a copyright line; the repository's LICENSE and its copyright line are in providers/renderer/hf-runtime/NOTICE.md.
+  Taken from the sources: the layout, the type (size, weight, line height, letter spacing, colours), the timings and the easing, in the `styles` of this preset's looks, with
+  cqh = 19.2 px, cqw = 10.8 px and cqmin = 10.8 px in the 1080 x 1920 frame. Ours: the `text` and the `note` slots (the note is the `calm` kicker; `slam` has none), the largest-fit
+  guard on a long phrase, the drawing from the clock (no GSAP: each easing is a function below), the theme's fonts.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="pv-preset" content="title_card">
+<meta name="pv-params" content="text,note,style,color">
+<meta name="pv-looks" content="max_h,styles">
+<style>
+:root { --c-bg:#0B0F14; --c-text:#FFFFFF; --c-muted:#A8B0BC; --c-accent:#FFC93C; --c-chip_fill:#1B1F2A; --c-chip_text:#FFE08A; --c-chip_border:#FFC93C;
+        --font-display:system-ui,sans-serif; --font-text:system-ui,sans-serif; --font-mono:ui-monospace,monospace;
+        --weight-display:800; --weight-text:500; --weight-mono:500; }
+html, body { margin:0; padding:0; background:transparent; width:1080px; height:1920px; overflow:hidden; }
+#stage { position:absolute; left:0; top:0; width:1080px; height:1920px; overflow:hidden; background:transparent; }
+#calm { position:absolute; left:0; top:0; width:1080px; height:1920px; display:none; align-items:center; justify-content:center; }
+#lockup { display:flex; flex-direction:column; align-items:flex-start; transform-origin:50% 50%; }
+#note { display:block; width:100%; box-sizing:border-box; font-family:var(--font-mono); line-height:1; text-transform:uppercase; }
+#kw { display:block; width:100%; box-sizing:border-box; font-family:var(--font-display); overflow-wrap:normal; text-wrap:balance; }
+#slam { position:absolute; left:0; top:0; width:1080px; height:1920px; display:none; align-items:center; justify-content:center; }
+#hs { display:flex; align-items:center; justify-content:center; box-sizing:border-box; font-family:var(--font-display); text-align:center; white-space:nowrap; transform-origin:50% 50%; }
+.w { display:inline-block; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="calm"><div id="lockup"><span id="note"></span><span id="kw"></span></div></div>
+  <div id="slam"><div id="hs"></div></div>
+</div>
+<script>
+'use strict';
+// The title card (P4c): a keyword card in one of two styles taken whole from the HyperFrames registry, `calm` (the default) and `slam`. The page is always transparent and the
+// speaker's shot stays sharp under it. Every number of a style is in `look.styles.<style>`; the easings are the registry's, written here as functions of the clock.
+// A pure function of (t, data).
+function col(v) { return v.charAt(0) === '#' ? v : 'var(--c-' + v + ')'; }
+function clamp(x) { return Math.max(0, Math.min(1, x)); }
+function seg(t, a, b) { return clamp((t - a) / (b - a)); }      // 0 before a, 1 after b
+function power2Out(x) { return 1 - Math.pow(1 - x, 2); }
+function power3Out(x) { return 1 - Math.pow(1 - x, 3); }
+function power2In(x) { return x * x; }
+function power4In(x) { return x * x * x * x; }
+function expoOut(x) { return x >= 1 ? 1 : 1 - Math.pow(2, -10 * x); }
+function sineInOut(x) { return -(Math.cos(Math.PI * x) - 1) / 2; }
+const SIZE_FLOOR = 12;                                           // the fit loops end here, so that they always end
+
+// `calm`: the registry's lockup (kicker, then headline). Its envelope is IN, a HOLD that drifts barely upward, OUT; a beat shorter than IN + OUT compresses both.
+function drawCalm(t, data, C, P) {
+  const L = data.look;
+  const lockup = document.getElementById('lockup');
+  const note = document.getElementById('note');
+  const kw = document.getElementById('kw');
+  lockup.style.width = C.lockup_w + 'px';
+  const hasNote = P.note !== undefined && P.note !== '';
+  note.style.display = hasNote ? 'block' : 'none';
+  lockup.style.rowGap = hasNote ? C.gap_px + 'px' : '0px';                  // the source has a kicker always; a card with no note draws the headline alone
+  if (hasNote) {
+    note.textContent = P.note;
+    note.style.fontSize = C.kicker_px + 'px';
+    note.style.fontWeight = C.kicker_weight;
+    note.style.letterSpacing = C.kicker_spacing_em + 'em';
+    note.style.color = C.kicker_color;
+  }
+  kw.textContent = P.text;
+  kw.style.fontWeight = C.headline_weight;
+  kw.style.lineHeight = String(C.headline_line);
+  kw.style.letterSpacing = C.headline_spacing_em + 'em';
+  kw.style.color = col(P.color || C.fg);
+  let fs = C.headline_px;                                         // the source's size; a long phrase shrinks until it fits the lockup's width and `max_h`, never breaking a word
+  kw.style.fontSize = fs + 'px';
+  while ((kw.scrollWidth > C.lockup_w + 0.5 || kw.offsetHeight > L.max_h) && fs > SIZE_FLOOR) { fs = fs * 0.94; kw.style.fontSize = fs.toFixed(1) + 'px'; }
+  const D = data.duration;
+  const scale = D < C.in + C.out ? D / (C.in + C.out) : 1;
+  const IN = C.in * scale, OUT = C.out * scale, HOLD = Math.max(0, D - IN - OUT), OUT_START = IN + HOLD;
+  const k = power2Out(seg(t, 0, C.kicker_in * scale));
+  const h = power3Out(seg(t, C.headline_at * scale, (C.headline_at + C.headline_in) * scale));
+  note.style.textShadow = C.shadow;
+  kw.style.textShadow = C.shadow;
+  note.style.opacity = k.toFixed(3);
+  note.style.transform = 'translateY(' + ((1 - k) * C.kicker_rise_px).toFixed(2) + 'px)';
+  kw.style.opacity = h.toFixed(3);
+  kw.style.transform = 'translateY(' + ((1 - h) * C.headline_rise_px).toFixed(2) + 'px)';
+  const held = HOLD > 0 ? C.hold_drift_px : 0;                                                      // where the hold's drift ends, and where the out starts from
+  const drift = HOLD > 0 ? C.hold_drift_px * sineInOut(seg(t, IN, IN + HOLD)) : 0;
+  const gone = power2In(seg(t, OUT_START, OUT_START + OUT));
+  lockup.style.opacity = (1 - gone).toFixed(3);
+  lockup.style.transform = 'translateY(' + (drift + (C.out_rise_px - held) * gone).toFixed(2) + 'px)';
+}
+
+// `slam`: the source's headline, one line. The size comes from the character count as in the source (so that the 1.6 overshoot stays inside the width); a measured guard
+// shrinks a phrase of wide letters whose real width is over the cap. Its envelope is IN (the slam and the three-frame shake), a HOLD drifting up and back, OUT (the whip up).
+function drawSlam(t, data, M, P, L) {
+  const hs = document.getElementById('hs');
+  const stage = document.getElementById('slam');
+  hs.replaceChildren();
+  hs.style.transform = 'none';
+  hs.style.width = M.wrap_px + 'px';
+
+  hs.style.fontWeight = M.weight;
+  hs.style.lineHeight = String(M.line);
+  hs.style.letterSpacing = M.spacing_em + 'em';
+  hs.style.columnGap = M.gap_em + 'em';
+  hs.style.minHeight = M.min_height_em + 'em';
+  hs.style.textShadow = M.shadow;
+  hs.style.color = col(P.color || M.fg);
+  hs.style.flexWrap = 'wrap';
+  const words = P.text.trim() === '' ? [] : P.text.trim().split(/\s+/);
+  words.forEach(function (word, i) {
+    const span = document.createElement('span');
+    span.className = 'w';
+    span.textContent = word;
+    if (i === M.accent_word) span.style.color = col(M.accent);
+    hs.appendChild(span);
+  });
+  // Sized for the portrait frame (the maintainer's choice, 2026-11-28): the largest type, from `max_px` down by 6 percent a step, at which the words wrap at the spaces into at most
+  // `max_lines` lines no wider than `wrap_px` and no taller than `max_h`; a word is never broken. Everything else of the source is in em of the type, so it scales with it.
+  let fs = M.max_px;
+  hs.style.fontSize = fs + 'px';
+  const spans = Array.from(hs.children);
+  const lines = function () { return new Set(spans.map(function (e) { return Math.round(e.getBoundingClientRect().top); })).size; };
+  const widest = function () { return spans.reduce(function (m, e) { return Math.max(m, e.getBoundingClientRect().width); }, 0); };
+  while ((widest() > M.wrap_px || lines() > M.max_lines || hs.offsetHeight > L.max_h) && fs > SIZE_FLOOR) { fs = fs * 0.94; hs.style.fontSize = fs.toFixed(2) + 'px'; }
+  const D = data.duration;
+  const scale = D < M.in + M.out ? D / (M.in + M.out) : 1;
+  const IN = M.in * scale, OUT = M.out * scale, LAND = M.land * scale, SF = M.shake_frame * scale;
+  const HOLD = Math.max(0, D - IN - OUT), OUT_START = IN + HOLD;
+  const p = expoOut(seg(t, 0, LAND));
+  let y = 0;
+  if (HOLD > 0 && t >= IN) y = fs * (t < IN + HOLD / 2 ? M.hold_drift_em * sineInOut(seg(t, IN, IN + HOLD / 2)) : M.hold_drift_em * sineInOut(1 - seg(t, IN + HOLD / 2, IN + HOLD)));
+  if (t >= OUT_START) y += M.out_rise_px * power4In(seg(t, OUT_START, OUT_START + OUT));
+  hs.style.opacity = p.toFixed(3);
+  hs.style.transform = 'translateY(' + y.toFixed(2) + 'px) scale(' + (M.from_scale + (1 - M.from_scale) * p).toFixed(4) + ')';
+  const a = M.shake_em[0].map(function (v) { return v * fs; }), b = M.shake_em[1].map(function (v) { return v * fs; });                                                            // the stage's three frames: out to a, over to b, back to rest
+  const s1 = power2Out(seg(t, LAND, LAND + SF)), s2 = power2Out(seg(t, LAND + SF, LAND + 2 * SF)), s3 = power2Out(seg(t, LAND + 2 * SF, LAND + 3 * SF));
+  const sx = t < LAND + SF ? a[0] * s1 : (t < LAND + 2 * SF ? a[0] + (b[0] - a[0]) * s2 : b[0] * (1 - s3));
+  const sy = t < LAND + SF ? a[1] * s1 : (t < LAND + 2 * SF ? a[1] + (b[1] - a[1]) * s2 : b[1] * (1 - s3));
+  stage.style.transform = 'translate(' + sx.toFixed(2) + 'px, ' + sy.toFixed(2) + 'px)';
+}
+
+window.renderAt = function (t, data) {
+  const P = data.params;
+  const style = P.style === undefined ? 'calm' : P.style;
+  const calm = document.getElementById('calm');
+  const slam = document.getElementById('slam');
+  calm.style.display = style === 'calm' ? 'flex' : 'none';
+  slam.style.display = style === 'slam' ? 'flex' : 'none';
+  const L = data.look;
+  if (style === 'slam') drawSlam(t, data, L.styles.slam, P, L);
+  else drawCalm(t, data, L.styles.calm, P);
+};
+</script>
+</body>
+</html>

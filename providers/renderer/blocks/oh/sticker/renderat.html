@@ -1,4 +1,12 @@
 <!doctype html>
+<!--
+  oh:sticker: the eleven icons are ours. The glyphs `check` and `cross` are a port of the HyperFrames registry component success-check
+  (registry/components/success-check/success-check.html at commit b4cc674f, Apache-2.0; the source file carries no copyright line; the repository's LICENSE and its
+  copyright line are in providers/renderer/hf-runtime/NOTICE.md). Taken from the source: the halo (a pale disc), the ring (a circle at 0.28 opacity), the 5-unit
+  round stroke, the green pair of colours, the pop (0.34 s, back.out 1.8: from 0.72 scale, -18 degrees and 7 px of blur) and the tick drawn over 0.42 s from 0.12 s in (power2.out), all in the
+  source's 82 px box and 64-unit mark, scaled to our size. Ours: the placement, the exit, the fade in, the red pair for `cross` (the source has no X: the same design with an X in red,
+  #FF3B30, on a pale red halo, #fee2e2, the source's palette's red 100) and the X's four arms, which grow together from the centre so that no frame reads as a check.
+-->
 <html>
 <head>
 <meta charset="utf-8">
@@ -11,14 +19,20 @@
         --weight-display:800; --weight-text:500; --weight-mono:500; }
 html, body { margin:0; padding:0; background:transparent; width:1080px; height:1920px; overflow:hidden; }
 #st { position:absolute; overflow:visible; pointer-events:none; transform-origin:50% 50%; filter:drop-shadow(0 6px 0 rgba(0,0,0,.35)); }
+#ck { position:absolute; display:none; place-items:center; border-radius:999px; pointer-events:none; transform-origin:50% 50%; }
+#cks { fill:none; stroke:currentColor; stroke-width:5; stroke-linecap:round; stroke-linejoin:round; transform-origin:50% 50%; }
 </style>
 </head>
 <body>
 <svg id="st" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="ck"><svg id="cks" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"></svg></div>
 <script>
 'use strict';
 // One drawn symbol pops in beside the speaker's point, inside the band the face box leaves above it (data.zones.card = [top, bottom]). The
-// twelve glyphs are paths written here: no font and no image is loaded. The side sets its centre (150, 540 or 930 px) and its fixed tilt.
+// glyphs are paths written here: no font and no image is loaded (ten icons; `check` and `cross` are the success-check design below). The side sets its centre (150, 540 or 930 px) and its fixed tilt.
+// `check` is the registry's success-check (P4c) and the thirteenth glyph, `cross`, is the same design with an X: a halo, a ring and a mark that pops in, drawn with the numbers of
+// `data.success_check`. `check` sits where the other glyphs sit (the side, the band); `cross` is big and alone at (`cross_cx`, `cross_cy`), `cross_size` px across, ignoring the side and the band: it is
+// drawn over the whole frame, over the speaker's face too (2026-11-24: nothing is refused for that), and over the last `exit` s it shrinks to 0.65 and fades.
 // The symbol is at most 220 px and never taller than the band allows, so the pop's overshoot stays inside it. The driver measures the
 // element marked data-zone and fails the render when it touches the face box. Pure function of (t, data): every style is set here.
 function col(v) { return v.charAt(0) === '#' ? v : 'var(--c-' + v + ')'; }
@@ -27,9 +41,12 @@ function easeInCubic(x) { return x * x * x; }
 function clamp(x) { return Math.max(0, Math.min(1, x)); }
 const SIZE = 220;
 const BAND_SHARE = 0.7;   // the share of the band the symbol fills at rest: the overshoot (about 10 percent) and the tilt then stay inside the band
+// The success-check design's numbers are not here: they are `data.success_check` (renderer-presets.json), the one source that the picture card's stamps read too. Here only the placement:
+// the check's `size` (box, px), the cross's `cross_size`, its centre and its exit.
+const PLACE = { size: 220, cross_size: 420, cross_cx: 540, cross_cy: 820, exit: 0.22, shrink: 0.65 };
+let CHECK = null;
 const SIDES = { left: { x: 150, tilt: -8 }, center: { x: 540, tilt: 0 }, right: { x: 930, tilt: 8 } };
 const ICONS = {
-  'check': [['path', { d: 'M4 12.5l5 5L20 6.5', fill: 'none', 'stroke-width': 3 }]],
   'star': [['polygon', { points: '12,2 15,9 22,9.5 16.5,14.5 18.5,22 12,18 5.5,22 7.5,14.5 2,9.5 9,9', stroke: 'none' }]],
   'bolt': [['polygon', { points: '13,2 4,14 11,14 10,22 20,9 13,9', stroke: 'none' }]],
   'arrow-up': [['path', { d: 'M12 20V5M5 12l7-7 7 7', fill: 'none', 'stroke-width': 3 }]],
@@ -56,22 +73,92 @@ function icon(svg, name, color) {
     svg.appendChild(el);
   });
 }
+function power2Out(x) { return 1 - Math.pow(1 - x, 2); }
+// The hex of a colour: itself, or the theme's token read from the page's own style.
+function hexOf(v) {
+  if (v.charAt(0) === '#') return v;
+  return getComputedStyle(document.documentElement).getPropertyValue('--c-' + v).trim() || CHECK.green.ink;
+}
+// A tint of `hex` over white, the halo of a colour that is not one of the two pairs.
+function halo(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = function (c) { return Math.round(c + (255 - c) * 0.86); };
+  return 'rgb(' + mix((n >> 16) & 255) + ', ' + mix((n >> 8) & 255) + ', ' + mix(n & 255) + ')';
+}
+// The success-check drawing of `glyph` (`check` or `cross`) in a box of `size` px whose centre is (`cx`, `cy`), at time `t`; `fade` multiplies the opacity and `grow` the size (the exits).
+function drawCheck(glyph, color, t, cx, cy, size, fade, grow) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const ck = document.getElementById('ck');
+  const mk = document.getElementById('cks');
+  const f = size / CHECK.box;
+  const pair = glyph === 'cross' ? CHECK.red : CHECK.green;
+  const ink = color === null ? pair.ink : hexOf(color);
+  ck.style.display = 'grid';
+  ck.dataset.zone = 'card';
+  ck.style.left = (cx - size / 2).toFixed(1) + 'px';
+  ck.style.top = (cy - size / 2).toFixed(1) + 'px';
+  ck.style.width = size.toFixed(1) + 'px';
+  ck.style.height = size.toFixed(1) + 'px';
+  ck.style.background = color === null ? pair.halo : halo(ink);
+  ck.style.opacity = fade.toFixed(3);
+  ck.style.transform = 'scale(' + grow.toFixed(4) + ')';
+  mk.replaceChildren();
+  mk.style.color = ink;
+  mk.style.width = (CHECK.mark * f).toFixed(1) + 'px';
+  mk.style.height = (CHECK.mark * f).toFixed(1) + 'px';
+  const e = easeOutBack(clamp(t / CHECK.pop), CHECK.back);
+  mk.style.opacity = clamp(e).toFixed(3);
+  mk.style.filter = 'blur(' + (Math.max(0, CHECK.blur * (1 - e)) * f).toFixed(2) + 'px)';
+  mk.style.transform = 'rotate(' + (CHECK.spin * (1 - e)).toFixed(3) + 'deg) scale(' + (CHECK.pop_from + (1 - CHECK.pop_from) * e).toFixed(4) + ')';
+  const ring = document.createElementNS(NS, 'circle');
+  ring.setAttribute('cx', '32'); ring.setAttribute('cy', '32'); ring.setAttribute('r', '27');
+  ring.setAttribute('opacity', String(CHECK.ring));
+  mk.appendChild(ring);
+  const shown = power2Out(clamp((t - CHECK.draw_at) / CHECK.draw));
+  const arms = glyph === 'cross' ? [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(function (v) { return ['M32 32L' + (32 + v[0] * CHECK.arm) + ' ' + (32 + v[1] * CHECK.arm), CHECK.arm * Math.SQRT2]; })
+                                  : [['M20 33.5l8 8L45 23', CHECK.dash]];
+  arms.forEach(function (a) {                                      // the X's four arms grow together from the centre: at no frame is the mark a tick or a V
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', a[0]);
+    path.setAttribute('stroke-dasharray', a[1].toFixed(3) + (glyph === 'cross' ? ' 1000' : ''));      // an arm's gap is long, so that no dot of a round cap is left at its far end before it is drawn
+    path.setAttribute('stroke-dashoffset', (a[1] * (1 - shown)).toFixed(3));
+    mk.appendChild(path);
+  });
+}
 window.renderAt = function (t, data) {
+  CHECK = data.success_check;
   const P = data.params;
   const z = data.zones.card;
   const bandH = z[1] - z[0];
   const svg = document.getElementById('st');
+  const ck = document.getElementById('ck');
+  ck.style.display = 'none';
+  delete ck.dataset.zone;
+  delete svg.dataset.zone;
+  svg.replaceChildren();
+  if (P.glyph === 'cross') {
+    svg.style.display = 'none';
+    const out = clamp((data.duration - t) / PLACE.exit);
+    drawCheck('cross', P.color === undefined ? null : P.color, t, PLACE.cross_cx, PLACE.cross_cy, PLACE.cross_size, Math.min(clamp(t / 0.08), out), PLACE.shrink + (1 - PLACE.shrink) * out);
+    return;
+  }
   const side = SIDES[P.side || 'right'];
   const size = Math.min(SIZE, bandH * BAND_SHARE);
+  const tout = clamp((data.duration - t) / 0.2);
+  const shrink = 0.86 + 0.14 * (1 - easeInCubic(1 - tout));
+  if (P.glyph === 'check') {
+    svg.style.display = 'none';
+    drawCheck('check', P.color === undefined ? null : P.color, t, side.x, z[0] + bandH / 2, Math.min(PLACE.size, bandH * BAND_SHARE), Math.min(clamp(t / 0.08), tout), shrink);
+    return;
+  }
+  svg.style.display = 'block';
   icon(svg, P.glyph, col(P.color || 'accent'));
   svg.dataset.zone = 'card';
   svg.setAttribute('width', size.toFixed(1));
   svg.setAttribute('height', size.toFixed(1));
   svg.style.left = (side.x - size / 2).toFixed(1) + 'px';
   svg.style.top = (z[0] + (bandH - size) / 2).toFixed(1) + 'px';
-  const tout = clamp((data.duration - t) / 0.2);
   const pop = 0.4 + 0.6 * easeOutBack(clamp(t / 0.3), 1.7);
-  const shrink = 0.86 + 0.14 * (1 - easeInCubic(1 - tout));
   svg.style.transform = 'rotate(' + side.tilt + 'deg) scale(' + (pop * shrink).toFixed(4) + ')';
   svg.style.opacity = Math.min(clamp(t / 0.08), tout).toFixed(3);
 };

@@ -1,9 +1,17 @@
 <!doctype html>
+<!--
+  oh:mark: the underline, circle and arrow are ours. The marks `strike` and `cross` are a port of the line of the HyperFrames registry component strikethrough-replace
+  (registry/components/strikethrough-replace/strikethrough-replace.html at commit b4cc674f, Apache-2.0; the source file carries no copyright line; the repository's LICENSE and its
+  copyright line are in providers/renderer/hf-runtime/NOTICE.md). Taken from the source: the stroke (6 px at its 58 px type, a rounded bar), its red
+  (#ef4444), the left-to-right wipe (0.28 s, power2.out), the replacement word that rises 14 px after the line (0.3 s, power2.out, 0.24 s after the line starts), the 18 px gap
+  between the two words, the type (weight 900, letter spacing -0.04 em). Ours: the text and its pop, the replacement as an optional `replace` slot, the drawing from the clock
+  (no GSAP), the `cross` (the same bar twice, on the two diagonals, the second 0.24 s after the first, the source's offset between its pieces).
+-->
 <html>
 <head>
 <meta charset="utf-8">
 <meta name="pv-preset" content="mark">
-<meta name="pv-params" content="text,mark,color">
+<meta name="pv-params" content="text,mark,color,replace">
 <meta name="pv-looks" content="">
 <style>
 :root { --c-bg:#0B0F14; --c-text:#FFFFFF; --c-muted:#A8B0BC; --c-accent:#FFC93C; --c-chip_fill:#1B1F2A; --c-chip_text:#FFE08A; --c-chip_border:#FFC93C;
@@ -15,6 +23,7 @@ html, body { margin:0; padding:0; background:transparent; width:1080px; height:1
 #txt { display:block; font-family:var(--font-display); font-weight:var(--weight-display); color:var(--c-text); text-align:center;
        line-height:1.1; letter-spacing:-0.02em; white-space:nowrap; text-shadow:0 0.04em 0.1em rgba(0,0,0,.5); transform-origin:50% 50%; }
 .ln { display:block; }
+.rp { display:block; }
 #mk { position:absolute; overflow:visible; pointer-events:none; }
 </style>
 </head>
@@ -23,18 +32,26 @@ html, body { margin:0; padding:0; background:transparent; width:1080px; height:1
 <script>
 'use strict';
 // A short phrase, large and centred in the band the face box leaves above it (data.zones.card = [top, bottom]), with a hand-drawn mark: an
-// underline, a circle or an arrow. The text pops in (ease-out-back); the mark is one stroke that draws itself from 0.25 s on. Every offset of
-// the strokes is a fixed number, so the drawing is the same at every render. The element marked data-zone is the text plus the room the
+// underline, a circle or an arrow. The text pops in (ease-out-back); the mark is one stroke that draws itself from 0.25 s on. Two more marks (P4c): `strike`, the line of the
+// registry's strikethrough-replace through the words, and `cross`, the same bar twice on the two diagonals, with the numbers of STRIKE below; with a `replace` word the source's
+// row is drawn: the struck words, then the replacement rising after the line. Every offset of the strokes is a fixed number, so the drawing is the same at every render. The element marked data-zone is the text plus the room the
 // mark needs, so the driver's face-box check sees the stroke too. Pure function of (t, data): every style it relies on is set here.
 function col(v) { return v.charAt(0) === '#' ? v : 'var(--c-' + v + ')'; }
 function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
 function easeOutBack(x, c1) { const c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
 function easeInCubic(x) { return x * x * x; }
+function easePower2Out(x) { return 1 - Math.pow(1 - x, 2); }
 function clamp(x) { return Math.max(0, Math.min(1, x)); }
 const NS = 'http://www.w3.org/2000/svg';
 const FIT = 0.84, FS_MAX = 140, FS_MIN = 26, EM_CHAR = 0.62, EM_PAD = 1.2, EM_MARK = 1.2, LINE_EM = 1.1, MARK_EM = 0.73;
 const GROUP_FIT = 0.86;   // the share of the band the text and its mark fill at rest: the pop's overshoot (about 8 percent) then stays inside the band
-const GROW = 0.08;        // the circle's radius grows by this much over its turn, so the end of the stroke does not lie on its start
+const GROW = 0.08;
+const ROW_MIN = 0.75;     // the share of the type the struck words alone get that the source's row of two words must keep, or the replacement goes under the words
+// The look of `strike` and `cross` (P4c). From the registry's strikethrough-replace, at its 58 px type and written in em: the bar `stroke_em` (6 px), `color`, the wipe `wipe` s (0.28, power2.out),
+// the replacement's start `replace_at` s after the line (0.24), its rise `rise_em` (14 px) over `replace_in` s (0.3, power2.out), the `gap_em` between the words (18 px), the type's `weight` and
+// `spacing_em`. Ours: the type is at most `size` px, pops in over `pop` s (ease-out-back, `back`), the line starts `delay` s in, and the cross reaches `padx_em` and `pady_em` past the words.
+const STRIKE = { size: 118, pop: 0.22, back: 1.6, delay: 0.25, wipe: 0.28, replace_at: 0.24, replace_in: 0.3, stroke_em: 0.103448, rise_em: 0.241379, gap_em: 0.310345, weight: 900, spacing_em: -0.04, color: '#ef4444', padx_em: 0.34, pady_em: 0.64 };
+const CAP = 2;            // the room a stroke's round cap and its anti-aliasing add beyond half its width, px        // the circle's radius grows by this much over its turn, so the end of the stroke does not lie on its start
 function band(data) {
   const z = data.zones.card;
   const pos = document.getElementById('pos');
@@ -42,9 +59,9 @@ function band(data) {
   pos.style.height = (z[1] - z[0]) + 'px';
   return z[1] - z[0];
 }
-function fit(text, bandHeight, width) {
+function fit(text, bandHeight, width, cap, repl) {
   let lines = [text];
-  if (text.length > 12) {
+  if (repl === undefined && text.length > 12) {
     let best = -1;
     for (let i = 1; i < text.length - 1; i++) {
       if (text.charAt(i) === ' ' && (best < 0 || Math.abs(i - text.length / 2) < Math.abs(best - text.length / 2))) best = i;
@@ -53,13 +70,14 @@ function fit(text, bandHeight, width) {
   }
   let longest = 0;
   lines.forEach(function (l) { longest = Math.max(longest, l.length); });
-  let size = Math.min(FS_MAX, width / (EM_CHAR * longest + EM_PAD + EM_MARK));
+  if (repl !== undefined) longest += repl.length + 1;                 // the struck words and the replacement are one row
+  let size = Math.min(cap === undefined ? FS_MAX : cap, width / (EM_CHAR * longest + EM_PAD + EM_MARK));
   while ((LINE_EM * lines.length + MARK_EM) * size > bandHeight * FIT && size > FS_MIN) size = size * 0.94;
   return { size: size, lines: lines };
 }
 function circleRadii(w, h) { return { rx: 0.62 * w + 28, ry: 0.6 * h + 28 }; }
 // the room the mark takes around the text box (left, right, top, bottom, in px, stroke included)
-function extent(mark, w, h) {
+function extent(mark, w, h, fs, repl) {
   if (mark === 'underline') return { l: 0, r: 0, t: 0, b: 30 };
   if (mark === 'arrow') return { l: 130, r: 0, t: 0, b: 95 };
   if (mark === 'circle') {
@@ -67,9 +85,16 @@ function extent(mark, w, h) {
     return { l: Math.ceil(q.rx * (1 + GROW) - w / 2) + 6, r: Math.ceil(q.rx * (1 + GROW) - w / 2) + 6,
              t: Math.ceil(q.ry * (1 + GROW) - h / 2) + 6, b: Math.ceil(q.ry * (1 + GROW) - h / 2) + 6 };
   }
+  if (mark === 'cross') {
+    const ex = Math.ceil(padX(fs, repl) + stroke(fs) / 2) + CAP, ey = Math.ceil(STRIKE.pady_em * fs + stroke(fs) / 2) + CAP;
+    return { l: ex, r: ex, t: ey, b: ey };
+  }
   return { l: 0, r: 0, t: 0, b: 0 };
 }
 function num(v) { return v.toFixed(1); }
+function stroke(fs) { return STRIKE.stroke_em * fs; }
+// how far the cross reaches past the struck words sideways: its own pad, and no more than half the gap to the replacement when there is one
+function padX(fs, repl) { return repl === undefined ? STRIKE.padx_em * fs : Math.min(STRIKE.padx_em, STRIKE.gap_em / 2) * fs; }
 // four cubic curves around the box, from 200 degrees through 290, 20, 110 to 220: a turn and a bit more
 function circlePath(w, h) {
   const q = circleRadii(w, h);
@@ -96,23 +121,62 @@ function markPath(mark, w, h) {
   }
   return '';
 }
+// One bar of the source's line, from (x0, y0) to (x1, y1): a rounded rectangle `th` thick, grown from its start to the fraction `p` of its length (a scale along the bar, as the source scales its line).
+function bar(svg, x0, y0, x1, y1, th, color, p) {
+  if (p <= 0) return;
+  const len = Math.hypot(x1 - x0, y1 - y0), angle = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI;
+  const r = document.createElementNS(NS, 'rect');
+  r.setAttribute('x', '0');
+  r.setAttribute('y', (-th / 2).toFixed(2));
+  r.setAttribute('width', len.toFixed(2));
+  r.setAttribute('height', th.toFixed(2));
+  r.setAttribute('rx', (th / 2).toFixed(2));
+  r.setAttribute('ry', (th / 2).toFixed(2));
+  r.setAttribute('fill', color);
+  r.setAttribute('transform', 'translate(' + x0.toFixed(2) + ' ' + y0.toFixed(2) + ') rotate(' + angle.toFixed(3) + ') scale(' + p.toFixed(4) + ' 1)');
+  svg.appendChild(r);
+}
+// The box of the struck words inside the text box: the union of the line elements (the replacement is another child, beside or below them).
+function struckBox(txt, r, w, h) {
+  const kids = Array.from(txt.children || []).filter(function (c) { return c.className === 'ln' && typeof c.getBoundingClientRect === 'function'; });
+  if (kids.length === 0) return { x0: 0, x1: w, y0: 0, y1: h };
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  kids.forEach(function (c) { const b = c.getBoundingClientRect(); x0 = Math.min(x0, b.left - r.left); x1 = Math.max(x1, b.right - r.left); y0 = Math.min(y0, b.top - r.top); y1 = Math.max(y1, b.bottom - r.top); });
+  return { x0: Math.round(x0), x1: Math.round(x1), y0: Math.round(y0), y1: Math.round(y1) };
+}
 // Writes `lines` into the text element, shrinks the type from `size` toward `floor` until the text and the room of `mark` fit the band and the
-// 950 px width, and returns {mark, w, h, room} (the measured text box and the room around it), or null when they do not fit at the floor.
-function place(txt, lines, mark, size, floor, bandH) {
+// 950 px width, and returns {mark, w, h, ws, fs, room} (the measured text box, the width of the struck words, the type size and the room around it), or null when they do not fit at the floor.
+function place(txt, lines, mark, size, floor, bandH, repl, stacked) {
   txt.replaceChildren();
+  const drawn = mark === 'cross' || mark === 'strike';
+  txt.style.fontWeight = drawn ? String(STRIKE.weight) : '';
+  txt.style.letterSpacing = drawn ? STRIKE.spacing_em + 'em' : '';
+  const row = drawn && repl !== undefined && !stacked;
+  const stack = drawn && repl !== undefined && stacked;
+  txt.style.display = row ? 'flex' : 'block';
+  txt.style.alignItems = 'center';
   lines.forEach(function (line) {
     const el = document.createElement('span');
     el.className = 'ln';
     el.textContent = line;
     txt.appendChild(el);
   });
+  let rp = null;
+  if (row || stack) {
+    rp = document.createElement('span');
+    rp.className = 'rp';
+    rp.textContent = repl;
+    txt.appendChild(rp);
+  }
   let fs = size;
   for (let guard = 0; guard < 80; guard++) {
     txt.style.fontSize = fs.toFixed(1) + 'px';
+    if (row) txt.style.gap = (STRIKE.gap_em * fs).toFixed(2) + 'px';
     const r = txt.getBoundingClientRect();
     const w = Math.round(r.width), h = Math.round(r.height);
-    const room = extent(mark, w, h);
-    if (h + room.t + room.b <= bandH * GROUP_FIT && w + room.l + room.r <= 950) return { mark: mark, w: w, h: h, room: room };
+    const room = extent(mark, w, h, fs, row ? repl : undefined);
+    const sb = struckBox(txt, r, w, h);
+    if (h + room.t + room.b <= bandH * GROUP_FIT && w + room.l + room.r <= 950) return { mark: mark, w: w, h: h, ws: sb.x1 - sb.x0, sb: sb, fs: fs, rp: rp, stack: stack, room: room };
     if (fs <= floor) return null;
     fs = Math.max(floor, fs * 0.94);
   }
@@ -124,29 +188,63 @@ window.renderAt = function (t, data) {
   const wrap = document.getElementById('wrap');
   const txt = document.getElementById('txt');
   const svg = document.getElementById('mk');
-  const color = col(P.color || 'accent');
+  const asked = P.mark || 'underline';
+  const drawn = asked === 'cross' || asked === 'strike';
+  const color = col(P.color || (drawn ? STRIKE.color : 'accent'));
+  const repl = drawn && P.replace !== undefined && P.replace !== '' ? P.replace : undefined;       // the replacement word belongs to the two drawn marks only
   wrap.dataset.zone = 'card';
   wrap.style.transform = 'none';
   wrap.style.padding = '0';
   txt.style.transform = 'none';
   txt.replaceChildren();
   svg.replaceChildren();
-  const asked = P.mark || 'underline';
-  const widthOf = function (m) { return m === 'arrow' ? 950 - 130 : (m === 'circle' ? 950 - 68 : 950); };
-  const first = fit(P.text, bandH, widthOf(asked));
+  const widthOf = function (m) {
+    if (m === 'cross' || m === 'strike') return 950 - 2 * extent(m, 0, 0, STRIKE.size, repl).l;
+    return m === 'arrow' ? 950 - 130 : (m === 'circle' ? 950 - 68 : 950);
+  };
+  const first = fit(P.text, bandH, widthOf(asked), drawn ? STRIKE.size : undefined, repl);
   // what is tried, in order, until text and mark fit the band: the asked mark on the lines fit() chose (down to the type floor), the same
   // mark on one line, the smallest mark (an underline) on one line down to a smaller floor; none fits: the render is refused, never drawn across the band
   const tries = [[first.lines, asked, first.size, FS_MIN]];
   if (first.lines.length > 1) tries.push([[P.text], asked, first.size, FS_MIN]);
   if (asked === 'circle' || asked === 'arrow') tries.push([[P.text], 'underline', Math.min(first.size, FS_MAX), 12]);
+  if (asked === 'cross') tries.push([[P.text], 'strike', Math.min(first.size, STRIKE.size), 12]);      // the smallest of the two drawn marks
   let got = null;
-  for (let k = 0; k < tries.length && !got; k++) got = place(txt, tries[k][0], tries[k][1], tries[k][2], tries[k][3], bandH);
+  if (repl !== undefined) {
+    // the source's row (struck words, then the replacement beside them) when it keeps at least `ROW_MIN` of the type the words alone get; else the replacement under the words, at the same type
+    const alone = fit(P.text, bandH, widthOf(asked), STRIKE.size);
+    got = place(txt, [P.text], asked, alone.size, Math.max(FS_MIN, ROW_MIN * alone.size), bandH, repl, false);
+    if (!got) got = place(txt, alone.lines, asked, alone.size, FS_MIN, bandH, repl, true);
+  }
+  for (let k = 0; k < tries.length && !got; k++) got = place(txt, tries[k][0], tries[k][1], tries[k][2], tries[k][3], bandH, repl);
   if (!got) throw new Error('mark_does_not_fit');
   const mark = got.mark, w = got.w, h = got.h, room = got.room;
   wrap.style.padding = room.t + 'px ' + room.r + 'px ' + room.b + 'px ' + room.l + 'px';
-  const tin = clamp(t / 0.25);
-  txt.style.transform = 'scale(' + (0.5 + 0.5 * easeOutBack(tin, 2.0)).toFixed(4) + ')';
-  if (mark !== 'none') {
+  const stroke2 = mark === 'cross' || mark === 'strike';
+  const tin = clamp(t / (stroke2 ? STRIKE.pop : 0.25));
+  txt.style.transform = 'scale(' + (0.5 + 0.5 * easeOutBack(tin, stroke2 ? STRIKE.back : 2.0)).toFixed(4) + ')';
+  if (stroke2) {
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    svg.style.left = room.l + 'px';
+    svg.style.top = room.t + 'px';
+    const th = stroke(got.fs), sb = got.sb, ws = got.ws;
+    const start = STRIKE.delay;
+    const wipe = function (at) { return easePower2Out(clamp((t - at) / STRIKE.wipe)); };
+    if (mark === 'strike') {
+      bar(svg, sb.x0, (sb.y0 + sb.y1) / 2, sb.x1, (sb.y0 + sb.y1) / 2, th, color, wipe(start));
+    } else {
+      const px = padX(got.fs, got.rp === null || got.stack ? undefined : repl), py = STRIKE.pady_em * got.fs;
+      bar(svg, sb.x0 - px, sb.y0 - py, sb.x1 + px, sb.y1 + py, th, color, wipe(start));             // the two diagonals, the second after the source's offset between its pieces
+      bar(svg, sb.x1 + px, sb.y0 - py, sb.x0 - px, sb.y1 + py, th, color, wipe(start + STRIKE.replace_at));
+    }
+    if (got.rp !== null) {
+      const q = easePower2Out(clamp((t - start - STRIKE.replace_at) / STRIKE.replace_in));
+      got.rp.style.opacity = q.toFixed(3);
+      got.rp.style.transform = 'translateY(' + ((1 - q) * STRIKE.rise_em * got.fs).toFixed(2) + 'px)';
+    }
+  } else if (mark !== 'none') {
     const p = easeOutCubic(clamp((t - 0.25) / 0.5));
     svg.setAttribute('width', w);
     svg.setAttribute('height', h);

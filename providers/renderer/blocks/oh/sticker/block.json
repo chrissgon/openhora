@@ -9,7 +9,7 @@
   "MIT"
  ],
  "source": "openhora",
- "use_when": "a drawn symbol pops beside the speaker's point",
+ "use_when": "a drawn symbol pops beside the speaker's point; a check or an X pops in a round halo",
  "params": {
   "glyph": {
    "type": "choice",
@@ -25,7 +25,8 @@
     "bulb",
     "question",
     "exclaim",
-    "eye"
+    "eye",
+    "cross"
    ],
    "required": true
   },
@@ -44,6 +45,9 @@
  },
  "samples": [
   {
+   "glyph": "check"
+  },
+  {
    "glyph": "bulb",
    "side": "right"
   },
@@ -51,6 +55,9 @@
    "glyph": "question",
    "side": "left",
    "color": "accent"
+  },
+  {
+   "glyph": "cross"
   }
  ],
  "natural_duration": 0.8,

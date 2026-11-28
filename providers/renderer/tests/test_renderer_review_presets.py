@@ -24,7 +24,7 @@ VOCAB = load_vocabulary(str(K.VOCABULARY))
 DATA = load_data()
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(not NODE, reason="node is not installed")
-GLYPHS = ["check", "star", "bolt", "arrow-up", "heart", "flag", "clock", "coin", "bulb", "question", "exclaim", "eye"]
+GLYPHS = ["check", "star", "bolt", "arrow-up", "heart", "flag", "clock", "coin", "bulb", "question", "exclaim", "eye", "cross"]      # `cross` (P4c) is drawn by its own function, not by the icon table
 
 
 @pytest.fixture(scope="module")
@@ -50,8 +50,8 @@ def test_the_vocabulary_merges_the_three_review_presets_marked():
         assert not review_only(VOCAB, name) and "review_only" not in VOCAB["presets"][name], name
     assert not review_only(VOCAB, "explode") and not review_only(VOCAB, None)
     shared = json.loads(K.VOCABULARY.read_text(encoding="utf-8"))
-    assert not (set(NAMES) | {"focus_card"}) & set(shared["presets"])             # the shared vocabulary file, and so the skill's checker, never holds them
-    assert set(DATA["review_presets"]) == set(NAMES) | {"focus_card"} and set(DATA["review_presets"]) <= set(DATA["presets"])      # each has its timing beside the others
+    assert not (set(NAMES) | {"focus_card", "title_card"}) & set(shared["presets"])             # the shared vocabulary file, and so the skill's checker, never holds them
+    assert set(DATA["review_presets"]) == set(NAMES) | {"focus_card", "title_card"} and set(DATA["review_presets"]) <= set(DATA["presets"])      # each has its timing beside the others
 
 
 def test_a_clash_with_a_vocabulary_preset_is_refused(monkeypatch):
@@ -110,17 +110,17 @@ def test_each_new_block_params_equal_its_review_preset(catalogue, name):
 @pytest.mark.parametrize("name", NAMES)
 def test_each_sample_passes_the_checker(catalogue, name):
     block = catalogue["blocks"]["oh:" + name]
-    assert 1 <= len(block["samples"]) <= 3
+    assert 1 <= len(block["samples"]) <= 5          # the block checker's own bound
     for sample in block["samples"]:
         assert _blocks.check_params(block, sample, VOCAB) == sample
         assert _vocab.check_params(VOCAB, name, sample) == sample
 
 
-def test_the_sticker_glyphs_are_the_twelve_names(catalogue):
+def test_the_sticker_glyphs_are_the_twelve_icons_and_the_cross(catalogue):
     values = catalogue["blocks"]["oh:sticker"]["params"]["glyph"]["values"]
-    assert values == GLYPHS and values[:8] == VOCAB["icons"]
+    assert values == GLYPHS and values[:8] == VOCAB["icons"] and values[-1] == "cross"
     table = re.search(r"const ICONS = \{(.*?)\n\};", page_of("sticker"), re.S).group(1)
-    assert re.findall(r"^  '([a-z-]+)':", table, re.M) == GLYPHS
+    assert re.findall(r"^  '([a-z-]+)':", table, re.M) == [g for g in GLYPHS if g not in ("check", "cross")]          # `check` and `cross` are the success-check design (P4c), drawn by their own function
     assert refused(_vocab.check_params, VOCAB, "sticker", {"glyph": "skull"}).code == "bad_choice"
     assert refused(_vocab.check_params, VOCAB, "sticker", {}).code == "missing_param"
     assert refused(_vocab.check_params, VOCAB, "mark", {"text": "x" * 25}).code == "text_too_long"
@@ -182,16 +182,28 @@ def test_the_mark_page_sizes_its_text_by_the_keyword_rule(tmp_path):
 def test_the_mark_paths_are_fixed_finite_and_hold_the_room_they_declare(tmp_path):
     body = """
 const out = {};
-['underline', 'circle', 'arrow', 'none'].forEach(function (m) { out[m] = [markPath(m, 620, 240), markPath(m, 620, 240), extent(m, 620, 240)]; });
+['underline', 'circle', 'arrow', 'none'].forEach(function (m) { out[m] = [markPath(m, 620, 240), markPath(m, 620, 240), extent(m, 620, 240, 118)]; });
+out.strike = [markPath('strike', 620, 240), markPath('strike', 620, 240), extent('strike', 620, 240, 118)];
+out.cross = [[extent('cross', 620, 240, 118), extent('cross', 620, 240, 118)], [extent('cross', 620, 240, 118), extent('cross', 620, 240, 118)], extent('cross', 620, 240, 118)];
+out.cross_replace = extent('cross', 620, 240, 118, 'Pay now');
+out.sizes = [stroke(118), padX(118, undefined), padX(118, 'Pay now')];
 console.log(JSON.stringify(out));
 """
     out = mark_pure(tmp_path, body, None)
-    for mark, (first, again, room) in out.items():
+    for mark in ("underline", "circle", "arrow", "none", "strike", "cross"):
+        first, again, room = out[mark]
         assert first == again, mark                                            # no randomness: the same text every time
-        assert not re.search(r"NaN|Infinity|undefined", first), mark
+        assert not re.search(r"NaN|Infinity|undefined", json.dumps(first)), mark
     assert out["none"][0] == "" and out["none"][2] == {"l": 0, "r": 0, "t": 0, "b": 0}
     assert out["underline"][0] == "M 0 254 C 186.0 244, 434.0 264, 620 252"
     assert out["arrow"][0].startswith("M -120 330 Q -110 110.0, -16 120.0 M -36 102.0 L -16 120.0 L -38 134.0") and out["arrow"][2]["l"] == 130
+    assert out["strike"][0] == "" and out["strike"][2] == {"l": 0, "r": 0, "t": 0, "b": 0}          # the strike is a bar inside the text box (the registry's line): no path and no room
+    import math
+    th = 118 * 0.103448
+    assert out["sizes"][0] == pytest.approx(th) and out["sizes"][1] == pytest.approx(0.34 * 118) and out["sizes"][2] == pytest.approx(0.310345 / 2 * 118)      # no more than half the gap to a replacement
+    ex, ey = math.ceil(0.34 * 118 + th / 2) + 2, math.ceil(0.64 * 118 + th / 2) + 2
+    assert out["cross"][2] == {"l": ex, "r": ex, "t": ey, "b": ey}
+    assert out["cross_replace"]["l"] == math.ceil(0.310345 / 2 * 118 + th / 2) + 2 < ex and out["cross_replace"]["t"] == ey
     circle = out["circle"][0]
     assert circle.startswith("M ") and circle.count(" C ") == 4
     assert out["circle"][2]["l"] == out["circle"][2]["r"] and out["circle"][2]["t"] == out["circle"][2]["b"] > 28
@@ -228,7 +240,7 @@ def run_page(tmp_path, name: str, setup: str, cases):
 def test_the_sticker_stays_inside_the_band_at_every_band_height_and_side(tmp_path):
     setup = """
 console.log(JSON.stringify(input.map(function (c) {
-  const data = {params: {glyph: 'bulb', side: c[1]}, zones: {card: [110, 110 + c[0]]}, duration: 2};
+  const data = {success_check: {}, params: {glyph: 'bulb', side: c[1]}, zones: {card: [110, 110 + c[0]]}, duration: 2};
   const out = [];
   [0, 0.05, 0.2, 0.3, 1, 1.9].forEach(function (t) {
     window.renderAt(t, data);
@@ -289,7 +301,7 @@ t.getBoundingClientRect = function () {
   return {width: Math.max.apply(null, ls.map(function (l) { return l.length; })) * 0.62 * fs, height: ls.length * 1.1 * fs};
 };
 """
-    cases = [[b, text, mark] for b in BANDS for text in ("Go", "Name every dollar", "Review every single week") for mark in ("underline", "circle", "arrow", "none")]
+    cases = [[b, text, mark] for b in BANDS for text in ("Go", "Name every dollar", "Review every single week") for mark in ("underline", "circle", "arrow", "cross", "strike", "none")]
     for (band, text, mark), got in zip(cases, run_page(tmp_path, "mark", stand_in + setup, cases)):
         if "error" in got:
             assert got["error"] == "mark_does_not_fit", (band, text, mark, got)      # a refusal with a clear code, never a drawing across the band
@@ -337,7 +349,7 @@ def test_focus_card_is_merged_review_only_a_layout_with_a_picture_slot_and_the_c
     assert spec["review_only"] is True and review_only(VOCAB, "focus_card") and spec["kind"] == "layout" and spec["main"] == "label"
     assert _vocab.slot_params(VOCAB, "focus_card") == ["asset"] and spec["params"]["asset"] == {"type": "image", "required": True}
     assert spec["params"]["stamp"] == {"type": "choice", "values": ["none", "x", "check"], "default": "none"}
-    assert spec["params"]["backdrop"] == {"type": "choice", "values": ["blur", "solid", "none"], "default": "blur"}
+    assert "backdrop" not in spec["params"]          # the card draws over the sharp shot (2026-11-28)
     shared = json.loads(K.VOCABULARY.read_text(encoding="utf-8"))
     assert "focus_card" not in shared["presets"]
     block = catalogue["blocks"]["oh:focus-card"]
@@ -356,7 +368,31 @@ def test_a_script_naming_focus_card_is_refused_and_the_skills_checker_does_not_k
 
 
 def test_the_focus_cards_choices_are_checked_by_the_vocabulary():
-    assert _vocab.check_params(VOCAB, "focus_card", {"asset": "a1", "stamp": "check", "backdrop": "solid", "label": "Before"})["stamp"] == "check"
+    assert _vocab.check_params(VOCAB, "focus_card", {"asset": "a1", "stamp": "check", "label": "Before"})["stamp"] == "check"
     assert refused(_vocab.check_params, VOCAB, "focus_card", {"asset": "a1", "stamp": "cross"}).code == "bad_choice"
-    assert refused(_vocab.check_params, VOCAB, "focus_card", {"asset": "a1", "backdrop": "glass"}).code == "bad_choice"
+    assert refused(_vocab.check_params, VOCAB, "focus_card", {"asset": "a1", "backdrop": "glass"}).code == "undeclared_param"
     assert refused(_vocab.check_params, VOCAB, "focus_card", {"stamp": "x"}).code == "missing_param"
+
+
+# ---------------------------------------------------------------- P4c: `cross` and `strike` on the mark, `cross` on the sticker
+
+def test_the_mark_values_and_the_pages_hold_the_registrys_constants():
+    assert VOCAB["presets"]["mark"]["params"]["mark"]["values"] == ["underline", "circle", "arrow", "cross", "strike", "none"]
+    assert VOCAB["presets"]["mark"]["params"]["replace"] == {"type": "text", "max": 24} == {"type": "text", "max": VOCAB["presets"]["mark"]["params"]["text"]["max"]}          # the replacement is capped like `text`
+    # strikethrough-replace at its 58 px type: a 6 px bar (0.103448 em), 18 px between the words (0.310345 em), the replacement rising 14 px (0.241379 em), #ef4444, weight 900, -0.04 em
+    assert ("const STRIKE = { size: 118, pop: 0.22, back: 1.6, delay: 0.25, wipe: 0.28, replace_at: 0.24, replace_in: 0.3, stroke_em: 0.103448, rise_em: 0.241379, gap_em: 0.310345, "
+            "weight: 900, spacing_em: -0.04, color: '#ef4444', padx_em: 0.34, pady_em: 0.64 };") in page_of("mark")
+    assert round(6 / 58, 6) == 0.103448 and round(18 / 58, 6) == 0.310345 and round(14 / 58, 6) == 0.241379
+
+
+def test_the_sticker_check_and_cross_hold_the_registrys_constants():
+    page = page_of("sticker")
+    # success-check: an 82 px box and 64-unit mark, ring 0.28, stroke 5, dash 36, pop 0.34 s back.out(1.8) from 0.72 scale, -18 degrees and 7 px of blur, the tick drawn over 0.42 s from 0.12 s;
+    # one source for the sticker and the picture card's stamp: `success_check` of renderer-presets.json, read from the page data
+    sc = DATA["success_check"]
+    assert {k: sc[k] for k in ("box", "mark", "ring", "stroke", "dash", "pop", "back", "pop_from", "spin", "blur", "draw_at", "draw", "arm")} == {
+        "box": 82, "mark": 64, "ring": 0.28, "stroke": 5, "dash": 36, "pop": 0.34, "back": 1.8, "pop_from": 0.72, "spin": -18, "blur": 7, "draw_at": 0.12, "draw": 0.42, "arm": 11.5}
+    assert sc["green"] == {"halo": "#dcfce7", "ink": "#16a34a"} and sc["red"] == {"halo": "#fee2e2", "ink": "#FF3B30"}
+    assert "const PLACE = { size: 220, cross_size: 420, cross_cx: 540, cross_cy: 820, exit: 0.22, shrink: 0.65 };" in page and "data.success_check" in page
+    assert "M20 33.5l8 8L45 23" in page and "#16a34a" not in page
+    assert _vocab.check_params(VOCAB, "sticker", {"glyph": "cross"}) == {"glyph": "cross"} and _vocab.check_params(VOCAB, "sticker", {"glyph": "check"}) == {"glyph": "check"}
