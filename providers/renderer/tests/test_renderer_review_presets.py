@@ -240,7 +240,7 @@ def run_page(tmp_path, name: str, setup: str, cases):
 def test_the_sticker_stays_inside_the_band_at_every_band_height_and_side(tmp_path):
     setup = """
 console.log(JSON.stringify(input.map(function (c) {
-  const data = {params: {glyph: 'bulb', side: c[1]}, zones: {card: [110, 110 + c[0]]}, duration: 2};
+  const data = {success_check: {}, params: {glyph: 'bulb', side: c[1]}, zones: {card: [110, 110 + c[0]]}, duration: 2};
   const out = [];
   [0, 0.05, 0.2, 0.3, 1, 1.9].forEach(function (t) {
     window.renderAt(t, data);
@@ -387,8 +387,12 @@ def test_the_mark_values_and_the_pages_hold_the_registrys_constants():
 
 def test_the_sticker_check_and_cross_hold_the_registrys_constants():
     page = page_of("sticker")
-    # success-check: an 82 px box and 64-unit mark, ring 0.28, stroke 5, dash 36, pop 0.34 s back.out(1.8) from 0.72 scale, -18 degrees and 7 px of blur, the tick drawn over 0.42 s from 0.12 s
-    assert ("const CHECK = { box: 82, mark: 64, ring: 0.28, stroke: 5, dash: 36, pop: 0.34, back: 1.8, pop_from: 0.72, spin: -18, blur: 7, draw_at: 0.12, draw: 0.42, arm: 11.5, size: 220, cross_size: 420, cross_cx: 540, cross_cy: 820, exit: 0.22, shrink: 0.65,\n"
-            "                green: { halo: '#dcfce7', ink: '#16a34a' }, red: { halo: '#fee2e2', ink: '#FF3B30' } };") in page
-    assert "M20 33.5l8 8L45 23" in page
+    # success-check: an 82 px box and 64-unit mark, ring 0.28, stroke 5, dash 36, pop 0.34 s back.out(1.8) from 0.72 scale, -18 degrees and 7 px of blur, the tick drawn over 0.42 s from 0.12 s;
+    # one source for the sticker and the picture card's stamp: `success_check` of renderer-presets.json, read from the page data
+    sc = DATA["success_check"]
+    assert {k: sc[k] for k in ("box", "mark", "ring", "stroke", "dash", "pop", "back", "pop_from", "spin", "blur", "draw_at", "draw", "arm")} == {
+        "box": 82, "mark": 64, "ring": 0.28, "stroke": 5, "dash": 36, "pop": 0.34, "back": 1.8, "pop_from": 0.72, "spin": -18, "blur": 7, "draw_at": 0.12, "draw": 0.42, "arm": 11.5}
+    assert sc["green"] == {"halo": "#dcfce7", "ink": "#16a34a"} and sc["red"] == {"halo": "#fee2e2", "ink": "#FF3B30"}
+    assert "const PLACE = { size: 220, cross_size: 420, cross_cx: 540, cross_cy: 820, exit: 0.22, shrink: 0.65 };" in page and "data.success_check" in page
+    assert "M20 33.5l8 8L45 23" in page and "#16a34a" not in page
     assert _vocab.check_params(VOCAB, "sticker", {"glyph": "cross"}) == {"glyph": "cross"} and _vocab.check_params(VOCAB, "sticker", {"glyph": "check"}) == {"glyph": "check"}

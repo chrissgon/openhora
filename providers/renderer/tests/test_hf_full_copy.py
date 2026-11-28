@@ -47,7 +47,7 @@ def draw(tmp_path, rel, preset, params, times, probe, duration=2.0):
         page = chrome.new_page(1080, 1920)
         page.open("/t/" + rel, {"colors": COLORS, "fonts": {}, "images": {}})
         for t in times:
-            page.frame(t, {"params": params, "look": json.loads(json.dumps(DATA["presets"][preset]["looks"])), "zones": ZONES, "duration": duration})
+            page.frame(t, {"params": params, "look": json.loads(json.dumps(DATA["presets"][preset]["looks"])), "zones": ZONES, "duration": duration, "success_check": DATA["success_check"]})
             out.append((json.loads(page.evaluate(probe)), page.screenshot()))
     return out
 
@@ -228,3 +228,18 @@ def test_a_color_overrides_the_ink_and_tints_the_halo_and_the_cross_ignores_the_
 def test_the_other_glyphs_are_the_icons_they_were(tmp_path):
     ((bulb, shot),) = draw(tmp_path, STICKER, "sticker", {"glyph": "bulb", "side": "right"}, (1.0,), STICKER_PROBE, duration=1.5)
     assert bulb["display"] == "none" and bulb["svg_display"] == "block"
+
+
+@needs_browser
+@pytest.mark.parametrize("preset,params", [("sticker", {"glyph": "cross"}), ("sticker", {"glyph": "check"}), ("focus_card", {"asset": "a flat picture", "stamp": "x"})])
+def test_the_render_loop_hands_the_shared_design_to_the_page(tmp_path, preset, params):
+    """Through the render's own frame loop (the storyboard's path): the page draws, so `data.success_check` reached it."""
+    from test_renderer_storyboard import draw_frames_of, lists_of
+    import _preview
+    row = _preview.beat_row(VOCAB, {"preset": preset, "params": params, "line": " ".join(["Go"] * 12)})
+    edl, bl = lists_of([row])
+    import _edl
+    entry = _edl.resolve_timeline(edl, bl, VOCAB, DATA)["beats"][0]
+    frame = entry["start_frame"] + 30
+    pics = draw_frames_of(tmp_path, preset, edl, bl, [frame])
+    assert len(pics[frame]) > 5000

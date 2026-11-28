@@ -46,6 +46,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const FIT = 0.84, FS_MAX = 140, FS_MIN = 26, EM_CHAR = 0.62, EM_PAD = 1.2, EM_MARK = 1.2, LINE_EM = 1.1, MARK_EM = 0.73;
 const GROUP_FIT = 0.86;   // the share of the band the text and its mark fill at rest: the pop's overshoot (about 8 percent) then stays inside the band
 const GROW = 0.08;
+const ROW_MIN = 0.75;     // the share of the type the struck words alone get that the source's row of two words must keep, or the replacement goes under the words
 // The look of `strike` and `cross` (P4c). From the registry's strikethrough-replace, at its 58 px type and written in em: the bar `stroke_em` (6 px), `color`, the wipe `wipe` s (0.28, power2.out),
 // the replacement's start `replace_at` s after the line (0.24), its rise `rise_em` (14 px) over `replace_in` s (0.3, power2.out), the `gap_em` between the words (18 px), the type's `weight` and
 // `spacing_em`. Ours: the type is at most `size` px, pops in over `pop` s (ease-out-back, `back`), the line starts `delay` s in, and the cross reaches `padx_em` and `pady_em` past the words.
@@ -135,14 +136,23 @@ function bar(svg, x0, y0, x1, y1, th, color, p) {
   r.setAttribute('transform', 'translate(' + x0.toFixed(2) + ' ' + y0.toFixed(2) + ') rotate(' + angle.toFixed(3) + ') scale(' + p.toFixed(4) + ' 1)');
   svg.appendChild(r);
 }
+// The box of the struck words inside the text box: the union of the line elements (the replacement is another child, beside or below them).
+function struckBox(txt, r, w, h) {
+  const kids = Array.from(txt.children || []).filter(function (c) { return c.className === 'ln' && typeof c.getBoundingClientRect === 'function'; });
+  if (kids.length === 0) return { x0: 0, x1: w, y0: 0, y1: h };
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  kids.forEach(function (c) { const b = c.getBoundingClientRect(); x0 = Math.min(x0, b.left - r.left); x1 = Math.max(x1, b.right - r.left); y0 = Math.min(y0, b.top - r.top); y1 = Math.max(y1, b.bottom - r.top); });
+  return { x0: Math.round(x0), x1: Math.round(x1), y0: Math.round(y0), y1: Math.round(y1) };
+}
 // Writes `lines` into the text element, shrinks the type from `size` toward `floor` until the text and the room of `mark` fit the band and the
 // 950 px width, and returns {mark, w, h, ws, fs, room} (the measured text box, the width of the struck words, the type size and the room around it), or null when they do not fit at the floor.
-function place(txt, lines, mark, size, floor, bandH, repl) {
+function place(txt, lines, mark, size, floor, bandH, repl, stacked) {
   txt.replaceChildren();
   const drawn = mark === 'cross' || mark === 'strike';
   txt.style.fontWeight = drawn ? String(STRIKE.weight) : '';
   txt.style.letterSpacing = drawn ? STRIKE.spacing_em + 'em' : '';
-  const row = drawn && repl !== undefined;
+  const row = drawn && repl !== undefined && !stacked;
+  const stack = drawn && repl !== undefined && stacked;
   txt.style.display = row ? 'flex' : 'block';
   txt.style.alignItems = 'center';
   lines.forEach(function (line) {
@@ -152,7 +162,7 @@ function place(txt, lines, mark, size, floor, bandH, repl) {
     txt.appendChild(el);
   });
   let rp = null;
-  if (row) {
+  if (row || stack) {
     rp = document.createElement('span');
     rp.className = 'rp';
     rp.textContent = repl;
@@ -165,8 +175,8 @@ function place(txt, lines, mark, size, floor, bandH, repl) {
     const r = txt.getBoundingClientRect();
     const w = Math.round(r.width), h = Math.round(r.height);
     const room = extent(mark, w, h, fs, row ? repl : undefined);
-    const ws = row ? Math.round(txt.firstChild.getBoundingClientRect().width) : w;
-    if (h + room.t + room.b <= bandH * GROUP_FIT && w + room.l + room.r <= 950) return { mark: mark, w: w, h: h, ws: ws, fs: fs, rp: rp, room: room };
+    const sb = struckBox(txt, r, w, h);
+    if (h + room.t + room.b <= bandH * GROUP_FIT && w + room.l + room.r <= 950) return { mark: mark, w: w, h: h, ws: sb.x1 - sb.x0, sb: sb, fs: fs, rp: rp, stack: stack, room: room };
     if (fs <= floor) return null;
     fs = Math.max(floor, fs * 0.94);
   }
@@ -200,6 +210,12 @@ window.renderAt = function (t, data) {
   if (asked === 'circle' || asked === 'arrow') tries.push([[P.text], 'underline', Math.min(first.size, FS_MAX), 12]);
   if (asked === 'cross') tries.push([[P.text], 'strike', Math.min(first.size, STRIKE.size), 12]);      // the smallest of the two drawn marks
   let got = null;
+  if (repl !== undefined) {
+    // the source's row (struck words, then the replacement beside them) when it keeps at least `ROW_MIN` of the type the words alone get; else the replacement under the words, at the same type
+    const alone = fit(P.text, bandH, widthOf(asked), STRIKE.size);
+    got = place(txt, [P.text], asked, alone.size, Math.max(FS_MIN, ROW_MIN * alone.size), bandH, repl, false);
+    if (!got) got = place(txt, alone.lines, asked, alone.size, FS_MIN, bandH, repl, true);
+  }
   for (let k = 0; k < tries.length && !got; k++) got = place(txt, tries[k][0], tries[k][1], tries[k][2], tries[k][3], bandH, repl);
   if (!got) throw new Error('mark_does_not_fit');
   const mark = got.mark, w = got.w, h = got.h, room = got.room;
@@ -213,15 +229,15 @@ window.renderAt = function (t, data) {
     svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
     svg.style.left = room.l + 'px';
     svg.style.top = room.t + 'px';
-    const th = stroke(got.fs), ws = got.ws;
+    const th = stroke(got.fs), sb = got.sb, ws = got.ws;
     const start = STRIKE.delay;
     const wipe = function (at) { return easePower2Out(clamp((t - at) / STRIKE.wipe)); };
     if (mark === 'strike') {
-      bar(svg, 0, h / 2, ws, h / 2, th, color, wipe(start));
+      bar(svg, sb.x0, (sb.y0 + sb.y1) / 2, sb.x1, (sb.y0 + sb.y1) / 2, th, color, wipe(start));
     } else {
-      const px = padX(got.fs, got.rp === null ? undefined : repl), py = STRIKE.pady_em * got.fs;
-      bar(svg, -px, -py, ws + px, h + py, th, color, wipe(start));                                  // the two diagonals, the second after the source's offset between its pieces
-      bar(svg, ws + px, -py, -px, h + py, th, color, wipe(start + STRIKE.replace_at));
+      const px = padX(got.fs, got.rp === null || got.stack ? undefined : repl), py = STRIKE.pady_em * got.fs;
+      bar(svg, sb.x0 - px, sb.y0 - py, sb.x1 + px, sb.y1 + py, th, color, wipe(start));             // the two diagonals, the second after the source's offset between its pieces
+      bar(svg, sb.x1 + px, sb.y0 - py, sb.x0 - px, sb.y1 + py, th, color, wipe(start + STRIKE.replace_at));
     }
     if (got.rp !== null) {
       const q = easePower2Out(clamp((t - start - STRIKE.replace_at) / STRIKE.replace_in));

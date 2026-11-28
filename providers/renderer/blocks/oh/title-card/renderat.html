@@ -80,6 +80,8 @@ function drawCalm(t, data, C, P) {
   const IN = C.in * scale, OUT = C.out * scale, HOLD = Math.max(0, D - IN - OUT), OUT_START = IN + HOLD;
   const k = power2Out(seg(t, 0, C.kicker_in * scale));
   const h = power3Out(seg(t, C.headline_at * scale, (C.headline_at + C.headline_in) * scale));
+  note.style.textShadow = C.shadow;
+  kw.style.textShadow = C.shadow;
   note.style.opacity = k.toFixed(3);
   note.style.transform = 'translateY(' + ((1 - k) * C.kicker_rise_px).toFixed(2) + 'px)';
   kw.style.opacity = h.toFixed(3);
@@ -98,14 +100,15 @@ function drawSlam(t, data, M, P) {
   const stage = document.getElementById('slam');
   hs.replaceChildren();
   hs.style.transform = 'none';
-  hs.style.width = M.width_px + 'px';
+  hs.style.width = M.wrap_px + 'px';
   hs.style.minHeight = M.min_height_px + 'px';
-  hs.style.gap = M.gap_px + 'px';
+  hs.style.columnGap = M.gap_px + 'px';
   hs.style.fontWeight = M.weight;
   hs.style.lineHeight = String(M.line);
   hs.style.letterSpacing = M.spacing_px + 'px';
   hs.style.textShadow = M.shadow;
   hs.style.color = col(P.color || M.fg);
+  hs.style.flexWrap = 'wrap';
   const words = P.text.trim() === '' ? [] : P.text.trim().split(/\s+/);
   words.forEach(function (word, i) {
     const span = document.createElement('span');
@@ -114,12 +117,15 @@ function drawSlam(t, data, M, P) {
     if (i === M.accent_word) span.style.color = M.accent;
     hs.appendChild(span);
   });
+  // The source's size rule (from the character count, so that the line fits `fit_px`), counted for at most `ref_chars` characters: a longer phrase keeps the size of the source's own
+  // clip and wraps onto more lines inside `wrap_px`, at the spaces, never inside a word; only a single word wider than the width shrinks the type.
+  const counted = Math.min(P.text.length, M.ref_chars);
   let fs = M.font_px;
-  if (P.text.length * M.font_px * M.char_em > M.fit_px) fs = Math.max(M.min_font_px, M.fit_px / (P.text.length * M.char_em));
+  if (counted * M.font_px * M.char_em > M.fit_px) fs = M.fit_px / (counted * M.char_em);
   hs.style.fontSize = fs.toFixed(2) + 'px';
-  const spans = hs.children;
-  const width = function () { return spans.length === 0 ? 0 : spans[spans.length - 1].getBoundingClientRect().right - spans[0].getBoundingClientRect().left; };
-  while (width() > M.fit_px && fs > SIZE_FLOOR) { fs = fs * 0.94; hs.style.fontSize = fs.toFixed(2) + 'px'; }
+  const spans = Array.from(hs.children);
+  const widest = function () { return spans.reduce(function (m, e) { return Math.max(m, e.getBoundingClientRect().width); }, 0); };
+  while (widest() > M.wrap_px && fs > SIZE_FLOOR) { fs = fs * 0.94; hs.style.fontSize = fs.toFixed(2) + 'px'; }
   const D = data.duration;
   const scale = D < M.in + M.out ? D / (M.in + M.out) : 1;
   const IN = M.in * scale, OUT = M.out * scale, LAND = M.land * scale, SF = M.shake_frame * scale;

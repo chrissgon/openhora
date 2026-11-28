@@ -12,7 +12,7 @@
 <meta charset="utf-8">
 <meta name="pv-preset" content="focus_card">
 <meta name="pv-params" content="asset,label,stamp">
-<meta name="pv-looks" content="width_frac,max_height,enter_seconds,exit_seconds,swap_start,swap_seconds,defocus_blur_px,defocus_dim,defocus_scale,radius_px,border_px,border_color,surface,bar_px,bar_color,shadow_y_px,shadow_blur_px,shadow_color,stamp_delay,stamp_seconds,stamp_from,stamp_size,stamp_stroke,stamp_tilt,stamp_x_color,stamp_check_color">
+<meta name="pv-looks" content="width_frac,max_height,enter_seconds,exit_seconds,swap_start,swap_seconds,defocus_blur_px,defocus_dim,defocus_scale,radius_px,border_px,border_color,surface,bar_px,bar_color,shadow_y_px,shadow_blur_px,shadow_color,stamp_delay,stamp_width_frac,stamp_height_frac">
 <style>
 :root { --c-bg:#0B0F14; --c-text:#FFFFFF; --c-muted:#A8B0BC; --c-accent:#FFC93C; --c-chip_fill:#1B1F2A; --c-chip_text:#FFE08A; --c-chip_border:#FFC93C;
         --font-display:system-ui,sans-serif; --font-text:system-ui,sans-serif; --font-mono:ui-monospace,monospace;
@@ -24,7 +24,8 @@ html, body { margin:0; padding:0; background:transparent; width:1080px; height:1
 #card > img { position:absolute; left:0; width:100%; }
 #chip { position:absolute; left:65px; padding:14px 28px; border-radius:16px; border:4px solid var(--c-chip_border);
         background:var(--c-chip_fill); color:var(--c-chip_text); font-family:var(--font-mono); font-weight:var(--weight-mono); font-size:38px; letter-spacing:0.03em; }
-#st { position:absolute; left:0; top:0; width:1080px; height:1920px; overflow:visible; }
+#ck { position:absolute; display:grid; place-items:center; border-radius:999px; transform-origin:50% 50%; }
+#cks { fill:none; stroke:currentColor; stroke-width:5; stroke-linecap:round; stroke-linejoin:round; transform-origin:50% 50%; }
 </style>
 </head>
 <body>
@@ -38,16 +39,43 @@ function easeOutBack(x, c1) { const c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1,
 
 const FRAME_W = 1080, FRAME_H = 1920, MAX_SCALE = 2, SVGNS = 'http://www.w3.org/2000/svg';
 
-// One stroke of the stamp: a dark halo path under a coloured one, drawn from its start to `shown` (0 to 1) by the dash offset.
-function stroke(svg, d, color, width, shown, len) {
-  const mk = function (c, w) {
-    const p = document.createElementNS(SVGNS, 'path');
-    p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', c); p.setAttribute('stroke-width', String(w));
-    p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
-    p.setAttribute('stroke-dasharray', String(len)); p.setAttribute('stroke-dashoffset', String(len * (1 - shown)));
-    return p;
-  };
-  if (shown > 0) { svg.appendChild(mk('rgba(0,0,0,0.55)', width + 16)); svg.appendChild(mk(color, width)); }
+// The stamp is the success-check design (P4c; `data.success_check`, the one source the sticker's `check` and `cross` read too): a halo, a ring and a mark that pops in (the check's tick, or the X's
+// four arms growing together from the centre). `x` is the red pair, `check` the green one. It starts `stamp_delay` s into the beat and is `stamp_width_frac` of the card's width across, and never more than `stamp_height_frac` of its height (a wide, short picture), so the halo stays inside the card.
+function drawStamp(stage, kind, S, t, cx, cy, size, fade) {
+  const NS = SVGNS;
+  const f = size / S.box;
+  const pair = kind === 'x' ? S.red : S.green;
+  const ck = document.createElement('div');
+  ck.id = 'ck';
+  ck.style.left = (cx - size / 2).toFixed(1) + 'px';
+  ck.style.top = (cy - size / 2).toFixed(1) + 'px';
+  ck.style.width = ck.style.height = size.toFixed(1) + 'px';
+  ck.style.background = pair.halo;
+  ck.style.opacity = fade.toFixed(3);
+  const mk = document.createElementNS(NS, 'svg');
+  mk.id = 'cks';
+  mk.setAttribute('viewBox', '0 0 64 64');
+  mk.style.color = pair.ink;
+  mk.style.width = mk.style.height = (S.mark * f).toFixed(1) + 'px';
+  const e = easeOutBack(clamp(t / S.pop), S.back);
+  mk.style.opacity = clamp(e).toFixed(3);
+  mk.style.filter = 'blur(' + (Math.max(0, S.blur * (1 - e)) * f).toFixed(2) + 'px)';
+  mk.style.transform = 'rotate(' + (S.spin * (1 - e)).toFixed(3) + 'deg) scale(' + (S.pop_from + (1 - S.pop_from) * e).toFixed(4) + ')';
+  const ring = document.createElementNS(NS, 'circle');
+  ring.setAttribute('cx', '32'); ring.setAttribute('cy', '32'); ring.setAttribute('r', '27'); ring.setAttribute('opacity', String(S.ring));
+  mk.appendChild(ring);
+  const shown = 1 - Math.pow(1 - clamp((t - S.draw_at) / S.draw), 2);
+  const arms = kind === 'x' ? [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(function (v) { return ['M32 32L' + (32 + v[0] * S.arm) + ' ' + (32 + v[1] * S.arm), S.arm * Math.SQRT2]; })
+                            : [['M20 33.5l8 8L45 23', S.dash]];
+  arms.forEach(function (a) {
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', a[0]);
+    path.setAttribute('stroke-dasharray', a[1].toFixed(3) + (kind === 'x' ? ' 1000' : ''));
+    path.setAttribute('stroke-dashoffset', (a[1] * (1 - shown)).toFixed(3));
+    mk.appendChild(path);
+  });
+  ck.appendChild(mk);
+  stage.appendChild(ck);
 }
 
 function easePower2Out(x) { return 1 - Math.pow(1 - x, 2); }
@@ -56,8 +84,7 @@ function easePower2Out(x) { return 1 - Math.pow(1 - x, 2); }
 // a bar across the top and a deep shadow), centred, `width_frac` of the frame wide and no taller than `max_height`. The card's motion is the source's swap: it starts
 // receded (`defocus_scale`, `defocus_blur_px` of blur, `defocus_dim` opacity) and, from `swap_start` s, comes into focus over `swap_seconds` s (power2.out); over the last
 // `exit_seconds` it recedes the same way. The source swaps two cards; a beat has one picture, so one card is drawn and the other is not. The card also fades in over `enter_seconds`
-// and out over the last `exit_seconds`, so it never cuts. A stamp (an X of two strokes, or a check of one) is drawn over the card's centre: it pops in at `stamp_delay` and its
-// strokes are drawn over `stamp_seconds`. The page is always transparent and draws over the sharp shot: nothing is blurred but the card itself. A pure function of t.
+// and out over the last `exit_seconds`, so it never cuts. A stamp (the success-check design with an X or a tick, see drawStamp) is drawn over the card's centre. The page is always transparent and draws over the sharp shot: nothing is blurred but the card itself. A pure function of t.
 window.renderAt = function (t, data) {
   const P = data.params;
   const L = data.look;
@@ -109,26 +136,8 @@ window.renderAt = function (t, data) {
     chip.style.opacity = (inn * out).toFixed(3);
     stage.appendChild(chip);
   }
-  const k = clamp((t - L.stamp_delay) / L.stamp_seconds);
-  if ((stamp === 'x' || stamp === 'check') && k > 0) {
-    const svg = document.createElementNS(SVGNS, 'svg');
-    svg.id = 'st';
-    svg.setAttribute('width', '1080'); svg.setAttribute('height', '1920'); svg.setAttribute('viewBox', '0 0 1080 1920');
-    const u = Math.min(iw, ih) * L.stamp_size;          // the stamp's half-size, from the picture as before the port
-    const sc = L.stamp_from + (1 - L.stamp_from) * easeOutBack(clamp(k * 1.6), 1.7);
-    const g = document.createElementNS(SVGNS, 'g');
-    g.setAttribute('transform', 'translate(' + (cx + cw / 2) + ' ' + (cy + ch / 2) + ') rotate(' + L.stamp_tilt + ') scale(' + sc.toFixed(4) + ')');
-    if (stamp === 'x') {
-      const len = Math.round(u * 2 * 1.4143);
-      stroke(g, 'M ' + (-u) + ' ' + (-u) + ' L ' + u + ' ' + u, L.stamp_x_color, L.stamp_stroke, seg(k, 0, 0.5), len);
-      stroke(g, 'M ' + u + ' ' + (-u) + ' L ' + (-u) + ' ' + u, L.stamp_x_color, L.stamp_stroke, seg(k, 0.5, 1), len);
-    } else {
-      const d = 'M ' + (-u) + ' ' + (0.05 * u) + ' L ' + (-0.3 * u) + ' ' + (0.7 * u) + ' L ' + u + ' ' + (-0.75 * u);
-      stroke(g, d, L.stamp_check_color, L.stamp_stroke, seg(k, 0, 1), Math.round(u * 3.4));
-    }
-    svg.appendChild(g);
-    svg.style.opacity = (inn * out).toFixed(3);
-    stage.appendChild(svg);
+  if ((stamp === 'x' || stamp === 'check') && t > L.stamp_delay) {
+    drawStamp(stage, stamp, data.success_check, t - L.stamp_delay, cx + cw / 2, cy + ch / 2, Math.min(L.stamp_width_frac * cw, L.stamp_height_frac * ch), inn * out);
   }
 };
 </script>

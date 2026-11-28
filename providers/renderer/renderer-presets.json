@@ -206,13 +206,8 @@
     "shadow_blur_px": 96,
     "shadow_color": "rgba(7, 10, 18, 0.72)",
     "stamp_delay": 0.55,
-    "stamp_seconds": 0.4,
-    "stamp_from": 1.8,
-    "stamp_size": 0.26,
-    "stamp_stroke": 64,
-    "stamp_tilt": -8,
-    "stamp_x_color": "#FF3B30",
-    "stamp_check_color": "#34C759"
+    "stamp_width_frac": 0.5,
+    "stamp_height_frac": 0.8
    }
   },
   "title_card": {
@@ -226,16 +221,16 @@
     "max_h": 1100,
     "styles": {
      "calm": {
-      "lockup_w": 842.4, "gap_px": 115.2, "kicker_px": 34.56, "kicker_weight": 600, "kicker_spacing_em": 0.18, "kicker_color": "#b8c0cc",
-      "headline_px": 183.6, "headline_weight": 600, "headline_line": 0.94, "headline_spacing_em": -0.055, "fg": "#f7f7f2",
-      "in": 1.2, "out": 0.55, "kicker_in": 0.5, "kicker_rise_px": 42.24, "headline_at": 0.28, "headline_in": 0.72, "headline_rise_px": 61.44,
-      "hold_drift_px": -12.48, "out_rise_px": -40.32
+      "lockup_w": 736, "gap_px": 24, "kicker_px": 15.04, "kicker_weight": 600, "kicker_spacing_em": 0.18, "kicker_color": "#b8c0cc",
+      "headline_px": 93, "headline_weight": 600, "headline_line": 0.94, "headline_spacing_em": -0.055, "fg": "#f7f7f2",
+      "in": 1.2, "out": 0.55, "kicker_in": 0.5, "kicker_rise_px": 10.34, "headline_at": 0.28, "headline_in": 0.72, "headline_rise_px": 15.04,
+      "hold_drift_px": -3.06, "out_rise_px": -9.87, "shadow": "0 5.64px 21.15px rgba(0, 0, 0, 0.52)"
      },
      "slam": {
-      "font_px": 113.4, "min_font_px": 37.8, "fit_px": 604.8, "char_em": 0.62, "width_px": 972, "min_height_px": 422.4, "gap_px": 21.6,
-      "weight": 900, "line": 0.88, "spacing_px": -5.4, "fg": "#f8fafc", "accent": "#71f5a7", "accent_word": 1, "shadow": "0 23.04px 86.4px rgba(0, 0, 0, 0.52)",
-      "in": 0.72, "out": 0.46, "land": 0.58, "from_scale": 1.6, "shake_frame": 0.0333333, "shake": [[5.94, -5.76], [-4.104, 3.84]],
-      "hold_drift_px": -10.56, "out_rise_px": -2304
+      "font_px": 99.12, "ref_chars": 20, "fit_px": 528.6, "char_em": 0.62, "wrap_px": 528.6, "min_height_px": 103.4, "gap_px": 18.9,
+      "weight": 900, "line": 0.88, "spacing_px": -4.72, "fg": "#f8fafc", "accent": "#71f5a7", "accent_word": 1, "shadow": "0 5.64px 21.15px rgba(0, 0, 0, 0.52)",
+      "in": 0.72, "out": 0.46, "land": 0.58, "from_scale": 1.6, "shake_frame": 0.0333333, "shake": [[5.19, -1.41], [-3.59, 0.94]],
+      "hold_drift_px": -2.59, "out_rise_px": -2304
      }
     }
    }
@@ -425,6 +420,12 @@
    "blur_to_card": {"lead": 2, "intensity": [0.5, 1.0, 0.5], "sigma": 24, "darken": 0.5},
    "dip": {"lead": 1, "intensity": [0.6, 1.0, 0.6]}
   }
+ },
+ "success_check": {
+  "note": "The success-check design of the registry (video P4c, registry/components/success-check/success-check.html at b4cc674f, Apache-2.0), in the source's units: an 82 px box (`box`), a 64-unit mark (`mark`), the ring's opacity (`ring`), the stroke (`stroke`), the tick's dash (`dash`), the pop (`pop` s, ease-out-back `back`, from `pop_from` scale, `spin` degrees and `blur` px), the drawing (`draw` s from `draw_at` s, power2.out). `green` is the source's pair; `red` is ours, with `arm` units from the centre to the end of each arm of the X. One source for the sticker's glyphs `check` and `cross` and for the picture card's stamps `check` and `x`: the beat's page data carries it (`used_by`).",
+  "used_by": ["sticker", "focus_card"],
+  "box": 82, "mark": 64, "ring": 0.28, "stroke": 5, "dash": 36, "pop": 0.34, "back": 1.8, "pop_from": 0.72, "spin": -18, "blur": 7, "draw_at": 0.12, "draw": 0.42, "arm": 11.5,
+  "green": {"halo": "#dcfce7", "ink": "#16a34a"}, "red": {"halo": "#fee2e2", "ink": "#FF3B30"}
  },
  "backdrop": {
   "note": "The blurred shot under a beat whose `backdrop` is `blur` (video P4b): ffmpeg blurs, greys and darkens the speaker's own picture over the beat's frames, under every card, picture and caption. Defaults only: the bounds are validity (_edl.check_backdrop_config). No limit on the face (P4-1, 2026-11-28). `saturation` 1 keeps the colour and 0 is fully grey; `darken` mixes toward the theme's bg.",

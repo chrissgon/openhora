@@ -134,6 +134,15 @@ def admitted_call(fn, *args):
         raise err from None
 
 
+def with_shared_design(data: dict, entry: dict, payload: dict) -> dict:
+    """A beat's page data with the design more than one preset shares (`success_check` of the data file, used by the sticker's check and cross and by the picture card's stamps), for the presets
+    it names in `used_by`; every other beat's data is returned as it is."""
+    shared = data.get("success_check")
+    if shared is not None and entry["preset"] in shared["used_by"]:
+        payload["success_check"] = shared
+    return payload
+
+
 def draw_frames(*, data, edl, timeline, serve, theme_fonts_urls, assets, browser, jobs_n, frames_dir, workdir, time_limit,
                 templates, png_blank, only=None, backdrop=None, check_all=False, admitted=None, reverse=False):
     """Draw every frame of both tracks with `jobs_n` pages at the same time, into `frames_dir`.
@@ -232,7 +241,7 @@ def draw_frames(*, data, edl, timeline, serve, theme_fonts_urls, assets, browser
                             page.evaluate(BACKDROP_JS)
                         pages[key] = page
                     page = pages[key]
-                    payload = caption_data(data, edl, entry, by_index, fps) if track == "caption" else beat_data(data, entry, fps, edl)
+                    payload = caption_data(data, edl, entry, by_index, fps) if track == "caption" else with_shared_design(data, entry, beat_data(data, entry, fps, edl))
                     if track != "caption" and entry["preset"] == "split":
                         payload["geom"] = split_geometry_of(entry)
                     if track != "caption" and entry.get("params_kind"):

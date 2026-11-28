@@ -33,7 +33,9 @@ needs_browser = pytest.mark.skipif(not K.BROWSER, reason=K.SKIP_BROWSER)
 DURATION = 3.0
 FORTY = "Stop splitting every single purchase now"
 ACCENTED = "Promo\u00e7\u00e3o s\u00f3 hoje, j\u00e1!"
-CQH, CQW = 19.2, 10.8                      # one container unit of the registry's frame, in px of ours
+# The registry's container units as the registry's own clips draw them in our 1080 x 1920 frame (measured on hf_titulo_titlecard-calm.mp4 and hf_titulo_headline-slam.mp4, 2026-11-28):
+# the lockup is 78cqw = 736 px wide (cqw 9.44) and the kicker and headline sizes give a cqmin of 4.7 px, so the clips' text is about 40 percent of what a 1080 x 1920 container would draw.
+CQH, CQW = 4.7, 9.44
 
 
 def block() -> dict:
@@ -107,22 +109,23 @@ def test_a_request_that_sets_a_backdrop_is_refused_because_the_card_takes_none()
 
 def test_the_look_holds_the_registrys_numbers_converted_to_the_frame():
     assert LOOKS["max_h"] == 1100 and set(LOOKS) == {"max_h", "styles"}
-    # titlecard-calm: 78cqw wide, 6cqh between, a 3.2cqmin kicker and a 17cqmin headline (cqmin is 10.8 px: the frame's narrow side), the rises in cqh
-    assert CALM["lockup_w"] == pytest.approx(78 * CQW) and CALM["gap_px"] == pytest.approx(6 * CQH)
-    assert CALM["kicker_px"] == pytest.approx(3.2 * CQW) and CALM["headline_px"] == pytest.approx(17 * CQW)
+    # titlecard-calm: 78cqw wide, a 3.2cqmin kicker; the headline is 93 px, measured on the clip (width 664 px for "Gastar com calma", cap height about 65 px), 24 px between, the rises in cqh
+    assert CALM["lockup_w"] == pytest.approx(78 * CQW, abs=0.5) and CALM["gap_px"] == 24
+    assert CALM["kicker_px"] == pytest.approx(3.2 * CQH, abs=0.01) and CALM["headline_px"] == 93
     assert (CALM["kicker_weight"], CALM["kicker_spacing_em"], CALM["kicker_color"]) == (600, 0.18, "#b8c0cc")
     assert (CALM["headline_weight"], CALM["headline_line"], CALM["headline_spacing_em"], CALM["fg"]) == (600, 0.94, -0.055, "#f7f7f2")
     assert (CALM["in"], CALM["out"], CALM["kicker_in"], CALM["headline_at"], CALM["headline_in"]) == (1.2, 0.55, 0.5, 0.28, 0.72)
-    assert CALM["kicker_rise_px"] == pytest.approx(2.2 * CQH) and CALM["headline_rise_px"] == pytest.approx(3.2 * CQH)
-    assert CALM["hold_drift_px"] == pytest.approx(-0.65 * CQH) and CALM["out_rise_px"] == pytest.approx(-2.1 * CQH)
-    # headline-slam: 10.5cqw type, a 56cqw rest cap, 90cqw wide, 0.62 em a character, the shake in cqw and cqh
-    assert SLAM["font_px"] == pytest.approx(10.5 * CQW) and SLAM["fit_px"] == pytest.approx(56 * CQW) and SLAM["min_font_px"] == pytest.approx(3.5 * CQW)
-    assert SLAM["width_px"] == pytest.approx(90 * CQW) and SLAM["min_height_px"] == pytest.approx(22 * CQH) and SLAM["gap_px"] == pytest.approx(2 * CQW)
+    assert CALM["kicker_rise_px"] == pytest.approx(2.2 * CQH, abs=0.01) and CALM["headline_rise_px"] == pytest.approx(3.2 * CQH, abs=0.01)
+    assert CALM["hold_drift_px"] == pytest.approx(-0.65 * CQH, abs=0.01) and CALM["out_rise_px"] == pytest.approx(-2.1 * CQH, abs=0.01)
+    assert CALM["shadow"] == SLAM["shadow"] == "0 5.64px 21.15px rgba(0, 0, 0, 0.52)"          # slam's own shadow (1.2cqh 4.5cqh at 0.52 black), added to calm by us: no flat background behind a title
+    # headline-slam: 10.5cqw type, a 56cqw line, 0.62 em a character counted for at most 20 characters (the clip's phrase), the shake in cqw and cqh
+    assert SLAM["font_px"] == pytest.approx(10.5 * CQW, abs=0.05) and SLAM["fit_px"] == SLAM["wrap_px"] == pytest.approx(56 * CQW, abs=0.05) and SLAM["ref_chars"] == 20
+    assert SLAM["min_height_px"] == pytest.approx(22 * CQH, abs=0.05) and SLAM["gap_px"] == pytest.approx(2 * CQW, abs=0.05)
     assert (SLAM["weight"], SLAM["line"], SLAM["char_em"], SLAM["fg"], SLAM["accent"], SLAM["accent_word"]) == (900, 0.88, 0.62, "#f8fafc", "#71f5a7", 1)
-    assert SLAM["spacing_px"] == pytest.approx(-0.5 * CQW) and SLAM["shadow"] == "0 23.04px 86.4px rgba(0, 0, 0, 0.52)"
+    assert SLAM["spacing_px"] == pytest.approx(-0.5 * CQW, abs=0.01)
     assert (SLAM["in"], SLAM["out"], SLAM["land"], SLAM["from_scale"]) == (0.72, 0.46, 0.58, 1.6) and SLAM["shake_frame"] == pytest.approx(1 / 30, abs=1e-6)
-    assert SLAM["shake"] == [[pytest.approx(0.55 * CQW), pytest.approx(-0.3 * CQH)], [pytest.approx(-0.38 * CQW), pytest.approx(0.2 * CQH)]]
-    assert SLAM["hold_drift_px"] == pytest.approx(-0.55 * CQH) and SLAM["out_rise_px"] == pytest.approx(-120 * CQH)
+    assert SLAM["shake"] == [[pytest.approx(0.55 * CQW, abs=0.01), pytest.approx(-0.3 * CQH, abs=0.01)], [pytest.approx(-0.38 * CQW, abs=0.01), pytest.approx(0.2 * CQH, abs=0.01)]]
+    assert SLAM["hold_drift_px"] == pytest.approx(-0.55 * CQH, abs=0.01) and SLAM["out_rise_px"] == -2304          # the whip leaves our 1920 px frame
     cfg = DATA["presets"]["title_card"]
     assert (cfg["anchor"], cfg["min_duration"], cfg["max_duration"], cfg["tail"], cfg["settled"], cfg["page_images"]) == ("window", 1.75, None, 0.55, 1.0, False)
 
@@ -152,7 +155,7 @@ def test_a_title_card_has_no_blur_row_and_the_timeline_has_no_blurs_key(params):
 
 PROBE = ("(function () { const k = document.getElementById('kw'), n = document.getElementById('note'), h = document.getElementById('hs'), l = document.getElementById('lockup'),"
          "calm = document.getElementById('calm'), slam = document.getElementById('slam'), a = k.getBoundingClientRect(), b = n.getBoundingClientRect(), c = h.getBoundingClientRect(),"
-         "w = Array.from(h.children).map(function (s) { return [s.textContent, getComputedStyle(s).color]; });"
+         "w = Array.from(h.children).map(function (s) { return [s.textContent, getComputedStyle(s).color, Math.round(s.getBoundingClientRect().top)]; });"
          "return JSON.stringify({calm: calm.style.display, slam: slam.style.display, kw: [a.left, a.top, a.width, a.height], kw_size: parseFloat(k.style.fontSize), kw_color: getComputedStyle(k).color,"
          "kw_text: k.textContent, kw_opacity: k.style.opacity, kw_scroll: k.scrollWidth, kw_client: k.clientWidth,"
          "note: n.style.display === 'none' ? null : n.textContent, note_size: parseFloat(n.style.fontSize || '0'), note_color: getComputedStyle(n).color, note_caps: getComputedStyle(n).textTransform,"
@@ -224,7 +227,7 @@ def test_calm_keeps_the_headline_inside_the_lockup_and_the_frame_and_never_break
 def test_calm_draws_a_short_word_at_the_registrys_size_and_a_phrase_smaller_only_when_it_must(tmp_path):
     ((word, _), (long, _)) = draw(tmp_path, {"text": "Go"}) + draw(tmp_path / "b", {"text": "Responsabilidade"})
     assert word["kw_size"] == pytest.approx(CALM["headline_px"])
-    assert long["kw_size"] < CALM["headline_px"]
+    assert long["kw_size"] < CALM["headline_px"] or long["kw_scroll"] <= long["kw_client"] + 1
 
 
 @needs_browser
@@ -253,17 +256,34 @@ def test_calm_enters_kicker_first_then_headline_and_leaves_with_the_lockup(tmp_p
     assert float(f[4]["lockup_opacity"]) == 1 and float(f[5]["lockup_opacity"]) < 1 and float(f[6]["lockup_opacity"]) == 0          # the out is the last 0.55 s
 
 
+def registry_size(text):
+    n = min(len(text), SLAM["ref_chars"])
+    return SLAM["fit_px"] / (n * SLAM["char_em"]) if n * SLAM["font_px"] * SLAM["char_em"] > SLAM["fit_px"] else SLAM["font_px"]
+
+
 @needs_browser
-@pytest.mark.parametrize("text", ["Ship it today", "Interest", FORTY, ACCENTED])
-def test_slam_is_one_line_inside_the_width_at_rest_and_its_size_follows_the_registrys_rule(tmp_path, text):
+@pytest.mark.parametrize("text", ["Ship it today", "Interest", "Pare de gastar \u00e0 toa", "Pare de parcelar toda compra", FORTY, ACCENTED])
+def test_slam_wraps_at_the_spaces_inside_its_width_and_keeps_the_registrys_size(tmp_path, text):
     ((facts, _),) = draw(tmp_path, {"text": text, "style": "slam"}, times=(1.5,))
     assert facts["slam"] == "flex" and facts["calm"] == "none"
     left, right = facts["words_box"]
-    assert left >= (1080 - SLAM["width_px"]) / 2 - 1 and right <= (1080 + SLAM["width_px"]) / 2 + 1
-    assert right - left <= SLAM["fit_px"] + 1                                                    # the rest width is under the cap that keeps the 1.6 overshoot inside the width
-    assert [w[0] for w in facts["words"]] == text.split()
-    registry_size = max(SLAM["min_font_px"], SLAM["fit_px"] / (len(text) * SLAM["char_em"])) if len(text) * SLAM["font_px"] * SLAM["char_em"] > SLAM["fit_px"] else SLAM["font_px"]
-    assert facts["hs_size"] <= registry_size + 0.01                                              # the registry's size, or smaller by the measured guard
+    assert facts["hs"][2] <= SLAM["wrap_px"] + 1 and (1080 - SLAM["wrap_px"]) / 2 - 1 <= facts["hs"][0]
+    assert [w[0] for w in facts["words"]] == text.split()                       # no word is broken
+    assert facts["hs_size"] == pytest.approx(registry_size(text), abs=0.05)      # the registry's size for up to 20 characters, held for a longer phrase
+
+
+@needs_browser
+def test_slam_draws_the_clips_phrase_as_the_clip_does_and_a_28_character_phrase_on_two_lines_at_the_same_size(tmp_path):
+    # hf_titulo_headline-slam.mp4, "Pare de gastar \u00e0 toa" (20 characters): one line 377 px wide, 41 px of ink from the cap to the descender, centred
+    ((clip, shot),) = draw(tmp_path, {"text": "Pare de gastar \u00e0 toa", "style": "slam"}, times=(1.5,))
+    assert clip["hs_size"] == pytest.approx(42.6, abs=0.2) and len({w[2] for w in clip["words"]}) == 1          # one line
+    left, right = clip["words_box"]
+    assert abs((right - left) - 377) < 12 and abs((left + right) / 2 - 540) < 3
+    ((long, _),) = draw(tmp_path / "b", {"text": "Pare de parcelar toda compra", "style": "slam"}, times=(1.5,))
+    assert long["hs_size"] == pytest.approx(clip["hs_size"], abs=0.01)
+    assert len({w[2] for w in long["words"]}) >= 2                                                                   # two lines or more
+    ((word, _),) = draw(tmp_path / "c", {"text": "Pneumoultramicroscopicossilicovulcanoconiotico", "style": "slam"}, times=(1.5,))
+    assert word["hs"][2] <= SLAM["wrap_px"] + 1 and word["hs_size"] < clip["hs_size"]                               # only a single word too wide for the line shrinks the type
 
 
 @needs_browser

@@ -21,7 +21,7 @@
   "oh/cutaway/block.json": "fd21b264f0e20b65b53ba0e45cda2f26e143ccd82b7f4600dbe3b076318ca94d",
   "oh/cutaway/renderat.html": "9198e251d1b9626e4f5fb8b72b288b6cfb2c2cebb32987b1484a8dec917496fa",
   "oh/focus-card/block.json": "234e6061f0b956040e7cfb8f0f1b6b0baa398530812f50e3ca6b9586d1c79a13",
-  "oh/focus-card/renderat.html": "168bce746ddab651dd0c1974a3dcc3bebada3427114076d5bff27ca3d9d71aa0",
+  "oh/focus-card/renderat.html": "60cb11fae568187950b142877069fa4dc6110f1b78150d783036b67631e7288b",
   "oh/keyword-slab/block.json": "f9de95b187e26843f6b90eccb3dca9f681668c2993d359a417a27486974649ae",
   "oh/keyword-slab/renderat.html": "3df6c0d01f60af495b6310ea21b0b6a5284a5b3cd3e4b1816178799b5d892095",
   "oh/keyword/block.json": "af84f77d13d7af51cd824125ffae95d680f2334e27b50cd02a1988f5b854bc32",
@@ -29,7 +29,7 @@
   "oh/list/block.json": "2447a050518f76d7ec3eed40a560d6cd3d0f448b4a11f8d4dc3482b3903dc1c4",
   "oh/list/renderat.html": "c859d746969f9732d371b62661ccc9aa6e2aef8689b7bd1955f368c7dff5fa0f",
   "oh/mark/block.json": "0a2c14e061fce5218988299372a5e0064982caed01f8d83a2344430589d93b69",
-  "oh/mark/renderat.html": "5a8bc5f3a9b2796ee70967d28907651d532f051cbab000ce9d1eddc93fa05e4f",
+  "oh/mark/renderat.html": "7fb9dfe843b4386d516f0b18d7bc90a187adfa3c62f9ac07d444cd31bfed563f",
   "oh/nametag/block.json": "95a735a81a2834d9d2a02332ba0d5f57512ecd25d2effaf91aca9c98fbc42838",
   "oh/nametag/renderat.html": "34bbec18606ef225da9f07b3985277944a4474be507821a534eb6d67f4ed9a7c",
   "oh/number/block.json": "65d29fb110c90ef3a5a82bdfe1f93e0993dacf73651860a014c4148a87739782",
@@ -43,9 +43,9 @@
   "oh/split/block.json": "cc328debd6e190ee14139261a483c33892199264cd2d33c6781e712d4c6902cd",
   "oh/split/renderat.html": "79ca2047045fcac8d7873ccc4a51675f04ec2686a65c1f3e03791afaaaebfe20",
   "oh/sticker/block.json": "391aa79bebf14ae5953200bfbdf42c111e3276befb1ed78dc3f6df276c16846e",
-  "oh/sticker/renderat.html": "16517667142e55b508f4ba2c2c7d655b6b984f62656da3489d9df5d0d445184b",
+  "oh/sticker/renderat.html": "ca786b249236ecefb1b74c4557080cce2ede8c20a46518d47ee030336c60ae08",
   "oh/title-card/block.json": "046240f5d18929afd80259dd4c8f369bb2e3d43fde98fe3c822dec6cee2d23bc",
-  "oh/title-card/renderat.html": "a3efeeae40772c5ead6419e5b014c801fac163256a0ac1a13872bed412449afb"
+  "oh/title-card/renderat.html": "7bde9ad5b25c51bdb9f8dea15eb64685a62b0ebb26647c013330f595273f6dde"
  },
  "note": "sha256 of every block file, every engines file and the hf: allowlist. A file whose hash differs is refused, and a render records the sha256 of this file as blocks_sha256. Rewritten by `ffmpeg.py pin-blocks --confirmed` after a reviewed change, together with catalogue.json."
 }

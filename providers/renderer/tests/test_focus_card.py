@@ -86,8 +86,8 @@ def test_the_look_holds_the_registrys_card_and_swap_numbers_and_the_picked_stamp
     assert (LOOKS["shadow_y_px"], LOOKS["shadow_blur_px"], LOOKS["shadow_color"]) == (pytest.approx(2.2 * 19.2), pytest.approx(5 * 19.2), "rgba(7, 10, 18, 0.72)")
     assert (LOOKS["border_color"], LOOKS["surface"], LOOKS["bar_color"]) == ("#34405a", "#151c2c", "#b8bcc2")
     assert "push" not in LOOKS and "enter_from" not in LOOKS                        # the registry holds still after the swap; its card has no slow push
-    assert (LOOKS["stamp_delay"], LOOKS["stamp_seconds"], LOOKS["stamp_from"], LOOKS["stamp_size"], LOOKS["stamp_stroke"], LOOKS["stamp_tilt"]) == (0.55, 0.4, 1.8, 0.26, 64, -8)
-    assert (LOOKS["stamp_x_color"], LOOKS["stamp_check_color"]) == ("#FF3B30", "#34C759")      # the maintainer's answer (P4-5): a red X and a green check
+    assert (LOOKS["stamp_delay"], LOOKS["stamp_width_frac"], LOOKS["stamp_height_frac"]) == (0.55, 0.5, 0.8)          # the halo is half the card's width, and inside a short card
+    assert not [k for k in LOOKS if k.startswith("stamp_") and k not in ("stamp_delay", "stamp_width_frac", "stamp_height_frac")]          # the stamp's design is `success_check`, one source with the sticker
 
 
 def test_the_page_header_names_the_source_the_commit_and_the_licence():
@@ -127,7 +127,7 @@ def draw(tmp_path, image, params=None, times=(1.2,), duration=DURATION):
         chrome.start()
         page = chrome.new_page(1080, 1920)
         page.open("/t/" + REL, {"colors": COLORS, "fonts": {}, "images": {"pic": _cdp.ORIGIN + "/assets/pic.png"}})
-        payload = {"params": {"asset": "pic", **(params or {})}, "look": dict(LOOKS), "zones": {}, "duration": duration}
+        payload = {"params": {"asset": "pic", **(params or {})}, "look": dict(LOOKS), "zones": {}, "duration": duration, "success_check": DATA["success_check"]}
         for t in times:
             page.frame(t, payload)
             out.append((json.loads(page.evaluate("JSON.stringify(window.__box)")), page.screenshot()))
@@ -144,7 +144,7 @@ def card_style(tmp_path, times, duration=DURATION):
         page = chrome.new_page(1080, 1920)
         page.open("/t/" + REL, {"colors": COLORS, "fonts": {}, "images": {"pic": _cdp.ORIGIN + "/assets/pic.png"}})
         for t in times:
-            page.frame(t, {"params": {"asset": "pic"}, "look": dict(LOOKS), "zones": {}, "duration": duration})
+            page.frame(t, {"params": {"asset": "pic"}, "look": dict(LOOKS), "zones": {}, "duration": duration, "success_check": DATA["success_check"]})
             raw = page.evaluate("JSON.stringify({o: document.getElementById('card').style.opacity, t: document.getElementById('card').style.transform, f: document.getElementById('card').style.filter})")
             facts = json.loads(raw)
             out.append((float(facts["o"]), float(re.search(r"scale\(([0-9.]+)\)", facts["t"]).group(1)), float(re.search(r"blur\(([0-9.]+)px\)", facts["f"]).group(1))))
@@ -168,7 +168,7 @@ def reddish(r, g, b):
 
 
 def greenish(r, g, b):
-    return g > 170 and r < 110 and b < 150
+    return g > 130 and r < 60 and b < 110          # the success-check green, #16a34a
 
 
 @needs_browser
@@ -227,11 +227,11 @@ def test_the_stamp_is_drawn_only_when_asked_in_the_picked_colours_and_only_after
 
 
 @needs_browser
-def test_a_frame_before_and_after_the_stamp_time_differ_and_the_x_is_drawn_stroke_by_stroke(tmp_path):
+def test_a_frame_before_and_after_the_stamp_time_differ_and_the_x_grows_from_the_centre(tmp_path):
     shots = draw(tmp_path, grey(800, 1000), {"stamp": "x"}, times=(0.5, 0.7, 0.8, 1.5))
     box = shots[0][0]
     reds = [count(decode(s), reddish, box) for _, s in shots]
-    assert reds[0] == 0 and 0 < reds[1] < reds[3] and reds[1] <= reds[2] <= reds[3]          # the first stroke, then both
+    assert reds[0] == 0 and 0 < reds[1] < reds[3] and reds[1] <= reds[2] <= reds[3]          # the arms grow together
 
 
 @needs_browser
@@ -239,3 +239,20 @@ def test_the_label_is_drawn_and_a_missing_label_draws_no_chip(tmp_path):
     ((_, with_label),) = draw(tmp_path, grey(800, 1000), {"label": "Aster Lane"})
     ((_, without),) = draw(tmp_path, grey(800, 1000))
     assert with_label != without
+
+
+@needs_browser
+def test_the_stamp_is_the_stickers_success_check_design_from_the_same_constants_and_sits_inside_the_card(tmp_path):
+    ((box, shot),) = draw(tmp_path, grey(800, 1000), {"stamp": "x"}, times=(1.5,))
+    decoded = decode(shot)
+    cx, cy = int(box["x"] + box["w"] / 2), int(box["y"] + box["h"] / 2)
+    halo = lambda r, g, b: (r, g, b) == (254, 226, 226)                          # #fee2e2, the red pair's halo
+    span = [x for x in range(int(box["x"]), int(box["x"] + box["w"])) if halo(*decoded[2][cy][x * 4:x * 4 + 3])]
+    assert span and abs((max(span) - min(span) + 1) / box["w"] - LOOKS["stamp_width_frac"]) < 0.02          # the halo is half the card's width, and centred
+    assert min(span) > box["x"] and max(span) < box["x"] + box["w"]
+    assert DATA["success_check"]["used_by"] == ["sticker", "focus_card"] and set(DATA["success_check"]["red"]) == {"halo", "ink"}
+    html = PAGE.read_text(encoding="utf-8")
+    assert "data.success_check" in html and "#FF3B30" not in html and "#fee2e2" not in html            # the colours are read, not copied
+    for preset, params in (("focus_card", {"asset": "a1"}), ("sticker", {"glyph": "cross"}), ("keyword", {"text": "x"})):
+        got = _frames.with_shared_design(DATA, {"preset": preset}, {"params": params})
+        assert ("success_check" in got) is (preset != "keyword")
