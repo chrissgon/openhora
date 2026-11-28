@@ -72,7 +72,7 @@ export function createOfficeView(frame, {
       lastStamp = stamp;
       walkers.advance(dt, clock(), random);
       placeLabels();
-      if (!walkers.moving() && scene) {
+      if (!walkers.animating() && scene) {
         scene.stopWalk();
         lastStamp = null;
       }
@@ -88,6 +88,7 @@ export function createOfficeView(frame, {
   // Reduced motion turned on: nobody is left walking and no timer wakes an idle figure; turned off: the timer runs again.
   const stopWatching = watchReduced(() => {
     if (disposed || !walkers) return;
+    walkers.setReduced(reduced());
     if (reduced()) {
       stopTimer();
       walkers.settle();
@@ -97,10 +98,11 @@ export function createOfficeView(frame, {
       }
     } else {
       armTimer();
+      if (walkers.animating() && scene) wake();
     }
   });
 
-  // An idle figure gets up from its seat now and then, each after its own rest. The loop is stopped while nothing moves, so a timer ticks (no frame is drawn
+  // An idle figure gets up from its seat now and then, each after its own rest. The loop is stopped while no figure animates (walks, types or waves), so a timer ticks (no frame is drawn
   // by it) and wakes the loop when a figure sets off; there is none under reduced motion.
   function armTimer() {
     if (timer !== null || disposed || !scene || reduced() || hidden() || !drawn.some((a) => a.state === "idle")) return;
@@ -210,7 +212,7 @@ export function createOfficeView(frame, {
       walkers.retarget(drawn, { reduced: reduced(), random });
       scene.setModel(room, drawn, walkers);
       placeLabels();
-      if (walkers.moving()) wake();
+      if (walkers.animating()) wake();
       armTimer();
     },
     dispose() {

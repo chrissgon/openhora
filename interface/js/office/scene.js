@@ -1,18 +1,31 @@
-// The office's canvas: floor, walls, desks, the board and one figure for each agent, drawn in whole device pixels (the zoom is an integer number of
+// @ts-check
+// The office's canvas: floor, walls, desks, the board and one figure for each agent (the art's characters), drawn in whole device pixels (the zoom is an integer number of
 // device pixels for each art pixel, so the art never blurs). It draws only when something asked for a frame, through the render scheduler of the
 // other scenes (../scene/loop.js), and nothing here reads the service: the view gives it the room, the agents and the figures.
 
 import { createLoop } from "../scene/loop.js";
-import { paintPlaceholder } from "./placeholder.js";
-import { createSprites, SPRITE_H, SPRITE_W } from "./sprites.js";
+import { appearanceKey } from "./art/character/appearance.js";
+import { createSprites, ANCHOR_X, ANCHOR_Y, SPRITE_H, SPRITE_W } from "./sprites.js";
 import { TILE } from "./room.js";
 
+/**
+ * @typedef {import("./room.js").Room} Room
+ * @typedef {import("./room.js").Tile} Tile
+ * @typedef {import("./office-model.js").OfficeAgent} OfficeAgent
+ * @typedef {ReturnType<typeof import("./walk.js").createWalkers>} Walkers
+ * @typedef {{left: number, top: number, right: number, bottom: number}} Rect
+ * @typedef {{css: number, device: number, left: number, top: number, cssW: number, cssH: number, dpr: number}} View
+ */
+
+const HAIR_ROW = 5;            // the row of the figure's sheet where the hair starts: a label sits over the head, not over the empty rows above it
 const BOARD_ROWS = 8;          // art pixels the board is tall, on the wall
 
 /**
  * The zoom that fits the room in the host: `device` device pixels for each art pixel (a whole number when the room fits at 1 or more, else the fraction
  * that makes the whole room fit), `css` the same in CSS pixels,
  * and the room's top left corner in CSS pixels (the room is centred). A little room is left under the room for the figures' feet.
+ * @param {{cssW: number, cssH: number, dpr: number, roomW: number, roomH: number}} size
+ * @returns {{device: number, css: number, left: number, top: number}}
  */
 export function fitScale({ cssW, cssH, dpr, roomW, roomH }) {
   const fit = Math.min((cssW * dpr) / (roomW * TILE), (cssH * dpr) / (roomH * TILE + 8));
@@ -24,6 +37,9 @@ export function fitScale({ cssW, cssH, dpr, roomW, roomH }) {
 /**
  * Make the scene in `host`, or null when the browser gives no 2D context (the view then says so and lists every agent).
  * options: {context(canvas), raf, caf, hidden(), reduced(), onPick(name|null), onFrame(timestamp), dpr()}.
+ * @param {HTMLElement} host
+ * @param {{context: (canvas: HTMLCanvasElement) => any, raf: (fn: (timestamp: number) => void) => any, caf: (handle: any) => void, hidden: () => boolean,
+ *   reduced: () => boolean, onPick?: (name: string | null) => void, onFrame?: (timestamp: number) => void, dpr?: () => number}} options
  */
 export function createOfficeScene(host, { context, raf, caf, hidden, reduced, onPick, onFrame, dpr = () => (typeof window !== "undefined" && window.devicePixelRatio) || 1 }) {
   const canvas = document.createElement("canvas");
@@ -33,15 +49,18 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
   if (!ctx) return null;
   host.append(canvas);
 
+  /** @type {Room | null} */
   let room = null;
+  /** @type {OfficeAgent[]} */
   let agents = [];
+  /** @type {Walkers | null} */
   let walkers = null;
   let signature = "";
   let tones = { floor: "", wall: "", board: "", warn: "" };
   let tonesKey = "";
+  /** @type {{scale: View | null, list: {name: string, rect: Rect}[]}} */
   let drawn = { scale: null, list: [] };
   const sprites = createSprites({
-    paint: paintPlaceholder,
     surface: (width, height) => {
       const surface = document.createElement("canvas");
       surface.width = width;
@@ -52,11 +71,12 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
 
   const loop = createLoop({ raf, caf, render, hidden, reduced });
 
+  /** Read the page's tokens again; true when one changed. */
   function readTones() {
     const probe = document.createElement("span");
     probe.setAttribute("class", "wb-probe");
     host.append(probe);
-    const read = (token) => {
+    const read = (/** @type {string} */ token) => {
       probe.style.setProperty("color", `var(${token})`);
       return typeof getComputedStyle === "function" ? getComputedStyle(probe).color : "";
     };
@@ -73,30 +93,45 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
     return { cssW: canvas.clientWidth || host.clientWidth || 640, cssH: canvas.clientHeight || host.clientHeight || 480 };
   }
 
-  function layout() {
+  /**
+   * @param {Room} inRoom
+   * @returns {View}
+   */
+  function layout(inRoom) {
     const { cssW, cssH } = size();
-    return { cssW, cssH, dpr: dpr(), ...fitScale({ cssW, cssH, dpr: dpr(), roomW: room.w, roomH: room.h }) };
+    return { cssW, cssH, dpr: dpr(), ...fitScale({ cssW, cssH, dpr: dpr(), roomW: inRoom.w, roomH: inRoom.h }) };
   }
 
-  /** The CSS point of the top centre of the figure standing at `tile` (fractional tiles allowed), relative to the host. */
-  function screenOf(tile) {
-    const view = layout();
+  /**
+   * The CSS point of the top of the head of the figure standing at `tile` (fractional tiles allowed), relative to the host. A figure is placed by its
+   * anchor, the centre of its feet, at the foot of the tile.
+   * @param {Room} inRoom
+   * @param {Tile} tile
+   */
+  function screenOf(inRoom, tile) {
+    const view = layout(inRoom);
     const px = TILE * view.css;
-    return { x: view.left + (tile.x + 0.5) * px, y: view.top + (tile.y + 1) * px - SPRITE_H * view.css };
+    return { x: view.left + (tile.x + 0.5) * px, y: view.top + (tile.y + 1) * px - (ANCHOR_Y - HAIR_ROW) * view.css };
   }
 
+  /**
+   * The CSS rectangle of the figure standing at `tile`, for picking.
+   * @param {Tile} tile
+   * @param {View} view
+   * @returns {Rect}
+   */
   function rectOf(tile, view) {
     const px = TILE * view.css;
-    const width = SPRITE_W * view.css;
-    const left = view.left + (tile.x + 0.5) * px - width / 2;
-    const top = view.top + (tile.y + 1) * px - SPRITE_H * view.css;
-    return { left, top, right: left + width, bottom: top + SPRITE_H * view.css };
+    const left = view.left + (tile.x + 0.5) * px - ANCHOR_X * view.css;
+    const top = view.top + (tile.y + 1) * px - ANCHOR_Y * view.css;
+    return { left, top, right: left + SPRITE_W * view.css, bottom: top + SPRITE_H * view.css };
   }
 
+  /** @param {number} timestamp */
   function render(timestamp) {
     if (onFrame) onFrame(timestamp);
     if (!room || !walkers) return;
-    const view = layout();
+    const view = layout(room);
     const width = Math.round(view.cssW * view.dpr);
     const height = Math.round(view.cssH * view.dpr);
     if (canvas.width !== width) canvas.width = width;
@@ -128,28 +163,18 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
     drawn = { scale: view, list: [] };
     for (const figure of figures) {
       const agent = byName.get(figure.name);
-      const { image, mirror } = spriteOf(agent, figure);
-      const sx = ox + Math.round(figure.x * t) + (t - SPRITE_W * k) / 2;
-      const sy = oy + Math.round((figure.y + 1) * t) - SPRITE_H * k;
-      if (mirror) {
-        ctx.save();
-        ctx.translate(sx + SPRITE_W * k, sy);
-        ctx.scale(-1, 1);
-        ctx.drawImage(image, 0, 0, SPRITE_W * k, SPRITE_H * k);
-        ctx.restore();
-      } else {
-        ctx.drawImage(image, sx, sy, SPRITE_W * k, SPRITE_H * k);
-      }
+      if (!agent) continue;
+      const { image } = sprites.get(agent.look, figure.pose, figure.frame, figure.dir);
+      // the anchor (the centre of the feet) lands at the centre of the tile's foot, in whole device pixels
+      const sx = Math.round(ox + figure.x * t + t / 2 - ANCHOR_X * k);
+      const sy = Math.round(oy + (figure.y + 1) * t - ANCHOR_Y * k);
+      ctx.drawImage(image, sx, sy, SPRITE_W * k, SPRITE_H * k);
       if (agent.decisions > 0) {
         ctx.fillStyle = tones.warn;
-        ctx.fillRect(sx + 12 * k, sy, 3 * k, 3 * k);
+        ctx.fillRect(sx + 18 * k, sy + 4 * k, 3 * k, 3 * k);
       }
       drawn.list.push({ name: figure.name, rect: rectOf(figure, view) });
     }
-  }
-
-  function spriteOf(agent, figure) {
-    return sprites.get(agent.look, figure.pose, figure.frame, figure.dir);
   }
 
   // The colours come from the page's tokens, so they are read again when the system's scheme or the person's choice of light or dark changes.
@@ -164,13 +189,13 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
   if (sizer) sizer.observe(canvas);
   readTones();
 
-  function onClick(event) {
+  function onClick(/** @type {{clientX: number, clientY: number}} */ event) {
     const box = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : { left: 0, top: 0 };
     if (onPick) onPick(scene.pick(event.clientX - box.left, event.clientY - box.top));
   }
   canvas.addEventListener("click", onClick);
   // the pointer cursor is for a figure: a class on the canvas while the pointer is over one
-  function onMove(event) {
+  function onMove(/** @type {{clientX: number, clientY: number}} */ event) {
     const box = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : { left: 0, top: 0 };
     canvas.classList.toggle("is-pointer", scene.pick(event.clientX - box.left, event.clientY - box.top) !== null);
   }
@@ -181,9 +206,14 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
   canvas.addEventListener("pointerleave", onLeave);
 
   const scene = {
-    /** Give the scene what to draw: the room, the drawn agents ([{name, look, decisions, ...}]), and the figures. A frame is asked for only when something changed. */
+    /**
+     * Give the scene what to draw: the room, the drawn agents ([{name, look, decisions, ...}]), and the figures. A frame is asked for only when something changed.
+     * @param {Room} nextRoom
+     * @param {OfficeAgent[]} nextAgents
+     * @param {Walkers} nextWalkers
+     */
     setModel(nextRoom, nextAgents, nextWalkers) {
-      const key = nextAgents.map((a) => `${a.name}|${a.state}|${a.decisions}|${a.look.hue}`).join(";");
+      const key = nextAgents.map((a) => `${a.name}|${a.state}|${a.decisions}|${appearanceKey(a.look)}`).join(";");
       const changed = nextRoom !== room || nextWalkers !== walkers || key !== signature;
       room = nextRoom;
       agents = nextAgents;
@@ -194,18 +224,26 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
     requestRender() {
       loop.requestRender();
     },
-    /** Start the walk animation (ambient: held to the scheduler's rate); false under reduced motion, where one frame is drawn instead. */
+    /** Start the figures' animation (walking, typing, waving; ambient: held to the scheduler's rate); false under reduced motion, where one frame is drawn instead. */
     startWalk() {
       return loop.start("walk", { ambient: true });
     },
     stopWalk() {
       loop.stop("walk");
     },
-    /** The CSS point (relative to the host) of the top centre of a figure standing at `tile`. */
+    /**
+     * The CSS point (relative to the host) of the top centre of a figure standing at `tile`.
+     * @param {Tile} tile
+     */
     screenOf(tile) {
-      return room ? screenOf(tile) : { x: 0, y: 0 };
+      return room ? screenOf(room, tile) : { x: 0, y: 0 };
     },
-    /** The name of the figure under a CSS point of the canvas (the one in front when two overlap), or null. */
+    /**
+     * The name of the figure under a CSS point of the canvas (the one in front when two overlap), or null.
+     * @param {number} x
+     * @param {number} y
+     * @returns {string | null}
+     */
     pick(x, y) {
       for (let i = drawn.list.length - 1; i >= 0; i--) {
         const r = drawn.list[i].rect;
@@ -213,6 +251,7 @@ export function createOfficeScene(host, { context, raf, caf, hidden, reduced, on
       }
       return null;
     },
+    /** @param {boolean} value */
     setHidden(value) {
       loop.setHidden(value);
     },

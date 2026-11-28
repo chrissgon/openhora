@@ -24,6 +24,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+// @ts-check
+
 // Walkability grid of the building (1 cell per tile).
 //   0 = blocked, 1 = free, 2 = free but avoided (seats: A* goes through one only when it must).
 
@@ -32,6 +34,11 @@ export const FREE = 1;
 export const SEAT = 2;
 
 export class WalkGrid {
+  /**
+   * @param {number} w
+   * @param {number} h
+   * @param {number} [version]
+   */
   constructor(w, h, version = 0) {
     this.w = w;
     this.h = h;
@@ -39,30 +46,42 @@ export class WalkGrid {
     this.cells = new Uint8Array(w * h);
   }
 
+  /** @param {number} x @param {number} y */
   inside(x, y) {
     return x >= 0 && y >= 0 && x < this.w && y < this.h;
   }
 
+  /** @param {number} x @param {number} y */
   get(x, y) {
     return this.inside(x, y) ? this.cells[y * this.w + x] : BLOCKED;
   }
 
+  /** @param {number} x @param {number} y @param {number} v */
   set(x, y, v) {
     if (this.inside(x, y)) this.cells[y * this.w + x] = v;
   }
 
+  /** @param {number} x @param {number} y */
   walkable(x, y) {
     return this.get(x, y) !== BLOCKED;
   }
 
+  /** @param {number} x @param {number} y @param {number} w @param {number} h @param {number} v */
   fill(x, y, w, h, v) {
     for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) this.set(xx, yy, v);
   }
 
-  /** Nearest walkable tile (ring search), or null. */
+  /**
+   * Nearest walkable tile (ring search), or null.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [maxR]
+   * @returns {{x: number, y: number} | null}
+   */
   nearestWalkable(x, y, maxR = 12) {
     if (this.walkable(x, y)) return { x, y };
     for (let r = 1; r <= maxR; r++) {
+      /** @type {{x: number, y: number} | null} */
       let best = null;
       let bestD = Infinity;
       for (let dy = -r; dy <= r; dy++) {
@@ -81,7 +100,11 @@ export class WalkGrid {
     return null;
   }
 
-  /** BFS: set of indices reachable from (x, y). */
+  /**
+   * BFS: set of indices reachable from (x, y).
+   * @param {number} x
+   * @param {number} y
+   */
   reachableFrom(x, y) {
     const seen = new Uint8Array(this.w * this.h);
     if (!this.walkable(x, y)) return seen;
@@ -120,14 +143,35 @@ const DY = [0, 0, 1, -1];
 export class PathFinder {
   heapSize = 0;
   gen = 0;
+  /** @type {Float32Array} */
+  g = new Float32Array(0);
+  /** @type {Float32Array} */
+  f = new Float32Array(0);
+  /** @type {Int32Array} */
+  from = new Int32Array(0);
+  /** @type {Int8Array} */
+  dirIn = new Int8Array(0);
+  /** @type {Uint32Array} */
+  stamp = new Uint32Array(0);
+  /** @type {Uint32Array} */
+  closed = new Uint32Array(0);
+  /** @type {Int32Array} */
+  heap = new Int32Array(0);
+  /** @type {Float32Array} */
+  heapKey = new Float32Array(0);
+  /** @type {WalkGrid} */
+  grid;
 
+  /** @param {WalkGrid} grid */
   constructor(grid) {
+    this.grid = grid;
     this.setGrid(grid);
   }
 
+  /** @param {WalkGrid} grid */
   setGrid(grid) {
     const n = grid.w * grid.h;
-    if (!this.g || this.g.length !== n) {
+    if (this.heap.length === 0 || this.g.length !== n) {
       this.g = new Float32Array(n);
       this.f = new Float32Array(n);
       this.from = new Int32Array(n);
@@ -145,6 +189,12 @@ export class PathFinder {
    * Path from (sx, sy) to (gx, gy). Fills `out` with pairs [x0, y0, x1, y1, ...] WITHOUT the start
    * and WITH the goal. The start may be blocked (e.g. a character on a seat).
    * Returns false when there is no path.
+   * @param {number} sx
+   * @param {number} sy
+   * @param {number} gx
+   * @param {number} gy
+   * @param {number[]} out
+   * @returns {boolean}
    */
   find(sx, sy, gx, gy, out) {
     out.length = 0;
@@ -206,6 +256,7 @@ export class PathFinder {
     return false;
   }
 
+  /** @param {number} goal @param {number} start @param {number} w @param {number[]} out */
   reconstruct(goal, start, w, out) {
     let n = 0;
     for (let i = goal; i !== start && i >= 0; i = this.from[i]) n++;
@@ -219,6 +270,7 @@ export class PathFinder {
     }
   }
 
+  /** @param {number} i */
   push(i) {
     if (this.heapSize >= this.heap.length) {
       // should not happen (each node enters a few times); grows for safety

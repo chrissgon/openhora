@@ -18,7 +18,7 @@ from test_service import WAIT, Standin, run_serve, service
 
 INTERFACE = st.REPO / "interface"
 POLICY = "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'"   # test_service.py asserts the same line
-OFFICE_FILES = ["css/office.css", "js/views/office.js"] + sorted(f"js/office/{p.name}" for p in (INTERFACE / "js" / "office").glob("*.js"))
+OFFICE_FILES = ["css/office.css", "js/views/office.js"] + sorted(f"js/office/{p.relative_to(INTERFACE / 'js' / 'office').as_posix()}" for p in (INTERFACE / "js" / "office").rglob("*.js"))
 IMPORT = re.compile(r"""^\s*(?:import|export)\s[^;]*?\bfrom\s*["']([^"']+)["']|^\s*import\s*["']([^"']+)["']""", re.M)
 
 
@@ -62,7 +62,7 @@ def test_the_service_serves_the_office_files_with_the_page_policy(run):
         expected = main[1]["content-type"] if path.endswith(".js") else "text/css; charset=utf-8"
         assert got_headers["content-type"] == expected, path
         assert got_headers["cache-control"] == "no-store" and got_headers["x-content-type-options"] == "nosniff", path
-    assert len(OFFICE_FILES) == 10, "the stylesheet, the view and the eight modules are there"
+    assert len(OFFICE_FILES) == 2 + 10 + 7, "the stylesheet, the view, the ten modules of the office and the seven files of its art are there"
 
 
 def test_every_module_the_office_imports_is_served(run):
