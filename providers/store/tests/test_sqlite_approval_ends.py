@@ -1,5 +1,7 @@
 """Offline tests for migration 22 of providers/store/sqlite.py, its first part (runtime-reads): the table `approval_ends` and the three
 causes of an ended standing approval (REQ-8, EDGE-8, EDGE-9; limit L13). Every name and text below is invented.
+The expiries are far in the future on purpose: an approval past its expiry ends as expired whatever ends it (pilot review T-rr-9 F-2),
+so an expiry near today would change what these tests see once the real clock passes it.
 
 Run: uv run --with pytest==9.1.1 pytest -q providers/store/tests/test_sqlite_approval_ends.py
 
@@ -24,9 +26,12 @@ OTHER = "d" * 64
 STAMP = "2026-10-17T00:00:00.000000Z"
 BOUNDS = {"policy": "post", "agent": "marketing", "file": "docs/workbench/policies/post.json"}
 DESIGN = dict(BOUNDS, agent="design")
-EXPIRES = "2027-01-01T23:59:59Z"
-EXPIRES_STORED = "2027-01-01T23:59:59.000000Z"
-LATER = "2027-01-02T00:00:00Z"
+EXPIRES = "2097-01-01T23:59:59Z"
+EXPIRES_STORED = "2097-01-01T23:59:59.000000Z"
+LATER = "2097-01-02T00:00:00Z"
+PAST = "2026-01-01T23:59:59Z"
+PAST_STORED = "2026-01-01T23:59:59.000000Z"
+REFUSED = "an approval end is written once, with the move of a standing approval"
 ISO = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z")
 
 
@@ -56,7 +61,7 @@ def test_the_store_is_at_22_and_approval_ends_has_the_designs_columns_checks_and
     assert store.SCHEMA_VERSION == 22 == max(store.MIGRATIONS)
     assert [r[1] for r in conn.execute("PRAGMA table_info(approval_ends)")] == ["approval_id", "cause", "replaced_by", "ended_at"]
     triggers = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'approval_ends'")}
-    assert {"approval_ends_never_edited", "approval_ends_never_deleted"} <= triggers
+    assert {"approval_ends_never_edited", "approval_ends_never_deleted", "approval_ends_only_after_the_move"} <= triggers
     assert store.APPROVAL_END_CAUSES == ("ended-by-person", "replaced", "expired")
     sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'approval_ends'").fetchone()[0]
     assert all(f"'{word}'" in sql for word in store.APPROVAL_END_CAUSES), "the CHECK holds the same words"
@@ -102,7 +107,7 @@ def test_a_newer_approval_of_the_same_policy_and_agent_ends_the_old_one_as_repla
     first = standing(conn)
     other = standing(conn, bounds=DESIGN)
     before = store.iso(store.utcnow())
-    second = standing(conn, expires_at="2027-02-01T23:59:59Z", digest=OTHER)
+    second = standing(conn, expires_at="2097-02-01T23:59:59Z", digest=OTHER)
     after = store.iso(store.utcnow())
     assert second["revoked"] == [first["id"]]
     end = end_of(conn, first["id"])
@@ -128,7 +133,7 @@ def test_approval_expire_is_refused_with_nothing_written_unless_active_and_past_
     store.approval_revoke(conn, revoked["id"], by="user")
     plan = store.approval_add(conn, scope="plan", what="the posts of one week", by="user", payload_sha256=OTHER)
     counter = store.change_counter(conn)
-    for approval_id, now in ((approval["id"], EXPIRES), (approval["id"], "2026-12-31T00:00:00Z"),
+    for approval_id, now in ((approval["id"], EXPIRES), (approval["id"], "2096-12-31T00:00:00Z"),
                              (revoked["id"], LATER), (plan["id"], LATER)):
         with pytest.raises(store.StoreError, match="only an active approval past its expiry is expired"):
             store.approval_expire(conn, approval_id, now)
@@ -144,8 +149,8 @@ def test_approval_expire_is_refused_with_nothing_written_unless_active_and_past_
 
 def test_approvals_expire_writes_the_same_end_for_each_approval_it_moves(conn):
     due = standing(conn)
-    later = standing(conn, bounds=DESIGN, expires_at="2027-03-01T23:59:59Z")
-    assert store.approvals_expire(conn, "2027-02-01T00:00:00Z") == 1
+    later = standing(conn, bounds=DESIGN, expires_at="2097-03-01T23:59:59Z")
+    assert store.approvals_expire(conn, "2097-02-01T00:00:00Z") == 1
     assert end_of(conn, due["id"]) == {"approval_id": due["id"], "cause": "expired", "replaced_by": None, "ended_at": EXPIRES_STORED}
     assert end_of(conn, later["id"]) is None and store.approval_get(conn, later["id"])["status"] == "active"
 
@@ -173,7 +178,7 @@ def test_limit_13_an_approval_end_is_never_edited_or_deleted(conn):
     store.approval_revoke(conn, approval["id"], by="user")
     end = end_of(conn, approval["id"])
     for statement, refusal in (("UPDATE approval_ends SET cause = 'expired' WHERE approval_id = ?", "never edited"),
-                               ("UPDATE approval_ends SET ended_at = '2027-01-01T00:00:00.000000Z' WHERE approval_id = ?", "never edited"),
+                               ("UPDATE approval_ends SET ended_at = '2097-01-01T00:00:00.000000Z' WHERE approval_id = ?", "never edited"),
                                ("DELETE FROM approval_ends WHERE approval_id = ?", "never deleted"),
                                ("DELETE FROM approvals WHERE id = ?", "never deleted")):
         with pytest.raises(sqlite3.DatabaseError, match=refusal):
@@ -185,24 +190,78 @@ def test_limit_13_an_approval_end_is_never_edited_or_deleted(conn):
 def test_the_table_refuses_a_cause_outside_the_list_a_replaced_without_its_id_and_a_second_end(conn):
     approval = standing(conn)
     newer = standing(conn, bounds=DESIGN)
-    for args in ((approval["id"], "lapsed", None, STAMP), (approval["id"], "replaced", None, STAMP),
-                 (approval["id"], "expired", newer["id"], STAMP), (approval["id"], "expired", None, None),
-                 (999, "expired", None, STAMP), (approval["id"], "replaced", 999, STAMP)):
-        with pytest.raises(sqlite3.IntegrityError):
+    # A direct status move with no end row (in code only _approval_move moves a status, and it writes the end): the table's own
+    # checks are reached past the insert trigger, which lets an end through only for a standing approval moved to its cause's status.
+    conn.execute("UPDATE approvals SET status = 'revoked' WHERE id = ?", (approval["id"],))
+    for args, refusal in (((approval["id"], "lapsed", None, STAMP), "CHECK constraint failed"),
+                          ((approval["id"], "replaced", None, STAMP), "CHECK constraint failed"),
+                          ((approval["id"], "ended-by-person", newer["id"], STAMP), "CHECK constraint failed"),
+                          ((approval["id"], "ended-by-person", None, None), "NOT NULL constraint failed"),
+                          ((approval["id"], "replaced", 999, STAMP), "FOREIGN KEY constraint failed"),
+                          ((approval["id"], "replaced", approval["id"], STAMP), REFUSED),
+                          ((approval["id"], "expired", None, STAMP), REFUSED),
+                          ((newer["id"], "ended-by-person", None, STAMP), REFUSED),
+                          ((999, "expired", None, STAMP), REFUSED)):
+        with pytest.raises(sqlite3.IntegrityError, match=refusal):
             plant_end(conn, *args)
-    plant_end(conn, approval["id"])
-    with pytest.raises(sqlite3.IntegrityError):
+    plant_end(conn, approval["id"], "ended-by-person")
+    with pytest.raises(sqlite3.IntegrityError, match=REFUSED):
         plant_end(conn, approval["id"], "ended-by-person")
+    for statement in ("INSERT OR REPLACE INTO approval_ends (approval_id, cause, replaced_by, ended_at) VALUES (?, 'expired', NULL, ?)",
+                      "REPLACE INTO approval_ends (approval_id, cause, replaced_by, ended_at) VALUES (?, 'expired', NULL, ?)"):
+        with pytest.raises(sqlite3.IntegrityError, match=REFUSED):
+            conn.execute(statement, (approval["id"], STAMP))
+    assert end_of(conn, approval["id"]) == {"approval_id": approval["id"], "cause": "ended-by-person", "replaced_by": None,
+                                            "ended_at": STAMP}
+    plan = store.approval_add(conn, scope="plan", what="the posts of one week", by="user", payload_sha256=OTHER)
+    store.approval_revoke(conn, plan["id"], by="user")
+    with pytest.raises(sqlite3.IntegrityError, match=REFUSED):
+        plant_end(conn, plan["id"], "ended-by-person")
 
 
 def test_an_end_that_cannot_be_written_rolls_back_the_move_of_the_status(conn):
     approval = standing(conn)
-    plant_end(conn, approval["id"])
+    # A failure planted for this connection only: a temporary trigger on approval_ends.
+    conn.execute("CREATE TEMP TRIGGER planted_failure BEFORE INSERT ON approval_ends "
+                 "BEGIN SELECT RAISE(ABORT, 'planted failure'); END")
     counter = store.change_counter(conn)
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(sqlite3.IntegrityError, match="planted failure"):
         store.approval_revoke(conn, approval["id"], by="user")
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(sqlite3.IntegrityError, match="planted failure"):
         standing(conn, digest=OTHER)
+    with pytest.raises(sqlite3.IntegrityError, match="planted failure"):
+        store.approvals_expire(conn, LATER)
     assert store.approval_get(conn, approval["id"])["status"] == "active"
     assert len(store.approvals_list(conn)) == 1, "the newer approval was rolled back with the end it could not write"
-    assert end_of(conn, approval["id"])["cause"] == "expired" and store.change_counter(conn) == counter
+    assert end_of(conn, approval["id"]) is None and store.change_counter(conn) == counter
+
+
+def test_revoking_an_active_approval_past_its_expiry_ends_it_as_expired_at_its_expiry(conn):
+    lapsed = standing(conn, expires_at=PAST)
+    counter = store.change_counter(conn)
+    out = store.approval_revoke(conn, lapsed["id"], by="user")
+    assert (out["status"], out["revoked_by"]) == ("expired", "user"), "the expiry wins over the person's revoke"
+    assert end_of(conn, lapsed["id"]) == {"approval_id": lapsed["id"], "cause": "expired", "replaced_by": None, "ended_at": PAST_STORED}
+    assert store.change_counter(conn) == counter + 1, "one transaction moved the status and wrote the end"
+    with pytest.raises(store.StoreError, match="only moves forward"):
+        store.approval_revoke(conn, lapsed["id"], by="user")
+    current = standing(conn, bounds=DESIGN)
+    assert store.approval_revoke(conn, current["id"], by="user")["status"] == "revoked"
+    assert end_of(conn, current["id"])["cause"] == "ended-by-person"
+
+
+def test_a_newer_approval_ends_an_earlier_one_past_its_expiry_as_expired_and_replaces_the_current_one(conn):
+    # approval_add takes a standing approval without ending the others, so two active ones of one policy and agent can be planted.
+    current = store.approval_add(conn, scope="standing", what="posts", by="user", policy_sha256=HASH, bounds=BOUNDS, expires_at=EXPIRES)
+    lapsed = store.approval_add(conn, scope="standing", what="posts", by="user", policy_sha256=HASH, bounds=BOUNDS, expires_at=PAST)
+    counter = store.change_counter(conn)
+    before = store.iso(store.utcnow())
+    newer = standing(conn, digest=OTHER)
+    after = store.iso(store.utcnow())
+    assert newer["revoked"] == [current["id"]], "an approval past its expiry is expired, not revoked"
+    assert end_of(conn, lapsed["id"]) == {"approval_id": lapsed["id"], "cause": "expired", "replaced_by": None, "ended_at": PAST_STORED}
+    end = end_of(conn, current["id"])
+    assert (end["cause"], end["replaced_by"]) == ("replaced", newer["id"]) and before <= end["ended_at"] <= after
+    statuses = {r["id"]: r["status"] for r in store.approvals_list(conn, scope="standing")}
+    assert statuses == {current["id"]: "revoked", lapsed["id"]: "expired", newer["id"]: "active"}
+    assert store.change_counter(conn) == counter + 1, "one transaction"
