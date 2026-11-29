@@ -33,6 +33,12 @@ agent's name; an absent cap is 0. runtime/plan.py reads the packs in scope from 
 object {"<handler name, lowercase words joined by hyphens>": {"agent": "<an area agent of area_agents>",
 "dispatch": true or false (default false), ...the handler's own settings, passed on untouched}}.
 
+It also reads "areas" (runtime-reads REQ-29; absent: []): a list of area names in the order the project's rooms take, each in the
+form of an area_agents key and listed once. A name may be a key of area_agents or not (an area with no agent: an empty room). It
+refuses a fixed room's key (autonomy.RESERVED_AREAS: reception, archive, control, break; area_agents refuses them as keys too),
+the planning agent's key "planning" (its room is the Reception; it stays a valid area_agents key) and the runtime's own name.
+It widens nothing and grants no group.
+
 It also reads "task_board" and "documents" (stage 3), each an object or absent (None):
 
   "task_board": {"provider": "local", "dir": "/abs/path/board"}
@@ -167,7 +173,7 @@ TASK_RUNTIME_KEYS = ("workbench", "data_dir", "store_db", "sources_dir", "area_a
                      "protected_paths", "code", "dependencies", "max_cost_usd_per_run", "model_prices", "messaging", "channels",
                      "max_running", "default_model", "price_max_age_days", "run_retention_days", "source_versions_kept",
                      "sweep_orphan_containers", "language", "outbox", "policies", "accounts", "research", "file_ask", "media",
-                     "imported_skills")
+                     "imported_skills", "areas")
 # The top-level keys runtime/handlers/social.py, social_vote.py and social_vote_job.py read from the same file
 # (the social agent, which the first runtime was ported to).
 FIRST_RUNTIME_KEYS = ("agent", "harness", "model", "mailbox", "publisher", "store", "scheduler", "notification_query",
@@ -175,6 +181,9 @@ FIRST_RUNTIME_KEYS = ("agent", "harness", "model", "mailbox", "publisher", "stor
                       "notify", "path", "vote")
 ACCEPTED = "config:accepted-sha256"  # the store's cursor that holds the hash the person accepted last
 PLATFORM_KEYS = {"task_board": "integration:issue-tracker", "documents": "integration:documents"}
+# The planning agent's key, runtime/plan.py PLANNING, whose room is the Reception: never an area (runtime-reads decision 31). A copy, kept
+# equal by runtime/tests/test_project_config_areas.py: importing plan here would load lab (plan -> flow_files -> imported -> lab).
+PLANNING_AGENT = "planning"
 
 
 class ConfigError(Exception):
@@ -246,6 +255,7 @@ def load(project: str) -> dict:
         out["area_agents"] = autonomy.agents(raw.get("area_agents"))
     except ValueError as e:
         raise ConfigError(f"runtime.json {e}") from None
+    out["areas"] = _areas(raw.get("areas"))
     out["handlers"] = _handlers(raw.get("handlers"), out["area_agents"])
     out["model_prices"] = _model_prices(raw.get("model_prices"))
     out["default_model"] = _default_model(raw.get("default_model"))
@@ -271,6 +281,35 @@ def load(project: str) -> dict:
     out["media"] = _media(raw.get("media"), out["workbench"])
     out["imported_skills"] = _imported_skills(raw.get("imported_skills"), out["workbench"])
     out["accounts"], out["google_folders"] = with_google_ids(_accounts(raw.get("accounts")), resolved_google_paths(out["data_dir"]))
+    return out
+
+
+def _areas(value) -> list:
+    """The key "areas" (runtime-reads REQ-29): the areas a project declares, with an agent or none, in the file's order. Absent: [].
+    Each name has the form of an area agent's key (autonomy.AGENT_KEY, at most autonomy.AGENT_KEY_MAX characters), appears once,
+    and is not the room key of a fixed room (autonomy.RESERVED_AREAS), the planning agent's key (PLANNING_AGENT) or the runtime's
+    own name (autonomy.RESERVED_AGENTS). It widens nothing and grants no group."""
+    if value is None:
+        return []
+    where = "runtime.json areas"
+    if not isinstance(value, list):
+        raise ConfigError(f"{where} must be a list of area names")
+    out = []
+    for name in value:
+        if not isinstance(name, str) or not autonomy.AGENT_KEY.fullmatch(name) or len(name) > autonomy.AGENT_KEY_MAX:
+            raise ConfigError(f"{where}: {name!r} is not an area name (lower-case letters, digits and single hyphens, at most "
+                              f"{autonomy.AGENT_KEY_MAX} characters: the form of an area_agents key)")
+        if name in autonomy.RESERVED_AREAS:
+            raise ConfigError(f"{where}: {name} is the room key of {autonomy.ROOM_NAMES[name]}, a fixed room of the office; "
+                              "give the area another name")
+        if name == PLANNING_AGENT:
+            raise ConfigError(f"{where}: {name} is the planning agent's key, whose room is the Reception; it is never an area "
+                              "(keep it in area_agents only)")
+        if name in autonomy.RESERVED_AGENTS:
+            raise ConfigError(f"{where}: {name} is the runtime's own name, the owner of step tasks; give the area another name")
+        if name in out:
+            raise ConfigError(f"{where}: {name} is listed twice; list each area once")
+        out.append(name)
     return out
 
 

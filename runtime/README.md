@@ -524,6 +524,7 @@ gate file, `evals/eval-gate.json`.
 | `store_db` | none, required | the absolute path of the store database (class `store:runtime`) |
 | `sources_dir` | none, required | the absolute path of the sources folder (limits L21 to L27); a project without it does not run |
 | `area_agents` | `{}` | the area agents: `pack`, `enabled` (true), `mode` (`milestones`), `max_runs_per_day` (0), `max_usd_per_day` (0), `max_parallel` (1), and optionally `model` and `consent` (`runtime/autonomy.py`, `agents`) |
+| `areas` | `[]` | the areas the project declares, those with no agent included, in order: names in the form of an `area_agents` key, each once; never `reception`, `archive`, `control` or `break` (the fixed rooms, `autonomy.RESERVED_AREAS`, refused as an `area_agents` key too), `planning` (the planning agent's key, whose room is the Reception) or `runtime`; it widens nothing (runtime-reads REQ-29) |
 | `handlers` | `{}` | the handlers the dispatcher ticks, each tied to an area agent; `dispatch` is false unless set |
 | `task_board`, `documents` | none | the bounds of the task board and of the documents platform (class `integration:issue-tracker`, `integration:documents`) |
 | `protected_paths` | none | globs no change set may touch (`runtime/changeset.py`); a glob that matches `AGENTS.md` limits a non-code task's copy of it to the workbench section (L5) |
