@@ -39,6 +39,10 @@ What it does, once an hour at most (UPKEEP_EVERY_SECONDS; `<data_dir>/upkeep.jso
      after a day go too (`references.purge`).
   3d. A storyboard folder `<data_dir>/media/storyboards/<key>/` (V5-1: the stills of a post's script, no
      recording and no transcript) is removed 30 days after its last use (its modification time, touched by each replay), in the same part as 3b.
+  3e. Standing approvals past their expiry (runtime-reads REQ-8, EDGE-8). Every `active` standing approval whose expiry is before the pass's
+     time is moved to `expired` by the store's `approval_expire`, one transaction each, which writes its approval_ends row with the cause
+     `expired` and its expiry as the end time; the approval's row stays (limit L13). The short job `poll` expires them too: one that another
+     writer ended first is refused by the store and listed as kept. A pass with none due writes nothing. Nothing is deleted.
   4. Orphan containers, by runtime/orphans.py, in its conservative mode only: a run container that has ended, a key proxy whose run
      container is gone, a network nothing of its run is on, past 30 minutes. A running run container is never removed by a pass; the
      explicit command `python3 runtime/upkeep.py containers --include-running` is the one way, for a stuck one older than 6 hours.
@@ -461,6 +465,30 @@ def sweep_references(ctx: dict, *, now: float) -> dict:
     return references.purge(ctx["cfg"]["data_dir"], now=now)
 
 
+# --- 3e. standing approvals past their expiry (runtime-reads REQ-8) --------------------------------------------------------------
+
+
+def expire_approvals(ctx: dict, *, now: float) -> dict:
+    """Move every `active` standing approval whose expires_at is before `now` (POSIX seconds) to `expired`, each through the store's
+    `approval_expire` in its own transaction, which writes its approval_ends row: cause `expired`, ended at its expiry (REQ-8, EDGE-8;
+    limit L13: the row stays). One that another writer ended after the list (the short job `poll`, the person's revoke) is refused
+    by the store and listed in "kept" with the store's sentence. Reads only, when none is due. Returns
+    {"expired": [{"approval", "ended_at"}], "kept": [{"approval", "why"}], "problem": None}."""
+    store, conn = ctx["store"], ctx["conn"]
+    moment = store.iso(datetime.datetime.fromtimestamp(now, datetime.timezone.utc))
+    out = {"expired": [], "kept": [], "problem": None}
+    for approval in store.approvals_list(conn, status="active", scope="standing"):
+        if approval["expires_at"] is None or not approval["expires_at"] < moment:
+            continue
+        try:
+            row = store.approval_expire(conn, approval["id"], moment)
+        except store.StoreError as e:
+            out["kept"].append({"approval": approval["id"], "why": str(e)})
+            continue
+        out["expired"].append({"approval": row["approval_id"], "ended_at": row["ended_at"]})
+    return out
+
+
 # --- 4. the whole pass -------------------------------------------------------------------------------------------------------
 
 
@@ -492,7 +520,7 @@ def containers_enabled() -> bool:
 
 def run(ctx: dict, *, now=None, force: bool = False, tool=None, clock=None) -> dict:
     """One pass of upkeep for the project of `ctx`. Returns {"skipped": why} when it is too soon or another process is at it, else
-    {"runs", "versions", "attachments", "media", "references", "containers", "at"}; a part that failed reports {"problem"}. It raises nothing (a pass that fails is tried again
+    {"runs", "versions", "attachments", "media", "references", "approvals", "containers", "at"}; a part that failed reports {"problem"}. It raises nothing (a pass that fails is tried again
     at the next hour). `tool` is the container tool (None: docker, if there is one and the sweep is enabled)."""
     cfg = ctx["cfg"]
     now = time.time() if now is None else now
@@ -514,6 +542,7 @@ def run(ctx: dict, *, now=None, force: bool = False, tool=None, clock=None) -> d
                           ("attachments", lambda: sweep_attachments(ctx, now=now)),
                           ("media", lambda: sweep_media(ctx, now=now)),
                           ("references", lambda: sweep_references(ctx, now=now)),
+                          ("approvals", lambda: expire_approvals(ctx, now=now)),
                           ("containers", lambda: _containers(cfg, now, tool))):
             try:
                 summary[key] = part()

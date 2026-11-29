@@ -9,6 +9,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_upkeep.py
 """
 from __future__ import annotations
 
+import datetime
 import fcntl
 import json
 import os
@@ -647,3 +648,108 @@ def test_a_recording_whose_task_is_running_is_kept_by_the_pass(case):
 
 def test_a_project_with_no_recording_has_nothing_to_sweep_in_the_media_store(case):
     assert upkeep.sweep_media(case.ctx, now=time.time()) == {"removed": [], "kept": [], "stray": 0, "skipped": []}
+
+
+# --- standing approvals past their expiry (runtime-reads REQ-8, AC-8, EDGE-8) ---------------------------------------------------
+# The expiries are either already past (PAST) or far ahead (FUTURE) on purpose: no test changes what it sees as the real clock moves.
+
+POLICY_SHA = "e" * 64
+PAST = "2026-01-01T23:59:59Z"
+PAST_STORED = "2026-01-01T23:59:59.000000Z"
+FUTURE = "2097-01-01T23:59:59Z"
+FUTURE_STORED = "2097-01-01T23:59:59.000000Z"
+AT_FUTURE = datetime.datetime(2097, 1, 1, 23, 59, 59, tzinfo=datetime.timezone.utc).timestamp()
+AFTER_FUTURE = datetime.datetime(2097, 1, 2, tzinfo=datetime.timezone.utc).timestamp()
+NOTHING_DUE = {"expired": [], "kept": [], "problem": None}
+
+
+def standing_approval(case, agent: str, expires_at: str) -> dict:
+    """An active standing approval of the invented policy `post` for one agent, made by the store function `approve-policy` calls."""
+    bounds = {"policy": "post", "agent": agent, "file": "docs/workbench/policies/post.json"}
+    return case.ctx["store"].approval_standing_add(case.ctx["conn"], what="posts", by="user", policy_sha256=POLICY_SHA,
+                                                   bounds=bounds, expires_at=expires_at)
+
+
+def end_of(case, approval_id: int):
+    row = case.ctx["conn"].execute("SELECT approval_id, cause, replaced_by, ended_at FROM approval_ends WHERE approval_id = ?",
+                                   (approval_id,)).fetchone()
+    return None if row is None else {key: row[key] for key in row.keys()}
+
+
+def test_the_pass_moves_a_standing_approval_past_its_expiry_to_expired_at_its_expiry_and_every_row_stays(case):
+    store, conn = case.ctx["store"], case.ctx["conn"]
+    revoked = standing_approval(case, "marketing", FUTURE)
+    store.approval_revoke(conn, revoked["id"], by="user")
+    lapsed = standing_approval(case, "marketing", PAST)
+    current = standing_approval(case, "design", FUTURE)
+    result = upkeep.run(case.ctx, now=time.time(), tool=RecordingDocker(), force=True)
+    assert result["approvals"] == {"expired": [{"approval": lapsed["id"], "ended_at": PAST_STORED}], "kept": [], "problem": None}
+    assert end_of(case, lapsed["id"]) == {"approval_id": lapsed["id"], "cause": "expired", "replaced_by": None, "ended_at": PAST_STORED}
+    assert end_of(case, revoked["id"])["cause"] == "ended-by-person" and end_of(case, current["id"]) is None
+    statuses = {r["id"]: r["status"] for r in store.approvals_list(conn, scope="standing")}
+    assert statuses == {revoked["id"]: "revoked", lapsed["id"]: "expired", current["id"]: "active"}, "every row stays"
+    recorded = json.loads((case.data / upkeep.STATE_FILE).read_text())["approvals"]
+    assert recorded == {"removed": 0, "kept": 0, "problem": None, "expired": 1}
+
+
+def test_the_pass_moves_nothing_before_the_expiry_or_at_it_and_moves_it_once_its_time_is_past_it(case):
+    store, conn = case.ctx["store"], case.ctx["conn"]
+    approval = standing_approval(case, "marketing", FUTURE)
+    for now in (time.time(), AT_FUTURE):
+        assert upkeep.run(case.ctx, now=now, tool=RecordingDocker(), force=True)["approvals"] == NOTHING_DUE
+        assert store.approval_get(conn, approval["id"])["status"] == "active" and end_of(case, approval["id"]) is None
+    result = upkeep.run(case.ctx, now=AFTER_FUTURE, tool=RecordingDocker(), force=True)
+    assert result["approvals"]["expired"] == [{"approval": approval["id"], "ended_at": FUTURE_STORED}]
+    assert store.approval_get(conn, approval["id"])["status"] == "expired"
+
+
+def test_a_pass_with_no_approval_due_writes_nothing_and_never_touches_a_plan_approval(case):
+    store, conn = case.ctx["store"], case.ctx["conn"]
+    standing_approval(case, "marketing", FUTURE)
+    plan = store.approval_add(conn, scope="plan", what="the posts of one week", by="user", payload_sha256=POLICY_SHA)
+    counter = store.change_counter(conn)
+    assert upkeep.run(case.ctx, now=time.time(), tool=RecordingDocker(), force=True)["approvals"] == NOTHING_DUE
+    assert store.change_counter(conn) == counter, "a pass with nothing due writes no row"
+    assert store.approval_get(conn, plan["id"])["status"] == "pending-execution" and end_of(case, plan["id"]) is None
+
+
+def test_an_approval_another_writer_ended_after_the_list_is_kept_with_the_stores_sentence_and_the_others_still_expire(case, monkeypatch):
+    store, conn = case.ctx["store"], case.ctx["conn"]
+    first = standing_approval(case, "marketing", PAST)
+    second = standing_approval(case, "design", PAST)
+    listed, fired = store.approvals_list, []
+
+    def list_then_the_short_job_expires_the_first(conn_, **filters):
+        rows = listed(conn_, **filters)
+        if not fired:   # the short job `poll` moves the first one between the list and the pass's move
+            fired.append(store.approval_expire(conn_, first["id"], store.iso(store.utcnow())))
+        return rows
+
+    monkeypatch.setattr(store, "approvals_list", list_then_the_short_job_expires_the_first)
+    result = upkeep.run(case.ctx, now=time.time(), tool=RecordingDocker(), force=True)["approvals"]
+    assert [k["approval"] for k in result["kept"]] == [first["id"]]
+    assert "only an active approval past its expiry is expired" in result["kept"][0]["why"]
+    assert result["expired"] == [{"approval": second["id"], "ended_at": PAST_STORED}] and result["problem"] is None
+    assert end_of(case, first["id"]) == fired[0], "the first one's end is the short job's, written once"
+
+
+def test_after_the_short_job_expired_an_approval_the_pass_finds_nothing_and_its_end_is_written_once(case):
+    store, conn = case.ctx["store"], case.ctx["conn"]
+    approval = standing_approval(case, "marketing", PAST)
+    assert ops.poll(case.path)["expired"] == 1
+    end = end_of(case, approval["id"])
+    assert end == {"approval_id": approval["id"], "cause": "expired", "replaced_by": None, "ended_at": PAST_STORED}
+    counter = store.change_counter(conn)
+    assert upkeep.run(case.ctx, now=time.time(), tool=RecordingDocker(), force=True)["approvals"] == NOTHING_DUE
+    assert end_of(case, approval["id"]) == end and store.change_counter(conn) == counter
+
+
+def test_an_end_the_store_cannot_write_leaves_the_approval_active_and_is_that_parts_problem_only(case):
+    store, conn = case.ctx["store"], case.ctx["conn"]
+    approval = standing_approval(case, "marketing", PAST)
+    # A failure planted for this connection only: a temporary trigger on approval_ends.
+    conn.execute("CREATE TEMP TRIGGER planted_failure BEFORE INSERT ON approval_ends BEGIN SELECT RAISE(ABORT, 'planted failure'); END")
+    result = upkeep.run(case.ctx, now=time.time(), tool=RecordingDocker(), force=True)
+    assert result["approvals"] == {"problem": "IntegrityError: planted failure"}
+    assert "removed" in result["runs"] and "removed" in result["versions"], "the other parts ran"
+    assert store.approval_get(conn, approval["id"])["status"] == "active" and end_of(case, approval["id"]) is None
