@@ -203,6 +203,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `costs.py`: The cost of a run recomputed from the token counts the adapter left in its run folder (`outputs/raw.json` or `outputs/stream.jsonl`, or the key proxy's meter) and the price table (`prices.json`): arithmetic only; a run with no counts or a model with no price has no recomputed cost and is counted as unknown; a stale price is shown as stale. A workaround that leaves at the change of the lab default list or of the grader (T23)
 
+`clock.py`: The runtime's one clock (ADR-1303 of the interface redesign; runtime-reads REQ-5): `zone()` (the key of `TZ`, else the zone `/etc/localtime` points into, else `Etc/GMT±N` of the current offset with POSIX's inverted sign, `approximate` and the exact `offset_minutes` when the offset is not whole hours), `day_bounds(day)` (local midnight to local midnight as UTC text in the store's `iso` format, 23 or 25 hours on a day the clock changes) and `today()`, each resolving the zone again at every call. Standard library only.
+
 `prices.py`, `prices.json`: The one price table (four prices per million tokens for each model, with the source and the day they were read) and its reader: the cost of a run, the `auto` ranking, the proof page and the API adapter read it. `python3 scripts/update_prices.py` writes OpenRouter's prices into it
 
 `ops_models.py`: Which model a run goes to: the request's, the task's, the agent's fixed model, the project's `default_model`, else `auto`; the key, the billing and the consent (decision D38). A skill the project lists as imported is routed by `_route_imported` (I2): supervised, local, no web, never proven and never consent.
