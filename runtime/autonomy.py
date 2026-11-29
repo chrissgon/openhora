@@ -153,6 +153,10 @@ def narrows(old: str, new: str) -> bool:
 AGENT_KEY = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")   # the form of an area agent's key: it names the agent's profile file (runtime/profiles.py), at most AGENT_KEY_MAX characters
 AGENT_KEY_MAX = 64
 RESERVED_AGENTS = ("runtime",)   # the pseudo-agent that owns step tasks (runtime/parallel.py RUNTIME): not a name for an area agent
+# The room keys of the office's fixed rooms (runtime-reads decision 29): never an area name, in the configuration's "areas" nor as an
+# area_agents key. The planning agent's key (runtime/plan.py PLANNING) is not among them: it stays a valid area_agents key (decision 31).
+RESERVED_AREAS = ("reception", "archive", "control", "break")
+ROOM_NAMES = {"reception": "the Reception", "archive": "the Archive", "control": "the control room", "break": "the break room"}
 
 
 def agents(raw) -> dict:
@@ -172,6 +176,9 @@ def agents(raw) -> dict:
             raise ValueError(f"area agent {name!r}: its key is lower-case letters, digits and single hyphens, at most {AGENT_KEY_MAX} characters (it names the agent's profile file)")
         if name in RESERVED_AGENTS:
             raise ValueError(f"area agent {name}: that name is the runtime's own, the owner of step tasks; give the agent another name")
+        if name in RESERVED_AREAS:
+            raise ValueError(f"area agent {name}: that name is the room key of {ROOM_NAMES[name]}, a fixed room of the office; "
+                             "give the agent another name")
         if not isinstance(entry, dict):
             raise ValueError(f"area agent {name}: its entry is an object")
         unknown = sorted(set(entry) - set(AGENT_KEYS))
