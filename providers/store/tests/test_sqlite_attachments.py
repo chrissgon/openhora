@@ -17,6 +17,8 @@ SCRIPT = Path(__file__).resolve().parent.parent / "sqlite.py"
 spec = importlib.util.spec_from_file_location("store_sqlite_attachments", SCRIPT)
 store = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(store)
+# The tables migration 22 creates, read from its statements: the later parts of that entry need no edit here.
+TABLES_22 = {s.split("(")[0].split()[2] for s in store.MIGRATIONS[22][1] if s.split()[:2] == ["CREATE", "TABLE"]}
 
 REF = "b" * 64
 FILE = "c" * 64
@@ -54,9 +56,9 @@ def test_a_store_at_17_migrates_to_18_keeps_every_row_adds_one_table_and_one_col
     before = [tuple(r) for r in old.execute("SELECT * FROM source_versions")]
     old.close()
     out = store.init_db(path)
-    assert out["migrated_from"] == 17 and out["applied"] == [18, 19, 20, 21] and out["schema_version"] == 21
+    assert out["migrated_from"] == 17 and out["applied"] == [18, 19, 20, 21, 22] and out["schema_version"] == 22
     conn = store.open_db(path)
-    assert {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")} == tables | {"attachments", "reminders"}
+    assert {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")} == tables | {"attachments", "reminders"} | TABLES_22
     assert [r[1] for r in conn.execute("PRAGMA table_info(source_versions)")] == columns + ["provenance"]
     after = [tuple(r) for r in conn.execute("SELECT * FROM source_versions")]
     assert [row[:-1] for row in after] == before and after[0][-1] is None, "a version older than the column has no provenance"

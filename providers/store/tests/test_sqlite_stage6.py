@@ -79,7 +79,7 @@ def test_migration_6_adds_the_conversation_table_and_leaves_every_earlier_row(tm
               for table in ("tasks", "approvals")}
     old.close()
     out = store.init_db(db)
-    assert out["migrated_from"] == 5 and out["applied"] == [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] and out["schema_version"] == 21
+    assert out["migrated_from"] == 5 and out["applied"] == [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22] and out["schema_version"] == 22
     conn = store.open_db(db)
     for table, rows in before.items():
         assert kept([tuple(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY id")], rows)
@@ -100,7 +100,7 @@ def test_a_database_at_the_earlier_version_is_migrated_by_init_and_refused_by_ev
     verb = subprocess.run([sys.executable, str(SCRIPT), "action-count", "--db", str(db), "--kind", "k", "--since",
                            "2026-10-01T00:00:00Z"], capture_output=True, text=True, timeout=60)
     assert verb.returncode == 3 and "run init" in verb.stderr
-    assert store.init_db(db)["applied"] == [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
+    assert store.init_db(db)["applied"] == [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
     assert store.messages_list(store.open_db(db), "project") == []
 
 
@@ -278,11 +278,11 @@ def test_an_acceptance_from_the_board_resolves_as_it_did_before(conn):
 def test_a_standing_approval_of_a_policy_revokes_the_active_one_of_the_same_policy_and_agent(conn):
     bounds = {"policy": "published-posts", "agent": "marketing", "file": "docs/workbench/policies/published-posts.json"}
     first = store.approval_standing_add(conn, what="posts", by="user", policy_sha256=HASH, bounds=bounds,
-                                        expires_at="2027-01-01T23:59:59Z")
+                                        expires_at="2097-01-01T23:59:59Z")
     other = store.approval_standing_add(conn, what="posts", by="user", policy_sha256=HASH,
-                                        bounds=dict(bounds, agent="planning"), expires_at="2027-01-01T23:59:59Z")
+                                        bounds=dict(bounds, agent="planning"), expires_at="2097-01-01T23:59:59Z")
     second = store.approval_standing_add(conn, what="posts", by="user", policy_sha256="e" * 64, bounds=bounds,
-                                         expires_at="2027-02-01T23:59:59Z")
+                                         expires_at="2097-02-01T23:59:59Z")
     assert first["revoked"] == [] and other["revoked"] == [] and second["revoked"] == [first["id"]]
     statuses = {r["id"]: r["status"] for r in store.approvals_list(conn, scope="standing")}
     assert statuses == {first["id"]: "revoked", other["id"]: "active", second["id"]: "active"}

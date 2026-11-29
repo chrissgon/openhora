@@ -60,7 +60,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 BUSY_TIMEOUT_SECONDS = 10
 PATH_ENV = "STORE_SQLITE_PATH"
 
@@ -700,6 +700,29 @@ MIGRATIONS = {
         """CREATE TRIGGER sources_only_description_moves BEFORE UPDATE ON sources
             WHEN NEW.id IS NOT OLD.id OR NEW.type IS NOT OLD.type OR NEW.origin IS NOT OLD.origin OR NEW.created_at IS NOT OLD.created_at
             BEGIN SELECT RAISE(ABORT, 'a source keeps its id, type and origin: only its description changes'); END""",
+    ]),
+    # runtime-reads: the read records (migration 22). The end of a standing approval (REQ-8): one row for each standing approval that ended,
+    # its cause from a closed list (`ended-by-person`, `replaced` with the newer approval's id, `expired` at its expiry) and its end time,
+    # written by `_approval_move` in the transaction that moves the approval's status. A record that only grows (limit L13).
+    22: ("the read records: the end of a standing approval", [
+        """CREATE TABLE approval_ends (
+            approval_id INTEGER PRIMARY KEY REFERENCES approvals (id),
+            cause TEXT NOT NULL CHECK (cause IN ('ended-by-person', 'replaced', 'expired')),
+            replaced_by INTEGER REFERENCES approvals (id),
+            ended_at TEXT NOT NULL,
+            CHECK ((cause = 'replaced') = (replaced_by IS NOT NULL)))""",
+        """CREATE TRIGGER approval_ends_never_edited BEFORE UPDATE ON approval_ends
+            BEGIN SELECT RAISE(ABORT, 'the end of an approval is never edited'); END""",
+        """CREATE TRIGGER approval_ends_never_deleted BEFORE DELETE ON approval_ends
+            BEGIN SELECT RAISE(ABORT, 'the end of an approval is never deleted'); END""",
+        # REPLACE removes a conflicting row without firing a delete trigger: this one refuses a second end before it can, and an end
+        # for an approval that is not a standing approval already moved to the status of its cause (written after the move).
+        """CREATE TRIGGER approval_ends_only_after_the_move BEFORE INSERT ON approval_ends
+            WHEN EXISTS (SELECT 1 FROM approval_ends WHERE approval_id = NEW.approval_id)
+              OR NEW.replaced_by IS NEW.approval_id
+              OR NOT EXISTS (SELECT 1 FROM approvals WHERE id = NEW.approval_id AND scope = 'standing'
+                             AND status = CASE NEW.cause WHEN 'expired' THEN 'expired' ELSE 'revoked' END)
+            BEGIN SELECT RAISE(ABORT, 'an approval end is written once, with the move of a standing approval'); END""",
     ]),
 }
 
@@ -1747,6 +1770,8 @@ APPROVAL_SCOPES = ("action", "plan", "standing")
 APPROVAL_STATUSES = ("pending-execution", "executed", "active", "expired", "revoked")
 # Limit L13: a status only moves forward, along these pairs; no approval is ever deleted.
 APPROVAL_MOVES = {"pending-execution": ("executed", "revoked"), "active": ("expired", "revoked")}
+# Migration 22 (runtime-reads, REQ-8): how a standing approval ended. Its one approval_ends row holds the word; the CHECK holds the same words.
+APPROVAL_END_CAUSES = ("ended-by-person", "replaced", "expired")
 # The resolutions of a plan and of an acceptance, by kind and word, with the state the request is left in. Only
 # plan_approve, plan_reject and acceptance_resolve write them: each does more than move a state.
 KIND_RESOLUTIONS = {("plan", "approved"): "planned", ("plan", "rejected"): "cancelled",
@@ -3247,16 +3272,29 @@ def _approval(conn: sqlite3.Connection, approval_id: int) -> dict:
     return row_dict(row, ("bounds",))
 
 
-def _approval_move(conn: sqlite3.Connection, approval_id: int, status: str, now: str) -> dict:
-    """Inside a transaction: move one approval's status forward, or refuse (limit L13)."""
+def _approval_move(conn: sqlite3.Connection, approval_id: int, status: str, now: str, *, cause: str | None = None,
+                   replaced_by: int | None = None) -> dict:
+    """Inside a transaction: move one approval's status forward, or refuse (limit L13). A standing approval that ends
+    (`revoked` or `expired`) gets its one approval_ends row in the same transaction (migration 22): `cause` is required
+    exactly then, from APPROVAL_END_CAUSES (`expired` for an expiry only), with `replaced_by` for `replaced`; the end
+    time is the approval's expiry for `expired` and `now` otherwise."""
     item = _approval(conn, approval_id)
     if status not in APPROVAL_MOVES.get(item["status"], ()):
         raise StoreError(f"approval {approval_id} is {item['status']}: it cannot become {status} (an approval only "
                          "moves forward, and is never deleted)")
+    ends = item["scope"] == "standing" and status in ("revoked", "expired")
+    if ends and (cause not in APPROVAL_END_CAUSES or (cause == "expired") != (status == "expired")):
+        raise StoreError(f"approval {approval_id} becomes {status}: a standing approval that ends needs an end cause "
+                         f"({', '.join(APPROVAL_END_CAUSES)}; expired only for an expiry), not {cause!r}")
+    if not ends and (cause is not None or replaced_by is not None):
+        raise StoreError(f"approval {approval_id} is not a standing approval that ends: it takes no end cause")
     if status == "executed":
         conn.execute("UPDATE approvals SET status = ?, executed_at = ? WHERE id = ?", (status, now, approval_id))
     else:
         conn.execute("UPDATE approvals SET status = ? WHERE id = ?", (status, approval_id))
+    if ends:
+        conn.execute("INSERT INTO approval_ends (approval_id, cause, replaced_by, ended_at) VALUES (?, ?, ?, ?)",
+                     (approval_id, cause, replaced_by, item["expires_at"] if cause == "expired" else now))
     return _approval(conn, approval_id)
 
 
@@ -3334,8 +3372,10 @@ def approval_add(conn: sqlite3.Connection, *, scope: str, what: str, by: str, pa
 def approval_standing_add(conn: sqlite3.Connection, *, what: str, by: str, policy_sha256: str, bounds: dict,
                           expires_at: str) -> dict:
     """A standing approval of one policy for one agent, in one transaction (stage 6): every `active` standing row
-    whose bounds name the same "policy" and "agent" becomes `revoked`, and the new row is added `active`, as
-    approval_add adds one. bounds must name both. Returns the new row, with "revoked": [the ids revoked]."""
+    whose bounds name the same "policy" and "agent" becomes `revoked`, ending with the cause `replaced` that names the new row's id (migration 22), and the new row is added `active`, as
+    approval_add adds one. bounds must name both. Returns the new row, with "revoked": [the ids revoked].
+    One of those rows already past its expiry (expires_at before now) becomes `expired` instead, ending with the cause `expired` at its
+    expiry, and is not in "revoked": the expiry wins (pilot review T-rr-9 F-2)."""
     _sha_or_none(policy_sha256, "policy_sha256")
     if policy_sha256 is None:
         raise StoreError("a standing approval of a policy needs policy_sha256", EXIT_USAGE)
@@ -3348,17 +3388,25 @@ def approval_standing_add(conn: sqlite3.Connection, *, what: str, by: str, polic
         raise StoreError("a standing approval has an expiry", EXIT_USAGE)
     now = iso(utcnow())
     with write(conn):
-        revoked = []
-        for row in conn.execute("SELECT id, bounds FROM approvals WHERE scope = 'standing' AND status = 'active' "
+        revoked, lapsed = [], []
+        for row in conn.execute("SELECT id, bounds, expires_at FROM approvals WHERE scope = 'standing' AND status = 'active' "
                                 "ORDER BY id").fetchall():
             earlier = json.loads(row["bounds"] or "{}")
             if (earlier.get("policy"), earlier.get("agent")) == (bounds["policy"], bounds["agent"]):
-                _approval_move(conn, row["id"], "revoked", now)
-                revoked.append(row["id"])
+                if row["expires_at"] is not None and row["expires_at"] < now:
+                    lapsed.append(row["id"])
+                else:
+                    revoked.append(row["id"])
+        # The expiry wins: an earlier approval already past its expiry ends as expired, before the new row exists.
+        for earlier_id in lapsed:
+            _approval_move(conn, earlier_id, "expired", now, cause="expired")
+        # The new row next: the end row of each approval it replaces names its id.
         approval_id = conn.execute(
             "INSERT INTO approvals (scope, what, policy_sha256, bounds, approved_at, approved_by, expires_at, status) "
             "VALUES ('standing', ?, ?, ?, ?, ?, ?, 'active')",
             (what, policy_sha256, json.dumps(bounds, ensure_ascii=True, sort_keys=True), now, by, expires)).lastrowid
+        for earlier_id in revoked:
+            _approval_move(conn, earlier_id, "revoked", now, cause="replaced", replaced_by=approval_id)
         return {**_approval(conn, approval_id), "revoked": revoked}
 
 
@@ -3381,23 +3429,48 @@ def approvals_list(conn: sqlite3.Connection, *, status: str | None = None, scope
 
 def approvals_expire(conn: sqlite3.Connection, now: str) -> int:
     """Turn every `active` approval whose expires_at is before now (ISO-8601) into `expired`, in one transaction;
-    returns how many. Stage 6's poll calls it; nothing in stage 4 does."""
+    returns how many. Stage 6's poll calls it; nothing in stage 4 does. Each one gets its approval_ends row: cause `expired`, ended at its expiry."""
     now = since_arg(now, "now")
     with write(conn):
         ids = [r["id"] for r in conn.execute("SELECT id FROM approvals WHERE status = 'active' AND expires_at < ? "
                                              "ORDER BY id", (now,)).fetchall()]
         for approval_id in ids:
-            _approval_move(conn, approval_id, "expired", now)
+            _approval_move(conn, approval_id, "expired", now, cause="expired")
     return len(ids)
+
+
+def approval_expire(conn: sqlite3.Connection, approval_id: int, now: str) -> dict:
+    """Move one `active` approval whose expires_at is before now (ISO-8601) to `expired`, in one transaction, with its
+    approval_ends row: cause `expired`, ended_at its expires_at (REQ-8). Refused, with nothing written, unless the
+    approval is `active` and past its expiry. Returns the row {"approval_id", "cause", "replaced_by", "ended_at"}."""
+    now = since_arg(now, "now")
+    if now is None:
+        raise StoreError("now is required", EXIT_USAGE)
+    with write(conn):
+        item = _approval(conn, approval_id)
+        if item["status"] != "active" or item["expires_at"] is None or not item["expires_at"] < now:
+            raise StoreError(f"approval {approval_id} is {item['status']} with the expiry {item['expires_at']}: only an "
+                             "active approval past its expiry is expired")
+        _approval_move(conn, approval_id, "expired", now, cause="expired")
+        return row_dict(conn.execute("SELECT approval_id, cause, replaced_by, ended_at FROM approval_ends "
+                                     "WHERE approval_id = ?", (approval_id,)).fetchone())
 
 
 def approval_revoke(conn: sqlite3.Connection, approval_id: int, *, by: str) -> dict:
     """Revoke an approval that is `pending-execution` or `active`, in one transaction; anything else is refused.
-    The table keeps no column for who revoked: by is checked and returned. Returns the row, with "revoked_by"."""
+    The table keeps no column for who revoked: by is checked and returned. Returns the row, with "revoked_by".
+    A standing approval revoked here ends with the cause `ended-by-person` (the terminal's `revoke-policy` is its one caller).
+    An `active` standing approval already past its expiry (expires_at before now) becomes `expired` instead, with the cause `expired` at
+    its expiry, and the row returned says so: the expiry wins (pilot review T-rr-9 F-2)."""
     by = text_arg(by, "by", LABEL_MAX)
     now = iso(utcnow())
     with write(conn):
-        return {**_approval_move(conn, approval_id, "revoked", now), "revoked_by": by}
+        item = _approval(conn, approval_id)
+        if item["scope"] == "standing" and item["status"] == "active" and item["expires_at"] is not None \
+                and item["expires_at"] < now:
+            return {**_approval_move(conn, approval_id, "expired", now, cause="expired"), "revoked_by": by}
+        cause = "ended-by-person" if item["scope"] == "standing" else None
+        return {**_approval_move(conn, approval_id, "revoked", now, cause=cause), "revoked_by": by}
 
 
 def effect_done(conn: sqlite3.Connection, pending_id: int, approval_id: int, *, by: str, result: dict, actor: str | None = None) -> dict:
