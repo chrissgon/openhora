@@ -16,6 +16,8 @@ SCRIPT = Path(__file__).resolve().parent.parent / "sqlite.py"
 spec = importlib.util.spec_from_file_location("store_sqlite_actor", SCRIPT)
 store = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(store)
+# The tables migration 22 creates, read from its statements: the later parts of that entry need no edit here.
+TABLES_22 = {s.split("(")[0].split()[2] for s in store.MIGRATIONS[22][1] if s.split()[:2] == ["CREATE", "TABLE"]}
 
 HASH = "a" * 64
 ACTOR = "messaging:whatsapp-cloud:staff:55119000000002"
@@ -69,9 +71,9 @@ def test_a_store_at_16_migrates_to_17_keeps_every_row_adds_two_columns_and_touch
     before = {t: [tuple(r) for r in old.execute(f"SELECT * FROM {t} ORDER BY 1")] for t in ("tasks", "pending_decisions", "approvals")}
     old.close()
     out = store.init_db(path)
-    assert out["migrated_from"] == 16 and out["applied"] == [17, 18, 19, 20, 21] and out["schema_version"] == 21
+    assert out["migrated_from"] == 16 and out["applied"] == [17, 18, 19, 20, 21, 22] and out["schema_version"] == 22
     conn = store.open_db(path)
-    assert {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")} == tables | {"attachments", "reminders"}, "migration 18 adds its one table and drops none"
+    assert {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")} == tables | {"attachments", "reminders"} | TABLES_22, "migration 18 adds its one table and drops none"
     for table, names in columns.items():
         now = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
         assert now == names + (["actor"] if table in ("pending_decisions", "approvals") else []) + (["provenance"] if table == "source_versions" else []), table     # only these gain a column

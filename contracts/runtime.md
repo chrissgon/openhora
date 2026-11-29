@@ -889,7 +889,7 @@ Built by: stage 4. Test: `runtime/tests/test_changeset.py`, `test_limit_11_a_wor
 Built by: stage 2 (first form in stage 1). Test: `runtime/tests/test_run_limits.py`, `test_limit_12_what_comes_back_never_overwrites_what_changed_at_the_origin`; and `runtime/tests/test_task_ops.py`, `test_a_file_that_changed_in_the_project_during_the_run_is_never_overwritten` (the state file is merged line by line instead: L10).
 
 **L13.** A record only grows
-Built by: stage 4 (approvals); tasks, runs and pending decisions: migration 7 of the store. Test: `providers/store/tests/test_sqlite_approvals.py`, `test_limit_13_an_approval_is_never_deleted_and_its_status_only_moves_forward`; and `providers/store/tests/test_sqlite_tasks.py`, `test_a_task_a_run_and_a_pending_decision_are_never_deleted`.
+Built by: stage 4 (approvals); tasks, runs and pending decisions: migration 7 of the store; the end of a standing approval: migration 22 (runtime-reads). Test: `providers/store/tests/test_sqlite_approvals.py`, `test_limit_13_an_approval_is_never_deleted_and_its_status_only_moves_forward`; and `providers/store/tests/test_sqlite_tasks.py`, `test_a_task_a_run_and_a_pending_decision_are_never_deleted`; and `providers/store/tests/test_sqlite_approval_ends.py`, `test_limit_13_an_approval_end_is_never_edited_or_deleted`.
 
 **L14.** Everything passes the credential scan before it leaves
 Built by: stage 2. Test: `runtime/tests/test_run_limits.py`, `test_limit_14_everything_passes_the_credential_scan_before_it_leaves`; the number of values the lab replaced is kept on the run's row (`task_runs.redactions`).
