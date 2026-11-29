@@ -1,0 +1,30 @@
+{
+ "package": "rr",
+ "table": {
+  "rr.setup.done": "feito",
+  "rr.setup.to-do": "a fazer",
+  "rr.setup.not-available-yet": "ainda não disponível",
+  "rr.setup.could-not-be-read": "não foi possível ler",
+  "rr.place.no-project": "o serviço sem projeto",
+  "rr.place.no-agent": "um projeto sem agente",
+  "rr.place.area-room": "uma sala de área",
+  "rr.place.reception": "a Recepção",
+  "rr.place.archive": "o Arquivo",
+  "rr.place.agent-list": "a lista agrupada",
+  "rr.place.feed": "o feed",
+  "rr.place.agent-chat": "o chat do agente",
+  "rr.place.team-channel": "o canal da equipe",
+  "rr.place.costs": "a tabela de custos",
+  "rr.place.imported-skills": "skills importadas",
+  "rr.place.reminders": "lembretes",
+  "rr.place.devices": "dispositivos pareados",
+  "rr.place.audit": "a tela de auditoria",
+  "rr.label.accept": "Aceitar",
+  "rr.label.end": "Encerrar",
+  "rr.label.service-start": "Iniciar o serviço",
+  "rr.label.start": "Iniciar",
+  "rr.label.mend": "Reparar",
+  "rr.label.refresh": "Atualizar"
+ },
+ "same_as_english": []
+}

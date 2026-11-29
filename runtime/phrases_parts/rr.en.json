@@ -1,0 +1,29 @@
+{
+ "package": "rr",
+ "table": {
+  "rr.setup.done": "done",
+  "rr.setup.to-do": "to do",
+  "rr.setup.not-available-yet": "not available yet",
+  "rr.setup.could-not-be-read": "could not be read",
+  "rr.place.no-project": "the service with no project",
+  "rr.place.no-agent": "a project with no agent",
+  "rr.place.area-room": "an area room",
+  "rr.place.reception": "the Reception",
+  "rr.place.archive": "the Archive",
+  "rr.place.agent-list": "the grouped list",
+  "rr.place.feed": "the feed",
+  "rr.place.agent-chat": "the agent chat",
+  "rr.place.team-channel": "the team channel",
+  "rr.place.costs": "the costs table",
+  "rr.place.imported-skills": "imported skills",
+  "rr.place.reminders": "reminders",
+  "rr.place.devices": "paired devices",
+  "rr.place.audit": "the audit screen",
+  "rr.label.accept": "Accept",
+  "rr.label.end": "End",
+  "rr.label.service-start": "Start the service",
+  "rr.label.start": "Start",
+  "rr.label.mend": "Mend",
+  "rr.label.refresh": "Refresh"
+ }
+}
