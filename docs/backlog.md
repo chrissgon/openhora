@@ -16,6 +16,9 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - S14: `eng-security-review` beyond dependency alerts (#860, `backlog: security`)
 - S17: `ops-repo-baseline` applies the host settings itself, when the user wants it (#861, `backlog: security`)
 - LAN-PAIRING: A phone pairs with the service by a one-time code and gets its own session (#986, `backlog: security`)
+- WRITER-PATCH-SERIES-GUARD: The calendar writers refuse a change sent to a series master (#1068, `backlog: security`)
+- APPROVE-DOC-PAYLOAD-TIE: The approval checks the effect document's payload hash against the payload file (#1069, `backlog: security`)
+- INBOUND-TEXT-CAP: A size limit on a person's inbound text, with a sentence that says so (#1070, `backlog: security`)
 
 ## Tooling
 
@@ -58,6 +61,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - AC11: Questions between agents by level, with delegations (#1000, `backlog: runtime`)
 - AC12: Peer review and the autonomous work mode (#1001, `backlog: runtime`)
 - R24: A flow's skill task carries a cost limit and a time limit (#1046, `backlog: runtime`)
+- CODE-RULES-AUDIT: List the code forms that still read a person's free wording, and keep or move each one (#1071, `backlog: runtime`)
 
 ## Website
 
@@ -146,6 +150,12 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - NS43: `mkt-content-plan` reads the trend scan and the week's recommendations (#1043, `backlog: next skills`)
 - NS44: `design-brief` reads a post's content file, for the images of a week's posts (#1044, `backlog: next skills`)
 - NS45: The router's row of `mkt-analytics` says what the narrowed skill does (#1045, `backlog: next skills`)
+- VQ-P5: The short video gets sound: a music bed with ducking, sound effects by event, and loudness at -14 LUFS (#1062, `backlog: next skills`)
+- VQ-P7: The video identity: a skill that measures reference and published videos and writes a style sheet for video (#1063, `backlog: next skills`)
+- VQ-P8: The director agent `mkt-video-animations` builds the whole edit from the script, the transcript and its intonation (#1064, `backlog: next skills`)
+- VQ-P9b: The rendered video is scanned for text and QR codes before delivery (#1065, `backlog: next skills`)
+- VQ-P10: Grade presets for the short video, and a recording checklist (#1066, `backlog: next skills`)
+- VQ-P11: A fast draft video of the proposed edit, before the render (#1067, `backlog: next skills`)
 
 ## Found by the audit of 2026-10-02
 
@@ -198,3 +208,5 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - P5B-SERIES: A series of the calendar is not cancelled as a series (#970, `backlog: account writes`)
 - P5B-AGENDA-SERVICE: `agenda` has no `service` slot (#971, `backlog: account writes`)
 - P5B-TWO-WORD-TO: A two-word recipient name in the word slot `to` (#973, `backlog: account writes`)
+- MEET-LINK: A meeting e-mail can create a video meeting link (#1072, `backlog: account writes`)
+- CALENDAR-AUTH-NOT-FOUND: An expired calendar authorization is not answered as "no such event" (#1073, `backlog: account writes`)
