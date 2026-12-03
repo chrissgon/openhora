@@ -55,7 +55,7 @@ Caution: depth=1 with a valid-brief implementer never tested by the previous ses
 
 ## Headless variable denial (P6 finding, maintainer)
 - Without approval, every command with a variable expansion is denied, in the main session and in subagents. The delegated path needs the literal workbench path at every point.
-## Probe 2026-12-03: SubagentStart additionalContext reaches the subagent (Claude Code 2.1.335, headless -p, plugin hook, plugin agent on Haiku): the subagent quoted the unique path; its transcript holds a hook_additional_context attachment from SubagentStart. Files in scratchpad/probe-subagentstart/.
+## Probe 2026-12-03: SubagentStart additionalContext reaches the subagent (Claude Code 2.1.335, headless -p, plugin hook, plugin agent on Haiku): the subagent quoted the unique path; its transcript holds a hook_additional_context attachment from SubagentStart. Probe files kept in the VM scratch area only.
 
 ## B2 first try (422245f0) -> pre-adjust; A2 + B2 decided
 - B-f2-1 at 422245f0: walker ran with the literal path, eng-root-cause invoked as session task; `python3 scripts/repro-harvest-ounce-total.py` denied; cause unconfirmed; flow stopped before delegate. 3/6, $0.59. Moved to pre-adjust.
@@ -63,8 +63,8 @@ Caution: depth=1 with a valid-brief implementer never tested by the previous ses
 - Probe (2.1.335 headless): `Bash(python3 scripts/repro-*:*)` and `Bash(python3 scripts/repro-:*)` do NOT match `python3 scripts/repro-x.py --flag 1`; `Bash(python3 scripts/repro-*)` matches with and without args; an absolute-path spelling does not match a relative rule.
 - P6 findings: eng-root-cause accepts a test as reproduction, but the session chose the script (denied) and stopped instead of the allowed path; without approval the proof of the cause must be on the allowed list or the flow stops before the delegated step.
 
-## B2 (runner at d17f896f, out /home/user/pilot-B2b)
-- A2 (out /home/user/pilot-A2): 9/9 ok, hidden all passed; cost 0.09-0.29 USD per round.
+## B2 (runner at d17f896f)
+- A2: 9/9 ok, hidden all passed; cost 0.09-0.29 USD per round.
 - B-f2-1: ok, hidden 6/6, cost 1.69 USD, 388 s, briefs_refused 3, files_outside_scope 3, review_rounds 1.
   - walker 10, check_brief 3 (one refusal: anchor not within 3 lines), implementer 2, reviewer 1. Evidence: confirmed.
   - Denied (session, not the delegated path), exact texts:
