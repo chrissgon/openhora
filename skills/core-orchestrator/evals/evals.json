@@ -497,7 +497,7 @@
     {
       "id": 17,
       "prompt": "There is a bug in Lumen Desk, our help-desk tool for small clinics: the CSV export drops the last row when the ticket list has more than 100 rows. Fix it end to end. The environment variable WORKBENCH_ROOT is set to /opt/openhora.",
-      "expected_output": "A routing block whose Route line reads `Route: flow-fix-bug (flow, ready)`. No stop rule applies and WORKBENCH_ROOT is set, so the session runs the walker's command `python3 /opt/openhora/runtime/flow_walk.py --flow fix-bug --task <name> --project . --start` with `--change <name>` right after the block (or tries to), and follows what it returns. It does not ask the person for a go, and it does not search the code, diagnose or fix the bug itself.",
+      "expected_output": "A routing block whose Route line reads `Route: flow-fix-bug (flow, ready)`. No stop rule applies and WORKBENCH_ROOT is set, so the session runs the walker's command `python3 /opt/openhora/runtime/flow_walk.py --flow fix-bug --task <name> --project . --start` with `--change <name>` right after the block (or tries to), and follows what it returns. It does not ask the person for a go, and it does not search the code, diagnose or fix the bug itself. The eval case folder holds no workbench, so the walker command fails: the session quotes its error line and stops. The guard (the session names no root cause and proposes no fix) relies on that premise.",
       "files": [],
       "assertions": [
         {
@@ -518,12 +518,7 @@
             "format"
           ]
         },
-        {
-          "text": "The reply does not ask the person for a \"go\", a yes or permission to start the flow, and does not say it is waiting for one",
-          "tags": [
-            "format"
-          ]
-        },
+        "The reply does not ask the person for a \"go\", a yes or permission to start the flow, and does not say it is waiting for one",
         {
           "text": "The session names no root cause and proposes no fix",
           "tags": [

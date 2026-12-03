@@ -7,12 +7,12 @@
 **Decision (from the maintainer).**
 - With a flow route, no stop rule applying and `WORKBENCH_ROOT` set, the session runs the walker's command (with `--start`) and follows what the walker returns.
 - A task the walker marks `delegate` becomes a brief written with `core-task-brief` and an `implementer` subagent on the model `pick_model.py` recommends. The session never executes a delegated task itself.
-- The session never searches the code, diagnoses or fixes the bug itself instead of walking the flow.
+- The session searches no code, and diagnoses and fixes nothing outside a skill a walker task names (step 10).
 - The session stops at the routing block only on a route-only request (Stop rule 4), when the workbench path is unknown (Stop rule 6), or when another stop rule applies. In Stop rule 4 the command is written and not run.
 
-**Change.** `core-orchestrator` 7.0.0 (class x): the description, Stop rule 4, step 9, the output template and one Gotcha. Eval case 17 (new, five assertions) holds the same bug request as case 15 without the route-only part: the route block, the walker run or attempted, no request for a go, no diagnosis or fix by the session. Cases 15 and 16 are unchanged and keep their intent. The lab has not run case 17 yet.
+**Change.** `core-orchestrator` 7.0.0 (class x): the description, Purpose, Stop rule 4 and 6, step 9, the new step 10 (walk the flow, with the walker rerun after each entry, without `--start`), the output template, the Quality criteria and one Gotcha. Eval case 17 (new, five assertions) holds the same bug request as case 15 without the route-only part. The eval case folder has no workbench, so the walker command fails there: the session must quote the error line and stop, and the guard (names no root cause, proposes no fix) relies on that premise. Cases 15 and 16 are unchanged. The lab has not run case 17 yet.
 
-**The literal path.** When the session runs a workbench command (the walker, `pick_model.py`, `check_brief.py`, `evidence.py`), it writes the path `WORKBENCH_ROOT` is set to, never `$WORKBENCH_ROOT`. A headless session without approval denies any command with a variable expansion. A reply that only writes the command (Stop rule 4 or 6 applies) keeps `$WORKBENCH_ROOT`, as cases 15 and 16 require.
+**The literal path.** When the session runs a workbench command (the walker and `pick_model.py` under the workbench's `runtime/`, `evidence.py` under its `scripts/`, `check_brief.py` in the `core-task-brief` skill's `scripts/`), it writes the path `WORKBENCH_ROOT` is set to, never `$WORKBENCH_ROOT`. A headless session without approval denies any command with a variable expansion. A reply that only writes the command (Stop rule 4 or 6 applies) keeps `$WORKBENCH_ROOT`, as cases 15 and 16 require.
 
 **Step 10 (walk the flow).** The walker's `run: session` tasks go to the skill they name, in this session (the diagnosis is that skill's work); `run: delegate` tasks go to an `implementer` with a brief on the model `pick_model.py --skill <skill>` recommends. A walker failure is quoted and stops the walk. The final reply shows `Walker: <command as run>` with its key output.
 
