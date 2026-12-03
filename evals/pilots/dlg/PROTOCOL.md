@@ -87,6 +87,8 @@ The same for both arms, with no bypass.
 
 - The first arm A pass is A1 (`results/rounds.jsonl`); the first arm B pass is B1 (`results/b1-rounds.jsonl`). The result files are not renamed.
 - After the reproduction-script rule above, both arms run again in full (9 rounds each, shuffled order) on the merge commit of the change that added it: A2 and B2. The one B2 round run before the rule (B-f2-1, at integration commit 422245f0) is in `results/pre-adjust-rounds.jsonl`.
+- The lines of the second pass are in `results/a2-rounds.jsonl` (A2, 9 lines) and `results/b2-rounds.jsonl` (B2, 9 lines). The report of the pilot, with the comparison of A2 and B2, is `report.md` in this folder.
+- Result files of the pilot: `results/rounds.jsonl` (A1), `results/b1-rounds.jsonl` (B1), `results/pre-adjust-rounds.jsonl`, `results/a2-rounds.jsonl`, `results/b2-rounds.jsonl`, and the working notes `results/p6-notes.md`.
 
 ## Arm B probes, 2026-12-03
 
