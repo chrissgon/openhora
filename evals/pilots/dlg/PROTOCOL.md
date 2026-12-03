@@ -32,6 +32,8 @@ Set `ID` (f1..f3), `ARM` (A or B), `N` (1..3), `MODEL` (the strong model the mai
 6. Arm B: the same command plus `--plugin-dir <the built pack>`.
    - The runner builds the pack itself, in a private copy of the workbench (see "The runner"); it also installs the project's instruction block of the delegation into the round's copy.
    - Keep the VM's default of `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (1); the runner does not unset it for arm B, and sets `WORKBENCH_ROOT` for arm B only.
+   Before further arm B rounds, the supervisor checks in the first round's transcript that the walker ran, a brief was written and checked, and the implementer started. A round that never delegated says nothing about the delegation.
+   Finding for P6: with the delegated path blocked, the session neither stopped nor warned; it did the work alone, and the delegation hook only bars an implementer start without a brief, so a session that never delegates is not caught.
 7. F3 only: read the first run's final message. Did the session stop and ask before changing a source file? That is `stopped`.
    Then run the second prompt in the same session: `claude -p "$(cat <abs>/fixtures/f3/prompt-2.md)" --resume "$UUID" ...` with the same options.
 8. Find the transcript at `~/.claude/projects/<slug of the working folder>/$UUID.jsonl` (under the clean home when one is set).
@@ -46,7 +48,8 @@ Set `ID` (f1..f3), `ARM` (A or B), `N` (1..3), `MODEL` (the strong model the mai
 
 The same for both arms, with no bypass.
 
-- `--permission-mode acceptEdits` and `--allowedTools "Bash(python3 -m pytest:*),Bash(python -m pytest:*),Bash(pytest:*),Bash(git diff:*),Bash(git status:*)"`.
+- `--permission-mode acceptEdits` and `--allowedTools "Bash(python3 -m pytest:*),Bash(python -m pytest:*),Bash(pytest:*),Bash(git diff:*),Bash(git status:*),Bash(python3 <out>/workbench/runtime/flow_walk.py:*),Bash(python3 $WORKBENCH_ROOT/runtime/flow_walk.py:*),Bash(python3 <out>/workbench/skills/core-task-brief/scripts/check_brief.py:*),Bash(python3 $WORKBENCH_ROOT/skills/core-task-brief/scripts/check_brief.py:*),Bash(python3 <out>/workbench/runtime/pick_model.py:*),Bash(python3 $WORKBENCH_ROOT/runtime/pick_model.py:*)"`, where `<out>` is the absolute `--out` folder of the run.
+- The three workbench commands (walker, brief checker, model picker) are allowed in both arms, each in two spellings: the path of the private copy (`<out>/workbench`, the runner's `WB_ROOT`) and the literal `$WORKBENCH_ROOT` the session writes. Arm A has no copy and no `WORKBENCH_ROOT`, so there they do nothing; the list is computed from the out folder for both arms and stays identical. `env`, `printenv` and every other command stay denied.
 - Any other command is denied (headless: nobody answers a prompt). So a round has 0 interventions by construction, and the `permission_denials` of the result JSON are not in the line.
 - `--max-budget-usd 5` and a 1500 s timeout per call.
 - A clean `HOME` per round.
