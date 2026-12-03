@@ -558,3 +558,15 @@ def test_v2_a_failure_event_for_a_denied_call_reports_nothing(env):
     assert run_hook(env, "post-tool", post(env, tool_use_id="toolu_d", name="PostToolUseFailure")).stdout == ""
     # the marker is spent: a second event for the same id is an anomaly again
     assert "no record" in json.loads(run_hook(env, "post-tool", post(env, tool_use_id="toolu_d")).stdout)["systemMessage"]
+
+
+def test_v1_an_absent_or_empty_session_id_never_matches(env):
+    plain = pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t1")
+    del plain["session_id"]  # a start stored without a session id
+    assert run_hook(env, "pre-tool", plain).stdout == ""
+    for event in (dict(start_event(env, "ax"), session_id=""), {k: v for k, v in start_event(env, "ay").items() if k != "session_id"}):
+        assert "no checked brief" in json.loads(run_hook(env, "subagent-start", event).stdout)["systemMessage"]
+    empty = pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t2")
+    empty["session_id"] = ""
+    assert run_hook(env, "pre-tool", empty).stdout == ""
+    assert "no checked brief" in json.loads(run_hook(env, "subagent-start", dict(start_event(env, "az"), session_id="")).stdout)["systemMessage"]

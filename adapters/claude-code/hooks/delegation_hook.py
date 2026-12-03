@@ -138,6 +138,8 @@ def sweep(folder):
 def unclaimed_start(session_id):
     """The oldest stored start of this session, under CLAIM_SECONDS old, that no agent id is linked to yet:
     (tool_use_id, record) or None."""
+    if not isinstance(session_id, str) or not session_id:
+        return None  # an absent or empty session id never matches
     folder, best = state_dir(), None
     now = time.time()
     for name in os.listdir(folder):
