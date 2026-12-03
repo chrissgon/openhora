@@ -47,7 +47,7 @@ def test_full_transcript(tmp_path):
     agent = {"type": "tool_use", "id": "t2", "name": "Agent", "input": {"subagent_type": "reviewer"}}
     agent2 = {"type": "tool_use", "id": "t3", "name": "Agent", "input": {"subagent_type": "builder"}}
     refused = {"type": "user", "timestamp": "2026-12-03T10:00:30Z", "message": {"content": [
-        {"type": "tool_result", "tool_use_id": "t1", "content": json.dumps({"ok": False, "errors": ["x"]})}]}}
+        {"type": "tool_result", "tool_use_id": "t1", "content": json.dumps({"ok": False, "problems": ["x"]})}]}}
     passed = {"type": "user", "timestamp": "2026-12-03T10:00:31Z", "message": {"content": [
         {"type": "tool_result", "tool_use_id": "t2", "content": [{"type": "text", "text": '{"ok": true}'}]}]}}
     main = tmp_path / "abc.jsonl"
@@ -142,3 +142,46 @@ def test_price_lookup_agrees_with_the_runtime_table():
         for name in names:
             assert pilot_usage.expected_cost(usage, pilot_usage.price_of(mine, name)) == \
                 runtime_prices.expected_cost(usage, runtime_prices.price_of(table, [name]))
+
+
+HOOK_TEXT = ("PreToolUse:Agent hook error: The implementer starts only from a brief that passes core-task-brief's checker. "
+             "Write the brief, fix what is listed, and start the implementer again.\n- problem one\n- problem two")
+
+
+def result(tid, text, error=False):
+    return {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": tid, "is_error": error, "content": text}]}}
+
+
+def refused_count(tmp_path, main_lines, sub_lines=None):
+    main = tmp_path / "r.jsonl"
+    write(main, main_lines)
+    if sub_lines:
+        write(tmp_path / "r" / "subagents" / "agent-1.jsonl", sub_lines)
+    p = run(main, "--prices", str(prices(tmp_path)))
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout)["briefs_refused"]
+
+
+def test_hook_refusal_counts_once_per_tool_use(tmp_path):
+    # a duplicate streaming line of the same result does not double count; the subagent transcript counts too
+    n = refused_count(tmp_path, [result("h1", HOOK_TEXT, True), result("h1", HOOK_TEXT, True),
+                                 result("h2", [{"type": "text", "text": "  " + HOOK_TEXT}], True)],
+                      [result("h3", HOOK_TEXT, True)])
+    assert n == 3
+
+
+def test_generic_ok_false_does_not_count(tmp_path):
+    assert refused_count(tmp_path, [result("g1", json.dumps({"ok": False})),
+                                    result("g2", json.dumps({"ok": False, "errors": ["x"]})),
+                                    result("g3", "PreToolUse:Agent hook error: some other hook said no")]) == 0
+
+
+def test_check_brief_answer_with_problems_counts(tmp_path):
+    assert refused_count(tmp_path, [result("c1", json.dumps({"ok": False, "problems": ["no scope"]})),
+                                    result("c2", json.dumps({"ok": True, "problems": []}))]) == 1
+
+
+def test_allowed_implementer_start_counts_zero(tmp_path):
+    assert refused_count(tmp_path, [result("a1", "Agent started: implementer done."),
+                                    result("a2", [{"type": "text", "text": "ok"}])]) == 0

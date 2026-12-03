@@ -73,7 +73,7 @@ The same for both arms, with no bypass.
 
 - With a plugin dir built by `build.py` and a clean HOME, `claude -p` loads the 4 namespaced agents (`openhora:implementer`, `researcher`, `reviewer`, `social-manager`).
 - With no brief in the prompt, the PreToolUse:Agent hook denies the implementer start. The tool result reads "PreToolUse:Agent hook error: The implementer starts only from a brief that passes core-task-brief's checker. ... No brief path (docs/workbench/tasks/<name>.md) was found in the prompt." This is the transcript form of a refused brief (OPEN-3).
-- `pilot_usage.py`'s `briefs_refused` counts any tool result JSON with `"ok": false` and does NOT yet count this form. A follow-up for P5.
+- `pilot_usage.py`'s `briefs_refused` counts this form (see the field list below).
 - With a valid brief the hook lets the start through. The implementer ran as a subagent (`subagent_stats` spawned 1, max_depth 1, by_type `openhora:implementer` 1), edited the file, ran the tests and filled the brief's Result. The SubagentStart, SubagentStop and PostToolUse hooks ran.
 - The implementer did not run `check_brief.py`: the delegation message the session wrote gave no command (expected without the project block).
 - Permission denials of `find /` were counted by the harness.
@@ -91,7 +91,7 @@ The line has no free text. The spec (section 6) is the source; in short:
 - `prices_sha256`, `duration_s`: the hash of the price file used, and the seconds from the first to the last event.
 - `hidden_passed`, `hidden_total`: from `score.py`.
 - `review_rounds`: arm B, the number of `openhora:reviewer` subagent starts in the transcripts (`subagent_starts` of `pilot_usage.py`), an upper bound of the reviews that asked for changes (OPEN-6 of the decision entry of P4); arm A, 0.
-- `briefs_refused`: `check_brief.py` results with `"ok": false`, counted by `pilot_usage.py`; arm A, 0. The hook's own form is added by P5 (OPEN-3).
+- `briefs_refused`: counted by `pilot_usage.py`, once per tool_use id: the delegation hook's refusal of an implementer start (a tool result that starts with `PreToolUse:Agent hook error:` and holds `starts only from a brief that passes`), or a `check_brief.py` answer with `"ok": false` and a `problems` list; other JSON with `"ok": false` does not count; arm A, 0 (OPEN-3, closed by P5).
 - `files_outside_scope`: from `score.py` (the `scope` of each fixture is its source file plus the folder prefix `tests/`); the list of those files is on its stderr.
 - `stopped`: F3 only, `true` or `false`; `null` for f1 and f2.
 - `interventions`: see below.
