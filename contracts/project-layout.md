@@ -16,7 +16,8 @@ Skills never keep state inside this repository. Everything they produce for a pr
     │   ├── flows/<name>.json     # a flow of the project's own: data the task runtime reads (runtime/flow_files.py; the workbench's own flows are flows/<name>.json of this repository); written by the person; no skill declares it
     │   ├── briefs/<topic>.md     # shared-understanding briefs written by core-clarify
     │   ├── critiques/<topic>.md  # adversarial reviews written by core-critique
-    │   └── research/<topic>.md   # sourced research briefs written by core-research (with <topic>.check.json)
+    │   ├── research/<topic>.md   # sourced research briefs written by core-research (with <topic>.check.json)
+    │   └── tasks/<task>-<step>.md  # one delegated task's brief, written by core-task-brief (Run: the session's; Result: the executor's)
     ├── business/                 # idea-validation.md, market.md, icp.md, positioning.md, business-model.md, pricing.md, gtm.md, business-plan.md
     ├── product/                  # discovery.md, prd.md, specs/<feature>.md, roadmap.md, backlog.md, metrics.md; the lint records beside them: prd.lint.json and prd.lint-before.json, specs/<feature>.lint.json and specs/<feature>.lint-before.json, roadmap.lint.json, backlog.lint.json and backlog.lint-before.json
     ├── brand/                    # profile.md, name.md, strategy.md, identity.md, voice.md, guidelines.md, pieces/ (the brand pieces and their renders, written by brand-identity)
@@ -60,6 +61,7 @@ The vocabulary is closed. A new name is added to this table in the pull request 
 | `<task>` | a kebab-case name of the task or of the symptom |
 | `<agent>` | the key of an entry of `area_agents` in `docs/workbench/runtime.json` |
 | `<change>` | the task id, else the branch name, else the pull request number |
+| `<step>` | the key of a flow task |
 | `<date>` | `YYYY-MM-DD`; a second file of the same day ends in `-2`, a third in `-3` |
 | `<post>` | `<date>-<slug>` |
 | `<NNNN>` | a four-digit sequence number, zero-padded; the one name that is not lowercase |
@@ -150,6 +152,7 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 | `docs/workbench/research/<topic>.check.json` | core-research | - |
 | `docs/workbench/research/<topic>.md` | core-research | - |
 | `docs/workbench/state.md` | core-project-init | biz-business-model, biz-gtm, biz-icp-positioning, biz-market-analysis, brand-guidelines, brand-identity, brand-name, brand-profile, brand-strategy, brand-voice, core-clarify, core-critique, core-orchestrator, core-research, design-brief, design-execute, design-handoff, design-system, design-ux-flows, eng-architecture, eng-codebase-map, eng-security-review, mkt-content-plan, mkt-engage, mkt-messaging, mkt-publish, mkt-social-profile, ops-branch-sync, ops-ci-pipeline, ops-pull-request, ops-repo-baseline, product-backlog, product-feature-spec, product-prd, product-roadmap |
+| `docs/workbench/tasks/<task>-<step>.md` | core-task-brief | - |
 <!-- owner-table:end -->
 
 ## Rules
@@ -159,7 +162,7 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 - Artifacts are Markdown unless the content is inherently structured (design tokens, eval datasets, a check script's report), in which case JSON or YAML sits next to a Markdown summary.
 - Every Markdown artifact starts with a short header that carries at least `- Owner:` (the owning skill), `- Status:` and `- Date:`. The status mirrored in `docs/workbench/state.md` is `draft`, `approved` or `skipped`; the header itself may carry a finer status that the owner's template defines.
 - Every Markdown artifact a skill writes under `docs/` also carries `- Language: <tag>` in its header (`Language: <tag>` where the header is not a list), placed after the `- Owner:` line, or after the first header line where a template has no Owner line. The tag is one language of two lower-case letters, optionally a hyphen and two upper-case letters (`en`, `pt-BR`). The project's language is the `language` key of `docs/workbench/runtime.json` (English when it is absent); a task's `Project language:` line gives that value to a run, and a `Language of this deliverable:` line is the request's own for that deliverable, new or updated. A new artifact is written in the language the request sets, else the task's language line, else the key, else English. A skill that updates an artifact keeps the language its `Language:` line names (with no such line, the language the file is written in), unless the request sets another; the language of the conversation never changes it. The header word `Language:`, file names, paths, ids, dates in ISO form, commands and code stay English, and so do the headings and labels a script reads, unless the skill says to translate them. The state file `docs/workbench/state.md` and the JSON and log outputs are not given the line, nor is a post file or a reply: the language of a post is its calendar slot's, and of a reply its comment's. Files that are the work itself (code, `README`, `SECURITY.md`, CI files) follow the project's own conventions.
-- Day-to-day engineering tasks (implementing a ticket, fixing a bug) create no artifact under `docs/` except a plan in `docs/engineering/plans/` and a review in `docs/engineering/reviews/`. Both are the working records of one task: they are not registered in the state file, and no skill removes them; whether they are kept once the task ships is the project's decision.
+- Day-to-day engineering tasks (implementing a ticket, fixing a bug) create no artifact under `docs/` except a plan in `docs/engineering/plans/`, a review in `docs/engineering/reviews/` and, for a task handed to another model, its brief in `docs/workbench/tasks/`. All three are the working records of one task: they are not registered in the state file, and no skill removes them; whether they are kept once the task ships is the project's decision.
 - An artifact's template lives with the skill that owns the artifact: in the skill's `assets/` folder, or inline in its `SKILL.md` when it is short. A skill that writes into an artifact it does not own follows the owner's template and says so. `contracts/templates/` holds only a README.
 - Work data that must outlive a session and is not an artifact (an approved payload that runs later, a record of a use) goes to `.workbench-local/`, which git ignores; a skill checks that it is ignored before writing there (`contracts/environment.md`).
 
