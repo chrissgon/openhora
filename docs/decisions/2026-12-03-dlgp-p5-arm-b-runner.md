@@ -26,6 +26,15 @@ What could and could not be verified offline: the repository documents no rule-m
 
 Pre-adjustment round kept out of the comparison: the first arm B round is published in `evals/pilots/dlg/results/pre-adjust-rounds.jsonl` (one line, copied verbatim from the run's own `rounds.jsonl`; `rounds.py validate --file` accepts it). It ran with the old list, which blocked the walker, so it does not test the delegation. It is kept because every result is published. `results/rounds.jsonl` does not hold it and `rounds.py summary` (which reads only the file it is given, by default `rounds.jsonl`) does not read it.
 
+## 2026-12-03: Read rule for the private copy, and a second pre-adjustment round (DLG-P P5; issue #1090)
+
+Decision (the maintainer's): the shared allowed list gains one last entry, `Read(<out>/workbench/**)`, identical in both arms (inert in arm A, which has no copy). The plugin's skill link path (`<out>/workbench/adapters/claude-code/build/default/skills/<skill>/...`) lies inside `<out>/workbench`, so the rule covers it. Whether the harness's Read rule matches the link path or its realpath cannot be verified offline; both are inside `<out>/workbench`. How the harness reads an absolute path in a Read rule is likewise unverified here; the next round shows it. PROTOCOL.md and the exact-list test are updated.
+
+Second round kept out of the comparison: its line is appended verbatim to `evals/pilots/dlg/results/pre-adjust-rounds.jsonl` (`rounds.py validate --file` accepts it). It ran after #1104 and is out of the comparison because the session hit a denied Read of the private copy (the core-orchestrator's routing table) and a path it could not confirm (`env` and `printenv` are denied, so it could not see `WORKBENCH_ROOT`). It stopped by Stop rule 6 and asked for the path; it did not reach the delegated path. It is kept because every result is published.
+
+The next round depends on the adapter's session-start hook passing `WORKBENCH_ROOT` to the session. That is a separate pull request and advances issue #1103.
+
 ## Findings for P6
 
 - With the delegated path blocked, the session neither stopped nor warned; it did the work alone and reported success. The delegation hook only bars an implementer start without a brief; it does not catch a session that never delegates. P6 should decide whether anything should (for example, a stop check that a project with the delegation block started a brief, or at least a visible warning), and the pilot's reading must treat a round with 0 subagent starts as "not delegated", not as a delegation result.
+- With the path uncertain (the private copy unreadable and `WORKBENCH_ROOT` not visible), the session stopped by Stop rule 6 and asked for the path. That is the right behaviour, unlike the first round, which did all the work alone when the walker was blocked.

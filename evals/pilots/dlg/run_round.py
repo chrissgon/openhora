@@ -34,7 +34,7 @@ WB_SCRIPTS = [("/".join(("runtime", "flow_walk.py")), None),
 def allowed_tools(out):
     """The --allowedTools list of a round: the same in both arms, computed from the out folder (arm A has no copy and
     no WORKBENCH_ROOT, so the workbench entries do nothing there). Only `python3 <path>:*` forms of the scripts above;
-    no env, printenv or generic python3 rule."""
+    no env, printenv or generic python3 rule. One Read rule for the private copy closes the list."""
     wb = os.path.join(os.path.abspath(out), "workbench")
     extra = []
     for rel, skill in WB_SCRIPTS:
@@ -42,6 +42,7 @@ def allowed_tools(out):
         if skill:
             spellings.append(f"{wb}/{PLUGIN_SKILLS}/{skill}/" + rel.split(f"{skill}/", 1)[1])
         extra += [f"Bash(python3 {p}:*)" for p in spellings]
+    extra.append(f"Read({wb}/**)")  # the private copy, read-only; covers the plugin's skill links, which lie inside it
     return ",".join(BASE_ALLOWED + extra)
 
 

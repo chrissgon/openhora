@@ -59,8 +59,11 @@ def test_allowed_same_in_both_arms_with_exact_additions():
         wb + "/skills/eng-code-review/scripts/change_scope.py", "$WORKBENCH_ROOT/skills/eng-code-review/scripts/change_scope.py",
         plug + "/eng-code-review/scripts/change_scope.py",
         wb + "/scripts/evidence.py", "$WORKBENCH_ROOT/scripts/evidence.py"]
-    assert items[5:] == [f"Bash(python3 {p}:*)" for p in expected]
-    assert all(i.startswith("Bash(python3 /tmp/pilot-out/") or i.startswith("Bash(python3 $WORKBENCH_ROOT/") for i in items[5:])
+    assert items[5:-1] == [f"Bash(python3 {p}:*)" for p in expected]
+    assert items[-1] == "Read(/tmp/pilot-out/workbench/**)"
+    # the plugin's skill link path lies inside the Read rule's folder
+    assert plug.startswith(wb + "/")
+    assert all(i.startswith("Bash(python3 /tmp/pilot-out/") or i.startswith("Bash(python3 $WORKBENCH_ROOT/") for i in items[5:-1])
     for bad in ("env", "printenv"):
         assert not any(i.startswith(f"Bash({bad}") for i in items)
     # one function, no arm argument: the list cannot differ between arms
