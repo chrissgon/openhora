@@ -11,3 +11,9 @@
 **Alternatives rejected.**
 - The OpenRouter route (`openrouter/anthropic/claude-opus-5.5`, written by the script): not the provider's own price, and the runs under measure go to the provider's endpoint.
 - A second cache-write kind in the table (5-minute and 1-hour): a change of the table's shape and of its readers, its own change.
+
+## 2026-12-03 follow-up: the deferral is closed
+
+An optional key `cache_write_1h_usd_per_mtok` was added to the three Claude 5.5 entries (Opus 8, Sonnet 4, Haiku 0.2 dollars per million tokens, base tier for Haiku), from the same provider page read on 2026-12-03. It is read by `adapters/claude-code/pilot_usage.py` only; an entry without it prices 1-hour writes at the 5-minute price, and the runtime prices every cache write at `cache_write_usd_per_mtok`. The published pilot lines are not rewritten (see `evals/pilots/dlg/PROTOCOL.md`).
+
+The same day the Sonnet 5.5 cache-read price was corrected from 0.2 to 0.1 dollars per million tokens (provider page, row for Claude Sonnet 5.5: cache hits $0.10, 0.05x base input; read 2026-12-03). This lowers Sonnet 5.5 run costs, the `auto` ranking and the proof figures; they are recomputed on read from the table, so nothing stored changes.
