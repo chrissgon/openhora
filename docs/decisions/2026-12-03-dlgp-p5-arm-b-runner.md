@@ -34,7 +34,21 @@ Second round kept out of the comparison: its line is appended verbatim to `evals
 
 The next round depends on the adapter's session-start hook passing `WORKBENCH_ROOT` to the session. That is a separate pull request and advances issue #1103.
 
+## 2026-12-03: The first counted arm B round, two readings, and a stop rule (DLG-P P5; issue #1090)
+
+Decision (the maintainer's): round B-f2-1, run after the session-start hook pull request (#1106), counts as an arm B result, because it is the product's real behaviour as it stands. Its line stays in the round results. It is not a pre-adjustment round.
+
+In that round the hook's context arrived: the session was told `WORKBENCH_ROOT`. Yet the session never opened core-orchestrator. It went straight to eng-root-cause and did the whole fix alone. There was no walker command, no brief and no implementer start. All 6 hidden tests passed.
+
+The P6 report shows two readings: all arm B rounds, and only the rounds that delegated. A round delegated when the walker ran, a brief was written and checked, and the implementer started.
+
+Stop rule: rounds follow the shuffled order. If the two rounds after B-f2-1 (f3 round 1 and f3 round 2) also do not delegate, that is three in a row, and the pilot stops and reports without running the remaining rounds.
+
+The runner is unchanged.
+
 ## Findings for P6
 
 - With the delegated path blocked, the session neither stopped nor warned; it did the work alone and reported success. The delegation hook only bars an implementer start without a brief; it does not catch a session that never delegates. P6 should decide whether anything should (for example, a stop check that a project with the delegation block started a brief, or at least a visible warning), and the pilot's reading must treat a round with 0 subagent starts as "not delegated", not as a delegation result.
 - With the path uncertain (the private copy unreadable and `WORKBENCH_ROOT` not visible), the session stopped by Stop rule 6 and asked for the path. That is the right behaviour, unlike the first round, which did all the work alone when the walker was blocked.
+- Main finding: with the hook working, the session (Opus) skipped core-orchestrator and went straight to eng-root-cause, despite the project's AGENTS.md block telling it to use the orchestrator first. In the second pre-adjustment round it had opened the orchestrator. Entry to the delegated path depends on the session following that block, and the eng-root-cause description competes with it.
+- In the same round, three `scripts/evidence.py record --start` commands came chained with other commands (with `;` or a `${...}` expansion) and were denied, so the use was not recorded. The instruction that asks to record the use should give the command alone, on one line, because a chained command is denied in real use too.
