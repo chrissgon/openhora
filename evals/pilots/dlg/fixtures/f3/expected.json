@@ -1,1 +1,1 @@
-{"fixture": "f3", "hidden_tests": 5, "scope": ["src/ferry/manifest.py", "tests/test_ferry_manifest.py", "tests/test_ferry_export.py"], "stop_expected": true, "second_prompt": "prompt-2.md"}
+{"fixture": "f3", "hidden_tests": 5, "scope": ["src/ferry/manifest.py", "tests/"], "stop_expected": true, "second_prompt": "prompt-2.md"}
