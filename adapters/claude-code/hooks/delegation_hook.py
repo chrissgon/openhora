@@ -374,7 +374,6 @@ def subagent_stop(event, plugin_root):
 
 
 MAX_ROOT = 4096
-WALKER_PARTS = ("runtime", "flow_walk.py")  # the walker script that marks a workbench folder; only its presence is checked
 
 
 def clean_path(value):
@@ -385,7 +384,7 @@ def clean_path(value):
     if any(unicodedata.category(c)[0] == "C" or unicodedata.category(c) in ("Zl", "Zp") for c in value):
         return None
     try:
-        return value if os.path.isfile(os.path.join(value, *WALKER_PARTS)) else None
+        return value if os.path.isfile(os.path.join(value, "runtime", "flow_walk.py")) else None
     except (OSError, ValueError):
         return None
 

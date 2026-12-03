@@ -278,6 +278,9 @@ TOLERATED = {
 
 # Paths the scan finds that are not a dependency: (file, target) -> why.
 NOT_A_DEPENDENCY = {
+    ("adapters/claude-code/hooks/delegation_hook.py", "runtime/flow_walk.py"):
+        "the hook only checks that the walker file exists at the person's WORKBENCH_ROOT; it imports and runs "
+        "nothing from runtime/",
     ("skills/mkt-publish/scripts/payload.py", "providers/secrets/resolver.py"):
         "the script hashes that file into the scheduled job's snapshot (the integrity record of what the job will "
         "run); nothing is loaded or run",
