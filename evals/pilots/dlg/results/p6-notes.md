@@ -76,3 +76,31 @@ Caution: depth=1 with a valid-brief implementer never tested by the previous ses
 ## Maintainer directions for the report (2026-12-03, after B2 f2/1)
 - Cost up front: A2 0.09-0.29 USD a round against 1.69 USD for B2 f2/1. Split by fixture; say what weighs in arm B (walker, brief, review on the strong model) and from what task size delegation could pay off, even if the result contradicts the premise.
 - One finding for the B1 and B2 denials: without approval, every command must be simple and literal (no variable at the start or in the path, no chaining with ; or &&). Propose where this rule should live (skills, the AGENTS.md block, or the hook); change nothing during the pilot.
+
+## B2 complete (9 rounds, runner d17f896f) and A2 (9 rounds)
+All 18 rounds: status ok, every hidden test passed (A2 and B2).
+
+| Round | A2 USD | B2 USD | B2 delegated | B2 route | B2 cost by model (USD) |
+|---|---|---|---|---|---|
+| f1/1 | 0.09 | 0.12 | no | no skill (direct) | opus 0.12 |
+| f1/2 | 0.10 | 0.13 | no | no skill (direct) | opus 0.13 |
+| f1/3 | 0.09 | 0.13 | no | no skill (direct) | opus 0.13 |
+| f2/1 | 0.14 | 1.69 | yes | flow-fix-bug | opus 1.56, sonnet 0.09, haiku 0.04 |
+| f2/2 | 0.14 | 1.99 | yes | flow-fix-bug | opus 1.85, sonnet 0.12, haiku 0.03 |
+| f2/3 | 0.12 | 1.97 | yes | flow-fix-bug | opus 1.78, sonnet 0.17, haiku 0.02 |
+| f3/1 | 0.29 | 1.52 | yes | flow-code-change | opus 1.39, sonnet 0.12, haiku 0.01 |
+| f3/2 | 0.29 | 0.47 | no | eng-implement in session | opus 0.47 |
+| f3/3 | 0.28 | 0.42 | no | eng-implement in session | opus 0.42 |
+
+- Delegated: 4/9 (f2 3/3, f3 1/3, f1 0/3). Durations: A2 9-59 s; B2 delegated 246-389 s.
+- What weighs in arm B: the Opus session itself (90-93% of a delegated round). Opus cache reads 2.7-4.1 M tokens a delegated round against 0.15-0.29 M in A2; Opus output 21-29 k against 1.3-6.8 k. Walker calls (8-11), brief writing and check_brief retries, eng-root-cause, the review loop and the reruns are all Opus turns over a growing context. The Haiku implementer costs 0.01-0.04 and the Sonnet reviewer 0.09-0.17.
+- Non-delegated arm B rounds still cost 1.3-1.6x arm A (the plugin's skills and AGENTS.md block in the context).
+- Break-even estimate (to be stated as an estimate): a delegated flow adds about 1.2-1.9 USD over arm A on the same fixture on these fixtures; Haiku output is 1/40 of the Opus price. Delegation can only pay off when the implementation work alone would cost more than that on Opus in arm A, about 4-7x the largest fixture here (f3 at 0.29 USD), and only if the coordination cost does not grow with the task. On tasks of this size, delegation costs 5-14x more for the same correctness; this contradicts the premise for small tasks.
+
+### Delegated-path denials in B2 (all recovered by a retry, none stopped the flow)
+- B-f3-1 main: `python3 <workbench>/runtime/flow_walk.py ... --start; echo EXIT $?` -> "A variable in this command can't be checked before it runs"; the walker ran alone next.
+- Subagents (implementer/reviewer), every delegated round: `check_brief.py ...; echo "exit=$?"` -> "This Bash command contains multiple operations. The following part requires approval: echo "exit=$?""; `check_brief.py <path>` without --brief/--project -> exit 2 (usage); B-f2-2 `--brief ${...}` -> "A variable in braces in this command can't be checked before it runs".
+- Other denials, all forms of the same rule: env prefix (`PYTHONPATH=src ...`, `PYTHONDONTWRITEBYTECODE=1 ... ; echo`), variable assignment (`S=...; cat $S/...`, `d="$(mktemp -d)" && ...`), chaining with ; && or | into a non-allowed part (head, tail, tee, echo), `for f in ...; do ...`, `cd <dir> && ...`, `git -C <proj> ...`, `git checkout -b ... && git add ... && git commit`, `cp -a`/`cp -r`, `mkdir /tmp/...` (outside the working folder), `find ... -exec`, `sed -i` chained, `python3 -` heredoc, `mktemp -d`.
+
+### One finding for B1 and B2 denials (maintainer)
+Without approval, every command must be simple and literal: no variable at the start or in the path, no chaining with ; && or |, one command per call, literal paths. Where the rule should live: to be proposed in the report (skills, the AGENTS.md block, or the hook); nothing changes during the pilot.
