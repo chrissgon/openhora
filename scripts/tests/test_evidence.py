@@ -136,6 +136,11 @@ def test_the_adapter_flag_beats_the_environment(tree):
     assert lines(tree)[0]["adapter"] == "other-harness"
 
 
+def test_an_empty_adapter_flag_beats_the_environment_and_is_unknown(tree):
+    start(tree, "--adapter", "", env={"WORKBENCH_ADAPTER": "demo-harness"})
+    assert lines(tree)[0]["adapter"] == "unknown"
+
+
 def test_with_no_flag_and_no_environment_the_adapter_is_unknown(tree):
     start(tree)
     assert lines(tree)[0]["adapter"] == "unknown"

@@ -16,8 +16,9 @@ when a use begins, so a use that stops, fails or is abandoned is still counted. 
 content hash are read and computed from the installed skill folder (the installer's marker file left out, so a
 copy has the hash of its source). The model id comes from --model only, never from a model's own account of
 what it is: an id or an alias of the gate file's model list (evals/eval-gate.json, "models") is written as the
-listed id, anything else, or no --model, as "unknown". --adapter names a folder of adapters/, else "unknown"; with no --adapter the environment variable
-WORKBENCH_ADAPTER is read the same way, and a --adapter flag wins over it.
+listed id, anything else, or no --model, as "unknown". --adapter names a folder of adapters/, else "unknown";
+with no --adapter at all, the environment variable WORKBENCH_ADAPTER is read the same way, and a --adapter flag
+(even an empty one) wins over it.
 
 record --verdict appends a person's verdict on that use: worked 1, corrected 0.5, failed 0 ("judge": "user").
 record --check-report appends the verdict of the skill's own check script, read from the report it wrote with
@@ -203,7 +204,7 @@ def record(opts):
         if not name or not es.NAME_RE.fullmatch(name) or version is None:
             die(f"{skill_dir} is not a skill folder: its SKILL.md has no name or no metadata.version.", 1)
         line = {"record": "use", "skill": name, "version": version, "content_sha256": es.content_hash(skill_dir),
-                "model": model_of(cfg, opts.get("model")), "adapter": adapter_of(opts.get("adapter") or os.environ.get("WORKBENCH_ADAPTER")),
+                "model": model_of(cfg, opts.get("model")), "adapter": adapter_of(opts["adapter"] if "adapter" in opts else os.environ.get("WORKBENCH_ADAPTER")),
                 "use": os.urandom(4).hex(), "week": this_week()}
         append(project, name, line)
         print(line["use"])
