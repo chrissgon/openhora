@@ -26,7 +26,8 @@ person. An author with no figures on the skill gives null. A model may be writte
 It prints one JSON object: {"model", "rule", "score", "author_score", "band", "why", "condition"}. The pessimistic score
 grows with the number of runs, so a model can rank "stronger" partly because it has more evidence; `why` says so.
 
-Exit status: 0 (also for a null recommendation), 1 when the lab cannot be read, 2 when the adapter or the skill is missing.
+Exit status: 0 (also for a null recommendation, and for an adapter the gate file knows that has no reliable pair), 1 when the lab
+cannot be read, 2 when the adapter is not given, a skill has no folder under skills/, or no model of the gate file uses the adapter.
 
 Standard library only. Runs on Python 3.9.
 """
@@ -49,6 +50,10 @@ CONDITION = "measured in the eval container; this run is not contained, and is s
 BIAS = ("The score is pessimistic and grows with the number of runs, so a model can rank higher partly because it has "
         "more evidence.")
 EPSILON = 1e-9  # a difference of 0.03 written as two scores is not exactly 0.03 in floating point
+
+
+class UsageError(Exception):
+    """The request names a skill or an adapter that does not exist: exit status 2."""
 
 
 def pairs(skill: str) -> list:
@@ -118,8 +123,14 @@ def _said(chosen: dict, left_out: list, rule: str, text: str, authors: list) -> 
 
 def recommend(skill: str, adapter: str, stronger_than=(), table: dict | None = None) -> dict:
     """The recommendation for `skill` on `adapter` (see the module docstring), as the JSON object it prints."""
+    if not os.path.isdir(os.path.join(lab.ROOT, "skills", skill)):
+        raise UsageError(f"{skill!r} is not a skill: there is no folder skills/{skill}")
     table = price_table.load() if table is None else table
     found = pairs(skill)
+    known = sorted({p["adapter"] for p in found if p["adapter"]})
+    if adapter not in known:
+        raise UsageError(f"no model of the gate file uses the adapter {adapter!r}" + (f" (adapters: {', '.join(known)})" if known else ""))
+    # The runtime's key check is left out on purpose: in a harness session the harness runs the subagent on its own account.
     ranked, left_out = candidates(found, adapter, table)
     by_model = {c["model"]: c for c in ranked}
     asked = list(stronger_than)
@@ -178,6 +189,9 @@ def main(argv=None, environ=None) -> int:
         return 2
     try:
         result = recommend(args.skill, adapter, args.stronger_than)
+    except UsageError as exc:
+        print(f"pick_model.py: {exc}", file=sys.stderr)
+        return 2
     except lab.LabError as exc:
         print(f"pick_model.py: {exc}", file=sys.stderr)
         return 1

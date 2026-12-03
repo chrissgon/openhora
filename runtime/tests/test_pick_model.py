@@ -17,6 +17,7 @@ lab = st.load("lab")
 proof = st.load("proof")
 prices = st.load("prices")
 pick = st.load("pick_model")
+REAL_ROUTE, REAL_ROW = proof.route, proof.row  # the fixture replaces both; the parity test puts them back
 
 USAGE = {"input": 1000.0, "output": 200.0, "cache_read": 0.0, "cache_write": 0.0}
 ALIASES = {"mid": ["mid", "mid-alias"]}
@@ -38,7 +39,7 @@ ADAPTERS = {"cheap": "h1", "mid": "h1", "dear": "h1", "other": "h2", "free": "h1
 
 
 @pytest.fixture
-def world(monkeypatch):
+def world(monkeypatch, tmp_path):
     """The knobs of a test: the figures by source, the adapters, the aliases and the price table."""
     knobs = {"lab": {"cheap": figures(0.80), "mid": figures(0.85), "dear": figures(0.88), "other": figures(0.95)},
              "local": {}, "community": {}, "adapters": dict(ADAPTERS), "table": table(), "route_calls": 0, "standing_calls": 0}
@@ -60,6 +61,8 @@ def world(monkeypatch):
     monkeypatch.setattr(lab, "models", lambda: list(knobs["adapters"]))
     monkeypatch.setattr(lab, "names_of", lambda model: list(ALIASES.get(model, [model])) if model in knobs["adapters"] else (
         list(ALIASES["mid"]) if model == "mid-alias" else [model]))
+    (tmp_path / "skills" / "review").mkdir(parents=True)
+    monkeypatch.setattr(lab, "ROOT", str(tmp_path))
     monkeypatch.setattr(lab, "image", forbidden)
     monkeypatch.setattr(lab, "measurement_problem", forbidden)
     monkeypatch.setattr(lab, "reference", forbidden)
@@ -94,6 +97,8 @@ def test_pairs_of_other_adapters_are_ignored(world):
     world["lab"]["other"] = figures(0.99)  # the cheapest model, but on another adapter
     assert run(adapter="h1")["model"] == "cheap"
     assert run(adapter="h2")["model"] == "other"
+    world["adapters"]["z"] = "h3"  # an adapter the gate file knows, with no evidence
+    world["lab"]["z"] = figures(0.9, band="watch")
     assert run(adapter="h3")["model"] is None and run(adapter="h3")["rule"] == "none"
 
 
@@ -233,6 +238,7 @@ def test_the_output_has_the_keys_of_the_spec_and_the_condition(world, capsys):
 
 
 def test_a_null_recommendation_exits_zero(world, capsys):
+    world["adapters"]["z"] = "h3"
     assert pick.main(["--skill", "review", "--adapter", "h3"], {}) == 0
     assert json.loads(capsys.readouterr().out)["model"] is None
 
@@ -258,3 +264,58 @@ def test_a_lab_that_cannot_be_read_exits_1(world, monkeypatch, capsys):
     monkeypatch.setattr(lab, "standing", broken)
     assert pick.main(["--skill", "review", "--adapter", "h1"], {}) == 1
     assert "the gate file is missing" in capsys.readouterr().err
+
+
+def test_an_unknown_skill_exits_2_naming_it(world, capsys):
+    assert pick.main(["--skill", "no-such-skill", "--adapter", "h1"], {}) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and "no-such-skill" in captured.err
+
+
+def test_an_adapter_no_model_uses_exits_2_but_a_known_one_without_a_reliable_pair_exits_0(world, capsys):
+    assert pick.main(["--skill", "review", "--adapter", "nowhere"], {}) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and "nowhere" in captured.err
+    world["lab"] = {m: figures(0.8, band="watch") for m in world["lab"]}  # h1 is known, nothing is reliable on it
+    assert pick.main(["--skill", "review", "--adapter", "h1"], {}) == 0
+    assert json.loads(capsys.readouterr().out)["rule"] == "none"
+
+
+def test_a_reliable_lab_figure_beats_a_reliable_local_one_and_local_beats_community(world):
+    world["lab"]["cheap"] = figures(0.80)
+    world["local"] = {"cheap": figures(0.90, source="local")}
+    world["community"] = {"cheap": figures(0.95, source="community")}
+    r = run()
+    assert (r["model"], r["score"]) == ("cheap", 0.80) and "lab evidence" in r["why"]
+    world["lab"]["cheap"] = figures(0.60, band="watch")
+    r = run()
+    assert (r["model"], r["score"]) == ("cheap", 0.90) and "local evidence" in r["why"]
+
+
+def test_an_author_in_band_watch_with_a_score_is_the_baseline(world):
+    world["lab"] = {"cheap": figures(0.70, band="watch"), "mid": figures(0.85), "dear": figures(0.88)}
+    r = run("review", "h1", "cheap")
+    assert (r["model"], r["rule"], r["author_score"]) == ("mid", "stronger", 0.70)
+
+
+@pytest.mark.parametrize("scores,prices", [
+    ({"cheap": 0.80, "mid": 0.85, "dear": 0.88}, {}),
+    ({"cheap": 0.90, "mid": 0.90, "dear": 0.88}, {"mid": (1.0, 2.0)}),  # a tie on cost and on score: the id decides
+    ({"cheap": 0.70, "mid": 0.86, "dear": 0.88}, {"cheap": (5.0, 5.0)}),
+])
+def test_the_first_candidate_is_the_model_proof_route_chooses(world, monkeypatch, tmp_path, scores, prices):
+    """Parity: on the same figures, the real proof.route in mode auto and pick_model's first candidate agree."""
+    image = "sha256:" + "a" * 64
+    world["adapters"] = {m: "h1" for m in scores}
+    world["lab"] = {m: {**figures(s), "images": [image]} for m, s in scores.items()}
+    world["table"] = table(**prices)
+    monkeypatch.setattr(proof, "route", REAL_ROUTE)
+    monkeypatch.setattr(proof, "row", REAL_ROW)
+    monkeypatch.setattr(lab, "proof_inputs", lambda skill: "inputs")
+    monkeypatch.setattr(lab, "measurement_problem", lambda: None)
+    monkeypatch.setattr(lab, "image", lambda: {"name": "img", "digest": image, "platform": "p", "source": "local", "setup": None})
+    monkeypatch.setattr(lab, "reference", lambda model=None: {"model": model, "adapter": "h1", "route": "r"})
+    cfg = {"data_dir": str(tmp_path / "data"), "default_model": None}
+    chosen = proof.route(cfg, "review", {"web": False}, model="auto", key_found=lambda m: True, table=world["table"])
+    ranked, _ = pick.candidates(pick.pairs("review"), "h1", world["table"])
+    assert chosen["mode"] == "auto" and chosen["model"] == ranked[0]["model"] == run()["model"]
