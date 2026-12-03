@@ -8,6 +8,7 @@ Run: uv run --with pytest pytest scripts/tests/test_evidence.py
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -55,15 +56,17 @@ def tree(tmp_path):
     return {"wb": wb, "skill": skill, "installed": installed, "project": project}
 
 
-def run(tree, *args, code=0):
+def run(tree, *args, code=0, env=None):
+    base = {k: v for k, v in os.environ.items() if k != "WORKBENCH_ADAPTER"}
     r = subprocess.run([sys.executable, str(tree["wb"] / "scripts" / "evidence.py"), *map(str, args)],
-                       capture_output=True, text=True, timeout=60, cwd=tree["project"])
+                       capture_output=True, text=True, timeout=60, cwd=tree["project"], env={**base, **(env or {})})
     assert r.returncode == code, r.stderr
     return r
 
 
-def start(tree, *extra):
-    return run(tree, "record", "--start", "--skill-dir", tree["installed"], "--project", tree["project"], *extra).stdout.strip()
+def start(tree, *extra, env=None):
+    return run(tree, "record", "--start", "--skill-dir", tree["installed"], "--project", tree["project"], *extra,
+               env=env).stdout.strip()
 
 
 def lines(tree, skill="core-demo"):
@@ -119,6 +122,28 @@ def test_the_model_comes_from_the_flag_only_and_an_unlisted_one_is_unknown(tree,
 
 def test_an_adapter_that_is_not_a_folder_of_the_workbench_is_unknown(tree):
     start(tree, "--adapter", "some-tool")
+    assert lines(tree)[0]["adapter"] == "unknown"
+
+
+def test_the_adapter_comes_from_the_environment_when_no_flag_is_given(tree):
+    start(tree, env={"WORKBENCH_ADAPTER": "demo-harness"})
+    assert lines(tree)[0]["adapter"] == "demo-harness"
+
+
+def test_the_adapter_flag_beats_the_environment(tree):
+    (tree["wb"] / "adapters" / "other-harness").mkdir()
+    start(tree, "--adapter", "other-harness", env={"WORKBENCH_ADAPTER": "demo-harness"})
+    assert lines(tree)[0]["adapter"] == "other-harness"
+
+
+def test_with_no_flag_and_no_environment_the_adapter_is_unknown(tree):
+    start(tree)
+    assert lines(tree)[0]["adapter"] == "unknown"
+
+
+@pytest.mark.parametrize("value", ["some-tool", "../demo-harness", "", "Demo Harness"])
+def test_an_invalid_adapter_in_the_environment_is_unknown_like_an_invalid_flag(tree, value):
+    start(tree, env={"WORKBENCH_ADAPTER": value})
     assert lines(tree)[0]["adapter"] == "unknown"
 
 
