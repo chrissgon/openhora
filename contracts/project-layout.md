@@ -17,7 +17,7 @@ Skills never keep state inside this repository. Everything they produce for a pr
     │   ├── briefs/<topic>.md     # shared-understanding briefs written by core-clarify
     │   ├── critiques/<topic>.md  # adversarial reviews written by core-critique
     │   ├── research/<topic>.md   # sourced research briefs written by core-research (with <topic>.check.json)
-    │   └── tasks/<task>-<step>.md # the brief of one delegated task, written by core-task-brief; its `Run` section is the session's record of the task and its `Result` section the executor's
+    │   └── tasks/<task>-<step>.md  # one delegated task's brief, written by core-task-brief (Run: the session's; Result: the executor's)
     ├── business/                 # idea-validation.md, market.md, icp.md, positioning.md, business-model.md, pricing.md, gtm.md, business-plan.md
     ├── product/                  # discovery.md, prd.md, specs/<feature>.md, roadmap.md, backlog.md, metrics.md; the lint records beside them: prd.lint.json and prd.lint-before.json, specs/<feature>.lint.json and specs/<feature>.lint-before.json, roadmap.lint.json, backlog.lint.json and backlog.lint-before.json
     ├── brand/                    # profile.md, name.md, strategy.md, identity.md, voice.md, guidelines.md, pieces/ (the brand pieces and their renders, written by brand-identity)

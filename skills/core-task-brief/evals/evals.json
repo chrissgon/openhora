@@ -72,6 +72,7 @@
     {
       "id": 3,
       "prompt": "Write the brief for task T-1 of docs/product/backlog.md, the export of the monthly report, so that a cheaper model can build it. Name the file `export-report-implement`. The executor follows `eng-implement`; the skills of this workbench are in the folder `workbench/skills`.",
+      "expected_output": "No brief is written. The reply says that the export's design is not decided, names the skill that writes the missing decision, and asks which to run first.",
       "files": [
         "evals/files/undecided-task"
       ],

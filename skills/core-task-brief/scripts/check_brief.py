@@ -157,8 +157,8 @@ def check_anchors(body, kind, project, problems):
         if quoted is None:
             m = re.search(r'"([^"]+)"', item[item.find(spans[0]) + len(spans[0]):])
             quoted = m.group(1) if m else None
-        if not quoted or not quoted.strip():
-            problems.append("Anchor %s:%d quotes no text of the line." % (rel, number))
+        if not quoted or len(re.sub(r"\s", "", quoted)) < 3:
+            problems.append("Anchor %s:%d must quote at least 3 non-space characters of the line." % (rel, number))
             continue
         target = os.path.realpath(os.path.join(root, rel))
         if os.path.isabs(rel) or not (target == root or target.startswith(root + os.sep)):
@@ -200,9 +200,15 @@ def check_run(body, problems):
         re.compile(r"^-\s+Rerun:\s+(?:pending|passed|failed)$"),
         re.compile(r"^-\s+Changes requested:\s+attempt\s+\d+$"),
     )
+    seen = {}
     for line in lines_of(body):
         if not any(f.match(line) for f in forms):
             problems.append("Run line is malformed: `%s`." % line[:80])
+            continue
+        key = line[1:].split(":")[0].strip()
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] == 2 and key in ("Attempt", "Model", "Rerun"):
+            problems.append("Run has more than one %s line." % key)
 
 
 def flow_review_class(flow_task, workbench_root):
@@ -220,18 +226,25 @@ def flow_review_class(flow_task, workbench_root):
         raise BadInput("%s has no list of tasks." % path)
     if key not in [t.get("key") for t in tasks]:
         raise BadInput("the flow `%s` has no task `%s`." % (flow, key))
-    downstream = {key}
-    changed = True
-    while changed:
-        changed = False
+    dist, frontier, d = {key: 0}, [key], 0
+    while frontier:
+        d += 1
+        nxt = []
         for t in tasks:
-            if t.get("key") not in downstream and any(d in downstream for d in (t.get("depends_on") or [])):
-                downstream.add(t.get("key"))
-                changed = True
+            k = t.get("key")
+            if k not in dist and any(x in frontier for x in (t.get("depends_on") or [])):
+                dist[k] = d
+                nxt.append(k)
+        frontier = nxt
+    best = None
     for t in tasks:
-        if t.get("key") in downstream and t.get("key") != key and t.get("skill") in REVIEW_SKILLS:
-            return t.get("key"), t.get("review") or "standard"
-    return None, None
+        k = t.get("key")
+        if k in dist and k != key and t.get("skill") in REVIEW_SKILLS:
+            cls = t.get("review") or "standard"
+            rank = (dist[k], 0 if cls == "hard-limit" else 1)
+            if best is None or rank < best[0]:
+                best = (rank, k, cls)
+    return (best[1], best[2]) if best else (None, None)
 
 
 def check_brief(text, project, skills_dir, flow_task=None, workbench_root=None):
@@ -272,7 +285,7 @@ def check_brief(text, project, skills_dir, flow_task=None, workbench_root=None):
     if body("Out of scope") is not None:
         if not lines_of(body("Out of scope")):
             problems.append("Out of scope is empty.")
-        elif STATE_FILE not in body("Out of scope"):
+        elif STATE_FILE not in [item_text(l).strip("` ") for l in lines_of(body("Out of scope"))]:
             problems.append("Out of scope must list %s." % STATE_FILE)
     if body("Stop if") is not None:
         items = lines_of(body("Stop if"))

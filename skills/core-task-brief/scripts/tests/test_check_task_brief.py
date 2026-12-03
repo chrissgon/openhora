@@ -480,3 +480,80 @@ def test_help_and_usage_errors():
 def test_imports_nothing_from_runtime():
     text = SCRIPT.read_text()
     assert not re.search(r"^\s*(from|import)\s+runtime\b", text, re.M)
+
+
+# Review round: stricter checks
+
+
+def test_out_of_scope_state_file_must_be_a_list_item_not_a_substring(world):
+    text = replace_section(GOOD, "Out of scope", "- `docs/workbench/state.md.bak`\n- everything outside `src/report.py`")
+    assert_one_problem(run(world, text=text), "docs/workbench/state.md")
+    text = replace_section(GOOD, "Out of scope", "- the file docs/workbench/state.md is fine\n- more")
+    assert_one_problem(run(world, text=text), "docs/workbench/state.md")
+
+
+@pytest.mark.parametrize("item", ["- docs/workbench/state.md", "- `docs/workbench/state.md`", "* `docs/workbench/state.md`"])
+def test_out_of_scope_state_file_forms_accepted(world, item):
+    assert run(world, text=replace_section(GOOD, "Out of scope", item + "\n- other")).returncode == 0
+
+
+@pytest.mark.parametrize("quoted", ["x", "  ;  ", "ab"])
+def test_anchor_quoted_text_needs_three_characters(world, quoted):
+    text = GOOD.replace("`    return sum(r.amount for r in rows)`", "`%s`" % quoted)
+    assert_one_problem(run(world, text=text), "anchor")
+
+
+@pytest.mark.parametrize("key,line", [("Attempt", "- Attempt: 1\n- Attempt: 2"), ("Model", "- Model: a\n- Model: b"), ("Rerun", "- Rerun: pending\n- Rerun: passed")])
+def test_repeated_run_key_is_one_problem(world, key, line):
+    assert_one_problem(run(world, text=GOOD + "\n## Run\n" + line + "\n"), "run", key.lower())
+
+
+def _flow(world, tasks):
+    (world["root"] / "flows" / "near.json").write_text(json.dumps({"flow": "near", "tasks": tasks}))
+
+
+def test_flow_task_uses_nearest_review_task(world):
+    _flow(world, [
+        {"key": "build", "skill": "eng-implement", "depends_on": []},
+        {"key": "r-near", "skill": "eng-code-review", "depends_on": ["build"]},
+        {"key": "mid", "skill": "eng-implement", "depends_on": ["r-near"]},
+        {"key": "r-far", "skill": "eng-code-review", "depends_on": ["mid"], "review": "hard-limit"},
+    ])
+    proc = run(world, "--flow-task", "near:build", env={"WORKBENCH_ROOT": str(world["root"])})
+    assert proc.returncode == 0, proc.stdout
+
+
+def test_flow_task_tie_takes_the_higher_class(world):
+    _flow(world, [
+        {"key": "build", "skill": "eng-implement", "depends_on": []},
+        {"key": "r-a", "skill": "eng-code-review", "depends_on": ["build"]},
+        {"key": "r-b", "skill": "core-critique", "depends_on": ["build"], "review": "hard-limit"},
+        {"key": "mid", "skill": "eng-implement", "depends_on": ["r-a"]},
+        {"key": "r-far", "skill": "eng-code-review", "depends_on": ["mid"]},
+    ])
+    proc = run(world, "--flow-task", "near:build", env={"WORKBENCH_ROOT": str(world["root"])})
+    assert_one_problem(proc, "hard-limit", "r-b")
+
+
+REFERENCES = ["code", "content", "research", "asset"]
+
+
+@pytest.mark.parametrize("name", REFERENCES)
+def test_worked_example_of_each_reference_passes(world, name):
+    text = (SKILL / "references" / (name + ".md")).read_text()
+    brief = re.search(r"```markdown\n(# Brief:.*?)\n```", text, re.S).group(1) + "\n"
+    store = ["x"] * 45
+    store[40] = "    def get(self, key):"
+    store[41] = "        return self._data.get(key)"
+    (world["project"] / "src" / "tinykv").mkdir(parents=True, exist_ok=True)
+    (world["project"] / "src" / "tinykv" / "store.py").write_text("\n".join(store) + "\n")
+    (world["project"] / "tests").mkdir(exist_ok=True)
+    tests = ["x"] * 20
+    tests[17] = "def test_get_missing_key():"
+    (world["project"] / "tests" / "test_store.py").write_text("\n".join(tests) + "\n")
+    for skill in ("mkt-social-copy", "core-research", "brand-identity"):
+        folder = world["skills"] / skill
+        folder.mkdir(exist_ok=True)
+        (folder / "SKILL.md").write_text("---\nname: %s\nmetadata:\n  side_effects: []\n---\n" % skill)
+    proc = run(world, text=brief)
+    assert proc.returncode == 0, proc.stdout
