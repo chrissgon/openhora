@@ -8,7 +8,12 @@
       "title": "What the change reaches",
       "text": "the request names the code to improve and what is wrong with it. Give the full surface of that change: what it touches, which written rules and measured budgets constrain it, which tests assert today's behaviour, and who outside the code meets it. Write it as the Impact section of the plan, docs/engineering/plans/<task>.md (a short kebab-case name from the request), and choose no approach here.",
       "depends_on": [],
-      "milestone": false
+      "milestone": false,
+      "exit": [
+        {
+          "section": "docs/engineering/plans/<task>.md#Impact"
+        }
+      ]
     },
     {
       "key": "options",
@@ -28,7 +33,14 @@
       "depends_on": [
         "options"
       ],
-      "milestone": true
+      "milestone": false,
+      "run": "delegate",
+      "on_fail": "brief-then-person",
+      "exit": [
+        {
+          "section": "docs/workbench/tasks/<task>-<step>.md#Result"
+        }
+      ]
     },
     {
       "key": "review",
@@ -38,13 +50,22 @@
       "depends_on": [
         "refactor"
       ],
-      "milestone": false
+      "milestone": true,
+      "review": "standard",
+      "exit": [
+        {
+          "exists": "docs/engineering/reviews/<change>.md"
+        },
+        {
+          "verdict": "docs/engineering/reviews/<change>.md"
+        }
+      ]
     },
     {
       "key": "pull-request",
       "skill": "ops-pull-request",
       "title": "Prepare the pull request",
-      "text": "the change is on the current branch, reviewed. Prepare its pull request into the base branch and stop at the confirmation gate: show the payload and ask.",
+      "text": "the review has its `approved` line in docs/workbench/state.md. Commit the reviewed change as one commit over its base, then prepare its pull request into the base branch and stop at the confirmation gate: show the payload and ask.",
       "depends_on": [
         "review"
       ],

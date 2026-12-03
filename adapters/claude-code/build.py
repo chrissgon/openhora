@@ -10,6 +10,8 @@ Creates build/<pack>/ inside this adapter:
   shared/references            one symlink into ../../shared, so that a skill's
                                ../../shared/references/<file> resolves by the installed path
   agents/<name>.md             core agents merged with overrides/<name>.yaml
+  hooks                        one symlink into this adapter's hooks/ (hooks.json is the plugin's default place
+                               for hooks; the delegation hook, see hooks/delegation_hook.py)
 
 --prune   after the build, remove the builds of every other pack (install.sh does this: one pack
           is installed at a time, and an old build would keep skills the new pack dropped)
@@ -31,6 +33,7 @@ from select_skills import resolve  # noqa: E402
 CORE_AGENTS = os.path.join(ROOT, "agents")
 CORE_SKILLS = os.path.join(ROOT, "skills")
 OVERRIDES = os.path.join(HERE, "overrides")
+HOOKS = os.path.join(HERE, "hooks")
 
 
 def read_overrides(name):
@@ -125,6 +128,8 @@ def main(argv):
         for n in names:
             target = os.path.relpath(os.path.join(CORE_SKILLS, n), os.path.join(out, "skills"))
             os.symlink(target, os.path.join(out, "skills", n))
+        if os.path.isfile(os.path.join(HOOKS, "hooks.json")):
+            os.symlink(os.path.relpath(HOOKS, out), os.path.join(out, "hooks"))
         os.makedirs(os.path.join(out, "shared"))
         os.symlink(os.path.relpath(os.path.join(ROOT, "shared", "references"), os.path.join(out, "shared")),
                    os.path.join(out, "shared", "references"))

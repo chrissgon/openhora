@@ -15,8 +15,8 @@ NAME = "improve-code"
 SPEC = [
     ("impact", "eng-impact-analysis", [], False),
     ("options", "eng-tradeoffs", ["impact"], True),
-    ("refactor", "eng-refactor", ["options"], True),
-    ("review", "eng-code-review", ["refactor"], False),
+    ("refactor", "eng-refactor", ["options"], False),
+    ("review", "eng-code-review", ["refactor"], True),
     ("pull-request", "ops-pull-request", ["review"], True),
 ]
 WRITES = {"impact": "docs/engineering/plans/<task>.md", "options": "docs/engineering/adr/",
@@ -64,4 +64,4 @@ def test_the_codebase_map_is_not_a_task_and_the_choice_is_the_persons():
     assert "changed only by the person" in text["options"] and "only one option meets the rules" in text["options"]
     assert "without changing its behaviour" in text["refactor"] and "do not make it" in text["refactor"]
     assert "Fix nothing in this task" in text["review"] and "stop at the confirmation gate" in text["pull-request"]
-    assert [t["key"] for t in flow["tasks"] if t["milestone"]] == ["options", "refactor", "pull-request"]
+    assert [t["key"] for t in flow["tasks"] if t["milestone"]] == ["options", "review", "pull-request"]   # DLG2: the milestone moves from the refactor to its review
