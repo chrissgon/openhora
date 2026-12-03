@@ -46,9 +46,21 @@ Stop rule: rounds follow the shuffled order. If the two rounds after B-f2-1 (f3 
 
 The runner is unchanged.
 
+## 2026-12-03: Arm B first pass (B1) stopped; B2 after the orchestrator fix (DLG-P P5; issue #1090)
+
+Decision (the maintainer's): the first arm B pass (B1) ran 5 rounds of the shuffled order (f2/1, f3/1, f3/2, f2/2, f2/3) at integration commit a3303659 and was stopped by the maintainer after f2/3, because a core-orchestrator defect made flow routes stop at the routing block. Its lines are published in `evals/pilots/dlg/results/b1-rounds.jsonl`. The arm B pass will be run again in full (9 rounds, B2) on a new commit the maintainer names after the fix. P6 compares A, B1 and B2.
+
 ## Findings for P6
 
 - With the delegated path blocked, the session neither stopped nor warned; it did the work alone and reported success. The delegation hook only bars an implementer start without a brief; it does not catch a session that never delegates. P6 should decide whether anything should (for example, a stop check that a project with the delegation block started a brief, or at least a visible warning), and the pilot's reading must treat a round with 0 subagent starts as "not delegated", not as a delegation result.
 - With the path uncertain (the private copy unreadable and `WORKBENCH_ROOT` not visible), the session stopped by Stop rule 6 and asked for the path. That is the right behaviour, unlike the first round, which did all the work alone when the walker was blocked.
 - Main finding: with the hook working, the session (Opus) skipped core-orchestrator and went straight to eng-root-cause, despite the project's AGENTS.md block telling it to use the orchestrator first. In the second pre-adjustment round it had opened the orchestrator. Entry to the delegated path depends on the session following that block, and the eng-root-cause description competes with it.
 - In the same round, three `scripts/evidence.py record --start` commands came chained with other commands (with `;` or a `${...}` expansion) and were denied, so the use was not recorded. The instruction that asks to record the use should give the command alone, on one line, because a chained command is denied in real use too.
+- Cause of the stops in f2/2 and f2/3 (the maintainer's diagnosis): a defect of core-orchestrator 6.0.0, from the case 16 fix, worded more generally than intended. Step 9 says "For a flow file the reply is the routing block and nothing else" for every flow route; Stop rule 4 says "Only running the command would start it, and you never run it"; the output template says "it starts nothing". On a direct request the skill tells the session to stop at the block. In both rounds the session routed to flow-fix-bug, wrote the walker command in Next and asked for "go"; F2 has one prompt, so the bug stayed unfixed (3 of 6 hidden tests).
+- Design finding: in f2/1 the session skipped core-orchestrator (already recorded above, in the main finding).
+- Design finding: in f3/2 core-orchestrator routed directly to the eng-implement skill instead of flow-code-change; in f3/1, same fixture, it routed to flow-code-change. Routing between a skill and a flow is not stable for the same request.
+- From f3/1 (the one round that delegated: walker started, brief written and checked, Haiku implementer, two Sonnet reviewers, one fix round, re-review; 5 of 5 hidden tests passed):
+  - The implementer's first attempt stopped because it could not locate the workbench root; the subagent did not get `WORKBENCH_ROOT` or the session-start context.
+  - The session then wrote a "Workbench root:" line into `docs/workbench/state.md` and tried to send the implementer a message; the delegation hook refused the message, as designed.
+  - A restart with an edited brief was refused once by the hook because the brief failed the checker, then passed.
+  - Chained Bash commands (for example `printenv ...; ...`, `echo "exit=$?"`, a `${...:-unset}` expansion, a redirect to /tmp) were denied, and the session retried each alone.
