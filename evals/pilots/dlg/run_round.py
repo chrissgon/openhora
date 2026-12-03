@@ -15,8 +15,24 @@ import argparse, concurrent.futures as cf, datetime, glob, hashlib, json, os, ra
 REPO = os.environ.get("PILOT_REPO") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 FIX = os.path.join(REPO, "evals/pilots/dlg/fixtures")
 MODEL = "claude-opus-5-5"
-ALLOWED = ",".join(["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(pytest:*)",
-                    "Bash(git diff:*)", "Bash(git status:*)"])
+BASE_ALLOWED = ["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(pytest:*)",
+                "Bash(git diff:*)", "Bash(git status:*)"]
+# The three workbench commands the delegated path needs. Each is allowed in two spellings, because the permission
+# matcher reads the command text: the path of the run's private copy (<out>/workbench) and the literal $WORKBENCH_ROOT.
+# (Written as segments: they are command text for the permission list, not a code dependency of the layer map.)
+WB_SCRIPTS = ["/".join(p) for p in (("runtime", "flow_walk.py"), ("skills", "core-task-brief", "scripts", "check_brief.py"),
+                                     ("runtime", "pick_model.py"))]
+
+
+def allowed_tools(out):
+    """The --allowedTools list of a round: the same in both arms, computed from the out folder (arm A has no copy and
+    no WORKBENCH_ROOT, so the workbench entries do nothing there). No env, printenv or other command is allowed."""
+    wb = os.path.join(os.path.abspath(out), "workbench")
+    extra = [f"Bash(python3 {p}/{s}:*)" for s in WB_SCRIPTS for p in (wb, "$WORKBENCH_ROOT")]
+    return ",".join(BASE_ALLOWED + extra)
+
+
+ALLOWED = ",".join(BASE_ALLOWED)  # replaced by allowed_tools(<out>) in main
 BUDGET = "5"
 TIMEOUT = 1500
 LOCK = threading.Lock()
@@ -70,7 +86,7 @@ def claude(args, work, home, plugin_dir, log):
 def build_private_workbench(out):
     """Arm B: a private copy of the committed HEAD of REPO under <out>/workbench, without evals/pilots/ (fixtures,
     hidden tests and reference patches), with the default pack built inside it. Returns (root, plugin dir)."""
-    root = os.path.join(out, "workbench")
+    root = os.path.join(os.path.abspath(out), "workbench")
     shutil.rmtree(root, ignore_errors=True)
     os.makedirs(root)
     ar = subprocess.Popen(["git", "-C", REPO, "archive", "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -205,6 +221,8 @@ def main():
         print(f"refused: --out {a.out} is inside a git checkout ({g.stdout.strip()}); give a folder outside it", file=sys.stderr)
         sys.exit(2)
     os.makedirs(a.out, exist_ok=True)
+    global ALLOWED
+    ALLOWED = allowed_tools(a.out)
     plugin_dir = None
     if a.arm == "B":
         global WB_ROOT

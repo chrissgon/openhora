@@ -38,7 +38,23 @@ def test_allowed_matches_protocol():
     text = PROTOCOL.read_text(encoding="utf-8")
     m = re.search(r'--allowedTools "([^"]+)"', text)
     assert m, "PROTOCOL.md must give the --allowedTools list"
-    assert load().ALLOWED == m.group(1)
+    out = "/tmp/pilot-out"
+    assert load().allowed_tools(out) == m.group(1).replace("<out>", out)
+
+
+def test_allowed_same_in_both_arms_with_exact_additions():
+    mod = load()
+    items = mod.allowed_tools("/tmp/pilot-out").split(",")
+    assert items[:5] == ["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(pytest:*)",
+                         "Bash(git diff:*)", "Bash(git status:*)"]
+    wb = "/tmp/pilot-out/workbench"
+    scripts = ["runtime/flow_walk.py", "skills/core-task-brief/scripts/check_brief.py", "runtime/pick_model.py"]
+    assert items[5:] == [f"Bash(python3 {p}/{s}:*)" for s in scripts for p in (wb, "$WORKBENCH_ROOT")]
+    for bad in ("env", "printenv"):
+        assert not any(i.startswith(f"Bash({bad}") for i in items)
+    # one function, no arm argument: the list cannot differ between arms
+    import inspect
+    assert list(inspect.signature(mod.allowed_tools).parameters) == ["out"]
 
 
 def _dry_run(tmp_path, arm, extra=()):
