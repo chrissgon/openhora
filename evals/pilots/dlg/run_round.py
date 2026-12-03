@@ -17,18 +17,32 @@ FIX = os.path.join(REPO, "evals/pilots/dlg/fixtures")
 MODEL = "claude-opus-5-5"
 BASE_ALLOWED = ["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(pytest:*)",
                 "Bash(git diff:*)", "Bash(git status:*)"]
-# The three workbench commands the delegated path needs. Each is allowed in two spellings, because the permission
-# matcher reads the command text: the path of the run's private copy (<out>/workbench) and the literal $WORKBENCH_ROOT.
+# The workbench commands the delegated path needs. Each is allowed in two spellings, because the permission matcher
+# reads the command text: the path of the run's private copy (<out>/workbench) and the literal $WORKBENCH_ROOT. A script
+# of a skill (a skill tells the session to run it "from this skill's folder") has a third spelling: the skill's folder in
+# the built plugin, <out>/workbench/adapters/claude-code/build/default/skills/<skill> (build.py links each skill there).
 # (Written as segments: they are command text for the permission list, not a code dependency of the layer map.)
-WB_SCRIPTS = ["/".join(p) for p in (("runtime", "flow_walk.py"), ("skills", "core-task-brief", "scripts", "check_brief.py"),
-                                     ("runtime", "pick_model.py"))]
+PLUGIN_SKILLS = "/".join(("adapters", "claude-code", "build", "default", "skills"))
+WB_SCRIPTS = [("/".join(("runtime", "flow_walk.py")), None),
+              ("/".join(("skills", "core-task-brief", "scripts", "check_brief.py")), "core-task-brief"),
+              ("/".join(("runtime", "pick_model.py")), None),
+              ("/".join(("skills", "eng-implement", "scripts", "task.py")), "eng-implement"),
+              ("/".join(("skills", "eng-code-review", "scripts", "change_scope.py")), "eng-code-review"),
+              ("/".join(("scripts", "evidence.py")), None)]
 
 
 def allowed_tools(out):
     """The --allowedTools list of a round: the same in both arms, computed from the out folder (arm A has no copy and
-    no WORKBENCH_ROOT, so the workbench entries do nothing there). No env, printenv or other command is allowed."""
+    no WORKBENCH_ROOT, so the workbench entries do nothing there). Only `python3 <path>:*` forms of the scripts above;
+    no env, printenv or generic python3 rule. Two Read rules for the private copy close the list."""
     wb = os.path.join(os.path.abspath(out), "workbench")
-    extra = [f"Bash(python3 {p}/{s}:*)" for s in WB_SCRIPTS for p in (wb, "$WORKBENCH_ROOT")]
+    extra = []
+    for rel, skill in WB_SCRIPTS:
+        spellings = [f"{wb}/{rel}", f"$WORKBENCH_ROOT/{rel}"]
+        if skill:
+            spellings.append(f"{wb}/{PLUGIN_SKILLS}/{skill}/" + rel.split(f"{skill}/", 1)[1])
+        extra += [f"Bash(python3 {p}:*)" for p in spellings]
+    extra += [f"Read({wb}/**)", f"Read(/{wb}/**)"]  # two forms: a leading single slash may be read as relative to the settings root  # the private copy, read-only; covers the plugin's skill links, which lie inside it
     return ",".join(BASE_ALLOWED + extra)
 
 
