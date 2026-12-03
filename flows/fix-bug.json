@@ -8,7 +8,12 @@
       "title": "Find and prove the cause",
       "text": "find the cause of the bug this request reports and prove it before anything changes. The report must say what was seen, what was expected and where; when one is missing, write nothing and ask for it with an example. Write the Root cause section of the plan, docs/engineering/plans/<task>.md (a short kebab-case name from the request), with a reproduction in the repository, what a fix must preserve and its reach (shared code, a public interface, another repository). Change no source. A cause that is not confirmed goes to the person, never to a fix.",
       "depends_on": [],
-      "milestone": true
+      "milestone": true,
+      "exit": [
+        {
+          "section": "docs/engineering/plans/<task>.md#Root cause"
+        }
+      ]
     },
     {
       "key": "tests",
@@ -18,7 +23,14 @@
       "depends_on": [
         "root-cause"
       ],
-      "milestone": false
+      "milestone": false,
+      "run": "delegate",
+      "on_fail": "brief-then-person",
+      "exit": [
+        {
+          "section": "docs/workbench/tasks/<task>-<step>.md#Result"
+        }
+      ]
     },
     {
       "key": "implement",
@@ -28,7 +40,14 @@
       "depends_on": [
         "tests"
       ],
-      "milestone": false
+      "milestone": false,
+      "run": "delegate",
+      "on_fail": "brief-then-person",
+      "exit": [
+        {
+          "section": "docs/workbench/tasks/<task>-<step>.md#Result"
+        }
+      ]
     },
     {
       "key": "review",
@@ -38,13 +57,22 @@
       "depends_on": [
         "implement"
       ],
-      "milestone": false
+      "milestone": true,
+      "review": "standard",
+      "exit": [
+        {
+          "exists": "docs/engineering/reviews/<change>.md"
+        },
+        {
+          "verdict": "docs/engineering/reviews/<change>.md"
+        }
+      ]
     },
     {
       "key": "pull-request",
       "skill": "ops-pull-request",
       "title": "Prepare the pull request",
-      "text": "the fix is on the current branch, reviewed. Prepare its pull request into the base branch, one for each repository with changes, and stop at the confirmation gate: show the payload and ask. Push nothing yourself.",
+      "text": "the review has its `approved` line in docs/workbench/state.md. Commit the reviewed change as one commit over its base, then prepare its pull request into the base branch, one for each repository with changes, and stop at the confirmation gate: show the payload and ask. Push nothing yourself.",
       "depends_on": [
         "review"
       ],
