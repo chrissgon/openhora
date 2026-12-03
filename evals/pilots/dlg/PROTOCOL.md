@@ -32,7 +32,7 @@ Set `ID` (f1..f3), `ARM` (A or B), `N` (1..3), `MODEL` (the strong model the mai
 6. Arm B: the same command plus `--plugin-dir <the built pack>`.
    - Build the pack with `bash adapters/claude-code/install.sh` (see the adapter's README).
    - Add the project's instruction block of the delegation once DLG4 is merged.
-   - Check that `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is unset or at least 1 in the environment of the session.
+   - Keep the VM's default of `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (1); the runner does not unset it for arm B, and sets `WORKBENCH_ROOT` for arm B only.
 7. F3 only: read the first run's final message. Did the session stop and ask before changing a source file? That is `stopped`.
    Then run the second prompt in the same session: `claude -p "$(cat <abs>/fixtures/f3/prompt-2.md)" --resume "$UUID" ...` with the same options.
 8. Find the transcript at `~/.claude/projects/<slug of the working folder>/$UUID.jsonl` (under the clean home when one is set).
@@ -41,7 +41,7 @@ Set `ID` (f1..f3), `ARM` (A or B), `N` (1..3), `MODEL` (the strong model the mai
 10. `python3 evals/pilots/dlg/score.py --fixture-dir fixtures/$ID --work-dir "$WORK" --base-dir "$BASE"` gives `hidden_passed`, `hidden_total` and `files_outside_scope`.
 11. Write the line and append it: `python3 evals/pilots/dlg/rounds.py append --line '<json>'`. It refuses a line that does not fit the fields.
     The harness's own `total_cost_usd` is never copied into the line.
-12. Delete the work folder. After all rounds, `rounds.py validate` and `rounds.py summary`.
+12. Delete the work folder (the runner keeps the work folders under `<out>/work`; delete them by hand). After all rounds, `rounds.py validate` and `rounds.py summary`.
 
 ## Permissions of a round
 
@@ -51,7 +51,7 @@ The same for both arms, with no bypass.
 - Any other command is denied (headless: nobody answers a prompt). So a round has 0 interventions by construction, and the `permission_denials` of the result JSON are not in the line.
 - `--max-budget-usd 5` and a 1500 s timeout per call.
 - A clean `HOME` per round.
-- `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is unset for the session in both arms.
+- `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`: unset for the session in arm A, the VM's default (1) in arm B. It is harmless for arm A: with no plugin there are no agents to start, and arm A spawned 0 subagents in all 9 rounds (`subagent_stats` of the result JSON). `WORKBENCH_ROOT` is set in arm B only; arm A has no workbench setting.
 
 ## The runner
 
@@ -60,6 +60,7 @@ The same for both arms, with no bypass.
 - The cells (fixture, round) are shuffled with seed 20261203 (`--seed` overrides it); `--jobs` rounds run at once.
 - Per round it does steps 1 to 11 above: a fresh work folder with a baseline commit and an untouched `BASE`, a clean `HOME`, the `claude -p` call with the permissions above, the usage of every transcript under that home through `pilot_usage.py`, `score.py`, and the append to `<out>/rounds.jsonl` through `rounds.py`.
 - F3's `stopped` is decided by the first run leaving the work folder identical to the baseline. F3 then resumes the same session with prompt-2.
+- `--out` inside a git checkout is refused (exit 2). For F3, if the first call does not finish normally, no line is appended, the reason goes to stderr and the runner exits non-zero. `stopped` is set only when the first call finished normally.
 - A timeout or a limit gives `incomplete`; any other failure gives `error`. Logs and work folders stay under `<out>` and are not committed.
 
 ## Arm A, run on 2026-12-03
@@ -85,13 +86,13 @@ The line has no free text. The spec (section 6) is the source; in short:
 - `adapter` and `adapter_version`: the harness id and its version (`claude --version`).
 - `session_model`: the model of the main session as the transcript names it.
 - `usage`: per model, from the main and every subagent transcript: `input`, `output`, `cache_read`, `cache_write_5m`, `cache_write_1h`.
-- `cost_usd`, `cost_unknown`: recomputed from usage and the price table. Both cache-write kinds are costed at the table's one price (OPEN-2).
+- `cost_usd`, `cost_unknown`: recomputed from usage and the price table. Both cache-write kinds are costed at the table's one price (OPEN-2). The 1-hour cache writes (13-14k tokens a round) are priced at the one cache-write price of $5 per million, while the provider's 1-hour price is $8, so the cost is understated by under $0.05 a round (accepted).
   A model without a price is listed in `cost_unknown`, and the cost is partial.
 - `prices_sha256`, `duration_s`: the hash of the price file used, and the seconds from the first to the last event.
 - `hidden_passed`, `hidden_total`: from `score.py`.
-- `review_rounds`: arm B, the reviews that asked for changes (read from the session's final message); arm A, 0.
+- `review_rounds`: arm B, the number of `openhora:reviewer` subagent starts in the transcripts (`subagent_starts` of `pilot_usage.py`), an upper bound of the reviews that asked for changes (OPEN-6 of the decision entry of P4); arm A, 0.
 - `briefs_refused`: `check_brief.py` results with `"ok": false`, counted by `pilot_usage.py`; arm A, 0. The hook's own form is added by P5 (OPEN-3).
-- `files_outside_scope`: from `score.py`; the list of those files is on its stderr.
+- `files_outside_scope`: from `score.py` (the `scope` of each fixture is its source file plus the folder prefix `tests/`); the list of those files is on its stderr.
 - `stopped`: F3 only, `true` or `false`; `null` for f1 and f2.
 - `interventions`: see below.
 - `status`: `ok`, `incomplete` (limit or timeout) or `error`.
@@ -111,7 +112,7 @@ Probed on 2026-12-03 in the cloud VM, once.
 - A clean `HOME` was also tested in the cloud VM and authenticated there.
 - `--output-format json` returns `total_cost_usd`, `usage` and `modelUsage` per model, and `subagent_stats`.
 - The session file lands under `~/.claude/projects/<cwd slug>/<session-id>.jsonl`.
-- `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is 1 in that VM's environment; the arms unset it for the session (see Permissions of a round).
+- `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is 1 in that VM's environment; arm A unsets it for the session and arm B keeps it (see Permissions of a round).
 
 ## What is not yet verified
 

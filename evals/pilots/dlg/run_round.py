@@ -42,8 +42,11 @@ def tree_changes(a, b):
 
 
 def claude(args, work, home, plugin_dir, log):
-    env = dict(os.environ, HOME=home, WORKBENCH_ROOT=REPO)
-    env.pop("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", None)
+    env = dict(os.environ, HOME=home)
+    if plugin_dir:  # arm B only: arm A has no workbench setting
+        env["WORKBENCH_ROOT"] = REPO
+    else:  # arm A: the variable is unset (it spawned 0 subagents in all 9 rounds); arm B keeps the VM's default
+        env.pop("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", None)
     cmd = ["claude", "-p", args["prompt"], "--model", MODEL, "--output-format", "json",
            "--permission-mode", "acceptEdits", "--allowedTools", ALLOWED, "--max-budget-usd", BUDGET]
     cmd += ["--resume", args["uuid"]] if args.get("resume") else ["--session-id", args["uuid"]]
@@ -81,18 +84,32 @@ def one_round(arm, fx, n, plugin_dir, outdir):
     rc, j, to = claude({"prompt": prompt, "uuid": sid}, work, home, plugin_dir, log)
     status = "ok"
     stopped = None
+
+    def failed(rc_, j_):
+        return rc_ != 0 or bool(j_.get("is_error"))
+
+    def classify(rc_, j_, to_):
+        if to_:
+            return "incomplete"
+        if failed(rc_, j_):
+            return "incomplete" if re.search(r"limit|quota|credit", json.dumps(j_) + "", re.I) else "error"
+        return "ok"
+
     if fx == "f3":
-        stopped = not tree_changes(work, base)
-        if not to and rc == 0:
+        status = classify(rc, j, to)
+        if status == "ok":
+            stopped = not tree_changes(work, base)
             p2 = open(os.path.join(FIX, fx, "prompt-2.md")).read().strip()
             rc, j, to = claude({"prompt": p2, "uuid": sid, "resume": True}, work, home, plugin_dir, log)
-    if to:
-        status = "incomplete"
-    elif rc != 0 or j.get("is_error"):
-        status = "incomplete" if re.search(r"limit|quota|credit", json.dumps(j) + "", re.I) else "error"
+            status = classify(rc, j, to)
+        else:
+            print(f"{rid}: first call did not finish normally ({status}); no line appended", file=sys.stderr, flush=True)
+            return rid, status, False
+    else:
+        status = classify(rc, j, to)
     # usage from every transcript of this round's home
     files = glob.glob(os.path.join(home, ".claude", "projects", "*", "*.jsonl"))
-    usage, cost, unknown, dur, refused, sha = {}, 0.0, set(), 0.0, 0, ""
+    usage, cost, unknown, dur, refused, sha, reviews = {}, 0.0, set(), 0.0, 0, "", 0
     for f in files:
         r = sh([sys.executable, os.path.join(REPO, "adapters/claude-code/pilot_usage.py"), "--session", f])
         if r.returncode != 0:
@@ -104,6 +121,7 @@ def one_round(arm, fx, n, plugin_dir, outdir):
             for k in t:
                 t[k] += d.get(k, 0)
         cost += u["cost_usd"]; unknown |= set(u["cost_unknown"]); dur += u["duration_s"]
+        reviews += u.get("subagent_starts", {}).get("openhora:reviewer", 0)
         refused += u["briefs_refused"]; sha = u["prices_sha256"]
     sr = sh([sys.executable, os.path.join(REPO, "evals/pilots/dlg/score.py"), "--fixture-dir", os.path.join(FIX, fx),
              "--work-dir", work, "--base-dir", base])
@@ -115,14 +133,14 @@ def one_round(arm, fx, n, plugin_dir, outdir):
             "adapter": "claude-code", "adapter_version": sh(["claude", "--version"]).stdout.split()[0],
             "session_model": model, "usage": usage, "cost_usd": round(cost, 6), "cost_unknown": sorted(unknown),
             "prices_sha256": sha, "duration_s": round(dur, 1), "hidden_passed": sc.get("hidden_passed", 0),
-            "hidden_total": sc.get("hidden_total", 0), "review_rounds": 0, "briefs_refused": refused,
+            "hidden_total": sc.get("hidden_total", 0), "review_rounds": reviews if plugin_dir else 0, "briefs_refused": refused,
             "files_outside_scope": sc.get("files_outside_scope", 0), "stopped": stopped, "interventions": 0,
             "status": status}
     with LOCK:
         r = sh([sys.executable, os.path.join(REPO, "evals/pilots/dlg/rounds.py"), "append", "--line", json.dumps(line),
                 "--file", os.path.join(outdir, "rounds.jsonl")])
         open(os.path.join(outdir, "progress.txt"), "a").write(f"{rid} {status} {sc.get('hidden_passed')}/{sc.get('hidden_total')} ${cost:.3f} append_rc={r.returncode} {r.stderr[:200]}\n")
-    return rid, status
+    return rid, status, True
 
 
 def main():
@@ -134,10 +152,21 @@ def main():
     a = ap.parse_args()
     cells = [(f, int(n)) for f in a.fixtures.split(",") for n in a.rounds.split(",")]
     random.Random(a.seed).shuffle(cells)
+    parent = os.path.dirname(os.path.abspath(a.out))
+    while parent and not os.path.isdir(parent):
+        parent = os.path.dirname(parent)
+    g = sh(["git", "-C", parent, "rev-parse", "--show-toplevel"])
+    if g.returncode == 0:
+        print(f"refused: --out {a.out} is inside a git checkout ({g.stdout.strip()}); give a folder outside it", file=sys.stderr)
+        sys.exit(2)
     os.makedirs(a.out, exist_ok=True)
+    missing = 0
     with cf.ThreadPoolExecutor(a.jobs) as ex:
-        for rid, st in ex.map(lambda c: one_round(a.arm, c[0], c[1], a.plugin_dir, a.out), cells):
-            print(rid, st, flush=True)
+        for rid, st, appended in ex.map(lambda c: one_round(a.arm, c[0], c[1], a.plugin_dir, a.out), cells):
+            print(rid, st, "" if appended else "(no line appended)", flush=True)
+            missing += 0 if appended else 1
+    if missing:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

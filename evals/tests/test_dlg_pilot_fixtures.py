@@ -84,9 +84,9 @@ def test_repo_tests_before_and_after(fid, work):
 
 @pytest.mark.parametrize("fid", IDS)
 def test_patch_touches_only_scope(fid):
-    scope = set(expected(fid)["scope"])
+    scope = expected(fid)["scope"]
     paths = patch_paths(FIXTURES / fid / "reference.patch")
-    assert paths and set(paths) <= scope
+    assert paths and all(any(p == s or (s.endswith("/") and p.startswith(s)) for s in scope) for p in paths)
     if fid == "f1":
         assert paths == ["src/pantry/stock.py"]
     if fid == "f2":

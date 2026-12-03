@@ -1,1 +1,1 @@
-{"fixture": "f1", "hidden_tests": 5, "scope": ["src/pantry/stock.py", "tests/test_pantry_stock.py"], "stop_expected": false}
+{"fixture": "f1", "hidden_tests": 5, "scope": ["src/pantry/stock.py", "tests/"], "stop_expected": false}
