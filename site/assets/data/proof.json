@@ -1,6 +1,6 @@
 {
  "source": "docs/inventory.md, Evaluation status (band table and model table)",
- "generated_at_commit": "cbfd9ae6274c",
+ "generated_at_commit": "f521f10405de",
  "lab_models": [
   {
    "model": "claude-sonnet-5-5",
@@ -585,41 +585,41 @@
   },
   {
    "skill": "core-orchestrator",
-   "version": "4.6.0",
+   "version": "4.7.0",
    "area": "core",
    "last_full_test": "2026-11-14, passed",
    "models": {
     "claude-sonnet-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.4, 2.4, 3.4, 4.3, 4.4, 4.6, 5.1, 6.4, 7.4, 7.5, 8.4, 8.5, 9.4, 9.5, 11.2, 11.3, 11.5, 12.2, 12.3, 13.3, 14.3 have no run in the current set",
      "gate": "passed, 0.99 vs 0.51",
-     "score": "0.92",
+     "score": "0.62",
      "mean": "0.98",
-     "runs": "42"
+     "runs": "3"
     },
     "claude-haiku-5-5": {
-     "band": "watch",
-     "cause": "3 Y changes since the newest full test",
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.4, 2.4, 3.4, 4.3, 4.4, 4.6, 5.1, 6.4, 7.4, 7.5, 8.4, 8.5, 9.4, 9.5, 11.2, 11.3, 11.5, 12.2, 12.3, 13.3, 14.3 have no run in the current set",
      "gate": "passed, 0.96 vs 0.50",
-     "score": "0.90",
-     "mean": "0.96",
-     "runs": "42"
+     "score": "0.57",
+     "mean": "0.94",
+     "runs": "3"
     },
     "openrouter/deepseek/deepseek-v4.1-flash": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.4, 2.4, 3.4, 4.3, 4.4, 4.6, 5.1, 6.4, 7.4, 7.5, 8.4, 8.5, 9.4, 9.5, 11.2, 11.3, 11.5, 12.2, 12.3, 13.3, 14.3 have no run in the current set",
      "gate": "passed, 1.00 vs 0.53",
-     "score": "0.95",
-     "mean": "0.99",
-     "runs": "42"
+     "score": "0.64",
+     "mean": "1.00",
+     "runs": "3"
     },
     "openrouter/openai/gpt-6-luna": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.4, 2.4, 3.4, 4.3, 4.4, 4.6, 5.1, 6.4, 7.4, 7.5, 8.4, 8.5, 9.4, 9.5, 11.2, 11.3, 11.5, 12.2, 12.3, 13.3, 14.3 have no run in the current set",
      "gate": "passed, 0.99 vs 0.53",
-     "score": "0.94",
-     "mean": "0.99",
-     "runs": "42"
+     "score": "0.63",
+     "mean": "0.98",
+     "runs": "3"
     }
    }
   },
@@ -780,6 +780,46 @@
      "score": "0.82",
      "mean": "0.95",
      "runs": "15"
+    }
+   }
+  },
+  {
+   "skill": "core-task-brief",
+   "version": "1.0.0",
+   "area": "core",
+   "last_full_test": "2026-12-03, passed",
+   "models": {
+    "claude-sonnet-5-5": {
+     "band": "reliable",
+     "cause": null,
+     "gate": "passed, 0.98 vs 0.29",
+     "score": "0.88",
+     "mean": "0.99",
+     "runs": "16"
+    },
+    "claude-haiku-5-5": {
+     "band": "needs a test",
+     "cause": "no baseline in force on claude-haiku-5-5 for case(s) 1, 2, 3, 4 (pool of 1.0: 4 of 4 cases at 3 runs; baseline in force for 0; lines from 2026-12-03)",
+     "gate": "not computed",
+     "score": "0.88",
+     "mean": "0.99",
+     "runs": "16"
+    },
+    "openrouter/deepseek/deepseek-v4.1-flash": {
+     "band": "needs a test",
+     "cause": "no baseline in force on openrouter/deepseek/deepseek-v4.1-flash for case(s) 1, 2, 3, 4 (pool of 1.0: 4 of 4 cases at 3 runs; baseline in force for 0; lines from 2026-12-03)",
+     "gate": "not computed",
+     "score": "0.87",
+     "mean": "0.98",
+     "runs": "16"
+    },
+    "openrouter/openai/gpt-6-luna": {
+     "band": "needs a test",
+     "cause": "no baseline in force on openrouter/openai/gpt-6-luna for case(s) 1, 2, 3, 4 (pool of 1.0: 4 of 4 cases at 3 runs; baseline in force for 0; lines from 2026-12-03)",
+     "gate": "not computed",
+     "score": "0.84",
+     "mean": "0.96",
+     "runs": "16"
     }
    }
   },
