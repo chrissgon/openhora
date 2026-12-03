@@ -17,25 +17,26 @@ pre-tool    The subagent tool (`Agent`, `Task` in older versions), for the imple
             `SendMessage`: denied when it is sent to a recorded implementer (by name or agent id): a started
             implementer is not given new work; start a new one from a brief.
 subagent-start  The harness gives the resolved agent type: an implementer that has no allowed start recorded is
-            reported (this event cannot block). A recorded start is linked to the agent id.
+            reported (this event cannot block). A recorded start is linked to the agent id. Every subagent also gets, as the
+            additionalContext of the SubagentStart output, `The environment variable WORKBENCH_ROOT is set to <path>.` with
+            the literal path, when the path is known (a valid set value, or derived as below); nothing when it is unknown.
+            Limit: this event cannot see $CLAUDE_ENV_FILE, so when session-start stayed silent because the env file held
+            another WORKBENCH_ROOT, subagents are still told the path of the workbench this hook belongs to.
 post-tool   After the call (also on failure): compares the hash, stored by project, and reports a change, or the lack
             of a record, to the session and the person. A launch in the background (`status: async_launched`) keeps
             the record under the agent id.
 subagent-stop  For a background implementer: the same comparison when the agent stops.
-session-start  Exports WORKBENCH_ADAPTER=claude-code through $CLAUDE_ENV_FILE when the variable is not set. When
-            WORKBENCH_ROOT is set and non-empty in the hook's environment (one line, no control characters), it also
-            gives the session, as the additionalContext of the SessionStart output, `The environment variable WORKBENCH_ROOT is
-            set to <path>.`, and exports it (shlex-quoted; best effort, the sentence does not depend on it). The value
-            must be an absolute path (at most 4096 characters, no control characters) of a folder that holds
-            the flow walker script (runtime folder, flow_walk.py). Empty or invalid: nothing is said or exported. When the env file already sets WORKBENCH_ROOT to the same value nothing is written; to another
-            value, nothing is said or written.
-            When WORKBENCH_ROOT is unset (not empty, not invalid) the hook derives it from the plugin root by the one relation
-            build.py creates (<plugin root>/hooks links to <workbench>/adapters/claude-code/hooks, links resolved with
-            realpath) and treats the result like a set value; when the relation does not hold or the folder fails the
-            check, nothing is said or exported. A set value is never replaced.
-
-subagent-start  also gives every subagent, as the additionalContext of its SubagentStart output, the same sentence with the
-            literal path, when the path is known (valid set value, or derived as above); nothing when it is unknown.
+session-start  Exports WORKBENCH_ADAPTER=claude-code through $CLAUDE_ENV_FILE when the variable is not set.
+            WORKBENCH_ROOT SET and non-empty in the hook's environment (one line, no control characters): the hook gives the
+            session, as the additionalContext of the SessionStart output, `The environment variable WORKBENCH_ROOT is
+            set to <path>.`, and exports it (shlex-quoted; best effort, the sentence does not depend on the export). The
+            value must be an absolute path (at most 4096 characters, no control characters) of a folder that holds the
+            flow walker script (runtime/flow_walk.py, a regular file). Empty or invalid: nothing is said or exported.
+            WORKBENCH_ROOT UNSET: the folder is derived from the plugin root by the exact relation build.py creates (see
+            derive_root) and checked like a set value; the sentence is then given only when the export line was written
+            or the env file already holds the same value (no env file, or one that cannot be written: nothing is said).
+            In both cases, an env file that already sets WORKBENCH_ROOT to another value, or in a form that cannot be read,
+            gets nothing written and nothing said. A set value is never replaced.
 
 Everything else is left alone: no output, exit 0. Standard library only. OPENHORA_HOOK_STATE_DIR replaces the folder that
 holds the records (tests); the same checks apply to it.
@@ -350,8 +351,11 @@ UNCHECKED_START = ("This implementer started with no checked brief behind it (no
 def subagent_start(event, plugin_root):
     """The records and the unchecked-start report are unchanged; every subagent also gets the workbench path, as
     additionalContext, when it is known (the subagent's shell may not hold the variable)."""
+    try:
+        root = known_root(plugin_root)[0]  # first and on its own: an error here must not lose the records or the report
+    except Exception:
+        root = None
     unchecked = start_records(event, plugin_root)
-    root = known_root(plugin_root)
     sentence = ROOT_SENTENCE % root if root else None
     if unchecked is None and sentence is None:
         return 0
@@ -409,7 +413,7 @@ def clean_path(value):
     if any(unicodedata.category(c)[0] == "C" or unicodedata.category(c) in ("Zl", "Zp") for c in value):
         return None
     try:
-        return value if os.path.isfile(os.path.join(value, "runtime", "flow_walk.py")) else None
+        return value if stat.S_ISREG(os.lstat(os.path.join(value, "runtime", "flow_walk.py")).st_mode) else None
     except (OSError, ValueError):
         return None
 
@@ -459,27 +463,38 @@ HOOKS_TAIL = ("adapters", "claude-code", "hooks")
 
 
 def derive_root(plugin_root):
-    """The workbench folder the installed pack comes from, or None. The only relation used is the one build.py creates:
-    <plugin root>/hooks is a link to <workbench>/adapters/claude-code/hooks. Nothing is searched or guessed; the result
-    must pass the same check as a set WORKBENCH_ROOT (clean_path)."""
-    if not isinstance(plugin_root, str) or not plugin_root:
-        return None
+    """The workbench folder W the running hook belongs to, or None. The only relation used is the one build.py lays out:
+    the plugin root is W/adapters/claude-code/build/<pack>, its `hooks` is a link to W/adapters/claude-code/hooks, and the
+    running script is that folder's delegation_hook.py. Every part is checked; nothing is searched or guessed, and the
+    result must pass the same check as a set WORKBENCH_ROOT (clean_path)."""
     try:
-        hooks = os.path.realpath(os.path.join(plugin_root, "hooks"))
-        if not os.path.isfile(os.path.join(hooks, "delegation_hook.py")):
+        if not isinstance(plugin_root, str) or not os.path.isabs(plugin_root):
             return None
+        link = os.path.join(plugin_root, "hooks")
+        if not os.path.islink(link):
+            return None
+        hooks = os.path.realpath(link)
+        if os.path.realpath(__file__) != os.path.join(hooks, "delegation_hook.py"):
+            return None  # the link leads to other code than the one running
+        parts = hooks.split(os.sep)
+        if tuple(parts[-3:]) != HOOKS_TAIL:
+            return None
+        workbench = os.sep.join(parts[:-3])
+        if os.path.dirname(os.path.realpath(plugin_root)) != os.path.join(workbench, "adapters", "claude-code", "build"):
+            return None
+        return clean_path(workbench or None)
     except (OSError, ValueError):
         return None
-    parts = hooks.split(os.sep)
-    if tuple(parts[-3:]) != HOOKS_TAIL:
-        return None
-    return clean_path(os.sep.join(parts[:-3]) or None)
 
 
 def known_root(plugin_root):
-    """The workbench folder: a valid set WORKBENCH_ROOT, or, when unset, the one derived from the plugin root; else None."""
+    """(path, derived): a valid set WORKBENCH_ROOT, or, when it is unset, the folder derived from the plugin root; else
+    (None, False)."""
     given = os.environ.get("WORKBENCH_ROOT")
-    return derive_root(plugin_root) if given is None else clean_path(given)
+    if given is None:
+        root = derive_root(plugin_root)
+        return root, root is not None
+    return clean_path(given), False
 
 
 def session_start(plugin_root=None):
@@ -489,18 +504,23 @@ def session_start(plugin_root=None):
             append_lines(target, "export WORKBENCH_ADAPTER=%s\n" % ADAPTER_ID)
         except OSError:
             pass
-    root = known_root(plugin_root)  # set by the person: valid or nothing, never replaced; unset: derived or nothing
+    root, derived = known_root(plugin_root)  # set by the person: valid or nothing, never replaced; unset: derived or nothing
     if root is None:
         return 0  # nothing valid to say or export
+    exported = False  # the env file holds the export (written now, or the same value already there)
     if target:
         current = env_file_value(target, "WORKBENCH_ROOT")
         if current is UNKNOWN or (current is not None and current != root):
             return 0  # never state a value the session's shell may not hold
+        exported = current is not None
         if current is None:
             try:
                 append_lines(target, "export WORKBENCH_ROOT=%s\n" % shlex.quote(root))
+                exported = True
             except OSError:
-                pass  # the export is best effort: commands inherit the process environment anyway
+                pass  # for a set value the export is best effort: commands inherit the process environment anyway
+    if derived and not exported:
+        return 0  # a derived value is in no process environment: without the export the sentence would state a falsehood
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "SessionStart",
         "additionalContext": ROOT_SENTENCE % root}}))

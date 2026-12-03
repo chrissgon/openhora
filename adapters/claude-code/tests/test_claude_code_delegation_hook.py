@@ -391,9 +391,10 @@ def test_session_start_starts_a_new_line_when_the_env_file_does_not_end_in_one(e
     assert written == "export X=1\nexport WORKBENCH_ADAPTER=claude-code\nexport WORKBENCH_ROOT=%s\n" % shlex.quote(root)
 
 
-def make_pack(tmp_path, name="wb", walker=True, plugin_name="pack"):
-    """A workbench folder laid out as the build leaves it: <wb>/adapters/claude-code/hooks, and a plugin folder whose
-    `hooks` is a link into it. Returns (workbench folder, plugin folder)."""
+def make_pack(tmp_path, name="wb", walker=True, pack="pack", skills=False):
+    """A workbench folder W laid out as the build leaves it: W/adapters/claude-code/hooks (the hook file, a copy of the
+    real one), and the pack W/adapters/claude-code/build/<pack> whose `hooks` is the link ../../hooks. Returns
+    (W, the pack folder). The hook is run from inside W, as it is when installed."""
     wb = tmp_path / name
     hooks = wb / "adapters/claude-code/hooks"
     hooks.mkdir(parents=True)
@@ -401,23 +402,40 @@ def make_pack(tmp_path, name="wb", walker=True, plugin_name="pack"):
     if walker:
         (wb / "runtime").mkdir()
         (wb / "runtime/flow_walk.py").write_text("", encoding="utf-8")
-    plugin = tmp_path / plugin_name
-    plugin.mkdir()
-    (plugin / "hooks").symlink_to(os.path.relpath(hooks, plugin))
+    plugin = wb / "adapters/claude-code/build" / pack
+    plugin.mkdir(parents=True)
+    (plugin / "hooks").symlink_to("../../hooks")
+    if skills:
+        (plugin / ".claude-plugin").mkdir()
+        shutil.copy(ROOT / "adapters/claude-code/plugin.json", plugin / ".claude-plugin/plugin.json")
+        (plugin / "skills").mkdir()
+        for skill in ("core-task-brief", "eng-implement"):
+            (plugin / "skills" / skill).symlink_to(ROOT / "skills" / skill)
     return wb, plugin
 
 
-def derived_start(tmp_path, plugin, name="envfile", prefill=None, root=None):
-    target = tmp_path / name
-    if prefill is not None:
-        target.write_text(prefill, encoding="utf-8")
-    extra = {"CLAUDE_ENV_FILE": str(target), "WORKBENCH_ADAPTER": "claude-code"}
+def run_pack_hook(tmp_path, plugin, event="session-start", payload="", root_arg="default", env_file=None, prefill=None,
+                  root=None, runner=None, cwd=None, environ=None):
+    """Runs the hook file of `runner` (default: the one in the pack's hooks link) with the given plugin root."""
+    extra = {"WORKBENCH_ADAPTER": "claude-code", **(environ or {})}
+    target = None
+    if env_file is not None:
+        target = tmp_path / env_file
+        if prefill is not None:
+            target.write_text(prefill, encoding="utf-8")
+        extra["CLAUDE_ENV_FILE"] = str(target)
     if root is not None:
         extra["WORKBENCH_ROOT"] = root
-    cmd = [sys.executable, str(plugin / "hooks/delegation_hook.py"), "session-start", "--plugin-root", str(plugin)]
-    result = subprocess.run(cmd, input="", capture_output=True, text=True, timeout=60,
-                            env={"PATH": os.environ["PATH"], **extra})
-    return result, (target.read_text(encoding="utf-8") if target.exists() else "")
+    script = runner or (plugin / "hooks/delegation_hook.py")
+    cmd = [sys.executable, str(script), event] + (["--plugin-root", str(plugin) if root_arg == "default" else root_arg]
+                                                  if root_arg is not None else [])
+    result = subprocess.run(cmd, input=payload if isinstance(payload, str) else json.dumps(payload), capture_output=True,
+                            text=True, timeout=60, cwd=cwd, env={"PATH": os.environ["PATH"], **extra})
+    return result, (target.read_text(encoding="utf-8") if target is not None and target.exists() else "")
+
+
+def derived_start(tmp_path, plugin, name="envfile", **kwargs):
+    return run_pack_hook(tmp_path, plugin, env_file=name, **kwargs)
 
 
 def test_unset_root_is_derived_from_the_plugin_root_and_exported(tmp_path):
@@ -442,37 +460,113 @@ def test_a_set_root_is_never_replaced_by_the_derived_one(tmp_path):
     result, written = derived_start(tmp_path, plugin, root=other)
     assert json.loads(result.stdout) == sentence(other)
     assert written == "export WORKBENCH_ROOT=%s\n" % shlex.quote(other)
-    # a set but invalid value is not repaired from the plugin root either
-    result, written = derived_start(tmp_path, plugin, name="bad", root="/nonexistent/wb")
-    assert result.stdout == "" and written == ""
+    # a set but invalid or empty value is not repaired from the plugin root either
+    for i, bad in enumerate(("/nonexistent/wb", "")):
+        result, written = derived_start(tmp_path, plugin, name="bad%d" % i, root=bad)
+        assert result.stdout == "" and written == ""
+
+
+def test_a_set_root_keeps_its_sentence_without_an_env_file(tmp_path):
+    _, plugin = make_pack(tmp_path)
+    other = make_root(tmp_path, "other wb")
+    result, _ = run_pack_hook(tmp_path, plugin, root=other)
+    assert json.loads(result.stdout) == sentence(other)
+    result, _ = run_pack_hook(tmp_path, plugin, env_file="missing/f", root=other)  # unwritable
+    assert json.loads(result.stdout) == sentence(other)
+
+
+def test_a_derived_root_needs_its_export_for_the_sentence(tmp_path):
+    _, plugin = make_pack(tmp_path)
+    result, _ = run_pack_hook(tmp_path, plugin)  # no env file
+    assert result.returncode == 0 and result.stdout == ""
+    result, _ = run_pack_hook(tmp_path, plugin, env_file="missing/f")  # the env file cannot be written
+    assert result.returncode == 0 and result.stdout == ""
+    (tmp_path / "ro").mkdir()
+    (tmp_path / "ro/f").write_text("", encoding="utf-8")
+    (tmp_path / "ro/f").chmod(0o400)
+    if os.access(tmp_path / "ro/f", os.W_OK):
+        return  # running as a user that ignores file modes: the cases above cover the unwritable file
+    result, _ = run_pack_hook(tmp_path, plugin, env_file="ro/f")
+    assert result.stdout == ""
 
 
 def test_unresolvable_derivation_says_and_writes_nothing(tmp_path):
-    _, plugin = make_pack(tmp_path, name="nowalker", walker=False, plugin_name="p1")
+    _, plugin = make_pack(tmp_path, name="nowalker", walker=False)
     result, written = derived_start(tmp_path, plugin, name="f1")
     assert result.returncode == 0 and result.stdout == "" and written == ""
-    # the hooks link points somewhere that is not <workbench>/adapters/claude-code/hooks
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    shutil.copy(HOOK, elsewhere / "delegation_hook.py")
-    (elsewhere / "runtime").mkdir()
-    (elsewhere / "runtime/flow_walk.py").write_text("", encoding="utf-8")
-    plugin2 = tmp_path / "p2"
-    plugin2.mkdir()
-    (plugin2 / "hooks").symlink_to(elsewhere)
-    result, written = derived_start(tmp_path, plugin2, name="f2")
+    # the walker is a link, not a regular file
+    wb, plugin_l = make_pack(tmp_path, name="linkwalker", walker=False)
+    (wb / "runtime").mkdir()
+    (wb / "real_walk.py").write_text("", encoding="utf-8")
+    (wb / "runtime/flow_walk.py").symlink_to("../real_walk.py")
+    result, written = derived_start(tmp_path, plugin_l, name="fl")
     assert result.stdout == "" and written == ""
-    # a plugin folder that holds a copy of the hooks (no link) derives nothing
-    plugin3 = tmp_path / "p3"
-    (plugin3 / "hooks").mkdir(parents=True)
-    shutil.copy(HOOK, plugin3 / "hooks/delegation_hook.py")
-    result, written = derived_start(tmp_path, plugin3, name="f3")
+    result, written = derived_start(tmp_path, plugin_l, name="fl2", root=str(wb))  # a set value is checked the same way
     assert result.stdout == "" and written == ""
-    # a dangling link
-    plugin4 = tmp_path / "p4"
-    plugin4.mkdir()
+    # a dangling hooks link
+    wb2, plugin4 = make_pack(tmp_path, name="dangling")
+    (plugin4 / "hooks").unlink()
     (plugin4 / "hooks").symlink_to(tmp_path / "gone")
-    assert derived_start(tmp_path, plugin4, name="f4")[1] == ""
+    assert derived_start(tmp_path, plugin4, name="f4")[0].stdout == ""
+
+
+def test_the_link_must_lead_to_the_adapter_hooks_folder(tmp_path):
+    # `elsewhere` is not <workbench>/adapters/claude-code/hooks, but a wrong "parent of hooks" (or 3 levels up) derivation
+    # would find a walker in each of the folders above it
+    _, plugin = make_pack(tmp_path, name="real")
+    deep = tmp_path / "ew/x/y"
+    elsewhere = deep / "hooks"
+    elsewhere.mkdir(parents=True)
+    shutil.copy(HOOK, elsewhere / "delegation_hook.py")
+    for folder in (deep, deep.parent, deep.parent.parent):
+        (folder / "runtime").mkdir(exist_ok=True)
+        (folder / "runtime/flow_walk.py").write_text("", encoding="utf-8")
+    build = tmp_path / "ew/adapters/claude-code/build/pack"
+    build.mkdir(parents=True)
+    (build / "hooks").symlink_to(elsewhere)
+    result, written = derived_start(tmp_path, build, name="f2", runner=elsewhere / "delegation_hook.py")
+    assert result.stdout == "" and written == ""
+
+
+def test_the_plugin_root_must_be_the_build_folder_of_a_pack(tmp_path):
+    wb, plugin = make_pack(tmp_path)
+    # the adapter folder itself: its `hooks` is the real folder, not a link
+    adapter = wb / "adapters/claude-code"
+    result, written = derived_start(tmp_path, adapter, name="f1")
+    assert result.stdout == "" and written == ""
+    # an arbitrary folder holding a link into the workbench's hooks
+    arbitrary = tmp_path / "arbitrary"
+    arbitrary.mkdir()
+    (arbitrary / "hooks").symlink_to(adapter / "hooks")
+    result, written = derived_start(tmp_path, arbitrary, name="f2", runner=adapter / "hooks/delegation_hook.py")
+    assert result.stdout == "" and written == ""
+    # a relative plugin root, even one that names the real pack
+    result, written = derived_start(tmp_path, plugin, name="f3", root_arg="pack", cwd=plugin.parent)
+    assert result.stdout == "" and written == ""
+    # no plugin root at all
+    result, written = derived_start(tmp_path, plugin, name="f4", root_arg=None)
+    assert result.stdout == "" and written == ""
+
+
+def test_the_link_must_lead_to_the_hook_that_is_running(tmp_path):
+    wb1, plugin1 = make_pack(tmp_path, name="wb1")
+    wb2, _ = make_pack(tmp_path, name="wb2")
+    # the pack of wb1 is given to the hook file of wb2: the derived folder would not be the one the code belongs to
+    result, written = derived_start(tmp_path, plugin1, name="f1", runner=wb2 / "adapters/claude-code/hooks/delegation_hook.py")
+    assert result.stdout == "" and written == ""
+    # a pack whose link points at the other workbench, run by the hook of its own folder
+    wb3, plugin3 = make_pack(tmp_path, name="wb3")
+    (plugin3 / "hooks").unlink()
+    (plugin3 / "hooks").symlink_to(wb2 / "adapters/claude-code/hooks")
+    result, written = derived_start(tmp_path, plugin3, name="f2", runner=wb3 / "adapters/claude-code/hooks/delegation_hook.py")
+    assert result.stdout == "" and written == ""
+
+
+@pytest.mark.parametrize("bad", ["\n", "\u200b", "\u202e", "\x1b"])
+def test_a_derived_folder_name_with_a_newline_or_format_character_is_rejected(tmp_path, bad):
+    _, plugin = make_pack(tmp_path, name="wb" + bad + "x")
+    result, written = derived_start(tmp_path, plugin)
+    assert result.returncode == 0 and result.stdout == "" and written == ""
 
 
 def test_derived_root_follows_the_env_file_rules(tmp_path):
@@ -489,19 +583,9 @@ def test_derived_root_follows_the_env_file_rules(tmp_path):
     assert written == "export X=1\nexport WORKBENCH_ROOT=%s\n" % q
 
 
-def test_an_empty_root_is_set_and_invalid_not_derived(tmp_path):
-    wb, plugin = make_pack(tmp_path)
-    result, written = derived_start(tmp_path, plugin, root="")
-    assert result.stdout == "" and written == ""
-
-
 def test_the_environment_plugin_root_is_used_when_no_argument_is_given(tmp_path):
     wb, plugin = make_pack(tmp_path)
-    target = tmp_path / "envfile"
-    result = subprocess.run([sys.executable, str(plugin / "hooks/delegation_hook.py"), "session-start"], input="",
-                            capture_output=True, text=True, timeout=60,
-                            env={"PATH": os.environ["PATH"], "CLAUDE_ENV_FILE": str(target),
-                                 "CLAUDE_PLUGIN_ROOT": str(plugin), "WORKBENCH_ADAPTER": "claude-code"})
+    result, _ = run_pack_hook(tmp_path, plugin, env_file="envfile", root_arg=None, environ={"CLAUDE_PLUGIN_ROOT": str(plugin)})
     assert json.loads(result.stdout) == sentence(str(wb.resolve()))
 
 
@@ -509,12 +593,9 @@ def subagent_event(agent_type, agent_id="agx"):
     return {"hook_event_name": "SubagentStart", "session_id": "s1", "agent_id": agent_id, "agent_type": agent_type, "cwd": "/"}
 
 
-def run_subagent_start(env, plugin, event, root=None):
-    environ = {"PATH": os.environ["PATH"], "OPENHORA_HOOK_STATE_DIR": str(env["state"])}
-    if root is not None:
-        environ["WORKBENCH_ROOT"] = root
-    return subprocess.run([sys.executable, str(plugin / "hooks/delegation_hook.py"), "subagent-start", "--plugin-root", str(plugin)],
-                          input=json.dumps(event), capture_output=True, text=True, timeout=60, env=environ)
+def run_subagent_start(env, plugin, event, root=None, runner=None):
+    environ = {"OPENHORA_HOOK_STATE_DIR": str(env["state"])}
+    return run_pack_hook(env["tmp"], plugin, event="subagent-start", payload=event, root=root, runner=runner, environ=environ)[0]
 
 
 def subagent_sentence(root):
@@ -544,16 +625,30 @@ def test_subagent_start_says_nothing_when_the_path_is_unknown(env, tmp_path):
 
 
 def test_subagent_start_keeps_the_unchecked_report_and_adds_the_path(env, tmp_path):
-    wb, plugin = make_pack(tmp_path)
-    (plugin / ".claude-plugin").mkdir()
-    shutil.copy(ROOT / "adapters/claude-code/plugin.json", plugin / ".claude-plugin/plugin.json")
+    wb, plugin = make_pack(tmp_path, skills=True)
     out = json.loads(run_subagent_start(env, plugin, subagent_event(TYPE)).stdout)
     assert out["systemMessage"].startswith("This implementer started with no checked brief")
     context = out["hookSpecificOutput"]["additionalContext"]
     assert context.startswith(out["systemMessage"]) and context.endswith("is set to %s." % wb.resolve())
 
 
-def test_hooks_json_wires_the_four_events_to_the_script():
+def test_subagent_start_of_a_linked_implementer_gives_only_the_path_and_keeps_the_records(env, tmp_path):
+    wb, plugin = make_pack(tmp_path, skills=True)
+    environ = {"OPENHORA_HOOK_STATE_DIR": str(env["state"])}
+    allowed = run_pack_hook(tmp_path, plugin, event="pre-tool", payload=pre(env, "Do docs/workbench/tasks/totals-implement.md"),
+                            environ=environ)[0]
+    assert allowed.returncode == 0 and allowed.stdout == "", allowed.stdout
+    result = run_pack_hook(tmp_path, plugin, event="subagent-start", payload=start_event(env, "agL"), environ=environ)[0]
+    assert json.loads(result.stdout) == subagent_sentence(str(wb.resolve()))  # no systemMessage, no unchecked report
+    # the agent and impl records were written: a message to that agent is refused, and its stop is compared without a loss
+    refused = run_pack_hook(tmp_path, plugin, event="pre-tool", environ=environ, payload={
+        "hook_event_name": "PreToolUse", "tool_name": "SendMessage", "tool_use_id": "t9", "session_id": "s1",
+        "cwd": str(env["project"]), "tool_input": {"to": "agL", "message": "more"}})[0]
+    assert "permissionDecision" in refused.stdout and "deny" in refused.stdout
+    assert any(env["state"].glob("*.json"))
+
+
+def test_hooks_json_wires_the_six_events_to_the_script():
     hooks = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))["hooks"]
     assert set(hooks) == {"SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop"}
     assert hooks["PreToolUse"][0]["matcher"] == "Agent|Task|SendMessage"
