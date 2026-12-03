@@ -3774,7 +3774,7 @@
   "default_model": null,
   "recommended_model": "demo-model-a",
   "snapshot": {
-    "commit": "1c4894f664c9",
+    "commit": "1355473ecf7a",
     "source": "docs/inventory.md"
   }
 }
