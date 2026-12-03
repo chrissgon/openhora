@@ -50,6 +50,14 @@ The runner is unchanged.
 
 Decision (the maintainer's): the first arm B pass (B1) ran 5 rounds of the shuffled order (f2/1, f3/1, f3/2, f2/2, f2/3) at integration commit a3303659 and was stopped by the maintainer after f2/3, because a core-orchestrator defect made flow routes stop at the routing block. Its lines are published in `evals/pilots/dlg/results/b1-rounds.jsonl`. The arm B pass will be run again in full (9 rounds, B2) on a new commit the maintainer names after the fix. P6 compares A, B1 and B2.
 
+## 2026-12-03: The reproduction script is allowed in both arms; arm A and arm B run again (A2, B2) (DLG-P P5; issue #1090)
+
+The first B2 round (B-f2-1, at integration commit 422245f0, core-orchestrator 7.0.0) ran the walker with the literal path and invoked eng-root-cause for the flow's session task. Running its reproduction script, `python3 scripts/repro-harvest-ounce-total.py`, was denied ("This command requires approval"), so the cause stayed unconfirmed and the flow stopped before the delegated step. That round goes to `results/pre-adjust-rounds.jsonl`.
+
+Decision (the maintainer's): allow the reproduction script in both arms. The shared allowed list gets one entry, last and identical in both arms. The maintainer named `Bash(python3 scripts/repro-*:*)`, but a headless probe on Claude Code 2.1.335 (run by the supervisor) showed that this form does not match `python3 scripts/repro-x.py --flag 1` (it is denied), and neither does `Bash(python3 scripts/repro-:*)`; the form `Bash(python3 scripts/repro-*)` matches, with and without arguments. The entry is therefore `Bash(python3 scripts/repro-*)`. Nothing more generic is allowed: no `python3:*`, and `env` and `printenv` stay denied.
+
+The earlier arm A rounds stay published as A1 (`results/rounds.jsonl`), and B1 stays published (`results/b1-rounds.jsonl`). Both arms run again in full on the merge commit of this change: A2 and B2, 9 rounds each, in the shuffled order.
+
 ## Findings for P6
 
 - With the delegated path blocked, the session neither stopped nor warned; it did the work alone and reported success. The delegation hook only bars an implementer start without a brief; it does not catch a session that never delegates. P6 should decide whether anything should (for example, a stop check that a project with the delegation block started a brief, or at least a visible warning), and the pilot's reading must treat a round with 0 subagent starts as "not delegated", not as a delegation result.
@@ -65,3 +73,5 @@ Decision (the maintainer's): the first arm B pass (B1) ran 5 rounds of the shuff
   - A restart with an edited brief was refused once by the hook because the brief failed the checker, then passed.
   - Chained Bash commands (for example `printenv ...; ...`, `echo "exit=$?"`, a `${...:-unset}` expansion, a redirect to /tmp) were denied, and the session retried each alone.
 - Without approval (headless), every command that holds a variable expansion is denied, in the main session and in subagents. In B-f3-1 the implementer had `WORKBENCH_ROOT` in its environment but could not use it: its `$WORKBENCH_ROOT` command was denied, and a subagent does not get the session-start context sentence. The delegated path needs the literal workbench path at every point: in the commands the session runs and in what each subagent is given.
+- eng-root-cause accepts a test as the reproduction, but the session chose the script, which the list denied, and stopped instead of using the allowed path.
+- Without approval, the proof of the cause must be on the allowed list, or the flow stops before the delegated step.
