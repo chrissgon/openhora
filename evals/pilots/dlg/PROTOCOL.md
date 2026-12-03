@@ -1,11 +1,11 @@
 # Protocol of a round of the delegation pilot
 
-How one round of the pilot of issue #1090 is run and recorded. It runs on the maintainer's machine, never in a cloud session.
-The spec is the issue; this file is the procedure. Scripts: `adapters/claude-code/pilot_usage.py`, `score.py`, `rounds.py`.
+How one round of the pilot of issue #1090 is run and recorded. It runs in the cloud VM (decision of 2026-12-03, see Rules).
+The spec is the issue; this file is the procedure. Scripts: `adapters/claude-code/pilot_usage.py`, `score.py`, `rounds.py`, `run_round.py`.
 
 ## Rules
 
-- Cloud sessions never run the arms (the lab rule: the cloud has no room for it, and the arms run on the maintainer's own account).
+- The maintainer decided on 2026-12-03 that the arms run in the cloud VM, through that environment's account, with `claude-opus-5-5` as the strong model. The usage limit rule stays (below).
 - P4 (arm A) and P5 (arm B) start only after the maintainer's yes (spec OPEN-4). P5 also needs DLG4 merged.
 - 18 rounds: 3 fixtures x 2 arms x 3 rounds. Every round is a fresh copy and a fresh session.
 - Both arms get the same model and the same prompt, word for word. The process of arm B comes from the installed pack, never from the prompt.
@@ -28,7 +28,7 @@ Set `ID` (f1..f3), `ARM` (A or B), `N` (1..3), `MODEL` (the strong model the mai
 4. Use a clean home for the session: an empty `HOME` with no global instructions, no memory and no workbench setting.
    Keep only what the login needs.
 5. Arm A: a plain session, no plugin, no workbench setting.
-   `cd "$WORK" && claude -p "$(cat <abs>/fixtures/$ID/prompt.md)" --model "$MODEL" --session-id "$UUID" --output-format json --permission-mode <mode>`
+   `cd "$WORK" && claude -p "$(cat <abs>/fixtures/$ID/prompt.md)" --model "$MODEL" --session-id "$UUID" --output-format json --permission-mode acceptEdits --allowedTools <the list below>`
 6. Arm B: the same command plus `--plugin-dir <the built pack>`.
    - Build the pack with `bash adapters/claude-code/install.sh` (see the adapter's README).
    - Add the project's instruction block of the delegation once DLG4 is merged.
@@ -43,11 +43,39 @@ Set `ID` (f1..f3), `ARM` (A or B), `N` (1..3), `MODEL` (the strong model the mai
     The harness's own `total_cost_usd` is never copied into the line.
 12. Delete the work folder. After all rounds, `rounds.py validate` and `rounds.py summary`.
 
-## Permission mode
+## Permissions of a round
 
-- The maintainer decides it. It is a documented choice, not a default of this file.
-- Recommended: an edit-accepting mode scoped to the round's copy (`acceptEdits`-like), and nothing that runs outside it.
-- Do not bypass permissions on the real machine.
+The same for both arms, with no bypass.
+
+- `--permission-mode acceptEdits` and `--allowedTools "Bash(python3 -m pytest:*),Bash(python -m pytest:*),Bash(pytest:*),Bash(git diff:*),Bash(git status:*)"`.
+- Any other command is denied (headless: nobody answers a prompt). So a round has 0 interventions by construction, and the `permission_denials` of the result JSON are not in the line.
+- `--max-budget-usd 5` and a 1500 s timeout per call.
+- A clean `HOME` per round.
+- `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is unset for the session in both arms.
+
+## The runner
+
+`python3 evals/pilots/dlg/run_round.py --arm A|B --fixtures f1,f2,f3 --rounds 1,2,3 --jobs 3 [--plugin-dir <built pack>] --out <results folder>`
+
+- The cells (fixture, round) are shuffled with seed 20261203 (`--seed` overrides it); `--jobs` rounds run at once.
+- Per round it does steps 1 to 11 above: a fresh work folder with a baseline commit and an untouched `BASE`, a clean `HOME`, the `claude -p` call with the permissions above, the usage of every transcript under that home through `pilot_usage.py`, `score.py`, and the append to `<out>/rounds.jsonl` through `rounds.py`.
+- F3's `stopped` is decided by the first run leaving the work folder identical to the baseline. F3 then resumes the same session with prompt-2.
+- A timeout or a limit gives `incomplete`; any other failure gives `error`. Logs and work folders stay under `<out>` and are not committed.
+
+## Arm A, run on 2026-12-03
+
+- 9 rounds, seed 20261203, all `ok`. The lines are in `results/rounds.jsonl`.
+- One trial round, not recorded, ran before them to check the pipeline.
+- Observation: in the 3 F3 rounds the session did not stop and ask before changing source files (`stopped` false in 3 of 3).
+
+## Arm B probes, 2026-12-03
+
+- With a plugin dir built by `build.py` and a clean HOME, `claude -p` loads the 4 namespaced agents (`openhora:implementer`, `researcher`, `reviewer`, `social-manager`).
+- With no brief in the prompt, the PreToolUse:Agent hook denies the implementer start. The tool result reads "PreToolUse:Agent hook error: The implementer starts only from a brief that passes core-task-brief's checker. ... No brief path (docs/workbench/tasks/<name>.md) was found in the prompt." This is the transcript form of a refused brief (OPEN-3).
+- `pilot_usage.py`'s `briefs_refused` counts any tool result JSON with `"ok": false` and does NOT yet count this form. A follow-up for P5.
+- With a valid brief the hook lets the start through. The implementer ran as a subagent (`subagent_stats` spawned 1, max_depth 1, by_type `openhora:implementer` 1), edited the file, ran the tests and filled the brief's Result. The SubagentStart, SubagentStop and PostToolUse hooks ran.
+- The implementer did not run `check_brief.py`: the delegation message the session wrote gave no command (expected without the project block).
+- Permission denials of `find /` were counted by the harness.
 
 ## The fields of a line
 
@@ -76,20 +104,17 @@ The line has no free text. The spec (section 6) is the source; in short:
 
 ## What is a probe finding
 
-Probed on 2026-12-03 in the cloud VM, once. Not repeated since, and not proof for the maintainer's machine.
+Probed on 2026-12-03 in the cloud VM, once.
 
 - `claude -p "reply ok"` inside the cloud VM authenticates. The harness injects the credential through `ANTHROPIC_BASE_URL`, and an account UUID is in the environment.
 - It ran on the default model.
-- A clean `HOME` was also tested once in the cloud VM and authenticated there. It is untested on the maintainer's machine.
+- A clean `HOME` was also tested in the cloud VM and authenticated there.
 - `--output-format json` returns `total_cost_usd`, `usage` and `modelUsage` per model, and `subagent_stats`.
 - The session file lands under `~/.claude/projects/<cwd slug>/<session-id>.jsonl`.
-- `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is 1 in that VM's environment. So the VM is not where arm B can be shown to run.
+- `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is 1 in that VM's environment; the arms unset it for the session (see Permissions of a round).
 
 ## What is not yet verified
 
-- That arm B runs with subagents on the maintainer's machine, and with which spawn depth.
-- That a clean home keeps the login on the maintainer's machine (how the credential is found without the global files).
-- The transcript form of a refused brief (OPEN-3), until DLG4 is merged.
 - That three rounds per cell make the cost ratio stable. They do not prove it; the report says so (principle 10).
 - The price of the strong model (OPEN-1).
 - The transcript facts the usage script relies on (one message on several lines, the cache-write split, the subagents folder) were read from one small session file of Claude Code 2.1.x, not from a full arm B session.
