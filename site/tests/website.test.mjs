@@ -1609,7 +1609,7 @@ describe("llms.txt (W3)", () => {
     const found = (s) => TEXTS.some((t) => t.includes(s));
     const bad = [];
     for (const { text, url, desc } of ITEMS) {
-      const gh = url.match(/^https:\/\/github\.com\/chrissgon\/openhora\/(?:blob|tree)\/main\/(.+)$/);
+      const gh = url.match(/^https:\/\/github\.com\/chrissgon\/openhora\/(?:blob|tree)\/main\/(.+)$/); // validate: allow private-term -- the repository's own URL (principle 8, ownership)
       const isPath = gh && text.replace(/\/$/, "") === gh[1].replace(/\/$/, "");
       if (!isPath && !found(text)) bad.push(`link text ${JSON.stringify(text)}`);
       if (desc && !found(desc.replace(/`/g, ""))) bad.push(`description ${JSON.stringify(desc)}`);
@@ -1624,7 +1624,7 @@ describe("llms.txt (W3)", () => {
     const bad = [];
     for (const { url, desc } of ITEMS) {
       if (url.startsWith(REPO_URL + "#")) { if (!slugs.has(url.slice(REPO_URL.length + 1))) bad.push(`${url}: README.md has no such heading`); }
-      else if (!(url.startsWith(ORIGIN + "/") || url === REPO_URL || /^https:\/\/github\.com\/chrissgon\/openhora\/(blob|tree)\/main\/./.test(url))) bad.push(`${url}: not a URL of the site or of the repository`);
+      else if (!(url.startsWith(ORIGIN + "/") || url === REPO_URL || /^https:\/\/github\.com\/chrissgon\/openhora\/(blob|tree)\/main\/./.test(url))) bad.push(`${url}: not a URL of the site or of the repository`); // validate: allow private-term -- the repository's own URL (principle 8, ownership)
       for (const span of (desc || "").matchAll(/`([^`]+)`/g)) for (const tok of span[1].split(/\s+/)) {
         if (!tok.includes("/") || /^(<|-|https?:)/.test(tok)) continue;
         const p = tok.replace(/\/$/, "");
