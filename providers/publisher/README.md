@@ -63,7 +63,7 @@ A comment's text is sent as written: the Comments API carries a comment as text 
 
 ### The posts verb
 
-`posts` lists the published posts the ledger records, for a caller that needs them without the network (the task runtime's weekly routine of published posts, `runtime/handlers/published_posts.py`). It is read-only: it reads the ledger and nothing else, reads no token, sends no request, takes no lock and writes nothing, so it needs neither `--confirmed` nor `--dry-run`. A post is an entry whose status is `published` (an entry written before the ledger's version 2 has no status and counts as published when it holds a post URN) and whose kind is not `comment`, so a first comment and a reply are never listed. `--since` must state its offset (`+00:00`, `Z`, ...); a time without one is refused with exit 2. It prints:
+`posts` lists the published posts the ledger records, for a caller that needs them without the network (the task runtime's check that a comment is on a post this project published, `runtime/effect_reply.py`). It is read-only: it reads the ledger and nothing else, reads no token, sends no request, takes no lock and writes nothing, so it needs neither `--confirmed` nor `--dry-run`. A post is an entry whose status is `published` (an entry written before the ledger's version 2 has no status and counts as published when it holds a post URN) and whose kind is not `comment`, so a first comment and a reply are never listed. `--since` must state its offset (`+00:00`, `Z`, ...); a time without one is refused with exit 2. It prints:
 
 ```json
 {"platform": "linkedin", "since": "<--since as given>", "ledger": "<the ledger read>",

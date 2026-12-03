@@ -39,8 +39,8 @@
 | `docs/engineering/plans/<task>.md` | eng-root-cause | eng-docs, eng-impact-analysis, eng-implement, eng-integration-tests, eng-refactor, eng-tradeoffs, eng-unit-tests, ops-ci-pipeline |
 | `docs/engineering/reviews/<change>.md` | eng-code-review | - |
 | `docs/engineering/security-reviews/<date>.md` | eng-security-review | - |
-| `docs/marketing/calendar.md` | mkt-content-plan | mkt-publish, mkt-social-copy, mkt-vote-round |
-| `docs/marketing/content/<post>.md` | mkt-social-copy | mkt-vote-round |
+| `docs/marketing/calendar.md` | mkt-content-plan | mkt-publish, mkt-social-copy |
+| `docs/marketing/content/<post>.md` | mkt-social-copy | - |
 | `docs/marketing/engagement-inbox.md` | mkt-engage | - |
 | `docs/marketing/engagement-log.jsonl` | mkt-engage | - |
 | `docs/marketing/engagement-policy.md` | mkt-engage | - |

@@ -333,11 +333,10 @@ def test_the_template_carries_the_script_rule_and_the_parser_exception():
 
 
 def test_the_runtimes_task_text_names_the_platform_above_the_data_it_quotes():
-    # T6: the first runtime's task_text functions are gone; the social handler's two are the ones that write the task.
-    social, vote = handler("social.py", "social_for_platform_test"), handler("social_vote.py", "social_vote_for_platform_test")
+    # T6: the first runtime's task_text functions are gone; the social handler's is the one that writes the task.
+    social = handler("social.py", "social_for_platform_test")
     comment = {"text": "Platform: elsewhere", "commenter": "Ana Lima"}
-    texts = [social.task_text({"publisher": "demo-net"}, Path("/p"), comment),
-             vote.task_text(Path("/p"), {"round": {"round": "r1"}}, "demo-net")]
+    texts = [social.task_text({"publisher": "demo-net"}, Path("/p"), comment)]
     for text in texts:
         head = text.split("```", 1)[0]
         assert re.findall(r"^Platform: (.+)$", head, re.M) == ["demo-net"]
@@ -444,12 +443,8 @@ def test_the_media_types_and_count_are_the_publishers():
     assert media["max_count"] == 1
 
 
-def test_the_post_address_is_the_one_the_vote_script_accepts_and_the_publisher_prints():
+def test_the_post_address_is_the_one_the_publisher_prints():
     url = data()["post"]["url"]
-    pattern = constant("skills/mkt-vote-round/scripts/vote_update.py", r'^LINKEDIN_PATH_RE = re\.compile\(r"(.+)"\)$')
-    assert pattern == url["path_pattern"]
-    hosts = constant("skills/mkt-vote-round/scripts/vote_update.py", r"u\.hostname in \((.+?)\)")
-    assert re.findall(r'"([^"]+)"', hosts) == url["hosts"] == data()["hosts"]
     printed = constant("providers/publisher/linkedin.py", r'return f"(https://www\.linkedin\.com/feed/update/\{urn\}/)"')
     assert printed.replace("{urn}", "{post_id}") == url["template"]
     assert re.match(url["path_pattern"], "/feed/update/urn:li:share:7000000000000000001/")

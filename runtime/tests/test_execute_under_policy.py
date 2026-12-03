@@ -232,9 +232,8 @@ def test_the_shell_answers_with_one_json_object_and_exit_0_whether_or_not_the_ap
 # --- the generic operation (CONS-3): the kind module answers what the operation needs ------------------------------
 
 
-def published_posts_document(folder, **changes) -> dict:
-    """The effect document as runtime/handlers/published_posts.py writes it for a week with two posts and one image,
-    with its files beside it: effect `push`, target <repo>@<branch>, the paths, the number of posts, the key of the
+def push_document(folder, **changes) -> dict:
+    """An effect document of kind `push` for a week with two posts and one image, with its files beside it: effect `push`, target <repo>@<branch>, the paths, the number of posts, the key of the
     week, the hash of the new target text, and the flags of commit-files."""
     folder.mkdir(exist_ok=True)
     (folder / "target.json").write_text("[]\n")
@@ -251,10 +250,10 @@ def published_posts_document(folder, **changes) -> dict:
     return doc
 
 
-def test_the_document_of_the_published_posts_handler_runs_through_the_generic_operation_with_the_same_argv(tree):
+def test_a_push_document_runs_through_the_generic_operation_with_the_same_argv(tree):
     approve(tree)
     folder = tree["project"].parent / "handed-posts"
-    doc = published_posts_document(folder)
+    doc = push_document(folder)
     out = ops.execute_under_policy(project_of(tree), "published-posts", str(folder / "effect.json"))
     assert out["executed"] is True and out["action"]["created"] is True
     base = ["commit-files", *doc["args"], "--allow", "data/posts.json", "--allow", "assets/posts/*",

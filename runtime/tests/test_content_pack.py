@@ -22,7 +22,7 @@ roles = st.load("roles")
 ROOT = str(st.REPO)
 CONTENT = ["mkt-content-plan", "mkt-messaging", "mkt-social-copy", "mkt-social-profile", "mkt-video-media-explain",
            "mkt-video-media-search"]
-MARKETING = ["mkt-engage", "mkt-vote-round"]
+MARKETING = ["mkt-engage"]
 # The area agents a project can enable together: one for each pack of the runtime's packs, the marketing and the
 # content agents among them.
 SYNTHETIC = {name: {"pack": name, "mode": "supervised", "max_runs_per_day": 6, "max_usd_per_day": 2.0}

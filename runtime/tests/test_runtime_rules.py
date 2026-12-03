@@ -60,10 +60,9 @@ def test_no_module_of_the_runtime_and_no_flow_file_names_a_model_id():
 
 # 2026-10-09 (CONS-2a): the social agent's auto reply goes through the operation (execute-under-policy), so the
 # exemption is no longer a list of files: it is the functions that confirm an exact content the person approved by its
-# hash, checked by code (the inbox reply of social.py, the vote post of social_vote.py and its job). `main` of
+# hash, checked by code (the inbox reply of social.py). `main` of
 # social.py only declares the flag that cmd_approve reads. CONS-2b hands these to the operation too and empties this table.
-EXACT_CONTENT_PORTS = {"social.py": ("cmd_approve", "main"), "social_vote.py": ("vote_approve", "_action"),
-                       "social_vote_job.py": ("main",)}
+EXACT_CONTENT_PORTS = {"social.py": ("cmd_approve", "main")}
 EFFECT_WORDS = ("--confirmed", "action-add", "action_add")
 
 

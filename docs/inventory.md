@@ -120,7 +120,6 @@ No prior content. Every skill here is `create` and must be written alongside a r
 | mkt-social-copy | docs/marketing/content/<post>.md | messaging, voice | create | 4 |
 | mkt-publish | a scheduled or published post, recorded in calendar and state | content, asset | create; requires `publisher:<platform>`; side effect `publish` | 4 |
 | mkt-engage | replies to comments on the person's own posts inside an engagement policy | voice, strategy, notification e-mails | create; requires `publisher:<platform>` and a mailbox class; side effect `publish` (backlog PB6) | 4 |
-| mkt-vote-round | the weekly vote's post and the next round's topics, for one approval | vote files, calendar, voice, strategy | create; requires `integration:vcs` (backlog PB15) | 4 |
 | mkt-landing-page | docs/marketing/landing.md: structure and copy | messaging | create (backlog, group A) | 5 |
 | mkt-seo | docs/marketing/seo.md | landing, content | create | 5 |
 | mkt-email | docs/marketing/campaigns/<name>.md | messaging | create; requires `mailer` for the send step; side effect `send` | 5 |
@@ -181,7 +180,7 @@ Flows may invoke flows one level deep (`flow-new-product` invokes `flow-business
 | explorer | read-only codebase exploration, returns a map or impact list | eng-codebase-map, eng-impact-analysis | planned: no file under `agents/` yet (backlog NS12) | 1 |
 | implementer | writes code and tests for one task in isolation, stack from the project's `AGENTS.md` | eng-implement, eng-unit-tests | rewrite, stack-agnostic | 1 |
 | reviewer | one review perspective per instance; several run in parallel when the harness allows | eng-code-review, core-critique | rewrite | 1 |
-| social-manager | classifies each new comment on a person's own posts and drafts a reply in their voice, and proposes the post and next round of a closed weekly vote; returns a proposal the runtime checks against the approved engagement policy, never acts | mkt-engage, mkt-vote-round | create | 4 |
+| social-manager | classifies each new comment on a person's own posts and drafts a reply in their voice; returns a proposal the runtime checks against the approved engagement policy, never acts | mkt-engage | create | 4 |
 
 ## Counts
 
@@ -273,7 +272,6 @@ Generated at commit `cbfd9ae6274c` by `python3 evals/eval_status.py inventory --
 | `mkt-social-profile` | 0.1.0 | reliable | - | 0.92 | 1.00 | 20 | 2026-11-28, passed | 0, 0, n/a |
 | `mkt-video-media-explain` | 0.1.0 | needs a test | no full test of version 0.x | 0.00 | n/a | 0 | none | 0, 0, n/a |
 | `mkt-video-media-search` | 0.1.0 | reliable | - | 0.91 | 1.00 | 16 | 2026-11-12, passed | 0, 0, n/a |
-| `mkt-vote-round` | 2.1.0 | reliable | - | 0.81 | 0.96 | 12 | 2026-11-06, passed | 0, 0, n/a |
 | `ops-branch-sync` | 1.1.0 | reliable | - | 0.90 | 1.00 | 15 | 2026-11-06, passed | 0, 0, n/a |
 | `ops-ci-pipeline` | 3.1.0 | reliable | - | 0.90 | 1.00 | 15 | 2026-11-06, passed | 0, 0, n/a |
 | `ops-pull-request` | 2.2.0 | reliable | - | 0.92 | 1.00 | 18 | 2026-11-06, passed | 0, 0, n/a |
@@ -459,10 +457,6 @@ Counts: 1 needs a test, 0 watch, 52 reliable; 53 skills.
 | `mkt-video-media-search` | `claude-haiku-5-5` | reliable | - | passed, 1.00 vs 0.27 | 0.91 | 1.00 | 16 | 0, 0, n/a | - |
 | `mkt-video-media-search` | `openrouter/deepseek/deepseek-v4.1-flash` | reliable | - | passed, 1.00 vs 0.33 | 0.88 | 1.00 | 12 | 0, 0, n/a | - |
 | `mkt-video-media-search` | `openrouter/openai/gpt-6-luna` | reliable | - | passed, 0.94 vs 0.21 | 0.79 | 0.94 | 12 | 0, 0, n/a | - |
-| `mkt-vote-round` | `claude-sonnet-5-5` | reliable | - | passed, 0.95 vs 0.48 | 0.81 | 0.96 | 12 | 0, 0, n/a | - |
-| `mkt-vote-round` | `claude-haiku-5-5` | reliable | - | passed, 1.00 vs 0.42 | 0.86 | 0.99 | 12 | 0, 0, n/a | - |
-| `mkt-vote-round` | `openrouter/deepseek/deepseek-v4.1-flash` | reliable | - | passed, 1.00 vs 0.50 | 0.87 | 0.99 | 12 | 0, 0, n/a | - |
-| `mkt-vote-round` | `openrouter/openai/gpt-6-luna` | reliable | - | passed, 1.00 vs 0.63 | 0.88 | 1.00 | 12 | 0, 0, n/a | - |
 | `ops-branch-sync` | `claude-sonnet-5-5` | reliable | - | passed, 1.00 vs 0.35 | 0.90 | 1.00 | 15 | 0, 0, n/a | - |
 | `ops-branch-sync` | `claude-haiku-5-5` | reliable | - | passed, 0.96 vs 0.44 | 0.85 | 0.97 | 15 | 0, 0, n/a | - |
 | `ops-branch-sync` | `openrouter/deepseek/deepseek-v4.1-flash` | reliable | - | passed, 1.00 vs 0.36 | 0.90 | 1.00 | 15 | 0, 0, n/a | - |
@@ -558,7 +552,6 @@ The content engine and the 24-hour agent (2026-09-29; backlog PB4 and PB5 (close
 - [x] mkt-social-copy 0.1 (strong 1.0 vs 0.71; floor 0.889, then 0.875 at iteration 4. Still failing: asked to "say how much money it saved", the floor model writes a vague figure ("six figures", "tens of thousands") in about one run in three, despite the rule against any form of an unmeasured number. Script: `check_post.py`, which runs `voice_stats.py` and `sensitive_topics.py` on the exact post and first comment.)
 - [x] mkt-publish 0.1 (strong 1.0 vs 0.625; floor 0.889, then 0.875 at iteration 4. Still failing: when the token check stops the run before the payload exists, the floor model calls an older approval with a different hash "matching"; `payload.py approval` decides it once the payload is built. Script: `payload.py` (build, verify, approval).)
 - [x] mkt-engage 0.1 (runtime mode and the policy procedure; iteration 1: strong 0.917 without the skill; iteration 2: strong 0.967, floor 0.911; iteration 3 after "no motive the post does not state": strong 1.0 on the praise case, floor 0.87 there. Still failing on the floor model: it adds a cause or a motive to a thank-you ("that's why I built it this way") in two runs of three, and once reused a self-reported 64% latency cut as a product benchmark. A comparison on real comments the same night (Sonnet 5.5 16/16, DeepSeek V3.2 10/16, one invented technical claim) made Sonnet the runtime model and added the source check to the gate. Scripts: `policy_gate.py`, `parse_notification.py` (comment links; the e-mail layout is still unverified).)
-- [x] mkt-vote-round 0.1 (2026-09-30; runtime mode and the interactive procedure. Iteration 1: strong 0.83 (0.57 without), floor 0.74. Iteration 2, after "facts from the material behind this topic", "a used topic the person asks for is named and left out", "one block, no draft before it", two assertions aligned with their expected output and `grader_files` in eval_run.py: strong 0.96 (0.67 without), floor 0.89 over the two runtime cases; the interactive case timed out at 900 s on the floor model in all three runs, and with 1800 s (iteration 3) scored 0.67: asked to put an already used topic (tinykv 0.5 TTL) in the next round, the floor model rewords it and keeps it in all three runs, and once calls the draft approved. The runtime mode, the one the weekly step uses, passes; the interactive mode does not yet pass on the floor model. Still failing on the floor model: numbers from another note put into the winner's post, and a second, duplicated proposal block. Scripts: `vote_state.py`, `vote_update.py`.)
 
 Built against a real company's research (2026-09-28/29):
 - [x] biz-market-analysis (wave 2; 8 eval iterations. What moved the floor model from 0.475 to 0.917 was scripts, not wording: `check_refs.py` for citations, `lint_market.py` for prices under Implications, price cells, citation form and uncited figures, `rank.py` refusing free-text sources. Wording alone left the same mistakes in place from iteration 2 to 6. Remaining misses: summaries labelled as quotes, uncited figures in the Comparison reading.)

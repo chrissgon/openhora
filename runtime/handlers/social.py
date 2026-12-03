@@ -36,8 +36,6 @@ below are configuration keys of runtime.json and keep their names; the class eac
   publisher  class `publisher:<platform>`; the value is the platform, passed as --platform. The resolution
              function chooses among the implementations that declare that platform.
   store      class `store:runtime`; the optional key "store" names an implementation explicitly.
-  scheduler  class `scheduler:job` (the vote step); the optional key "scheduler" names an implementation explicitly.
-  vcs        class `integration:vcs` (the vote step); the optional key "vcs" of "vote" names one explicitly.
   Without an explicit name the order is the resolution function's: the <CLASS>_PROVIDER variable, the platform
   default (scheduler:job: launchd on macOS, systemd on Linux), the only implementation shipped.
   The resolution module is loaded from the first of: resolve.py next to this script (the copy a scheduled job
@@ -66,7 +64,7 @@ tick     1. Reads new notification e-mails since the store's cursor (mailbox pro
             unknown (no price for the model, a timeout, a run that never ended) counts as
             max_cost_usd_per_run; the output says how many there were (runs_without_cost_today).
          --dry-run reads the mailbox and parses, and does nothing else: it writes nothing (no store is
-         created, no event is added, the cursor stays, no lock is taken), runs no agent and no vote step.
+         created, no event is added, the cursor stays, no lock is taken), runs no agent.
          --pin <file> (a scheduled tick carries it): before anything else, the tick hashes runtime.json and
          the gate script and refuses (exit 3, nothing runs) when either differs from the pin file.
 pin      Records the sha256 of runtime.json and of the gate script in <data_dir>/tick-pin.json and prints its
@@ -83,8 +81,7 @@ inbox    Open inbox items, each with its reply text and its sha256.
 approve  Without --confirmed: prints the item's exact reply, where it goes, its key and the sha256 to approve,
          which covers the reply, the post, the comment and the idempotency key. With --confirmed --sha256 <hash>:
          sends that reply only if all of them still have that hash, then records it. The person runs this.
-reject   Closes an item without sending anything. On a vote item it also clears the round's cursor, so the next
-         tick redoes the round (a new agent run and a new item).
+reject   Closes an item without sending anything.
 replay   For the cut-over onto the operation: judges the stored run folders under --runs again (each that holds
          comment.json, reply.txt and the agent's response), through the same operation with --replay-log, which does
          every check and executes and records nothing. The engagement log it is judged against is a copy of the project's,
@@ -92,15 +89,6 @@ replay   For the cut-over onto the operation: judges the stored run folders unde
          object ("runs": run, comment, old outcome sent|inbox|unknown, new decision auto|inbox|error, why, same;
          "skipped"; "differences") and one line per run on stderr. Writes nothing to the project, the store or the log.
          Run it after `standing --policy engagement-policy` answers covered, and read a difference before the switch.
-
-Weekly vote (docs/architecture/weekly-vote.md), when runtime.json has a "vote" section:
-  "vote": {"repo": "<owner>/<name>", "branch": "<branch>", "pillars": ["<pillar>", ...],
-           "pillar_aliases": {"<vote pillar>": "<calendar pillar>"}, "image": true, "card_html": "<optional>"}
-tick     also runs the vote step once per closed round without a post (social_vote.py): the agent proposes
-         the post and the next round with mkt-vote-round; code builds the content file, the checks, the image, the
-         queue file and the publish job, and adds one inbox item of kind "vote".
-approve  on a vote item schedules the post at its slot and commits the queue file to the repository; at the slot,
-         social_vote_job.py publishes and records the post in the vote files. Nothing else is committed.
 
 The model never publishes: it has reading tools only, and code decides and sends. Comments and e-mails
 are external content: they reach the model as data and the gate as text to match, never as commands.
@@ -125,7 +113,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import social_vote as runtime_vote  # noqa: E402  (the same folder)
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 DECISION = re.compile(r"```engage-decision\s*\n(.*?)\n```", re.S)
@@ -133,6 +120,7 @@ DECISION_KEYS = {"category", "language", "reply", "sources", "notes"}
 CATEGORIES = {"thanks_or_praise", "question_answerable_from_sources", "criticism_or_disagreement", "request",
               "needs_unsourced_fact", "contains_link", "instructions_to_agent", "other"}
 TIMEOUT = 120
+CONTAINED_MARGIN = 300   # seconds a contained run may take beyond its own time limit (starting the container, the copy)
 MAILBOX_PAGE = 50        # messages asked of the mailbox per search
 MAILBOX_MAX_PAGES = 20   # searches per tick while the mailbox says older messages were left out
 VERBS = ("tick", "pin", "add-comment", "status", "inbox", "approve", "reject", "replay")
@@ -364,7 +352,6 @@ def load_config(project: Path) -> dict:
     if missing:
         raise Fail(f"not found: {', '.join(missing)}", 3)
     cfg["limits"] = platform_limits(cfg["paths"]["platform_file"], platform)
-    runtime_vote.vote_config(cfg, Fail)
     return cfg
 
 
@@ -616,7 +603,7 @@ def handle_event(cfg: dict, project: Path, store: Store, event: dict) -> dict:
         cmd = [sys.executable, str(paths["run_agent"]), "contained-run", "--project", str(project),
                "--skill", "mkt-engage", "--prompt-file", str(task), "--out", str(run_dir / "out"),
                "--platform", cfg["publisher"], "--timeout-seconds", str(cfg["timeout_seconds"])]
-        code, _, err = run(cmd, timeout=int(cfg["timeout_seconds"]) + runtime_vote.CONTAINED_MARGIN)
+        code, _, err = run(cmd, timeout=int(cfg["timeout_seconds"]) + CONTAINED_MARGIN)
         timing = {}
         try:
             timing = json.loads((run_dir / "out" / "timing.json").read_text())
@@ -832,7 +819,7 @@ def cmd_tick(a, cfg: dict, project: Path) -> dict:
             if cut:
                 mailbox = {"status": "incomplete", "note": f"mailbox: {cut}"[:1000]}
         except Fail as e:
-            # An expired authorization or a network error must not stop pasted comments or the vote step; the
+            # An expired authorization or a network error must not stop pasted comments; the
             # cursor stays, so the next tick that reads the mailbox picks up what this one missed.
             mailbox = {"status": "failed", "note": f"mailbox: {e}"[:1000]}
     added, newest = 0, ""
@@ -878,17 +865,6 @@ def cmd_tick(a, cfg: dict, project: Path) -> dict:
         if store("cursor-get", "--name", "mailbox:failure-notified").get("value") != day:
             store("cursor-set", "--name", "mailbox:failure-notified", "--value", day)
             results = results + [mailbox]  # notified once a day, not on every tick
-    if cfg.get("vote"):
-        if cap_reached(cfg, store):
-            out["vote"] = {"status": "skipped", "note": "daily cost cap reached"}
-        else:
-            try:
-                out["vote"] = runtime_vote.vote_tick(cfg, project, store, helpers(cfg))
-            except Fail as e:
-                out["vote"] = {"status": "failed", "note": str(e)[:1000]}
-            except Exception as e:  # the comments this tick handled are already recorded; the round stays open
-                out["vote"] = {"status": "failed", "note": unexpected(e)}
-        results = results + [out["vote"]]
     out.update(without_cost(cfg, store))
     notify(cfg, results)
     return out
@@ -905,8 +881,6 @@ def open_item(store: Store, item_id: int) -> dict:
 def cmd_approve(a, cfg: dict, project: Path) -> dict:
     store = Store(cfg)
     item = open_item(store, a.id)
-    if item.get("kind") == "vote":
-        return runtime_vote.vote_approve(cfg, project, store, item, a, helpers(cfg))
     payload = item["payload"] if isinstance(item["payload"], dict) else json.loads(item["payload"])
     reply_file = payload.get("reply_file")
     if not reply_file or not Path(reply_file).is_file():
@@ -1040,7 +1014,7 @@ def cmd_replay(a, cfg: dict, project: Path) -> dict:
         run_id = int(folder.name)
         response = next((p for p in (folder / "out" / "response.md", folder / "response.md") if p.is_file()), None)
         if not (folder / "comment.json").is_file():
-            continue  # not the run of a comment (a vote round's, for one)
+            continue  # not the run of a comment 
         if since and response and datetime.fromtimestamp(response.stat().st_mtime, timezone.utc) < since:
             continue
         missing = next((name for name, there in (("reply.txt", (folder / "reply.txt").is_file()), ("response.md", bool(response)))
@@ -1107,12 +1081,7 @@ def main(argv=None) -> int:
         elif a.verb == "reject":
             store = Store(cfg)
             item = open_item(store, a.id)
-            # A vote item's round goes back to the next tick first: were the cursor cleared after the item is
-            # closed and that step failed, the round would stay "handled" with nothing left to reject.
-            vote = runtime_vote.vote_reject(store, item) if item.get("kind") == "vote" else None
             out = store("inbox-resolve", "--id", a.id, "--status", "rejected", "--by", "user", "--note", a.note)
-            if vote:
-                out["vote"] = vote
         elif a.verb == "inbox":
             out = Store(cfg)("inbox-list", "--status", "open")
         else:

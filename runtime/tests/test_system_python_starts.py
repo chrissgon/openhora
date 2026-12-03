@@ -24,20 +24,12 @@ STARTS = {
     "runtime/ops_runs.py": ["scripts/evidence.py", "runtime/cli.py"],
     "runtime/plan.py": ["scripts/select_skills.py"],
     "runtime/isolated.py": ["<skill scripts>"],  # a manifest's checkers and the backlog reader, through run_script
-    "runtime/handlers/published_posts.py": ["runtime/cli.py"],
     # The ported social agent (WP-7.1): the parser, the store, the gate twice (record, decide) and, since WP-7.3b,
-    # the contained run (the agent's run is the operation `contained-run` of runtime/cli.py); the vote step's
-    # checkers, the scheduler provider twice (dry run, then confirmed), the contained run of the vote agent;
-    # the vote job's queue update.
+    # the contained run (the agent's run is the operation `contained-run` of runtime/cli.py).
     # the engagement gate is no longer started here (CONS-2a): the operations layer runs it through runtime/isolated.py;
     # the shell is started twice, for the contained run and for execute-under-policy
     "runtime/handlers/social.py": ["skills/mkt-engage/scripts/parse_notification.py", "providers/store/sqlite.py",
                                    "runtime/cli.py", "runtime/cli.py"],
-    "runtime/handlers/social_vote.py": [
-        "skills/mkt-vote-round/scripts/vote_state.py", "skills/mkt-vote-round/scripts/vote_update.py",
-        "skills/mkt-social-copy/scripts/check_post.py", "skills/brand-identity/scripts/render.py",
-        "skills/mkt-publish/scripts/payload.py", "<scheduler provider>", "<scheduler provider>", "runtime/cli.py"],
-    "runtime/handlers/social_vote_job.py": ["skills/mkt-vote-round/scripts/vote_update.py"],
     # the local service's messaging bridge (MSG-3a): the child process of --messaging
     "runtime/service_bridge.py": ["runtime/messaging.py"],
 }
@@ -45,9 +37,9 @@ STARTS = {
 # facade, runtime/lab.py, and are the lab's.
 PROGRAMS = ("git", "uv", "bash", "/usr/bin/osascript", "ps")  # osascript: the macOS notification the old script already sent; ps: the process listing a stop reads (runtime/run_stop.py)
 # A start whose argument list is built elsewhere in the module: where it is built.
-BUILT_ELSEWHERE = {"runtime/effects.py": "def provider_call", "runtime/handlers/published_posts.py": "def _cli",
+BUILT_ELSEWHERE = {"runtime/effects.py": "def provider_call",
                    # the ported social agent (WP-7.1): its run() and call() take a list built by the callers
-                   "runtime/handlers/social.py": "def parser_cmd", "runtime/handlers/social_vote_job.py": "def main(",
+                   "runtime/handlers/social.py": "def parser_cmd",
                    # the bridge's child (MSG-3a): Popen takes the list command() builds
                    "runtime/service_bridge.py": "def command("}
 

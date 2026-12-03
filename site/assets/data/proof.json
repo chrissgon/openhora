@@ -1751,46 +1751,6 @@
    }
   },
   {
-   "skill": "mkt-vote-round",
-   "version": "2.1.0",
-   "area": "mkt",
-   "last_full_test": "2026-11-06, passed",
-   "models": {
-    "claude-sonnet-5-5": {
-     "band": "reliable",
-     "cause": null,
-     "gate": "passed, 0.95 vs 0.48",
-     "score": "0.81",
-     "mean": "0.96",
-     "runs": "12"
-    },
-    "claude-haiku-5-5": {
-     "band": "reliable",
-     "cause": null,
-     "gate": "passed, 1.00 vs 0.42",
-     "score": "0.86",
-     "mean": "0.99",
-     "runs": "12"
-    },
-    "openrouter/deepseek/deepseek-v4.1-flash": {
-     "band": "reliable",
-     "cause": null,
-     "gate": "passed, 1.00 vs 0.50",
-     "score": "0.87",
-     "mean": "0.99",
-     "runs": "12"
-    },
-    "openrouter/openai/gpt-6-luna": {
-     "band": "reliable",
-     "cause": null,
-     "gate": "passed, 1.00 vs 0.63",
-     "score": "0.88",
-     "mean": "1.00",
-     "runs": "12"
-    }
-   }
-  },
-  {
    "skill": "ops-branch-sync",
    "version": "1.1.0",
    "area": "ops",

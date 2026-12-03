@@ -16,10 +16,6 @@
      "adopted": true
     },
     {
-     "path": "skills/mkt-vote-round/scripts/tests/conftest.py",
-     "adopted": true
-    },
-    {
      "path": "skills/ops-branch-sync/scripts/tests/conftest.py",
      "adopted": true
     },
@@ -125,10 +121,6 @@
      "adopted": true
     },
     {
-     "path": "skills/mkt-vote-round/scripts/sensitive_topics.py",
-     "adopted": true
-    },
-    {
      "path": "skills/mkt-social-profile/scripts/sensitive_topics.py",
      "adopted": true
     }
@@ -146,10 +138,6 @@
      "adopted": true
     },
     {
-     "path": "skills/mkt-vote-round/scripts/voice_stats.py",
-     "adopted": true
-    },
-    {
      "path": "skills/mkt-social-profile/scripts/voice_stats.py",
      "adopted": true
     }
@@ -160,10 +148,6 @@
    "to": [
     {
      "path": "skills/mkt-social-copy/scripts/check_post.py",
-     "adopted": true
-    },
-    {
-     "path": "skills/mkt-vote-round/scripts/check_post.py",
      "adopted": true
     }
    ]

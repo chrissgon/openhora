@@ -139,7 +139,7 @@ def test_a_skill_with_the_platform_step_has_cases_that_name_the_platform():
     # A run that reaches the step reads the platform's reference, which the runner stages only for a case that
     # names the platform: without the key, the with-skill run would look for a file that is not there.
     with_step = sorted(p.parts[-3] for p in CASE_FILES if PLATFORM_STEP in (p.parents[1] / "SKILL.md").read_text(encoding="utf-8"))
-    assert len(with_step) >= 7
+    assert len(with_step) >= 6
     for name in with_step:
         cases = json.loads((REPO / "skills" / name / "evals" / "evals.json").read_text(encoding="utf-8"))["evals"]
         assert [c["id"] for c in cases if c.get("platforms")], f"{name} has the platform step and no case names a platform"

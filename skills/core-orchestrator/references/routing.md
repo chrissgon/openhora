@@ -99,7 +99,6 @@ Match the intent column, not the example words. Skills marked (planned) are not 
 | Find pictures or short clips on the web for a short video's cutaways from given words (nothing downloaded) | mkt-video-media-search |
 | Publish or schedule a post that is already written and illustrated | mkt-publish |
 | Reply to comments on the person's own posts; write an engagement policy or set up automatic replies | mkt-engage |
-| An audience vote closed: write the post on the winning topic and propose the next round | mkt-vote-round |
 | Landing page structure and copy | mkt-landing-page (planned) |
 | SEO plan | mkt-seo (planned) |
 | Email campaign or sequence | mkt-email (planned) |

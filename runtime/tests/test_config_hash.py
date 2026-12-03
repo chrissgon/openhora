@@ -134,7 +134,7 @@ def test_an_unknown_key_is_refused_with_the_nearest_known_name(tree, capsys):
 
 
 def test_the_first_runtimes_keys_stay_valid_in_the_same_file(tree):
-    path = write_config(tree, agent="a", harness="h", mailbox="none", publisher="p", vote={"repo": "o/r"})
+    path = write_config(tree, agent="a", harness="h", mailbox="none", publisher="p")
     assert project_config.load(path)["workbench"]
 
 
@@ -146,7 +146,7 @@ def test_every_key_the_first_runtime_reads_is_known():
     known = set(project_config.FIRST_RUNTIME_KEYS) | set(project_config.TASK_RUNTIME_KEYS) | DERIVED
     pattern = re.compile(r'\bcfg(?:\[|\.get\()\s*"([A-Za-z_]+)"')
     found = set()
-    for name in ("social.py", "social_vote.py", "social_vote_job.py"):  # T6: was the first runtime's three scripts
+    for name in ("social.py",):  # T6: was the first runtime's three scripts
         found |= set(pattern.findall((handlers / name).read_text(encoding="utf-8")))
     assert found, "the scan found no key: the pattern is stale"
     assert found <= known, f"read from the file but not in the key tuples: {sorted(found - known)}"

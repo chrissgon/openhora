@@ -39,7 +39,7 @@ skills/<name>/      one folder per skill, flat; the prefix is the area (biz, pro
 agents/             four harness-neutral agents for delegated work: implementer, researcher, reviewer, social-manager
 shared/references/  security.md, the one cross-cutting reference, and platforms/: one reference and one data file per social platform
 shared/scripts/     the one source of every script more than one skill carries; scripts/sync_copies.py writes the copies
-contracts/          what skills read and write in a target project: project-layout.md, state.md, environment.md, runtime.md, secrets.md, vote-data.md
+contracts/          what skills read and write in a target project: project-layout.md, state.md, environment.md, runtime.md, secrets.md
 providers/          native implementations of requirement classes, resolved by providers/resolve.py: reader:email, publisher:<platform>,
                     messenger:<platform>, sender:email, scheduler:job, store:runtime, integration:vcs, integration:issue-tracker, integration:documents
                     (Notion and Google Drive files as sources), integration:calendar, integration:tasks, converter:document (the container that turns a source into text), exporter:document (the container that renders a CSV, workbook, Word or PDF file),
