@@ -982,7 +982,7 @@
     },
     {
       "name": "core-orchestrator",
-      "version": "5.0.0",
+      "version": "6.0.0",
       "area": "core",
       "manifest": true,
       "proof": [
@@ -3774,7 +3774,7 @@
   "default_model": null,
   "recommended_model": "demo-model-a",
   "snapshot": {
-    "commit": "1355473ecf7a",
+    "commit": "ecd28d61d801",
     "source": "docs/inventory.md"
   }
 }
