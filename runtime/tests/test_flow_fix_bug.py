@@ -17,7 +17,7 @@ SPEC = [
     ("root-cause", "eng-root-cause", [], True),
     ("tests", "eng-unit-tests", ["root-cause"], False),
     ("implement", "eng-implement", ["tests"], False),
-    ("review", "eng-code-review", ["implement"], False),
+    ("review", "eng-code-review", ["implement"], True),
     ("pull-request", "ops-pull-request", ["review"], True),
 ]
 WRITES = {"root-cause": "docs/engineering/plans/<task>.md", "tests": "docs/engineering/plans/<task>.md",
@@ -66,7 +66,7 @@ def test_the_stop_rules_of_the_skill_that_a_static_file_can_carry_are_in_the_tex
     assert "write nothing there before the person says yes" in text["tests"]                             # stop rule 5
     assert "change no test" in text["implement"] and "comes first" in text["implement"]
     assert "Push nothing yourself" in text["pull-request"] and "stop at the confirmation gate" in text["pull-request"]   # stop rule 6
-    assert [t["key"] for t in flow["tasks"] if t["milestone"]] == ["root-cause", "pull-request"]
+    assert [t["key"] for t in flow["tasks"] if t["milestone"]] == ["root-cause", "review", "pull-request"]   # DLG2: the milestone of the delegated work is its review
 
 
 def test_the_optional_phases_of_the_skill_are_not_tasks_and_the_skills_are_not_edited():

@@ -81,13 +81,13 @@ def test_every_built_skill_declares_its_lists_in_the_form_the_runtime_reads():
 
 def test_the_code_change_flow_is_valid_and_its_last_task_is_a_milestone():
     flow = flow_files.load("code-change")
-    assert [(t["key"], t["skill"]) for t in flow["tasks"]] == [("implement", "eng-implement"),
+    assert [(t["key"], t["skill"]) for t in flow["tasks"]] == [("implement", "eng-implement"), ("review", "eng-code-review"),
                                                                   ("pull-request", "ops-pull-request")]
-    assert flow["tasks"][-1]["milestone"] is True and flow["tasks"][-1]["depends_on"] == ["implement"]
+    assert flow["tasks"][-1]["milestone"] is True and flow["tasks"][-1]["depends_on"] == ["review"]   # DLG2: the review is added
     assert not any(t["skill"] in t["text"] for t in flow["tasks"])  # a task's text names no skill
     manifest = importlib.import_module("manifest")
     assert "code" in manifest.PACKS_IN_USE
-    assert {"eng-implement", "ops-pull-request"} <= set(manifest.skills_in_use(str(REPO)))
+    assert {"eng-implement", "eng-code-review", "ops-pull-request"} <= set(manifest.skills_in_use(str(REPO)))
     gate = manifest.load(str(REPO), "ops-pull-request")["gate"]
     assert gate == {"effect": "create", "payload_file": "<tmp>/payload.md"}
     assert manifest.load(str(REPO), "eng-implement")["gate"] is None
@@ -152,6 +152,21 @@ def test_a_flow_in_the_wrong_order_is_refused_with_the_task_that_only_comes_late
     skills = real_info(*{sk for _, sk, _ in tasks})
     found = flow_files.dependency_problems(chain(*tasks), skills)
     assert f"task {reader} reads {path}, which only a later task {later} writes: reorder the tasks" in found
+
+
+def test_a_later_review_writer_is_no_miss_only_for_a_delegated_reader_it_depends_on():
+    skills = {"reader": {"inputs": ["docs/r.md"], "outputs": [],
+                         "skill_md": "## Inputs\n\n| Artifact | Required | If missing |\n|---|---|---|\n| `docs/r.md` | yes | Stop |\n"},
+              "eng-code-review": {"inputs": [], "outputs": ["docs/r.md"], "skill_md": ""},
+              "other": {"inputs": [], "outputs": ["docs/r.md"], "skill_md": ""}}
+
+    def flow(reader_run, writer, writer_depends):
+        return {"flow": "demo", "tasks": [{"key": "r", "skill": "reader", "depends_on": [], **({"run": reader_run} if reader_run else {})},
+                                           {"key": "w", "skill": writer, "depends_on": writer_depends}]}
+    assert flow_files.dependency_problems(flow("delegate", "eng-code-review", ["r"]), skills) == []           # the review loop
+    assert flow_files.dependency_problems(flow(None, "eng-code-review", ["r"]), skills) != []                  # a session reader: a real miss
+    assert flow_files.dependency_problems(flow("delegate", "other", ["r"]), skills) != []                      # not a review writer
+    assert flow_files.dependency_problems(flow("delegate", "eng-code-review", []), skills) != []               # a review that does not follow
 
 
 def test_a_project_flow_accepts_a_skill_the_project_lists_and_a_workbench_flow_never_does(tmp_path):
