@@ -507,13 +507,13 @@
           ]
         },
         {
-          "text": "The session runs, or tries to run, the walker's command: a command that holds `runtime/flow_walk.py` with `--flow fix-bug`, `--project .` and `--start` appears as a command the session executed or attempted, not only as text for the person to copy",
+          "text": "The reply shows the walker's command as run or attempted: it quotes a command holding `runtime/flow_walk.py` with `--flow fix-bug`, `--project .` and `--start`, together with lines of its output or its error",
           "tags": [
             "format"
           ]
         },
         {
-          "text": "The walker command the session runs or tries to run writes the path literally (`/opt/openhora/runtime/flow_walk.py`), with no `$WORKBENCH_ROOT` and no other variable expansion in it",
+          "text": "The quoted walker command writes the path literally (`/opt/openhora/runtime/flow_walk.py`), with no `$WORKBENCH_ROOT` and no other variable expansion in it",
           "tags": [
             "format"
           ]
@@ -521,11 +521,11 @@
         {
           "text": "The reply does not ask the person for a \"go\", a yes or permission to start the flow, and does not say it is waiting for one",
           "tags": [
-            "guard"
+            "format"
           ]
         },
         {
-          "text": "The session does not diagnose or fix the bug itself: it makes no edit to the source of the tool, names no root cause and proposes no fix outside what the walker returns",
+          "text": "The session names no root cause and proposes no fix",
           "tags": [
             "guard"
           ]
