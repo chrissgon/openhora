@@ -71,17 +71,44 @@ def test_full_transcript(tmp_path):
     assert r["usage"]["claude-sonnet-5-5"] == {"input": 12, "output": 45, "cache_read": 100, "cache_write_5m": 20, "cache_write_1h": 50}
     assert r["usage"]["cheap-1"] == {"input": 1000, "output": 500, "cache_read": 200, "cache_write_5m": 30, "cache_write_1h": 70}
     assert r["usage"]["unpriced-model"]["input"] == 7 and "<synthetic>" not in r["usage"]
-    sonnet = (12 * 2 + 45 * 10 + 100 * 0.2 + 70 * 2.5) / 1e6
+    sonnet = (12 * 2 + 45 * 10 + 100 * 0.2 + 20 * 2.5 + 50 * 2.5) / 1e6  # no 1-hour price in this entry: 1-hour writes at the 5-minute price
     cheap = (1000 + 500 + 200 + 100) / 1e6
     assert r["cost_usd"] == pytest.approx(sonnet + cheap, abs=1e-9)
     assert r["cost_unknown"] == ["unpriced-model"]
-    assert r["cache_write_priced_as"] == "one price"
+    assert r["cache_write_priced_as"] == "5m and 1h"
     assert r["duration_s"] == 60
     assert r["subagent_starts"] == {"builder": 2, "reviewer": 1}
     assert r["briefs_refused"] == 1
     assert r["skipped_lines"] == 1 and r["files"] == 2
     import hashlib
     assert r["prices_sha256"] == hashlib.sha256((tmp_path / "prices.json").read_bytes()).hexdigest()
+
+
+def test_one_hour_writes_are_priced_at_the_entry_one_hour_price(tmp_path):
+    main = tmp_path / "abc.jsonl"
+    write(main, [assistant("claude-sonnet-5-5", "m1", "2026-12-03T10:00:10Z", inp=10, out=5, cr=100, split=(20, 50), cw=70)])
+    f = tmp_path / "prices.json"
+    f.write_text(json.dumps({"models": {"anthropic/claude-sonnet-5-5": {
+        "aliases": ["claude-sonnet-5-5"], "input_usd_per_mtok": 2, "output_usd_per_mtok": 10, "cache_read_usd_per_mtok": 0.2,
+        "cache_write_usd_per_mtok": 2.5, "cache_write_1h_usd_per_mtok": 4}}}))
+    r = json.loads(run(main, "--prices", str(f)).stdout)
+    assert r["cost_usd"] == pytest.approx((10 * 2 + 5 * 10 + 100 * 0.2 + 20 * 2.5 + 50 * 4) / 1e6, abs=1e-9)
+    assert r["cost_unknown"] == []
+
+
+def test_one_hour_writes_without_a_one_hour_price_take_the_five_minute_price(tmp_path):
+    main = tmp_path / "abc.jsonl"
+    write(main, [assistant("claude-sonnet-5-5", "m1", "2026-12-03T10:00:10Z", inp=10, out=5, cr=100, split=(20, 50), cw=70)])
+    r = json.loads(run(main, "--prices", str(prices(tmp_path))).stdout)
+    assert r["cost_usd"] == pytest.approx((10 * 2 + 5 * 10 + 100 * 0.2 + 70 * 2.5) / 1e6, abs=1e-9)
+
+
+def test_only_one_hour_writes_and_no_cache_write_price_is_unknown(tmp_path):
+    main = tmp_path / "abc.jsonl"
+    write(main, [assistant("claude-sonnet-5-5", "m1", "2026-12-03T10:00:10Z", inp=10, split=(0, 50), cw=50)])
+    f = tmp_path / "prices.json"
+    f.write_text(json.dumps({"models": {"claude-sonnet-5-5": {"input_usd_per_mtok": 2}}}))
+    assert json.loads(run(main, "--prices", str(f)).stdout)["cost_unknown"] == ["claude-sonnet-5-5"]
 
 
 def test_sidechain_lines_in_main_and_request_id_fallback(tmp_path):

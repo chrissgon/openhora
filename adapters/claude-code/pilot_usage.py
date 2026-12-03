@@ -12,7 +12,7 @@ to it, and any `isSidechain` lines inside the main file) and prints ONE JSON obj
   cost_usd         recomputed from the usage and the price file (runtime/prices.json, read as runtime/prices.py does); the harness's own total is never read
   cost_unknown     model ids with no price; their cost is not guessed (cost_usd is then partial)
   prices_sha256    sha256 of the price file's bytes
-  cache_write_priced_as   "one price": both cache-write kinds take the table's one cache_write price
+  cache_write_priced_as   "5m and 1h": 5-minute writes take cache_write_usd_per_mtok; 1-hour writes take cache_write_1h_usd_per_mtok when the entry has it, else the 5-minute price
   duration_s       first to last event timestamp, in seconds
   subagent_starts  number of Agent/Task tool calls per agent type
   briefs_refused   refused briefs, one per tool_use id: the delegation hook's refusal of an implementer start (a tool result
@@ -41,7 +41,7 @@ import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PER_MILLION = 1_000_000
-KINDS = ("input", "output", "cache_read", "cache_write")
+KINDS = ("input", "output", "cache_read", "cache_write", "cache_write_1h")  # cache_write is the 5-minute kind
 FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
 AGENT_TOOLS = ("Agent", "Task")
 
@@ -96,6 +96,8 @@ def expected_cost(usage: dict, entry):
         if not tokens:
             continue
         per = _price_number(entry.get(f"{kind}_usd_per_mtok"))
+        if per is None and kind == "cache_write_1h":  # an entry with no 1-hour price: 1-hour writes at the 5-minute price
+            per = _price_number(entry.get("cache_write_usd_per_mtok"))
         if per is None:
             return None
         total += tokens * per / PER_MILLION
@@ -224,7 +226,7 @@ def report(session: str, prices_path: str) -> dict:
     for model, row in usage.items():
         entry = price_of(table, model)
         priced = {"input": row["input"], "output": row["output"], "cache_read": row["cache_read"],
-                  "cache_write": row["cache_write_5m"] + row["cache_write_1h"]}
+                  "cache_write": row["cache_write_5m"], "cache_write_1h": row["cache_write_1h"]}
         value = expected_cost(priced, entry)
         if value is None:
             unknown.append(model)
@@ -235,7 +237,7 @@ def report(session: str, prices_path: str) -> dict:
         starts[kind] = starts.get(kind, 0) + 1
     duration = round(max(reader.times) - min(reader.times), 3) if reader.times else None
     return {"usage": usage, "cost_usd": round(cost, 6), "cost_unknown": sorted(unknown), "prices_sha256": digest,
-            "cache_write_priced_as": "one price", "duration_s": duration,
+            "cache_write_priced_as": "5m and 1h", "duration_s": duration,
             "subagent_starts": dict(sorted(starts.items())), "briefs_refused": len(reader.refused),
             "skipped_lines": reader.skipped, "files": reader.files}
 

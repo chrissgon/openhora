@@ -1,5 +1,5 @@
 {
-  "about": "One price table of the workbench, in dollars per million tokens, read by the runtime (a run's cost, the auto ranking, the proof page) and by the API adapter. An entry is keyed by the id its provider endpoint uses, plus the other ids the workbench writes for the same model (aliases). `source` is where the price was read and `accessed` the day. A kind an entry leaves out is unknown. Entries from OpenRouter are written by scripts/update_prices.py; re-check every other source before changing a price, and update accessed. A price older than the project's price_max_age_days (default 90) is shown as stale.",
+  "about": "One price table of the workbench, in dollars per million tokens, read by the runtime (a run's cost, the auto ranking, the proof page) and by the API adapter. An entry is keyed by the id its provider endpoint uses, plus the other ids the workbench writes for the same model (aliases). `source` is where the price was read and `accessed` the day. A kind an entry leaves out is unknown. `cache_write_usd_per_mtok` is the 5-minute cache-write price; `cache_write_1h_usd_per_mtok`, where present, is the 1-hour price. Entries from OpenRouter are written by scripts/update_prices.py; re-check every other source before changing a price, and update accessed. A price older than the project's price_max_age_days (default 90) is shown as stale.",
   "version": 1,
   "models": {
     "anthropic/claude-haiku-4-5": {
@@ -26,9 +26,10 @@
       "output_usd_per_mtok": 0.5,
       "cache_read_usd_per_mtok": 0.01,
       "cache_write_usd_per_mtok": 0.125,
+      "cache_write_1h_usd_per_mtok": 0.2,
       "source": "https://platform.claude.com/docs/en/about-claude/pricing",
-      "accessed": "2026-11-05",
-      "notes": "the base tier, for prompts up to 100,000 tokens (cache write is the 5-minute price); a request whose prompt is over 100,000 tokens, cache reads and writes counted, pays input 0.5, output 2.5, cache read 0.05 and cache write 0.625 per million tokens; the table has no tiers"
+      "accessed": "2026-12-03",
+      "notes": "the base tier, for prompts up to 100,000 tokens (cache_write is the 5-minute price, cache_write_1h the 1-hour price); a request whose prompt is over 100,000 tokens, cache reads and writes counted, pays input 0.5, output 2.5, cache read 0.05 and cache write 0.625 (1-hour 1) per million tokens; the table has no tiers"
     },
     "anthropic/claude-opus-5-5": {
       "aliases": [
@@ -38,9 +39,10 @@
       "output_usd_per_mtok": 20,
       "cache_read_usd_per_mtok": 0.2,
       "cache_write_usd_per_mtok": 5,
+      "cache_write_1h_usd_per_mtok": 8,
       "source": "https://platform.claude.com/docs/en/about-claude/pricing",
       "accessed": "2026-12-03",
-      "notes": "read from the provider's price table row for Claude Opus 5.5 (base input $4, 5-minute cache write $5, 1-hour cache write $8, cache hits $0.20, output $20 per million tokens); the table holds one cache-write price, the 5-minute one, so 1-hour writes are priced below their real price"
+      "notes": "read from the provider's price table row for Claude Opus 5.5 (base input $4, 5-minute cache write $5, 1-hour cache write $8, cache hits $0.20, output $20 per million tokens); cache_write_usd_per_mtok is the 5-minute price and cache_write_1h_usd_per_mtok the 1-hour price"
     },
     "anthropic/claude-sonnet-5-5": {
       "aliases": [
@@ -50,8 +52,9 @@
       "output_usd_per_mtok": 10,
       "cache_read_usd_per_mtok": 0.2,
       "cache_write_usd_per_mtok": 2.5,
+      "cache_write_1h_usd_per_mtok": 4,
       "source": "https://platform.claude.com/docs/en/about-claude/pricing",
-      "accessed": "2026-09-30"
+      "accessed": "2026-12-03"
     },
     "openrouter/anthropic/claude-haiku-4.5": {
       "input_usd_per_mtok": 1.0,

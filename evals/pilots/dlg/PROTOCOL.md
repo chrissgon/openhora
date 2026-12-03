@@ -105,7 +105,7 @@ The line has no free text. The spec (section 6) is the source; in short:
 - `adapter` and `adapter_version`: the harness id and its version (`claude --version`).
 - `session_model`: the model of the main session as the transcript names it.
 - `usage`: per model, from the main and every subagent transcript: `input`, `output`, `cache_read`, `cache_write_5m`, `cache_write_1h`.
-- `cost_usd`, `cost_unknown`: recomputed from usage and the price table. Both cache-write kinds are costed at the table's one price (OPEN-2). The 1-hour cache writes (13-14k tokens a round) are priced at the one cache-write price of $5 per million, while the provider's 1-hour price is $8, so the cost is understated by under $0.05 a round (accepted).
+- `cost_usd`, `cost_unknown`: recomputed from usage and the price table. Both cache-write kinds are costed at the table's one price (OPEN-2). The 1-hour cache writes (13-14k tokens a round) are priced at the one cache-write price of $5 per million, while the provider's 1-hour price is $8, so the cost is understated by under $0.05 a round (accepted). From the change that added `cache_write_1h_usd_per_mtok` to the price table, the runner prices 1-hour writes at the 1-hour price; the published lines (A1, B1, pre-adjust, A2, B2) were priced the old way and are not rewritten (the P6 report shows them recomputed).
   A model without a price is listed in `cost_unknown`, and the cost is partial.
 - `prices_sha256`, `duration_s`: the hash of the price file used, and the seconds from the first to the last event.
 - `hidden_passed`, `hidden_total`: from `score.py`.
