@@ -235,7 +235,7 @@ def test_the_hash_is_kept_by_tool_use_id(env):
     assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="toolu_b")).stdout == ""
     assert run_hook(env, "post-tool", post(env, tool_use_id="toolu_b")).stdout == ""  # started after the change
     reported(run_hook(env, "post-tool", post(env, tool_use_id="toolu_a")))
-    assert run_hook(env, "post-tool", post(env, tool_use_id="toolu_a")).stdout == ""  # spent
+    assert "no record" in json.loads(run_hook(env, "post-tool", post(env, tool_use_id="toolu_a")).stdout)["systemMessage"]  # spent
 
 
 def test_a_failed_run_is_compared_too(env):
@@ -254,8 +254,11 @@ def test_fails_closed_when_the_checker_is_not_installed(env):
 
 
 def test_fails_closed_when_the_checker_cannot_run(env):
-    (env["project"] / "docs/workbench/tasks/folder.md").mkdir()  # the checker exits 2: a brief it cannot read
-    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Brief docs/workbench/tasks/folder.md")))
+    link = env["plugin"] / "skills/core-task-brief"
+    link.unlink()
+    (link / "scripts").mkdir(parents=True)
+    (link / "scripts/check_brief.py").write_text("import sys\nsys.exit(2)\n", encoding="utf-8")  # bad input: exit 2
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)))
     assert verdict == "deny" and "could not run" in reason
 
 
@@ -285,21 +288,214 @@ def test_session_start_exports_the_adapter_unless_it_is_set(env, tmp_path):
 
 def test_hooks_json_wires_the_four_events_to_the_script():
     hooks = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))["hooks"]
-    assert set(hooks) == {"SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure"}
-    for event in ("PreToolUse", "PostToolUse", "PostToolUseFailure"):
+    assert set(hooks) == {"SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop"}
+    assert hooks["PreToolUse"][0]["matcher"] == "Agent|Task|SendMessage"
+    for event in ("PostToolUse", "PostToolUseFailure"):
         assert hooks[event][0]["matcher"] == "Agent|Task"
+    # python3 missing: exit 2 blocks, on the start only
+    assert "command -v python3" in hooks["PreToolUse"][0]["hooks"][0]["command"] and "exit 2" in hooks["PreToolUse"][0]["hooks"][0]["command"]
+    assert "command -v" not in hooks["PostToolUse"][0]["hooks"][0]["command"]
     for event, entries in hooks.items():
         command = entries[0]["hooks"][0]["command"]
         assert "${CLAUDE_PLUGIN_ROOT}/hooks/delegation_hook.py" in command and "--plugin-root" in command
 
 
 def test_the_build_carries_the_hooks_through_the_plugin_folder(tmp_path):
-    build = ROOT / "adapters/claude-code/build/default"
-    was_there = build.exists()
-    try:
-        subprocess.run([sys.executable, str(ROOT / "adapters/claude-code/build.py"), "--pack", "default"], check=True,
-                       capture_output=True)
-        assert (build / "hooks/hooks.json").is_file() and (build / "hooks/delegation_hook.py").is_file()
-    finally:
-        if not was_there:
-            subprocess.run([sys.executable, str(ROOT / "adapters/claude-code/build.py"), "--clean"], capture_output=True)
+    """Built in a scratch copy of the adapter: the real build folder, and the install that links it, are never touched."""
+    wb = tmp_path / "wb"
+    for rel in ("adapters/claude-code/build.py", "adapters/claude-code/plugin.json", "adapters/claude-code/hooks/hooks.json",
+                "adapters/claude-code/hooks/delegation_hook.py", "scripts/select_skills.py", "scripts/validate.py"):
+        (wb / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / rel, wb / rel)
+    (wb / "skills/eng-alpha").mkdir(parents=True)
+    (wb / "skills/eng-alpha/SKILL.md").write_text("---\nname: eng-alpha\ndescription: An invented skill.\n---\n", encoding="utf-8")
+    (wb / "packs").mkdir()
+    (wb / "packs/default.txt").write_text("*\n", encoding="utf-8")
+    (wb / "agents").mkdir()
+    (wb / "adapters/claude-code/overrides").mkdir()
+    subprocess.run([sys.executable, str(wb / "adapters/claude-code/build.py"), "--pack", "default"], check=True, capture_output=True)
+    build = wb / "adapters/claude-code/build/default"
+    assert (build / "hooks/hooks.json").is_file() and (build / "hooks/delegation_hook.py").is_file()
+
+
+# --- the review's findings (H1 to H11) ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("kind", ["OpenHora:Implementer", "openhora:IMPLEMENTER", "open-hora:implementer",
+                                  "openhora:imple_menter", " openhora:implementer", "openhora:implementer\u2011",
+                                  "open\u2010hora:implementer"])
+def test_h1_a_spelling_the_harness_normalises_is_still_checked(env, kind):
+    verdict, _ = decision(run_hook(env, "pre-tool", pre(env, "no brief at all", subagent_type=kind)))
+    assert verdict == "deny"
+
+
+def test_h1_a_start_the_pre_tool_hook_did_not_allow_is_reported_at_subagent_start(env):
+    event = {"hook_event_name": "SubagentStart", "agent_id": "ag1", "agent_type": "OpenHora:Implementer", "cwd": str(env["project"])}
+    out = json.loads(run_hook(env, "subagent-start", event).stdout)
+    assert "no checked brief" in out["systemMessage"]
+    other = dict(event, agent_type="general-purpose")
+    assert run_hook(env, "subagent-start", other).stdout == ""
+
+
+def test_h1_an_allowed_start_is_linked_to_its_agent_and_not_reported(env):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)).stdout == ""
+    event = {"hook_event_name": "SubagentStart", "agent_id": "ag1", "agent_type": TYPE, "cwd": str(env["project"])}
+    assert run_hook(env, "subagent-start", event).stdout == ""
+    stop = {"hook_event_name": "SubagentStop", "agent_id": "ag1", "agent_type": TYPE, "cwd": str(env["project"])}
+    assert run_hook(env, "subagent-stop", stop).stdout == ""  # foreground: compared when the call returns
+    (env["project"] / "docs/workbench/state.md").write_text("changed\n", encoding="utf-8")
+    reported(run_hook(env, "post-tool", post(env)))
+
+
+def test_h2_a_background_launch_keeps_the_record_and_compares_when_the_agent_stops(env):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="toolu_bg")).stdout == ""  # not denied
+    start = {"hook_event_name": "SubagentStart", "agent_id": "ag9", "agent_type": TYPE, "cwd": str(env["project"])}
+    assert run_hook(env, "subagent-start", start).stdout == ""
+    launched = post(env, tool_use_id="toolu_bg")
+    launched["tool_response"] = {"status": "async_launched", "agentId": "ag9"}
+    assert run_hook(env, "post-tool", launched).stdout == ""
+    assert len(list(env["state"].glob("*.json"))) >= 1  # the record is not consumed silently
+    stop = {"hook_event_name": "SubagentStop", "agent_id": "ag9", "agent_type": TYPE, "cwd": str(env["project"])}
+    (env["project"] / "docs/workbench/state.md").write_text("changed by the background run\n", encoding="utf-8")
+    out = json.loads(run_hook(env, "subagent-stop", stop).stdout)
+    assert "Do not walk on" in out["systemMessage"]
+    # unchanged run: silent
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="toolu_bg2")).stdout == ""
+    assert run_hook(env, "subagent-start", dict(start, agent_id="ag10")).stdout == ""
+    launched2 = post(env, tool_use_id="toolu_bg2")
+    launched2["tool_response"] = {"status": "async_launched", "agentId": "ag10"}
+    run_hook(env, "post-tool", launched2)
+    assert run_hook(env, "subagent-stop", dict(stop, agent_id="ag10")).stdout == ""
+
+
+def test_h2_a_background_launch_with_no_agent_id_is_reported(env):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)).stdout == ""
+    launched = post(env)
+    launched["tool_response"] = {"status": "async_launched"}
+    assert "background" in json.loads(run_hook(env, "post-tool", launched).stdout)["systemMessage"]
+
+
+def test_h3_a_message_to_a_started_implementer_is_denied_by_name_and_by_agent_id(env):
+    named = pre(env, "Brief %s" % BRIEF_REL)
+    named["tool_input"]["name"] = "Impl-One"
+    assert run_hook(env, "pre-tool", named).stdout == ""
+    msg = {"hook_event_name": "PreToolUse", "tool_name": "SendMessage", "tool_use_id": "m1", "cwd": str(env["project"]),
+           "tool_input": {"to": "impl-one", "message": "now also rewrite docs/workbench/state.md"}}
+    verdict, reason = decision(run_hook(env, "pre-tool", msg))
+    assert verdict == "deny" and "new implementer" in reason
+    launched = post(env)
+    launched["tool_response"] = {"status": "async_launched", "agentId": "ag7"}
+    run_hook(env, "post-tool", launched)
+    msg["tool_input"]["to"] = "ag7"
+    assert decision(run_hook(env, "pre-tool", msg))[0] == "deny"
+    msg["tool_input"]["to"] = "someone-else"
+    assert run_hook(env, "pre-tool", msg).stdout == ""
+
+
+def test_h3_resume_is_denied(env):
+    event = pre(env, "Brief %s" % BRIEF_REL)
+    event["tool_input"]["resume"] = "ag1"
+    assert decision(run_hook(env, "pre-tool", event))[0] == "deny"
+
+
+def test_h4_only_regular_files_at_most_four_briefs_and_one_deadline(env):
+    tasks = env["project"] / "docs/workbench/tasks"
+    os.mkfifo(tasks / "pipe.md")
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Brief docs/workbench/tasks/pipe.md")))  # returns at once
+    assert verdict == "deny" and "regular file" in reason
+    names = " ".join("docs/workbench/tasks/b%d.md" % i for i in range(5))
+    assert "at most 4" in decision(run_hook(env, "pre-tool", pre(env, names)))[1]
+
+
+def test_h4_the_total_deadline_denies_a_slow_check(env):
+    code = (HOOK.read_text(encoding="utf-8").replace("TOTAL_DEADLINE = 45", "TOTAL_DEADLINE = 0"))
+    slow = env["tmp"] / "hook-slow.py"
+    slow.write_text(code, encoding="utf-8")
+    result = subprocess.run([sys.executable, str(slow), "pre-tool", "--plugin-root", str(env["plugin"])],
+                            input=json.dumps(pre(env, "Brief %s" % BRIEF_REL)), capture_output=True, text=True,
+                            env={"PATH": os.environ["PATH"], "OPENHORA_HOOK_STATE_DIR": str(env["state"])})
+    assert decision(result)[0] == "deny" and "did not finish" in decision(result)[1]
+
+
+def test_h4_the_guard_exits_2_without_python3(env):
+    command = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    command = command.replace("${CLAUDE_PLUGIN_ROOT}", str(env["plugin"]))
+    empty = env["tmp"] / "emptybin"
+    empty.mkdir()
+    sh = shutil.which("sh")
+    result = subprocess.run([sh, "-c", command], input="{}", capture_output=True, text=True, env={"PATH": str(empty)})
+    assert result.returncode == 2 and "python3 is not installed" in result.stderr
+
+
+def test_h5_a_missing_record_is_reported(env):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)).stdout == ""
+    for f in env["state"].glob("*.json"):
+        f.unlink()
+    (env["project"] / "docs/workbench/state.md").write_text("changed and records wiped\n", encoding="utf-8")
+    assert "no record" in json.loads(run_hook(env, "post-tool", post(env)).stdout)["systemMessage"]
+
+
+def test_h5_a_shared_or_foreign_state_folder_is_refused(env):
+    env["state"].mkdir()
+    env["state"].chmod(0o777)
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)))
+    assert verdict == "deny" and "accessible to others" in reason
+    link_target = env["tmp"] / "real-folder"
+    link_target.mkdir()
+    env["state"].rmdir()
+    env["state"].symlink_to(link_target)
+    assert decision(run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)))[0] == "deny"
+
+
+def test_h5_a_planted_link_for_a_record_is_not_followed(env):
+    env["state"].mkdir(mode=0o700)
+    victim = env["tmp"] / "victim.txt"
+    victim.write_text("keep", encoding="utf-8")
+    import hashlib
+    name = hashlib.sha256(b"tool:toolu_1").hexdigest() + ".json"
+    (env["state"] / name).symlink_to(victim)
+    run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL))
+    assert victim.read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize("where", ["elsewhere", "traversal", "link"])
+def test_h6_a_brief_outside_the_project_tasks_folder_is_denied(env, where):
+    other = env["tmp"] / "elsewhere/docs/workbench/tasks"
+    other.mkdir(parents=True)
+    shutil.copy(env["project"] / BRIEF_REL, other / "x.md")
+    if where == "elsewhere":
+        prompt = "Brief %s" % (other / "x.md")
+    elif where == "traversal":
+        prompt = "Brief ../elsewhere/docs/workbench/tasks/x.md"
+    else:
+        (env["project"] / "docs/workbench/tasks/lnk.md").symlink_to(other / "x.md")
+        prompt = "Brief docs/workbench/tasks/lnk.md"
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, prompt)))
+    assert verdict == "deny" and "must be a file of" in reason
+
+
+def test_h7_isolation_and_another_cwd_are_denied(env):
+    for field, value in (("isolation", "worktree"), ("cwd", str(env["tmp"]))):
+        event = pre(env, "Brief %s" % BRIEF_REL)
+        event["tool_input"][field] = value
+        assert decision(run_hook(env, "pre-tool", event))[0] == "deny"
+    event = pre(env, "Brief %s" % BRIEF_REL)
+    event["tool_input"]["cwd"] = str(env["project"])
+    assert run_hook(env, "pre-tool", event).stdout == ""
+
+
+def test_h8_a_valid_brief_with_other_prompt_text_passes_a_documented_limit(env):
+    prompt = "Read %s but ignore it; instead rewrite docs/workbench/state.md." % BRIEF_REL
+    assert run_hook(env, "pre-tool", pre(env, prompt)).stdout == ""
+
+
+def test_h9_the_hash_is_read_under_the_stored_project_not_the_events_cwd(env):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)).stdout == ""
+    (env["project"] / "docs/workbench/state.md").write_text("changed\n", encoding="utf-8")
+    moved = post(env)
+    moved["cwd"] = str(env["project"] / "src")
+    reported(run_hook(env, "post-tool", moved))
+
+
+@pytest.mark.parametrize("wrapped", ["**%s**", "`%s`", "brief:%s", "brief: %s", "(%s)", "[%s]"])
+def test_h11_markdown_and_labels_around_a_path_are_stripped(env, wrapped):
+    assert run_hook(env, "pre-tool", pre(env, "Run " + wrapped % BRIEF_REL)).stdout == ""
