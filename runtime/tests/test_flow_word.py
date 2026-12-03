@@ -32,7 +32,6 @@ ALLOWED = (
     ("runtime/tests/test_ops_routines.py", 'old["workflow"] = 1', "the test builds a routine's record as version 1 stored it"),
     ("runtime/tests/test_channel_policy.py", '"workflows" not in operations.GROUPS', "no alias for the old group name"),
     ("runtime/tests/test_channel_policy.py", 'for stale in ("workflows", "flows")', "the old group name is refused naming the known groups"),
-    ("runtime/handlers/social_vote_job.py", "profile's own workflow", "a profile repository's own CI workflow (GitHub Actions)"),
     ("contracts/runtime.md", 'replaced "workflow" as the key', "the contract says that the routine content's key was once `workflow` (content version 2)"),
     ("docs/architecture/platform/contracts-and-references.md", "workflow files", "workflow files of a project are GitHub Actions files, not declared artifacts"),
 )

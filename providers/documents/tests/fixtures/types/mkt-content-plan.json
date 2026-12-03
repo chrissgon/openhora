@@ -1,5 +1,5 @@
 {
- "source": "docs/marketing/calendar.md of the vote-round-winner fixture of runtime/tests (a fictional person, Dana Example), copied whole: a calendar in the shape of mkt-content-plan's output template, three weeks of slots, no checker applies (slots.py computes slots, it does not check a document), so the trip is tested for lost words",
+ "source": "docs/marketing/calendar.md of a fixture (a fictional person, Dana Example), copied whole: a calendar in the shape of mkt-content-plan's output template, three weeks of slots, no checker applies (slots.py computes slots, it does not check a document), so the trip is tested for lost words",
  "cases": [
   {
    "skill": "mkt-content-plan",

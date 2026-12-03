@@ -302,7 +302,7 @@ def test_both_providers_compute_the_same_digest_for_a_pinned_job():
 
 
 def test_a_job_scheduled_with_the_pinned_path_in_its_environment_records_the_same_pin(s):
-    # A caller that schedules with UV_PYTHON set to a recorded path (the vote approval run with the variable, or a
+    # A caller that schedules with UV_PYTHON set to a recorded path (a caller run with the variable, or a
     # command of a pinned job that calls schedule) gets the same pin: the path is already the real binary.
     link = s.interpreter()
     s.env["UV_PYTHON"] = str(link)

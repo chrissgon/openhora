@@ -168,11 +168,11 @@ TASK_RUNTIME_KEYS = ("workbench", "data_dir", "store_db", "sources_dir", "area_a
                      "max_running", "default_model", "price_max_age_days", "run_retention_days", "source_versions_kept",
                      "sweep_orphan_containers", "language", "outbox", "policies", "accounts", "research", "file_ask", "media",
                      "imported_skills")
-# The top-level keys runtime/handlers/social.py, social_vote.py and social_vote_job.py read from the same file
+# The top-level keys runtime/handlers/social.py reads from the same file
 # (the social agent, which the first runtime was ported to).
 FIRST_RUNTIME_KEYS = ("agent", "harness", "model", "mailbox", "publisher", "store", "scheduler", "notification_query",
                       "first_lookback_minutes", "max_events_per_tick", "daily_cost_cap_usd", "timeout_seconds",
-                      "notify", "path", "vote")
+                      "notify", "path")
 ACCEPTED = "config:accepted-sha256"  # the store's cursor that holds the hash the person accepted last
 PLATFORM_KEYS = {"task_board": "integration:issue-tracker", "documents": "integration:documents"}
 

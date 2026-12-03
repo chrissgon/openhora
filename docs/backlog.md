@@ -8,7 +8,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - **A line here is edited in the pull request that opens or closes its issue.** A new item is an issue opened with an unused id, its labels and this file's line; a closed item's line is deleted in the pull request that closes its issue.
 - **Issues are public and nothing checks them**: before an issue is created or edited, its text is run through the private-term check (`scripts/validate.py`, the local `.private-terms`), and a text that fails is not posted (principle 8). English only, as everywhere.
 - Each item says where it came from, so none is written from generic knowledge; where it is handled is said in the item (`Plan:`, `Trigger:`, `Decision:`). Words about a skill's status follow the reliability model ([architecture/reliability-model-2026-10-02.md](architecture/reliability-model-2026-10-02.md)).
-- **History.** The full text of every item as it was moved, with the notes that opened each section, is in `git show 6d760955:docs/backlog.md`; T14, the item that moved them, closed with that move. Items closed before 2026-10-14 were in `docs/backlog-archive.md` (removed on 2026-10-14; `git show d3e60770:docs/backlog-archive.md`); the items removed on 2026-10-15 are in `git show bc830832:docs/backlog.md`; the items closed on 2026-10-16 (T15, T30 and R10 by the maintainer's decisions of 2026-10-15, FLOW-WORD by its pull request, #433, and S16, S18 and PL-validation by their own pull requests, #421, #420 and #423) are in `git show 156a08cb:docs/backlog.md`. The items closed on 2026-11-27 by the review of the backlog against the code (T28, T32, T45, EM3, EM4, AQ3, NR3 and NS7) are in `git show 3298deb9:docs/backlog.md`. Ids are never reused and never renumbered: they are cited in contracts, providers, skills, `decisions.md` and commits.
+- **History.** The full text of every item as it was moved, with the notes that opened each section, is in `git show 6d760955:docs/backlog.md`; T14, the item that moved them, closed with that move. Items closed before 2026-10-14 were in `docs/backlog-archive.md` (removed on 2026-10-14; `git show d3e60770:docs/backlog-archive.md`); the items removed on 2026-10-15 are in `git show bc830832:docs/backlog.md`; the items closed on 2026-10-16 (T15, T30 and R10 by the maintainer's decisions of 2026-10-15, FLOW-WORD by its pull request, #433, and S16, S18 and PL-validation by their own pull requests, #421, #420 and #423) are in `git show 156a08cb:docs/backlog.md`. The items closed on 2026-11-27 by the review of the backlog against the code (T28, T32, T45, EM3, EM4, AQ3, NR3 and NS7) are in `git show 3298deb9:docs/backlog.md`. The items removed on 2026-12-03 with the vote and published-posts code (PB15, PB16 and K26) are in `git show 7345a183d9fd:docs/backlog.md`. Ids are never reused and never renumbered: they are cited in contracts, providers, skills, `decisions.md` and commits.
 
 ## Security
 
@@ -102,8 +102,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 ## Brand skills and the social agent
 
 - PB6: Skill `mkt-engage`: the e-mail parser (#902, `backlog: brand and social`)
-- PB15: A weekly post vote becomes a published post (#903, `backlog: brand and social`)
-- PB16: A weekly routine that lists what was published (#904, `backlog: brand and social`)
 - PB17: `brand-profile` in the task runtime, and a flow for a person's brand (#905, `backlog: brand and social`)
 - PB25: A comment link sent in the chat starts `mkt-engage`, which runs as a task (#1054, `backlog: brand and social`)
 - PB26: The platform reference gains "Numbers a member sees", after the first real week (#1055, `backlog: brand and social`)
@@ -196,7 +194,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - K23: `ops-repo-baseline`: an existing `.github/workflows` file and a planted test value: the file is unchanged,... (#960, `backlog: audit cases`)
 - K24: `mkt-content-plan`: a slot whose pillar has no material: an empty topic and a question that names the pilla... (#961, `backlog: audit cases`)
 - K25: `mkt-social-copy`: a sensitive hit that blocks a post: the content file is `blocked` or not written, the re... (#962, `backlog: audit cases`)
-- K26: `mkt-vote-round`: fewer than three topics with material: the reply asks for material and names the pillar,... (#963, `backlog: audit cases`)
 
 ## Forward notes of the writes to the person's own accounts
 

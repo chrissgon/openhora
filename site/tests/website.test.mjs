@@ -1293,9 +1293,9 @@ describe("proof: the skill list is a list of buttons with no half listbox (DEV-2
 
   test("the search field narrows the list; Enter in the field picks the first match", async () => {
     await open();
-    await page.eval(`(() => { const q = document.getElementById("sk-q"); q.focus(); q.value = "mkt-vote"; q.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    await page.eval(`(() => { const q = document.getElementById("sk-q"); q.focus(); q.value = "mkt-engage"; q.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     const shown = await page.eval(`[...document.querySelectorAll("#sk-list li")].filter((li) => !li.hidden).map((li) => li.firstElementChild.dataset.skill)`);
-    assert.ok(shown.length >= 1 && shown.every((s) => s.includes("mkt-vote")), `shown: ${shown}`);
+    assert.ok(shown.length >= 1 && shown.every((s) => s.includes("mkt-engage")), `shown: ${shown}`);
     await page.key("Enter", "Enter", 13);
     assert.ok(await page.waitFor(`document.querySelector(".mr-name").textContent === ${JSON.stringify(shown[0])}`));
   });

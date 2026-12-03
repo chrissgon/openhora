@@ -110,8 +110,7 @@ def _read(folder: str, path, expected, what: str) -> bytes:
 def ledger_problem(resolve, root: str, platform: str, key: str, args: list, ledger):
     """Why the ledger this path would use may not be the one that decides whether `key` was published, or None. Two ways the same key can be looked up
     in another ledger and a post go out twice: the person's own environment names a ledger (a variable named PUBLISHER_<PLATFORM>_LEDGER) that the publisher,
-    started with the minimum environment, does not see; and a scheduled job for this key was pinned to a ledger by `--ledger` (the vote job does it, from the
-    tick's environment). `args` are the publisher's `publish` flags without the dry run's; `ledger` is the path a dry run printed (None: the provider names
+    started with the minimum environment, does not see; and a scheduled job for this key was pinned to a ledger by `--ledger`. `args` are the publisher's `publish` flags without the dry run's; `ledger` is the path a dry run printed (None: the provider names
     none, and there is nothing to compare). A scheduler that is not configured has no job to compare with; one that fails, times out or answers
     something else than a list of jobs is a refusal, since a job pinned to another ledger could be there."""
     if not ledger:

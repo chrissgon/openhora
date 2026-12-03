@@ -29,7 +29,6 @@ OTHERS = [      # the entries outside runtime/ and runtime/handlers/, literal
     "providers/resolve.py", "providers/store/sqlite.py", "providers/transcriber/whispercpp.py", "providers/renderer/ffmpeg.py",
     "providers/scheduler/launchd.py", "providers/scheduler/systemd.py",
     "skills/mkt-engage/scripts/policy_gate.py", "skills/mkt-engage/scripts/parse_notification.py",
-    "skills/mkt-vote-round/scripts/vote_state.py", "skills/mkt-vote-round/scripts/vote_update.py",
     "skills/mkt-social-copy/scripts/check_post.py", "skills/mkt-publish/scripts/payload.py",
     "skills/brand-identity/scripts/render.py", "skills/brand-identity/scripts/contrast.py",
     "skills/brand-voice/scripts/voice_stats.py", "skills/brand-profile/scripts/sensitive_topics.py",
@@ -69,7 +68,7 @@ OTHERS = [      # the entries outside runtime/ and runtime/handlers/, literal
     "providers/model/chat-http.py",
 ]
 ON_SYSTEM_PYTHON = RUNTIME_FILES + OTHERS
-RUNTIME = ("runtime/handlers/social.py", "runtime/handlers/social_vote_job.py")  # the scheduler starts these
+RUNTIME = ("runtime/handlers/social.py",)  # the scheduler starts this
 SYSTEM_PYTHON = (3, 9)
 REQUIRES = re.compile(r'^# requires-python = "([^"]+)"$', re.M)
 IMPORT = ("import importlib.util, sys; sys.path.insert(0, sys.argv[2]); "
