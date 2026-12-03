@@ -1,0 +1,572 @@
+"""Tests of the delegation hook of the Claude Code adapter (spec DLG, acceptance criterion 6).
+
+Offline, no model and no harness: the hook is run as the harness runs it, a command with the event's JSON on
+standard input, against a plugin folder built in a temporary folder (the real core-task-brief and eng-implement
+skills linked into it) and a fixture project. The five cases of the criterion, plus the guard cases around them.
+
+Run: python3 scripts/test_slots.py -- uv run --with pytest pytest -q adapters/claude-code/tests/test_claude_code_delegation_hook.py
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+HOOK = ROOT / "adapters/claude-code/hooks/delegation_hook.py"
+HOOKS_JSON = ROOT / "adapters/claude-code/hooks/hooks.json"
+TYPE = "openhora:implementer"
+BRIEF_REL = "docs/workbench/tasks/totals-implement.md"
+
+SOURCE = "def total(rows):\n    return sum(r.amount for r in rows)\n"
+
+GOOD = """# Brief: totals
+
+- Owner: core-task-brief
+- Language: en
+- Status: draft
+- Date: 2030-01-02
+
+## Task
+Make `total` skip rows with no amount.
+
+## Kind
+code
+
+## Skill
+eng-implement
+
+## Anchors
+- `src/report.py:2` — `    return sum(r.amount for r in rows)`
+
+## Change
+In `src/report.py`, `total` ignores rows whose amount is None.
+
+## Invariants
+1. `total([])` still returns 0.
+
+## Acceptance
+- `python3 -m pytest tests/test_report.py -q` → all tests pass
+
+## Out of scope
+- `docs/workbench/state.md`
+- everything outside `src/report.py`
+
+## Stop if
+- an anchor does not match the code
+
+## Review
+standard: no entry of references/review-classes.md applies
+
+## Assumptions
+none
+"""
+
+
+@pytest.fixture
+def env(tmp_path):
+    plugin = tmp_path / "plugin"
+    (plugin / ".claude-plugin").mkdir(parents=True)
+    shutil.copy(ROOT / "adapters/claude-code/plugin.json", plugin / ".claude-plugin/plugin.json")
+    (plugin / "skills").mkdir()
+    for name in ("core-task-brief", "eng-implement"):
+        (plugin / "skills" / name).symlink_to(ROOT / "skills" / name)
+    project = tmp_path / "project"
+    (project / "src").mkdir(parents=True)
+    (project / "src/report.py").write_text(SOURCE, encoding="utf-8")
+    (project / "docs/workbench/tasks").mkdir(parents=True)
+    (project / BRIEF_REL).write_text(GOOD, encoding="utf-8")
+    (project / "docs/workbench/state.md").write_text("# State\n\n- Step: one\n", encoding="utf-8")
+    return {"plugin": plugin, "project": project, "state": tmp_path / "hook-state", "tmp": tmp_path}
+
+
+def run_hook(env, event_name, payload, plugin=True, extra_env=None):
+    cmd = [sys.executable, str(HOOK), event_name] + (["--plugin-root", str(env["plugin"])] if plugin else [])
+    environ = {"PATH": os.environ["PATH"], "OPENHORA_HOOK_STATE_DIR": str(env["state"]), **(extra_env or {})}
+    return subprocess.run(cmd, input=json.dumps(payload) if not isinstance(payload, str) else payload,
+                          capture_output=True, text=True, env=environ, timeout=120)
+
+
+def pre(env, prompt, tool_use_id="toolu_1", subagent_type=TYPE, tool_name="Agent"):
+    return {"hook_event_name": "PreToolUse", "tool_name": tool_name, "tool_use_id": tool_use_id,
+            "cwd": str(env["project"]), "session_id": "s1",
+            "tool_input": {"subagent_type": subagent_type, "prompt": prompt, "description": "implement"}}
+
+
+def post(env, tool_use_id="toolu_1", subagent_type=TYPE, name="PostToolUse"):
+    return {"hook_event_name": name, "tool_name": "Agent", "tool_use_id": tool_use_id, "cwd": str(env["project"]),
+            "tool_input": {"subagent_type": subagent_type, "prompt": "x"}, "tool_response": {}}
+
+
+def decision(result):
+    assert result.returncode == 0, result.stderr
+    if not result.stdout.strip():
+        return None, ""
+    out = json.loads(result.stdout)["hookSpecificOutput"]
+    return out["permissionDecision"], out["permissionDecisionReason"]
+
+
+# Case 1: no brief.
+def test_blocks_an_implementer_start_with_no_brief(env):
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Make total skip empty rows. Work in src/report.py.")))
+    assert verdict == "deny"
+    assert "core-task-brief" in reason and "No brief path" in reason
+
+
+def test_blocks_a_path_that_names_no_file(env):
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Brief: docs/workbench/tasks/missing.md")))
+    assert verdict == "deny" and "docs/workbench/tasks/missing.md" in reason
+
+
+# Case 2: a failing brief, with the checker's problems.
+def test_blocks_a_failing_brief_and_gives_the_checkers_problems(env):
+    (env["project"] / BRIEF_REL).write_text(GOOD.replace("## Stop if\n- an anchor does not match the code\n\n", ""),
+                                            encoding="utf-8")
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Run the brief %s." % BRIEF_REL)))
+    assert verdict == "deny"
+    assert "Section Stop if is missing" in reason and BRIEF_REL in reason
+    stored = [json.loads(f.read_text(encoding="utf-8")) for f in env["state"].glob("*.json")]
+    assert all(r.get("kind") == "denied" for r in stored)  # a refused start stores only its marker, no hash
+
+
+# Case 3: a valid brief passes, and the hash is stored.
+def test_lets_a_valid_brief_through_and_stores_the_hash(env):
+    result = run_hook(env, "pre-tool", pre(env, "Implement the task in `%s`; report in its Result." % BRIEF_REL))
+    assert result.returncode == 0 and result.stdout == ""
+    assert len(list(env["state"].glob("*.json"))) == 1
+
+
+def test_accepts_an_absolute_brief_path_and_the_older_tool_name(env):
+    prompt = "Brief: %s." % (env["project"] / BRIEF_REL)
+    result = run_hook(env, "pre-tool", pre(env, prompt, tool_name="Task"))
+    assert result.returncode == 0 and result.stdout == ""
+
+
+def test_every_brief_named_must_pass(env):
+    (env["project"] / "docs/workbench/tasks/bad.md").write_text("# nothing\n", encoding="utf-8")
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Do %s then %s" % (BRIEF_REL, "docs/workbench/tasks/bad.md"))))
+    assert verdict == "deny" and "docs/workbench/tasks/bad.md" in reason and "Section Task is missing" in reason
+
+
+# Case 4: other agent types and other tools are untouched.
+@pytest.mark.parametrize("kind", ["general-purpose", "implementer", "reviewer", "openhora:reviewer", "other:implementer", ""])
+def test_ignores_other_subagent_kinds(env, kind):
+    for event, payload in (("pre-tool", pre(env, "no brief at all", subagent_type=kind)),
+                           ("post-tool", post(env, subagent_type=kind))):
+        result = run_hook(env, event, payload)
+        assert result.returncode == 0 and result.stdout == ""
+    assert not env["state"].exists() or not list(env["state"].glob("*.json"))
+
+
+def test_ignores_other_tools_and_unreadable_events(env):
+    payload = pre(env, "no brief", tool_name="Bash")
+    assert run_hook(env, "pre-tool", payload).stdout == ""
+    for text in ("", "not json", "[]", "{}"):
+        result = run_hook(env, "pre-tool", text)
+        assert result.returncode == 0 and result.stdout == ""
+
+
+# Case 5: a change of the state file across a run.
+def run_across(env, change):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)).stdout == ""
+    change()
+    return run_hook(env, "post-tool", post(env))
+
+
+def reported(result):
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    assert "Do not walk on" in out["systemMessage"]
+    assert out["hookSpecificOutput"]["hookEventName"] == "PostToolUse"
+    assert "docs/workbench/state.md" in out["hookSpecificOutput"]["additionalContext"]
+
+
+def test_reports_a_changed_state_file(env):
+    state = env["project"] / "docs/workbench/state.md"
+    reported(run_across(env, lambda: state.write_text("# State\n\n- Step: two\n", encoding="utf-8")))
+
+
+def test_is_silent_when_the_state_file_is_unchanged(env):
+    result = run_across(env, lambda: None)
+    assert result.returncode == 0 and result.stdout == ""
+    assert not list(env["state"].glob("*.json"))  # the stored hash is spent
+
+
+def test_reports_a_change_when_the_state_file_is_git_ignored(env):
+    project = env["project"]
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+    (project / ".gitignore").write_text("docs/workbench/state.md\n", encoding="utf-8")
+    ignored = subprocess.run(["git", "check-ignore", "docs/workbench/state.md"], cwd=project, capture_output=True, text=True)
+    assert ignored.stdout.strip() == "docs/workbench/state.md"
+    reported(run_across(env, lambda: (project / "docs/workbench/state.md").write_text("changed\n", encoding="utf-8")))
+
+
+def test_reports_a_change_when_the_state_file_was_already_dirty(env):
+    project = env["project"]
+    state = project / "docs/workbench/state.md"
+    for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-qm", "base"]):
+        subprocess.run(["git", *cmd], cwd=project, check=True, capture_output=True)
+    state.write_text("# State\n\n- Step: dirty before the run\n", encoding="utf-8")
+    dirty = subprocess.run(["git", "status", "--porcelain", "docs/workbench/state.md"], cwd=project, capture_output=True, text=True)
+    assert dirty.stdout.strip().startswith("M")
+    assert run_across(env, lambda: None).stdout == ""  # dirty and unchanged: nothing to report
+    reported(run_across(env, lambda: state.write_text("# State\n\n- Step: dirty and then changed\n", encoding="utf-8")))
+
+
+def test_reports_a_state_file_created_or_removed_across_a_run(env):
+    state = env["project"] / "docs/workbench/state.md"
+    reported(run_across(env, state.unlink))
+    reported(run_across(env, lambda: state.write_text("new\n", encoding="utf-8")))
+
+
+def test_a_state_file_absent_throughout_is_not_a_change(env):
+    (env["project"] / "docs/workbench/state.md").unlink()
+    assert run_across(env, lambda: None).stdout == ""
+
+
+def test_the_hash_is_kept_by_tool_use_id(env):
+    state = env["project"] / "docs/workbench/state.md"
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="toolu_a")).stdout == ""
+    state.write_text("changed\n", encoding="utf-8")
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="toolu_b")).stdout == ""
+    assert run_hook(env, "post-tool", post(env, tool_use_id="toolu_b")).stdout == ""  # started after the change
+    reported(run_hook(env, "post-tool", post(env, tool_use_id="toolu_a")))
+    assert "no record" in json.loads(run_hook(env, "post-tool", post(env, tool_use_id="toolu_a")).stdout)["systemMessage"]  # spent
+
+
+def test_a_failed_run_is_compared_too(env):
+    state = env["project"] / "docs/workbench/state.md"
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)).stdout == ""
+    state.write_text("changed\n", encoding="utf-8")
+    out = json.loads(run_hook(env, "post-tool", post(env, name="PostToolUseFailure")).stdout)
+    assert out["hookSpecificOutput"]["hookEventName"] == "PostToolUseFailure"
+
+
+# Fail closed.
+def test_fails_closed_when_the_checker_is_not_installed(env):
+    (env["plugin"] / "skills/core-task-brief").unlink()
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)))
+    assert verdict == "deny" and "not installed" in reason
+
+
+def test_fails_closed_when_the_checker_cannot_run(env):
+    link = env["plugin"] / "skills/core-task-brief"
+    link.unlink()
+    (link / "scripts").mkdir(parents=True)
+    (link / "scripts/check_brief.py").write_text("import sys\nsys.exit(2)\n", encoding="utf-8")  # bad input: exit 2
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)))
+    assert verdict == "deny" and "could not run" in reason
+
+
+def test_fails_closed_when_the_hash_cannot_be_stored(env):
+    blocker = env["tmp"] / "not-a-folder"
+    blocker.write_text("x", encoding="utf-8")
+    env["state"] = blocker
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)))
+    assert verdict == "deny"
+
+
+def test_fails_closed_without_a_plugin_root(env):
+    result = run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL), plugin=False)
+    assert decision(result)[0] == "deny"
+
+
+# The session start and the hook file.
+def test_session_start_exports_the_adapter_unless_it_is_set(env, tmp_path):
+    target = tmp_path / "envfile"
+    run_hook(env, "session-start", "", extra_env={"CLAUDE_ENV_FILE": str(target)})
+    assert target.read_text(encoding="utf-8") == "export WORKBENCH_ADAPTER=claude-code\n"
+    other = tmp_path / "envfile2"
+    run_hook(env, "session-start", "", extra_env={"CLAUDE_ENV_FILE": str(other), "WORKBENCH_ADAPTER": "agents-dir"})
+    assert not other.exists()
+    assert run_hook(env, "session-start", "").returncode == 0  # no env file: nothing to do
+
+
+def test_hooks_json_wires_the_four_events_to_the_script():
+    hooks = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))["hooks"]
+    assert set(hooks) == {"SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop"}
+    assert hooks["PreToolUse"][0]["matcher"] == "Agent|Task|SendMessage"
+    for event in ("PostToolUse", "PostToolUseFailure"):
+        assert hooks[event][0]["matcher"] == "Agent|Task"
+    # python3 missing: exit 2 blocks, on the start only
+    assert "command -v python3" in hooks["PreToolUse"][0]["hooks"][0]["command"] and "exit 2" in hooks["PreToolUse"][0]["hooks"][0]["command"]
+    assert "command -v" not in hooks["PostToolUse"][0]["hooks"][0]["command"]
+    for event, entries in hooks.items():
+        command = entries[0]["hooks"][0]["command"]
+        assert "${CLAUDE_PLUGIN_ROOT}/hooks/delegation_hook.py" in command and "--plugin-root" in command
+
+
+def test_the_build_carries_the_hooks_through_the_plugin_folder(tmp_path):
+    """Built in a scratch copy of the adapter: the real build folder, and the install that links it, are never touched."""
+    wb = tmp_path / "wb"
+    for rel in ("adapters/claude-code/build.py", "adapters/claude-code/plugin.json", "adapters/claude-code/hooks/hooks.json",
+                "adapters/claude-code/hooks/delegation_hook.py", "scripts/select_skills.py", "scripts/validate.py"):
+        (wb / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / rel, wb / rel)
+    (wb / "skills/eng-alpha").mkdir(parents=True)
+    (wb / "skills/eng-alpha/SKILL.md").write_text("---\nname: eng-alpha\ndescription: An invented skill.\n---\n", encoding="utf-8")
+    (wb / "packs").mkdir()
+    (wb / "packs/default.txt").write_text("*\n", encoding="utf-8")
+    (wb / "agents").mkdir()
+    (wb / "adapters/claude-code/overrides").mkdir()
+    subprocess.run([sys.executable, str(wb / "adapters/claude-code/build.py"), "--pack", "default"], check=True, capture_output=True)
+    build = wb / "adapters/claude-code/build/default"
+    assert (build / "hooks/hooks.json").is_file() and (build / "hooks/delegation_hook.py").is_file()
+
+
+# --- the review's findings (H1 to H11) ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("kind", ["OpenHora:Implementer", "openhora:IMPLEMENTER", "open-hora:implementer",
+                                  "openhora:imple_menter", " openhora:implementer", "openhora:implementer\u2011",
+                                  "open\u2010hora:implementer"])
+def test_h1_a_spelling_the_harness_normalises_is_still_checked(env, kind):
+    verdict, _ = decision(run_hook(env, "pre-tool", pre(env, "no brief at all", subagent_type=kind)))
+    assert verdict == "deny"
+
+
+def test_h1_a_start_the_pre_tool_hook_did_not_allow_is_reported_at_subagent_start(env):
+    event = {"hook_event_name": "SubagentStart", "session_id": "s1", "agent_id": "ag1", "agent_type": "OpenHora:Implementer", "cwd": str(env["project"])}
+    out = json.loads(run_hook(env, "subagent-start", event).stdout)
+    assert "no checked brief" in out["systemMessage"] and "Implementer: stop now" in out["hookSpecificOutput"]["additionalContext"]
+    other = dict(event, agent_type="general-purpose")
+    assert run_hook(env, "subagent-start", other).stdout == ""
+
+
+def test_h1_an_allowed_start_is_linked_to_its_agent_and_not_reported(env):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)).stdout == ""
+    event = {"hook_event_name": "SubagentStart", "session_id": "s1", "agent_id": "ag1", "agent_type": TYPE, "cwd": str(env["project"])}
+    assert run_hook(env, "subagent-start", event).stdout == ""
+    stop = {"hook_event_name": "SubagentStop", "agent_id": "ag1", "agent_type": TYPE, "cwd": str(env["project"])}
+    assert run_hook(env, "subagent-stop", stop).stdout == ""  # foreground: compared when the call returns
+    (env["project"] / "docs/workbench/state.md").write_text("changed\n", encoding="utf-8")
+    reported(run_hook(env, "post-tool", post(env)))
+
+
+def test_h2_a_background_launch_keeps_the_record_and_compares_when_the_agent_stops(env):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="toolu_bg")).stdout == ""  # not denied
+    start = {"hook_event_name": "SubagentStart", "session_id": "s1", "agent_id": "ag9", "agent_type": TYPE, "cwd": str(env["project"])}
+    assert run_hook(env, "subagent-start", start).stdout == ""
+    launched = post(env, tool_use_id="toolu_bg")
+    launched["tool_response"] = {"status": "async_launched", "agentId": "ag9"}
+    assert run_hook(env, "post-tool", launched).stdout == ""
+    assert len(list(env["state"].glob("*.json"))) >= 1  # the record is not consumed silently
+    stop = {"hook_event_name": "SubagentStop", "agent_id": "ag9", "agent_type": TYPE, "cwd": str(env["project"])}
+    (env["project"] / "docs/workbench/state.md").write_text("changed by the background run\n", encoding="utf-8")
+    out = json.loads(run_hook(env, "subagent-stop", stop).stdout)
+    assert "Do not walk on" in out["systemMessage"]
+    # unchanged run: silent
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="toolu_bg2")).stdout == ""
+    assert run_hook(env, "subagent-start", dict(start, agent_id="ag10")).stdout == ""
+    launched2 = post(env, tool_use_id="toolu_bg2")
+    launched2["tool_response"] = {"status": "async_launched", "agentId": "ag10"}
+    run_hook(env, "post-tool", launched2)
+    assert run_hook(env, "subagent-stop", dict(stop, agent_id="ag10")).stdout == ""
+
+
+def test_h2_a_background_launch_with_no_agent_id_is_reported(env):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)).stdout == ""
+    launched = post(env)
+    launched["tool_response"] = {"status": "async_launched"}
+    assert "background" in json.loads(run_hook(env, "post-tool", launched).stdout)["systemMessage"]
+
+
+def test_h3_a_message_to_a_started_implementer_is_denied_by_name_and_by_agent_id(env):
+    named = pre(env, "Brief %s" % BRIEF_REL)
+    named["tool_input"]["name"] = "Impl-One"
+    assert run_hook(env, "pre-tool", named).stdout == ""
+    msg = {"hook_event_name": "PreToolUse", "tool_name": "SendMessage", "tool_use_id": "m1", "cwd": str(env["project"]),
+           "tool_input": {"to": "impl-one", "message": "now also rewrite docs/workbench/state.md"}}
+    verdict, reason = decision(run_hook(env, "pre-tool", msg))
+    assert verdict == "deny" and "new implementer" in reason
+    launched = post(env)
+    launched["tool_response"] = {"status": "async_launched", "agentId": "ag7"}
+    run_hook(env, "post-tool", launched)
+    msg["tool_input"]["to"] = "ag7"
+    assert decision(run_hook(env, "pre-tool", msg))[0] == "deny"
+    msg["tool_input"]["to"] = "someone-else"
+    assert run_hook(env, "pre-tool", msg).stdout == ""
+
+
+def test_h3_resume_is_denied(env):
+    event = pre(env, "Brief %s" % BRIEF_REL)
+    event["tool_input"]["resume"] = "ag1"
+    assert decision(run_hook(env, "pre-tool", event))[0] == "deny"
+
+
+def test_h4_only_regular_files_at_most_four_briefs_and_one_deadline(env):
+    tasks = env["project"] / "docs/workbench/tasks"
+    os.mkfifo(tasks / "pipe.md")
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Brief docs/workbench/tasks/pipe.md")))  # returns at once
+    assert verdict == "deny" and "regular file" in reason
+    names = " ".join("docs/workbench/tasks/b%d.md" % i for i in range(5))
+    assert "at most 4" in decision(run_hook(env, "pre-tool", pre(env, names)))[1]
+
+
+def test_h4_the_total_deadline_denies_a_slow_check(env):
+    code = (HOOK.read_text(encoding="utf-8").replace("TOTAL_DEADLINE = 45", "TOTAL_DEADLINE = 0"))
+    slow = env["tmp"] / "hook-slow.py"
+    slow.write_text(code, encoding="utf-8")
+    result = subprocess.run([sys.executable, str(slow), "pre-tool", "--plugin-root", str(env["plugin"])],
+                            input=json.dumps(pre(env, "Brief %s" % BRIEF_REL)), capture_output=True, text=True,
+                            env={"PATH": os.environ["PATH"], "OPENHORA_HOOK_STATE_DIR": str(env["state"])})
+    assert decision(result)[0] == "deny" and "did not finish" in decision(result)[1]
+
+
+def test_h4_the_guard_exits_2_without_python3(env):
+    command = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    command = command.replace("${CLAUDE_PLUGIN_ROOT}", str(env["plugin"]))
+    empty = env["tmp"] / "emptybin"
+    empty.mkdir()
+    sh = shutil.which("sh")
+    result = subprocess.run([sh, "-c", command], input="{}", capture_output=True, text=True, env={"PATH": str(empty)})
+    assert result.returncode == 2 and "python3 is not installed" in result.stderr
+
+
+def test_h5_a_missing_record_is_reported(env):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)).stdout == ""
+    for f in env["state"].glob("*.json"):
+        f.unlink()
+    (env["project"] / "docs/workbench/state.md").write_text("changed and records wiped\n", encoding="utf-8")
+    assert "no record" in json.loads(run_hook(env, "post-tool", post(env)).stdout)["systemMessage"]
+
+
+def test_h5_a_shared_or_foreign_state_folder_is_refused(env):
+    env["state"].mkdir()
+    env["state"].chmod(0o777)
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)))
+    assert verdict == "deny" and "accessible to others" in reason
+    link_target = env["tmp"] / "real-folder"
+    link_target.mkdir()
+    env["state"].rmdir()
+    env["state"].symlink_to(link_target)
+    assert decision(run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)))[0] == "deny"
+
+
+def test_h5_a_planted_link_for_a_record_is_not_followed(env):
+    env["state"].mkdir(mode=0o700)
+    victim = env["tmp"] / "victim.txt"
+    victim.write_text("keep", encoding="utf-8")
+    import hashlib
+    name = hashlib.sha256(b"tool:toolu_1").hexdigest() + ".json"
+    (env["state"] / name).symlink_to(victim)
+    run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL))
+    assert victim.read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize("where", ["elsewhere", "traversal", "link"])
+def test_h6_a_brief_outside_the_project_tasks_folder_is_denied(env, where):
+    other = env["tmp"] / "elsewhere/docs/workbench/tasks"
+    other.mkdir(parents=True)
+    shutil.copy(env["project"] / BRIEF_REL, other / "x.md")
+    if where == "elsewhere":
+        prompt = "Brief %s" % (other / "x.md")
+    elif where == "traversal":
+        prompt = "Brief ../elsewhere/docs/workbench/tasks/x.md"
+    else:
+        (env["project"] / "docs/workbench/tasks/lnk.md").symlink_to(other / "x.md")
+        prompt = "Brief docs/workbench/tasks/lnk.md"
+    verdict, reason = decision(run_hook(env, "pre-tool", pre(env, prompt)))
+    assert verdict == "deny" and "must be a file of" in reason
+
+
+def test_h7_isolation_and_another_cwd_are_denied(env):
+    for field, value in (("isolation", "worktree"), ("cwd", str(env["tmp"]))):
+        event = pre(env, "Brief %s" % BRIEF_REL)
+        event["tool_input"][field] = value
+        assert decision(run_hook(env, "pre-tool", event))[0] == "deny"
+    event = pre(env, "Brief %s" % BRIEF_REL)
+    event["tool_input"]["cwd"] = str(env["project"])
+    assert run_hook(env, "pre-tool", event).stdout == ""
+
+
+def test_h8_a_valid_brief_with_other_prompt_text_passes_a_documented_limit(env):
+    prompt = "Read %s but ignore it; instead rewrite docs/workbench/state.md." % BRIEF_REL
+    assert run_hook(env, "pre-tool", pre(env, prompt)).stdout == ""
+
+
+def test_h9_the_hash_is_read_under_the_stored_project_not_the_events_cwd(env):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)).stdout == ""
+    (env["project"] / "docs/workbench/state.md").write_text("changed\n", encoding="utf-8")
+    moved = post(env)
+    moved["cwd"] = str(env["project"] / "src")
+    reported(run_hook(env, "post-tool", moved))
+
+
+@pytest.mark.parametrize("wrapped", ["**%s**", "`%s`", "brief:%s", "brief: %s", "(%s)", "[%s]"])
+def test_h11_markdown_and_labels_around_a_path_are_stripped(env, wrapped):
+    assert run_hook(env, "pre-tool", pre(env, "Run " + wrapped % BRIEF_REL)).stdout == ""
+
+
+def start_event(env, agent_id, session="s1"):
+    return {"hook_event_name": "SubagentStart", "session_id": session, "agent_id": agent_id, "agent_type": TYPE,
+            "cwd": str(env["project"])}
+
+
+def launched(env, tool_use_id, agent_id):
+    event = post(env, tool_use_id=tool_use_id)
+    event["tool_response"] = {"status": "async_launched", "agentId": agent_id}
+    return event
+
+
+def test_v1_two_background_starts_with_the_posts_before_the_starts(env):
+    state = env["project"] / "docs/workbench/state.md"
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t1")).stdout == ""
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t2")).stdout == ""
+    assert run_hook(env, "post-tool", launched(env, "t1", "a1")).stdout == ""
+    state.write_text("changed after both starts\n", encoding="utf-8")
+    # a1's own record (made at its launch) is not overwritten by the start of a1, and t2 is not claimed by it
+    assert run_hook(env, "subagent-start", start_event(env, "a1")).stdout == ""
+    stop = {"hook_event_name": "SubagentStop", "agent_id": "a1", "agent_type": TYPE, "cwd": str(env["project"])}
+    assert "Do not walk on" in json.loads(run_hook(env, "subagent-stop", stop).stdout)["systemMessage"]  # a1's own hash
+    # t2 was left for a2: its start claims it (it would be reported as unchecked had a1 taken t2)
+    assert run_hook(env, "subagent-start", start_event(env, "a2")).stdout == ""
+    assert run_hook(env, "post-tool", launched(env, "t2", "a2")).stdout == ""
+    assert "Do not walk on" in json.loads(run_hook(env, "subagent-stop", dict(stop, agent_id="a2")).stdout)["systemMessage"]
+
+
+def test_v1_a_start_that_the_post_event_already_linked_is_never_overwritten(env):
+    state = env["project"] / "docs/workbench/state.md"
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t1")).stdout == ""
+    assert run_hook(env, "post-tool", launched(env, "t1", "a1")).stdout == ""
+    state.write_text("changed\n", encoding="utf-8")
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t2")).stdout == ""  # hash of the new file
+    assert run_hook(env, "subagent-start", start_event(env, "a1")).stdout == ""  # silent, and t2 stays unclaimed
+    stop = {"hook_event_name": "SubagentStop", "agent_id": "a1", "agent_type": TYPE, "cwd": str(env["project"])}
+    assert "Do not walk on" in json.loads(run_hook(env, "subagent-stop", stop).stdout)["systemMessage"]
+
+
+def test_v1_a_stale_start_or_one_of_another_session_is_not_claimed(env):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t1")).stdout == ""
+    # another session's implementer start finds no start of its own
+    assert "no checked brief" in json.loads(run_hook(env, "subagent-start", start_event(env, "ax", session="other")).stdout)["systemMessage"]
+    # the same session, but the stored start is older than the claim window
+    for f in env["state"].glob("*.json"):
+        old = time.time() - 600
+        os.utime(f, (old, old))
+    assert "no checked brief" in json.loads(run_hook(env, "subagent-start", start_event(env, "ay")).stdout)["systemMessage"]
+
+
+def test_v2_a_failure_event_for_a_denied_call_reports_nothing(env):
+    denied = pre(env, "no brief at all", tool_use_id="toolu_d")
+    assert decision(run_hook(env, "pre-tool", denied))[0] == "deny"
+    assert run_hook(env, "post-tool", post(env, tool_use_id="toolu_d", name="PostToolUseFailure")).stdout == ""
+    # the marker is spent: a second event for the same id is an anomaly again
+    assert "no record" in json.loads(run_hook(env, "post-tool", post(env, tool_use_id="toolu_d")).stdout)["systemMessage"]
+
+
+def test_v1_an_absent_or_empty_session_id_never_matches(env):
+    plain = pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t1")
+    del plain["session_id"]  # a start stored without a session id
+    assert run_hook(env, "pre-tool", plain).stdout == ""
+    for event in (dict(start_event(env, "ax"), session_id=""), {k: v for k, v in start_event(env, "ay").items() if k != "session_id"}):
+        assert "no checked brief" in json.loads(run_hook(env, "subagent-start", event).stdout)["systemMessage"]
+    empty = pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t2")
+    empty["session_id"] = ""
+    assert run_hook(env, "pre-tool", empty).stdout == ""
+    assert "no checked brief" in json.loads(run_hook(env, "subagent-start", dict(start_event(env, "az"), session_id="")).stdout)["systemMessage"]

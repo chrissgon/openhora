@@ -124,6 +124,7 @@ Match the intent column, not the example words. Skills marked (planned) are not 
 |--------|-------|
 | Set up a project for the workbench: docs layout, state, autonomy, project instructions | core-project-init |
 | Create or update the project's instruction file | core-agents-md |
+| Write the brief another model executes one decided task from (the delegated task of a flow); check a brief | core-task-brief |
 | Interrogate me about a plan until we agree | core-clarify |
 | Research a question with sources | core-research |
 | Find what's wrong with this plan or artifact; stress-test it; a second opinion before building | core-critique |
