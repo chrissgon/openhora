@@ -22,7 +22,11 @@ post-tool   After the call (also on failure): compares the hash, stored by proje
             of a record, to the session and the person. A launch in the background (`status: async_launched`) keeps
             the record under the agent id.
 subagent-stop  For a background implementer: the same comparison when the agent stops.
-session-start  Exports WORKBENCH_ADAPTER=claude-code through $CLAUDE_ENV_FILE when the variable is not set.
+session-start  Exports WORKBENCH_ADAPTER=claude-code through $CLAUDE_ENV_FILE when the variable is not set. When
+            WORKBENCH_ROOT is set and non-empty in the hook's environment (one line, no control characters), it also
+            exports it (shlex-quoted, unless the env file already sets it) and gives the session, as the
+            additionalContext of the SessionStart output, `The environment variable WORKBENCH_ROOT is set to <path>.`
+            Unset or empty: nothing is said or exported (the path is never derived from the plugin root).
 
 Everything else is left alone: no output, exit 0. Standard library only. OPENHORA_HOOK_STATE_DIR replaces the folder that
 holds the records (tests); the same checks apply to it.
@@ -32,6 +36,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -365,6 +370,27 @@ def subagent_stop(event, plugin_root):
     return report("SubagentStop", CHANGED, context=False)
 
 
+def clean_path(value):
+    """The value when it is one line of printable text, else None (the path is data: nothing is guessed or repaired)."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    if any(unicodedata.category(c)[0] == "C" or unicodedata.category(c) in ("Zl", "Zp") for c in value):
+        return None
+    return value
+
+
+def env_file_sets(target, name):
+    """True when the env file already has a line that sets `name` (or when it cannot be read, so nothing is overridden)."""
+    try:
+        with open(target, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    return any(re.match(r"\s*(export\s+)?%s=" % re.escape(name), line) for line in lines)
+
+
 def session_start():
     target = os.environ.get("CLAUDE_ENV_FILE")
     if target and not os.environ.get("WORKBENCH_ADAPTER"):
@@ -373,6 +399,18 @@ def session_start():
                 fh.write("export WORKBENCH_ADAPTER=%s\n" % ADAPTER_ID)
         except OSError:
             pass
+    root = clean_path(os.environ.get("WORKBENCH_ROOT"))
+    if root is None:
+        return 0  # unset, empty or not one clean line: say nothing, export nothing (the path is never guessed)
+    try:
+        if target and not env_file_sets(target, "WORKBENCH_ROOT"):
+            with open(target, "a", encoding="utf-8") as fh:
+                fh.write("export WORKBENCH_ROOT=%s\n" % shlex.quote(root))
+        out = {"hookSpecificOutput": {"hookEventName": "SessionStart",
+                                      "additionalContext": "The environment variable WORKBENCH_ROOT is set to %s." % root}}
+        print(json.dumps(out))
+    except (OSError, ValueError):
+        pass  # a failure writes nothing and never blocks
     return 0
 
 

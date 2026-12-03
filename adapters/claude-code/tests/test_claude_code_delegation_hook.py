@@ -288,6 +288,52 @@ def test_session_start_exports_the_adapter_unless_it_is_set(env, tmp_path):
     assert run_hook(env, "session-start", "").returncode == 0  # no env file: nothing to do
 
 
+def session_start_with(env, tmp_path, root, name="envfile", prefill=None):
+    target = tmp_path / name
+    if prefill is not None:
+        target.write_text(prefill, encoding="utf-8")
+    extra = {"CLAUDE_ENV_FILE": str(target), "WORKBENCH_ADAPTER": "claude-code"}
+    if root is not None:
+        extra["WORKBENCH_ROOT"] = root
+    result = run_hook(env, "session-start", "", extra_env=extra)
+    return result, (target.read_text(encoding="utf-8") if target.exists() else "")
+
+
+def test_session_start_passes_a_set_workbench_root_as_context_and_export(env, tmp_path):
+    result, written = session_start_with(env, tmp_path, "/opt/open hora's")
+    assert result.returncode == 0
+    assert json.loads(result.stdout) == {"hookSpecificOutput": {
+        "hookEventName": "SessionStart",
+        "additionalContext": "The environment variable WORKBENCH_ROOT is set to /opt/open hora's."}}
+    import shlex
+    assert written == "export WORKBENCH_ROOT=%s\n" % shlex.quote("/opt/open hora's")
+
+
+def test_session_start_says_and_exports_nothing_for_an_unset_or_empty_root(env, tmp_path):
+    for root in (None, "", "   "):
+        result, written = session_start_with(env, tmp_path, root, name="f%s" % (root is None))
+        assert result.returncode == 0 and result.stdout == "" and written == ""
+
+
+@pytest.mark.parametrize("bad", ["/opt/a\nexport X=1", "/opt/a\rb", "/opt/a\x1bb", "/opt/a\u2028b"])
+# A NUL cannot be in an environment variable; clean_path refuses it all the same.
+def test_session_start_refuses_a_root_that_is_not_one_clean_line(env, tmp_path, bad):
+    result, written = session_start_with(env, tmp_path, bad)
+    assert result.returncode == 0 and result.stdout == "" and written == ""
+
+
+def test_session_start_keeps_a_root_the_env_file_already_sets(env, tmp_path):
+    result, written = session_start_with(env, tmp_path, "/opt/new", prefill="export WORKBENCH_ROOT=/opt/old\n")
+    assert written == "export WORKBENCH_ROOT=/opt/old\n"
+    assert "/opt/new" in json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_session_start_writes_no_output_when_the_env_file_cannot_be_written(env, tmp_path):
+    result = run_hook(env, "session-start", "", extra_env={
+        "CLAUDE_ENV_FILE": str(tmp_path / "missing" / "f"), "WORKBENCH_ROOT": "/opt/x"})
+    assert result.returncode == 0 and result.stdout == ""
+
+
 def test_hooks_json_wires_the_four_events_to_the_script():
     hooks = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))["hooks"]
     assert set(hooks) == {"SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop"}
