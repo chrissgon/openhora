@@ -5,11 +5,11 @@
   </picture>
 </h1>
 
-**The end-to-end, security-focused AI workbench you can leave working unattended, because proof decides what runs.**
+**Run your work processes with AI, on the model you choose, with nothing leaving without your approval.**
 
-MIT licence · self-hosted · no telemetry
+multi-AI · spending limits · self-hosted
 
-Harness-agnostic skills, agents and flows that let an AI build a digital solution end to end: business, product, brand, design, engineering, delivery, marketing, and AI inside the product. A skill reads and writes artifacts in the target project's `docs/` folder, so later phases, other skills and other people find what earlier ones produced.
+Harness-agnostic skills, agents and flows that let an AI run your work processes: business, product, brand, design, engineering, delivery, marketing, and AI inside the product. A skill reads and writes artifacts in the target project's `docs/` folder, so later phases, other skills and other people find what earlier ones produced.
 
 The skills, their areas and how each one stands under the reliability model are listed in [docs/inventory.md](docs/inventory.md); the areas and how they chain are in [docs/area-map.md](docs/area-map.md). The rules every file follows are in [AGENTS.md](AGENTS.md).
 
