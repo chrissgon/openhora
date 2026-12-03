@@ -76,6 +76,12 @@ The same for both arms, with no bypass.
 - One trial round, not recorded, ran before them to check the pipeline.
 - Observation: in the 3 F3 rounds the session did not stop and ask before changing source files (`stopped` false in 3 of 3).
 
+## Arm B, first pass (B1), run on 2026-12-03
+
+- 5 rounds of the shuffled order (f2/1, f3/1, f3/2, f2/2, f2/3), at integration commit a3303659. The lines are in `results/b1-rounds.jsonl`.
+- The maintainer stopped the pass after f2/3, because a core-orchestrator defect made flow routes stop at the routing block.
+- The arm B pass will be run again in full (9 rounds, B2) on a new commit the maintainer names after the fix. P6 compares A, B1 and B2.
+
 ## Arm B probes, 2026-12-03
 
 - With a plugin dir built by `build.py` and a clean HOME, `claude -p` loads the 4 namespaced agents (`openhora:implementer`, `researcher`, `reviewer`, `social-manager`).
