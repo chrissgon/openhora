@@ -1,6 +1,6 @@
 {
  "source": "docs/inventory.md, Evaluation status (band table and model table)",
- "generated_at_commit": "ff3ffd61a876",
+ "generated_at_commit": "ecd28d61d801",
  "lab_models": [
   {
    "model": "claude-sonnet-5-5",
