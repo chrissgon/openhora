@@ -92,4 +92,4 @@ Probed on 2026-12-03 in the cloud VM, once. Not repeated since, and not proof fo
 - The transcript form of a refused brief (OPEN-3), until DLG4 is merged.
 - That three rounds per cell make the cost ratio stable. They do not prove it; the report says so (principle 10).
 - The price of the strong model (OPEN-1).
-- The transcript facts the usage script relies on (one message on several lines, the cache-write split, the subagents folder) were read from one probe file of Claude Code 2.1.x, not from a full arm B session.
+- The transcript facts the usage script relies on (one message on several lines, the cache-write split, the subagents folder) were read from one small session file of Claude Code 2.1.x, not from a full arm B session.

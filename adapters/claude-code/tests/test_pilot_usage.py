@@ -10,7 +10,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "adapters/claude-code/pilot_usage.py"
-PROBE = Path("/root/.claude/projects/-tmp-claude-0-probe/700c2385-5531-428b-9c28-27a321a6d4f0.jsonl")
 
 
 def assistant(model, mid, ts, inp=0, out=0, cr=0, cw=None, split=None, rid=None, content=None, side=False):
@@ -112,24 +111,21 @@ def test_help():
     assert p.returncode == 0 and "--session" in p.stdout
 
 
-@pytest.mark.skipif(not PROBE.is_file(), reason="the probe transcript is not on this machine")
-def test_real_probe_transcript():
-    p = run(PROBE)
-    assert p.returncode == 0, p.stderr
-    r = json.loads(p.stdout)
-    last = None
-    for line in PROBE.read_text().splitlines():
-        try:
-            d = json.loads(line)
-        except ValueError:
-            continue
-        if d.get("type") == "assistant" and isinstance(d.get("message", {}).get("usage"), dict):
-            last = d["message"]
-    u = last["usage"]
-    row = r["usage"][last["model"]]
-    assert row["input"] == u["input_tokens"] and row["output"] == u["output_tokens"]
-    assert row["cache_read"] == u["cache_read_input_tokens"]
-    assert row["cache_write_5m"] + row["cache_write_1h"] == u["cache_creation_input_tokens"]
+def test_transcript_shaped_like_the_harness_writes_it(tmp_path):
+    """One assistant line with the harness's usage shape (extra keys, a 1-hour-only cache write): the figures come out as written."""
+    line = {"type": "assistant", "timestamp": "2026-12-03T04:16:57.145Z", "isSidechain": False, "requestId": "req_1",
+            "message": {"model": "claude-sonnet-5-5", "id": "msg_1", "content": [{"type": "text", "text": "ok"}],
+                        "usage": {"input_tokens": 2, "cache_creation_input_tokens": 18201, "cache_read_input_tokens": 13918,
+                                  "output_tokens": 4, "output_tokens_details": {"thinking_tokens": 0},
+                                  "server_tool_use": {"web_search_requests": 0}, "service_tier": "standard",
+                                  "cache_creation": {"ephemeral_1h_input_tokens": 18201, "ephemeral_5m_input_tokens": 0},
+                                  "iterations": [{"input_tokens": 2, "output_tokens": 4}]}}}
+    main = tmp_path / "s.jsonl"
+    write(main, [{"type": "attachment", "timestamp": "2026-12-03T04:16:56.054Z"}, line, {"type": "last-prompt"}])
+    r = json.loads(run(main, "--prices", str(prices(tmp_path))).stdout)
+    assert r["usage"] == {"claude-sonnet-5-5": {"input": 2, "output": 4, "cache_read": 13918, "cache_write_5m": 0,
+                                                "cache_write_1h": 18201}}
+    assert r["duration_s"] == pytest.approx(1.091)
 
 
 def test_price_lookup_agrees_with_the_runtime_table():
