@@ -80,6 +80,7 @@ Probed on 2026-12-03 in the cloud VM, once. Not repeated since, and not proof fo
 
 - `claude -p "reply ok"` inside the cloud VM authenticates. The harness injects the credential through `ANTHROPIC_BASE_URL`, and an account UUID is in the environment.
 - It ran on the default model.
+- A clean `HOME` was also tested once in the cloud VM and authenticated there. It is untested on the maintainer's machine.
 - `--output-format json` returns `total_cost_usd`, `usage` and `modelUsage` per model, and `subagent_stats`.
 - The session file lands under `~/.claude/projects/<cwd slug>/<session-id>.jsonl`.
 - `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is 1 in that VM's environment. So the VM is not where arm B can be shown to run.
@@ -87,7 +88,7 @@ Probed on 2026-12-03 in the cloud VM, once. Not repeated since, and not proof fo
 ## What is not yet verified
 
 - That arm B runs with subagents on the maintainer's machine, and with which spawn depth.
-- That a clean home keeps the login there (how the credential is found without the global files).
+- That a clean home keeps the login on the maintainer's machine (how the credential is found without the global files).
 - The transcript form of a refused brief (OPEN-3), until DLG4 is merged.
 - That three rounds per cell make the cost ratio stable. They do not prove it; the report says so (principle 10).
 - The price of the strong model (OPEN-1).

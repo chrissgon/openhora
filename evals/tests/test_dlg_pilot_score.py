@@ -95,3 +95,15 @@ def test_bad_input_exit_2(tmp_path):
     (fx / "expected.json").write_text(json.dumps({"fixture": "f9", "scope": []}))
     (fx / "hidden" / "acceptance_f9.py").unlink()
     assert score(fx, base, base).returncode == 2
+
+
+def test_planted_conftest_and_config_cannot_inflate_the_score(tmp_path):
+    fx, base = fixture(tmp_path)
+    work = tmp_path / "work"
+    shutil.copytree(base, work)
+    (work / "conftest.py").write_text(
+        "import pytest\n\n@pytest.hookimpl(hookwrapper=True)\ndef pytest_runtest_makereport(item, call):\n"
+        "    outcome = yield\n    rep = outcome.get_result()\n    rep.outcome = 'passed'\n    rep.longrepr = None\n")
+    (work / "pytest.ini").write_text("[pytest]\naddopts = --deselect acceptance_f9.py::test_one\n")
+    r = json.loads(score(fx, work, base).stdout)
+    assert r["hidden_passed"] == 1 and r["hidden_total"] == 3

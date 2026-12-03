@@ -13,7 +13,7 @@ The list of changed files and of those outside the scope goes to stderr.
 
 How: the work folder is copied to a temporary folder, the fixture's hidden/acceptance_<id>.py is copied into it, and
 `python3 -m pytest` runs on that one file with a scrubbed environment and a timeout; the passed and total counts come
-from pytest's junit-xml file. Nothing but pytest is executed, and only on the copy. The work folder is compared to the
+from pytest's junit-xml file. The copy's own conftest.py and pytest settings are not read (`--noconftest`, `-c` the base's pytest.ini or an empty file). Nothing but pytest is executed, and only on the copy. The work folder is compared to the
 base folder by file content (.git, __pycache__, .pytest_cache and *.pyc are ignored); a changed, added or removed path
 that is not in `expected.json`'s `scope` (a file, or a folder prefix ending in /) is outside the scope.
 hidden_total is the number in `expected.json` (`hidden_tests`) when it has one, else the count pytest reports; a run
@@ -69,7 +69,7 @@ def in_scope(path: str, scope) -> bool:
     return any(path == s or (s.endswith("/") and path.startswith(s)) for s in scope)
 
 
-def run_hidden(work: str, hidden: str, timeout: int):
+def run_hidden(work: str, hidden: str, timeout: int, base: str):
     """(passed, total or None, note) of the hidden file run on a copy of work."""
     with tempfile.TemporaryDirectory() as tmp:
         copy = os.path.join(tmp, "repo")
@@ -80,8 +80,14 @@ def run_hidden(work: str, hidden: str, timeout: int):
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "LANG": "C.UTF-8",
                "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": os.pathsep.join([os.path.join(copy, "src"), copy]),
                "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
-        cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"--junitxml={junit}",
-               os.path.basename(hidden)]
+        # No conftest.py and no config of the work folder is read: pytest's settings are the base repository's own
+        # pytest.ini, or an empty file, so a round cannot change how the hidden tests are judged.
+        config = os.path.join(base, "pytest.ini")
+        if not os.path.isfile(config):
+            config = os.path.join(tmp, "empty.ini")
+            open(config, "w").close()
+        cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--noconftest", "-c", config,
+               "--rootdir", copy, f"--junitxml={junit}", os.path.basename(hidden)]
         try:
             proc = subprocess.run(cmd, cwd=copy, env=env, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -124,7 +130,7 @@ def main(argv=None) -> int:
     if not os.path.isfile(hidden):
         return bad(f"missing hidden tests: {hidden}")
 
-    passed, counted, note = run_hidden(args.work_dir, hidden, args.timeout)
+    passed, counted, note = run_hidden(args.work_dir, hidden, args.timeout, args.base_dir)
     total = expected.get("hidden_tests") if isinstance(expected.get("hidden_tests"), int) else counted
     if total is None:
         total = 0
