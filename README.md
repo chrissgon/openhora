@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-**The end-to-end, security-focused AI workbench you can leave working unattended, because proof decides what runs.**
+**Run your work processes with AI, on the model you choose, with nothing leaving without your approval.**
 
 MIT licence · self-hosted · no telemetry
 
