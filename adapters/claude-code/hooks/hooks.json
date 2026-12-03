@@ -1,0 +1,35 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/delegation_hook.py\" session-start --plugin-root \"${CLAUDE_PLUGIN_ROOT}\"", "timeout": 10 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/delegation_hook.py\" pre-tool --plugin-root \"${CLAUDE_PLUGIN_ROOT}\"", "timeout": 90 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/delegation_hook.py\" post-tool --plugin-root \"${CLAUDE_PLUGIN_ROOT}\"", "timeout": 30 }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/delegation_hook.py\" post-tool --plugin-root \"${CLAUDE_PLUGIN_ROOT}\"", "timeout": 30 }
+        ]
+      }
+    ]
+  }
+}

@@ -50,7 +50,7 @@ WB="$PWD" S="$(mktemp -d)" OUT="$(mktemp -d)" && mkdir -p "$S/home" "$S/proj" \
 - `run-text.sh`, `run_text.py`, `text_probe_stub.py`: the text runner and its probe ("Text runs", below); `adapter.json` lists them as `text_files`.
 - `listing_budget.py`: the skill-listing budget of a pack, printed or written into a settings file (above); `installed/`, git-ignored, holds its record of what it wrote.
 - `connectors.json` (when needed): which requirement classes this harness satisfies through connectors, read by `scripts/doctor.py --harness claude-code`.
-- `hooks/` (when needed): validation hooks, referenced from `plugin.json`.
+- `hooks/hooks.json` and `hooks/delegation_hook.py`: the delegation hook ("The delegation hook", below). `build.py` links the folder into every build, where the harness loads `hooks/hooks.json` by its default place; `plugin.json` names no `hooks` key.
 
 ## Limitations
 
@@ -79,9 +79,50 @@ The manifest also says how each credential is billed (`contracts/secrets.md`, "H
 
 Lab evidence of the gate file's lab models comes from tests the maintainer runs on the maintainer's account (`evals/README.md`). A run made with a stand-in runner or grader, such as this adapter's tests and the container job, is not evidence: the runner writes its files into a scratch tree inside the run folder, never into a skill's evidence folder.
 
+## The delegation hook
+
+A project session hands a task the walker marks `delegate` to the `implementer` agent, from a brief written with `core-task-brief`. The hook makes the two rules of that hand-off hold in this harness without relying on the model (decision D-2; it is not in the measurement fingerprint). `hooks/delegation_hook.py` is standard-library Python and runs on four of the harness's events:
+
+- **Before the subagent tool starts** (`PreToolUse`, matcher `Agent|Task`), for the agent type `openhora:implementer` only (the plugin's name from `plugin.json`, then the agent's): it takes the brief path from the prompt (a path ending `docs/workbench/tasks/<name>.md`; every path found must pass), runs `skills/core-task-brief/scripts/check_brief.py` with `--skills-dir <plugin root>/skills` and `--project` the session's folder, and denies the start when the prompt names no brief, when a brief fails (the reason is the checker's problems, one per line), or when the check cannot run (the checker is not in the installed pack, it exits 2, the hash cannot be stored): on this type it fails closed. A start it allows stores the SHA-256 of `docs/workbench/state.md` (or `absent`) under the call's tool-use id, in `openhora-hook-<uid>/` of the system's temporary folder (mode 700; entries older than a day are removed).
+- **After the call** (`PostToolUse` and `PostToolUseFailure`, same matcher): it hashes the file again and, when it differs, answers with a message for the person and for the session (`additionalContext`): the implementer never writes the state file, so the session must not walk on until the person has looked. The hash is of the content, so it does not matter whether the file is git-ignored, already modified or absent. It reports; it does not undo.
+- **At session start** (`SessionStart`): it appends `export WORKBENCH_ADAPTER=claude-code` to the file named by `$CLAUDE_ENV_FILE` when the variable is not set, so the project block's lines pass `--adapter` to `pick_model.py` and `evidence.py`. It never blocks and sets no other variable (`WORKBENCH_ROOT` stays the person's).
+
+Every other agent type, every other tool and an event the hook cannot read are left alone: no output, exit 0.
+
+**What was measured (offline, 2026-12-03).** The version the eval image pins, 2.1.309 (`evals/container/runners/package.json`), is not on the machine the hook was written on, so nothing below was run on it; the runnable binary was 2.1.335, and the type declarations of the older package 2.1.42 (`sdk-tools.d.ts`) were read too. To measure again on the pinned version: `claude plugin details openhora@skills-dir` lists `Hooks (4)` when the link loads them.
+
+- The subagent tool is named `Agent`; the harness still knows `Task`, its older name (2.1.335 binary: the constant `Et="Agent"` and the telemetry check `e!=="Agent"&&e!=="Task"` that reads `tool_input.subagent_type`). The matcher lists both. In 2.1.42 the input type is `AgentInput` (`sdk-tools.d.ts:32`): `description`, `prompt` (the task for the agent), `subagent_type`, and an optional `model`.
+- The `PreToolUse` input carries `tool_name`, `tool_input` and `tool_use_id` (2.1.335 binary: `hook_event_name:"PreToolUse",tool_name,tool_input,tool_use_id`; the harness's own hook reference lists them), and the hook may deny with `hookSpecificOutput.permissionDecision` (same reference). `PostToolUse` carries the same `tool_use_id` and the `tool_response`.
+- Hooks load through the skills-dir link: with a scratch home and a plugin folder linked into `~/.claude/skills/`, `claude plugin details` listed `Hooks (1)  PreToolUse` for a folder with `hooks/hooks.json`, and `Hooks (4)  SessionStart, PreToolUse, PostToolUse, PostToolUseFailure` for this adapter's real build, whose `hooks` entry is itself a symlink. Hence **no installer command writes hooks into a project's settings**: the installed plugin carries them, and no settings file is touched for the hook. (The condition of the spec for a settings opt-in, hooks that do not load through the link, did not arise.)
+- Not measured, because it needs a model session: that the harness runs the hook for a real `Agent` call and what `${CLAUDE_PLUGIN_ROOT}` holds when the plugin is loaded through the link (the link or its target; both hold `skills/` and `.claude-plugin/plugin.json`, which is all the hook reads), and the exact namespaced type string of a plugin's agent, taken from the harness's plugin rule (`<plugin>:<agent>`) and not seen in a call. A hook that never matches blocks nothing: the maintainer's first real delegation in a project is the check (the hook prints nothing on a pass, so look for a refused start when the prompt names no brief).
+
+## The harness and the subagent's model
+
+The gate file's model ids and the names the harness takes (`evals/eval-gate.json`, `models[<id>]`; the harness's own list of ids is in its binary, read on 2026-12-03):
+
+| Gate-file id | The agent tool's `model` parameter | `model:` in an agent file's frontmatter |
+|---|---|---|
+| `claude-sonnet-5-5` | `sonnet` | `sonnet` or `claude-sonnet-5-5` |
+| `claude-haiku-5-5` | `haiku` | `haiku` or `claude-haiku-5-5` |
+| a stronger model (for example `claude-opus-5-5`, which is not a lab model) | `opus` | `opus` or its full id |
+
+The two lab models that run through `adapters/agents-dir/` (`openrouter/...`) have no name in this harness: it cannot run a subagent on them.
+
+**Does the harness set a subagent's model?** It can: the agent tool takes an optional `model` (`sonnet`, `opus`, `haiku`, `fable` in 2.1.335; `sonnet`, `opus`, `haiku` in 2.1.42), which takes precedence over the agent's frontmatter, which takes precedence over the session's default subagent model; with none of them the subagent inherits the session's model. This adapter's `overrides/implementer.yaml` sets none. What is **not** established is which model id an alias runs: an alias names a family, and the harness resolves it to the family's current default, which nothing offline pins to the gate file's id. The adapter therefore does **not** state that the harness sets the subagent's model in the sense of the recording rule (the id that ran): a session records a delegated task with `--model` omitted, so the line says `unknown`, and never a model's own account of itself. The session may still pass the alias to run the model `pick_model.py` recommends.
+
+## Installing the default pack where the person works
+
+The plugin, its skills, its agents and the hook are one install:
+
+```bash
+bash adapters/claude-code/install.sh --pack default    # once per machine: links build/default as ~/.claude/skills/openhora
+```
+
+Every session opened afterwards, in any folder, loads it (restart a running session), so a project where the person works gets the skills and the hook without a per-project step; the project's own instruction file, written by `core-project-init`, carries the delegation lines. The workbench's own checkout is one of those folders (decision D-5): install from it and open sessions in it like in any project; `AGENTS.md`'s maintainer instructions keep precedence there where they differ from a project block. `--listing-budget write --project <dir>` stays the only command that writes a project's settings (above). To remove everything the installer made: `bash adapters/claude-code/install.sh --uninstall`.
+
 ## Recording a use in a project
 
-Field evidence, a real use of a skill in a project, is recorded with `scripts/evidence.py record --start` when the use begins (the reliability model, section 7). This adapter does not install a hook for it yet (plan item F9: the installer will write a hook with the checkout's absolute path and the model id the harness gives). Until then the block of the project's instruction file, written by `core-project-init`, asks the model to run the command; the model id is then `unknown`, since it is never taken from a model's own account of what it is.
+Field evidence, a real use of a skill in a project, is recorded with `scripts/evidence.py record --start` when the use begins (the reliability model, section 7). This adapter does not install a hook for it yet (plan item F9: the installer will write a hook with the checkout's absolute path and the model id the harness gives; when it is built, it skips the loads that happen inside an `implementer`, since a delegated task is recorded once by the session, with the walker's report). Until then the block of the project's instruction file, written by `core-project-init`, asks the model to run the command; the model id is then `unknown`, since it is never taken from a model's own account of what it is.
 
 ## Runtime runs
 
