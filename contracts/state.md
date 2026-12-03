@@ -82,8 +82,10 @@ When a task waits for the person, by `Autonomy.Checkpoints`:
 |------|------------------------------|---------------------------------------------------------|
 | `every-phase` (the default when the line is absent) | every task but a delegated one | no task: every task with no exit check waits |
 | `milestones` | each milestone | each task with no exit check that is not a milestone |
-| `end` | the last task | each task with no exit check but the last |
+| `end` | the last task | each task with no exit check but the last, and not one of the three kinds that wait in every mode |
 
-In every mode a review task that follows delegated work waits, and so does a task whose skill declares a side effect (its confirmation gate stops the flow in every mode): delegated work is approved at its review, never by the review alone. A delegated task never waits; the person approves it at the review that follows it.
+In every mode three kinds of task wait, and the session never confirms them with its own line: a review task that follows delegated work (delegated work is approved at its review, never by the review alone); a task whose skill declares a side effect (its confirmation gate stops the flow in every mode); and the first milestone after delegated work whose area has no review skill (the person is its only reviewer). A review task covers delegated work only when its skill is the one of the work's kind: `eng-code-review` for code, `core-critique` for designs, analyses, plans and the product skills. A delegated task never waits; the person approves it at the review that follows it.
+
+A decision line is read only outside fenced code blocks and HTML comments, in the `## Decisions` and `## Autonomy` sections alike: an example in either is not a decision.
 
 These lines are held by the prompt and by the guards of the delegation flow (every brief lists this file under `Out of scope`, and the adapter's hook reports a change of its hash across a subagent's run), not by code: in the task runtime a decision of the person is written by code (`runtime/state_merge.py`), in a harness session by the session.

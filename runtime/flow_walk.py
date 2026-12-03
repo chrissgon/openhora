@@ -18,7 +18,8 @@ Usage:
   --task      the name of this walk: the <task> of the checks' paths and of the decision lines
   --feature   the value of <feature> (a check that names it needs it); --change the value of <change>, every `/` replaced by `-`
               so that a branch name never makes a subfolder; <step> is the task's own key
-  --start     begin a new walk: refuse (exit 1, naming the checks) when the first task already counts as done, so that a reused
+  --start     begin a new walk: refuse (exit 1, naming each) on a decision line of this flow and task, a brief of the task, the review
+              file of the change, a first task already done, or a review target and no --change, so that a reused
               --task name cannot report earlier work as done; without it the walk resumes
   --report    write {"script": "flow_walk", "ok": <bool>, ...} for the task --key to that file (the report convention of
               scripts/evidence.py record --check-report): ok is true when the task's checks pass, a delegated task's `Rerun: passed`
@@ -44,9 +45,11 @@ How a task is done:
                         or `done (confirmed by user)`, or `done (confirmed by session)` when the task does not wait in the mode
 A task waits for the person (`waiting_for_person`, none of its dependents in `next`) once done and before its `approved` line,
 when: every-phase, it is not delegated; milestones, it is a milestone; end, it is the last task; in every mode, it is a review
-task after delegated work, or its skill declares a side effect. A review's verdict `request changes` leaves the review in `next`
+task after delegated work (of the review skill of that work's kind), its skill declares a side effect, or it is the first
+milestone after delegated work whose area has no review skill. A review file counts as run only when it is newer than every
+brief it covers. A review's verdict `request changes` leaves the review in `next`
 until the session writes `- Changes requested: attempt <n>` into the Run of each task it covers: a task is reopened while its
-Attempt equals that n.
+Attempt is not above that n.
 
 Exit codes: 0 ok, 1 --start refused, 2 usage error (an unknown flow, a missing argument, a placeholder a check needs and no
 argument gives).
@@ -113,6 +116,15 @@ def read_text(project: str, rel: str):
     return raw.decode("utf-8", errors="replace")
 
 
+def mtime(project: str, rel: str):
+    """The modification time of a project file, or None when it is missing or leaves the project."""
+    path = _inside(project, rel)
+    try:
+        return os.stat(path).st_mtime_ns if path else None
+    except OSError:
+        return None
+
+
 def sections(text: str) -> dict:
     """{heading: [body lines]} of the `## ` sections of a Markdown text: a body ends at the next heading of level 1 or 2; a
     heading inside a code fence is text; the first of two sections with one heading is the one kept."""
@@ -153,9 +165,38 @@ def check_line_of(lines):
     return None
 
 
+def live_lines(lines) -> list:
+    """The lines of a section outside fenced code blocks and HTML comments: an example in a fence or a comment is not a decision."""
+    out, fenced, comment = [], False, False
+    for raw in lines:
+        if FENCE.match(raw):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        text, kept = raw, ""
+        while text:
+            if comment:
+                end = text.find("-->")
+                if end < 0:
+                    text = ""
+                else:
+                    comment, text = False, text[end + 3:]
+            else:
+                start = text.find("<!--")
+                if start < 0:
+                    kept, text = kept + text, ""
+                else:
+                    kept, comment, text = kept + text[:start], True, text[start + 4:]
+        if kept.strip() or not raw.strip():
+            out.append(kept)
+    return out
+
+
 def parse_state(text: str) -> tuple:
-    """(the checkpoint mode as written or None, the decision lines of the `## Decisions` section as (flow, task, step, verb, by))."""
-    found = sections(text or "")
+    """(the checkpoint mode as written or None, the decision lines of the `## Decisions` section as (flow, task, step, verb, by)),
+    both read outside fenced code blocks and HTML comments."""
+    found = {name: live_lines(body) for name, body in sections(text or "").items()}
     mode = None
     for raw in found.get("Autonomy", []):
         m = CHECKPOINTS.match(raw)
@@ -192,14 +233,14 @@ def parse_brief(text) -> dict:
         if not m:
             continue
         name, value = m.groups()
-        if name == "Attempt" and value.isdigit():
+        if name == "Attempt" and re.fullmatch(r"[0-9]+", value, re.ASCII):
             brief["attempt"] = int(value)
         elif name == "Model" and value:
             brief["model"] = value.strip("`")
         elif name == "Rerun" and value in ("pending", "passed", "failed"):
             brief["rerun"] = value
         elif name == "Changes requested":
-            n = re.fullmatch(r"attempt\s+(\d+)", value)
+            n = re.fullmatch(r"attempt\s+([0-9]+)", value, re.ASCII)
             if n:
                 brief["changes"].append(int(n.group(1)))
     brief["result"] = non_blank(found.get("Result", []))
@@ -228,7 +269,12 @@ class Walk:
         self._side = {}
         self._cache = {}
         self._briefs = {}
+        for t in self.tasks:
+            if self.delegated(t) and not flow_files._skill_facts(t.get("skill"), ROOT)[2]:
+                raise Usage(f"task {t['key']!r} is delegated, and the side effects of its skill {t.get('skill')!r} cannot be read: "
+                            f"a skill that may have a side effect is never delegated")
         self.covers = self._covers()
+        self.gates = self._gates()
 
     # -- structure
     def _ancestors(self, key: str) -> set:
@@ -253,10 +299,27 @@ class Walk:
         for r in reviews:
             above = self._ancestors(r)
             out[r] = [t["key"] for t in self.tasks if t["key"] in above and self.delegated(t)
+                      and flow_files.review_skill_for(t.get("skill"), ROOT) == self.by_key[r].get("skill")
                       and not any(o != r and o in above and t["key"] in self._ancestors(o) for o in reviews)]
         return out
 
-    def side_effects(self, skill: str) -> list:
+    def _gates(self) -> set:
+        """The milestones that wait for the person in every mode: the first milestone after delegated work whose area has no review
+        skill (the person is its only reviewer)."""
+        out = set()
+        for d in self.tasks:
+            if not self.delegated(d) or flow_files.review_skill_for(d.get("skill"), ROOT) is not None:
+                continue
+            for m in self.tasks:
+                if m.get("milestone") and d["key"] in self._ancestors(m["key"]) and not any(
+                        o.get("milestone") and o["key"] != m["key"] and d["key"] in self._ancestors(o["key"])
+                        and o["key"] in self._ancestors(m["key"]) for o in self.tasks):
+                    out.add(m["key"])
+        return out
+
+    def side_effects(self, skill) -> list:
+        if not isinstance(skill, str):
+            return []
         if skill not in self._side:
             folder = os.path.join(ROOT, "skills", skill)
             try:
@@ -267,11 +330,11 @@ class Walk:
 
     def waits(self, t: dict) -> bool:
         """Whether the task, once done, waits for the person's `approved` line in the current mode."""
+        if self.side_effects(t.get("skill")):
+            return True
         if self.delegated(t):
             return False
-        if self.is_review(t) and self.covers.get(t["key"]):
-            return True
-        if self.side_effects(t["skill"]):
+        if (self.is_review(t) and self.covers.get(t["key"])) or t["key"] in self.gates:
             return True
         if self.mode == "every-phase":
             return True
@@ -298,6 +361,25 @@ class Walk:
         if key not in self._briefs:
             self._briefs[key] = parse_brief(read_text(self.project, self.brief_path(key)))
         return self._briefs[key]
+
+    def stale(self, t: dict, entries: list) -> bool:
+        """Whether a review task's file is no newer than a brief of the work it covers: the review was written before that work
+        last changed, so it counts as not run (its entries are marked not passed, and it stays in `next`)."""
+        briefs = [m for m in (mtime(self.project, self.brief_path(k)) for k in self.covers.get(t["key"], [])) if m is not None]
+        if not briefs:
+            return False
+        stale = False
+        for e in entries:
+            if e["kind"] in ("exists", "verdict") and "#" not in e["target"]:
+                when = mtime(self.project, e["target"])
+                if when is not None and when <= max(briefs):
+                    e["passed"], e["detail"], stale = False, "older than a brief of the work it reviews", True
+        return stale
+
+    def brief_kind(self, key: str):
+        """The Kind of a brief; `code` when the brief exists and its Kind cannot be read (the check line then applies)."""
+        brief = self.brief(key)
+        return brief["kind"] or ("code" if brief["exists"] else None)
 
     # -- one check
     def check(self, key: str, check: dict) -> dict:
@@ -358,16 +440,21 @@ class Walk:
         out = {"entries": entries, "approved": approved, "state": "todo", "action": None, "attempt": 0, "verdict": None}
         if self.delegated(t):
             brief = self.brief(key)
-            if brief["kind"] == "code" and not any(e["kind"] == "check_line" and e["target"] == self.brief_path(key) + "#Result"
-                                                  for e in entries):
-                entries.append(self.check(key, {"check_line": self.brief_path(key) + "#Result"}))
+            result = self.brief_path(key) + "#Result"
+            # the Result and the check line are the walker's own checks of a delegated task, whatever its `exit` says
+            if not any(e["kind"] == "section" and e["target"] == result for e in entries):
+                entries.insert(0, self.check(key, {"section": result}))
+            if self.brief_kind(key) == "code" and not any(e["kind"] == "check_line" and e["target"] == result for e in entries):
+                entries.append(self.check(key, {"check_line": result}))
             out["attempt"] = brief["attempt"]
-            reopened = brief["attempt"] in brief["changes"]
+            reopened = bool(brief["changes"]) and brief["attempt"] <= max(brief["changes"])
             ready = all(e["passed"] for e in entries) and brief["rerun"] == "passed"
             if brief["rerun"] == "failed":
                 out["state"] = "failed"
                 on_fail = t.get("on_fail", "person")
-                first = brief["attempt"] <= 1
+                # failures: the attempts that were not a rerun asked for by a review (a distinct `Changes requested` n below Attempt)
+                asked = len({n for n in brief["changes"] if n < brief["attempt"]})
+                first = max(0, brief["attempt"] - asked) <= 1
                 out["action"] = {"brief-then-person": "rewrite-brief", "retry-once": "retry"}.get(on_fail, "person") if first else "person"
             elif reopened:
                 out["state"] = "changes-requested"
@@ -377,8 +464,11 @@ class Walk:
                 out["state"] = "in_progress"
             out["finished"] = out["state"] == "complete"
         elif t.get("exit"):
+            out["stale"] = self.stale(t, entries)
             out["finished"] = all(e["passed"] for e in entries)
             for e in entries:
+                if out["stale"]:
+                    break
                 if e["kind"] == "verdict" and e["detail"] == "unreadable" and any(x["kind"] == "exists" and x["passed"] for x in entries):
                     out["verdict"] = "unreadable"
                 elif e["kind"] == "verdict":
@@ -421,7 +511,7 @@ class Walk:
                 ready_keys.append(key)
                 status[key] = False
         entries = [self.entry(self.by_key[k]) for k in ready_keys]
-        delegated = [e["key"] for e in entries if e["run"] == "delegate" and self.brief(e["key"])["kind"] in ("code", None)]
+        delegated = [e["key"] for e in entries if e["run"] == "delegate" and self.brief_kind(e["key"]) in ("code", None)]
         if len(delegated) > 1:
             self.notes.append(f"the delegated code tasks {', '.join(delegated)} are listed together: run them one at a time, in the order "
                               f"listed, because they share one working tree, and edit nothing in it while an implementer runs")
@@ -451,13 +541,16 @@ class Walk:
             out["review"] = cls
             out["reviewer_model_rule"] = "person-choice" if cls == "hard-limit" else "stronger-than <author>"
             out["authors"] = [{"key": k, "model": self.brief(k)["model"] or "unknown"} for k in covered]
-            if ev["verdict"] == "request changes":
+            if ev.get("stale"):
+                out["note"] = ("the review file is older than a brief of the work it reviews: the work was run again after it was "
+                               "written: rewrite the review file; do not ask for changes again")
+            elif ev["verdict"] == "request changes":
                 out["state"] = "changes-requested"
                 missing = [f"{k}: `- Changes requested: attempt {self.brief(k)['attempt'] or 1}`" for k in covered
-                           if self.brief(k)["attempt"] not in self.brief(k)["changes"]]
+                           if not (self.brief(k)["changes"] and self.brief(k)["attempt"] <= max(self.brief(k)["changes"]))]
                 out["note"] = ("the verdict is request changes: write the line into the Run section of each task it covers ("
-                               + "; ".join(missing or ["every line is written"]) + "), run those tasks again with Attempt raised, "
-                               "then rewrite this review")
+                               + "; ".join(missing or ["every line is written"]) + "), run those tasks again with Attempt raised "
+                               "and `- Rerun: pending`, then rewrite this review")
         out["instruction"] = self.instruction(t, out, brief)
         return out
 
@@ -466,12 +559,14 @@ class Walk:
         if t.get("run") == "delegate":
             path = entry["brief"]
             if state == "failed" and action == "rewrite-brief":
-                return f"The run failed: rewrite the brief {path} keeping its Run section, raise Attempt, and start an implementer on it again."
+                return (f"The run failed: rewrite the brief {path} keeping its Run section, raise Attempt, set `- Rerun: pending`, "
+                        f"and start an implementer on it again.")
             if state == "failed":
-                return f"The run failed: start an implementer on the same brief {path} again, with Attempt raised."
+                return (f"The run failed: raise Attempt, set `- Rerun: pending`, and start an implementer on the same brief {path} "
+                        f"again.")
             if state == "changes-requested":
-                return (f"A review asked for changes: update the brief {path}, raise Attempt, start an implementer on it again, "
-                        f"then rerun its check and write Rerun in its Run section.")
+                return (f"A review asked for changes: update the brief {path}, raise Attempt, set `- Rerun: pending`, start an "
+                        f"implementer on it again, then rerun its check and write Rerun in its Run section.")
             if state == "in_progress":
                 return (f"The subagent has been started: when its Result is written, rerun its check yourself (see rerun) and write "
                         f"Rerun: passed or failed in the Run section of {path}.")
@@ -491,10 +586,35 @@ class Walk:
         task with no exit, a decision line names it."""
         first = self.tasks[0]
         if first.get("exit"):
-            shown = self.evaluate(first)["entries"][:len(first["exit"])]
+            shown = [self.check(first["key"], c) for c in first["exit"]]
             return [f"{e['kind']} {e['target']}" for e in shown] if all(e["passed"] for e in shown) else []
         return [f"a decision line: step {s} {v}" for f, tk, s, v, b in self.decisions
                 if f == self.flow["flow"] and tk == self.task and s == first["key"]]
+
+    def start_conflicts(self) -> list:
+        """What makes --start refuse: every trace of an earlier walk of this flow and task (a decision line, a brief, the review
+        file of the change), and a review target that --change is needed to name."""
+        out = self.first_task_work()
+        for f, tk, step, verb, by in self.decisions:
+            if f == self.flow["flow"] and tk == self.task and not any(step in x and verb in x for x in out):
+                out.append(f"a decision line: step {step} {verb}")
+        folder = _inside(self.project, "docs/workbench/tasks")
+        prefix = f"{self.task}-"
+        try:
+            names = sorted(n for n in os.listdir(folder) if n.startswith(prefix) and n.endswith(".md")) if folder else []
+        except OSError:
+            names = []
+        out += [f"a brief: docs/workbench/tasks/{n}" for n in names]
+        for t in self.tasks:
+            for c in t.get("exit", []):
+                (kind, target), = c.items()
+                if kind not in ("exists", "verdict") or "<change>" not in target:
+                    continue
+                if self.values["change"] is None:
+                    out.append(f"task {t['key']!r} has the review target {target}, which needs --change")
+                elif os.path.exists(_inside(self.project, self.resolve(target, t["key"])) or "\0"):
+                    out.append(f"a review file: {self.resolve(target, t['key'])}")
+        return list(dict.fromkeys(out))
 
     def report(self, key: str, argv: list) -> dict:
         t = self.by_key[key]
@@ -567,10 +687,10 @@ def run(args, argv: list) -> dict:
     if args.key and args.key not in walk.by_key:
         raise Usage(f"--key {args.key!r} is not a task of the flow {args.flow}: {', '.join(walk.by_key)}")
     if args.start:
-        work = walk.first_task_work()
+        work = walk.start_conflicts()
         if work:
-            raise Refused(f"--start: the first task of {args.flow}, {flow['tasks'][0]['key']!r}, already counts as done for the task "
-                          f"{task!r} ({'; '.join(work)}). Resume the walk without --start, or name a new --task.")
+            raise Refused(f"--start: the flow {args.flow} already has work for the task {task!r} ({'; '.join(work)}). "
+                          f"Resume the walk without --start, or name a new --task.")
     result = walk.walk()
     if args.report:
         data = walk.report(args.key, argv)

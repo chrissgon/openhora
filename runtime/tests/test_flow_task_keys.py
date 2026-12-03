@@ -192,6 +192,27 @@ def test_a_delegated_task_of_an_area_with_no_review_skill_needs_a_milestone_afte
     assert found(root, [copy_task, task("later", "eng-implement", ["copy"], milestone=True)]) == []
 
 
+def test_a_delegated_skill_whose_side_effects_cannot_be_read_is_reported(root):
+    out = found(root, [task("imp", "ops-imported-skill", run="delegate", milestone=False), task("later", "eng-implement", ["imp"], milestone=True)])
+    assert any("'imp'" in p and "side effects cannot be read" in p for p in out)
+    (root / "skills" / "eng-broken").mkdir()
+    (root / "skills" / "eng-broken" / "SKILL.md").write_text("---\nname: eng-broken\n  bad: [\n---\n")
+    out = found(root, [task("b", "eng-broken", run="delegate")])
+    assert any("'b'" in p and "side effects cannot be read" in p for p in out)
+    assert not any("side effects cannot be read" in p for p in found(root, GOOD))
+
+
+@pytest.mark.parametrize("work, review, ok", [
+    ("eng-implement", "eng-code-review", True), ("eng-implement", "core-critique", False),
+    ("eng-architecture", "core-critique", True), ("eng-architecture", "eng-code-review", False),
+    ("product-feature-spec", "core-critique", True), ("product-feature-spec", "eng-code-review", False)])
+def test_the_review_task_after_delegated_work_is_the_skill_of_its_kind(root, work, review, ok):
+    skill(root, "eng-architecture")
+    tasks = [task("work", work, run="delegate", exit=[{"exists": "docs/x/<task>.md"}]), task("rev", review, ["work"], milestone=True)]
+    assert any("needs a review task" in p for p in found(root, tasks)) is (not ok)
+    assert flow_files.review_skill_for(work, str(root)) == ("eng-code-review" if work == "eng-implement" else "core-critique")
+
+
 def test_a_hard_limit_review_task_is_not_retry_once(root):
     tasks = copy.deepcopy(GOOD)
     tasks[1].update(review="hard-limit", on_fail="retry-once")

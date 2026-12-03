@@ -154,6 +154,21 @@ def test_a_flow_in_the_wrong_order_is_refused_with_the_task_that_only_comes_late
     assert f"task {reader} reads {path}, which only a later task {later} writes: reorder the tasks" in found
 
 
+def test_a_later_review_writer_is_no_miss_only_for_a_delegated_reader_it_depends_on():
+    skills = {"reader": {"inputs": ["docs/r.md"], "outputs": [],
+                         "skill_md": "## Inputs\n\n| Artifact | Required | If missing |\n|---|---|---|\n| `docs/r.md` | yes | Stop |\n"},
+              "eng-code-review": {"inputs": [], "outputs": ["docs/r.md"], "skill_md": ""},
+              "other": {"inputs": [], "outputs": ["docs/r.md"], "skill_md": ""}}
+
+    def flow(reader_run, writer, writer_depends):
+        return {"flow": "demo", "tasks": [{"key": "r", "skill": "reader", "depends_on": [], **({"run": reader_run} if reader_run else {})},
+                                           {"key": "w", "skill": writer, "depends_on": writer_depends}]}
+    assert flow_files.dependency_problems(flow("delegate", "eng-code-review", ["r"]), skills) == []           # the review loop
+    assert flow_files.dependency_problems(flow(None, "eng-code-review", ["r"]), skills) != []                  # a session reader: a real miss
+    assert flow_files.dependency_problems(flow("delegate", "other", ["r"]), skills) != []                      # not a review writer
+    assert flow_files.dependency_problems(flow("delegate", "eng-code-review", []), skills) != []               # a review that does not follow
+
+
 def test_a_project_flow_accepts_a_skill_the_project_lists_and_a_workbench_flow_never_does(tmp_path):
     (tmp_path / "skills" / "demo-skill").mkdir(parents=True)
     (tmp_path / "skills" / "demo-skill" / "SKILL.md").write_text("---\nname: demo-skill\n---\n")

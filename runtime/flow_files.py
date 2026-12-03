@@ -119,6 +119,10 @@ TARGET_PLACEHOLDERS = ("task", "step", "feature", "change")     # the closed voc
 REVIEW_SKILLS = ("eng-code-review", "core-critique")            # the review skills: a task of one of them is a review task
 AREA_REVIEW = {"engineering": "eng-code-review", "product": "core-critique"}    # the area whose work a review skill reviews
 AREA_OF_PREFIX = {"eng": "engineering", "product": "product"}
+# The one mapping of a delegated skill to the review skill that reviews its work (spec 5.4): code-producing engineering skills
+# are reviewed by eng-code-review; document-producing ones (designs, analyses, plans) and the product skills by core-critique.
+DOCUMENT_ENG_SKILLS = ("eng-architecture", "eng-tradeoffs", "eng-root-cause", "eng-impact-analysis", "eng-codebase-map",
+                       "eng-security-review")
 PROJECT_DIR = "docs/workbench/flows"
 PROJECT_FILE_BYTES = 128 * 1024
 INGEST = "ingest"         # the step kind whose `source` argument names a source the tasks after it receive (runtime/step_ingest.py)
@@ -282,18 +286,29 @@ def _exit_problems(value, where: str, out: list) -> None:
 
 
 def _skill_facts(skill, root: str) -> tuple:
-    """(side effects, area) of a skill of the checkout, from its frontmatter; ([], the area its prefix names) when the
-    frontmatter cannot be read, and ([], None) for a skill that is not a folder of skills/ (one imported from outside)."""
+    """(side effects, area, readable) of a skill of the checkout, from its frontmatter; ([], the area its prefix names, False)
+    when the frontmatter cannot be read, and ([], None, False) for a skill that is not a folder of skills/ (one imported from
+    outside): the side effects of a skill that is not readable are unknown, not empty."""
     if not isinstance(skill, str):
-        return [], None
+        return [], None, False
     folder = os.path.join(root, "skills", skill)
     if not os.path.isfile(os.path.join(folder, "SKILL.md")):
-        return [], None
+        return [], None, False
     try:
         meta = skill_meta.declared(folder)
-        return list(meta["side_effects"]), meta["area"]
+        return list(meta["side_effects"]), meta["area"], True
     except skill_meta.SkillError:
-        return [], AREA_OF_PREFIX.get(skill.split("-", 1)[0])
+        return [], AREA_OF_PREFIX.get(skill.split("-", 1)[0]), False
+
+
+def review_skill_for(skill, root: str = ROOT):
+    """The review skill (one of REVIEW_SKILLS) that reviews the work of `skill`, or None when its area has no review skill."""
+    _, area, _ = _skill_facts(skill, root)
+    if area == "product" or (area == "engineering" and skill in DOCUMENT_ENG_SKILLS):
+        return "core-critique"
+    if area == "engineering":
+        return "eng-code-review"
+    return None
 
 
 def _delegation_problems(tasks: list, root: str, out: list) -> None:
@@ -324,8 +339,11 @@ def _delegation_problems(tasks: list, root: str, out: list) -> None:
     for key, t in by_key.items():
         where = f"task {key!r}"
         delegated, skill = t.get("run") == "delegate", t.get("skill")
-        side_effects, area = _skill_facts(skill, root)
+        side_effects, area, readable = _skill_facts(skill, root)
         is_review = skill in REVIEW_SKILLS
+        if delegated and not readable:
+            out.append(f"{where}: \"run\": \"delegate\" on a skill whose side effects cannot be read ({skill!r} is not a skill of "
+                       f"this checkout or its frontmatter is unreadable): a skill that may have a side effect is never delegated")
         if delegated and side_effects:
             out.append(f"{where}: \"run\": \"delegate\" on a skill with side effects ({', '.join(side_effects)}): its confirmation "
                        f"gate needs the person's approval of the exact content, which a subagent cannot obtain")
@@ -344,10 +362,11 @@ def _delegation_problems(tasks: list, root: str, out: list) -> None:
                        f"so the milestone belongs to the review task")
         later = downstream(key)
         if area in AREA_REVIEW:
-            ahead = [k for k in later if by_key[k].get("skill") in REVIEW_SKILLS
+            wanted = review_skill_for(skill, root)
+            ahead = [k for k in later if by_key[k].get("skill") == wanted
                      and not any(milestone(m) and m != k and k in downstream(m) for m in later)]
             if not ahead:
-                out.append(f"{where}: a delegated task of the {area} area needs a review task ({AREA_REVIEW[area]}) after it, "
+                out.append(f"{where}: a delegated task of the {area} area needs a review task ({wanted}) after it, "
                            f"before the first milestone after it")
         elif not any(milestone(k) for k in later):
             out.append(f"{where}: a delegated task of a skill whose area has no review skill needs a milestone after it, "
@@ -538,7 +557,7 @@ def dependency_problems(flow: dict, skills: dict) -> list:
                     if u is t or u["key"] in reached or not writes(u, path):
                         continue
                     if t["key"] in reachable(u["key"]):
-                        if u.get("skill") in REVIEW_SKILLS:
+                        if u.get("skill") in REVIEW_SKILLS and t.get("run") == "delegate":
                             continue    # a finding of a review is the input of a rerun after `request changes` (DLG2, the review loop), not an order to fix
                         out.append(f"task {t['key']} reads {path}, which only a later task {u['key']} writes: "
                                    f"reorder the tasks")

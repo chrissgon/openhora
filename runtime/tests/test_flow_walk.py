@@ -86,6 +86,7 @@ class Project:
     def __init__(self, path, flow=FIXTURE):
         self.path = path
         self.flow = flow["flow"]
+        self.clock = 1_700_000_000
         if flow["flow"].startswith("walk-"):
             self.write(f"docs/workbench/flows/{flow['flow']}.json", json.dumps(flow))
         self.state()
@@ -94,6 +95,8 @@ class Project:
         p = self.path / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
+        self.clock += 10                    # a logical clock: a file written later is strictly newer, whatever the disk's resolution
+        os.utime(p, (self.clock, self.clock))
 
     def state(self, *decisions, checkpoints="milestones", comment=""):
         self.write("docs/workbench/state.md", state_text(checkpoints, decisions, comment))
@@ -628,7 +631,7 @@ def test_start_refuses_when_the_first_tasks_exit_already_passes(proj):
 
 
 def test_start_walks_when_the_first_tasks_exit_does_not_pass(proj):
-    out = proj.walk("--start")
+    out = proj.walk("--start", "--change", TASK)
     assert keys(out["next"]) == ["plan"]
 
 
@@ -801,3 +804,200 @@ def test_the_other_code_flows_start_at_their_first_task_and_name_their_brief(tmp
     if first == "implement":
         e = out["next"][0]
         assert e["run"] == "delegate" and e["brief"] == f"docs/workbench/tasks/{TASK}-implement.md"
+
+
+# --- review fixes (PR #1094): --start, a stale review, the Rerun reset, the gates and the readings ----------------------------------
+
+def fresh(tmp_path, flow=FIXTURE):
+    return Project(tmp_path, flow)
+
+
+def test_start_refuses_on_a_decision_line_of_any_step_of_this_flow_and_task(tmp_path):
+    p = fresh(tmp_path)
+    p.state(line("review"))
+    err = p.walk("--start", "--change", TASK, code=1)
+    assert "review" in err and "approved" in err
+    p.state(line("review", flow="walk-other"), line("review", task="other-task"))          # another flow or another task: no trace
+    assert keys(p.walk("--start", "--change", TASK)["next"]) == ["plan"]
+
+
+def test_start_refuses_when_a_brief_of_the_task_exists_and_names_it(tmp_path):
+    p = fresh(tmp_path)
+    p.brief("impl", attempt=1)
+    err = p.walk("--start", "--change", TASK, code=1)
+    assert f"docs/workbench/tasks/{TASK}-impl.md" in err
+    p.write("docs/workbench/tasks/other-task-impl.md", "x")                                  # a brief of another task is not a trace
+    (tmp_path / "docs/workbench/tasks" / f"{TASK}-impl.md").unlink()
+    assert keys(p.walk("--start", "--change", TASK)["next"]) == ["plan"]
+
+
+def test_start_refuses_when_the_review_file_of_the_change_exists_and_when_the_change_is_missing(tmp_path):
+    p = fresh(tmp_path)
+    err = p.walk("--start", code=1)
+    assert "--change" in err and "review" in err
+    p.review("approve")
+    err = p.walk("--start", "--change", TASK, code=1)
+    assert f"docs/engineering/reviews/{TASK}.md" in err
+    assert keys(p.walk("--start", "--change", "another")["next"]) == ["plan"]            # the review file of another change is not a trace
+
+
+@pytest.mark.parametrize("age", ["older", "equal"])
+def test_a_review_file_not_newer_than_a_brief_of_the_work_it_covers_counts_as_not_run(built, age):
+    built.review("approve")
+    stamp = (built.path / f"docs/engineering/reviews/{TASK}.md").stat().st_mtime
+    newest = built.path / f"docs/workbench/tasks/{TASK}-impl.md"
+    os.utime(newest, (stamp + (5 if age == "older" else 0),) * 2)
+    out = built.walk("--change", TASK)
+    assert out["waiting_for_person"] == [] and "review" not in out["done"] and keys(out["next"]) == ["review"]
+    e = entry_of(out, "review")
+    assert [x["passed"] for x in e["exit"]] == [False, False] and "rewrite the review file" in e["note"]
+    os.utime(newest, (stamp - 5,) * 2)                                                   # the review is strictly newer again
+    assert keys(built.walk("--change", TASK)["waiting_for_person"]) == ["review"]
+
+
+def test_a_stale_request_changes_review_says_rewrite_it_and_never_asks_for_the_lines_again(built):
+    built.review("request changes")
+    for k in ("tests", "impl", "docs"):
+        built.brief(k, attempt=2, rerun="passed", changes=1, result=[CHECK])           # the tasks ran again after the review
+    out = built.walk("--change", TASK)
+    e = entry_of(out, "review")
+    assert e["state"] != "changes-requested" and "rewrite the review file" in e["note"] and "Changes requested" not in e["note"]
+    assert out["done"] == ["plan", "tests", "impl", "docs"]
+
+
+def test_a_task_is_rerun_when_its_attempt_passes_its_highest_changes_requested(built):
+    built.brief("impl", attempt=2, rerun="passed", changes=1, result=[CHECK])
+    assert "impl" in built.walk("--change", TASK)["done"]
+    built.brief("impl", attempt=2, rerun="passed", changes=2, result=[CHECK])
+    assert entry_of(built.walk("--change", TASK), "impl")["state"] == "changes-requested"
+
+
+def test_every_instruction_that_raises_attempt_names_the_rerun_reset(built, ready):
+    built.review("request changes")
+    review = entry_of(built.walk("--change", TASK), "review")
+    assert "`- Rerun: pending`" in review["note"]
+    built.brief("impl", attempt=1, rerun="passed", changes=1, result=[CHECK])
+    assert "`- Rerun: pending`" in entry_of(built.walk("--change", TASK), "impl")["instruction"]
+    for on_fail in ("brief-then-person", "retry-once"):
+        flow = json.loads(json.dumps(FIXTURE))
+        flow["tasks"][1]["on_fail"] = on_fail
+        built.write("docs/workbench/flows/walk-demo.json", json.dumps(flow))
+        built.brief("tests", attempt=1, rerun="failed", result=[CHECK])
+        e = entry_of(built.walk("--change", TASK), "tests")
+        assert e["state"] == "failed" and "`- Rerun: pending`" in e["instruction"] and "raise Attempt" in e["instruction"]
+
+
+def test_an_unreadable_kind_in_an_existing_brief_is_code_and_a_missing_brief_has_no_kind(ready):
+    ready.write(f"docs/workbench/tasks/{TASK}-tests.md", "# Brief\n\n## Kind\n\nsomething odd\n\n## Run\n\n- Attempt: 1\n- Rerun: passed\n\n"
+                                                         "## Result\n\ndone, no check line\n")
+    out = ready.walk()
+    e = entry_of(out, "tests")
+    assert e["state"] == "in_progress" and [x["kind"] for x in e["exit"]] == ["section", "check_line"]
+    assert [x["passed"] for x in e["exit"]] == [True, False]
+    ready.write(f"docs/workbench/tasks/{TASK}-tests.md", "# Brief\n\n## Run\n\n- Attempt: 1\n- Rerun: passed\n")
+    assert entry_of(ready.walk(), "tests")["exit"][0]["target"].endswith("-tests.md#Result")    # no Kind line, no Result: no kind to guess
+    (ready.path / f"docs/workbench/tasks/{TASK}-tests.md").unlink()
+    e = entry_of(ready.walk(), "tests")                                                      # no brief at all: todo, only the Result check
+    assert e["state"] == "todo" and [x["kind"] for x in e["exit"]] == ["section"]
+
+
+def test_a_delegated_task_without_an_exit_key_still_needs_a_result_and_a_passed_rerun(tmp_path):
+    flow = json.loads(json.dumps(FIXTURE))
+    for task in flow["tasks"]:
+        if task.get("run") == "delegate":
+            task.pop("exit")
+    p = Project(tmp_path, flow)
+    p.plan()
+    p.state(line("plan"))
+    p.brief("tests", attempt=1, rerun="passed", result=None)
+    e = entry_of(p.walk(), "tests")
+    assert [(x["kind"], x["passed"]) for x in e["exit"]] == [("section", False), ("check_line", False)] and e["state"] == "in_progress"
+    p.brief("tests", attempt=1, rerun="pending", result=[CHECK])
+    assert "tests" not in p.walk()["done"]
+    p.brief("tests", attempt=1, rerun="passed", result=[CHECK])
+    assert "tests" in p.walk()["done"]
+
+
+def test_a_decision_line_inside_a_code_fence_or_an_html_comment_is_ignored(tmp_path):
+    p = fresh(tmp_path)
+    p.plan()
+    fenced = ["", "```", line("plan"), "```", "<!--", line("plan", verb="done"), "-->", "<!-- " + line("plan") + " -->"]
+    p.state(*fenced)
+    assert keys(p.walk("--change", TASK)["waiting_for_person"]) == ["plan"]
+    p.state(*fenced, line("plan"))
+    assert p.walk("--change", TASK)["done"] == ["plan"]
+    text = state_text("milestones", ()).replace("- Checkpoints: milestones", "```\n- Checkpoints: end\n```\n<!-- - Checkpoints: end -->")
+    p.write("docs/workbench/state.md", text)
+    assert p.walk("--change", TASK)["checkpoints"] == "every-phase"
+
+
+@pytest.mark.parametrize("changes, attempt, action", [
+    ([1], 2, "rewrite-brief"), ([1, 1, 1], 2, "rewrite-brief"), ([1, 2], 3, "rewrite-brief"), ([], 2, "person"), ([5], 2, "person"),
+    ([1], 3, "person"), ([1, 1], 3, "person")])
+def test_the_failures_are_the_attempts_minus_the_distinct_rounds_a_review_asked_for(ready, changes, attempt, action):
+    runs = "".join(f"- Changes requested: attempt {n}\n" for n in changes)
+    ready.write(f"docs/workbench/tasks/{TASK}-tests.md", f"# B\n\n## Kind\n\ncode\n\n## Run\n\n- Attempt: {attempt}\n- Rerun: failed\n{runs}\n"
+                                                         f"## Result\n\n{CHECK}\n")
+    flow = json.loads(json.dumps(FIXTURE))
+    flow["tasks"][1]["on_fail"] = "brief-then-person"
+    ready.write("docs/workbench/flows/walk-demo.json", json.dumps(flow))
+    out = ready.walk()
+    if action == "person":
+        assert [w["reason"] for w in out["waiting_for_person"]] == ["failed"]
+    else:
+        assert entry_of(out, "tests")["action"] == action
+
+
+def test_a_digit_that_is_not_ascii_is_no_attempt_and_no_round(ready):
+    ready.write(f"docs/workbench/tasks/{TASK}-tests.md", "# B\n\n## Kind\n\ncode\n\n## Run\n\n- Attempt: ٣\n- Changes requested: attempt ١\n"
+                                                         f"- Rerun: passed\n\n## Result\n\n{CHECK}\n")
+    brief = flow_walk.parse_brief((ready.path / f"docs/workbench/tasks/{TASK}-tests.md").read_text(encoding="utf-8"))
+    assert brief["attempt"] == 0 and brief["changes"] == []
+
+
+# the gates ---------------------------------------------------------------------------------------------------------------------
+
+GATED = {"flow": "walk-gated", "title": "Gated", "tasks": [
+    t("write", "brand-guidelines", run="delegate", on_fail="person", exit=[{"section": BRIEF + "#Result"}]),
+    t("sign", "eng-docs", ["write"], milestone=True),
+    t("after", "eng-docs", ["sign"])]}
+
+
+@pytest.mark.parametrize("mode", ["every-phase", "milestones", "end"])
+def test_the_milestone_after_work_whose_area_has_no_review_skill_waits_in_every_mode(tmp_path, mode):
+    p = Project(tmp_path, GATED)
+    p.brief("write", attempt=1, rerun="passed", result=["Wrote the guidelines.", "Files: docs/brand/guidelines.md"], kind="research")
+    p.state(line("write", flow="walk-gated", verb="done", by="confirmed by session"), checkpoints=mode)
+    out = p.walk(flow="walk-gated")
+    assert out["done"] == ["write"] and keys(out["next"]) == ["sign"]                    # a session's own line does not close it
+    p.state(line("sign", flow="walk-gated", verb="done", by="confirmed by session"), checkpoints=mode)
+    out = p.walk(flow="walk-gated")
+    assert keys(out["next"]) == ["sign"] and "after" not in keys(out["next"])
+    p.state(line("sign", flow="walk-gated", verb="done"), checkpoints=mode)
+    assert keys(p.walk(flow="walk-gated")["next"]) == ["after"]
+    p.state(line("sign", flow="walk-gated", verb="approved"), checkpoints=mode)
+    assert keys(p.walk(flow="walk-gated")["next"]) == ["after"]
+
+
+def test_a_milestone_after_work_with_a_review_skill_is_not_made_to_wait_by_this_rule(tmp_path):
+    flow = json.loads(json.dumps(GATED))
+    flow["tasks"][0]["skill"] = "eng-unit-tests"
+    flow["tasks"][1] = t("sign", "eng-docs", ["write"], milestone=False)
+    flow["tasks"].insert(1, t("rev", "eng-code-review", ["write"], review="standard", exit=[{"exists": REVIEW}, {"verdict": REVIEW}]))
+    flow["tasks"][2]["depends_on"] = ["rev"]
+    p = Project(tmp_path, flow)
+    assert flow_walk.Walk(flow_walk.flow_files.load("walk-gated", str(REPO), str(tmp_path)), str(tmp_path), TASK, None, TASK).gates == set()
+
+
+def test_a_task_with_a_side_effect_waits_before_it_is_taken_for_delegated(tmp_path):
+    flow = {"flow": "walk-fx", "title": "Fx", "tasks": [t("ship", "ops-pull-request", milestone=True)]}
+    walk = flow_walk.Walk(flow, str(tmp_path), TASK, None, None)
+    assert walk.waits({**flow["tasks"][0], "run": "delegate"}) is True
+
+
+def test_a_delegated_task_whose_skill_cannot_be_read_is_refused_by_the_walker_and_by_the_checks(tmp_path):
+    flow = {"flow": "walk-imp", "title": "Imp", "tasks": [t("go", "ops-unknown-skill-x", milestone=True, **DELEGATED)]}
+    with pytest.raises(flow_walk.Usage):
+        flow_walk.Walk(flow, str(tmp_path), TASK, None, None)
+    found = flow_walk.flow_files.problems(flow, "walk-imp", str(REPO))
+    assert any("side effects cannot be read" in p for p in found)
