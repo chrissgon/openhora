@@ -30,6 +30,18 @@
       "accessed": "2026-11-05",
       "notes": "the base tier, for prompts up to 100,000 tokens (cache write is the 5-minute price); a request whose prompt is over 100,000 tokens, cache reads and writes counted, pays input 0.5, output 2.5, cache read 0.05 and cache write 0.625 per million tokens; the table has no tiers"
     },
+    "anthropic/claude-opus-5-5": {
+      "aliases": [
+        "claude-opus-5-5"
+      ],
+      "input_usd_per_mtok": 4,
+      "output_usd_per_mtok": 20,
+      "cache_read_usd_per_mtok": 0.2,
+      "cache_write_usd_per_mtok": 5,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "accessed": "2026-12-03",
+      "notes": "read from the provider's price table row for Claude Opus 5.5 (base input $4, 5-minute cache write $5, 1-hour cache write $8, cache hits $0.20, output $20 per million tokens); the table holds one cache-write price, the 5-minute one, so 1-hour writes are priced below their real price"
+    },
     "anthropic/claude-sonnet-5-5": {
       "aliases": [
         "claude-sonnet-5-5"
