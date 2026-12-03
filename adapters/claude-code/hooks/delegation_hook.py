@@ -47,6 +47,7 @@ ADAPTER_ID = "claude-code"
 MAX_BRIEFS = 4
 TOTAL_DEADLINE = 45
 STALE_SECONDS = 24 * 3600
+CLAIM_SECONDS = 120
 
 
 class StateError(Exception):
@@ -134,9 +135,11 @@ def sweep(folder):
             pass
 
 
-def unclaimed_start():
-    """The oldest stored start that no agent id is linked to yet: (tool_use_id, record) or None."""
+def unclaimed_start(session_id):
+    """The oldest stored start of this session, under CLAIM_SECONDS old, that no agent id is linked to yet:
+    (tool_use_id, record) or None."""
     folder, best = state_dir(), None
+    now = time.time()
     for name in os.listdir(folder):
         path = os.path.join(folder, name)
         try:
@@ -145,7 +148,9 @@ def unclaimed_start():
             mtime = os.path.getmtime(path)
         except (OSError, ValueError):
             continue
-        if isinstance(data, dict) and data.get("kind") == "start" and not data.get("agent_id") and data.get("tool_use_id"):
+        if not isinstance(data, dict) or now - mtime > CLAIM_SECONDS or data.get("session_id") != session_id:
+            continue
+        if data.get("kind") == "start" and not data.get("agent_id") and data.get("tool_use_id"):
             if best is None or mtime < best[0]:
                 best = (mtime, data)
     return (best[1]["tool_use_id"], best[1]) if best else None
@@ -163,7 +168,15 @@ def state_hash(project):
 
 # --- output ------------------------------------------------------------------------------------------------------
 
+CURRENT_CALL = None  # the tool-use id of the start being checked: a denied call leaves a marker
+
+
 def deny(reason):
+    if CURRENT_CALL:
+        try:
+            put("denied", CURRENT_CALL, {"kind": "denied"})
+        except (OSError, StateError):
+            pass
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}))
     return 0
@@ -257,7 +270,8 @@ def pre_tool(event, plugin_root):
         return deny(HEAD + "\n".join(problems))
     try:
         sweep(state_dir())
-        data = {"kind": "start", "tool_use_id": tool_use_id, "project": project, "hash": state_hash(project)}
+        data = {"kind": "start", "tool_use_id": tool_use_id, "project": project, "hash": state_hash(project),
+                "session_id": event.get("session_id")}
         name = tool_input.get("name")
         if isinstance(name, str) and name:
             data["name"] = name
@@ -285,7 +299,11 @@ def send_message(event):
 def post_tool(event):
     tool_use_id = event.get("tool_use_id")
     name = event.get("hook_event_name") or "PostToolUse"
-    stored = get("tool", tool_use_id) if isinstance(tool_use_id, str) and tool_use_id else None
+    known = isinstance(tool_use_id, str) and tool_use_id
+    if known and get("denied", tool_use_id) is not None:
+        drop("denied", tool_use_id)
+        return 0  # the start was refused: nothing ran, nothing to compare
+    stored = get("tool", tool_use_id) if known else None
     if stored is None:
         return report(name, NO_RECORD)
     response = event.get("tool_response")
@@ -307,14 +325,21 @@ def post_tool(event):
     return report(name, CHANGED)
 
 
+UNCHECKED_START = ("This implementer started with no checked brief behind it (no allowed start is recorded for it). "
+                   "Implementer: stop now and change nothing; say that you were started without a checked brief. "
+                   "Session and person: do not walk on; start the implementer again from a brief that passes "
+                   "core-task-brief's checker.")
+
+
 def subagent_start(event, plugin_root):
     agent_id = event.get("agent_id")
     if not is_implementer(event.get("agent_type"), plugin_root):
         return 0
-    claimed = unclaimed_start()
+    if agent_id and get("agent", agent_id) is not None:
+        return 0  # already linked (the call's post event came first): never overwrite it
+    claimed = unclaimed_start(event.get("session_id"))
     if claimed is None or not agent_id:
-        return report("SubagentStart", "An implementer started with no checked brief behind it (no allowed start is "
-                      "recorded). Stop it, and start it again from a brief that passes core-task-brief's checker.")
+        return report("SubagentStart", UNCHECKED_START)
     tool_use_id, record = claimed
     record["agent_id"] = agent_id
     put("tool", tool_use_id, record)
@@ -378,6 +403,8 @@ def main(argv):
         if not is_implementer(kind, root):
             return 0
         if opts.event == "pre-tool":
+            global CURRENT_CALL
+            CURRENT_CALL = event.get("tool_use_id") if isinstance(event.get("tool_use_id"), str) else None
             return deny("The delegation hook has no plugin root.") if not root else pre_tool(event, root)
         return post_tool(event)
     except Exception as err:  # fail closed on the implementer: a start nobody checked is not allowed

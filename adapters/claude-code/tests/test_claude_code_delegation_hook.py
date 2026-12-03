@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -130,7 +131,8 @@ def test_blocks_a_failing_brief_and_gives_the_checkers_problems(env):
     verdict, reason = decision(run_hook(env, "pre-tool", pre(env, "Run the brief %s." % BRIEF_REL)))
     assert verdict == "deny"
     assert "Section Stop if is missing" in reason and BRIEF_REL in reason
-    assert not env["state"].exists() or not list(env["state"].glob("*.json"))  # nothing stored for a refused start
+    stored = [json.loads(f.read_text(encoding="utf-8")) for f in env["state"].glob("*.json")]
+    assert all(r.get("kind") == "denied" for r in stored)  # a refused start stores only its marker, no hash
 
 
 # Case 3: a valid brief passes, and the hash is stored.
@@ -329,16 +331,16 @@ def test_h1_a_spelling_the_harness_normalises_is_still_checked(env, kind):
 
 
 def test_h1_a_start_the_pre_tool_hook_did_not_allow_is_reported_at_subagent_start(env):
-    event = {"hook_event_name": "SubagentStart", "agent_id": "ag1", "agent_type": "OpenHora:Implementer", "cwd": str(env["project"])}
+    event = {"hook_event_name": "SubagentStart", "session_id": "s1", "agent_id": "ag1", "agent_type": "OpenHora:Implementer", "cwd": str(env["project"])}
     out = json.loads(run_hook(env, "subagent-start", event).stdout)
-    assert "no checked brief" in out["systemMessage"]
+    assert "no checked brief" in out["systemMessage"] and "Implementer: stop now" in out["hookSpecificOutput"]["additionalContext"]
     other = dict(event, agent_type="general-purpose")
     assert run_hook(env, "subagent-start", other).stdout == ""
 
 
 def test_h1_an_allowed_start_is_linked_to_its_agent_and_not_reported(env):
     assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL)).stdout == ""
-    event = {"hook_event_name": "SubagentStart", "agent_id": "ag1", "agent_type": TYPE, "cwd": str(env["project"])}
+    event = {"hook_event_name": "SubagentStart", "session_id": "s1", "agent_id": "ag1", "agent_type": TYPE, "cwd": str(env["project"])}
     assert run_hook(env, "subagent-start", event).stdout == ""
     stop = {"hook_event_name": "SubagentStop", "agent_id": "ag1", "agent_type": TYPE, "cwd": str(env["project"])}
     assert run_hook(env, "subagent-stop", stop).stdout == ""  # foreground: compared when the call returns
@@ -348,7 +350,7 @@ def test_h1_an_allowed_start_is_linked_to_its_agent_and_not_reported(env):
 
 def test_h2_a_background_launch_keeps_the_record_and_compares_when_the_agent_stops(env):
     assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="toolu_bg")).stdout == ""  # not denied
-    start = {"hook_event_name": "SubagentStart", "agent_id": "ag9", "agent_type": TYPE, "cwd": str(env["project"])}
+    start = {"hook_event_name": "SubagentStart", "session_id": "s1", "agent_id": "ag9", "agent_type": TYPE, "cwd": str(env["project"])}
     assert run_hook(env, "subagent-start", start).stdout == ""
     launched = post(env, tool_use_id="toolu_bg")
     launched["tool_response"] = {"status": "async_launched", "agentId": "ag9"}
@@ -499,3 +501,60 @@ def test_h9_the_hash_is_read_under_the_stored_project_not_the_events_cwd(env):
 @pytest.mark.parametrize("wrapped", ["**%s**", "`%s`", "brief:%s", "brief: %s", "(%s)", "[%s]"])
 def test_h11_markdown_and_labels_around_a_path_are_stripped(env, wrapped):
     assert run_hook(env, "pre-tool", pre(env, "Run " + wrapped % BRIEF_REL)).stdout == ""
+
+
+def start_event(env, agent_id, session="s1"):
+    return {"hook_event_name": "SubagentStart", "session_id": session, "agent_id": agent_id, "agent_type": TYPE,
+            "cwd": str(env["project"])}
+
+
+def launched(env, tool_use_id, agent_id):
+    event = post(env, tool_use_id=tool_use_id)
+    event["tool_response"] = {"status": "async_launched", "agentId": agent_id}
+    return event
+
+
+def test_v1_two_background_starts_with_the_posts_before_the_starts(env):
+    state = env["project"] / "docs/workbench/state.md"
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t1")).stdout == ""
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t2")).stdout == ""
+    assert run_hook(env, "post-tool", launched(env, "t1", "a1")).stdout == ""
+    state.write_text("changed after both starts\n", encoding="utf-8")
+    # a1's own record (made at its launch) is not overwritten by the start of a1, and t2 is not claimed by it
+    assert run_hook(env, "subagent-start", start_event(env, "a1")).stdout == ""
+    stop = {"hook_event_name": "SubagentStop", "agent_id": "a1", "agent_type": TYPE, "cwd": str(env["project"])}
+    assert "Do not walk on" in json.loads(run_hook(env, "subagent-stop", stop).stdout)["systemMessage"]  # a1's own hash
+    # t2 was left for a2: its start claims it (it would be reported as unchecked had a1 taken t2)
+    assert run_hook(env, "subagent-start", start_event(env, "a2")).stdout == ""
+    assert run_hook(env, "post-tool", launched(env, "t2", "a2")).stdout == ""
+    assert "Do not walk on" in json.loads(run_hook(env, "subagent-stop", dict(stop, agent_id="a2")).stdout)["systemMessage"]
+
+
+def test_v1_a_start_that_the_post_event_already_linked_is_never_overwritten(env):
+    state = env["project"] / "docs/workbench/state.md"
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t1")).stdout == ""
+    assert run_hook(env, "post-tool", launched(env, "t1", "a1")).stdout == ""
+    state.write_text("changed\n", encoding="utf-8")
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t2")).stdout == ""  # hash of the new file
+    assert run_hook(env, "subagent-start", start_event(env, "a1")).stdout == ""  # silent, and t2 stays unclaimed
+    stop = {"hook_event_name": "SubagentStop", "agent_id": "a1", "agent_type": TYPE, "cwd": str(env["project"])}
+    assert "Do not walk on" in json.loads(run_hook(env, "subagent-stop", stop).stdout)["systemMessage"]
+
+
+def test_v1_a_stale_start_or_one_of_another_session_is_not_claimed(env):
+    assert run_hook(env, "pre-tool", pre(env, "Brief %s" % BRIEF_REL, tool_use_id="t1")).stdout == ""
+    # another session's implementer start finds no start of its own
+    assert "no checked brief" in json.loads(run_hook(env, "subagent-start", start_event(env, "ax", session="other")).stdout)["systemMessage"]
+    # the same session, but the stored start is older than the claim window
+    for f in env["state"].glob("*.json"):
+        old = time.time() - 600
+        os.utime(f, (old, old))
+    assert "no checked brief" in json.loads(run_hook(env, "subagent-start", start_event(env, "ay")).stdout)["systemMessage"]
+
+
+def test_v2_a_failure_event_for_a_denied_call_reports_nothing(env):
+    denied = pre(env, "no brief at all", tool_use_id="toolu_d")
+    assert decision(run_hook(env, "pre-tool", denied))[0] == "deny"
+    assert run_hook(env, "post-tool", post(env, tool_use_id="toolu_d", name="PostToolUseFailure")).stdout == ""
+    # the marker is spent: a second event for the same id is an anomaly again
+    assert "no record" in json.loads(run_hook(env, "post-tool", post(env, tool_use_id="toolu_d")).stdout)["systemMessage"]
