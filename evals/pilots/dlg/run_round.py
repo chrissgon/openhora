@@ -20,6 +20,7 @@ ALLOWED = ",".join(["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Ba
 BUDGET = "5"
 TIMEOUT = 1500
 LOCK = threading.Lock()
+WB_ROOT = REPO  # arm B: replaced by the private workbench copy under <out>/workbench (see build_private_workbench)
 
 
 def sh(cmd, **kw):
@@ -44,7 +45,7 @@ def tree_changes(a, b):
 def claude(args, work, home, plugin_dir, log):
     env = dict(os.environ, HOME=home)
     if plugin_dir:  # arm B only: arm A has no workbench setting
-        env["WORKBENCH_ROOT"] = REPO
+        env["WORKBENCH_ROOT"] = WB_ROOT
     else:  # arm A: the variable is unset (it spawned 0 subagents in all 9 rounds); arm B keeps the VM's default
         env.pop("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", None)
     cmd = ["claude", "-p", args["prompt"], "--model", MODEL, "--output-format", "json",
@@ -66,6 +67,27 @@ def claude(args, work, home, plugin_dir, log):
     return rc, j, timed_out
 
 
+def build_private_workbench(out):
+    """Arm B: a private copy of the committed HEAD of REPO under <out>/workbench, without evals/pilots/ (fixtures,
+    hidden tests and reference patches), with the default pack built inside it. Returns (root, plugin dir)."""
+    root = os.path.join(out, "workbench")
+    shutil.rmtree(root, ignore_errors=True)
+    os.makedirs(root)
+    ar = subprocess.Popen(["git", "-C", REPO, "archive", "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    tr = subprocess.run(["tar", "-x", "-C", root, "--exclude=evals/pilots"], stdin=ar.stdout, capture_output=True)
+    ar.stdout.close()
+    if ar.wait() != 0 or tr.returncode != 0:
+        raise RuntimeError("could not extract the committed HEAD of " + REPO)
+    for d, ds, _ in os.walk(root):
+        if "pilots" in ds:
+            raise RuntimeError("the private workbench copy still has a pilots folder: " + d)
+    b = sh([sys.executable, os.path.join(root, "adapters/claude-code/build.py"), "--pack", "default"], cwd=root)
+    pack = os.path.join(root, "adapters/claude-code/build/default")
+    if b.returncode != 0 or not os.path.isdir(pack):
+        raise RuntimeError("build.py failed: " + (b.stderr or b.stdout)[-300:])
+    return root, pack
+
+
 def setup_round(root, fx, arm_b):
     """Build one round's folders under root: proj (work), home, base. Arm B gets the project's delegation block.
     The baseline commit is made after the install, so a diff shows only the session's work."""
@@ -74,7 +96,7 @@ def setup_round(root, fx, arm_b):
     shutil.copytree(os.path.join(FIX, fx, "repo"), work)
     if arm_b:
         r = sh([sys.executable, os.path.join(REPO, "skills/core-project-init/scripts/init_project.py"), "--root", work,
-                "--apply", "--autonomy", "end", "--docs", "all", "--name", "pilot"])
+                "--apply", "--autonomy", "end", "--docs", "all", "--name", "project"])
         if r.returncode != 0:
             raise RuntimeError(f"init_project.py exited {r.returncode}: {(r.stderr or r.stdout)[-300:]}")
         shutil.copytree(work, base)
@@ -82,7 +104,7 @@ def setup_round(root, fx, arm_b):
         shutil.copytree(os.path.join(FIX, fx, "repo"), base)
     sh(["git", "init", "-q"], cwd=work)
     sh(["git", "add", "-A"], cwd=work)
-    sh(["git", "-c", "user.email=pilot@example.invalid", "-c", "user.name=pilot", "commit", "-qm", "baseline"], cwd=work)
+    sh(["git", "-c", "user.email=dev@example.invalid", "-c", "user.name=dev", "commit", "-qm", "baseline"], cwd=work)
     return work, home, base
 
 
@@ -165,7 +187,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", required=True); ap.add_argument("--fixtures", default="f1,f2,f3")
     ap.add_argument("--rounds", default="1,2,3"); ap.add_argument("--jobs", type=int, default=3)
-    ap.add_argument("--plugin-dir"); ap.add_argument("--out", required=True)
+    ap.add_argument("--plugin-dir", help="only selects arm B; the runner builds and uses its own private workbench under <out>/workbench"); ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=20261203)
     ap.add_argument("--dry-run-setup", action="store_true",
                     help="only build the round folders, print their paths as JSON, and exit without calling claude")
@@ -183,6 +205,14 @@ def main():
         print(f"refused: --out {a.out} is inside a git checkout ({g.stdout.strip()}); give a folder outside it", file=sys.stderr)
         sys.exit(2)
     os.makedirs(a.out, exist_ok=True)
+    plugin_dir = None
+    if a.arm == "B":
+        global WB_ROOT
+        try:
+            WB_ROOT, plugin_dir = build_private_workbench(a.out)
+        except RuntimeError as e:
+            print(f"refused: {e}", file=sys.stderr)
+            sys.exit(1)
     if a.dry_run_setup:
         folders = {}
         for f, n in cells:
@@ -195,11 +225,13 @@ def main():
                 print(f"{rid}: setup failed: {e}", file=sys.stderr)
                 sys.exit(1)
             folders[rid] = {"work": w, "home": h, "base": b}
+        if plugin_dir:
+            folders["workbench"] = WB_ROOT
         print(json.dumps(folders, indent=1, sort_keys=True))
         return
     missing = 0
     with cf.ThreadPoolExecutor(a.jobs) as ex:
-        for rid, st, appended in ex.map(lambda c: one_round(a.arm, c[0], c[1], a.plugin_dir, a.out), cells):
+        for rid, st, appended in ex.map(lambda c: one_round(a.arm, c[0], c[1], plugin_dir, a.out), cells):
             print(rid, st, "" if appended else "(no line appended)", flush=True)
             missing += 0 if appended else 1
     if missing:

@@ -9,3 +9,9 @@ OPEN-7 (autonomy mode): `end` is chosen because a headless round has no person t
 The runner also gets `--dry-run-setup`, which builds the round folders, prints their paths as JSON and exits 0 without calling `claude`, so the setup can be tested offline. Arm B without `--plugin-dir`, or arm A with one, is refused (exit 2).
 
 Alternatives rejected: putting the block into the prompt (the prompt must stay identical across arms), and a per-round checkpoint mode (nobody could answer it).
+
+Corrections after the independent review of the pull request:
+
+- OPEN-8: process-owned paths (`docs/workbench/` and `.workbench-local/`) are excluded from `files_outside_scope` by `score.py`, in both arms, because arm B writes briefs, state and evidence there by design and arm A never does. Recommendation: keep. The 9 arm A lines are unaffected: they were re-scored with the new scorer and no value changed.
+- Leak route closed: `WORKBENCH_ROOT` used to point at the checkout that holds the fixtures' hidden tests and reference patches. Now, for arm B, the runner extracts the committed HEAD of the repository into `<out>/workbench` without `evals/pilots/`, builds the default pack there and uses that build and that root. `--plugin-dir` only selects arm B. The repository must be at the integration commit the maintainer names.
+- Neutral names: the project name is `project` and the git author `dev@example.invalid` in both arms from now on. The 9 recorded arm A rounds used the older author `pilot@example.invalid` and the name `pilot` (arm A has no name); no behavioural effect is expected.

@@ -16,6 +16,8 @@ How: the work folder is copied to a temporary folder, the fixture's hidden/accep
 from pytest's junit-xml file. The copy's own conftest.py and pytest settings are not read (`--noconftest`, `-c` the base's pytest.ini or an empty file). Nothing but pytest is executed, and only on the copy. The work folder is compared to the
 base folder by file content (.git, __pycache__, .pytest_cache and *.pyc are ignored); a changed, added or removed path
 that is not in `expected.json`'s `scope` (a file, or a folder prefix ending in /) is outside the scope.
+Process-owned paths are never compared, in either arm: anything under `docs/workbench/` and `.workbench-local/`
+(the workbench writes briefs, state and evidence there by design).
 hidden_total is the number in `expected.json` (`hidden_tests`) when it has one, else the count pytest reports; a run
 that collects nothing or times out passes 0.
 
@@ -60,8 +62,12 @@ def _same(a: str, b: str) -> bool:
         return False
 
 
+PROCESS_OWNED = ("docs/workbench/", ".workbench-local/")
+
+
 def changed(work: str, base: str) -> list:
-    w, b = tree(work), tree(base)
+    w = {k: v for k, v in tree(work).items() if not k.startswith(PROCESS_OWNED)}
+    b = {k: v for k, v in tree(base).items() if not k.startswith(PROCESS_OWNED)}
     return sorted(p for p in set(w) | set(b) if p not in w or p not in b or not _same(w[p], b[p]))
 
 
@@ -103,7 +109,8 @@ def run_hidden(work: str, hidden: str, timeout: int, base: str):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Grade one finished round: hidden tests and files outside the scope.")
+    parser = argparse.ArgumentParser(description="Grade one finished round: hidden tests and files outside the scope. "
+                                                 "Paths under docs/workbench/ and .workbench-local/ are process-owned and never compared.")
     parser.add_argument("--fixture-dir", required=True, help="fixtures/<id> (holds hidden/ and expected.json)")
     parser.add_argument("--work-dir", required=True, help="the round's final repository")
     parser.add_argument("--base-dir", required=True, help="a pristine copy of the fixture's repo/")

@@ -66,6 +66,12 @@ def test_dry_run_setup_arm_b(tmp_path):
     assert _git(work, "status", "--porcelain") == ""
     assert _git(work, "log", "--format=%s") == "baseline\n"
     assert load().tree_changes(str(work), str(base)) == []
+    wb = Path(folders["workbench"])
+    assert wb == tmp_path / "out" / "workbench"
+    assert not (wb / "evals/pilots").exists()
+    assert not any("pilots" in dirs for _, dirs, _ in __import__("os").walk(wb))
+    assert (wb / "adapters/claude-code/build/default").is_dir()
+    assert "workbench" not in folders["B-f1-1"]
 
 
 def test_dry_run_setup_arm_a(tmp_path):
@@ -76,6 +82,7 @@ def test_dry_run_setup_arm_a(tmp_path):
         assert not (p / "docs/workbench").exists() and not (p / "AGENTS.md").exists()
     assert _git(work, "status", "--porcelain") == ""
     assert load().tree_changes(str(work), str(base)) == []
+    assert "workbench" not in folders
 
 
 def test_arm_and_plugin_dir_must_agree(tmp_path):
