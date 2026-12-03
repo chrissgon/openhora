@@ -235,6 +235,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/phone_refusal.py` | What a phone is told when it is refused (slice S10, limit L62): one plain sentence, never a slash command, "error:" or the name of an operation. |
 | `runtime/phrases.py` | The phrase table (package LR-1): the sentences the runtime says to a person in the project's language, and the one function that picks them. |
 | `runtime/phrases_pt_br.py` | The Brazilian Portuguese column of the phrase table (package LR-1, runtime/phrases.py): data only, a pure literal, no code and no import. |
+| `runtime/pick_model.py` | The model recommendation for a skill on one harness: the cheapest model it is reliable on, or, for a review, a stronger one than the author's. |
 | `runtime/plan.py` | The plan of a request: the tasks code builds from a route, which the person approves before any task exists. |
 | `runtime/plan_confirm.py` | The "Shall I go ahead?" question of a plan code stated (package BL2a, D5, limit L65, "Posso?" in Portuguese): it is asked before a read or an act asked in words runs on a messaging app. |
 | `runtime/policy_grants.py` | What `config` shows of the channel policy (packages POL-1 and POL-2), pure: the grants a file lists, what a configuration widens and the hash a person types to accept it, and the warnings that are never a refusal. |

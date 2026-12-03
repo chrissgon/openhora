@@ -132,8 +132,8 @@
     },
     {
       "name": "VCS_GITHUB_TOKEN",
-      "found": false,
-      "where": null
+      "found": true,
+      "where": "environment (GITHUB_TOKEN)"
     },
     {
       "name": "WB_RUNTIME_KEY_CLAUDE_CODE_OAUTH_TOKEN",
@@ -154,9 +154,9 @@
     "evidence": true
   },
   "platform": {
-    "machine": "arm64",
+    "machine": "x86_64",
     "evidence": null,
-    "here": "linux/arm64",
+    "here": "linux/amd64",
     "same": null
   },
   "service": null
