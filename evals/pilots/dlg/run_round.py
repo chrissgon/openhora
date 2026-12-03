@@ -66,17 +66,35 @@ def claude(args, work, home, plugin_dir, log):
     return rc, j, timed_out
 
 
+def setup_round(root, fx, arm_b):
+    """Build one round's folders under root: proj (work), home, base. Arm B gets the project's delegation block.
+    The baseline commit is made after the install, so a diff shows only the session's work."""
+    work, home, base = (os.path.join(root, d) for d in ("proj", "home", "base"))
+    os.makedirs(home)
+    shutil.copytree(os.path.join(FIX, fx, "repo"), work)
+    if arm_b:
+        r = sh([sys.executable, os.path.join(REPO, "skills/core-project-init/scripts/init_project.py"), "--root", work,
+                "--apply", "--autonomy", "end", "--docs", "all", "--name", "pilot"])
+        if r.returncode != 0:
+            raise RuntimeError(f"init_project.py exited {r.returncode}: {(r.stderr or r.stdout)[-300:]}")
+        shutil.copytree(work, base)
+    else:
+        shutil.copytree(os.path.join(FIX, fx, "repo"), base)
+    sh(["git", "init", "-q"], cwd=work)
+    sh(["git", "add", "-A"], cwd=work)
+    sh(["git", "-c", "user.email=pilot@example.invalid", "-c", "user.name=pilot", "commit", "-qm", "baseline"], cwd=work)
+    return work, home, base
+
+
 def one_round(arm, fx, n, plugin_dir, outdir):
     rid = f"{arm}-{fx}-{n}"
     root = os.path.join(outdir, "work", rid)
     shutil.rmtree(root, ignore_errors=True)
-    work, home, base = (os.path.join(root, d) for d in ("proj", "home", "base"))
-    os.makedirs(home)
-    shutil.copytree(os.path.join(FIX, fx, "repo"), work)
-    shutil.copytree(os.path.join(FIX, fx, "repo"), base)
-    sh(["git", "init", "-q"], cwd=work)
-    sh(["git", "add", "-A"], cwd=work)
-    sh(["git", "-c", "user.email=pilot@example.invalid", "-c", "user.name=pilot", "commit", "-qm", "baseline"], cwd=work)
+    try:
+        work, home, base = setup_round(root, fx, bool(plugin_dir))
+    except RuntimeError as e:
+        print(f"{rid}: setup failed: {e}; no line appended", file=sys.stderr, flush=True)
+        return rid, "error", False
     sid = str(uuid.uuid4())
     log = os.path.join(outdir, "logs", rid + ".jsonl")
     os.makedirs(os.path.dirname(log), exist_ok=True)
@@ -149,7 +167,12 @@ def main():
     ap.add_argument("--rounds", default="1,2,3"); ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--plugin-dir"); ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=20261203)
+    ap.add_argument("--dry-run-setup", action="store_true",
+                    help="only build the round folders, print their paths as JSON, and exit without calling claude")
     a = ap.parse_args()
+    if (a.arm == "B") != bool(a.plugin_dir):
+        print("refused: arm B needs --plugin-dir and arm A must not have one", file=sys.stderr)
+        sys.exit(2)
     cells = [(f, int(n)) for f in a.fixtures.split(",") for n in a.rounds.split(",")]
     random.Random(a.seed).shuffle(cells)
     parent = os.path.dirname(os.path.abspath(a.out))
@@ -160,6 +183,20 @@ def main():
         print(f"refused: --out {a.out} is inside a git checkout ({g.stdout.strip()}); give a folder outside it", file=sys.stderr)
         sys.exit(2)
     os.makedirs(a.out, exist_ok=True)
+    if a.dry_run_setup:
+        folders = {}
+        for f, n in cells:
+            rid = f"{a.arm}-{f}-{n}"
+            root = os.path.join(a.out, "work", rid)
+            shutil.rmtree(root, ignore_errors=True)
+            try:
+                w, h, b = setup_round(root, f, a.arm == "B")
+            except RuntimeError as e:
+                print(f"{rid}: setup failed: {e}", file=sys.stderr)
+                sys.exit(1)
+            folders[rid] = {"work": w, "home": h, "base": b}
+        print(json.dumps(folders, indent=1, sort_keys=True))
+        return
     missing = 0
     with cf.ThreadPoolExecutor(a.jobs) as ex:
         for rid, st, appended in ex.map(lambda c: one_round(a.arm, c[0], c[1], a.plugin_dir, a.out), cells):
