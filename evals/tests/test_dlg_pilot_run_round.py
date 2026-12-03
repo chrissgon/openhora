@@ -48,8 +48,19 @@ def test_allowed_same_in_both_arms_with_exact_additions():
     assert items[:5] == ["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(pytest:*)",
                          "Bash(git diff:*)", "Bash(git status:*)"]
     wb = "/tmp/pilot-out/workbench"
-    scripts = ["runtime/flow_walk.py", "skills/core-task-brief/scripts/check_brief.py", "runtime/pick_model.py"]
-    assert items[5:] == [f"Bash(python3 {p}/{s}:*)" for s in scripts for p in (wb, "$WORKBENCH_ROOT")]
+    plug = wb + "/adapters/claude-code/build/default/skills"
+    expected = [
+        wb + "/runtime/flow_walk.py", "$WORKBENCH_ROOT/runtime/flow_walk.py",
+        wb + "/skills/core-task-brief/scripts/check_brief.py", "$WORKBENCH_ROOT/skills/core-task-brief/scripts/check_brief.py",
+        plug + "/core-task-brief/scripts/check_brief.py",
+        wb + "/runtime/pick_model.py", "$WORKBENCH_ROOT/runtime/pick_model.py",
+        wb + "/skills/eng-implement/scripts/task.py", "$WORKBENCH_ROOT/skills/eng-implement/scripts/task.py",
+        plug + "/eng-implement/scripts/task.py",
+        wb + "/skills/eng-code-review/scripts/change_scope.py", "$WORKBENCH_ROOT/skills/eng-code-review/scripts/change_scope.py",
+        plug + "/eng-code-review/scripts/change_scope.py",
+        wb + "/scripts/evidence.py", "$WORKBENCH_ROOT/scripts/evidence.py"]
+    assert items[5:] == [f"Bash(python3 {p}:*)" for p in expected]
+    assert all(i.startswith("Bash(python3 /tmp/pilot-out/") or i.startswith("Bash(python3 $WORKBENCH_ROOT/") for i in items[5:])
     for bad in ("env", "printenv"):
         assert not any(i.startswith(f"Bash({bad}") for i in items)
     # one function, no arm argument: the list cannot differ between arms
