@@ -2,7 +2,7 @@
 
 Work on the workbench itself that is not writing a skill: tooling, checks, rules, repository settings. Skills, flows and agents are tracked in [inventory.md](inventory.md); an item that becomes a skill also gets a row there.
 
-**Each open item is a GitHub issue** with the label `backlog` and the label of its section, tracked on the project board [openhora backlog](https://github.com/users/chrissgon/projects/1) (fields `Status` and `Area`). This file is the index, one line per open item, so that an agent finds the work without a network call. Moved from this file to the issues on 2026-11-27 by T14.
+**Each open item is a GitHub issue** with the label `backlog` and the label of its section, tracked on the project board [openhora backlog](https://github.com/users/chrissgon/projects/1) (fields `Status` and `Area`). This file is the index, one line per open item, so that an agent finds the work without a network call. Moved from this file to the issues on 2026-11-27 by T14. <!-- validate: allow private-term -- the maintainer's own project board (principle 8, ownership); security-scan: allow hidden-comment -- the private-term marker must sit on this line and has no visible form -->
 
 - **The issue is the item.** Its title starts with the id (`T7: ...`), because ids are cited in contracts, providers, skills, `decisions.md` and commits. Ids are never reused and never renumbered.
 - **A line here is edited in the pull request that opens or closes its issue.** A new item is an issue opened with an unused id, its labels and this file's line; a closed item's line is deleted in the pull request that closes its issue.
