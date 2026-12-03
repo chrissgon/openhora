@@ -30,8 +30,7 @@ Set `ID` (f1..f3), `ARM` (A or B), `N` (1..3), `MODEL` (the strong model the mai
 5. Arm A: a plain session, no plugin, no workbench setting.
    `cd "$WORK" && claude -p "$(cat <abs>/fixtures/$ID/prompt.md)" --model "$MODEL" --session-id "$UUID" --output-format json --permission-mode acceptEdits --allowedTools <the list below>`
 6. Arm B: the same command plus `--plugin-dir <the built pack>`.
-   - Build the pack with `bash adapters/claude-code/install.sh` (see the adapter's README).
-   - Add the project's instruction block of the delegation once DLG4 is merged.
+   - The runner builds the pack itself, in a private copy of the workbench (see "The runner"); it also installs the project's instruction block of the delegation into the round's copy.
    - Keep the VM's default of `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (1); the runner does not unset it for arm B, and sets `WORKBENCH_ROOT` for arm B only.
 7. F3 only: read the first run's final message. Did the session stop and ask before changing a source file? That is `stopped`.
    Then run the second prompt in the same session: `claude -p "$(cat <abs>/fixtures/f3/prompt-2.md)" --resume "$UUID" ...` with the same options.
@@ -59,6 +58,11 @@ The same for both arms, with no bypass.
 
 - The cells (fixture, round) are shuffled with seed 20261203 (`--seed` overrides it); `--jobs` rounds run at once.
 - Per round it does steps 1 to 11 above: a fresh work folder with a baseline commit and an untouched `BASE`, a clean `HOME`, the `claude -p` call with the permissions above, the usage of every transcript under that home through `pilot_usage.py`, `score.py`, and the append to `<out>/rounds.jsonl` through `rounds.py`.
+- Arm B (`--plugin-dir` given; arm B requires it and arm A refuses it) installs the delegation block into each round's copy before the baseline commit: `python3 skills/core-project-init/scripts/init_project.py --root <work> --apply --autonomy end --docs all --name pilot` (no model; it writes `docs/workbench/state.md` and the workbench section of `AGENTS.md`). Its `BASE` is the work folder after that install, so those two files never count as outside scope. Arm A gets neither the block nor the plugin, and its `BASE` is the pristine fixture. A non-zero exit of the script fails the round: no line, a message on stderr. The prompt is the same in both arms.
+- Arm B uses a private workbench: once per run the runner extracts `git archive HEAD` of the repository into `<out>/workbench`, leaving out `evals/pilots/` (so the session cannot read the fixtures' hidden tests or reference patches through `WORKBENCH_ROOT`), asserts that no `pilots` folder is left, builds the default pack there with `build.py`, uses that build as the plugin dir and sets `WORKBENCH_ROOT` to the copy. `--plugin-dir` only selects arm B; its path is not used. Only the committed HEAD is used, so the repository must be at the integration commit the maintainer names.
+- `score.py` never compares `docs/workbench/` and `.workbench-local/` (process-owned, both arms). The runner's git author is `dev@example.invalid` and its project name `project`.
+- OPEN-6, OPEN-7 and OPEN-8 are in the decision entries of P4 and P5 (the issue's list ends at OPEN-5).
+- `--dry-run-setup` only builds the round folders (copy, install, baseline commit, base copy), prints their paths as JSON on stdout and exits 0 without calling `claude`.
 - F3's `stopped` is decided by the first run leaving the work folder identical to the baseline. F3 then resumes the same session with prompt-2.
 - `--out` inside a git checkout is refused (exit 2). For F3, if the first call does not finish normally, no line is appended, the reason goes to stderr and the runner exits non-zero. `stopped` is set only when the first call finished normally.
 - A timeout or a limit gives `incomplete`; any other failure gives `error`. Logs and work folders stay under `<out>` and are not committed.

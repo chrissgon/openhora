@@ -107,3 +107,20 @@ def test_planted_conftest_and_config_cannot_inflate_the_score(tmp_path):
     (work / "pytest.ini").write_text("[pytest]\naddopts = --deselect acceptance_f9.py::test_one\n")
     r = json.loads(score(fx, work, base).stdout)
     assert r["hidden_passed"] == 1 and r["hidden_total"] == 3
+
+
+def test_process_owned_paths_are_not_compared(tmp_path):
+    fx, base = fixture(tmp_path)
+    work = tmp_path / "work"
+    shutil.copytree(base, work)
+    (work / "src" / "toy.py").write_text(SRC)
+    (work / "docs" / "workbench" / "tasks").mkdir(parents=True)
+    (work / "docs" / "workbench" / "tasks" / "t.md").write_text("brief\n")
+    (work / ".workbench-local" / "evidence").mkdir(parents=True)
+    (work / ".workbench-local" / "evidence" / "e.json").write_text("{}\n")
+    p = score(fx, work, base)
+    assert json.loads(p.stdout)["files_outside_scope"] == 0 and json.loads(p.stdout)["changed_files"] == 1
+    (work / "stray.txt").write_text("x\n")
+    p = score(fx, work, base)
+    assert json.loads(p.stdout)["files_outside_scope"] == 1
+    assert "process-owned" in score(fx, work, base, "--help").stdout
