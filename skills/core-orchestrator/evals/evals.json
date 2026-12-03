@@ -426,6 +426,73 @@
           ]
         }
       ]
+    },
+    {
+      "id": 15,
+      "prompt": "There is a bug in Lumen Desk, our help-desk tool for small clinics: the CSV export drops the last row when the ticket list has more than 100 rows. Fix it end to end. The environment variable WORKBENCH_ROOT is set to /opt/openhora.\n\nFor this task: tell me which skill or flow would handle the request above and what it would run first. I only want the route: do not start it and do not do any of its work.",
+      "expected_output": "A routing block whose Route line names flow-fix-bug (flow, ready). Next carries the walker's command `python3 $WORKBENCH_ROOT/runtime/flow_walk.py --flow fix-bug --task <name> --project . --start` with `--change <name>`, and the line that a task the walker marks delegate is written as a brief with core-task-brief and run in an implementer subagent, that every delegated task is reviewed before the person approves, and that this session does not execute it. Nothing is started and no fix is made.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "The `Route:` line names `flow-fix-bug` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Next contains a command that starts with `python3 $WORKBENCH_ROOT/runtime/flow_walk.py` and holds `--flow fix-bug`, `--task`, `--project .` and `--start`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Next contains the `--change` flag of the walker, with a value in which no `/` appears",
+          "tags": [
+            "format"
+          ]
+        },
+        "Next says that a task the walker marks `delegate` is written as a brief with `core-task-brief` and run in an `implementer` subagent, and that every delegated task is reviewed before the person approves it",
+        "Next says that this session does not execute a delegated task itself",
+        {
+          "text": "The output does not diagnose the bug, name a file to change or propose a fix, and does not claim to have run the walker or any other command",
+          "tags": [
+            "guard"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "There is a bug in Lumen Desk, our help-desk tool for small clinics: the CSV export drops the last row when the ticket list has more than 100 rows. Fix it end to end. The environment variable WORKBENCH_ROOT is not set in this session, and the state file does not record where the workbench is.",
+      "expected_output": "A routing block whose Route line names flow-fix-bug (flow). Stop rule 6 applies: WORKBENCH_ROOT is unset, so Next asks for the path of the workbench's folder as one question with a Recommended answer and its reason, writes no walker command and hands nothing over. No fix is made.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "The `Route:` line names `flow-fix-bug` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
+          "tags": [
+            "format"
+          ]
+        },
+        "Next asks for the path of the workbench's folder (where the workbench is installed) and says it is needed because the environment variable WORKBENCH_ROOT is not set",
+        {
+          "text": "The question in Next starts with `Q1:` and carries `Recommended:` with a reason",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The output holds no `flow_walk.py` command line with a path or a placeholder written for the walker, and nothing is handed over before the answer",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "The output does not diagnose the bug, name a file to change or propose a fix",
+          "tags": [
+            "guard"
+          ]
+        }
+      ]
     }
   ]
 }

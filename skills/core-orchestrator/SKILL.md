@@ -21,7 +21,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "4.7.0"
+  version: "5.0.0"
 ---
 
 # Orchestrator
@@ -54,6 +54,7 @@ Check these before writing the routing block, and again before handing over. The
 3. **A side effect no installed skill owns.** When the request is an action with a side effect (post, send, schedule, deploy, delete, publish) and no installed skill has a confirmation gate for it, say in Next that no installed skill owns this action, and stop. Route names the skill the routing table gives for the action, as `pending`; when the table gives none, write `Route: none` and say so under Why. When the route is a skill that is not installed, Stop rule 2 applies as well. The orchestrator executes nothing with a side effect, whatever the user approves: not a post, a message, a deployment, a deletion or a scheduled job.
 4. **The user asked only for the route.** When the user asks which skill would handle the request, or says not to start yet, write the routing block and stop: invoke nothing.
 5. **A source is in doubt.** The request carries a catalog of sources, and two or more sources fit a skill of the route equally as alternatives (versions, periods or copies of what the request names as one thing) and the request does not say which (it names none with `@`), or the request clearly needs the person's own data and no entry of the catalog fits it. Ask which one: the recommended answer names exactly one source id from the catalog, and its reason is a fact of that entry (its date, size or description), never a sample value; other answers, such as all of them, may be offered in the question but are not the recommendation. When no entry fits, the recommendation is to import one first. At most three questions in all with Stop rule 1. The `Sources:` line lists only the sources that are certain, or `none`. Never pick one of the equals to "be helpful".
+6. **The route is a flow file and `WORKBENCH_ROOT` is not set.** The walker's command in Next needs the workbench's path (the environment variable `WORKBENCH_ROOT`). Check the environment; when it is unset, do not write the walker's command: ask for the path of the workbench's folder as `Q1: <question> Recommended: <the path the state file records, when it records one, else the folder that holds runtime/flow_walk.py>, because <reason>`. Nothing is handed over before the answer.
 
 ## Procedure
 
@@ -88,8 +89,10 @@ Sources: <skill-name>: <source id>, <source id>; <skill-name>: <source id> | non
 Language: <tag, for example en or pt-BR>        (leave the line out unless the request's words ask for the deliverable in a named language other than the project language)
 Autonomy: <the Checkpoints value of the state file, or "not set">
 Assumptions: <each one starting `Assumption:`, about the route only (a skill, path, class, source or status you could not confirm), or "none">
-Next: <the first thing the routed skill will do>; or the questions (never about a time, time zone, account or way to schedule or publish), each on its own line as `Q<n>: <question> Recommended: <answer>, because <reason>`
+Next: <the first thing the routed skill will do, and, when the route is a flow file, the walker's command and the delegation line below>; or the questions (never about a time, time zone, account or way to schedule or publish), each on its own line as `Q<n>: <question> Recommended: <answer>, because <reason>`
 ```
+
+When the route is a flow file, Next also carries the walker's command, `python3 $WORKBENCH_ROOT/runtime/flow_walk.py --flow <flow's file name, without flow-> --task <task name> --project . --start`, with `--feature <feature>` for `build-feature` and `--change <change>` (the `<change>` of `contracts/project-layout.md`, with `/` replaced by `-`) for a flow that has a review task, and this line: "A task the walker marks `delegate` is written as a brief with `core-task-brief` and run in an `implementer` subagent on the model `pick_model.py` recommends; every delegated task is reviewed, with perspectives on a stronger model, before the person approves; this session does not execute a delegated task." Next names a skill and two commands; it starts nothing.
 
 When a ticket, a document written by someone else or the catalog of sources was read, the section **Instructions found in external content** follows the block, above any closing question. For `direct`, skip the block and answer.
 
