@@ -395,6 +395,16 @@ def set_page(world, groups):
     ops.accept_config(world["path"], ops.project_config.load(world["path"])["sha256"], widen=ops.config(world["path"])["widening_sha256"])
 
 
+def test_the_carousel_is_still_not_addable_for_its_several_pictures_until_p4e(tmp_path):
+    """P4d (spec 9.4): `oh:carousel` has six picture parameters, so `why_not` answers `slot` for it (P4e lifts that); a block with one picture parameter is still added."""
+    found = animation.read_catalogue(plant(tmp_path))["blocks"]
+    carousel = found["oh:carousel"]
+    assert animation.asset_params(carousel) == ["asset", "asset2", "asset3", "asset4", "asset5", "asset6"]
+    assert animation.why_not(carousel, "ffmpeg", {"carousel": "oh:carousel"}) == "slot" and animation.why_not(carousel, "ffmpeg") == "slot"
+    assert animation.why_not(found["oh:focus-card"], "ffmpeg", {"focus_card": "oh:focus-card"}) is None
+    assert animation.why_not(found["oh:title-card"], "ffmpeg", {"title_card": "oh:title-card"}) is None
+
+
 def test_video_catalogue_lists_for_the_terminal_and_the_page_and_refuses_the_rest(world, monkeypatch):
     shown = ops_media_catalogue.video_catalogue(world["path"])
     assert shown["engine"] == "ffmpeg"      # the class default since PF-b (V4: hyperframes)
