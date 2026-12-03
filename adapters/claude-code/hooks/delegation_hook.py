@@ -22,7 +22,14 @@ post-tool   After the call (also on failure): compares the hash, stored by proje
             of a record, to the session and the person. A launch in the background (`status: async_launched`) keeps
             the record under the agent id.
 subagent-stop  For a background implementer: the same comparison when the agent stops.
-session-start  Exports WORKBENCH_ADAPTER=claude-code through $CLAUDE_ENV_FILE when the variable is not set.
+session-start  Exports WORKBENCH_ADAPTER=claude-code through $CLAUDE_ENV_FILE when the variable is not set. When
+            WORKBENCH_ROOT is set and non-empty in the hook's environment (one line, no control characters), it also
+            gives the session, as the additionalContext of the SessionStart output, `The environment variable WORKBENCH_ROOT is
+            set to <path>.`, and exports it (shlex-quoted; best effort, the sentence does not depend on it). The value
+            must be an absolute path (at most 4096 characters, no control characters) of a folder that holds
+            the flow walker script (runtime folder, flow_walk.py). Unset, empty or invalid: nothing is said or exported (the path is never derived
+            from the plugin root). When the env file already sets WORKBENCH_ROOT to the same value nothing is written; to another
+            value, nothing is said or written.
 
 Everything else is left alone: no output, exit 0. Standard library only. OPENHORA_HOOK_STATE_DIR replaces the folder that
 holds the records (tests); the same checks apply to it.
@@ -32,6 +39,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -365,14 +373,85 @@ def subagent_stop(event, plugin_root):
     return report("SubagentStop", CHANGED, context=False)
 
 
+MAX_ROOT = 4096
+
+
+def clean_path(value):
+    """The value when it is one clean line, an absolute path of at most MAX_ROOT characters, and a workbench folder
+    (holds the flow walker script), else None: the path is data, and the sentence states it as a fact."""
+    if not isinstance(value, str) or not value.strip() or len(value) > MAX_ROOT or not os.path.isabs(value):
+        return None
+    if any(unicodedata.category(c)[0] == "C" or unicodedata.category(c) in ("Zl", "Zp") for c in value):
+        return None
+    try:
+        return value if os.path.isfile(os.path.join(value, "runtime", "flow_walk.py")) else None
+    except (OSError, ValueError):
+        return None
+
+
+UNKNOWN = object()
+
+
+def env_file_value(target, name):
+    """What the env file last assigns to `name`: None (never), the value, or UNKNOWN (set in a form that cannot be read,
+    or the file cannot be read). Handles `export`, `declare -x` and several assignments on one line (best effort)."""
+    try:
+        with open(target, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return UNKNOWN
+    found = None
+    for line in lines:
+        if name not in line:
+            continue
+        try:
+            tokens = shlex.split(line, comments=True)
+        except ValueError:
+            found = UNKNOWN
+            continue
+        for token in tokens:
+            if token.startswith(name + "="):
+                found = token[len(name) + 1:]
+            elif token == name:
+                found = UNKNOWN
+    return found
+
+
+def append_lines(target, text):
+    """Append `text` to the env file, after a newline when the file does not end in one. Raises OSError."""
+    with open(target, "a+", encoding="utf-8") as fh:
+        fh.seek(0, os.SEEK_END)
+        if fh.tell() > 0:
+            fh.seek(fh.tell() - 1)
+            if fh.read(1) != "\n":
+                fh.write("\n")
+        fh.write(text)
+
+
 def session_start():
     target = os.environ.get("CLAUDE_ENV_FILE")
     if target and not os.environ.get("WORKBENCH_ADAPTER"):
         try:
-            with open(target, "a", encoding="utf-8") as fh:
-                fh.write("export WORKBENCH_ADAPTER=%s\n" % ADAPTER_ID)
+            append_lines(target, "export WORKBENCH_ADAPTER=%s\n" % ADAPTER_ID)
         except OSError:
             pass
+    root = clean_path(os.environ.get("WORKBENCH_ROOT"))
+    if root is None:
+        return 0  # unset, empty or not a workbench folder: say nothing, export nothing (never derived or guessed)
+    if target:
+        current = env_file_value(target, "WORKBENCH_ROOT")
+        if current is UNKNOWN or (current is not None and current != root):
+            return 0  # never state a value the session's shell may not hold
+        if current is None:
+            try:
+                append_lines(target, "export WORKBENCH_ROOT=%s\n" % shlex.quote(root))
+            except OSError:
+                pass  # the export is best effort: commands inherit the process environment anyway
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "SessionStart",
+        "additionalContext": "The environment variable WORKBENCH_ROOT is set to %s." % root}}))
     return 0
 
 
