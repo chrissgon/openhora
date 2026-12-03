@@ -31,10 +31,15 @@ WB_SCRIPTS = [("/".join(("runtime", "flow_walk.py")), None),
               ("/".join(("scripts", "evidence.py")), None)]
 
 
+# The one rule for the reproduction script. The form `Bash(python3 scripts/repro-*)` is the one that matches with and
+# without arguments on Claude Code 2.1.335; `...repro-*:*` and `...repro-:*` do not (see PROTOCOL.md, Permissions).
+REPRO_RULE = "Bash(python3 scripts/repro-*)"
+
+
 def allowed_tools(out):
     """The --allowedTools list of a round: the same in both arms, computed from the out folder (arm A has no copy and
     no WORKBENCH_ROOT, so the workbench entries do nothing there). Only `python3 <path>:*` forms of the scripts above;
-    no env, printenv or generic python3 rule. Two Read rules for the private copy close the list."""
+    no env, printenv or generic python3 rule. Two Read rules for the private copy, then the reproduction-script rule, close the list."""
     wb = os.path.join(os.path.abspath(out), "workbench")
     extra = []
     for rel, skill in WB_SCRIPTS:
@@ -43,6 +48,7 @@ def allowed_tools(out):
             spellings.append(f"{wb}/{PLUGIN_SKILLS}/{skill}/" + rel.split(f"{skill}/", 1)[1])
         extra += [f"Bash(python3 {p}:*)" for p in spellings]
     extra += [f"Read({wb}/**)", f"Read(/{wb}/**)"]  # two forms: a leading single slash may be read as relative to the settings root  # the private copy, read-only; covers the plugin's skill links, which lie inside it
+    extra.append(REPRO_RULE)  # the reproduction script eng-root-cause's step 4 writes (scripts/repro-<slug>.py), relative to the project
     return ",".join(BASE_ALLOWED + extra)
 
 
