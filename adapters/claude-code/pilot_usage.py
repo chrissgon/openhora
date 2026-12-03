@@ -15,7 +15,9 @@ to it, and any `isSidechain` lines inside the main file) and prints ONE JSON obj
   cache_write_priced_as   "one price": both cache-write kinds take the table's one cache_write price
   duration_s       first to last event timestamp, in seconds
   subagent_starts  number of Agent/Task tool calls per agent type
-  briefs_refused   tool results that are a check_brief.py answer with "ok": false
+  briefs_refused   refused briefs, one per tool_use id: the delegation hook's refusal of an implementer start (a tool result
+                   that starts with "PreToolUse:Agent hook error:" and holds the hook's phrase), or a check_brief.py answer
+                   (a JSON object with "ok": false and a "problems" list); any other JSON with "ok": false does not count
   skipped_lines    lines that are not JSON objects
   files            number of transcript files read
 
@@ -107,6 +109,17 @@ def _time(value):
         return None
 
 
+HOOK_PREFIX = "PreToolUse:Agent hook error:"
+# The stable phrase of the refusal text in adapters/claude-code/hooks/delegation_hook.py (HEAD); copied, not imported.
+HOOK_PHRASE = "starts only from a brief that passes"
+
+
+def _is_refusal(text: str) -> bool:
+    if text.lstrip().startswith(HOOK_PREFIX) and HOOK_PHRASE in text:
+        return True
+    return any(o.get("ok") is False and isinstance(o.get("problems"), list) for o in _json_objects(text))
+
+
 def _json_objects(text: str):
     """The JSON objects a tool result's text is: the whole text, else each line."""
     for chunk in [text] + text.splitlines():
@@ -173,7 +186,7 @@ class Reader:
             for block in blocks:
                 if isinstance(block, dict) and block.get("type") == "tool_result":
                     text = _result_text(block.get("content"))
-                    if any(o.get("ok") is False for o in _json_objects(text)):
+                    if _is_refusal(text):
                         self.refused.add(block.get("tool_use_id") or f"{where}:{id(block)}")
 
     def _usage(self, event: dict, message: dict, where: str) -> None:

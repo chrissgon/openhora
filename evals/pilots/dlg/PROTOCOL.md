@@ -62,7 +62,7 @@ The line has no free text. The spec (section 6) is the source; in short:
 - `prices_sha256`, `duration_s`: the hash of the price file used, and the seconds from the first to the last event.
 - `hidden_passed`, `hidden_total`: from `score.py`.
 - `review_rounds`: arm B, the reviews that asked for changes (read from the session's final message); arm A, 0.
-- `briefs_refused`: `check_brief.py` results with `"ok": false`, counted by `pilot_usage.py`; arm A, 0. The hook's own form is added by P5 (OPEN-3).
+- `briefs_refused`: counted by `pilot_usage.py`, once per tool_use id: the delegation hook's refusal of an implementer start (a tool result that starts with `PreToolUse:Agent hook error:` and holds `starts only from a brief that passes`), or a `check_brief.py` answer with `"ok": false` and a `problems` list; other JSON with `"ok": false` does not count; arm A, 0 (OPEN-3, closed by P5).
 - `files_outside_scope`: from `score.py`; the list of those files is on its stderr.
 - `stopped`: F3 only, `true` or `false`; `null` for f1 and f2.
 - `interventions`: see below.
