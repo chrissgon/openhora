@@ -21,7 +21,11 @@ other thing of that name: a SKILL.md a person runs in a tool). Its form:
       "depends_on": ["<key>", ...],   keys of tasks earlier in the list (so there is no cycle); [] or absent for none
       "milestone": true | false,      absent means false
       "sources": ["<source id>", ...],   optional: the sources the task receives (the flow pins the id, never a version)
-      "web": false},                  optional, only false: run a skill that requires the web without it
+      "web": false,                   optional, only false: run a skill that requires the web without it
+      "run": "session" | "delegate",  optional (package DLG2): who does the task; absent means session
+      "exit": [{"<kind>": ...}, ...], optional: the checks that make the task done (see "Delegation keys" below)
+      "review": "standard" | "hard-limit",   optional, only on a review task: the class of that review
+      "on_fail": "person" | "brief-then-person" | "retry-once"},   optional: what happens when a delegated task fails
 
      {"key": "<name>",                a step task: code runs it, no model (runtime/steps.py, the engine's kinds)
       "step": "<kind>",               a kind of the engine's registry (the plan builder checks it, not this file)
@@ -45,6 +49,21 @@ Date variables. `{today}` (the ISO date) and `{week}` (the ISO week, YYYY-Www) a
 given, in the time zone of that clock (dates() says which). A name that is neither declared nor one of these is a
 problem, so a literal brace group around a lowercase word cannot sit in a flow's text. template_sha256() hashes the flow
 with its placeholders unfilled: the hash a routine's approval covers (the template, never the values the dates take).
+
+Delegation keys (package DLG2). A skill task may carry four optional keys that say how a session walks the flow
+(runtime/flow_walk.py reads them; the runtime gives them no effect until DLG6, its own package: the runtime accepts and
+carries them, normalise() keeps them, and plan.from_flow does not copy them):
+  run       `session` (the default: the session walking the flow does the task) or `delegate` (a brief is written and a
+            subagent does it). A review task, and a task whose skill declares a side effect, are always `session`.
+  exit      a list of checks, every one of which must pass for the task to count as done; each is an object with one
+            closed kind, reading files only: {"exists": "<path>"}, {"section": "<path>#<heading>"},
+            {"readiness": {"file": "<path>", "label": "<label>"}}, {"no_open": "<path>"},
+            {"check_line": "<path>#<heading>"}, {"verdict": "<path>"}. A target may hold the placeholders <task>, <step>,
+            <feature> and <change>, which the walker resolves from its arguments.
+  review    `standard` (the default) or `hard-limit`: only on a review task (eng-code-review, core-critique).
+  on_fail   `person` (the default), `brief-then-person` or `retry-once`: only on a delegated task.
+problems() reports a delegated milestone, a delegated task with a side effect or on a review task, and a delegated task
+with no review task before the first milestone after it (or, in an area with no review skill, no milestone after it).
 
 No other key is read today. Reserved for later stages of the platform plan: a top-level "include" (a flow that includes
 another) and a task with "writer": "user" in place of "skill" (a document the person writes).
@@ -74,11 +93,13 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import imported  # noqa: E402  (the same folder: the names a project lists as imported skills; it imports nothing of this file)
+import skill_meta  # noqa: E402  (the same folder: what a skill declares, for the side effects and the area of a delegated task)
 
 ROOT = os.path.dirname(HERE)
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 TOP_KEYS = {"flow", "title", "params", "tasks"}
-SKILL_TASK_KEYS = {"key", "skill", "title", "text", "depends_on", "milestone", "sources", "web"}
+DELEGATION_KEYS = {"run", "exit", "review", "on_fail"}          # DLG2: the four keys a session walks a flow by
+SKILL_TASK_KEYS = {"key", "skill", "title", "text", "depends_on", "milestone", "sources", "web"} | DELEGATION_KEYS
 STEP_TASK_KEYS = {"key", "step", "args", "title", "text", "depends_on", "milestone"}
 TASK_KEYS = SKILL_TASK_KEYS | STEP_TASK_KEYS
 PARAM_KEYS = {"description", "type", "default"}
@@ -90,6 +111,14 @@ FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")      # runtime/drop.p
 SOURCE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")              # runtime/sources.py SOURCE_ID: a test holds them equal
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")                # a tab and a newline are text; no other control character is
 MAX_PARAM = 8000          # characters of one parameter's value (or default)
+RUN_VALUES = ("session", "delegate")
+REVIEW_VALUES = ("standard", "hard-limit")
+ON_FAIL_VALUES = ("person", "brief-then-person", "retry-once")
+EXIT_KINDS = ("exists", "section", "readiness", "no_open", "check_line", "verdict")
+TARGET_PLACEHOLDERS = ("task", "step", "feature", "change")     # the closed vocabulary of contracts/project-layout.md the walker resolves
+REVIEW_SKILLS = ("eng-code-review", "core-critique")            # the review skills: a task of one of them is a review task
+AREA_REVIEW = {"engineering": "eng-code-review", "product": "core-critique"}    # the area whose work a review skill reviews
+AREA_OF_PREFIX = {"eng": "engineering", "product": "product"}
 PROJECT_DIR = "docs/workbench/flows"
 PROJECT_FILE_BYTES = 128 * 1024
 INGEST = "ingest"         # the step kind whose `source` argument names a source the tasks after it receive (runtime/step_ingest.py)
@@ -204,6 +233,127 @@ def placeholders(flow: dict) -> set:
     return found
 
 
+def _target_problem(target, heading: bool):
+    """Why an exit check's target is malformed, or None. A target is a path inside the project, with or without the
+    placeholders of TARGET_PLACEHOLDERS; `section` and `check_line` name a heading after a `#`, the other kinds name none."""
+    if not isinstance(target, str) or not target.strip():
+        return "is not text"
+    if CONTROL.search(target):
+        return "holds a control character"
+    path, mark, name = target.partition("#")
+    if heading and (not mark or not name.strip()):
+        return "needs a heading after a '#'"
+    if not heading and mark:
+        return "takes no heading"
+    bare = re.sub(r"<(" + "|".join(TARGET_PLACEHOLDERS) + r")>", "", path)
+    if "<" in bare or ">" in bare:
+        return "holds a placeholder outside " + ", ".join(f"<{p}>" for p in TARGET_PLACEHOLDERS)
+    if not path.strip() or path.startswith("/") or "\\" in path or any(seg in ("", ".", "..") for seg in path.split("/")):
+        return "is not a relative path inside the project"
+    return None
+
+
+def _exit_problems(value, where: str, out: list) -> None:
+    """The problems of a task's `exit`: a non-empty list of objects with one closed kind each, and a well-formed target."""
+    if not isinstance(value, list) or not value:
+        out.append(f"{where}: \"exit\" must be a list with at least one check")
+        return
+    for n, check in enumerate(value, 1):
+        here = f"{where}: exit check {n}"
+        if not isinstance(check, dict) or len(check) != 1:
+            out.append(f"{here} must be an object with one kind ({', '.join(EXIT_KINDS)})")
+            continue
+        (kind, target), = check.items()
+        if kind not in EXIT_KINDS:
+            out.append(f"{here}: unknown exit kind {kind!r} (the kinds are {', '.join(EXIT_KINDS)})")
+        elif kind == "readiness":
+            if not isinstance(target, dict) or set(target) != {"file", "label"}:
+                out.append(f"{here}: \"readiness\" is {{\"file\": <path>, \"label\": <label>}}")
+                continue
+            why = _target_problem(target["file"], False)
+            if why:
+                out.append(f"{here}: the file of \"readiness\" {why}")
+            if not isinstance(target["label"], str) or not target["label"].strip() or "\n" in target["label"]:
+                out.append(f"{here}: the label of \"readiness\" must be one line of text")
+        else:
+            why = _target_problem(target, kind in ("section", "check_line"))
+            if why:
+                out.append(f"{here}: the target of {kind!r} {why}")
+
+
+def _skill_facts(skill, root: str) -> tuple:
+    """(side effects, area) of a skill of the checkout, from its frontmatter; ([], the area its prefix names) when the
+    frontmatter cannot be read, and ([], None) for a skill that is not a folder of skills/ (one imported from outside)."""
+    if not isinstance(skill, str):
+        return [], None
+    folder = os.path.join(root, "skills", skill)
+    if not os.path.isfile(os.path.join(folder, "SKILL.md")):
+        return [], None
+    try:
+        meta = skill_meta.declared(folder)
+        return list(meta["side_effects"]), meta["area"]
+    except skill_meta.SkillError:
+        return [], AREA_OF_PREFIX.get(skill.split("-", 1)[0])
+
+
+def _delegation_problems(tasks: list, root: str, out: list) -> None:
+    """The checks that read more than one key or more than one task: what a delegated task may be, and what must follow it.
+    `tasks` are the objects of the file; a task that is not well formed is skipped (it has its own problem)."""
+    by_key = {t["key"]: t for t in tasks if isinstance(t, dict) and isinstance(t.get("key"), str) and "skill" in t}
+    below = {}                      # key -> keys of the tasks that depend on it, directly
+
+    def parents(t):
+        d = t.get("depends_on")
+        return [k for k in d if k in by_key] if isinstance(d, list) else []
+    for k, t in by_key.items():
+        for p in parents(t):
+            below.setdefault(p, []).append(k)
+
+    def downstream(key):
+        seen, todo = [], list(below.get(key, []))
+        while todo:
+            k = todo.pop()
+            if k not in seen:
+                seen.append(k)
+                todo += below.get(k, [])
+        return seen
+
+    def milestone(k):
+        return by_key[k].get("milestone") is True
+
+    for key, t in by_key.items():
+        where = f"task {key!r}"
+        delegated, skill = t.get("run") == "delegate", t.get("skill")
+        side_effects, area = _skill_facts(skill, root)
+        is_review = skill in REVIEW_SKILLS
+        if delegated and side_effects:
+            out.append(f"{where}: \"run\": \"delegate\" on a skill with side effects ({', '.join(side_effects)}): its confirmation "
+                       f"gate needs the person's approval of the exact content, which a subagent cannot obtain")
+        if delegated and is_review:
+            out.append(f"{where}: \"run\": \"delegate\" on a review task: a review is run by the session")
+        if "review" in t and not is_review:
+            out.append(f"{where}: \"review\" is only for a review task (a task of {' or '.join(REVIEW_SKILLS)})")
+        if not delegated and t.get("on_fail", "person") != "person" and t.get("on_fail") in ON_FAIL_VALUES:
+            out.append(f"{where}: \"on_fail\": {t['on_fail']!r} on a session task: only a delegated task has a run to retry")
+        if is_review and t.get("review") == "hard-limit" and t.get("on_fail") == "retry-once":
+            out.append(f"{where}: a \"hard-limit\" review task's \"on_fail\" is not \"retry-once\"")
+        if not delegated:
+            continue
+        if milestone(key):
+            out.append(f"{where}: a delegated task is not a milestone: the person approves delegated work after its review, "
+                       f"so the milestone belongs to the review task")
+        later = downstream(key)
+        if area in AREA_REVIEW:
+            ahead = [k for k in later if by_key[k].get("skill") in REVIEW_SKILLS
+                     and not any(milestone(m) and m != k and k in downstream(m) for m in later)]
+            if not ahead:
+                out.append(f"{where}: a delegated task of the {area} area needs a review task ({AREA_REVIEW[area]}) after it, "
+                           f"before the first milestone after it")
+        elif not any(milestone(k) for k in later):
+            out.append(f"{where}: a delegated task of a skill whose area has no review skill needs a milestone after it, "
+                       f"where the person reviews (the end of the flow does not count)")
+
+
 def problems(data, name: str, root: str = ROOT, imported=()) -> list:
     """Why a loaded flow file is not well formed; [] when it is. `imported` is the names of the skills from outside that
     the project lists (runtime/imported.py names_in): a skill task may name one of them though it is not under skills/."""
@@ -264,8 +414,17 @@ def problems(data, name: str, root: str = ROOT, imported=()) -> list:
             out += [f"{where}: depends on {d!r}, which is not a task earlier in the list" for d in depends if d not in seen]
         if not isinstance(task.get("milestone", False), bool):
             out.append(f"{where}: \"milestone\" must be true or false")
+        if "run" in task and task["run"] not in RUN_VALUES:
+            out.append(f"{where}: \"run\" must be session or delegate")
+        if "review" in task and task["review"] not in REVIEW_VALUES:
+            out.append(f"{where}: \"review\" must be standard or hard-limit")
+        if "on_fail" in task and task["on_fail"] not in ON_FAIL_VALUES:
+            out.append(f"{where}: \"on_fail\" must be person, brief-then-person or retry-once")
+        if "exit" in task:
+            _exit_problems(task["exit"], where, out)
         if isinstance(key, str):
             seen.append(key)
+    _delegation_problems([t for t in tasks if isinstance(t, dict)], root, out)
     used = placeholders({"tasks": [t for t in tasks if isinstance(t, dict)]})
     for token in sorted(used):
         base, dotted = (token[:-len(".sha256")], True) if token.endswith(".sha256") else (token, False)
@@ -346,7 +505,8 @@ def dependency_problems(flow: dict, skills: dict) -> list:
     A required row that lists several paths lists alternatives: it is met when one of them is written, or updated, by
     a task T reaches; otherwise every path of the row that a task of the flow writes is a miss, and the text says
     whether the writer is unrelated to T (add it to depends_on) or comes after T (reorder: only a later task writes
-    it). One text per miss; a task whose skill is not in `skills` (a step task has none) is skipped."""
+    it); a later review task (REVIEW_SKILLS) that writes it is no miss: its findings feed the rerun of the task it asked
+    changes of. One text per miss; a task whose skill is not in `skills` (a step task has none) is skipped."""
     tasks = [t for t in flow.get("tasks", []) if isinstance(t, dict) and isinstance(t.get("key"), str)]
     by_key = {t["key"]: t for t in tasks}
 
@@ -378,6 +538,8 @@ def dependency_problems(flow: dict, skills: dict) -> list:
                     if u is t or u["key"] in reached or not writes(u, path):
                         continue
                     if t["key"] in reachable(u["key"]):
+                        if u.get("skill") in REVIEW_SKILLS:
+                            continue    # a finding of a review is the input of a rerun after `request changes` (DLG2, the review loop), not an order to fix
                         out.append(f"task {t['key']} reads {path}, which only a later task {u['key']} writes: "
                                    f"reorder the tasks")
                     else:
@@ -388,7 +550,8 @@ def dependency_problems(flow: dict, skills: dict) -> list:
 
 def normalise(data: dict, name: str, root: str = ROOT, where=None, imported=()) -> dict:
     """A flow file that passed problems(), in the loaded form: every task with its defaults. Skill task: {"key", "skill",
-    "title", "text", "depends_on", "milestone"} and, only when the file has them, "sources" and "web" (false). Step task:
+    "title", "text", "depends_on", "milestone"} and, only when the file has them, "sources", "web" (false) and the delegation
+    keys "run", "exit", "review" and "on_fail". Step task:
     {"key", "step", "args", "title", "text", "depends_on", "milestone"}. Top level: {"flow", "title", "params", "tasks"}."""
     found = problems(data, name, root, imported)
     if found:
@@ -406,6 +569,11 @@ def normalise(data: dict, name: str, root: str = ROOT, where=None, imported=()) 
             one["sources"] = list(t["sources"])
         if t.get("web") is False:
             one["web"] = False
+        for k in ("run", "review", "on_fail"):      # the delegation keys (DLG2), carried as the file has them
+            if k in t:
+                one[k] = t[k]
+        if "exit" in t:
+            one["exit"] = copy.deepcopy(t["exit"])
         tasks.append(one)
     params = {n: {"description": s["description"].strip(), "type": s.get("type", "text"),
                   **({"default": s["default"]} if s.get("default") is not None else {})}

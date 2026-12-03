@@ -1,8 +1,8 @@
 """Tests of the build-feature flow file (flows/build-feature.json): a feature from its specification to its pull request, in
 eight tasks, each depending on the one before because each reads what the one before wrote. Choosing the flow builds the plan at
 once, with no model call. The order is the one the backlog item NS4 gives; nothing in it can run in parallel, because each task
-reads the file the previous one writes (the integration tests and the documentation both update the plan, and the documentation
-is written for the reviewed change).
+reads the file the previous one writes (the integration tests and the documentation both update the plan, and the review covers
+the documentation: since DLG2 it comes after it, and its milestone is where the person approves the delegated work).
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_flow_build_feature.py
 """
@@ -17,11 +17,11 @@ SPEC = [
     ("spec", "product-feature-spec", [], True),
     ("design", "eng-architecture", ["spec"], True),
     ("tests", "eng-unit-tests", ["design"], False),
-    ("implement", "eng-implement", ["tests"], True),
+    ("implement", "eng-implement", ["tests"], False),
     ("integration", "eng-integration-tests", ["implement"], False),
-    ("review", "eng-code-review", ["integration"], False),
-    ("docs", "eng-docs", ["review"], False),
-    ("pull-request", "ops-pull-request", ["docs"], True),
+    ("docs", "eng-docs", ["integration"], False),
+    ("review", "eng-code-review", ["docs"], True),
+    ("pull-request", "ops-pull-request", ["review"], True),
 ]
 WRITES = {"spec": "docs/product/specs/<feature>.md", "design": "docs/engineering/designs/<feature>.md",
           "tests": "docs/engineering/plans/<task>.md", "review": "docs/engineering/reviews/<change>.md",
@@ -72,4 +72,4 @@ def test_the_texts_keep_the_rules_that_make_the_phases_safe():
     assert "Fix nothing in this task" in text["review"]
     assert "stop at the confirmation gate" in text["pull-request"]
     flow = flow_files.load(NAME, kit.ROOT)
-    assert [t["key"] for t in flow["tasks"] if t["milestone"]] == ["spec", "design", "implement", "pull-request"]
+    assert [t["key"] for t in flow["tasks"] if t["milestone"]] == ["spec", "design", "review", "pull-request"]   # DLG2: the milestone of the delegated work is its review
