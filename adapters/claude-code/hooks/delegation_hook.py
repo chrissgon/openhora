@@ -21,7 +21,8 @@ subagent-start  The harness gives the resolved agent type: an implementer that h
             additionalContext of the SubagentStart output, `The environment variable WORKBENCH_ROOT is set to <path>.` with
             the literal path, when the path is known (a valid set value, or derived as below); nothing when it is unknown.
             Limit: this event cannot see $CLAUDE_ENV_FILE, so when session-start stayed silent because the env file held
-            another WORKBENCH_ROOT, subagents are still told the path of the workbench this hook belongs to.
+            another WORKBENCH_ROOT, or because a derived value could not be exported (no env file, or an unwritable one),
+            subagents are still told the path of the workbench this hook belongs to; their shell then holds no such variable.
 post-tool   After the call (also on failure): compares the hash, stored by project, and reports a change, or the lack
             of a record, to the session and the person. A launch in the background (`status: async_launched`) keeps
             the record under the agent id.

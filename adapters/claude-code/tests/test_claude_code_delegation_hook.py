@@ -8,6 +8,7 @@ Run: python3 scripts/test_slots.py -- uv run --with pytest pytest -q adapters/cl
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shlex
@@ -640,12 +641,16 @@ def test_subagent_start_of_a_linked_implementer_gives_only_the_path_and_keeps_th
     assert allowed.returncode == 0 and allowed.stdout == "", allowed.stdout
     result = run_pack_hook(tmp_path, plugin, event="subagent-start", payload=start_event(env, "agL"), environ=environ)[0]
     assert json.loads(result.stdout) == subagent_sentence(str(wb.resolve()))  # no systemMessage, no unchecked report
-    # the agent and impl records were written: a message to that agent is refused, and its stop is compared without a loss
+    # the agent and impl records were written: the agent record links the project and the hash, and a message to it is refused
     refused = run_pack_hook(tmp_path, plugin, event="pre-tool", environ=environ, payload={
         "hook_event_name": "PreToolUse", "tool_name": "SendMessage", "tool_use_id": "t9", "session_id": "s1",
         "cwd": str(env["project"]), "tool_input": {"to": "agL", "message": "more"}})[0]
     assert "permissionDecision" in refused.stdout and "deny" in refused.stdout
-    assert any(env["state"].glob("*.json"))
+    for kind, key in (("agent", "agL"), ("impl", "agl")):  # impl keys are normalised (lower case)
+        record = env["state"] / (hashlib.sha256(("%s:%s" % (kind, key)).encode("utf-8")).hexdigest() + ".json")
+        assert record.is_file(), kind
+    agent = json.loads((env["state"] / (hashlib.sha256(b"agent:agL").hexdigest() + ".json")).read_text(encoding="utf-8"))
+    assert agent["project"] == os.path.realpath(env["project"]) and agent["async"] is False and agent["hash"]
 
 
 def test_hooks_json_wires_the_six_events_to_the_script():
