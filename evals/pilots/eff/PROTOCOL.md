@@ -5,7 +5,8 @@ How the measurement of `stage1-measure-spec.md` is run and recorded: does the st
 ## Rules
 
 - The maintainer decided on 2026-12-04 that the measurement runs in the cloud, with `claude -p` through the environment's account. `ANTHROPIC_API_KEY` must not be set; the runner refuses to start when it is.
-- Two arms, the same model (`claude-opus-5-5`), the same prompt word for word, the same permission list. 18 rounds: 3 fixtures x 2 arms x 3 rounds, plus the gate round, which is one of them.
+- Two arms, the same model (`--model`, default `claude-opus-5-5`), the same prompt word for word, the same permission list. 18 rounds: 3 fixtures x 2 arms x 3 rounds, plus the gate round, which is one of them.
+- `--model <id>` sets the main session's model of both arms in every call of a round, follow-ups included; it does not change the reviewer subagent's model, which the adapter decides. The run refuses an id with no price in `runtime/prices.json`, and refuses an `--out` folder whose `rounds.jsonl` already holds rounds of another model: one folder, one model.
 - Arm E gets the plugin (`--plugin-dir`), `WORKBENCH_ROOT` and the project block installed by the private copy's own `init_project.py`. Arm A gets neither. The cells of both arms are shuffled together with a recorded seed (default 20261204).
 - A round that made a call writes a line whatever its status. Only `ok` and `over_budget` lines are counted.
 - Nothing here changes a skill, a flow or an agent. The harness's own `total_cost_usd` is never copied; the cost is recomputed from `runtime/prices.json`.

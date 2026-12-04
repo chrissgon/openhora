@@ -282,3 +282,48 @@ def test_converse_follow_ups(tmp_path):
         d = tmp_path / str(i)
         d.mkdir()
         assert _converse(d, fx, writes, first) == want
+
+
+def _fake_run(calls):
+    class R:
+        returncode, stdout, stderr = 0, "{}", ""
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return R()
+    return run
+
+
+@pytest.mark.parametrize("arm", ["A", "E"])
+def test_command_holds_model(tmp_path, monkeypatch, arm):
+    mod = load()
+    mod.ALLOWED, mod.WB_ROOT, mod.PLUGIN_DIR = "x", "/wb", "/pd"
+    calls = []
+    monkeypatch.setattr(mod.subprocess, "run", _fake_run(calls))
+    args = {"prompt": "p", "uuid": "u"}
+    mod.claude(args, str(tmp_path), str(tmp_path), arm, str(tmp_path / "log"))
+    mod.MODEL = "claude-sonnet-5-5"
+    mod.claude(dict(args, resume=True), str(tmp_path), str(tmp_path), arm, str(tmp_path / "log"))
+    assert calls[0][calls[0].index("--model") + 1] == "claude-opus-5-5"
+    assert calls[1][calls[1].index("--model") + 1] == "claude-sonnet-5-5"
+
+
+def test_model_default_and_flag(tmp_path):
+    assert load().MODEL == "claude-opus-5-5"
+    r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-sonnet-5-5"))
+    assert r.returncode == 0, r.stderr
+
+
+def test_unpriced_model_refused(tmp_path):
+    r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-nope-9"))
+    assert r.returncode == 2 and "no price" in r.stderr
+
+
+def test_mixed_out_folder_refused(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "rounds.jsonl").write_text(json.dumps({"session_model": "claude-sonnet-5-5"}) + "\n")
+    r, _ = _dry_run(tmp_path, "A")
+    assert r.returncode == 2 and "claude-sonnet-5-5" in r.stderr
+    r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-sonnet-5-5"))
+    assert r.returncode == 0, r.stderr

@@ -3,9 +3,9 @@
 
 Usage:
   python3 evals/pilots/eff/run_round.py --out <folder outside any checkout> [--arms A,E] [--fixtures f1,f2,f3] \
-      [--rounds 1,2,3] [--jobs 2] [--seed 20261204] [--stage 1] [--cap-usd 15] [--dry-run-setup]
+      [--rounds 1,2,3] [--jobs 2] [--seed 20261204] [--stage 1] [--cap-usd 15] [--model claude-opus-5-5] [--dry-run-setup]
 
-Arm A is the strong model alone. Arm E is the same model with this checkout's plugin and project block. Both arms run in
+Arm A is the model of `--model` (default claude-opus-5-5) alone. Arm E is the same model with this checkout's plugin and project block. Both arms run in
 one invocation, shuffled together. Each round runs `claude -p` in a fresh copy of a fixture (f1 to f3: the DLG pilot's;
 f4 to f7, the standard and large ones: evals/pilots/eff/fixtures, spec fixtures-sl-spec.md) with a clean HOME, scores it
 and appends one line to <out>/rounds.jsonl.
@@ -30,7 +30,7 @@ ROUNDS = os.path.join(REPO, "evals/pilots/eff/rounds.py")
 FACTS = os.path.join(REPO, "adapters/claude-code/pilot_facts.py")
 USAGE = os.path.join(REPO, "adapters/claude-code/pilot_usage.py")
 PRICES = os.path.join(REPO, "runtime/prices.json")
-MODEL = "claude-opus-5-5"
+MODEL = DEFAULT_MODEL = "claude-opus-5-5"  # the main session's model; main() sets it from --model
 BASE_ALLOWED = ["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(pytest:*)",
                 "Bash(git diff:*)", "Bash(git status:*)"]
 # The workbench commands a session may run. Each is allowed in two spellings, because the permission matcher reads the
@@ -431,13 +431,15 @@ def _run(rid, arm, fx, n, outdir, stage):
 
 
 def main():
-    global ALLOWED, WB_ROOT, PLUGIN_DIR, COMMIT
+    global ALLOWED, WB_ROOT, PLUGIN_DIR, COMMIT, MODEL
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True, help="a folder outside every checkout")
     ap.add_argument("--arms", default="A,E"); ap.add_argument("--fixtures", default="f1,f2,f3")
     ap.add_argument("--rounds", default="1,2,3"); ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--seed", type=int, default=20261204); ap.add_argument("--stage", type=int, default=1)
     ap.add_argument("--cap-usd", type=float, default=15.0)
+    ap.add_argument("--model", default=DEFAULT_MODEL,
+                    help="model of the main session, both arms, every call (the reviewer subagent's model is the adapter's)")
     ap.add_argument("--dry-run-setup", action="store_true",
                     help="only build the round folders, print their paths as JSON, and exit without calling claude")
     a = ap.parse_args()
@@ -457,6 +459,19 @@ def main():
         refuse("--stage must be 1 to 9")
     if os.environ.get("ANTHROPIC_API_KEY"):
         refuse("ANTHROPIC_API_KEY is set; the run uses the account's claude login, never a key")
+    spec = importlib.util.spec_from_file_location("eff_pilot_usage", USAGE)
+    usage_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(usage_mod)
+    if usage_mod.price_of(usage_mod.load_prices(open(PRICES, "rb").read()), a.model) is None:
+        refuse(f"--model {a.model} has no price in runtime/prices.json; the run could not be costed")
+    try:
+        recorded = {json.loads(l).get("session_model") for l in open(os.path.join(a.out, "rounds.jsonl")) if l.strip()}
+    except (OSError, ValueError, AttributeError):
+        recorded = set()
+    other = sorted(str(m) for m in recorded - {a.model, None})
+    if other:
+        refuse(f"{a.out}/rounds.jsonl already holds rounds of {', '.join(other)}; one --out folder holds one model, use another folder")
+    MODEL = a.model
     parent = os.path.dirname(os.path.abspath(a.out))
     while parent and not os.path.isdir(parent):
         parent = os.path.dirname(parent)
