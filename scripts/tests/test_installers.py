@@ -389,9 +389,11 @@ def test_the_json_the_installers_print_is_valid_for_a_path_with_a_quote_and_a_sp
     skills_dir = str(odd / "cc skills")
     link = str(Path(skills_dir) / LINK)
     script = workbench / "adapters/claude-code/install.sh"
-    lines = run(script, "--dry-run", home=home, CLAUDE_SKILLS_DIR=skills_dir).stdout.splitlines()
+    # The budget is written by default now; this row is about the link, so it skips it.
+    lines = run(script, "--dry-run", "--listing-budget", "skip", home=home, CLAUDE_SKILLS_DIR=skills_dir).stdout.splitlines()
     assert json.loads(lines[0])["skills"] == 3 and json.loads(lines[1])["would_link"] == link
-    assert json.loads(run(script, home=home, CLAUDE_SKILLS_DIR=skills_dir).stdout)["linked"] == link
+    assert json.loads(run(script, "--listing-budget", "skip", home=home,
+                          CLAUDE_SKILLS_DIR=skills_dir).stdout)["linked"] == link
     assert json.loads(run(script, "--uninstall", "--dry-run", home=home, CLAUDE_SKILLS_DIR=skills_dir).stdout) == {
         "would_remove": link}
     assert json.loads(run(script, "--uninstall", home=home, CLAUDE_SKILLS_DIR=skills_dir).stdout) == {"removed": link}
