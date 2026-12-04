@@ -1,5 +1,5 @@
-"""The generated reviewer agent runs on the cheaper model the core asks for (skills/core-orchestrator/references/levels.md,
-rule 6 of section 3), and no other agent gets a model from an override. Offline: builds the agents into a temporary folder.
+"""The generated reviewer agent runs on the cheaper model the core asks for (skills/core-orchestrator/references/levels-large.md,
+rule 6), and no other agent gets a model from an override. Offline: builds the agents into a temporary folder.
 
 Run: uv run --with pytest==9.1.1 pytest adapters/claude-code/tests/test_claude_code_reviewer_model.py
 """

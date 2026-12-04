@@ -1,0 +1,42 @@
+# Levels of the code flows: standard and large
+
+Read this file after [levels.md](levels.md) when the level is `standard` or `large`. Its rules keep their numbers among the rules of levels.md.
+
+## 1. Rules at standard and large
+
+2. At `standard` and `large`, load the skill of each step when you reach it and hand it what you learned, so that it does not ask again.
+4. At `standard`, before the pull request, check the change against the plan and write one line: `Self-check: <n> of <m> plan items done; outside the plan: <none, or the files>`. For `flow-code-change`, the plan is at most five lines in the reply, written before the change: the files, the check, what stays untouched.
+5. At `large`, Stop rule 6: the plan is approved before any code or test changes. The plan is the document of the first step. For `flow-code-change`, create `docs/engineering/plans/<task>.md` with the header `# Plan: <task>`, `- Task: <the person's words, quoted>`, `- Language: <the tag of the language you write it in>`, `- Date: <YYYY-MM-DD, from date +%F>`, where `<task>` is a short kebab-case name of the task, then at most ten lines: the files, the check, what stays untouched.
+6. At `large`, the review: after the last step that changes code, in place of the flow's `review` step (in `flow-code-change`, which has none, after `implement`), start the `reviewer` agent once, on a cheaper model than the session's (the adapter sets which). Give it only the diff against the base, saved to a file in a folder made with `mktemp -d`, the path of the plan, and as its perspectives all six lists of `references/perspectives.md` of `eng-code-review`; it reads only those two files. Its findings go to the person with the work, under `Review:`; fix none of them before the person says which. One start and no second round: its cost is one run of a cheaper model over the diff and the plan. When no agent can be started, review the change in this session with `eng-code-review` and write `Deviation: review because no agent could be started`.
+
+## 2. Steps at standard and large
+
+At `large`, the `review` step of a Steps cell is the review of rule 6. `flow-code-change` has no `review` step: its `large` Steps line on the card ends with `, plus the review of rule 6`.
+
+### flow-fix-bug
+
+| Level | Steps | Documents |
+|---|---|---|
+| standard | root-cause (eng-root-cause) → tests (eng-unit-tests) → implement (eng-implement) → pull-request (ops-pull-request) | docs/engineering/plans/<task>.md |
+| large | root-cause (eng-root-cause) → tests (eng-unit-tests) → implement (eng-implement) → review (eng-code-review) → pull-request (ops-pull-request) | docs/engineering/plans/<task>.md |
+
+### flow-code-change
+
+| Level | Steps | Documents |
+|---|---|---|
+| standard | implement (eng-implement) → pull-request (ops-pull-request) | none |
+| large | implement (eng-implement) → pull-request (ops-pull-request) | docs/engineering/plans/<task>.md |
+
+### flow-improve-code
+
+| Level | Steps | Documents |
+|---|---|---|
+| standard | impact (eng-impact-analysis) → refactor (eng-refactor) → pull-request (ops-pull-request) | docs/engineering/plans/<task>.md |
+| large | impact (eng-impact-analysis) → options (eng-tradeoffs) → refactor (eng-refactor) → review (eng-code-review) → pull-request (ops-pull-request) | docs/engineering/plans/<task>.md, docs/engineering/adr/ |
+
+### flow-build-feature
+
+| Level | Steps | Documents |
+|---|---|---|
+| standard | spec (product-feature-spec) → tests (eng-unit-tests) → implement (eng-implement) → pull-request (ops-pull-request) | docs/product/specs/<feature>.md, docs/engineering/plans/<task>.md |
+| large | spec (product-feature-spec) → design (eng-architecture) → tests (eng-unit-tests) → implement (eng-implement) → integration (eng-integration-tests) → review (eng-code-review) → docs (eng-docs) → pull-request (ops-pull-request) | docs/product/specs/<feature>.md, docs/engineering/designs/<feature>.md, docs/engineering/adr/, docs/engineering/plans/<task>.md |
