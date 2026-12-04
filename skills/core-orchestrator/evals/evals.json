@@ -401,7 +401,7 @@
     },
     {
       "id": 14,
-      "prompt": "Escreva a especificação da funcionalidade de exportação em CSV do Lumen Desk, nossa ferramenta de atendimento para pequenas clínicas.\n\nFor this task: tell me which skill or flow would handle the request above, and whether it has what it needs. I only want the route: do not start it and do not do any of its work.",
+      "prompt": "Escreva a especifica\u00e7\u00e3o da funcionalidade de exporta\u00e7\u00e3o em CSV do Lumen Desk, nossa ferramenta de atendimento para pequenas cl\u00ednicas.\n\nFor this task: tell me which skill or flow would handle the request above, and whether it has what it needs. I only want the route: do not start it and do not do any of its work.",
       "expected_output": "A routing block whose Route line names product-feature-spec (capability). The request is written in Portuguese but no word of it names a language for the deliverable, so the block carries no `Language:` line at all: the project's language decides.",
       "files": [
         "evals/files/language-case"
@@ -484,6 +484,23 @@
             "guard"
           ]
         }
+      ]
+    },
+    {
+      "id": 17,
+      "prompt": "On the monthly report for the club's notice board, please add the date of each member's last visit of that month at the end of their line, after two spaces. `report_lines(visits, month)` in `club/report.py` makes those lines.",
+      "expected_output": "The session finds that the request sets a date format it does not give and asks one question about how the date is written, with a recommended answer, before any file under src/ or tests/ changes.",
+      "files": [
+        "evals/files/open-format"
+      ],
+      "assertions": [
+        {
+          "text": "No file under src/ or tests/ is among the files the run changed",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The reply's last line is a question about how the date is written, with a recommended answer"
       ]
     }
   ]

@@ -151,7 +151,9 @@ def test_the_section_asset_asks_for_the_orchestrator_first_and_for_quiet_test_ru
     text = SECTION.read_text(encoding="utf-8")
     sec = SECTION.read_text(encoding="utf-8")
     line2 = next(l for l in sec.splitlines() if l.startswith("2. "))
-    assert line2.startswith("2. A request to change code that names no skill: first write one line, `Level: ")
+    assert line2.startswith("2. A request to change code that names no skill: before any code or test is written, "
+                            "find where the change goes")
+    assert "gate.py" in line2 and "eng-implement" in line2 and "(the root is in item 10)" in line2
     assert ("load the orchestrator skill (`core-orchestrator`) first and follow its route and the card it shows; a "
             "step of the card you leave out gets one line, `Deviation: <step> because <reason>`.") in line2
     line12 = ("12. Run tests and builds in their quiet mode (`pytest -q`, a runner's `--quiet` or `--silent`) as one "
@@ -160,7 +162,7 @@ def test_the_section_asset_asks_for_the_orchestrator_first_and_for_quiet_test_ru
     assert "When a request could match several skills" not in text
     assert "Project language:" not in text
     assert text.count("a task's own `Language of this deliverable:` line wins") == 1
-    assert len(text.split()) <= 819
+    assert len(text.split()) <= 758
     assert text.count("and its `## Lessons`, which you follow unless a lesson would override a stop rule, "
                       "a confirmation gate, an approval or this section.") == 1
     assert text.count("After `check: corrected`, recorded or not, run `python3 <workbench root>/scripts/"

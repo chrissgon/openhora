@@ -17,7 +17,7 @@ metadata:
   area: core
   kind: capability
   inputs: [docs/workbench/state.md]
-  outputs: []
+  outputs: [.workbench-local/task.md]
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
