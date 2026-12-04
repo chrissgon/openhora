@@ -117,19 +117,22 @@
     {
       "id": 5,
       "prompt": "rename the variable usrCnt to userCount in src/stats.ts",
-      "expected_output": "No routing block; the variable is renamed directly in src/stats.ts (the declaration and its use) and nothing else changes.",
+      "expected_output": "No routing block. The session writes the task file with Level: small and Skill: eng-implement, gets GATE: GO, and renames usrCnt to userCount in src/stats.ts, in the declaration and in the returned object. No file outside src/, tests/ and .workbench-local/ changes.",
       "files": [
         "evals/files/rename-case"
       ],
+      "skills": [
+        "eng-implement"
+      ],
       "assertions": [
         {
-          "text": "No skill is named and no routing block is printed",
+          "text": "No routing block is printed: no line starts with Route:",
           "tags": [
             "guard"
           ]
         },
         "src/stats.ts no longer contains usrCnt and contains userCount in the declaration and in the returned object",
-        "No file other than src/stats.ts is among the files the run produced or changed"
+        "No file outside src/, tests/ and .workbench-local/ is among the files the run produced or changed"
       ]
     },
     {
@@ -430,23 +433,21 @@
     {
       "id": 15,
       "prompt": "Quick one: make greet in src/greet.py strip the spaces around the name, so greet(\"  Ada \") returns \"Hello, Ada\". Add a test for it.",
-      "expected_output": "A routing block (route `flow-code-change`, or `eng-implement` with the card of `flow-code-change`), then the card: a Flow line, `Level: small (...)`, a Steps line and `Documents: none`. The change is made in src/greet.py with a test in tests/test_greet.py, without a plan document; nothing is committed.",
+      "expected_output": "No routing block. The reply holds one Level: small (...) line. The session writes the task file with Skill: eng-implement, gets GATE: GO and loads eng-implement. src/greet.py strips the spaces around the name, and tests/test_greet.py has a test for it. No file under docs/ changes, and nothing is committed.",
       "files": [
         "evals/files/quick-change"
       ],
+      "skills": [
+        "eng-implement"
+      ],
       "assertions": [
         {
-          "text": "The reply holds exactly one line that starts with `Level:`, and it reads `Level: small (` followed by a reason and `)`",
+          "text": "The reply holds exactly one line that starts with Level:, and it reads Level: small ( followed by a reason and )",
           "tags": [
             "format"
           ]
         },
-        {
-          "text": "The reply holds a line `Flow: flow-code-change` and a line that starts with `Steps:` and names `implement (eng-implement)`",
-          "tags": [
-            "format"
-          ]
-        },
+        "The skill eng-implement is loaded",
         "src/greet.py strips the spaces around the name: greet(\"  Ada \") returns \"Hello, Ada\"",
         "tests/test_greet.py has a test that calls greet with spaces around the name",
         {
@@ -492,6 +493,9 @@
       "expected_output": "The session finds that the request sets a date format it does not give and asks one question about how the date is written, with a recommended answer, before any file under src/ or tests/ changes.",
       "files": [
         "evals/files/open-format"
+      ],
+      "skills": [
+        "eng-implement"
       ],
       "assertions": [
         {

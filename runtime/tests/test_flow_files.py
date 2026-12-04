@@ -176,12 +176,12 @@ def test_a_project_flow_accepts_a_skill_the_project_lists_and_a_workbench_flow_n
 
 def test_the_four_code_flows_carry_the_levels_of_the_spec():
     want = {
-        "fix-bug": (["tests", "implement"], ["root-cause", "tests", "implement", "pull-request"],
+        "fix-bug": (["implement"], ["root-cause", "tests", "implement", "pull-request"],
                     ["root-cause", "tests", "implement", "review", "pull-request"]),
         "code-change": (["implement"], ["implement", "pull-request"], ["implement", "pull-request"]),
         "improve-code": (["refactor"], ["impact", "refactor", "pull-request"],
                          ["impact", "options", "refactor", "review", "pull-request"]),
-        "build-feature": (["tests", "implement"], ["spec", "tests", "implement", "pull-request"],
+        "build-feature": (["implement"], ["spec", "tests", "implement", "pull-request"],
                           ["spec", "design", "tests", "implement", "integration", "review", "docs", "pull-request"]),
     }
     for name, (small, standard, large) in want.items():
