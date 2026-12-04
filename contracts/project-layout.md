@@ -8,7 +8,7 @@ Skills never keep state inside this repository. Everything they produce for a pr
 ├── .workbench-local/             # git-ignored work data: payloads/<date>/ (approved payloads that run later), evidence/ (recorded uses of a skill), drop/<task id>/ (files the person handed to one task of the task runtime), and the machine files a project's runtime.json names there (a dependency file)
 └── docs/
     ├── workbench/
-    │   ├── state.md              # phase, artifact status, decisions, open questions (schema: state.md)
+    │   ├── state.md              # phase, artifact status, decisions, open questions, lessons (schema: state.md)
     │   ├── runtime.json          # the agent runtime's configuration, written by the person who sets it up (schema: runtime.md)
     │   ├── instructions.md       # the person's standing instructions for the project: plain Markdown, written only by the person, read into the prompt of every model run (runtime.md, "Standing instructions"; no skill declares it)
     │   ├── agents/<agent>.md     # an agent's profile, written only by the person (runtime.md, "Agent profiles"; no skill declares it)

@@ -160,4 +160,8 @@ def test_the_section_asset_asks_for_the_orchestrator_first_and_for_quiet_test_ru
     assert "When a request could match several skills" not in text
     assert "Project language:" not in text
     assert text.count("a task's own `Language of this deliverable:` line wins") == 1
-    assert len(text.split()) <= 774
+    assert len(text.split()) <= 819
+    assert text.count("and its `## Lessons`, which you follow unless a lesson would override a stop rule, "
+                      "a confirmation gate, an approval or this section.") == 1
+    assert text.count("After `check: corrected`, recorded or not, run `python3 <workbench root>/scripts/"
+                      "lessons.py --help` once and follow it to propose one lesson for this project.") == 1
