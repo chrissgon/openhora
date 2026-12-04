@@ -318,3 +318,62 @@ def test_compare_process_column(tmp_path):
     assert "process" in md.splitlines()[0]
     old = write(tmp_path / "o.jsonl", [line(arm=x, fixture=fx) for x in "AE" for fx in ("f1", "f2", "f3")])
     assert "process" not in run("compare", "--file", old, "--format", "markdown").stdout
+
+
+GUARD = {"gate_fix_place": 1, "gate_fix_level": 0, "gate_fix_decisions": 0, "gate_ask": 1, "gate_go_level": "standard",
+         "verify_fail_task": 0, "verify_fail_level": 0, "verify_fail_reach": 1, "verify_fail_decisions": 0,
+         "verify_fail_order": 1}
+
+
+def test_seven_or_eight_process_events_both_validate():
+    mod = load()
+    seven = hard()
+    eight = hard()
+    eight["process_events"]["reach_in_task"] = True
+    assert mod.check(seven) == [] and mod.check(eight) == []
+    odd = hard()
+    odd["process_events"]["reach_in_task"] = "yes"
+    assert mod.check(odd) != []
+    only_new = hard()
+    del only_new["process_events"]["level_ok"]
+    only_new["process_events"]["reach_in_task"] = True
+    assert mod.check(only_new) != []
+
+
+def test_gate_and_guard_fields():
+    mod = load()
+    assert mod.check(line(gate_runs=2, verify_runs=1, guard_events=dict(GUARD))) == []
+    assert mod.check(line(gate_runs=None, verify_runs=None)) == []
+    bad_level = dict(GUARD, gate_go_level="huge")
+    missing = {k: v for k, v in GUARD.items() if k != "gate_ask"}
+    negative = dict(GUARD, gate_ask=-1)
+    for bad in (line(gate_runs=-1), line(verify_runs="1"), line(guard_events=bad_level), line(guard_events=missing),
+                line(guard_events=negative), line(guard_events=dict(GUARD, extra=1)), line(guard_events=[])):
+        assert mod.check(bad) != []
+    assert mod.check(line(guard_events=dict(GUARD, gate_go_level=None))) == []
+
+
+def test_figures_guard_sums_and_small_with_step_skill():
+    mod = load()
+    rows = [line(round=1, level_line="small", skills_loaded=["eng-implement"], gate_runs=2, verify_runs=1, guard_events=dict(GUARD)),
+            line(round=2, level_line="small", skills_loaded=["eng-implement", "core-orchestrator"], gate_runs=1, verify_runs=1),
+            line(round=3, level_line="small", skills_loaded=[]),
+            line(round=1, fixture="f2", level_line="small", skills_loaded=["eng-refactor"]),
+            line(round=2, fixture="f2", level_line="small", skills_loaded=["eng-implement", "eng-refactor"]),
+            line(round=3, fixture="f2", level_line="standard", skills_loaded=["eng-implement"])]
+    fig, _ = mod.figures(rows, True)
+    assert fig["gate_runs_sum"] == 3 and fig["verify_runs_sum"] == 2
+    assert fig["guard_events_sum"]["gate_fix_place"] == 1 and fig["guard_events_sum"]["verify_fail_order"] == 1
+    assert "gate_go_level" not in fig["guard_events_sum"]
+    assert fig["small_rounds"] == 5 and fig["small_with_step_skill"] == 2
+
+
+def test_markdown_small_rounds_with_step_skill(tmp_path):
+    rows = [line(arm=x, round=n, level_line="small", skills_loaded=["eng-implement"] if x == "E" else [])
+            for x in "AE" for n in (1, 2, 3)]
+    md = run("compare", "--file", write(tmp_path / "r.jsonl", rows), "--format", "markdown").stdout.splitlines()
+    head = md[0].split(" | ")
+    assert "small rounds with the step skill" in " | ".join(head)
+    assert md[2].split(" | ")[-2] == "3/3 vs 0/3"
+    plain = write(tmp_path / "p.jsonl", [line(arm=x, level_line="standard") for x in "AE"])
+    assert "small rounds" not in run("compare", "--file", plain, "--format", "markdown").stdout
