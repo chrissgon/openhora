@@ -208,3 +208,13 @@ def test_review_call_without_result_gives_null_findings(tmp_path):
 def test_sidechain_reviewer_ignored(tmp_path):
     out = facts(review_session(tmp_path, side=True))
     assert out["review_starts"] == 0 and out["review_findings"] is None
+
+
+def test_review_findings_accept_blocker_major_minor_nit(tmp_path):
+    report = ("- a.py:1 — `x` — y — **major** — fix: z\n"
+              "- b.py:93 — `if data.get(\"version\") != 1:` — True == 1 — minor — fix: type check\n"
+              "- c.py:2 — `q` — style — nit — fix: w")
+    lines = [msg("m1", "2026-12-04T10:00:00Z", blocks=[tool("t1", "Agent", subagent_type="x:reviewer")]),
+             user_result("t1", report)]
+    out = facts(write(tmp_path / "s.jsonl", lines))
+    assert out["review_findings"] == {"blocking": 0, "high": 1, "medium": 1, "low": 1}

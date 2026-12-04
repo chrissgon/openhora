@@ -20,7 +20,8 @@ object (sorted keys) on stdout:
   review_starts         the number of distinct Agent or Task tool calls whose input.subagent_type ends in `reviewer`
                         (after its last `:`), in the main session only
   review_findings       null when no reviewer call has a tool_result; else {"blocking", "high", "medium", "low"}: the
-                        lines of the reports that start with `-` and hold `— <severity> — fix` (SEVERITY_RE)
+                        lines of the reports that start with `-` and hold `— <severity> — fix` (SEVERITY_RE);
+                        severity is blocking|high|medium|low, or blocker|major|minor|nit counted as the same four in order
   card_shown            true when one text block holds a `Flow:` line and a `Level:` line
   deviation_lines       the number of `Deviation:` lines in the text blocks, each block counted once
   files                 the number of files read
@@ -49,7 +50,8 @@ ORCHESTRATOR = "core-orchestrator"
 LEVEL_RE = re.compile(r"^[ \t>*_-]*Level:[*_]*[ \t]*([A-Za-z]+)", re.M)
 CARD_RE = re.compile(r"^[ \t>*_-]*" + re.escape(CARD_MARK), re.M)
 SEVERITIES = ("blocking", "high", "medium", "low")
-SEVERITY_RE = re.compile(r"(?:—|–|--?)\s*\**(blocking|high|medium|low)\**\s*(?:—|–|--?)\s*fix\b", re.I)
+SEVERITY_ALIASES = {"blocker": "blocking", "major": "high", "minor": "medium", "nit": "low"}
+SEVERITY_RE = re.compile(r"(?:—|–|--?)\s*\**(blocking|high|medium|low|blocker|major|minor|nit)\**\s*(?:—|–|--?)\s*fix\b", re.I)
 AGENT_TOOLS = ("Agent", "Task")
 DEVIATION_RE = re.compile(r"^[ \t>*_-]*Deviation:[*_]*[ \t]*\S", re.M)
 
@@ -174,7 +176,8 @@ class Facts:
                     if line.lstrip().startswith("-"):
                         found = SEVERITY_RE.search(line)
                         if found:
-                            findings[found.group(1).lower()] += 1
+                            word = found.group(1).lower()
+                            findings[SEVERITY_ALIASES.get(word, word)] += 1
         return {"main_messages": len(self.messages), "first_prompt_tokens": prompt,
                 "orchestrator_loaded": bool(loads),
                 "orchestrator_first": bool(loads) and (not other or loads[0] < other[0]),
