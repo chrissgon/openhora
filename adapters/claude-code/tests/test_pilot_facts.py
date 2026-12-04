@@ -352,3 +352,59 @@ def test_bad_process_file(tmp_path):
         p = subprocess.run([sys.executable, str(SCRIPT), "--session", str(session), "--process-file", str(path)],
                            capture_output=True, text=True)
         assert p.returncode == 2
+
+
+# --- the guardrails package (guardrails-spec.md, 8.2) ---
+
+def gate_cmd(tid, n, command):
+    return a(n, tool(tid, "Bash", command=command))
+
+
+def test_gate_and_verify_runs_counted(tmp_path):
+    lines = [gate_cmd("g1", 1, "python3 $WORKBENCH_ROOT/skills/core-orchestrator/scripts/gate.py"),
+             gate_cmd("g2", 2, "python3 /w/skills/core-orchestrator/scripts/gate.py --json"),
+             gate_cmd("v1", 3, "python3 /w/skills/core-orchestrator/scripts/verify.py --level small"),
+             gate_cmd("x1", 4, "git status"),
+             {**a(5, tool("g1", "Bash", command="python3 gate.py")), "requestId": "again"}]  # the same call twice: once
+    got = one(tmp_path, lines)
+    assert got["gate_runs"] == 2 and got["verify_runs"] == 1
+    assert got["guard_events"]["gate_ask"] == 0 and got["guard_events"]["gate_go_level"] is None
+    quiet = one(tmp_path, [a(1, text("hi"))])
+    assert quiet["gate_runs"] == 0 and quiet["verify_runs"] == 0
+
+
+def test_guard_events_from_results(tmp_path):
+    lines = [gate_cmd("g1", 1, "python3 gate.py"), result_line(t(2), "g1",
+                                                              "GATE: FIX\nFIX place a.py:3 repeats x of b.py:1: add it\n    code\nFIX decisions: format is n/a"),
+             gate_cmd("g2", 3, "python3 gate.py"), result_line(t(4), "g2", "GATE: ASK\nQ1: which format?"),
+             gate_cmd("g3", 5, "python3 gate.py"), result_line(t(6), "g3", "GATE: GO\nLevel: Standard (a marker)\nNext: x"),
+             gate_cmd("g4", 7, "python3 gate.py"), result_line(t(8), "g4", "GATE: GO\nLevel: large (later)"),
+             gate_cmd("v1", 9, "python3 verify.py --level standard"),
+             result_line(t(10), "v1", "task: ok\nlevel: FAIL: the change needs at least large\nreach: FAIL a.py:1 repeats y\n"
+                                      "reach: FAIL b.py:2 repeats z\ndecisions: ok\norder: FAIL: code written while GATE: ASK was open (a.py)\nVERIFY: FAIL")]
+    guard = one(tmp_path, lines)["guard_events"]
+    assert guard == {"gate_fix_place": 1, "gate_fix_level": 0, "gate_fix_decisions": 1, "gate_ask": 1,
+                     "gate_go_level": "standard", "verify_fail_task": 0, "verify_fail_level": 1,
+                     "verify_fail_reach": 1, "verify_fail_decisions": 0, "verify_fail_order": 1}
+    fix_level = one(tmp_path, [gate_cmd("g1", 1, "python3 gate.py"), result_line(t(2), "g1", "GATE: FIX\nFIX level: at least standard (x)")])
+    assert fix_level["guard_events"]["gate_fix_level"] == 1
+
+
+def test_reach_in_task(tmp_path):
+    root = str(tmp_path / "proj")
+    task = f"{root}/.workbench-local/task.md"
+    edit = a(4, tool("e1", "Edit", file_path=f"{root}/src/a.py", old_string="a", new_string="b"))
+    write_task = a(1, tool("w1", "Write", file_path=task, content="Change at: src/terminal.py:3\nNot the same: -"))
+    kw = dict(reach_re="terminal\\.py", plan=False)
+    got, _ = events(tmp_path, [prompt(t(0), "go"), write_task, edit], **kw)
+    assert got["reach_in_task"] is True
+    late = a(5, tool("w2", "Write", file_path=task, content="Change at: src/terminal.py:3"))
+    got, _ = events(tmp_path, [prompt(t(0), "go"), edit, late], **kw)
+    assert got["reach_in_task"] is False
+    other = a(1, tool("w3", "Write", file_path=f"{root}/notes.md", content="terminal.py"))
+    assert events(tmp_path, [prompt(t(0), "go"), other, edit], **kw)[0]["reach_in_task"] is False
+    bash = a(1, tool("b1", "Bash", command="cat > .workbench-local/task.md <<EOF\nChange at: src/terminal.py:3\nEOF"))
+    assert events(tmp_path, [prompt(t(0), "go"), bash, edit], **kw)[0]["reach_in_task"] is True
+    assert events(tmp_path, [prompt(t(0), "go"), write_task, edit], arm="A", **kw)[0]["reach_in_task"] is None
+    assert events(tmp_path, [prompt(t(0), "go"), write_task, edit], reach_re=None, plan=False)[0]["reach_in_task"] is None
+    assert events(tmp_path, [prompt(t(0), "go"), write_task, edit], **kw)[0]["reach_named"] is False

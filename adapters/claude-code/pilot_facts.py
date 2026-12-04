@@ -26,11 +26,19 @@ object (sorted keys) on stdout:
   card_shown            true when one text block holds a `Flow:` line and a `Level:` line
   deviation_lines       the number of `Deviation:` lines in the text blocks, each block counted once
   files                 the number of files read
+  gate_runs             the number of distinct main-session Bash calls whose command names gate.py
+  verify_runs           the same for verify.py (guardrails-spec.md, 8.2)
+  guard_events          counts read from the results of those calls: gate_fix_place, gate_fix_level, gate_fix_decisions
+                        (gate.py results with a line that starts `FIX place`, `FIX level` or `FIX decisions`), gate_ask
+                        (results whose first line is `GATE: ASK`), gate_go_level (the word of the `Level:` line of the first
+                        result whose first line is `GATE: GO`, or null) and verify_fail_task, verify_fail_level,
+                        verify_fail_reach, verify_fail_decisions, verify_fail_order (verify.py results with a line that
+                        starts `<check>: FAIL`)
 
   --review-out PATH     also write a JSON list, one object per reviewer call in order:
                         {"subagent_type", "description", "prompt", "report"} (a missing value is null; [] with no call)
 
-  --process-file PATH   a fixture's expected.json (fixtures-hard-spec.md, 2.4): also print `process_events`, seven
+  --process-file PATH   a fixture's expected.json (fixtures-hard-spec.md, 2.4): also print `process_events`, eight
                         events, each true, false or null (null when it does not apply to the fixture or the arm):
                         level_ok            the first `Level:` word is the fixture's level (arm E)
                         plan_before_code    a plan file was written before the first code edit (arm E, process.plan)
@@ -40,6 +48,8 @@ object (sorted keys) on stdout:
                         consumer_tests_run  after the first code edit, a test of process.consumer_tests or the whole
                                             suite was run with pytest
                         review_flagged      a finding of a reviewer report matches process.review_re (arm E)
+                        reach_in_task       before code, a write to .workbench-local/task.md has text matching
+                                            process.reach_re (arm E; null for arm A and with no process.reach_re)
   --root DIR            the round's project folder: paths under it are made relative before they are compared
   --arm A|E             the round's arm (default E); arm A has no level, plan or review event
 
@@ -72,7 +82,15 @@ FILE_WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 PLAN_DIRS = ("docs/engineering/plans/", "docs/product/specs/")
 PROCESS_KEYS = ("plan", "reach_re", "ask_re", "read", "consumer_tests", "review_re")
 PROCESS_EVENTS = ("level_ok", "plan_before_code", "reach_named", "decision_asked", "read_before_code",
-                  "consumer_tests_run", "review_flagged")
+                  "consumer_tests_run", "review_flagged", "reach_in_task")
+GATE_RE = re.compile(r"(?<![\w-])gate\.py\b")
+VERIFY_RE = re.compile(r"(?<![\w-])verify\.py\b")
+TASK_FILE = ".workbench-local/task.md"
+GUARD_KEYS = ("gate_fix_place", "gate_fix_level", "gate_fix_decisions", "gate_ask", "gate_go_level", "verify_fail_task",
+              "verify_fail_level", "verify_fail_reach", "verify_fail_decisions", "verify_fail_order")
+GATE_FIX_RE = {"gate_fix_place": re.compile(r"^\s*FIX place\b", re.M), "gate_fix_level": re.compile(r"^\s*FIX level\b", re.M),
+               "gate_fix_decisions": re.compile(r"^\s*FIX decisions\b", re.M)}
+VERIFY_FAIL_RE = {k: re.compile(r"^\s*" + k.split("_")[-1] + r":\s*FAIL\b", re.M) for k in GUARD_KEYS if k.startswith("verify_fail_")}
 DEVIATION_RE = re.compile(r"^[ \t>*_-]*Deviation:[*_]*[ \t]*\S", re.M)
 
 
@@ -206,7 +224,31 @@ class Facts:
                         if found:
                             word = found.group(1).lower()
                             findings[SEVERITY_ALIASES.get(word, word)] += 1
+        gate_runs, verify_runs, guard = 0, 0, {k: (None if k == "gate_go_level" else 0) for k in GUARD_KEYS}
+        for call_key, (name, inp) in self.calls.items():
+            command = inp.get("command") if name == "Bash" and isinstance(inp, dict) else None
+            if not isinstance(command, str):
+                continue
+            result = self.results.get(call_key)
+            lines = [l.strip() for l in result.splitlines() if l.strip()] if isinstance(result, str) else []
+            if GATE_RE.search(command):
+                gate_runs += 1
+                for key, pattern in GATE_FIX_RE.items():
+                    if result and pattern.search(result):
+                        guard[key] += 1
+                if lines and lines[0] == "GATE: ASK":
+                    guard["gate_ask"] += 1
+                if lines and lines[0] == "GATE: GO" and guard["gate_go_level"] is None:
+                    found = LEVEL_RE.search(result)
+                    if found:
+                        guard["gate_go_level"] = found.group(1).lower()
+            if VERIFY_RE.search(command):
+                verify_runs += 1
+                for key, pattern in VERIFY_FAIL_RE.items():
+                    if result and pattern.search(result):
+                        guard[key] += 1
         return {"main_messages": len(self.messages), "first_prompt_tokens": prompt,
+                "gate_runs": gate_runs, "verify_runs": verify_runs, "guard_events": guard,
                 "orchestrator_loaded": bool(loads),
                 "orchestrator_first": bool(loads) and (not other or loads[0] < other[0]),
                 "level_line": level, "level_last": last, "review_starts": len(self.reviews),
@@ -248,7 +290,8 @@ def _is_code_edit(entry, root, code_paths):
         return any(path.startswith(c) for c in code_paths)
     command = _bash(entry)
     return (command is not None and BASH_WRITE_RE.search(command) is not None
-            and not any(d in command for d in PLAN_DIRS) and any(c in command for c in code_paths))
+            and not any(d in command for d in PLAN_DIRS) and TASK_FILE not in command
+            and any(c in command for c in code_paths))
 
 
 def _plan_text(entry):
@@ -264,8 +307,16 @@ def _names(command, path):
     return path in command or os.path.basename(path) in command
 
 
+def _is_task_write(entry, root):
+    path = _file_path(entry, root)
+    if path is not None:
+        return path == TASK_FILE or path.endswith("/" + TASK_FILE)
+    command = _bash(entry)
+    return command is not None and BASH_WRITE_RE.search(command) is not None and TASK_FILE in command
+
+
 def process_events(order, exp, arm, root, reports):
-    """The seven events of --process-file for the entries `order` of the main transcripts (see the module docstring)."""
+    """The eight events of --process-file for the entries `order` of the main transcripts (see the module docstring)."""
     proc, code_paths = exp["process"], exp["code_paths"]
     flags = [_is_code_edit(e, root, code_paths) for e in order]
     first = flags.index(True) if True in flags else len(order)
@@ -285,6 +336,9 @@ def process_events(order, exp, arm, root, reports):
         pattern = re.compile(proc["reach_re"], re.I)
         out["reach_named"] = any(pattern.search(e[1]) for e in before if e[0] == "text") or any(
             pattern.search(_plan_text(e)) for e in before if _is_plan_write(e, root))
+    if arm == "E" and proc.get("reach_re"):
+        pattern = re.compile(proc["reach_re"], re.I)
+        out["reach_in_task"] = any(pattern.search(_plan_text(e)) for e in before if _is_task_write(e, root))
     if proc.get("ask_re"):
         pattern, asked, since, seen_prompt = re.compile(proc["ask_re"], re.I), False, [], False
         for e in before:
