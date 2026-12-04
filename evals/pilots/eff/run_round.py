@@ -146,13 +146,13 @@ def build_private_workbench(out):
 
 def setup_round(root, fx, arm):
     """Build one round's folders under root: proj (work), home, base. Arm E gets the project block, installed by the
-    built plugin's copy of `init_project.py`, so it gets the `CLAUDE.md` a real session gets. The baseline commit is made after the
+    private copy's own script, so the block comes from the measured commit. The baseline commit is made after the
     install, so a diff shows only the session's work."""
     work, home, base = (os.path.join(root, d) for d in ("proj", "home", "base"))
     os.makedirs(home)
     shutil.copytree(os.path.join(FIX, fx, "repo"), work)
     if arm == "E":
-        r = sh([sys.executable, os.path.join(PLUGIN_DIR, "skills", "core-project-init", "scripts", "init_project.py"), "--root", work,
+        r = sh([sys.executable, os.path.join(WB_ROOT, "skills/core-project-init/scripts/init_project.py"), "--root", work,
                 "--apply", "--autonomy", "end", "--docs", "all", "--name", "project"])
         if r.returncode != 0:
             raise RuntimeError(f"init_project.py exited {r.returncode}: {(r.stderr or r.stdout)[-300:]}")
