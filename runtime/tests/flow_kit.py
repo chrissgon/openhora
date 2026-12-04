@@ -50,7 +50,7 @@ def loads_in_order(name, title, spec):
     flow = flow_files.load(name, ROOT)
     assert flow["title"] == title and name in flow_files.names(ROOT)
     assert [(t["key"], t["skill"], t["depends_on"], t["milestone"]) for t in flow["tasks"]] == spec
-    assert all(set(t) == {"key", "skill", "title", "text", "depends_on", "milestone"} for t in flow["tasks"])
+    assert all(set(t) - {"run", "exit", "review", "on_fail"} == {"key", "skill", "title", "text", "depends_on", "milestone"} for t in flow["tasks"])   # the delegation keys (DLG2) are optional
 
 
 def plan_equals_spec(name, spec):

@@ -57,7 +57,7 @@ Keys are read only through `providers/secrets/resolver.py` (`contracts/secrets.m
 - **After the call:** `cost_usd` is OpenRouter's `usage.cost` when present; for the Anthropic endpoint, the reported tokens times the price in `runtime/prices.json`, the workbench's one price table that the runtime reads too (cache tokens at their own prices, though this adapter never asks for caching).
 - **Unknown price:** a model missing from `runtime/prices.json` (by its id or an alias) runs with a warning in `stderr.log`, no pre-call check, and `cost_usd` null for the Anthropic endpoint. A runtime that sums a day's spend counts that run as `max_cost_usd_per_run` (the first runtime's `today_spend` did, before T6), so add the price before using a new model (`python3 scripts/update_prices.py` writes OpenRouter's): each entry has its source URL and access date.
 
-`runtime/prices.json` holds, with the dates they were read: Claude Sonnet 5.5 $2 / $10 and Claude Haiku 4.5 $1 / $5 per million input / output tokens (https://platform.claude.com/docs/en/about-claude/pricing, 2026-09-30); DeepSeek V3.2 on OpenRouter $0.28 / $0.42 and DeepSeek V4.1 Flash on OpenRouter (https://openrouter.ai/api/v1/models, 2026-09-30 and 2026-10-15).
+`runtime/prices.json` holds, with the dates they were read: Claude Sonnet 5.5 $2 / $10 (2026-12-03) and Claude Haiku 4.5 $1 / $5 (2026-09-30) per million input / output tokens (https://platform.claude.com/docs/en/about-claude/pricing); DeepSeek V3.2 on OpenRouter $0.28 / $0.42 and DeepSeek V4.1 Flash on OpenRouter (https://openrouter.ai/api/v1/models, 2026-09-30 and 2026-10-15).
 
 ## Tests
 
