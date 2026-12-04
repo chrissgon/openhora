@@ -72,6 +72,7 @@ def test_dry_run_setup_arm_e(tmp_path):
     for p in (work, base):
         assert "<!-- workbench:start -->" in (p / "AGENTS.md").read_text(encoding="utf-8")
         assert (p / "docs/workbench/state.md").is_file()
+        assert (p / "CLAUDE.md").read_text(encoding="utf-8") == "@AGENTS.md\n"
     assert _git(work, "status", "--porcelain") == ""
     assert _git(work, "log", "--format=%s") == "baseline\n"
     assert load().tree_changes(str(work), str(base)) == []
@@ -87,6 +88,7 @@ def test_dry_run_setup_arm_a(tmp_path):
     work, base = Path(folders["A-f1-1"]["work"]), Path(folders["A-f1-1"]["base"])
     for p in (work, base):
         assert not (p / "docs/workbench").exists() and not (p / "AGENTS.md").exists()
+        assert not (p / "CLAUDE.md").exists()
     assert _git(work, "status", "--porcelain") == ""
     assert "workbench" not in folders and not (tmp_path / "out" / "workbench").exists()
 
