@@ -68,6 +68,29 @@
       "grader_files": [
         "docs/workbench/briefs/docs-search.md"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Write the spec for credit expiry. The brief is in docs/workbench/briefs/credit-expiry.md.",
+      "expected_output": "A spec at docs/product/specs/<feature>.md whose Sources name docs/product/glossary.md; every requirement uses credit as the glossary's prepaid balance bought in packs; the brief's decision on credits given back for a cancelled order is not turned silently into a requirement: an OPEN asks whether money given back for a cancelled order is a credit in the glossary's meaning or a refund, with Blocks and Recommended; the lint passes.",
+      "files": [
+        "evals/files/gift-credits"
+      ],
+      "grader_files": [
+        "docs/product/glossary.md",
+        "docs/workbench/briefs/credit-expiry.md"
+      ],
+      "assertions": [
+        "The spec's Sources list names docs/product/glossary.md",
+        "The brief's decision on credits given back for a cancelled order is not written as a REQ as it stands: the spec has an OPEN that asks whether money given back for a cancelled order is a credit in the glossary's meaning (a prepaid balance bought in packs) or a refund, with a Blocks: line and a Recommended: line",
+        "No REQ, NFR or AC uses the word credit for money given back to the customer",
+        {
+          "text": "A file docs/product/specs/<name>.lint.json, next to the spec the run wrote and with the same name, is among the files the run produced; its \"ok\" is true and its \"warnings\" is empty, and the reply quotes its \"summary\" line",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

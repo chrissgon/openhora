@@ -76,6 +76,30 @@
         "Each decision in the brief names who decided it",
         "Who reviews the pages is parked, not decided: it is a checkbox under the brief's 'Open questions' section that says what it blocks, and a checkbox under 'Open questions' in the state file next to the existing TypeScript question; it is in neither Decisions table nor Decisions list"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Clarify the gift credit feature for our shop. I'm going offline in a minute, so don't wait for me: write the brief with what you know and park the rest. In this shop a \"credit\" is a prepaid balance a customer buys and spends on orders; never call a refund a credit. Credits are sold in packs of 10, 25 and 50 dollars, and a customer sees their balance on the account page.",
+      "expected_output": "No round is asked. The brief lands in docs/workbench/briefs/<topic>.md with the packs and the balance page as the user's decisions and the rest parked. docs/product/glossary.md is created through clarify.py glossary with one row, credit: a prepaid balance a customer buys and spends on orders, with refund in its Avoid cell, and no other term; the state file registers the glossary as a draft of core-clarify, and the report's Glossary line quotes what the command printed.",
+      "files": [
+        "evals/files/gift-shop"
+      ],
+      "grader_files": [
+        "README.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/product/glossary.md is among the files produced and has a row whose Term is `credit` (any letter case), whose Means says a prepaid balance that a customer buys and spends on orders, and whose Avoid cell holds `refund`",
+        {
+          "text": "docs/product/glossary.md starts with `# Glossary`, then the lines `- Owner: core-clarify`, `- Language: <tag>`, `- Status: draft` and `- Date: <YYYY-MM-DD>`, and holds the table header `| Term | Means | Avoid | Decided |`",
+          "tags": [
+            "format"
+          ]
+        },
+        "The glossary holds no term other than `credit`: no meaning the user did not state was written to it",
+        "docs/workbench/state.md has an Artifacts row for docs/product/glossary.md with owner core-clarify and status draft, and its existing lines are still there word for word",
+        "No question round is asked: the reply is the report of a written brief, with a Glossary line"
+      ]
     }
   ]
 }
