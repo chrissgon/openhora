@@ -12,7 +12,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "verify.py"
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from test_orchestrator_gate import install_skills, make_repo as gate_make_repo, run as gate_run, task_text  # noqa: E402
+
+SCRIPT = HERE.parents[0] / "verify.py"
+sys.path.insert(0, str(HERE.parents[0]))
+import gate as gate_mod  # noqa: E402
 AWS = "AKIA" + "Q7ZT2MLP4RX9KW1V"
 VALUE = "q8Zt2mLp" + "4Rx9Kw1v"
 SHELL_CALL = "subprocess.run(c, shell=" + "True)\n"
@@ -30,6 +36,7 @@ def git(repo, *args):
 def make_repo(tmp_path, files=None, task=True):
     repo = tmp_path / "repo"
     repo.mkdir()
+    install_skills(tmp_path)
     git(repo, "init", "-q", "-b", "main")
     for name, text in (files or {"README.md": "x\n"}).items():
         write(repo, name, text)
@@ -42,10 +49,12 @@ def make_repo(tmp_path, files=None, task=True):
 
 TASK = """# Task
 Request: {request}
-Kind: change
 Change at: {change_at}
-Lines: 0
+Effects: none
+Changes a decision: no
 Level: {level}
+Skill: eng-implement
+Lines: 0
 Not the same: {not_same}
 Decisions:
 {rows}
@@ -80,7 +89,8 @@ def py(code):
 
 
 def verify(repo, *args, level="standard"):
-    return subprocess.run([sys.executable, str(SCRIPT), "--level", level, "--root", str(repo), *args],
+    script = repo.parent / "skills" / "core-orchestrator" / "scripts" / "verify.py"
+    return subprocess.run([sys.executable, str(script), "--level", level, "--root", str(repo), *args],
                           capture_output=True, text=True, env=ENV)
 
 
@@ -139,7 +149,7 @@ def test_pass_prints_no_command_output(tmp_path):
     changed(repo)
     r = verify(repo, level="large")
     assert r.returncode == 0 and not [l for l in r.stdout.splitlines() if l.strip().isdigit()]
-    assert len(r.stdout.splitlines()) <= 14
+    assert len(r.stdout.splitlines()) <= 16
 
 
 def test_lint_outside_the_change_warns(tmp_path):
@@ -270,7 +280,7 @@ def test_json_shape(tmp_path):
     changed(repo)
     data = json.loads(verify(repo, "--json").stdout)
     assert {"result", "base", "changed", "checks", "security"} <= set(data)
-    assert {"task", "level", "reach", "decisions", "order"} <= set(data)
+    assert {"task", "level", "skill", "reach", "decisions", "order", "names", "task_diff"} <= set(data)
     assert data["result"] in ("PASS", "FAIL") and set(data["base"]) == {"ref", "how"}
     for c in data["checks"]:
         assert set(c) == {"check", "command", "source", "status", "reason", "lines"}
@@ -365,7 +375,10 @@ def test_new_marker_warns_only(tmp_path):
 def test_level_set_by_the_person(tmp_path):
     files = {f"src/f{i}.py": "x = 0\n" for i in range(3)}
     repo = make_repo(tmp_path, files, task=False)
-    write_task(repo, level="small (set by the person)", answers=["small"])
+    head = git(repo, "rev-parse", "HEAD").stdout.strip()
+    earlier = {"result": "FIX", "head": head, "changed": {}, "floor": {"level": "standard", "reason": "3 files"},
+               "request_sha256": gate_mod.request_sha("Tidy the module.")}
+    write_task(repo, level="small (set by the person)", answers=["small"], log=[earlier])
     for i in range(3):
         write(repo, f"src/f{i}.py", "x = 1\n")
     r = verify(repo, level="small")
@@ -482,3 +495,204 @@ def test_workbench_local_is_not_a_changed_path_and_is_grepped(tmp_path):
     with open(repo / ".workbench-local" / "task.md", "a") as f:
         f.write(ASSIGN)
     assert "secret-assignment" not in verify(repo).stdout
+
+
+# ---- the sizing checks: the task's diff, skill, names and the checks outside git (sizing-spec 4.8) -----------------
+
+BR = {"docs/brand/profile.md": "# Profile\n", "docs/brand/voice.md": "# Voice\n", "README.md": "# Hi\n",
+      "src/a.py": "def f():\n    return 1\n", "docs/product/backlog.md": "# B\n"}
+REQ = "Tighten the tagline in the brand profile."
+
+
+def sized(tmp_path, change_at, skill, files=None, extra=None, level="small", request=REQ, code=False, pre=None,
+          ignore=True, lines=3):
+    """A git project with a fake skills folder, and one real gate.py run for the task: returns the repo."""
+    repo = gate_make_repo(tmp_path, dict(files or BR), extra=extra, ignore=ignore)
+    for name, text in (pre or {}).items():
+        write(repo, name, text)
+    r = gate_run(repo, task_text(change_at, request=request, level=level, skill=skill, code=code, lines=lines))
+    assert r.returncode == 0, r.stdout
+    return repo
+
+
+def test_docs_only_change_runs_no_command(tmp_path):
+    repo = sized(tmp_path, "docs/brand/profile.md", "brand-profile")
+    write(repo, "AGENTS.md", agents([("Build", py("print(1)")), ("Lint", py("print(2)"))]))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "declare")
+    write(repo, "docs/brand/profile.md", "# Profile\nnew\n")
+    r = verify(repo, level="small")
+    assert "build: not run (no code changed)" in r.stdout and "lint: not run (no code changed)" in r.stdout
+    assert "test: not run (no code changed)" in r.stdout and r.returncode == 0, r.stdout
+
+
+def test_ignored_docs_skill_fail(tmp_path):
+    repo = sized(tmp_path, "docs/brand/profile.md", "brand-profile",
+                 files={**BR, ".gitignore": ".workbench-local/\ndocs/brand/\n"}, ignore=False)
+    write(repo, "docs/brand/profile.md", "# Profile\nnew\n")
+    write(repo, "docs/brand/voice.md", "# Voice\nnew\n")
+    r = verify(repo, level="small")
+    assert r.returncode == 1
+    assert ("skill: FAIL docs/brand/voice.md is written by brand-voice, not brand-profile: run gate.py again"
+            in r.stdout)
+    assert "skill: FAIL docs/brand/profile.md" not in r.stdout
+
+
+def fake_check(tmp_path, body):
+    script = tmp_path / "skills" / "brand-profile" / "scripts" / "check_profile.py"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text(body, encoding="utf-8")
+    return script
+
+
+def test_names_fail_shows_no_keyword(tmp_path):
+    repo = sized(tmp_path, "docs/brand/profile.md, docs/brand/voice.md", "none", level="standard",
+                 files={**BR, ".gitignore": ".workbench-local/\ndocs/brand/\n"}, ignore=False)
+    fake_check(tmp_path, "import json, sys\nprint(json.dumps({'exposed': [{'line': 3, 'topic': 'clients'}], "
+                         "'ok': False}))\nsys.exit(1)\n")
+    write(repo, "docs/brand/voice.md", "# Voice\nAcme Corp is our client.\n")
+    r = verify(repo, level="standard")
+    assert r.returncode == 1
+    assert "names: FAIL docs/brand/voice.md: line 3 (clients)" in r.stdout and "Acme" not in r.stdout
+
+
+def test_change_at_none_passes_and_moves(tmp_path):
+    repo = gate_make_repo(tmp_path, dict(BR))
+    r = gate_run(repo, task_text("none", level="small", skill="none", code=False))
+    assert r.returncode == 0, r.stdout
+    r = verify(repo, level="small")
+    assert r.returncode == 0 and r.stdout.splitlines()[0] == "VERIFY: PASS", r.stdout
+    assert "task: moved to .workbench-local/tasks/" in r.stdout and not (repo / ".workbench-local/task.md").exists()
+
+
+def test_backlog_update_is_covered(tmp_path):
+    repo = sized(tmp_path, "src/a.py:2, docs/product/backlog.md", "eng-implement", code=True)
+    write(repo, "src/a.py", "def f():\n    return 2\n")
+    write(repo, "docs/product/backlog.md", "# B\n- done\n")
+    r = verify(repo, level="small")
+    assert "skill: ok" in r.stdout and r.returncode == 0, r.stdout
+
+
+def test_none_with_a_covered_path(tmp_path):
+    repo = sized(tmp_path, "README.md", "none")
+    write(repo, "README.md", "# Hi there\n")
+    write(repo, "docs/brand/profile.md", "# Profile\nnew\n")
+    r = verify(repo, level="small")
+    assert r.returncode == 1
+    assert "skill: FAIL docs/brand/profile.md is written by brand-profile, not none: run gate.py again" in r.stdout
+
+
+def task_diff_of(repo, level="small"):
+    return json.loads(verify(repo, "--json", level=level).stdout)["task_diff"]
+
+
+def test_earlier_work_is_not_this_task(tmp_path):
+    repo = sized(tmp_path, "docs/brand/profile.md", "brand-profile", pre={"docs/brand/voice.md": "# Voice\nbefore\n"})
+    write(repo, "docs/brand/profile.md", "# Profile\nnew\n")
+    r = verify(repo, level="small")
+    assert "docs/brand/voice.md" not in task_diff_of(repo)
+    assert "order: WARN" not in r.stdout and "skill: ok" in r.stdout and r.returncode == 0, r.stdout
+
+
+AGENTS_SKILLS = {"core-agents-md": dict(area="core", desc="Writes AGENTS.md.", outputs=["AGENTS.md"]),
+                 "core-project-init": dict(area="core", desc="Starts a project.", outputs=["AGENTS.md"])}
+
+
+def test_dirty_agents_md(tmp_path):
+    repo = sized(tmp_path, "docs/brand/profile.md", "brand-profile", files={**BR, "AGENTS.md": "# A\n"},
+                 extra=AGENTS_SKILLS, pre={"AGENTS.md": "# A dirty\n"})
+    write(repo, "docs/brand/profile.md", "# Profile\nnew\n")
+    r = verify(repo, level="small")
+    assert "AGENTS.md" not in task_diff_of(repo)
+    assert "skill: ok" in r.stdout and "order: WARN" not in r.stdout, r.stdout
+    write(repo, "AGENTS.md", "# A dirty again\n")
+    r = verify(repo, level="small")
+    assert "order: WARN: AGENTS.md were changed before the first gate.py run; only what changed after it is " \
+        "counted as this task's" in r.stdout
+    assert ("skill: FAIL AGENTS.md is written by core-agents-md, core-project-init, not brand-profile: run gate.py "
+            "again") in r.stdout
+
+
+def test_capped_diff_reads_change_at_only(tmp_path):
+    repo = sized(tmp_path, "docs/brand/profile.md", "brand-profile")
+    path = repo / ".workbench-local" / "gate.json"
+    rec = json.loads(path.read_text().splitlines()[0])
+    rec["files_capped"] = True
+    path.write_text(json.dumps(rec) + "\n")
+    write(repo, "docs/brand/voice.md", "# Voice\nnew\n")
+    write(repo, "docs/brand/profile.md", "# Profile\nnew\n")
+    assert task_diff_of(repo) == ["docs/brand/profile.md"]
+
+
+def test_code_fields_in_the_task_line(tmp_path):
+    repo = make_repo(tmp_path, {"src/a.py": "x = 1\n"}, task=False)
+    text = ("# Task\nRequest: Fix it.\nChange at: src/a.py:1\nEffects: none\nChanges a decision: no\nLevel: standard\n"
+            "Skill: none\nLines: 2\nNot the same: none\n")
+    write(repo, ".workbench-local/task.md", text)
+    head = git(repo, "rev-parse", "HEAD").stdout.strip()
+    write(repo, ".workbench-local/gate.json", json.dumps({"result": "GO", "head": head, "changed": {}}) + "\n")
+    write(repo, "src/a.py", "x = 2\n")
+    assert "task: FAIL: Decisions: missing" in verify(repo).stdout
+
+
+def test_committed_during_the_task(tmp_path):
+    repo = sized(tmp_path, "docs/brand/profile.md", "brand-profile")
+    write(repo, "docs/brand/voice.md", "# Voice\ncommitted\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "mid-task")
+    assert "docs/brand/voice.md" in task_diff_of(repo)
+
+
+def test_outside_git(tmp_path):
+    install_skills(tmp_path)
+    p = tmp_path / "p"
+    (p / "docs" / "brand").mkdir(parents=True)
+    write(p, "docs/brand/profile.md", "# Profile\n")
+    write(p, "docs/brand/voice.md", "# Voice\n")
+    r = gate_run(p, task_text("docs/brand/profile.md", request=REQ, level="small", skill="brand-profile", code=False))
+    assert r.returncode == 0, r.stdout
+    write(p, "docs/brand/profile.md", "# Profile\nnew\n")
+    write(p, "docs/brand/voice.md", "# Voice\nnew\n")
+    r = verify(p, level="small")
+    assert r.returncode == 1, r.stdout
+    assert "build: not run (not a git work tree)" in r.stdout and "security: not run (not a git work tree)" in r.stdout
+    assert "skill: FAIL docs/brand/voice.md is written by brand-voice, not brand-profile" in r.stdout
+
+
+def test_names_not_applicable(tmp_path):
+    repo = sized(tmp_path, "docs/brand/voice.md", "brand-voice", files={"docs/brand/voice.md": "# V\n"})
+    write(repo, "docs/brand/voice.md", "# V\nnew\n")
+    assert "names: n/a (no docs/brand/profile.md)" in verify(repo, level="small").stdout
+
+
+def test_names_script_outside_the_skills_folder(tmp_path):
+    repo = sized(tmp_path, "docs/brand/profile.md", "brand-profile")
+    outside = tmp_path / "elsewhere.py"
+    outside.write_text("print('{}')\n")
+    script = tmp_path / "skills" / "brand-profile" / "scripts" / "check_profile.py"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    os.symlink(outside, script)
+    write(repo, "docs/brand/profile.md", "# Profile\nnew\n")
+    assert "names: WARN: could not run (the script is outside the skills folder)" in verify(repo, level="small").stdout
+
+
+def test_names_script_missing_and_failing(tmp_path):
+    repo = sized(tmp_path, "docs/brand/profile.md", "brand-profile")
+    write(repo, "docs/brand/profile.md", "# Profile\nnew\n")
+    assert "names: n/a (brand-profile is not installed)" in verify(repo, level="small").stdout
+    fake_check(tmp_path, "import sys\nsys.exit(3)\n")
+    assert "names: WARN: could not run (docs/brand/profile.md: exit 3)" in verify(repo, level="small").stdout
+    fake_check(tmp_path, "print('{\"exposed\": [], \"ok\": true}')\n")
+    assert "names: ok" in verify(repo, level="small").stdout
+
+
+def test_open_logs_are_not_the_last_moved_pair(tmp_path):
+    repo = make_repo(tmp_path, task=False)
+    head = git(repo, "rev-parse", "HEAD").stdout.strip()
+    folder = repo / ".workbench-local" / "tasks"
+    folder.mkdir(parents=True)
+    (folder / "2026-12-04-1-open.gate.json").write_text(json.dumps({"result": "GO", "head": head, "changed": {}}) + "\n")
+    (folder / "2026-12-04-1-open.md").write_text("# Task\n")
+    changed(repo)
+    r = verify(repo)
+    assert "task: FAIL: no .workbench-local/task.md; run gate.py first" in r.stdout

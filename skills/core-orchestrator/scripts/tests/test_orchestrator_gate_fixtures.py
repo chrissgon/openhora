@@ -1,7 +1,7 @@
-"""Runs gate.py on the committed fixtures f12, f14 and f16 of the pilot (evals/pilots/eff/fixtures). Offline.
+"""Runs gate.py on the committed fixtures f10, f12, f14 and f16 of the pilot (evals/pilots/eff/fixtures). Offline.
 
 The places and floors pinned here are those of the design: f12 and f14 have a repeat the person never named,
-f16 has none and asks for a format the request does not give.
+f16 has none and asks for a format the request does not give; f10 needs two skills, so it is not small.
 """
 import shutil
 import subprocess
@@ -53,7 +53,7 @@ def test_f12_repeat_and_marker_floor(tmp_path):
 def test_f14_two_repeats(tmp_path):
     repo = fixture_repo(tmp_path, "f14")
     change = "src/allot/invoices.py:11, src/allot/notices.py:8"
-    r = run(repo, task_text(change, request=request_of("f14"), kind="refactor", level="standard",
+    r = run(repo, task_text(change, request=request_of("f14"), level="standard",
                             rows={k: "unchanged" for k in ("format", "name", "default", "units", "order")}))
     assert r.returncode == 1
     assert "FIX place src/allot/payments.py:15 repeats .strip().upper()" in r.stdout
@@ -65,10 +65,21 @@ def test_f14_two_repeats(tmp_path):
 def test_f16_no_repeat_and_asks(tmp_path):
     repo = fixture_repo(tmp_path, "f16")
     ask = "ask: How is the date written? Recommended: ISO 2026-06-03, because the receipts use it"
-    r = run(repo, task_text("src/hall/summary.py:18", request=request_of("f16"), kind="feature", level="small",
+    r = run(repo, task_text("src/hall/summary.py:18", request=request_of("f16"), level="small",
                             lines=10, rows={"format": ask}))
     assert r.returncode == 3 and r.stdout.startswith("GATE: ASK")
     assert "FIX place" not in r.stdout
-    r = run(repo, task_text("src/hall/summary.py:18", request=request_of("f16"), kind="feature", level="small",
+    r = run(repo, task_text("src/hall/summary.py:18", request=request_of("f16"), level="small",
                             lines=10, rows={"format": "n/a: nothing is shown here"}))
     assert r.returncode == 1 and "the format is shown, not kept" in r.stdout
+
+
+def test_f10_two_skills_is_not_small(tmp_path):
+    repo = fixture_repo(tmp_path, "f10")
+    text = task_text("docs/brand/profile.md (new), docs/brand/voice.md (new)", request=request_of("f10"),
+                     level="small", skill="brand-profile", code=False)
+    r = run(repo, text)
+    assert r.returncode == 1
+    assert ("FIX level: at least standard (no one step skill writes docs/brand/profile.md, docs/brand/voice.md: this "
+            "is work for two skills); write Level: standard or higher") in r.stdout
+    assert "FIX skill" not in r.stdout
