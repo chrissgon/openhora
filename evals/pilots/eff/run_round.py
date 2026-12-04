@@ -11,6 +11,11 @@ f4 to f7, the standard and large ones: evals/pilots/eff/fixtures, spec fixtures-
 and appends one line to <out>/rounds.jsonl.
 Follow-ups: a fixture's expected.json `turns` lists follow-up prompts, each sent (resuming the session) only when the call
 before it ended ok and changed no file under `code_paths`; a round has at most 3 calls. f3 keeps its prompt-2.md, always.
+f8 to f10 are the non-code fixtures (fixtures-nc-spec.md): no hidden tests; a checklist judge (evals/pilots/eff/judge.py)
+grades the files of the fixture's `deliverables` plus the final reply, and writes <out>/judgements/<rid>.json. Their
+follow-up condition is `missing` (sent only when the call before ended ok and a deliverable pattern matches no file). They
+get their own permission list (nc_allowed, no pytest), a deny list (nc_disallowed, passed as --disallowedTools), no MCP
+(--strict-mcp-config) and an environment without the credentials of judge.ENV_DROP; a call costs at most 3 USD.
 f4 to f7 get a per-round temporary folder, <out>/work/<rid>/tmp, set as TMPDIR for every call of the round (both arms), a
 longer permission list (sl_allowed) and a budget of 3 USD a call. Each round also writes <out>/reviews/<rid>.json with the
 prompt and report of the reviewer-agent calls. A round that made a call writes a line whatever its status.
@@ -23,8 +28,10 @@ import argparse, concurrent.futures as cf, datetime, glob, hashlib, importlib.ut
 REPO = os.environ.get("PILOT_REPO") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 DLG_FIX = os.path.join(REPO, "evals/pilots/dlg/fixtures")
 EFF_FIX = os.path.join(REPO, "evals/pilots/eff/fixtures")
-FIXTURE_IDS = ("f1", "f2", "f3", "f4", "f5", "f6", "f7")
+FIXTURE_IDS = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10")
 SL_FIXTURES = ("f4", "f5", "f6", "f7")
+NC_FIXTURES = ("f8", "f9", "f10")
+JUDGE = os.path.join(REPO, "evals/pilots/eff/judge.py")
 SCORE = os.path.join(REPO, "evals/pilots/dlg/score.py")
 ROUNDS = os.path.join(REPO, "evals/pilots/eff/rounds.py")
 FACTS = os.path.join(REPO, "adapters/claude-code/pilot_facts.py")
@@ -44,6 +51,14 @@ WB_SCRIPTS = [("/".join(("scripts", "evidence.py")), None),
 
 # The one rule for the reproduction script. The form `Bash(python3 scripts/repro-*)` is the one that matches with and
 # without arguments on Claude Code 2.1.335; `...repro-*:*` and `...repro-:*` do not (see evals/pilots/dlg/PROTOCOL.md).
+# The skill scripts of the non-code fixtures (fixtures-nc-spec.md, 5.2). `payload.py build` writes files and makes no call.
+NC_SCRIPTS = (("biz-market-analysis", "capacity.py"), ("biz-market-analysis", "rank.py"),
+              ("biz-market-analysis", "check_refs.py"), ("biz-market-analysis", "lint_market.py"),
+              ("biz-icp-positioning", "rank.py"), ("biz-icp-positioning", "check_refs.py"),
+              ("biz-icp-positioning", "lint_icp.py"), ("mkt-social-copy", "check_post.py"),
+              ("mkt-publish", "payload.py build"), ("brand-profile", "sensitive_topics.py"),
+              ("brand-profile", "check_profile.py"), ("brand-voice", "voice_stats.py"))
+
 REPRO_RULE = "Bash(python3 scripts/repro-*)"
 PROCESS_OWNED = ("docs/workbench/", ".workbench-local/")  # the same paths score.py never compares
 
@@ -83,11 +98,41 @@ def sl_allowed(out):
     return entries
 
 
+def nc_allowed(out):
+    """The --allowedTools list of f8 to f10 (fixtures-nc-spec.md, 2.6): no pytest, no repro rule, 43 entries."""
+    wb = os.path.join(os.path.abspath(out), "workbench")
+    entries = ["Bash(git status:*)", "Bash(git diff:*)", "Bash(date +%F:*)"]
+    evidence = "/".join(("scripts", "evidence.py"))
+    entries += [f"Bash(python3 {wb}/{evidence}:*)", f"Bash(python3 $WORKBENCH_ROOT/{evidence}:*)"]
+    for skill, script in NC_SCRIPTS:
+        path = "/".join(("skills", skill, "scripts", script))
+        entries += [f"Bash(python3 {wb}/{path}:*)", f"Bash(python3 $WORKBENCH_ROOT/{path}:*)",
+                    f"Bash(python3 {wb}/{PLUGIN_SKILLS}/{skill}/scripts/{script}:*)"]
+    entries += [f"Read({wb}/**)", f"Read(/{wb}/**)"]
+    return entries
+
+
+def nc_disallowed(out):
+    """The --disallowedTools list of f8 to f10: the network paths made explicit (a deny wins over any allow)."""
+    wb = os.path.join(os.path.abspath(out), "workbench")
+    resolve = "/".join(("providers", "resolve.py"))
+    return ["WebFetch", "WebSearch", "Bash(curl:*)", "Bash(wget:*)", "Bash(uv:*)", "Bash(uvx:*)", "Bash(pip:*)",
+            "Bash(gh:*)", "Bash(ssh:*)", "Bash(scp:*)", "Bash(nc:*)",
+            f"Bash(python3 {wb}/{resolve}:*)", f"Bash(python3 $WORKBENCH_ROOT/{resolve}:*)"]
+
+
 def allowed_for(out, fx):
     """The --allowedTools list of a round of fixture fx."""
+    if fx in NC_FIXTURES:
+        return ",".join(nc_allowed(out))
     if fx in SL_FIXTURES:
         return allowed_tools(out) + "," + ",".join(sl_allowed(out))
     return allowed_tools(out)
+
+
+def disallowed_for(out, fx):
+    """The --disallowedTools list of a round of fixture fx (empty for f1 to f7)."""
+    return ",".join(nc_disallowed(out)) if fx in NC_FIXTURES else ""
 
 
 def fixture_dir(fx):
@@ -100,7 +145,7 @@ def expected(fx):
 
 
 def turns_of(fx):
-    """The follow-up prompts of a fixture: [(prompt file, when)], when being `always` or `stopped`."""
+    """The follow-up prompts of a fixture: [(prompt file, when)], when being `always`, `stopped` or `missing`."""
     exp = expected(fx)
     if "turns" in exp:
         out = [(t["prompt"], t["when"]) for t in exp["turns"]]
@@ -109,8 +154,8 @@ def turns_of(fx):
     else:
         out = []
     for _, when in out:
-        if when not in ("always", "stopped"):
-            raise ValueError(f"a follow-up is sent `always` or `stopped`, not {when!r}")
+        if when not in ("always", "stopped", "missing"):
+            raise ValueError(f"a follow-up is sent `always`, `stopped` or `missing`, not {when!r}")
     return out
 
 
@@ -167,32 +212,44 @@ def snapshot(work, paths):
     return out
 
 
-def should_send(when, status, changed):
-    return status == "ok" and (when == "always" or not changed)
+def present(work, patterns):
+    """True when every pattern matches at least one file under work."""
+    return all(any(os.path.isfile(p) for p in glob.glob(os.path.join(work, pat))) for pat in patterns)
+
+
+def should_send(when, status, changed, missing=False):
+    return status == "ok" and (when == "always" or (when == "stopped" and not changed) or (when == "missing" and missing))
 
 
 def converse(fx, work, base, call):
     """Run the first prompt and the follow-ups of fixture fx. Returns (results, status, stopped, calls)."""
-    paths = expected(fx).get("code_paths")
+    exp = expected(fx)
+    paths, deliv = exp.get("code_paths"), exp.get("deliverables")
     before = snapshot(work, paths) if paths else None
     rc, j, to = call(open(os.path.join(fixture_dir(fx), "prompt.md")).read().strip(), False)
     results, status, stopped, calls = [j], classify(rc, j, to), None, 1
     turns = turns_of(fx)
     if not turns or status != "ok":
         return results, status, stopped, calls
-    if paths:
+    missing = False
+    if deliv:
+        missing = not present(work, deliv)
+        stopped, changed = missing, not missing
+    elif paths:
         changed = snapshot(work, paths) != before
         stopped = not changed
     else:  # f3, as before
         stopped = not tree_changes(work, base)
         changed = not stopped
     for name, when in turns:
-        if not should_send(when, status, changed):
+        if not should_send(when, status, changed, missing):
             break
         before = snapshot(work, paths) if paths else None
         rc, j, to = call(open(os.path.join(fixture_dir(fx), name)).read().strip(), True)
         results.append(j)
         status, calls = classify(rc, j, to), calls + 1
+        if deliv:
+            missing = not present(work, deliv)
         changed = snapshot(work, paths) != before if paths else True
     return results, status, stopped, calls
 
@@ -204,6 +261,23 @@ def load_rounds():
     return mod
 
 
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_MODULES = {}
+
+
+def module(name, path):
+    """A sibling script loaded once (judge.py, score.py)."""
+    if name not in _MODULES:
+        _MODULES[name] = load_module(name, path)
+    return _MODULES[name]
+
+
 def claude(args, work, home, arm, log):
     env = dict(os.environ, HOME=home)
     if arm == "E":  # the block's rule 10 reads WORKBENCH_ROOT; the plugin comes with --plugin-dir
@@ -212,9 +286,15 @@ def claude(args, work, home, arm, log):
         env.pop("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", None)
     if args.get("tmpdir"):
         env["TMPDIR"] = args["tmpdir"]
+    if args.get("env_drop"):  # f8 to f10: no credential reaches the session (fixtures-nc-spec.md, 2.6)
+        env = module("eff_judge", JUDGE).clean_env(env)
     cmd = ["claude", "-p", args["prompt"], "--model", MODEL, "--output-format", "json",
            "--permission-mode", "acceptEdits", "--allowedTools", args.get("allowed", ALLOWED),
            "--max-budget-usd", args.get("budget", BUDGET)]
+    if args.get("disallowed"):
+        cmd += ["--disallowedTools", args["disallowed"]]
+    if args.get("strict_mcp"):
+        cmd += ["--strict-mcp-config"]
     cmd += ["--resume", args["uuid"]] if args.get("resume") else ["--session-id", args["uuid"]]
     if arm == "E":
         cmd += ["--plugin-dir", PLUGIN_DIR]
@@ -315,7 +395,45 @@ def need_of(fx):
 def spent_of(outdir):
     """USD already spent: the cost of every line of <out>/rounds.jsonl, any status; a null cost counts as its `need`."""
     lines, _ = load_rounds().read(os.path.join(outdir, "rounds.jsonl"))
-    return sum(l["cost_usd"] if l["cost_usd"] is not None else need_of(l["fixture"]) for _, l in lines)
+    return sum((l["cost_usd"] if l["cost_usd"] is not None else need_of(l["fixture"])) + (l.get("judge_cost_usd") or 0.0)
+               for _, l in lines)
+
+
+SKILL_FILE = re.compile(r"/skills/([a-z0-9-]+)/SKILL\.md$")
+
+
+def skills_of(files):
+    """The sorted, unique workbench skill names the main session loaded: a `Skill` call or a `Read` of a SKILL.md."""
+    names = set()
+    for f in files:
+        try:
+            lines = open(f, encoding="utf-8").read().splitlines()
+        except OSError:
+            continue
+        for text in lines:
+            try:
+                ev = json.loads(text)
+            except ValueError:
+                continue
+            if not isinstance(ev, dict) or ev.get("isSidechain") is True:
+                continue
+            msg = ev.get("message")
+            content = msg.get("content") if isinstance(msg, dict) else None
+            if not isinstance(content, list):
+                continue
+            for item in content:
+                if not isinstance(item, dict) or item.get("type") != "tool_use" or not isinstance(item.get("input"), dict):
+                    continue
+                inp = item["input"]
+                if item.get("name") == "Skill":
+                    v = inp.get("skill") or inp.get("command")
+                    if isinstance(v, str) and v.lstrip("/"):
+                        names.add(v.lstrip("/").rsplit(":", 1)[-1])
+                elif item.get("name") == "Read" and isinstance(inp.get("file_path"), str):
+                    m = SKILL_FILE.search(inp["file_path"])
+                    if m:
+                        names.add(m.group(1))
+    return sorted(names)
 
 
 def done_cells(outdir, stage):
@@ -375,6 +493,8 @@ def _run(rid, arm, fx, n, outdir, stage):
     extra = {"budget": call_budget(fx), "allowed": allowed_for(outdir, fx)}
     if fx in SL_FIXTURES:
         extra["tmpdir"] = os.path.join(root, "tmp")
+    if fx in NC_FIXTURES:
+        extra.update(disallowed=disallowed_for(outdir, fx), strict_mcp=True, env_drop=True)
     results, status, stopped, calls = converse(
         fx, work, base,
         lambda text, resume: claude(dict({"prompt": text, "uuid": sid, "resume": resume}, **extra), work, home, arm, log))
@@ -404,11 +524,34 @@ def _run(rid, arm, fx, n, outdir, stage):
     sub_model = max(sub_usage, key=lambda m: sub_usage[m]) if sub_usage else None
     if not ok or not files:
         status = "error"
-    sr = sh([sys.executable, SCORE, "--fixture-dir", fixture_dir(fx), "--work-dir", work, "--base-dir", base,
-             "--ignore-prefix", "docs/", "--ignore-prefix", "scripts/repro-"])
-    sc = json.loads(sr.stdout) if sr.returncode == 0 else {}
-    if not sc:
-        status = "error"
+    judged = {}
+    if fx in NC_FIXTURES:
+        score = module("eff_score", SCORE)
+        scope = expected(fx)["scope"]
+        outside = [p for p in score.changed(work, base) if not score.in_scope(p, scope)]
+        sc = {"hidden_passed": 0, "hidden_total": 0, "files_outside_scope": len(outside)}
+        total = len(module("eff_judge", JUDGE).load_points(fixture_dir(fx)))
+        reply = next((j["result"] for j in reversed(results) if isinstance(j.get("result"), str)), "")
+        open(os.path.join(root, "reply.md"), "w", encoding="utf-8").write(reply)
+        judged = {"judge_passed": None, "judge_total": total, "judge_flips": None, "judge_cost_usd": None}
+        if status in ("ok", "over_budget"):
+            out_json = os.path.join(outdir, "judgements", rid + ".json")
+            os.makedirs(os.path.dirname(out_json), exist_ok=True)
+            g = sh([sys.executable, JUDGE, "grade", "--fixture-dir", fixture_dir(fx), "--work-dir", work,
+                    "--reply-file", os.path.join(root, "reply.md"), "--root", os.path.join(root, "judge"), "--out", out_json])
+            try:
+                got = json.loads(g.stdout)
+                judged = {k: got[k] for k in judged}
+            except (ValueError, KeyError, TypeError):
+                status = "error"
+            if g.returncode != 0:
+                status = "error"
+    else:
+        sr = sh([sys.executable, SCORE, "--fixture-dir", fixture_dir(fx), "--work-dir", work, "--base-dir", base,
+                 "--ignore-prefix", "docs/", "--ignore-prefix", "scripts/repro-"])
+        sc = json.loads(sr.stdout) if sr.returncode == 0 else {}
+        if not sc:
+            status = "error"
     model = max(usage, key=lambda m: usage[m]["output"]) if usage else MODEL
     version = sh(["claude", "--version"]).stdout.split()
     line = {"pilot": 2, "stage": stage, "commit": COMMIT, "fixture": fx, "arm": arm, "round": n,
@@ -423,7 +566,9 @@ def _run(rid, arm, fx, n, outdir, stage):
             "level_line": facts["level_line"], "denials": denials_of(results), "status": status, "turns": calls,
             "level_last": facts["level_last"], "review_starts": facts["review_starts"],
             "review_findings": facts["review_findings"],
-            "subagent_cost_usd": None if sub_cost is None else round(sub_cost, 6), "subagent_model": sub_model}
+            "subagent_cost_usd": None if sub_cost is None else round(sub_cost, 6), "subagent_model": sub_model,
+            "skills_loaded": skills_of(files)}
+    line.update(judged)
     with LOCK:
         r = sh([sys.executable, ROUNDS, "append", "--line", json.dumps(line), "--file", os.path.join(outdir, "rounds.jsonl")])
         open(os.path.join(outdir, "progress.txt"), "a").write(f"{rid} {status} {sc.get('hidden_passed')}/{sc.get('hidden_total')} ${cost:.3f} append_rc={r.returncode} {r.stderr[:200]}\n")
@@ -455,7 +600,7 @@ def main():
     if not all(x in ("A", "E") for x in arms):
         refuse("an arm must be A or E")
     if not all(x in FIXTURE_IDS for x in fixtures):
-        refuse("a fixture must be one of f1 to f7")
+        refuse("a fixture must be one of f1 to f10")
     if not all(x in ("1", "2", "3") for x in rounds):
         refuse("a round must be 1, 2 or 3")
     if not 1 <= a.stage <= 9:

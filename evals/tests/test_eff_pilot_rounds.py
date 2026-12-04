@@ -66,7 +66,7 @@ def test_missing_and_unknown_fields_refused():
 @pytest.mark.parametrize("change", [
     {"arm": "B"}, {"status": "done"}, {"level_line": "big"}, {"card_shown": 1}, {"commit": "0123456"}, {"pilot": 1},
     {"orchestrator_first": True, "orchestrator_loaded": False}, {"stage": 0}, {"stage": 10}, {"round": 4},
-    {"fixture": "f8"}, {"hidden_passed": 6}, {"denials": -1}, {"denials": True}, {"cost_usd": "1"},
+    {"fixture": "f11"}, {"hidden_passed": 6}, {"denials": -1}, {"denials": True}, {"cost_usd": "1"},
     {"date": "2026-13-01"}, {"prices_sha256": "xyz"}, {"usage": {"m": {"input": 1}}}, {"adapter_version": "two words"}])
 def test_closed_values_refused(change):
     assert load().check(line(**change)) != []
@@ -216,3 +216,49 @@ def test_compare_over_present_fixtures(tmp_path):
     assert [r["fixture"] for r in json.loads(p.stdout)["rows"]] == ["f4", "f5", "f6", "f7", "all"]
     g = write(tmp_path / "g.jsonl", [line(arm="E", fixture="f4"), line(arm="A", fixture="f5")])
     assert run("compare", "--file", g).returncode == 2
+
+
+def nc(**kw):
+    base = dict(fixture="f8", hidden_passed=0, hidden_total=0, stopped=False, judge_passed=9, judge_total=12, judge_flips=1,
+                judge_cost_usd=0.14, skills_loaded=["biz-market-analysis"])
+    base.update(kw)
+    return line(**base)
+
+
+def test_judge_fields():
+    mod = load()
+    assert mod.check(nc()) == []
+    bad = [{"judge_total": None}, {"hidden_total": 5, "hidden_passed": 0}, {"judge_passed": 13}, {"judge_flips": -1},
+           {"judge_cost_usd": "0.1"}, {"skills_loaded": ["two words"]}]
+    for change in bad:
+        assert mod.check(nc(**change)) != [], change
+    without = nc()
+    del without["judge_total"]
+    assert mod.check(without) != []
+    assert mod.check(line(fixture="f4", stopped=True, judge_total=12)) != []
+    assert mod.check(line(skills_loaded=["biz-market-analysis"])) == []
+    assert mod.check(nc(judge_passed=None, judge_flips=None, judge_cost_usd=None)) == []
+
+
+def test_summary_judge_figures(tmp_path):
+    rows = [nc(fixture="f9", round=1, judge_passed=10, judge_flips=2, judge_cost_usd=0.1, stopped=True),
+            nc(fixture="f9", round=2, judge_passed=None, judge_flips=None, judge_cost_usd=None, stopped=False)]
+    p = run("summary", "--file", write(tmp_path / "r.jsonl", rows))
+    assert p.returncode == 0, p.stderr
+    row = next(r for r in json.loads(p.stdout) if r["fixture"] == "f9")
+    assert row["judge_rounds"] == 1 and row["judge_passed"] == 10 and row["judge_total"] == 12
+    assert row["judge_flips_sum"] == 2 and row["judge_cost_usd_sum"] == 0.1 and row["stopped_true"] == 1
+
+
+def test_compare_checklist_column(tmp_path):
+    rows = [nc(arm=a, fixture=fx, judge_passed=10 if a == "E" else 6) for a in "AE" for fx in ("f8", "f9", "f10")]
+    p = run("compare", "--file", write(tmp_path / "r.jsonl", rows))
+    assert p.returncode == 0, p.stderr
+    out = json.loads(p.stdout)["rows"]
+    assert [r["fixture"] for r in out] == ["f8", "f9", "f10", "all"]
+    assert out[0]["checklist"] == "10/12 vs 6/12" and out[-1]["checklist"] == "30/36 vs 18/36"
+    md = run("compare", "--file", str(tmp_path / "r.jsonl"), "--format", "markdown").stdout
+    head = md.splitlines()[0].split(" | ")
+    assert head[head.index("hidden") + 1] == "checklist"
+    old = write(tmp_path / "o.jsonl", [line(arm=a, fixture=fx) for a in "AE" for fx in ("f1", "f2", "f3")])
+    assert "checklist" not in run("compare", "--file", old, "--format", "markdown").stdout
