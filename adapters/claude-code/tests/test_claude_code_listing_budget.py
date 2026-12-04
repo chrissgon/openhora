@@ -43,18 +43,16 @@ def listed(names: list[str], root: Path) -> int:
 
 
 @pytest.mark.parametrize("pack", ["default", "all"])
-def test_the_budget_of_a_real_pack_is_its_listing_plus_a_bounded_margin(pack):
+def test_the_budget_of_a_real_pack_is_the_fixed_value_or_its_need(pack):
     out = compute(pack)
     names = resolve(pack=pack)
     chars = listed(names, ROOT)
     assert out["skills"] == len(names) > 0
     assert out["characters"] == chars
+    # The pack's need: its listing plus a quarter of it (at least 10000), rounded up to the next 1000.
+    need = math.ceil((chars + max(10000, math.ceil(chars * 0.25))) / 1000) * 1000
     assert out["budget"] % 1000 == 0 and out["budget"] == chars + out["margin"]
-    # At least a quarter of the pack and at least 10000 above it; never more than the next 1000 beyond that.
-    floor = chars + max(10000, math.ceil(chars * 0.25))
-    assert floor <= out["budget"] < floor + 1000
-    # Far under the eval adapter's 200000: the budget follows the pack, it is not a fixed huge number.
-    assert out["budget"] < 100000
+    assert out["budget"] == max(200000, need)
 
 
 def test_a_pack_that_selects_nothing_needs_no_budget(wb):
@@ -109,28 +107,76 @@ def backups(folder: Path) -> list[Path]:
 
 def test_the_fixture_budget_is_exact(wb):
     chars = listed(["eng-alpha", "eng-beta"], wb)
-    assert compute("default", wb) == {"pack": "default", "skills": 2, "characters": chars, "margin": 11000 - chars,
-                                      "budget": 11000}
+    assert compute("default", wb) == {"pack": "default", "skills": 2, "characters": chars, "margin": 200000 - chars,
+                                      "budget": 200000}
 
 
-def test_by_default_the_line_and_its_file_are_printed_and_nothing_is_written(wb, tmp_path):
+def test_by_default_the_budget_is_written_into_the_project_or_the_user_settings(wb, tmp_path):
+    settings = tmp_path / "proj" / ".claude" / "settings.json"
     r = install(wb, "--project", str(tmp_path / "proj"))
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)["listing_budget"]
+    assert out["budget"] == 200000 and out["setting"] == VAR and out["written"] is True and out["mode"] == "write"
+    assert out["file"] == str(settings) and out["scope"] == "project"
+    assert json.loads(settings.read_text(encoding="utf-8")) == {"env": {VAR: "200000"}}
+    assert files(tmp_path / "home") == [], "the project scope never writes into the home"
+    assert install(wb, "--uninstall").returncode == 0
+    assert files(tmp_path / "proj") == []
+    # Without --project the scope is user: the fake home's settings.
+    r = install(wb)
+    assert r.returncode == 0, r.stderr
+    home_settings = tmp_path / "home" / ".claude" / "settings.json"
+    assert json.loads(r.stdout)["listing_budget"]["scope"] == "user"
+    assert json.loads(home_settings.read_text(encoding="utf-8")) == {"env": {VAR: "200000"}}
+    assert files(tmp_path / "proj") == []
+
+
+def test_print_prints_the_line_and_its_file_and_writes_nothing(wb, tmp_path):
+    r = install(wb, "--listing-budget", "print", "--project", str(tmp_path / "proj"))
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)["listing_budget"]
     settings = tmp_path / "proj" / ".claude" / "settings.json"
-    assert out["budget"] == 11000 and out["setting"] == VAR and out["written"] is False
-    assert out["line"] == f'"env": {{"{VAR}": "11000"}}'
-    assert out["file"] == str(settings)
+    assert out["budget"] == 200000 and out["written"] is False
+    assert out["line"] == f'"env": {{"{VAR}": "200000"}}' and out["file"] == str(settings)
     assert out["apply"].endswith(f"--listing-budget write --project {tmp_path / 'proj'}")
     assert out["line"] in r.stderr and str(settings) in r.stderr and "Nothing was written" in r.stderr
     assert files(tmp_path / "proj") == [] and files(tmp_path / "home") == []
     assert not (wb / "adapters/claude-code/installed").exists()
 
 
-def test_without_a_project_the_printed_file_is_a_placeholder(wb):
-    r = install(wb)
+def test_print_without_a_project_names_the_user_file_or_a_project_placeholder(wb, tmp_path):
+    r = install(wb, "--listing-budget", "print")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["listing_budget"]["file"] == str(tmp_path / "home" / ".claude" / "settings.json")
+    assert files(tmp_path / "home") == []
+    r = install(wb, "--listing-budget", "print", "--settings-scope", "project")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["listing_budget"]["file"] == "<project>/.claude/settings.json"
+
+
+def test_a_skill_under_the_home_does_not_change_the_budget(wb, tmp_path):
+    before = compute("default", wb)
+    other = tmp_path / "home" / ".claude" / "skills" / "someone-elses"
+    other.mkdir(parents=True)
+    (other / "SKILL.md").write_text("---\nname: someone-elses\ndescription: " + "y" * 90000 + "\n---\n", encoding="utf-8")
+    assert compute("default", wb) == before
+    r = install(wb, "--listing-budget", "print", "--project", str(tmp_path / "proj"))
+    assert json.loads(r.stdout)["listing_budget"]["budget"] == before["budget"]
+
+
+def test_a_default_install_then_uninstall_leaves_the_homes_settings_as_they_were(wb, tmp_path):
+    folder = tmp_path / "home" / ".claude"
+    folder.mkdir()
+    original = '{"model": "x", "env": {"KEEP": "1"}}\n'
+    (folder / "settings.json").write_text(original, encoding="utf-8")
+    r = install(wb)
+    assert r.returncode == 0, r.stderr
+    assert json.loads((folder / "settings.json").read_text())["env"] == {"KEEP": "1", VAR: "200000"}
+    [backup] = backups(folder)
+    assert backup.read_text(encoding="utf-8") == original
+    assert install(wb, "--uninstall").returncode == 0
+    assert json.loads((folder / "settings.json").read_text()) == json.loads(original)
+    assert not (wb / "adapters/claude-code/installed").exists()
 
 
 def test_skip_leaves_the_budget_out(wb):
@@ -150,7 +196,7 @@ def test_write_merges_keeps_every_key_backs_up_and_uninstall_puts_it_back(wb, tm
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)["listing_budget"]
     data = json.loads(settings.read_text(encoding="utf-8"))
-    assert data == {"permissions": {"allow": ["Bash(ls)"]}, "env": {"OTHER": "1", VAR: "11000"}, "model": "x"}
+    assert data == {"permissions": {"allow": ["Bash(ls)"]}, "env": {"OTHER": "1", VAR: "200000"}, "model": "x"}
     assert out["written"] is True and out["file"] == str(settings)
     [backup] = backups(folder)
     assert out["backup"] == str(backup) and backup.read_text(encoding="utf-8") == original
@@ -169,7 +215,7 @@ def test_write_into_no_file_creates_it_and_uninstall_removes_it(wb, tmp_path):
     proj = tmp_path / "proj"
     r = install(wb, "--listing-budget", "write", "--project", str(proj))
     assert r.returncode == 0, r.stderr
-    assert json.loads((proj / ".claude" / "settings.json").read_text(encoding="utf-8")) == {"env": {VAR: "11000"}}
+    assert json.loads((proj / ".claude" / "settings.json").read_text(encoding="utf-8")) == {"env": {VAR: "200000"}}
     assert json.loads(r.stdout)["listing_budget"]["backup"] is None
     assert install(wb, "--uninstall").returncode == 0
     assert files(proj) == []
@@ -205,7 +251,7 @@ def test_a_smaller_value_is_raised_and_put_back_on_uninstall(wb, tmp_path):
     folder.mkdir()
     (folder / "settings.json").write_text(json.dumps({"env": {VAR: "5000"}}), encoding="utf-8")
     assert install(wb, "--listing-budget", "write", "--project", str(tmp_path / "proj")).returncode == 0
-    assert json.loads((folder / "settings.json").read_text())["env"][VAR] == "11000"
+    assert json.loads((folder / "settings.json").read_text())["env"][VAR] == "200000"
     assert install(wb, "--uninstall").returncode == 0
     assert json.loads((folder / "settings.json").read_text()) == {"env": {VAR: "5000"}}
 
@@ -223,37 +269,40 @@ def test_uninstall_leaves_a_value_changed_since(wb, tmp_path):
 
 
 def test_a_pack_change_rewrites_its_own_value_and_keeps_what_was_there_first(wb, tmp_path):
-    skill(wb, "eng-gamma", "A long invented skill. " * 100)
+    skill(wb, "eng-gamma", "x" * 170000)  # a pack whose need passes the fixed value
     proj = tmp_path / "proj"
     settings = proj / ".claude" / "settings.json"
     assert install(wb, "--listing-budget", "write", "--project", str(proj)).returncode == 0
-    assert json.loads(settings.read_text())["env"][VAR] == "13000"
+    assert json.loads(settings.read_text())["env"][VAR] == str(compute("default", wb)["budget"]) == "213000"
     r = install(wb, "--pack", "one", "--listing-budget", "write", "--project", str(proj))
     assert r.returncode == 0, r.stderr
-    assert json.loads(settings.read_text())["env"][VAR] == str(compute("one", wb)["budget"]) == "11000"
+    assert json.loads(settings.read_text())["env"][VAR] == str(compute("one", wb)["budget"]) == "200000"
     assert install(wb, "--uninstall").returncode == 0
     assert files(proj) == [], "the file the first write created is removed, not kept as a backup's leftover"
 
 
-def test_the_user_scope_is_written_only_when_named(wb, tmp_path):
+def test_the_user_scope_is_written_by_default_without_a_project(wb, tmp_path):
     home_settings = tmp_path / "home" / ".claude" / "settings.json"
     r = install(wb, "--listing-budget", "write", "--settings-scope", "user")
     assert r.returncode == 0, r.stderr
-    assert json.loads(home_settings.read_text()) == {"env": {VAR: "11000"}}
+    assert json.loads(home_settings.read_text()) == {"env": {VAR: "200000"}}
     assert files(tmp_path / "proj") == []
     assert install(wb, "--uninstall").returncode == 0
     assert not home_settings.exists()
 
 
-def test_write_needs_a_project_and_a_dry_run_writes_nothing(wb, tmp_path):
-    r = install(wb, "--listing-budget", "write")
-    assert r.returncode == 2 and "--project" in r.stderr and r.stdout == ""
+def test_an_explicit_project_scope_needs_a_project_and_a_dry_run_writes_nothing(wb, tmp_path):
+    for scope in ("project", "local"):
+        r = install(wb, "--listing-budget", "write", "--settings-scope", scope)
+        assert r.returncode == 2 and "--project" in r.stderr and r.stdout == "", scope
     for args in (["--listing-budget", "maybe"], ["--settings-scope", "global"]):
         r = install(wb, *args)
         assert r.returncode == 2 and r.stderr.startswith("Error:"), args
-    r = install(wb, "--dry-run", "--listing-budget", "write", "--project", str(tmp_path / "proj"))
+    r = install(wb, "--dry-run", "--project", str(tmp_path / "proj"))
     assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout.splitlines()[1])["listing_budget"]["would_write"] == "11000"
+    assert json.loads(r.stdout.splitlines()[1])["listing_budget"]["would_write"] == "200000"
+    r = install(wb, "--dry-run")
+    assert r.returncode == 0, r.stderr
     assert files(tmp_path / "proj") == [] and files(tmp_path / "home") == []
     assert not (tmp_path / "cc").exists() and not (wb / "adapters/claude-code/installed").exists()
 

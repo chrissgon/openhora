@@ -10,10 +10,12 @@ Claude Code lists the installed skills to the model within a character budget, i
 lists a skill past the budget by name only. The budget is the variable SLASH_COMMAND_TOOL_CHAR_BUDGET (the one
 run-prompt.sh raises for eval runs); a settings file sets it for every session through its "env" object.
 
-compute  the budget of a pack: each skill counted as the line `- openhora:<name>: <description>`, plus a
-         margin of a quarter of that (at least 10000) for what the harness lists before the pack, rounded up to
-         the next 1000.
-apply    print (the default) prints the line to add and the file it goes in, and writes nothing. write merges
+compute  the budget of a pack: the larger of 200000 (FIXED_BUDGET, the value the eval runs set) and the pack's
+         need, which is each skill counted as the line `- openhora:<name>: <description>`, plus a margin of a
+         quarter of that (at least 10000) for what the harness lists before the pack, rounded up to the next
+         1000. The skills of the person's own machine are not counted: the installer cannot see the plugin and
+         bundled skills that compete with the pack, and the fixed value leaves them room.
+apply    print (the default of this script; the installer passes write) prints the line to add and the file it goes in, and writes nothing. write merges
          the value into the settings file of --scope: project (<dir>/.claude/settings.json, the default), local
          (<dir>/.claude/settings.local.json) or user (~/.claude/settings.json, only when named). It keeps every
          other key, refuses a file that is not a JSON object, keeps a dated backup of a file it changes, never
@@ -44,6 +46,7 @@ VAR = "SLASH_COMMAND_TOOL_CHAR_BUDGET"
 RECORD = os.path.join(HERE, "installed", "listing-budget.json")
 MARGIN_SHARE = 0.25
 MARGIN_MIN = 10000
+FIXED_BUDGET = 200000  # the lab's value (run-prompt.sh); maintainer decision 1 (2026-12-04), option a
 ROUND_TO = 1000
 SCOPES = {"project": ("project", "settings.json"), "local": ("project", "settings.local.json"),
           "user": ("home", "settings.json")}
@@ -58,7 +61,8 @@ def plugin_name():
         return json.load(f)["name"]
 
 
-def compute(pack):
+def compute(pack, project=None):
+    """The budget of a pack. `project` is accepted and not read: nothing outside the pack is counted."""
     prefix = plugin_name() + ":"
     names = resolve(pack=pack)
     chars = 0
@@ -69,7 +73,7 @@ def compute(pack):
     if not names:
         return {"pack": pack, "skills": 0, "characters": 0, "margin": 0, "budget": 0}
     margin = max(MARGIN_MIN, math.ceil(chars * MARGIN_SHARE))
-    budget = math.ceil((chars + margin) / ROUND_TO) * ROUND_TO
+    budget = max(FIXED_BUDGET, math.ceil((chars + margin) / ROUND_TO) * ROUND_TO)
     return {"pack": pack, "skills": len(names), "characters": chars, "margin": budget - chars, "budget": budget}
 
 

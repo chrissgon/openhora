@@ -7,7 +7,7 @@ Builds a Claude Code plugin from the core for one pack and installs it. The adap
 ```bash
 bash adapters/claude-code/install.sh                    # pack "default": every area except optional ones
 bash adapters/claude-code/install.sh --pack all         # optional areas too
-bash adapters/claude-code/install.sh --listing-budget write --project <dir>  # and the skill-listing budget (below)
+bash adapters/claude-code/install.sh --project <dir>    # the plugin, and the skill-listing budget written into <dir>/.claude/settings.json (below)
 claude --plugin-dir adapters/claude-code/build/default  # one session only, after a build
 ```
 
@@ -17,40 +17,52 @@ The plugin was called `ai-workbench` until 2026-10-09. The installer no longer r
 
 ## The skill-listing budget
 
-Claude Code lists the installed skills to the model within a character budget, its bundled skills first, and lists a skill past the budget by name only. Measured on 2026-10-03 with the default budget, 28 of the default pack's 48 descriptions reached the model (`docs/architecture/phase-d-proof-2026-10-03.md` (removed on 2026-10-14; `git show d3e60770:docs/architecture/phase-d-proof-2026-10-03.md`)). A skill listed by name only is one the model cannot tell when to use. By decision 9 of the plan the installer writes the budget when the person agrees, and no description is shortened for it.
+Claude Code lists the installed skills to the model within a character budget, its bundled skills first, and lists a skill past the budget by name only. Measured on 2026-10-03 with the default budget, 28 of the default pack's 48 descriptions reached the model (`docs/architecture/phase-d-proof-2026-10-03.md` (removed on 2026-10-14; `git show d3e60770:docs/architecture/phase-d-proof-2026-10-03.md`)). A skill listed by name only is one the model cannot tell when to use. On 2026-12-04 the maintainer answered yes: the installer writes the budget by default (it reverses decision 9 of the plan, which wrote it only when the person agreed), and no description is shortened for it.
 
 - **The setting.** `SLASH_COMMAND_TOOL_CHAR_BUDGET`, a variable of the CLI's environment. Its only source in this repository is this adapter's eval runner, which raises it (see "Evals" below; checked 2026-10-01, CLI 2.1.283). A settings file sets a variable for every session through its `env` object; that an installed project gets every description this way is what the re-measurement below checks.
 - **What the installer computes.** Each skill of the pack counted as the line `- openhora:<name>: <description>` (the plugin's name prefixes the skill's), plus a margin of a quarter of that, at least 10,000 characters, rounded up to the next 1,000. The margin is for what the CLI lists before the pack: its bundled skills and any other skill or plugin of the person's. No source in the repository gives their size, so the margin is an assumption, proportionate to the pack so that it grows with it and is never a fixed huge number. `python3 adapters/claude-code/listing_budget.py compute --pack <name>` prints it.
-- **The budgets today** (2026-11-05): `default` 49,000 (47 skills, 38,500 characters listed); `all` 50,000 (48 skills, 39,207 characters); `assistant` 11,000 (1 skill, `asst-answer`, 707 characters). The eval runner's 200,000 stays as it is: a run installs one skill and needs only that it is never cut.
-- **What the installer does with it.** By default (`--listing-budget print`) it prints the budget, the line to add and the file it goes in, on stderr and under `listing_budget` in its JSON line, and writes nothing. With `--listing-budget write --project <dir>` it merges the value into `<dir>/.claude/settings.json`; `--settings-scope local` writes `<dir>/.claude/settings.local.json` instead, and `--settings-scope user` writes `~/.claude/settings.json`, which is never written unless that flag names it. `--listing-budget skip` leaves the budget out.
+- **The budget.** The larger of a fixed 200,000 (the value the eval runs set) and what the pack needs. The need is computed as above. The installer counts no other skill on the person's machine: the skills that compete with the pack are plugin and bundled skills it cannot see, and the fixed value leaves them room. `compute` reads no folder outside the pack.
+- **The budgets of 2026-12-04:** `default` 200,000 (52 skills, 44,548 characters listed; its own need is 56,000); `all` and `assistant` 200,000 as well, since each needs less. Before then the budget was the pack's need alone (49,000 on 2026-11-05).
+- **What the installer does with it.** By default (`--listing-budget write`) it merges the value into a settings file with a backup: with `--project <dir>`, `<dir>/.claude/settings.json` (`--settings-scope local` writes `<dir>/.claude/settings.local.json` instead); without `--project`, the scope is `user` and the file is `~/.claude/settings.json`, the scope of the plugin link `~/.claude/skills/openhora`. `--settings-scope project` or `local` without `--project` is a usage error. `--listing-budget print` keeps the old behaviour: it prints the budget, the line to add and the file it goes in, on stderr and under `listing_budget` in its JSON line, and writes nothing. `--listing-budget skip` leaves the budget out.
 - **How it writes.** It keeps every other key, refuses a file that is not a JSON object (or whose `env` is not one) and changes nothing then, the plugin included; it keeps a dated backup (`settings.json.openhora-<time>.bak`; a backup made before the rename keeps its old name) of a file it changes for the first time; it never lowers a larger value the person set; the value is written as a string, as the `env` object holds them. Each write is recorded in `installed/listing-budget.json` in this adapter, git-ignored. A later install with another pack replaces the value it wrote.
 - **Uninstall.** `install.sh --uninstall` puts back what each recorded write replaced (the earlier value, or nothing), only while the value there is still the one written; a value changed since is reported and left alone. A file or a `.claude` folder the write created and that is empty again is removed.
 
-To apply it to a project:
+To apply it to a project (the default, so `--listing-budget write` is implied), or to only see what it would write:
 
 ```bash
-bash adapters/claude-code/install.sh --pack default --listing-budget write --project /path/to/project
+bash adapters/claude-code/install.sh --pack default --project /path/to/project
+bash adapters/claude-code/install.sh --pack default --listing-budget print
 ```
 
 To check what reaches the model afterwards (one model call, the maintainer's to run, with the CLI's credential in the environment as in the phase D measurement): the measurement of `docs/architecture/phase-d-proof-2026-10-03.md` (removed on 2026-10-14; `git show d3e60770:docs/architecture/phase-d-proof-2026-10-03.md`) again, with the budget written into a scratch project and the call made from it. Run from the checkout; it removes its scratch folders and keeps the reply in `listing-reply.json` of a fresh temporary folder, whose path it prints.
 
 ```bash
 WB="$PWD" S="$(mktemp -d)" OUT="$(mktemp -d)" && mkdir -p "$S/home" "$S/proj" \
-  && HOME="$S/home" bash "$WB/adapters/claude-code/install.sh" --pack default --listing-budget write --project "$S/proj" \
+  && HOME="$S/home" bash "$WB/adapters/claude-code/install.sh" --pack default --project "$S/proj" \
   && (cd "$S/proj" && HOME="$S/home" claude --plugin-dir "$WB/adapters/claude-code/build/default" \
        -p "List every skill you were given: its name and its description, word for word." --output-format json) \
      > "$OUT/listing-reply.json"; \
   HOME="$S/home" bash "$WB/adapters/claude-code/install.sh" --uninstall; rm -rf "$S"; echo "$OUT/listing-reply.json"
 ```
 
+## The skill hook
+
+`hooks/hooks.json` registers one `PreToolUse` hook, `hooks/skill_gate.py`, for `Edit`, `Write`, `MultiEdit` and `NotebookEdit`; `build.py` links `hooks/` into `build/<pack>/hooks`. When a project's `.workbench-local/task.md` is at `Level: small` and its `Skill:` names a skill, the hook blocks (exit 2, one line on standard error) a file edit until the session has loaded that skill: a `Skill` call for it, or a `Read` of its `SKILL.md`, in the session's transcript or, for a subagent, the main transcript too.
+
+- **When it allows.** With no task file; for a path under `.workbench-local/`; unless the last line of `gate.json` is a `GO` record for the task file as it is now; at `standard` or `large`; with `Skill: none`; once the skill is loaded.
+- **It fails open.** An error of the hook itself exits 0 with `openhora skill hook: <error>; not checked` on standard error.
+- **What it does not see.** A write made through `Bash` passes, and `standard` and `large` are not checked.
+- **Lab runs never run it.** `run-prompt.sh` loads no plugin, so the eval runs and the agents-dir adapter have no hook.
+- **Other hooks.** When `origin/dlg/integration`'s `hooks/hooks.json` lands, its entries are merged into this file.
+
 ## What lives here and nowhere else
 
 - `plugin.json`: the manifest source, copied into every build. It names no `agents` path: the build's `agents/` folder is the default place.
 - `overrides/<agent>.yaml`: model, tools, permissionMode per agent, merged into the generated agents.
 - `run-text.sh`, `run_text.py`, `text_probe_stub.py`: the text runner and its probe ("Text runs", below); `adapter.json` lists them as `text_files`.
-- `listing_budget.py`: the skill-listing budget of a pack, printed or written into a settings file (above); `installed/`, git-ignored, holds its record of what it wrote.
+- `listing_budget.py`: the skill-listing budget of a pack, written into a settings file or printed (above); `installed/`, git-ignored, holds its record of what it wrote.
 - `connectors.json` (when needed): which requirement classes this harness satisfies through connectors, read by `scripts/doctor.py --harness claude-code`.
-- `hooks/` (when needed): validation hooks, referenced from `plugin.json`.
+- `hooks/`: the skill hook and its `hooks.json` ("The skill hook", above), linked into every build.
 
 ## Limitations
 
