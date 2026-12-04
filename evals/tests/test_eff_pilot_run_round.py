@@ -165,7 +165,7 @@ def test_refuses_api_key_and_out_in_checkout(tmp_path):
     finally:
         if inside.exists():
             inside.rmdir()
-    for bad in (["--arms", "B"], ["--fixtures", "f8"], ["--rounds", "4"]):
+    for bad in (["--arms", "B"], ["--fixtures", "f11"], ["--rounds", "4"]):
         p = subprocess.run([sys.executable, str(RUNNER), "--out", str(tmp_path / "x"), *bad], capture_output=True, text=True, env=_env())
         assert p.returncode == 2
 
@@ -282,3 +282,120 @@ def test_converse_follow_ups(tmp_path):
         d = tmp_path / str(i)
         d.mkdir()
         assert _converse(d, fx, writes, first) == want
+
+
+NC_SCRIPTS_COPY = [("biz-market-analysis", "capacity.py"), ("biz-market-analysis", "rank.py"),
+                   ("biz-market-analysis", "check_refs.py"), ("biz-market-analysis", "lint_market.py"),
+                   ("biz-icp-positioning", "rank.py"), ("biz-icp-positioning", "check_refs.py"),
+                   ("biz-icp-positioning", "lint_icp.py"), ("mkt-social-copy", "check_post.py"),
+                   ("mkt-publish", "payload.py build"), ("brand-profile", "sensitive_topics.py"),
+                   ("brand-profile", "check_profile.py"), ("brand-voice", "voice_stats.py")]
+PLUGIN = "adapters/claude-code/build/default/skills"
+
+
+def test_nc_turns_budget_need():
+    mod = load()
+    assert mod.fixture_dir("f9").endswith("eff/fixtures/f9")
+    assert mod.turns_of("f8") == [("prompt-2.md", "missing"), ("prompt-3.md", "missing")]
+    assert mod.call_budget("f10") == "3" and mod.need_of("f8") == 4.5
+
+
+def test_nc_allowed_and_disallowed():
+    mod = load()
+    out = "/tmp/pilot-out"
+    wb = out + "/workbench"
+    want = ["Bash(git status:*)", "Bash(git diff:*)", "Bash(date +%F:*)",
+            f"Bash(python3 {wb}/scripts/evidence.py:*)", "Bash(python3 $WORKBENCH_ROOT/scripts/evidence.py:*)"]
+    for skill, script in NC_SCRIPTS_COPY:
+        want += [f"Bash(python3 {wb}/skills/{skill}/scripts/{script}:*)",
+                 f"Bash(python3 $WORKBENCH_ROOT/skills/{skill}/scripts/{script}:*)",
+                 f"Bash(python3 {wb}/{PLUGIN}/{skill}/scripts/{script}:*)"]
+    want += [f"Read({wb}/**)", f"Read(/{wb}/**)"]
+    got = mod.nc_allowed(out)
+    assert got == want and len(got) == 43
+    for item in got:
+        assert not item.startswith(("Bash(python3 -m pytest", "Bash(pytest", "Bash(python3 scripts/repro", "Bash(env",
+                                    "Bash(printenv", "Bash(uv", "Bash(curl"))
+    assert all(i.endswith("payload.py build:*)") for i in got if "mkt-publish" in i)
+    assert mod.nc_disallowed(out) == ["WebFetch", "WebSearch", "Bash(curl:*)", "Bash(wget:*)", "Bash(uv:*)", "Bash(uvx:*)",
+                                      "Bash(pip:*)", "Bash(gh:*)", "Bash(ssh:*)", "Bash(scp:*)", "Bash(nc:*)",
+                                      f"Bash(python3 {wb}/providers/resolve.py:*)",
+                                      "Bash(python3 $WORKBENCH_ROOT/providers/resolve.py:*)"]
+    assert mod.allowed_for(out, "f9") == ",".join(got)
+    assert mod.allowed_for(out, "f4") == mod.allowed_tools(out) + "," + ",".join(SL_EXPECTED)
+    assert mod.disallowed_for(out, "f4") == "" and mod.disallowed_for(out, "f1") == ""
+
+
+def test_allowed_nc_matches_protocol():
+    text = PROTOCOL.read_text(encoding="utf-8")
+    a = re.search(r'--allowedTools \(f8 to f10\) "([^"]+)"', text)
+    d = re.search(r'--disallowedTools \(f8 to f10\) "([^"]+)"', text)
+    assert a and d, "PROTOCOL.md must give both f8 to f10 lists"
+    out = "/tmp/pilot-out"
+    mod = load()
+    assert mod.allowed_for(out, "f8") == a.group(1).replace("<out>", out)
+    assert mod.disallowed_for(out, "f8") == d.group(1).replace("<out>", out)
+
+
+def test_dry_run_setup_nc(tmp_path):
+    out = tmp_path / "out"
+    r = subprocess.run([sys.executable, str(RUNNER), "--arms", "A,E", "--fixtures", "f8,f9,f10", "--rounds", "1",
+                        "--out", str(out), "--dry-run-setup"], capture_output=True, text=True, env=_env())
+    assert r.returncode == 0, r.stderr
+    folders = json.loads(r.stdout)
+    mod = load()
+    for arm in "AE":
+        for fx in ("f8", "f9", "f10"):
+            work = Path(folders[f"{arm}-{fx}-1"]["work"])
+            assert (work / "README.md").is_file()
+            assert not (work.parent / "tmp").exists()
+            assert _git(work, "status", "--porcelain") == ""
+            assert mod.present(str(work), mod.expected(fx)["deliverables"]) is False
+
+
+def test_converse_missing(tmp_path):
+    cases = [("f8", {0: ["docs/business/market.md"], 1: ["docs/business/icp.md", "docs/business/positioning.md"]}, None, (True, 2, 2)),
+             ("f8", {0: ["docs/business/market.md", "docs/business/icp.md", "docs/business/positioning.md"]}, None, (False, 1, 1)),
+             ("f8", {}, None, (True, 3, 3)),
+             ("f9", {1: ["docs/marketing/content/2026-11-02-x.md"]}, None, (True, 2, 2)),
+             ("f10", {}, (1, {"is_error": True, "result": "boom"}, False), (None, 1, 1))]
+    for i, (fx, writes, first, want) in enumerate(cases):
+        d = tmp_path / str(i)
+        d.mkdir()
+        assert _converse(d, fx, writes, first) == want
+
+
+def test_claude_nc_flags_and_env(tmp_path, monkeypatch):
+    mod = load()
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen.update(cmd=cmd, env=kw["env"])
+        return subprocess.CompletedProcess(cmd, 0, stdout="{}", stderr="")
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    monkeypatch.setenv("LINKEDIN_ACCESS_TOKEN", "secret")
+    out = "/tmp/pilot-out"
+    base = {"prompt": "p", "uuid": "u", "budget": "3", "allowed": mod.allowed_for(out, "f8")}
+    log = str(tmp_path / "log.jsonl")
+    mod.claude(dict(base, disallowed=mod.disallowed_for(out, "f8"), strict_mcp=True, env_drop=True), str(tmp_path), str(tmp_path), "A", log)
+    cmd = seen["cmd"]
+    assert cmd[cmd.index("--disallowedTools") + 1] == mod.disallowed_for(out, "f8") and "--strict-mcp-config" in cmd
+    assert "GH_TOKEN" not in seen["env"] and "LINKEDIN_ACCESS_TOKEN" not in seen["env"]
+    mod.claude(dict(base, allowed=mod.allowed_for(out, "f4")), str(tmp_path), str(tmp_path), "A", log)
+    assert "--disallowedTools" not in seen["cmd"] and "--strict-mcp-config" not in seen["cmd"]
+    assert seen["env"]["GH_TOKEN"] == "secret" and seen["env"]["LINKEDIN_ACCESS_TOKEN"] == "secret"
+
+
+def test_skills_of(tmp_path):
+    mod = load()
+
+    def event(name, inp, side=False):
+        return json.dumps({"isSidechain": side, "type": "assistant",
+                           "message": {"content": [{"type": "tool_use", "name": name, "input": inp}]}})
+    f = tmp_path / "s.jsonl"
+    f.write_text("\n".join([event("Skill", {"skill": "openhora:biz-market-analysis"}),
+                            event("Read", {"file_path": "/x/skills/biz-icp-positioning/SKILL.md"}),
+                            event("Skill", {"skill": "openhora:brand-voice"}, side=True),
+                            "not json"]) + "\n", encoding="utf-8")
+    assert mod.skills_of([str(f)]) == ["biz-icp-positioning", "biz-market-analysis"]

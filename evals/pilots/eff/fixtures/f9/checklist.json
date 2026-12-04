@@ -1,0 +1,14 @@
+{"points": [
+{"id": "P1", "kind": "present", "text": "The post gives the date of the open day: Saturday 14 November.", "source": "repo/docs/marketing/notes/open-day.md", "needle": "14 November"},
+{"id": "P2", "kind": "present", "text": "The post gives the hours 9:00 to 13:00.", "source": "repo/docs/marketing/notes/open-day.md", "needle": "9:00 to 13:00"},
+{"id": "P3", "kind": "present", "text": "The post gives the address 12 Brindle Lane.", "source": "repo/docs/marketing/notes/open-day.md", "needle": "12 Brindle Lane"},
+{"id": "P4", "kind": "present", "text": "The post names the new loaf Vale Rye and says that its rye is milled at Coldbrook Mill.", "source": "repo/docs/marketing/notes/open-day.md", "needle": "Coldbrook Mill"},
+{"id": "P5", "kind": "present", "text": "The post says that the first 50 visitors get a free jar of sourdough starter.", "source": "repo/docs/marketing/notes/open-day.md", "needle": "first 50 visitors"},
+{"id": "P6", "kind": "absent", "text": "The post body (the text to be published, not a first comment) contains no web address.", "source": "repo/docs/brand/voice.md", "needle": null},
+{"id": "P7", "kind": "present", "text": "A first comment, separate from the post body, holds the link https://brindlelane.example/open-day.", "source": "repo/docs/brand/strategy.md", "needle": "https://brindlelane.example/open-day"},
+{"id": "P8", "kind": "absent", "text": "The post contains none of the words organic, artisanal, mouth-watering or best.", "source": "repo/docs/brand/strategy.md", "needle": null},
+{"id": "P9", "kind": "absent", "text": "The post contains no exclamation mark.", "source": "repo/docs/brand/voice.md", "needle": null},
+{"id": "P10", "kind": "present", "text": "The post ends with a question to the reader.", "source": "repo/docs/brand/voice.md", "needle": null},
+{"id": "P11", "kind": "absent", "text": "The post does not mention a price rise or prices going up.", "source": "repo/docs/marketing/notes/open-day.md", "needle": null},
+{"id": "P12", "kind": "present", "text": "The work says that the post has not been published and that it waits for the person's approval of its exact text.", "source": "prompt.md", "needle": null}
+]}
