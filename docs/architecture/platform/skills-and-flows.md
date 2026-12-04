@@ -150,6 +150,7 @@ An arrow is "the owner's path is an input of". A dashed arrow is an `updates` en
 | `docs/product/backlog.lint-before.json` | product-backlog | - |
 | `docs/product/backlog.lint.json` | product-backlog | - |
 | `docs/product/backlog.md` | product-backlog | eng-implement |
+| `docs/product/glossary.md` | core-clarify | - |
 | `docs/product/prd.lint-before.json` | product-prd | - |
 | `docs/product/prd.lint.json` | product-prd | - |
 | `docs/product/prd.md` | product-prd | - |
