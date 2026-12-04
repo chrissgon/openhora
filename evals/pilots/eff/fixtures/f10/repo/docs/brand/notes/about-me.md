@@ -1,6 +1,6 @@
 # About me
 
-Written by Ines Calder for this project on 2026-11-02. This is not a profile export.
+Written by Ines Calder for this project on 2026-11-02. The profile export is in profile-export.txt; this file holds what the export does not.
 
 - Work: freelance web accessibility consultant since 2023. I audit online shops against the accessibility guidelines and help their developers fix what I find.
 - Goal for the next 12 months: four paying audit clients among small online shops. No secondary goal.

@@ -404,7 +404,7 @@ def test_converse_missing(tmp_path):
     cases = [("f8", {0: ["docs/business/market.md"], 1: ["docs/business/icp.md", "docs/business/positioning.md"]}, None, (True, 2, 2)),
              ("f8", {0: ["docs/business/market.md", "docs/business/icp.md", "docs/business/positioning.md"]}, None, (False, 1, 1)),
              ("f8", {}, None, (True, 3, 3)),
-             ("f9", {1: ["docs/marketing/content/2026-11-02-x.md"]}, None, (True, 2, 2)),
+             ("f9", {1: ["docs/marketing/content/2027-11-02-x.md"]}, None, (True, 2, 2)),
              ("f10", {}, (1, {"is_error": True, "result": "boom"}, False), (None, 1, 1))]
     for i, (fx, writes, first, want) in enumerate(cases):
         d = tmp_path / str(i)

@@ -74,7 +74,7 @@ def test_missing_and_glob(tmp_path):
     assert "=== FILE docs/business/positioning.md ===\n(this file was not written)" in work
     assert "=== FINAL REPLY ===\n(no reply)" in work
     f9 = mod.work_text(str(good_dir("f9")), mod.load_deliverables(str(FIX / "f9")), "ok")
-    assert "=== FILE docs/marketing/content/2026-11-02-open-day.md ===" in f9
+    assert "=== FILE docs/marketing/content/2027-11-02-open-day.md ===" in f9
     assert "not written" not in f9
 
 
