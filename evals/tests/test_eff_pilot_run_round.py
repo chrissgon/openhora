@@ -342,7 +342,8 @@ NC_SCRIPTS_COPY = [("biz-market-analysis", "capacity.py"), ("biz-market-analysis
                    ("biz-icp-positioning", "rank.py"), ("biz-icp-positioning", "check_refs.py"),
                    ("biz-icp-positioning", "lint_icp.py"), ("mkt-social-copy", "check_post.py"),
                    ("mkt-publish", "payload.py build"), ("brand-profile", "sensitive_topics.py"),
-                   ("brand-profile", "check_profile.py"), ("brand-voice", "voice_stats.py")]
+                   ("brand-profile", "check_profile.py"), ("brand-profile", "profile_export.py"),
+                   ("brand-voice", "voice_stats.py")]
 PLUGIN = "adapters/claude-code/build/default/skills"
 
 
@@ -365,7 +366,7 @@ def test_nc_allowed_and_disallowed():
                  f"Bash(python3 {wb}/{PLUGIN}/{skill}/scripts/{script}:*)"]
     want += [f"Read({wb}/**)", f"Read(/{wb}/**)"]
     got = mod.nc_allowed(out)
-    assert got == want and len(got) == 43
+    assert got == want and len(got) == 46
     for item in got:
         assert not item.startswith(("Bash(python3 -m pytest", "Bash(pytest", "Bash(python3 scripts/repro", "Bash(env",
                                     "Bash(printenv", "Bash(uv", "Bash(curl"))

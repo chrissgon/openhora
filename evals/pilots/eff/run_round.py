@@ -64,7 +64,8 @@ NC_SCRIPTS = (("biz-market-analysis", "capacity.py"), ("biz-market-analysis", "r
               ("biz-icp-positioning", "rank.py"), ("biz-icp-positioning", "check_refs.py"),
               ("biz-icp-positioning", "lint_icp.py"), ("mkt-social-copy", "check_post.py"),
               ("mkt-publish", "payload.py build"), ("brand-profile", "sensitive_topics.py"),
-              ("brand-profile", "check_profile.py"), ("brand-voice", "voice_stats.py"))
+              ("brand-profile", "check_profile.py"), ("brand-profile", "profile_export.py"),
+              ("brand-voice", "voice_stats.py"))
 
 REPRO_RULE = "Bash(python3 scripts/repro-*)"
 PROCESS_OWNED = ("docs/workbench/", ".workbench-local/")  # the same paths score.py never compares
@@ -110,7 +111,7 @@ def sl_allowed(out):
 
 
 def nc_allowed(out):
-    """The --allowedTools list of f8 to f10 (fixtures-nc-spec.md, 2.6): no pytest, no repro rule, 43 entries."""
+    """The --allowedTools list of f8 to f10 (fixtures-nc-spec.md, 2.6): no pytest, no repro rule, 46 entries."""
     wb = os.path.join(os.path.abspath(out), "workbench")
     entries = ["Bash(git status:*)", "Bash(git diff:*)", "Bash(date +%F:*)"]
     evidence = "/".join(("scripts", "evidence.py"))
