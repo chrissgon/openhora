@@ -13,3 +13,4 @@
 {"version": "4.5.0", "content_sha256": "b4092f0315cb8c6da454d3a4fff6a80942aa2c0ff094903de9c9244924155354", "class": "y", "date": "2026-11-27"}
 {"version": "4.6.0", "content_sha256": "966a92f65db11e1d9517019c5200652a846fb4bcfd99085006b85ff03d5cb59f", "class": "y", "date": "2026-11-28"}
 {"version": "5.0.0", "content_sha256": "08884bdbd016173f9506b413ae9542d3f2932d3057c410e17a545b49c4ab77de", "class": "x", "date": "2026-12-04"}
+{"version": "5.1.0", "content_sha256": "76b75a5f57741e12b2b68a1a1f3d5bec78fe86ba542ed256c773692748734921", "class": "y", "date": "2026-12-04"}
