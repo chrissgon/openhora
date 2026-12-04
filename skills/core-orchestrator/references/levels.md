@@ -11,7 +11,7 @@ Take every signal that applies; the highest level among them wins.
 | The change touches 1 or 2 files and fewer than 50 lines, tests not counted | small |
 | It touches 3 to 10 files, or 50 to 400 lines | standard |
 | It touches more than 10 files, or more than 400 lines | large |
-| It touches security: authentication, authorization, a secret, a permission, input from outside the program | at least standard |
+| It touches security: authentication, authorization, a secret, a permission, code that parses or executes input from outside the program | at least standard |
 | It changes or removes an existing public interface or format that others already read: an exported function, an API route, a command-line option, a file format, a schema | at least standard |
 | It migrates data or a schema, or moves a dependency to a new major version | large |
 | The person says "quick" or "small" | small |
