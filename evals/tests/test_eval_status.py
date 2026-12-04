@@ -89,7 +89,7 @@ def test_the_hash_leaves_out_all_of_evals_and_the_installers_marker(root):
 
 def test_the_marker_is_the_openhora_one_alone():
     assert es.INSTALL_MARKER == ".installed-by-openhora"
-    assert es.INSTALL_MARKERS == (".installed-by-openhora", "harness.json")
+    assert es.INSTALL_MARKERS == (".installed-by-openhora",)
     assert not hasattr(es, "LEGACY_INSTALL_MARKER")
 
 

@@ -1,20 +1,12 @@
 {
   "harness": "claude-code",
-  "instruction_imports": [
-    {
-      "file": "CLAUDE.md",
-      "line": "@AGENTS.md"
-    }
-  ],
   "consumes": [
     "skills",
     "agents",
-    "shared",
-    "harness_data"
+    "shared"
   ],
   "strategy": {
     "skills": "generate: build.py --pack <name> creates build/<pack>/skills/<name> symlinks into the core for the selected skills",
-    "harness_data": "generate: build.py copies core-project-init into build/<pack>/skills/ (no link, without evals/ and scripts/tests/) and writes instruction_imports into the copy as harness.json",
     "agents": "generate: build.py merges ../../agents/*.md with overrides/*.yaml into build/<pack>/agents/",
     "shared": "generate: build.py links build/<pack>/shared/references to ../../shared/references, beside the skills, so that a skill's ../../shared/references/<file> resolves by the installed path"
   },

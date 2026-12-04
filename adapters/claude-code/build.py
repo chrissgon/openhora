@@ -6,7 +6,7 @@ Usage: python3 adapters/claude-code/build.py [--pack <name>] [--prune] [--dry-ru
 
 Creates build/<pack>/ inside this adapter:
   .claude-plugin/plugin.json   copied from plugin.json
-  skills/<name>                one symlink per selected skill into ../../skills; core-project-init is a copy holding harness.json (adapter.json's instruction_imports)
+  skills/<name>                one symlink per selected skill into ../../skills
   shared/references            one symlink into ../../shared, so that a skill's
                                ../../shared/references/<file> resolves by the installed path
   agents/<name>.md             core agents merged with overrides/<name>.yaml
@@ -20,7 +20,6 @@ Prints one JSON line. Exit codes: 0 ok, 2 usage error (unknown pack or option, a
 """
 import json
 import os
-import re
 import shutil
 import sys
 
@@ -32,57 +31,6 @@ from select_skills import resolve  # noqa: E402
 CORE_AGENTS = os.path.join(ROOT, "agents")
 CORE_SKILLS = os.path.join(ROOT, "skills")
 OVERRIDES = os.path.join(HERE, "overrides")
-MANIFEST = os.path.join(HERE, "adapter.json")
-DATA_SKILL = "core-project-init"
-IMPORT_FILE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.md")
-
-
-def harness_data(manifest=MANIFEST):
-    """{"instruction_imports": [...]} from adapter.json, or None when the file or the key is missing."""
-    if not os.path.isfile(manifest):
-        return None
-    with open(manifest, encoding="utf-8") as f:
-        imports = json.load(f).get("instruction_imports")
-    if imports is None:
-        return None
-    if not isinstance(imports, list):
-        raise ValueError("must be a list")
-    seen = set()
-    for e in imports:
-        if not isinstance(e, dict) or set(e) != {"file", "line"} \
-                or not isinstance(e["file"], str) or not isinstance(e["line"], str):
-            raise ValueError("each entry must be an object with exactly the string keys file and line")
-        file, line = e["file"], e["line"]
-        if not IMPORT_FILE_RE.fullmatch(file) or file.upper() == "AGENTS.MD":
-            raise ValueError(f"file {file!r} must be a plain *.md name other than AGENTS.md")
-        if not line.strip() or len(line.strip()) > 200 or "\r" in line or "\n" in line:
-            raise ValueError("line must be one non-empty line of at most 200 characters")
-        if "AGENTS.md" not in line:
-            raise ValueError("line must contain AGENTS.md")
-        if file in seen:
-            raise ValueError(f"file {file!r} appears twice")
-        seen.add(file)
-    return {"instruction_imports": imports}
-
-
-def place_skill(name, skills_out, data):
-    """Link skill `name` into skills_out; core-project-init is copied, holding harness.json, when `data` is set."""
-    src, dst = os.path.join(CORE_SKILLS, name), os.path.join(skills_out, name)
-    if data and name == DATA_SKILL:
-        def skip(d, names):
-            top = os.path.realpath(d) == os.path.realpath(src)
-            out = [n for n in names if n in ("__pycache__", ".DS_Store") or n.endswith(".pyc")]
-            if top:
-                out += [n for n in names if n == "evals"]
-            if os.path.realpath(d) == os.path.realpath(os.path.join(src, "scripts")):
-                out += [n for n in names if n == "tests"]
-            return out
-        shutil.copytree(src, dst, ignore=skip)
-        with open(os.path.join(dst, "harness.json"), "w", encoding="utf-8") as f:
-            f.write(json.dumps(data, indent=2) + "\n")
-        return True
-    os.symlink(os.path.relpath(src, skills_out), dst)
-    return False
 
 
 def read_overrides(name):
@@ -168,12 +116,6 @@ def main(argv):
     if os.path.dirname(os.path.realpath(out)) != build_root or os.path.islink(out):
         print(f"Error: pack {pack!r} would build outside {build_root}.", file=sys.stderr)
         return 2
-    try:
-        data = harness_data()
-    except ValueError as e:
-        print(f"Error: adapter.json instruction_imports: {e}", file=sys.stderr)
-        return 2
-    copied = []
     if not dry:
         shutil.rmtree(out, ignore_errors=True)
         os.makedirs(os.path.join(out, ".claude-plugin"))
@@ -181,15 +123,15 @@ def main(argv):
         os.makedirs(os.path.join(out, "agents"))
         shutil.copy(os.path.join(HERE, "plugin.json"), os.path.join(out, ".claude-plugin", "plugin.json"))
         for n in names:
-            if place_skill(n, os.path.join(out, "skills"), data):
-                copied.append(n)
+            target = os.path.relpath(os.path.join(CORE_SKILLS, n), os.path.join(out, "skills"))
+            os.symlink(target, os.path.join(out, "skills", n))
         os.makedirs(os.path.join(out, "shared"))
         os.symlink(os.path.relpath(os.path.join(ROOT, "shared", "references"), os.path.join(out, "shared")),
                    os.path.join(out, "shared", "references"))
     agents = build_agents(os.path.join(out, "agents"), dry)
     pruned = remove_builds(build_root, pack, dry) if "--prune" in argv else []
     print(json.dumps({"dry_run": dry, "pack": pack, "output": os.path.relpath(out, ROOT), "skills": len(names),
-                      "shared": ["references"], "copied": copied, "agents": agents, "pruned": pruned}))
+                      "shared": ["references"], "agents": agents, "pruned": pruned}))
     return 0
 
 

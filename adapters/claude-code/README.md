@@ -52,10 +52,6 @@ WB="$PWD" S="$(mktemp -d)" OUT="$(mktemp -d)" && mkdir -p "$S/home" "$S/proj" \
 - `connectors.json` (when needed): which requirement classes this harness satisfies through connectors, read by `scripts/doctor.py --harness claude-code`.
 - `hooks/` (when needed): validation hooks, referenced from `plugin.json`.
 
-## The project's instruction file
-
-Claude Code reads `CLAUDE.md`, not `AGENTS.md` (probe of 2026-12-04, CLI 2.1.336), so `core-project-init`'s block in `AGENTS.md` reaches a session only through an import. `adapter.json` names the file and the line (`instruction_imports`: `CLAUDE.md`, `@AGENTS.md`). `build.py` copies `core-project-init` into the build instead of linking it and writes them into the copy as `harness.json`; its content hash leaves that file out, as it does the installer marker, so the copy keeps the hash of its source. `init_project.py --apply` then creates `CLAUDE.md` holding `@AGENTS.md`, or appends that line once to a `CLAUDE.md` that exists, and leaves a link alone. The copy is refreshed by a rebuild only: after a change to `core-project-init`, run `install.sh` again.
-
 ## Limitations
 
 - Symlinks are created at build time, so the filesystem running the build must support them (macOS, Linux; Windows needs developer mode). Nothing symlinked is committed.
