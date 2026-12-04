@@ -1,5 +1,5 @@
 diff --git a/src/toolshed/cli.py b/src/toolshed/cli.py
-index 3d3c536..a01435d 100644
+index 3d3c536..be8015e 100644
 --- a/src/toolshed/cli.py
 +++ b/src/toolshed/cli.py
 @@ -2,6 +2,7 @@
@@ -16,7 +16,7 @@ index 3d3c536..a01435d 100644
  
 +def out_lines(tools, loans, late=None):
 +    """`out`: one line per loan not returned, earliest due date first, `<due date>  <tool name>  <member number>`;
-+    with `late`, only the loans due before that day. A member is shown by number (architecture.md, rule 2)."""
++    with `late`, only the loans due before that day. A member is shown by number (architecture.md, rule 4)."""
 +    names = {tool.code: tool.name for tool in tools}
 +    open_loans = [loan for loan in loans if loan.returned_on is None and (late is None or loan.due_on < late)]
 +    return ["%s  %s  %s" % (loan.due_on.isoformat(), names.get(loan.tool, loan.tool), loan.member_no)
@@ -44,7 +44,7 @@ index 3d3c536..a01435d 100644
      return 0
  
 diff --git a/src/toolshed/export.py b/src/toolshed/export.py
-index ccbc6ed..41d79a4 100644
+index ccbc6ed..54adc35 100644
 --- a/src/toolshed/export.py
 +++ b/src/toolshed/export.py
 @@ -2,14 +2,15 @@
@@ -58,7 +58,7 @@ index ccbc6ed..41d79a4 100644
  def export_rows(tools, loans):
 -    """The header, then one row per loan, by the day it was lent."""
 +    """The header, then one row per loan, by the day it was lent. A member is written as their member number
-+    (docs/engineering/architecture.md, rule 2)."""
++    (docs/engineering/architecture.md, rule 4)."""
      names = {tool.code: tool.name for tool in tools}
      rows = [[names.get(loan.tool, loan.tool), loan.lent_on.isoformat(), loan.due_on.isoformat(),
 -             loan.returned_on.isoformat() if loan.returned_on else ""]

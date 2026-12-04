@@ -4,6 +4,7 @@ RATE_CENTS_PER_M2 = 45
 
 
 def _plot_code(plot):
+    """The code of a plot, as printed."""
     section = plot.section.strip().upper()
     if not section.isalpha() or len(section) != 1:
         raise ValueError("a section is one letter: %r" % plot.section)

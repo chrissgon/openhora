@@ -1,8 +1,8 @@
 diff --git a/src/allot/invoices.py b/src/allot/invoices.py
-index ec0e1d3..a351541 100644
+index aeb155e..a351541 100644
 --- a/src/allot/invoices.py
 +++ b/src/allot/invoices.py
-@@ -1,13 +1,8 @@
+@@ -1,14 +1,8 @@
  """The yearly invoices of the plot holders."""
  
 -RATE_CENTS_PER_M2 = 45
@@ -10,6 +10,7 @@ index ec0e1d3..a351541 100644
 +from allot.models import plot_code
  
 -def _plot_code(plot):
+-    """The code of a plot, as printed."""
 -    section = plot.section.strip().upper()
 -    if not section.isalpha() or len(section) != 1:
 -        raise ValueError("a section is one letter: %r" % plot.section)
@@ -18,7 +19,7 @@ index ec0e1d3..a351541 100644
  
  
  def yearly_fee_cents(plot):
-@@ -18,4 +13,4 @@ def yearly_fee_cents(plot):
+@@ -19,4 +13,4 @@ def yearly_fee_cents(plot):
  def invoice_line(plot):
      """The line of a holder's invoice: plot code, holder, fee."""
      cents = yearly_fee_cents(plot)
@@ -42,14 +43,15 @@ index e9edb06..a5e9592 100644
 +        raise ValueError("a section is one letter: %r" % plot.section)
 +    return "%s-%0*d" % (section, digits, plot.number)
 diff --git a/src/allot/notices.py b/src/allot/notices.py
-index 3d5fb51..a2837cc 100644
+index 6a5d92e..a2837cc 100644
 --- a/src/allot/notices.py
 +++ b/src/allot/notices.py
-@@ -1,19 +1,14 @@
+@@ -1,20 +1,14 @@
  """Notices to plot holders, printed for the notice board."""
  
 -
 -def _plot_label(plot):
+-    """The code of a plot, as printed."""
 -    section = plot.section.strip().upper()
 -    if not section.isalpha() or len(section) != 1:
 -        raise ValueError("a section is one letter: %r" % plot.section)
