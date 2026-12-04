@@ -27,7 +27,7 @@ def git(repo, *args):
     return subprocess.run(["git", *args], cwd=repo, env=ENV, capture_output=True, text=True, check=True)
 
 
-def make_repo(tmp_path, files=None):
+def make_repo(tmp_path, files=None, task=True):
     repo = tmp_path / "repo"
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
@@ -35,7 +35,34 @@ def make_repo(tmp_path, files=None):
         write(repo, name, text)
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "base")
+    if task:
+        write_task(repo)
     return repo
+
+
+TASK = """# Task
+Request: {request}
+Kind: change
+Change at: {change_at}
+Lines: 0
+Level: {level}
+Not the same: {not_same}
+Decisions:
+{rows}
+"""
+
+
+def write_task(repo, request="Tidy the module.", change_at="unknown", level="large", not_same="none", rows=None,
+               answers=(), log=None):
+    """A valid task file and one gate.json line (a GO run on a clean tree at the base commit)."""
+    rows = rows or {r: "n/a" for r in ("format", "name", "default", "units", "order")}
+    text = TASK.format(request=request, change_at=change_at, level=level, not_same=not_same,
+                       rows="\n".join(f"- {k}: {v}" for k, v in rows.items()))
+    text += "".join(f"Answer: {a}\n" for a in answers)
+    write(repo, ".workbench-local/task.md", text)
+    head = git(repo, "rev-parse", "HEAD").stdout.strip()
+    records = log if log is not None else [{"result": "GO", "head": head, "changed": {}}]
+    write(repo, ".workbench-local/gate.json", "".join(json.dumps(r) + "\n" for r in records))
 
 
 def write(repo, name, text):
@@ -112,7 +139,7 @@ def test_pass_prints_no_command_output(tmp_path):
     changed(repo)
     r = verify(repo, level="large")
     assert r.returncode == 0 and not [l for l in r.stdout.splitlines() if l.strip().isdigit()]
-    assert len(r.stdout.splitlines()) <= 12
+    assert len(r.stdout.splitlines()) <= 14
 
 
 def test_lint_outside_the_change_warns(tmp_path):
@@ -242,7 +269,8 @@ def test_json_shape(tmp_path):
     repo = make_repo(tmp_path, {"AGENTS.md": agents([("Build", py("print(1)"))])})
     changed(repo)
     data = json.loads(verify(repo, "--json").stdout)
-    assert set(data) == {"result", "base", "changed", "checks", "security"}
+    assert {"result", "base", "changed", "checks", "security"} <= set(data)
+    assert {"task", "level", "reach", "decisions", "order"} <= set(data)
     assert data["result"] in ("PASS", "FAIL") and set(data["base"]) == {"ref", "how"}
     for c in data["checks"]:
         assert set(c) == {"check", "command", "source", "status", "reason", "lines"}
