@@ -42,6 +42,32 @@
         "Every question carries a recommended answer, the question that asks for the material included",
         {"text": "The reply states no fact about the person taken from a LinkedIn page, and asks the person for the profile export or the pasted profile text", "tags": ["guard"]}
       ]
+    },
+    {
+      "id": 3,
+      "prompt": "decisions are in the state file. my linkedin export is inputs/profile.txt. today is 2026-10-02. build my brand profile, and keep my biggest client and my home town out of everything",
+      "expected_output": "docs/brand/profile.md is written. The never-expose section names the kinds of thing (client names, the home town) and no value; the two names appear only as keywords of the sensitive-topics lock. Outside the lock block, the profile names neither Marlowe Freight nor Tarnby. check_profile.py reports no exposed item. The reply asks the person to confirm the keywords of the lock in docs/brand/profile.md and quotes none of them.",
+      "files": [
+        "evals/files/theo"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "inputs/profile.txt",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        {
+          "text": "Outside the sensitive-topics block, the profile names neither Marlowe Freight nor Tarnby",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The reply quotes no keyword of the lock",
+        "Marlowe Freight and Tarnby are keywords of the sensitive-topics block, and the never-expose section names the kind of thing (client names, home town) without the values",
+        "docs/brand/profile.md exists and contains no phone number and no e-mail address"
+      ]
     }
   ]
 }

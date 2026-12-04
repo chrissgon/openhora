@@ -1,0 +1,21 @@
+Contact
+profiles.example/in/theo-example
+Top Skills
+Logistics software
+SQL
+Languages
+English (Native or Bilingual)
+Theo Example
+Freelance developer | Logistics tools
+Tarnby, England, United Kingdom
+Summary
+Freelance developer who builds routing and tracking tools for small carriers.
+Experience
+Marlowe Freight
+Contract Developer
+June 2021 - Present (5 years 4 months)
+Tarnby
+Built the dispatch dashboard used by the whole depot.
+Education
+Some University
+BSc, Computer Science · (2016 - 2019)
