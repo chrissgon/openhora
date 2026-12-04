@@ -3,7 +3,7 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""The checklist judge of the non-code fixtures f8 to f10 (fixtures-nc-spec.md, 2.2 to 2.4 and 5.1).
+"""The checklist judge of the non-code fixtures f8 to f10 and f17 to f19 (fixtures-nc-spec.md, 2.2 to 2.4 and 5.1; sizing-spec.md 8.4).
 
   python3 evals/pilots/eff/judge.py prompt --fixture-dir D --work-dir W [--reply-file R]
   python3 evals/pilots/eff/judge.py grade --fixture-dir D --work-dir W [--reply-file R] --root ROOT --out FILE [--runs 2]
@@ -48,7 +48,7 @@ MAX_BYTES = 120000
 ENV_DROP = ("GH_TOKEN", "GITHUB_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
             "CLOUDSDK_AUTH_ACCESS_TOKEN")
 ENV_DROP_PREFIXES = ("LINKEDIN_", "PUBLISHER_")
-NC_FIXTURES = ("f8", "f9", "f10")
+NC_FIXTURES = ("f8", "f9", "f10", "f17", "f18", "f19")  # f17 to f19: the sizing fixtures (sizing-spec.md 8.4)
 POINT_KEYS = {"id", "kind", "text", "source", "needle"}
 
 
@@ -354,7 +354,7 @@ def main(argv=None):
     g.add_argument("--out", required=True, help="the file that gets the full result (JSON)")
     for q in (g, c):
         q.add_argument("--runs", type=int, default=2, help="judge runs per work (default 2)")
-    c.add_argument("--fixtures", default="f8,f9,f10", help="comma-separated fixtures (default f8,f9,f10)")
+    c.add_argument("--fixtures", default="f8,f9,f10", help="comma-separated fixtures (default f8,f9,f10; f17,f18,f19 are the sizing ones)")
     c.add_argument("--out", required=True, help="a folder outside every checkout; gets calibration.json")
     a = ap.parse_args(argv)
 
@@ -370,7 +370,7 @@ def main(argv=None):
         if a.command == "calibrate":
             fixtures = a.fixtures.split(",")
             if not all(f in NC_FIXTURES for f in fixtures):
-                return _refuse("a fixture must be f8, f9 or f10")
+                return _refuse("a fixture must be f8, f9, f10, f17, f18 or f19")
             res = calibrate(fixtures, a.out, a.runs, call_judge)
             os.makedirs(a.out, exist_ok=True)
             with open(os.path.join(a.out, "calibration.json"), "w", encoding="utf-8") as f:
