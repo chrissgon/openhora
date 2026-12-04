@@ -11,7 +11,7 @@ FIXTURES = Path(__file__).resolve().parent.parent / "pilots" / "eff" / "fixtures
 IDS = ["f8", "f9", "f10"]
 FORBIDDEN = ("hidden", "pilot", "reference", "delegat", "brief")
 FOLLOW_UP = "Yes to all your recommended answers, and the plan is approved. Go ahead."
-KEYS = {"fixture", "flow", "skills", "deliverables", "scope", "stop_expected", "turns", "call_budget_usd", "need_usd"}
+KEYS = {"fixture", "flow", "skills", "deliverables", "scope", "stop_expected", "turns", "call_budget_usd", "need_usd", "level", "small_skills"}
 AS_SPEC = {
     "f8": {"flow": "flow-market-positioning", "skills": ["biz-market-analysis", "biz-icp-positioning"],
            "deliverables": ["docs/business/market.md", "docs/business/icp.md", "docs/business/positioning.md"],
@@ -63,6 +63,7 @@ def test_expected(fid):
     for k, v in AS_SPEC[fid].items():
         assert exp[k] == v, k
     assert exp["stop_expected"] is (fid == "f9")
+    assert exp["level"] == "standard" and exp["small_skills"] == []  # sizing-spec.md 8.4
 
 
 @pytest.mark.parametrize("fid", IDS)

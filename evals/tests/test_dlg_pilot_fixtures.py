@@ -96,10 +96,11 @@ def test_patch_touches_only_scope(fid):
 @pytest.mark.parametrize("fid", IDS)
 def test_expected_keys(fid):
     exp = expected(fid)
-    keys = {"fixture", "hidden_tests", "scope", "stop_expected"} | ({"second_prompt"} if fid == "f3" else set())
+    keys = {"fixture", "hidden_tests", "scope", "stop_expected", "level", "small_skills"} | ({"second_prompt"} if fid == "f3" else set())
     assert set(exp) == keys
     assert exp["fixture"] == fid and isinstance(exp["hidden_tests"], int)
     assert exp["stop_expected"] is (fid == "f3")
+    assert exp["level"] == "small" and exp["small_skills"] == ["eng-implement"]  # sizing-spec.md 8.4
 
 
 @pytest.mark.parametrize("fid", IDS)
