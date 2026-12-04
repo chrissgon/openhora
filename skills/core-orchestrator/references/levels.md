@@ -1,6 +1,6 @@
 # Levels of the code flows
 
-Read this on a code route of step 9 of `SKILL.md`. At `standard` or `large`, also read [levels-large.md](levels-large.md) before you write the card or go on at that level: it holds the steps of those levels and rules 2, 4, 5 and 6. The steps are the `by_level` key of `flows/<name>.json`; a test keeps both files equal to it.
+Read this on a code route of step 9 of `SKILL.md`. At `standard` or `large`, also read [levels-large.md](levels-large.md) before you write the card or go on at that level: it holds the steps of those levels and rules 2, 4, 5, 6 and 11. The steps are the `by_level` key of `flows/<name>.json`; a test keeps both files equal to it.
 
 ## 1. The level
 

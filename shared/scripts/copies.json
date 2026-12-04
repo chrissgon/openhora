@@ -30,6 +30,10 @@
     {
      "path": "skills/ops-repo-baseline/scripts/tests/conftest.py",
      "adopted": true
+    },
+    {
+     "path": "skills/core-orchestrator/scripts/tests/conftest.py",
+     "adopted": true
     }
    ]
   },
@@ -88,6 +92,10 @@
     },
     {
      "path": "providers/renderer/_redact.py",
+     "adopted": true
+    },
+    {
+     "path": "skills/core-orchestrator/scripts/redact.py",
      "adopted": true
     }
    ]
