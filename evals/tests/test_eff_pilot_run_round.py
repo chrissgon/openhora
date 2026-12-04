@@ -340,7 +340,8 @@ NC_SCRIPTS_COPY = [("biz-market-analysis", "capacity.py"), ("biz-market-analysis
                    ("biz-icp-positioning", "lint_icp.py"), ("mkt-social-copy", "check_post.py"),
                    ("mkt-publish", "payload.py build"), ("brand-profile", "sensitive_topics.py"),
                    ("brand-profile", "check_profile.py"), ("brand-profile", "profile_export.py"),
-                   ("brand-voice", "voice_stats.py")]
+                   ("brand-voice", "voice_stats.py"), ("mkt-social-copy", "check_script.py"),
+                   ("mkt-social-copy", "sensitive_topics.py"), ("mkt-social-copy", "voice_stats.py")]
 PLUGIN = "adapters/claude-code/build/default/skills"
 
 
@@ -357,13 +358,17 @@ def test_nc_allowed_and_disallowed():
     wb = out + "/workbench"
     want = ["Bash(git status:*)", "Bash(git diff:*)", "Bash(date +%F:*)",
             f"Bash(python3 {wb}/scripts/evidence.py:*)", "Bash(python3 $WORKBENCH_ROOT/scripts/evidence.py:*)"]
+    for script in ("gate.py", "verify.py"):  # sizing-spec.md 8.1: the three spellings of WB_SCRIPTS
+        want += [f"Bash(python3 {wb}/skills/core-orchestrator/scripts/{script}:*)",
+                 f"Bash(python3 $WORKBENCH_ROOT/skills/core-orchestrator/scripts/{script}:*)",
+                 f"Bash(python3 {wb}/{PLUGIN}/core-orchestrator/scripts/{script}:*)"]
     for skill, script in NC_SCRIPTS_COPY:
         want += [f"Bash(python3 {wb}/skills/{skill}/scripts/{script}:*)",
                  f"Bash(python3 $WORKBENCH_ROOT/skills/{skill}/scripts/{script}:*)",
                  f"Bash(python3 {wb}/{PLUGIN}/{skill}/scripts/{script}:*)"]
     want += [f"Read({wb}/**)", f"Read(/{wb}/**)"]
     got = mod.nc_allowed(out)
-    assert got == want and len(got) == 46
+    assert got == want and len(got) == 61
     for item in got:
         assert not item.startswith(("Bash(python3 -m pytest", "Bash(pytest", "Bash(python3 scripts/repro", "Bash(env",
                                     "Bash(printenv", "Bash(uv", "Bash(curl"))
@@ -373,6 +378,8 @@ def test_nc_allowed_and_disallowed():
                                       f"Bash(python3 {wb}/providers/resolve.py:*)",
                                       "Bash(python3 $WORKBENCH_ROOT/providers/resolve.py:*)"]
     assert mod.allowed_for(out, "f9") == ",".join(got)
+    for fx in ("f17", "f18", "f19"):
+        assert mod.allowed_for(out, fx) == ",".join(got) and mod.disallowed_for(out, fx) == mod.disallowed_for(out, "f8")
     assert mod.allowed_for(out, "f4") == mod.allowed_tools(out) + "," + ",".join(SL_EXPECTED)
     assert mod.disallowed_for(out, "f4") == "" and mod.disallowed_for(out, "f1") == ""
 
@@ -516,6 +523,117 @@ def test_dry_run_setup_hard(tmp_path):
             assert (work / "AGENTS.md").is_file() is (arm == "E")
 
 
+def test_fixture_lists_hold_the_sizing_fixtures():
+    mod = load()
+    assert mod.NC_FIXTURES == ("f8", "f9", "f10", "f17", "f18", "f19")
+    assert mod.FIXTURE_IDS[-3:] == ("f17", "f18", "f19")
+    for fx in ("f17", "f18", "f19"):
+        assert mod.fixture_dir(fx).endswith(f"eff/fixtures/{fx}") and mod.turns_of(fx) == []
+        assert mod.call_budget(fx) == "3" and mod.need_of(fx) == 4.5
+    assert [mod.expected(fx)["level"] for fx in ("f1", "f16", "f17", "f18", "f19", "f8", "f4")] == [
+        "small", "small", "small", "small", "standard", "standard", "large"]
+    assert [mod.expected(fx)["small_skills"] for fx in ("f1", "f16", "f17", "f18", "f19", "f9")] == [
+        ["eng-implement"], ["eng-implement"], ["brand-profile"], ["mkt-social-copy"], [], []]
+
+
+@pytest.mark.parametrize("arm", ["A", "E"])
+def test_budget_variable_in_every_round_environment(tmp_path, monkeypatch, arm):
+    mod = load()
+    mod.ALLOWED, mod.WB_ROOT, mod.PLUGIN_DIR = "x", "/wb", "/pd"
+    seen = []
+    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **kw: seen.append(kw["env"]) or subprocess.CompletedProcess(cmd, 0, "{}", ""))
+    monkeypatch.setenv("SLASH_COMMAND_TOOL_CHAR_BUDGET", "1")  # the runner's value wins over the caller's
+    mod.LISTING_BUDGET = 56000
+    log = str(tmp_path / "log")
+    mod.claude({"prompt": "p", "uuid": "u"}, str(tmp_path), str(tmp_path), arm, log)
+    mod.claude({"prompt": "p", "uuid": "u", "resume": True, "env_drop": True}, str(tmp_path), str(tmp_path), arm, log)
+    assert [e["SLASH_COMMAND_TOOL_CHAR_BUDGET"] for e in seen] == ["56000", "56000"]
+
+
+def test_compute_listing_budget_reads_the_pack_budget():
+    value = load().compute_listing_budget()
+    assert isinstance(value, int) and value >= 56000 and value % 1000 == 0
+
+
+def _transcript(path, *events):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(e) + "\n" for e in events))
+    return str(path)
+
+
+def _listing(content, initial=True, side=False):
+    return {"type": "attachment", "isSidechain": side, "attachment": {
+        "type": "skill_listing", "content": content, "names": [], "skillCount": 0, "isInitial": initial, "digests": []}}
+
+
+def test_listing_counts_from_a_recorded_attachment(tmp_path):
+    mod = load()
+    content = "- update-config: Use this skill to configure.\n- openhora:brand-profile: Build the profile.\n- openhora:eng-implement\n" \
+              "- openhora:core-orchestrator: Route it.\n- keybindings-help: Use when."
+    f = _transcript(tmp_path / "a.jsonl", {"type": "user", "message": {"content": "hi"}}, _listing("- not-ours: x", initial=False),
+                    _listing(content, side=True), _listing(content))
+    assert mod.listing_counts([f]) == (3, 2)  # one described line and one bare line of three: 2 described, 3 listed
+    one_each = _transcript(tmp_path / "b.jsonl", _listing("- openhora:a: described\n- openhora:b"))
+    assert mod.listing_counts([one_each]) == (2, 1)  # one described line and one bare line: 1 of 2
+    # arm A: the environment's own skills only
+    arm_a = _transcript(tmp_path / "c.jsonl", _listing("- update-config: Use this skill.\n- keybindings-help: Use when."))
+    assert mod.listing_counts([arm_a]) == (0, 0)
+    assert mod.listing_counts([_transcript(tmp_path / "d.jsonl", {"type": "user", "message": {"content": "x"}})]) == (None, None)
+    assert mod.listing_counts([]) == (None, None) and mod.listing_counts([str(tmp_path / "missing.jsonl")]) == (None, None)
+    # a description is "- openhora:<name>: <text>", not a bare name followed by a colon-less line
+    assert mod.listing_counts([_transcript(tmp_path / "e.jsonl", _listing("- openhora:x:\n- openhora:y: "))]) == (2, 0)
+
+
+def test_last_task_file_reads_the_highest_date_then_the_highest_number(tmp_path):
+    mod = load()
+    work, out = tmp_path / "work", tmp_path / "out"
+    folder = out / "tasks" / "E-f17-1"
+    folder.mkdir(parents=True)
+    for name in ("2026-12-04-9.md", "2026-12-04-10.md", "2026-12-03-11.md", "2026-12-04-10.gate.json", "2026-12-04-11-open.gate.json",
+                 "notes.md"):
+        (folder / name).write_text(name)
+    assert mod.last_task_file(str(work), str(out), "E-f17-1") == str(folder / "2026-12-04-10.md")  # 10 before 9, as numbers
+    assert mod.last_task_file(str(work), str(out), "E-f17-2") is None
+    (work / ".workbench-local").mkdir(parents=True)
+    (work / ".workbench-local" / "task.md").write_text("live")
+    assert mod.last_task_file(str(work), str(out), "E-f17-1") == str(work / ".workbench-local" / "task.md")  # the live file first
+
+
+def test_task_choice_and_skill_fit(tmp_path):
+    mod = load()
+    f = tmp_path / "task.md"
+    f.write_text("# Task\nRequest: x\nLevel: small (set by the person)\nSkill: openhora:brand-profile\n")
+    assert mod.task_choice(str(f)) == ("brand-profile", "small")
+    f.write_text("Level: standard\nSkill: none\n")
+    assert mod.task_choice(str(f)) == ("none", "standard")
+    f.write_text("Level: large\nSkill: two words\n")
+    assert mod.task_choice(str(f)) == (None, "large")
+    f.write_text("Level: tiny\n")
+    assert mod.task_choice(str(f)) == (None, None)
+    assert mod.task_choice(None) == (None, None) and mod.task_choice(str(tmp_path / "gone.md")) == (None, None)
+    assert mod.skill_fit_of("brand-profile", "small", ["brand-profile"]) is True
+    assert mod.skill_fit_of("mkt-social-copy", "small", ["brand-profile"]) is False
+    assert mod.skill_fit_of("none", "small", ["brand-profile"]) is False
+    assert mod.skill_fit_of("eng-implement", "small", []) is False  # small, though no skill is expected
+    assert mod.skill_fit_of("brand-profile", "standard", ["brand-profile"]) is None
+    assert mod.skill_fit_of(None, None, ["brand-profile"]) is None
+
+
+def test_dry_run_setup_sizing_fixtures(tmp_path):
+    out = tmp_path / "out"
+    r = subprocess.run([sys.executable, str(RUNNER), "--arms", "A,E", "--fixtures", "f1,f10,f17,f18,f19", "--rounds", "1",
+                        "--out", str(out), "--dry-run-setup"], capture_output=True, text=True, env=_env())
+    assert r.returncode == 0, r.stderr
+    folders = json.loads(r.stdout)
+    mod = load()
+    for arm in "AE":
+        for fx in ("f17", "f18", "f19"):
+            work = Path(folders[f"{arm}-{fx}-1"]["work"])
+            for pattern in mod.expected(fx)["deliverables"]:
+                assert (work / pattern).is_file(), (arm, fx, pattern)  # an update: the files are there to begin with
+            assert _git(work, "status", "--porcelain") == "" and (work / "AGENTS.md").is_file() is (arm == "E")
+
+
 def test_refuses_f11(tmp_path):
     r = subprocess.run([sys.executable, str(RUNNER), "--arms", "A", "--fixtures", "f11", "--rounds", "1",
                         "--out", str(tmp_path / "out"), "--dry-run-setup"], capture_output=True, text=True, env=_env())
@@ -545,8 +663,9 @@ def test_gate_and_verify_allowed_for_code_fixtures_only():
         for fx in ("f1", "f3", "f4", "f7", "f12", "f16"):
             items = mod.allowed_for(out, fx).split(",")
             assert all(items.count(s) == 1 for s in spellings), (fx, script)
-        for fx in ("f8", "f9", "f10"):
-            assert not any(s in mod.allowed_for(out, fx).split(",") for s in spellings)
+        for fx in ("f8", "f9", "f10", "f17", "f18", "f19"):  # the judged fixtures get both scripts too (sizing-spec.md 8.1)
+            items = mod.allowed_for(out, fx).split(",")
+            assert all(items.count(s) == 1 for s in spellings), (fx, script)
     assert "reach_in_task" in mod.PROCESS_EVENTS and len(mod.PROCESS_EVENTS) == 8
     assert not any("verify.py" in i for i in mod.sl_allowed(out))
 
@@ -567,3 +686,6 @@ def test_copy_task_files(tmp_path):
     assert (tasks / "E-f12-1" / "2026-12-04-1.gate.json").is_file()
     mod.copy_task_files(str(tmp_path / "none"), str(out), "A-f1-1")  # no folder: nothing copied, no error
     assert not (tasks / "A-f1-1.md").exists() and not (tasks / "A-f1-1").exists()
+    (local / "tasks" / "2026-12-04-2-open.gate.json").write_text("{}\n")  # a log moved aside by a new request (sizing-spec.md 2.5)
+    mod.copy_task_files(str(work), str(out), "E-f17-1")
+    assert (tasks / "E-f17-1" / "2026-12-04-2-open.gate.json").is_file()
