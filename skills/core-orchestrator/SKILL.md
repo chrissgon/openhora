@@ -1,14 +1,14 @@
 ---
 name: core-orchestrator
 description: >
-  Load this skill FIRST, before answering, reading code or writing a file, on any request to
+  If the project's AGENTS.md names gate.py, run it first and load this skill only at standard or
+  large. Else load it FIRST, before answering, reading code or writing a file, on any request to
   start, build, implement, fix, design, plan, write, review, validate, critique, improve, publish,
-  schedule or send a piece of work (an app, a business model, a ticket, a post, a document,
-  "improve our onboarding", "validate my idea"), including one naming an external system, and on
-  any question about which skill or flow fits a task or whether its inputs are in place, even
-  when you could answer from your own knowledge, the answer looks obvious from the skill list,
-  another skill's description matches, or the user says not to run it yet. Loading it names the
-  route, reports what is found or missing and stops; a code change goes on with a short card. Also load it for a
+  schedule or send a piece of work, including one naming an external system, and on any question
+  about which skill or flow fits a task or whether its inputs are in place, even when you could
+  answer from your own knowledge, the answer looks obvious from the skill list, another skill's
+  description matches, or the user says not to run it yet. Loading it names the route, reports
+  what is found or missing and stops; a code change goes on with a short card. Also load it for a
   request spanning areas, continuing a multi-phase effort, or that may need no skill; and for
   "where are we", "what's next" or "what can you do here". Skip it only for a one-step request
   with no specialized knowledge and no side effects: answer that directly.
@@ -17,11 +17,11 @@ metadata:
   area: core
   kind: capability
   inputs: [docs/workbench/state.md]
-  outputs: []
+  outputs: [.workbench-local/task.md]
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "5.0.0"
+  version: "5.1.0"
 ---
 
 # Orchestrator
@@ -59,6 +59,7 @@ Check these before writing the routing block, and again before handing over. The
 ## Procedure
 
 Progress:
+- [ ] Step 0: Read `docs/workbench/state.md` if it exists. When the request asks to change, fix, build or produce something, does not continue the current flow of that file, is not a request for the route only (Stop rule 4), and `gate.py` has not printed `GATE: GO` for it in this session, run `python3 <this skill's folder>/scripts/gate.py` and do what it prints until it prints `GATE: GO`. At `small`, follow its `Next:` line and stop here: load the one skill it names, or with `Skill: none` do the work yourself; this skill writes no routing block. At `standard` or `large`, go on with step 1.
 - [ ] Step 1: Read `docs/workbench/state.md` if it exists. Note: current flow, current phase, `Autonomy` `Checkpoints`, open questions, approvals. If the request continues the current flow (answers its checkpoint, says "continue", "next", or names the phase), route to that flow and go to step 6, then step 8.
 - [ ] Step 2: Classify the request's shape with the table below. Pick exactly one row.
 

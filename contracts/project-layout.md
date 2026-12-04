@@ -5,7 +5,7 @@ Skills never keep state inside this repository. Everything they produce for a pr
 ```
 <target-project>/
 ├── AGENTS.md                     # project conventions; owned by core-agents-md
-├── .workbench-local/             # git-ignored work data: payloads/<date>/ (approved payloads that run later), evidence/ (recorded uses of a skill), drop/<task id>/ (files the person handed to one task of the task runtime), and the machine files a project's runtime.json names there (a dependency file)
+├── .workbench-local/             # git-ignored work data: payloads/<date>/ (approved payloads that run later), evidence/ (recorded uses of a skill), drop/<task id>/ (files the person handed to one task of the task runtime), the machine files a project's runtime.json names there (a dependency file), `task.md` (the task file of `gate.py`), `gate.json` (the record of its runs) and `tasks/` (the task files `verify.py` moved after a pass)
 └── docs/
     ├── workbench/
     │   ├── state.md              # phase, artifact status, decisions, open questions, lessons (schema: state.md)
@@ -87,6 +87,7 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 <!-- owner-table:begin -->
 | Artifact | Owning skill | Updated by |
 |----------|--------------|------------|
+| `.workbench-local/task.md` | core-orchestrator | - |
 | `.workbench-local/video/scan-explained.json` | mkt-video-media-explain | - |
 | `.workbench-local/video/web-candidates.json` | mkt-video-media-search | - |
 | `AGENTS.md` | core-agents-md | core-project-init |
