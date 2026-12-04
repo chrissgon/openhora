@@ -226,3 +226,17 @@ def in_pack(skills_folder):
     chosen = {n for n in catalog if any(matches(p, n) for p in include)}
     chosen -= {n for n in catalog if any(matches(p, n) for p in exclude)}
     return chosen, pack
+
+
+def main(argv=None):
+    """A library for gate.py and verify.py: the command line only documents that and refuses any argument."""
+    import argparse
+    argparse.ArgumentParser(
+        prog="frontmatter.py",
+        description="Library of gate.py and verify.py: reads the frontmatter of the skills next to it. It has no "
+                    "command of its own; import it.").parse_args(argv)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

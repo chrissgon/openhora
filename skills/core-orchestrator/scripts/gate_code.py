@@ -531,3 +531,17 @@ def run(root, task, log, covered):
             "common": found["common"], "read": read_notes(task["request"]), "fix_change_at": fix_change_at,
             "fix_place": fix_place, "fix_decisions": dec["fix"], "questions": dec["ask"],
             "accepted": dec["accepted"], "context": context}
+
+
+def main(argv=None):
+    """A library for gate.py and verify.py: the command line only documents that and refuses any argument."""
+    import argparse
+    argparse.ArgumentParser(
+        prog="gate_code.py",
+        description="Library of gate.py and verify.py: the floor of a code change, the places that repeat it and "
+                    "the open decisions of a code request. It has no command of its own; import it.").parse_args(argv)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
