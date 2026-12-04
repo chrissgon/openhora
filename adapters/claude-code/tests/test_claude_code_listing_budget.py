@@ -314,3 +314,43 @@ def test_the_script_refuses_usage_errors_without_a_traceback():
         assert r.stdout == ""
     r = subprocess.run([sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True)
     assert r.returncode == 0 and VAR in r.stdout
+
+
+def test_a_linked_settings_file_stays_a_link_after_install_and_uninstall(wb, tmp_path):
+    folder = tmp_path / "home" / ".claude"
+    folder.mkdir()
+    target = tmp_path / "dotfiles" / "settings.json"
+    target.parent.mkdir()
+    target.write_text('{"model": "x"}\n', encoding="utf-8")
+    link = folder / "settings.json"
+    link.symlink_to(target)
+    assert install(wb).returncode == 0
+    assert link.is_symlink() and json.loads(target.read_text())["env"] == {VAR: "200000"}
+    assert install(wb, "--uninstall").returncode == 0
+    assert link.is_symlink() and json.loads(target.read_text()) == {"model": "x"}
+
+
+def test_non_ascii_is_kept_and_a_previous_number_is_restored_as_a_number(wb, tmp_path):
+    folder = tmp_path / "home" / ".claude"
+    folder.mkdir()
+    settings = folder / "settings.json"
+    settings.write_text('{"hook": "echo café", "env": {"%s": 50000}}\n' % VAR, encoding="utf-8")
+    assert install(wb).returncode == 0
+    assert "café" in settings.read_text(encoding="utf-8")
+    assert json.loads(settings.read_text())["env"][VAR] == "200000"
+    assert install(wb, "--uninstall").returncode == 0
+    data = json.loads(settings.read_text(encoding="utf-8"))
+    assert data["env"][VAR] == 50000 and isinstance(data["env"][VAR], int) and data["hook"] == "echo café"
+
+
+def test_a_refusal_names_the_way_around_and_an_unwritable_home_is_not_a_traceback(wb, tmp_path):
+    folder = tmp_path / "proj" / ".claude"
+    folder.mkdir(parents=True)
+    (folder / "settings.json").write_text('{"env": {"%s": "lots"}}' % VAR, encoding="utf-8")
+    r = install(wb, "--listing-budget", "write", "--project", str(tmp_path / "proj"))
+    assert r.returncode == 1 and "--listing-budget skip" in r.stderr
+    if os.geteuid() != 0:
+        (tmp_path / "home" / ".claude").mkdir()
+        (tmp_path / "home" / ".claude").chmod(0o500)
+        r = install(wb)
+        assert r.returncode == 1 and "Traceback" not in r.stderr

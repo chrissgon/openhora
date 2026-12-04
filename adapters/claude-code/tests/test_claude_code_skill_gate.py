@@ -15,7 +15,8 @@ BUILD = ROOT / "adapters/claude-code/build.py"
 LEVEL_RE = r"^Level:[ \t]*(small|standard|large)\b"
 SKILL_RE = r"^Skill:[ \t]*(?:[A-Za-z0-9_-]+:)?([a-z0-9][a-z0-9-]*)[ \t]*$"
 BLOCK = ("openhora: the task file chose the skill {name} at small; load it before you change a file "
-         "(use the skill, or read its SKILL.md), then make this change again.")
+         "(use the skill, or read its SKILL.md), then make this change again. "
+         "When the task file is not for the person's current request, run gate.py first.")
 
 
 def task_text(level="small", skill="brand-profile"):
@@ -173,3 +174,44 @@ def test_the_build_links_hooks_and_writes_no_pack_file():
             "Edit|Write|MultiEdit|NotebookEdit"
     finally:
         subprocess.run([sys.executable, str(BUILD), "--clean"], capture_output=True, text=True)
+
+
+def test_a_crlf_task_file_still_blocks(proj, tmp_path):
+    write_task(proj, task_text().replace("\n", "\r\n"))
+    r = run(proj, transcript_path=transcript(tmp_path / "t.jsonl"))
+    assert r.returncode == 2 and r.stderr.strip() == BLOCK.format(name="brand-profile")
+
+
+def test_a_slash_command_message_of_the_person_counts_as_loaded(proj, tmp_path):
+    write_task(proj)
+    t = tmp_path / "t.jsonl"
+    t.write_text(json.dumps({"type": "user", "message": {"role": "user", "content":
+        "<command-message>openhora:brand-profile</command-message>\n<command-name>/openhora:brand-profile</command-name>"}})
+        + "\n", encoding="utf-8")
+    allowed(run(proj, transcript_path=t))
+    t.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": [
+        {"type": "text", "text": "<command-name>/openhora:brand-voice</command-name>"}]}}) + "\n", encoding="utf-8")
+    assert run(proj, transcript_path=t).returncode == 2
+
+
+def test_the_main_transcript_with_the_load_only_in_a_subagent_file_allows(proj, tmp_path):
+    write_task(proj)
+    main = transcript(tmp_path / "s" / "sess.jsonl")
+    transcript(tmp_path / "s" / "sess" / "subagents" / "agent-1.jsonl", ("Skill", {"skill": "openhora:brand-profile"}))
+    allowed(run(proj, transcript_path=main))
+
+
+def test_the_agent_transcript_path_is_read_when_present(proj, tmp_path):
+    write_task(proj)
+    main = transcript(tmp_path / "t.jsonl")
+    agent = transcript(tmp_path / "elsewhere" / "agent.jsonl", ("Skill", {"skill": "brand-profile"}))
+    data = {"cwd": str(proj), "tool_input": {"file_path": str(proj / "notes.txt")}, "transcript_path": str(main),
+            "agent_transcript_path": str(agent)}
+    allowed(run(proj, stdin=json.dumps(data)))
+    del data["agent_transcript_path"]
+    assert run(proj, stdin=json.dumps(data)).returncode == 2
+
+
+def test_a_target_outside_the_project_is_allowed(proj, tmp_path):
+    write_task(proj)
+    allowed(run(proj, target=tmp_path / "elsewhere" / "plan.md", transcript_path=transcript(tmp_path / "t.jsonl")))
