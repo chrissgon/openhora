@@ -18,7 +18,7 @@ metadata:
   updates: [docs/engineering/plans/<task>.md]
   requires: []
   side_effects: []
-  version: "1.2.0"
+  version: "1.1.0"
 ---
 
 # Refactor
@@ -70,11 +70,11 @@ Which target should I do? Recommended: <#n>, because <the reason>.
 
 Progress:
 - [ ] Step 1: Name the smell and the evidence that removing it keeps behaviour: dead code that cannot change an outcome (say why it cannot, from the language's semantics), duplication whose copies are identical in effect, a name that lies. Quote the lines with `file:line`. If you chose the target yourself: Stop rule 1.
-- [ ] Step 2: Run the project's full check (build, every suite in every installed runtime, build-time checks) and every measurement its rules name (a size budget, a benchmark), and keep the summary lines each command printed. A supported runtime that is not installed is `not run: <runtime> (not installed)`. A red check: Stop rule 4. At the level `small` of a code flow, run only the tests of the change (the test files of the changed modules), as levels rule 7 says; step 4 runs the same.
+- [ ] Step 2: Run the project's full check (build, every suite in every installed runtime, build-time checks) and every measurement its rules name (a size budget, a benchmark), and keep the summary lines each command printed. A supported runtime that is not installed is `not run: <runtime> (not installed)`. A red check: Stop rule 4.
 - [ ] Step 3: Make one kind of change across the target, nothing else (Stop rule 3): no rename while removing dead code, no formatting of untouched lines beyond what the formatter does to the lines you changed. Keep every guard that does change behaviour (a server-side guard, an error path), and say which ones you kept.
 - [ ] Step 4: Run the same check and measurements, and keep the lines they printed. Any difference in a test result is a behaviour change: revert and re-examine the smell. Any measurement that moves the wrong way is reported, not hidden.
-- [ ] Step 5: Confine the change: run `git status --short` (it lists new, untracked files, which a diff summary leaves out) and check that it lists only the target files and the plan (at the level `small`, no plan); name the formatter's changes.
-- [ ] Step 6: At the level `small` of a code flow, skip this step: the table goes in the reply only. Write the "Refactor" section of the plan from the template, with anything found while reading listed as separate changes. Create the plan with its header when it does not exist; the header is the plan's own (`# Plan:`, `- Task:`, `- Language:`, `- Date:`), with the date from `date +%F`.
+- [ ] Step 5: Confine the change: run `git status --short` (it lists new, untracked files, which a diff summary leaves out) and check that it lists only the target files and the plan; name the formatter's changes.
+- [ ] Step 6: Write the "Refactor" section of the plan from the template, with anything found while reading listed as separate changes. Create the plan with its header when it does not exist; the header is the plan's own (`# Plan:`, `- Task:`, `- Language:`, `- Date:`), with the date from `date +%F`.
 - [ ] Step 7: Self-check against "Quality criteria": list every number in the table and the reply and the command that printed it; remove any number that has none. Fix, then re-check.
 - [ ] Step 8: Reply with the reply template. The self-check comes before the reply, never after it.
 
