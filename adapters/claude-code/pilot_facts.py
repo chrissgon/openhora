@@ -33,7 +33,15 @@ object (sorted keys) on stdout:
                         (results whose first line is `GATE: ASK`), gate_go_level (the word of the `Level:` line of the first
                         result whose first line is `GATE: GO`, or null) and verify_fail_task, verify_fail_level,
                         verify_fail_reach, verify_fail_decisions, verify_fail_order (verify.py results with a line that
-                        starts `<check>: FAIL`)
+                        starts `<check>: FAIL`). Four more counts of the sizing package (sizing-spec.md 8.2):
+                        gate_fix_skill (gate.py results with a line that starts `FIX skill:`), gate_list_shown
+                        (gate.py results with a line that starts `Step skills you may choose at small:` or
+                        `Step skills that write `), verify_fail_skill and verify_fail_names (verify.py results with a
+                        line that starts `skill: FAIL` or `names: FAIL`)
+  hook_blocks           the number of tool results that start with `PreToolUse:` and hold `openhora: the task file chose
+                        the skill` (the line of the claude-code skill hook, sizing-spec.md 2.6)
+  orchestrator_before_go  true when a core-orchestrator load (the rule of orchestrator_loaded) comes before the first
+                        tool call whose result holds a line `GATE: GO`; false when there is no load, or no such result
 
   --review-out PATH     also write a JSON list, one object per reviewer call in order:
                         {"subagent_type", "description", "prompt", "report"} (a missing value is null; [] with no call)
@@ -87,9 +95,15 @@ GATE_RE = re.compile(r"(?<![\w-])gate\.py\b")
 VERIFY_RE = re.compile(r"(?<![\w-])verify\.py\b")
 TASK_FILE = ".workbench-local/task.md"
 GUARD_KEYS = ("gate_fix_place", "gate_fix_level", "gate_fix_decisions", "gate_ask", "gate_go_level", "verify_fail_task",
-              "verify_fail_level", "verify_fail_reach", "verify_fail_decisions", "verify_fail_order")
+              "verify_fail_level", "verify_fail_reach", "verify_fail_decisions", "verify_fail_order",
+              "gate_fix_skill", "gate_list_shown", "verify_fail_skill", "verify_fail_names")
 GATE_FIX_RE = {"gate_fix_place": re.compile(r"^\s*FIX place\b", re.M), "gate_fix_level": re.compile(r"^\s*FIX level\b", re.M),
-               "gate_fix_decisions": re.compile(r"^\s*FIX decisions\b", re.M)}
+               "gate_fix_decisions": re.compile(r"^\s*FIX decisions\b", re.M),
+               "gate_fix_skill": re.compile(r"^\s*FIX skill:", re.M),
+               "gate_list_shown": re.compile(r"^\s*(?:Step skills you may choose at small:|Step skills that write )", re.M)}
+GATE_GO_RE = re.compile(r"^\s*GATE: GO\b", re.M)
+HOOK_BLOCK_START = "PreToolUse:"
+HOOK_BLOCK_TEXT = "openhora: the task file chose the skill"  # the stderr line of adapters/claude-code/hooks/skill_gate.py (2.6)
 VERIFY_FAIL_RE = {k: re.compile(r"^\s*" + k.split("_")[-1] + r":\s*FAIL\b", re.M) for k in GUARD_KEYS if k.startswith("verify_fail_")}
 DEVIATION_RE = re.compile(r"^[ \t>*_-]*Deviation:[*_]*[ \t]*\S", re.M)
 
@@ -225,7 +239,8 @@ class Facts:
                             word = found.group(1).lower()
                             findings[SEVERITY_ALIASES.get(word, word)] += 1
         gate_runs, verify_runs, guard = 0, 0, {k: (None if k == "gate_go_level" else 0) for k in GUARD_KEYS}
-        for call_key, (name, inp) in self.calls.items():
+        first_go = None  # the position of the first gate.py call whose result holds a `GATE: GO` line
+        for position, (call_key, (name, inp)) in enumerate(self.calls.items()):
             command = inp.get("command") if name == "Bash" and isinstance(inp, dict) else None
             if not isinstance(command, str):
                 continue
@@ -238,6 +253,8 @@ class Facts:
                         guard[key] += 1
                 if lines and lines[0] == "GATE: ASK":
                     guard["gate_ask"] += 1
+                if result and first_go is None and GATE_GO_RE.search(result):
+                    first_go = position
                 if lines and lines[0] == "GATE: GO" and guard["gate_go_level"] is None:
                     found = LEVEL_RE.search(result)
                     if found:
@@ -247,7 +264,10 @@ class Facts:
                 for key, pattern in VERIFY_FAIL_RE.items():
                     if result and pattern.search(result):
                         guard[key] += 1
+        blocks = sum(1 for body in self.results.values()
+                     if body.lstrip().startswith(HOOK_BLOCK_START) and HOOK_BLOCK_TEXT in body)
         return {"main_messages": len(self.messages), "first_prompt_tokens": prompt,
+                "hook_blocks": blocks, "orchestrator_before_go": bool(loads) and first_go is not None and loads[0] < first_go,
                 "gate_runs": gate_runs, "verify_runs": verify_runs, "guard_events": guard,
                 "orchestrator_loaded": bool(loads),
                 "orchestrator_first": bool(loads) and (not other or loads[0] < other[0]),
