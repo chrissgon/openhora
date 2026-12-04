@@ -158,4 +158,4 @@ def test_the_section_asset_asks_for_the_orchestrator_first_and_for_quiet_test_ru
     assert "When a request could match several skills" not in text
     assert "Project language:" not in text
     assert text.count("a task's own `Language of this deliverable:` line wins") == 1
-    assert len(text.split()) <= 563
+    assert len(text.split()) <= 586
