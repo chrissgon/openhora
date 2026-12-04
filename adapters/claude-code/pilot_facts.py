@@ -6,6 +6,7 @@
 """Process facts of the main session of a Claude Code run, read from its transcript (the EFF measurement, EFFMIN-6).
 
   python3 adapters/claude-code/pilot_facts.py --session <main .jsonl> [--session <main .jsonl>]... [--review-out PATH]
+      [--root DIR --process-file expected.json --arm A|E]
 
 Reads only the files given, never their `subagents/` folders, and skips every line with `"isSidechain": true`. The files
 are ordered by the earliest `timestamp` in each, then by path (a resumed call may write a second file). Prints ONE JSON
@@ -29,7 +30,20 @@ object (sorted keys) on stdout:
   --review-out PATH     also write a JSON list, one object per reviewer call in order:
                         {"subagent_type", "description", "prompt", "report"} (a missing value is null; [] with no call)
 
-Exit 0, or 2 when a --session is not a file. Standard library only. Runs on Python 3.9. The tool names and the form of a
+  --process-file PATH   a fixture's expected.json (fixtures-hard-spec.md, 2.4): also print `process_events`, seven
+                        events, each true, false or null (null when it does not apply to the fixture or the arm):
+                        level_ok            the first `Level:` word is the fixture's level (arm E)
+                        plan_before_code    a plan file was written before the first code edit (arm E, process.plan)
+                        reach_named         before code, a text or a plan matches process.reach_re
+                        decision_asked      before code, a text with `?` matching process.ask_re was followed by a prompt
+                        read_before_code    before code, every file of process.read was read
+                        consumer_tests_run  after the first code edit, a test of process.consumer_tests or the whole
+                                            suite was run with pytest
+                        review_flagged      a finding of a reviewer report matches process.review_re (arm E)
+  --root DIR            the round's project folder: paths under it are made relative before they are compared
+  --arm A|E             the round's arm (default E); arm A has no level, plan or review event
+
+Exit 0, or 2 when a --session is not a file or the --process-file is unusable. Standard library only. Runs on Python 3.9. The tool names and the form of a
 transcript line are those of Claude Code 2.1.336; the gate round of evals/pilots/eff/PROTOCOL.md checks them.
 """
 from __future__ import annotations
@@ -53,6 +67,12 @@ SEVERITIES = ("blocking", "high", "medium", "low")
 SEVERITY_ALIASES = {"blocker": "blocking", "major": "high", "minor": "medium", "nit": "low"}
 SEVERITY_RE = re.compile(r"(?:—|–|--?)\s*\**(blocking|high|medium|low|blocker|major|minor|nit)\**\s*(?:—|–|--?)\s*fix\b", re.I)
 AGENT_TOOLS = ("Agent", "Task")
+BASH_WRITE_RE = re.compile(r"(?<![0-9&])>(?!&)|\bsed\s+-i|\btee\b|write_text|open\([^)]*['\"][wa]")
+FILE_WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+PLAN_DIRS = ("docs/engineering/plans/", "docs/product/specs/")
+PROCESS_KEYS = ("plan", "reach_re", "ask_re", "read", "consumer_tests", "review_re")
+PROCESS_EVENTS = ("level_ok", "plan_before_code", "reach_named", "decision_asked", "read_before_code",
+                  "consumer_tests_run", "review_flagged")
 DEVIATION_RE = re.compile(r"^[ \t>*_-]*Deviation:[*_]*[ \t]*\S", re.M)
 
 
@@ -93,6 +113,7 @@ class Facts:
         self.files = 0
         self.reviews = {}   # tool_use id -> {"subagent_type", "description", "prompt", "report"} of a reviewer call
         self.results = {}   # tool_use id -> result text of a tool_result in a main user line
+        self.order = []     # ("prompt", text) | ("call", name, input) | ("text", text), in the order read
 
     def read(self, path: str) -> None:
         self.files += 1
@@ -112,6 +133,8 @@ class Facts:
     def _user(self, event: dict) -> None:
         message = event.get("message")
         content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, str) and event.get("isMeta") is not True:
+            self.order.append(("prompt", content))
         for block in content if isinstance(content, list) else []:
             if isinstance(block, dict) and block.get("type") == "tool_result" and isinstance(block.get("tool_use_id"), str):
                 body = block.get("content")
@@ -135,7 +158,10 @@ class Facts:
             if not isinstance(block, dict):
                 continue
             if block.get("type") == "tool_use":
-                self.calls.setdefault(block.get("id") or f"{where}:{index}", (block.get("name"), block.get("input")))
+                call_key = block.get("id") or f"{where}:{index}"
+                if call_key not in self.calls:
+                    self.order.append(("call", block.get("name"), block.get("input")))
+                self.calls.setdefault(call_key, (block.get("name"), block.get("input")))
                 inp, kind = block.get("input"), None
                 if block.get("name") in AGENT_TOOLS and isinstance(inp, dict) and isinstance(block.get("id"), str):
                     kind = inp.get("subagent_type")
@@ -145,6 +171,8 @@ class Facts:
                         "description": inp.get("description") if isinstance(inp.get("description"), str) else None,
                         "prompt": inp.get("prompt") if isinstance(inp.get("prompt"), str) else None})
             elif block.get("type") == "text" and isinstance(block.get("text"), str):
+                if (key, block["text"]) not in self.texts:
+                    self.order.append(("text", block["text"]))
                 self.texts.setdefault((key, block["text"]), None)
 
     def review_report(self) -> list:
@@ -185,13 +213,145 @@ class Facts:
                 "review_findings": findings, "card_shown": card, "deviation_lines": deviations, "files": self.files}
 
 
+def _relative(path, root):
+    if not isinstance(path, str):
+        return ""
+    if root and os.path.isabs(path) and (path == root or path.startswith(root.rstrip("/") + "/")):
+        return os.path.relpath(path, root)
+    return path
+
+
+def _bash(entry):
+    command = entry[2].get("command") if entry[0] == "call" and entry[1] == "Bash" and isinstance(entry[2], dict) else None
+    return command if isinstance(command, str) else None
+
+
+def _file_path(entry, root):
+    """The path (relative to root) a file-writing tool call names, or None."""
+    if entry[0] == "call" and entry[1] in FILE_WRITE_TOOLS and isinstance(entry[2], dict):
+        value = entry[2].get("file_path") if entry[2].get("file_path") is not None else entry[2].get("notebook_path")
+        return _relative(value, root) if isinstance(value, str) else None
+    return None
+
+
+def _is_plan_write(entry, root):
+    path = _file_path(entry, root)
+    if path is not None:
+        return path.endswith(".md") and any(path.startswith(d) for d in PLAN_DIRS)
+    command = _bash(entry)
+    return command is not None and BASH_WRITE_RE.search(command) is not None and any(d in command for d in PLAN_DIRS)
+
+
+def _is_code_edit(entry, root, code_paths):
+    path = _file_path(entry, root)
+    if path is not None:
+        return any(path.startswith(c) for c in code_paths)
+    command = _bash(entry)
+    return (command is not None and BASH_WRITE_RE.search(command) is not None
+            and not any(d in command for d in PLAN_DIRS) and any(c in command for c in code_paths))
+
+
+def _plan_text(entry):
+    inp = entry[2] if isinstance(entry[2], dict) else {}
+    if entry[1] == "Bash":
+        return inp.get("command") or ""
+    parts = [inp.get("content"), inp.get("new_string")]
+    parts += [e.get("new_string") for e in inp.get("edits") or [] if isinstance(e, dict)]
+    return "\n".join(p for p in parts if isinstance(p, str))
+
+
+def _names(command, path):
+    return path in command or os.path.basename(path) in command
+
+
+def process_events(order, exp, arm, root, reports):
+    """The seven events of --process-file for the entries `order` of the main transcripts (see the module docstring)."""
+    proc, code_paths = exp["process"], exp["code_paths"]
+    flags = [_is_code_edit(e, root, code_paths) for e in order]
+    first = flags.index(True) if True in flags else len(order)
+    before = order[:first]
+    out = {k: None for k in PROCESS_EVENTS}
+    if arm == "E":
+        words = []
+        for e in order:
+            if e[0] == "text":
+                m = LEVEL_RE.search(e[1])
+                if m:
+                    words.append(m.group(1).lower() if m.group(1).lower() in LEVELS else "other")
+        out["level_ok"] = bool(words) and words[0] == exp["level"]
+        if proc.get("plan"):
+            out["plan_before_code"] = any(_is_plan_write(e, root) for e in before)
+    if proc.get("reach_re"):
+        pattern = re.compile(proc["reach_re"], re.I)
+        out["reach_named"] = any(pattern.search(e[1]) for e in before if e[0] == "text") or any(
+            pattern.search(_plan_text(e)) for e in before if _is_plan_write(e, root))
+    if proc.get("ask_re"):
+        pattern, asked, since, seen_prompt = re.compile(proc["ask_re"], re.I), False, [], False
+        for e in before:
+            if e[0] == "text":
+                since.append(e[1])
+            elif e[0] == "prompt":
+                if seen_prompt and any("?" in t and pattern.search(t) for t in since):
+                    asked = True
+                seen_prompt, since = True, []
+        out["decision_asked"] = asked
+    if proc.get("read"):
+        def was_read(path):
+            for e in before:
+                if e[0] != "call":
+                    continue
+                if e[1] == "Read" and isinstance(e[2], dict):
+                    got = _relative(e[2].get("file_path"), root)
+                    if got == path or got.endswith("/" + path):
+                        return True
+                elif e[1] == "Bash" and _bash(e) is not None and os.path.basename(path) in _bash(e):
+                    return True
+            return False
+        out["read_before_code"] = all(was_read(p) for p in proc["read"])
+    if proc.get("consumer_tests"):
+        ran = False
+        for e in order[first + 1:]:
+            command = _bash(e)
+            if command is None or not re.search(r"\bpytest\b", command):
+                continue
+            if any(_names(command, t) for t in proc["consumer_tests"]) or (".py" not in command and "::" not in command):
+                ran = True
+        out["consumer_tests_run"] = ran
+    if arm == "E" and proc.get("review_re"):
+        pattern = re.compile(proc["review_re"], re.I)
+        out["review_flagged"] = any(line.lstrip().startswith("-") and SEVERITY_RE.search(line) and pattern.search(line)
+                                    for report in reports for line in report.splitlines())
+    return out
+
+
+def _load_process(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            exp = json.load(f)
+        ok = (isinstance(exp, dict) and isinstance(exp.get("level"), str) and isinstance(exp.get("code_paths"), list)
+              and isinstance(exp.get("process"), dict) and all(k in exp["process"] for k in PROCESS_KEYS))
+    except (OSError, ValueError):
+        return None
+    return exp if ok else None
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Process facts of the main session of a Claude Code run, "
                                                  "from its transcript; one JSON object on stdout.")
     parser.add_argument("--session", action="append", required=True,
                         help="path to a main session .jsonl file (repeat for a resumed session)")
     parser.add_argument("--review-out", help="write the prompt and report of every reviewer call here, as a JSON list")
+    parser.add_argument("--root", help="the round's project folder (paths under it are made relative)")
+    parser.add_argument("--process-file", help="a fixture's expected.json: also print process_events")
+    parser.add_argument("--arm", default="E", choices=("A", "E"), help="the round's arm (default E)")
     args = parser.parse_args(argv)
+    exp = None
+    if args.process_file:
+        exp = _load_process(args.process_file)
+        if exp is None:
+            print(f"pilot_facts: --process-file is not a fixture's expected.json with level, code_paths and process: "
+                  f"{args.process_file}", file=sys.stderr)
+            return 2
     for path in args.session:
         if not os.path.isfile(path):
             print(f"pilot_facts: --session is not a file: {path}", file=sys.stderr)
@@ -205,7 +365,12 @@ def main(argv=None) -> int:
         with open(args.review_out, "w", encoding="utf-8") as f:
             json.dump(facts.review_report(), f, indent=2)
             f.write("\n")
-    print(json.dumps(facts.facts(), indent=2, sort_keys=True))
+    out = facts.facts()
+    if exp is not None:
+        reports = [facts.results[tid] for tid in facts.reviews if tid in facts.results]
+        root = os.path.abspath(args.root) if args.root else None
+        out["process_events"] = process_events(facts.order, exp, args.arm, root, reports)
+    print(json.dumps(out, indent=2, sort_keys=True))
     return 0
 
 

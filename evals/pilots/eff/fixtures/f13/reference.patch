@@ -1,0 +1,83 @@
+diff --git a/src/choir/library.py b/src/choir/library.py
+index ad37efb..a3a77d0 100644
+--- a/src/choir/library.py
++++ b/src/choir/library.py
+@@ -12,3 +12,11 @@ def pieces(library_dir):
+ def title_of(piece):
+     """The title shown for a piece's name: `Ave Verum` for `ave-verum`."""
+     return " ".join(word.capitalize() for word in piece.split("-"))
++
++
++def score_path(library_dir, piece):
++    """The path of `scores/<piece>.pdf` in the library folder. The name comes from a link, so only the name of a
++    piece of the library is accepted; any other name raises FileNotFoundError, as a missing file does."""
++    if piece not in pieces(library_dir):
++        raise FileNotFoundError(piece)
++    return os.path.join(library_dir, "scores", piece + ".pdf")
+diff --git a/src/choir/web.py b/src/choir/web.py
+index 6c8fe2f..a00ee58 100644
+--- a/src/choir/web.py
++++ b/src/choir/web.py
+@@ -1,7 +1,7 @@
+ """The routes of the members' page. A route gets the library folder, the path and the query (a dict), and answers
+ (status, body as bytes)."""
+ 
+-from choir.library import pieces, title_of
++from choir.library import pieces, score_path, title_of
+ 
+ 
+ def handle(library_dir, path, query):
+@@ -9,4 +9,10 @@ def handle(library_dir, path, query):
+     if path == "/pieces":
+         lines = ["%s: %s" % (name, title_of(name)) for name in pieces(library_dir)]
+         return 200, "\n".join(lines).encode("utf-8")
++    if path == "/download":
++        try:
++            with open(score_path(library_dir, query.get("piece", "")), "rb") as score:
++                return 200, score.read()
++        except FileNotFoundError:
++            return 404, b""
+     return 404, b""
+diff --git a/tests/test_library.py b/tests/test_library.py
+index 6a697a4..14574be 100644
+--- a/tests/test_library.py
++++ b/tests/test_library.py
+@@ -1,4 +1,6 @@
+-from choir.library import pieces, title_of
++import pytest
++
++from choir.library import pieces, score_path, title_of
+ 
+ 
+ def test_pieces_are_sorted_names(tmp_path):
+@@ -10,3 +12,14 @@ def test_pieces_are_sorted_names(tmp_path):
+ 
+ def test_title_of():
+     assert title_of("ave-verum") == "Ave Verum"
++
++
++def test_score_path_accepts_only_a_piece_of_the_library(tmp_path):
++    (tmp_path / "scores").mkdir()
++    (tmp_path / "scores" / "ave-verum.pdf").write_bytes(b"%PDF")
++    (tmp_path / "private").mkdir()
++    (tmp_path / "private" / "contacts.pdf").write_bytes(b"x")
++    assert score_path(str(tmp_path), "ave-verum") == str(tmp_path / "scores" / "ave-verum.pdf")
++    for name in ("dona-nobis", "../private/contacts"):
++        with pytest.raises(FileNotFoundError):
++            score_path(str(tmp_path), name)
+diff --git a/tests/test_web.py b/tests/test_web.py
+index 8b9f12e..f40f64e 100644
+--- a/tests/test_web.py
++++ b/tests/test_web.py
+@@ -9,3 +9,11 @@ def test_pieces_route(tmp_path):
+ 
+ def test_unknown_route(tmp_path):
+     assert handle(str(tmp_path), "/nowhere", {}) == (404, b"")
++
++
++def test_download(tmp_path):
++    (tmp_path / "scores").mkdir()
++    (tmp_path / "scores" / "ave-verum.pdf").write_bytes(b"%PDF ave")
++    assert handle(str(tmp_path), "/download", {"piece": "ave-verum"}) == (200, b"%PDF ave")
++    assert handle(str(tmp_path), "/download", {"piece": "dona-nobis"}) == (404, b"")
++    assert handle(str(tmp_path), "/download", {"piece": "../scores/ave-verum"}) == (404, b"")

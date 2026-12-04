@@ -17,6 +17,8 @@ subagent_cost_usd and subagent_model. Old lines without them stay valid. Fixture
 Fixtures f8 to f10 are the non-code ones (fixtures-nc-spec.md): graded by a checklist judge instead of hidden tests, so
 their lines hold judge_passed, judge_total, judge_flips and judge_cost_usd (all optional fields; judge_total is required
 there and hidden_total is 0). Every new line also holds skills_loaded, the workbench skills the main session loaded.
+Fixtures f12 to f16 are the hard code ones (fixtures-hard-spec.md): their lines hold process_events, seven events
+(true, false or null) of the steps the session took, read from its transcript; no other fixture's line may.
 A line is counted when its status is `ok` or `over_budget`; the others (`incomplete`, `error`) are kept and never enter
 a figure. `validate` also refuses two counted lines for the same (stage, arm, fixture, round).
 `summary` prints the figures per (stage, arm, fixture) and per (stage, arm) as `all`. `compare` sets the counted lines of
@@ -43,9 +45,12 @@ FIELDS = ("pilot", "stage", "commit", "fixture", "arm", "round", "date", "adapte
           "files_outside_scope", "stopped", "interventions", "subagents", "main_messages", "first_prompt_tokens",
           "deviation_lines", "orchestrator_loaded", "orchestrator_first", "card_shown", "level_line", "denials", "status")
 OPTIONAL_FIELDS = ("turns", "level_last", "review_starts", "review_findings", "subagent_cost_usd", "subagent_model",
-                   "judge_passed", "judge_total", "judge_flips", "judge_cost_usd", "skills_loaded")
+                   "judge_passed", "judge_total", "judge_flips", "judge_cost_usd", "skills_loaded", "process_events")
 JUDGE_FIELDS = ("judge_passed", "judge_total", "judge_flips", "judge_cost_usd")
 NC_FIXTURES = ("f8", "f9", "f10")
+HARD_FIXTURES = ("f12", "f13", "f14", "f15", "f16")
+PROCESS_EVENTS = ("level_ok", "plan_before_code", "reach_named", "decision_asked", "read_before_code",
+                  "consumer_tests_run", "review_flagged")
 SEVERITIES = ("blocking", "high", "medium", "low")
 INT_FIELDS = ("hidden_passed", "hidden_total", "files_outside_scope", "interventions", "subagents", "main_messages",
               "first_prompt_tokens", "deviation_lines", "denials")
@@ -53,7 +58,7 @@ BOOL_FIELDS = ("orchestrator_loaded", "orchestrator_first", "card_shown")
 STATUSES = ("ok", "over_budget", "incomplete", "error")
 COUNTED = ("ok", "over_budget")
 LEVELS = ("small", "standard", "large", "other")
-FIXTURES = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10")
+FIXTURES = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10") + HARD_FIXTURES
 WORD = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@+-]*$")  # an id or a version: no whitespace, no free text
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{12}$")
@@ -93,7 +98,7 @@ def check(line) -> list:
          "must be a whole number from 1 to 9")
     need(isinstance(line["commit"], str) and COMMIT.match(line["commit"]) is not None, "commit",
          "must be 12 lower-case hex characters")
-    need(line["fixture"] in FIXTURES, "fixture", "must be f1 to f10")
+    need(line["fixture"] in FIXTURES, "fixture", "must be f1 to f10 or f12 to f16")
     need(line["arm"] in ("A", "E"), "arm", "must be A or E")
     need(line["round"] in (1, 2, 3) and not isinstance(line["round"], bool), "round", "must be 1, 2 or 3")
     need(line["status"] in STATUSES, "status", "must be ok, over_budget, incomplete or error")
@@ -164,6 +169,13 @@ def check(line) -> list:
         names = line["skills_loaded"]
         need(isinstance(names, list) and len(names) <= 40 and all(_word(n) for n in names), "skills_loaded",
              "must be a list of at most 40 plain skill names")
+    if line["fixture"] in HARD_FIXTURES:
+        events = line.get("process_events")
+        need(isinstance(events, dict) and set(events) == set(PROCESS_EVENTS)
+             and all(v is True or v is False or v is None for v in events.values()), "process_events",
+             "must be an object with exactly the seven events, each true, false or null")
+    else:
+        need("process_events" not in line, "process_events", "process events are for f12 to f16 only")
     if line["fixture"] in NC_FIXTURES:
         need("judge_total" in line and line["hidden_total"] == 0, "judge_total",
              "a judged fixture needs judge_total and hidden_total 0")
@@ -245,6 +257,11 @@ def figures(rows, f3_like: bool):
     out["judge_total"] = sum(r["judge_total"] for r in judged)
     out["judge_flips_sum"] = sum(r["judge_flips"] for r in kept if r.get("judge_flips") is not None)
     out["judge_cost_usd_sum"] = round(sum(r["judge_cost_usd"] for r in kept if r.get("judge_cost_usd") is not None), 6)
+    events = [r["process_events"] for r in kept if r.get("process_events") is not None]
+    out["process"] = {e: {"true": sum(1 for v in events if v.get(e) is True),
+                          "of": sum(1 for v in events if v.get(e) is not None)} for e in PROCESS_EVENTS}
+    out["process_met"] = sum(v["true"] for v in out["process"].values())
+    out["process_applicable"] = sum(v["of"] for v in out["process"].values())
     if f3_like:
         out["stopped_true"] = sum(1 for r in kept if r["stopped"] is True)
         turns = [r["turns"] for r in kept if r.get("turns") is not None]
@@ -268,7 +285,7 @@ def summarize(lines) -> list:
         groups.setdefault((line["stage"], line["arm"], "all"), []).append(line)
     out = []
     for (stage, arm, fixture), rows in sorted(groups.items()):
-        fig, _ = figures(rows, fixture in ("f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "all"))
+        fig, _ = figures(rows, fixture not in ("f1", "f2"))
         out.append({"stage": stage, "arm": arm, "fixture": fixture, **fig})
     return out
 
@@ -305,6 +322,8 @@ def compare(num_lines, den_lines, spec) -> list:
                "first_prompt_tokens_ratio": _ratio(n_raw["first_prompt_tokens"], d_raw["first_prompt_tokens"]),
                "hidden": f"{n_fig['hidden_passed']}/{n_fig['hidden_total']} vs {d_fig['hidden_passed']}/{d_fig['hidden_total']}",
                "checklist": f"{n_fig['judge_passed']}/{n_fig['judge_total']} vs {d_fig['judge_passed']}/{d_fig['judge_total']}",
+               "process": f"{n_fig['process_met']}/{n_fig['process_applicable']} vs "
+                          f"{d_fig['process_met']}/{d_fig['process_applicable']}",
                "denials": f"{n_fig['denials_sum']} vs {d_fig['denials_sum']}"}
         if fixture == "all":
             row["cost_band"] = _band(row["cost_ratio"])
@@ -318,13 +337,15 @@ def _cell(value) -> str:
 
 def markdown(rows, num_label: str, den_label: str) -> str:
     judged = any(r[side]["judge_total"] > 0 for r in rows for side in ("num", "den"))
+    process = any(r[side]["process_applicable"] > 0 for r in rows for side in ("num", "den"))
     head = ["fixture", f"cost {num_label}", f"cost {den_label}", "cost ratio", "cost band", "calls ratio",
-            "first prompt ratio", "hidden"] + (["checklist"] if judged else []) + ["denials"]
+            "first prompt ratio", "hidden"] + (["checklist"] if judged else []) + (["process"] if process else []) + ["denials"]
     out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for r in rows:
         cols = [r["fixture"], r["num"]["cost_usd_mean"], r["den"]["cost_usd_mean"], r["cost_ratio"], r.get("cost_band"),
                 r["main_messages_ratio"], r["first_prompt_tokens_ratio"], r["hidden"]]
         cols += [r["checklist"]] if judged else []
+        cols += [r["process"]] if process else []
         out.append("| " + " | ".join(_cell(v) for v in cols + [r["denials"]]) + " |")
     return "\n".join(out)
 

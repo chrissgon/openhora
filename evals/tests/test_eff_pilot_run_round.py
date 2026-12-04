@@ -446,3 +446,86 @@ def test_skills_of(tmp_path):
                             event("Skill", {"skill": "openhora:brand-voice"}, side=True),
                             "not json"]) + "\n", encoding="utf-8")
     assert mod.skills_of([str(f)]) == ["biz-icp-positioning", "biz-market-analysis"]
+
+
+def test_hard_fixture_lists():
+    mod = load()
+    out = "/tmp/pilot-out"
+    assert all(fx in mod.FIXTURE_IDS for fx in ("f12", "f13", "f14", "f15", "f16")) and "f11" not in mod.FIXTURE_IDS
+    assert mod.allowed_for(out, "f12") == mod.allowed_for(out, "f4")
+    assert mod.disallowed_for(out, "f12") == ""
+    assert mod.turns_of("f13") == [("prompt-2.md", "stopped"), ("prompt-3.md", "reviewed")]
+    assert mod.call_budget("f16") == "3" and mod.need_of("f14") == 4.0
+
+
+def test_should_send_reviewed():
+    mod = load()
+    assert mod.should_send("reviewed", "ok", True, reviewed=True) is True
+    assert mod.should_send("reviewed", "ok", True, reviewed=False) is False
+    assert mod.should_send("reviewed", "error", True, reviewed=True) is False
+
+
+def _converse_reviewed(tmp_path, writes, raises):
+    mod = load()
+    (tmp_path / "src").mkdir()
+    counter = {"n": 0}
+    calls = []
+
+    def call(text, resume):
+        n = len(calls)
+        calls.append(text)
+        for rel in writes.get(n, []):
+            p = tmp_path / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("x\n")
+        if n in raises:
+            counter["n"] += 1
+        return OK
+    results, status, stopped, n = mod.converse("f13", str(tmp_path), str(tmp_path), call, reviews=lambda: counter["n"])
+    return stopped, n
+
+
+def test_converse_reviewed(tmp_path):
+    plan = "docs/engineering/plans/p.md"
+    cases = [({0: [plan], 1: ["src/x.py"]}, {1}, (True, 3)),
+             ({0: [plan], 1: ["src/x.py"]}, set(), (True, 2)),
+             ({0: ["src/x.py"]}, {0}, (False, 2)),
+             ({0: ["src/x.py"]}, set(), (False, 1))]
+    for i, (writes, raises, want) in enumerate(cases):
+        d = tmp_path / str(i)
+        d.mkdir()
+        assert _converse_reviewed(d, writes, raises) == want
+
+
+def test_dry_run_setup_hard(tmp_path):
+    out = tmp_path / "out"
+    r = subprocess.run([sys.executable, str(RUNNER), "--arms", "A,E", "--fixtures", "f12,f16", "--rounds", "1",
+                        "--out", str(out), "--dry-run-setup"], capture_output=True, text=True, env=_env())
+    assert r.returncode == 0, r.stderr
+    folders = json.loads(r.stdout)
+    for arm in "AE":
+        for fx, marker in (("f12", "src/coop/bankfile.py"), ("f16", "src/hall/summary.py")):
+            work = Path(folders[f"{arm}-{fx}-1"]["work"])
+            assert (work / marker).is_file()
+            tmp = work.parent / "tmp"
+            assert tmp.is_dir() and list(tmp.iterdir()) == []
+            assert (work / "AGENTS.md").is_file() is (arm == "E")
+
+
+def test_refuses_f11(tmp_path):
+    r = subprocess.run([sys.executable, str(RUNNER), "--arms", "A", "--fixtures", "f11", "--rounds", "1",
+                        "--out", str(tmp_path / "out"), "--dry-run-setup"], capture_output=True, text=True, env=_env())
+    assert r.returncode == 2 and "f12 to f16" in r.stderr
+
+
+def test_review_count(tmp_path):
+    mod = load()
+    assert mod.review_count(str(tmp_path / "empty")) == 0
+    session = tmp_path / "home" / ".claude" / "projects" / "p" / "s.jsonl"
+    session.parent.mkdir(parents=True)
+    session.write_text(json.dumps({"type": "assistant", "timestamp": "2026-12-04T10:00:00Z", "isSidechain": False,
+                                   "requestId": "r1", "message": {"id": "m1", "model": "claude-opus-5-5", "usage": {
+                                       "input_tokens": 1, "output_tokens": 1}, "content": [
+                                       {"type": "tool_use", "id": "t1", "name": "Agent",
+                                        "input": {"subagent_type": "openhora:reviewer", "prompt": "review"}}]}}) + "\n")
+    assert mod.review_count(str(tmp_path / "home")) == 1
