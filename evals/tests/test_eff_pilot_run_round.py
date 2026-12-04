@@ -187,7 +187,10 @@ Bash(bash /tmp/pilot-out/workbench/adapters/claude-code/build/default/skills/ops
 Read(/tmp/pilot-out/work/*/tmp/**)
 Read(//tmp/pilot-out/work/*/tmp/**)
 Edit(/tmp/pilot-out/work/*/tmp/**)
-Edit(//tmp/pilot-out/work/*/tmp/**)""".splitlines()
+Edit(//tmp/pilot-out/work/*/tmp/**)
+Bash(python3 /tmp/pilot-out/workbench/skills/core-orchestrator/scripts/verify.py:*)
+Bash(python3 $WORKBENCH_ROOT/skills/core-orchestrator/scripts/verify.py:*)
+Bash(python3 /tmp/pilot-out/workbench/adapters/claude-code/build/default/skills/core-orchestrator/scripts/verify.py:*)""".splitlines()
 
 
 def test_fixture_dirs_and_turns():

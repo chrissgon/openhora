@@ -77,6 +77,9 @@ def sl_allowed(out):
                     f"Bash({tool} {wb}/{PLUGIN_SKILLS}/{skill}/scripts/{rel}:*)"]
     tmp = f"{out}/work/*/tmp/**"
     entries += [f"Read({tmp})", f"Read(/{tmp})", f"Edit({tmp})", f"Edit(/{tmp})"]
+    verify = "skills/core-orchestrator/scripts/verify.py"  # rule 11 of levels-large.md, in the three spellings of WB_SCRIPTS
+    entries += [f"Bash(python3 {wb}/{verify}:*)", f"Bash(python3 $WORKBENCH_ROOT/{verify}:*)",
+                f"Bash(python3 {wb}/{PLUGIN_SKILLS}/core-orchestrator/scripts/verify.py:*)"]
     return entries
 
 
