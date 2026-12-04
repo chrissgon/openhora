@@ -35,6 +35,12 @@ Update     (no --apply) changes the autonomy mode or the docs/ decision, and/or 
                written to .gitignore.
 --dry-run  prints the plan, writes nothing.
 
+harness.json   optional, at the top of this skill's folder, never in the source: an adapter writes it into its own
+               copy. {"instruction_imports": [{"file": "<name>.md", "line": "<the harness's import of AGENTS.md>"}]}.
+               With --apply, each <file> at the root is created holding <line>, or <line> is appended once to the
+               file that exists; nothing else in it changes. A link or a folder there is left alone. --detect never
+               offers <file> for registration. A malformed harness.json is a usage error, before anything is written.
+
 Never moves, renames or edits registered documents. Never edits AGENTS.md or .gitignore outside the markers.
 Exit codes: 0 ok, 1 refused (state exists with --apply, missing path, bad slot), 2 usage error (on stderr).
 """
@@ -62,6 +68,8 @@ EXCLUDED_STEMS = {"README", "LICENSE", "CHANGELOG", "CONTRIBUTING", "CODE_OF_CON
 MANIFESTS = ("package.json", "pyproject.toml", "go.mod", "Cargo.toml", "composer.json", "pom.xml", "build.gradle", "Gemfile")
 HERE = os.path.dirname(os.path.abspath(__file__))
 SECTION_TEMPLATE = os.path.join(HERE, "..", "assets", "agents-md-section.md")
+HARNESS_FILE = os.path.join(HERE, "..", "harness.json")
+IMPORT_FILE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.md")
 
 STATE_TEMPLATE = """# Workbench state
 
@@ -206,11 +214,47 @@ def has_version_control(root):
     return bool(target) and os.path.isdir(os.path.join(root, target))
 
 
-def detect(root):
+def instruction_imports(path=HARNESS_FILE):
+    """The (file, line) pairs of an optional harness.json; [] when there is none."""
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        raise ValueError(f"not readable JSON ({e.__class__.__name__})")
+    if not isinstance(data, dict) or set(data) != {"instruction_imports"} \
+            or not isinstance(data["instruction_imports"], list):
+        raise ValueError("must be an object whose only key is instruction_imports, a list")
+    out, seen = [], set()
+    for e in data["instruction_imports"]:
+        if not isinstance(e, dict) or set(e) != {"file", "line"} \
+                or not isinstance(e["file"], str) or not isinstance(e["line"], str):
+            raise ValueError("each entry must be an object with exactly the string keys file and line")
+        file, line = e["file"], e["line"]
+        if not IMPORT_FILE_RE.fullmatch(file):
+            raise ValueError(f"file {file!r} is not a plain *.md file name")
+        if file.upper() == "AGENTS.MD":
+            raise ValueError("file must not be AGENTS.md")
+        if not line.strip() or len(line.strip()) > 200 or "\r" in line or "\n" in line:
+            raise ValueError("line must be one non-empty line of at most 200 characters")
+        if "AGENTS.md" not in line:
+            raise ValueError("line must contain AGENTS.md")
+        if file in seen:
+            raise ValueError(f"file {file!r} appears twice")
+        seen.add(file)
+        out.append((file, line))
+    return out
+
+
+def detect(root, imports=()):
     is_root = has_version_control(root) or any(os.path.isfile(os.path.join(root, m)) for m in MANIFESTS)
     root_docs, excluded = [], []
     for fn in sorted(os.listdir(root)):
         if not fn.lower().endswith(".md") or not os.path.isfile(os.path.join(root, fn)):
+            continue
+        if fn in {f for f, _ in imports}:
+            excluded.append({"file": fn, "reason": "instruction file of the harness; never registered"})
             continue
         stem = fn[:-3]
         if stem.upper() in EXCLUDED_STEMS or stem.upper().startswith("README"):
@@ -284,12 +328,13 @@ def docs_line(docs, ignore_action):
 
 
 def report_lines(root, name, state_action, autonomy, agents_action, rows, not_registered, docs=UNDECIDED,
-                 ignore_action="untouched"):
+                 ignore_action="untouched", imports_done=()):
     """The reply's report, filled in from what the script did; `rows` are (slot, path) of every registration."""
     lines = [f"## Project initialized: {name}" if state_action == "created" else f"## Project updated: {name}", "",
              f"- State: docs/workbench/state.md ({state_action}), autonomy {autonomy}",
-             f"- Instructions: AGENTS.md ({agents_action}); other content untouched",
-             docs_line(docs, ignore_action)]
+             f"- Instructions: AGENTS.md ({agents_action}); other content untouched"]
+    lines += [f"- Harness instruction file: {file} ({action})" for file, action in imports_done]
+    lines.append(docs_line(docs, ignore_action))
     if rows:
         lines += ["- Registered as existing artifacts (in place, owner `existing`; nothing moved, renamed or edited):",
                   "  | Slot | At | Owner | Status |", "  |------|----|-------|--------|"]
@@ -386,7 +431,24 @@ def write(path, content, dry):
         f.write(content)
 
 
-def apply(root, name, autonomy, regs, dry, decisions=(), questions=(), docs=UNDECIDED):
+def ensure_import(root, file, line, dry):
+    """Create `file` holding `line`, or append `line` once; a link or a folder is left alone."""
+    p = os.path.join(root, file)
+    if os.path.islink(p) or (os.path.exists(p) and not os.path.isfile(p)):
+        return "left alone (a link or not a file)"
+    if not os.path.exists(p):
+        write(p, line + "\n", dry)
+        return "created"
+    with open(p, encoding="utf-8", newline="") as f:
+        old = f.read()
+    if any(l.strip() == line for l in old.splitlines()):
+        return "already imports"
+    sep = "\n" if old and not old.endswith("\n") else ""
+    write(p, old + sep + line + "\n", dry)
+    return "import added"
+
+
+def apply(root, name, autonomy, regs, dry, decisions=(), questions=(), docs=UNDECIDED, imports=()):
     date = dt.date.today().isoformat()
     state_path = os.path.join(root, "docs", "workbench", "state.md")
     if os.path.isfile(state_path):
@@ -405,21 +467,23 @@ def apply(root, name, autonomy, regs, dry, decisions=(), questions=(), docs=UNDE
             content, action = upsert_section(f.read(), section)
     else:
         content, action = f"# {name}\n\n" + section, "created"
-    skipped = detect(root)["not_registered"]
+    skipped = detect(root, imports)["not_registered"]
     write(agents, content, dry)
+    done = [(f, ensure_import(root, f, l, dry)) for f, l in imports]
     ignore_action = apply_gitignore(root, docs, dry)
     print(json.dumps({
         "dry_run": dry, "action": "apply", "name": name, "autonomy": autonomy, "docs_in_git": docs,
         "state": "created", "agents_md": action, "gitignore": ignore_action,
+        "instruction_imports": [{"file": f, "action": a} for f, a in done],
         "registered": [{"slot": s, "at": p} for p, s in regs],
         "decisions": len(decisions), "open_questions": len(questions),
         "report": report_lines(root, name, "created", autonomy, action, [(s, p) for p, s in regs], skipped,
-                               docs, ignore_action),
+                               docs, ignore_action, done),
     }, indent=1))
     return 0
 
 
-def update(root, set_autonomy, regs, dry, decisions=(), questions=(), set_docs=None):
+def update(root, set_autonomy, regs, dry, decisions=(), questions=(), set_docs=None, imports=()):
     date = dt.date.today().isoformat()
     state_path = os.path.join(root, "docs", "workbench", "state.md")
     if not os.path.isfile(state_path):
@@ -487,7 +551,7 @@ def update(root, set_autonomy, regs, dry, decisions=(), questions=(), set_docs=N
                       "report": report_lines(root, m.group(1).strip() if m else "unknown",
                                              "updated" if changes or added else "unchanged",
                                              mode_text, agents_action,
-                                             registered_rows(state), detect(root)["not_registered"],
+                                             registered_rows(state), detect(root, imports)["not_registered"],
                                              docs if docs in LOCAL_FOLDERS else UNDECIDED,
                                              ignore_action)}, indent=1))
     return 0
@@ -577,8 +641,12 @@ def main(argv):
             return usage_error(f"unknown option {a!r}.")
     if not os.path.isdir(root):
         return usage_error(f"--root {root!r} is not a directory.")
+    try:
+        imports = instruction_imports()
+    except ValueError as e:
+        return usage_error(f"harness.json: {e}")
     if mode == "detect":
-        print(json.dumps(detect(root), indent=2))
+        print(json.dumps(detect(root, imports), indent=2))
         return 0
     if input_src:
         try:
@@ -596,12 +664,13 @@ def main(argv):
         if autonomy not in MODES:
             return usage_error(f"--autonomy must be one of {MODES}.")
         return consume(input_src, dry, apply(root, name, autonomy, parsed, dry, decisions, questions,
-                                             docs or UNDECIDED))
+                                             docs or UNDECIDED, imports=imports))
     if set_autonomy and set_autonomy not in MODES:
         return usage_error(f"--set-autonomy must be one of {MODES}.")
     if not set_autonomy and not parsed and not decisions and not questions and not docs:
         return usage_error("nothing to do: pass --detect, --apply, --set-autonomy, --docs, --register or --input.")
-    return consume(input_src, dry, update(root, set_autonomy, parsed, dry, decisions, questions, docs))
+    return consume(input_src, dry, update(root, set_autonomy, parsed, dry, decisions, questions, docs,
+                                      imports=imports))
 
 
 if __name__ == "__main__":

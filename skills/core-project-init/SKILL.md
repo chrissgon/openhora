@@ -97,6 +97,7 @@ The `report` lines printed by the script, then the closing lines:
 
 - State: docs/workbench/state.md (<created | updated>), autonomy <mode>
 - Instructions: AGENTS.md (<created | section added | section updated>); other content untouched
+<one line per file, only when the script printed it:> - Harness instruction file: <file> (<created | import added | already imports | left alone (a link or not a file)>)
 - Registered as existing artifacts (in place, owner `existing`; nothing moved, renamed or edited):
   | Slot | At | Owner | Status |
   |------|----|-------|--------|
@@ -117,14 +118,14 @@ Approve only if all of the following hold:
 - `docs/workbench/state.md` exists with the sections the script writes (Autonomy, Artifacts, Decisions, Open questions, Approvals), and `Project`, `Checkpoints` and `Docs in git` are exactly what the user stated (`undecided` when the docs/ decision was not stated); or a blocking decision was missing, nothing was written, and the reply is the questions.
 - Every registered document exists at its registered path; none was moved, renamed or edited.
 - `AGENTS.md` contains exactly one workbench section between the markers; all other content is byte-identical to before.
-- No `docs/<area>/` folder was created; no tool-specific instruction file was modified; `.gitignore` changed only between its workbench markers, and only for a stated docs/ decision.
+- No `docs/<area>/` folder was created; no tool-specific instruction file was modified, except the one import line the script adds to a file that `harness.json` names; `.gitignore` changed only between its workbench markers, and only for a stated docs/ decision.
 - At most three questions were asked, each with a recommendation; none repeats what the user already stated; name and mode were never assumed.
 - An update changed only what the user asked for: the name and the existing rows of the state file are as before.
 
 ## Gotchas
 
 - Projects that keep specifications in all-caps files at the root (`ARCHITECTURE.md`, `DESIGN-SYSTEM.md`, `HANDOFF.md`) already have artifacts. Register them in place; never propose moving them into `docs/`.
-- Tool-specific instruction files often say "read X before any change". Leave them exactly as they are; the workbench section in `AGENTS.md` is additive, and a tool may read either file.
+- Tool-specific instruction files often say "read X before any change". Leave them exactly as they are; the workbench section in `AGENTS.md` is additive. When the harness does not read `AGENTS.md`, its installed copy of this skill holds `harness.json`, which names that harness's instruction file and its import line: on `--apply` the script creates the file holding the line, or appends the line once to the file that exists, and changes nothing else in it.
 - `docs/` frequently holds a documentation *site* (one file per component, an `installation.md`). That is product content, not workbench artifacts. Do not register it unless the user asks.
 - A monorepo is one project: initialize at the repository root, one state file. Packages are not projects.
 - Autonomy `end` on a first project means the user sees nothing until the flow finishes. Recommend it only when they ask for it.
