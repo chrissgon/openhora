@@ -262,3 +262,59 @@ def test_compare_checklist_column(tmp_path):
     assert head[head.index("hidden") + 1] == "checklist"
     old = write(tmp_path / "o.jsonl", [line(arm=a, fixture=fx) for a in "AE" for fx in ("f1", "f2", "f3")])
     assert "checklist" not in run("compare", "--file", old, "--format", "markdown").stdout
+
+
+HARD_EVENTS = ("level_ok", "plan_before_code", "reach_named", "decision_asked", "read_before_code", "consumer_tests_run",
+               "review_flagged")
+
+
+def hard(**kw):
+    events = {k: None for k in HARD_EVENTS}
+    events.update(level_ok=True, plan_before_code=False, reach_named=True)
+    return line(fixture="f12", stopped=False, process_events=events, **kw)
+
+
+def test_process_events_field():
+    mod = load()
+    assert mod.check(hard()) == []
+    missing = hard()
+    del missing["process_events"]["review_flagged"]
+    extra = hard()
+    extra["process_events"]["other"] = True
+    yes = hard()
+    yes["process_events"]["level_ok"] = "yes"
+    without = hard()
+    del without["process_events"]
+    for bad in (missing, extra, yes, without, line(fixture="f4", stopped=True, process_events=hard()["process_events"])):
+        assert mod.check(bad) != []
+    assert mod.check(line(fixture="f4", stopped=True)) == []
+
+
+def test_summary_process_figures(tmp_path):
+    first, second = hard(round=1), hard(round=2)
+    second["process_events"].update(level_ok=False, plan_before_code=True, reach_named=None)
+    p = run("summary", "--file", write(tmp_path / "r.jsonl", [first, second]))
+    assert p.returncode == 0, p.stderr
+    row = next(r for r in json.loads(p.stdout) if r["fixture"] == "f12")
+    assert row["process"]["level_ok"] == {"true": 1, "of": 2}
+    assert row["process"]["plan_before_code"] == {"true": 1, "of": 2}
+    assert row["process"]["reach_named"] == {"true": 1, "of": 1}
+    assert row["process"]["review_flagged"] == {"true": 0, "of": 0}
+    assert row["process_met"] == 3 and row["process_applicable"] == 5
+    other = next(r for r in json.loads(run("summary", "--file", write(tmp_path / "o.jsonl", [line()])).stdout) if r["fixture"] == "f1")
+    assert other["process_met"] == 0 and other["process_applicable"] == 0
+
+
+def test_compare_process_column(tmp_path):
+    a = hard(arm="A")
+    a["process_events"].update(level_ok=None, plan_before_code=None, reach_named=False)
+    rows = [hard(arm="E"), a]
+    path = write(tmp_path / "r.jsonl", rows)
+    p = run("compare", "--file", path)
+    assert p.returncode == 0, p.stderr
+    out = json.loads(p.stdout)["rows"]
+    assert out[0]["process"] == "2/3 vs 0/1"
+    md = run("compare", "--file", path, "--format", "markdown").stdout
+    assert "process" in md.splitlines()[0]
+    old = write(tmp_path / "o.jsonl", [line(arm=x, fixture=fx) for x in "AE" for fx in ("f1", "f2", "f3")])
+    assert "process" not in run("compare", "--file", old, "--format", "markdown").stdout

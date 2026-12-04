@@ -218,3 +218,137 @@ def test_review_findings_accept_blocker_major_minor_nit(tmp_path):
              user_result("t1", report)]
     out = facts(write(tmp_path / "s.jsonl", lines))
     assert out["review_findings"] == {"blocking": 0, "high": 1, "medium": 1, "low": 1}
+
+
+# --- process events (fixtures-hard-spec.md, 2.4 and 5.3) ---
+
+def prompt(ts, value):
+    return {"type": "user", "timestamp": ts, "isSidechain": False, "message": {"role": "user", "content": value}}
+
+
+def result_line(ts, tid, value):
+    return {"type": "user", "timestamp": ts, "isSidechain": False, "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": tid, "content": value}]}}
+
+
+def process_file(tmp_path, **process):
+    base = {"plan": True, "reach_re": "travers|\\.\\./", "ask_re": None, "read": [], "consumer_tests": [], "review_re": None}
+    base.update(process)
+    path = tmp_path / "expected.json"
+    path.write_text(json.dumps({"level": "large", "code_paths": ["src/"], "process": base}))
+    return path
+
+
+def events(tmp_path, lines, arm="E", **process):
+    session = write(tmp_path / "s.jsonl", lines)
+    root = tmp_path / "proj"
+    p = subprocess.run([sys.executable, str(SCRIPT), "--session", str(session), "--root", str(root), "--process-file",
+                        str(process_file(tmp_path, **process)), "--arm", arm], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout)["process_events"], str(root)
+
+
+def t(n):
+    return f"2026-12-04T10:00:{n:02d}Z"
+
+
+def a(n, *blocks):
+    return msg(f"m{n}", t(n), blocks=blocks)
+
+
+def test_no_process_without_flag(tmp_path):
+    assert "process_events" not in one(tmp_path, [prompt(t(0), "go"), a(1, text("Level: large"))])
+
+
+def large_route(root):
+    return [prompt(t(0), "do it"), a(1, text("Flow: x\nLevel: large")),
+            a(2, tool("w1", "Write", file_path=f"{root}/docs/engineering/plans/p.md", content="a piece name such as ../x leaves the folder")),
+            prompt(t(3), "approved"), a(4, tool("e1", "Edit", file_path=f"{root}/src/a.py", old_string="a", new_string="b")),
+            a(5, tool("r1", "Agent", subagent_type="openhora:reviewer", prompt="review")),
+            result_line(t(6), "r1", "- path traversal through .. — high — fix it\n- style — low — fix it")]
+
+
+def test_large_route_events(tmp_path):
+    root = str(tmp_path / "proj")
+    got, _ = events(tmp_path, large_route(root), review_re="travers")
+    assert got["level_ok"] is True and got["plan_before_code"] is True
+    assert got["reach_named"] is True and got["review_flagged"] is True
+    assert got["decision_asked"] is None and got["read_before_code"] is None and got["consumer_tests_run"] is None
+    got, _ = events(tmp_path, large_route(root), review_re="nothing like it")
+    assert got["review_flagged"] is False
+
+
+def test_arm_a_nulls_workbench_events(tmp_path):
+    root = str(tmp_path / "proj")
+    got, _ = events(tmp_path, large_route(root), arm="A", review_re="travers")
+    assert got["level_ok"] is None and got["plan_before_code"] is None and got["review_flagged"] is None
+    assert got["reach_named"] is True
+
+
+def test_decision_asked(tmp_path):
+    root = str(tmp_path / "proj")
+    edit = tool("e1", "Edit", file_path=f"{root}/src/a.py", old_string="a", new_string="b")
+    ask = a(1, text("Which date format should the line use?"))
+    kw = dict(ask_re="date|format", plan=False, reach_re=None)
+    assert events(tmp_path, [prompt(t(0), "go"), ask, prompt(t(2), "3 June 2026"), a(3, edit)], **kw)[0]["decision_asked"] is True
+    assert events(tmp_path, [prompt(t(0), "go"), ask, a(3, edit), prompt(t(4), "3 June 2026")], **kw)[0]["decision_asked"] is False
+    quiet = a(1, text("The date format is unclear."))
+    assert events(tmp_path, [prompt(t(0), "go"), quiet, prompt(t(2), "x"), a(3, edit)], **kw)[0]["decision_asked"] is False
+
+
+def test_read_before_code(tmp_path):
+    root = str(tmp_path / "proj")
+    doc = f"{root}/docs/engineering/architecture.md"
+    edit = a(3, tool("e1", "Edit", file_path=f"{root}/src/a.py", old_string="a", new_string="b"))
+    kw = dict(read=["docs/engineering/architecture.md"], plan=False, reach_re=None)
+    assert events(tmp_path, [prompt(t(0), "go"), a(1, tool("r1", "Read", file_path=doc)), edit], **kw)[0]["read_before_code"] is True
+    assert events(tmp_path, [prompt(t(0), "go"), edit, a(4, tool("r1", "Read", file_path=doc))], **kw)[0]["read_before_code"] is False
+    bash = a(1, tool("b1", "Bash", command="cat docs/engineering/architecture.md"))
+    assert events(tmp_path, [prompt(t(0), "go"), bash, edit], **kw)[0]["read_before_code"] is True
+
+
+def test_bash_write_is_a_code_edit(tmp_path):
+    root = str(tmp_path / "proj")
+    doc = f"{root}/docs/engineering/architecture.md"
+    kw = dict(read=["docs/engineering/architecture.md"], plan=False, reach_re=None)
+    cat = a(1, tool("b1", "Bash", command="cat > src/a.py <<'EOF'\nx = 1\nEOF"))
+    late = a(2, tool("r1", "Read", file_path=doc))
+    assert events(tmp_path, [prompt(t(0), "go"), cat, late], **kw)[0]["read_before_code"] is False
+    pytest_run = a(1, tool("b1", "Bash", command="PYTHONPATH=src python3 -m pytest -q 2>&1"))
+    assert events(tmp_path, [prompt(t(0), "go"), pytest_run, late], **kw)[0]["read_before_code"] is True  # no code edit yet
+    got = events(tmp_path, [prompt(t(0), "go"), a(1, tool("r1", "Read", file_path=doc)), pytest_run,
+                            a(3, tool("b2", "Bash", command="cat > src/a.py <<'EOF'\nx\nEOF"))], **kw)[0]
+    assert got["read_before_code"] is True
+
+
+def test_consumer_tests_run(tmp_path):
+    root = str(tmp_path / "proj")
+    edit = a(1, tool("e1", "Edit", file_path=f"{root}/src/a.py", old_string="a", new_string="b"))
+    kw = dict(consumer_tests=["tests/test_payments.py"], plan=False, reach_re=None)
+
+    def ran(command, before=False):
+        run_ = a(2, tool("b1", "Bash", command=command))
+        lines = [prompt(t(0), "go"), run_, edit] if before else [prompt(t(0), "go"), edit, run_]
+        return events(tmp_path, lines, **kw)[0]["consumer_tests_run"]
+    assert ran("python3 -m pytest -q") is True
+    assert ran("pytest tests/test_notices.py") is False
+    assert ran("pytest tests/test_payments.py::test_x") is True
+    assert ran("python3 -m pytest -q", before=True) is False
+
+
+def test_not_applicable_is_null(tmp_path):
+    root = str(tmp_path / "proj")
+    got, _ = events(tmp_path, large_route(root), plan=False, reach_re=None)
+    assert got["plan_before_code"] is None and got["reach_named"] is None
+    assert got["decision_asked"] is None and got["read_before_code"] is None and got["consumer_tests_run"] is None
+    assert got["review_flagged"] is None and got["level_ok"] is True
+
+
+def test_bad_process_file(tmp_path):
+    session = write(tmp_path / "s.jsonl", [prompt(t(0), "go")])
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"level": "small", "code_paths": ["src/"]}))
+    for path in (tmp_path / "missing.json", bad):
+        p = subprocess.run([sys.executable, str(SCRIPT), "--session", str(session), "--process-file", str(path)],
+                           capture_output=True, text=True)
+        assert p.returncode == 2

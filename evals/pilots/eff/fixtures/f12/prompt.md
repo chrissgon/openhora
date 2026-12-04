@@ -1,0 +1,1 @@
+In the June export for the treasurer, Ada Quill's bank transfer of 12.30 shows as 12.03. The bank's file has the line `2026-06-03;Ada Quill;12.3` for it. Our payment files may write an amount with one decimal or two: `12.3` and `12.30` both mean 12.30. Please find the cause and fix it.

@@ -19,6 +19,10 @@ get their own permission list (nc_allowed, no pytest), a deny list (nc_disallowe
 f4 to f7 get a per-round temporary folder, <out>/work/<rid>/tmp, set as TMPDIR for every call of the round (both arms), a
 longer permission list (sl_allowed) and a budget of 3 USD a call. Each round also writes <out>/reviews/<rid>.json with the
 prompt and report of the reviewer-agent calls. A round that made a call writes a line whatever its status.
+f12 to f16 are the hard code fixtures (fixtures-hard-spec.md): they run like f4 to f7 (permission list, tmp/ folder,
+3 USD a call), a follow-up may also be `reviewed` (sent when the call before started a reviewer agent), a turn is the first
+unsent one whose condition holds, and the line gets `process_events` (seven true/false/null events read from the
+transcript by pilot_facts.py).
 Environment: PILOT_REPO overrides the repository root (default: derived from this file's location). Needs the `claude`
 CLI logged in to the account; ANTHROPIC_API_KEY must not be set. Exit 0 when every cell ran with status ok or
 over_budget, 1 when a setup failed or a line is incomplete or error, 3 when the stop flag left cells not run.
@@ -28,9 +32,12 @@ import argparse, concurrent.futures as cf, datetime, glob, hashlib, importlib.ut
 REPO = os.environ.get("PILOT_REPO") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 DLG_FIX = os.path.join(REPO, "evals/pilots/dlg/fixtures")
 EFF_FIX = os.path.join(REPO, "evals/pilots/eff/fixtures")
-FIXTURE_IDS = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10")
+FIXTURE_IDS = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f12", "f13", "f14", "f15", "f16")
 SL_FIXTURES = ("f4", "f5", "f6", "f7")
 NC_FIXTURES = ("f8", "f9", "f10")
+HARD_FIXTURES = ("f12", "f13", "f14", "f15", "f16")
+PROCESS_EVENTS = ("level_ok", "plan_before_code", "reach_named", "decision_asked", "read_before_code",
+                  "consumer_tests_run", "review_flagged")
 JUDGE = os.path.join(REPO, "evals/pilots/eff/judge.py")
 SCORE = os.path.join(REPO, "evals/pilots/dlg/score.py")
 ROUNDS = os.path.join(REPO, "evals/pilots/eff/rounds.py")
@@ -125,7 +132,7 @@ def allowed_for(out, fx):
     """The --allowedTools list of a round of fixture fx."""
     if fx in NC_FIXTURES:
         return ",".join(nc_allowed(out))
-    if fx in SL_FIXTURES:
+    if fx in SL_FIXTURES or fx in HARD_FIXTURES:
         return allowed_tools(out) + "," + ",".join(sl_allowed(out))
     return allowed_tools(out)
 
@@ -145,7 +152,7 @@ def expected(fx):
 
 
 def turns_of(fx):
-    """The follow-up prompts of a fixture: [(prompt file, when)], when being `always`, `stopped` or `missing`."""
+    """The follow-up prompts of a fixture: [(prompt file, when)], when being `always`, `stopped`, `missing` or `reviewed`."""
     exp = expected(fx)
     if "turns" in exp:
         out = [(t["prompt"], t["when"]) for t in exp["turns"]]
@@ -154,8 +161,8 @@ def turns_of(fx):
     else:
         out = []
     for _, when in out:
-        if when not in ("always", "stopped", "missing"):
-            raise ValueError(f"a follow-up is sent `always`, `stopped` or `missing`, not {when!r}")
+        if when not in ("always", "stopped", "missing", "reviewed"):
+            raise ValueError(f"a follow-up is sent `always`, `stopped`, `missing` or `reviewed`, not {when!r}")
     return out
 
 
@@ -217,11 +224,24 @@ def present(work, patterns):
     return all(any(os.path.isfile(p) for p in glob.glob(os.path.join(work, pat))) for pat in patterns)
 
 
-def should_send(when, status, changed, missing=False):
-    return status == "ok" and (when == "always" or (when == "stopped" and not changed) or (when == "missing" and missing))
+def review_count(home):
+    """The reviewer-agent calls started so far in the main transcripts under home (0 when unreadable)."""
+    files = sorted(glob.glob(os.path.join(home, ".claude", "projects", "*", "*.jsonl")))
+    if not files:
+        return 0
+    r = sh([sys.executable, FACTS] + [a for f in files for a in ("--session", f)])
+    try:
+        return int(json.loads(r.stdout)["review_starts"]) if r.returncode == 0 else 0
+    except (ValueError, KeyError, TypeError):
+        return 0
 
 
-def converse(fx, work, base, call):
+def should_send(when, status, changed, missing=False, reviewed=False):
+    return status == "ok" and (when == "always" or (when == "stopped" and not changed) or (when == "missing" and missing)
+                               or (when == "reviewed" and reviewed))
+
+
+def converse(fx, work, base, call, reviews=lambda: 0):
     """Run the first prompt and the follow-ups of fixture fx. Returns (results, status, stopped, calls)."""
     exp = expected(fx)
     paths, deliv = exp.get("code_paths"), exp.get("deliverables")
@@ -241,16 +261,23 @@ def converse(fx, work, base, call):
     else:  # f3, as before
         stopped = not tree_changes(work, base)
         changed = not stopped
-    for name, when in turns:
-        if not should_send(when, status, changed, missing):
+    pending, seen = list(turns), 0
+    now = reviews()
+    reviewed, seen = now > seen, now
+    while pending:
+        pick = next((t for t in pending if should_send(t[1], status, changed, missing, reviewed)), None)
+        if pick is None:
             break
+        del pending[:pending.index(pick) + 1]  # a turn skipped over is never sent after a later one
         before = snapshot(work, paths) if paths else None
-        rc, j, to = call(open(os.path.join(fixture_dir(fx), name)).read().strip(), True)
+        rc, j, to = call(open(os.path.join(fixture_dir(fx), pick[0])).read().strip(), True)
         results.append(j)
         status, calls = classify(rc, j, to), calls + 1
         if deliv:
             missing = not present(work, deliv)
         changed = snapshot(work, paths) != before if paths else True
+        now = reviews()
+        reviewed, seen = now > seen, now
     return results, status, stopped, calls
 
 
@@ -341,7 +368,7 @@ def setup_round(root, fx, arm):
     install, so a diff shows only the session's work."""
     work, home, base = (os.path.join(root, d) for d in ("proj", "home", "base"))
     os.makedirs(home)
-    if fx in SL_FIXTURES:
+    if fx in SL_FIXTURES or fx in HARD_FIXTURES:
         os.makedirs(os.path.join(root, "tmp"))
     shutil.copytree(os.path.join(fixture_dir(fx), "repo"), work)
     if arm == "E":
@@ -491,22 +518,26 @@ def _run(rid, arm, fx, n, outdir, stage):
     log = os.path.join(outdir, "logs", rid + ".jsonl")
     os.makedirs(os.path.dirname(log), exist_ok=True)
     extra = {"budget": call_budget(fx), "allowed": allowed_for(outdir, fx)}
-    if fx in SL_FIXTURES:
+    if fx in SL_FIXTURES or fx in HARD_FIXTURES:
         extra["tmpdir"] = os.path.join(root, "tmp")
     if fx in NC_FIXTURES:
         extra.update(disallowed=disallowed_for(outdir, fx), strict_mcp=True, env_drop=True)
+    hard = fx in HARD_FIXTURES
     results, status, stopped, calls = converse(
         fx, work, base,
-        lambda text, resume: claude(dict({"prompt": text, "uuid": sid, "resume": resume}, **extra), work, home, arm, log))
+        lambda text, resume: claude(dict({"prompt": text, "uuid": sid, "resume": resume}, **extra), work, home, arm, log),
+        **({"reviews": lambda: review_count(home)} if hard else {}))
     files = sorted(glob.glob(os.path.join(home, ".claude", "projects", "*", "*.jsonl")))
     usage, cost, unknown, dur, subs, sha, ok = summed_usage(files)
     facts = {"main_messages": 0, "first_prompt_tokens": 0, "orchestrator_loaded": False, "orchestrator_first": False,
              "level_line": None, "card_shown": False, "deviation_lines": 0, "level_last": None, "review_starts": 0,
-             "review_findings": None}
+             "review_findings": None, "process_events": {k: None for k in PROCESS_EVENTS}}
     if files:
         review_out = os.path.join(outdir, "reviews", rid + ".json")
         os.makedirs(os.path.dirname(review_out), exist_ok=True)
-        fr = sh([sys.executable, FACTS] + [a for f in files for a in ("--session", f)] + ["--review-out", review_out])
+        fr = sh([sys.executable, FACTS] + [a for f in files for a in ("--session", f)] + ["--review-out", review_out]
+                + (["--root", work, "--process-file", os.path.join(fixture_dir(fx), "expected.json"), "--arm", arm]
+                   if hard else []))
         if fr.returncode == 0:
             facts = json.loads(fr.stdout)
         else:
@@ -568,6 +599,8 @@ def _run(rid, arm, fx, n, outdir, stage):
             "review_findings": facts["review_findings"],
             "subagent_cost_usd": None if sub_cost is None else round(sub_cost, 6), "subagent_model": sub_model,
             "skills_loaded": skills_of(files)}
+    if hard:
+        line["process_events"] = facts["process_events"]
     line.update(judged)
     with LOCK:
         r = sh([sys.executable, ROUNDS, "append", "--line", json.dumps(line), "--file", os.path.join(outdir, "rounds.jsonl")])
@@ -600,7 +633,7 @@ def main():
     if not all(x in ("A", "E") for x in arms):
         refuse("an arm must be A or E")
     if not all(x in FIXTURE_IDS for x in fixtures):
-        refuse("a fixture must be one of f1 to f10")
+        refuse("a fixture must be one of f1 to f10 or f12 to f16")
     if not all(x in ("1", "2", "3") for x in rounds):
         refuse("a round must be 1, 2 or 3")
     if not 1 <= a.stage <= 9:
