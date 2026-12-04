@@ -148,3 +148,63 @@ def test_bad_input_exit_2(tmp_path):
 def test_help():
     p = subprocess.run([sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True)
     assert p.returncode == 0 and "--session" in p.stdout
+
+
+def user_result(tid, body):
+    return {"type": "user", "isSidechain": False, "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": tid, "content": body}]}}
+
+
+REPORT = ("## Findings\n- a.py:3 — `x` — breaks y — high — fix: z\n"
+          "- b.py:9 — `q` — minor — low — fix: w")
+
+
+def review_session(tmp_path, side=False, result=True):
+    lines = [msg("m1", "2026-12-04T10:00:00Z", side=side, blocks=[
+        tool("t1", "Agent", subagent_type="openhora:reviewer", prompt="P", description="D"),
+        tool("t2", "Task", subagent_type="general-purpose")])]
+    if result:
+        lines.append(user_result("t1", REPORT))
+        lines.append(user_result("t2", "- c — high — fix: no"))
+    return write(tmp_path / "s.jsonl", lines)
+
+
+def test_level_last(tmp_path):
+    out = one(tmp_path, [msg("m1", "2026-12-04T10:00:00Z", blocks=[text("Level: small"), text("Level: standard")])])
+    assert out["level_line"] == "small" and out["level_last"] == "standard"
+    assert one(tmp_path, [msg("m1", "2026-12-04T10:00:00Z", blocks=[text("hello")])])["level_last"] is None
+
+
+def test_review_starts_and_findings(tmp_path):
+    out = facts(review_session(tmp_path))
+    assert out["review_starts"] == 1
+    assert out["review_findings"] == {"blocking": 0, "high": 1, "medium": 0, "low": 1}
+
+
+def test_review_out_file(tmp_path):
+    target = tmp_path / "reviews" / "r.json"
+    p = subprocess.run([sys.executable, str(SCRIPT), "--session", str(review_session(tmp_path)),
+                        "--review-out", str(target)], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    assert json.loads(target.read_text()) == [{"subagent_type": "openhora:reviewer", "description": "D", "prompt": "P",
+                                               "report": REPORT}]
+
+
+def test_no_review_gives_null(tmp_path):
+    target = tmp_path / "r.json"
+    session = write(tmp_path / "s.jsonl", [msg("m1", "2026-12-04T10:00:00Z", blocks=[text("hi")])])
+    p = subprocess.run([sys.executable, str(SCRIPT), "--session", str(session), "--review-out", str(target)],
+                       capture_output=True, text=True)
+    out = json.loads(p.stdout)
+    assert out["review_starts"] == 0 and out["review_findings"] is None
+    assert json.loads(target.read_text()) == []
+
+
+def test_review_call_without_result_gives_null_findings(tmp_path):
+    out = facts(review_session(tmp_path, result=False))
+    assert out["review_starts"] == 1 and out["review_findings"] is None
+
+
+def test_sidechain_reviewer_ignored(tmp_path):
+    out = facts(review_session(tmp_path, side=True))
+    assert out["review_starts"] == 0 and out["review_findings"] is None

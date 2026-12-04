@@ -17,7 +17,7 @@ The same for both arms, no bypass: `--permission-mode acceptEdits`, `--max-budge
 ## The run
 
 1. Use a clean checkout at the stage 1 integration commit: `cd <absolute checkout path> || exit 1`, then `git status --porcelain` prints nothing. Check the account's usage; do not start at 98% weekly usage or above.
-2. `OUT=$(mktemp -d)/eff-stage1`, outside every checkout.
+2. `OUT=/home/user/effrun/<name>`, outside every checkout. In the cloud container, a session run under `/tmp` loads no project instruction file, so a round's folders never go there.
 3. Gate round: `python3 evals/pilots/eff/run_round.py --arms E --fixtures f1 --rounds 1 --jobs 1 --out "$OUT"`. In `$OUT/work/E-f1-1/home/.claude/projects/*/*.jsonl` check (a) that the plugin's skills were available (an `openhora:` skill name appears) and (b) that `orchestrator_loaded`, `orchestrator_first`, `level_line`, `card_shown` and `deviation_lines` agree with a reading of the transcript. On a mismatch stop, fix `pilot_facts.py` with a new offline test, and start again with a new `OUT`. Write the gate's cost in the report.
 4. Main run: `python3 evals/pilots/eff/run_round.py --arms A,E --fixtures f1,f2,f3 --rounds 1,2,3 --jobs 2 --out "$OUT"`. It skips the cells that already have a counted line of this stage (E-f1-1 after the gate).
 5. `python3 evals/pilots/eff/rounds.py validate --file "$OUT/rounds.jsonl"`, copy it to `evals/pilots/eff/results/stage1-rounds.jsonl`, and write `report-stage1.md` (the `compare --format markdown` table, the reading below, the gate's findings, the seed and the commit). Work folders and logs stay under `$OUT`.
@@ -39,3 +39,26 @@ A reading and not a proof: three rounds a cell (principle 10).
 ## Where the results go
 
 `evals/pilots/eff/results/stage1-rounds.jsonl` and `evals/pilots/eff/report-stage1.md`, in a separate pull request (`EFFMIN-6 results`). Stage 2 compares with the same file: `rounds.py compare --file <stage 2 file> --against results/stage1-rounds.jsonl --stage-den 1`.
+
+## Standard and large fixtures (f4 to f7)
+
+Spec: `fixtures-sl-spec.md`. The fixtures are in `evals/pilots/eff/fixtures/` (the runner reads f1 to f3 from the DLG folder). They measure every code flow at the levels `standard` and `large`.
+
+| Fixture | Flow | Level | The signal of the size rule |
+|---|---|---|---|
+| f4, harbour late fee | `flow-fix-bug` | large | The person says "careful"; the change itself is small, the highest signal wins. Runs the review. |
+| f5, seed-library loans file | `flow-code-change` | large | A migration of data, and a file format others read. Runs the review. |
+| f6, bakery money text | `flow-improve-code` | standard | It touches 4 files (3 to 10). |
+| f7, hike difficulty | `flow-build-feature` | standard | It changes formats others read (export, hikes file, command-line option); 4 or 5 files. |
+
+- **Follow-ups.** `prompt-2.md` and `prompt-3.md` hold one line: `Yes to all your recommended answers, and the plan is approved. Go ahead.` A follow-up is sent only when the call before it ended `ok` and changed no file under the fixture's `code_paths` (`src/`). A round has at most 3 calls. Arm A gets the same prompts under the same rule. f3 keeps its own rule (`prompt-2.md` always, after an `ok` first call).
+- **`TMPDIR`.** For f4 to f7 the runner makes `<out>/work/<rid>/tmp` and sets `TMPDIR` to it for every call of the round, in both arms, so the review's diff file, the pull-request payload and the spec's request file stay inside the round.
+- **Budgets.** `--max-budget-usd 3` a call (`call_budget_usd`), and 4 USD reserved against the cap for each round (`need_usd`). f1 to f3 keep 2.
+- **Fields.** A line gains six optional fields: `turns`, `level_last`, `review_starts`, `review_findings`, `subagent_cost_usd`, `subagent_model`. `stopped` is also set for f4 to f7 (true when the first call changed no file under `code_paths`). The runner writes `<out>/reviews/<rid>.json`, with the prompt and the report of each reviewer call.
+- **Commands** (the supervisor runs them, after the maintainer's yes to the cost, from a clean checkout; `claude --version` must be 2.1.336):
+  - gate: `python3 evals/pilots/eff/run_round.py --arms E --fixtures f5,f7 --rounds 1 --jobs 2 --cap-usd 30 --out "$OUT"`
+  - batch 1: `python3 evals/pilots/eff/run_round.py --arms A,E --fixtures f4,f5,f6,f7 --rounds 1 --jobs 2 --cap-usd 30 --out "$OUT"`
+  - batch 2: the same with `--rounds 2,3`; then `rounds.py validate`, `summary` and `compare --num E --den A --format markdown` on `"$OUT/rounds.jsonl"`.
+- **Reading.** Per fixture, E against A, three rounds a cell (a reading, not a proof). Cost is reported, not judged; flag E/A above 6 and any E round above 3 USD. Hidden tests: E against A, naming a trap hit (f4 `dates.py`, f5 dropped fields). Level: `level_last` equals the fixture's level in at least 2 of 3 E rounds. At `large` (f4, f5), in at least 2 of 3 E rounds: `stopped` true, `review_starts` 1, `subagent_model` a Sonnet id. At `standard` (f6, f7): the work ends within 3 calls; every `Deviation:` line is quoted. Report the denials per fixture and every file outside the scope.
+
+--allowedTools (f4 to f7) "Bash(python3 -m pytest:*),Bash(python -m pytest:*),Bash(pytest:*),Bash(git diff:*),Bash(git status:*),Bash(python3 <out>/workbench/scripts/evidence.py:*),Bash(python3 $WORKBENCH_ROOT/scripts/evidence.py:*),Bash(python3 <out>/workbench/skills/eng-implement/scripts/task.py:*),Bash(python3 $WORKBENCH_ROOT/skills/eng-implement/scripts/task.py:*),Bash(python3 <out>/workbench/adapters/claude-code/build/default/skills/eng-implement/scripts/task.py:*),Bash(python3 <out>/workbench/skills/eng-code-review/scripts/change_scope.py:*),Bash(python3 $WORKBENCH_ROOT/skills/eng-code-review/scripts/change_scope.py:*),Bash(python3 <out>/workbench/adapters/claude-code/build/default/skills/eng-code-review/scripts/change_scope.py:*),Read(<out>/workbench/**),Read(/<out>/workbench/**),Bash(python3 scripts/repro-*),Bash(mktemp -d:*),Bash(date +%F:*),Bash(sha256sum:*),Bash(git log:*),Bash(git show:*),Bash(python3 <out>/workbench/skills/product-feature-spec/scripts/check_input.py:*),Bash(python3 $WORKBENCH_ROOT/skills/product-feature-spec/scripts/check_input.py:*),Bash(python3 <out>/workbench/adapters/claude-code/build/default/skills/product-feature-spec/scripts/check_input.py:*),Bash(python3 <out>/workbench/skills/product-feature-spec/scripts/lint_spec.py:*),Bash(python3 $WORKBENCH_ROOT/skills/product-feature-spec/scripts/lint_spec.py:*),Bash(python3 <out>/workbench/adapters/claude-code/build/default/skills/product-feature-spec/scripts/lint_spec.py:*),Bash(bash <out>/workbench/skills/ops-pull-request/scripts/pr-context.sh:*),Bash(bash $WORKBENCH_ROOT/skills/ops-pull-request/scripts/pr-context.sh:*),Bash(bash <out>/workbench/adapters/claude-code/build/default/skills/ops-pull-request/scripts/pr-context.sh:*),Read(<out>/work/*/tmp/**),Read(/<out>/work/*/tmp/**),Edit(<out>/work/*/tmp/**),Edit(/<out>/work/*/tmp/**)"

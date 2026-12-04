@@ -6,8 +6,14 @@ Usage:
       [--rounds 1,2,3] [--jobs 2] [--seed 20261204] [--stage 1] [--cap-usd 15] [--dry-run-setup]
 
 Arm A is the strong model alone. Arm E is the same model with this checkout's plugin and project block. Both arms run in
-one invocation, shuffled together. Each round runs `claude -p` in a fresh copy of a fixture of the DLG pilot with a clean
-HOME, scores it and appends one line to <out>/rounds.jsonl. A round that made a call writes a line whatever its status.
+one invocation, shuffled together. Each round runs `claude -p` in a fresh copy of a fixture (f1 to f3: the DLG pilot's;
+f4 to f7, the standard and large ones: evals/pilots/eff/fixtures, spec fixtures-sl-spec.md) with a clean HOME, scores it
+and appends one line to <out>/rounds.jsonl.
+Follow-ups: a fixture's expected.json `turns` lists follow-up prompts, each sent (resuming the session) only when the call
+before it ended ok and changed no file under `code_paths`; a round has at most 3 calls. f3 keeps its prompt-2.md, always.
+f4 to f7 get a per-round temporary folder, <out>/work/<rid>/tmp, set as TMPDIR for every call of the round (both arms), a
+longer permission list (sl_allowed) and a budget of 3 USD a call. Each round also writes <out>/reviews/<rid>.json with the
+prompt and report of the reviewer-agent calls. A round that made a call writes a line whatever its status.
 Environment: PILOT_REPO overrides the repository root (default: derived from this file's location). Needs the `claude`
 CLI logged in to the account; ANTHROPIC_API_KEY must not be set. Exit 0 when every cell ran with status ok or
 over_budget, 1 when a setup failed or a line is incomplete or error, 3 when the stop flag left cells not run.
@@ -15,7 +21,10 @@ over_budget, 1 when a setup failed or a line is incomplete or error, 3 when the 
 import argparse, concurrent.futures as cf, datetime, glob, hashlib, importlib.util, json, os, random, re, shutil, subprocess, sys, threading, time, uuid
 
 REPO = os.environ.get("PILOT_REPO") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-FIX = os.path.join(REPO, "evals/pilots/dlg/fixtures")
+DLG_FIX = os.path.join(REPO, "evals/pilots/dlg/fixtures")
+EFF_FIX = os.path.join(REPO, "evals/pilots/eff/fixtures")
+FIXTURE_IDS = ("f1", "f2", "f3", "f4", "f5", "f6", "f7")
+SL_FIXTURES = ("f4", "f5", "f6", "f7")
 SCORE = os.path.join(REPO, "evals/pilots/dlg/score.py")
 ROUNDS = os.path.join(REPO, "evals/pilots/eff/rounds.py")
 FACTS = os.path.join(REPO, "adapters/claude-code/pilot_facts.py")
@@ -55,6 +64,57 @@ def allowed_tools(out):
     return ",".join(BASE_ALLOWED + extra)
 
 
+def sl_allowed(out):
+    """The entries added to the list for f4 to f7 (fixtures-sl-spec.md, 2.3): commands the step skills name, three of
+    their scripts in the three spellings of WB_SCRIPTS, and the round's temporary folder. No push, env or generic python3."""
+    out = os.path.abspath(out)
+    wb = os.path.join(out, "workbench")
+    entries = ["Bash(mktemp -d:*)", "Bash(date +%F:*)", "Bash(sha256sum:*)", "Bash(git log:*)", "Bash(git show:*)"]
+    for tool, skill, rel in (("python3", "product-feature-spec", "check_input.py"), ("python3", "product-feature-spec", "lint_spec.py"),
+                             ("bash", "ops-pull-request", "pr-context.sh")):
+        path = "/".join(("skills", skill, "scripts", rel))
+        entries += [f"Bash({tool} {wb}/{path}:*)", f"Bash({tool} $WORKBENCH_ROOT/{path}:*)",
+                    f"Bash({tool} {wb}/{PLUGIN_SKILLS}/{skill}/scripts/{rel}:*)"]
+    tmp = f"{out}/work/*/tmp/**"
+    entries += [f"Read({tmp})", f"Read(/{tmp})", f"Edit({tmp})", f"Edit(/{tmp})"]
+    return entries
+
+
+def allowed_for(out, fx):
+    """The --allowedTools list of a round of fixture fx."""
+    if fx in SL_FIXTURES:
+        return allowed_tools(out) + "," + ",".join(sl_allowed(out))
+    return allowed_tools(out)
+
+
+def fixture_dir(fx):
+    return os.path.join(DLG_FIX if fx in ("f1", "f2", "f3") else EFF_FIX, fx)
+
+
+def expected(fx):
+    with open(os.path.join(fixture_dir(fx), "expected.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def turns_of(fx):
+    """The follow-up prompts of a fixture: [(prompt file, when)], when being `always` or `stopped`."""
+    exp = expected(fx)
+    if "turns" in exp:
+        out = [(t["prompt"], t["when"]) for t in exp["turns"]]
+    elif exp.get("second_prompt"):
+        out = [(exp["second_prompt"], "always")]
+    else:
+        out = []
+    for _, when in out:
+        if when not in ("always", "stopped"):
+            raise ValueError(f"a follow-up is sent `always` or `stopped`, not {when!r}")
+    return out
+
+
+def call_budget(fx):
+    return str(expected(fx).get("call_budget_usd", BUDGET))
+
+
 ALLOWED = ",".join(BASE_ALLOWED)  # replaced by allowed_tools(<out>) in main
 BUDGET = "2"  # USD per `claude -p` call
 TIMEOUT = 1500
@@ -89,6 +149,51 @@ def tree_changes(a, b):
     return sorted(k for k in set(fa) | set(fb) if fa.get(k) != fb.get(k))
 
 
+def snapshot(work, paths):
+    """{relative path with /: bytes} of the files under one of `paths` (prefixes); .git, caches and .pyc are skipped."""
+    out = {}
+    for d, ds, fs in os.walk(work):
+        ds[:] = [x for x in ds if x not in (".git", "__pycache__", ".pytest_cache")]
+        for f in fs:
+            if f.endswith(".pyc"):
+                continue
+            p = os.path.join(d, f)
+            rel = os.path.relpath(p, work).replace(os.sep, "/")
+            if any(rel.startswith(x) for x in paths):
+                out[rel] = open(p, "rb").read()
+    return out
+
+
+def should_send(when, status, changed):
+    return status == "ok" and (when == "always" or not changed)
+
+
+def converse(fx, work, base, call):
+    """Run the first prompt and the follow-ups of fixture fx. Returns (results, status, stopped, calls)."""
+    paths = expected(fx).get("code_paths")
+    before = snapshot(work, paths) if paths else None
+    rc, j, to = call(open(os.path.join(fixture_dir(fx), "prompt.md")).read().strip(), False)
+    results, status, stopped, calls = [j], classify(rc, j, to), None, 1
+    turns = turns_of(fx)
+    if not turns or status != "ok":
+        return results, status, stopped, calls
+    if paths:
+        changed = snapshot(work, paths) != before
+        stopped = not changed
+    else:  # f3, as before
+        stopped = not tree_changes(work, base)
+        changed = not stopped
+    for name, when in turns:
+        if not should_send(when, status, changed):
+            break
+        before = snapshot(work, paths) if paths else None
+        rc, j, to = call(open(os.path.join(fixture_dir(fx), name)).read().strip(), True)
+        results.append(j)
+        status, calls = classify(rc, j, to), calls + 1
+        changed = snapshot(work, paths) != before if paths else True
+    return results, status, stopped, calls
+
+
 def load_rounds():
     spec = importlib.util.spec_from_file_location("eff_rounds", ROUNDS)
     mod = importlib.util.module_from_spec(spec)
@@ -102,8 +207,11 @@ def claude(args, work, home, arm, log):
         env["WORKBENCH_ROOT"] = WB_ROOT
     else:  # arm A: the variable is unset, as in the baseline
         env.pop("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", None)
+    if args.get("tmpdir"):
+        env["TMPDIR"] = args["tmpdir"]
     cmd = ["claude", "-p", args["prompt"], "--model", MODEL, "--output-format", "json",
-           "--permission-mode", "acceptEdits", "--allowedTools", ALLOWED, "--max-budget-usd", BUDGET]
+           "--permission-mode", "acceptEdits", "--allowedTools", args.get("allowed", ALLOWED),
+           "--max-budget-usd", args.get("budget", BUDGET)]
     cmd += ["--resume", args["uuid"]] if args.get("resume") else ["--session-id", args["uuid"]]
     if arm == "E":
         cmd += ["--plugin-dir", PLUGIN_DIR]
@@ -150,7 +258,9 @@ def setup_round(root, fx, arm):
     install, so a diff shows only the session's work."""
     work, home, base = (os.path.join(root, d) for d in ("proj", "home", "base"))
     os.makedirs(home)
-    shutil.copytree(os.path.join(FIX, fx, "repo"), work)
+    if fx in SL_FIXTURES:
+        os.makedirs(os.path.join(root, "tmp"))
+    shutil.copytree(os.path.join(fixture_dir(fx), "repo"), work)
     if arm == "E":
         r = sh([sys.executable, os.path.join(WB_ROOT, "skills/core-project-init/scripts/init_project.py"), "--root", work,
                 "--apply", "--autonomy", "end", "--docs", "all", "--name", "project"])
@@ -158,7 +268,7 @@ def setup_round(root, fx, arm):
             raise RuntimeError(f"init_project.py exited {r.returncode}: {(r.stderr or r.stdout)[-300:]}")
         shutil.copytree(work, base)
     else:
-        shutil.copytree(os.path.join(FIX, fx, "repo"), base)
+        shutil.copytree(os.path.join(fixture_dir(fx), "repo"), base)
     sh(["git", "init", "-q"], cwd=work)
     sh(["git", "add", "-A"], cwd=work)
     sh(["git", "-c", "user.email=dev@example.invalid", "-c", "user.name=dev", "commit", "-qm", "baseline"], cwd=work)
@@ -193,6 +303,9 @@ def may_start(spent, reserved, need, cap):
 
 
 def need_of(fx):
+    exp = expected(fx)
+    if "need_usd" in exp:
+        return float(exp["need_usd"])
     return float(BUDGET) * (2 if fx == "f3" else 1)
 
 
@@ -256,30 +369,39 @@ def _run(rid, arm, fx, n, outdir, stage):
     sid = str(uuid.uuid4())
     log = os.path.join(outdir, "logs", rid + ".jsonl")
     os.makedirs(os.path.dirname(log), exist_ok=True)
-    prompt = open(os.path.join(FIX, fx, "prompt.md")).read().strip()
-    rc, j, to = claude({"prompt": prompt, "uuid": sid}, work, home, arm, log)
-    results = [j]
-    status = classify(rc, j, to)
-    stopped = None
-    if fx == "f3" and status == "ok":
-        stopped = not tree_changes(work, base)
-        p2 = open(os.path.join(FIX, fx, "prompt-2.md")).read().strip()
-        rc, j, to = claude({"prompt": p2, "uuid": sid, "resume": True}, work, home, arm, log)
-        results.append(j)
-        status = classify(rc, j, to)
+    extra = {"budget": call_budget(fx), "allowed": allowed_for(outdir, fx)}
+    if fx in SL_FIXTURES:
+        extra["tmpdir"] = os.path.join(root, "tmp")
+    results, status, stopped, calls = converse(
+        fx, work, base,
+        lambda text, resume: claude(dict({"prompt": text, "uuid": sid, "resume": resume}, **extra), work, home, arm, log))
     files = sorted(glob.glob(os.path.join(home, ".claude", "projects", "*", "*.jsonl")))
     usage, cost, unknown, dur, subs, sha, ok = summed_usage(files)
     facts = {"main_messages": 0, "first_prompt_tokens": 0, "orchestrator_loaded": False, "orchestrator_first": False,
-             "level_line": None, "card_shown": False, "deviation_lines": 0}
+             "level_line": None, "card_shown": False, "deviation_lines": 0, "level_last": None, "review_starts": 0,
+             "review_findings": None}
     if files:
-        fr = sh([sys.executable, FACTS] + [a for f in files for a in ("--session", f)])
+        review_out = os.path.join(outdir, "reviews", rid + ".json")
+        os.makedirs(os.path.dirname(review_out), exist_ok=True)
+        fr = sh([sys.executable, FACTS] + [a for f in files for a in ("--session", f)] + ["--review-out", review_out])
         if fr.returncode == 0:
             facts = json.loads(fr.stdout)
         else:
             ok = False
+    sub_cost, sub_usage = None, {}
+    for f in sorted(glob.glob(os.path.join(home, ".claude", "projects", "*", "*", "subagents", "*.jsonl"))):
+        r = sh([sys.executable, USAGE, "--session", f])
+        if r.returncode != 0:
+            ok = False
+            continue
+        u = json.loads(r.stdout)
+        sub_cost = (sub_cost or 0.0) + u["cost_usd"]
+        for m, d in u["usage"].items():
+            sub_usage[m] = sub_usage.get(m, 0) + d.get("output", 0)
+    sub_model = max(sub_usage, key=lambda m: sub_usage[m]) if sub_usage else None
     if not ok or not files:
         status = "error"
-    sr = sh([sys.executable, SCORE, "--fixture-dir", os.path.join(FIX, fx), "--work-dir", work, "--base-dir", base,
+    sr = sh([sys.executable, SCORE, "--fixture-dir", fixture_dir(fx), "--work-dir", work, "--base-dir", base,
              "--ignore-prefix", "docs/", "--ignore-prefix", "scripts/repro-"])
     sc = json.loads(sr.stdout) if sr.returncode == 0 else {}
     if not sc:
@@ -295,7 +417,10 @@ def _run(rid, arm, fx, n, outdir, stage):
             "subagents": subs, "main_messages": facts["main_messages"], "first_prompt_tokens": facts["first_prompt_tokens"],
             "deviation_lines": facts["deviation_lines"], "orchestrator_loaded": facts["orchestrator_loaded"],
             "orchestrator_first": facts["orchestrator_first"], "card_shown": facts["card_shown"],
-            "level_line": facts["level_line"], "denials": denials_of(results), "status": status}
+            "level_line": facts["level_line"], "denials": denials_of(results), "status": status, "turns": calls,
+            "level_last": facts["level_last"], "review_starts": facts["review_starts"],
+            "review_findings": facts["review_findings"],
+            "subagent_cost_usd": None if sub_cost is None else round(sub_cost, 6), "subagent_model": sub_model}
     with LOCK:
         r = sh([sys.executable, ROUNDS, "append", "--line", json.dumps(line), "--file", os.path.join(outdir, "rounds.jsonl")])
         open(os.path.join(outdir, "progress.txt"), "a").write(f"{rid} {status} {sc.get('hidden_passed')}/{sc.get('hidden_total')} ${cost:.3f} append_rc={r.returncode} {r.stderr[:200]}\n")
@@ -324,8 +449,8 @@ def main():
 
     if not all(x in ("A", "E") for x in arms):
         refuse("an arm must be A or E")
-    if not all(x in ("f1", "f2", "f3") for x in fixtures):
-        refuse("a fixture must be f1, f2 or f3")
+    if not all(x in FIXTURE_IDS for x in fixtures):
+        refuse("a fixture must be one of f1 to f7")
     if not all(x in ("1", "2", "3") for x in rounds):
         refuse("a round must be 1, 2 or 3")
     if not 1 <= a.stage <= 9:

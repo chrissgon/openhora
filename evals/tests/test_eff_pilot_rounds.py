@@ -66,19 +66,20 @@ def test_missing_and_unknown_fields_refused():
 @pytest.mark.parametrize("change", [
     {"arm": "B"}, {"status": "done"}, {"level_line": "big"}, {"card_shown": 1}, {"commit": "0123456"}, {"pilot": 1},
     {"orchestrator_first": True, "orchestrator_loaded": False}, {"stage": 0}, {"stage": 10}, {"round": 4},
-    {"fixture": "f4"}, {"hidden_passed": 6}, {"denials": -1}, {"denials": True}, {"cost_usd": "1"},
+    {"fixture": "f8"}, {"hidden_passed": 6}, {"denials": -1}, {"denials": True}, {"cost_usd": "1"},
     {"date": "2026-13-01"}, {"prices_sha256": "xyz"}, {"usage": {"m": {"input": 1}}}, {"adapter_version": "two words"}])
 def test_closed_values_refused(change):
     assert load().check(line(**change)) != []
 
 
-def test_stopped_only_for_f3():
+def test_stopped_for_f3_to_f7():
     mod = load()
-    assert mod.check(line(stopped=True)) != []
-    assert mod.check(line(fixture="f3", stopped=True)) == []
-    assert mod.check(line(fixture="f3", stopped=False)) == []
-    assert mod.check(line(fixture="f3", stopped=None)) == []
-    assert mod.check(line(fixture="f3", stopped="yes")) != []
+    for fx in ("f1", "f2"):
+        assert mod.check(line(fixture=fx, stopped=True)) != []
+    for fx in ("f3", "f4", "f5", "f6", "f7"):
+        for value in (True, False, None):
+            assert mod.check(line(fixture=fx, stopped=value)) == []
+        assert mod.check(line(fixture=fx, stopped="yes")) != []
 
 
 def test_two_counted_lines_for_one_cell_refused(tmp_path):
@@ -180,3 +181,38 @@ def test_append_bad_line_exit_2(tmp_path):
     assert p.returncode == 2 and "arm" in p.stderr
     assert not f.exists()
     assert run("validate", "--file", write(tmp_path / "bad.jsonl", [line(pilot=1)])).returncode == 2
+
+
+FINDINGS = {"blocking": 0, "high": 1, "medium": 2, "low": 0}
+OPTIONAL = dict(turns=2, level_last="large", review_starts=1, review_findings=FINDINGS, subagent_cost_usd=0.1,
+                subagent_model="claude-sonnet-5-5")
+
+
+def test_optional_fields():
+    mod = load()
+    assert mod.check(LINE) == []
+    assert mod.check(line(fixture="f4", **OPTIONAL)) == []
+    for bad in ({"turns": 0}, {"turns": 4}, {"review_starts": -1}, {"review_findings": {"high": 1}},
+                {"review_findings": {"blocking": 0, "high": 0, "medium": 0, "low": -1}}, {"subagent_cost_usd": "1"},
+                {"subagent_model": "two words"}, {"level_last": "big"}):
+        assert mod.check(line(fixture="f4", **{**OPTIONAL, **bad})) != [], bad
+
+
+def test_summary_new_figures(tmp_path):
+    f = write(tmp_path / "r.jsonl", [line(fixture="f4", round=1, stopped=True, **OPTIONAL),
+                                     line(fixture="f4", round=2, stopped=False)])
+    rows = json.loads(run("summary", "--file", f).stdout)
+    row = next(r for r in rows if r["fixture"] == "f4")
+    assert row["turns_mean"] == 2 and row["level_last"] == {"small": 0, "standard": 0, "large": 1, "other": 0, "none": 1}
+    assert row["review_starts_sum"] == 1 and row["subagent_cost_usd_mean"] == 0.1
+    assert row["review_findings_sum"] == FINDINGS and row["stopped_true"] == 1
+
+
+def test_compare_over_present_fixtures(tmp_path):
+    fixtures = ("f4", "f5", "f6", "f7")
+    f = write(tmp_path / "r.jsonl", [line(arm=a, fixture=fx) for a in "AE" for fx in fixtures])
+    p = run("compare", "--file", f)
+    assert p.returncode == 0, p.stderr
+    assert [r["fixture"] for r in json.loads(p.stdout)["rows"]] == ["f4", "f5", "f6", "f7", "all"]
+    g = write(tmp_path / "g.jsonl", [line(arm="E", fixture="f4"), line(arm="A", fixture="f5")])
+    assert run("compare", "--file", g).returncode == 2
