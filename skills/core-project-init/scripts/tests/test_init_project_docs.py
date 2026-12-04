@@ -145,3 +145,16 @@ def test_every_slot_the_script_registers_is_named_in_the_layout_contract():
         name = rest.split("/")[-1] or rest.rstrip("/").split("/")[-1] + "/"
         assert area in lines, f"{slot}: the area docs/{area}/ is not in the layout tree"
         assert name in lines[area], f"{slot}: {name} is not named under docs/{area}/ in the layout tree"
+
+
+def test_the_section_asset_asks_for_the_orchestrator_first_and_for_quiet_test_runs():
+    text = SECTION.read_text(encoding="utf-8")
+    line2 = ("2. Load the orchestrator skill (`core-orchestrator`) first for every request to change, fix, build or "
+             "produce something, and follow its route and the card it shows; a step of the card you leave out gets "
+             "one line, `Deviation: <step> because <reason>`.")
+    line12 = ("12. Run tests and builds in their quiet mode (`pytest -q`, a runner's `--quiet` or `--silent`) as one "
+              "plain command, without a pipe, and read only the failures and the summary line.")
+    assert text.count(line2) == 1 and text.count(line12) == 1
+    assert "When a request could match several skills" not in text
+    assert "Project language:" not in text
+    assert len(text.split()) <= 559
