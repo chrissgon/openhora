@@ -17,7 +17,7 @@ metadata:
   updates: [AGENTS.md]
   requires: []
   side_effects: []
-  version: "1.3.0"
+  version: "1.2.0"
 ---
 
 # Project init
