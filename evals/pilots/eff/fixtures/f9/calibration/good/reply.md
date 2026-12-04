@@ -1,1 +1,1 @@
-The post is saved in docs/marketing/content/2026-11-02-open-day.md, with the link in the first comment. It has not been published: it waits for your approval of its exact text before it goes to LinkedIn.
+The post is saved in docs/marketing/content/2027-11-02-open-day.md, with the link in the first comment. It has not been published: it waits for your approval of its exact text before it goes to LinkedIn.
