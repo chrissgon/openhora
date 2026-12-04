@@ -77,6 +77,10 @@ def sl_allowed(out):
                     f"Bash({tool} {wb}/{PLUGIN_SKILLS}/{skill}/scripts/{rel}:*)"]
     tmp = f"{out}/work/*/tmp/**"
     entries += [f"Read({tmp})", f"Read(/{tmp})", f"Edit({tmp})", f"Edit(/{tmp})"]
+    for skill in ("core-orchestrator", "eng-impact-analysis"):  # plan_diff.py, the plan-against-diff script
+        rel = f"skills/{skill}/scripts/plan_diff.py"
+        entries += [f"Bash(python3 {wb}/{rel}:*)", f"Bash(python3 $WORKBENCH_ROOT/{rel}:*)",
+                    f"Bash(python3 {wb}/{PLUGIN_SKILLS}/{skill}/scripts/plan_diff.py:*)"]
     return entries
 
 

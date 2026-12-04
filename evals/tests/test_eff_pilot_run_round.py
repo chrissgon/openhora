@@ -187,7 +187,13 @@ Bash(bash /tmp/pilot-out/workbench/adapters/claude-code/build/default/skills/ops
 Read(/tmp/pilot-out/work/*/tmp/**)
 Read(//tmp/pilot-out/work/*/tmp/**)
 Edit(/tmp/pilot-out/work/*/tmp/**)
-Edit(//tmp/pilot-out/work/*/tmp/**)""".splitlines()
+Edit(//tmp/pilot-out/work/*/tmp/**)
+Bash(python3 /tmp/pilot-out/workbench/skills/core-orchestrator/scripts/plan_diff.py:*)
+Bash(python3 $WORKBENCH_ROOT/skills/core-orchestrator/scripts/plan_diff.py:*)
+Bash(python3 /tmp/pilot-out/workbench/adapters/claude-code/build/default/skills/core-orchestrator/scripts/plan_diff.py:*)
+Bash(python3 /tmp/pilot-out/workbench/skills/eng-impact-analysis/scripts/plan_diff.py:*)
+Bash(python3 $WORKBENCH_ROOT/skills/eng-impact-analysis/scripts/plan_diff.py:*)
+Bash(python3 /tmp/pilot-out/workbench/adapters/claude-code/build/default/skills/eng-impact-analysis/scripts/plan_diff.py:*)""".splitlines()
 
 
 def test_fixture_dirs_and_turns():
