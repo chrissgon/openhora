@@ -21,7 +21,7 @@ Count files and lines from the request and the files you have seen; before you h
 
 ## 2. The card
 
-Write it below the routing block, in 4 to 6 lines, before any tool call that reads or changes code, at every level, `small` included; with the level estimated from the request when the files are not read yet (rule 3). Then start the first step without waiting for an answer (at `large`, Stop rule 6 comes first):
+Write it below the routing block, in 4 to 6 lines, then start the first step without waiting for an answer (at `large`, Stop rule 6 comes first):
 
 ```
 Flow: <flow-fix-bug | flow-code-change | flow-improve-code | flow-build-feature>
@@ -36,7 +36,7 @@ The card suggests the steps; it does not force them. A step of the card that you
 ## 3. Rules of every level
 
 1. At `small`, do the steps yourself in this session: load none of their skills and write no document. Before any file is written, ask a decision the request leaves open only when it changes what the person sees or an interface (a name others call, a format, a default), with a recommended answer; never ask for the name of a test or of an internal variable. When the change is done, propose the commit and do not make it; a pull request is prepared only when the person asks for it.
-3. The first `Level:` line, in the card, is an estimate from the request. Once you have read the files the change touches (for `flow-fix-bug`, once the cause is known: a file and a line), write a new `Level:` line only when the level changes. For `flow-fix-bug`, find the cause first: at an estimated `small`, in this session, writing nothing; otherwise with the `root-cause` step. When the level rises above `small`, the `root-cause` step writes the plan with the cause you found.
+3. The first `Level:` line is an estimate from the request. Once you have read the files the change touches (for `flow-fix-bug`, once the cause is known: a file and a line), write a new `Level:` line only when the level changes. For `flow-fix-bug`, find the cause first: at an estimated `small`, in this session, writing nothing; otherwise with the `root-cause` step. When the level rises above `small`, the `root-cause` step writes the plan with the cause you found.
 7. Tests: at `small` and `standard`, run only the tests of what changed (the test files of the changed modules and the tests you added); run the whole suite only at the end of a `large` change, or when the person asks. When the project's `AGENTS.md` says which tests to run, it wins.
 8. When the checks fail twice on the same change, do not try a third time: write a new `Level:` line one step up, with the reason `checks failed twice`, and go on with that level's steps from the first one not done. At `large`, Stop rule 6. A check fails when it fails after a change meant to make it pass; the first, expected failure of a test you just wrote does not count.
 9. When the last step is done, end the reply with the line `Next task: clear or compact the conversation first.`, above the `Skill check` line when the reply ends with one.
