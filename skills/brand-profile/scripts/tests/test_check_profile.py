@@ -49,3 +49,61 @@ def test_check_profile_reports_contact_data_refs_and_unmarked_samples(tmp_path):
     assert out["undefined"] == ["4"] and out["unused"] == ["2"]
     assert out["never_empty"] is True and out["samples_unmarked"] is True
     assert out["no_date"] == ["3"]  # digits inside the URL's activity id are not a date
+
+
+LOCK_BLOCK = "\n".join([
+    "### Sensitive-topics lock", "```sensitive-topics",
+    '{"action": "never_reply_escalate_to_user", "topics": {"clients": {"keywords": ["Marlowe Freight"]}, '
+    '"health": {"keywords": ["health"]}, "family": {"keywords": ["Family Trust", "family"], "exclude": ["family trust deed"]}}}',
+    "```",
+])
+
+
+def with_lock(prose: str) -> str:
+    return PROFILE_OK.replace("## Voice", prose + "\n" + LOCK_BLOCK + "\n\n## Voice")
+
+
+def test_check_profile_reports_a_name_keyword_in_the_prose_without_printing_it(tmp_path):
+    doc = tmp_path / "profile.md"
+    doc.write_text(with_lock("- Proof: the dispatch tool built at Marlowe Freight [1]"), encoding="utf-8")
+    r = run(CHECK_PROFILE, "--file", str(doc))
+    assert r.returncode == 1
+    out = json.loads(r.stdout)
+    assert out["exposed"] == [{"line": 9, "topic": "clients"}] and out["ok"] is False
+    assert "Marlowe" not in r.stdout + r.stderr
+
+
+def test_check_profile_ignores_a_name_inside_the_lock_and_a_word_keyword(tmp_path):
+    doc = tmp_path / "profile.md"
+    doc.write_text(with_lock("- Never: client names, health [2]"), encoding="utf-8")
+    r = run(CHECK_PROFILE, "--file", str(doc))
+    assert r.returncode == 0, r.stdout
+    assert json.loads(r.stdout)["exposed"] == []
+
+
+def test_check_profile_applies_the_exclude_phrases_of_the_topic(tmp_path):
+    doc = tmp_path / "profile.md"
+    doc.write_text(with_lock("- Notes: see the family trust deed [1]"), encoding="utf-8")
+    r = run(CHECK_PROFILE, "--file", str(doc))
+    assert json.loads(r.stdout)["exposed"] == []
+
+
+def test_check_profile_names_in_flags_another_file_and_skips_the_profiles_own_lock(tmp_path):
+    doc = tmp_path / "profile.md"
+    doc.write_text(with_lock("- Never: client names [2]"), encoding="utf-8")
+    voice = tmp_path / "voice.md"
+    voice.write_text("# Voice\n\nWe shipped it with Marlowe Freight.\n", encoding="utf-8")
+    r = run(CHECK_PROFILE, "--file", str(doc), "--names-in", str(voice))
+    assert r.returncode == 1
+    assert json.loads(r.stdout) == {"exposed": [{"line": 3, "topic": "clients"}], "ok": False}
+    assert "Marlowe" not in r.stdout
+    own = run(CHECK_PROFILE, "--file", str(doc), "--names-in", str(doc))
+    assert own.returncode == 0 and json.loads(own.stdout) == {"exposed": [], "ok": True}
+
+
+def test_check_profile_names_in_exit_2_on_a_missing_file_and_no_lock_gives_nothing(tmp_path):
+    doc = tmp_path / "profile.md"
+    doc.write_text(PROFILE_OK, encoding="utf-8")
+    assert run(CHECK_PROFILE, "--file", str(doc), "--names-in", str(tmp_path / "none.md")).returncode == 2
+    r = run(CHECK_PROFILE, "--file", str(doc), "--names-in", str(doc))
+    assert r.returncode == 0 and json.loads(r.stdout)["exposed"] == []
