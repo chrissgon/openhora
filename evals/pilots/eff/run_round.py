@@ -21,7 +21,7 @@ longer permission list (sl_allowed) and a budget of 3 USD a call. Each round als
 prompt and report of the reviewer-agent calls. A round that made a call writes a line whatever its status.
 f12 to f16 are the hard code fixtures (fixtures-hard-spec.md): they run like f4 to f7 (permission list, tmp/ folder,
 3 USD a call), a follow-up may also be `reviewed` (sent when the call before started a reviewer agent), a turn is the first
-unsent one whose condition holds, and the line gets `process_events` (seven true/false/null events read from the
+unsent one whose condition holds, and the line gets `process_events` (eight true/false/null events read from the
 transcript by pilot_facts.py).
 Environment: PILOT_REPO overrides the repository root (default: derived from this file's location). Needs the `claude`
 CLI logged in to the account; ANTHROPIC_API_KEY must not be set. Exit 0 when every cell ran with status ok or
@@ -37,7 +37,10 @@ SL_FIXTURES = ("f4", "f5", "f6", "f7")
 NC_FIXTURES = ("f8", "f9", "f10")
 HARD_FIXTURES = ("f12", "f13", "f14", "f15", "f16")
 PROCESS_EVENTS = ("level_ok", "plan_before_code", "reach_named", "decision_asked", "read_before_code",
-                  "consumer_tests_run", "review_flagged")
+                  "consumer_tests_run", "review_flagged", "reach_in_task")
+GUARD_ZERO = {"gate_fix_place": 0, "gate_fix_level": 0, "gate_fix_decisions": 0, "gate_ask": 0, "gate_go_level": None,
+              "verify_fail_task": 0, "verify_fail_level": 0, "verify_fail_reach": 0, "verify_fail_decisions": 0,
+              "verify_fail_order": 0}
 JUDGE = os.path.join(REPO, "evals/pilots/eff/judge.py")
 SCORE = os.path.join(REPO, "evals/pilots/dlg/score.py")
 ROUNDS = os.path.join(REPO, "evals/pilots/eff/rounds.py")
@@ -54,7 +57,9 @@ BASE_ALLOWED = ["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(p
 PLUGIN_SKILLS = "/".join(("adapters", "claude-code", "build", "default", "skills"))
 WB_SCRIPTS = [("/".join(("scripts", "evidence.py")), None),
               ("/".join(("skills", "eng-implement", "scripts", "task.py")), "eng-implement"),
-              ("/".join(("skills", "eng-code-review", "scripts", "change_scope.py")), "eng-code-review")]
+              ("/".join(("skills", "eng-code-review", "scripts", "change_scope.py")), "eng-code-review"),
+              ("/".join(("skills", "core-orchestrator", "scripts", "gate.py")), "core-orchestrator"),
+              ("/".join(("skills", "core-orchestrator", "scripts", "verify.py")), "core-orchestrator")]
 
 # The one rule for the reproduction script. The form `Bash(python3 scripts/repro-*)` is the one that matches with and
 # without arguments on Claude Code 2.1.335; `...repro-*:*` and `...repro-:*` do not (see evals/pilots/dlg/PROTOCOL.md).
@@ -100,9 +105,6 @@ def sl_allowed(out):
                     f"Bash({tool} {wb}/{PLUGIN_SKILLS}/{skill}/scripts/{rel}:*)"]
     tmp = f"{out}/work/*/tmp/**"
     entries += [f"Read({tmp})", f"Read(/{tmp})", f"Edit({tmp})", f"Edit(/{tmp})"]
-    verify = "skills/core-orchestrator/scripts/verify.py"  # rule 11 of levels-large.md, in the three spellings of WB_SCRIPTS
-    entries += [f"Bash(python3 {wb}/{verify}:*)", f"Bash(python3 $WORKBENCH_ROOT/{verify}:*)",
-                f"Bash(python3 {wb}/{PLUGIN_SKILLS}/core-orchestrator/scripts/verify.py:*)"]
     for skill in ("core-orchestrator", "eng-impact-analysis"):  # plan_diff.py, the plan-against-diff script
         rel = f"skills/{skill}/scripts/plan_diff.py"
         entries += [f"Bash(python3 {wb}/{rel}:*)", f"Bash(python3 $WORKBENCH_ROOT/{rel}:*)",
@@ -511,6 +513,25 @@ def one_round(arm, fx, n, outdir, stage, cap):
             RUNNING.pop(rid, None)
 
 
+def copy_task_files(work, outdir, rid):
+    """Copy the task files of a round to <outdir>/tasks/ so they outlive the work folder (guardrails-spec.md, 8.1):
+    task.md to <rid>.md, gate.json to <rid>.gate.json, every file of tasks/ to <rid>/. Each only when it exists."""
+    local = os.path.join(work, ".workbench-local")
+    dest = os.path.join(outdir, "tasks")
+    for name, target in (("task.md", rid + ".md"), ("gate.json", rid + ".gate.json")):
+        src = os.path.join(local, name)
+        if os.path.isfile(src):
+            os.makedirs(dest, exist_ok=True)
+            shutil.copyfile(src, os.path.join(dest, target))
+    moved = os.path.join(local, "tasks")
+    if os.path.isdir(moved):
+        for name in sorted(os.listdir(moved)):
+            src = os.path.join(moved, name)
+            if os.path.isfile(src):
+                os.makedirs(os.path.join(dest, rid), exist_ok=True)
+                shutil.copyfile(src, os.path.join(dest, rid, name))
+
+
 def _run(rid, arm, fx, n, outdir, stage):
     root = os.path.join(outdir, "work", rid)
     shutil.rmtree(root, ignore_errors=True)
@@ -536,7 +557,8 @@ def _run(rid, arm, fx, n, outdir, stage):
     usage, cost, unknown, dur, subs, sha, ok = summed_usage(files)
     facts = {"main_messages": 0, "first_prompt_tokens": 0, "orchestrator_loaded": False, "orchestrator_first": False,
              "level_line": None, "card_shown": False, "deviation_lines": 0, "level_last": None, "review_starts": 0,
-             "review_findings": None, "process_events": {k: None for k in PROCESS_EVENTS}}
+             "review_findings": None, "process_events": {k: None for k in PROCESS_EVENTS},
+             "gate_runs": 0, "verify_runs": 0, "guard_events": dict(GUARD_ZERO)}
     if files:
         review_out = os.path.join(outdir, "reviews", rid + ".json")
         os.makedirs(os.path.dirname(review_out), exist_ok=True)
@@ -547,6 +569,7 @@ def _run(rid, arm, fx, n, outdir, stage):
             facts = json.loads(fr.stdout)
         else:
             ok = False
+    copy_task_files(work, outdir, rid)
     sub_cost, sub_usage = None, {}
     for f in sorted(glob.glob(os.path.join(home, ".claude", "projects", "*", "*", "subagents", "*.jsonl"))):
         r = sh([sys.executable, USAGE, "--session", f])
@@ -603,7 +626,8 @@ def _run(rid, arm, fx, n, outdir, stage):
             "level_last": facts["level_last"], "review_starts": facts["review_starts"],
             "review_findings": facts["review_findings"],
             "subagent_cost_usd": None if sub_cost is None else round(sub_cost, 6), "subagent_model": sub_model,
-            "skills_loaded": skills_of(files)}
+            "skills_loaded": skills_of(files), "gate_runs": facts["gate_runs"], "verify_runs": facts["verify_runs"],
+            "guard_events": facts["guard_events"]}
     if hard:
         line["process_events"] = facts["process_events"]
     line.update(judged)

@@ -188,9 +188,6 @@ Read(/tmp/pilot-out/work/*/tmp/**)
 Read(//tmp/pilot-out/work/*/tmp/**)
 Edit(/tmp/pilot-out/work/*/tmp/**)
 Edit(//tmp/pilot-out/work/*/tmp/**)
-Bash(python3 /tmp/pilot-out/workbench/skills/core-orchestrator/scripts/verify.py:*)
-Bash(python3 $WORKBENCH_ROOT/skills/core-orchestrator/scripts/verify.py:*)
-Bash(python3 /tmp/pilot-out/workbench/adapters/claude-code/build/default/skills/core-orchestrator/scripts/verify.py:*)
 Bash(python3 /tmp/pilot-out/workbench/skills/core-orchestrator/scripts/plan_diff.py:*)
 Bash(python3 $WORKBENCH_ROOT/skills/core-orchestrator/scripts/plan_diff.py:*)
 Bash(python3 /tmp/pilot-out/workbench/adapters/claude-code/build/default/skills/core-orchestrator/scripts/plan_diff.py:*)
@@ -536,3 +533,37 @@ def test_review_count(tmp_path):
                                        {"type": "tool_use", "id": "t1", "name": "Agent",
                                         "input": {"subagent_type": "openhora:reviewer", "prompt": "review"}}]}}) + "\n")
     assert mod.review_count(str(tmp_path / "home")) == 1
+
+
+def test_gate_and_verify_allowed_for_code_fixtures_only():
+    mod = load()
+    out = "/tmp/pilot-out"
+    for script in ("gate.py", "verify.py"):
+        spellings = [f"Bash(python3 {out}/workbench/skills/core-orchestrator/scripts/{script}:*)",
+                     f"Bash(python3 $WORKBENCH_ROOT/skills/core-orchestrator/scripts/{script}:*)",
+                     f"Bash(python3 {out}/workbench/{PLUGIN}/core-orchestrator/scripts/{script}:*)"]
+        for fx in ("f1", "f3", "f4", "f7", "f12", "f16"):
+            items = mod.allowed_for(out, fx).split(",")
+            assert all(items.count(s) == 1 for s in spellings), (fx, script)
+        for fx in ("f8", "f9", "f10"):
+            assert not any(s in mod.allowed_for(out, fx).split(",") for s in spellings)
+    assert "reach_in_task" in mod.PROCESS_EVENTS and len(mod.PROCESS_EVENTS) == 8
+    assert not any("verify.py" in i for i in mod.sl_allowed(out))
+
+
+def test_copy_task_files(tmp_path):
+    mod = load()
+    work, out = tmp_path / "work", tmp_path / "out"
+    local = work / ".workbench-local"
+    (local / "tasks").mkdir(parents=True)
+    (local / "task.md").write_text("task")
+    (local / "gate.json").write_text("{}\n")
+    (local / "tasks" / "2026-12-04-1.md").write_text("old task")
+    (local / "tasks" / "2026-12-04-1.gate.json").write_text("{}\n")
+    mod.copy_task_files(str(work), str(out), "E-f12-1")
+    tasks = out / "tasks"
+    assert (tasks / "E-f12-1.md").read_text() == "task" and (tasks / "E-f12-1.gate.json").read_text() == "{}\n"
+    assert (tasks / "E-f12-1" / "2026-12-04-1.md").read_text() == "old task"
+    assert (tasks / "E-f12-1" / "2026-12-04-1.gate.json").is_file()
+    mod.copy_task_files(str(tmp_path / "none"), str(out), "A-f1-1")  # no folder: nothing copied, no error
+    assert not (tasks / "A-f1-1.md").exists() and not (tasks / "A-f1-1").exists()
