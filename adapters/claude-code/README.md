@@ -43,6 +43,16 @@ WB="$PWD" S="$(mktemp -d)" OUT="$(mktemp -d)" && mkdir -p "$S/home" "$S/proj" \
   HOME="$S/home" bash "$WB/adapters/claude-code/install.sh" --uninstall; rm -rf "$S"; echo "$OUT/listing-reply.json"
 ```
 
+## The skill hook
+
+`hooks/hooks.json` registers one `PreToolUse` hook, `hooks/skill_gate.py`, for `Edit`, `Write`, `MultiEdit` and `NotebookEdit`; `build.py` links `hooks/` into `build/<pack>/hooks`. When a project's `.workbench-local/task.md` is at `Level: small` and its `Skill:` names a skill, the hook blocks (exit 2, one line on standard error) a file edit until the session has loaded that skill: a `Skill` call for it, or a `Read` of its `SKILL.md`, in the session's transcript or, for a subagent, the main transcript too.
+
+- **When it allows.** With no task file; for a path under `.workbench-local/`; unless the last line of `gate.json` is a `GO` record for the task file as it is now; at `standard` or `large`; with `Skill: none`; once the skill is loaded.
+- **It fails open.** An error of the hook itself exits 0 with `openhora skill hook: <error>; not checked` on standard error.
+- **What it does not see.** A write made through `Bash` passes, and `standard` and `large` are not checked.
+- **Lab runs never run it.** `run-prompt.sh` loads no plugin, so the eval runs and the agents-dir adapter have no hook.
+- **Other hooks.** When `origin/dlg/integration`'s `hooks/hooks.json` lands, its entries are merged into this file.
+
 ## What lives here and nowhere else
 
 - `plugin.json`: the manifest source, copied into every build. It names no `agents` path: the build's `agents/` folder is the default place.
@@ -50,7 +60,7 @@ WB="$PWD" S="$(mktemp -d)" OUT="$(mktemp -d)" && mkdir -p "$S/home" "$S/proj" \
 - `run-text.sh`, `run_text.py`, `text_probe_stub.py`: the text runner and its probe ("Text runs", below); `adapter.json` lists them as `text_files`.
 - `listing_budget.py`: the skill-listing budget of a pack, printed or written into a settings file (above); `installed/`, git-ignored, holds its record of what it wrote.
 - `connectors.json` (when needed): which requirement classes this harness satisfies through connectors, read by `scripts/doctor.py --harness claude-code`.
-- `hooks/` (when needed): validation hooks, referenced from `plugin.json`.
+- `hooks/`: the skill hook and its `hooks.json` ("The skill hook", above), linked into every build.
 
 ## Limitations
 
