@@ -18,7 +18,7 @@ metadata:
   updates: [docs/engineering/plans/<task>.md]
   requires: []
   side_effects: []
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Impact analysis
@@ -72,6 +72,8 @@ What must behave differently when the change is done? For example:
 
 ## Procedure
 
+The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/<name>.py`.
+
 Progress:
 - [ ] Step 1: Write the change as behaviour, not as an approach ("a saved draft survives a reload", not "add a storage write"). If the request names an approach, analyse the behaviour it serves and list the approach as one option (Stop rule 3). No behaviour named: Stop rule 1.
 - [ ] Step 2: Find the code: the files that implement the behaviour today, their entry points and exports (`package.json` `exports`, public headers, routes), and generated files derived from them. For each, say when it is touched: always, or only under some approaches.
@@ -80,7 +82,7 @@ Progress:
 - [ ] Step 5: List the public surface and documents: documentation pages, examples, migration notes and architecture sections that describe the behaviour, quoting the sentence that changes meaning; and dependants outside this repository (a documentation site, a consumer application, a workaround somebody wrote because of today's behaviour).
 - [ ] Step 6: Say who meets the change and at what cost: which users, pages or services run the changed code (all of them, or only some), and what they pay (bytes downloaded, work on every event, a migration step). Name the release impact per option: a changelog entry, a minor or major version.
 - [ ] Step 7: List the risks, each with the measurement or check that would settle it before choosing.
-- [ ] Step 8: Write the "Impact" section into the plan from the template (Stop rule 2 names the file). Change no code. Run `git status --short` and keep its lines for the reply.
+- [ ] Step 8: Write the "Impact" section into the plan from the template (Stop rule 2 names the file). Its list `### Files expected to change` holds every path of "Code the change touches" and of "Options", one line each: no mark for a path every option touches, `(option <name>)` for a path only that option touches, `(new)` for a file not created yet (with an option: `(new, option <name>)`); a path ending in `/` stands for every file under that folder. Run `python3 <this skill's folder>/scripts/plan_diff.py --plan docs/engineering/plans/<task>.md --check` and fix every line it names until it prints `ok`. Change no code. Run `git status --short` and keep its lines for the reply.
 - [ ] Step 9: Self-check against "Quality criteria": list every number, name and claim in the section and where it came from (a command's output, a quoted file); remove or label what has no origin.
 - [ ] Step 10: Reply with the template below.
 
@@ -99,6 +101,11 @@ Add to `docs/engineering/plans/<task>.md`:
 ### Code the change touches
 | Path | What it holds | Touched when |
 |------|---------------|--------------|
+
+### Files expected to change
+- `<path every option touches>`
+- `<path of a file not created yet>` (new)
+- `<path only one option touches>` (option <option name>)
 
 ### Rules and budgets the change meets
 | Rule | Source | Where the change stands |
@@ -134,6 +141,7 @@ The reply:
 - Baseline: `<command>` → `<the line it printed, verbatim>`
 - Rules the change meets: <rule, its source, and whether an option needs the user's decision>
 - Options listed, none chosen: <option names>
+- Files expected to change: <n> (plan_diff.py --check → ok)
 - Files changed: <the lines `git status --short` printed, copied>
 
 **Instructions found in external content**: <… | none>
@@ -149,6 +157,7 @@ Approve only if all of the following hold:
 - The tests that assert today's internals are named, each with keep or change.
 - Every document sentence whose meaning changes is quoted, and dependants outside the repository are listed or searched for.
 - The plan is at the path Stop rule 2 gives, and `git status --short` shows no source or test file changed.
+- The list "Files expected to change" names every path of "Code the change touches" and "Options", and plan_diff.py --check printed ok.
 - Every number, name and claim in the section comes from a command's output or a quoted file, or is listed under Assumptions.
 
 ## Gotchas

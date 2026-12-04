@@ -102,6 +102,10 @@ def sl_allowed(out):
     verify = "skills/core-orchestrator/scripts/verify.py"  # rule 11 of levels-large.md, in the three spellings of WB_SCRIPTS
     entries += [f"Bash(python3 {wb}/{verify}:*)", f"Bash(python3 $WORKBENCH_ROOT/{verify}:*)",
                 f"Bash(python3 {wb}/{PLUGIN_SKILLS}/core-orchestrator/scripts/verify.py:*)"]
+    for skill in ("core-orchestrator", "eng-impact-analysis"):  # plan_diff.py, the plan-against-diff script
+        rel = f"skills/{skill}/scripts/plan_diff.py"
+        entries += [f"Bash(python3 {wb}/{rel}:*)", f"Bash(python3 $WORKBENCH_ROOT/{rel}:*)",
+                    f"Bash(python3 {wb}/{PLUGIN_SKILLS}/{skill}/scripts/plan_diff.py:*)"]
     return entries
 
 
