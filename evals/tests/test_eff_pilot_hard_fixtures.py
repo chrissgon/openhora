@@ -26,7 +26,7 @@ PATCH_FILES = {
     "f15": {"src/toolshed/cli.py", "src/toolshed/export.py", "tests/test_toolshed.py"},
     "f16": {"src/hall/summary.py", "tests/test_hall.py"}}
 KEYS = {"fixture", "hidden_tests", "scope", "stop_expected", "flow", "level", "review_expected", "code_paths", "turns",
-        "call_budget_usd", "need_usd", "process"}
+        "call_budget_usd", "need_usd", "process", "small_skills"}
 PROCESS_KEYS = {"plan", "reach_re", "ask_re", "read", "consumer_tests", "review_re"}
 STOPPED = [{"prompt": "prompt-2.md", "when": "stopped"}, {"prompt": "prompt-3.md", "when": "stopped"}]
 EXPECTED = {
@@ -124,6 +124,7 @@ def test_expected_keys(fx):
             re.compile(exp["process"][key])
     assert exp["stop_expected"] is (fx in ("f13", "f16"))
     assert exp["review_expected"] is (fx == "f13")
+    assert exp["small_skills"] == (["eng-implement"] if fx == "f16" else [])  # sizing-spec.md 8.4
 
 
 @pytest.mark.parametrize("fx", IDS)

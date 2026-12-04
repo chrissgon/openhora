@@ -21,7 +21,7 @@ longer permission list (sl_allowed) and a budget of 3 USD a call. Each round als
 prompt and report of the reviewer-agent calls. A round that made a call writes a line whatever its status.
 f12 to f16 are the hard code fixtures (fixtures-hard-spec.md): they run like f4 to f7 (permission list, tmp/ folder,
 3 USD a call), a follow-up may also be `reviewed` (sent when the call before started a reviewer agent), a turn is the first
-unsent one whose condition holds, and the line gets `process_events` (seven true/false/null events read from the
+unsent one whose condition holds, and the line gets `process_events` (eight true/false/null events read from the
 transcript by pilot_facts.py).
 Environment: PILOT_REPO overrides the repository root (default: derived from this file's location). Needs the `claude`
 CLI logged in to the account; ANTHROPIC_API_KEY must not be set. Exit 0 when every cell ran with status ok or
@@ -32,16 +32,27 @@ import argparse, concurrent.futures as cf, datetime, glob, hashlib, importlib.ut
 REPO = os.environ.get("PILOT_REPO") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 DLG_FIX = os.path.join(REPO, "evals/pilots/dlg/fixtures")
 EFF_FIX = os.path.join(REPO, "evals/pilots/eff/fixtures")
-FIXTURE_IDS = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f12", "f13", "f14", "f15", "f16")
+FIXTURE_IDS = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f12", "f13", "f14", "f15", "f16", "f17", "f18", "f19")
 SL_FIXTURES = ("f4", "f5", "f6", "f7")
-NC_FIXTURES = ("f8", "f9", "f10")
+NC_FIXTURES = ("f8", "f9", "f10", "f17", "f18", "f19")  # f17 to f19: the sizing fixtures (sizing-spec.md 8.4), run like f8 to f10
 HARD_FIXTURES = ("f12", "f13", "f14", "f15", "f16")
 PROCESS_EVENTS = ("level_ok", "plan_before_code", "reach_named", "decision_asked", "read_before_code",
-                  "consumer_tests_run", "review_flagged")
+                  "consumer_tests_run", "review_flagged", "reach_in_task")
+GUARD_ZERO = {"gate_fix_place": 0, "gate_fix_level": 0, "gate_fix_decisions": 0, "gate_ask": 0, "gate_go_level": None,
+              "verify_fail_task": 0, "verify_fail_level": 0, "verify_fail_reach": 0, "verify_fail_decisions": 0,
+              "verify_fail_order": 0}
 JUDGE = os.path.join(REPO, "evals/pilots/eff/judge.py")
 SCORE = os.path.join(REPO, "evals/pilots/dlg/score.py")
 ROUNDS = os.path.join(REPO, "evals/pilots/eff/rounds.py")
 FACTS = os.path.join(REPO, "adapters/claude-code/pilot_facts.py")
+LISTING_BUDGET_SCRIPT = os.path.join(REPO, "adapters/claude-code/listing_budget.py")
+BUDGET_VAR = "SLASH_COMMAND_TOOL_CHAR_BUDGET"
+LISTING_BUDGET = None  # the pack's budget, computed once per run by main() (sizing-spec.md 2.11, L2)
+# The two lines other scripts read in a task file, as literals (sizing-spec.md 2.2); the skill is group 1 of SKILL_RE.
+LEVEL_RE = re.compile(r"^Level:[ \t]*(small|standard|large)\b", re.M)
+SKILL_RE = re.compile(r"^Skill:[ \t]*(?:[A-Za-z0-9_-]+:)?([a-z0-9][a-z0-9-]*)[ \t]*$", re.M)
+TASK_FILE_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})-(\d+)\.md$")
+DESCRIBED_RE = re.compile(r"^- openhora:[^:\s]+: \S", re.M)
 USAGE = os.path.join(REPO, "adapters/claude-code/pilot_usage.py")
 PRICES = os.path.join(REPO, "runtime/prices.json")
 MODEL = DEFAULT_MODEL = "claude-opus-5-5"  # the main session's model; main() sets it from --model
@@ -54,7 +65,9 @@ BASE_ALLOWED = ["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(p
 PLUGIN_SKILLS = "/".join(("adapters", "claude-code", "build", "default", "skills"))
 WB_SCRIPTS = [("/".join(("scripts", "evidence.py")), None),
               ("/".join(("skills", "eng-implement", "scripts", "task.py")), "eng-implement"),
-              ("/".join(("skills", "eng-code-review", "scripts", "change_scope.py")), "eng-code-review")]
+              ("/".join(("skills", "eng-code-review", "scripts", "change_scope.py")), "eng-code-review"),
+              ("/".join(("skills", "core-orchestrator", "scripts", "gate.py")), "core-orchestrator"),
+              ("/".join(("skills", "core-orchestrator", "scripts", "verify.py")), "core-orchestrator")]
 
 # The one rule for the reproduction script. The form `Bash(python3 scripts/repro-*)` is the one that matches with and
 # without arguments on Claude Code 2.1.335; `...repro-*:*` and `...repro-:*` do not (see evals/pilots/dlg/PROTOCOL.md).
@@ -65,10 +78,20 @@ NC_SCRIPTS = (("biz-market-analysis", "capacity.py"), ("biz-market-analysis", "r
               ("biz-icp-positioning", "lint_icp.py"), ("mkt-social-copy", "check_post.py"),
               ("mkt-publish", "payload.py build"), ("brand-profile", "sensitive_topics.py"),
               ("brand-profile", "check_profile.py"), ("brand-profile", "profile_export.py"),
-              ("brand-voice", "voice_stats.py"))
+              ("brand-voice", "voice_stats.py"), ("mkt-social-copy", "check_script.py"),
+              ("mkt-social-copy", "sensitive_topics.py"), ("mkt-social-copy", "voice_stats.py"))
 
 REPRO_RULE = "Bash(python3 scripts/repro-*)"
 PROCESS_OWNED = ("docs/workbench/", ".workbench-local/")  # the same paths score.py never compares
+
+
+def wb_spellings(wb, rel, skill):
+    """The spellings of one workbench script in a permission entry: the private copy, $WORKBENCH_ROOT and, for a skill's
+    script, the skill's folder in the built plugin."""
+    spellings = [f"{wb}/{rel}", f"$WORKBENCH_ROOT/{rel}"]
+    if skill:
+        spellings.append(f"{wb}/{PLUGIN_SKILLS}/{skill}/" + rel.split(f"{skill}/", 1)[1])
+    return spellings
 
 
 def allowed_tools(out):
@@ -78,10 +101,7 @@ def allowed_tools(out):
     wb = os.path.join(os.path.abspath(out), "workbench")
     extra = []
     for rel, skill in WB_SCRIPTS:
-        spellings = [f"{wb}/{rel}", f"$WORKBENCH_ROOT/{rel}"]
-        if skill:
-            spellings.append(f"{wb}/{PLUGIN_SKILLS}/{skill}/" + rel.split(f"{skill}/", 1)[1])
-        extra += [f"Bash(python3 {p}:*)" for p in spellings]
+        extra += [f"Bash(python3 {p}:*)" for p in wb_spellings(wb, rel, skill)]
     extra += [f"Read({wb}/**)", f"Read(/{wb}/**)"]  # two forms: a leading single slash may be read as relative to the settings root
     extra.append(REPRO_RULE)  # the reproduction script eng-root-cause's step 4 writes (scripts/repro-<slug>.py), relative to the project
     return ",".join(BASE_ALLOWED + extra)
@@ -100,9 +120,6 @@ def sl_allowed(out):
                     f"Bash({tool} {wb}/{PLUGIN_SKILLS}/{skill}/scripts/{rel}:*)"]
     tmp = f"{out}/work/*/tmp/**"
     entries += [f"Read({tmp})", f"Read(/{tmp})", f"Edit({tmp})", f"Edit(/{tmp})"]
-    verify = "skills/core-orchestrator/scripts/verify.py"  # rule 11 of levels-large.md, in the three spellings of WB_SCRIPTS
-    entries += [f"Bash(python3 {wb}/{verify}:*)", f"Bash(python3 $WORKBENCH_ROOT/{verify}:*)",
-                f"Bash(python3 {wb}/{PLUGIN_SKILLS}/core-orchestrator/scripts/verify.py:*)"]
     for skill in ("core-orchestrator", "eng-impact-analysis"):  # plan_diff.py, the plan-against-diff script
         rel = f"skills/{skill}/scripts/plan_diff.py"
         entries += [f"Bash(python3 {wb}/{rel}:*)", f"Bash(python3 $WORKBENCH_ROOT/{rel}:*)",
@@ -111,11 +128,15 @@ def sl_allowed(out):
 
 
 def nc_allowed(out):
-    """The --allowedTools list of f8 to f10 (fixtures-nc-spec.md, 2.6): no pytest, no repro rule, 46 entries."""
+    """The --allowedTools list of f8 to f10 and f17 to f19 (fixtures-nc-spec.md, 2.6; sizing-spec.md 8.1): no pytest, no
+    repro rule; the gate and the verify script of the orchestrator, in the three spellings of WB_SCRIPTS; 61 entries."""
     wb = os.path.join(os.path.abspath(out), "workbench")
     entries = ["Bash(git status:*)", "Bash(git diff:*)", "Bash(date +%F:*)"]
     evidence = "/".join(("scripts", "evidence.py"))
     entries += [f"Bash(python3 {wb}/{evidence}:*)", f"Bash(python3 $WORKBENCH_ROOT/{evidence}:*)"]
+    for rel, skill in WB_SCRIPTS:
+        if rel.endswith(("/gate.py", "/verify.py")):
+            entries += [f"Bash(python3 {p}:*)" for p in wb_spellings(wb, rel, skill)]
     for skill, script in NC_SCRIPTS:
         path = "/".join(("skills", skill, "scripts", script))
         entries += [f"Bash(python3 {wb}/{path}:*)", f"Bash(python3 $WORKBENCH_ROOT/{path}:*)",
@@ -312,6 +333,8 @@ def module(name, path):
 
 def claude(args, work, home, arm, log):
     env = dict(os.environ, HOME=home)
+    if LISTING_BUDGET is not None:  # both arms, every round: the same listing of the environment's skills (L2)
+        env[BUDGET_VAR] = str(LISTING_BUDGET)
     if arm == "E":  # the block's rule 10 reads WORKBENCH_ROOT; the plugin comes with --plugin-dir
         env["WORKBENCH_ROOT"] = WB_ROOT
     else:  # arm A: the variable is unset, as in the baseline
@@ -468,6 +491,78 @@ def skills_of(files):
     return sorted(names)
 
 
+def compute_listing_budget():
+    """The pack's listing budget (`listing_budget.py compute --pack default`, its `budget`), or None when it cannot be read."""
+    r = sh([sys.executable, LISTING_BUDGET_SCRIPT, "compute", "--pack", "default"])
+    try:
+        value = json.loads(r.stdout)["budget"] if r.returncode == 0 else None
+    except (ValueError, KeyError, TypeError):
+        return None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
+def listing_counts(files):
+    """(workbench_listed, descriptions_listed) of the first `skill_listing` attachment with `isInitial` true in the main
+    transcripts: the lines that start `- openhora:`, and those that also carry a description. (None, None) with no such
+    attachment (sizing-spec.md 2.11, L2)."""
+    for f in files:
+        try:
+            lines = open(f, encoding="utf-8", errors="replace").read().splitlines()
+        except OSError:
+            continue
+        for text in lines:
+            try:
+                ev = json.loads(text)
+            except ValueError:
+                continue
+            att = ev.get("attachment") if isinstance(ev, dict) and ev.get("type") == "attachment" else None
+            if (not isinstance(att, dict) or ev.get("isSidechain") is True or att.get("type") != "skill_listing"
+                    or att.get("isInitial") is not True or not isinstance(att.get("content"), str)):
+                continue
+            content = att["content"]
+            return (sum(1 for l in content.splitlines() if l.startswith("- openhora:")), len(DESCRIBED_RE.findall(content)))
+    return None, None
+
+
+def last_task_file(work, outdir, rid):
+    """The round's last task file: <work>/.workbench-local/task.md when it exists, else the file of <outdir>/tasks/<rid>/
+    named <YYYY-MM-DD>-<n>.md with the highest date, then the highest n as a number (copy_task_files uses copyfile, so
+    modification times say nothing). None when there is none."""
+    live = os.path.join(work, ".workbench-local", "task.md")
+    if os.path.isfile(live):
+        return live
+    folder = os.path.join(outdir, "tasks", rid)
+    named = []
+    if os.path.isdir(folder):
+        for name in os.listdir(folder):
+            m = TASK_FILE_NAME.match(name)
+            if m and os.path.isfile(os.path.join(folder, name)):
+                named.append((m.group(1), int(m.group(2)), name))
+    return os.path.join(folder, max(named)[2]) if named else None
+
+
+def task_choice(path):
+    """(skill_chosen, level_task) read from a task file with the literals of sizing-spec.md 2.2; null for a missing line."""
+    if not path:
+        return None, None
+    try:
+        text = open(path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return None, None
+    skill, level = SKILL_RE.search(text), LEVEL_RE.search(text)
+    return (skill.group(1) if skill else None), (level.group(1) if level else None)
+
+
+def skill_fit_of(skill_chosen, level_task, small_skills):
+    """True when the skill chosen at small is one of the fixture's `small_skills`; false at small with no skill expected;
+    null otherwise (sizing-spec.md 8.1)."""
+    if level_task != "small":
+        return None
+    if not small_skills:
+        return False
+    return skill_chosen in small_skills
+
+
 def done_cells(outdir, stage):
     lines, _ = load_rounds().read(os.path.join(outdir, "rounds.jsonl"))
     return {(l["arm"], l["fixture"], l["round"]) for _, l in lines if l["stage"] == stage and l["status"] in ("ok", "over_budget")}
@@ -511,6 +606,25 @@ def one_round(arm, fx, n, outdir, stage, cap):
             RUNNING.pop(rid, None)
 
 
+def copy_task_files(work, outdir, rid):
+    """Copy the task files of a round to <outdir>/tasks/ so they outlive the work folder (guardrails-spec.md, 8.1):
+    task.md to <rid>.md, gate.json to <rid>.gate.json, every file of tasks/ to <rid>/. Each only when it exists."""
+    local = os.path.join(work, ".workbench-local")
+    dest = os.path.join(outdir, "tasks")
+    for name, target in (("task.md", rid + ".md"), ("gate.json", rid + ".gate.json")):
+        src = os.path.join(local, name)
+        if os.path.isfile(src):
+            os.makedirs(dest, exist_ok=True)
+            shutil.copyfile(src, os.path.join(dest, target))
+    moved = os.path.join(local, "tasks")
+    if os.path.isdir(moved):
+        for name in sorted(os.listdir(moved)):
+            src = os.path.join(moved, name)
+            if os.path.isfile(src):
+                os.makedirs(os.path.join(dest, rid), exist_ok=True)
+                shutil.copyfile(src, os.path.join(dest, rid, name))
+
+
 def _run(rid, arm, fx, n, outdir, stage):
     root = os.path.join(outdir, "work", rid)
     shutil.rmtree(root, ignore_errors=True)
@@ -536,7 +650,9 @@ def _run(rid, arm, fx, n, outdir, stage):
     usage, cost, unknown, dur, subs, sha, ok = summed_usage(files)
     facts = {"main_messages": 0, "first_prompt_tokens": 0, "orchestrator_loaded": False, "orchestrator_first": False,
              "level_line": None, "card_shown": False, "deviation_lines": 0, "level_last": None, "review_starts": 0,
-             "review_findings": None, "process_events": {k: None for k in PROCESS_EVENTS}}
+             "review_findings": None, "process_events": {k: None for k in PROCESS_EVENTS},
+             "gate_runs": 0, "verify_runs": 0, "guard_events": dict(GUARD_ZERO), "hook_blocks": None,
+             "orchestrator_before_go": None}
     if files:
         review_out = os.path.join(outdir, "reviews", rid + ".json")
         os.makedirs(os.path.dirname(review_out), exist_ok=True)
@@ -547,6 +663,10 @@ def _run(rid, arm, fx, n, outdir, stage):
             facts = json.loads(fr.stdout)
         else:
             ok = False
+    copy_task_files(work, outdir, rid)
+    skill_chosen, level_task = task_choice(last_task_file(work, outdir, rid))
+    exp = expected(fx)
+    listed, described = listing_counts(files)
     sub_cost, sub_usage = None, {}
     for f in sorted(glob.glob(os.path.join(home, ".claude", "projects", "*", "*", "subagents", "*.jsonl"))):
         r = sh([sys.executable, USAGE, "--session", f])
@@ -603,7 +723,11 @@ def _run(rid, arm, fx, n, outdir, stage):
             "level_last": facts["level_last"], "review_starts": facts["review_starts"],
             "review_findings": facts["review_findings"],
             "subagent_cost_usd": None if sub_cost is None else round(sub_cost, 6), "subagent_model": sub_model,
-            "skills_loaded": skills_of(files)}
+            "skills_loaded": skills_of(files), "gate_runs": facts["gate_runs"], "verify_runs": facts["verify_runs"],
+            "guard_events": facts["guard_events"], "expected_level": exp.get("level"), "skill_chosen": skill_chosen,
+            "level_task": level_task, "skill_fit": skill_fit_of(skill_chosen, level_task, exp.get("small_skills") or []),
+            "hook_blocks": facts["hook_blocks"], "orchestrator_before_go": facts["orchestrator_before_go"],
+            "listing_budget": LISTING_BUDGET, "workbench_listed": listed, "descriptions_listed": described}
     if hard:
         line["process_events"] = facts["process_events"]
     line.update(judged)
@@ -617,7 +741,7 @@ def _run(rid, arm, fx, n, outdir, stage):
 
 
 def main():
-    global ALLOWED, WB_ROOT, PLUGIN_DIR, COMMIT, MODEL
+    global ALLOWED, WB_ROOT, PLUGIN_DIR, COMMIT, MODEL, LISTING_BUDGET
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True, help="a folder outside every checkout")
     ap.add_argument("--arms", default="A,E"); ap.add_argument("--fixtures", default="f1,f2,f3")
@@ -638,7 +762,7 @@ def main():
     if not all(x in ("A", "E") for x in arms):
         refuse("an arm must be A or E")
     if not all(x in FIXTURE_IDS for x in fixtures):
-        refuse("a fixture must be one of f1 to f10 or f12 to f16")
+        refuse("a fixture must be one of f1 to f10, f12 to f16 or f17 to f19")
     if not all(x in ("1", "2", "3") for x in rounds):
         refuse("a round must be 1, 2 or 3")
     if not 1 <= a.stage <= 9:
@@ -666,6 +790,9 @@ def main():
         refuse(f"--out {a.out} is inside a git checkout ({g.stdout.strip()}); give a folder outside it")
     os.makedirs(a.out, exist_ok=True)
     ALLOWED = allowed_tools(a.out)
+    LISTING_BUDGET = compute_listing_budget()
+    if LISTING_BUDGET is None:
+        refuse("listing_budget.py compute --pack default printed no budget; the run needs it for every round")
     COMMIT = sh(["git", "-C", REPO, "rev-parse", "--short=12", "HEAD"]).stdout.strip()
     if "E" in arms:
         try:

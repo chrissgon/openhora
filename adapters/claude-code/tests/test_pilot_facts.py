@@ -352,3 +352,116 @@ def test_bad_process_file(tmp_path):
         p = subprocess.run([sys.executable, str(SCRIPT), "--session", str(session), "--process-file", str(path)],
                            capture_output=True, text=True)
         assert p.returncode == 2
+
+
+# --- the guardrails package (guardrails-spec.md, 8.2) ---
+
+def gate_cmd(tid, n, command):
+    return a(n, tool(tid, "Bash", command=command))
+
+
+def test_gate_and_verify_runs_counted(tmp_path):
+    lines = [gate_cmd("g1", 1, "python3 $WORKBENCH_ROOT/skills/core-orchestrator/scripts/gate.py"),
+             gate_cmd("g2", 2, "python3 /w/skills/core-orchestrator/scripts/gate.py --json"),
+             gate_cmd("v1", 3, "python3 /w/skills/core-orchestrator/scripts/verify.py --level small"),
+             gate_cmd("x1", 4, "git status"),
+             {**a(5, tool("g1", "Bash", command="python3 gate.py")), "requestId": "again"}]  # the same call twice: once
+    got = one(tmp_path, lines)
+    assert got["gate_runs"] == 2 and got["verify_runs"] == 1
+    assert got["guard_events"]["gate_ask"] == 0 and got["guard_events"]["gate_go_level"] is None
+    quiet = one(tmp_path, [a(1, text("hi"))])
+    assert quiet["gate_runs"] == 0 and quiet["verify_runs"] == 0
+
+
+def test_guard_events_from_results(tmp_path):
+    lines = [gate_cmd("g1", 1, "python3 gate.py"), result_line(t(2), "g1",
+                                                              "GATE: FIX\nFIX place a.py:3 repeats x of b.py:1: add it\n    code\nFIX decisions: format is n/a"),
+             gate_cmd("g2", 3, "python3 gate.py"), result_line(t(4), "g2", "GATE: ASK\nQ1: which format?"),
+             gate_cmd("g3", 5, "python3 gate.py"), result_line(t(6), "g3", "GATE: GO\nLevel: Standard (a marker)\nNext: x"),
+             gate_cmd("g4", 7, "python3 gate.py"), result_line(t(8), "g4", "GATE: GO\nLevel: large (later)"),
+             gate_cmd("v1", 9, "python3 verify.py --level standard"),
+             result_line(t(10), "v1", "task: ok\nlevel: FAIL: the change needs at least large\nreach: FAIL a.py:1 repeats y\n"
+                                      "reach: FAIL b.py:2 repeats z\ndecisions: ok\norder: FAIL: code written while GATE: ASK was open (a.py)\nVERIFY: FAIL")]
+    guard = one(tmp_path, lines)["guard_events"]
+    assert guard == {"gate_fix_place": 1, "gate_fix_level": 0, "gate_fix_decisions": 1, "gate_ask": 1,
+                     "gate_go_level": "standard", "verify_fail_task": 0, "verify_fail_level": 1,
+                     "verify_fail_reach": 1, "verify_fail_decisions": 0, "verify_fail_order": 1,
+                     "gate_fix_skill": 0, "gate_list_shown": 0, "verify_fail_skill": 0, "verify_fail_names": 0}
+    fix_level = one(tmp_path, [gate_cmd("g1", 1, "python3 gate.py"), result_line(t(2), "g1", "GATE: FIX\nFIX level: at least standard (x)")])
+    assert fix_level["guard_events"]["gate_fix_level"] == 1
+
+
+def test_reach_in_task(tmp_path):
+    root = str(tmp_path / "proj")
+    task = f"{root}/.workbench-local/task.md"
+    edit = a(4, tool("e1", "Edit", file_path=f"{root}/src/a.py", old_string="a", new_string="b"))
+    write_task = a(1, tool("w1", "Write", file_path=task, content="Change at: src/terminal.py:3\nNot the same: -"))
+    kw = dict(reach_re="terminal\\.py", plan=False)
+    got, _ = events(tmp_path, [prompt(t(0), "go"), write_task, edit], **kw)
+    assert got["reach_in_task"] is True
+    late = a(5, tool("w2", "Write", file_path=task, content="Change at: src/terminal.py:3"))
+    got, _ = events(tmp_path, [prompt(t(0), "go"), edit, late], **kw)
+    assert got["reach_in_task"] is False
+    other = a(1, tool("w3", "Write", file_path=f"{root}/notes.md", content="terminal.py"))
+    assert events(tmp_path, [prompt(t(0), "go"), other, edit], **kw)[0]["reach_in_task"] is False
+    bash = a(1, tool("b1", "Bash", command="cat > .workbench-local/task.md <<EOF\nChange at: src/terminal.py:3\nEOF"))
+    assert events(tmp_path, [prompt(t(0), "go"), bash, edit], **kw)[0]["reach_in_task"] is True
+    assert events(tmp_path, [prompt(t(0), "go"), write_task, edit], arm="A", **kw)[0]["reach_in_task"] is None
+    assert events(tmp_path, [prompt(t(0), "go"), write_task, edit], reach_re=None, plan=False)[0]["reach_in_task"] is None
+    assert events(tmp_path, [prompt(t(0), "go"), write_task, edit], **kw)[0]["reach_named"] is False
+
+
+# --- the sizing package (sizing-spec.md 8.2), from recorded strings of 2.4, 2.5, 2.6 and 2.8 ---
+
+GATE_FIX_SKILL = ("GATE: FIX\nFIX skill: docs/brand/profile.md is written by brand-profile, not mkt-social-copy; choose brand-profile\n"
+                  "Step skills that write docs/brand/profile.md:\n- brand-profile (brand): Build the profile a personal brand stands on.")
+GATE_SHORT_LIST = ("GATE: FIX\nFIX skill: write one name on the Skill: line; choose one below\n"
+                   "Step skills you may choose at small:\n- brand-profile (brand): Build the profile.\n"
+                   "- none: the work writes no file, or only files no skill writes")
+HOOK_LINE = ("PreToolUse:Edit hook error: openhora: the task file chose the skill brand-profile at small; load it before you "
+             "change a file (use the skill, or read /p/skills/brand-profile/SKILL.md), then make this change again.")
+
+
+def test_sizing_guard_counts_from_recorded_strings(tmp_path):
+    lines = [gate_cmd("g1", 1, "python3 gate.py"), result_line(t(2), "g1", GATE_FIX_SKILL),
+             gate_cmd("g2", 3, "python3 gate.py"), result_line(t(4), "g2", GATE_SHORT_LIST),
+             gate_cmd("g3", 5, "python3 gate.py"), result_line(t(6), "g3", "GATE: GO\nLevel: small (one file)\nSkill: brand-profile"),
+             gate_cmd("v1", 7, "python3 verify.py --level small"),
+             result_line(t(8), "v1", "task: ok\nskill: FAIL docs/a.md is written by mkt-social-copy, not brand-profile: run gate.py again\n"
+                                     "names: FAIL docs/brand/voice.md: line 4 (clients)\nnames: FAIL docs/brand/voice.md: line 9 (home town)\nVERIFY: FAIL"),
+             gate_cmd("v2", 9, "python3 verify.py --level small"), result_line(t(10), "v2", "skill: ok\nnames: ok\nVERIFY: PASS")]
+    guard = one(tmp_path, lines)["guard_events"]
+    assert guard["gate_fix_skill"] == 2 and guard["gate_list_shown"] == 2  # both FIX results hold a list
+    assert guard["verify_fail_skill"] == 1 and guard["verify_fail_names"] == 1  # a result counts once, however many lines
+    assert guard["gate_fix_level"] == 0 and guard["verify_fail_task"] == 0 and guard["gate_go_level"] == "small"
+    assert set(guard) == {"gate_fix_place", "gate_fix_level", "gate_fix_decisions", "gate_ask", "gate_go_level", "verify_fail_task",
+                          "verify_fail_level", "verify_fail_reach", "verify_fail_decisions", "verify_fail_order",
+                          "gate_fix_skill", "gate_list_shown", "verify_fail_skill", "verify_fail_names"}
+    # a verify line that merely mentions the words does not count; neither does another command's result
+    other = one(tmp_path, [gate_cmd("x", 1, "git status"), result_line(t(2), "x", GATE_FIX_SKILL + "\nskill: FAIL x")])["guard_events"]
+    assert other["gate_fix_skill"] == 0 and other["verify_fail_skill"] == 0 and other["gate_list_shown"] == 0
+
+
+def test_hook_blocks_counts_hook_results_only(tmp_path):
+    lines = [a(1, tool("e1", "Edit", file_path="/p/docs/brand/profile.md", old_string="a", new_string="b")), result_line(t(2), "e1", HOOK_LINE),
+             a(3, tool("e2", "Write", file_path="/p/docs/brand/profile.md", content="x")), result_line(t(4), "e2", HOOK_LINE),
+             a(5, tool("e3", "Edit", file_path="/p/a.md", old_string="a", new_string="b")),
+             result_line(t(6), "e3", "PreToolUse:Edit hook error: some other hook says no"),
+             a(7, tool("r1", "Read", file_path="/p/notes.md")),
+             result_line(t(8), "r1", "the text of a note that quotes: " + HOOK_LINE),
+             a(9, tool("e4", "Edit", file_path="/p/a.md", old_string="a", new_string="b")), result_line(t(10), "e4", "ok")]
+    assert one(tmp_path, lines)["hook_blocks"] == 2
+    assert one(tmp_path, [a(1, text("hi"))])["hook_blocks"] == 0
+
+
+def test_orchestrator_before_go(tmp_path):
+    go = [gate_cmd("g1", 3, "python3 gate.py"), result_line(t(4), "g1", "GATE: GO\nLevel: small (x)")]
+    load = a(1, tool("s1", "Skill", skill="openhora:core-orchestrator"))
+    assert one(tmp_path, [load, a(2, text("ok"))] + go)["orchestrator_before_go"] is True  # loaded first, then the gate
+    assert one(tmp_path, go + [a(5, tool("s2", "Read", file_path="/x/skills/core-orchestrator/SKILL.md"))])["orchestrator_before_go"] is False
+    assert one(tmp_path, go)["orchestrator_before_go"] is False  # no load
+    assert one(tmp_path, [load, gate_cmd("g1", 3, "python3 gate.py"), result_line(t(4), "g1", "GATE: FIX\nFIX skill: x")])[
+        "orchestrator_before_go"] is False  # no GATE: GO yet
+    # a GATE: GO that is not at the start of a line (a quotation) is not a GO
+    quoted = [load, gate_cmd("g1", 3, "python3 gate.py"), result_line(t(4), "g1", "see: GATE: GO is the line that clears")]
+    assert one(tmp_path, quoted)["orchestrator_before_go"] is False

@@ -318,3 +318,197 @@ def test_compare_process_column(tmp_path):
     assert "process" in md.splitlines()[0]
     old = write(tmp_path / "o.jsonl", [line(arm=x, fixture=fx) for x in "AE" for fx in ("f1", "f2", "f3")])
     assert "process" not in run("compare", "--file", old, "--format", "markdown").stdout
+
+
+GUARD = {"gate_fix_place": 1, "gate_fix_level": 0, "gate_fix_decisions": 0, "gate_ask": 1, "gate_go_level": "standard",
+         "verify_fail_task": 0, "verify_fail_level": 0, "verify_fail_reach": 1, "verify_fail_decisions": 0,
+         "verify_fail_order": 1}
+
+
+def test_seven_or_eight_process_events_both_validate():
+    mod = load()
+    seven = hard()
+    eight = hard()
+    eight["process_events"]["reach_in_task"] = True
+    assert mod.check(seven) == [] and mod.check(eight) == []
+    odd = hard()
+    odd["process_events"]["reach_in_task"] = "yes"
+    assert mod.check(odd) != []
+    only_new = hard()
+    del only_new["process_events"]["level_ok"]
+    only_new["process_events"]["reach_in_task"] = True
+    assert mod.check(only_new) != []
+
+
+def test_gate_and_guard_fields():
+    mod = load()
+    assert mod.check(line(gate_runs=2, verify_runs=1, guard_events=dict(GUARD))) == []
+    assert mod.check(line(gate_runs=None, verify_runs=None)) == []
+    bad_level = dict(GUARD, gate_go_level="huge")
+    missing = {k: v for k, v in GUARD.items() if k != "gate_ask"}
+    negative = dict(GUARD, gate_ask=-1)
+    for bad in (line(gate_runs=-1), line(verify_runs="1"), line(guard_events=bad_level), line(guard_events=missing),
+                line(guard_events=negative), line(guard_events=dict(GUARD, extra=1)), line(guard_events=[])):
+        assert mod.check(bad) != []
+    assert mod.check(line(guard_events=dict(GUARD, gate_go_level=None))) == []
+
+
+def test_figures_guard_sums_and_small_with_step_skill():
+    mod = load()
+    rows = [line(round=1, level_line="small", skills_loaded=["eng-implement"], gate_runs=2, verify_runs=1, guard_events=dict(GUARD)),
+            line(round=2, level_line="small", skills_loaded=["eng-implement", "core-orchestrator"], gate_runs=1, verify_runs=1),
+            line(round=3, level_line="small", skills_loaded=[]),
+            line(round=1, fixture="f2", level_line="small", skills_loaded=["eng-refactor"]),
+            line(round=2, fixture="f2", level_line="small", skills_loaded=["eng-implement", "eng-refactor"]),
+            line(round=3, fixture="f2", level_line="standard", skills_loaded=["eng-implement"])]
+    fig, _ = mod.figures(rows, True)
+    assert fig["gate_runs_sum"] == 3 and fig["verify_runs_sum"] == 2
+    assert fig["guard_events_sum"]["gate_fix_place"] == 1 and fig["guard_events_sum"]["verify_fail_order"] == 1
+    assert "gate_go_level" not in fig["guard_events_sum"]
+    assert fig["small_rounds"] == 5 and fig["small_with_step_skill"] == 2
+
+
+def test_markdown_small_rounds_with_step_skill(tmp_path):
+    rows = [line(arm=x, round=n, level_line="small", skills_loaded=["eng-implement"] if x == "E" else [])
+            for x in "AE" for n in (1, 2, 3)]
+    md = run("compare", "--file", write(tmp_path / "r.jsonl", rows), "--format", "markdown").stdout.splitlines()
+    head = md[0].split(" | ")
+    assert "small rounds with the step skill" in " | ".join(head)
+    assert md[2].split(" | ")[-2] == "3/3 vs 0/3"
+    plain = write(tmp_path / "p.jsonl", [line(arm=x, level_line="standard") for x in "AE"])
+    assert "small rounds" not in run("compare", "--file", plain, "--format", "markdown").stdout
+
+
+# --- the sizing package (sizing-spec.md 8.3) ---
+
+NEW_GUARD = dict(GUARD, gate_fix_skill=1, gate_list_shown=2, verify_fail_skill=0, verify_fail_names=1)
+SIZING = dict(skill_chosen="brand-profile", level_task="small", skill_fit=True, hook_blocks=0, orchestrator_before_go=False,
+              expected_level="small", listing_budget=56000, workbench_listed=52, descriptions_listed=52,
+              gate_runs=1, verify_runs=1, skills_loaded=["brand-profile"])
+
+
+def sz(**kw):
+    return line(**{**SIZING, **kw})
+
+
+def f17(**kw):  # a judged fixture: judge_total is required, hidden_total is 0
+    return line(**{**SIZING, "fixture": "f17", "hidden_passed": 0, "hidden_total": 0, "judge_passed": 10, "judge_total": 12,
+                   "judge_flips": 0, "judge_cost_usd": 0.05, "stopped": False, **kw})
+
+
+def test_sizing_fields_validate():
+    mod = load()
+    assert mod.check(line()) == []  # a line without the new fields stays valid
+    assert mod.check(sz()) == [] and mod.check(f17()) == []
+    assert mod.check(sz(skill_chosen=None, level_task=None, skill_fit=None, hook_blocks=None, listing_budget=None,
+                        workbench_listed=None, descriptions_listed=None, orchestrator_before_go=None, expected_level=None)) == []
+    assert mod.check(sz(skill_chosen="none", level_task="large", expected_level="standard")) == []
+    for bad in ({"skill_chosen": "two words"}, {"level_task": "tiny"}, {"expected_level": "tiny"}, {"skill_fit": 1},
+                {"orchestrator_before_go": "yes"}, {"hook_blocks": -1}, {"listing_budget": "56000"}, {"workbench_listed": True},
+                {"descriptions_listed": 1.5}):
+        assert mod.check(sz(**bad)) != [], bad
+    assert mod.check(line(fixture="f17")) != []  # f17 to f19 are judged: judge_total and hidden_total 0
+    assert mod.check(line(fixture="f20")) != []
+
+
+def test_guard_events_old_keys_or_old_plus_four():
+    mod = load()
+    assert mod.check(line(guard_events=dict(GUARD))) == []
+    assert mod.check(line(guard_events=dict(NEW_GUARD))) == []
+    for keys in ("gate_fix_skill", "gate_list_shown", "verify_fail_skill", "verify_fail_names"):
+        partial = dict(GUARD, **{keys: 1})  # only some of the four
+        assert mod.check(line(guard_events=partial)) != [], keys
+    assert mod.check(line(guard_events=dict(NEW_GUARD, verify_fail_names=-1))) != []
+    assert mod.check(line(guard_events=dict(NEW_GUARD, extra=1))) != []
+
+
+def _rounds():
+    """Six expected-small rounds of E, one that is not expected small, and the fields each definition reads."""
+    rows = [
+        sz(round=1),                                                                       # one skill, unaided
+        sz(round=2, hook_blocks=2),                                                        # one skill, after a block
+        sz(round=3, skill_chosen="none", skills_loaded=[], cost_usd=0.1),                  # none, nothing loaded: one skill
+        sz(fixture="f2", round=1, skill_chosen="eng-implement", skills_loaded=["core-orchestrator", "eng-implement"],
+           orchestrator_before_go=True, cost_usd=0.9),                                     # by the orchestrator
+        sz(fixture="f2", round=2, skill_chosen="eng-implement", skills_loaded=["core-orchestrator", "eng-implement"],
+           orchestrator_before_go=False, skill_fit=False),                                 # orchestrator after the gate: neither
+        sz(fixture="f2", round=3, level_task=None, skill_chosen=None, skill_fit=None, gate_runs=0, skills_loaded=[]),  # gate skipped
+        sz(fixture="f4", round=1, expected_level="large", level_task="small", skills_loaded=["eng-implement"]),        # not small as small
+        sz(fixture="f4", round=2, expected_level="large", level_task="large", skill_chosen="none", skill_fit=None,
+           skills_loaded=["core-orchestrator"]),
+    ]
+    rows[2]["cost_usd"] = 0.1
+    return rows
+
+
+def test_figures_sizing_counts():
+    mod = load()
+    fig, _ = mod.figures(_rounds(), True)
+    assert fig["small_expected"] == 6
+    assert fig["gate_skipped"] == 1
+    assert fig["small_one_skill"] == 3 and fig["small_via_orchestrator"] == 1
+    assert fig["small_unaided"] == 2 and fig["small_after_block"] == 1
+    assert fig["small_fit"] == 4  # rounds of small_expected with skill_fit true: 1, 2, 3 and f2 round 1
+    assert fig["not_small_as_small"] == 1
+    assert fig["hook_blocks_sum"] == 2
+    assert fig["small_rounds"] == 6  # by level_task: f1 x3, f2 x2 (round 3 has no level_task), f4 round 1
+    assert fig["small_one_skill_cost_mean"] == round((0.5 + 0.5 + 0.1) / 3, 6)
+    assert fig["small_via_orchestrator_cost_mean"] == 0.9
+
+
+def test_brand_skill_by_the_orchestrator_counts_in_small_via_orchestrator():
+    mod = load()
+    row = sz(skills_loaded=["brand-profile", "core-orchestrator"], orchestrator_before_go=True)
+    fig, _ = mod.figures([row], False)
+    assert fig["small_via_orchestrator"] == 1 and fig["small_one_skill"] == 0 and fig["small_unaided"] == 0
+    # with the orchestrator after the gate it is in neither
+    late, _ = mod.figures([dict(row, orchestrator_before_go=False)], False)
+    assert late["small_via_orchestrator"] == 0 and late["small_one_skill"] == 0
+
+
+def test_gate_skipped_round_is_in_neither_small_count():
+    mod = load()
+    fig, _ = mod.figures([sz(level_task=None, skill_chosen=None, skill_fit=None, skills_loaded=[])], False)  # no task file
+    assert fig["gate_skipped"] == 1 and fig["small_one_skill"] == 0 and fig["small_via_orchestrator"] == 0
+    assert fig["small_expected"] == 1
+    fig, _ = mod.figures([sz(gate_runs=0)], False)  # a task file, but the gate never ran: still a miss, reported apart
+    assert fig["gate_skipped"] == 1
+    # a round that is not expected small is never in the population
+    fig, _ = mod.figures([sz(expected_level="standard", level_task=None, skill_chosen=None, skills_loaded=[])], False)
+    assert fig["small_expected"] == 0 and fig["gate_skipped"] == 0
+
+
+def test_small_rounds_by_level_task_and_before_by_level_line():
+    mod = load()
+    before = line(round=1, level_line="small", skills_loaded=["eng-implement"])  # no level_task, no skill_chosen
+    after = sz(round=2, level_line="standard", skills_loaded=["eng-implement"], skill_chosen="eng-implement")
+    fig, _ = mod.figures([before, after], False)
+    assert fig["small_rounds"] == 2  # the before by level_line, the after by level_task
+    assert fig["small_with_step_skill"] == 1  # only the line without skill_chosen
+    assert not hasattr(mod, "STEP_SKILLS")
+    assert fig["skill_chosen_lines"] == 1
+
+
+def test_listing_short_counts_e_rounds_only():
+    mod = load()
+    rows = [sz(round=1, workbench_listed=52, descriptions_listed=25), sz(round=2, workbench_listed=52, descriptions_listed=52),
+            sz(round=3, workbench_listed=None, descriptions_listed=None),
+            sz(arm="A", round=1, workbench_listed=52, descriptions_listed=10)]
+    fig, _ = mod.figures(rows, False)
+    assert fig["listing_short"] == 1
+
+
+def test_markdown_column_reads_the_before_or_the_after(tmp_path):
+    before = [line(arm=x, round=n, level_line="small", skills_loaded=["eng-implement"] if x == "E" else []) for x in "AE" for n in (1, 2, 3)]
+    md = run("compare", "--file", write(tmp_path / "b.jsonl", before), "--format", "markdown").stdout.splitlines()
+    assert md[2].split(" | ")[-2] == "3/3 vs 0/3" and "small path" not in "\n".join(md)
+    after = [sz(arm="E", round=1), sz(arm="E", round=2, skill_chosen="eng-implement", skills_loaded=["core-orchestrator", "eng-implement"],
+                                         orchestrator_before_go=True, cost_usd=0.9),
+             sz(arm="E", round=3, level_task=None, skill_chosen=None, skills_loaded=[], gate_runs=0),
+             line(arm="A", round=1, level_line="small", skills_loaded=[]), line(arm="A", round=2, level_line="small"),
+             line(arm="A", round=3, level_line="small")]
+    out = run("compare", "--file", write(tmp_path / "a.jsonl", after), "--format", "markdown").stdout
+    rows = out.splitlines()
+    assert rows[2].split(" | ")[-2] == "2/3 vs 0/3"  # E: one skill + via the orchestrator, of 3 expected small; A: before's reading
+    assert "E1 small path: small_expected 3, gate_skipped 1, small_one_skill 1, small_via_orchestrator 1" in out
+    assert "mean cost small_one_skill 0.5, small_via_orchestrator 0.9" in out

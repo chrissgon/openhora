@@ -17,8 +17,12 @@ subagent_cost_usd and subagent_model. Old lines without them stay valid. Fixture
 Fixtures f8 to f10 are the non-code ones (fixtures-nc-spec.md): graded by a checklist judge instead of hidden tests, so
 their lines hold judge_passed, judge_total, judge_flips and judge_cost_usd (all optional fields; judge_total is required
 there and hidden_total is 0). Every new line also holds skills_loaded, the workbench skills the main session loaded.
-Fixtures f12 to f16 are the hard code ones (fixtures-hard-spec.md): their lines hold process_events, seven events
-(true, false or null) of the steps the session took, read from its transcript; no other fixture's line may.
+Fixtures f17 to f19 are the sizing ones (sizing-spec.md 8.4): judged like f8 to f10. Their lines, and every line of the
+sizing package, may also hold expected_level, level_task, skill_chosen, skill_fit, hook_blocks, orchestrator_before_go,
+listing_budget, workbench_listed and descriptions_listed (sizing-spec.md 8.3; all optional, null when unknown), and
+guard_events may hold four more counts (gate_fix_skill, gate_list_shown, verify_fail_skill, verify_fail_names).
+Fixtures f12 to f16 are the hard code ones (fixtures-hard-spec.md): their lines hold process_events, eight events
+(true, false or null; lines written before the guardrails package hold the first seven) of the steps the session took, read from its transcript; no other fixture's line may.
 A line is counted when its status is `ok` or `over_budget`; the others (`incomplete`, `error`) are kept and never enter
 a figure. `validate` also refuses two counted lines for the same (stage, arm, fixture, round).
 `summary` prints the figures per (stage, arm, fixture) and per (stage, arm) as `all`. `compare` sets the counted lines of
@@ -45,12 +49,22 @@ FIELDS = ("pilot", "stage", "commit", "fixture", "arm", "round", "date", "adapte
           "files_outside_scope", "stopped", "interventions", "subagents", "main_messages", "first_prompt_tokens",
           "deviation_lines", "orchestrator_loaded", "orchestrator_first", "card_shown", "level_line", "denials", "status")
 OPTIONAL_FIELDS = ("turns", "level_last", "review_starts", "review_findings", "subagent_cost_usd", "subagent_model",
-                   "judge_passed", "judge_total", "judge_flips", "judge_cost_usd", "skills_loaded", "process_events")
+                   "judge_passed", "judge_total", "judge_flips", "judge_cost_usd", "skills_loaded", "process_events",
+                   "gate_runs", "verify_runs", "guard_events", "skill_chosen", "level_task", "skill_fit", "hook_blocks",
+                   "listing_budget", "workbench_listed", "descriptions_listed", "orchestrator_before_go", "expected_level")
 JUDGE_FIELDS = ("judge_passed", "judge_total", "judge_flips", "judge_cost_usd")
-NC_FIXTURES = ("f8", "f9", "f10")
+SIZING_FIXTURES = ("f17", "f18", "f19")
+NC_FIXTURES = ("f8", "f9", "f10") + SIZING_FIXTURES
 HARD_FIXTURES = ("f12", "f13", "f14", "f15", "f16")
-PROCESS_EVENTS = ("level_ok", "plan_before_code", "reach_named", "decision_asked", "read_before_code",
-                  "consumer_tests_run", "review_flagged")
+OLD_PROCESS_EVENTS = ("level_ok", "plan_before_code", "reach_named", "decision_asked", "read_before_code",
+                      "consumer_tests_run", "review_flagged")  # the seven events of lines written before the guardrails package
+PROCESS_EVENTS = OLD_PROCESS_EVENTS + ("reach_in_task",)
+OLD_GUARD_COUNTS = ("gate_fix_place", "gate_fix_level", "gate_fix_decisions", "gate_ask", "verify_fail_task", "verify_fail_level",
+                    "verify_fail_reach", "verify_fail_decisions", "verify_fail_order")
+NEW_GUARD_COUNTS = ("gate_fix_skill", "gate_list_shown", "verify_fail_skill", "verify_fail_names")  # the sizing package
+GUARD_COUNTS = OLD_GUARD_COUNTS + NEW_GUARD_COUNTS
+OLD_GUARD_KEYS = OLD_GUARD_COUNTS[:4] + ("gate_go_level",) + OLD_GUARD_COUNTS[4:]
+GUARD_KEYS = OLD_GUARD_KEYS + NEW_GUARD_COUNTS
 SEVERITIES = ("blocking", "high", "medium", "low")
 INT_FIELDS = ("hidden_passed", "hidden_total", "files_outside_scope", "interventions", "subagents", "main_messages",
               "first_prompt_tokens", "deviation_lines", "denials")
@@ -58,7 +72,7 @@ BOOL_FIELDS = ("orchestrator_loaded", "orchestrator_first", "card_shown")
 STATUSES = ("ok", "over_budget", "incomplete", "error")
 COUNTED = ("ok", "over_budget")
 LEVELS = ("small", "standard", "large", "other")
-FIXTURES = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10") + HARD_FIXTURES
+FIXTURES = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10") + HARD_FIXTURES + SIZING_FIXTURES
 WORD = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@+-]*$")  # an id or a version: no whitespace, no free text
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{12}$")
@@ -98,7 +112,7 @@ def check(line) -> list:
          "must be a whole number from 1 to 9")
     need(isinstance(line["commit"], str) and COMMIT.match(line["commit"]) is not None, "commit",
          "must be 12 lower-case hex characters")
-    need(line["fixture"] in FIXTURES, "fixture", "must be f1 to f10 or f12 to f16")
+    need(line["fixture"] in FIXTURES, "fixture", "must be f1 to f10, f12 to f16 or f17 to f19")
     need(line["arm"] in ("A", "E"), "arm", "must be A or E")
     need(line["round"] in (1, 2, 3) and not isinstance(line["round"], bool), "round", "must be 1, 2 or 3")
     need(line["status"] in STATUSES, "status", "must be ok, over_budget, incomplete or error")
@@ -171,11 +185,32 @@ def check(line) -> list:
              "must be a list of at most 40 plain skill names")
     if line["fixture"] in HARD_FIXTURES:
         events = line.get("process_events")
-        need(isinstance(events, dict) and set(events) == set(PROCESS_EVENTS)
+        need(isinstance(events, dict) and set(events) in (set(OLD_PROCESS_EVENTS), set(PROCESS_EVENTS))
              and all(v is True or v is False or v is None for v in events.values()), "process_events",
-             "must be an object with exactly the seven events, each true, false or null")
+             "must be an object with exactly the seven or the eight events, each true, false or null")
     else:
         need("process_events" not in line, "process_events", "process events are for f12 to f16 only")
+    for k in ("gate_runs", "verify_runs"):
+        if k in line:
+            need(line[k] is None or _is_int(line[k]), k, "must be a whole number of 0 or more, or null")
+    if "guard_events" in line:
+        guard = line["guard_events"]
+        need(isinstance(guard, dict) and set(guard) in (set(OLD_GUARD_KEYS), set(GUARD_KEYS))
+             and all(_is_int(guard[k]) for k in GUARD_COUNTS if k in guard)
+             and (guard.get("gate_go_level") is None or guard.get("gate_go_level") in LEVELS), "guard_events",
+             "must be an object with exactly the old guard keys, or the old keys and the four of the sizing package: "
+             "whole numbers of 0 or more, and gate_go_level a level or null")
+    if "skill_chosen" in line:
+        need(line["skill_chosen"] is None or _word(line["skill_chosen"]), "skill_chosen", "must be a skill name, none or null")
+    for k in ("level_task", "expected_level"):
+        if k in line:
+            need(line[k] is None or line[k] in LEVELS, k, "must be small, standard, large, other or null")
+    for k in ("skill_fit", "orchestrator_before_go"):
+        if k in line:
+            need(line[k] is None or isinstance(line[k], bool), k, "must be true, false or null")
+    for k in ("hook_blocks", "listing_budget", "workbench_listed", "descriptions_listed"):
+        if k in line:
+            need(line[k] is None or _is_int(line[k]), k, "must be a whole number of 0 or more, or null")
     if line["fixture"] in NC_FIXTURES:
         need("judge_total" in line and line["hidden_total"] == 0, "judge_total",
              "a judged fixture needs judge_total and hidden_total 0")
@@ -260,6 +295,20 @@ def figures(rows, f3_like: bool):
     events = [r["process_events"] for r in kept if r.get("process_events") is not None]
     out["process"] = {e: {"true": sum(1 for v in events if v.get(e) is True),
                           "of": sum(1 for v in events if v.get(e) is not None)} for e in PROCESS_EVENTS}
+    out["gate_runs_sum"] = sum(r.get("gate_runs") or 0 for r in kept)
+    out["verify_runs_sum"] = sum(r.get("verify_runs") or 0 for r in kept)
+    guards = [r["guard_events"] for r in kept if r.get("guard_events") is not None]
+    out["guard_events_sum"] = {k: sum(g.get(k, 0) for g in guards) for k in GUARD_COUNTS}  # an old line has no sizing key
+    # the small rounds: by level_task (sizing-spec.md 8.3); a line without that key, the before, uses level_line
+    small = [r for r in kept if (r["level_task"] if "level_task" in r else r["level_line"]) == "small"]
+    out["small_rounds"] = len(small)
+    # one definition (guardrails-spec.md, 8.3 and 9.5), for the lines of the before, those without `skill_chosen`:
+    # exactly one step skill loaded, and not core-orchestrator
+    before_steps = ("eng-implement", "eng-refactor")
+    out["small_with_step_skill"] = sum(1 for r in small if "skill_chosen" not in r
+                                       and "core-orchestrator" not in r.get("skills_loaded", [])
+                                       and len(set(r.get("skills_loaded", [])) & set(before_steps)) == 1)
+    out.update(_sizing_figures(kept))
     out["process_met"] = sum(v["true"] for v in out["process"].values())
     out["process_applicable"] = sum(v["of"] for v in out["process"].values())
     if f3_like:
@@ -276,6 +325,40 @@ def figures(rows, f3_like: bool):
         found = [r["review_findings"] for r in kept if r.get("review_findings") is not None]
         out["review_findings_sum"] = {k: sum(f[k] for f in found) for k in SEVERITIES}
     return out, raw
+
+
+def _sizing_figures(kept) -> dict:
+    """The figures of sizing-spec.md 8.3, over the counted lines. skills_loaded is sorted and unique, so every comparison
+    is on sets. The population is `small_expected`: the rounds of the fixtures whose expected level is small."""
+    expected = [r for r in kept if r.get("expected_level") == "small"]
+    skipped = [r for r in expected if r.get("level_task") is None or not r.get("gate_runs")]
+
+    def loaded(r):
+        return set(r.get("skills_loaded") or [])
+
+    one = [r for r in expected if r.get("level_task") == "small" and r.get("skill_chosen") is not None
+           and (loaded(r) == {r["skill_chosen"]} or (r["skill_chosen"] == "none" and not loaded(r)))]
+    via = [r for r in expected if r.get("level_task") == "small" and r.get("skill_chosen") is not None
+           and loaded(r) == {"core-orchestrator", r["skill_chosen"]} and r.get("orchestrator_before_go") is True
+           and r not in one]
+    unaided = [r for r in one if not r.get("hook_blocks")]
+
+    def cost(rows):
+        costs = [r["cost_usd"] for r in rows if r["cost_usd"] is not None and not r["cost_unknown"]]
+        return _round(_mean(costs), 6)
+
+    return {"skill_chosen_lines": sum(1 for r in kept if "skill_chosen" in r),
+            "small_expected": len(expected), "gate_skipped": len(skipped),
+            "small_one_skill": len(one), "small_via_orchestrator": len(via),
+            "small_unaided": len(unaided), "small_after_block": len(one) - len(unaided),
+            "small_fit": sum(1 for r in expected if r.get("skill_fit") is True),
+            "not_small_as_small": sum(1 for r in kept if r.get("level_task") == "small"
+                                      and r.get("expected_level") is not None and r["expected_level"] != "small"),
+            "hook_blocks_sum": sum(r.get("hook_blocks") or 0 for r in kept),
+            "listing_short": sum(1 for r in kept if r["arm"] == "E" and r.get("descriptions_listed") is not None
+                                 and r.get("workbench_listed") is not None
+                                 and r["descriptions_listed"] < r["workbench_listed"]),
+            "small_one_skill_cost_mean": cost(one), "small_via_orchestrator_cost_mean": cost(via)}
 
 
 def summarize(lines) -> list:
@@ -335,18 +418,40 @@ def _cell(value) -> str:
     return "-" if value is None else str(value)
 
 
+SIZING_KEYS = ("small_expected", "gate_skipped", "small_one_skill", "small_via_orchestrator", "small_unaided",
+               "small_after_block", "small_fit", "not_small_as_small", "hook_blocks_sum", "listing_short")
+
+
+def _small_cell(fig) -> str:
+    """The column "small rounds with the step skill" of one side: the before's figure when no line of the side holds
+    skill_chosen, else the rounds of the expected-small fixtures that kept to one skill (directly or by the orchestrator)."""
+    if fig["skill_chosen_lines"]:
+        return f"{fig['small_one_skill'] + fig['small_via_orchestrator']}/{fig['small_expected']}"
+    return f"{fig['small_with_step_skill']}/{fig['small_rounds']}"
+
+
 def markdown(rows, num_label: str, den_label: str) -> str:
     judged = any(r[side]["judge_total"] > 0 for r in rows for side in ("num", "den"))
     process = any(r[side]["process_applicable"] > 0 for r in rows for side in ("num", "den"))
+    small = any(r[side]["small_rounds"] > 0 or r[side]["small_expected"] > 0 for r in rows for side in ("num", "den"))
     head = ["fixture", f"cost {num_label}", f"cost {den_label}", "cost ratio", "cost band", "calls ratio",
-            "first prompt ratio", "hidden"] + (["checklist"] if judged else []) + (["process"] if process else []) + ["denials"]
+            "first prompt ratio", "hidden"] + (["checklist"] if judged else []) + (["process"] if process else []) + (["small rounds with the step skill"] if small else []) + ["denials"]
     out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for r in rows:
         cols = [r["fixture"], r["num"]["cost_usd_mean"], r["den"]["cost_usd_mean"], r["cost_ratio"], r.get("cost_band"),
                 r["main_messages_ratio"], r["first_prompt_tokens_ratio"], r["hidden"]]
         cols += [r["checklist"]] if judged else []
         cols += [r["process"]] if process else []
+        cols += [f"{_small_cell(r['num'])} vs {_small_cell(r['den'])}"] if small else []
         out.append("| " + " | ".join(_cell(v) for v in cols + [r["denials"]]) + " |")
+    total = rows[-1]  # the `all` row
+    for label, side in ((num_label, "num"), (den_label, "den")):
+        if total[side]["skill_chosen_lines"]:
+            f = total[side]
+            out.append("")
+            out.append(f"{label} small path: " + ", ".join(f"{k} {f[k]}" for k in SIZING_KEYS)
+                       + f"; mean cost small_one_skill {_cell(f['small_one_skill_cost_mean'])}"
+                       + f", small_via_orchestrator {_cell(f['small_via_orchestrator_cost_mean'])}")
     return "\n".join(out)
 
 

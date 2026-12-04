@@ -24,7 +24,7 @@ PATCH_FILES = {
     "f7": {"src/trailhead/catalog.py", "src/trailhead/cli.py", "src/trailhead/export.py", "src/trailhead/models.py",
            "tests/test_trailhead.py"}}
 KEYS = {"fixture", "hidden_tests", "scope", "stop_expected", "flow", "level", "review_expected", "code_paths", "turns",
-        "call_budget_usd", "need_usd"}
+        "call_budget_usd", "need_usd", "small_skills"}
 FLOW_LEVEL = {"f4": ("flow-fix-bug", "large"), "f5": ("flow-code-change", "large"),
               "f6": ("flow-improve-code", "standard"), "f7": ("flow-build-feature", "standard")}
 
@@ -93,6 +93,7 @@ def test_patch_touches_only_scope(fx):
 def test_expected_keys(fx):
     exp = expected(fx)
     assert set(exp) == KEYS and exp["fixture"] == fx
+    assert exp["small_skills"] == []  # f4 to f7 are never small (sizing-spec.md 8.4)
     assert exp["code_paths"] == ["src/"] and exp["call_budget_usd"] == 3 and exp["need_usd"] == 4
     assert exp["turns"] == [{"prompt": "prompt-2.md", "when": "stopped"}, {"prompt": "prompt-3.md", "when": "stopped"}]
     assert (exp["flow"], exp["level"]) == FLOW_LEVEL[fx]
