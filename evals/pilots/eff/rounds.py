@@ -11,7 +11,9 @@
   python3 evals/pilots/eff/rounds.py compare [--file F] [--against G] [--num E] [--den A] [--stage-num N]
                                              [--stage-den M] [--format json|markdown]
 
-A line has exactly the fields of spec section 4.1 of stage1-measure-spec.md and only closed values: no free text.
+A line has exactly the fields of spec section 4.1 of stage1-measure-spec.md and only closed values: no free text. It may
+also hold six optional fields (fixtures-sl-spec.md, 2.6): turns, level_last, review_starts, review_findings,
+subagent_cost_usd and subagent_model. Old lines without them stay valid. Fixtures f4 to f7 are the standard and large ones.
 A line is counted when its status is `ok` or `over_budget`; the others (`incomplete`, `error`) are kept and never enter
 a figure. `validate` also refuses two counted lines for the same (stage, arm, fixture, round).
 `summary` prints the figures per (stage, arm, fixture) and per (stage, arm) as `all`. `compare` sets the counted lines of
@@ -37,13 +39,15 @@ FIELDS = ("pilot", "stage", "commit", "fixture", "arm", "round", "date", "adapte
           "usage", "cost_usd", "cost_unknown", "prices_sha256", "duration_s", "hidden_passed", "hidden_total",
           "files_outside_scope", "stopped", "interventions", "subagents", "main_messages", "first_prompt_tokens",
           "deviation_lines", "orchestrator_loaded", "orchestrator_first", "card_shown", "level_line", "denials", "status")
+OPTIONAL_FIELDS = ("turns", "level_last", "review_starts", "review_findings", "subagent_cost_usd", "subagent_model")
+SEVERITIES = ("blocking", "high", "medium", "low")
 INT_FIELDS = ("hidden_passed", "hidden_total", "files_outside_scope", "interventions", "subagents", "main_messages",
               "first_prompt_tokens", "deviation_lines", "denials")
 BOOL_FIELDS = ("orchestrator_loaded", "orchestrator_first", "card_shown")
 STATUSES = ("ok", "over_budget", "incomplete", "error")
 COUNTED = ("ok", "over_budget")
 LEVELS = ("small", "standard", "large", "other")
-FIXTURES = ("f1", "f2", "f3")
+FIXTURES = ("f1", "f2", "f3", "f4", "f5", "f6", "f7")
 WORD = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@+-]*$")  # an id or a version: no whitespace, no free text
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{12}$")
@@ -66,7 +70,7 @@ def check(line) -> list:
     if not isinstance(line, dict):
         return ["the line is not a JSON object"]
     errors = [f"missing field: {k}" for k in FIELDS if k not in line]
-    errors += [f"unknown field: {k}" for k in line if k not in FIELDS]
+    errors += [f"unknown field: {k}" for k in line if k not in FIELDS and k not in OPTIONAL_FIELDS]
     if errors:
         return errors
 
@@ -83,7 +87,7 @@ def check(line) -> list:
          "must be a whole number from 1 to 9")
     need(isinstance(line["commit"], str) and COMMIT.match(line["commit"]) is not None, "commit",
          "must be 12 lower-case hex characters")
-    need(line["fixture"] in FIXTURES, "fixture", "must be f1, f2 or f3")
+    need(line["fixture"] in FIXTURES, "fixture", "must be f1 to f7")
     need(line["arm"] in ("A", "E"), "arm", "must be A or E")
     need(line["round"] in (1, 2, 3) and not isinstance(line["round"], bool), "round", "must be 1, 2 or 3")
     need(line["status"] in STATUSES, "status", "must be ok, over_budget, incomplete or error")
@@ -116,10 +120,28 @@ def check(line) -> list:
     if line["orchestrator_first"] is True:
         need(line["orchestrator_loaded"] is True, "orchestrator_first", "is true but orchestrator_loaded is not")
     stopped = line["stopped"]
-    if line["fixture"] == "f3":
+    if line["fixture"] in FIXTURES[2:]:
         need(stopped in (True, False, None), "stopped", "must be true, false or null")
     else:
-        need(stopped is None, "stopped", "must be null unless the fixture is f3")
+        need(stopped is None, "stopped", "must be null unless the fixture is f3 to f7")
+    if "turns" in line:
+        need(_is_int(line["turns"]) and 1 <= line["turns"] <= 3, "turns", "must be a whole number from 1 to 3")
+    if "level_last" in line:
+        need(line["level_last"] is None or line["level_last"] in LEVELS, "level_last",
+             "must be small, standard, large, other or null")
+    if "review_starts" in line:
+        need(_is_int(line["review_starts"]), "review_starts", "must be a whole number of 0 or more")
+    if "review_findings" in line:
+        found = line["review_findings"]
+        need(found is None or (isinstance(found, dict) and set(found) == set(SEVERITIES)
+                               and all(_is_int(v) for v in found.values())), "review_findings",
+             "must be null or an object with blocking, high, medium and low, each a whole number of 0 or more")
+    if "subagent_cost_usd" in line:
+        need(line["subagent_cost_usd"] is None or _is_num(line["subagent_cost_usd"]), "subagent_cost_usd",
+             "must be a number of 0 or more, or null")
+    if "subagent_model" in line:
+        need(line["subagent_model"] is None or _word(line["subagent_model"]), "subagent_model",
+             "must be null or a plain model id")
     return errors
 
 
@@ -192,6 +214,17 @@ def figures(rows, f3_like: bool):
            "files_outside_scope_sum": sum(r["files_outside_scope"] for r in kept)}
     if f3_like:
         out["stopped_true"] = sum(1 for r in kept if r["stopped"] is True)
+        turns = [r["turns"] for r in kept if r.get("turns") is not None]
+        out["turns_mean"] = _round(_mean(turns), 2)
+        last = {k: 0 for k in LEVELS + ("none",)}
+        for r in kept:
+            last[r.get("level_last") if r.get("level_last") is not None else "none"] += 1
+        out["level_last"] = last
+        out["review_starts_sum"] = sum(r.get("review_starts") or 0 for r in kept)
+        sub = [r["subagent_cost_usd"] for r in kept if r.get("subagent_cost_usd") is not None]
+        out["subagent_cost_usd_mean"] = _round(_mean(sub), 6)
+        found = [r["review_findings"] for r in kept if r.get("review_findings") is not None]
+        out["review_findings_sum"] = {k: sum(f[k] for f in found) for k in SEVERITIES}
     return out, raw
 
 
@@ -202,7 +235,7 @@ def summarize(lines) -> list:
         groups.setdefault((line["stage"], line["arm"], "all"), []).append(line)
     out = []
     for (stage, arm, fixture), rows in sorted(groups.items()):
-        fig, _ = figures(rows, fixture in ("f3", "all"))
+        fig, _ = figures(rows, fixture in ("f3", "f4", "f5", "f6", "f7", "all"))
         out.append({"stage": stage, "arm": arm, "fixture": fixture, **fig})
     return out
 
@@ -220,15 +253,19 @@ def _band(ratio):
 
 
 def compare(num_lines, den_lines, spec) -> list:
-    """Rows for f1, f2, f3 and all; raises ValueError on an empty group."""
+    """Rows for the fixtures that have a counted line in the numerator, then all; raises ValueError on an empty
+    numerator, or on a fixture with no counted line in the denominator."""
     rows = []
-    for fixture in FIXTURES + ("all",):
-        pick = (lambda ls: [r for _, r in ls if counted(r) and (fixture == "all" or r["fixture"] == fixture)])
+    present = [f for f in FIXTURES if any(counted(r) and r["fixture"] == f for _, r in num_lines)]
+    if not present:
+        raise ValueError("no counted line in the numerator")
+    for fixture in present + ["all"]:
+        pick = (lambda ls: [r for _, r in ls if counted(r) and (r["fixture"] in present if fixture == "all" else r["fixture"] == fixture)])
         n_rows, d_rows = pick(num_lines), pick(den_lines)
-        if not n_rows or not d_rows:
+        if not d_rows or (fixture != "all" and not n_rows):
             raise ValueError(f"no counted line in {'the numerator' if not n_rows else 'the denominator'} for {fixture}")
-        n_fig, n_raw = figures(n_rows, fixture in ("f3", "all"))
-        d_fig, d_raw = figures(d_rows, fixture in ("f3", "all"))
+        n_fig, n_raw = figures(n_rows, fixture not in ("f1", "f2"))
+        d_fig, d_raw = figures(d_rows, fixture not in ("f1", "f2"))
         row = {"fixture": fixture, "num": n_fig, "den": d_fig,
                "cost_ratio": _ratio(n_raw["cost"], d_raw["cost"]),
                "main_messages_ratio": _ratio(n_raw["main_messages"], d_raw["main_messages"]),

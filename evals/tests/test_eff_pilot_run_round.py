@@ -165,6 +165,120 @@ def test_refuses_api_key_and_out_in_checkout(tmp_path):
     finally:
         if inside.exists():
             inside.rmdir()
-    for bad in (["--arms", "B"], ["--fixtures", "f4"], ["--rounds", "4"]):
+    for bad in (["--arms", "B"], ["--fixtures", "f8"], ["--rounds", "4"]):
         p = subprocess.run([sys.executable, str(RUNNER), "--out", str(tmp_path / "x"), *bad], capture_output=True, text=True, env=_env())
         assert p.returncode == 2
+
+
+SL_EXPECTED = """Bash(mktemp -d:*)
+Bash(date +%F:*)
+Bash(sha256sum:*)
+Bash(git log:*)
+Bash(git show:*)
+Bash(python3 /tmp/pilot-out/workbench/skills/product-feature-spec/scripts/check_input.py:*)
+Bash(python3 $WORKBENCH_ROOT/skills/product-feature-spec/scripts/check_input.py:*)
+Bash(python3 /tmp/pilot-out/workbench/adapters/claude-code/build/default/skills/product-feature-spec/scripts/check_input.py:*)
+Bash(python3 /tmp/pilot-out/workbench/skills/product-feature-spec/scripts/lint_spec.py:*)
+Bash(python3 $WORKBENCH_ROOT/skills/product-feature-spec/scripts/lint_spec.py:*)
+Bash(python3 /tmp/pilot-out/workbench/adapters/claude-code/build/default/skills/product-feature-spec/scripts/lint_spec.py:*)
+Bash(bash /tmp/pilot-out/workbench/skills/ops-pull-request/scripts/pr-context.sh:*)
+Bash(bash $WORKBENCH_ROOT/skills/ops-pull-request/scripts/pr-context.sh:*)
+Bash(bash /tmp/pilot-out/workbench/adapters/claude-code/build/default/skills/ops-pull-request/scripts/pr-context.sh:*)
+Read(/tmp/pilot-out/work/*/tmp/**)
+Read(//tmp/pilot-out/work/*/tmp/**)
+Edit(/tmp/pilot-out/work/*/tmp/**)
+Edit(//tmp/pilot-out/work/*/tmp/**)""".splitlines()
+
+
+def test_fixture_dirs_and_turns():
+    mod = load()
+    assert mod.fixture_dir("f2").endswith("dlg/fixtures/f2")
+    assert mod.fixture_dir("f5").endswith("eff/fixtures/f5")
+    assert mod.turns_of("f1") == []
+    assert mod.turns_of("f3") == [("prompt-2.md", "always")]
+    assert mod.turns_of("f4") == [("prompt-2.md", "stopped"), ("prompt-3.md", "stopped")]
+
+
+def test_budgets_and_need():
+    mod = load()
+    assert mod.call_budget("f1") == "2" and mod.call_budget("f6") == "3"
+    assert mod.need_of("f7") == 4.0
+    assert mod.need_of("f3") == 4.0 and mod.need_of("f1") == 2.0
+
+
+def test_allowed_for_sl_fixtures():
+    mod = load()
+    out = "/tmp/pilot-out"
+    assert mod.allowed_for(out, "f3") == mod.allowed_tools(out)
+    assert mod.allowed_for(out, "f4") == mod.allowed_tools(out) + "," + ",".join(SL_EXPECTED)
+    for item in mod.sl_allowed(out):
+        assert not item.startswith(("Bash(env", "Bash(printenv", "Bash(git push")) and item != "Bash(python3:*)"
+
+
+def test_allowed_sl_matches_protocol():
+    text = PROTOCOL.read_text(encoding="utf-8")
+    m = re.search(r'--allowedTools \(f4 to f7\) "([^"]+)"', text)
+    assert m, "PROTOCOL.md must give the --allowedTools (f4 to f7) list"
+    out = "/tmp/pilot-out"
+    assert load().allowed_for(out, "f4") == m.group(1).replace("<out>", out)
+
+
+def test_dry_run_setup_sl_fixtures(tmp_path):
+    out = tmp_path / "out"
+    r = subprocess.run([sys.executable, str(RUNNER), "--arms", "A,E", "--fixtures", "f4,f7", "--rounds", "1",
+                        "--out", str(out), "--dry-run-setup"], capture_output=True, text=True, env=_env())
+    assert r.returncode == 0, r.stderr
+    folders = json.loads(r.stdout)
+    mod = load()
+    for rid, marker in (("A-f4-1", "src/moorings/fees.py"), ("E-f4-1", "src/moorings/fees.py"),
+                        ("A-f7-1", "src/trailhead/cli.py"), ("E-f7-1", "src/trailhead/cli.py")):
+        work, base = Path(folders[rid]["work"]), Path(folders[rid]["base"])
+        assert (work / marker).is_file()
+        tmp = work.parent / "tmp"
+        assert tmp.is_dir() and list(tmp.iterdir()) == []
+        assert _git(work, "status", "--porcelain") == ""
+        assert mod.tree_changes(str(work), str(base)) == []
+
+
+def test_snapshot_reads_only_code_paths(tmp_path):
+    mod = load()
+    (tmp_path / "src" / "__pycache__").mkdir(parents=True)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "src" / "a.py").write_text("a\n")
+    (tmp_path / "src" / "b.pyc").write_text("x")
+    (tmp_path / "src" / "__pycache__" / "c.py").write_text("c")
+    (tmp_path / "docs" / "d.md").write_text("d")
+    assert sorted(mod.snapshot(str(tmp_path), ["src/"])) == ["src/a.py"]
+
+
+OK = (0, {"is_error": False, "subtype": "success"}, False)
+
+
+def _converse(tmp_path, fx, writes, first=None):
+    mod = load()
+    (tmp_path / "src").mkdir()
+    (tmp_path.parent / (tmp_path.name + "-base") / "src").mkdir(parents=True)  # f3 compares with the baseline copy
+    calls = []
+
+    def call(text, resume):
+        n = len(calls)
+        calls.append(resume)
+        for rel in writes.get(n, []):
+            p = tmp_path / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("x\n")
+        return first if first and n == 0 else OK
+    results, status, stopped, n = mod.converse(fx, str(tmp_path), str(tmp_path.parent / (tmp_path.name + "-base")), call)
+    return stopped, n, len(results)
+
+
+def test_converse_follow_ups(tmp_path):
+    cases = [("f4", {0: ["docs/engineering/plans/p.md"], 1: ["src/x.py"]}, None, (True, 2, 2)),
+             ("f4", {0: ["src/x.py"]}, None, (False, 1, 1)),
+             ("f4", {}, None, (True, 3, 3)),
+             ("f4", {}, (1, {"is_error": True, "result": "boom"}, False), (None, 1, 1)),
+             ("f3", {0: ["src/x.py"]}, None, (False, 2, 2))]
+    for i, (fx, writes, first, want) in enumerate(cases):
+        d = tmp_path / str(i)
+        d.mkdir()
+        assert _converse(d, fx, writes, first) == want
