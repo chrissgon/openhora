@@ -80,5 +80,27 @@
       ],
       "milestone": true
     }
-  ]
+  ],
+  "by_level": {
+    "small": [
+      "tests",
+      "implement"
+    ],
+    "standard": [
+      "spec",
+      "tests",
+      "implement",
+      "pull-request"
+    ],
+    "large": [
+      "spec",
+      "design",
+      "tests",
+      "implement",
+      "integration",
+      "review",
+      "docs",
+      "pull-request"
+    ]
+  }
 }

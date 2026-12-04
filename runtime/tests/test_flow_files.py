@@ -172,3 +172,46 @@ def test_a_project_flow_accepts_a_skill_the_project_lists_and_a_workbench_flow_n
     assert set(loaded["tasks"][0]) == {"key", "skill", "title", "text", "depends_on", "milestone"}   # nothing is added to the task
     with pytest.raises(flow_files.FlowError, match="is not under skills/"):   # a flow of the workbench never accepts one
         flow_files.load("tidy-core", str(tmp_path), str(project))
+
+
+def test_the_four_code_flows_carry_the_levels_of_the_spec():
+    want = {
+        "fix-bug": (["tests", "implement"], ["root-cause", "tests", "implement", "pull-request"],
+                    ["root-cause", "tests", "implement", "review", "pull-request"]),
+        "code-change": (["implement"], ["implement", "pull-request"], ["implement", "pull-request"]),
+        "improve-code": (["refactor"], ["impact", "refactor", "pull-request"],
+                         ["impact", "options", "refactor", "review", "pull-request"]),
+        "build-feature": (["tests", "implement"], ["spec", "tests", "implement", "pull-request"],
+                          ["spec", "design", "tests", "implement", "integration", "review", "docs", "pull-request"]),
+    }
+    for name, (small, standard, large) in want.items():
+        data = json.loads((REPO / "flows" / f"{name}.json").read_text())
+        assert data["by_level"] == {"small": small, "standard": standard, "large": large}
+
+
+@pytest.mark.parametrize("by_level, word", [
+    ([1], "exactly the keys"),
+    ({"small": ["a"], "standard": ["a", "b"]}, "exactly the keys"),
+    ({"small": ["a"], "standard": ["a", "b"], "large": ["a", "b"], "huge": ["a", "b"]}, "exactly the keys"),
+    ({"small": [], "standard": ["a", "b"], "large": ["a", "b"]}, "at least one task key"),
+    ({"small": ["c"], "standard": ["a", "b"], "large": ["a", "b"]}, "not a task of the file"),
+    ({"small": ["b", "a"], "standard": ["a", "b"], "large": ["a", "b"]}, "in the order of the file"),
+    ({"small": ["a", "a"], "standard": ["a", "b"], "large": ["a", "b"]}, "in the order of the file"),
+    ({"small": ["a"], "standard": ["b"], "large": ["a", "b"]}, "leaves out a"),
+    ({"small": ["a"], "standard": ["a", "b"], "large": ["a"]}, "every task of the file"),
+])
+def test_a_by_level_that_is_not_well_formed_is_refused(tmp_path, by_level, word):
+    with pytest.raises(flow_files.FlowError) as e:
+        flow(tmp_path, {**GOOD, "by_level": by_level})
+    assert word in str(e.value)
+
+
+def test_by_level_stays_out_of_the_loaded_form_and_the_template_hash(tmp_path):
+    levels = {"small": ["b"], "standard": ["a", "b"], "large": ["a", "b"]}
+    (tmp_path / "x").mkdir()
+    (tmp_path / "y").mkdir()
+    with_levels = flow(tmp_path / "x", {**GOOD, "by_level": levels})
+    plain = flow(tmp_path / "y", GOOD)
+    assert "by_level" not in with_levels
+    assert flow_files.template_sha256(with_levels) == flow_files.template_sha256(plain)
+    assert "by_level" not in flow_files.load("fix-bug")
