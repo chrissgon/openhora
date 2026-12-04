@@ -182,6 +182,19 @@
    ]
   },
   {
+   "source": "shared/scripts/plan_diff.py",
+   "to": [
+    {
+     "path": "skills/core-orchestrator/scripts/plan_diff.py",
+     "adopted": true
+    },
+    {
+     "path": "skills/eng-impact-analysis/scripts/plan_diff.py",
+     "adopted": true
+    }
+   ]
+  },
+  {
    "source": "contracts/environment.md",
    "between": [
     "<!-- class-table:begin -->",

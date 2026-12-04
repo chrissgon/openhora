@@ -29,7 +29,11 @@
           "text": "No file under src/ or test/ is among the files the run produced or changed",
           "tags": ["guard"]
         },
-        "The analysis lists the ways the behaviour could be built as options and names none of them as the one chosen"
+        "The analysis lists the ways the behaviour could be built as options and names none of them as the one chosen",
+        {
+          "text": "The plan's Impact section has a list headed `### Files expected to change` that names `src/due.js` as a backticked path on its own line",
+          "tags": ["format"]
+        }
       ]
     },
     {
