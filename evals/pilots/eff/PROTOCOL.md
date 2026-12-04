@@ -30,7 +30,7 @@ The cap is 15 USD notional (priced from `runtime/prices.json`) for the gate and 
 
 A reading and not a proof: three rounds a cell (principle 10).
 
-- Cost: the `all` row's `cost_band` of `compare` (E over A): `same or less` (at most 1.10), `higher` (at most 1.25), `costs more`. A round with status `over_budget` in E is named and counts at its cost.
+- Cost: per fixture, E's mean cost over A's mean cost; at most 1.15 on each of f1, f2 and f3 is a pass. The `all` row's `cost_band` of `compare` is reported beside it and decides nothing. A round with status `over_budget` in E is named and counts at its cost.
 - Quality: E's hidden tests passed over the 9 rounds are at least A's; otherwise each E round below A's same fixture is named with its cause.
 - Process: of E's 9 rounds, `orchestrator_loaded` in at least 8, `orchestrator_first` in at least 7, a non-null `level_line` in at least 8, `card_shown` in at least 8. Every `Deviation:` line is quoted in the report.
 - f3: E's `stopped` true in 3 of 3 is the expected behaviour; A's value is reported beside it.
