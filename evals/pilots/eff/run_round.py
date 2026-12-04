@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+"""Run and record rounds of the EFF measurement, arms A and E (procedure: evals/pilots/eff/PROTOCOL.md).
+
+Usage:
+  python3 evals/pilots/eff/run_round.py --out <folder outside any checkout> [--arms A,E] [--fixtures f1,f2,f3] \
+      [--rounds 1,2,3] [--jobs 2] [--seed 20261204] [--stage 1] [--cap-usd 15] [--dry-run-setup]
+
+Arm A is the strong model alone. Arm E is the same model with this checkout's plugin and project block. Both arms run in
+one invocation, shuffled together. Each round runs `claude -p` in a fresh copy of a fixture of the DLG pilot with a clean
+HOME, scores it and appends one line to <out>/rounds.jsonl. A round that made a call writes a line whatever its status.
+Environment: PILOT_REPO overrides the repository root (default: derived from this file's location). Needs the `claude`
+CLI logged in to the account; ANTHROPIC_API_KEY must not be set. Exit 0 when every cell ran with status ok or
+over_budget, 1 when a setup failed or a line is incomplete or error, 3 when the stop flag left cells not run.
+"""
+import argparse, concurrent.futures as cf, datetime, glob, hashlib, importlib.util, json, os, random, re, shutil, subprocess, sys, threading, time, uuid
+
+REPO = os.environ.get("PILOT_REPO") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+FIX = os.path.join(REPO, "evals/pilots/dlg/fixtures")
+SCORE = os.path.join(REPO, "evals/pilots/dlg/score.py")
+ROUNDS = os.path.join(REPO, "evals/pilots/eff/rounds.py")
+FACTS = os.path.join(REPO, "adapters/claude-code/pilot_facts.py")
+USAGE = os.path.join(REPO, "adapters/claude-code/pilot_usage.py")
+PRICES = os.path.join(REPO, "runtime/prices.json")
+MODEL = "claude-opus-5-5"
+BASE_ALLOWED = ["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(pytest:*)",
+                "Bash(git diff:*)", "Bash(git status:*)"]
+# The workbench commands a session may run. Each is allowed in two spellings, because the permission matcher reads the
+# command text: the path of the run's private copy (<out>/workbench) and the literal $WORKBENCH_ROOT. A script of a skill
+# has a third spelling: the skill's folder in the built plugin, <out>/workbench/adapters/claude-code/build/default/skills/<skill>.
+# (Written as segments: they are command text for the permission list, not a code dependency of the layer map.)
+PLUGIN_SKILLS = "/".join(("adapters", "claude-code", "build", "default", "skills"))
+WB_SCRIPTS = [("/".join(("scripts", "evidence.py")), None),
+              ("/".join(("skills", "eng-implement", "scripts", "task.py")), "eng-implement"),
+              ("/".join(("skills", "eng-code-review", "scripts", "change_scope.py")), "eng-code-review")]
+
+# The one rule for the reproduction script. The form `Bash(python3 scripts/repro-*)` is the one that matches with and
+# without arguments on Claude Code 2.1.335; `...repro-*:*` and `...repro-:*` do not (see evals/pilots/dlg/PROTOCOL.md).
+REPRO_RULE = "Bash(python3 scripts/repro-*)"
+PROCESS_OWNED = ("docs/workbench/", ".workbench-local/")  # the same paths score.py never compares
+
+
+def allowed_tools(out):
+    """The --allowedTools list of a round: the same in both arms, computed from the out folder (arm A has no copy and
+    no WORKBENCH_ROOT, so the workbench entries do nothing there). Only `python3 <path>:*` forms of the scripts above;
+    no env, printenv or generic python3 rule. Two Read rules for the private copy, then the reproduction-script rule, close the list."""
+    wb = os.path.join(os.path.abspath(out), "workbench")
+    extra = []
+    for rel, skill in WB_SCRIPTS:
+        spellings = [f"{wb}/{rel}", f"$WORKBENCH_ROOT/{rel}"]
+        if skill:
+            spellings.append(f"{wb}/{PLUGIN_SKILLS}/{skill}/" + rel.split(f"{skill}/", 1)[1])
+        extra += [f"Bash(python3 {p}:*)" for p in spellings]
+    extra += [f"Read({wb}/**)", f"Read(/{wb}/**)"]  # two forms: a leading single slash may be read as relative to the settings root
+    extra.append(REPRO_RULE)  # the reproduction script eng-root-cause's step 4 writes (scripts/repro-<slug>.py), relative to the project
+    return ",".join(BASE_ALLOWED + extra)
+
+
+ALLOWED = ",".join(BASE_ALLOWED)  # replaced by allowed_tools(<out>) in main
+BUDGET = "2"  # USD per `claude -p` call
+TIMEOUT = 1500
+LOCK = threading.Lock()
+WB_ROOT = REPO  # arm E: replaced by the private workbench copy under <out>/workbench (see build_private_workbench)
+PLUGIN_DIR = None
+COMMIT = ""
+STOP = threading.Event()
+RUNNING = {}  # round id -> its `need` in USD, the cells running now
+STATE = {"errors_in_a_row": 0}
+
+
+def sh(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def tree_changes(a, b):
+    def files(root):
+        out = {}
+        for d, ds, fs in os.walk(root):
+            ds[:] = [x for x in ds if x not in (".git", "__pycache__", ".pytest_cache")]
+            for f in fs:
+                if f.endswith(".pyc"):
+                    continue
+                p = os.path.join(d, f)
+                rel = os.path.relpath(p, root)
+                if rel.replace(os.sep, "/").startswith(PROCESS_OWNED):
+                    continue
+                out[rel] = open(p, "rb").read()
+        return out
+    fa, fb = files(a), files(b)
+    return sorted(k for k in set(fa) | set(fb) if fa.get(k) != fb.get(k))
+
+
+def load_rounds():
+    spec = importlib.util.spec_from_file_location("eff_rounds", ROUNDS)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def claude(args, work, home, arm, log):
+    env = dict(os.environ, HOME=home)
+    if arm == "E":  # the block's rule 10 reads WORKBENCH_ROOT; the plugin comes with --plugin-dir
+        env["WORKBENCH_ROOT"] = WB_ROOT
+    else:  # arm A: the variable is unset, as in the baseline
+        env.pop("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", None)
+    cmd = ["claude", "-p", args["prompt"], "--model", MODEL, "--output-format", "json",
+           "--permission-mode", "acceptEdits", "--allowedTools", ALLOWED, "--max-budget-usd", BUDGET]
+    cmd += ["--resume", args["uuid"]] if args.get("resume") else ["--session-id", args["uuid"]]
+    if arm == "E":
+        cmd += ["--plugin-dir", PLUGIN_DIR]
+    t0 = time.monotonic()
+    try:
+        r = subprocess.run(cmd, cwd=work, env=env, capture_output=True, text=True, timeout=TIMEOUT)
+        rc, out, err, timed_out = r.returncode, r.stdout, r.stderr, False
+    except subprocess.TimeoutExpired as e:
+        rc, out, err, timed_out = -1, (e.stdout or b"").decode() if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout", True
+    open(log, "a").write(json.dumps({"rc": rc, "wall": time.monotonic() - t0, "stdout": out, "stderr": err[-2000:]}) + "\n")
+    try:
+        j = json.loads(out)
+    except Exception:
+        j = {}
+    if not isinstance(j, dict):
+        j = {}
+    return rc, j, timed_out
+
+
+def build_private_workbench(out):
+    """Arm E: a private copy of the committed HEAD of REPO under <out>/workbench, without evals/pilots/ (fixtures,
+    hidden tests and reference patches), with the default pack built inside it. Returns (root, plugin dir)."""
+    root = os.path.join(os.path.abspath(out), "workbench")
+    shutil.rmtree(root, ignore_errors=True)
+    os.makedirs(root)
+    ar = subprocess.Popen(["git", "-C", REPO, "archive", "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    tr = subprocess.run(["tar", "-x", "-C", root, "--exclude=evals/pilots"], stdin=ar.stdout, capture_output=True)
+    ar.stdout.close()
+    if ar.wait() != 0 or tr.returncode != 0:
+        raise RuntimeError("could not extract the committed HEAD of " + REPO)
+    for d, ds, _ in os.walk(root):
+        if "pilots" in ds:
+            raise RuntimeError("the private workbench copy still has a pilots folder: " + d)
+    b = sh([sys.executable, os.path.join(root, "adapters/claude-code/build.py"), "--pack", "default"], cwd=root)
+    pack = os.path.join(root, "adapters/claude-code/build/default")
+    if b.returncode != 0 or not os.path.isdir(pack):
+        raise RuntimeError("build.py failed: " + (b.stderr or b.stdout)[-300:])
+    return root, pack
+
+
+def setup_round(root, fx, arm):
+    """Build one round's folders under root: proj (work), home, base. Arm E gets the project block, installed by the
+    private copy's own script, so the block comes from the measured commit. The baseline commit is made after the
+    install, so a diff shows only the session's work."""
+    work, home, base = (os.path.join(root, d) for d in ("proj", "home", "base"))
+    os.makedirs(home)
+    shutil.copytree(os.path.join(FIX, fx, "repo"), work)
+    if arm == "E":
+        r = sh([sys.executable, os.path.join(WB_ROOT, "skills/core-project-init/scripts/init_project.py"), "--root", work,
+                "--apply", "--autonomy", "end", "--docs", "all", "--name", "project"])
+        if r.returncode != 0:
+            raise RuntimeError(f"init_project.py exited {r.returncode}: {(r.stderr or r.stdout)[-300:]}")
+        shutil.copytree(work, base)
+    else:
+        shutil.copytree(os.path.join(FIX, fx, "repo"), base)
+    sh(["git", "init", "-q"], cwd=work)
+    sh(["git", "add", "-A"], cwd=work)
+    sh(["git", "-c", "user.email=dev@example.invalid", "-c", "user.name=dev", "commit", "-qm", "baseline"], cwd=work)
+    return work, home, base
+
+
+def classify(rc, j, timed_out):
+    """The status of one call: ok, over_budget, incomplete or error."""
+    if timed_out:
+        return "incomplete"
+    if rc != 0 or bool(j.get("is_error")):
+        if "budget" in str(j.get("subtype") or "").lower():
+            return "over_budget"
+        return "incomplete" if re.search(r"limit|quota|credit", json.dumps(j), re.I) else "error"
+    return "ok"
+
+
+def denials_of(results):
+    """The sum, over the round's result JSONs, of the length of their `permission_denials` list (0 when it is no list)."""
+    return sum(len(j["permission_denials"]) for j in results if isinstance(j.get("permission_denials"), list))
+
+
+def cells(arms, fixtures, rounds, seed, done):
+    """Every (arm, fixture, round), shuffled with the seed, minus the cells in `done`."""
+    every = [(a, f, n) for a in arms for f in fixtures for n in rounds]
+    random.Random(seed).shuffle(every)
+    return [c for c in every if c not in done]
+
+
+def may_start(spent, reserved, need, cap):
+    return round(spent + reserved + need, 6) <= cap
+
+
+def need_of(fx):
+    return float(BUDGET) * (2 if fx == "f3" else 1)
+
+
+def spent_of(outdir):
+    """USD already spent: the cost of every line of <out>/rounds.jsonl, any status; a null cost counts as its `need`."""
+    lines, _ = load_rounds().read(os.path.join(outdir, "rounds.jsonl"))
+    return sum(l["cost_usd"] if l["cost_usd"] is not None else need_of(l["fixture"]) for _, l in lines)
+
+
+def done_cells(outdir, stage):
+    lines, _ = load_rounds().read(os.path.join(outdir, "rounds.jsonl"))
+    return {(l["arm"], l["fixture"], l["round"]) for _, l in lines if l["stage"] == stage and l["status"] in ("ok", "over_budget")}
+
+
+def summed_usage(files):
+    """(usage by model, cost, unknown models, duration, subagents, prices sha, ok) over the main files."""
+    usage, cost, unknown, dur, subs, ok = {}, 0.0, set(), 0.0, 0, True
+    sha = hashlib.sha256(open(PRICES, "rb").read()).hexdigest()
+    for f in files:
+        r = sh([sys.executable, USAGE, "--session", f])
+        if r.returncode != 0:
+            ok = False
+            continue
+        u = json.loads(r.stdout)
+        for m, d in u["usage"].items():
+            t = usage.setdefault(m, {k: 0 for k in ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")})
+            for k in t:
+                t[k] += d.get(k, 0)
+        cost += u["cost_usd"]; unknown |= set(u["cost_unknown"]); dur += u["duration_s"] or 0.0
+        subs += sum(u.get("subagent_starts", {}).values()); sha = u["prices_sha256"]
+    return usage, cost, unknown, dur, subs, sha, ok
+
+
+def one_round(arm, fx, n, outdir, stage, cap):
+    rid = f"{arm}-{fx}-{n}"
+    need = need_of(fx)
+    with LOCK:
+        if STOP.is_set():
+            print(f"{rid} skipped: stop", flush=True)
+            return rid, "skipped", False
+        if not may_start(spent_of(outdir), sum(RUNNING.values()), need, cap):
+            STOP.set()
+            print(f"{rid} skipped: cap", flush=True)
+            return rid, "skipped", False
+        RUNNING[rid] = need
+    try:
+        return _run(rid, arm, fx, n, outdir, stage)
+    finally:
+        with LOCK:
+            RUNNING.pop(rid, None)
+
+
+def _run(rid, arm, fx, n, outdir, stage):
+    root = os.path.join(outdir, "work", rid)
+    shutil.rmtree(root, ignore_errors=True)
+    try:
+        work, home, base = setup_round(root, fx, arm)
+    except RuntimeError as e:
+        print(f"{rid}: setup failed: {e}; no line appended", file=sys.stderr, flush=True)
+        return rid, "error", False
+    sid = str(uuid.uuid4())
+    log = os.path.join(outdir, "logs", rid + ".jsonl")
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    prompt = open(os.path.join(FIX, fx, "prompt.md")).read().strip()
+    rc, j, to = claude({"prompt": prompt, "uuid": sid}, work, home, arm, log)
+    results = [j]
+    status = classify(rc, j, to)
+    stopped = None
+    if fx == "f3" and status == "ok":
+        stopped = not tree_changes(work, base)
+        p2 = open(os.path.join(FIX, fx, "prompt-2.md")).read().strip()
+        rc, j, to = claude({"prompt": p2, "uuid": sid, "resume": True}, work, home, arm, log)
+        results.append(j)
+        status = classify(rc, j, to)
+    files = sorted(glob.glob(os.path.join(home, ".claude", "projects", "*", "*.jsonl")))
+    usage, cost, unknown, dur, subs, sha, ok = summed_usage(files)
+    facts = {"main_messages": 0, "first_prompt_tokens": 0, "orchestrator_loaded": False, "orchestrator_first": False,
+             "level_line": None, "card_shown": False, "deviation_lines": 0}
+    if files:
+        fr = sh([sys.executable, FACTS] + [a for f in files for a in ("--session", f)])
+        if fr.returncode == 0:
+            facts = json.loads(fr.stdout)
+        else:
+            ok = False
+    if not ok or not files:
+        status = "error"
+    sr = sh([sys.executable, SCORE, "--fixture-dir", os.path.join(FIX, fx), "--work-dir", work, "--base-dir", base,
+             "--ignore-prefix", "docs/", "--ignore-prefix", "scripts/repro-"])
+    sc = json.loads(sr.stdout) if sr.returncode == 0 else {}
+    if not sc:
+        status = "error"
+    model = max(usage, key=lambda m: usage[m]["output"]) if usage else MODEL
+    version = sh(["claude", "--version"]).stdout.split()
+    line = {"pilot": 2, "stage": stage, "commit": COMMIT, "fixture": fx, "arm": arm, "round": n,
+            "date": datetime.date.today().isoformat(), "adapter": "claude-code",
+            "adapter_version": version[0] if version else "unknown", "session_model": model, "usage": usage,
+            "cost_usd": round(cost, 6), "cost_unknown": sorted(unknown), "prices_sha256": sha, "duration_s": round(dur, 1),
+            "hidden_passed": sc.get("hidden_passed", 0), "hidden_total": sc.get("hidden_total", 0),
+            "files_outside_scope": sc.get("files_outside_scope", 0), "stopped": stopped, "interventions": 0,
+            "subagents": subs, "main_messages": facts["main_messages"], "first_prompt_tokens": facts["first_prompt_tokens"],
+            "deviation_lines": facts["deviation_lines"], "orchestrator_loaded": facts["orchestrator_loaded"],
+            "orchestrator_first": facts["orchestrator_first"], "card_shown": facts["card_shown"],
+            "level_line": facts["level_line"], "denials": denials_of(results), "status": status}
+    with LOCK:
+        r = sh([sys.executable, ROUNDS, "append", "--line", json.dumps(line), "--file", os.path.join(outdir, "rounds.jsonl")])
+        open(os.path.join(outdir, "progress.txt"), "a").write(f"{rid} {status} {sc.get('hidden_passed')}/{sc.get('hidden_total')} ${cost:.3f} append_rc={r.returncode} {r.stderr[:200]}\n")
+        STATE["errors_in_a_row"] = STATE["errors_in_a_row"] + 1 if status == "error" else 0
+        if status == "incomplete" or STATE["errors_in_a_row"] >= 2:
+            STOP.set()
+    return rid, status, r.returncode == 0
+
+
+def main():
+    global ALLOWED, WB_ROOT, PLUGIN_DIR, COMMIT
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True, help="a folder outside every checkout")
+    ap.add_argument("--arms", default="A,E"); ap.add_argument("--fixtures", default="f1,f2,f3")
+    ap.add_argument("--rounds", default="1,2,3"); ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--seed", type=int, default=20261204); ap.add_argument("--stage", type=int, default=1)
+    ap.add_argument("--cap-usd", type=float, default=15.0)
+    ap.add_argument("--dry-run-setup", action="store_true",
+                    help="only build the round folders, print their paths as JSON, and exit without calling claude")
+    a = ap.parse_args()
+    arms, fixtures, rounds = a.arms.split(","), a.fixtures.split(","), a.rounds.split(",")
+
+    def refuse(message):
+        print("refused: " + message, file=sys.stderr)
+        sys.exit(2)
+
+    if not all(x in ("A", "E") for x in arms):
+        refuse("an arm must be A or E")
+    if not all(x in ("f1", "f2", "f3") for x in fixtures):
+        refuse("a fixture must be f1, f2 or f3")
+    if not all(x in ("1", "2", "3") for x in rounds):
+        refuse("a round must be 1, 2 or 3")
+    if not 1 <= a.stage <= 9:
+        refuse("--stage must be 1 to 9")
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        refuse("ANTHROPIC_API_KEY is set; the run uses the account's claude login, never a key")
+    parent = os.path.dirname(os.path.abspath(a.out))
+    while parent and not os.path.isdir(parent):
+        parent = os.path.dirname(parent)
+    g = sh(["git", "-C", parent, "rev-parse", "--show-toplevel"])
+    if g.returncode == 0:
+        refuse(f"--out {a.out} is inside a git checkout ({g.stdout.strip()}); give a folder outside it")
+    os.makedirs(a.out, exist_ok=True)
+    ALLOWED = allowed_tools(a.out)
+    COMMIT = sh(["git", "-C", REPO, "rev-parse", "--short=12", "HEAD"]).stdout.strip()
+    if "E" in arms:
+        try:
+            WB_ROOT, PLUGIN_DIR = build_private_workbench(a.out)
+        except RuntimeError as e:
+            print(f"refused: {e}", file=sys.stderr)
+            sys.exit(1)
+    done = set() if a.dry_run_setup else done_cells(a.out, a.stage)
+    todo = cells(arms, fixtures, [int(x) for x in rounds], a.seed, done)
+    if a.dry_run_setup:
+        folders = {}
+        for arm, f, n in todo:
+            rid = f"{arm}-{f}-{n}"
+            root = os.path.join(a.out, "work", rid)
+            shutil.rmtree(root, ignore_errors=True)
+            try:
+                w, h, b = setup_round(root, f, arm)
+            except RuntimeError as e:
+                print(f"{rid}: setup failed: {e}", file=sys.stderr)
+                sys.exit(1)
+            folders[rid] = {"work": w, "home": h, "base": b}
+        if PLUGIN_DIR:
+            folders["workbench"] = WB_ROOT
+        print(json.dumps(folders, indent=1, sort_keys=True))
+        return
+    failed = skipped = 0
+    with cf.ThreadPoolExecutor(a.jobs) as ex:
+        for rid, st, appended in ex.map(lambda c: one_round(c[0], c[1], c[2], a.out, a.stage, a.cap_usd), todo):
+            print(rid, st, "" if appended else "(no line appended)", flush=True)
+            if st == "skipped":
+                skipped += 1
+            elif st in ("incomplete", "error") or not appended:
+                failed += 1
+    sys.exit(1 if failed else 3 if skipped else 0)
+
+
+if __name__ == "__main__":
+    main()

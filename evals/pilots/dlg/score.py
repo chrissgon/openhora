@@ -17,7 +17,7 @@ from pytest's junit-xml file. The copy's own conftest.py and pytest settings are
 base folder by file content (.git, __pycache__, .pytest_cache and *.pyc are ignored); a changed, added or removed path
 that is not in `expected.json`'s `scope` (a file, or a folder prefix ending in /) is outside the scope.
 Process-owned paths are never compared, in either arm: anything under `docs/workbench/` and `.workbench-local/`
-(the workbench writes briefs, state and evidence there by design).
+(the workbench writes briefs, state and evidence there by design). `--ignore-prefix P` (repeatable) adds P to them for that run only.
 hidden_total is the number in `expected.json` (`hidden_tests`) when it has one, else the count pytest reports; a run
 that collects nothing or times out passes 0.
 
@@ -65,9 +65,10 @@ def _same(a: str, b: str) -> bool:
 PROCESS_OWNED = ("docs/workbench/", ".workbench-local/")
 
 
-def changed(work: str, base: str) -> list:
-    w = {k: v for k, v in tree(work).items() if not k.startswith(PROCESS_OWNED)}
-    b = {k: v for k, v in tree(base).items() if not k.startswith(PROCESS_OWNED)}
+def changed(work: str, base: str, ignore=()) -> list:
+    owned = PROCESS_OWNED + tuple(ignore)
+    w = {k: v for k, v in tree(work).items() if not k.startswith(owned)}
+    b = {k: v for k, v in tree(base).items() if not k.startswith(owned)}
     return sorted(p for p in set(w) | set(b) if p not in w or p not in b or not _same(w[p], b[p]))
 
 
@@ -115,6 +116,8 @@ def main(argv=None) -> int:
     parser.add_argument("--work-dir", required=True, help="the round's final repository")
     parser.add_argument("--base-dir", required=True, help="a pristine copy of the fixture's repo/")
     parser.add_argument("--timeout", type=int, default=TIMEOUT_DEFAULT, help="seconds for the hidden tests")
+    parser.add_argument("--ignore-prefix", action="append", default=[], metavar="P",
+                        help="also never compare paths that start with P (repeatable; default none)")
     args = parser.parse_args(argv)
 
     def bad(message):
@@ -141,7 +144,7 @@ def main(argv=None) -> int:
     total = expected.get("hidden_tests") if isinstance(expected.get("hidden_tests"), int) else counted
     if total is None:
         total = 0
-    files = changed(args.work_dir, args.base_dir)
+    files = changed(args.work_dir, args.base_dir, args.ignore_prefix)
     outside = [p for p in files if not in_scope(p, scope)]
     if note:
         print(f"score: {note}", file=sys.stderr)

@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = []
+# ///
+"""The result lines of the EFF measurement (pilot 2): validate, append, summary, compare.
+
+  python3 evals/pilots/eff/rounds.py validate [--file results/stage1-rounds.jsonl]
+  python3 evals/pilots/eff/rounds.py append [--line '<json>'] [--file F]       (the line from stdin when no --line)
+  python3 evals/pilots/eff/rounds.py summary [--file F]
+  python3 evals/pilots/eff/rounds.py compare [--file F] [--against G] [--num E] [--den A] [--stage-num N]
+                                             [--stage-den M] [--format json|markdown]
+
+A line has exactly the fields of spec section 4.1 of stage1-measure-spec.md and only closed values: no free text.
+A line is counted when its status is `ok` or `over_budget`; the others (`incomplete`, `error`) are kept and never enter
+a figure. `validate` also refuses two counted lines for the same (stage, arm, fixture, round).
+`summary` prints the figures per (stage, arm, fixture) and per (stage, arm) as `all`. `compare` sets the counted lines of
+one arm and stage beside another's (default: arm E over arm A), with the ratios of cost, model calls and first prompt.
+
+Data on stdout, diagnostics on stderr. Exit 0 when fine, 2 on an invalid file or line, bad input or an empty group.
+Standard library only. Runs on Python 3.9.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_FILE = os.path.join(HERE, "results", "stage1-rounds.jsonl")
+MAX_STRING = 80
+USAGE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
+FIELDS = ("pilot", "stage", "commit", "fixture", "arm", "round", "date", "adapter", "adapter_version", "session_model",
+          "usage", "cost_usd", "cost_unknown", "prices_sha256", "duration_s", "hidden_passed", "hidden_total",
+          "files_outside_scope", "stopped", "interventions", "subagents", "main_messages", "first_prompt_tokens",
+          "deviation_lines", "orchestrator_loaded", "orchestrator_first", "card_shown", "level_line", "denials", "status")
+INT_FIELDS = ("hidden_passed", "hidden_total", "files_outside_scope", "interventions", "subagents", "main_messages",
+              "first_prompt_tokens", "deviation_lines", "denials")
+BOOL_FIELDS = ("orchestrator_loaded", "orchestrator_first", "card_shown")
+STATUSES = ("ok", "over_budget", "incomplete", "error")
+COUNTED = ("ok", "over_budget")
+LEVELS = ("small", "standard", "large", "other")
+FIXTURES = ("f1", "f2", "f3")
+WORD = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@+-]*$")  # an id or a version: no whitespace, no free text
+SHA = re.compile(r"^[0-9a-f]{64}$")
+COMMIT = re.compile(r"^[0-9a-f]{12}$")
+
+
+def _is_int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
+def _is_num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 and v == v and v != float("inf")
+
+
+def _word(v) -> bool:
+    return isinstance(v, str) and 0 < len(v) <= MAX_STRING and WORD.match(v) is not None
+
+
+def check(line) -> list:
+    """The list of problems of one parsed line (empty when it is valid)."""
+    if not isinstance(line, dict):
+        return ["the line is not a JSON object"]
+    errors = [f"missing field: {k}" for k in FIELDS if k not in line]
+    errors += [f"unknown field: {k}" for k in line if k not in FIELDS]
+    if errors:
+        return errors
+
+    def need(ok, name, why):
+        if not ok:
+            errors.append(f"{name}: {why}")
+
+    for k in INT_FIELDS:
+        need(_is_int(line[k]), k, "must be a whole number of 0 or more")
+    for k in BOOL_FIELDS:
+        need(isinstance(line[k], bool), k, "must be true or false")
+    need(isinstance(line["pilot"], int) and not isinstance(line["pilot"], bool) and line["pilot"] == 2, "pilot", "must be 2")
+    need(isinstance(line["stage"], int) and not isinstance(line["stage"], bool) and 1 <= line["stage"] <= 9, "stage",
+         "must be a whole number from 1 to 9")
+    need(isinstance(line["commit"], str) and COMMIT.match(line["commit"]) is not None, "commit",
+         "must be 12 lower-case hex characters")
+    need(line["fixture"] in FIXTURES, "fixture", "must be f1, f2 or f3")
+    need(line["arm"] in ("A", "E"), "arm", "must be A or E")
+    need(line["round"] in (1, 2, 3) and not isinstance(line["round"], bool), "round", "must be 1, 2 or 3")
+    need(line["status"] in STATUSES, "status", "must be ok, over_budget, incomplete or error")
+    need(line["level_line"] is None or line["level_line"] in LEVELS, "level_line",
+         "must be small, standard, large, other or null")
+    date = line["date"]
+    try:
+        good = isinstance(date, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) and datetime.date.fromisoformat(date)
+    except ValueError:
+        good = False
+    need(bool(good), "date", "must be YYYY-MM-DD")
+    for k in ("adapter", "adapter_version", "session_model"):
+        need(_word(line[k]), k, f"must be a non-empty string of at most {MAX_STRING} characters with no whitespace")
+    need(isinstance(line["prices_sha256"], str) and SHA.match(line["prices_sha256"]) is not None, "prices_sha256",
+         "must be 64 lower-case hex characters")
+    need(line["cost_usd"] is None or _is_num(line["cost_usd"]), "cost_usd", "must be a number of 0 or more, or null")
+    need(_is_num(line["duration_s"]), "duration_s", "must be a number of 0 or more")
+    unknown = line["cost_unknown"]
+    need(isinstance(unknown, list) and all(_word(m) for m in unknown), "cost_unknown", "must be a list of model ids")
+    usage = line["usage"]
+    if not isinstance(usage, dict):
+        errors.append("usage: must be an object by model id")
+    else:
+        for model, row in usage.items():
+            need(_word(model), "usage", f"model id {str(model)[:20]!r} is not a plain id")
+            if not (isinstance(row, dict) and set(row) == set(USAGE_FIELDS) and all(_is_int(v) for v in row.values())):
+                errors.append(f"usage[{str(model)[:20]}]: must have exactly {', '.join(USAGE_FIELDS)} as whole numbers")
+    if _is_int(line["hidden_passed"]) and _is_int(line["hidden_total"]):
+        need(line["hidden_passed"] <= line["hidden_total"], "hidden_passed", "is more than hidden_total")
+    if line["orchestrator_first"] is True:
+        need(line["orchestrator_loaded"] is True, "orchestrator_first", "is true but orchestrator_loaded is not")
+    stopped = line["stopped"]
+    if line["fixture"] == "f3":
+        need(stopped in (True, False, None), "stopped", "must be true, false or null")
+    else:
+        need(stopped is None, "stopped", "must be null unless the fixture is f3")
+    return errors
+
+
+def cell(line) -> tuple:
+    return (line["stage"], line["arm"], line["fixture"], line["round"])
+
+
+def counted(line) -> bool:
+    return line["status"] in COUNTED
+
+
+def read(path: str):
+    """([(line number, parsed line)], [problem strings]) of a result file; a missing file holds no lines."""
+    lines, problems = [], []
+    if not os.path.isfile(path):
+        return lines, problems
+    seen = {}
+    with open(path, encoding="utf-8") as f:
+        for number, text in enumerate(f, 1):
+            if not text.strip():
+                continue
+            try:
+                parsed = json.loads(text)
+            except ValueError:
+                problems.append(f"line {number}: not JSON")
+                continue
+            errs = check(parsed)
+            problems += [f"line {number}: {e}" for e in errs]
+            if errs:
+                continue
+            lines.append((number, parsed))
+            if counted(parsed):
+                if cell(parsed) in seen:
+                    problems.append(f"line {number}: a second counted line for stage {parsed['stage']}, arm {parsed['arm']}, "
+                                    f"fixture {parsed['fixture']}, round {parsed['round']} (the first is line {seen[cell(parsed)]})")
+                seen.setdefault(cell(parsed), number)
+    return lines, problems
+
+
+def _mean(values):
+    return sum(values) / len(values) if values else None
+
+
+def _round(value, places):
+    return None if value is None else round(value, places)
+
+
+def figures(rows, f3_like: bool):
+    """(the figures of a group of lines, the raw means) over the counted lines; `rows` holds every line of the group."""
+    kept = [r for r in rows if counted(r)]
+    costs = [r["cost_usd"] for r in kept if r["cost_usd"] is not None and not r["cost_unknown"]]
+    raw = {"cost": _mean(costs), "main_messages": _mean([r["main_messages"] for r in kept]),
+           "first_prompt_tokens": _mean([r["first_prompt_tokens"] for r in kept]),
+           "duration_s": _mean([r["duration_s"] for r in kept])}
+    levels = {k: 0 for k in LEVELS + ("none",)}
+    for r in kept:
+        levels[r["level_line"] if r["level_line"] is not None else "none"] += 1
+    out = {"rounds": len(kept), "not_counted": len(rows) - len(kept),
+           "over_budget": sum(1 for r in kept if r["status"] == "over_budget"),
+           "cost_usd_mean": _round(raw["cost"], 6), "cost_usd_min": min(costs) if costs else None,
+           "cost_usd_max": max(costs) if costs else None, "cost_rounds_counted": len(costs),
+           "hidden_passed": sum(r["hidden_passed"] for r in kept), "hidden_total": sum(r["hidden_total"] for r in kept),
+           "main_messages_mean": _round(raw["main_messages"], 1),
+           "first_prompt_tokens_mean": _round(raw["first_prompt_tokens"], 1),
+           "duration_s_mean": _round(raw["duration_s"], 1), "subagents_sum": sum(r["subagents"] for r in kept),
+           "orchestrator_loaded": sum(1 for r in kept if r["orchestrator_loaded"]),
+           "orchestrator_first": sum(1 for r in kept if r["orchestrator_first"]),
+           "card_shown": sum(1 for r in kept if r["card_shown"]), "level_line": levels,
+           "deviation_lines_sum": sum(r["deviation_lines"] for r in kept), "denials_sum": sum(r["denials"] for r in kept),
+           "files_outside_scope_sum": sum(r["files_outside_scope"] for r in kept)}
+    if f3_like:
+        out["stopped_true"] = sum(1 for r in kept if r["stopped"] is True)
+    return out, raw
+
+
+def summarize(lines) -> list:
+    groups = {}
+    for _, line in lines:
+        groups.setdefault((line["stage"], line["arm"], line["fixture"]), []).append(line)
+        groups.setdefault((line["stage"], line["arm"], "all"), []).append(line)
+    out = []
+    for (stage, arm, fixture), rows in sorted(groups.items()):
+        fig, _ = figures(rows, fixture in ("f3", "all"))
+        out.append({"stage": stage, "arm": arm, "fixture": fixture, **fig})
+    return out
+
+
+def _ratio(num, den):
+    if num is None or den is None or den == 0:
+        return None
+    return round(num / den, 3)
+
+
+def _band(ratio):
+    if ratio is None:
+        return None
+    return "same or less" if ratio <= 1.10 else "higher" if ratio <= 1.25 else "costs more"
+
+
+def compare(num_lines, den_lines, spec) -> list:
+    """Rows for f1, f2, f3 and all; raises ValueError on an empty group."""
+    rows = []
+    for fixture in FIXTURES + ("all",):
+        pick = (lambda ls: [r for _, r in ls if counted(r) and (fixture == "all" or r["fixture"] == fixture)])
+        n_rows, d_rows = pick(num_lines), pick(den_lines)
+        if not n_rows or not d_rows:
+            raise ValueError(f"no counted line in {'the numerator' if not n_rows else 'the denominator'} for {fixture}")
+        n_fig, n_raw = figures(n_rows, fixture in ("f3", "all"))
+        d_fig, d_raw = figures(d_rows, fixture in ("f3", "all"))
+        row = {"fixture": fixture, "num": n_fig, "den": d_fig,
+               "cost_ratio": _ratio(n_raw["cost"], d_raw["cost"]),
+               "main_messages_ratio": _ratio(n_raw["main_messages"], d_raw["main_messages"]),
+               "first_prompt_tokens_ratio": _ratio(n_raw["first_prompt_tokens"], d_raw["first_prompt_tokens"]),
+               "hidden": f"{n_fig['hidden_passed']}/{n_fig['hidden_total']} vs {d_fig['hidden_passed']}/{d_fig['hidden_total']}",
+               "denials": f"{n_fig['denials_sum']} vs {d_fig['denials_sum']}"}
+        if fixture == "all":
+            row["cost_band"] = _band(row["cost_ratio"])
+        rows.append(row)
+    return rows
+
+
+def _cell(value) -> str:
+    return "-" if value is None else str(value)
+
+
+def markdown(rows, num_label: str, den_label: str) -> str:
+    head = ["fixture", f"cost {num_label}", f"cost {den_label}", "cost ratio", "cost band", "calls ratio",
+            "first prompt ratio", "hidden", "denials"]
+    out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for r in rows:
+        out.append("| " + " | ".join(_cell(v) for v in (
+            r["fixture"], r["num"]["cost_usd_mean"], r["den"]["cost_usd_mean"], r["cost_ratio"], r.get("cost_band"),
+            r["main_messages_ratio"], r["first_prompt_tokens_ratio"], r["hidden"], r["denials"])) + " |")
+    return "\n".join(out)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Validate, append, summarise and compare the measurement's result lines.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name, text in (("validate", "check every line of the file"), ("append", "validate one line and append it"),
+                       ("summary", "print the figures per stage, arm and fixture"),
+                       ("compare", "set one arm and stage beside another")):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("--file", default=DEFAULT_FILE, help="the result file (default: results/stage1-rounds.jsonl beside this script)")
+        if name == "append":
+            p.add_argument("--line", help="the line as JSON (default: read from stdin)")
+        if name == "compare":
+            p.add_argument("--against", help="the file of the denominator (default: --file)")
+            p.add_argument("--num", default="E", choices=("A", "E"), help="the numerator's arm (default E)")
+            p.add_argument("--den", default="A", choices=("A", "E"), help="the denominator's arm (default A)")
+            p.add_argument("--stage-num", type=int, help="the numerator's stage (default: the highest in --file)")
+            p.add_argument("--stage-den", type=int, help="the denominator's stage (default: the numerator's)")
+            p.add_argument("--format", default="json", choices=("json", "markdown"))
+    args = parser.parse_args(argv)
+
+    if args.command == "append":
+        text = args.line if args.line is not None else sys.stdin.read()
+        try:
+            parsed = json.loads(text)
+        except ValueError:
+            print("rounds: the line is not JSON", file=sys.stderr)
+            return 2
+        errors = check(parsed)
+        if not errors and counted(parsed):
+            old, _ = read(args.file)
+            if any(counted(r) and cell(r) == cell(parsed) for _, r in old):
+                errors = ["the file already has a counted line for this stage, arm, fixture and round"]
+        if errors:
+            print("\n".join("rounds: " + e for e in errors), file=sys.stderr)
+            return 2
+        os.makedirs(os.path.dirname(os.path.abspath(args.file)), exist_ok=True)
+        with open(args.file, "a", encoding="utf-8") as f:
+            f.write(json.dumps(parsed, sort_keys=True, separators=(",", ":")) + "\n")
+        print(f"appended to {args.file}")
+        return 0
+
+    lines, problems = read(args.file)
+    if problems:
+        print("\n".join("rounds: " + p for p in problems), file=sys.stderr)
+        return 2
+    if args.command == "validate":
+        print(f"ok: {len(lines)} line(s)")
+        return 0
+    if args.command == "summary":
+        print(json.dumps(summarize(lines), indent=2))
+        return 0
+
+    other = lines
+    if args.against and os.path.abspath(args.against) != os.path.abspath(args.file):
+        other, problems = read(args.against)
+        if problems or not os.path.isfile(args.against):
+            print("\n".join("rounds: " + p for p in problems) or f"rounds: --against is not a file: {args.against}", file=sys.stderr)
+            return 2
+    if not lines:
+        print("rounds: the file holds no line", file=sys.stderr)
+        return 2
+    stage_num = args.stage_num if args.stage_num is not None else max(r["stage"] for _, r in lines)
+    stage_den = args.stage_den if args.stage_den is not None else stage_num
+    num = [(n, r) for n, r in lines if r["arm"] == args.num and r["stage"] == stage_num]
+    den = [(n, r) for n, r in other if r["arm"] == args.den and r["stage"] == stage_den]
+    try:
+        rows = compare(num, den, args)
+    except ValueError as e:
+        print(f"rounds: {e}", file=sys.stderr)
+        return 2
+    if args.format == "markdown":
+        print(markdown(rows, f"{args.num}{stage_num}", f"{args.den}{stage_den}"))
+    else:
+        print(json.dumps({"num": {"arm": args.num, "stage": stage_num}, "den": {"arm": args.den, "stage": stage_den},
+                          "rows": rows}, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

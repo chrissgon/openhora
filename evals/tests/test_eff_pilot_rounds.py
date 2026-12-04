@@ -1,0 +1,182 @@
+"""Tests for the EFF measurement's result lines (evals/pilots/eff/rounds.py). Offline, no model."""
+from __future__ import annotations
+
+import copy
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "evals/pilots/eff/rounds.py"
+
+LINE = {"pilot": 2, "stage": 1, "commit": "0123456789ab", "fixture": "f1", "arm": "E", "round": 1, "date": "2026-12-04",
+        "adapter": "claude-code", "adapter_version": "2.1.336", "session_model": "claude-opus-5-5",
+        "usage": {"claude-opus-5-5": {"input": 10, "output": 20, "cache_read": 30, "cache_write_5m": 40, "cache_write_1h": 0}},
+        "cost_usd": 0.5, "cost_unknown": [], "prices_sha256": "a" * 64, "duration_s": 100.0, "hidden_passed": 5,
+        "hidden_total": 5, "files_outside_scope": 0, "stopped": None, "interventions": 0, "subagents": 0,
+        "main_messages": 20, "first_prompt_tokens": 1000, "deviation_lines": 0, "orchestrator_loaded": True,
+        "orchestrator_first": True, "card_shown": True, "level_line": "small", "denials": 0, "status": "ok"}
+
+
+def line(**kw):
+    out = copy.deepcopy(LINE)
+    out.update(kw)
+    return out
+
+
+def load():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("eff_rounds", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def run(*args, stdin=None):
+    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, input=stdin)
+
+
+def write(path, lines):
+    path.write_text("".join(json.dumps(l) + "\n" for l in lines))
+    return str(path)
+
+
+def test_valid_line_passes(tmp_path):
+    assert load().check(LINE) == []
+    f = tmp_path / "out" / "r.jsonl"
+    p = run("append", "--line", json.dumps(LINE), "--file", str(f))
+    assert p.returncode == 0, p.stderr
+    assert run("validate", "--file", str(f)).stdout.strip() == "ok: 1 line(s)"
+    assert run("append", "--file", str(f), stdin=json.dumps(line(round=2))).returncode == 0
+    assert run("validate", "--file", str(f)).stdout.strip() == "ok: 2 line(s)"
+
+
+def test_missing_and_unknown_fields_refused():
+    mod = load()
+    missing = {k: v for k, v in LINE.items() if k != "denials"}
+    assert any("missing field: denials" in e for e in mod.check(missing))
+    assert any("unknown field: note" in e for e in mod.check(line(note="free text")))
+    assert any("unknown field: review_rounds" in e for e in mod.check(line(review_rounds=0)))
+    assert mod.check([1]) == ["the line is not a JSON object"]
+
+
+@pytest.mark.parametrize("change", [
+    {"arm": "B"}, {"status": "done"}, {"level_line": "big"}, {"card_shown": 1}, {"commit": "0123456"}, {"pilot": 1},
+    {"orchestrator_first": True, "orchestrator_loaded": False}, {"stage": 0}, {"stage": 10}, {"round": 4},
+    {"fixture": "f4"}, {"hidden_passed": 6}, {"denials": -1}, {"denials": True}, {"cost_usd": "1"},
+    {"date": "2026-13-01"}, {"prices_sha256": "xyz"}, {"usage": {"m": {"input": 1}}}, {"adapter_version": "two words"}])
+def test_closed_values_refused(change):
+    assert load().check(line(**change)) != []
+
+
+def test_stopped_only_for_f3():
+    mod = load()
+    assert mod.check(line(stopped=True)) != []
+    assert mod.check(line(fixture="f3", stopped=True)) == []
+    assert mod.check(line(fixture="f3", stopped=False)) == []
+    assert mod.check(line(fixture="f3", stopped=None)) == []
+    assert mod.check(line(fixture="f3", stopped="yes")) != []
+
+
+def test_two_counted_lines_for_one_cell_refused(tmp_path):
+    f = write(tmp_path / "r.jsonl", [line(), line(status="over_budget")])
+    p = run("validate", "--file", f)
+    assert p.returncode == 2 and "second counted line" in p.stderr
+    g = write(tmp_path / "g.jsonl", [line(status="incomplete"), line(), line(status="error")])
+    assert run("validate", "--file", g).returncode == 0
+    assert run("append", "--line", json.dumps(line()), "--file", g).returncode == 2
+    assert run("append", "--line", json.dumps(line(status="error")), "--file", g).returncode == 0
+
+
+def test_summary_figures(tmp_path):
+    rows = [line(round=1, cost_usd=0.2, main_messages=10, first_prompt_tokens=100, duration_s=10.0, level_line="small"),
+            line(round=2, cost_usd=0.4, main_messages=20, first_prompt_tokens=200, duration_s=20.0, level_line=None,
+                 card_shown=False, orchestrator_first=False, subagents=1, denials=2, deviation_lines=3, status="over_budget"),
+            line(round=3, cost_usd=9.0, status="error"),
+            line(fixture="f3", round=1, stopped=True, cost_usd=0.6, level_line="large"),
+            line(fixture="f3", round=2, stopped=False, cost_usd=0.8, cost_unknown=["x-model"], level_line="other"),
+            line(arm="A", fixture="f1", round=1, cost_usd=0.1, orchestrator_loaded=False, orchestrator_first=False,
+                 card_shown=False, level_line=None)]
+    p = run("summary", "--file", write(tmp_path / "r.jsonl", rows))
+    assert p.returncode == 0, p.stderr
+    groups = {(g["arm"], g["fixture"]): g for g in json.loads(p.stdout)}
+    e1 = groups[("E", "f1")]
+    assert e1["rounds"] == 2 and e1["not_counted"] == 1 and e1["over_budget"] == 1
+    assert (e1["cost_usd_mean"], e1["cost_usd_min"], e1["cost_usd_max"], e1["cost_rounds_counted"]) == (0.3, 0.2, 0.4, 2)
+    assert e1["main_messages_mean"] == 15.0 and e1["first_prompt_tokens_mean"] == 150.0 and e1["duration_s_mean"] == 15.0
+    assert e1["subagents_sum"] == 1 and e1["denials_sum"] == 2 and e1["deviation_lines_sum"] == 3
+    assert (e1["orchestrator_loaded"], e1["orchestrator_first"], e1["card_shown"]) == (2, 1, 1)
+    assert e1["level_line"] == {"small": 1, "standard": 0, "large": 0, "other": 0, "none": 1}
+    assert "stopped_true" not in e1
+    f3 = groups[("E", "f3")]
+    assert f3["stopped_true"] == 1 and f3["cost_usd_mean"] == 0.6 and f3["cost_rounds_counted"] == 1
+    assert f3["level_line"]["large"] == 1 and f3["level_line"]["other"] == 1
+    everything = groups[("E", "all")]
+    assert everything["rounds"] == 4 and everything["not_counted"] == 1 and everything["stopped_true"] == 1
+    assert groups[("A", "f1")]["rounds"] == 1
+
+
+def _both(tmp_path, ratio_cost):
+    rows = []
+    for fx in ("f1", "f2", "f3"):
+        rows.append(line(arm="A", fixture=fx, cost_usd=1.0, main_messages=10, first_prompt_tokens=100))
+        rows.append(line(arm="E", fixture=fx, cost_usd=ratio_cost, main_messages=15, first_prompt_tokens=50))
+    return write(tmp_path / "r.jsonl", rows)
+
+
+def test_compare_ratios_and_band(tmp_path):
+    def out(cost, *extra):
+        p = run("compare", "--file", _both(tmp_path, cost), *extra)
+        assert p.returncode == 0, p.stderr
+        return json.loads(p.stdout)["rows"]
+    rows = out(1.1)
+    allrow = rows[-1]
+    assert [r["fixture"] for r in rows] == ["f1", "f2", "f3", "all"]
+    assert allrow["cost_ratio"] == 1.1 and allrow["cost_band"] == "same or less"
+    assert allrow["main_messages_ratio"] == 1.5 and allrow["first_prompt_tokens_ratio"] == 0.5
+    assert allrow["hidden"] == "15/15 vs 15/15" and allrow["denials"] == "0 vs 0"
+    assert "cost_band" not in rows[0]
+    assert out(1.101)[-1]["cost_band"] == "higher"
+    assert out(1.25)[-1]["cost_band"] == "higher"
+    assert out(1.251)[-1]["cost_band"] == "costs more"
+    assert out(0.3333333)[-1]["cost_ratio"] == 0.333 and out(0.3333333)[-1]["cost_band"] == "same or less"
+    zero = load().compare([(1, line(fixture=f)) for f in ("f1", "f2", "f3")],
+                          [(1, line(arm="A", fixture=f, cost_usd=0.0)) for f in ("f1", "f2", "f3")], None)
+    assert zero[-1]["cost_ratio"] is None and zero[-1]["cost_band"] is None
+
+
+def test_compare_against_other_file_and_stage(tmp_path):
+    s1 = write(tmp_path / "s1.jsonl", [line(arm=a, fixture=f, cost_usd=1.0 if a == "A" else 0.8, stage=1)
+                                       for a in "AE" for f in ("f1", "f2", "f3")])
+    s2 = write(tmp_path / "s2.jsonl", [line(arm="E", fixture=f, cost_usd=0.4, stage=2) for f in ("f1", "f2", "f3")])
+    assert run("compare", "--file", s2, "--against", s1, "--den", "E").returncode == 2  # --stage-den defaults to stage 2
+    p = run("compare", "--file", s2, "--against", s1, "--den", "E", "--stage-den", "1")
+    assert p.returncode == 0, p.stderr
+    out = json.loads(p.stdout)
+    assert out["num"] == {"arm": "E", "stage": 2} and out["den"] == {"arm": "E", "stage": 1}
+    assert out["rows"][-1]["cost_ratio"] == 0.5
+    out = json.loads(run("compare", "--file", s2, "--against", s1, "--den", "A", "--stage-den", "1").stdout)
+    assert out["rows"][-1]["cost_ratio"] == 0.4
+    assert run("compare", "--file", s2, "--against", s1, "--den", "A", "--stage-den", "2").returncode == 2  # empty group
+    assert run("compare", "--file", s1, "--stage-num", "7").returncode == 2
+
+
+def test_markdown_has_one_row_per_fixture_and_all(tmp_path):
+    p = run("compare", "--file", _both(tmp_path, 1.0), "--format", "markdown")
+    assert p.returncode == 0, p.stderr
+    rows = p.stdout.strip().splitlines()
+    assert len(rows) == 2 + 4
+    assert [r.split("|")[1].strip() for r in rows[2:]] == ["f1", "f2", "f3", "all"]
+    assert "same or less" in rows[-1]
+
+
+def test_append_bad_line_exit_2(tmp_path):
+    f = tmp_path / "r.jsonl"
+    assert run("append", "--line", "not json", "--file", str(f)).returncode == 2
+    p = run("append", "--line", json.dumps(line(arm="B")), "--file", str(f))
+    assert p.returncode == 2 and "arm" in p.stderr
+    assert not f.exists()
+    assert run("validate", "--file", write(tmp_path / "bad.jsonl", [line(pilot=1)])).returncode == 2

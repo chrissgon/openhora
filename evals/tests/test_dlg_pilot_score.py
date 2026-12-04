@@ -124,3 +124,16 @@ def test_process_owned_paths_are_not_compared(tmp_path):
     p = score(fx, work, base)
     assert json.loads(p.stdout)["files_outside_scope"] == 1
     assert "process-owned" in score(fx, work, base, "--help").stdout
+
+
+def test_ignore_prefix_leaves_paths_out(tmp_path):
+    fx, base = fixture(tmp_path)
+    work = tmp_path / "work"
+    shutil.copytree(base, work)
+    (work / "src" / "toy.py").write_text(SRC)
+    (work / "docs" / "engineering").mkdir(parents=True)
+    (work / "docs" / "engineering" / "plan.md").write_text("plan\n")
+    plain = json.loads(score(fx, work, base).stdout)
+    assert plain["files_outside_scope"] == 1 and plain["changed_files"] == 2
+    ignored = json.loads(score(fx, work, base, "--ignore-prefix", "docs/").stdout)
+    assert ignored["files_outside_scope"] == 0 and ignored["changed_files"] == 1
