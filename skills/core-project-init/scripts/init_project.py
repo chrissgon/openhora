@@ -62,6 +62,9 @@ EXCLUDED_STEMS = {"README", "LICENSE", "CHANGELOG", "CONTRIBUTING", "CODE_OF_CON
 MANIFESTS = ("package.json", "pyproject.toml", "go.mod", "Cargo.toml", "composer.json", "pom.xml", "build.gradle", "Gemfile")
 HERE = os.path.dirname(os.path.abspath(__file__))
 SECTION_TEMPLATE = os.path.join(HERE, "..", "assets", "agents-md-section.md")
+# the file whose presence marks a complete workbench checkout; only checked for existence, never loaded or run
+GATE_PARTS = ("skills", "core-orchestrator", "scripts", "gate.py")
+ROOT_LINE_RE = re.compile(r"^- Workbench root: *\S", re.M)
 
 STATE_TEMPLATE = """# Workbench state
 
@@ -70,7 +73,7 @@ STATE_TEMPLATE = """# Workbench state
 - Current phase: none
 - Updated: {date}
 - Docs in git: {docs}
-
+{root_line}
 ## Autonomy
 
 - Checkpoints: {autonomy}
@@ -91,6 +94,14 @@ STATE_TEMPLATE = """# Workbench state
 | Scope | What | Payload hash | Approved | Expires | Status |
 |-------|------|--------------|----------|---------|--------|
 """
+
+
+def workbench_root():
+    """The workbench checkout this script runs from (scripts -> core-project-init -> skills -> root), or None
+    when gate.py is not there."""
+    here = os.path.realpath(__file__)
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(here))))
+    return root if os.path.isfile(os.path.join(root, *GATE_PARTS)) else None
 
 
 def usage_error(msg):
@@ -396,8 +407,10 @@ def apply(root, name, autonomy, regs, dry, decisions=(), questions=(), docs=UNDE
     dec = "".join(f"- {date}: {d} (user)\n" for d in [*decided, *decisions])
     open_items = ([DOCS_QUESTION] if docs == UNDECIDED else []) + list(questions)
     que = "".join(f"- [ ] {q}\n" for q in open_items)
+    wb_root = workbench_root()
     write(state_path, STATE_TEMPLATE.format(name=name, date=date, autonomy=autonomy, docs=docs, rows=rows,
-                                            decisions=dec, questions=que), dry)
+                                            decisions=dec, questions=que,
+                                            root_line=f"- Workbench root: {wb_root}\n" if wb_root else ""), dry)
     agents = os.path.join(root, "AGENTS.md")
     section = section_text(autonomy, docs)
     if os.path.isfile(agents):
@@ -410,7 +423,7 @@ def apply(root, name, autonomy, regs, dry, decisions=(), questions=(), docs=UNDE
     ignore_action = apply_gitignore(root, docs, dry)
     print(json.dumps({
         "dry_run": dry, "action": "apply", "name": name, "autonomy": autonomy, "docs_in_git": docs,
-        "state": "created", "agents_md": action, "gitignore": ignore_action,
+        "state": "created", "workbench_root": wb_root, "agents_md": action, "gitignore": ignore_action,
         "registered": [{"slot": s, "at": p} for p, s in regs],
         "decisions": len(decisions), "open_questions": len(questions),
         "report": report_lines(root, name, "created", autonomy, action, [(s, p) for p, s in regs], skipped,
@@ -457,6 +470,13 @@ def update(root, set_autonomy, regs, dry, decisions=(), questions=(), set_docs=N
                 content, agents_action = upsert_section(f.read(), section_text(mode_now.group(1), docs))
             write(agents, content, dry)
             changes.append("AGENTS.md section refreshed")
+    wb_root = workbench_root()
+    if wb_root and not ROOT_LINE_RE.search(state):
+        line = f"- Workbench root: {wb_root}"
+        anchor = re.search(r"^- Docs in git: .*$", state, re.M) or re.search(r"^- Updated: .*$", state, re.M)
+        if anchor:
+            state = state[:anchor.end()] + "\n" + line + state[anchor.end():]
+            changes.append("workbench root recorded")
     added = []
     for p, s in regs:
         if f"(at {p})" in state:

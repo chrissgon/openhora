@@ -151,7 +151,7 @@ def test_the_section_asset_asks_for_the_orchestrator_first_and_for_quiet_test_ru
     text = SECTION.read_text(encoding="utf-8")
     sec = SECTION.read_text(encoding="utf-8")
     line2 = next(l for l in sec.splitlines() if l.startswith("2. "))
-    assert line2.startswith("2. When `<workbench root>/skills/core-orchestrator/scripts/gate.py` exists (the root is in item 10), "
+    assert line2.startswith("2. When `<workbench root>/skills/core-orchestrator/scripts/gate.py` exists (the root is the state file's `Workbench root:` line; item 10), "
                             "a request to change, fix, build or produce something that names no skill starts there, "
                             "before you load any skill, the orchestrator included")
     assert "VERIFY: PASS" in line2 and "change the files as its `GATE: GO` says" in line2
