@@ -19,7 +19,7 @@ tb = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tb)
 es, CFG, skill, event, guard_cases = tb.es, tb.CFG, tb.skill, tb.event, tb.guard_cases
 F = {"model": "f-model", "adapter": "fh"}
-GATE = ("computed", "passed", "with", "baseline", "version", "test", "note", "cause")
+GATE = ("computed", "passed", "with", "baseline", "baseline_runs", "version", "test", "note", "cause")
 
 
 def both(folder, date="2030-01-01", ref=None, floor=None, cases=(1, 2, 3)):

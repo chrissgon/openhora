@@ -557,3 +557,15 @@ def test_the_runner_and_the_score_compute_one_context_hash():
     with_skill = es.case_context(str(REPO), str(folder), case, True)
     assert with_skill is not es.UNKNOWN_CONTEXT and with_skill != es.case_context(str(REPO), str(folder), case, False)
     assert es.case_context(str(REPO), str(folder), {"id": 2}, False) is None
+
+
+def test_a_models_own_result_gap_reaches_its_row_and_is_null_without_baselines(root):
+    cases = [{"id": 1, "prompt": "p", "assertions": ["a"]}]
+    folder = skill(root, cases=cases)
+    event(folder, "full", "1.0.0", "2030-01-01", [(1, "with", 1.0, {"results": [1]})] * 3 + [(1, "without", 0.0, {"results": [0]})] * 3)
+    event(folder, "partial", "1.0.0", "2030-02-01", [(1, "with", 1.0, {"model": "f-model", "adapter": "fh", "results": [1]})] * 3)
+    row = band(root, folder)
+    assert row["difference_not_format"] == 1.0
+    assert row["models"]["s-model"]["difference_not_format"] == 1.0
+    assert row["models"]["f-model"]["difference_not_format"] is None  # it has no baseline of its own
+    assert row["gate"]["baseline_runs"] == 3 and row["models"]["s-model"]["gate"]["baseline_runs"] == 3

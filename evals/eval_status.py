@@ -199,11 +199,13 @@ Commands:
              "mean", "runs" (N), "current_runs", "inherited_runs", "gate", "last_full_test", "guards": [{"case",
              "assertion", "state": "passed"|"failed"|"not run"}], "field": {"computed", "signal", "on"},
              "models": {model id: {"score", "mean", "runs", "current_runs", "inherited_runs", "band", "cause",
-             "kind", "command", "causes", "gate"[, "field": {"uses", "judged", "mean"}][, "platforms": {platform:
+             "kind", "command", "causes", "gate", "difference_not_format"[, "field": {"uses", "judged", "mean"}][, "platforms": {platform:
              {"mean", "runs"}}]}}[, "assertions": [{"case",
              "assertion", "tags", "with": [passes, runs], "without": [passes, runs]}], "difference_not_format"]}.
              A model's "band", "cause", "kind", "command", "causes" and "gate" are the row's keys computed on that
-             model's lines; those of the first lab model (the subject of the row) are the row's own.
+             model's lines; those of the first lab model (the subject of the row) are the row's own. A model's
+             "difference_not_format" is the row's, computed on that model's own current set and baselines (null
+             without both); the gate carries "baseline_runs", the fewest baseline lines of a gated case.
              The kinds of a cause: "no passing full test", "guard", "gate failed" (needs a test); "no current run",
              "guard cases only", "score", "y changes", "case pending", "thin baseline", "field signal" (watch).
              Exit 0.
@@ -2195,7 +2197,7 @@ FIELD_CAP = 20  # uses, and verdicts, one contributor adds to the field columns 
 BANDS = ("needs a test", "watch", "reliable")
 CAUSE_KINDS = ("no passing full test", "guard", "gate failed", "no current run", "guard cases only", "score",
                "y changes", "field signal", "case pending", "thin baseline")
-GATE_ROW_KEYS = ("computed", "passed", "with", "baseline", "version", "test", "note", "cause")  # the gate in a row
+GATE_ROW_KEYS = ("computed", "passed", "with", "baseline", "baseline_runs", "version", "test", "note", "cause")  # the gate in a row
 MODEL_BAND_KEYS = ("band", "cause", "kind", "command", "causes", "gate")  # what each model's row adds to its figures
 STAGE_SCRIPT = os.path.join(ROOT, "scripts", "stage_skills.py")
 
@@ -2908,6 +2910,8 @@ def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, 
             other = standing if model == ref else skill_band(root, skill_dir, as_subject(cfg, model), authors, per_model=False,
                                                              events=events, pool_rule=pool_rule)
             figures.update({k: other[k] for k in MODEL_BAND_KEYS})
+            # the model's own result gap, information only: no band, score or gate reads it
+            figures["difference_not_format"] = difference if model == ref else other.get("difference_not_format")
             if "pool" in other:
                 figures["pool"] = other["pool"]
     row = {"skill": skill, "version": version, "band": band, "cause": first[1], "kind": first[0], "command": first[2],
