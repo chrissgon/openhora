@@ -175,3 +175,16 @@ def test_a_baseline_on_model_with_fewer_lines_than_the_baseline_runs_is_run_agai
     assert er.main(["--skill", "demo", "--baseline-on", "f"]) == 0
     counts = planned(tmp_path, before)
     assert (counts["p without m"], counts["p without f"]) == (2, 2)
+
+
+def test_baseline_on_the_lead_model_runs_its_baseline_in_a_partial_test_and_not_in_a_full_test_where_it_is_in_force(tmp_path, monkeypatch, capsys):
+    demo(tmp_path, monkeypatch, baseline_runs=1)
+    assert er.main(["--skill", "demo", "--cases", "1"]) == 0
+    assert planned(tmp_path) == {"p with m": 3, "p with f": 3}  # a partial test with no --baseline-on runs no baseline
+    before = len(t.calls(tmp_path))
+    assert er.main(["--skill", "demo", "--cases", "1", "--baseline-on", "m"]) == 0
+    assert planned(tmp_path, before) == {"p with m": 3, "p with f": 3, "p without m": 1}
+    assert er.main(["--skill", "demo"]) == 0  # the full test runs the lead's baseline where it is not in force
+    before = len(t.calls(tmp_path))
+    assert er.main(["--skill", "demo", "--baseline-on", "m"]) == 0
+    assert not [c for c in t.calls(tmp_path)[before:] if " without " in c]  # and not where it is in force

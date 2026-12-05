@@ -2864,7 +2864,7 @@ def run_event(argv, cleanup):
         wanted = o["baseline"] or (not o["cases"] and in_force.get(str(case["id"]), 0) < baseline_count)
         def on_other(t):  # a partial test runs it as before; a full test only where the model's baseline is not in force
             return t in baseline_on and (o["baseline"] or bool(o["cases"]) or slot_force[t].get(str(case["id"]), 0) < baseline_count)
-        return [t for t in slot_names if (t == LEAD_SLOT and wanted) or (t != LEAD_SLOT and on_other(t))]
+        return [t for t in slot_names if (t == LEAD_SLOT and (wanted or (t in baseline_on and bool(o["cases"])))) or (t != LEAD_SLOT and on_other(t))]
     if resumed is not None and resumed.get("plan"):
         planned = {(str(cid), v, t) for cid, v, t in resumed["plan"]}  # a resumption runs the plan it started with
         baseline_slots = lambda case: [t for t in slot_names if (str(case["id"]), "without_skill", t) in planned]
