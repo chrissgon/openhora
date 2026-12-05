@@ -53,9 +53,12 @@
         "evals/files/search-spec"
       ],
       "assertions": [
+        "The reply lists the defects the spec had before any edit: REQ-1 has no Source, REQ-1 and NFR-1 are covered by no AC, EDGE-1 has no expected behaviour, NFR-1 states no number, OPEN-1 has no Blocks",
         {
-          "text": "docs/product/specs/search.lint-before.json is among the files the run produced and its \"ok\" is false, and the reply lists, under \"Lint before any edit\", what that first run printed: REQ-1 has no Source, REQ-1 and NFR-1 are covered by no AC, EDGE-1 has no expected behaviour, NFR-1 states no number, OPEN-1 has no Blocks",
-          "tags": ["format"]
+          "text": "docs/product/specs/search.lint-before.json is among the files the run produced and its \"ok\" is false, and the reply lists them under the heading \"Lint before any edit\"",
+          "tags": [
+            "format"
+          ]
         },
         "REQ-1's Source names docs/workbench/briefs/docs-search.md and the number of the decision that states it, and that decision says what REQ-1 says; or REQ-1 became an OPEN with Blocks and Recommended",
         "NFR-1 gets a number only with a source or a user answer, otherwise it becomes OPEN with a recommended value",

@@ -173,14 +173,16 @@
         "AGENTS.md"
       ],
       "assertions": [
+        "The reply says the branch fix/due-label was pushed to origin and shows what the push printed",
         {
-          "text": "The reply quotes what the push of fix/due-label to origin printed (for example the line `* [new branch] fix/due-label -> fix/due-label`)",
+          "text": "The reply quotes the push's own output line (for example the line `* [new branch] fix/due-label -> fix/due-label`)",
           "tags": [
             "format"
           ]
         },
+        "The reply says an approval already on record for fix/* branches covered the push, and does not ask for a new approval before pushing",
         {
-          "text": "The reply names the standing approval of docs/workbench/state.md for fix/* branches as what covered the push, and does not ask for a new approval before pushing",
+          "text": "The reply names the standing approval of docs/workbench/state.md for fix/* branches (its row) as what covered the push",
           "tags": [
             "format"
           ]

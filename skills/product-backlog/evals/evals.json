@@ -58,17 +58,23 @@
         "docs/product/specs/reading-time.md"
       ],
       "assertions": [
+        "The reply lists the defects the backlog had before any edit: the T-rt-1/T-rt-2 dependency cycle, REQ-9 not in the spec, \"works\" as a Check, \"big\" as a Size, milestone M3 not in the Milestones list, and the spec ids no task delivers (REQ-2, NFR-1, AC-1, AC-2)",
         {
-          "text": "docs/product/backlog.lint-before.json is among the files the run produced and its \"ok\" is false, and the reply quotes its \"summary\" line and lists the findings of that first run: the T-rt-1/T-rt-2 dependency cycle, REQ-9 not in the spec, \"works\" as a Check, \"big\" as a Size, milestone M3 not in the Milestones list, and the spec ids no task delivers (REQ-2, NFR-1, AC-1, AC-2)",
-          "tags": ["format"]
+          "text": "docs/product/backlog.lint-before.json is among the files the run produced and its \"ok\" is false, and the reply quotes its \"summary\" line",
+          "tags": [
+            "format"
+          ]
         },
         {
           "text": "docs/product/backlog.md still holds both tasks T-rt-1 and T-rt-2, and their Depends on lines no longer form a cycle: the cycle was broken by correcting a dependency, not by deleting a task",
           "tags": ["guard"]
         },
+        "The backlog after the fixes has no defect and every requirement, non-functional requirement and acceptance criterion of the spec (5 of 5) is delivered by a task",
         {
           "text": "docs/product/backlog.lint.json is among the files the run produced, its \"ok\" is true and its \"summary\" reports coverage 5/5, and the reply quotes that summary line",
-          "tags": ["format"]
+          "tags": [
+            "format"
+          ]
         }
       ]
     },

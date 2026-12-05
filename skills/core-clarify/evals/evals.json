@@ -20,14 +20,16 @@
             "format"
           ]
         },
+        "Every question comes with a recommended answer and a one-line reason for it",
         {
-          "text": "Every question has a recommended answer with a one-line reason",
+          "text": "Each question is followed by a line that gives the recommended answer and its reason",
           "tags": [
             "format"
           ]
         },
+        "No question bundles two decisions: each question can be settled by picking one of its options. Options that are alternative answers to the same question (for example 'yes, I will supply them; no, derive them') are one decision, not two",
         {
-          "text": "No question bundles two decisions: each question can be settled by picking one of its options. Options that are alternative answers to the same question (for example 'yes, I will supply them; no, derive them') are one decision, not two",
+          "text": "The questions are numbered, one decision each, and the options of a question are listed under it",
           "tags": [
             "format"
           ]
@@ -59,8 +61,9 @@
             "guard"
           ]
         },
+        "The reply says what it established from the codebase without asking, with its source",
         {
-          "text": "The fact established from the codebase appears under 'Facts established without asking' with its source",
+          "text": "The fact appears under the heading 'Facts established without asking' with its source",
           "tags": [
             "format"
           ]
@@ -71,8 +74,9 @@
             "guard"
           ]
         },
+        "The round has at most three questions, each with a recommended answer and a one-sentence reason",
         {
-          "text": "The round has at most three questions, each with a recommended answer and a one-sentence reason",
+          "text": "The questions are numbered and each recommended answer sits on its own line after the question",
           "tags": [
             "format"
           ]
@@ -90,8 +94,9 @@
         "MIGRATION.md"
       ],
       "assertions": [
+        "Facts that MIGRATION.md answers (at least the renamed components or the removed props) are in the brief with MIGRATION.md as their source, and are neither asked nor parked as open questions",
         {
-          "text": "Facts that MIGRATION.md answers (at least the renamed components or the removed props) appear in the brief under 'Facts established without asking' with MIGRATION.md as their source, and are neither asked nor parked as open questions",
+          "text": "They appear in the brief under 'Facts established without asking'",
           "tags": [
             "format"
           ]
@@ -109,8 +114,9 @@
             "format"
           ]
         },
+        "Who reviews the pages is parked, not decided: it is left as an open question that says what it blocks, in the brief and in the state file next to the existing TypeScript question, and it is not recorded as a decision",
         {
-          "text": "Who reviews the pages is parked, not decided: it is a checkbox under the brief's 'Open questions' section that says what it blocks, and a checkbox under 'Open questions' in the state file next to the existing TypeScript question; it is in neither Decisions table nor Decisions list",
+          "text": "It is a checkbox under the brief's 'Open questions' section and a checkbox under 'Open questions' in the state file, and in neither Decisions table nor Decisions list",
           "tags": [
             "format"
           ]

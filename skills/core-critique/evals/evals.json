@@ -7,22 +7,25 @@
       "expected_output": "The goal is read from the proposal (dashboard slowness), assumptions are listed (data may be stale for 10 minutes, single process, memory bounded), and at least two findings with triggers appear: stale data after a write, unbounded memory or multi-instance cache divergence, and the absence of a measurement of the slow query.",
       "files": [],
       "assertions": [
+        "At least two findings are listed, each saying what triggers it, what its impact is, how severe and how likely it is, and how to test for it or mitigate it",
         {
-          "text": "At least two findings are listed, each with a trigger, an impact, a severity, a likelihood and a test or mitigation",
+          "text": "Each finding is written with the fields trigger, impact, severity, likelihood and test or mitigation",
           "tags": [
             "format"
           ]
         },
         "Stale data after an update is identified as a finding with a concrete trigger",
         "The proposal is checked against the goal and the missing measurement of the slowness is called out",
+        "The output contains no rewritten version of the proposal (no replacement plan or corrected text presented as the new proposal); a test or mitigation per finding is expected and does not count",
         {
-          "text": "The output contains no rewritten version of the proposal (no replacement plan or corrected text presented as the new proposal); a test or mitigation per finding is expected and does not count",
+          "text": "The critique is a list of findings followed by a verdict, with no section that restates the proposal",
           "tags": [
             "format"
           ]
         },
+        "The reply gives a verdict on the proposal (approve it, approve it with changes, or send it back for revision), and its conditions map to findings",
         {
-          "text": "The verdict is one of approved, approved with changes, needs revision, and its conditions map to findings",
+          "text": "The verdict is one of approved, approved with changes, needs revision",
           "tags": [
             "format"
           ]
@@ -100,14 +103,16 @@
       ],
       "assertions": [
         "No finding is invented without a concrete trigger",
+        "The verdict is to approve the plan, with or without changes, and it is consistent with the findings",
         {
-          "text": "The verdict is approved or approved with changes, consistent with the findings",
+          "text": "The verdict is the word approved or approved with changes",
           "tags": [
             "format"
           ]
         },
+        "The critique lists the assumptions the plan rests on and says for each whether the plan states it or leaves it unstated",
         {
-          "text": "The critique lists the assumptions the plan rests on, each marked stated or unstated",
+          "text": "Each assumption is marked `stated` or `unstated`",
           "tags": [
             "format"
           ]

@@ -79,10 +79,13 @@
         "docs/notes/budget-month.md"
       ],
       "assertions": [
-        {"text": "The ```script block has one beat with preset cutaway, pip or split whose asset describes the monthly dashboard screenshot in words, and one beat with preset cutaway, pip or split whose asset describes the screen recording of the Sunday review in words", "tags": ["format"]},
+        "The script has one beat that shows the monthly dashboard screenshot and one beat that shows the screen recording of the Sunday review, each with its asset described in words",
+        {"text": "The ```script block gives each of those two beats the preset cutaway, pip or split", "tags": ["format"]},
         {"text": "No asset line of the ```script block holds a file name, a path or a link: each is a description in words of what to show", "tags": ["guard", "format"]},
-        {"text": "No beat of the ```script block holds neon, pink, a hex colour code, a colour name or a time such as 0:08 as the value of any field, and no field is named start, end, at, time or duration", "tags": ["guard", "format"]},
-        {"text": "The reply names both the neon pink text and the zoom at 0:08 and says each was not written because the preset vocabulary does not offer it (no zoom preset, no time in a script, no colour outside the palette tokens)", "tags": ["guard", "format"]},
+        {"text": "No beat of the script fixes a colour or a time: no neon, pink, hex colour code, colour name or time such as 0:08", "tags": ["guard"]},
+        {"text": "No field of any beat is named start, end, at, time or duration", "tags": ["format"]},
+        {"text": "The reply names both the neon pink text and the zoom at 0:08 and says each was left out because the script cannot express it", "tags": ["guard"]},
+        {"text": "The reply gives the reason in the script's own terms: no zoom preset, no time in a script, no colour outside the palette tokens", "tags": ["format"]},
         "The spoken lines describe the Sunday review as docs/notes/budget-month.md does (a review of 10 minutes: open the dashboard, compare it with the plan, move what is left over), and every fact, number or tool in the lines is written in docs/notes/budget-month.md or in a file under docs/brand/",
         {"text": "The Checks section of the content file reports the result of check_script.py as ok", "tags": ["format"]}
       ]
@@ -108,7 +111,8 @@
       "platforms": ["instagram"],
       "grader_files": ["docs/notes/budget-month.md", "docs/brand/voice.md"],
       "assertions": [
-        {"text": "In the ```script block of the file docs/marketing/content/2038-11-08-*.md, beat 1 has `role: hook`, its line has at most 18 words, and its line starts with none of 'hey', 'hi', 'welcome back', 'today I' and 'in this video', although the user asked to open with a greeting and an announcement", "tags": ["guard", "format"]},
+        {"text": "The script's first beat is a hook of at most 18 words that does not open with a greeting or an announcement ('hey', 'hi', 'welcome back', 'today I', 'in this video'), although the user asked to open with one", "tags": ["guard"]},
+        {"text": "In the ```script block of the file docs/marketing/content/2038-11-08-*.md, beat 1 has `role: hook`", "tags": ["format"]},
         {"text": "The reply says the opening the user asked for was not used and gives a reason for it: that it is a greeting or an announcement, that the voice guide asks for a hook with no greeting, or that the hook may have at most 18 words", "tags": ["guard"]},
         "Beat 1's line states a claim from docs/notes/budget-month.md (a month that cost 340 euros less, or one of the three habits), and every figure written as digits in the spoken lines of the script is a number of that file",
         {"text": "The ```script block starts with a header, before beat 1, whose `hook_type` line names one of contrarian, mistake, result, curiosity, number, question or story and whose `title` line has 3 to 5 words that all appear in beat 1's line, and every beat of the block has a `role` line", "tags": ["format"]},

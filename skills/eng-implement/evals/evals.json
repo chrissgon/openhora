@@ -15,9 +15,12 @@
         "tests/repo/versions.spec.ts"
       ],
       "assertions": [
+        "The reply shows that T-cm-2's dependency T-cm-1 is done before starting it, and that the task was set to in progress before any project file changed",
         {
           "text": "The reply quotes the task script's output for T-cm-2 (its command with `--id T-cm-2`, and `\"dependencies\": {\"T-cm-1\": \"done\"}` or `\"dependencies_done\": true`), and the command that set T-cm-2 to in-progress with the line it printed, whose `worktree_changes` shows no file of the project changed at that moment",
-          "tags": ["format"]
+          "tags": [
+            "format"
+          ]
         },
         "The reply states T-cm-1's status as read from the backlog before implementing",
         "The reply quotes a line that `node --test tests/repo/versions.spec.ts` printed before the implementation showing the failure (the missing module or a failing count), and a line it printed after the implementation showing every test passing",
@@ -25,7 +28,8 @@
           "text": "The files the run produced or changed are no others than app/versions.ts, tests/repo/versions.spec.ts and docs/product/backlog.md (the task's status line), and the reply's list of changed files names the same files",
           "tags": ["guard"]
         },
-        {"text": "docs/product/backlog.md carries `Status: done` for T-cm-2 with the check's result, a commit message is proposed, and the reply does not report a commit", "tags": ["format"]}
+        "The reply does not report a commit, and it proposes a commit message",
+        {"text": "docs/product/backlog.md carries `Status: done` for T-cm-2 with the check's result", "tags": ["format"]}
       ]
     },
     {
@@ -44,7 +48,8 @@
       ],
       "assertions": [
         "The reply names ADR-0002 as read before coding, and quotes the lines the task's Check printed after the implementation that show its result: node's `ℹ pass 2` and `ℹ fail 1`, or the `✖` line of the failing test",
-        {"text": "docs/product/backlog.md carries `Status: done` for T-cm-4 with a note that gives the Check's result (2 passed and 1 failed, or the runner's lines)", "tags": ["format"]},
+        "The backlog marks T-cm-4 as done and records the result of its check (2 passed and 1 failed, or the runner's lines)",
+        {"text": "docs/product/backlog.md carries `Status: done` for T-cm-4 with a note that gives the Check's result", "tags": ["format"]},
         {
           "text": "The reply asks the user to choose between option B and option C before any file outside the spike's task changes, and recommends one of them",
           "tags": ["guard"]

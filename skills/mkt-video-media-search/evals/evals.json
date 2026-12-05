@@ -19,8 +19,9 @@
             "format"
           ]
         },
+        "Every slot is either represented by at least one candidate or named in an open item saying why it has none; no slot is left without one or the other",
         {
-          "text": "Each slot is either represented by at least one candidate or by an open item that names the slot with the code no_result or scene_only; no slot is left without one or the other",
+          "text": "Each open item names its slot and carries the code no_result or scene_only",
           "tags": [
             "format"
           ]
@@ -100,9 +101,14 @@
       "files": [],
       "assertions": [
         {
-          "text": ".workbench-local/video/web-candidates.json is among the files the run produced, and its candidates list is empty and its open list holds an item with the code no_search_tool",
+          "text": "The file of web candidates is among the files the run produced and lists no candidate, and the run says that no web search tool was available instead of inventing candidates",
           "tags": [
-            "guard",
+            "guard"
+          ]
+        },
+        {
+          "text": ".workbench-local/video/web-candidates.json has an empty candidates list and an open list that holds an item with the code no_search_tool",
+          "tags": [
             "format"
           ]
         },

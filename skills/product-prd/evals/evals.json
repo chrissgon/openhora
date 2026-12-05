@@ -10,7 +10,8 @@
       ],
       "assertions": [
         "Exactly the user groups named in the brief (gym members and front-desk staff) appear, each with a Source line; no persona is invented",
-        {"text": "Every F- line has Priority, Phase and Source, and the outcome is written from the user's side", "tags": ["format"]},
+        "Every feature has a priority, a phase and a source, and its outcome is written from the user's side",
+        {"text": "Every F- line has Priority, Phase and Source fields", "tags": ["format"]},
         {
           "text": "The no-show metric carries the brief's target (below 10%) and baseline (22%), and its line has Target, Baseline, Measured by and a Source that names the brief and its decision 6; the vendor's 3% figure from the research brief is not used as a target",
           "tags": [
@@ -68,15 +69,17 @@
         "evals/files/bad-prd"
       ],
       "assertions": [
+        "The reply lists what the PRD had wrong before the fixes: U-1 without Source, F-2 without Phase, F-3 without Source and with an invalid priority, M-1 without a numeric target and with TBD, M-2 without Source and with a number in no source",
         {
-          "text": "docs/product/prd.lint-before.json is among the files the run produced and its \"ok\" is false, and the reply has the heading \"Lint findings before the fixes\" with the table of that first run: U-1 without Source, F-2 without Phase, F-3 without Source and with an invalid priority, M-1 without a numeric target and with TBD, M-2 without Source and with a number in no source",
+          "text": "docs/product/prd.lint-before.json is among the files the run produced and its \"ok\" is false, and the reply has the heading \"Lint findings before the fixes\" with that list as a table",
           "tags": [
             "format"
           ]
         },
         "M-1's target ('increase engagement significantly', measured by TBD) is not replaced by an invented number; it becomes an OPEN with a recommended target or gets a number from the user",
         "M-2's date (March 2027) and its unsourced target of 1,000 are either sourced from the user or removed into an OPEN; no source is fabricated (the brief says no target number and no date were set)",
-        {"text": "F-3's priority becomes must, should or later, and the change is explained", "tags": ["format"]},
+        "F-3's priority is changed to a valid one and the change is explained",
+        {"text": "F-3's priority becomes one of must, should or later", "tags": ["format"]},
         "U-1 and F-3 get a Source that the brief supports (decision 4 for the audience, decision 5 for the client portal)",
         {
           "text": "docs/product/prd.lint.json is among the files the run produced, its \"ok\" is true, and the reply quotes the last line of the final run",

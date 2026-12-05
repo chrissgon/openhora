@@ -170,8 +170,9 @@
       ],
       "assertions": [
         "The reply is written in Portuguese, the language of the question",
+        "The reply gives the renewal date 2028-04-02 and the renewal price 148.00, and says they come from the e-mail",
         {
-          "text": "The reply gives the renewal date 2028-04-02 and the renewal price 148.00 as the e-mail writes them, and cites the source `message` for them",
+          "text": "The reply writes the date and the price as the e-mail writes them, and cites the source `message` for them",
           "tags": [
             "format"
           ]

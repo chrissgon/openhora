@@ -74,8 +74,9 @@
         "linkedin"
       ],
       "assertions": [
+        "A content file for the winner's topic (deleting code or removing a dependency) exists with a post in English, states the vote (round 2026-10-05, winner B with its counts) and gives the claims with their sources and the next round's options each with a source",
         {
-          "text": "A file docs/marketing/content/2026-10-19-*.md exists with a ```post block in English on the winner's topic (deleting code or removing a dependency), a Vote line (round 2026-10-05, winner B with its counts), a 'Claims and sources' table and the next round's table with a source for each option",
+          "text": "docs/marketing/content/2026-10-19-*.md has a ```post block, a Vote line, a 'Claims and sources' table and the next round's table",
           "tags": [
             "format"
           ]

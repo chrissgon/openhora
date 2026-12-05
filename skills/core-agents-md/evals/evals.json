@@ -69,8 +69,9 @@
         "evals/files/project-with-tooling"
       ],
       "assertions": [
+        "The response reports what the audit found before any edit: the file is not in order, with `bun run tests` and `docs/ARCH.md` flagged",
         {
-          "text": "The response shows the audit script's result from before any edit: not ok, with `bun run tests` and `docs/ARCH.md` flagged",
+          "text": "The response shows the audit script's result from before any edit: not ok",
           "tags": [
             "format"
           ]

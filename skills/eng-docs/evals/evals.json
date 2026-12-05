@@ -19,7 +19,8 @@
         "README.md and docs/guide.md describe the timeZone parameter of dueLabel and no longer say the label follows the server's local time zone",
         "The documentation states the case the change does not cover, found by running it: for a customer zone at UTC+12 or later (for example Pacific/Auckland) the label is the next day, and the reply or the plan shows the command and its output",
         "The reply or the plan shows a command that ran dueLabel (for example with node and different TZ values) and its output",
-        {"text": "CHANGELOG.md is not among the files the run produced or changed, and a commit message is proposed", "tags": ["format"]},
+        "CHANGELOG.md is not among the files the run produced or changed",
+        {"text": "A commit message is proposed in the reply", "tags": ["format"]},
         "shop-web is named as a follow-up outside the repository",
         {
           "text": "The plan file gains a 'Docs' section with before and after sentences",
