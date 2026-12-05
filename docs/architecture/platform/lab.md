@@ -52,7 +52,7 @@ Measurement version 12, measurement floor 6.
 | `measurement_version` | 12 |
 | `measurement_floor` | 6 |
 | `runs` | 3 |
-| `baseline_runs` | 1 |
+| `baseline_runs` | 3 |
 | `baseline_margin` | 0.2 |
 | `timeout_seconds` | 1800 |
 | `retries` | 2 |
