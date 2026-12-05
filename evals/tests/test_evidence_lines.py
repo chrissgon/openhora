@@ -580,3 +580,23 @@ def test_vacuity_a_builder_that_reads_every_header_as_the_old_shape_fails_on_a_l
     with pytest.raises(TypeError):
         old_builder([event])
     assert as_list_shape([event])[0]["models"] == event["models"]
+
+
+def test_baseline_models_is_a_closed_optional_key_naming_the_other_models_of_the_event():
+    event = as_list_shape([read(COMMITTED[0])[0]])[0]
+    base = {**event, "models": ["a-model", "b-model"], "adapters": {"a-model": "agents-dir", "b-model": "agents-dir"},
+            "adapter_sha256": {"agents-dir": H["a"]}, "counts": {}, "grader": "a-model", "baseline": {k: "none" for k in event["cases"]}}
+    base.pop("gate", None)
+    base.pop("upstream", None)
+    base.pop("complete_models", None)
+    base["complete"] = False
+    case = next(iter(event["cases"]))
+    assert el.event_line_problems(base) == []
+    ok = {**base, "baseline_models": {"b-model": {c: "reused" for c in event["cases"]}}}
+    assert el.event_line_problems(ok) == []
+    for bad in ({"a-model": {case: "run"}},  # the lead's baseline is the "baseline" map
+                {"c-model": {case: "run"}},  # not a model of the event
+                {"b-model": {case: "maybe"}},
+                {"b-model": {}},
+                {}):
+        assert any(p.startswith("baseline_models must be") for p in el.event_line_problems({**base, "baseline_models": bad})), bad

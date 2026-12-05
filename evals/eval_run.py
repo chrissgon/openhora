@@ -64,7 +64,9 @@ floor) are unchanged and it has as many lines as a full test runs it: it is reus
 baseline of the cases the event runs, in force or not (for a case added or changed after the newest full test:
 `--cases <id> --baseline`, which is how such a case enters the gate).
 `--baseline-on <model>` (repeatable) also runs the baseline on another model of the event, for
-whoever wants that column. An event is full by its lead model (the first --model, by default the first of the gate
+whoever wants that column: in a full test a case whose baseline is in force on that model (by the same rules as the
+lead's) is reused there and not run, and `--baseline` forces it; a partial test runs it as before. The event line's
+"baseline_models" says, per such model and case, "run", "reused" or "none". An event is full by its lead model (the first --model, by default the first of the gate
 file's "lab_models"): it is complete when every run with the skill and every baseline run on that model is graded. A
 run that is missing on another model leaves it complete; that run is listed and the event exits 1, its evidence
 is written, and that model has no gate in the event.
@@ -2843,6 +2845,13 @@ def run_event(argv, cleanup):
     in_force = {cid: len(lines) for cid, lines in status.baseline_lines(skill_dir, gate_cfg, local_events).items()}
     slot_names = [slot for slot, _ in models]
     baseline_on = [slot for slot, m in models if m in o["baseline_on"]]
+    # The same, per --baseline-on model (by its id, not the alias given on the command line): a baseline in force on it is
+    # reused in a full test like the lead's, and not run again.
+    slot_force = {LEAD_SLOT: in_force}
+    for slot, m in models:
+        if slot in baseline_on and slot != LEAD_SLOT:
+            slot_cfg = {**model_cfg(gate, status.model_id(model_cfg(gate, m), m)), "threshold": o["threshold"], "tolerance": o["tolerance"]}
+            slot_force[slot] = {cid: len(lines) for cid, lines in status.baseline_lines(skill_dir, slot_cfg, local_events).items()}
 
     def baseline_slots(case):
         """Where the case runs without the skill in this event: on the lead model when its baseline is not in
@@ -2853,7 +2862,9 @@ def run_event(argv, cleanup):
         if o["only"]:
             return slot_names if o["only"] == "without" else []
         wanted = o["baseline"] or (not o["cases"] and in_force.get(str(case["id"]), 0) < baseline_count)
-        return [t for t in slot_names if (t == LEAD_SLOT and wanted) or t in baseline_on]
+        def on_other(t):  # a partial test runs it as before; a full test only where the model's baseline is not in force
+            return t in baseline_on and (o["baseline"] or bool(o["cases"]) or slot_force[t].get(str(case["id"]), 0) < baseline_count)
+        return [t for t in slot_names if (t == LEAD_SLOT and wanted) or (t != LEAD_SLOT and on_other(t))]
     if resumed is not None and resumed.get("plan"):
         planned = {(str(cid), v, t) for cid, v, t in resumed["plan"]}  # a resumption runs the plan it started with
         baseline_slots = lambda case: [t for t in slot_names if (str(case["id"]), "without_skill", t) in planned]
@@ -3334,6 +3345,12 @@ def run_event(argv, cleanup):
                 if variant == "with" and "invoked" in c:
                     into["invoked"] = into.get("invoked", 0) + c["invoked"]
     ran_baseline = {str(job[0]["id"]) for job in jobs if job[1] == "without_skill" and job[2] == LEAD_SLOT}
+    # The baseline of each --baseline-on model, case by case: run in this event, in force and reused, or none.
+    ran_on = {slot: {str(job[0]["id"]) for job in jobs if job[1] == "without_skill" and job[2] == slot} for slot in baseline_on}
+    baseline_models = {model_ids[slot]: {cid: ("run" if cid in ran_on[slot] else "reused"
+                                               if kind == "full" and slot_force[slot].get(cid, 0) >= baseline_count else "none")
+                                         for cid in hashes}
+                       for slot in baseline_on if slot != LEAD_SLOT}
     reused = {cid for cid, n in in_force.items() if n >= baseline_count} if kind == "full" else set()  # a partial test uses none
     # What each model that ran through a key proxy was served by: the provider its entry of the gate file pins, or,
     # with no pin, the route's upstream host. What the event line's "upstream" states.
@@ -3352,6 +3369,7 @@ def run_event(argv, cleanup):
                   "web_cases": bench["web_cases"], "counts": line_counts, "extra_pass_env": o["extra_pass_env"],
                   "complete": bool(complete_ref), "complete_models": [model_ids[t] for t, _ in models if complete_by[t]],
                   **({"upstream": upstream} if upstream else {}),
+                  **({"baseline_models": baseline_models} if baseline_models else {}),
                   **({"imported": True} if o.get("skill_dir") else {}),
                   **({"local_model": event["local_model"]} if event.get("local_model") else {}),
                   **({"image_source": environment["image_source"]} if (environment or {}).get("image_source") else {})}

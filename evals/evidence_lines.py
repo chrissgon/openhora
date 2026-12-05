@@ -91,6 +91,9 @@ in force is evaluated. Old files stay valid: nothing about a full or a partial t
 
 A skill from outside (package IMPORT-CLI)
 -----------------------------------------
+An event line may carry "baseline_models": {model id: {case id: "run"|"reused"|"none"}}, for each model other than the lead
+that the event ran a baseline on (--baseline-on): the same three words as "baseline", which stays the lead's. Information only.
+
 An event line may carry "imported": true. The runner writes it for a test of a skill that is not in skills/ (eval_run.py
 --skill-dir <folder>); such evidence goes to the person's local evidence folder, under imported/<name>/, and nowhere else. The
 form is the same as any lab file's, so the status script reads it with the same rules. The repository holds none: the walk over
@@ -156,7 +159,7 @@ EVENT_REQUIRED = ("record", "skill", "test", "kind", "version", "content_sha256"
                   "adapter_sha256", "grader", "runs", "timeout_seconds", "retries", "measurement_version",
                   "measurement_sha256", "image_digest", "image_platform", "grading_template_sha256", "tools", "cases",
                   "baseline", "web_cases", "counts", "extra_pass_env", "complete")
-EVENT_OPTIONAL = ("gate", "upstream", "image_source", "complete_models", "source", "local_model", "imported")
+EVENT_OPTIONAL = ("gate", "upstream", "image_source", "complete_models", "source", "local_model", "imported", "baseline_models")
 # "imported" is the closed marker of a test of a skill from outside (eval_run.py --skill-dir; scripts/skill_import.py): true, never
 # false, and no other value. A file that carries it is a person's own and stays in the local evidence folder; the validator refuses
 # it in skills/*/evals/evidence/, so an import's evidence cannot enter the repository by mistake.
@@ -424,6 +427,14 @@ def event_line_problems(line, models=None):
                 "runs in the event were all graded")
         elif line["complete"] is True and ids and ids[0] not in done:
             out.append("a complete event is complete for its lead model, the first of models: complete_models must hold it")
+    if "baseline_models" in line:
+        by = line["baseline_models"]
+        ids = [m for m, _ in pairs]
+        if not (isinstance(by, dict) and by and isinstance(line["models"], list) and all(
+                isinstance(m, str) and (not ids or m in ids) and (not ids or m != ids[0]) and isinstance(per, dict)
+                and set(per) == set(cases or per) and all(v in BASELINES for v in per.values()) for m, per in by.items())):
+            bad("baseline_models", "{model id of the event's models, but the lead: {case id: run, reused or none for each case "
+                "of cases}} (a list header only), the baseline of each --baseline-on model")
     if "gate" in line:
         g = line["gate"]
         keyed = isinstance(line["models"], list)  # a list header carries a gate for each model, an old one a single gate
