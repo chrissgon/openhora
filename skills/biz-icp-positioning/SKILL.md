@@ -22,7 +22,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "1.3.0"
+  version: "2.0.0"
 ---
 
 # ICP and positioning
@@ -54,7 +54,7 @@ Pick the customers the business goes after first and say, truthfully, why they s
 
 Check these before creating or editing any file, and again before replying. They override the procedure. A "go", "proceed" or "use your judgement" is not an answer to any of these questions and does not accept the recommendations: ask them again.
 
-1. **The scope is the user's decision.** An item of step 2 is recorded when the state file has a decision about it; do not ask about it again. If any item has no decision, search nothing and write no file: ask about every unrecorded item in one message, with the template below, and stop until the user answers.
+1. **The scope is the user's decision.** An item of step 2 is recorded when the state file has a decision about it, or when an existing `docs/business/icp.md` or `docs/business/positioning.md` states it and the request does not change it; do not ask about it again, and ask only about the items the requested change leaves open. If any item has no decision, search nothing and write no file: ask about every unrecorded item in one message, with the template below, and stop until the user answers.
 2. **A close call is the user's decision.** When `rank.py` prints `"close_call": true` and the state file records no rule for breaking a tie, write no file: the reply carries the table exactly as `rank.py` printed it and, under it, the Sources entries the table cites, in the template's format; it asks which segment comes first, with your recommended reading, and stops until the user answers. When the state file records such a rule, apply it and write under Comparison which decision you applied.
 3. **The claims are the user's.** Before `docs/business/positioning.md` is written, every attribute under "What we can truly claim" is confirmed by the user or by a source. For any that is not, write no `positioning.md`: the reply carries the alternatives table of step 8 with its sources, asks which attributes can truly be claimed against each alternative, with recommendations (for example independence from a platform, integration with the tools they already have, a fixed price, response time), and stops until the user answers.
 
@@ -76,7 +76,7 @@ The scripts are in the `scripts/` folder next to this file, not in the project. 
 
 Progress:
 - [ ] Step 1: Read `docs/workbench/state.md`, the project language (the artifact language), `docs/business/market.md` (ranking, Implications, Unknowns) and matching research briefs. If `docs/business/icp.md` exists, this run updates it and keeps its interview results.
-- [ ] Step 2: Scope. Check each item against the state file's Decisions; any item with no decision: Stop rule 1.
+- [ ] Step 2: Scope. Check each item against the state file's Decisions and the existing artifacts; any item recorded in neither: Stop rule 1.
   1. The offer to position (recommend the top of the market ranking), and, when the offer is a broad capability ("automation with AI", "custom software"), which job it does for the customer. Recommend leaving the job open for the interviews to find when the user has no experience in the segment; never pick one yourself.
   2. The segments to compare, at least three (recommend the ones market.md names under Implications).
   3. The size band (for example: small companies with staff, no sole proprietors).
