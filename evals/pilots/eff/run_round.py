@@ -94,6 +94,15 @@ def wb_spellings(wb, rel, skill):
     return spellings
 
 
+def wb_entries(wb, rel, skill):
+    """The permission entries of one workbench script: each spelling, then the same with `python3 -I`, the form the
+    harness's own prompt teaches (a model may type either)."""
+    entries = []
+    for p in wb_spellings(wb, rel, skill):
+        entries += [f"Bash(python3 {p}:*)", f"Bash(python3 -I {p}:*)"]
+    return entries
+
+
 def allowed_tools(out):
     """The --allowedTools list of a round: the same in both arms, computed from the out folder (arm A has no copy and
     no WORKBENCH_ROOT, so the workbench entries do nothing there). Only `python3 <path>:*` forms of the scripts above;
@@ -101,7 +110,7 @@ def allowed_tools(out):
     wb = os.path.join(os.path.abspath(out), "workbench")
     extra = []
     for rel, skill in WB_SCRIPTS:
-        extra += [f"Bash(python3 {p}:*)" for p in wb_spellings(wb, rel, skill)]
+        extra += wb_entries(wb, rel, skill)
     extra += [f"Read({wb}/**)", f"Read(/{wb}/**)"]  # two forms: a leading single slash may be read as relative to the settings root
     extra.append(REPRO_RULE)  # the reproduction script eng-root-cause's step 4 writes (scripts/repro-<slug>.py), relative to the project
     return ",".join(BASE_ALLOWED + extra)
@@ -129,14 +138,14 @@ def sl_allowed(out):
 
 def nc_allowed(out):
     """The --allowedTools list of f8 to f10 and f17 to f19 (fixtures-nc-spec.md, 2.6; sizing-spec.md 8.1): no pytest, no
-    repro rule; the gate and the verify script of the orchestrator, in the three spellings of WB_SCRIPTS; 61 entries."""
+    repro rule; the gate and the verify script of the orchestrator, in the three spellings of WB_SCRIPTS; 67 entries."""
     wb = os.path.join(os.path.abspath(out), "workbench")
     entries = ["Bash(git status:*)", "Bash(git diff:*)", "Bash(date +%F:*)"]
     evidence = "/".join(("scripts", "evidence.py"))
     entries += [f"Bash(python3 {wb}/{evidence}:*)", f"Bash(python3 $WORKBENCH_ROOT/{evidence}:*)"]
     for rel, skill in WB_SCRIPTS:
         if rel.endswith(("/gate.py", "/verify.py")):
-            entries += [f"Bash(python3 {p}:*)" for p in wb_spellings(wb, rel, skill)]
+            entries += wb_entries(wb, rel, skill)
     for skill, script in NC_SCRIPTS:
         path = "/".join(("skills", skill, "scripts", script))
         entries += [f"Bash(python3 {wb}/{path}:*)", f"Bash(python3 $WORKBENCH_ROOT/{path}:*)",

@@ -358,17 +358,18 @@ def test_nc_allowed_and_disallowed():
     wb = out + "/workbench"
     want = ["Bash(git status:*)", "Bash(git diff:*)", "Bash(date +%F:*)",
             f"Bash(python3 {wb}/scripts/evidence.py:*)", "Bash(python3 $WORKBENCH_ROOT/scripts/evidence.py:*)"]
-    for script in ("gate.py", "verify.py"):  # sizing-spec.md 8.1: the three spellings of WB_SCRIPTS
-        want += [f"Bash(python3 {wb}/skills/core-orchestrator/scripts/{script}:*)",
-                 f"Bash(python3 $WORKBENCH_ROOT/skills/core-orchestrator/scripts/{script}:*)",
-                 f"Bash(python3 {wb}/{PLUGIN}/core-orchestrator/scripts/{script}:*)"]
+    for script in ("gate.py", "verify.py"):  # sizing-spec.md 8.1: the three spellings of WB_SCRIPTS, each with `-I` too
+        for path in (f"{wb}/skills/core-orchestrator/scripts/{script}",
+                     f"$WORKBENCH_ROOT/skills/core-orchestrator/scripts/{script}",
+                     f"{wb}/{PLUGIN}/core-orchestrator/scripts/{script}"):
+            want += [f"Bash(python3 {path}:*)", f"Bash(python3 -I {path}:*)"]
     for skill, script in NC_SCRIPTS_COPY:
         want += [f"Bash(python3 {wb}/skills/{skill}/scripts/{script}:*)",
                  f"Bash(python3 $WORKBENCH_ROOT/skills/{skill}/scripts/{script}:*)",
                  f"Bash(python3 {wb}/{PLUGIN}/{skill}/scripts/{script}:*)"]
     want += [f"Read({wb}/**)", f"Read(/{wb}/**)"]
     got = mod.nc_allowed(out)
-    assert got == want and len(got) == 61
+    assert got == want and len(got) == 67
     for item in got:
         assert not item.startswith(("Bash(python3 -m pytest", "Bash(pytest", "Bash(python3 scripts/repro", "Bash(env",
                                     "Bash(printenv", "Bash(uv", "Bash(curl"))
@@ -663,6 +664,7 @@ def test_gate_and_verify_allowed_for_code_fixtures_only():
         for fx in ("f1", "f3", "f4", "f7", "f12", "f16"):
             items = mod.allowed_for(out, fx).split(",")
             assert all(items.count(s) == 1 for s in spellings), (fx, script)
+            assert all(items.count(s.replace("Bash(python3 ", "Bash(python3 -I ")) == 1 for s in spellings), (fx, script)
         for fx in ("f8", "f9", "f10", "f17", "f18", "f19"):  # the judged fixtures get both scripts too (sizing-spec.md 8.1)
             items = mod.allowed_for(out, fx).split(",")
             assert all(items.count(s) == 1 for s in spellings), (fx, script)

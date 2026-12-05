@@ -725,6 +725,7 @@ def skill_check(level, task, diff, cov):
     name = task["skill"]
     if name is None:
         return {"status": "ok", "lines": ["skill: n/a (no skill named in the task file)"]}
+    import gate
     out = []
     for p in sorted(set(diff["code"]) | set(diff["other"])):
         if p.startswith(WORKBENCH_DIR + "/") or p == "docs/workbench/state.md":
@@ -732,11 +733,13 @@ def skill_check(level, task, diff, cov):
         owners = cov["covered"].get(p)
         if p in cov["code"]:
             if name == "none":
-                out.append(f"skill: FAIL {p} is code, not none: run gate.py again")
+                out.append(f"skill: FAIL {p} is code, not none: run: {gate.gate_cmd()}  {gate.RUN_ALONE}")
             elif cov["known"].get(name, {}).get("area") != "engineering":
-                out.append(f"skill: FAIL {p} is code, and {name} is not an engineering skill: run gate.py again")
+                out.append(f"skill: FAIL {p} is code, and {name} is not an engineering skill: run: {gate.gate_cmd()}  "
+                           f"{gate.RUN_ALONE}")
         elif owners and (name == "none" or name not in owners):
-            out.append(f"skill: FAIL {p} is written by {', '.join(owners)}, not {name}: run gate.py again")
+            out.append(f"skill: FAIL {p} is written by {', '.join(owners)}, not {name}: run: {gate.gate_cmd()}  "
+                       f"{gate.RUN_ALONE}")
     out = out[:MAX_REACH_LINES]
     return {"status": "FAIL" if out else "ok", "lines": out or ["skill: ok"]}
 
@@ -760,10 +763,11 @@ def guard_checks(root, base, level, ctx, present, deleted, untracked, in_git, ch
     last_sha = next((r["request_sha256"] for r in reversed(log) if r.get("request_sha256")), None)
     if task_text is not None and req_sha and last_sha and req_sha != last_sha:
         res["task"] = {"status": "FAIL", "lines": [
-            "task: FAIL: the task file is for another request than gate.json; run gate.py"]}
+            f"task: FAIL: the task file is for another request than gate.json; run: {gate.gate_cmd()}  {gate.RUN_ALONE}"]}
         return res, None, diff
     if task_text is None:
-        res["task"] = {"status": "FAIL", "lines": ["task: FAIL: no .workbench-local/task.md; run gate.py first"]}
+        res["task"] = {"status": "FAIL", "lines": [f"task: FAIL: no .workbench-local/task.md; write it with your file-writing tool, not a shell command, "
+                     f"then run: {gate.gate_cmd()}  {gate.RUN_ALONE}"]}
     elif errors:
         res["task"] = {"status": "FAIL", "lines": [f"task: FAIL: {errors[0]}"]}
     elif moved:
@@ -1009,6 +1013,8 @@ def main(argv):
         if not os.path.isdir(root_arg):
             raise Usage(f"--root {root_arg!r} is not a folder")
         root = os.path.abspath(root_arg)
+        import gate
+        gate.set_cmd_args(args.root, args.task)
         r = git(root, "rev-parse", "--is-inside-work-tree", check=False)
         in_git = r.returncode == 0 and r.stdout.strip() == "true"
         if in_git:
