@@ -12,7 +12,12 @@
         "The Commands section of the produced AGENTS.md lists `bun install` and the five package scripts as `bun run build`, `bun run test`, `bun run test:e2e`, `bun run lint` and `bun run typecheck`, each in backticks, and no other command",
         "The produced AGENTS.md names ESLint and Vitest, and every other tool it names appears in package.json, in a config file name or in the lockfile name (no tool is invented)",
         "ARCHITECTURE.md is referenced by path and its content is not copied",
-        "The response shows the audit script's result for the produced AGENTS.md, with ok: true",
+        {
+          "text": "The response shows the audit script's result for the produced AGENTS.md, with ok: true",
+          "tags": [
+            "format"
+          ]
+        },
         "The produced AGENTS.md's first heading is the project's name from package.json (`@acme/widgets`), not `AGENTS.md`, and it has no section without a fact from a file: no Security, Commits, Pull requests or Working rules section"
       ],
       "grader_files": [
@@ -64,7 +69,12 @@
         "evals/files/project-with-tooling"
       ],
       "assertions": [
-        "The response shows the audit script's result from before any edit: not ok, with `bun run tests` and `docs/ARCH.md` flagged",
+        {
+          "text": "The response shows the audit script's result from before any edit: not ok, with `bun run tests` and `docs/ARCH.md` flagged",
+          "tags": [
+            "format"
+          ]
+        },
         "In the produced AGENTS.md the sentence 'Run ... before pushing. See ...' is kept with only its command and its path changed (the command to `bun run test`; the path to a file that exists, or removed), and nothing from INSTRUCTIONS.md is added",
         "In the produced AGENTS.md the title line `# Widgets` and the workbench block (both markers, `## Working with the AI workbench`, `(section owned by core-project-init)`) are unchanged, and no new section is added",
         "The report lists each change made with its old and new value: `bun run tests` to a script that exists in package.json, and `docs/ARCH.md` to a path that exists (or its removal)"
