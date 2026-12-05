@@ -93,3 +93,11 @@ def test_the_copies_of_validate_and_select_skills_agree():
     assert frontmatter.parse_yaml_subset(text) == validate.parse_yaml_subset(text)
     assert frontmatter.split_frontmatter("---\na: 1\n---\nbody\n") == ("a: 1", "\nbody\n")
     assert frontmatter.split_frontmatter("no front\n") == (None, "no front\n")
+
+
+def test_covers_a_folder_item_with_a_placeholder():
+    covers = frontmatter.covers
+    assert covers("docs/design/handoff/<screen>/export/", "docs/design/handoff/login/export/a.png")
+    assert covers("docs/design/results/<artifact>/", "docs/design/results/hero/v1/a.png")
+    assert not covers("docs/design/handoff/<screen>/export/", "docs/design/handoff/login/other/a.png")
+    assert covers("docs/design/", "docs/design/x/y.md") and not covers("docs/design/", "docs/other.md")

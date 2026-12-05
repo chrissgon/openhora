@@ -575,6 +575,12 @@ def required_params(text):
     return count
 
 
+def pair_key(name):
+    """Sort key of a moved pair <date>-<n>.gate.json: by date, then by the number as a number."""
+    m = re.match(r"^(\d{4}-\d\d-\d\d)-(\d+)\.", name)
+    return (m.group(1), int(m.group(2)), name) if m else ("", 0, name)
+
+
 def load_task(root, args_task):
     """The task file, its text, its log and where they are. After a PASS the pair sits in tasks/ (2.8 item 14)."""
     import gate  # here and not at the top: gate imports this module (4.4)
@@ -586,8 +592,8 @@ def load_task(root, args_task):
     moved = None
     if task_text is None and not args_task:
         folder = os.path.join(wb, "tasks")
-        pairs = sorted(n for n in os.listdir(folder) if n.endswith(".gate.json") and not n.endswith("-open.gate.json")
-                       ) if os.path.isdir(folder) else []
+        pairs = sorted((n for n in os.listdir(folder) if n.endswith(".gate.json")
+                        and not n.endswith("-open.gate.json")), key=pair_key) if os.path.isdir(folder) else []
         if pairs:
             recs = gate.read_log(os.path.join(folder, pairs[-1]))
             stem = pairs[-1][:-len(".gate.json")]
@@ -606,7 +612,7 @@ def task_changes(root, ctx, present, deleted, in_git):
     task = gate.parse_task(ctx["task_text"] or "")
     skills_dir = gate.skills_folder()
     change_paths = [p for p in gate.counted_paths(task) if not gate_code.safe_path(root, p)]
-    branch = [p for p in present + deleted if not p.startswith(WORKBENCH_DIR + "/")]
+    branch = [p for p in present + deleted if not p.startswith(WORKBENCH_DIR + "/") and not gate_code.generated(p)]
     log = ctx["log"]
     first = log[0] if log else None
     if first is not None:
@@ -676,7 +682,7 @@ NAMES_POST_RE = re.compile(r"^docs/marketing/content/[^/]+\.md$")
 
 def names_check(root, paths, skills_dir):
     """The one per-process check (2.8 item 11): no excluded name in a brand or post file. {status, lines}."""
-    todo = [p for p in paths if p in NAMES_PATHS or NAMES_POST_RE.match(p)]
+    todo = [p for p in paths if (p in NAMES_PATHS or NAMES_POST_RE.match(p)) and os.path.isfile(os.path.join(root, p))]
     if not todo:
         return {"status": "ok", "lines": ["names: n/a (no brand or post file changed)"]}
     if not os.path.isfile(os.path.join(root, "docs/brand/profile.md")):
@@ -750,19 +756,28 @@ def guard_checks(root, base, level, ctx, present, deleted, untracked, in_git, ch
     errors = list(task["errors"])
     if not errors:
         errors = [re.sub(r"^FIX (?:task|change at): ", "", line) for line in gate.code_fields(task, cov_task)]
+    req_sha = gate.request_sha(task["request"]) if task["request"] else None
+    last_sha = next((r["request_sha256"] for r in reversed(log) if r.get("request_sha256")), None)
+    if task_text is not None and req_sha and last_sha and req_sha != last_sha:
+        res["task"] = {"status": "FAIL", "lines": [
+            "task: FAIL: the task file is for another request than gate.json; run gate.py"]}
+        return res, None, diff
     if task_text is None:
         res["task"] = {"status": "FAIL", "lines": ["task: FAIL: no .workbench-local/task.md; run gate.py first"]}
     elif errors:
         res["task"] = {"status": "FAIL", "lines": [f"task: FAIL: {errors[0]}"]}
     elif moved:
         res["task"] = {"status": "ok", "lines": [f"task: ok ({moved}, moved by an earlier VERIFY: PASS)"]}
+    elif first and first.get("closed_open"):
+        shown = gate.shown_paths(first.get("closed_paths") or []) or "no path named"
+        res["task"] = {"status": "WARN", "lines": [
+            f"task: WARN: the earlier request ({first['closed_open']}) was closed unverified: {shown}"]}
     else:
         res["task"] = {"status": "ok", "lines": ["task: ok"]}
     not_same = task["not_same"]
     paths = sorted(set(diff["code"]) | set(diff["other"]))
     cov = gate.coverage(paths, skills_dir)
     cov_set = set(cov["covered"])
-    req_sha = gate.request_sha(task["request"]) if task["request"] else None
 
     # level
     ref = (first or {}).get("head") or base
@@ -797,7 +812,7 @@ def guard_checks(root, base, level, ctx, present, deleted, untracked, in_git, ch
     res["skill"] = skill_check(level, task, diff, cov)
 
     # reach and decisions: P1's checks, on the branch base
-    branch_code = [p for p in present + deleted if gate_code.counted_file(p, cov_set)]
+    branch_code = [p for p in present + deleted if gate_code.counted_file(p, cov_set) and not gate_code.generated(p)]
     if not code_diff:
         res["reach"] = {"status": "ok", "lines": ["reach: n/a (no code)"]}
     elif not in_git:

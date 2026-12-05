@@ -452,6 +452,17 @@ def code_path(path, covered=frozenset()):
             and path not in covered)
 
 
+GENERATED_DIRS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "htmlcov"}
+
+
+def generated(path):
+    """True for a file a tool writes by itself: under a skipped or cache folder, a .pyc or .pyo, or .coverage."""
+    parts = path.split("/")
+    name = parts[-1]
+    return (any(p in verify.SKIP_DIRS or p in GENERATED_DIRS for p in parts[:-1]) or name.endswith((".pyc", ".pyo"))
+            or name == ".coverage")
+
+
 def counted_file(path, covered=frozenset()):
     """Counted for the code floor: code, and not a test path."""
     return code_path(path, covered) and not verify.is_test_path(path)

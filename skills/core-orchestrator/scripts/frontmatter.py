@@ -147,11 +147,13 @@ def skills(folder):
 
 
 def covers(item, path):
-    """True when the artifact item of a skill (`outputs` or `updates`) matches the path (contracts/project-layout.md)."""
-    if item.endswith("/"):
-        return path.startswith(item)
+    """True when the artifact item of a skill (`outputs` or `updates`) matches the path (contracts/project-layout.md).
+
+    A `<placeholder>` stands for one path part; an item ending in `/` covers everything below it, placeholders or not.
+    """
     parts = re.split(r"<[^<>/]+>", item)
-    return re.fullmatch("[^/]+".join(re.escape(p) for p in parts), path) is not None
+    pattern = "[^/]+".join(re.escape(p) for p in parts) + (".*" if item.endswith("/") else "")
+    return re.fullmatch(pattern, path, re.S) is not None
 
 
 def one_line_catalog(text):

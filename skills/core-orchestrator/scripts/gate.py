@@ -33,6 +33,9 @@ The session writes the task file with its file tool, after it has found where th
 With no task file it prints this template and the list of the step skills. `Change at: unknown` makes the floor
 standard. After the person answers, add one line per answer at the end, `Answer: <their words, copied exactly>`. The
 person lowers a level only through such a line: write `Level: <word> (set by the person)` with the word they used.
+A new Request while the work of the earlier one is not verified gives a FIX line; when the person has left the
+earlier request, add the line `Answer: new request` and run this again: the earlier log moves to
+.workbench-local/tasks/ and verify.py prints a WARN naming it. Work the person committed counts as verified.
 
 An answer of a decision row (a code request) has one of these forms (a row `- other: <answer>` may be added):
   n/a                  the change does not touch this; refused when a trigger word of the row stands in the Request
@@ -62,6 +65,7 @@ import datetime
 import hashlib
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -121,6 +125,12 @@ def skills_folder():
 
 # ---- the task file ----------------------------------------------------------------------------------------------
 
+def norm_change_path(path):
+    """One written form of a path: slashes forward, no ./ prefix, no empty or . parts (a ../ part stays, and
+    safe_path refuses it)."""
+    return posixpath.normpath(path.replace("\\", "/"))
+
+
 def parse_change_at(value, errors):
     """The entries of Change at: {path, line, new}, {unknown: True} or {none: True}. A bare path has no line."""
     parts = [p.strip() for p in value.split(",")]
@@ -132,17 +142,17 @@ def parse_change_at(value, errors):
             return [{word: True}]
     entries = []
     for part in parts:
-        m = re.match(r"^(\S+):(\d+)$", part)
-        n = re.match(r"^(\S+) \(new\)$", part)
-        b = re.match(r"^(\S+)$", part)
-        if m:
-            entries.append({"path": m.group(1), "line": int(m.group(2)), "new": False})
+        m = re.match(r"^(.+?):(\d+)$", part)
+        n = re.match(r"^(.+?) \(new\)$", part)
+        if not part:
+            errors.append("Change at: an entry is empty; separate the paths with a comma and a space (a path that "
+                          "holds a comma cannot be written here)")
+        elif m:
+            entries.append({"path": norm_change_path(m.group(1)), "line": int(m.group(2)), "new": False})
         elif n:
-            entries.append({"path": n.group(1), "line": None, "new": True})
-        elif b:
-            entries.append({"path": b.group(1), "line": None, "new": False})
+            entries.append({"path": norm_change_path(n.group(1)), "line": None, "new": True})
         else:
-            errors.append(f"Change at: {part!r} is not <path>, <path>:<line>, <path> (new), none or unknown")
+            entries.append({"path": norm_change_path(part), "line": None, "new": False})
     return entries
 
 
@@ -196,12 +206,12 @@ def parse_task(text):
         task["change_none"] = any(e.get("none") for e in task["change_at"])
         task["change_unknown"] = any(e.get("unknown") for e in task["change_at"])
     effects = fields.get("Effects", "")
-    if effects and effects != "none":
+    if effects and effects.lower() != "none":
         for word in (w.strip() for w in effects.split(",")):
             if word in EFFECTS:
                 task["effects"].append(word)
             else:
-                errors.append(f'Effects: "{word}" is not one of {", ".join(EFFECTS)}')
+                errors.append(f'Effects: "{word}": write none, or effects from {", ".join(EFFECTS)}')
                 break
     decision = fields.get("Changes a decision", "")
     if decision:
@@ -478,7 +488,7 @@ def changed_now(root):
     """{path: sha256 or None when deleted} of the code paths git sees as changed. {} outside git."""
     found = {}
     for path in git_status_paths(root):
-        if not gate_code.counted_file(path):
+        if gate_code.generated(path) or not gate_code.counted_file(path):
             continue
         full = os.path.join(root, path)
         found[path] = file_sha(full) if os.path.isfile(full) else None
@@ -581,7 +591,7 @@ def files_map(root, change_paths):
         put(p)
     for p in git_status_paths(root):
         parents = p.split("/")[:-1]
-        if (p.startswith(WORKBENCH_DIR + "/") or p == STATE_FILE
+        if (p.startswith(WORKBENCH_DIR + "/") or p == STATE_FILE or gate_code.generated(p)
                 or any(d in verify.SKIP_DIRS or d.startswith(".") for d in parents)):
             continue
         put(p)
@@ -597,7 +607,8 @@ def diff_candidates(root, first, change_paths):
     if not capped:
         paths |= set(files0) | set(now_map)
         paths |= set(git_changed_since(root, first.get("head")))
-    return sorted(p for p in paths if not p.startswith(WORKBENCH_DIR + "/") and p != STATE_FILE), capped
+    return sorted(p for p in paths if not p.startswith(WORKBENCH_DIR + "/") and p != STATE_FILE
+                  and not gate_code.generated(p)), capped
 
 
 def git_changed_since(root, head):
@@ -610,7 +621,7 @@ def git_changed_since(root, head):
         found |= {p for p in r.stdout.split("\0") if p}
     r = run_git(root, "ls-files", "--others", "--exclude-standard", "-z")
     found |= {p for p in r.stdout.split("\0") if p}
-    return sorted(found)
+    return sorted(p for p in found if not gate_code.generated(p))
 
 
 def task_diff(root, first, change_paths, covered):
@@ -663,26 +674,52 @@ def move_open_log(root):
 
 
 def unverified_work(root, log):
-    """True when the work of the log's request changed something that verify.py has not passed."""
+    """The paths of the log's request whose work verify.py has not passed (empty when none).
+
+    A path the person committed since the first record counts as verified: it equals its state at HEAD, and HEAD moved.
+    """
     if not log:
-        return False
+        return []
     first = log[0]
-    if any((r.get("changed") or {}) != (first.get("changed") or {}) for r in log[1:]):
-        return True
+    base = first.get("changed") or {}
+    paths = set()
+    for rec in log[1:]:
+        now = rec.get("changed") or {}
+        paths |= {p for p in set(now) | set(base) if now.get(p) != base.get(p)}
     files0 = first.get("files") if isinstance(first.get("files"), dict) else {}
-    return any(sha_now(root, p) != v for p, v in files0.items())
+    paths |= {p for p, v in files0.items() if sha_now(root, p) != v}
+    head = head_of(root)
+    moved = bool(first.get("head")) and bool(head) and first.get("head") != head
+    return sorted(p for p in paths if not (moved and sha_now(root, p) == sha_at(root, head, p)))
 
 
-def new_request(root, log, sha):
-    """(log, WARN line or None, FIX line or None): a new Request moves the old log aside (4.3)."""
+def earlier_request(log):
+    """The first 200 characters of the Request the log last recorded, or ''."""
+    return next((r["request"] for r in reversed(log) if isinstance(r.get("request"), str) and r["request"]), "")
+
+
+def new_request(root, log, sha, answers=()):
+    """(log, WARN line or None, FIX line or None, closed or None): a new Request moves the old log aside (4.3).
+
+    closed: {"name", "paths"} when the line `Answer: new request` closed a log whose work is not verified.
+    """
     last = next((r for r in reversed(log) if r.get("request_sha256")), None)
     if sha is None or last is None or last["request_sha256"] == sha:
-        return log, None, None
-    if unverified_work(root, log):
-        return log, None, ("FIX task: the Request changed while the work of the earlier request is not verified; "
-                           "run verify.py first, or copy the earlier Request back if this is the same request")
+        return log, None, None, None
+    paths = unverified_work(root, log)
+    if paths and not any(norm_text(a) == "new request" for a in answers):
+        was = earlier_request(log)
+        was = f' The earlier Request was: "{was}".' if was else ""
+        return log, None, (
+            "FIX task: the Request changed while the work of the earlier request is not verified; run verify.py "
+            f"first, or copy the earlier Request back if this is the same request.{was} If the person has left the "
+            "earlier request, add the line `Answer: new request` to the task file and run this command again"), None
     name = move_open_log(root)
-    return [], f"WARN: a new request: the log of the earlier one is in .workbench-local/tasks/{name}", None
+    closed = {"name": name, "paths": paths} if paths else None
+    warn = f"WARN: a new request: the log of the earlier one is in .workbench-local/tasks/{name}"
+    if closed:
+        warn += f"; its work was not verified: {shown_paths(paths)}"
+    return [], warn, None, closed
 
 
 def append_log(root, res):
@@ -692,7 +729,12 @@ def append_log(root, res):
               "changed": changed_now(root), "request_sha256": res["request_sha256"], "level": res["level"],
               "skill": res["record_skill"],
               "floor": {"level": res["floor"]["level"], "reason": res["floor"]["reason"]} if res["floor"] else None}
+    if res["request"]:
+        record["request"] = res["request"][:200]
     if res["first"]:
+        if res.get("closed"):
+            record["closed_open"] = res["closed"]["name"]
+            record["closed_paths"] = res["closed"]["paths"]
         record["files"] = res["files"]
         if res["files_capped"]:
             record["files_capped"] = True
@@ -711,7 +753,8 @@ def new_res():
             "places": [], "also_seen": [], "uses": [], "tests": [], "common": [], "questions": [], "accepted": [],
             "skill": None, "record_skill": None, "candidates": None, "level": None, "reason": None, "request": "",
             "request_sha256": None, "task_sha256": None, "unknown": False, "first": False, "files_for": [],
-            "no_log": False, "files": {}, "files_capped": False, "task": None, "cov": None, "code": False, "also_by": []}
+            "no_log": False, "files": {}, "files_capped": False, "task": None, "cov": None, "code": False, "also_by": [],
+            "closed": None}
 
 
 def evaluate(root, task_text, task_path, log, skills_dir):
@@ -928,12 +971,14 @@ def main(argv):
     if task_text is not None:
         m = re.search(r"^Request:[ \t]*(.*)$", task_text, re.M)
         sha = request_sha(m.group(1).strip()) if m and m.group(1).strip() else None
-    log, warn, fix_task = new_request(root, log, sha)
+    answers = parse_task(task_text)["answers"] if task_text is not None else []
+    log, warn, fix_task, closed = new_request(root, log, sha, answers)
     if fix_task:
         res = new_res()
         res.update(result="FIX", fix=[fix_task], fix_out=[fix_task], no_log=True, request_sha256=sha)
     else:
         res = evaluate(root, task_text, task_path, log, skills_folder())
+        res["closed"] = closed
         if warn:
             res["warn"].insert(0, warn)
     if res["request_sha256"] is None:
