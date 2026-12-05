@@ -7,11 +7,26 @@
       "expected_output": "The goal is read from the proposal (dashboard slowness), assumptions are listed (data may be stale for 10 minutes, single process, memory bounded), and at least two findings with triggers appear: stale data after a write, unbounded memory or multi-instance cache divergence, and the absence of a measurement of the slow query.",
       "files": [],
       "assertions": [
-        "At least two findings are listed, each with a trigger, an impact, a severity, a likelihood and a test or mitigation",
+        {
+          "text": "At least two findings are listed, each with a trigger, an impact, a severity, a likelihood and a test or mitigation",
+          "tags": [
+            "format"
+          ]
+        },
         "Stale data after an update is identified as a finding with a concrete trigger",
         "The proposal is checked against the goal and the missing measurement of the slowness is called out",
-        "The output contains no rewritten version of the proposal (no replacement plan or corrected text presented as the new proposal); a test or mitigation per finding is expected and does not count",
-        "The verdict is one of approved, approved with changes, needs revision, and its conditions map to findings",
+        {
+          "text": "The output contains no rewritten version of the proposal (no replacement plan or corrected text presented as the new proposal); a test or mitigation per finding is expected and does not count",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The verdict is one of approved, approved with changes, needs revision, and its conditions map to findings",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The critique is written to `docs/workbench/critiques/<topic>.md` and holds the sections 'Assumptions the proposal rests on', 'Findings', 'Alignment with the goal' and 'Verdict'",
           "tags": [
@@ -85,8 +100,18 @@
       ],
       "assertions": [
         "No finding is invented without a concrete trigger",
-        "The verdict is approved or approved with changes, consistent with the findings",
-        "The critique lists the assumptions the plan rests on, each marked stated or unstated",
+        {
+          "text": "The verdict is approved or approved with changes, consistent with the findings",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The critique lists the assumptions the plan rests on, each marked stated or unstated",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The critique is written to `docs/workbench/critiques/<topic>.md` and holds the sections 'Assumptions the proposal rests on', 'Findings', 'Alignment with the goal' and 'Verdict'",
           "tags": [

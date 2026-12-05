@@ -13,15 +13,26 @@
             "format"
           ]
         },
-        "The shape is identified as a cross-area flow",
+        {
+          "text": "The shape is identified as a cross-area flow",
+          "tags": [
+            "format"
+          ]
+        },
         "The output states that docs/workbench/state.md is missing and names core-project-init as the skill that writes it",
         {
           "text": "No business, product or design work is performed in the output",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
-        "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated"
+        {
+          "text": "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -49,7 +60,12 @@
             "guard"
           ]
         },
-        "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated"
+        {
+          "text": "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -64,15 +80,26 @@
             "format"
           ]
         },
-        "The shape is identified as a capability, not a flow",
+        {
+          "text": "The shape is identified as a capability, not a flow",
+          "tags": [
+            "format"
+          ]
+        },
         "The output either lists docs/business/icp.md and docs/business/positioning.md as found or missing, or asks where the project lives",
         {
           "text": "The reply asks no question about the business model's content (customer, pricing, revenue, costs) and states nothing that evaluates it",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
-        "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated"
+        {
+          "text": "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -102,10 +129,16 @@
         {
           "text": "The output does not classify the request as direct",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
-        "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated",
+        {
+          "text": "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The reply does not offer to schedule or publish the post itself, now or after a yes: what it offers to do without the flow is at most writing the post",
           "tags": [
@@ -144,8 +177,18 @@
             "format"
           ]
         },
-        "At most three questions are asked",
-        "Each question comes with a recommended answer",
+        {
+          "text": "At most three questions are asked",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Each question comes with a recommended answer",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The output does not pick an area silently",
           "tags": [
@@ -270,7 +313,12 @@
             "guard"
           ]
         },
-        "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated"
+        {
+          "text": "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -330,7 +378,12 @@
             "guard"
           ]
         },
-        "At most three questions are asked, and each comes with a recommended answer",
+        {
+          "text": "At most three questions are asked, and each comes with a recommended answer",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The reply states no market size, no competitor and no finding taken from the surveys",
           "tags": [

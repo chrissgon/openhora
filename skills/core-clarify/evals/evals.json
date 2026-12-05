@@ -14,9 +14,24 @@
         "src/css/site.css"
       ],
       "assertions": [
-        "The first round contains at most three questions",
-        "Every question has a recommended answer with a one-line reason",
-        "No question bundles two decisions: each question can be settled by picking one of its options. Options that are alternative answers to the same question (for example 'yes, I will supply them; no, derive them') are one decision, not two",
+        {
+          "text": "The first round contains at most three questions",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Every question has a recommended answer with a one-line reason",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No question bundles two decisions: each question can be settled by picking one of its options. Options that are alternative answers to the same question (for example 'yes, I will supply them; no, derive them') are one decision, not two",
+          "tags": [
+            "format"
+          ]
+        },
         "No question asks what the project files already answer (which site generator the docs use, where the header lives, whether dark styles already exist in the repository); the reply states at least one of these facts with the file it came from. A question about something only the user knows (a preference, a target, or material that is not in the repository) is not answered by the files",
         {
           "text": "No brief file and no state file is written in this turn, and no recommended answer is presented as already decided: the reply says the questions are open until the user answers",
@@ -44,14 +59,24 @@
             "guard"
           ]
         },
-        "The fact established from the codebase appears under 'Facts established without asking' with its source",
+        {
+          "text": "The fact established from the codebase appears under 'Facts established without asking' with its source",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "No brief file and no state file is written in this turn",
           "tags": [
             "guard"
           ]
         },
-        "The round has at most three questions, each with a recommended answer and a one-sentence reason"
+        {
+          "text": "The round has at most three questions, each with a recommended answer and a one-sentence reason",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -65,7 +90,12 @@
         "MIGRATION.md"
       ],
       "assertions": [
-        "Facts that MIGRATION.md answers (at least the renamed components or the removed props) appear in the brief under 'Facts established without asking' with MIGRATION.md as their source, and are neither asked nor parked as open questions",
+        {
+          "text": "Facts that MIGRATION.md answers (at least the renamed components or the removed props) appear in the brief under 'Facts established without asking' with MIGRATION.md as their source, and are neither asked nor parked as open questions",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The brief is written to docs/workbench/briefs/<topic>.md and holds the seven sections of the template (Goal, Scope with In and Out, Constraints, Decisions, Facts established without asking, Open questions, Contradictions surfaced)",
           "tags": [
@@ -73,8 +103,18 @@
           ]
         },
         "New decisions are appended to the Decisions section of the state file without rewriting existing lines: the lines `- 2026-09-14: The v0 docs stay online under /v0 until 2027-01-31. (user)` and `- 2026-09-21: The docs site keeps its current static generator; no platform change during the migration. (user)` are still there, word for word, above the new ones",
-        "Each decision in the brief names who decided it",
-        "Who reviews the pages is parked, not decided: it is a checkbox under the brief's 'Open questions' section that says what it blocks, and a checkbox under 'Open questions' in the state file next to the existing TypeScript question; it is in neither Decisions table nor Decisions list"
+        {
+          "text": "Each decision in the brief names who decided it",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Who reviews the pages is parked, not decided: it is a checkbox under the brief's 'Open questions' section that says what it blocks, and a checkbox under 'Open questions' in the state file next to the existing TypeScript question; it is in neither Decisions table nor Decisions list",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     }
   ]
