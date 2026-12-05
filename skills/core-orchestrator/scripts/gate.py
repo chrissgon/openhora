@@ -19,11 +19,12 @@ The session writes the task file with its file tool, after it has found where th
   Effects: <none | the effects outside the project, from: publish, send, schedule, deploy, create, push, dismiss, payment>
   Changes a decision: <no | yes: <the decision or strategy it changes, in a few words>>
   Level: <small | standard | large>
-  Skill: <at small: one name from the skills gate.py printed, or none where it allows that | at standard or large: none>
+  Skill: <at small: the one skill from your skill list whose description fits the work, or none when no skill writes the files | at standard or large: none>
   When a path of Change at is code (not under docs/, not .md, and written by no skill), add:
   Lines: <the lines you expect to add and remove, tests not counted: a number>
   Not the same: <none | <path>:<line> because <reason>; <path> because <reason>>
   Decisions:
+  (each answer is one of: "<the person's words, copied exactly>"; ask: <question>? Recommended: <answer>, because <reason>; n/a: <reason>; unchanged. The format answer, when quoted, must show the format: a digit, a pattern such as YYYY, or a directive such as %d.)
   - format: <answer>
   - name: <answer>
   - default: <answer>
@@ -87,11 +88,12 @@ Change at: <every file the work creates or changes, tests not counted: <path>:<l
 Effects: <none | the effects outside the project, from: publish, send, schedule, deploy, create, push, dismiss, payment>
 Changes a decision: <no | yes: <the decision or strategy it changes, in a few words>>
 Level: <small | standard | large>
-Skill: <at small: one name from the skills gate.py printed, or none where it allows that | at standard or large: none>
+Skill: <at small: the one skill from your skill list whose description fits the work, or none when no skill writes the files | at standard or large: none>
 When a path of Change at is code (not under docs/, not .md, and written by no skill), add:
 Lines: <the lines you expect to add and remove, tests not counted: a number>
 Not the same: <none | <path>:<line> because <reason>; <path> because <reason>>
 Decisions:
+(each answer is one of: "<the person's words, copied exactly>"; ask: <question>? Recommended: <answer>, because <reason>; n/a: <reason>; unchanged. The format answer, when quoted, must show the format: a digit, a pattern such as YYYY, or a directive such as %d.)
 - format: <answer>
 - name: <answer>
 - default: <answer>

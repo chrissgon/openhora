@@ -486,6 +486,13 @@ def small(change, skill, request="Tighten the tagline in the brand profile.", **
     return task_text(change, request=request, level="small", skill=skill, code=False, **kw)
 
 
+def test_template_has_answer_forms_and_skill_line():
+    t = gate_mod.TEMPLATE
+    assert "Decisions:\n(each answer is one of:" in t
+    assert "a digit, a pattern such as YYYY, or a directive such as %d.)" in t
+    assert "Skill: <at small: the one skill from your skill list whose description fits the work" in t
+
+
 def test_short_list(tmp_path):
     repo = brand(tmp_path)
     r = run(repo)
