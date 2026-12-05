@@ -62,8 +62,7 @@ EXCLUDED_STEMS = {"README", "LICENSE", "CHANGELOG", "CONTRIBUTING", "CODE_OF_CON
 MANIFESTS = ("package.json", "pyproject.toml", "go.mod", "Cargo.toml", "composer.json", "pom.xml", "build.gradle", "Gemfile")
 HERE = os.path.dirname(os.path.abspath(__file__))
 SECTION_TEMPLATE = os.path.join(HERE, "..", "assets", "agents-md-section.md")
-# the file whose presence marks a complete workbench checkout; only checked for existence, never loaded or run
-GATE_PARTS = ("skills", "core-orchestrator", "scripts", "gate.py")
+GATE_REL = os.path.join("skills", "core-orchestrator", "scripts", "gate.py")
 ROOT_LINE_RE = re.compile(r"^- Workbench root: *\S", re.M)
 
 STATE_TEMPLATE = """# Workbench state
@@ -101,7 +100,7 @@ def workbench_root():
     when gate.py is not there."""
     here = os.path.realpath(__file__)
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(here))))
-    return root if os.path.isfile(os.path.join(root, *GATE_PARTS)) else None
+    return root if os.path.isfile(os.path.join(root, GATE_REL)) else None
 
 
 def usage_error(msg):
