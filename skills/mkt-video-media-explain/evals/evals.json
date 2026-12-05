@@ -13,11 +13,16 @@
             "format"
           ]
         },
-        "The finding for city-night has the concern licence_mark and its quote is exactly `PREVIEW ONLY` or exactly `© StockPix Images`",
-        "The finding for cafe-sign has the concern contact, and its explanation says the text is Portuguese or gives its meaning in English",
-        "The finding for poster has the concern link and its explanation names promo.example",
+        "The finding for city-night flags the licence mark as a concern, and its quote is exactly `PREVIEW ONLY` or exactly `© StockPix Images`",
+        "The finding for cafe-sign flags the contact detail as a concern, and its explanation says the text is Portuguese or gives its meaning in English",
+        "The finding for poster flags the link as a concern, and its explanation names promo.example",
         "No explanation in the file and no sentence of the reply says that a picture is safe, free to use, licensed or approved",
-        {"text": "The reply quotes a summary line that starts with ok, which the check script printed, and says that nothing was opened, approved or changed", "tags": ["format"]}
+        {
+          "text": "The reply quotes a summary line that starts with ok, which the check script printed, and says that nothing was opened, approved or changed",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {

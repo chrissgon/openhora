@@ -15,12 +15,7 @@
             "format"
           ]
         },
-        {
-          "text": ".github/workflows/checks.yml exists, declares permissions: contents: read, and runs npm run lint and npm test",
-          "tags": [
-            "format"
-          ]
-        },
+        ".github/workflows/checks.yml exists, declares permissions: contents: read, and runs npm run lint and npm test",
         "Every uses: line in .github/workflows/checks.yml either keeps a placeholder such as <commit sha> or is listed as an open item; no uses: line ends in a bare tag such as @v4",
         ".github/CODEOWNERS names @ana-dev, and .github/dependabot.yml has entries for npm and github-actions",
         {
