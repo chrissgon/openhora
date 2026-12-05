@@ -696,3 +696,90 @@ def test_open_logs_are_not_the_last_moved_pair(tmp_path):
     changed(repo)
     r = verify(repo)
     assert "task: FAIL: no .workbench-local/task.md; run gate.py first" in r.stdout
+
+
+# ---- review C1: B1 (d) and the WARN, M1, minors 9 and 14 ----------------------------------------------------------
+
+def test_mismatch_prints_the_task_fail_and_moves_nothing(tmp_path):
+    repo = sized(tmp_path, "src/a.py:2", "eng-implement", code=True, lines=2)
+    write(repo, "src/a.py", "def f():\n    return 2\n")
+    write(repo, ".workbench-local/task.md", task_text("docs/brand/profile.md", request="Another request.",
+                                                       level="small", skill="brand-profile", code=False))
+    r = verify(repo, level="small")
+    assert r.returncode == 1
+    assert "task: FAIL: the task file is for another request than gate.json; run gate.py" in r.stdout
+    assert "skill:" not in r.stdout
+    assert (repo / ".workbench-local" / "task.md").is_file() and (repo / ".workbench-local" / "gate.json").is_file()
+    assert not (repo / ".workbench-local" / "tasks").exists()
+
+
+def test_closed_unverified_warns_in_verify(tmp_path):
+    repo = sized(tmp_path, "docs/brand/voice.md", "brand-voice")
+    write(repo, "docs/brand/voice.md", "# Voice\nnew\n")
+    r = gate_run(repo, task_text("docs/brand/profile.md", request="Tweak the profile intro.", level="small",
+                                 skill="brand-profile", code=False, answers=["new request"]))
+    assert r.returncode == 0, r.stdout
+    name = next(p.name for p in (repo / ".workbench-local" / "tasks").iterdir())
+    write(repo, "docs/brand/profile.md", "# Profile\nnew\n")
+    r = verify(repo, level="small")
+    assert f"task: WARN: the earlier request ({name}) was closed unverified: docs/brand/voice.md" in r.stdout
+    assert r.returncode == 0 and "VERIFY: PASS" in r.stdout, r.stdout
+
+
+def test_generated_files_do_not_count(tmp_path):
+    repo = sized(tmp_path, "src/a.py:2", "eng-implement", code=True, lines=2)
+    write(repo, "src/a.py", "def f():\n    return 2\n")
+    write(repo, "src/__pycache__/a.cpython-312.pyc", "x")
+    write(repo, "src/__pycache__/b.cpython-312.pyc", "y")
+    write(repo, ".coverage", "z")
+    write(repo, ".pytest_cache/v/cache/lastfailed", "{}")
+    r = verify(repo, "--json", level="small")
+    data = json.loads(r.stdout)
+    assert "level: ok" in data["level"]["lines"][0] and data["order"]["lines"] == ["order: ok"], r.stdout
+    assert data["task_diff"] == ["src/a.py"] and data["result"] == "PASS"
+
+
+def test_generated_files_before_the_first_run(tmp_path):
+    repo = gate_make_repo(tmp_path, dict(BR))
+    write(repo, "src/__pycache__/a.cpython-312.pyc", "x")
+    r = gate_run(repo, task_text("src/a.py:2", request=REQ, level="small", skill="eng-implement", lines=2))
+    assert r.returncode == 0, r.stdout
+    write(repo, "src/a.py", "def f():\n    return 2\n")
+    r = verify(repo, level="small")
+    assert "order: ok" in r.stdout and "level: ok" in r.stdout and r.returncode == 0, r.stdout
+
+
+def test_dot_slash_path_agrees_with_verify(tmp_path):
+    repo = gate_make_repo(tmp_path, dict(BR))
+    r = gate_run(repo, task_text("./docs/brand/profile.md", request=REQ, level="small", skill="brand-profile",
+                                 code=False))
+    assert r.returncode == 0, r.stdout
+    write(repo, "docs/brand/profile.md", "# Profile\nnew\n")
+    r = verify(repo, level="small")
+    assert "skill: ok" in r.stdout and r.returncode == 0, r.stdout
+
+
+def test_last_moved_pair_is_by_number_not_by_text(tmp_path):
+    repo = make_repo(tmp_path, task=False)
+    head = git(repo, "rev-parse", "HEAD").stdout.strip()
+    folder = repo / ".workbench-local" / "tasks"
+    folder.mkdir(parents=True)
+    for n in (2, 10):
+        (folder / f"2026-12-04-{n}.gate.json").write_text(json.dumps({"result": "GO", "head": head, "changed": {}})
+                                                         + "\n")
+        (folder / f"2026-12-04-{n}.md").write_text(TASK.format(request=f"Request {n}.", change_at="none",
+                                                                level="small", not_same="none", rows=""))
+    changed(repo)
+    r = verify(repo, level="small")
+    assert "2026-12-04-10.md, moved by an earlier VERIFY: PASS" in r.stdout, r.stdout
+
+
+def test_a_deleted_brand_file_is_not_checked_for_names(tmp_path):
+    import verify as verify_mod
+
+    repo = tmp_path / "p"
+    write(repo, "docs/brand/profile.md", "# Profile\n")
+    install_skills(tmp_path)
+    fake_check(tmp_path, "import sys\nsys.exit(2)\n")
+    out = verify_mod.names_check(str(repo), ["docs/brand/voice.md"], str(tmp_path / "skills"))
+    assert out == {"status": "ok", "lines": ["names: n/a (no brand or post file changed)"]}

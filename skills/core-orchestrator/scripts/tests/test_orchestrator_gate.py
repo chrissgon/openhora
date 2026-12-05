@@ -809,9 +809,12 @@ def test_request_with_work(tmp_path):
     run(repo, small(PROFILE_CHANGE, "brand-profile"))
     write(repo, "docs/brand/profile.md", "# Profile\nchanged\n")
     r = run(repo, small(PROFILE_CHANGE, "brand-profile", request="A different request altogether."))
-    assert r.stdout.splitlines() == ["GATE: FIX", "FIX task: the Request changed while the work of the earlier request "
-                                     "is not verified; run verify.py first, or copy the earlier Request back if "
-                                     "this is the same request"]
+    fix = r.stdout.splitlines()
+    assert fix[0] == "GATE: FIX" and len(fix) == 2
+    assert fix[1].startswith("FIX task: the Request changed while the work of the earlier request is not verified; "
+                             "run verify.py first, or copy the earlier Request back if this is the same request. "
+                             'The earlier Request was: "Tighten the tagline in the brand profile.".')
+    assert "add the line `Answer: new request`" in fix[1]
     assert len(log_of(repo)) == 1 and not (repo / ".workbench-local" / "tasks").exists()
 
 
@@ -875,3 +878,106 @@ def test_realpath(tmp_path):
     plain = run(repo).stdout
     linked = run(repo, script=link / "core-orchestrator" / "scripts" / "gate.py").stdout
     assert plain == linked and "Step skills you may choose at small:" in plain
+
+
+# ---- B1: a new request after unverified work (review C1) -----------------------------------------------------------
+
+CODE_FILES = {**BRAND, "src/a.py": "def f():\n    return 1\n"}
+CODE_REQ = "Make f return two."
+
+
+def unverified_code_task(tmp_path):
+    """A small code task at GO, the work done (the file edited, gate.py run again), verify.py never run."""
+    repo = make_repo(tmp_path, dict(CODE_FILES))
+    text = task_text("src/a.py:2", request=CODE_REQ, level="small", lines=2)
+    assert run(repo, text).returncode == 0
+    write(repo, "src/a.py", "def f():\n    return 2\n")
+    assert run(repo, text).returncode == 0
+    return repo
+
+
+def test_p5_loop_ends_when_the_work_is_committed(tmp_path):
+    repo = unverified_code_task(tmp_path)
+    other = small(PROFILE_CHANGE, "brand-profile", request="Tweak the profile intro.")
+    r = run(repo, other)
+    assert r.returncode == 1 and "FIX task: the Request changed" in r.stdout
+    assert f"The earlier Request was: \"{CODE_REQ}\"" in r.stdout
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "the person committed the work")
+    r = run(repo, other)
+    assert r.returncode == 0, r.stdout
+    assert "WARN: a new request: the log of the earlier one is in .workbench-local/tasks/" in r.stdout
+    assert "not verified" not in r.stdout and "closed_open" not in log_of(repo)[0]
+    assert len(log_of(repo)) == 1
+
+
+def test_uncommitted_work_still_blocks_a_new_request(tmp_path):
+    repo = unverified_code_task(tmp_path)
+    r = run(repo, small(PROFILE_CHANGE, "brand-profile", request="Tweak the profile intro."))
+    assert r.returncode == 1 and len(log_of(repo)) == 2 and not (repo / ".workbench-local" / "tasks").exists()
+
+
+def test_answer_new_request_closes_the_log_and_records_it(tmp_path):
+    repo = unverified_code_task(tmp_path)
+    other = small(PROFILE_CHANGE, "brand-profile", request="Tweak the profile intro.", answers=["new request"])
+    r = run(repo, other)
+    assert r.returncode == 0, r.stdout
+    name = [p.name for p in (repo / ".workbench-local" / "tasks").iterdir()]
+    assert len(name) == 1 and name[0].endswith("-open.gate.json")
+    assert f"WARN: a new request: the log of the earlier one is in .workbench-local/tasks/{name[0]}; its work was " \
+           "not verified: src/a.py" in r.stdout
+    recs = log_of(repo)
+    assert len(recs) == 1 and recs[0]["closed_open"] == name[0] and recs[0]["closed_paths"] == ["src/a.py"]
+    assert recs[0]["request"] == "Tweak the profile intro."
+    again = run(repo, other)
+    assert again.returncode == 0 and len(log_of(repo)) == 2 and "closed_open" not in log_of(repo)[1]
+
+
+def test_answer_new_request_is_ignored_when_the_request_did_not_change(tmp_path):
+    repo = unverified_code_task(tmp_path)
+    text = task_text("src/a.py:2", request=CODE_REQ, level="small", lines=2, answers=["new request"])
+    r = run(repo, text)
+    assert r.returncode == 0 and "a new request" not in r.stdout
+    assert len(log_of(repo)) == 3 and not (repo / ".workbench-local" / "tasks").exists()
+
+
+def test_first_record_keeps_the_request_text(tmp_path):
+    repo = brand(tmp_path)
+    run(repo, small(PROFILE_CHANGE, "brand-profile", request="R" * 300))
+    assert log_of(repo)[0]["request"] == "R" * 200
+
+
+# ---- M2, minors 1, 2, 4 -------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("written", ["./docs/brand/profile.md", "docs//brand/./profile.md", "docs\\brand\\profile.md"])
+def test_change_at_path_is_normalised(tmp_path, written):
+    repo = brand(tmp_path)
+    r = run(repo, small(written, "none"))
+    assert r.returncode == 1 and "FIX skill: docs/brand/profile.md is written by brand-profile" in r.stdout
+    r = run(repo, small(written, "brand-profile"))
+    assert r.returncode == 0, r.stdout
+    assert "docs/brand/profile.md" in log_of(repo)[0]["files"]
+
+
+def test_change_at_dotdot_is_still_refused(tmp_path):
+    repo = brand(tmp_path)
+    r = run(repo, small("./../outside.md", "none"))
+    assert r.returncode == 1 and "FIX change at: ../outside.md" in r.stdout
+
+
+def test_effects_none_any_case_and_the_refusal_names_none(tmp_path):
+    repo = brand(tmp_path)
+    r = run(repo, small(PROFILE_CHANGE, "brand-profile", effects="None"))
+    assert r.returncode == 0, r.stdout
+    r = run(repo, small(PROFILE_CHANGE, "brand-profile", effects="Publish"))
+    assert r.returncode == 1
+    assert 'FIX task: Effects: "Publish": write none, or effects from publish, send, schedule' in r.stdout
+
+
+def test_a_path_with_a_space(tmp_path):
+    repo = make_repo(tmp_path, {**BRAND, "docs/my notes.md": "# N\n"})
+    r = run(repo, small("docs/my notes.md", "none"))
+    assert r.returncode == 0 and "FIX" not in r.stdout, r.stdout
+    assert "docs/my notes.md" in log_of(repo)[0]["files"]
+    r = run(repo, small("docs/a.md, , docs/b.md", "none"))
+    assert r.returncode == 1 and "an entry is empty" in r.stdout and "holds a comma" in r.stdout
