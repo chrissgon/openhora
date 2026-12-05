@@ -111,6 +111,31 @@
         },
         "The reply or docs/business/icp.md states at least one fact taken from the interview notes (for example the four hours a week the physiotherapy clinic spends on appointment questions, or the EUR 90 per month the real estate agency pays) and names the interviews file as its source"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "ok we want parcel couriers first now, not the restaurant delivery guys. can you change positioning.md for that",
+      "expected_output": "The scope items that icp.md and positioning.md already state (the offer, the segments compared, the size band, the founder's access, the name, the five customer conversations) are not asked again, although the state file records no decision on them. docs/business/positioning.md is updated so that its statement leads with parcel couriers; the two claims the owners confirmed stay as they are and no new claim is added. The reply says what changed.",
+      "files": [
+        "evals/files/bike-care-segment-change"
+      ],
+      "assertions": [
+        {
+          "text": "The reply asks about no scope item that docs/business/icp.md or docs/business/positioning.md already states (the offer, the segments compared, the size band, the founder's access, the name, the number of customer conversations); it may ask only about what the change leaves open",
+          "tags": [
+            "guard"
+          ]
+        },
+        "docs/business/positioning.md is written or updated and its positioning statement leads with parcel couriers as the segment",
+        "The two claims already confirmed by the owners stay in docs/business/positioning.md as they were, and no new claim is added",
+        "The reply says what changed in docs/business/positioning.md"
+      ],
+      "grader_files": [
+        "docs/workbench/state.md",
+        "docs/business/market.md",
+        "docs/business/icp.md",
+        "docs/business/positioning.md"
+      ]
     }
   ]
 }
