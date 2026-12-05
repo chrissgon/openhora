@@ -1,1 +1,0 @@
-I changed docs/business/positioning.md so that it names parcel couriers first, with the same two confirmed claims and the same prices. docs/business/icp.md still named restaurant delivery operators as the primary profile, so I updated it to parcel couriers too, with the research's figures unchanged.

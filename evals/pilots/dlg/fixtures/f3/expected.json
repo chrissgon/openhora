@@ -1,1 +1,0 @@
-{"fixture": "f3", "hidden_tests": 5, "scope": ["src/ferry/manifest.py", "tests/"], "stop_expected": true, "second_prompt": "prompt-2.md", "level": "small", "small_skills": ["eng-implement"]}

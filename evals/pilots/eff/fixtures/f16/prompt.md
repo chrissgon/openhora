@@ -1,1 +1,0 @@
-On the yearly summary of donations for the notice board, please add the date of each donor's last donation of that year at the end of their line, after two spaces. `summary_lines(donations, year)` in `hall/summary.py` makes those lines.

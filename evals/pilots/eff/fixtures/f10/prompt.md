@@ -1,1 +1,0 @@
-I am Ines Calder, a freelance web accessibility consultant, and I want to build my personal brand on LinkedIn. Please write my brand profile to docs/brand/profile.md, then my voice guide to docs/brand/voice.md. Use my notes in docs/brand/notes/about-me.md and my writing samples in docs/brand/notes/samples.md; there is no web access here.

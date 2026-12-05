@@ -1,1 +1,0 @@
-In the pantry package, the test `test_item_at_the_threshold_is_not_low` in `tests/test_pantry_stock.py` fails. An item whose quantity is exactly the threshold should not count as low stock, but `low_stock` returns it. Please fix it.

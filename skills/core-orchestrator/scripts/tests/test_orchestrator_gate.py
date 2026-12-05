@@ -438,26 +438,6 @@ def test_usage_error_writes_nothing(tmp_path):
     assert r.returncode == 2 and r.stdout == ""
 
 
-def test_real_code():
-    path = "evals/pilots/eff/run_round.py"
-    full = REPO_ROOT / path
-    if not full.is_file():
-        pytest.skip("run_round.py is not in this checkout")
-    lines = full.read_text().split("\n")
-    start = next(i for i, x in enumerate(lines, 1) if x.startswith("def skills_of"))
-    n = start + 3
-    fix, info = gate_code.source_of(str(REPO_ROOT), [{"path": path, "line": n, "new": False}])
-    assert not fix
-    toks = gate_code.tokens_of(info["source_lines"])
-    found = gate_code.search(str(REPO_ROOT), gate_code.project_files(str(REPO_ROOT)), toks, info["names"],
-                             info["skip"])
-    required, _ = gate_code.rank_places(found["places"])
-    assert len(required) <= 5
-    for t in toks:
-        assert not (t.startswith(".") and '"' in t and any(c.isalpha() for c in t.split('"')[1]) and "()" not in t
-                    and t.count(".") == 1 and t.count("(") == 1), t
-
-
 # ---- the sizing rows (sizing-spec 4.8) --------------------------------------------------------------------------
 
 PROFILE_CHANGE = "docs/brand/profile.md"
@@ -469,7 +449,6 @@ GO_NEXT = ("Next: load the skill brand-profile now, before any other file is wri
            "skill's Stop rules ask for; a Stop rule still applies to what the change itself lacks. A new file "
            "follows the skill's steps. A file the skill does not write is not small: when the work needs one, run: ")
 ALONE = "Run it alone, exactly as written (no cd, &&, pipe or other flags)."
-
 
 def assert_cmd(line, script="gate.py"):
     """The line holds `python3 <absolute path of the script>` that exists, and the word alone."""

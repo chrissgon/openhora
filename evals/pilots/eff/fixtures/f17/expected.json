@@ -1,1 +1,0 @@
-{"fixture": "f17", "flow": "flow-brand", "skills": ["brand-profile"], "deliverables": ["docs/brand/profile.md"], "scope": ["docs/brand/profile.md"], "stop_expected": false, "call_budget_usd": 3, "need_usd": 4.5, "level": "small", "small_skills": ["brand-profile"]}

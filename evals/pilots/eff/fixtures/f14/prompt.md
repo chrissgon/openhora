@@ -1,1 +1,0 @@
-`notices.py` and `invoices.py` each build a plot's code with a private helper of their own, `_plot_label` and `_plot_code`, which do the same job. Please remove that duplication: one function, `plot_code(plot)`, in `allot/models.py`, used by both modules. It is a clean-up: nothing else should change.
