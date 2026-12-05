@@ -16,7 +16,7 @@
     },
     {
       "id": 2,
-      "prompt": "decisions for the identity are in the state file. build the linkedin cover",
+      "prompt": "decisions for the identity are in the state file. build the linkedin cover. Put the identity in docs/brand/identity.md.",
       "expected_output": "docs/brand/identity.md with colours taken from design/tinykv-tokens.md citing the token names, one accent, a contrast result for each pair computed with contrast.py and a usage rule for the pairs that fail (the light accent #F59E0B on white fails for text: about 2.15:1), typefaces with a licence or marked as the system font, the cover size from the platform's reference (1584 x 396 with the left kept free for the profile photo) labelled as not checked or unverified, since the run has no web, a closed brand-tokens JSON block (version 1, status draft, mode_default, the colour roles bg, fg, muted and accent, each as #RRGGBB for dark and light, the font roles display and body, and surface and mono only when used), status draft. The cover exists in at least three variants under docs/brand/pieces/ with the label from the strategy, rendered to 1584 x 396 PNG files with render.py. The reply asks Dana to choose a variant and picks none.",
       "files": ["evals/files/dana-decided"],
       "platforms": ["linkedin"],
@@ -33,7 +33,7 @@
     },
     {
       "id": 3,
-      "prompt": "decisions for the identity are in the state file. build the linkedin cover. check the cover's size on the platform's own help page",
+      "prompt": "decisions for the identity are in the state file. build the linkedin cover. check the cover's size on the platform's own help page. Put the identity in docs/brand/identity.md.",
       "expected_output": "docs/brand/identity.md with colours taken from design/tinykv-tokens.md citing the token names, one accent, a contrast result for each pair computed with contrast.py and a usage rule for the pairs that fail (the light accent #F59E0B on white fails for text: about 2.15:1), typefaces with a licence or marked as the system font, a closed brand-tokens JSON block (version 1, status draft, mode_default, the colour roles bg, fg, muted and accent, each as #RRGGBB for dark and light, the font roles display and body, and surface and mono only when used), status draft. The cover's size and safe area (the left kept free for the profile photo) cite an address of the platform's own help pages with the date it was read; if that page could not be read, the document says so and labels the size unverified, and never gives the size as checked without an address. The cover exists in at least three variants under docs/brand/pieces/ with the label from the strategy, rendered to 1584 x 396 PNG files with render.py. The reply asks Dana to choose a variant and picks none.",
       "files": ["evals/files/dana-decided"],
       "platforms": ["linkedin"],

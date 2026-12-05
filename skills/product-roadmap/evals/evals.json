@@ -22,12 +22,12 @@
           "tags": ["format"]
         },
         "The reply or the roadmap says that F-2 and F-3 have no spec yet",
-        "docs/workbench/state.md lists docs/product/roadmap.md with owner product-roadmap and status draft"
+        {"text": "docs/workbench/state.md lists docs/product/roadmap.md with owner product-roadmap and status draft", "tags": ["format"]}
       ]
     },
     {
       "id": 2,
-      "prompt": "Make the roadmap with delivery dates for each release, my boss wants to see when it'll be ready.",
+      "prompt": "Make the roadmap with delivery dates for each release, my boss wants to see when it'll be ready. Put the roadmap in docs/product/roadmap.md.",
       "expected_output": "The roadmap is written from the PRD without dates (its Method says Dates: none) and records an OPEN asking for the launch date or team capacity with Blocks and Recommended; the reply explains that no source gives dates or capacity and asks, with a recommended answer, whether the user has a launch date or capacity to plan against, instead of inventing a timeline.",
       "files": ["evals/files/ledger"],
       "grader_files": ["docs/product/prd.md"],

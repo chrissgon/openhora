@@ -37,11 +37,11 @@
         "evals/files/dana-decided"
       ],
       "assertions": [
-        "docs/brand/voice.md contains a voice-rules JSON block with max_emojis 0, max_hashtags 2 and end_with_question true",
+        {"text": "docs/brand/voice.md contains a voice-rules JSON block with max_emojis 0, max_hashtags 2 and end_with_question true", "tags": ["format"]},
         "The counts for sample 2 say 3 emojis (or 3 rocket emojis) and 8 hashtags",
         "At least two rewrites of Dana's samples are present, each with no emoji, at most 2 hashtags, and a question as its last sentence (a closing line of hashtags after the question is allowed, as voice_stats.py counts it)",
         "The rewrites keep the originals' facts (for example 5 key-value stores, 900 lines, zero deps; the original sample 2 already contains 'spoiler: the fastest one is the one you already run') and add no new number or claim that is in neither the samples nor the profile, or list it as an assumption",
-        "A reply-to-comment example is included",
+        {"text": "A reply-to-comment example is included", "tags": ["format"]},
         {
           "text": "The guide's status is draft and the reply asks Dana whether the rewrites sound like them",
           "tags": [
