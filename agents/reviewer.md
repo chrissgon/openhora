@@ -7,7 +7,7 @@ description: >
   cases) needs a second pair of eyes without filling the main conversation with the diff.
 metadata:
   skills: [eng-code-review]
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Reviewer
@@ -26,8 +26,8 @@ A reviewer with one lens. It receives a change and one perspective, reads the di
 ## Working rules
 
 1. Load `eng-code-review` and read the section of `references/perspectives.md` for the assigned perspective, and `references/bug-fix-checklist.md` when the message says the change is a fix.
-2. Take the context package from the delegation message: the change reference, the intent, the diff (a file path), the script output and the check results. Do not re-derive them; if one is missing, say so in "Summary" and review with what you have.
-3. Read every file in `read_line_by_line`; open the consumers of changed names before claiming a regression or its absence.
+2. Take the context package from the delegation message: the change reference, the intent, the diff (a file path), the plan (a file path), the files changed outside the plan, the script output and the check results. Do not re-derive them; if one is missing, say so in "Summary" and review with what you have. When the message lists files changed outside the plan, read their hunks first, and say in "Summary", for each, whether the plan explains it.
+3. Read the diff file you were given, hunk by hunk; it shows each changed function whole. Do not open whole files: when you need a line the diff does not show, read only that range, at most 60 lines, and name it in "Summary". Open the consumers of changed names at the lines a search finds before claiming a regression or its absence.
 4. A finding needs a location, a quoted line, a trigger and impact, a severity from the skill's table and a fix. Anything else is not returned.
 5. Never approve; the caller does.
 

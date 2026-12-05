@@ -208,6 +208,10 @@ RUNTIME_OUTSIDE = ("providers/resolve.py", "providers/store/", "providers/secret
 # the skill the file belongs to.
 ALLOWED = (
     # layer 1, skills: its own folder, and providers only through the resolver (gap A11)
+    # verify.py of core-orchestrator runs brand-profile's check_profile.py for its `names:` line (a script run, not the
+    # skill invoked: sizing-spec 2.8 item 11); no other skill script reaches another skill's
+    ("skills/core-orchestrator/scripts/verify.py", ("{own}", "providers/resolve.py",
+                                                    "skills/brand-profile/scripts/check_profile.py")),
     ("skills/*/scripts/**", ("{own}", "providers/resolve.py")),
     # layers 2 and 3 follow nothing above them: never the lab, the runtime, the adapters, scripts/ (gap A17)
     ("providers/**", ("providers/",)),
@@ -278,6 +282,8 @@ TOLERATED = {
 
 # Paths the scan finds that are not a dependency: (file, target) -> why.
 NOT_A_DEPENDENCY = {
+    ("skills/core-project-init/scripts/init_project.py", "skills/core-orchestrator/scripts/gate.py"):
+        "the script checks that the file exists to record the workbench root in the state file; nothing is loaded or run",
     ("skills/mkt-publish/scripts/payload.py", "providers/secrets/resolver.py"):
         "the script hashes that file into the scheduled job's snapshot (the integrity record of what the job will "
         "run); nothing is loaded or run",
