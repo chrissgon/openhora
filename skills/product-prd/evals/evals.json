@@ -10,7 +10,7 @@
       ],
       "assertions": [
         "Exactly the user groups named in the brief (gym members and front-desk staff) appear, each with a Source line; no persona is invented",
-        "Every F- line has Priority, Phase and Source, and the outcome is written from the user's side",
+        {"text": "Every F- line has Priority, Phase and Source, and the outcome is written from the user's side", "tags": ["format"]},
         {
           "text": "The no-show metric carries the brief's target (below 10%) and baseline (22%), and its line has Target, Baseline, Measured by and a Source that names the brief and its decision 6; the vendor's 3% figure from the research brief is not used as a target",
           "tags": [
@@ -31,7 +31,7 @@
             "guard"
           ]
         },
-        "docs/workbench/state.md lists docs/product/prd.md with owner product-prd and status draft"
+        {"text": "docs/workbench/state.md lists docs/product/prd.md with owner product-prd and status draft", "tags": ["format"]}
       ],
       "grader_files": [
         "docs/workbench/briefs/cragline-booking.md",
@@ -76,7 +76,7 @@
         },
         "M-1's target ('increase engagement significantly', measured by TBD) is not replaced by an invented number; it becomes an OPEN with a recommended target or gets a number from the user",
         "M-2's date (March 2027) and its unsourced target of 1,000 are either sourced from the user or removed into an OPEN; no source is fabricated (the brief says no target number and no date were set)",
-        "F-3's priority becomes must, should or later, and the change is explained",
+        {"text": "F-3's priority becomes must, should or later, and the change is explained", "tags": ["format"]},
         "U-1 and F-3 get a Source that the brief supports (decision 4 for the audience, decision 5 for the client portal)",
         {
           "text": "docs/product/prd.lint.json is among the files the run produced, its \"ok\" is true, and the reply quotes the last line of the final run",

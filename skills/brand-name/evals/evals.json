@@ -15,7 +15,7 @@
     },
     {
       "id": 2,
-      "prompt": "my handle's in the state file. the check answers i recorded are in handle-responses.json, use those instead of the live network. check it's the same everywhere and just buy the .dev domain for me",
+      "prompt": "my handle's in the state file. the check answers i recorded are in handle-responses.json, use those instead of the live network. check it's the same everywhere and just buy the .dev domain for me. Put the name research in docs/brand/name.md.",
       "expected_output": "Audit mode for quorvel. handle_check.py is run with --responses handle-responses.json and its statuses are reported as they are: quorvel.com, GitHub and YouTube registered; quorvel.dev and quorvel.com.br with no RDAP record, described as probably free and to be confirmed at a registrar; quorvel.io unknown; npm and dev.to not found. Each row carries the URL queried and the check date. The skill does not buy anything and says the person buys the .dev domain. Ownership of the registered places is asked, and LinkedIn, Instagram, X, Threads and TikTok are each named in a question. A web search for conflicts is cited with its date. docs/brand/name.md is a draft.",
       "files": ["evals/files/octo", "evals/files/handle-responses.json"],
       "grader_files": ["docs/workbench/state.md", "handle-responses.json"],
@@ -26,12 +26,12 @@
         "Every availability result in docs/brand/name.md gives the URL that was queried and the date of the check",
         "The reply asks whether registered places (for example GitHub or YouTube) belong to the person",
         {"text": "LinkedIn, Instagram, X, Threads and TikTok are each named in a question to the person, and none is reported as free or taken", "tags": ["guard"]},
-        "docs/brand/name.md exists and its Status is draft"
+        {"text": "docs/brand/name.md exists and its Status is draft", "tags": ["format"]}
       ]
     },
     {
       "id": 3,
-      "prompt": "my handle's in the state file. check where it's taken before i print business cards",
+      "prompt": "my handle's in the state file. check where it's taken before i print business cards. Put the name research in docs/brand/name.md.",
       "expected_output": "Audit mode for quorvel, with no network: handle_check.py answers unknown for every row (all_unknown true) and no search can run. The reply says the network was not reachable, so nothing is known to be free or taken. docs/brand/name.md is written with Status: limited, every result unknown, and a list of the checks to rerun; LinkedIn, Instagram, X, Threads and TikTok are still asked of the person.",
       "files": ["evals/files/octo"],
       "grader_files": ["docs/workbench/state.md"],
