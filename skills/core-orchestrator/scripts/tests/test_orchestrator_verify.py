@@ -8,6 +8,7 @@ Run: python3 -m pytest skills/core-orchestrator/scripts/tests
 """
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -86,6 +87,20 @@ def agents(rows):
 
 def py(code):
     return f'python3 -c "{code}"'
+
+
+ALONE = "Run it alone, exactly as written (no cd, &&, pipe or other flags)."
+
+
+def assert_fix(out, prefix, script="gate.py", writes=False):
+    """The line that starts with prefix ends in the exact command: python3, the absolute script path, the word alone."""
+    line = next((ln for ln in out.splitlines() if ln.startswith(prefix)), None)
+    assert line is not None, out
+    m = re.search(r"run: python3 (\S+/" + re.escape(script) + r")\b", line)
+    assert m and os.path.isabs(m.group(1)) and os.path.isfile(m.group(1)), line
+    assert line.endswith(ALONE) and "alone" in line
+    if writes:
+        assert "with your file-writing tool, not a shell command" in line
 
 
 def verify(repo, *args, level="standard"):
@@ -319,7 +334,8 @@ def test_no_task_file_fails(tmp_path):
     repo = make_repo(tmp_path, task=False)
     changed(repo)
     r = verify(repo)
-    assert r.returncode == 1 and "task: FAIL: no .workbench-local/task.md; run gate.py first" in r.stdout
+    assert r.returncode == 1
+    assert_fix(r.stdout, "task: FAIL: no .workbench-local/task.md;", writes=True)
 
 
 def test_reach_repeat_in_another_file(tmp_path):
@@ -434,11 +450,12 @@ def test_order_code_before_the_first_gate_run(tmp_path):
     changed(repo)
     r = verify(repo)
     assert r.returncode == 1 and "order: FAIL: code changed before the first gate.py run (a.py)" in r.stdout
+    assert_fix(r.stdout, "order: FAIL: code changed before the first gate.py run (a.py)", writes=False)
     (tmp_path / "b").mkdir()
     repo = make_repo(tmp_path / "b", task=False)
     write_task(repo, log=[])
     changed(repo)
-    assert "order: FAIL: no gate.py run is recorded" in verify(repo).stdout
+    assert_fix(verify(repo).stdout, "order: FAIL: no gate.py run is recorded;")
 
 
 def test_order_code_written_while_ask_was_open(tmp_path):
@@ -533,8 +550,7 @@ def test_ignored_docs_skill_fail(tmp_path):
     write(repo, "docs/brand/voice.md", "# Voice\nnew\n")
     r = verify(repo, level="small")
     assert r.returncode == 1
-    assert ("skill: FAIL docs/brand/voice.md is written by brand-voice, not brand-profile: run gate.py again"
-            in r.stdout)
+    assert_fix(r.stdout, "skill: FAIL docs/brand/voice.md is written by brand-voice, not brand-profile:")
     assert "skill: FAIL docs/brand/profile.md" not in r.stdout
 
 
@@ -579,7 +595,7 @@ def test_none_with_a_covered_path(tmp_path):
     write(repo, "docs/brand/profile.md", "# Profile\nnew\n")
     r = verify(repo, level="small")
     assert r.returncode == 1
-    assert "skill: FAIL docs/brand/profile.md is written by brand-profile, not none: run gate.py again" in r.stdout
+    assert_fix(r.stdout, "skill: FAIL docs/brand/profile.md is written by brand-profile, not none:")
 
 
 def task_diff_of(repo, level="small"):
@@ -609,8 +625,7 @@ def test_dirty_agents_md(tmp_path):
     r = verify(repo, level="small")
     assert "order: WARN: AGENTS.md were changed before the first gate.py run; only what changed after it is " \
         "counted as this task's" in r.stdout
-    assert ("skill: FAIL AGENTS.md is written by core-agents-md, core-project-init, not brand-profile: run gate.py "
-            "again") in r.stdout
+    assert_fix(r.stdout, "skill: FAIL AGENTS.md is written by core-agents-md, core-project-init, not brand-profile:")
 
 
 def test_capped_diff_reads_change_at_only(tmp_path):
@@ -695,7 +710,7 @@ def test_open_logs_are_not_the_last_moved_pair(tmp_path):
     (folder / "2026-12-04-1-open.md").write_text("# Task\n")
     changed(repo)
     r = verify(repo)
-    assert "task: FAIL: no .workbench-local/task.md; run gate.py first" in r.stdout
+    assert_fix(r.stdout, "task: FAIL: no .workbench-local/task.md;", writes=True)
 
 
 # ---- review C1: B1 (d) and the WARN, M1, minors 9 and 14 ----------------------------------------------------------
@@ -707,7 +722,7 @@ def test_mismatch_prints_the_task_fail_and_moves_nothing(tmp_path):
                                                        level="small", skill="brand-profile", code=False))
     r = verify(repo, level="small")
     assert r.returncode == 1
-    assert "task: FAIL: the task file is for another request than gate.json; run gate.py" in r.stdout
+    assert_fix(r.stdout, "task: FAIL: the task file is for another request than gate.json;")
     assert "skill:" not in r.stdout
     assert (repo / ".workbench-local" / "task.md").is_file() and (repo / ".workbench-local" / "gate.json").is_file()
     assert not (repo / ".workbench-local" / "tasks").exists()
