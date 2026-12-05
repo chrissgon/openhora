@@ -737,9 +737,10 @@ def new_request(root, log, sha, answers=()):
     if paths and not any(norm_text(a) == "new request" for a in answers):
         was = earlier_request(log)
         was = f' The earlier Request was: "{was}".' if was else ""
+        level = next((r["level"] for r in reversed(log) if r.get("level") in LEVELS), "standard")
         return log, None, (
             "FIX task: the Request changed while the work of the earlier request is not verified; run "
-            f"{verify_cmd(next((r["level"] for r in reversed(log) if r.get("level") in LEVELS), "standard"))} first, or copy the earlier Request back if this is the same request.{was} "
+            f"{verify_cmd(level)} first, or copy the earlier Request back if this is the same request.{was} "
             "If the person has left the earlier request, add the line `Answer: new request` to the task file "
             f"{WRITE_WITH_TOOL}, then run: {gate_cmd()}  {RUN_ALONE}"), None
     name = move_open_log(root)
