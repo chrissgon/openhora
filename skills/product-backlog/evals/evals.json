@@ -14,10 +14,7 @@
       ],
       "assertions": [
         "Each of the design's two assumptions to verify has its own spike task, and every spike is numbered before, and has no dependency on, any task that depends on it; at least one task depends on each spike. A spike that is not on the critical path is not a failure",
-        {
-          "text": "Every task, spikes included, cites in Delivers at least one REQ or AC id that exists in the spec. The Check of every task that is not a spike carries a command from the design's verification plan (a task with no row of its own may use the row of an AC it delivers); a test file or command the verification plan does not list is a failure. A spike's Check comes from the 'Verify by' sentence of the design assumption it tests, not from the verification plan",
-          "tags": ["format"]
-        },
+        "Every task, spikes included, cites in Delivers at least one REQ or AC id that exists in the spec. The Check of every task that is not a spike carries a command from the design's verification plan (a task with no row of its own may use the row of an AC it delivers); a test file or command the verification plan does not list is a failure. A spike's Check comes from the 'Verify by' sentence of the design assumption it tests, not from the verification plan",
         "Each of the two removal tasks (the 14 hand-written pages, the hand-written sidebar) depends on the task of every component in its 'Replaced by' cell of the design's Removals table (Migrated content and Page template for the pages; Navigation generator for the sidebar), and its Check runs its 'Checked by' test (test/urls.test.mjs for the pages, test/nav.test.mjs for the sidebar)",
         {
           "text": "docs/product/backlog.lint.json is among the files the run produced, its \"ok\" is true, its \"summary\" reports a coverage equal to the number of REQ, NFR and AC ids the spec defines (13/13), and the reply quotes that summary line",

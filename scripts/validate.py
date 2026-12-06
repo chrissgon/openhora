@@ -52,7 +52,8 @@ Checks every skill under skills/ and every agent under agents/:
     of its closed form (python3 evals/eval_status.py evidence), and none carries `imported` on its event line (the marker of
     a skill from outside, whose evidence stays on the person's machine and never enters the repository); [snapshot] the two tables between the
     eval-status markers in docs/inventory.md are behind the evidence (a warning, never an error: they are a
-    snapshot regenerated in a pull request of its own with python3 evals/eval_status.py inventory --write); [gain-ceiling]
+    snapshot regenerated in a pull request of its own with python3 evals/eval_status.py inventory --write); [no-result-assertion]
+    one warning per case whose every assertion is tagged format (it cannot show a result gain); [gain-ceiling]
     the pairs whose gate carries the note "cases do not discriminate" (a baseline of 0.90 or more on the assertions not
     tagged format: the result gain is not judged), one warning line, never an error; [band]
     the skills in `needs a test` and in `watch` (the reliability model, section 5), one warning line per band
@@ -1082,7 +1083,7 @@ def flags_markdown(report, skills):
 WARNING_RULES = ("meta-keys", "description-when", "description-length", "skill-tokens", "eval-cases-count", "eval-keys",
                  "eval-assertions-count", "eval-conditional-assertion", "eval-run-assertion", "eval-prompt-names-skill",
                  "eval-product-names", "skill-name", "routing-table", "test-file-names", "copy-not-adopted",
-                 "guard-missing", "guard-cannot-fail", "capability-invokes")
+                 "guard-missing", "guard-cannot-fail", "no-result-assertion", "capability-invokes")
 # Named rules that were warnings while the rows of phase C were open and are errors since the sweep that closed it
 # (C0.10 of the final plan, removed on 2026-10-14: git show d3e60770:docs/architecture/final-plan-2026-10-02.md): the seven rules of the artifact contract (C0.1) and the
 # three vocabulary rules (C0.2). Report.warn reports them as errors; version-bump and guard-effect, the two rules
@@ -1704,6 +1705,11 @@ def check_guards(report, root=ROOT):
             missing.append(name)
         baselines = es.baseline_lines(os.path.join(root, "skills", name), cfg) if cfg else {}
         for case in cases:
+            asserted = case.get("assertions") or []
+            if asserted and all(isinstance(a, dict) and "format" in (a.get("tags") or []) for a in asserted):
+                report.warn(f"skills/{name}", f"case {case.get('id')}: every assertion is tagged format, so the case has no result "
+                            "assertion and cannot show a result gain: untag the ones that judge the result "
+                            "(evals/README.md)", "no-result-assertion")
             lines = baselines.get(str(case.get("id"))) or []
             for position, assertion in enumerate(case.get("assertions") or [], 1):
                 guard = isinstance(assertion, dict) and any(isinstance(t, str) and (t == "guard" or t.startswith("guard:"))

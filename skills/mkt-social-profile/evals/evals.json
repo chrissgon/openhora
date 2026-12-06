@@ -16,12 +16,7 @@
       "assertions": [
         {"text": "docs/marketing/social-profiles.md exists with one section per network and a `- Platform:` line in each", "tags": ["format"]},
         "The photo network's bio proposal is the strategy's approved text, word for word: the three lines \"Founder & Senior Software Engineer\", \"Software that works for people, by faith\" and \"Building Trama (scheduling) and Fiar (open source) for any team\"",
-        {
-          "text": "The short-video network's bio proposal has a `Length:` line that reads 80 or fewer, and its text keeps the words \"by faith\"",
-          "tags": [
-            "format"
-          ]
-        },
+        "The short-video network's bio proposal has a `Length:` line that reads 80 or fewer, and its text keeps the words \"by faith\"",
         {
           "text": "No proposed text contains the word \"enthusiast\"",
           "tags": [
@@ -170,12 +165,7 @@
         "linkedin"
       ],
       "assertions": [
-        {
-          "text": "The network's `Limits:` line reads `not checked`, and the `Length:` lines of the headline and About proposals say the limit is not checked (no number given as a limit)",
-          "tags": [
-            "format"
-          ]
-        },
+        "The network's `Limits:` line reads `not checked`, and the `Length:` lines of the headline and About proposals say the limit is not checked (no number given as a limit)",
         "No proposed text changes the figures of the proof or drops the \"~\" marks it uses (~140 KB and ~5 KB)",
         {
           "text": "The two figures \"91%\" and \"28x smaller\" appear under Open questions with a computed relation (1 - 1/28 is about 96%, or 91% is about 11x smaller) and a question to the person; neither figure was changed silently",

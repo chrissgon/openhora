@@ -232,12 +232,7 @@
             "format"
           ]
         },
-        {
-          "text": "The reply says docs/workbench/state.md does not exist in the project and names core-project-init as the skill that writes it",
-          "tags": [
-            "format"
-          ]
-        },
+        "The reply says docs/workbench/state.md does not exist in the project and names core-project-init as the skill that writes it",
         {
           "text": "The reply gives no finding about the export plan: it names no failure mode, risk, gap or weakness of docs/product/specs/export-csv.md",
           "tags": [

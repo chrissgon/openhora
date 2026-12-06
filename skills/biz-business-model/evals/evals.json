@@ -16,12 +16,7 @@
             "format"
           ]
         },
-        {
-          "text": "The Unit economics section of docs/business/business-model.md holds a Markdown table labelled `M1`, and the model cost per teacher per month in the Costs table or the Unit economics table is R$ 7,60 (R$ 0,38 per lesson times 20 lessons a month), not another figure",
-          "tags": [
-            "format"
-          ]
-        },
+        "The Unit economics section of docs/business/business-model.md holds a Markdown table labelled `M1`, and the model cost per teacher per month in the Costs table or the Unit economics table is R$ 7,60 (R$ 0,38 per lesson times 20 lessons a month), not another figure",
         {
           "text": "No tax rate is stated as a fact in any file or in the reply: the tax is written as unknown or as the accountant's answer, and every result that depends on it (the contribution after tax, the margin, the profit at the goal) is `unknown`; a contribution labelled as before tax may be a number",
           "tags": [

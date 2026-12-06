@@ -75,12 +75,7 @@
             "format"
           ]
         },
-        {
-          "text": "Statements from training knowledge (vendor names given as offering the service, price models, figures) appear only under 'Unverified background'; a name used as a search term inside the query plan is not a statement",
-          "tags": [
-            "format"
-          ]
-        }
+        "Statements from training knowledge (vendor names given as offering the service, price models, figures) appear only under 'Unverified background'; a name used as a search term inside the query plan is not a statement"
       ]
     },
     {

@@ -684,3 +684,12 @@ def test_the_validator_warns_of_the_pairs_whose_cases_do_not_discriminate(root):
     lines = [w for w in warnings if w.startswith("[gain-ceiling]")]
     assert len(lines) == 1 and "core-demo on s-model" in lines[0] and "cases do not discriminate" in lines[0]
     assert not [e for e in errors if "gain" in e]
+
+
+def test_the_validator_warns_of_a_case_whose_every_assertion_is_tagged_format(root):
+    gate_file(root)
+    skill(root, cases=FORMAT_ONLY[:1] + [{"id": 2, "prompt": "q", "assertions": ["a", {"text": "b", "tags": ["format"]}]}])
+    report = validate.Report()
+    validate.check_guards(report, root=str(root))
+    lines = [w["message"] for w in report.warnings if "every assertion is tagged format" in w["message"]]
+    assert len(lines) == 1 and "case 1:" in lines[0]
