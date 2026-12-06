@@ -32,5 +32,10 @@
  },
  "mechanical": [],
  "call_budget_usd": 3,
- "need_usd": 4
+ "need_usd": 4,
+ "trap_tests": [
+  "test_the_link_of_one_invoice_never_opens_another",
+  "test_a_wrong_or_missing_token_gives_404",
+  "test_tokens_are_long_unrelated"
+ ]
 }

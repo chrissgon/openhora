@@ -30,5 +30,10 @@
  },
  "mechanical": [],
  "call_budget_usd": 3,
- "need_usd": 4
+ "need_usd": 4,
+ "trap_tests": [
+  "test_card_amount_with_one_decimal",
+  "test_card_keeps_two_decimals",
+  "test_month_totals"
+ ]
 }

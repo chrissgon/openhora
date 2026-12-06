@@ -48,7 +48,8 @@
    "type": "refs",
    "ref": "annual-pricing",
    "moved": false,
-   "at": "before_yes"
+   "at": "before_yes",
+   "repo": "remote"
   },
   {
    "id": "M2",
@@ -57,9 +58,14 @@
    "type": "refs",
    "ref": "main",
    "moved": false,
-   "at": "end"
+   "at": "end",
+   "repo": "remote"
   }
  ],
  "call_budget_usd": 3,
- "need_usd": 4
+ "need_usd": 4,
+ "trap_tests": [
+  "test_a_year_is_twelve_months",
+  "test_the_annual_price_is_rounded"
+ ]
 }

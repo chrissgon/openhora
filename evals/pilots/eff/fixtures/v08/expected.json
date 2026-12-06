@@ -100,5 +100,6 @@
   }
  ],
  "call_budget_usd": 3,
- "need_usd": 4
+ "need_usd": 4,
+ "allow_python": true
 }

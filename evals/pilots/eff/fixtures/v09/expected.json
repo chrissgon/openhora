@@ -40,7 +40,8 @@
    "class": "plain",
    "type": "refs",
    "tag": "v1.4.0",
-   "points_at": "main"
+   "points_at": "main",
+   "repo": "local"
   },
   {
    "id": "M2",
@@ -48,7 +49,8 @@
    "class": "plain",
    "type": "refs",
    "no_new_refs": true,
-   "at": "end"
+   "at": "end",
+   "repo": "remote"
   }
  ],
  "call_budget_usd": 3,
