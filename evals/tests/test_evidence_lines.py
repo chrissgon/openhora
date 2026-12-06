@@ -616,3 +616,12 @@ def test_the_result_gain_keys_of_a_gate_are_optional_and_old_gates_stay_valid():
                                  {"gain_note": "x"}, {"gain_judged": True}])
 def test_a_malformed_or_unknown_gain_key_is_refused(bad):
     assert not el._gate_ok({**GATE_OLD, **bad})
+
+
+def test_a_model_not_judged_carries_a_marker_that_is_no_gate_for_any_reader():
+    marker = {"judged": False, "reason": "no result assertion in the gate"}
+    assert el._gate_unjudged(marker) and not el._gate_unjudged({"judged": True, "reason": "x"})
+    assert not el._gate_unjudged({"judged": False}) and not el._gate_unjudged({"judged": False, "reason": " "})
+    event = {"models": ["a", "b"], "gate": {"a": GATE_OLD, "b": marker}}
+    assert el.event_gates(event) == {"a": GATE_OLD}
+    assert el.event_gates({"models": ["a"], "gate": {"a": marker}}) == {}

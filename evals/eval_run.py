@@ -464,8 +464,9 @@ the event were all graded and whose baseline ran or is in force ("gate": {model 
 it was computed from (the mean with the skill on that model is at the threshold or above and is not below the
 baseline's mean by more than the tolerance, both unrounded, and, when the gate file sets "min_result_gain", the
 result gain is at least that: the gate also records "result_gain", "base_result", "min_result_gain" and "gain_cases"). A model
-whose gain is null (no assertion outside `format` in the gate's cases) gets no gate in the event: the runner prints a note
-that names it and the test exits 4. A run line also carries "usage" when the run's
+whose gain is null (no assertion outside `format` in the gate's cases) gets no gate in the event, only the marker {"judged": false,
+"reason": ...} (readers take it as no gate): the runner prints a note that names it, and the test exits 4 when it is the
+lead model; another model's null gain only adds the note. A run line also carries "usage" when the run's
 tokens could be read whole (run_usage): the key proxy's count, else the model usage of the raw output.
 Where the evidence goes (evidence_home): into the skill's folder when every model of the event is one of the gate
 file's "lab_models" and runs through the adapter its entry names; otherwise into the person's local evidence folder,
@@ -533,11 +534,12 @@ own. A process that moves itself to yet another session escapes this.
 
 Exit codes: 0 ok; 1 the iteration is incomplete (a run or a grading failed on infrastructure: rerun);
 2 usage error or a preflight error in the cases; 3 the iteration is complete and the conditions are not met
-(reported, not an error of the tool); 4 a full test is complete and its gate was written for no model that has a
-result gain to judge: the gate file sets "min_result_gain" and the lead model's gain is null (no assertion outside
-`format` among its cases, or no baseline to read it against), so no gate was written for it. The note on stderr names
-the model and why. Code 4 is not a pass: the test's lines stand as evidence, and the gate is read from the lines
-once the cases or the baseline are there; code 1 and code 3 win over it.
+(reported, not an error of the tool); 4 a full test is complete and the LEAD model has no gate
+because its result gain is null: the gate file sets "min_result_gain" and no assertion outside `format` (or no baseline)
+lets the gain be read, so the model carries the marker {"judged": false, "reason"} in place of a gate. The note on stderr
+names the model and why (it is also printed for another model, which does not change the exit code). Code 4 is not a
+pass: the test's lines stand as evidence, and the gate is read from the lines once the cases or the baseline are
+there; code 1 and code 3 win over it.
 """
 import concurrent.futures
 import contextlib
@@ -3402,9 +3404,11 @@ def run_event(argv, cleanup):
                 continue
             cfg = {**model_cfg(gate, model), "threshold": o["threshold"], "tolerance": o["tolerance"]}
             computed = status.gate_of(skill_dir, cfg, extra=[(event_line, run_lines)], evidence=source)
-            if computed["passed"] is not None and computed["computed"] and min_gain is not None and computed.get("result_gain") is None:
-                # No gain to judge (no assertion outside `format` in the cases, or none that has a baseline): no gate for this model,
-                # as for a model with no baseline; it never writes a lasting passed: false.
+            if (computed["passed"] is not None and min_gain is not None and computed.get("result_gain") is None
+                    and computed.get("gain_note") != status.GAIN_NOT_CHECKED):
+                # No gain to judge (no assertion outside `format` in the cases, or none that has a baseline), also when the stored
+                # gate's gain is recomputed null: the model is marked not judged and no gate is written for it; never a lasting
+                # passed: false.
                 no_gain[model_ids[slot]] = computed.get("gain_note") or "no result gain could be computed"
             elif computed["passed"] is not None:
                 gates[model_ids[slot]] = {"passed": bool(computed["passed"]), "with": computed["with"],
@@ -3441,10 +3445,10 @@ def run_event(argv, cleanup):
             print(f"NOTE no gate was written for {who}: its result gain is null ({why}). The gate file asks for a gain of "
                   f"{min_gain} on assertions not tagged format; give the cases such an assertion and a baseline, then run the "
                   "full test again.", file=sys.stderr)
-        gate_unjudged = bool(no_gain)  # a model with no result gain to judge: no gate for it, and the exit code is 4 (never a clean 0)
+        gate_unjudged = model_ids[LEAD_SLOT] in no_gain  # the lead model has no result gain to judge: exit 4, never a clean 0
         gate_result = gates.get(model_ids[LEAD_SLOT])  # the event is full by its lead model: the gate its exit code reads
-        if gates:  # an event with a "gate" key carries at least one gate: with none (every model without a gain to judge) it has no key
-            event_line["gate"] = gates
+        if gates or no_gain:  # a model not judged carries the marker {"judged": false, "reason"} in place of a gate: its lines stand
+            event_line["gate"] = {**gates, **{who: {"judged": False, "reason": why} for who, why in no_gain.items()}}
     evidence = {"written": False, "path": None, "scratch": None, "reason": scratch, "test": test, "kind": kind,
                 "lines": len(run_lines), "gate": gate_result, "home": home}
     if not o["grade"]:

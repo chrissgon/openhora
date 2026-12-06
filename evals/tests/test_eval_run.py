@@ -4328,19 +4328,18 @@ def test_a_full_test_records_the_result_gain_keys_the_gate_file_asks_for(tmp_pat
     assert er.load_status().evidence_file_problems(str(next((skill / "evals" / "evidence").glob("lab-*.jsonl"))), str(tmp_path), "demo") == []
 
 
-def test_a_full_test_whose_gain_is_null_writes_no_gate_for_the_model_prints_a_note_and_exits_4(tmp_path, monkeypatch, capsys):
+def test_a_full_test_whose_gain_is_null_keeps_its_lines_marks_the_model_not_judged_and_exits_4(tmp_path, monkeypatch, capsys):
     cases = [{"id": i, "prompt": "p", "assertions": [{"text": "a", "tags": ["format"]}]} for i in (1, 2)]
     skill = write_demo(tmp_path, monkeypatch, FAKE, cases=cases)
     configure_gate(tmp_path, min_result_gain=0.1)
     assert er.main(FULL1) == 4
     captured = capsys.readouterr()
     out = json.loads(captured.out)
-    assert out["evidence"]["gate"] is None
+    assert out["evidence"]["reason"] is None and out["evidence"]["written"] is True and out["evidence"]["gate"] is None
     assert "NOTE no gate was written for m: its result gain is null (no result assertion in the gate)" in captured.err
-    scratch = next((tmp_path / out["evidence"]["scratch"]).parent.glob("lab-*.jsonl"))
-    assert "gate" not in json.loads(scratch.read_text().splitlines()[0])  # never a passed: false for that model
-    # Open question (see the reply): an event with no gate at all is refused by evidence_lines ("a complete full test carries its gate").
-    assert out["evidence"]["written"] is False and "a complete full test carries its gate" in out["evidence"]["reason"]
+    (event, runs), = evidence_of(skill)  # the lines stand as evidence, and no lasting passed: false is written
+    assert event["gate"] == {"m": {"judged": False, "reason": "no result assertion in the gate"}} and len(runs) == 4
+    assert er.load_status().event_gate(event, "m") is None
 
 
 def test_without_min_result_gain_a_full_test_keeps_the_rule_of_two_and_exits_0(tmp_path, monkeypatch, capsys):
@@ -4353,4 +4352,4 @@ def test_without_min_result_gain_a_full_test_keeps_the_rule_of_two_and_exits_0(t
 
 
 def test_the_help_documents_exit_code_4():
-    assert "4 a full test is complete and its gate was written for no model" in er.__doc__
+    assert "4 a full test is complete and the LEAD model has no gate" in er.__doc__

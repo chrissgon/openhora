@@ -1471,11 +1471,15 @@ def baseline_lines(skill_dir, cfg, events=None, until=None):
     skill = os.path.basename(os.path.normpath(skill_dir))
     current, ref, floor = case_hashes(skill_dir), subject_model(cfg), cfg.get("measurement_floor", 1)
     found = {}
+    # With `until`, a line dated on or after the first epoch that follows it is of the other side of that epoch: never mixed in.
+    after = min((e["date"] for e in epochs(cfg) if until is not None and e["date"] > until and reaches(e, skill, ref)), default=None) \
+        if ref is not None else None
     for _, runs in skill_evidence(skill_dir) if events is None else events:
         for line in base_lines(runs):
             cid = str(line["case"])
             if (line["variant"] == "without" and (ref is None or line["model"] == ref) and current.get(cid) == line["case_sha256"]
-                    and line["measurement_version"] >= floor and not epoch_after(cfg, skill, line["model"], line["date"], until)):
+                    and line["measurement_version"] >= floor and not epoch_after(cfg, skill, line["model"], line["date"], until)
+                    and (after is None or line["date"] < after)):
                 found.setdefault(cid, []).append(line)
     return found
 
@@ -1513,8 +1517,10 @@ def gain_figures(cases, in_gate, with_lines, base_by_case, min_gain, pending=())
                                         {c: [l["results"] for l in base_by_case.get(c, [])] for c in in_gate})
     out.update(result_gain=gain, base_result=base, gain_cases=n)
     if gain is None:
-        out["gain_note"] = GAIN_PENDING if pending else GAIN_NO_RESULT
-        return out, (None if pending else min_gain)
+        # The pending rule wins only when a pending case has an assertion outside `format`: otherwise waiting changes nothing.
+        waits = any(measure.result_positions(cases.get(c, {})) for c in pending)
+        out["gain_note"] = GAIN_PENDING if waits else GAIN_NO_RESULT
+        return out, (None if waits else min_gain)
     holds = measure.gain_holds(gain, base, min_gain)
     out["gain_judged"] = holds != "not judged"
     if holds == "not judged":
@@ -2878,7 +2884,7 @@ def gain_failure(gate, threshold, tolerance):
     held = "at the threshold and not worse than the baseline, but "
     if gate.get("result_gain") is None:
         return held + GAIN_NO_RESULT
-    return held + f"the result gain is {gate['result_gain']:+.2f}, under {gate['min_result_gain']:+.2f}"
+    return held + f"the result gain is {gate['result_gain']:+.3f}, under {gate['min_result_gain']:+.3f}"
 
 
 def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, pool_rule=None):
@@ -3506,9 +3512,15 @@ def _gate_cell(gate):
     """passed or failed, with the two means "with vs baseline"; "not computed" when the gate has no result."""
     if not gate or gate.get("passed") is None:
         return "not computed"
+    short = (not gate["passed"] and gate.get("min_result_gain") is not None and gate.get("gain_judged") is not False
+             and (gate.get("result_gain") is None and gate.get("gain_note") == GAIN_NO_RESULT
+                  or gate.get("result_gain") is not None and gate["result_gain"] < gate["min_result_gain"] - load_measure().FLOAT_SLACK))
     verdict = ("passed" if gate["passed"] else "failed") + (
+        " (no result gain)" if short else "") + (
         " (pooled)" if gate.get("note") == "pooled" else "" if gate.get("computed") else f" ({gate.get('note') or 'written'})")
-    return f"{verdict}, {_num(gate.get('with'))} vs {_num(gate.get('baseline'))}"
+    tail = (f", gain {gate['result_gain']:+.2f}" if short and gate.get("result_gain") is not None
+            else ", gain not checked" if gate.get("gain_note") == GAIN_NOT_CHECKED else "")
+    return f"{verdict}, {_num(gate.get('with'))} vs {_num(gate.get('baseline'))}{tail}"
 
 
 def _community_cell(figures):

@@ -592,7 +592,7 @@ def test_a_gain_under_the_minimum_fails_the_gate_with_its_own_cause_and_needs_a_
     assert (gate["base_result"], gate["gain_judged"], gate["gain_cases"], gate["gain_note"]) == (pytest.approx(0.8), True, 3, None)
     r = band(root, folder, GAIN_CFG)
     assert (r["band"], r["kind"]) == ("needs a test", "no result gain")
-    assert "at the threshold and not worse than the baseline, but the result gain is +0.00, under +0.10" in r["cause"]
+    assert "at the threshold and not worse than the baseline, but the result gain is +0.000, under +0.100" in r["cause"]
     assert r["command"].startswith("after the fix: python3 evals/eval_run.py --skill core-demo")
     assert es.gate_of(str(folder), CFG)["passed"] is True and band(root, folder, CFG)["kind"] != "no result gain"  # no key: the old rule
 
@@ -693,3 +693,46 @@ def test_the_validator_warns_of_a_case_whose_every_assertion_is_tagged_format(ro
     validate.check_guards(report, root=str(root))
     lines = [w["message"] for w in report.warnings if "every assertion is tagged format" in w["message"]]
     assert len(lines) == 1 and "case 1:" in lines[0]
+
+
+def test_pending_cases_without_a_result_assertion_do_not_postpone_the_no_result_assertion_cause(root):
+    folder = skill(root, cases=FORMAT_ONLY[:2])
+    full_by_results(folder, results(0.9), results(0.5), cases=(1, 2))
+    skill(root, cases=FORMAT_ONLY)  # case 3 is added, and it is format-only too
+    gate = es.gate_of(str(folder), GAIN_CFG)
+    assert gate["pending"] == ["3"] and gate["gain_note"] == "no result assertion in the gate" and gate["passed"] is False
+    assert band(root, folder, GAIN_CFG)["kind"] == "no result gain"
+
+
+def test_a_stored_gate_gain_never_mixes_baselines_from_both_sides_of_an_epoch(root):
+    folder = skill(root)
+    full_by_results(folder, results(0.8), results(0.8))
+    event(folder, "partial", "1.0.0", "2030-02-01", [(1, "without", 0.0, {"results": [0] * 10})] * 3)  # case 1 only
+    gate = es.gate_of(str(folder), {**GAIN_CFG, "epochs": EPOCH})  # the epoch of 2030-01-15 sits between the two baselines
+    assert gate["note"] == "baseline expired" and gate["base_result"] == pytest.approx(0.8) and gate["result_gain"] == pytest.approx(0.0)
+    plain = es.baseline_lines(str(folder), {**CFG, "epochs": EPOCH}, until="2030-01-01")
+    assert {l["date"] for ls in plain.values() for l in ls} == {"2030-01-01"}
+
+
+def test_a_stored_gate_with_a_null_recomputed_gain_is_marked_so_for_the_runner(root):
+    folder = skill(root, cases=FORMAT_ONLY)
+    full_by_results(folder, results(0.9), results(0.5))
+    gate = es.gate_of(str(folder), {**GAIN_CFG, "epochs": EPOCH})
+    assert gate["computed"] is False and gate["result_gain"] is None and gate["gain_note"] == "no result assertion in the gate"
+
+
+def test_the_gate_cell_names_a_failure_on_the_gain_and_a_gain_not_checked():
+    failed = {"passed": False, "computed": True, "with": 0.95, "baseline": 0.89, "min_result_gain": 0.1, "result_gain": 0.06,
+              "gain_judged": True}
+    assert es._gate_cell(failed) == "failed (no result gain), 0.95 vs 0.89, gain +0.06"
+    assert es._gate_cell({**failed, "passed": False, "result_gain": None, "gain_note": "no result assertion in the gate"}) \
+        == "failed (no result gain), 0.95 vs 0.89"
+    unchecked = {"passed": True, "computed": False, "note": "baseline expired", "with": 0.9, "baseline": 0.5,
+                 "min_result_gain": 0.1, "gain_note": "gain not checked"}
+    assert es._gate_cell(unchecked) == "passed (baseline expired), 0.90 vs 0.50, gain not checked"
+    assert es._gate_cell({"passed": False, "computed": True, "with": 0.5, "baseline": 0.6}) == "failed, 0.50 vs 0.60"
+
+
+def test_the_gain_in_a_cause_has_three_decimals():
+    gate = {"passed": False, "with": 0.9, "baseline": 0.8, "min_result_gain": 0.1, "result_gain": 0.097}
+    assert "the result gain is +0.097, under +0.100" in es.gain_failure(gate, 0.8, 0.05)

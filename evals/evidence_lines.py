@@ -67,7 +67,9 @@ The gate of an event line, in both shapes
   of the event's "models". Only a header that is a list of models carries the keyed gate, and only the old header
   carries the single one, so that a gate always says whose it is. `event_gates(line)` returns {model id: gate} for
   either shape, so callers never branch on it. A model that has no gate in the event (no baseline of its own ran
-  or was in force for it) has no key.
+  or was in force for it) has no key. A model whose result gain is null (the gate file asks for a gain and no assertion
+  outside `format` can show one) has the marker {"judged": false, "reason": text} in place of a gate: `event_gates`
+  leaves it out, so it has no gate for every reader, and the event's lines stand as evidence.
 
 Completion, model by model
 --------------------------
@@ -310,6 +312,14 @@ def _gate_ok(g):
                                                  and g["gain_cases"] >= 0)))
 
 
+def _gate_unjudged(g):
+    """True when g is the marker of a model whose gate was not judged: {"judged": false, "reason": text}. A full test writes it
+    in place of a gate when the model's result gain is null; readers treat it as no gate, so that the lines stand as evidence
+    and a lasting passed: false is never written for it."""
+    return (isinstance(g, dict) and set(g) == {"judged", "reason"} and g["judged"] is False
+            and isinstance(g["reason"], str) and bool(g["reason"].strip()))
+
+
 def event_gates(line):
     """{model id: gate} an event line carries, whichever shape its "gate" has: the keyed gate of a list header as it
     stands, the single gate of an old header as the gate of its strong tier's model. {} for a line with no gate or a
@@ -318,7 +328,9 @@ def event_gates(line):
     if not isinstance(g, dict) or not g:
         return {}
     if isinstance(line.get("models"), list):
-        return dict(g) if all(isinstance(k, str) and _gate_ok(v) for k, v in g.items()) else {}
+        if not all(isinstance(k, str) and (_gate_ok(v) or _gate_unjudged(v)) for k, v in g.items()):
+            return {}
+        return {k: v for k, v in g.items() if not _gate_unjudged(v)}  # a model not judged has no gate
     model = tier_model(line, "strong")
     return {model: g} if isinstance(model, str) and _gate_ok(g) else {}
 
@@ -449,10 +461,10 @@ def event_line_problems(line, models=None):
         elif keyed and not (isinstance(g, dict) and g and all(is_named(k) and (named is None or k in {m for m, _ in pairs})
                                                                and (not isinstance(line.get("complete_models"), list)
                                                                     or k in line["complete_models"])
-                                                               and _gate_ok(v) for k, v in g.items())):
+                                                               and (_gate_ok(v) or _gate_unjudged(v)) for k, v in g.items())):
             bad("gate", "{model id of the event's models (and of complete_models, when the line has it): {\"passed\": bool, "
-                "\"with\": mean, \"baseline\": mean or null, \"threshold\", \"tolerance\"[, \"note\": \"baseline expired\"]}}, "
-                "at least one")
+                "\"with\": mean, \"baseline\": mean or null, \"threshold\", \"tolerance\"[, \"note\": \"baseline expired\"]} or "
+                "{\"judged\": false, \"reason\": text} for a model whose result gain is null}, at least one")
         elif not keyed and not _gate_ok(g):
             bad("gate", "{\"passed\": bool, \"with\": mean, \"baseline\": mean or null, \"threshold\", \"tolerance\"[, \"note\": \"baseline expired\"]}")
         elif line["complete"] is not True:

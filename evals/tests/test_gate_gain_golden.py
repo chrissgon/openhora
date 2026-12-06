@@ -1,7 +1,7 @@
-"""A golden test of the status bands on the committed evidence, with and without the gate file's `min_result_gain`: without it the
-bands are those of the rule of two conditions, and with it the only pairs that move or carry the note "cases do not discriminate" are
-the ones the golden lists. A new full test or a changed case moves them: regenerate the golden with
-`python3 evals/tests/test_gate_gain_golden.py > evals/tests/goldens/gate_gain_band_diff.json` and read the diff. No model is called.
+"""A narrow golden test of the status bands on the committed evidence, with and without the gate file's `min_result_gain`: the one
+pair the gain moves when the rule was introduced (eng-architecture on the Sonnet model: gain about +0.056 on a baseline of 0.833,
+watch to needs a test) and the shape of every other gain (a moved pair is a `no result gain` cause). The whole table is never
+compared, so a pull request that adds evidence does not break it. No model is called.
 
 Run: uv run --with pytest pytest evals/tests/test_gate_gain_golden.py
 """
@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-GOLDEN = Path(__file__).with_name("goldens") / "gate_gain_band_diff.json"
 
 
 def load(name):
@@ -35,22 +34,20 @@ def statuses():
             for c in ({k: v for k, v in cfg.items() if k != "min_result_gain"}, cfg)]
 
 
-def compute():
+def moved():
     plain, gain = statuses()
-    moved = sorted([skill, model, plain[(skill, model)]["band"], gain[(skill, model)]["band"], gain[(skill, model)]["kind"]]
-                   for (skill, model) in gain if gain[(skill, model)]["band"] != plain[(skill, model)]["band"])
-    noted = sorted([skill, model] for (skill, model), f in gain.items() if f["gate"].get("gain_note") == es.GAIN_NOTE)
-    return {"moved": moved, "ceiling_note": noted}
+    return {key: (plain[key]["band"], gain[key]["band"], gain[key]["kind"], gain[key]["gate"]) for key in gain
+            if gain[key]["band"] != plain[key]["band"]}
 
 
-def test_the_bands_with_the_minimum_gain_differ_from_the_rule_of_two_only_where_the_golden_says():
-    assert compute() == json.loads(GOLDEN.read_text())
+def test_the_gain_moves_eng_architecture_on_the_sonnet_model_and_every_moved_pair_is_a_gain_failure():
+    found = moved()
+    band = found[("eng-architecture", "claude-sonnet-5-5")]
+    assert band[:3] == ("watch", "needs a test", "no result gain")
+    assert abs(band[3]["result_gain"] - 0.056) < 0.005 and abs(band[3]["base_result"] - 0.833) < 0.005
+    assert all(v[1] == "needs a test" and v[3]["passed"] is False for v in found.values())
 
 
 def test_without_the_minimum_gain_no_gate_carries_a_gain_figure():
     plain, _ = statuses()
     assert all(f["gate"].get("result_gain") is None and f["gate"].get("gain_note") is None for f in plain.values())
-
-
-if __name__ == "__main__":
-    print(json.dumps(compute(), indent=1))
