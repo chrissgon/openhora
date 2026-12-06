@@ -4526,3 +4526,33 @@ def test_the_disk_floor_refuses_an_event_under_4_gb_in_ca_mode_only(tmp_path, mo
     monkeypatch.setattr(er.shutil, "disk_usage", lambda path: types.SimpleNamespace(total=1, used=1, free=0))
     assert er.main(["--skill", "demo"]) == 0
     capsys.readouterr()
+
+
+def test_a_real_event_as_root_on_linux_with_the_claude_code_adapter_is_refused_before_it_exists(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path, m={"adapter": "claude-code"})
+    adapter = tmp_path / "adapters" / "claude-code"
+    shutil.copytree(tmp_path / "adapters" / "h", adapter)
+    monkeypatch.setattr(er.sys, "platform", "linux")
+    monkeypatch.setattr(er.os, "getuid", lambda: 0)
+    with pytest.raises(SystemExit) as e:
+        er.main(["--skill", "demo"])
+    err = capsys.readouterr().err
+    assert e.value.code == 2 and "uid 0" in err and "evalrun" in err and "9.1" in err
+    assert not (tmp_path / "evals-workspace").exists()
+    assert er.main(["--skill", "demo", "--dry-run"]) == 0  # a plan is not refused
+    assert "uid 0" not in capsys.readouterr().err
+    monkeypatch.setattr(er.os, "getuid", lambda: 1001)
+    assert er.main(["--skill", "demo"]) == 0
+    capsys.readouterr()
+    monkeypatch.setattr(er.os, "getuid", lambda: 0)
+    monkeypatch.setattr(er.sys, "platform", "darwin")
+    assert er.main(["--skill", "demo"]) == 0
+    capsys.readouterr()
+
+
+def test_root_on_linux_is_fine_when_no_model_or_grader_uses_the_claude_code_adapter(monkeypatch):
+    monkeypatch.setattr(er.sys, "platform", "linux")
+    monkeypatch.setattr(er.os, "getuid", lambda: 0)
+    assert er.root_guard_problem(["h", "agents-dir"]) is None
+    assert "evalrun" in er.root_guard_problem(["h", "claude-code"])

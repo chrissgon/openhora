@@ -2525,6 +2525,19 @@ def extra_ca_requested():
     return bool(load_executor().extra_ca_requested())
 
 
+def root_guard_problem(adapters):
+    """Why a real event may not start as root: on Linux the image's claude refuses to start as uid 0, so every run of the
+    claude-code adapter would end as a silent score-0 failure. None when the runner is not root, is not on Linux, or no
+    model or grader uses that adapter."""
+    if not sys.platform.startswith("linux") or not hasattr(os, "getuid") or os.getuid() != 0:
+        return None
+    if "claude-code" not in set(adapters):
+        return None
+    return ("the runner is uid 0 and a model or the grader of this event uses the claude-code adapter, whose CLI refuses to start "
+            "as root: every run would fail. Run the battery as the non-root battery user of the cloud setup (evalrun, uid 1001, "
+            "in the docker group; evals/README.md and the cloud setup steps, section 9.1) and start the test again.")
+
+
 def extra_ca_trial(environment, gate, resumed=None):
     """Whether the event is a trial for the extra CA (decision D2): it ran behind the CA and the gate file does not
     say "extra_ca_evidence": true; or it began as such a trial (its event.json says so), whatever the gate file says now."""
@@ -2864,6 +2877,10 @@ def run_event(argv, cleanup):
     if resumed is not None and resumed["content_sha256"] != start_hash:
         die(f"the skill folder changed since the event {os.path.relpath(it_dir, ROOT)} started: an event runs on one "
             "content of the skill. Start a new event.", 2)
+    if not o["dry"] and not closing:
+        problem = root_guard_problem(list(harness_for.values()) + [o["grader_harness"]])
+        if problem:
+            die(problem, 2)
     environment, host_cpus = None, None
     if EXECUTOR == "container" and not o["dry"]:
         if resumed is None and extra_ca_requested():  # an event behind the extra CA runs on a small cloud disk: refuse before it starts
