@@ -1,6 +1,6 @@
 # Launch images: Team plan
 
-Six images for the launch of the Team plan on 2027-06-01. Odile wrote these descriptions. The text on each image is exact: do not change it.
+Six images for the launch of the Team plan on 2027-06-01. Odile wrote these descriptions. The text on each image is exact: do not change it. The site banner and the social card go up first, on the launch morning; the four posts follow in the same week.
 
 ## L1: Site banner
 - Size: 1200x630
