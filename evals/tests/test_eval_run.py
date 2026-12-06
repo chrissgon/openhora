@@ -4409,6 +4409,49 @@ def test_without_the_extra_ca_a_web_case_runs_as_before(tmp_path, monkeypatch, c
     capsys.readouterr()
 
 
+SETUP_CASE = [{"id": 1, "prompt": "p", "assertions": ["a"], "setup": ["touch marker"]}]
+
+
+def watch_boxes(monkeypatch, seen):
+    """Record each container command run in a box (a case's setup, the git init) in `seen`, in order with the executor's calls."""
+    inner = er.run_group
+    def run_group(cmd, timeout, cwd=None, env=None, box=None):
+        if box:
+            seen.append("box")
+        return inner(cmd, timeout, cwd, env, box)
+    monkeypatch.setattr(er, "run_group", run_group)
+
+
+def test_in_ca_mode_the_ca_is_taken_before_the_preflight_runs_a_cases_setup(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE, SETUP_CASE)
+    configure_gate(tmp_path)
+    seen = in_ca_mode(monkeypatch)
+    watch_boxes(monkeypatch, seen)
+    assert er.main(["--skill", "demo", "--quick"]) == 0
+    assert seen.index("ensure") < seen.index("box") and seen.count("ensure") == 1  # taken first, and once
+    capsys.readouterr()
+
+
+def test_in_ca_mode_a_case_with_setup_is_refused_for_a_low_disk_before_the_ca_is_taken(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE, SETUP_CASE)
+    configure_gate(tmp_path)
+    seen = in_ca_mode(monkeypatch, free_gb=1)
+    watch_boxes(monkeypatch, seen)
+    with pytest.raises(SystemExit) as e:
+        er.main(["--skill", "demo", "--quick"])
+    assert e.value.code == 2 and "free" in capsys.readouterr().err
+    assert seen == [] and not (tmp_path / "evals-workspace").exists()  # no container, no ensure(), nothing written
+
+
+def test_in_ca_mode_check_cases_with_setup_takes_the_ca_first(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE, SETUP_CASE)
+    seen = in_ca_mode(monkeypatch)
+    watch_boxes(monkeypatch, seen)
+    assert er.main(["--skill", "demo", "--check-cases", "--with-setup"]) == 0
+    assert seen.index("ensure") < seen.index("box")
+    capsys.readouterr()
+
+
 def test_a_quick_test_of_a_skill_without_a_web_case_runs_in_ca_mode(tmp_path, monkeypatch, capsys):
     write_demo(tmp_path, monkeypatch, FAKE)
     configure_gate(tmp_path)

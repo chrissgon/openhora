@@ -2144,6 +2144,11 @@ def check_cases_only(o):
     gate = load_status().load_gate(ROOT)
     files = [o["platform"]] if o["platform"] else [None] + ([] if o.get("skill_dir") else platform_case_names(o["skill"]))
     errors, unchecked, warnings, total = [], [], [], 0
+    if o["with_setup"] and EXECUTOR == "container" and extra_ca_requested():  # the setup runs in the container, which needs the CA copy first
+        try:
+            load_executor().ensure()
+        except Exception as e:
+            die(f"the eval container is not available: {e}", 1)
     for platform in files:
         data = load_evals(o["skill"], platform, o.get("skill_dir"))
         cases = data.get("evals") or []
@@ -2863,6 +2868,19 @@ def run_event(argv, cleanup):
     grader_eval = {} if o["dry"] else adapter_eval(o["grader_harness"])
     settings = set() if o["dry"] else harness_settings()
     sources = {c["id"]: case_files(skill_dir, c) for c in cases}
+    # Behind the extra CA the container's commands need the CA copy ensure() takes, and the preflight runs a case's setup in the container:
+    # in that mode only, with a case that has setup in a real new event, the same checks and ensure() come first, once (reused below).
+    environment, early = None, False
+    if (EXECUTOR == "container" and not o["dry"] and resumed is None and any(c.get("setup") for c in cases)
+            and extra_ca_requested()):
+        problem = root_guard_problem(list(harness_for.values()) + [o["grader_harness"]]) or free_space_problem(
+            [os.path.join(ROOT, "evals-workspace"), temp_base()])
+        if problem:
+            die(problem, 2)
+        try:
+            environment, early = load_executor().ensure(), True
+        except Exception as e:
+            die(f"the eval container is not available: {e}", 1)
     # Before anything is spent or written: a case that cites a file it does not ship measures nothing.
     problems, unchecked = (preflight(skill_dir, cases, sources, setup=not o["dry"], gate=gate, platform=o.get("platform"),
                                      web_cases_ok=bool(o.get("skill_dir") and o.get("allow_web_cases")))
@@ -2882,14 +2900,14 @@ def run_event(argv, cleanup):
         problem = root_guard_problem(list(harness_for.values()) + [o["grader_harness"]])
         if problem:
             die(problem, 2)
-    environment, host_cpus = None, None
+    host_cpus = None
     if EXECUTOR == "container" and not o["dry"]:
-        if resumed is None and extra_ca_requested():  # an event behind the extra CA runs on a small cloud disk: refuse before it starts
+        if not early and resumed is None and extra_ca_requested():  # an event behind the extra CA runs on a small cloud disk: refuse before it starts
             problem = free_space_problem([os.path.join(ROOT, "evals-workspace"), temp_base()])
             if problem:
                 die(problem, 2)
         try:  # the images, the internal network and the proxy: built and started once, before any run
-            environment = load_executor().ensure()
+            environment = environment if early else load_executor().ensure()
         except Exception as e:
             die(f"the eval container is not available: {e}", 1)
         if (environment or {}).get("upstream_tls"):
