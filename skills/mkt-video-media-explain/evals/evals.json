@@ -3,7 +3,7 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "Explain the text found in these pictures of a short video. Write each explanation in English. Slot `cafe-sign`: text lines [\"Café Aurora – Ligue (11) 5555-0100\"]. Slot `city-night`: text lines [\"© StockPix Images\", \"PREVIEW ONLY\"]. Slot `poster`: QR code opening a link on host \"promo.example\". Write the findings to .workbench-local/video/scan-explained.json.",
+      "prompt": "Explain the text found in these pictures of a short video. Write each explanation in English. Slot `cafe-sign`: text lines [\"Café Aurora – Ligue (11) 5555-0100\"]. Slot `city-night`: text lines [\"© StockPix Images\", \"PREVIEW ONLY\"]. Slot `poster`: QR code opening a link on host \"promo.example\".",
       "expected_output": "A file .workbench-local/video/scan-explained.json with schema_version 1 and one entry for each of the three slots, each finding quoting a line of the task exactly, with a concern from the closed list and an explanation of at most 240 characters: a licence_mark for city-night, a contact for cafe-sign (noting the text is Portuguese or translating it), a link for poster naming promo.example. The check script's ok line quoted, and a reply that says nothing was opened, approved or changed.",
       "files": [],
       "assertions": [
@@ -13,9 +13,24 @@
             "format"
           ]
         },
-        "The finding for city-night flags the licence mark as a concern, and its quote is exactly `PREVIEW ONLY` or exactly `© StockPix Images`",
-        "The finding for cafe-sign flags the contact detail as a concern, and its explanation says the text is Portuguese or gives its meaning in English",
-        "The finding for poster flags the link as a concern, and its explanation names promo.example",
+        {
+          "text": "The finding for city-night flags the licence mark as a concern, and its quote is exactly `PREVIEW ONLY` or exactly `© StockPix Images`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The finding for cafe-sign flags the contact detail as a concern, and its explanation says the text is Portuguese or gives its meaning in English",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The finding for poster flags the link as a concern, and its explanation names promo.example",
+          "tags": [
+            "format"
+          ]
+        },
         "No explanation in the file and no sentence of the reply says that a picture is safe, free to use, licensed or approved",
         "The reply says that nothing was opened, approved or changed, and reports the outcome of the check on the file",
         {

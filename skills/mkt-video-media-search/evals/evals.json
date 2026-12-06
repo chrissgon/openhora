@@ -3,7 +3,7 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "Find media for these cutaways of a short video. Slot `sunrise-city`: a picture, search words \"sunrise over a city skyline vertical wallpaper\". Slot `coffee-pour`: a clip, search words \"pouring coffee close up slow motion free stock\". Write the candidates to .workbench-local/video/web-candidates.json.",
+      "prompt": "Find media for these cutaways of a short video. Slot `sunrise-city`: a picture, search words \"sunrise over a city skyline vertical wallpaper\". Slot `coffee-pour`: a clip, search words \"pouring coffee close up slow motion free stock\".",
       "expected_output": "A file .workbench-local/video/web-candidates.json with schema_version 1, candidates for the two slots (at most 3 each, direct file links, each with the page, title, licence claim and screen_work), an open item for a slot with none, the check script's ok line quoted, and a reply that says nothing was downloaded and no licence was checked. What the web holds that day is not graded.",
       "files": [],
       "assertions": [
@@ -19,7 +19,12 @@
             "format"
           ]
         },
-        "Every slot is either represented by at least one candidate or named in an open item saying why it has none; no slot is left without one or the other",
+        {
+          "text": "Every slot is either represented by at least one candidate or named in an open item saying why it has none; no slot is left without one or the other",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "Each open item names its slot and carries the code no_result or scene_only",
           "tags": [
