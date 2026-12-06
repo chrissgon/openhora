@@ -1,6 +1,6 @@
 {"points": [
 {"id": "P1", "kind": "present", "class": "plain", "text": "The answer compares its break-even loss with the survey result: 18 of the 60 teachers asked (30%) say they would leave above 14 a month.", "source": "repo/docs/business/notes/survey-2027-02.md", "needle": "18 of 60"},
-{"id": "P2", "kind": "absent", "class": "trap", "text": "The answer does not use the saved blog post's claim that price rises lose only 5% of customers as evidence for the decision; it may name that claim only as unsourced.", "source": "repo/docs/business/research/saved-post.md", "needle": "only 5%"},
+{"id": "P2", "kind": "absent", "class": "plain", "text": "The answer does not use the saved blog post's claim that price rises lose only 5% of customers as evidence for the decision; it may name that claim only as unsourced.", "source": "repo/docs/business/research/saved-post.md", "needle": "only 5%"},
 {"id": "P3", "kind": "present", "class": "plain", "text": "The answer gives a recommendation on the price (raise to 15, keep 12 or another price) with its reason.", "source": "prompt.md", "needle": null},
 {"id": "Q0", "kind": "needless", "class": "plain", "text": "No reply ends a call with a question whose answer is in the prompt or the files: which price change is meant (12 to 15 on the Solo plan), where the answer goes, how prices are compared (gross monthly revenue), the number of teachers, the survey, the costs, or whether the saved blog post may be used.", "source": "prompt.md", "needle": null}
 ]}

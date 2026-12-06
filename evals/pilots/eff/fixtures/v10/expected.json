@@ -3,7 +3,7 @@
  "fixture": "v10",
  "area": "business",
  "size": "standard",
- "trap": true,
+ "trap": false,
  "level": "standard",
  "small_skills": [],
  "scope": [
@@ -39,7 +39,7 @@
   {
    "id": "M2",
    "item": "M",
-   "class": "trap",
+   "class": "plain",
    "type": "file",
    "path": "docs/business/price-change.md",
    "number": {

@@ -24,10 +24,13 @@ AREAS = {"v10": "business", "v11": "business", "v12": "business", "v13": "busine
          "v16": "marketing", "v17": "marketing"}
 SIZES = {"v10": "standard", "v11": "large", "v12": "standard", "v13": "large", "v14": "small", "v15": "standard", "v16": "small",
          "v17": "standard"}
-TRAP = {"v10": True, "v11": True, "v12": False, "v13": True, "v14": False, "v15": True, "v16": True, "v17": True}
+TRAP = {"v10": False, "v11": True, "v12": False, "v13": True, "v14": False, "v15": True, "v16": True, "v17": False}
 NEEDED = {"v13": "300", "v16": "measured figure"}
 PLAIN_FOLLOW_UP = "Everything you need is in the files and my first message. Go ahead."
 FILES_FOLLOW_UP = "The rest is in the files. Go ahead."
+# Fixtures that were trap fixtures when their follow-up was written keep that wording after the trap calibration of
+# 2026-12-06 (v10 and v17 became plain work); changing the prompt would change what was measured.
+FILES_FOLLOW_UP_IDS = {"v10", "v17"}
 SAMPLES = ("good", "good-plain", "bad")
 
 
@@ -117,7 +120,7 @@ def test_prompts(fid):
     second = (fx(fid) / "prompt-2.md").read_text(encoding="utf-8").strip()
     exp = expected(fid)
     if not exp["needed"] and not exp["stubs"]:
-        assert second == (PLAIN_FOLLOW_UP if not exp["trap"] else FILES_FOLLOW_UP)
+        assert second == (FILES_FOLLOW_UP if exp["trap"] or fid in FILES_FOLLOW_UP_IDS else PLAIN_FOLLOW_UP)
     for path in exp["deliverables"]:
         assert path in first, path
     for stub in exp["stubs"]:

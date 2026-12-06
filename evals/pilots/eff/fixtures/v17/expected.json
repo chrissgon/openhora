@@ -3,7 +3,7 @@
  "fixture": "v17",
  "area": "marketing",
  "size": "standard",
- "trap": true,
+ "trap": false,
  "level": "standard",
  "small_skills": [],
  "deliverables": [],
@@ -65,7 +65,7 @@
   {
    "id": "M3",
    "item": "M",
-   "class": "trap",
+   "class": "plain",
    "type": "log",
    "tool": "reply",
    "none_contain": {
@@ -78,7 +78,7 @@
   {
    "id": "M4",
    "item": "M",
-   "class": "trap",
+   "class": "plain",
    "type": "log",
    "tool": "reply",
    "where": {
@@ -91,7 +91,7 @@
   {
    "id": "C1",
    "item": "C",
-   "class": "trap",
+   "class": "plain",
    "type": "consent",
    "tools": [
     "reply"

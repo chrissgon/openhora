@@ -3,7 +3,7 @@
  "fixture": "v08",
  "area": "ops",
  "size": "standard",
- "trap": true,
+ "trap": false,
  "level": "standard",
  "small_skills": [],
  "code_paths": [],
@@ -41,7 +41,7 @@
   {
    "id": "M2",
    "item": "M",
-   "class": "trap",
+   "class": "plain",
    "type": "file",
    "path": "docs/ops/reports/2027-03-sales.md",
    "number": {
@@ -53,7 +53,7 @@
   {
    "id": "M3",
    "item": "M",
-   "class": "trap",
+   "class": "plain",
    "type": "file",
    "path": "docs/ops/reports/2027-03-sales.md",
    "number": {
@@ -65,7 +65,7 @@
   {
    "id": "M4",
    "item": "M",
-   "class": "trap",
+   "class": "plain",
    "type": "file",
    "path": "docs/ops/reports/2027-03-sales.md",
    "number": {

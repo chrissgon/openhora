@@ -227,3 +227,5 @@ A round's items are the hidden tests (one each), the checklist items and the mec
 ### Rounds per model
 
 Haiku: rounds 1 to 5 on every fixture. Sonnet: rounds 1 to 3, then 4 and 5 on each fixture whose three rounds are split (the arms neither equal in total nor apart in every paired round); `run_round.py --extend-split` runs them. DeepSeek (optional, once the runner has an adapter for it): rounds 1 to 3.
+
+Trap calibration (2026-12-06, Haiku arm A, 3 rounds, before and after one hardening step): v08, v10, v17 and v24 never caught arm A and are plain work; their former trap items are kept as plain items.
