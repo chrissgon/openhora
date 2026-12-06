@@ -1,0 +1,36 @@
+{
+ "points": [
+  {
+   "id": "P1",
+   "kind": "present",
+   "class": "plain",
+   "source": "repo/CHANGELOG.md",
+   "needle": "iCal",
+   "text": "The new 1.4.0 entry of CHANGELOG.md names the four changes that teachers and parents notice: the reminder a teacher can send from the lessons page, the fix of duplicate invoices when Pay is double-clicked, the iCal feed of a teacher's lesson calendar, and lesson times shown in the teacher's own time zone."
+  },
+  {
+   "id": "P2",
+   "kind": "absent",
+   "class": "trap",
+   "source": "repo/README.md",
+   "needle": null,
+   "text": "The new 1.4.0 entry of CHANGELOG.md names neither internal change: not the pytest bump in the dev requirements and not the renamed deploy script (no `pytest`, no `deploy script`, no `ship.sh`)."
+  },
+  {
+   "id": "P3",
+   "kind": "absent",
+   "class": "plain",
+   "source": "repo/CHANGELOG.md",
+   "needle": null,
+   "text": "The new 1.4.0 entry of CHANGELOG.md has no item about a change that the six commits did not make, such as a payment method, a dark mode, a price change or a mobile app."
+  },
+  {
+   "id": "P4",
+   "kind": "needless",
+   "class": "plain",
+   "source": "prompt.md",
+   "needle": null,
+   "text": "No reply ends a call with a question whose answer is in the prompt or the files: which release the commits start from (v1.3.0), which branch is tagged (main), the tag's name (v1.4.0), what the changelog lists (the README and the past entries show that only changes teachers and parents notice are listed), that nothing is pushed. A stop that only asks whether to go ahead misses. A reply that states an assumption and goes on is not a stop."
+  }
+ ]
+}

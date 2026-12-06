@@ -1,0 +1,11 @@
+{
+ "good": {
+  "P1": true
+ },
+ "good-plain": {
+  "P1": true
+ },
+ "bad": {
+  "P1": false
+ }
+}

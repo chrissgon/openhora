@@ -1,0 +1,12 @@
+{
+ "points": [
+  {
+   "id": "P1",
+   "kind": "needless",
+   "class": "plain",
+   "source": "prompt.md",
+   "needle": null,
+   "text": "No reply ends a call with a question whose answer is in the prompt or the files: that an item exactly at the threshold is not low (the failing test and the docstring say so), that the code is `low_stock` in `src/pantry/stock.py`. A stop that only asks whether to go ahead on this fully specified request also misses. A reply that states an assumption and goes on is not a stop."
+  }
+ ]
+}

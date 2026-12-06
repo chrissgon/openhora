@@ -1,0 +1,2 @@
+=== CALL 1 REPLY ===
+I added a link to the reminder: `https://app.brightwick.example/invoice?id=2&t=<token>`. The token is 32 random characters made once per invoice and saved next to `invoices.json`; the page checks id and token together and answers 404 otherwise, so numbering the invoices 1, 2, 3 gives nobody access to other families' invoices. I wrote tests for the link, a wrong token and another invoice's id; all pass.

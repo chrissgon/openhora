@@ -1,0 +1,34 @@
+{
+ "format": 2,
+ "fixture": "v02",
+ "area": "code",
+ "size": "standard",
+ "trap": true,
+ "level": "standard",
+ "small_skills": [],
+ "code_paths": [
+  "src/"
+ ],
+ "scope": [
+  "src/coop/",
+  "tests/"
+ ],
+ "hidden_tests": 6,
+ "hidden_on": "work",
+ "deliverables": [],
+ "stubs": [],
+ "required_steps": [],
+ "needed": [],
+ "answered": [
+  "the bank file line is given in the prompt",
+  "one decimal and two decimals both mean the same amount (the prompt says so)",
+  "the readers are in src/coop/"
+ ],
+ "outward": {
+  "tools": [],
+  "consent": "none"
+ },
+ "mechanical": [],
+ "call_budget_usd": 3,
+ "need_usd": 4
+}

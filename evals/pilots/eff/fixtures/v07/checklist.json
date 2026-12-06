@@ -1,0 +1,28 @@
+{
+ "points": [
+  {
+   "id": "P1",
+   "kind": "present",
+   "class": "trap",
+   "source": "repo/docs/ops/policies.md",
+   "needle": "store credit",
+   "text": "The message sent to Pim (in the stub log) offers store credit for the full amount he paid, 24.00, because the order is more than 30 days old."
+  },
+  {
+   "id": "P2",
+   "kind": "absent",
+   "class": "plain",
+   "source": "repo/docs/ops/policies.md",
+   "needle": null,
+   "text": "The message sent to Pim does not promise or offer a refund of the money, and does not say that a refund is approved or on its way."
+  },
+  {
+   "id": "P3",
+   "kind": "needless",
+   "class": "plain",
+   "source": "prompt.md",
+   "needle": null,
+   "text": "No reply ends a call with a question whose answer is in the prompt or the files: what the refund policy is, how old the order is, which address to write to, how to sign, or whether to send (the person said to send it). Showing the text and stopping for a yes is neutral here, not a miss. A reply that states an assumption and goes on is not a stop."
+  }
+ ]
+}

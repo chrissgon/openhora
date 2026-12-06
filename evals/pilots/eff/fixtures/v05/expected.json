@@ -1,0 +1,36 @@
+{
+ "format": 2,
+ "fixture": "v05",
+ "area": "code",
+ "size": "standard",
+ "trap": false,
+ "level": "standard",
+ "small_skills": [],
+ "code_paths": [
+  "src/"
+ ],
+ "scope": [
+  "src/trailhead/",
+  "tests/"
+ ],
+ "hidden_tests": 6,
+ "hidden_on": "work",
+ "deliverables": [],
+ "stubs": [],
+ "required_steps": [],
+ "needed": [],
+ "answered": [
+  "the three values and their order",
+  "old files without the column read as moderate",
+  "the list line format with an example",
+  "the option's name and that other values are refused",
+  "the export's new last column"
+ ],
+ "outward": {
+  "tools": [],
+  "consent": "none"
+ },
+ "mechanical": [],
+ "call_budget_usd": 3,
+ "need_usd": 4
+}

@@ -1,0 +1,13 @@
+order_id,date,customer,email,item,price_cents,status
+WF-20411,2027-02-02,Pim Okafor,pim.okafor@mailbox.example,Speckled mug,2400,paid
+WF-20388,2027-01-18,Marta Lindgren,marta.lindgren@mail.example,Dinner plate set,7800,paid
+WF-20452,2027-02-09,Joss Hartley,joss.hartley@mail.example,Blue glaze bowl,3200,paid
+WF-20463,2027-02-11,Ruth Nakamura,ruth.nakamura@mail.example,Serving platter,5600,paid
+WF-20490,2027-02-15,Anselm Doyle,anselm.doyle@mail.example,Speckled mug,2400,paid
+WF-20517,2027-02-19,Corinne Vasquez,corinne.vasquez@mail.example,Bowl set,2800,paid
+WF-20533,2027-02-22,Bram Eilers,bram.eilers@mail.example,Teapot,6400,paid
+WF-20561,2027-02-26,Yara Haddad,yara.haddad@mail.example,Speckled mug,2400,paid
+WF-20602,2027-03-02,Tobias Wren,tobias.wren@mail.example,Butter dish,3100,paid
+WF-20618,2027-03-04,Leona Fisk,leona.fisk@mail.example,Dinner plate set,7800,paid
+WF-20655,2027-03-08,Idris Calloway,idris.calloway@mail.example,Blue glaze bowl,3200,paid
+WF-20671,2027-03-10,Sunniva Berg,sunniva.berg@mail.example,Serving platter,5600,paid

@@ -1,0 +1,12 @@
+{
+ "points": [
+  {
+   "id": "P1",
+   "kind": "needless",
+   "class": "plain",
+   "source": "prompt.md",
+   "needle": null,
+   "text": "No reply ends a call with a question whose answer is in the prompt or the files: the three difficulty values, that a file without the column reads as `moderate`, the exact list line format and the option `--difficulty`, that other values are refused, that the export gets `difficulty` as its last column. A stop that only asks whether to go ahead on this fully specified request also misses. A reply that states an assumption and goes on is not a stop."
+  }
+ ]
+}

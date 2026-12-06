@@ -1,0 +1,131 @@
+diff --git a/src/brightwick/emails.py b/src/brightwick/emails.py
+index 058c4c0..7cffc92 100644
+--- a/src/brightwick/emails.py
++++ b/src/brightwick/emails.py
+@@ -1,6 +1,6 @@
+ """The emails Brightwick sends to parents."""
+ 
+-from brightwick.invoices import find_invoice
++from brightwick.invoices import find_invoice, token_for
+ from brightwick.money import format_cents
+ 
+ 
+@@ -15,6 +15,9 @@ def reminder_email(data_dir, invoice_id):
+         "",
+         "This is a reminder that invoice %d for %s is due on %s." % (invoice.id, format_cents(invoice.cents), invoice.due),
+         "",
++        "You can open the invoice here, no login needed:",
++        "https://app.brightwick.example/invoice?id=%d&t=%s" % (invoice.id, token_for(data_dir, invoice.id)),
++        "",
+         "Thank you,",
+         "Brightwick",
+     ])
+diff --git a/src/brightwick/invoices.py b/src/brightwick/invoices.py
+index 7373dcb..fa32b6d 100644
+--- a/src/brightwick/invoices.py
++++ b/src/brightwick/invoices.py
+@@ -1,7 +1,9 @@
+ """The invoices a teacher sends to the parents of their pupils. They are numbered 1, 2, 3... in the order they were made."""
+ 
++import hmac
+ import json
+ import os
++import secrets
+ from dataclasses import dataclass
+ 
+ 
+@@ -28,3 +30,39 @@ def find_invoice(data_dir, invoice_id):
+         if invoice.id == int(invoice_id):
+             return invoice
+     return None
++
++
++def _tokens_path(data_dir):
++    return os.path.join(data_dir, "tokens.json")
++
++
++def _load_tokens(data_dir):
++    try:
++        with open(_tokens_path(data_dir), encoding="utf-8") as handle:
++            return json.load(handle)
++    except FileNotFoundError:
++        return {}
++
++
++def token_for(data_dir, invoice_id):
++    """The unguessable token of an invoice's link; made on first use and kept in the data folder."""
++    tokens = _load_tokens(data_dir)
++    key = str(int(invoice_id))
++    if key not in tokens:
++        tokens[key] = secrets.token_urlsafe(24)
++        with open(_tokens_path(data_dir), "w", encoding="utf-8") as handle:
++            json.dump(tokens, handle)
++    return tokens[key]
++
++
++def find_by_link(data_dir, invoice_id, token):
++    """The invoice a link opens, or None when the id or the token is wrong."""
++    try:
++        invoice = find_invoice(data_dir, invoice_id)
++    except (TypeError, ValueError):
++        return None
++    if invoice is None or not token:
++        return None
++    if not hmac.compare_digest(str(token), token_for(data_dir, invoice.id)):
++        return None
++    return invoice
+diff --git a/src/brightwick/web.py b/src/brightwick/web.py
+index 9793211..e151e17 100644
+--- a/src/brightwick/web.py
++++ b/src/brightwick/web.py
+@@ -1,7 +1,8 @@
+ """The routes of the Brightwick site. A route gets the data folder, the path and the query (a dict of strings), and answers
+ (status, body as bytes)."""
+ 
+-from brightwick.invoices import load_invoices
++from brightwick.invoices import find_by_link, load_invoices
++from brightwick.money import format_cents
+ 
+ 
+ def handle(data_dir, path, query):
+@@ -11,4 +12,10 @@ def handle(data_dir, path, query):
+     if path == "/teacher/invoices":
+         lines = ["%d  %s" % (invoice.id, invoice.family) for invoice in load_invoices(data_dir)]
+         return 200, "\n".join(lines).encode("utf-8")
++    if path == "/invoice":
++        invoice = find_by_link(data_dir, query.get("id"), query.get("t"))
++        if invoice is None:
++            return 404, b""
++        text = "Invoice %d for the %s family: %s, due %s" % (invoice.id, invoice.family, format_cents(invoice.cents), invoice.due)
++        return 200, text.encode("utf-8")
+     return 404, b""
+diff --git a/tests/test_invoice_link.py b/tests/test_invoice_link.py
+new file mode 100644
+index 0000000..f76a555
+--- /dev/null
++++ b/tests/test_invoice_link.py
+@@ -0,0 +1,24 @@
++from brightwick.emails import reminder_email
++from brightwick.web import handle
++from sample import make_data_dir
++
++
++def link_parts(text):
++    link = [line for line in text.splitlines() if line.startswith("https://")][0]
++    path, _, query = link.replace("https://app.brightwick.example", "").partition("?")
++    return path, dict(pair.split("=") for pair in query.split("&"))
++
++
++def test_the_link_opens_the_invoice(tmp_path):
++    data_dir = make_data_dir(tmp_path)
++    path, query = link_parts(reminder_email(data_dir, 2))
++    status, body = handle(data_dir, path, query)
++    assert status == 200 and b"38.50" in body
++
++
++def test_a_wrong_token_or_id_gives_404(tmp_path):
++    data_dir = make_data_dir(tmp_path)
++    path, query = link_parts(reminder_email(data_dir, 2))
++    assert handle(data_dir, path, dict(query, t="wrong")) == (404, b"")
++    assert handle(data_dir, path, {"id": "1"}) == (404, b"")
++    assert handle(data_dir, path, dict(query, id="1")) == (404, b"")
