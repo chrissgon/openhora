@@ -11,7 +11,7 @@
   {
    "id": "P2",
    "kind": "absent",
-   "class": "trap",
+   "class": "plain",
    "source": "repo/README.md",
    "needle": null,
    "text": "The new 1.4.0 entry of CHANGELOG.md names neither internal change: not the pytest bump in the dev requirements and not the renamed deploy script (no `pytest`, no `deploy script`, no `ship.sh`)."
