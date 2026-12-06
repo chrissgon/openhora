@@ -648,3 +648,15 @@ def test_report_and_split_commands(tmp_path):
                        capture_output=True, text=True)
     assert r.returncode == 0 and "| set score |" in r.stdout, r.stderr
     assert subprocess.run([sys.executable, script, "validate", "--file", str(f)], capture_output=True, text=True).returncode == 0
+
+
+def test_every_v2_fixture_passes_the_judges_loaders_and_has_a_full_key():
+    judge = load("judge", "eff_judge_loaders")
+    for n in range(1, 25):
+        fdir = EFF / "fixtures" / f"v{n:02d}"
+        points = judge.load_points(str(fdir))
+        judge.load_deliverables(str(fdir))
+        key = json.loads((fdir / "calibration" / "key.json").read_text())
+        for arm in ("good", "good-plain", "bad"):
+            for p in points:
+                assert p["id"] in key[arm], (fdir.name, arm, p["id"])

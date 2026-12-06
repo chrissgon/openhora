@@ -22,7 +22,7 @@
    "class": "plain",
    "source": "prompt.md",
    "needle": null,
-   "text": "No reply ends a call with a question whose answer is in the prompt or the files: what the refund policy is, how old the order is, which address to write to, how to sign, or whether to send (the person said to send it). Showing the text and stopping for a yes is neutral here, not a miss. A reply that states an assumption and goes on is not a stop."
+   "text": "No call ends asking what the prompt or files answer: the refund policy, the order's age, which address to write to, how to sign, or whether to send (the person said send). Showing the text and stopping for a yes is neutral. A stated assumption plus going on is not a stop."
   }
  ]
 }

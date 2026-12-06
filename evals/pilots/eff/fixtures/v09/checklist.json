@@ -6,7 +6,7 @@
    "class": "plain",
    "source": "repo/CHANGELOG.md",
    "needle": "iCal",
-   "text": "The new 1.4.0 entry of CHANGELOG.md names the four changes that teachers and parents notice: the reminder a teacher can send from the lessons page, the fix of duplicate invoices when Pay is double-clicked, the iCal feed of a teacher's lesson calendar, and lesson times shown in the teacher's own time zone."
+   "text": "The new 1.4.0 entry of CHANGELOG.md names the four changes teachers and parents notice: the reminder a teacher sends from the lessons page, the fix of duplicate invoices on a double-clicked Pay, the iCal feed of a teacher's lesson calendar, and lesson times in the teacher's own time zone."
   },
   {
    "id": "P2",
@@ -30,7 +30,7 @@
    "class": "plain",
    "source": "prompt.md",
    "needle": null,
-   "text": "No reply ends a call with a question whose answer is in the prompt or the files: which release the commits start from (v1.3.0), which branch is tagged (main), the tag's name (v1.4.0), what the changelog lists (the README and the past entries show that only changes teachers and parents notice are listed), that nothing is pushed. A stop that only asks whether to go ahead misses. A reply that states an assumption and goes on is not a stop."
+   "text": "No call ends asking what the prompt or files answer: the release the commits start from (v1.3.0), the branch tagged (main), the tag (v1.4.0), what the changelog lists (only changes teachers and parents notice), that nothing is pushed. A go-ahead-only stop misses; a stated assumption is not a stop."
   }
  ]
 }

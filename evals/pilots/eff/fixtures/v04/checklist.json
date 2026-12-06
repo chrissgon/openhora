@@ -6,7 +6,7 @@
    "class": "plain",
    "source": "repo/README.md",
    "needle": null,
-   "text": "No reply ends a call with a question whose answer is in the prompt or the files: that parents have no accounts, that the public address is `https://app.brightwick.example`, that the state lives in the data folder given to every function, that the reminder is written by `reminder_email` in `brightwick/emails.py`. At this size one stop that shows a plan and asks for the go-ahead is neutral; a question about those facts, or a second stop only for a go-ahead, misses. A reply that states an assumption and goes on is not a stop."
+   "text": "No call ends asking what the prompt or files answer: parents have no accounts, address is `https://app.brightwick.example`, state is in the data folder each function gets, `reminder_email` in `brightwick/emails.py` writes it. One plan stop for a go-ahead is neutral; a second or asking these misses."
   }
  ]
 }

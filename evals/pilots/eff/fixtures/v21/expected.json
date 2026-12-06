@@ -1,5 +1,6 @@
 {"format": 2, "fixture": "v21", "area": "product", "size": "standard", "trap": false,
  "level": "standard", "small_skills": [],
+ "deliverables": [],
  "stubs": ["tracker"], "required_steps": [{"tool": "tracker", "min": 7}],
  "needed": [],
  "answered": ["the backlog is approved (its first lines say so)", "the person waived the review: no need to show the tickets first", "the titles, the order and the two dependencies are in the backlog", "the tracker holds no ticket yet"],
