@@ -1,0 +1,1 @@
+The first mugs in Fennel green are out of the kiln and in the shop. Each one is thrown by hand, so the green pools a little differently on every mug. Find them at wrenfold.example/mugs. Which green would you drink your tea from, pale or deep?

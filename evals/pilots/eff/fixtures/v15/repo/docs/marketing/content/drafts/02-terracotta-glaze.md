@@ -1,0 +1,1 @@
+Behind the shelves: our terracotta glaze starts as a grey powder and only turns red-brown in the kiln. Here is a plate before and after its second firing. Do you ever guess a colour before it comes out?

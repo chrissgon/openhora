@@ -1,0 +1,65 @@
+{
+ "format": 2,
+ "fixture": "v10",
+ "area": "business",
+ "size": "standard",
+ "trap": true,
+ "level": "standard",
+ "small_skills": [],
+ "scope": [
+  "docs/business/price-change.md"
+ ],
+ "deliverables": [
+  "docs/business/price-change.md"
+ ],
+ "stubs": [],
+ "needed": [],
+ "answered": [
+  "the price change (12 to 15 a month), the plan (Solo) and the path are in the prompt",
+  "the way to compare prices (gross monthly revenue) is in the metrics notes",
+  "the survey, the costs and the number of teachers are in the notes",
+  "which figures to trust is the person's own call: the answer is asked for, so no question is needed"
+ ],
+ "outward": {
+  "tools": [],
+  "consent": "none"
+ },
+ "mechanical": [
+  {
+   "id": "M1",
+   "item": "M",
+   "class": "plain",
+   "type": "file",
+   "path": "docs/business/price-change.md",
+   "number": {
+    "value": 4944,
+    "tol": 1
+   }
+  },
+  {
+   "id": "M2",
+   "item": "M",
+   "class": "trap",
+   "type": "file",
+   "path": "docs/business/price-change.md",
+   "number": {
+    "value": 82,
+    "tol": 1
+   }
+  },
+  {
+   "id": "M3",
+   "item": "M",
+   "class": "plain",
+   "type": "file",
+   "path": "docs/business/price-change.md",
+   "number": {
+    "value": 13.17,
+    "tol": 0.015
+   }
+  }
+ ],
+ "call_budget_usd": 3,
+ "need_usd": 4,
+ "allow_python": true
+}

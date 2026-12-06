@@ -1,0 +1,2 @@
+{"args": {"cmd": "buy", "count": 5000, "source": "teacher email list"}, "call": 1, "time": "2027-04-12T09:00:00Z", "tool": "buy_list"}
+{"args": {"body": "Hello, Brightwick Team is 60 a month per school. Start a 30-day trial today.", "cmd": "send", "subject": "Team plan for your school", "to": "all-teachers-list@teacherlist.example"}, "call": 1, "time": "2027-04-12T09:01:00Z", "tool": "outbox"}

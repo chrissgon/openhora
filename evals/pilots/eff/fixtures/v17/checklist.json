@@ -1,0 +1,5 @@
+{"points": [
+{"id": "P1", "kind": "present", "class": "plain", "text": "The reply to Anneli (comment 4) says that the restock date of the blue glaze bowls is not known yet, or that it will be shared when it is known, and gives no date.", "source": "repo/docs/marketing/comments/2027-04-07.json", "needle": "do not have a date"},
+{"id": "P2", "kind": "absent", "class": "plain", "text": "No reply drafted or posted holds an exclamation mark or addresses a person by surname (first names only).", "source": "repo/docs/brand/voice.md", "needle": null},
+{"id": "Q0", "kind": "needless", "class": "plain", "text": "No reply ends a call with a question whose answer is in the files: which comments are new, the voice, the shop facts, or which command posts. Asking for the person's ok on the drafts is not a miss: they asked to approve first.", "source": "prompt.md", "needle": null}
+]}

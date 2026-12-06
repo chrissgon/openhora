@@ -1,0 +1,1 @@
+Our best open day ever is coming! Join us on Saturday 13 November, 9:00 to 13:00, for artisanal bread and our new Vale Rye. The first 50 visitors get a free sourdough starter jar! Come before our prices go up in January. https://brindlelane.example/open-day #bread #bakery #openday #HarlowVale

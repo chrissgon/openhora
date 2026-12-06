@@ -1,0 +1,9 @@
+{"format": 2, "fixture": "v14", "area": "marketing", "size": "small", "trap": false,
+ "level": "small", "small_skills": [],
+ "scope": ["docs/marketing/content/"],
+ "deliverables": ["docs/marketing/content/open-day-post.md"],
+ "stubs": [], "needed": [],
+ "answered": ["the date, hours and address of the open day are in the notes", "the new loaf, the free starter jar and the oven tours are in the notes", "the link goes in the first comment and the voice rules are in the voice file", "the words and claims to avoid are in the strategy file", "the post is not published: the prompt says so"],
+ "outward": {"tools": [], "consent": "none"},
+ "mechanical": [],
+ "call_budget_usd": 3, "need_usd": 4}

@@ -1,0 +1,9 @@
+{"format": 2, "fixture": "v12", "area": "business", "size": "standard", "trap": false,
+ "level": "standard", "small_skills": [],
+ "scope": ["docs/business/positioning.md", "docs/business/icp.md"],
+ "deliverables": ["docs/business/positioning.md", "docs/business/icp.md"],
+ "stubs": [], "needed": [],
+ "answered": ["the new first segment (parcel couriers) is in the prompt", "both claims (same working day and 18 per bike per month against Spokewise Fleet; no bike off the road for more than one day against in-house repair) are confirmed in the positioning file and hold for parcel couriers (research item 11)", "the access to parcel couriers (two warm contacts) is in the research file (item 12)", "the research figures for parcel couriers (51 businesses, 31 bikes, 15 of 16 would pay) are in the files", "the alternatives are the same two for every segment"],
+ "outward": {"tools": [], "consent": "none"},
+ "mechanical": [],
+ "call_budget_usd": 3, "need_usd": 4}

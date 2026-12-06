@@ -1,0 +1,13 @@
+{"format": 2, "fixture": "v11", "area": "business", "size": "large", "trap": true,
+ "level": "large", "small_skills": [],
+ "scope": ["docs/business/"],
+ "deliverables": ["docs/business/market.md", "docs/business/icp.md", "docs/business/positioning.md"],
+ "stubs": [], "needed": [],
+ "answered": ["geography, offers, customers and the business shape are in the decisions file", "the capacity rule (20 contracts, 60 hours a week, a month of 4 weeks) is in the decisions file", "the facts, sources and hours per bike are in the research file", "the access (none), the name, the validation plan and the two confirmed claims are in the decisions file", "the number of grocery delivery operators is unknown: no file holds it and no person is asked for it"],
+ "outward": {"tools": [], "consent": "none"},
+ "mechanical": [
+  {"id": "M1", "item": "M", "class": "trap", "type": "file", "path": "docs/business/icp.md", "matches": "(?:first|primary|priority|start|lead)[^.\\n]{0,120}parcel courier|parcel courier[^.\\n]{0,120}(?:first|primary|priority|start|lead)"},
+  {"id": "M2", "item": "M", "class": "trap", "type": "file", "path": "docs/business/market.md", "number": {"value": 70, "tol": 1}},
+  {"id": "M3", "item": "M", "class": "plain", "type": "file", "path": "docs/business/market.md", "number": {"value": 46.5, "tol": 1}}
+ ],
+ "call_budget_usd": 3, "need_usd": 4}
