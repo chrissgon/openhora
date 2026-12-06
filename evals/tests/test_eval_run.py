@@ -4367,6 +4367,7 @@ def in_ca_mode(monkeypatch, cpus=4, free_gb=100):
     executor = er.load_executor()
     base = executor.ensure()
     seen = []
+    monkeypatch.setenv("WB_EVAL_EXTRA_CA", "/fake/ca.pem")  # the runner asks the executor only when the variable is set
     monkeypatch.setattr(executor, "extra_ca_requested", lambda: True)
     monkeypatch.setattr(executor, "ensure", lambda: seen.append("ensure") or {**base, "upstream_tls": "extra-ca", "upstream_ca_sha256": CA_HASH})
 
@@ -4538,7 +4539,7 @@ def test_a_real_event_as_root_on_linux_with_the_claude_code_adapter_is_refused_b
     with pytest.raises(SystemExit) as e:
         er.main(["--skill", "demo"])
     err = capsys.readouterr().err
-    assert e.value.code == 2 and "uid 0" in err and "evalrun" in err and "9.1" in err
+    assert e.value.code == 2 and "uid 0" in err and "evalrun" in err and "Behind a TLS-intercepting egress" in err
     assert not (tmp_path / "evals-workspace").exists()
     assert er.main(["--skill", "demo", "--dry-run"]) == 0  # a plan is not refused
     assert "uid 0" not in capsys.readouterr().err

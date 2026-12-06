@@ -2522,7 +2522,8 @@ EXTRA_CA_FREE_GB = 4  # an event in CA mode starts with at least this much free 
 
 def extra_ca_requested():
     """Whether WB_EVAL_EXTRA_CA asks for the executor's extra CA: the executor's own answer, which needs no docker."""
-    return bool(load_executor().extra_ca_requested())
+    # The variable first: with it unset the executor is not even loaded (a case folder ships this runner without executor.py).
+    return bool(os.environ.get("WB_EVAL_EXTRA_CA")) and bool(load_executor().extra_ca_requested())
 
 
 def root_guard_problem(adapters):
@@ -2535,7 +2536,7 @@ def root_guard_problem(adapters):
         return None
     return ("the runner is uid 0 and a model or the grader of this event uses the claude-code adapter, whose CLI refuses to start "
             "as root: every run would fail. Run the battery as the non-root battery user of the cloud setup (evalrun, uid 1001, "
-            "in the docker group; evals/README.md and the cloud setup steps, section 9.1) and start the test again.")
+            "in the docker group; evals/README.md, section \"Behind a TLS-intercepting egress\") and start the test again.")
 
 
 def extra_ca_trial(environment, gate, resumed=None):
