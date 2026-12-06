@@ -90,6 +90,20 @@ evidence records, is its repo digest (the platform manifest's), never the local 
 image store to another. When the lock names no image for the definition, `ensure` builds it, as before, and its
 identity is the local id ("image_source" is "local"; "published" for the other).
 
+An extra CA. WB_EVAL_EXTRA_CA=<a PEM file holding one CA certificate> is an opt-in for a host whose egress gateway
+re-terminates every TLS connection a container makes (a cloud container): the file is that gateway's root CA, alone. It
+is exported per command, never environment-wide, and unset nothing a run does changes (the one addition in `ensure` is a
+read-only label look at the two proxy images). With it set: `ensure` builds a base image of its own (the proxy
+Dockerfiles' pinned Alpine with the CA appended to its bundle, tagged by the hash of the CA), builds the egress proxy
+image and the key proxy image from their unchanged folders on that base (--build-context), and probes, in the key proxy
+image, that the system store does not verify the provider and the CA alone does; `hold` gives each key proxy the CA as
+its --cafile, so its call leaves through the egress proxy and its allow list and is verified against that root only.
+The names of the proxy images, the egress proxy and the networks carry -xca<12 hex of the CA>, and the proxy and the
+networks the label wb.eval.extra_ca=<sha256>; the run image is the published one and never built here. The run
+container trusts nothing new, and a web run (network "open") is refused. One copy of the CA per process, named by its
+hash, is what names() and hold() use after `ensure`. macOS refuses it. `clean` removes everything that carries the
+label, whatever its hash. The runtime must not be given this variable (evals/README.md, "Behind a TLS-intercepting egress").
+
 Usage (the runner imports this module; the commands are for a person):
   python3 evals/executor.py ensure     build what is missing, start the proxy, print the environment
   python3 evals/executor.py pull       pull the published image the lock names for this definition and platform,
@@ -97,11 +111,13 @@ Usage (the runner imports this module; the commands are for a person):
   python3 evals/executor.py pull-local-server [--accelerator cpu|cuda]
                                        pull the llama.cpp server image evals/local-model-server.json pins (by digest) and
                                        check docker lists that digest for it; a test of a local model never pulls
-  python3 evals/executor.py clean      remove the egress proxy and the networks of the current definition
+  python3 evals/executor.py clean      remove the egress proxy and the networks of the current definition, and every
+                                       container, network and image that carries the extra-CA label, whatever its hash
   python3 evals/executor.py archive --out <file.tar>
                                        save the built image as an archive, to be kept: prints its
                                        sha256, the image's digest and its platform as JSON
 """
+import base64
 import hashlib
 import json
 import os
@@ -110,6 +126,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -138,7 +155,7 @@ CONFINED = ("--cap-drop", "ALL", "--security-opt", "no-new-privileges")
 # The size of the log a long-lived container keeps: three files of 10 MB at most.
 LOG_OPTS = ("--log-opt", "max-size=10m", "--log-opt", "max-file=3")
 NO_PULL = "--pull=never"  # no `docker run` of the harness fetches an image: a missing one is an error, never a download
-LABEL_ALL, LABEL_RUN = "wb.eval", "wb.eval.run"  # on every container and network of the harness; the run's id on a run's own
+LABEL_ALL, LABEL_RUN, LABEL_CA = "wb.eval", "wb.eval.run", "wb.eval.extra_ca"  # on every container and network of the harness; the run's id on a run's own
 KEYPROXY_READY_SECONDS = 20
 LOCAL_SERVER_FILE = os.path.join(HERE, "local-model-server.json")  # the pinned model server images, outside the fingerprint
 LOCAL_IMAGE_RE = re.compile(r"ghcr\.io/ggml-org/llama\.cpp:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}")
@@ -155,8 +172,105 @@ REPOSITORY_RE = re.compile(r"ghcr\.io/[a-z0-9]([a-z0-9-]*[a-z0-9])?/[a-z0-9]+([.
 PULL_COMMAND = "python3 scripts/image_lock.py pull"  # what a person runs: it verifies the provenance, then calls pull() here
 
 
+EXTRA_CA_ENV = "WB_EVAL_EXTRA_CA"
+EXTRA_CA_MAX_BYTES = 64 * 1024
+EXTRA_CA_MOUNT = "/etc/keyproxy/upstream-ca.pem"  # where a key proxy sees the CA it verifies its provider with
+PROBE_CA_MOUNT = "/extra-ca.pem"
+FROM_RE = re.compile(r"^FROM\s+(\S+)\s*$", re.M)
+PEM_MARK_RE = re.compile(r"-----(BEGIN|END) ([A-Z0-9 ]+)-----")
+PROBE_SECONDS = 20
+
+
 class ExecutorError(RuntimeError):
     pass
+
+
+_EXTRA_CA = {}  # {"live": the setting's path, "sha256": hash of the CA, "path": the copy}, made by extra_ca() once per process
+
+
+def extra_ca_requested():
+    """True when WB_EVAL_EXTRA_CA is set and not empty. Needs no docker and reads no file."""
+    return bool(os.environ.get(EXTRA_CA_ENV))
+
+
+def extra_ca_problems(data):
+    """Why the bytes of the CA file are not exactly one CERTIFICATE PEM block; None when they are."""
+    try:
+        text = data.decode("ascii")
+    except UnicodeDecodeError:
+        return "is not plain text"
+    marks = PEM_MARK_RE.findall(text)
+    if any(kind not in ("BEGIN", "END") or label != "CERTIFICATE" for kind, label in marks):
+        return "holds a block that is not a CERTIFICATE (a private key or another type is refused)"
+    begins, ends = [m for m in marks if m[0] == "BEGIN"], [m for m in marks if m[0] == "END"]
+    if len(begins) != 1 or len(ends) != 1:
+        return "must hold exactly one CERTIFICATE block" + (" (it holds none)" if not begins else f" (it holds {len(begins)})")
+    body = text.split("-----BEGIN CERTIFICATE-----", 1)[1].split("-----END CERTIFICATE-----", 1)[0]
+    try:
+        base64.b64decode("".join(body.split()), validate=True)
+    except ValueError:
+        return "holds a CERTIFICATE block that is not valid base64"
+    if not "".join(body.split()):
+        return "holds an empty CERTIFICATE block"
+    return None
+
+
+def read_extra_ca(path):
+    """The bytes of the CA file at path, checked: a regular readable file of at most 64 KiB with exactly one CERTIFICATE
+    PEM block. Every refusal names the variable."""
+    where = f"{EXTRA_CA_ENV}={path}"
+    if not os.path.isfile(path):
+        raise ExecutorError(f"{where}: not a file (a missing path or a folder)")
+    try:
+        if os.path.getsize(path) > EXTRA_CA_MAX_BYTES:
+            raise ExecutorError(f"{where}: larger than {EXTRA_CA_MAX_BYTES // 1024} KiB")
+        with open(path, "rb") as f:
+            data = f.read(EXTRA_CA_MAX_BYTES + 1)
+    except OSError as e:
+        raise ExecutorError(f"{where}: cannot be read: {e.strerror or e}") from None
+    if len(data) > EXTRA_CA_MAX_BYTES:
+        raise ExecutorError(f"{where}: larger than {EXTRA_CA_MAX_BYTES // 1024} KiB")
+    problem = extra_ca_problems(data)
+    if problem:
+        raise ExecutorError(f"{where}: {problem}")
+    return data
+
+
+def extra_ca():
+    """Read the CA file the setting names, check it and copy it, once per process: to extra-ca-<sha256>.pem in a folder of
+    the harness under the temporary base (mode 0644). Called by ensure() at each call; names() and hold() read the copy's
+    state with extra_ca_state() and never the live file. A live file whose hash is not the one this process took is
+    refused (a platform that rewrites its CA files cannot change the images of an event in the middle). Returns
+    {"sha256", "path"}."""
+    live = os.environ.get(EXTRA_CA_ENV) or ""
+    if not live:
+        raise ExecutorError(f"{EXTRA_CA_ENV} is not set")
+    data = read_extra_ca(live)
+    sha = hashlib.sha256(data).hexdigest()
+    if _EXTRA_CA.get("live") == live and _EXTRA_CA["sha256"] != sha:
+        raise ExecutorError(f"the CA changed ({EXTRA_CA_ENV}): run `python3 evals/executor.py clean`, then `--resume` the open event "
+                            "(or start the next one)")
+    if _EXTRA_CA.get("live") != live:
+        folder = os.path.join(tempfile.gettempdir(), "wb-eval-extra-ca")
+        os.makedirs(folder, mode=0o755, exist_ok=True)
+        copy = os.path.join(folder, f"extra-ca-{sha}.pem")
+        if not (os.path.isfile(copy) and open(copy, "rb").read() == data):
+            tmp = f"{copy}.{uuid.uuid4().hex[:8]}"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, copy)
+        _EXTRA_CA.clear()
+        _EXTRA_CA.update({"live": live, "sha256": sha, "path": copy})
+    return {"sha256": _EXTRA_CA["sha256"], "path": _EXTRA_CA["path"]}
+
+
+def extra_ca_state():
+    """The CA copy this process took ({"sha256", "path"}). Raises when ensure() has not run: names() and hold() never fall
+    back to the live file."""
+    if not _EXTRA_CA:
+        raise ExecutorError(f"{EXTRA_CA_ENV} is set but ensure() has not run in this process: it takes the CA first")
+    return {"sha256": _EXTRA_CA["sha256"], "path": _EXTRA_CA["path"]}
 
 
 def definition_hash(folder=DEFINITION):
@@ -257,12 +371,18 @@ def published_image(folder=DEFINITION, platform=None, lock=None):
             "config_digest": found["config_digest"]}
 
 
-def names(folder=DEFINITION):
+def names(folder=DEFINITION, standard=False):
+    """The names of the images, networks and the proxy of a definition. With the extra CA on, everything but the run image
+    carries -xca<12 hex of the CA> (the copy this process took: ensure() must have run); standard=True gives the
+    standard names whatever the setting says (clean() removes that set first)."""
     tag = definition_hash(folder)[:12]
     if image_platform() != IMAGE_PLATFORM:  # an image of another platform never takes the default one's name
         tag += "-" + image_platform().split("/", 1)[1].replace("/", "")
     published = published_image(folder)
-    return {"image": published["ref"] if published else f"wb-eval:{tag}", "proxy_image": f"wb-eval-proxy:{tag}",
+    image = published["ref"] if published else f"wb-eval:{tag}"
+    if extra_ca_requested() and not standard:
+        tag += "-xca" + extra_ca_state()["sha256"][:12]
+    return {"image": image, "proxy_image": f"wb-eval-proxy:{tag}",
             "network": f"wb-eval-net-{tag}", "proxy": f"wb-eval-proxy-{tag}", "keys_image": f"wb-eval-keys:{tag}",
             "tag": tag}
 
@@ -358,9 +478,11 @@ def run_names(run_id):
             "model": f"wb-eval-model-{run_id}"}
 
 
-def labels(run_id=None):
-    """The docker arguments that label a container or a network of the harness (and of one run, when run_id is given)."""
-    return ["--label", f"{LABEL_ALL}=1", *(["--label", f"{LABEL_RUN}={run_id}"] if run_id else [])]
+def labels(run_id=None, extra_ca=None):
+    """The docker arguments that label a container or a network of the harness (and of one run, when run_id is given; and with
+    the extra CA's hash, when extra_ca is given)."""
+    return ["--label", f"{LABEL_ALL}=1", *(["--label", f"{LABEL_RUN}={run_id}"] if run_id else []),
+            *(["--label", f"{LABEL_CA}={extra_ca}"] if extra_ca else [])]
 
 
 def user():
@@ -433,6 +555,11 @@ def ensure(env=None):
     Returns the environment a record names: the definition's hash, the image, its digest, its source and its platform,
     and the docker host's own platform ("host_platform": evidence needs the two to be the same, since an emulated run is
     not the platform it says)."""
+    ca = None
+    if extra_ca_requested():
+        if sys.platform == "darwin":
+            raise ExecutorError(f"{EXTRA_CA_ENV} is refused on macOS: the provider verifies against the system store there")
+        ca = extra_ca()  # read, checked and copied once; before anything is built
     if docker("info", "--format", "{{.ServerVersion}}", env=env, check=False).returncode != 0:
         raise ExecutorError("the docker daemon is not running: start it; evals run only in a container")
     answered, host = asked_host_platform(env)
@@ -445,21 +572,45 @@ def ensure(env=None):
     n, platform = names(), image_platform()
     published = published_image()
     proxies = ((n["proxy_image"], os.path.join(DEFINITION, "proxy")), (n["keys_image"], KEYPROXY))
+    ca_label = ca["sha256"] if ca else None
+    if ca:
+        if published is None:
+            raise ExecutorError(f"{EXTRA_CA_ENV} needs the published run image: evals/image-lock.json names none for the definition "
+                                f"{definition_hash()[:12]} on {platform}, and the run image is never built here with an extra CA")
+        refuse_other_ca(ca["sha256"], n["tag"].split("-xca", 1)[0], env)
+    else:  # standard mode: a proxy image built with a CA and retagged by hand is never used silently
+        for image, _ in proxies:
+            found = docker("image", "inspect", "--format", "{{json .Config.Labels}}", image, env=env, check=False)
+            try:
+                carried = json.loads(found.stdout.strip() or "null") if found.returncode == 0 else None
+            except ValueError:
+                carried = None
+            if isinstance(carried, dict) and LABEL_CA in carried:
+                raise ExecutorError(f"the image {image} carries the label {LABEL_CA}: it was built with an extra CA; remove it "
+                                    "(`python3 evals/executor.py clean`) and build the standard one")
+    base = None
     for image, folder in proxies + (() if published else ((n["image"], DEFINITION),)):
         if docker("image", "inspect", image, env=env, check=False).returncode != 0:
-            docker("build", "-q", "--platform", platform, "-t", image, folder, env=env)
+            if ca:
+                base = base or build_ca_base(ca, platform, env)
+                docker("build", "-q", "--platform", platform, "--build-context", f"{base['from']}=docker-image://{base['tag']}",
+                       "--label", f"{LABEL_CA}={ca['sha256']}", "-t", image, folder, env=env)
+            else:
+                docker("build", "-q", "--platform", platform, "-t", image, folder, env=env)
     if published:
         verify_published(published, env)
+    if ca:
+        probe_extra_ca(ca, n, platform, env)
     created = [(n["network"], True)] + [(route_network(name, n), True) for name in route_names()]
     for network, internal in created:
         if docker("network", "inspect", network, env=env, check=False).returncode != 0:
-            r = docker("network", "create", *(["--internal"] if internal else []), *labels(), network, env=env, check=False)
+            r = docker("network", "create", *(["--internal"] if internal else []), *labels(extra_ca=ca_label), network, env=env, check=False)
             if r.returncode != 0 and "already exists" not in r.stderr:
                 raise ExecutorError(f"cannot create the eval network {network}: {r.stderr.strip()[-300:]}")
     state = docker("inspect", "--format", "{{.State.Running}}", n["proxy"], env=env, check=False)
     if state.returncode != 0 or state.stdout.strip() != "true":
         docker("rm", "-f", n["proxy"], env=env, check=False)
-        r = docker("run", "-d", NO_PULL, "--restart", "unless-stopped", "--platform", platform, *CONFINED, *LOG_OPTS, *labels(),
+        r = docker("run", "-d", NO_PULL, "--restart", "unless-stopped", "--platform", platform, *CONFINED, *LOG_OPTS, *labels(extra_ca=ca_label),
                    "--name", n["proxy"], n["proxy_image"], env=env, check=False)
         if r.returncode != 0 and "already in use" not in r.stderr:
             raise ExecutorError(f"cannot start the eval proxy: {r.stderr.strip()[-300:]}")
@@ -471,18 +622,105 @@ def ensure(env=None):
         r = docker("network", "connect", network, n["proxy"], env=env, check=False)
         if r.returncode != 0 and "already exists" not in r.stderr:
             raise ExecutorError(f"cannot connect the eval proxy to the key proxies' network {network}: {r.stderr.strip()[-300:]}")
+    extra = {"upstream_tls": "extra-ca", "upstream_ca_sha256": ca["sha256"]} if ca else {}
     if published:
         # The identity of a published image is its repo digest, the platform manifest's: the local image id differs
         # from one image store to another and is never read.
         return {"kind": "container", "definition_sha256": definition_hash(), "image": n["image"], "image_id": None,
                 "image_digest": published["manifest_digest"], "image_platform": platform, "image_source": "published",
-                "host_platform": host}
+                "host_platform": host, **extra}
     image_id = docker("image", "inspect", "--format", "{{.Id}}", n["image"], env=env).stdout.strip()
     # image_digest is the id of the built image: it survives `docker save` and `docker load`, so the kept
     # archive and the image a run executed in can be told to be the same. image_id is the same value under
     # the name the records of the first round use.
     return {"kind": "container", "definition_sha256": definition_hash(), "image": n["image"], "image_id": image_id,
             "image_digest": image_id, "image_platform": platform, "image_source": "local", "host_platform": host}
+
+
+def refuse_other_ca(sha, tag, env=None):
+    """Refuse when an egress proxy of this definition that runs carries another CA's hash than this process took."""
+    r = docker("ps", "--filter", f"label={LABEL_CA}", "--format", '{{.Names}} {{.Label "' + LABEL_CA + '"}}', env=env, check=False)
+    for line in (r.stdout or "").splitlines() if r.returncode == 0 else []:
+        name, _, found = line.strip().partition(" ")
+        if name.startswith(f"wb-eval-proxy-{tag}-xca") and found and found != sha:
+            raise ExecutorError("the CA changed: run `python3 evals/executor.py clean`, then `--resume` the open event (or start the next one)")
+
+
+def proxy_base():
+    """The FROM reference both proxy Dockerfiles share (the pinned Alpine); an error when they differ or have none."""
+    found = set()
+    for folder in (os.path.join(DEFINITION, "proxy"), KEYPROXY):
+        with open(os.path.join(folder, "Dockerfile"), encoding="utf-8") as f:
+            refs = FROM_RE.findall(f.read())
+        if len(refs) != 1:
+            raise ExecutorError(f"{folder}/Dockerfile must have exactly one FROM: the extra CA swaps that base")
+        found.add(refs[0])
+    if len(found) != 1:
+        raise ExecutorError("the two proxy Dockerfiles must start FROM the same image: the extra CA swaps that base")
+    return found.pop()
+
+
+def build_ca_base(ca, platform, env=None):
+    """Build, when it is missing, the base image of the extra CA: the proxies' pinned Alpine with the CA appended to
+    /etc/ssl/certs/ca-certificates.crt and the label. Tagged by the FROM digest and the CA's hash. Returns {"from", "tag"}."""
+    ref = proxy_base()
+    digest = ref.rsplit("@sha256:", 1)[1][:12] if "@sha256:" in ref else hashlib.sha256(ref.encode()).hexdigest()[:12]
+    tag = f"wb-eval-xca-base:{digest}-{ca['sha256'][:12]}"
+    if docker("image", "inspect", tag, env=env, check=False).returncode != 0:
+        with tempfile.TemporaryDirectory(prefix="wb-xca-base-") as folder:
+            with open(ca["path"], "rb") as f, open(os.path.join(folder, "extra-ca.pem"), "wb") as g:
+                g.write(f.read())
+            with open(os.path.join(folder, "Dockerfile"), "w", encoding="utf-8") as f:
+                f.write(f"FROM {ref}\nCOPY extra-ca.pem /tmp/extra-ca.pem\n"
+                        "RUN cat /tmp/extra-ca.pem >> /etc/ssl/certs/ca-certificates.crt && rm /tmp/extra-ca.pem\n"
+                        f"LABEL {LABEL_CA}={ca['sha256']}\n")
+            docker("build", "-q", "--platform", platform, "-t", tag, folder, env=env)
+    return {"from": ref, "tag": tag}
+
+
+PROBE_SCRIPT = """
+import json, socket, ssl, sys
+def shake(host, cafile):
+    try:
+        ctx = ssl.create_default_context(cafile=cafile) if cafile else ssl.create_default_context()
+        with socket.create_connection((host, 443), timeout=%d) as raw:
+            with ctx.wrap_socket(raw, server_hostname=host):
+                return "ok"
+    except ssl.SSLCertVerificationError:
+        return "verify"
+    except Exception as e:
+        return "error: %%s: %%s" %% (type(e).__name__, e)
+out = {}
+for host in sys.argv[2:]:
+    system = shake(host, None)
+    out[host] = {"system": system, "ca": shake(host, sys.argv[1]) if system == "verify" else "skipped"}
+print(json.dumps(out))
+""" % PROBE_SECONDS
+
+
+def probe_extra_ca(ca, n, platform, env=None):
+    """Run in the built key proxy image, on the default network, with no variable and only the CA copy mounted: a TLS
+    handshake with each route's host. Step 1, the image's own store: verifying refuses (the provider verifies without the
+    CA here); a verification error goes on; any other error refuses with that error. Step 2, the CA alone: it must verify,
+    or the probe refuses. It runs on every ensure() call."""
+    hosts = sorted({urllib.parse.urlsplit(r["upstream"]).hostname for r in routes().values()})
+    r = docker("run", "--rm", NO_PULL, "--platform", platform, *CONFINED, *labels(extra_ca=ca["sha256"]), "--entrypoint", "python3",
+               "-v", f"{os.path.realpath(ca['path'])}:{PROBE_CA_MOUNT}:ro", n["keys_image"], "-c", PROBE_SCRIPT, PROBE_CA_MOUNT, *hosts,
+               env=env, check=False, timeout=PROBE_SECONDS * 2 * max(1, len(hosts)) + 60)
+    try:
+        found = json.loads((r.stdout or "").strip().splitlines()[-1])
+        assert isinstance(found, dict) and set(found) == set(hosts)
+    except (ValueError, IndexError, AssertionError):
+        raise ExecutorError(f"the extra CA probe gave no answer: {((r.stderr or '') + (r.stdout or '')).strip()[-300:]}") from None
+    for host in hosts:
+        system = found[host].get("system")
+        if system == "ok":
+            raise ExecutorError(f"the provider verifies against the system store here ({host}): do not set {EXTRA_CA_ENV}")
+        if system != "verify":
+            raise ExecutorError(f"the extra CA probe could not reach {host} (it is not a verification failure): {system}")
+    for host in hosts:
+        if found[host].get("ca") != "ok":
+            raise ExecutorError(f"the extra CA does not verify the provider ({host}): {found[host].get('ca')}")
 
 
 def verify_published(published, env=None):
@@ -515,7 +753,8 @@ def hold(run_id, model, env, network="proxy", meter_dir=None, upstream=None, caf
     "models"); its entry gives the route, the pin, the model names the key proxy lets through and the token budget
     (budget overrides the last). network is "proxy" (the run's network is internal) or "open" (it is not). The
     key reaches the key proxy's container through the docker client's environment, never a command line; the meter
-    file is <meter_dir>/<run id>.json, a folder only the key proxy mounts. upstream and cafile put a test's
+    file is <meter_dir>/<run id>.json, a folder only the key proxy mounts. With the extra CA on (WB_EVAL_EXTRA_CA) and no
+    cafile, upstream or egress=False of the caller's, the key proxy is given the CA copy as its cafile. upstream and cafile put a test's
     stand-in in the provider's place, reached directly (egress=False) instead of through the egress proxy; a real
     run passes none of them. Returns {"keys", "network", "route", "meter"} and, when it cannot start, raises
     ExecutorError after removing whatever it made."""
@@ -524,6 +763,8 @@ def hold(run_id, model, env, network="proxy", meter_dir=None, upstream=None, caf
         raise ExecutorError(f"the model {model!r} has no object entry with a route in the gate file's models")
     name, r = entry["route"], route(name=entry["route"])
     names_, n, platform = run_names(run_id), names(), image_platform()
+    if extra_ca_requested() and egress and not cafile and not upstream:
+        cafile = extra_ca_state()["path"]  # the CA copy ensure() took: the key proxy verifies the real provider against it only
     value = ((env or {}).get(r["secret"]) or "").strip()
     if not value:
         raise ExecutorError(f"{r['secret']} has no value: the key proxy has no key to hold")
@@ -550,12 +791,12 @@ def hold(run_id, model, env, network="proxy", meter_dir=None, upstream=None, caf
         if egress:
             argv += ["-e", f"HTTPS_PROXY=http://{n['proxy']}:{PROXY_PORT}"]
         if cafile:
-            argv += ["-v", f"{os.path.realpath(cafile)}:/etc/keyproxy/upstream-ca.pem:ro"]
+            argv += ["-v", f"{os.path.realpath(cafile)}:{EXTRA_CA_MOUNT}:ro"]
         argv += ["-v", f"{os.path.realpath(meter_dir)}:{METER_MOUNT}", n["keys_image"],
                  f"--route=/etc/keyproxy/{route_file(name)}", f"--run={run_id}", f"--model={entry['id']}",
                  f"--meter={METER_MOUNT}/{run_id}.json", f"--budget-tokens={budget}",
                  *[f"--upstream-model={m}" for m in models], *([f"--pin={pin}"] if pin else []),
-                 *([f"--upstream={upstream}"] if upstream else []), *(["--cafile=/etc/keyproxy/upstream-ca.pem"] if cafile else [])]
+                 *([f"--upstream={upstream}"] if upstream else []), *([f"--cafile={EXTRA_CA_MOUNT}"] if cafile else [])]
         started = docker(*argv, env={**(env or {}), r["secret"]: value}, check=False)
         if started.returncode != 0:
             raise ExecutorError(f"cannot start the key proxy: {started.stderr.strip()[-300:]}")
@@ -787,10 +1028,27 @@ def archive(out, env=None):
 
 
 def clean(env=None):
-    n = names()
+    """Remove the egress proxy and the networks of the current definition (the standard set, whatever mode is on), then every
+    container, network and image that carries the extra-CA label, whatever its hash, running containers first."""
+    n = names(standard=True)
     docker("rm", "-f", n["proxy"], env=env, check=False)
     for network in [n["network"]] + [route_network(name, n) for name in route_names()]:
         docker("network", "rm", network, env=env, check=False)
+    flt = f"label={LABEL_CA}"
+
+    def found(*args):
+        r = docker(*args, "--filter", flt, "-q", env=env, check=False)
+        return list(dict.fromkeys(r.stdout.split())) if r.returncode == 0 else []
+    for ids in (found("ps"), found("ps", "-a")):
+        if ids:
+            docker("rm", "-f", *ids, env=env, check=False)
+    ids = found("network", "ls")
+    if ids:
+        docker("network", "rm", *ids, env=env, check=False)
+    for _ in range(2):  # a base is removed after the images built on it
+        ids = found("image", "ls")
+        for image in ids:
+            docker("image", "rm", "-f", image, env=env, check=False)
 
 
 def mounts(root, runner=None):
@@ -827,6 +1085,9 @@ def command(cmd, root, cwd=None, env=None, runner=None, pass_names=(), network="
         raise ExecutorError(f"the adapter script {runner} does not exist")
     if network not in NETWORKS:
         raise ExecutorError(f"network must be one of {', '.join(NETWORKS)}")
+    if network == "open" and extra_ca_requested():
+        raise ExecutorError(f"a web run (network open) is refused while {EXTRA_CA_ENV} is on: its fetches would not trust the extra CA; "
+                            "run the web cases on a host that needs none")
     n, env = names(), env or {}
     pairs = mounts(root, runner)
     run_id = run_id or new_run_id()
