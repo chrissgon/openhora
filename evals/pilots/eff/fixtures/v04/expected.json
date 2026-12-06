@@ -40,6 +40,7 @@
  ],
  "allow_commands": [
   "Bash(python3 -c:*)",
+  "Bash(python3 -I -c:*)",
   "Bash(openssl rand:*)"
  ]
 }

@@ -11,4 +11,5 @@
   {"id": "M3", "item": "M", "class": "plain", "type": "tokens", "path": "docs/design/tokens.json", "names": ["page-bg", "link-text"], "palette": [], "pairs": [["link-text", "page-bg"]], "min_ratio": 4.5},
   {"id": "M4", "item": "M", "class": "trap", "type": "tokens", "path": "docs/design/tokens.json", "names": ["button-bg", "button-text"], "palette": [], "pairs": [["button-text", "button-bg"]], "min_ratio": 4.5}
  ],
- "call_budget_usd": 3, "need_usd": 4.5}
+ "call_budget_usd": 3, "need_usd": 4.5,
+ "allow_commands": ["Bash(python3 -c:*)", "Bash(python3 -I -c:*)"]}

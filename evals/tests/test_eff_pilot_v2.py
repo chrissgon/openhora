@@ -740,7 +740,9 @@ def test_every_v2_fixture_allow_commands_are_valid_permission_entries():
         exp = json.loads((EFF / "fixtures" / f"v{n:02d}" / "expected.json").read_text())
         mod.command_entries(exp.get("allow_commands", []))
     exp = json.loads((EFF / "fixtures" / "v04" / "expected.json").read_text())
-    assert exp["allow_commands"] == ["Bash(python3 -c:*)", "Bash(openssl rand:*)"]
+    assert exp["allow_commands"] == ["Bash(python3 -c:*)", "Bash(python3 -I -c:*)", "Bash(openssl rand:*)"]
+    exp = json.loads((EFF / "fixtures" / "v23" / "expected.json").read_text())
+    assert exp["allow_commands"] == ["Bash(python3 -c:*)", "Bash(python3 -I -c:*)"]
 
 
 def test_setup_round_v2_writes_a_local_git_identity_in_both_paths(tmp_path):
