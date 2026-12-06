@@ -122,6 +122,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -252,17 +253,49 @@ def extra_ca():
                             "(or start the next one)")
     if _EXTRA_CA.get("live") != live:
         folder = os.path.join(tempfile.gettempdir(), "wb-eval-extra-ca")
-        os.makedirs(folder, mode=0o755, exist_ok=True)
+        if not os.path.lexists(folder):
+            try:
+                os.mkdir(folder, 0o755)
+            except FileExistsError:
+                pass  # made by someone between the look and the call: the checks below decide whether it is ours
+        owned_by_caller(folder, "folder", directory=True)
         copy = os.path.join(folder, f"extra-ca-{sha}.pem")
-        if not (os.path.isfile(copy) and open(copy, "rb").read() == data):
-            tmp = f"{copy}.{uuid.uuid4().hex[:8]}"
-            with open(tmp, "wb") as f:
+        if os.path.lexists(copy):
+            try:
+                owned_by_caller(copy, "copy")
+                same = open(copy, "rb").read() == data
+            except ExecutorError:
+                same = False
+            if not same:
+                os.unlink(copy)  # a copy that is not ours or not the CA is replaced, never trusted
+        if not os.path.lexists(copy):
+            fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
+            with os.fdopen(fd, "wb") as f:
                 f.write(data)
-            os.chmod(tmp, 0o644)
-            os.replace(tmp, copy)
+            os.chmod(copy, 0o644)
+        owned_by_caller(copy, "copy")
         _EXTRA_CA.clear()
         _EXTRA_CA.update({"live": live, "sha256": sha, "path": copy})
     return {"sha256": _EXTRA_CA["sha256"], "path": _EXTRA_CA["path"]}
+
+
+def owned_by_caller(path, what, directory=False):
+    """Raise unless path is a real (not a symlink) directory or file, owned by the caller and writable by the caller alone:
+    a folder or copy that another user can change would let them choose the root the key proxy trusts."""
+    info = os.lstat(path)
+    kind = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)
+    if not kind or (hasattr(os, "getuid") and info.st_uid != os.getuid()) or info.st_mode & 0o022:
+        raise ExecutorError(f"the extra CA {what} {path} must be a real {'directory' if directory else 'file'} owned by you and "
+                            f"not writable by the group or others (another user may have made it): remove it and start again")
+
+
+def verify_extra_ca_copy(ca):
+    """Raise unless the copy is still the file whose hash this process took: checked again before a mount."""
+    owned_by_caller(ca["path"], "copy")
+    with open(ca["path"], "rb") as f:
+        if hashlib.sha256(f.read()).hexdigest() != ca["sha256"]:
+            raise ExecutorError(f"the extra CA copy {ca['path']} changed since ensure() took it: run `python3 evals/executor.py clean` "
+                                "and start again")
 
 
 def extra_ca_state():
@@ -704,9 +737,15 @@ def probe_extra_ca(ca, n, platform, env=None):
     CA here); a verification error goes on; any other error refuses with that error. Step 2, the CA alone: it must verify,
     or the probe refuses. It runs on every ensure() call."""
     hosts = sorted({urllib.parse.urlsplit(r["upstream"]).hostname for r in routes().values()})
-    r = docker("run", "--rm", NO_PULL, "--platform", platform, *CONFINED, *labels(extra_ca=ca["sha256"]), "--entrypoint", "python3",
-               "-v", f"{os.path.realpath(ca['path'])}:{PROBE_CA_MOUNT}:ro", n["keys_image"], "-c", PROBE_SCRIPT, PROBE_CA_MOUNT, *hosts,
-               env=env, check=False, timeout=PROBE_SECONDS * 2 * max(1, len(hosts)) + 60)
+    verify_extra_ca_copy(ca)
+    name = f"wb-eval-probe-{uuid.uuid4().hex[:8]}"
+    try:
+        r = docker("run", "--rm", "--name", name, NO_PULL, "--platform", platform, *CONFINED, *labels(extra_ca=ca["sha256"]), "--entrypoint", "python3",
+                   "-v", f"{os.path.realpath(ca['path'])}:{PROBE_CA_MOUNT}:ro", n["keys_image"], "-c", PROBE_SCRIPT, PROBE_CA_MOUNT, *hosts,
+                   env=env, check=False, timeout=PROBE_SECONDS * 2 * max(1, len(hosts)) + 60)
+    except subprocess.TimeoutExpired:
+        docker("rm", "-f", name, env=env, check=False, timeout=60)  # the client stopped waiting; the container did not stop
+        raise ExecutorError("the extra CA probe timed out and its container was removed") from None
     try:
         found = json.loads((r.stdout or "").strip().splitlines()[-1])
         assert isinstance(found, dict) and set(found) == set(hosts)
@@ -764,6 +803,7 @@ def hold(run_id, model, env, network="proxy", meter_dir=None, upstream=None, caf
     name, r = entry["route"], route(name=entry["route"])
     names_, n, platform = run_names(run_id), names(), image_platform()
     if extra_ca_requested() and egress and not cafile and not upstream:
+        verify_extra_ca_copy(extra_ca_state())  # a swap between the check and this mount is caught here
         cafile = extra_ca_state()["path"]  # the CA copy ensure() took: the key proxy verifies the real provider against it only
     value = ((env or {}).get(r["secret"]) or "").strip()
     if not value:

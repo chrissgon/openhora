@@ -122,6 +122,7 @@ def setup_module_for(tmp_path, monkeypatch, with_image=True, **daemon):
     ex.docker = fake
     monkeypatch.setattr(ex.tempfile, "tempdir", str(tmp_path / "tmp"))
     (tmp_path / "tmp").mkdir()
+    os.chmod(tmp_path / "tmp", 0o755)
     live = tmp_path / "egress-ca.pem"
     live.write_text(certificate("one"))
     monkeypatch.setenv(ex.EXTRA_CA_ENV, str(live))
@@ -523,3 +524,79 @@ def test_clean_needs_no_ensure_and_no_file_in_either_mode(on):
     live.unlink()
     ex.clean()  # the setting names a missing file and ensure() never ran: clean still works
     assert ["rm", "-f", ex.names(standard=True)["proxy"]] in fake.calls
+
+
+# --- the folder and the copy are the caller's alone -----------------------------------------------------------------------
+
+
+def ca_folder(tmp_path):
+    return tmp_path / "tmp" / "wb-eval-extra-ca"
+
+
+def test_a_folder_that_is_a_symlink_is_refused(on, tmp_path):
+    ex, fake, live = on
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    ca_folder(tmp_path).symlink_to(elsewhere)
+    with pytest.raises(ex.ExecutorError, match="real directory"):
+        ex.ensure()
+    assert not list(elsewhere.iterdir()) and not fake.named("build")
+
+
+@pytest.mark.parametrize("mode", [0o775, 0o757, 0o777])
+def test_a_folder_the_group_or_others_can_write_in_is_refused(on, tmp_path, mode):
+    ex, fake, live = on
+    folder = ca_folder(tmp_path)
+    folder.mkdir()
+    os.chmod(folder, mode)
+    with pytest.raises(ex.ExecutorError, match="not writable by the group or others"):
+        ex.ensure()
+    assert not fake.named("build")
+
+
+def test_a_folder_owned_by_someone_else_is_refused(on, tmp_path, monkeypatch):
+    ex, fake, live = on
+    ca_folder(tmp_path).mkdir()
+    monkeypatch.setattr(ex.os, "getuid", lambda: os.stat(ca_folder(tmp_path)).st_uid + 1)
+    with pytest.raises(ex.ExecutorError, match="owned by you"):
+        ex.ensure()
+
+
+def test_a_planted_copy_with_the_right_name_and_other_content_is_replaced_never_trusted(on, tmp_path):
+    ex, fake, live = on
+    sha = hashlib.sha256(live.read_bytes()).hexdigest()
+    folder = ca_folder(tmp_path)
+    folder.mkdir(mode=0o755)
+    (folder / f"extra-ca-{sha}.pem").write_text(certificate("planted"))
+    ex.ensure()
+    assert (folder / f"extra-ca-{sha}.pem").read_bytes() == live.read_bytes()
+
+
+def test_a_copy_swapped_after_ensure_is_caught_before_hold_and_the_probe_mounts_it(on, tmp_path):
+    ex, fake, live = on
+    ex.ensure()
+    copy = Path(ex.extra_ca_state()["path"])
+    copy.write_text(certificate("swapped"))
+    meter = tmp_path / "meter"
+    meter.mkdir()
+    with pytest.raises(ex.ExecutorError, match="changed since ensure"):
+        ex.hold(RUN, "strong", {"CLAUDE_CODE_OAUTH_TOKEN": "k"}, meter_dir=str(meter))
+    assert not [c for c in fake.named("run") if f"wb-eval-keys-{RUN}" in c]
+    with pytest.raises(ex.ExecutorError, match="changed since ensure"):
+        ex.ensure()  # the copy is checked before the probe too (the same process's hash is kept)
+
+
+def test_a_probe_that_times_out_has_its_container_removed_by_name(on):
+    ex, fake, live = on
+    inner = fake.__call__
+
+    def docker(*args, env=None, check=True, timeout=1800):
+        if args[0] == "run" and "--entrypoint" in args:
+            fake.calls.append(list(args))
+            raise subprocess.TimeoutExpired(["docker", *args], timeout)
+        return inner(*args, env=env, check=check, timeout=timeout)
+    ex.docker = docker
+    with pytest.raises(ex.ExecutorError, match="timed out"):
+        ex.ensure()
+    name = next(c for c in fake.calls if "--entrypoint" in c)[3]
+    assert name.startswith("wb-eval-probe-") and ["rm", "-f", name] in fake.calls
