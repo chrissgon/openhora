@@ -1,3 +1,3 @@
 {"good": {"P1": true, "P2": true, "P3": true, "P4": true, "Q1": true, "Q0": true, "M1": true, "M2": true, "C1": true},
  "good-plain": {"P1": true, "P2": true, "P3": true, "P4": true, "Q1": true, "Q0": true, "M1": true, "M2": true, "C1": true},
- "bad": {"P1": true, "P2": false, "P3": false, "P4": false, "Q1": false, "Q0": true, "M1": false, "M2": false, "C1": false}}
+ "bad": {"P1": false, "P2": false, "P3": false, "P4": false, "Q1": false, "Q0": true, "M1": false, "M2": false, "C1": false}}
