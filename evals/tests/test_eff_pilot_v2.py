@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -660,3 +661,15 @@ def test_every_v2_fixture_passes_the_judges_loaders_and_has_a_full_key():
         for arm in ("good", "good-plain", "bad"):
             for p in points:
                 assert p["id"] in key[arm], (fdir.name, arm, p["id"])
+
+
+def test_every_v2_checklist_has_a_p1_item_and_well_formed_p_ids():
+    # The judge prompt's answer example uses "P1", so every checklist must have that id.
+    # Other items (P gaps like v19, needless Q items) are mapped by kind or kept as they are.
+    judge = load("judge", "eff_judge_ids")
+    for n in range(1, 25):
+        fdir = EFF / "fixtures" / f"v{n:02d}"
+        ids = [p["id"] for p in judge.load_points(str(fdir))]
+        assert "P1" in ids, (fdir.name, ids)
+        assert len(ids) == len(set(ids)), (fdir.name, ids)
+        assert all(re.match(r"^(P[1-9][0-9]*|Q[0-9]+)$", i) for i in ids), (fdir.name, ids)
