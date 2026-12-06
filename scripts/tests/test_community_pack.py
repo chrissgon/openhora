@@ -203,7 +203,7 @@ def test_an_untracked_file_in_the_skill_s_folder_is_found_and_a_committed_one_is
 @pytest.mark.parametrize("what, said", [
     ("none", "found 0"), ("two", "found 2"), ("head", "is not the commit of the official workflow"),
     ("models", "exactly"), ("incomplete", "not complete"), ("local image", "published eval image"),
-    ("other skill", "evidence is of"), ("marker", "already carries a source"), ("bad ref", "--workflow-ref"),
+    ("other skill", "evidence is of"), ("marker", "already carries a source"), ("upstream tls", "carries upstream_tls"), ("bad ref", "--workflow-ref"),
     ("bad ids", "whole numbers"), ("unlisted", "is not a model of the gate file")])
 def test_a_run_that_is_not_a_clean_community_test_of_the_model_packs_nothing(what, said, tree, tmp_path, capsys):
     root, repo, commit, local = tree
@@ -215,9 +215,9 @@ def test_a_run_that_is_not_a_clean_community_test_of_the_model_packs_nothing(wha
               "incomplete": dict(kind="partial", extra_event={"complete": False}),
               "local image": dict(extra_event={"image_source": "local"})}.get(what, {})
         source = lab_file(repo, local, **kw)
-        if what == "marker":
+        if what in ("marker", "upstream tls"):
             lines = [json.loads(l) for l in source.read_text().splitlines()]
-            lines[0]["source"] = "community"
+            lines[0]["source" if what == "marker" else "upstream_tls"] = "community" if what == "marker" else "extra-ca"
             source.write_text("".join(json.dumps(l) + "\n" for l in lines))
         if what == "other skill":  # a file of core-demo found where the request is for another skill
             skill = "core-other"

@@ -625,3 +625,12 @@ def test_a_model_not_judged_carries_a_marker_that_is_no_gate_for_any_reader():
     event = {"models": ["a", "b"], "gate": {"a": GATE_OLD, "b": marker}}
     assert el.event_gates(event) == {"a": GATE_OLD}
     assert el.event_gates({"models": ["a"], "gate": {"a": marker}}) == {}
+
+
+def test_upstream_tls_is_an_optional_closed_key_with_the_one_value_extra_ca_and_old_lines_stay_valid():
+    event = read(COMMITTED[0])[0]
+    assert "upstream_tls" in el.EVENT_OPTIONAL and "upstream_tls" not in event  # every committed file predates it
+    assert el.event_line_problems(event) == []
+    assert el.event_line_problems({**event, "upstream_tls": "extra-ca"}) == []
+    for bad in ("extra_ca", "", "ca", True, None, 1, {"sha256": "a" * 64}):
+        assert el.event_line_problems({**event, "upstream_tls": bad})[0].startswith("upstream_tls must be"), bad

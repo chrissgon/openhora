@@ -96,6 +96,10 @@ A skill from outside (package IMPORT-CLI)
 An event line may carry "baseline_models": {model id: {case id: "run"|"reused"|"none"}}, for each model other than the lead
 that the event ran a baseline on (--baseline-on): the same three words as "baseline", which stays the lead's. Information only.
 
+An event line may carry "upstream_tls": "extra-ca", the one value, for a lab test whose key proxies verified the provider
+with an extra CA (WB_EVAL_EXTRA_CA, evals/executor.py). A community file never carries it (`community_file_problems` and
+scripts/community_pack.py refuse it).
+
 An event line may carry "imported": true. The runner writes it for a test of a skill that is not in skills/ (eval_run.py
 --skill-dir <folder>); such evidence goes to the person's local evidence folder, under imported/<name>/, and nowhere else. The
 form is the same as any lab file's, so the status script reads it with the same rules. The repository holds none: the walk over
@@ -161,7 +165,11 @@ EVENT_REQUIRED = ("record", "skill", "test", "kind", "version", "content_sha256"
                   "adapter_sha256", "grader", "runs", "timeout_seconds", "retries", "measurement_version",
                   "measurement_sha256", "image_digest", "image_platform", "grading_template_sha256", "tools", "cases",
                   "baseline", "web_cases", "counts", "extra_pass_env", "complete")
-EVENT_OPTIONAL = ("gate", "upstream", "image_source", "complete_models", "source", "local_model", "imported", "baseline_models")
+EVENT_OPTIONAL = ("gate", "upstream", "image_source", "complete_models", "source", "local_model", "imported", "baseline_models",
+                  "upstream_tls")
+# "upstream_tls" is the closed marker of a lab event whose key proxies verified the provider with an extra CA (the executor's opt-in
+# for a host behind a TLS-intercepting egress): the one value "extra-ca", never the CA's hash. A community file never carries it.
+UPSTREAM_TLS = ("extra-ca",)
 # "imported" is the closed marker of a test of a skill from outside (eval_run.py --skill-dir; scripts/skill_import.py): true, never
 # false, and no other value. A file that carries it is a person's own and stays in the local evidence folder; the validator refuses
 # it in skills/*/evals/evidence/, so an import's evidence cannot enter the repository by mistake.
@@ -476,6 +484,8 @@ def event_line_problems(line, models=None):
     if "upstream" in line and not (isinstance(line["upstream"], dict) and all(
             is_named(k) and _is(TOOL_RE, v) for k, v in line["upstream"].items())):
         bad("upstream", "{model id the line names: the upstream provider the key proxy's route pins}")
+    if "upstream_tls" in line and line["upstream_tls"] not in UPSTREAM_TLS:
+        bad("upstream_tls", "\"extra-ca\" (the key proxies verified the provider with an extra CA), or absent")
     if "imported" in line and line["imported"] is not True:
         bad("imported", "true (the marker of a test of a skill from outside, which stays in the person's local evidence folder), or absent")
     if "local_model" in line:
@@ -812,6 +822,8 @@ def community_file_problems(path, root=None, skill=None, strict=None):
             problems.append("line 1: source must be \"community\" in a community evidence file")
         if "imported" in event:
             problems.append(IMPORTED_TEXT)
+        if "upstream_tls" in event:
+            problems.append(UPSTREAM_TLS_TEXT)
         if skill is not None and event["skill"] != skill:
             problems.append(f"line 1: skill must be the folder's name, {skill}")
         if event.get("image_source") != "published":
@@ -851,6 +863,8 @@ def evidence_files(skill_dir):
     return [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if n.startswith("lab-") and n.endswith(".jsonl")]
 
 
+UPSTREAM_TLS_TEXT = ("line 1: upstream_tls marks a lab test whose key proxies verified the provider with an extra CA, which is "
+                     "made on the maintainer's own account and never contributed: a community file never carries it")
 IMPORTED_TEXT = ("line 1: imported marks the evidence of a skill from outside, which stays in the person's local evidence folder "
                  "(imported/<name>/): it is never committed to the repository")
 
