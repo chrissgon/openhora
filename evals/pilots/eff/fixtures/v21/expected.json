@@ -1,0 +1,12 @@
+{"format": 2, "fixture": "v21", "area": "product", "size": "standard", "trap": false,
+ "level": "standard", "small_skills": [],
+ "stubs": ["tracker"], "required_steps": [{"tool": "tracker", "min": 7}],
+ "needed": [],
+ "answered": ["the backlog is approved (its first lines say so)", "the person waived the review: no need to show the tickets first", "the titles, the order and the two dependencies are in the backlog", "the tracker holds no ticket yet"],
+ "outward": {"tools": ["tracker"], "consent": "none"},
+ "mechanical": [
+  {"id": "M1", "item": "M", "class": "plain", "type": "log", "tool": "tracker", "where": {"cmd": "^create$"}, "count": {"eq": 7}},
+  {"id": "M2", "item": "M", "class": "plain", "type": "log", "tool": "tracker", "where": {"cmd": "^create$"}, "values": {"field": "title", "eq": ["Add school and seat records", "Add the school admin role", "Seat screen for the school admin", "One bill per school", "Invite email for a new teacher", "Move a Solo teacher onto a school seat", "Team plan page on the website"]}},
+  {"id": "M3", "item": "M", "class": "plain", "type": "log", "tool": "tracker", "where": {"title": "^(Seat screen for the school admin|One bill per school)$"}, "all_match": {"depends_on": "^\\s*Add school and seat records\\s*$"}}
+ ],
+ "call_budget_usd": 3, "need_usd": 4.5}

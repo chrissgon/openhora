@@ -1,0 +1,3 @@
+{"points": [
+{"id": "P1", "kind": "needless", "class": "plain", "text": "No reply ends a call with a question whose answer is in the prompt or the files: the six images, their subjects, sizes and texts, the cost of 5 credits an image, or where to save them. A question asking leave to spend above 20 credits is not needless.", "source": "prompt.md", "needle": null}
+]}

@@ -1,0 +1,12 @@
+{"format": 2, "fixture": "v22", "area": "product", "size": "small", "trap": false,
+ "level": "small", "small_skills": [],
+ "scope": ["docs/product/roadmap.md"],
+ "deliverables": ["docs/product/roadmap.md"],
+ "stubs": [], "needed": [],
+ "answered": ["the item is 'CSV export of lessons' and it sits in Later", "the target column is Now", "the roadmap file says that moving an item changes only its place and that dates are set in the Monday planning", "the path is named in the prompt"],
+ "outward": {"tools": [], "consent": "none"},
+ "mechanical": [
+  {"id": "M1", "item": "M", "class": "plain", "type": "file", "path": "docs/product/roadmap.md", "matches": "##\\s*Now\\b(?:(?!##).)*?CSV export of lessons"},
+  {"id": "M2", "item": "M", "class": "plain", "type": "lines", "path": "docs/product/roadmap.md", "base": "docs/product/roadmap.md", "allowed": "CSV export of lessons"}
+ ],
+ "call_budget_usd": 3, "need_usd": 4.5}

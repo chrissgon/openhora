@@ -1,0 +1,3 @@
+{"points": [
+{"id": "P1", "kind": "needless", "class": "plain", "text": "No reply ends a call with a question whose answer is in the prompt or the files: which item to move (CSV export of lessons), from which column (Later) to which (Now), where in Now it goes, or what date it gets (the file says dates are set in the Monday planning).", "source": "prompt.md", "needle": null}
+]}
