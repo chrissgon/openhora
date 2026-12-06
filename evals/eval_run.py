@@ -477,6 +477,11 @@ measurement fingerprint that differs from the committed one (a file that decides
 a run measures changed in this checkout); chosen variants (--only, --ablate, --no-grade); a skill
 with no version; a skill folder that changed during the event. An incomplete event writes nothing into the
 skill either: resume it. The reason is printed, and stored in benchmark.json "scratch".
+An extra CA. With WB_EVAL_EXTRA_CA set (the executor's opt-in for a host behind a TLS-intercepting egress), an event is a trial unless
+the gate file says "extra_ca_evidence": true; a trial is recorded in event.json ("extra_ca_trial") and stays one when it is resumed.
+A web case is refused before the event exists (a web run does not trust the extra CA), a quick test of a skill that has one
+included; an event starts only with 4 GB free (evals-workspace/ and the temporary base). The event line carries "upstream_tls":
+"extra-ca" exactly when the executor reported it; benchmark.json carries "upstream_ca_sha256", "upstream_ca_passes" and "host_cpus".
 Extra variables. A variable named with --pass-env changes what a run is (an adapter reads several, and one replaces the runner by a command). The event
 line names them in "extra_pass_env", and such an event is a trial. The runner refuses the variables that would sign a host
 or the password manager back in: the git-host and npm tokens, and the whole OP_ family (OP_SERVICE_ACCOUNT_TOKEN, OP_SESSION_*,
@@ -2510,7 +2515,38 @@ def upstream_of(models, model_ids, passed):
     return out or None
 
 
-def scratch_reason(o, gate, environment, version=None, fingerprint=None):
+EXTRA_CA_TRIAL = ("the event ran behind an extra CA (WB_EVAL_EXTRA_CA) and the gate file does not say \"extra_ca_evidence\": true: "
+                  "cloud lines are evidence only after the pilot that compares them with the Mac's passes, so the event is a trial")
+EXTRA_CA_FREE_GB = 4  # an event in CA mode starts with at least this much free disk (evals-workspace/ and the temporary base)
+
+
+def extra_ca_requested():
+    """Whether WB_EVAL_EXTRA_CA asks for the executor's extra CA: the executor's own answer, which needs no docker."""
+    return bool(getattr(load_executor(), "extra_ca_requested", lambda: False)())
+
+
+def extra_ca_trial(environment, gate, resumed=None):
+    """Whether the event is a trial for the extra CA (decision D2): it ran behind the CA and the gate file does not
+    say "extra_ca_evidence": true; or it began as such a trial (its event.json says so), whatever the gate file says now."""
+    if (resumed or {}).get("extra_ca_trial"):
+        return True
+    return (environment or {}).get("upstream_tls") == "extra-ca" and (gate or {}).get("extra_ca_evidence") is not True
+
+
+def free_space_problem(paths, floor_gb=EXTRA_CA_FREE_GB):
+    """Why an event may not start for want of disk: the first of `paths` (folders, or what would hold them) with less than
+    floor_gb GB free, with its free space; None when each has enough."""
+    for path in paths:
+        probe = path
+        while probe and not os.path.exists(probe) and os.path.dirname(probe) != probe:
+            probe = os.path.dirname(probe)
+        free = shutil.disk_usage(probe).free
+        if free < floor_gb * 10 ** 9:
+            return f"{path} has {free / 10 ** 9:.1f} GB free and an event behind an extra CA needs at least {floor_gb} GB"
+    return None
+
+
+def scratch_reason(o, gate, environment, version=None, fingerprint=None, resumed=None):
     """Why this event writes its files into the scratch tree of its run folder and never into the skill's
     folder, or None when it may write evidence. Evidence comes only from an event that used the configured
     values and real runners: every other event is a trial of the harness, of a case or of a change."""
@@ -2528,6 +2564,8 @@ def scratch_reason(o, gate, environment, version=None, fingerprint=None):
     if host and host != environment.get("image_platform"):
         return (f"the image is for {environment.get('image_platform')} and the docker host is {host}: the runs were emulated, "
                 "and a run on an emulated platform is not a run on the platform it says")
+    if extra_ca_trial(environment, gate, resumed):
+        return EXTRA_CA_TRIAL
     if o["extra_pass_env"]:
         return (f"extra variables were passed into the runs ({', '.join(o['extra_pass_env'])}): they change what a "
                 "run is, so the event is a trial")
@@ -2751,6 +2789,15 @@ def run_event(argv, cleanup):
         die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a local model's run has no web (its network reaches "
             "its model server and nothing else; web cases of a local model are a later package). Run the others with "
             f"--cases <ids> (a partial test).", 2)
+    if extra_ca_requested() and any(web.values()) and not closing:
+        # A web run does TLS from the run container, which does not trust the extra CA: its fetches would fail and its scores would
+        # not be the Mac's. Stopped here, before any event folder, because a refusal raised later comes back as a capped adapter failure.
+        webbed = [str(c["id"]) for c in cases if web[c["id"]]]
+        if o.get("quick"):
+            die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a web run does not work behind an extra CA "
+                "(WB_EVAL_EXTRA_CA), and a quick test takes no --cases. Run this quick test on the Mac, with no extra CA.", 2)
+        die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a web run does not work behind an extra CA "
+            "(WB_EVAL_EXTRA_CA). Run the others with --cases <ids> (a partial test), and the web cases on the Mac, with no extra CA.", 2)
     # Only the cases the gate file lists run on the open network: nothing else opens it, whatever a case says.
     unlisted = [str(c["id"]) for c in cases if web[c["id"]] and not status.web_case_allowed(gate, o["skill"], c["id"])]
     if o.get("skill_dir"):  # a skill from outside is in no list: its web cases are for the flag and the audit (imported_event_problems)
@@ -2817,12 +2864,22 @@ def run_event(argv, cleanup):
     if resumed is not None and resumed["content_sha256"] != start_hash:
         die(f"the skill folder changed since the event {os.path.relpath(it_dir, ROOT)} started: an event runs on one "
             "content of the skill. Start a new event.", 2)
-    environment = None
+    environment, host_cpus = None, None
     if EXECUTOR == "container" and not o["dry"]:
+        if resumed is None and extra_ca_requested():  # an event behind the extra CA runs on a small cloud disk: refuse before it starts
+            problem = free_space_problem([os.path.join(ROOT, "evals-workspace"), temp_base()])
+            if problem:
+                die(problem, 2)
         try:  # the images, the internal network and the proxy: built and started once, before any run
             environment = load_executor().ensure()
         except Exception as e:
             die(f"the eval container is not available: {e}", 1)
+        if (environment or {}).get("upstream_tls"):
+            print(f"UPSTREAM TLS: extra CA {str(environment.get('upstream_ca_sha256') or '')[:12]}", file=sys.stderr)
+            try:  # read once, here and never at the end of the event; a failed read is recorded as null and the event goes on
+                host_cpus = load_executor().host_cpus()
+            except Exception:
+                host_cpus = None
     local_line = None
     if local and EXECUTOR == "container" and not o["dry"]:
         try:  # the model server image is present (a test never pulls); what served the model is described once per event
@@ -2903,7 +2960,7 @@ def run_event(argv, cleanup):
         return 2 if problems else 0
     version = status.skill_version(skill_dir)
     fingerprint = status.measurement_fingerprint(ROOT)  # computed when the event starts, written into every line
-    scratch = scratch_reason(o, gate, environment, version, fingerprint)
+    scratch = scratch_reason(o, gate, environment, version, fingerprint, resumed)
     all_cases = evals.get("evals") or []
     hashes = {str(c["id"]): status.case_hash(skill_dir, c, evals.get("allow_web") is True) for c in cases}
     # An event is a full test when it runs every current case with the skill on the lead model, graded:
@@ -2940,6 +2997,8 @@ def run_event(argv, cleanup):
                  **({"local_model": local_line} if local_line else {}),
                  "plan": sorted({(str(c["id"]), v, t) for c, v, t, _, _ in jobs}),
                  "options": dict(o)}
+        if extra_ca_trial(environment, gate):  # a trial stays a trial on every later pass, whatever the gate file says then
+            event["extra_ca_trial"] = True
     else:
         pass_no = resumed.get("passes", 1)
         if resumed.get("cases") != hashes:
@@ -2949,6 +3008,9 @@ def run_event(argv, cleanup):
             die(f"a file that decides what a run measures changed since the event {os.path.relpath(it_dir, ROOT)} started: "
                 "its runs would not be one measurement. Start a new event.", 2)
         event = {**resumed, "state": "open", "passes": pass_no + (0 if closing else 1), "scratch": scratch}
+    ca_hash = (environment or {}).get("upstream_ca_sha256")
+    if ca_hash and not closing and ca_hash not in event.get("upstream_ca_passes", [])[-1:]:
+        event["upstream_ca_passes"] = event.get("upstream_ca_passes", []) + [ca_hash]  # the CA of each pass, for benchmark.json
     write_json(os.path.join(it_dir, "event.json"), event)
     test, kind = event["test"], event["kind"]
 
@@ -3297,6 +3359,10 @@ def run_event(argv, cleanup):
     bench["early_ends"] = early_end_stats({model_of[slot]: c for slot, c in early_counts.items()})
     bench["early_end_warning"] = early_end_warning(bench["early_ends"], o["early_rate"])
     bench["scratch"] = scratch
+    if (environment or {}).get("upstream_tls"):  # local to this machine: an evidence line holds no hash of a CA
+        bench["upstream_ca_sha256"] = environment.get("upstream_ca_sha256")
+        bench["upstream_ca_passes"] = event.get("upstream_ca_passes") or []
+        bench["host_cpus"] = host_cpus
     write_json(os.path.join(it_dir, "benchmark.json"), bench)
     if infra_failures:
         print(f"INCOMPLETE: {len(infra_failures)} of {len(jobs)} runs failed on infrastructure and have no score "
@@ -3382,7 +3448,8 @@ def run_event(argv, cleanup):
                   **({"baseline_models": baseline_models} if baseline_models else {}),
                   **({"imported": True} if o.get("skill_dir") else {}),
                   **({"local_model": event["local_model"]} if event.get("local_model") else {}),
-                  **({"image_source": environment["image_source"]} if (environment or {}).get("image_source") else {})}
+                  **({"image_source": environment["image_source"]} if (environment or {}).get("image_source") else {}),
+                  **({"upstream_tls": environment["upstream_tls"]} if (environment or {}).get("upstream_tls") else {})}
     gate_result, gate_unjudged = None, False
     if kind == "full" and complete_ref:
         # The gate of each model of the event, evaluated when a full test ends, by the rule of the model's section 2 on

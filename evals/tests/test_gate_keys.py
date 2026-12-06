@@ -203,3 +203,13 @@ def test_the_gate_file_is_valid_with_the_key_and_the_committed_one_sets_it():
     assert "min_result_gain" in es.GATE_OPTIONAL
     committed = es.load_gate(str(REPO))
     assert committed["min_result_gain"] == 0.1 and es.gate_problems(str(REPO)) == []
+
+
+def test_extra_ca_evidence_is_an_optional_boolean_of_the_gate_file():
+    assert "extra_ca_evidence" in es.GATE_OPTIONAL and es.GATE_OPTIONAL["extra_ca_evidence"] is bool
+    assert es.event_problems({}) == []  # absent: a test behind the extra CA is a trial
+    assert es.event_problems({"extra_ca_evidence": True}) == [] and es.event_problems({"extra_ca_evidence": False}) == []
+    for bad in (1, 0, "true", None, [], "yes"):
+        assert es.event_problems({"extra_ca_evidence": bad}) == ["extra_ca_evidence must be true or false"], bad
+    committed = es.load_gate(str(REPO))
+    assert "extra_ca_evidence" not in committed and es.gate_problems(str(REPO)) == []  # the maintainer sets it after the pilot

@@ -51,6 +51,7 @@ removed on 2026-10-15 (see the top of this file), and nothing reads one that is 
    "resumes"[, "invoked"]}}}, "extra_pass_env": [names], "complete": bool[, "gate": {model id: {"passed",
    "with", "baseline", "threshold", "tolerance"[, "note"]}} (an old event: the single gate of its first
    model)][, "upstream": {model id: provider or host}][, "image_source": "published"|"local"]
+   [, "upstream_tls": "extra-ca"]
    [, "local_model": {model id: {"weights_sha256", "file_type", "context", "accelerator", "server_image",
    "server_version", "server_args_sha256"}}]}
   A run line: {"record": "run", "skill", "version", "content_sha256", "model", "adapter", "kind", "test",
@@ -65,6 +66,9 @@ removed on 2026-10-15 (see the top of this file), and nothing reads one that is 
   either); "platform" names a social platform and never this. "upstream" names, for each model that ran through a
   key proxy, the provider its entry pins or the route's host (the configuration's pin, not one observed in the responses; the provider's quantization is not pinned); "image_source" says whether the image was pulled
   ("published": "image_digest" is the platform manifest's repo digest) or built here ("local": the image id).
+  "upstream_tls" is present only when the key proxies verified the provider with an extra CA (an opt-in of the
+  executor, for a host behind a TLS-intercepting egress): the one value "extra-ca", never the CA's hash. A community
+  file never carries it.
   "local_model" names, for a local model (evals/local_models.py), what served it: the sha256 of its weights, their
   llama.cpp file type, the context the server ran with, the accelerator, the model server image's manifest digest and
   version line, and the hash of the server's arguments (the run id, the weights path and the user replaced by constants).
@@ -415,6 +419,7 @@ GATE_OPTIONAL = {"measurement_sha256": str,  # absent while a measurement versio
                  "runs": int, "timeout_seconds": int, "retries": int, "max_resumes": int, "total_jobs": int,
                  "web_jobs": dict, "account_jobs": dict, "web_cases": dict, "baseline_runs": int, "baseline_margin": (int, float),
                  "min_result_gain": (int, float),  # the gate's third condition: the gain on assertions not tagged `format` (absent: the rule of two)
+                 "extra_ca_evidence": bool,  # true: a test behind an extra CA (WB_EVAL_EXTRA_CA) writes evidence; absent or false: it is a trial
                  "epochs": list}  # [{"date", "models", "skills", "cause"}]: the model's section 8
 # What an event uses when the gate file does not say: 3 runs per case (the plan's decision 1), 900 seconds per
 # run, 2 retries inside the event, 3 resumptions of one run before it is written as a timeout, 10 runs at a
@@ -556,6 +561,8 @@ def event_problems(cfg):
     margin = cfg.get("baseline_margin")
     if "baseline_margin" in cfg and (isinstance(margin, bool) or not isinstance(margin, (int, float)) or not 0 <= margin <= 1):
         out.append("baseline_margin must be a number from 0 to 1")
+    if "extra_ca_evidence" in cfg and not isinstance(cfg["extra_ca_evidence"], bool):
+        out.append("extra_ca_evidence must be true or false")
     gain = cfg.get("min_result_gain")
     if "min_result_gain" in cfg and (isinstance(gain, bool) or not isinstance(gain, (int, float)) or not 0 <= gain <= 1):
         out.append("min_result_gain must be a number from 0 to 1")

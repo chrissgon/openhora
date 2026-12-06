@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -4353,3 +4354,181 @@ def test_without_min_result_gain_a_full_test_keeps_the_rule_of_two_and_exits_0(t
 
 def test_the_help_documents_exit_code_4():
     assert "4 a full test is complete and the LEAD model has no gate" in er.__doc__
+
+
+# --- the extra CA (WB_EVAL_EXTRA_CA): the runner's side. The executor's own side is faked: no docker, no CA file. ---
+
+CA_HASH = "ab" * 32
+
+
+def in_ca_mode(monkeypatch, cpus=4, free_gb=100):
+    """Fake the executor's answers: the setting is on (extra_ca_requested), ensure() returns the two keys, host_cpus() says `cpus`
+    (an exception when it is one), and the disk has `free_gb` GB free. Call it after write_demo, which fakes ensure()."""
+    executor = er.load_executor()
+    base = executor.ensure()
+    seen = []
+    monkeypatch.setattr(executor, "extra_ca_requested", lambda: True, raising=False)
+    monkeypatch.setattr(executor, "ensure", lambda: seen.append("ensure") or {**base, "upstream_tls": "extra-ca", "upstream_ca_sha256": CA_HASH})
+
+    def host_cpus():
+        seen.append("host_cpus")
+        if isinstance(cpus, Exception):
+            raise cpus
+        return cpus
+    monkeypatch.setattr(executor, "host_cpus", host_cpus)
+    monkeypatch.setattr(er.shutil, "disk_usage", lambda path: types.SimpleNamespace(total=10 ** 12, used=0, free=free_gb * 10 ** 9))
+    return seen
+
+
+WEB_AND_PLAIN = [{"id": 1, "prompt": "p", "assertions": ["a"], "allow_web": True}, {"id": 2, "prompt": "q", "assertions": ["a"]}]
+
+
+def test_the_extra_ca_refuses_a_web_case_before_any_event_folder_and_names_the_way_out(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE, WEB_AND_PLAIN)
+    configure_gate(tmp_path, web_cases={"demo": [1]})
+    in_ca_mode(monkeypatch)
+    for argv, words in ((["--skill", "demo"], ("--cases <ids>", "case(s) 1")), (["--skill", "demo", "--cases", "1"], ("--cases <ids>",)),
+                        (["--skill", "demo", "--quick"], ("quick test", "Mac"))):
+        with pytest.raises(SystemExit) as e:
+            er.main(argv)
+        err = capsys.readouterr().err
+        assert e.value.code == 2 and all(w in err for w in words), argv
+        assert not (tmp_path / "evals-workspace").exists()  # no event folder exists
+    assert er.main(["--skill", "demo", "--cases", "2"]) == 0  # the cases without the web run as usual
+    capsys.readouterr()
+
+
+def test_without_the_extra_ca_a_web_case_runs_as_before(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE, WEB_AND_PLAIN)
+    configure_gate(tmp_path, web_cases={"demo": [1]})
+    executor = er.load_executor()
+    monkeypatch.setattr(executor, "extra_ca_requested", lambda: False, raising=False)
+    assert er.main(["--skill", "demo"]) == 0
+    assert bench_of(tmp_path)["web_cases"] == [1]
+    capsys.readouterr()
+
+
+def test_a_quick_test_of_a_skill_without_a_web_case_runs_in_ca_mode(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path)
+    in_ca_mode(monkeypatch)
+    assert er.main(["--skill", "demo", "--quick"]) == 0
+    capsys.readouterr()
+
+
+def test_ca_mode_without_the_gate_key_is_a_trial_with_the_key_it_writes_evidence_and_off_it_the_key_changes_nothing(tmp_path, monkeypatch, capsys):
+    skill = write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path)
+    in_ca_mode(monkeypatch)
+    assert er.main(["--skill", "demo"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["evidence"]["written"] is False and out["evidence"]["reason"] == er.EXTRA_CA_TRIAL and evidence_of(skill) == []
+    assert event_file(tmp_path, out)[0]["upstream_tls"] == "extra-ca"  # the trial's own file says how it ran
+    assert json.loads((tmp_path / out["iteration_dir"] / "event.json").read_text())["extra_ca_trial"] is True
+    configure_gate(tmp_path, extra_ca_evidence=False)  # false is the same as absent
+    assert er.main(["--skill", "demo"]) == 0
+    assert json.loads(capsys.readouterr().out)["evidence"]["reason"] == er.EXTRA_CA_TRIAL
+    configure_gate(tmp_path, extra_ca_evidence=True)
+    assert er.main(["--skill", "demo"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["evidence"]["written"] is True
+    (line, _), = evidence_of(skill)
+    assert line["upstream_tls"] == "extra-ca" and CA_HASH not in json.dumps(line)  # the closed word, never the hash
+    assert "extra_ca_trial" not in json.loads((tmp_path / out["iteration_dir"] / "event.json").read_text())
+
+
+def test_outside_ca_mode_the_gate_key_changes_nothing_and_the_line_has_no_upstream_tls(tmp_path, monkeypatch, capsys):
+    skill = write_demo(tmp_path, monkeypatch, FAKE)
+    monkeypatch.setattr(er.load_executor(), "extra_ca_requested", lambda: False, raising=False)
+    for value in (True, False, None):
+        configure_gate(tmp_path, extra_ca_evidence=value)
+        assert er.main(["--skill", "demo"]) == 0
+        assert json.loads(capsys.readouterr().out)["evidence"]["written"] is True
+    assert len(evidence_of(skill)) == 3 and all("upstream_tls" not in line for line, _ in evidence_of(skill))
+
+
+def test_a_trial_stays_a_trial_when_the_gate_key_is_added_and_the_event_is_resumed(tmp_path, monkeypatch, capsys):
+    skill = control_demo(tmp_path, monkeypatch, fail_q_with_f=9)
+    configure_gate(tmp_path)  # no extra_ca_evidence
+    in_ca_mode(monkeypatch)
+    assert er.main(FULL) == 1  # one run fails: the event stays open
+    out = json.loads(capsys.readouterr().out)
+    event = tmp_path / out["iteration_dir"]
+    assert json.loads((event / "event.json").read_text())["extra_ca_trial"] is True and out["evidence"]["reason"] == er.EXTRA_CA_TRIAL
+    (tmp_path / "adapters" / "h" / "fail-q-with-f").unlink()
+    configure_gate(tmp_path, extra_ca_evidence=True)  # the key is merged meanwhile
+    assert er.main(["--resume", str(event)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["complete"] is True and out["evidence"]["written"] is False and evidence_of(skill) == []  # no evidence from a trial
+    assert out["evidence"]["reason"] == er.EXTRA_CA_TRIAL
+    assert json.loads((event / "event.json").read_text())["extra_ca_trial"] is True
+    # A new event after the key is merged is evidence again.
+    assert er.main(FULL) == 0
+    assert json.loads(capsys.readouterr().out)["evidence"]["written"] is True and len(evidence_of(skill)) == 1
+
+
+def test_host_cpus_is_read_once_after_ensure_and_before_the_first_run_and_a_failing_read_is_null(tmp_path, monkeypatch, capsys):
+    skill = write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path)
+    seen = in_ca_mode(monkeypatch, cpus=4)
+    monkeypatch.setattr(er, "run_group", lambda *a, **k: seen.append("run") or er._run_group(a[0], a[1], k.get("cwd"), k.get("env"), None))
+    monkeypatch.setattr(er.KIT, "run_group", er.run_group)
+    assert er.main(["--skill", "demo"]) == 0
+    capsys.readouterr()
+    assert seen[:2] == ["ensure", "host_cpus"] and seen.count("host_cpus") == 1 and "run" in seen[2:]
+    bench = bench_of(tmp_path)
+    assert bench["host_cpus"] == 4 and bench["upstream_ca_sha256"] == CA_HASH and bench["environment"]["upstream_tls"] == "extra-ca"
+    in_ca_mode(monkeypatch, cpus=RuntimeError("docker did not say"))
+    assert er.main(["--skill", "demo"]) == 0  # the event goes on
+    capsys.readouterr()
+    newest = sorted((tmp_path / "evals-workspace" / "demo").glob("iteration-*"))[-1]
+    assert json.loads((newest / "benchmark.json").read_text())["host_cpus"] is None
+
+
+def test_the_start_line_names_the_ca_by_12_hex_and_a_standard_event_prints_none(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path)
+    assert er.main(["--skill", "demo"]) == 0
+    assert "UPSTREAM TLS" not in capsys.readouterr().err
+    assert "upstream_tls" not in json.dumps(bench_of(tmp_path)) and "host_cpus" not in bench_of(tmp_path)
+    in_ca_mode(monkeypatch)
+    assert er.main(["--skill", "demo"]) == 0
+    assert f"UPSTREAM TLS: extra CA {CA_HASH[:12]}\n" in capsys.readouterr().err
+
+
+def test_the_event_line_carries_upstream_tls_exactly_when_ensure_returned_it(tmp_path, monkeypatch, capsys):
+    skill = write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path)
+    assert er.main(["--skill", "demo"]) == 0  # ensure() returns no such key
+    assert "upstream_tls" not in evidence_of(skill)[0][0]
+    capsys.readouterr()
+    in_ca_mode(monkeypatch)
+    configure_gate(tmp_path, extra_ca_evidence=True)
+    assert er.main(["--skill", "demo", "--scratch"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert event_file(tmp_path, out)[0]["upstream_tls"] == "extra-ca"
+
+
+def test_the_disk_floor_refuses_an_event_under_4_gb_in_ca_mode_only(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path)
+    in_ca_mode(monkeypatch, free_gb=3)
+    with pytest.raises(SystemExit) as e:
+        er.main(["--skill", "demo"])
+    err = capsys.readouterr().err
+    assert e.value.code == 2 and "3.0 GB free" in err and "at least 4 GB" in err and "evals-workspace" in err
+    assert not any((tmp_path / "evals-workspace").glob("*/iteration-*")) if (tmp_path / "evals-workspace").exists() else True
+    in_ca_mode(monkeypatch, free_gb=5)
+    assert er.main(["--skill", "demo"]) == 0
+    capsys.readouterr()
+    # Outside CA mode the disk is not asked.
+    monkeypatch.setattr(er.load_executor(), "extra_ca_requested", lambda: False, raising=False)
+    monkeypatch.setattr(er.shutil, "disk_usage", lambda path: types.SimpleNamespace(total=1, used=1, free=0))
+    assert er.main(["--skill", "demo"]) == 0
+    capsys.readouterr()
+
+
+def test_an_executor_without_extra_ca_requested_is_not_in_ca_mode(tmp_path, monkeypatch):
+    executor = er.load_executor()
+    monkeypatch.delattr(executor, "extra_ca_requested", raising=False)
+    assert er.extra_ca_requested() is False
