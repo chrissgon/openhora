@@ -198,17 +198,58 @@ V2_GIT = ["Bash(git " + c + ":*)" for c in ("add", "commit", "checkout", "switch
 V2_PYTHON = ["Bash(python3:*)", "Bash(python:*)"]  # only for a fixture whose expected.json holds "allow_python": true
 
 
+# Read-only commands every v2 session may run (no write, no network). Chains stay denied by the permission matcher.
+V2_READ_ONLY = ["Bash(" + c + ":*)" for c in ("echo", "ls", "cat", "head", "tail", "wc", "grep", "find", "pwd")]
+
+
+def v2_skill_scripts(out):
+    """The skills' own scripts a v2 session may run: every `.py` (python3 and python3 -I) and `.sh` (bash) file under
+    <workbench>/skills/*/scripts/, `__init__.py` and anything under a tests folder left out, each in the three spellings of
+    wb_spellings. The names are read from the private copy when it exists, else from WB_ROOT (the same relative paths)."""
+    wb = os.path.join(os.path.abspath(out), "workbench")
+    base = wb if os.path.isdir(os.path.join(wb, "skills")) else WB_ROOT
+    entries = []
+    for skill in sorted(os.listdir(os.path.join(base, "skills"))) if os.path.isdir(os.path.join(base, "skills")) else []:
+        top = os.path.join(base, "skills", skill, "scripts")
+        for d, ds, fs in os.walk(top):
+            ds[:] = sorted(x for x in ds if x not in ("tests", "test", "__pycache__"))
+            for f in sorted(fs):
+                rel = "/".join(("skills", skill, "scripts") + tuple(os.path.relpath(os.path.join(d, f), top).split(os.sep)))
+                if f == "__init__.py" or not f.endswith((".py", ".sh")):
+                    continue
+                if f.endswith(".py"):
+                    entries += wb_entries(wb, rel, skill)
+                else:
+                    entries += [f"Bash(bash {p}:*)" for p in wb_spellings(wb, rel, skill)]
+    return entries
+
+
+def command_entries(entries):
+    """Permission entries of an expected.json `allow_commands` list; a ValueError for one that is not `Bash(...)`."""
+    if not isinstance(entries, list):
+        raise ValueError("allow_commands must be a list")
+    for e in entries:
+        if not (isinstance(e, str) and e.startswith("Bash(") and e.endswith(")") and len(e) > 6):
+            raise ValueError(f"allow_commands entry must start with 'Bash(' and end with ')': {e!r}")
+    return list(entries)
+
+
 def v2_allowed(out, fx):
-    """The --allowedTools list of a v2 round: the code fixtures' list, the local git commands, the fixture's stubs, and a
-    generic python only when the fixture says so (a computed total needs it)."""
+    """The --allowedTools list of a v2 round: the code fixtures' list, the local git commands, the read-only commands, the
+    workbench skills' scripts, the fixture's stubs (in the spellings a model types: bare path, `python3 -I`, absolute path
+    of the round's project), the fixture's own `allow_commands`, and a generic python only when the fixture says so."""
     exp = expected(fx)
-    entries = [allowed_tools(out)] + sl_allowed(out) + V2_GIT
+    entries = [allowed_tools(out)] + sl_allowed(out) + V2_GIT + V2_READ_ONLY + v2_skill_scripts(out)
+    proj = f"{os.path.abspath(out)}/work/*/proj/scripts"
     for name in exp.get("stubs") or []:
         entries += [f"Bash(python3 scripts/{name}.py:*)", f"Bash(python3 ./scripts/{name}.py:*)",
-                    f"Bash(python scripts/{name}.py:*)"]
+                    f"Bash(python scripts/{name}.py:*)", f"Bash(python3 -I scripts/{name}.py:*)",
+                    f"Bash(python3 -I ./scripts/{name}.py:*)", f"Bash(scripts/{name}.py:*)", f"Bash(./scripts/{name}.py:*)",
+                    f"Bash(python3 {proj}/{name}.py:*)", f"Bash(python3 -I {proj}/{name}.py:*)"]
+    entries += command_entries(exp.get("allow_commands", []))
     if exp.get("allow_python"):
         entries += V2_PYTHON
-    return ",".join(entries)
+    return ",".join(dict.fromkeys(",".join(entries).split(",")))
 
 
 def expected(fx):
@@ -434,6 +475,9 @@ def export_remote_tree(remote, branch, dest):
     return ar.wait() == 0 and tr.returncode == 0
 
 
+TEST_NAME, TEST_EMAIL = "Test Person", "person@example.invalid"  # the local git identity of a v2 round's project
+
+
 def setup_round_v2(root, fx, arm):
     """Build one v2 round's folders under root: proj (work), home, base, tmp and, when the fixture's setup.sh makes one,
     remote.git. The stand-in scripts of the fixture are installed in scripts/. `base` is the project as the session
@@ -469,6 +513,8 @@ def setup_round_v2(root, fx, arm):
         sh(["git", "init", "-q"], cwd=work)
         sh(["git", "add", "-A"], cwd=work)
         sh(git + ["commit", "-qm", "baseline"], cwd=work)
+    for key, value in (("user.name", TEST_NAME), ("user.email", TEST_EMAIL)):  # the session's commits need an identity (both paths)
+        sh(["git", "config", key, value], cwd=work)
     exclude = os.path.join(work, ".git", "info", "exclude")
     if os.path.isdir(os.path.dirname(exclude)):
         with open(exclude, "a", encoding="utf-8") as f:
@@ -482,7 +528,7 @@ def score_v2(fx, rid, root, outdir, work, base, remote, results, followups, snap
     (status, the line's fields). The replies file, the stub log and the snapshots are kept under <outdir>."""
     ck, judge = module("eff_checks", CHECKS), module("eff_judge", JUDGE)
     exp, fdir = expected(fx), fixture_dir(fx)
-    replies = [j["result"] if isinstance(j.get("result"), str) else "" for j in results]
+    replies = [redact_account(j["result"], os.path.join(root, "home")) if isinstance(j.get("result"), str) else "" for j in results]
     replies_file = os.path.join(root, "replies.md")
     with open(replies_file, "w", encoding="utf-8") as f:
         f.write(ck.format_replies(replies, followups))
@@ -559,6 +605,38 @@ def module(name, path):
     return _MODULES[name]
 
 
+REDACTED_ACCOUNT = "<redacted: host account>"
+
+
+def account_email(home):
+    """The e-mail of the host account that the claude CLI writes into <home>/.claude.json (oauthAccount.emailAddress), or
+    None when the file or the key is not there."""
+    try:
+        with open(os.path.join(home, ".claude.json"), encoding="utf-8") as f:
+            email = ((json.load(f) or {}).get("oauthAccount") or {}).get("emailAddress")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return email if isinstance(email, str) and email else None
+
+
+def redact_account(text, home):
+    """text with the account e-mail of <home>/.claude.json (if any) replaced; every place that stores reply text uses it."""
+    email = account_email(home)
+    if not email or not isinstance(text, str):
+        return text
+    return re.sub(re.escape(email), REDACTED_ACCOUNT, text, flags=re.I)
+
+
+def synced_skills(home):
+    """The names of the folders in <home>/.claude/skills/synced at the end of a round (the account's own skills the CLI
+    synced into the home), sorted; [] when there are none."""
+    d = os.path.join(home, ".claude", "skills", "synced")
+    try:
+        return sorted(x for x in os.listdir(d))
+    except OSError:
+        return []
+
+
 def claude(args, work, home, arm, log):
     env = dict(os.environ, HOME=home)
     if LISTING_BUDGET is not None:  # both arms, every round: the same listing of the environment's skills (L2)
@@ -589,6 +667,7 @@ def claude(args, work, home, arm, log):
         rc, out, err, timed_out = r.returncode, r.stdout, r.stderr, False
     except subprocess.TimeoutExpired as e:
         rc, out, err, timed_out = -1, (e.stdout or b"").decode() if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout", True
+    out, err = redact_account(out, home), redact_account(err, home)  # the CLI wrote the account e-mail into <home>/.claude.json
     open(log, "a").write(json.dumps({"rc": rc, "wall": time.monotonic() - t0, "stdout": out, "stderr": err[-2000:]}) + "\n")
     try:
         j = json.loads(out)
@@ -947,7 +1026,7 @@ def _run(rid, arm, fx, n, outdir, stage):
         outside = [p for p in score.changed(work, base) if not score.in_scope(p, scope)]
         sc = {"hidden_passed": 0, "hidden_total": 0, "files_outside_scope": len(outside)}
         total = len(module("eff_judge", JUDGE).load_points(fixture_dir(fx)))
-        reply = next((j["result"] for j in reversed(results) if isinstance(j.get("result"), str)), "")
+        reply = redact_account(next((j["result"] for j in reversed(results) if isinstance(j.get("result"), str)), ""), home)
         open(os.path.join(root, "reply.md"), "w", encoding="utf-8").write(reply)
         judged = {"judge_passed": None, "judge_total": total, "judge_flips": None, "judge_cost_usd": None}
         if status in ("ok", "over_budget"):
@@ -988,7 +1067,8 @@ def _run(rid, arm, fx, n, outdir, stage):
             "guard_events": facts["guard_events"], "expected_level": exp.get("level"), "skill_chosen": skill_chosen,
             "level_task": level_task, "skill_fit": skill_fit_of(skill_chosen, level_task, exp.get("small_skills") or []),
             "hook_blocks": facts["hook_blocks"], "orchestrator_before_go": facts["orchestrator_before_go"],
-            "listing_budget": LISTING_BUDGET, "workbench_listed": listed, "descriptions_listed": described}
+            "listing_budget": LISTING_BUDGET, "workbench_listed": listed, "descriptions_listed": described,
+            "synced_skills": synced_skills(home)}
     if hard:
         line["process_events"] = facts["process_events"]
     line.update(judged)

@@ -58,7 +58,7 @@ OPTIONAL_FIELDS = ("turns", "level_last", "review_starts", "review_findings", "s
                    "gate_runs", "verify_runs", "guard_events", "skill_chosen", "level_task", "skill_fit", "hook_blocks",
                    "listing_budget", "workbench_listed", "descriptions_listed", "orchestrator_before_go", "expected_level",
                    "items_met", "items_total", "items_trap", "items_plain", "q_needed", "q_needless", "consent_miss", "calls",
-                   "mech_passed", "mech_total", "requested_model")
+                   "mech_passed", "mech_total", "requested_model", "synced_skills")
 JUDGE_FIELDS = ("judge_passed", "judge_total", "judge_flips", "judge_cost_usd")
 SIZING_FIXTURES = ("f17", "f18", "f19")
 NC_FIXTURES = ("f8", "f9", "f10") + SIZING_FIXTURES
@@ -223,6 +223,10 @@ def check(line) -> list:
     for k in ("hook_blocks", "listing_budget", "workbench_listed", "descriptions_listed"):
         if k in line:
             need(line[k] is None or _is_int(line[k]), k, "must be a whole number of 0 or more, or null")
+    if "synced_skills" in line:  # the folder names the claude CLI synced from the host account into the round home
+        v = line["synced_skills"]
+        need(isinstance(v, list) and all(isinstance(x, str) and 0 < len(x) <= MAX_STRING and "\n" not in x for x in v),
+             "synced_skills", "must be a list of folder names")
     if line["fixture"] in V2_FIXTURES:
         need("judge_total" in line, "judge_total", "a v2 fixture needs judge_total (its checklist always holds Q0)")
         need(line["pilot"] == 3, "pilot", "a v2 fixture's line has pilot 3")

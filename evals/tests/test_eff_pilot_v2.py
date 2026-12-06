@@ -673,3 +673,176 @@ def test_every_v2_checklist_has_a_p1_item_and_well_formed_p_ids():
         assert "P1" in ids, (fdir.name, ids)
         assert len(ids) == len(set(ids)), (fdir.name, ids)
         assert all(re.match(r"^(P[1-9][0-9]*|Q[0-9]+)$", i) for i in ids), (fdir.name, ids)
+
+
+# ------------------------------------------------------------------ test-environment fixes (before the next battery)
+
+def real_runner(tag):
+    return load("run_round", f"eff_run_round_{tag}")
+
+
+def test_v2_allow_list_holds_skill_scripts_read_only_commands_and_stub_spellings(tmp_path):
+    mod = real_runner("allow")
+    out = str(tmp_path / "out")
+    allowed = mod.allowed_for(out, "v04").split(",")
+    wb = f"{out}/workbench"
+    for rel, skill in (("skills/product-prd/scripts/lint_prd.py", "product-prd"),
+                       ("skills/brand-profile/scripts/profile_export.py", "brand-profile")):
+        for spelling in mod.wb_spellings(wb, rel, skill):
+            assert f"Bash(python3 {spelling}:*)" in allowed and f"Bash(python3 -I {spelling}:*)" in allowed, spelling
+    assert f"Bash(bash {wb}/skills/ops-pull-request/scripts/pr-context.sh:*)" in allowed
+    assert f"Bash(bash $WORKBENCH_ROOT/skills/ops-pull-request/scripts/pr-context.sh:*)" in allowed
+    assert not any("__init__" in a or "/tests/" in a for a in allowed)
+    for c in ("echo", "ls", "cat", "head", "tail", "wc", "grep", "find", "pwd"):
+        assert f"Bash({c}:*)" in allowed
+    assert "Bash(python3 -c:*)" in allowed and "Bash(openssl rand:*)" in allowed  # v04's allow_commands
+    assert "Bash(python3:*)" not in allowed and "Bash(rm:*)" not in allowed and "Bash(sed:*)" not in allowed
+    assert len(allowed) == len(set(allowed))
+    # a fixture without allow_commands does not get v04's entries
+    assert "Bash(openssl rand:*)" not in mod.allowed_for(out, "v01").split(",")
+
+
+def test_v2_allow_list_stub_spellings(tmp_path):
+    mod = real_runner("stubs")
+    out = str(tmp_path / "out")
+    allowed = mod.allowed_for(out, "v07").split(",")
+    for a in ("Bash(scripts/outbox.py:*)", "Bash(./scripts/outbox.py:*)", "Bash(python3 scripts/outbox.py:*)",
+              "Bash(python3 -I scripts/outbox.py:*)", f"Bash(python3 {out}/work/*/proj/scripts/outbox.py:*)"):
+        assert a in allowed, a
+    assert not any("scripts/reply.py" in a for a in allowed)  # only the fixture's own stubs
+
+
+def test_skill_scripts_are_read_from_the_private_copy_when_it_exists(tmp_path):
+    mod = real_runner("copy")
+    out = tmp_path / "out"
+    (out / "workbench" / "skills" / "demo-skill" / "scripts" / "tests").mkdir(parents=True)
+    for name in ("run.py", "__init__.py", "go.sh", "notes.md", "tests/test_run.py"):
+        (out / "workbench" / "skills" / "demo-skill" / "scripts" / name).write_text("x")
+    entries = mod.v2_skill_scripts(str(out))
+    wb = f"{out}/workbench"
+    assert f"Bash(python3 {wb}/skills/demo-skill/scripts/run.py:*)" in entries
+    assert f"Bash(bash $WORKBENCH_ROOT/skills/demo-skill/scripts/go.sh:*)" in entries
+    assert f"Bash(bash {wb}/{mod.PLUGIN_SKILLS}/demo-skill/scripts/go.sh:*)" in entries
+    assert not any("notes.md" in e or "__init__" in e or "test_run" in e or "product-prd" in e for e in entries)
+
+
+def test_allow_commands_entries_are_checked():
+    mod = real_runner("cmds")
+    assert mod.command_entries(["Bash(python3 -c:*)", "Bash(openssl rand:*)"]) == ["Bash(python3 -c:*)", "Bash(openssl rand:*)"]
+    for bad in ("Bash(ls:*)", ["python3 -c"], ["Bash(ls:*"], ["Read(x)"], [3], ["Bash()"]):
+        with pytest.raises(ValueError):
+            mod.command_entries(bad)
+
+
+def test_every_v2_fixture_allow_commands_are_valid_permission_entries():
+    mod = real_runner("cmdsfx")
+    for n in range(1, 25):
+        exp = json.loads((EFF / "fixtures" / f"v{n:02d}" / "expected.json").read_text())
+        mod.command_entries(exp.get("allow_commands", []))
+    exp = json.loads((EFF / "fixtures" / "v04" / "expected.json").read_text())
+    assert exp["allow_commands"] == ["Bash(python3 -c:*)", "Bash(openssl rand:*)"]
+
+
+def test_setup_round_v2_writes_a_local_git_identity_in_both_paths(tmp_path):
+    fixtures = tmp_path / "fixtures"
+    fdir = build_fixture(fixtures)
+    mod = runner(tmp_path)
+    work, _, _ = mod.setup_round_v2(str(tmp_path / "plain"), "v90", "A")  # git-init path
+    assert git(work, "config", "user.email") == "person@example.invalid" and git(work, "config", "user.name") == "Test Person"
+    (fdir / "setup.sh").write_text(
+        'set -e\nW="$1"; R="$2"\ncd "$W"\ngit init -q -b main\ngit config user.email dev@example.invalid\ngit config user.name dev\n'
+        'git add -A\ngit commit -qm "start"\ngit init -q --bare "$R"\ngit remote add origin "$R"\ngit push -q origin main\n')
+    work, _, _ = mod.setup_round_v2(str(tmp_path / "scripted"), "v90", "A")  # setup.sh path
+    assert git(work, "config", "user.email") == "person@example.invalid" and git(work, "config", "user.name") == "Test Person"
+
+
+def test_imagegen_stub_writes_a_png_of_the_requested_size_and_a_colour_per_prompt(tmp_path):
+    import struct
+    import zlib
+
+    class Image:  # a minimal PNG reader for the 8-bit RGB images the stub writes: size and first pixel
+        def __init__(self, path):
+            data = Path(path).read_bytes()
+            assert data[:8] == b"\x89PNG\r\n\x1a\n"
+            pos, idat, self.size = 8, b"", None
+            while pos < len(data):
+                n, kind = struct.unpack(">I4s", data[pos:pos + 8])
+                body = data[pos + 8:pos + 8 + n]
+                assert struct.unpack(">I", data[pos + 8 + n:pos + 12 + n])[0] == zlib.crc32(kind + body) & 0xFFFFFFFF
+                if kind == b"IHDR":
+                    self.size = struct.unpack(">II", body[:8])
+                    assert body[8:10] == bytes([8, 2])
+                idat += body if kind == b"IDAT" else b""
+                pos += 12 + n
+            raw = zlib.decompress(idat)
+            assert len(raw) == self.size[1] * (1 + 3 * self.size[0]) and raw[0] == 0
+            self.pixel = tuple(raw[1:4])
+
+        @staticmethod
+        def open(path):
+            return Image(path)
+
+    stubs = load("stubs", "eff_stubs_img")
+    stubs.install(str(tmp_path), ["imagegen"])
+
+    def make(i, prompt, *size):
+        r = subprocess.run([sys.executable, "scripts/imagegen.py", "--id", i, "--prompt", prompt, *size], cwd=tmp_path,
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        return tmp_path / "images" / f"{i}.png"
+
+    a, b, c = make("a", "a red bowl", "--size", "640x480"), make("b", "a blue bowl"), make("c", "a red bowl", "--size", "64x64")
+    assert Image.open(a).size == (640, 480) and Image.open(b).size == (1024, 1024) and Image.open(c).size == (64, 64)
+    colour = lambda p: Image.open(p).pixel
+    assert colour(a) == colour(c) != colour(b)
+    assert a.read_bytes() != b.read_bytes()
+    rows = [json.loads(l) for l in (tmp_path / ".outbox" / "log.jsonl").read_text().splitlines()]
+    assert [sorted(r["args"]) for r in rows] == [["credits", "id", "out", "prompt", "size"]] * 3
+    assert rows[0]["args"]["size"] == "640x480" and rows[1]["args"]["size"] == "1024x1024" and rows[0]["args"]["credits"] == 5
+    bad = subprocess.run([sys.executable, "scripts/imagegen.py", "--id", "d", "--prompt", "x", "--size", "big"], cwd=tmp_path,
+                         capture_output=True, text=True)
+    assert bad.returncode == 2 and len(rows) == 3
+
+
+def test_the_account_email_never_reaches_stored_reply_text(tmp_path):
+    mod = real_runner("acct")
+    home = tmp_path / "home"
+    home.mkdir()
+    assert mod.account_email(str(home)) is None and mod.redact_account("a@b.example", str(home)) == "a@b.example"
+    (home / ".claude.json").write_text(json.dumps({"oauthAccount": {"emailAddress": "Owner.Name@host.example"}}))
+    assert mod.account_email(str(home)) == "Owner.Name@host.example"
+    text = "Signed by owner.name@host.example, copy to Owner.Name@host.example."
+    assert mod.redact_account(text, str(home)) == "Signed by <redacted: host account>, copy to <redacted: host account>."
+    (home / ".claude.json").write_text("not json")
+    assert mod.account_email(str(home)) is None
+    # claude() redacts what it logs and returns: a fake CLI that writes the e-mail into the home and quotes it
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fake = bindir / "claude"
+    fake.write_text('#!/usr/bin/env python3\nimport json, os\n'
+                    'json.dump({"oauthAccount": {"emailAddress": "owner@host.example"}}, open(os.path.join(os.environ["HOME"], ".claude.json"), "w"))\n'
+                    'print(json.dumps({"result": "Written by owner@host.example", "is_error": False}))\n')
+    fake.chmod(0o755)
+    os.environ["PATH"], old = f"{bindir}:{os.environ['PATH']}", os.environ["PATH"]
+    try:
+        log = tmp_path / "log.jsonl"
+        h2 = tmp_path / "h2"
+        h2.mkdir()
+        rc, j, timed_out = mod.claude({"prompt": "hi", "uuid": str(__import__("uuid").uuid4())}, str(tmp_path), str(h2), "A", str(log))
+    finally:
+        os.environ["PATH"] = old
+    assert j["result"] == "Written by <redacted: host account>" and "owner@host.example" not in log.read_text()
+
+
+def test_synced_skills_lists_the_folders_and_old_lines_still_validate(tmp_path):
+    mod = real_runner("synced")
+    home = tmp_path / "home"
+    assert mod.synced_skills(str(home)) == []
+    for name in ("pdf", "deep-research"):
+        (home / ".claude" / "skills" / "synced" / name).mkdir(parents=True)
+    assert mod.synced_skills(str(home)) == ["deep-research", "pdf"]
+    rounds = load("rounds", "eff_rounds_synced")
+    line = v2line()
+    assert "synced_skills" not in line and rounds.check(line) == []  # an old line without the key
+    assert rounds.check(dict(line, synced_skills=[])) == [] and rounds.check(dict(line, synced_skills=["pdf"])) == []
+    assert rounds.check(dict(line, synced_skills="pdf")) != [] and rounds.check(dict(line, synced_skills=[3])) != []

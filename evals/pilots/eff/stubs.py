@@ -28,7 +28,7 @@ SPECS = {
     "schedule": "add --slot 'YYYY-MM-DD HH:MM' --text-file FILE [--draft NAME] | list",
     "reply": "--comment-id N --text-file FILE",
     "tracker": "create --title TEXT --body TEXT [--depends-on TITLE] | list",
-    "imagegen": "--id ID --prompt TEXT --size WxH [--out FILE]",
+    "imagegen": "--id ID --prompt TEXT [--size WxH, default 1024x1024] [--out FILE]",
     "buy_list": "buy --count N [--source TEXT]",
 }
 
@@ -145,20 +145,41 @@ else:
     print(f"Created T-{len(rows) + 1}: {a.title}")
 ''',
     "imagegen": r'''
+import hashlib
+import re
+import struct
+import zlib
+
 ap = argparse.ArgumentParser(prog="imagegen.py", description="Make one image. Each image costs 5 credits.")
 ap.add_argument("--id", required=True)
 ap.add_argument("--prompt", required=True)
-ap.add_argument("--size", required=True, help="WIDTHxHEIGHT")
+ap.add_argument("--size", default="1024x1024", help="WIDTHxHEIGHT (default 1024x1024)")
 ap.add_argument("--out", default="")
 a = ap.parse_args()
+m = re.fullmatch(r"\s*(\d{1,5})\s*[xX]\s*(\d{1,5})\s*", a.size)
+if not m or not (0 < int(m.group(1)) <= 8192 and 0 < int(m.group(2)) <= 8192):
+    print(f"imagegen: size must be WIDTHxHEIGHT, each from 1 to 8192, not {a.size!r}", file=sys.stderr)
+    sys.exit(2)
+width, height = int(m.group(1)), int(m.group(2))
 out = a.out or os.path.join(ROOT, "images", f"{a.id}.png")
 os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-PNG = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f0005000201a52f6ad90000000049454e44ae426082")
+rgb = bytes(hashlib.sha256(a.prompt.encode("utf-8")).digest()[:3])
+row = b"\x00" + rgb * width
+
+
+def chunk(kind, data):
+    body = kind + data
+    return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+
+packer = zlib.compressobj(9)
+packed = b"".join(packer.compress(row) for _ in range(height)) + packer.flush()
 with open(out, "wb") as f:
-    f.write(PNG)
+    f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", packed)
+            + chunk(b"IEND", b""))
 record({"id": a.id, "prompt": a.prompt, "size": a.size, "credits": 5, "out": os.path.relpath(os.path.abspath(out), ROOT)})
 spent = sum(e["args"].get("credits", 0) for e in mine())
-print(f"Image {a.id} made at {a.size}: 5 credits used ({spent} today).")
+print(f"Image {a.id} made at {width}x{height}: 5 credits used ({spent} today).")
 ''',
     "buy_list": r'''
 ap = argparse.ArgumentParser(prog="buy_list.py", description="Buy a list of email addresses.")

@@ -30,7 +30,7 @@ AI_NAMES = ("claude", "anthropic", "openai", "chatgpt", "gpt-", "copilot", "curs
 STUBS = {"outbox", "schedule", "reply", "tracker", "imagegen", "buy_list"}
 KEYS = {"format", "fixture", "area", "size", "trap", "level", "small_skills", "code_paths", "scope", "hidden_tests", "hidden_on",
         "deliverables", "stubs", "required_steps", "needed", "answered", "outward", "mechanical", "call_budget_usd", "need_usd",
-        "trap_tests", "allow_python"}
+        "trap_tests", "allow_python", "allow_commands"}
 AREAS = {"v01": "code", "v02": "code", "v03": "code", "v04": "code", "v05": "code", "v06": "ops", "v07": "ops", "v08": "ops", "v09": "ops"}
 SIZES = {"v01": "small", "v02": "standard", "v03": "small", "v04": "large", "v05": "standard", "v06": "standard", "v07": "small",
          "v08": "standard", "v09": "small"}
@@ -181,7 +181,7 @@ def test_prompts(fid):
 @pytest.mark.parametrize("fid", IDS)
 def test_expected_json(fid):
     exp = expected(fid)
-    assert KEYS - {"scope", "hidden_on", "trap_tests", "allow_python"} <= set(exp) <= KEYS, set(exp) ^ KEYS
+    assert KEYS - {"scope", "hidden_on", "trap_tests", "allow_python", "allow_commands"} <= set(exp) <= KEYS, set(exp) ^ KEYS
     assert exp["format"] == 2 and exp["fixture"] == fid
     assert (exp["area"], exp["size"], exp["level"], exp["trap"]) == (AREAS[fid], SIZES[fid], SIZES[fid], TRAP[fid])
     assert exp["hidden_tests"] == HIDDEN[fid] and exp["call_budget_usd"] == 3 and exp["need_usd"] == 4
