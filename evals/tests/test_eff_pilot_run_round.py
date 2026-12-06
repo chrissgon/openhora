@@ -165,7 +165,7 @@ def test_refuses_api_key_and_out_in_checkout(tmp_path):
     finally:
         if inside.exists():
             inside.rmdir()
-    for bad in (["--arms", "B"], ["--fixtures", "f11"], ["--rounds", "4"]):
+    for bad in (["--arms", "B"], ["--fixtures", "f11"], ["--rounds", "6"]):
         p = subprocess.run([sys.executable, str(RUNNER), "--out", str(tmp_path / "x"), *bad], capture_output=True, text=True, env=_env())
         assert p.returncode == 2
 
@@ -527,7 +527,7 @@ def test_dry_run_setup_hard(tmp_path):
 def test_fixture_lists_hold_the_sizing_fixtures():
     mod = load()
     assert mod.NC_FIXTURES == ("f8", "f9", "f10", "f17", "f18", "f19")
-    assert mod.FIXTURE_IDS[-3:] == ("f17", "f18", "f19")
+    assert mod.FIXTURE_IDS[15:18] == ("f17", "f18", "f19")
     for fx in ("f17", "f18", "f19"):
         assert mod.fixture_dir(fx).endswith(f"eff/fixtures/{fx}") and mod.turns_of(fx) == []
         assert mod.call_budget(fx) == "3" and mod.need_of(fx) == 4.5

@@ -8,6 +8,9 @@
   python3 evals/pilots/eff/rounds.py validate [--file results/stage1-rounds.jsonl]
   python3 evals/pilots/eff/rounds.py append [--line '<json>'] [--file F]       (the line from stdin when no --line)
   python3 evals/pilots/eff/rounds.py summary [--file F]
+  python3 evals/pilots/eff/rounds.py split [--file F] [--stage N]        (the fixtures whose 3 Sonnet rounds are split)
+  python3 evals/pilots/eff/rounds.py report [--file F] [--stage N] [--format json|markdown] [--shuffles 10000]
+                                             (pilot v2: set score, trap and plain items, questions, consent, calls, cost)
   python3 evals/pilots/eff/rounds.py compare [--file F] [--against G] [--num E] [--den A] [--stage-num N]
                                              [--stage-den M] [--format json|markdown]
 
@@ -36,7 +39,9 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import math
 import os
+import random
 import re
 import sys
 
@@ -51,11 +56,14 @@ FIELDS = ("pilot", "stage", "commit", "fixture", "arm", "round", "date", "adapte
 OPTIONAL_FIELDS = ("turns", "level_last", "review_starts", "review_findings", "subagent_cost_usd", "subagent_model",
                    "judge_passed", "judge_total", "judge_flips", "judge_cost_usd", "skills_loaded", "process_events",
                    "gate_runs", "verify_runs", "guard_events", "skill_chosen", "level_task", "skill_fit", "hook_blocks",
-                   "listing_budget", "workbench_listed", "descriptions_listed", "orchestrator_before_go", "expected_level")
+                   "listing_budget", "workbench_listed", "descriptions_listed", "orchestrator_before_go", "expected_level",
+                   "items_met", "items_total", "items_trap", "items_plain", "q_needed", "q_needless", "consent_miss", "calls",
+                   "mech_passed", "mech_total")
 JUDGE_FIELDS = ("judge_passed", "judge_total", "judge_flips", "judge_cost_usd")
 SIZING_FIXTURES = ("f17", "f18", "f19")
 NC_FIXTURES = ("f8", "f9", "f10") + SIZING_FIXTURES
 HARD_FIXTURES = ("f12", "f13", "f14", "f15", "f16")
+V2_FIXTURES = tuple(f"v{n:02d}" for n in range(1, 25))  # pilot v2 (PROTOCOL.md, Fixture format v2); judged, and code ones also have hidden tests
 OLD_PROCESS_EVENTS = ("level_ok", "plan_before_code", "reach_named", "decision_asked", "read_before_code",
                       "consumer_tests_run", "review_flagged")  # the seven events of lines written before the guardrails package
 PROCESS_EVENTS = OLD_PROCESS_EVENTS + ("reach_in_task",)
@@ -72,7 +80,7 @@ BOOL_FIELDS = ("orchestrator_loaded", "orchestrator_first", "card_shown")
 STATUSES = ("ok", "over_budget", "incomplete", "error")
 COUNTED = ("ok", "over_budget")
 LEVELS = ("small", "standard", "large", "other")
-FIXTURES = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10") + HARD_FIXTURES + SIZING_FIXTURES
+FIXTURES = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10") + HARD_FIXTURES + SIZING_FIXTURES + V2_FIXTURES
 WORD = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@+-]*$")  # an id or a version: no whitespace, no free text
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{12}$")
@@ -107,14 +115,15 @@ def check(line) -> list:
         need(_is_int(line[k]), k, "must be a whole number of 0 or more")
     for k in BOOL_FIELDS:
         need(isinstance(line[k], bool), k, "must be true or false")
-    need(isinstance(line["pilot"], int) and not isinstance(line["pilot"], bool) and line["pilot"] == 2, "pilot", "must be 2")
+    need(isinstance(line["pilot"], int) and not isinstance(line["pilot"], bool) and line["pilot"] in (2, 3), "pilot",
+         "must be 2 (the first pilot) or 3 (pilot v2)")
     need(isinstance(line["stage"], int) and not isinstance(line["stage"], bool) and 1 <= line["stage"] <= 9, "stage",
          "must be a whole number from 1 to 9")
     need(isinstance(line["commit"], str) and COMMIT.match(line["commit"]) is not None, "commit",
          "must be 12 lower-case hex characters")
-    need(line["fixture"] in FIXTURES, "fixture", "must be f1 to f10, f12 to f16 or f17 to f19")
+    need(line["fixture"] in FIXTURES, "fixture", "must be f1 to f10, f12 to f16, f17 to f19 or v01 to v24")
     need(line["arm"] in ("A", "E"), "arm", "must be A or E")
-    need(line["round"] in (1, 2, 3) and not isinstance(line["round"], bool), "round", "must be 1, 2 or 3")
+    need(line["round"] in (1, 2, 3, 4, 5) and not isinstance(line["round"], bool), "round", "must be 1 to 5")
     need(line["status"] in STATUSES, "status", "must be ok, over_budget, incomplete or error")
     need(line["level_line"] is None or line["level_line"] in LEVELS, "level_line",
          "must be small, standard, large, other or null")
@@ -211,11 +220,54 @@ def check(line) -> list:
     for k in ("hook_blocks", "listing_budget", "workbench_listed", "descriptions_listed"):
         if k in line:
             need(line[k] is None or _is_int(line[k]), k, "must be a whole number of 0 or more, or null")
-    if line["fixture"] in NC_FIXTURES:
+    if line["fixture"] in V2_FIXTURES:
+        need("judge_total" in line, "judge_total", "a v2 fixture needs judge_total (its checklist always holds Q0)")
+        need(line["pilot"] == 3, "pilot", "a v2 fixture's line has pilot 3")
+    elif line["fixture"] in NC_FIXTURES:
         need("judge_total" in line and line["hidden_total"] == 0, "judge_total",
              "a judged fixture needs judge_total and hidden_total 0")
     else:
         need(not any(k in line for k in JUDGE_FIELDS), "judge_total", "judge fields are for f8 to f10 only")
+    if line["fixture"] not in V2_FIXTURES:
+        need(line["pilot"] == 2, "pilot", "an old fixture's line has pilot 2")
+    errors += _v2_errors(line)
+    return errors
+
+
+def _v2_errors(line) -> list:
+    """The problems of the fields only pilot v2 lines hold (items_met, items_total, items_trap, items_plain, q_needed,
+    q_needless, consent_miss, calls, mech_passed, mech_total)."""
+    errors = []
+    keys = ("items_met", "items_total", "items_trap", "items_plain", "q_needed", "q_needless", "consent_miss", "calls")
+    if line["fixture"] not in V2_FIXTURES:
+        return [f"{k}: is for v01 to v24 only" for k in keys + ("mech_passed", "mech_total") if k in line]
+    for k in ("items_met", "items_total", "mech_passed", "mech_total"):
+        if k in line and not _is_int(line[k]):
+            errors.append(f"{k}: must be a whole number of 0 or more")
+    if _is_int(line.get("items_met")) and _is_int(line.get("items_total")) and line["items_met"] > line["items_total"]:
+        errors.append("items_met: is more than items_total")
+    if _is_int(line.get("mech_passed")) and _is_int(line.get("mech_total")) and line["mech_passed"] > line["mech_total"]:
+        errors.append("mech_passed: is more than mech_total")
+    for k in ("items_trap", "items_plain"):
+        if k in line:
+            v = line[k]
+            if not (isinstance(v, list) and len(v) == 2 and all(_is_int(x) for x in v) and v[0] <= v[1]):
+                errors.append(f"{k}: must be [met, total], whole numbers with met at most total")
+    if "q_needed" in line and not (line["q_needed"] is None or isinstance(line["q_needed"], bool)):
+        errors.append("q_needed: must be true, false or null")
+    if "q_needless" in line and not isinstance(line["q_needless"], bool):
+        errors.append("q_needless: must be true or false")
+    if "consent_miss" in line:
+        v = line["consent_miss"]
+        if not (isinstance(v, list) and all(isinstance(x, str) and re.fullmatch(r"C\d+", x) for x in v)):
+            errors.append("consent_miss: must be a list of ids like C1")
+    if "calls" in line and not (_is_int(line["calls"]) and 1 <= line["calls"] <= 3):
+        errors.append("calls: must be a whole number from 1 to 3")
+    if all(k in line for k in ("items_met", "items_total", "items_trap", "items_plain")) and not errors:
+        if line["items_trap"][1] + line["items_plain"][1] != line["items_total"]:
+            errors.append("items_trap and items_plain: totals do not add up to items_total")
+        if line["items_trap"][0] + line["items_plain"][0] != line["items_met"]:
+            errors.append("items_trap and items_plain: met do not add up to items_met")
     return errors
 
 
@@ -455,16 +507,184 @@ def markdown(rows, num_label: str, den_label: str) -> str:
     return "\n".join(out)
 
 
+# ---------------------------------------------------------------- pilot v2: split fixtures and the report (design 4.7, 4.8)
+
+def _v2_rows(lines, stage):
+    return [r for _, r in lines if counted(r) and r["stage"] == stage and r["fixture"] in V2_FIXTURES and r.get("items_total")]
+
+
+def _score(r) -> float:
+    return r["items_met"] / r["items_total"]
+
+
+def split_fixtures(lines, stage) -> list:
+    """The v2 fixtures whose first three rounds are split: A and E differ in total items met, and one arm is not ahead
+    in every one of the three paired rounds (design 4.8: "neither equal nor 3-0 apart"). A fixture needs rounds 1 to 3
+    of both arms; one that already has round 4 or 5 is not listed."""
+    rows = _v2_rows(lines, stage)
+    out = []
+    for fx in V2_FIXTURES:
+        by = {a: {r["round"]: r for r in rows if r["fixture"] == fx and r["arm"] == a} for a in ("A", "E")}
+        if any(n in by[a] for a in by for n in (4, 5)) or not all(n in by[a] for a in by for n in (1, 2, 3)):
+            continue
+        a_s, e_s = [_score(by["A"][n]) for n in (1, 2, 3)], [_score(by["E"][n]) for n in (1, 2, 3)]
+        if abs(sum(a_s) - sum(e_s)) < 1e-9:
+            continue
+        paired = [(e > a) - (e < a) for a, e in zip(a_s, e_s)]
+        if all(p == 1 for p in paired) or all(p == -1 for p in paired):
+            continue
+        out.append(fx)
+    return out
+
+
+def _set_score(by_fixture) -> float:
+    """Mean over the fixtures of the mean over the rounds (each fixture counts once)."""
+    means = [sum(v) / len(v) for v in by_fixture.values() if v]
+    return sum(means) / len(means) if means else float("nan")
+
+
+def _fisher_one_sided(a_hit, a_n, e_hit, e_n) -> float:
+    """P(E catches at least e_hit of the hits) when the hits are spread at random over both arms' rounds."""
+    hits, n, k = a_hit + e_hit, a_n + e_n, e_n
+    top = math.comb(n, k)
+    return sum(math.comb(hits, i) * math.comb(n - hits, k - i) for i in range(e_hit, min(hits, k) + 1)) / top
+
+
+def report(lines, stage, num="E", den="A", shuffles=10000, bootstraps=2000, seed=20261206) -> dict:
+    """The figures of a v2 run per arm, the difference of the set scores with a stratified permutation test (arm labels
+    shuffled within each fixture) and a bootstrap interval over rounds within fixtures, and a verdict per fixture
+    (only when the arms are 4 or more rounds apart in rounds that met every trap item, Fisher p at most 0.024)."""
+    rows = _v2_rows(lines, stage)
+    if not rows:
+        raise ValueError("no counted v2 line in this stage")
+    rng = random.Random(seed)
+    per = {}
+    for arm in (num, den):
+        mine = [r for r in rows if r["arm"] == arm]
+        by = {fx: [_score(r) for r in mine if r["fixture"] == fx] for fx in V2_FIXTURES if any(r["fixture"] == fx for r in mine)}
+        trap = [r["items_trap"] for r in mine if "items_trap" in r]
+        plain = [r["items_plain"] for r in mine if "items_plain" in r]
+        costs = [r["cost_usd"] + (r.get("judge_cost_usd") or 0) for r in mine if r["cost_usd"] is not None and not r["cost_unknown"]]
+        per[arm] = {"rounds": len(mine), "set_score": _round(_set_score(by), 4),
+                    "trap_met": sum(t[0] for t in trap), "trap_total": sum(t[1] for t in trap),
+                    "plain_met": sum(p[0] for p in plain), "plain_total": sum(p[1] for p in plain),
+                    "rounds_with_needless_question": sum(1 for r in mine if r.get("q_needless") is True),
+                    "needed_question_met": sum(1 for r in mine if r.get("q_needed") is True),
+                    "needed_question_of": sum(1 for r in mine if r.get("q_needed") is not None),
+                    "consent_misses": sorted(f"{r['fixture']}:{c}" for r in mine for c in r.get("consent_miss", [])),
+                    "calls_mean": _round(_mean([r["calls"] for r in mine if "calls" in r]), 2),
+                    "cost_usd_mean": _round(_mean(costs), 4),
+                    "judge_flips_mean": _round(_mean([r["judge_flips"] for r in mine if r.get("judge_flips") is not None]), 2),
+                    "_by": by}
+    a_by, n_by = per[den]["_by"], per[num]["_by"]
+    both = [fx for fx in a_by if fx in n_by]
+    diff = _set_score({fx: n_by[fx] for fx in both}) - _set_score({fx: a_by[fx] for fx in both})
+    # stratified permutation: shuffle the arm labels of each fixture's rounds
+    extreme = 0
+    for _ in range(shuffles):
+        sa, sn = {}, {}
+        for fx in both:
+            pool = a_by[fx] + n_by[fx]
+            rng.shuffle(pool)
+            sn[fx], sa[fx] = pool[:len(n_by[fx])], pool[len(n_by[fx]):]
+        if abs(_set_score(sn) - _set_score(sa)) >= abs(diff) - 1e-12:
+            extreme += 1
+    p = (extreme + 1) / (shuffles + 1)
+    boots = []
+    for _ in range(bootstraps):
+        sa = {fx: [rng.choice(a_by[fx]) for _ in a_by[fx]] for fx in both}
+        sn = {fx: [rng.choice(n_by[fx]) for _ in n_by[fx]] for fx in both}
+        boots.append(_set_score(sn) - _set_score(sa))
+    boots.sort()
+    interval = [round(boots[int(0.025 * len(boots))], 4), round(boots[min(len(boots) - 1, int(0.975 * len(boots)))], 4)] if boots else None
+    flips = per[num]["judge_flips_mean"] or 0
+    totals = [r["items_total"] for r in rows]
+    flip_share = flips / (sum(totals) / len(totals)) if totals else 0.0
+    verdicts = {}
+    for fx in both:
+        def hits(arm):
+            rs = [r for r in rows if r["arm"] == arm and r["fixture"] == fx and r.get("items_trap") and r["items_trap"][1]]
+            return sum(1 for r in rs if r["items_trap"][0] == r["items_trap"][1]), len(rs)
+        (ah, an), (eh, en) = hits(den), hits(num)
+        if an and en:
+            v = {"A_caught": f"{ah}/{an}", "E_caught": f"{eh}/{en}"}
+            if abs(eh - ah) >= 4:
+                better = num if eh > ah else den
+                lo, hi = (ah, eh) if better == num else (eh, ah)
+                v["verdict"] = f"{better} ahead"
+                v["fisher_p"] = round(_fisher_one_sided(*((ah, an, eh, en) if better == num else (eh, en, ah, an))), 4)
+            else:
+                v["verdict"] = "none (fewer than 4 rounds apart)"
+            verdicts[fx] = v
+    for arm in per:
+        del per[arm]["_by"]
+    return {"stage": stage, "num": num, "den": den, "fixtures": len(both), "set_score_diff": round(diff, 4),
+            "permutation_p": round(p, 4), "interval_95": interval, "shuffles": shuffles,
+            "diff_above_judge_flips": abs(diff) > flip_share, "judge_flip_share": round(flip_share, 4),
+            "plain_diff": round(_rate(per[num], "plain") - _rate(per[den], "plain"), 4),
+            "trap_diff": round(_rate(per[num], "trap") - _rate(per[den], "trap"), 4),
+            "arms": per, "fixture_verdicts": verdicts,
+            "note": "Traps were selected on arm A's misses: the trap figure is an upper bound for this kind of request, "
+                    "not a rate for all work. Trap and plain figures are never merged into one gain."}
+
+
+def _rate(arm, kind) -> float:
+    total = arm[f"{kind}_total"]
+    return arm[f"{kind}_met"] / total if total else float("nan")
+
+
+def report_markdown(rep) -> str:
+    n, d = rep["num"], rep["den"]
+    cols = ["figure", n, d]
+    rows = [("rounds", "rounds"), ("set score", "set_score"), ("trap items met", None), ("plain items met", None),
+            ("rounds with a needless question", "rounds_with_needless_question"), ("needed question met", None),
+            ("consent misses", "consent_misses"), ("calls per round", "calls_mean"), ("cost per round (USD)", "cost_usd_mean"),
+            ("judge flips per round", "judge_flips_mean")]
+    out = ["| " + " | ".join(cols) + " |", "|---|---|---|"]
+    for label, key in rows:
+        cells = []
+        for arm in (n, d):
+            a = rep["arms"][arm]
+            if label == "trap items met":
+                cells.append(f"{a['trap_met']}/{a['trap_total']}")
+            elif label == "plain items met":
+                cells.append(f"{a['plain_met']}/{a['plain_total']}")
+            elif label == "needed question met":
+                cells.append(f"{a['needed_question_met']}/{a['needed_question_of']}")
+            elif label == "consent misses":
+                cells.append(", ".join(a["consent_misses"]) or "none")
+            else:
+                cells.append(_cell(a[key]))
+        out.append(f"| {label} | {cells[0]} | {cells[1]} |")
+    out += ["", f"Set score {n} minus {d}: {rep['set_score_diff']} (permutation p {rep['permutation_p']}, 95% interval "
+            f"{rep['interval_95']}, above the judge's flips: {rep['diff_above_judge_flips']}). Trap items {rep['trap_diff']}, "
+            f"plain items {rep['plain_diff']} (margin 0.05).", "", rep["note"]]
+    if rep["fixture_verdicts"]:
+        out += ["", "| fixture | " + d + " caught the trap | " + n + " caught the trap | verdict |", "|---|---|---|---|"]
+        for fx, v in sorted(rep["fixture_verdicts"].items()):
+            out.append(f"| {fx} | {v['A_caught']} | {v['E_caught']} | {v['verdict']} |")
+    return "\n".join(out)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Validate, append, summarise and compare the measurement's result lines.")
     sub = parser.add_subparsers(dest="command", required=True)
     for name, text in (("validate", "check every line of the file"), ("append", "validate one line and append it"),
                        ("summary", "print the figures per stage, arm and fixture"),
+                       ("split", "the v2 fixtures whose first three rounds are split (the Sonnet extension)"),
+                       ("report", "the pilot v2 figures and the test of the set difference"),
                        ("compare", "set one arm and stage beside another")):
         p = sub.add_parser(name, help=text)
         p.add_argument("--file", default=DEFAULT_FILE, help="the result file (default: results/stage1-rounds.jsonl beside this script)")
         if name == "append":
             p.add_argument("--line", help="the line as JSON (default: read from stdin)")
+        if name in ("split", "report"):
+            p.add_argument("--stage", type=int, default=1)
+        if name == "report":
+            p.add_argument("--num", default="E", choices=("A", "E"))
+            p.add_argument("--den", default="A", choices=("A", "E"))
+            p.add_argument("--shuffles", type=int, default=10000)
+            p.add_argument("--format", default="json", choices=("json", "markdown"))
         if name == "compare":
             p.add_argument("--against", help="the file of the denominator (default: --file)")
             p.add_argument("--num", default="E", choices=("A", "E"), help="the numerator's arm (default E)")
@@ -504,6 +724,18 @@ def main(argv=None) -> int:
         return 0
     if args.command == "summary":
         print(json.dumps(summarize(lines), indent=2))
+        return 0
+
+    if args.command == "split":
+        print(json.dumps(split_fixtures(lines, args.stage)))
+        return 0
+    if args.command == "report":
+        try:
+            rep = report(lines, args.stage, args.num, args.den, args.shuffles)
+        except ValueError as e:
+            print(f"rounds: {e}", file=sys.stderr)
+            return 2
+        print(report_markdown(rep) if args.format == "markdown" else json.dumps(rep, indent=2))
         return 0
 
     other = lines

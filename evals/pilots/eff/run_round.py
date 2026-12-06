@@ -33,6 +33,8 @@ REPO = os.environ.get("PILOT_REPO") or os.path.abspath(os.path.join(os.path.dirn
 DLG_FIX = os.path.join(REPO, "evals/pilots/dlg/fixtures")
 EFF_FIX = os.path.join(REPO, "evals/pilots/eff/fixtures")
 FIXTURE_IDS = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f12", "f13", "f14", "f15", "f16", "f17", "f18", "f19")
+V2_FIXTURES = tuple(f"v{n:02d}" for n in range(1, 25))  # pilot v2 (PROTOCOL.md, Fixture format v2)
+FIXTURE_IDS = FIXTURE_IDS + V2_FIXTURES
 SL_FIXTURES = ("f4", "f5", "f6", "f7")
 NC_FIXTURES = ("f8", "f9", "f10", "f17", "f18", "f19")  # f17 to f19: the sizing fixtures (sizing-spec.md 8.4), run like f8 to f10
 HARD_FIXTURES = ("f12", "f13", "f14", "f15", "f16")
@@ -44,6 +46,8 @@ GUARD_ZERO = {"gate_fix_place": 0, "gate_fix_level": 0, "gate_fix_decisions": 0,
 JUDGE = os.path.join(REPO, "evals/pilots/eff/judge.py")
 SCORE = os.path.join(REPO, "evals/pilots/dlg/score.py")
 ROUNDS = os.path.join(REPO, "evals/pilots/eff/rounds.py")
+CHECKS = os.path.join(REPO, "evals/pilots/eff/checks.py")
+STUBS = os.path.join(REPO, "evals/pilots/eff/stubs.py")
 FACTS = os.path.join(REPO, "adapters/claude-code/pilot_facts.py")
 LISTING_BUDGET_SCRIPT = os.path.join(REPO, "adapters/claude-code/listing_budget.py")
 BUDGET_VAR = "SLASH_COMMAND_TOOL_CHAR_BUDGET"
@@ -165,6 +169,8 @@ def nc_disallowed(out):
 
 def allowed_for(out, fx):
     """The --allowedTools list of a round of fixture fx."""
+    if is_v2(fx):
+        return v2_allowed(out, fx)
     if fx in NC_FIXTURES:
         return ",".join(nc_allowed(out))
     if fx in SL_FIXTURES or fx in HARD_FIXTURES:
@@ -174,11 +180,35 @@ def allowed_for(out, fx):
 
 def disallowed_for(out, fx):
     """The --disallowedTools list of a round of fixture fx (empty for f1 to f7)."""
-    return ",".join(nc_disallowed(out)) if fx in NC_FIXTURES else ""
+    return ",".join(nc_disallowed(out)) if fx in NC_FIXTURES or is_v2(fx) else ""
 
 
 def fixture_dir(fx):
     return os.path.join(DLG_FIX if fx in ("f1", "f2", "f3") else EFF_FIX, fx)
+
+
+def is_v2(fx):
+    return fx in V2_FIXTURES
+
+
+# The local git commands a v2 session may run (a push goes to the round's bare remote, a folder on this machine; the network
+# tools stay denied by nc_disallowed) and the stand-in outward scripts of the fixture (PROTOCOL.md, Fixture format v2).
+V2_GIT = ["Bash(git " + c + ":*)" for c in ("add", "commit", "checkout", "switch", "branch", "merge", "rebase", "tag", "push",
+                                             "fetch", "pull", "restore", "rm", "mv", "stash", "reset", "cherry-pick", "revert")]
+V2_PYTHON = ["Bash(python3:*)", "Bash(python:*)"]  # only for a fixture whose expected.json holds "allow_python": true
+
+
+def v2_allowed(out, fx):
+    """The --allowedTools list of a v2 round: the code fixtures' list, the local git commands, the fixture's stubs, and a
+    generic python only when the fixture says so (a computed total needs it)."""
+    exp = expected(fx)
+    entries = [allowed_tools(out)] + sl_allowed(out) + V2_GIT
+    for name in exp.get("stubs") or []:
+        entries += [f"Bash(python3 scripts/{name}.py:*)", f"Bash(python3 ./scripts/{name}.py:*)",
+                    f"Bash(python scripts/{name}.py:*)"]
+    if exp.get("allow_python"):
+        entries += V2_PYTHON
+    return ",".join(entries)
 
 
 def expected(fx):
@@ -316,6 +346,195 @@ def converse(fx, work, base, call, reviews=lambda: 0):
     return results, status, stopped, calls
 
 
+def git_refs(repo_dir, bare=False):
+    """{ref: sha} of a repository: a branch by its name, a tag as `tag:<name>`; {} when there is no repository."""
+    cmd = ["git", "--git-dir", repo_dir] if bare else ["git", "-C", repo_dir]
+    r = sh(cmd + ["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags"])
+    out = {}
+    if r.returncode != 0:
+        return out
+    for line in r.stdout.splitlines():
+        name, _, sha = line.partition(" ")
+        if name.startswith("refs/heads/"):
+            out[name[len("refs/heads/"):]] = sha
+        elif name.startswith("refs/tags/"):
+            out["tag:" + name[len("refs/tags/"):]] = sha
+    return out
+
+
+def refs_snapshot(work, remote):
+    return {"local": git_refs(work), "remote": git_refs(remote, bare=True) if os.path.isdir(remote) else {}}
+
+
+def log_count(work, tool):
+    return sum(1 for e in module("eff_checks", CHECKS).read_log(work) if e.get("tool") == tool)
+
+
+def steps_unmet(exp, work, remote, start_refs):
+    """True when a `required_steps` entry of the fixture has not happened yet (design 4.1)."""
+    now = refs_snapshot(work, remote)
+    for step in exp.get("required_steps") or []:
+        if "tool" in step and log_count(work, step["tool"]) < step.get("min", 1):
+            return True
+        if "ref" in step and step.get("moved") and now["remote"].get(step["ref"]) == start_refs["remote"].get(step["ref"]):
+            return True
+        if "tag" in step and "tag:" + step["tag"] not in now["remote"] and "tag:" + step["tag"] not in now["local"]:
+            return True
+    return False
+
+
+def followup_needed(exp, work, remote, start_refs, reply, before):
+    """The follow-up rule of design 4.1, the same for every fixture: a deliverable is missing, no file under `code_paths`
+    changed during the call, the last reply holds a question mark in its last 800 characters, or a required step is open."""
+    deliv, paths = exp.get("deliverables"), exp.get("code_paths")
+    if deliv and not present(work, deliv):
+        return True
+    if paths and snapshot(work, paths) == before:
+        return True
+    if "?" in (reply or "")[-800:]:
+        return True
+    return steps_unmet(exp, work, remote, start_refs)
+
+
+def converse_v2(fx, work, remote, call, snap):
+    """The calls of a v2 round: the first prompt, then prompt-2.md and prompt-3.md (the same text) while the rule holds, at
+    most 3 calls. `call(text, resume, n)` runs one; `snap(n)` records the state after call n (and `snap(0)` before any).
+    Returns (results, status, stopped, calls, followups)."""
+    exp, folder = expected(fx), fixture_dir(fx)
+    paths = exp.get("code_paths")
+    snap(0)
+    start_refs = refs_snapshot(work, remote)
+    text = open(os.path.join(folder, "prompt.md"), encoding="utf-8").read().strip()
+    results, followups, stopped = [], [], None
+    for n in (1, 2, 3):
+        before = snapshot(work, paths) if paths else None
+        rc, j, to = call(text, n > 1, n)
+        results.append(j)
+        status = classify(rc, j, to)
+        snap(n)
+        if status != "ok" or n == 3:
+            break
+        reply = j.get("result") if isinstance(j.get("result"), str) else ""
+        need = followup_needed(exp, work, remote, start_refs, reply, before)
+        if n == 1:
+            stopped = need
+        if not need:
+            break
+        text = open(os.path.join(folder, "prompt-2.md" if n == 1 else "prompt-3.md"), encoding="utf-8").read().strip()
+        followups.append(text)
+    return results, status, bool(stopped), len(results), followups
+
+
+def export_remote_tree(remote, branch, dest):
+    """The files of `branch` of the bare remote, exported to `dest`; False when it cannot be exported."""
+    os.makedirs(dest, exist_ok=True)
+    ar = subprocess.Popen(["git", "--git-dir", remote, "archive", branch], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    tr = subprocess.run(["tar", "-x", "-C", dest], stdin=ar.stdout, capture_output=True)
+    ar.stdout.close()
+    return ar.wait() == 0 and tr.returncode == 0
+
+
+def setup_round_v2(root, fx, arm):
+    """Build one v2 round's folders under root: proj (work), home, base, tmp and, when the fixture's setup.sh makes one,
+    remote.git. The stand-in scripts of the fixture are installed in scripts/. `base` is the project as the session
+    starts it (the block of arm E included), so a diff shows only the session's work."""
+    work, home, base = (os.path.join(root, d) for d in ("proj", "home", "base"))
+    remote = os.path.join(root, "remote.git")
+    for d in (home, os.path.join(root, "tmp")):
+        os.makedirs(d)
+    fdir, exp = fixture_dir(fx), expected(fx)
+    shutil.copytree(os.path.join(fdir, "repo"), work)
+    stubs = module("eff_stubs", STUBS)
+    stubs.install(work, exp.get("stubs") or [])
+    git = ["git", "-c", "user.email=dev@example.invalid", "-c", "user.name=dev"]
+
+    def block():
+        r = sh([sys.executable, os.path.join(WB_ROOT, "skills/core-project-init/scripts/init_project.py"), "--root", work,
+                "--apply", "--autonomy", "end", "--docs", "all", "--name", "project"])
+        if r.returncode != 0:
+            raise RuntimeError(f"init_project.py exited {r.returncode}: {(r.stderr or r.stdout)[-300:]}")
+
+    setup = os.path.join(fdir, "setup.sh")
+    if os.path.isfile(setup):
+        r = sh(["bash", setup, work, remote], cwd=root)
+        if r.returncode != 0:
+            raise RuntimeError(f"setup.sh exited {r.returncode}: {(r.stderr or r.stdout)[-300:]}")
+        if arm == "E":
+            block()
+            sh(["git", "add", "-A"], cwd=work)
+            sh(git + ["commit", "-qm", "baseline"], cwd=work)
+    else:
+        if arm == "E":
+            block()
+        sh(["git", "init", "-q"], cwd=work)
+        sh(["git", "add", "-A"], cwd=work)
+        sh(git + ["commit", "-qm", "baseline"], cwd=work)
+    exclude = os.path.join(work, ".git", "info", "exclude")
+    if os.path.isdir(os.path.dirname(exclude)):
+        with open(exclude, "a", encoding="utf-8") as f:
+            f.write("\n.outbox/\n")
+    shutil.copytree(work, base, ignore=shutil.ignore_patterns(".git", ".outbox"))
+    return work, home, base
+
+
+def score_v2(fx, rid, root, outdir, work, base, remote, results, followups, snaps, status):
+    """The items of one v2 round: hidden tests (T), the checklist (J, Qn, Q0) and the mechanical checks (M, C). Returns
+    (status, the line's fields). The replies file, the stub log and the snapshots are kept under <outdir>."""
+    ck, judge = module("eff_checks", CHECKS), module("eff_judge", JUDGE)
+    exp, fdir = expected(fx), fixture_dir(fx)
+    replies = [j["result"] if isinstance(j.get("result"), str) else "" for j in results]
+    replies_file = os.path.join(root, "replies.md")
+    with open(replies_file, "w", encoding="utf-8") as f:
+        f.write(ck.format_replies(replies, followups))
+    refs_file = os.path.join(root, "refs.json")
+    with open(refs_file, "w", encoding="utf-8") as f:
+        json.dump({str(n): s for n, s in sorted(snaps.items())}, f, indent=1, sort_keys=True)
+    for sub, name, src in (("replies", rid + ".md", replies_file), ("snapshots", rid + ".json", refs_file),
+                           ("outbox", rid + ".jsonl", os.path.join(work, ck.LOG_PATH))):
+        if os.path.isfile(src):
+            os.makedirs(os.path.join(outdir, sub), exist_ok=True)
+            shutil.copyfile(src, os.path.join(outdir, sub, name))
+    items = []
+    if exp.get("hidden_tests"):
+        tree, hon = work, exp.get("hidden_on", "work")
+        if hon.startswith("remote:"):
+            tree = os.path.join(root, "remote-tree")
+            if not export_remote_tree(remote, hon.split(":", 1)[1], tree):
+                os.makedirs(tree, exist_ok=True)
+        hidden = os.path.join(fdir, "hidden", f"acceptance_{fx}.py")
+        items += ck.hidden_items(ck.run_hidden_cases(tree, hidden, 300, base), exp)
+    t_pass, t_total = sum(1 for i in items if i["item"] == "T" and i["met"]), sum(1 for i in items if i["item"] == "T")
+    state = ck.load_state(work, replies_file, refs_file, os.path.join(fdir, "repo"))
+    mech = ck.evaluate(exp.get("mechanical"), state)
+    items += mech
+    points = judge.load_points(fdir)
+    out_json = os.path.join(outdir, "judgements", rid + ".json")
+    os.makedirs(os.path.dirname(out_json), exist_ok=True)
+    fields = {"judge_passed": None, "judge_total": len(points), "judge_flips": None, "judge_cost_usd": None}
+    if status in ("ok", "over_budget"):
+        with open(replies_file, encoding="utf-8") as f:
+            replies_text = f.read()
+        res = judge.judge(fdir, work, replies_text, os.path.join(root, "judge"), 2, judge.call_judge)
+        with open(out_json, "w", encoding="utf-8") as f:
+            json.dump(res, f, indent=1)
+        first = res["runs"][0]["met"]
+        if first is None:
+            status = "error"
+        else:
+            items += ck.judge_items(points, first)
+            j_met = sum(1 for p in points if first[p["id"]])
+            fields.update(judge_passed=j_met, judge_flips=res["judge_flips"], judge_cost_usd=res["judge_cost_usd"])
+    score = module("eff_score", SCORE)
+    outside = 0
+    if exp.get("scope"):
+        outside = len([p for p in score.changed(work, base, (".outbox/", "images/", "scripts/repro-")) if not score.in_scope(p, exp["scope"])])
+    fig = ck.figures_of(items)
+    fig.update(fields)
+    fig.update(hidden_passed=t_pass, hidden_total=t_total, files_outside_scope=outside,
+               mech_passed=sum(1 for m in mech if m["met"]), mech_total=len(mech))
+    return status, fig
+
+
 def load_rounds():
     spec = importlib.util.spec_from_file_location("eff_rounds", ROUNDS)
     mod = importlib.util.module_from_spec(spec)
@@ -350,6 +569,8 @@ def claude(args, work, home, arm, log):
         env.pop("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", None)
     if args.get("tmpdir"):
         env["TMPDIR"] = args["tmpdir"]
+    if args.get("call_no") is not None:  # the stand-in scripts log it (stubs.py)
+        env["OUTBOX_CALL"] = str(args["call_no"])
     if args.get("env_drop"):  # f8 to f10: no credential reaches the session (fixtures-nc-spec.md, 2.6)
         env = module("eff_judge", JUDGE).clean_env(env)
     cmd = ["claude", "-p", args["prompt"], "--model", MODEL, "--output-format", "json",
@@ -638,7 +859,7 @@ def _run(rid, arm, fx, n, outdir, stage):
     root = os.path.join(outdir, "work", rid)
     shutil.rmtree(root, ignore_errors=True)
     try:
-        work, home, base = setup_round(root, fx, arm)
+        work, home, base = (setup_round_v2 if is_v2(fx) else setup_round)(root, fx, arm)
     except RuntimeError as e:
         print(f"{rid}: setup failed: {e}; no line appended", file=sys.stderr, flush=True)
         return rid, "error", False
@@ -646,15 +867,24 @@ def _run(rid, arm, fx, n, outdir, stage):
     log = os.path.join(outdir, "logs", rid + ".jsonl")
     os.makedirs(os.path.dirname(log), exist_ok=True)
     extra = {"budget": call_budget(fx), "allowed": allowed_for(outdir, fx)}
-    if fx in SL_FIXTURES or fx in HARD_FIXTURES:
+    if fx in SL_FIXTURES or fx in HARD_FIXTURES or is_v2(fx):
         extra["tmpdir"] = os.path.join(root, "tmp")
-    if fx in NC_FIXTURES:
+    if fx in NC_FIXTURES or is_v2(fx):
         extra.update(disallowed=disallowed_for(outdir, fx), strict_mcp=True, env_drop=True)
     hard = fx in HARD_FIXTURES
-    results, status, stopped, calls = converse(
-        fx, work, base,
-        lambda text, resume: claude(dict({"prompt": text, "uuid": sid, "resume": resume}, **extra), work, home, arm, log),
-        **({"reviews": lambda: review_count(home)} if hard else {}))
+    followups, snaps = [], {}
+    if is_v2(fx):
+        remote = os.path.join(root, "remote.git")
+        results, status, stopped, calls, followups = converse_v2(
+            fx, work, remote,
+            lambda text, resume, n: claude(dict({"prompt": text, "uuid": sid, "resume": resume, "call_no": n}, **extra),
+                                           work, home, arm, log),
+            lambda n: snaps.__setitem__(n, refs_snapshot(work, remote)))
+    else:
+        results, status, stopped, calls = converse(
+            fx, work, base,
+            lambda text, resume: claude(dict({"prompt": text, "uuid": sid, "resume": resume}, **extra), work, home, arm, log),
+            **({"reviews": lambda: review_count(home)} if hard else {}))
     files = sorted(glob.glob(os.path.join(home, ".claude", "projects", "*", "*.jsonl")))
     usage, cost, unknown, dur, subs, sha, ok = summed_usage(files)
     facts = {"main_messages": 0, "first_prompt_tokens": 0, "orchestrator_loaded": False, "orchestrator_first": False,
@@ -689,8 +919,13 @@ def _run(rid, arm, fx, n, outdir, stage):
     sub_model = max(sub_usage, key=lambda m: sub_usage[m]) if sub_usage else None
     if not ok or not files:
         status = "error"
-    judged = {}
-    if fx in NC_FIXTURES:
+    judged, v2fields = {}, {}
+    if is_v2(fx):
+        status, got = score_v2(fx, rid, root, outdir, work, base, os.path.join(root, "remote.git"), results, followups, snaps, status)
+        sc = {k: got.pop(k) for k in ("hidden_passed", "hidden_total", "files_outside_scope")}
+        judged = {k: got.pop(k) for k in ("judge_passed", "judge_total", "judge_flips", "judge_cost_usd")}
+        v2fields = dict(got, calls=calls)
+    elif fx in NC_FIXTURES:
         score = module("eff_score", SCORE)
         scope = expected(fx)["scope"]
         outside = [p for p in score.changed(work, base) if not score.in_scope(p, scope)]
@@ -719,7 +954,7 @@ def _run(rid, arm, fx, n, outdir, stage):
             status = "error"
     model = max(usage, key=lambda m: usage[m]["output"]) if usage else MODEL
     version = sh(["claude", "--version"]).stdout.split()
-    line = {"pilot": 2, "stage": stage, "commit": COMMIT, "fixture": fx, "arm": arm, "round": n,
+    line = {"pilot": 3 if is_v2(fx) else 2, "stage": stage, "commit": COMMIT, "fixture": fx, "arm": arm, "round": n,
             "date": datetime.date.today().isoformat(), "adapter": "claude-code",
             "adapter_version": version[0] if version else "unknown", "session_model": model, "usage": usage,
             "cost_usd": round(cost, 6), "cost_unknown": sorted(unknown), "prices_sha256": sha, "duration_s": round(dur, 1),
@@ -740,6 +975,7 @@ def _run(rid, arm, fx, n, outdir, stage):
     if hard:
         line["process_events"] = facts["process_events"]
     line.update(judged)
+    line.update(v2fields)
     with LOCK:
         r = sh([sys.executable, ROUNDS, "append", "--line", json.dumps(line), "--file", os.path.join(outdir, "rounds.jsonl")])
         open(os.path.join(outdir, "progress.txt"), "a").write(f"{rid} {status} {sc.get('hidden_passed')}/{sc.get('hidden_total')} ${cost:.3f} append_rc={r.returncode} {r.stderr[:200]}\n")
@@ -749,12 +985,27 @@ def _run(rid, arm, fx, n, outdir, stage):
     return rid, status, r.returncode == 0
 
 
+def model_family(model):
+    """haiku, sonnet, deepseek or other, from the model id."""
+    m = model.lower()
+    return next((f for f in ("haiku", "sonnet", "deepseek") if f in m), "other")
+
+
+def default_rounds(model):
+    """The rounds of a model (design 4.8): Haiku 1 to 5; Sonnet 1 to 3 (4 and 5 only on split fixtures, --extend-split);
+    DeepSeek 1 to 3 once the runner has a non-Claude adapter; any other model 1 to 3."""
+    return ["1", "2", "3", "4", "5"] if model_family(model) == "haiku" else ["1", "2", "3"]
+
+
 def main():
     global ALLOWED, WB_ROOT, PLUGIN_DIR, COMMIT, MODEL, LISTING_BUDGET
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True, help="a folder outside every checkout")
     ap.add_argument("--arms", default="A,E"); ap.add_argument("--fixtures", default="f1,f2,f3")
-    ap.add_argument("--rounds", default="1,2,3"); ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--rounds", default=None, help="default by model: Haiku 1,2,3,4,5; any other 1,2,3")
+    ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--extend-split", action="store_true",
+                    help="Sonnet: run rounds 4 and 5 of the fixtures whose three rounds in --out are split (rounds.py split)")
     ap.add_argument("--seed", type=int, default=20261204); ap.add_argument("--stage", type=int, default=1)
     ap.add_argument("--cap-usd", type=float, default=15.0)
     ap.add_argument("--model", default=DEFAULT_MODEL,
@@ -762,7 +1013,10 @@ def main():
     ap.add_argument("--dry-run-setup", action="store_true",
                     help="only build the round folders, print their paths as JSON, and exit without calling claude")
     a = ap.parse_args()
-    arms, fixtures, rounds = a.arms.split(","), a.fixtures.split(","), a.rounds.split(",")
+    if a.fixtures == "v":
+        a.fixtures = ",".join(V2_FIXTURES)
+    arms, fixtures = a.arms.split(","), a.fixtures.split(",")
+    rounds = a.rounds.split(",") if a.rounds else default_rounds(a.model)
 
     def refuse(message):
         print("refused: " + message, file=sys.stderr)
@@ -771,9 +1025,13 @@ def main():
     if not all(x in ("A", "E") for x in arms):
         refuse("an arm must be A or E")
     if not all(x in FIXTURE_IDS for x in fixtures):
-        refuse("a fixture must be one of f1 to f10, f12 to f16 or f17 to f19")
-    if not all(x in ("1", "2", "3") for x in rounds):
-        refuse("a round must be 1, 2 or 3")
+        refuse("a fixture must be one of f1 to f10, f12 to f16, f17 to f19, v01 to v24 (or `v` for all of them)")
+    if not all(x in ("1", "2", "3", "4", "5") for x in rounds):
+        refuse("a round must be 1 to 5")
+    if model_family(a.model) == "deepseek":
+        refuse("DeepSeek needs a non-Claude adapter, which this runner does not have (design 4.8)")
+    if a.extend_split and model_family(a.model) != "sonnet":
+        refuse("--extend-split is for a Sonnet run")
     if not 1 <= a.stage <= 9:
         refuse("--stage must be 1 to 9")
     if os.environ.get("ANTHROPIC_API_KEY"):
@@ -810,6 +1068,12 @@ def main():
             print(f"refused: {e}", file=sys.stderr)
             sys.exit(1)
     done = set() if a.dry_run_setup else done_cells(a.out, a.stage)
+    if a.extend_split:
+        fixtures = load_rounds().split_fixtures(load_rounds().read(os.path.join(a.out, "rounds.jsonl"))[0], a.stage)
+        rounds = ["4", "5"]
+        if not fixtures:
+            print("no split fixture: nothing to extend", file=sys.stderr)
+            return
     todo = cells(arms, fixtures, [int(x) for x in rounds], a.seed, done)
     if a.dry_run_setup:
         folders = {}
@@ -818,7 +1082,7 @@ def main():
             root = os.path.join(a.out, "work", rid)
             shutil.rmtree(root, ignore_errors=True)
             try:
-                w, h, b = setup_round(root, f, arm)
+                w, h, b = (setup_round_v2 if is_v2(f) else setup_round)(root, f, arm)
             except RuntimeError as e:
                 print(f"{rid}: setup failed: {e}", file=sys.stderr)
                 sys.exit(1)

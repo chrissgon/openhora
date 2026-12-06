@@ -65,7 +65,7 @@ def test_missing_and_unknown_fields_refused():
 
 @pytest.mark.parametrize("change", [
     {"arm": "B"}, {"status": "done"}, {"level_line": "big"}, {"card_shown": 1}, {"commit": "0123456"}, {"pilot": 1},
-    {"orchestrator_first": True, "orchestrator_loaded": False}, {"stage": 0}, {"stage": 10}, {"round": 4},
+    {"orchestrator_first": True, "orchestrator_loaded": False}, {"stage": 0}, {"stage": 10}, {"round": 6},
     {"fixture": "f11"}, {"hidden_passed": 6}, {"denials": -1}, {"denials": True}, {"cost_usd": "1"},
     {"date": "2026-13-01"}, {"prices_sha256": "xyz"}, {"usage": {"m": {"input": 1}}}, {"adapter_version": "two words"}])
 def test_closed_values_refused(change):
