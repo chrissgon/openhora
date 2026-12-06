@@ -3508,11 +3508,13 @@ def _sum_field(models):
     return {"uses": uses, "judged": judged, "mean": mean}
 
 
-def _gate_cell(gate):
+def _gate_cell(gate, threshold=0.8, tolerance=0.05):
     """passed or failed, with the two means "with vs baseline"; "not computed" when the gate has no result."""
     if not gate or gate.get("passed") is None:
         return "not computed"
-    short = (not gate["passed"] and gate.get("min_result_gain") is not None and gate.get("gain_judged") is not False
+    short = (not gate["passed"] and gate.get("with") is not None
+             and load_measure().gate_passes(gate["with"], gate.get("baseline"), threshold, tolerance)  # the means hold, as in gain_failure
+             and gate.get("min_result_gain") is not None and gate.get("gain_judged") is not False
              and (gate.get("result_gain") is None and gate.get("gain_note") == GAIN_NO_RESULT
                   or gate.get("result_gain") is not None and gate["result_gain"] < gate["min_result_gain"] - load_measure().FLOAT_SLACK))
     verdict = ("passed" if gate["passed"] else "failed") + (
@@ -3573,7 +3575,9 @@ def inventory_block(root=ROOT, stamp=None):
     band, cause, gate and figures for every model, computed by the same rules on that model's lines. Each row is that
     model's own; none decides for another."""
     data = all_status(root)
-    ref = subject_model(load_gate(root))
+    config = load_gate(root)
+    ref = subject_model(config)
+    gate_limits = (config.get("threshold", 0.8), config.get("tolerance", 0))
     if stamp is None:
         head = git_out(root, "rev-parse", "--short=12", "HEAD")
         stamp = head.strip() if head else "none"
@@ -3600,7 +3604,7 @@ def inventory_block(root=ROOT, stamp=None):
             platforms = ", ".join(f"`{name}`: {_num(p['mean'])} ({p['runs']})" for name, p in sorted((m.get("platforms") or {}).items()))
             field = m.get("field", {"uses": 0, "judged": 0, "mean": None}) if r["field"]["computed"] else None
             rows.append(f"| `{r['skill']}` | `{model}` | {m.get('band') or 'n/a'} | {_cell(m.get('cause') or '') or '-'} | "
-                        f"{_gate_cell(m.get('gate'))} | {_num(m['score'])} | {_num(m['mean'])} | {m['runs']:g} | "
+                        f"{_gate_cell(m.get('gate'), *gate_limits)} | {_num(m['score'])} | {_num(m['mean'])} | {m['runs']:g} | "
                         f"{_field_cell(field)} | {platforms or '-'} |"
                         + (f" {_community_cell((community.get(r['skill']) or {}).get(model))} |" if community else ""))
     for name, by in sorted(community.items()):  # a pair with community evidence and no lab evidence has a row of its own

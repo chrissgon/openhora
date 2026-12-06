@@ -731,6 +731,8 @@ def test_the_gate_cell_names_a_failure_on_the_gain_and_a_gain_not_checked():
                  "min_result_gain": 0.1, "gain_note": "gain not checked"}
     assert es._gate_cell(unchecked) == "passed (baseline expired), 0.90 vs 0.50, gain not checked"
     assert es._gate_cell({"passed": False, "computed": True, "with": 0.5, "baseline": 0.6}) == "failed, 0.50 vs 0.60"
+    # a gate that fails its threshold is no gain failure, whatever its gain
+    assert es._gate_cell({**failed, "with": 0.5, "baseline": 0.6, "result_gain": 0.0}) == "failed, 0.50 vs 0.60"
 
 
 def test_the_gain_in_a_cause_has_three_decimals():

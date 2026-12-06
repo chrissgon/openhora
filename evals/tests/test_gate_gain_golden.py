@@ -1,7 +1,7 @@
 """A narrow golden test of the status bands on the committed evidence, with and without the gate file's `min_result_gain`: the one
 pair the gain moves when the rule was introduced (eng-architecture on the Sonnet model: gain about +0.056 on a baseline of 0.833,
 watch to needs a test) and the shape of every other gain (a moved pair is a `no result gain` cause). The whole table is never
-compared, so a pull request that adds evidence does not break it. No model is called.
+compared, so most pull requests that add evidence do not break it; but eng-architecture's next full test will change these figures, and this test then needs its numbers updated. No model is called.
 
 Run: uv run --with pytest pytest evals/tests/test_gate_gain_golden.py
 """
