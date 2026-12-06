@@ -212,4 +212,4 @@ def test_extra_ca_evidence_is_an_optional_boolean_of_the_gate_file():
     for bad in (1, 0, "true", None, [], "yes"):
         assert es.event_problems({"extra_ca_evidence": bad}) == ["extra_ca_evidence must be true or false"], bad
     committed = es.load_gate(str(REPO))
-    assert "extra_ca_evidence" not in committed and es.gate_problems(str(REPO)) == []  # the maintainer sets it after the pilot
+    assert committed["extra_ca_evidence"] is True and es.gate_problems(str(REPO)) == []  # set after the quick pilot passed (D2)
