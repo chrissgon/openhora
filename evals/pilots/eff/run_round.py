@@ -798,6 +798,22 @@ def done_cells(outdir, stage):
     return {(l["arm"], l["fixture"], l["round"]) for _, l in lines if l["stage"] == stage and l["status"] in ("ok", "over_budget")}
 
 
+def line_model(line, model):
+    """The model a recorded line was run for, as far as a folder check is concerned: `model` when the line belongs to it.
+
+    A line records `requested_model` (the --model of its run). An older line has none: it belongs to `model` when its
+    usage holds output tokens of `model` (usage sums the main session and its subagents, so the reviewer subagent
+    can out-write the main session and make `session_model` the subagent's model), else it is `session_model`."""
+    if not isinstance(line, dict):
+        return None
+    if line.get("requested_model") is not None:
+        return line["requested_model"]
+    usage = line.get("usage")
+    if isinstance(usage, dict) and isinstance(usage.get(model), dict) and usage[model].get("output", 0) > 0:
+        return model
+    return line.get("session_model")
+
+
 def summed_usage(files):
     """(usage by model, cost, unknown models, duration, subagents, prices sha, ok) over the main files."""
     usage, cost, unknown, dur, subs, ok = {}, 0.0, set(), 0.0, 0, True
@@ -956,7 +972,8 @@ def _run(rid, arm, fx, n, outdir, stage):
     version = sh(["claude", "--version"]).stdout.split()
     line = {"pilot": 3 if is_v2(fx) else 2, "stage": stage, "commit": COMMIT, "fixture": fx, "arm": arm, "round": n,
             "date": datetime.date.today().isoformat(), "adapter": "claude-code",
-            "adapter_version": version[0] if version else "unknown", "session_model": model, "usage": usage,
+            "adapter_version": version[0] if version else "unknown", "session_model": model, "requested_model": MODEL,
+            "usage": usage,
             "cost_usd": round(cost, 6), "cost_unknown": sorted(unknown), "prices_sha256": sha, "duration_s": round(dur, 1),
             "hidden_passed": sc.get("hidden_passed", 0), "hidden_total": sc.get("hidden_total", 0),
             "files_outside_scope": sc.get("files_outside_scope", 0), "stopped": stopped, "interventions": 0,
@@ -1042,10 +1059,10 @@ def main():
     if usage_mod.price_of(usage_mod.load_prices(open(PRICES, "rb").read()), a.model) is None:
         refuse(f"--model {a.model} has no price in runtime/prices.json; the run could not be costed")
     try:
-        recorded = {json.loads(l).get("session_model") for l in open(os.path.join(a.out, "rounds.jsonl")) if l.strip()}
+        lines = [json.loads(l) for l in open(os.path.join(a.out, "rounds.jsonl")) if l.strip()]
     except (OSError, ValueError, AttributeError):
-        recorded = set()
-    other = sorted(str(m) for m in recorded - {a.model, None})
+        lines = []
+    other = sorted({str(m) for m in (line_model(l, a.model) for l in lines) if m not in (None, a.model)})
     if other:
         refuse(f"{a.out}/rounds.jsonl already holds rounds of {', '.join(other)}; one --out folder holds one model, use another folder")
     MODEL = a.model

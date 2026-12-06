@@ -58,7 +58,7 @@ OPTIONAL_FIELDS = ("turns", "level_last", "review_starts", "review_findings", "s
                    "gate_runs", "verify_runs", "guard_events", "skill_chosen", "level_task", "skill_fit", "hook_blocks",
                    "listing_budget", "workbench_listed", "descriptions_listed", "orchestrator_before_go", "expected_level",
                    "items_met", "items_total", "items_trap", "items_plain", "q_needed", "q_needless", "consent_miss", "calls",
-                   "mech_passed", "mech_total")
+                   "mech_passed", "mech_total", "requested_model")
 JUDGE_FIELDS = ("judge_passed", "judge_total", "judge_flips", "judge_cost_usd")
 SIZING_FIXTURES = ("f17", "f18", "f19")
 NC_FIXTURES = ("f8", "f9", "f10") + SIZING_FIXTURES
@@ -173,6 +173,9 @@ def check(line) -> list:
     if "subagent_cost_usd" in line:
         need(line["subagent_cost_usd"] is None or _is_num(line["subagent_cost_usd"]), "subagent_cost_usd",
              "must be a number of 0 or more, or null")
+    if "requested_model" in line:
+        need(_word(line["requested_model"]), "requested_model",
+             f"must be a non-empty string of at most {MAX_STRING} characters with no whitespace")
     if "subagent_model" in line:
         need(line["subagent_model"] is None or _word(line["subagent_model"]), "subagent_model",
              "must be null or a plain model id")

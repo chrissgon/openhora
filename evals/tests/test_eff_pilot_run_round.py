@@ -334,6 +334,38 @@ def test_mixed_out_folder_refused(tmp_path):
     r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-sonnet-5-5"))
     assert r.returncode == 0, r.stderr
 
+def _folder_with(tmp_path, *lines):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "rounds.jsonl").write_text("".join(json.dumps(l) + "\n" for l in lines))
+
+
+def test_folder_accepts_a_line_whose_subagent_out_wrote_the_session(tmp_path):
+    # usage sums the main session and its reviewer subagent: the subagent's model can have the most output
+    line = {"session_model": "claude-haiku-5-5",
+            "usage": {"claude-haiku-5-5": {"output": 18057}, "claude-sonnet-5-5": {"output": 16579}}}
+    _folder_with(tmp_path, line)
+    r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-sonnet-5-5"))
+    assert r.returncode == 0, r.stderr
+    r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-opus-5-5"))
+    assert r.returncode == 2 and "claude-haiku-5-5" in r.stderr
+
+
+def test_folder_refuses_a_line_of_another_model_only(tmp_path):
+    _folder_with(tmp_path, {"session_model": "claude-haiku-5-5", "usage": {"claude-haiku-5-5": {"output": 900}}})
+    r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-sonnet-5-5"))
+    assert r.returncode == 2 and "claude-haiku-5-5" in r.stderr
+
+
+def test_folder_goes_by_requested_model_when_recorded(tmp_path):
+    _folder_with(tmp_path, {"requested_model": "claude-sonnet-5-5", "session_model": "claude-haiku-5-5",
+                            "usage": {"claude-haiku-5-5": {"output": 9}}})
+    r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-sonnet-5-5"))
+    assert r.returncode == 0, r.stderr
+    r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-haiku-5-5"))
+    assert r.returncode == 2 and "claude-sonnet-5-5" in r.stderr
+
+
 NC_SCRIPTS_COPY = [("biz-market-analysis", "capacity.py"), ("biz-market-analysis", "rank.py"),
                    ("biz-market-analysis", "check_refs.py"), ("biz-market-analysis", "lint_market.py"),
                    ("biz-icp-positioning", "rank.py"), ("biz-icp-positioning", "check_refs.py"),

@@ -116,6 +116,28 @@ def test_parse():
         mod.parse("no json here", ids)
 
 
+def test_parse_reads_the_last_of_several_answers():
+    ids = ["P1", "P2"]
+    first = json.dumps({"points": [{"id": "P1", "met": True, "evidence": "a"}, {"id": "P2", "met": True, "evidence": "b"}]})
+    last = json.dumps({"points": [{"id": "P1", "met": False, "evidence": "c"}, {"id": "P2", "met": True, "evidence": "d"}]})
+    got = mod_parse(first + "\n\nWait, I need to correct this: {x}\n\n" + last, ids)
+    assert got == {"P1": (False, "c"), "P2": (True, "d")}
+    # one object: as before, with or without prose around it
+    assert mod_parse(first, ids) == {"P1": (True, "a"), "P2": (True, "b")}
+    assert mod_parse("Here you go: " + first + " Done.", ids) == {"P1": (True, "a"), "P2": (True, "b")}
+    # the last object is checked like any answer: an unknown id refuses
+    bad = json.dumps({"points": [{"id": "P9", "met": True, "evidence": "e"}]})
+    with pytest.raises(ValueError, match="unknown id P9"):
+        mod_parse(first + "\nCorrection:\n" + bad, ids)
+    # one object plus broken text stays the old error
+    with pytest.raises(ValueError, match="not JSON"):
+        mod_parse(first + "\nand then { oops }", ids)
+
+
+def mod_parse(text, ids):
+    return load().parse(text, ids)
+
+
 def test_norm_and_quoted():
     mod = load()
     work = "The  offer is\nthe **bold** plan, and “quoted” – with a dash.\n| Parcel couriers | 51 | 31 |\n"

@@ -185,7 +185,7 @@ def test_append_bad_line_exit_2(tmp_path):
 
 FINDINGS = {"blocking": 0, "high": 1, "medium": 2, "low": 0}
 OPTIONAL = dict(turns=2, level_last="large", review_starts=1, review_findings=FINDINGS, subagent_cost_usd=0.1,
-                subagent_model="claude-sonnet-5-5")
+                subagent_model="claude-sonnet-5-5", requested_model="claude-sonnet-5-5")
 
 
 def test_optional_fields():
@@ -194,7 +194,7 @@ def test_optional_fields():
     assert mod.check(line(fixture="f4", **OPTIONAL)) == []
     for bad in ({"turns": 0}, {"turns": 4}, {"review_starts": -1}, {"review_findings": {"high": 1}},
                 {"review_findings": {"blocking": 0, "high": 0, "medium": 0, "low": -1}}, {"subagent_cost_usd": "1"},
-                {"subagent_model": "two words"}, {"level_last": "big"}):
+                {"subagent_model": "two words"}, {"requested_model": "two words"}, {"level_last": "big"}):
         assert mod.check(line(fixture="f4", **{**OPTIONAL, **bad})) != [], bad
 
 

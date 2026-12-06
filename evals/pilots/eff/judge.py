@@ -181,6 +181,28 @@ def build_prompt(points, work):
     return text
 
 
+def _last_points_object(s):
+    """The last JSON object of `s` holding a `points` list, when two or more do; else None.
+
+    The judge sometimes answers, corrects itself and answers again (several objects with prose between): the last
+    one is its final answer. Used only when the whole span from the first `{` to the last `}` is not one JSON value,
+    so an answer with one object reads as before."""
+    dec, found, i = json.JSONDecoder(), [], 0
+    while True:
+        i = s.find("{", i)
+        if i < 0:
+            break
+        try:
+            obj, end = dec.raw_decode(s, i)
+        except ValueError:
+            i += 1
+            continue
+        if isinstance(obj, dict) and isinstance(obj.get("points"), list):
+            found.append(obj)
+        i = end
+    return found[-1] if len(found) >= 2 else None
+
+
 def parse(text, ids):
     """{id: (met, evidence)} from the judge's answer, or ValueError (spec 2.3)."""
     s = (text or "").strip()
@@ -192,7 +214,9 @@ def parse(text, ids):
     try:
         data = json.loads(s[a:b + 1])
     except ValueError as e:
-        raise ValueError(f"the answer is not JSON: {e}")
+        data = _last_points_object(s)
+        if data is None:
+            raise ValueError(f"the answer is not JSON: {e}")
     points = data.get("points") if isinstance(data, dict) else None
     if not isinstance(points, list):
         raise ValueError("`points` is not a list")
