@@ -840,11 +840,25 @@ def test_synced_skills_lists_the_folders_and_old_lines_still_validate(tmp_path):
     mod = real_runner("synced")
     home = tmp_path / "home"
     assert mod.synced_skills(str(home)) == []
+    synced = home / ".claude" / "skills" / "synced"
+    bucket = synced / "org-0000_acct-0000"
     for name in ("pdf", "deep-research"):
-        (home / ".claude" / "skills" / "synced" / name).mkdir(parents=True)
-    assert mod.synced_skills(str(home)) == ["deep-research", "pdf"]
+        (bucket / name).mkdir(parents=True)
+        (bucket / name / "SKILL.md").write_text("x")
+    (bucket / "no-skill-md").mkdir()
+    (bucket / ".hidden").mkdir()
+    (bucket / ".hidden" / "SKILL.md").write_text("x")
+    (bucket / ".last-complete-round").write_text("1")
+    (synced / ".bucket-org-0000_acct-0000").write_text("")
+    (synced / "stray-file").write_text("")
+    (synced / "org-1111_acct-1111" / "pdf").mkdir(parents=True)  # a second bucket: de-duplicated
+    (synced / "org-1111_acct-1111" / "pdf" / "SKILL.md").write_text("x")
+    got = mod.synced_skills(str(home))
+    assert got == ["deep-research", "pdf"] and not any("org-" in x or x.startswith(".") for x in got)
     rounds = load("rounds", "eff_rounds_synced")
     line = v2line()
     assert "synced_skills" not in line and rounds.check(line) == []  # an old line without the key
     assert rounds.check(dict(line, synced_skills=[])) == [] and rounds.check(dict(line, synced_skills=["pdf"])) == []
+    assert rounds.check(dict(line, synced_skills=got)) == []  # what the real layout yields passes validation
+    assert rounds.check(dict(line, synced_skills=["org-0000_acct-0000", ".bucket-" + "x" * 80])) != []
     assert rounds.check(dict(line, synced_skills="pdf")) != [] and rounds.check(dict(line, synced_skills=[3])) != []

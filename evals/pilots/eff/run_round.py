@@ -628,13 +628,21 @@ def redact_account(text, home):
 
 
 def synced_skills(home):
-    """The names of the folders in <home>/.claude/skills/synced at the end of a round (the account's own skills the CLI
-    synced into the home), sorted; [] when there are none."""
+    """The sorted, de-duplicated names of the skills the claude CLI synced from the host account into
+    <home>/.claude/skills/synced. That folder holds one bucket folder per account (plus dot files such as .bucket-*);
+    a skill is a folder inside a bucket that holds a SKILL.md. Dot entries, files and the bucket names are never
+    returned; [] when the folder is missing."""
     d = os.path.join(home, ".claude", "skills", "synced")
+    names = set()
     try:
-        return sorted(x for x in os.listdir(d))
+        buckets = [x for x in os.listdir(d) if not x.startswith(".") and os.path.isdir(os.path.join(d, x))]
+        for b in buckets:
+            for s in os.listdir(os.path.join(d, b)):
+                if not s.startswith(".") and os.path.isfile(os.path.join(d, b, s, "SKILL.md")):
+                    names.add(s)
     except OSError:
-        return []
+        pass
+    return sorted(names)
 
 
 def claude(args, work, home, arm, log):
