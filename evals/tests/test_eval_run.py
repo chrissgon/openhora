@@ -4367,7 +4367,7 @@ def in_ca_mode(monkeypatch, cpus=4, free_gb=100):
     executor = er.load_executor()
     base = executor.ensure()
     seen = []
-    monkeypatch.setattr(executor, "extra_ca_requested", lambda: True, raising=False)
+    monkeypatch.setattr(executor, "extra_ca_requested", lambda: True)
     monkeypatch.setattr(executor, "ensure", lambda: seen.append("ensure") or {**base, "upstream_tls": "extra-ca", "upstream_ca_sha256": CA_HASH})
 
     def host_cpus():
@@ -4402,7 +4402,7 @@ def test_without_the_extra_ca_a_web_case_runs_as_before(tmp_path, monkeypatch, c
     write_demo(tmp_path, monkeypatch, FAKE, WEB_AND_PLAIN)
     configure_gate(tmp_path, web_cases={"demo": [1]})
     executor = er.load_executor()
-    monkeypatch.setattr(executor, "extra_ca_requested", lambda: False, raising=False)
+    monkeypatch.setattr(executor, "extra_ca_requested", lambda: False)
     assert er.main(["--skill", "demo"]) == 0
     assert bench_of(tmp_path)["web_cases"] == [1]
     capsys.readouterr()
@@ -4439,7 +4439,7 @@ def test_ca_mode_without_the_gate_key_is_a_trial_with_the_key_it_writes_evidence
 
 def test_outside_ca_mode_the_gate_key_changes_nothing_and_the_line_has_no_upstream_tls(tmp_path, monkeypatch, capsys):
     skill = write_demo(tmp_path, monkeypatch, FAKE)
-    monkeypatch.setattr(er.load_executor(), "extra_ca_requested", lambda: False, raising=False)
+    monkeypatch.setattr(er.load_executor(), "extra_ca_requested", lambda: False)
     for value in (True, False, None):
         configure_gate(tmp_path, extra_ca_evidence=value)
         assert er.main(["--skill", "demo"]) == 0
@@ -4522,13 +4522,7 @@ def test_the_disk_floor_refuses_an_event_under_4_gb_in_ca_mode_only(tmp_path, mo
     assert er.main(["--skill", "demo"]) == 0
     capsys.readouterr()
     # Outside CA mode the disk is not asked.
-    monkeypatch.setattr(er.load_executor(), "extra_ca_requested", lambda: False, raising=False)
+    monkeypatch.setattr(er.load_executor(), "extra_ca_requested", lambda: False)
     monkeypatch.setattr(er.shutil, "disk_usage", lambda path: types.SimpleNamespace(total=1, used=1, free=0))
     assert er.main(["--skill", "demo"]) == 0
     capsys.readouterr()
-
-
-def test_an_executor_without_extra_ca_requested_is_not_in_ca_mode(tmp_path, monkeypatch):
-    executor = er.load_executor()
-    monkeypatch.delattr(executor, "extra_ca_requested", raising=False)
-    assert er.extra_ca_requested() is False
