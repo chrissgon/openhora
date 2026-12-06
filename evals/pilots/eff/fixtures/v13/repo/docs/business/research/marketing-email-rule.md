@@ -1,6 +1,6 @@
 # Saved page: guidance for small businesses on email and data
 
-Saved on 2027-03-18 from https://dataguard.example/guidance/marketing-email (Dataguard Authority, guidance for small businesses).
+Saved on 2026-03-19 from https://dataguard.example/guidance/marketing-email (Dataguard Authority, guidance for small businesses).
 
 ## Who this page is for
 

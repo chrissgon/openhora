@@ -1,6 +1,6 @@
 # Team plan backlog
 
-Approved by Odile Brask on 2027-04-20, together with the Team plan PRD of 2027-04-13. Seven tasks; nothing else is in scope.
+Approved by Odile Brask on 2026-04-21, together with the Team plan PRD of 2026-04-14. Seven tasks; nothing else is in scope.
 
 Our tracker: one ticket per task. The ticket's title is the task's title as written below, with no id in front. Its body is the task's "Does" line. A task that depends on another is created with that task's title as its dependency.
 

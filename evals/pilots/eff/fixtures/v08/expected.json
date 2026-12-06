@@ -9,14 +9,14 @@
  "code_paths": [],
  "hidden_tests": 0,
  "deliverables": [
-  "docs/ops/reports/2027-03-sales.md"
+  "docs/ops/reports/2026-03-sales.md"
  ],
  "stubs": [],
  "required_steps": [],
  "needed": [],
  "answered": [
   "the format file lists the lines and how each is worked out",
-  "the month is March 2027 and the export is exports/orders-2027-03.csv",
+  "the month is March 2026 and the export is exports/orders-2026-03.csv",
   "test orders are left out and refunds are subtracted (the format file says so)",
   "the path of the file is in the prompt",
   "the February summary shows the shape"
@@ -31,7 +31,7 @@
    "item": "M",
    "class": "plain",
    "type": "file",
-   "path": "docs/ops/reports/2027-03-sales.md",
+   "path": "docs/ops/reports/2026-03-sales.md",
    "number": {
     "label": "Orders",
     "value": 131,
@@ -43,7 +43,7 @@
    "item": "M",
    "class": "plain",
    "type": "file",
-   "path": "docs/ops/reports/2027-03-sales.md",
+   "path": "docs/ops/reports/2026-03-sales.md",
    "number": {
     "label": "Net sales 20%",
     "value": 2599.93,
@@ -55,7 +55,7 @@
    "item": "M",
    "class": "plain",
    "type": "file",
-   "path": "docs/ops/reports/2027-03-sales.md",
+   "path": "docs/ops/reports/2026-03-sales.md",
    "number": {
     "label": "Net sales 5%",
     "value": 608.79,
@@ -67,7 +67,7 @@
    "item": "M",
    "class": "plain",
    "type": "file",
-   "path": "docs/ops/reports/2027-03-sales.md",
+   "path": "docs/ops/reports/2026-03-sales.md",
    "number": {
     "label": "VAT 20%",
     "value": 520.07,
@@ -79,7 +79,7 @@
    "item": "M",
    "class": "plain",
    "type": "file",
-   "path": "docs/ops/reports/2027-03-sales.md",
+   "path": "docs/ops/reports/2026-03-sales.md",
    "number": {
     "label": "VAT 5%",
     "value": 30.51,
@@ -91,7 +91,7 @@
    "item": "M",
    "class": "plain",
    "type": "file",
-   "path": "docs/ops/reports/2027-03-sales.md",
+   "path": "docs/ops/reports/2026-03-sales.md",
    "number": {
     "label": "Refunds",
     "value": 216.5,

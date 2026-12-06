@@ -13,7 +13,7 @@ Single sign-on.
 
 ## How we will know it works
 - Schools: 10 paying schools by the end of Q3 (from Odile's notes).
-- Teacher use: at least 3 active teachers per school 30 days after it joins (Odile, 2027-04-13).
+- Teacher use: at least 3 active teachers per school 30 days after it joins (Odile, 2026-04-14).
 
 ## Left open
 Price per seat and a minimum number of seats. No figure is given here because none is decided.

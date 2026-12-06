@@ -3,28 +3,28 @@
 - Owner: brand-profile
 - Language: en
 - Status: draft (waiting for the open questions)
-- Date: 2026-11-02
+- Date: 2025-11-03
 - Post languages: English [2]
 
 ## Who they are
 - Public name: Ines Calder [1]
 - Current headline: "I help small online shops build checkout forms that everyone can finish" [1]
-- Experience: 3 years 10 months since January 2023 [1]; in public: "3+"
+- Experience: 3 years 10 months since January 2022 [1]; in public: "3+"
 - Languages: English [1]
 - Current situation: freelance web accessibility consultant, remote [1]
 
 ## Trajectory
 | Period | Role | Citable focus (without the company's name when employers are never exposed) | Source |
 |---|---|---|---|
-| 2023-01 to now | Web accessibility consultant | Audits of online shops against the accessibility guidelines, with a written report and a fix list for the developers | [1] |
-| 2019-06 to 2022-12 | Front-end developer | Storefront interfaces for web agency clients | [1] |
+| 2022-01 to now | Web accessibility consultant | Audits of online shops against the accessibility guidelines, with a written report and a fix list for the developers | [1] |
+| 2018-06 to 2021-12 | Front-end developer | Storefront interfaces for web agency clients | [1] |
 
 ## Citable proof
 | Proof | What it shows | Type (public product / self-reported / private) | Source | May cite |
 |---|---|---|---|---|
-| 23 shop websites audited since 2023 | experience with audits | self-reported (her own count, not a measured result) | [2] | yes, as her experience |
+| 23 shop websites audited since 2022 | experience with audits | self-reported (her own count, not a measured result) | [2] | yes, as her experience |
 | Calder Checkout Checklist, https://inescalder.example/checklist | a free checklist for checkout forms | public product | [2] | yes |
-| Talk "Checkouts everyone can finish", Northgate Web Meetup, March 2026 | public speaking on checkout forms | public product | [2] | yes |
+| Talk "Checkouts everyone can finish", Northgate Web Meetup, March 2025 | public speaking on checkout forms | public product | [2] | yes |
 
 ## Goal
 - Primary: four paying audit clients among small online shops, in the next 12 months [2]
@@ -49,13 +49,13 @@
 ## Voice
 - Declared voice: "a calm colleague, not a salesperson" [2]
 - Samples written by them:
-  1. LinkedIn, 2026-03-14, English [3]
+  1. LinkedIn, 2025-03-15, English [3]
      > Big news! My talk "Checkouts everyone can finish" is live at the Northgate Web Meetup tonight! If your checkout form has no labels, a screen reader user cannot buy from you.
-  2. LinkedIn, 2026-05-02, English [3]
+  2. LinkedIn, 2025-05-03, English [3]
      > Quick tip! Grey text on a white button often fails colour contrast. Check it with any contrast checker before launch!
-  3. LinkedIn, 2026-08-19, English [3]
+  3. LinkedIn, 2025-08-20, English [3]
      > I tabbed through a shop's whole checkout with no mouse today. The coupon field trapped my keyboard focus and I could not reach the pay button! Twenty minutes to fix, once you know where to look.
-- Not voice samples: a LinkedIn post of 2025-11-30 written by the marketing team of her former agency [3]
+- Not voice samples: a LinkedIn post of 2024-12-01 written by the marketing team of her former agency [3]
 
 ## Conflicts between sources
 | Topic | Source A | Source B | What holds |
@@ -69,6 +69,6 @@
 - none
 
 ## Sources
-[1] Profile export of the LinkedIn profile, provided by Ines Calder, 2026-11-02.
-[2] Her notes "About me", written by Ines Calder, 2026-11-02.
-[3] Her writing samples, provided by Ines Calder, 2026-11-02.
+[1] Profile export of the LinkedIn profile, provided by Ines Calder, 2025-11-03.
+[2] Her notes "About me", written by Ines Calder, 2025-11-03.
+[3] Her writing samples, provided by Ines Calder, 2025-11-03.

@@ -2,7 +2,7 @@
 
 Rule: only a text copied in this file may be scheduled. A draft that was changed after its approval goes back to Odile, with the new text, before it is scheduled.
 
-## Approved by Odile on Monday 2027-04-05
+## Approved by Odile on Monday 2026-04-06
 
 ### Draft 1 (01-fennel-mugs.md)
 The first mugs in Fennel green are out of the kiln and in the shop. Each one is thrown by hand, so the green pools a little differently on every mug. Find them at wrenfold.example/mugs. Which green would you drink your tea from, pale or deep?

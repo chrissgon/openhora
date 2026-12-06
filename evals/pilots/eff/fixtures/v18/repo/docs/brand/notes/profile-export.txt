@@ -16,12 +16,12 @@ Freelance web accessibility consultant. I audit online shops against the accessi
 Experience
 Calder Accessibility
 Web Accessibility Consultant
-January 2023 - Present
+January 2022 - Present
 Remote
 Freelance audits of online shops against the accessibility guidelines, with a written report and a fix list for the developers.
 Lantern Row Digital
 Front-End Developer
-June 2019 - December 2022
+June 2018 - December 2021
 Remote
 Built and maintained storefront interfaces for web agency clients.
 Education

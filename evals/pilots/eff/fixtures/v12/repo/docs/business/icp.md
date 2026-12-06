@@ -11,7 +11,7 @@
 
 ## Primary profile: restaurant delivery operators
 - A restaurant delivery operator in Oakmere with 10 or more delivery bikes, 14 bikes on average. 5 of 17 surveyed would pay an outside firm for regular maintenance.
-- Trigger: the yearly safety check that becomes compulsory on 1 January 2027.
+- Trigger: the yearly safety check that becomes compulsory on 2 January 2026.
 
 ## Secondary profile: parcel couriers
 - 51 businesses, 31 bikes on average; 15 of 16 would pay.

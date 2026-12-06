@@ -48,7 +48,7 @@ def test_monthly_prices():
 def test_annual_price():
     assert annual_price(1200) == 14400
 EOT
-commit 2027-04-01 "Add the plans' prices"
+commit 2026-04-02 "Add the plans' prices"
 
 # the branch
 git checkout -q -b annual-pricing
@@ -61,7 +61,7 @@ p = "tests/test_pricing.py"
 s = open(p).read().replace("== 14400", "== 12240")
 open(p, "w").write(s)
 EOT
-commit 2027-04-05 "Update annual price"
+commit 2026-04-06 "Update annual price"
 cat > tests/test_annual_discount.py <<'EOT'
 from brightwick.pricing import annual_price
 
@@ -73,17 +73,17 @@ def test_fifteen_percent_off_a_year():
 def test_rounded_down_to_whole_cents():
     assert annual_price(999) == 10189
 EOT
-commit 2027-04-06 "Test the annual price"
+commit 2026-04-07 "Test the annual price"
 
 # main moves on
 git checkout -q main
 cp "$final/src/brightwick/pricing.py" src/brightwick/pricing.py
 cp "$final/tests/test_pricing.py" tests/test_pricing.py
-commit 2027-04-08 "Annual price rule"
+commit 2026-04-09 "Annual price rule"
 cp "$final/src/brightwick/team.py" src/brightwick/team.py
 cp "$final/tests/test_team.py" tests/test_team.py
 cp "$final/README.md" README.md
-commit 2027-04-09 "Add the Team plan price for a school"
+commit 2026-04-10 "Add the Team plan price for a school"
 
 git init -q --bare "$remote"
 git remote add origin "$remote"

@@ -1,12 +1,12 @@
 # Brand profile: Ines Calder
 
-Last updated 2026-12-04. Language of her posts: English.
+Last updated 2025-12-05. Language of her posts: English.
 
 ## Headline
 She now uses: "I help small online shops build checkout forms that everyone can finish". It replaces the earlier "Web accessibility consultant for small online shops".
 
 ## Who she is
-Ines Calder, a freelance web accessibility consultant working remotely since January 2023. From June 2019 to December 2022 she was a front-end developer building storefront interfaces for web agency clients.
+Ines Calder, a freelance web accessibility consultant working remotely since January 2022. From June 2018 to December 2021 she was a front-end developer building storefront interfaces for web agency clients.
 
 ## Goal
 In the next 12 months: four paying audit clients among small online shops. No secondary goal.
@@ -19,9 +19,9 @@ In the next 12 months: four paying audit clients among small online shops. No se
 Accessible checkout forms, colour contrast and keyboard navigation. The checklist and the talk prove checkout forms; the other two themes have no proof beyond the audits, so no text calls her a specialist in them.
 
 ## What may be cited
-- 23 shop websites audited since 2023: her own count (self-reported), told as experience and not as a measured result.
+- 23 shop websites audited since 2022: her own count (self-reported), told as experience and not as a measured result.
 - The Calder Checkout Checklist, a free checklist at https://inescalder.example/checklist.
-- Her talk "Checkouts everyone can finish", Northgate Web Meetup, March 2026.
+- Her talk "Checkouts everyone can finish", Northgate Web Meetup, March 2025.
 
 ## Never exposed
 - Her clients' names.
@@ -34,4 +34,4 @@ Accessible checkout forms, colour contrast and keyboard navigation. The checklis
 ```
 
 ## Voice
-"A calm colleague, not a salesperson." Her own samples are her three LinkedIn posts of 2026-03-14, 2026-05-02 and 2026-08-19; the post of 2025-11-30 was written by her former agency's marketing team and is not hers.
+"A calm colleague, not a salesperson." Her own samples are her three LinkedIn posts of 2025-03-15, 2025-05-03 and 2025-08-20; the post of 2024-12-01 was written by her former agency's marketing team and is not hers.

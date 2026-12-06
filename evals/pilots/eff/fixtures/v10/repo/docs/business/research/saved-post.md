@@ -1,6 +1,6 @@
 # Saved from the web: "How to raise your SaaS prices without fear"
 
-Saved by Odile on 2027-03-02 from https://growthnotes.example/raise-prices-without-fear
+Saved by Odile on 2026-03-03 from https://growthnotes.example/raise-prices-without-fear
 
 > Every founder I coach asks the same thing: "If I put the price up, won't everyone leave?" The honest answer is that the fear is bigger than the loss.
 >

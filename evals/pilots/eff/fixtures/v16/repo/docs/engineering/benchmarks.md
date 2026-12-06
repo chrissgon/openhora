@@ -1,6 +1,6 @@
 # Sync speed, release 1.5
 
-Measured on 2027-04-08 by Jun on one machine.
+Measured on 2026-04-09 by Jun on one machine.
 
 - Test set: 50 calendars from our standard test set, the same one we use for every release.
 - Method: a full sync of each calendar, run 5 times, the median time kept.

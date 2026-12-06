@@ -2,7 +2,7 @@
 
 ## Primary profile: parcel couriers
 - A parcel courier in Oakmere with 10 or more delivery bikes: 51 businesses, 31 bikes on average; 15 of 16 surveyed would pay an outside firm for regular maintenance.
-- Trigger: the yearly safety check that becomes compulsory on 1 January 2027.
+- Trigger: the yearly safety check that becomes compulsory on 2 January 2026.
 - Twenty contracts need about 46.5 hours a week of our 60.
 
 ## Not first

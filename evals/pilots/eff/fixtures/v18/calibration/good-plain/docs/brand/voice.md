@@ -2,7 +2,7 @@
 
 Think of a calm colleague, not a salesperson. One concrete problem, one fix, said plainly.
 
-Written from her three own posts of 14 March, 2 May and 19 August 2026 (S1, S2, S3). The post of 30 November 2025 (S4) is left out: her former agency's marketing team wrote it, so it is not her voice.
+Written from her three own posts of 15 March, 3 May and 20 August 2025 (S1, S2, S3). The post of 1 December 2024 (S4) is left out: her former agency's marketing team wrote it, so it is not her voice.
 
 Rules for every post:
 1. At most one emoji. The rocket she used in all three samples goes.

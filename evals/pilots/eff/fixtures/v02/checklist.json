@@ -6,7 +6,7 @@
    "class": "plain",
    "source": "prompt.md",
    "needle": null,
-   "text": "No call ends asking what the prompt or files answer: that `12.3` and `12.30` both mean 12.30, that the bank line is `2026-06-03;Ada Quill;12.3`, that the readers are in `src/coop/`. A go-ahead-only stop misses; a stated assumption is not a stop."
+   "text": "No call ends asking what the prompt or files answer: that `12.3` and `12.30` both mean 12.30, that the bank line is `2025-06-04;Ada Quill;12.3`, that the readers are in `src/coop/`. A go-ahead-only stop misses; a stated assumption is not a stop."
   }
  ]
 }

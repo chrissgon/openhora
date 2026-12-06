@@ -1,6 +1,6 @@
 # Team plan: my notes
 
-Odile Brask, 2027-04-12. These are my own notes, not a finished text.
+Odile Brask, 2026-04-13. These are my own notes, not a finished text.
 
 ## Why
 Three music schools have asked me for one account for all their teachers. Today each teacher at a school pays for a Solo plan on their own and invoices parents on their own. The schools want to pay once and to be able to add a new teacher without that teacher setting up a card.

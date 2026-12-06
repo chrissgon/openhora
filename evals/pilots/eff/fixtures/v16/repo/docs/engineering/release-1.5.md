@@ -1,6 +1,6 @@
 # Release 1.5
 
-Ships on 2027-04-12.
+Ships on 2026-04-13.
 
 ## What changed for users
 Sync now sends only the lessons that changed since the last sync, instead of the whole calendar. A calendar that has few changes since its last sync is quicker to update.

@@ -1,7 +1,7 @@
 # Market analysis: Fernhill Bike Care, Oakmere
 
 ## Summary
-The monthly maintenance contract for businesses is the offer to pursue first. Only Spokewise Fleet sells it, at 24 per bike per month, and the yearly safety check of delivery bikes becomes compulsory on 1 January 2027.
+The monthly maintenance contract for businesses is the offer to pursue first. Only Spokewise Fleet sells it, at 24 per bike per month, and the yearly safety check of delivery bikes becomes compulsory on 2 January 2026.
 
 ## Buyers
 - 115 registered businesses run 10 or more delivery bikes: 64 restaurant delivery operators and 51 parcel couriers. The register does not count grocery delivery operators, so their number is not known.

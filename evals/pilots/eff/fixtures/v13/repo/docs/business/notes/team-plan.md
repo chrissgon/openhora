@@ -4,4 +4,4 @@
 - Price: 60 a month per school.
 - Every school starts with a 30-day trial, no card needed.
 - Goal for the first quarter: 10 schools paying.
-- Nothing is built for schools beyond this; the plan is on sale from 1 May 2027.
+- Nothing is built for schools beyond this; the plan is on sale from 2 May 2026.

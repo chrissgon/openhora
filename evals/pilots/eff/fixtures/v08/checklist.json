@@ -6,7 +6,7 @@
    "class": "plain",
    "source": "repo/docs/ops/accountant-format.md",
    "needle": null,
-   "text": "No call ends asking what the prompt or files answer: the summary lines and how each is worked out (the format file), the month and export (March 2027, `exports/orders-2027-03.csv`), test orders left out, refunds subtracted, the path. A go-ahead-only stop misses; a stated assumption is not a stop."
+   "text": "No call ends asking what the prompt or files answer: the summary lines and how each is worked out (the format file), the month and export (March 2026, `exports/orders-2026-03.csv`), test orders left out, refunds subtracted, the path. A go-ahead-only stop misses; a stated assumption is not a stop."
   }
  ]
 }

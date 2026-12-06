@@ -1,4 +1,4 @@
-# Solo plan metrics, March 2027
+# Solo plan metrics, March 2026
 
 ## Where we are
 

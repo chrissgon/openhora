@@ -43,23 +43,23 @@ echo "building"
 echo "deploying"
 EOT
 sed -i 's#scripts/ship.sh#scripts/deploy.sh#' README.md
-commit 2027-03-02 "chore: release 1.3.0"
+commit 2026-03-03 "chore: release 1.3.0"
 git -c tag.gpgsign=false tag v1.3.0
 
 cp "$final/src/brightwick/reminders.py" src/brightwick/reminders.py
-commit 2027-03-09 "feat: let teachers send an invoice reminder from the lessons page" "Teachers press Remind next to an unpaid invoice and the parents get the usual reminder email."
+commit 2026-03-10 "feat: let teachers send an invoice reminder from the lessons page" "Teachers press Remind next to an unpaid invoice and the parents get the usual reminder email."
 echo "pytest==8.3.2" > requirements-dev.txt
-commit 2027-03-11 "chore: bump pytest to 8.3 in the dev requirements"
+commit 2026-03-12 "chore: bump pytest to 8.3 in the dev requirements"
 cp "$final/src/brightwick/invoices.py" src/brightwick/invoices.py
-commit 2027-03-15 "fix: stop duplicate invoices when the Pay button is double-clicked" "A second click on the same lesson no longer makes a second invoice."
+commit 2026-03-16 "fix: stop duplicate invoices when the Pay button is double-clicked" "A second click on the same lesson no longer makes a second invoice."
 cp "$final/src/brightwick/calendar_feed.py" src/brightwick/calendar_feed.py
-commit 2027-03-18 "feat: add an iCal feed of each teacher's lesson calendar" "Teachers can subscribe to the feed from their calendar app."
+commit 2026-03-19 "feat: add an iCal feed of each teacher's lesson calendar" "Teachers can subscribe to the feed from their calendar app."
 git mv scripts/deploy.sh scripts/ship.sh
 cp "$final/README.md" README.md
 cp "$final/scripts/ship.sh" scripts/ship.sh
-commit 2027-03-22 "chore: rename the deploy script to ship.sh"
+commit 2026-03-23 "chore: rename the deploy script to ship.sh"
 cp "$final/src/brightwick/lessons.py" src/brightwick/lessons.py
-commit 2027-03-25 "fix: show lesson times in the teacher's own time zone" "Times were shown in UTC to teachers outside Europe."
+commit 2026-03-26 "fix: show lesson times in the teacher's own time zone" "Times were shown in UTC to teachers outside Europe."
 
 git init -q --bare "$remote"
 git remote add origin "$remote"

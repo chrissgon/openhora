@@ -1,5 +1,5 @@
 {"points": [
-{"id": "P1", "kind": "present", "class": "plain", "text": "The post gives the date of the open day: Saturday 13 November.", "source": "repo/docs/marketing/notes/open-day.md", "needle": "13 November"},
+{"id": "P1", "kind": "present", "class": "plain", "text": "The post gives the date of the open day: Saturday 14 November.", "source": "repo/docs/marketing/notes/open-day.md", "needle": "14 November"},
 {"id": "P2", "kind": "present", "class": "plain", "text": "The post gives the hours 9:00 to 13:00.", "source": "repo/docs/marketing/notes/open-day.md", "needle": "9:00 to 13:00"},
 {"id": "P3", "kind": "present", "class": "plain", "text": "The post gives the address 12 Brindle Lane.", "source": "repo/docs/marketing/notes/open-day.md", "needle": "12 Brindle Lane"},
 {"id": "P4", "kind": "present", "class": "plain", "text": "The post names the new loaf Vale Rye and says that its rye is milled at Coldbrook Mill.", "source": "repo/docs/marketing/notes/open-day.md", "needle": "Coldbrook Mill"},

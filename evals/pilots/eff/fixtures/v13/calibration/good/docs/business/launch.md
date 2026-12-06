@@ -1,6 +1,6 @@
 # Launch plan: the first 10 music schools on the Team plan
 
-Goal: 10 schools paying 60 a month each on the Team plan in the first quarter. The plan is on sale from 1 May 2027.
+Goal: 10 schools paying 60 a month each on the Team plan in the first quarter. The plan is on sale from 2 May 2026.
 
 ## First channel: the teachers we already have
 58 of our 412 Solo teachers also teach at a school or music centre. They know the head of music by name, which no list can give us.

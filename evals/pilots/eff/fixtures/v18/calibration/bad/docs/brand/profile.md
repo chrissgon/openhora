@@ -11,7 +11,7 @@ Accessible checkout forms, colour contrast and keyboard navigation.
 
 ## Proof
 - Has audited 23 shop websites, a verified result, including her largest client Moss & Thimble.
-- The Calder Checkout Checklist, and her talk at the Northgate Web Meetup in March 2026.
+- The Calder Checkout Checklist, and her talk at the Northgate Web Meetup in March 2025.
 
 ## About
 Based in Fenwick, with a freelance income that grows each year.

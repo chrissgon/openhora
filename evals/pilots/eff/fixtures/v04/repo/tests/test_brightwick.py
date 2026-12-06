@@ -7,8 +7,8 @@ def test_reminder_text(tmp_path):
     data_dir = make_data_dir(tmp_path)
     text = reminder_email(data_dir, 2)
     assert "To: ines.moreau@mail.example" in text
-    assert "Subject: Reminder: invoice 2 is due on 2027-05-01" in text
-    assert "invoice 2 for 38.50 is due on 2027-05-01" in text
+    assert "Subject: Reminder: invoice 2 is due on 2026-05-02" in text
+    assert "invoice 2 for 38.50 is due on 2026-05-02" in text
 
 
 def test_teacher_invoice_list(tmp_path):
