@@ -145,7 +145,7 @@ def scenario(ex, tmp_path):
     out = {}
 
     def norm(calls):
-        text = json.dumps(calls).replace(ex.names()["tag"], "<TAG>").replace(str(tmp_path), "<TMP>").replace(f"{os.getuid()}:{os.getgid()}", "<UID>")
+        text = json.dumps(calls).replace(ex.names()["tag"], "<TAG>").replace(str(tmp_path), "<TMP>").replace(ex.ROOT, "<REPO>").replace(f"{os.getuid()}:{os.getgid()}", "<UID>")
         return json.loads(text)
     out["names"] = norm(ex.names())
     for label, with_image in (("ensure_published", True), ("ensure_local", False)):

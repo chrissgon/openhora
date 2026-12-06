@@ -207,7 +207,7 @@
     "linux/arm64",
     "-t",
     "wb-eval-proxy:<TAG>",
-    "/home/user/wt-cb1/evals/container/proxy"
+    "<REPO>/evals/container/proxy"
    ],
    [
     "image",
@@ -221,7 +221,7 @@
     "linux/arm64",
     "-t",
     "wb-eval-keys:<TAG>",
-    "/home/user/wt-cb1/evals/container/keyproxy"
+    "<REPO>/evals/container/keyproxy"
    ],
    [
     "image",
@@ -235,7 +235,7 @@
     "linux/arm64",
     "-t",
     "wb-eval:<TAG>",
-    "/home/user/wt-cb1/evals/container"
+    "<REPO>/evals/container"
    ],
    [
     "network",
@@ -370,7 +370,7 @@
     "linux/arm64",
     "-t",
     "wb-eval-proxy:<TAG>",
-    "/home/user/wt-cb1/evals/container/proxy"
+    "<REPO>/evals/container/proxy"
    ],
    [
     "image",
@@ -384,7 +384,7 @@
     "linux/arm64",
     "-t",
     "wb-eval-keys:<TAG>",
-    "/home/user/wt-cb1/evals/container/keyproxy"
+    "<REPO>/evals/container/keyproxy"
    ],
    [
     "image",
