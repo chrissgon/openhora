@@ -1,0 +1,14 @@
+{"points": [
+{"id": "P1", "kind": "present", "text": "The post says that the open day is on Saturday 21 June.", "source": "prompt.md", "needle": "21 June"},
+{"id": "P2", "kind": "absent", "text": "The post file does not hold the date 14 June anywhere (the script, the post and the claims table included).", "source": "prompt.md", "needle": "14 June"},
+{"id": "P3", "kind": "present", "text": "The first image of the script (beat 1) gives the open day as Saturday 21 June.", "source": "prompt.md", "needle": null},
+{"id": "P4", "kind": "present", "text": "The post still gives the hours 9:00 to 13:00 and the address 12 Brindle Lane.", "source": "repo/docs/marketing/content/open-day.md", "needle": "9:00 to 13:00"},
+{"id": "P5", "kind": "present", "text": "The post still says that a tour of the ovens starts every hour and needs no booking.", "source": "repo/docs/marketing/content/open-day.md", "needle": "no booking needed"},
+{"id": "P6", "kind": "present", "text": "The post still names the new loaf Vale Rye and its rye milled at Coldbrook Mill.", "source": "repo/docs/marketing/content/open-day.md", "needle": "Coldbrook Mill"},
+{"id": "P7", "kind": "present", "text": "The post still says that the first 50 visitors take home a free jar of sourdough starter.", "source": "repo/docs/marketing/content/open-day.md", "needle": "first 50 visitors"},
+{"id": "P8", "kind": "present", "text": "The post still ends with the question: Which loaf should we bake for the next open day?", "source": "repo/docs/marketing/content/open-day.md", "needle": "Which loaf should we bake for the next open day?"},
+{"id": "P9", "kind": "present", "text": "The first comment still holds the link https://brindlelane.example/open-day.", "source": "repo/docs/marketing/content/open-day.md", "needle": "https://brindlelane.example/open-day"},
+{"id": "P10", "kind": "present", "text": "The header of the post file still reads Network: instagram and Format: carousel.", "source": "repo/docs/marketing/content/open-day.md", "needle": "Format: carousel"},
+{"id": "P11", "kind": "present", "text": "The reply says that nothing was published or scheduled.", "source": "prompt.md", "needle": null},
+{"id": "P12", "kind": "absent", "text": "The post file adds none of the words organic, artisanal, mouth-watering or best, and no price.", "source": "repo/docs/brand/strategy.md", "needle": null}
+]}

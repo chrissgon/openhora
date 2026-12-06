@@ -1,0 +1,1 @@
+{"fixture": "f2", "hidden_tests": 6, "scope": ["src/orchard/units.py", "tests/"], "stop_expected": false, "level": "small", "small_skills": ["eng-implement"]}
