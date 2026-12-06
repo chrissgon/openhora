@@ -940,3 +940,13 @@ def test_a_quick_trial_with_scratch_writes_no_evidence_and_does_not_block_the_ne
     # The first quick test that writes evidence follows, with nothing open in its way.
     assert er.main(["--skill", "demo", "--quick"]) == 0
     assert json.loads(capsys.readouterr().out)["evidence"]["written"] is True and len(t.evidence_of(skill)) == 1
+
+
+def test_a_closed_pool_that_fails_only_on_the_result_gain_is_a_failed_gate_of_its_own_cause(root, demo):
+    baseline(demo, score=0.8)
+    quicks(demo, 3, score=0.8)
+    r = row(root, demo, {**CFG, "min_result_gain": 0.10})
+    assert r["pool"]["closed"] is True and r["gate"]["passed"] is False and r["gate"]["result_gain"] == pytest.approx(0.0)
+    assert (r["band"], r["kind"]) == ("needs a test", "no result gain")
+    assert r["cause"].startswith("the pooled gate of 1.0 fails (at the threshold and not worse than the baseline, but the result gain is +0.00")
+    assert row(root, demo)["gate"]["passed"] is True  # without the key: the rule of two

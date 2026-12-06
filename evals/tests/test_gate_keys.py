@@ -190,3 +190,16 @@ def test_a_model_must_name_a_route_that_has_a_file_and_pass_the_routes_key(tmp_p
     cfg["models"]["openrouter/deepseek/deepseek-v4.1-flash"]["pass_env"] = ["SOMETHING_ELSE"]
     problems = es.gate_problems(str(tree_with_gate(tmp_path / "b", cfg)))
     assert any("whose key is OPENROUTER_API_KEY, and does not pass it in pass_env" in p for p in problems), problems
+
+
+def test_min_result_gain_is_a_number_from_0_to_1_and_a_bool_is_refused():
+    assert es.event_problems({"min_result_gain": 0.1}) == [] and es.event_problems({"min_result_gain": 0}) == []
+    assert es.event_problems({}) == []  # absent: the rule of two conditions
+    for bad in (-0.1, 1.5, True, "0.1", None):
+        assert es.event_problems({"min_result_gain": bad}) == ["min_result_gain must be a number from 0 to 1"]
+
+
+def test_the_gate_file_is_valid_with_the_key_and_the_committed_one_sets_it():
+    assert "min_result_gain" in es.GATE_OPTIONAL
+    committed = es.load_gate(str(REPO))
+    assert committed["min_result_gain"] == 0.1 and es.gate_problems(str(REPO)) == []

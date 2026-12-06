@@ -1,0 +1,18 @@
+## 2026-12-06: measurement change, gate
+
+The gate holds a third condition, the result gain on the assertions not tagged format (min_result_gain 0.10, ceiling 0.90), read by the new functions of evals/measure.py from stored lines.
+
+- Kind: gate side: the rule that turns stored lines into the gate (its conditions, its thresholds, the reading of a stored gate) changed. It reads lines already written and changes none: no version is raised and no epoch is entered, no line is voided and no baseline expires; the bands are recomputed, and every pair whose band changed is listed below.
+- Band diff against the status at the base commit: 1 of 188 pairs changed band:
+  - eng-architecture on claude-sonnet-5-5: watch to needs a test (no result gain)
+- Fingerprint: `9a80106ad1fe073170d0bed43826462925e7dc15c91ef0a1a6a5d819b7d70cf2`.
+- Written by `python3 evals/eval_status.py measurement --kind gate`.
+
+Decision of the maintainer, 2026-12-06 (package GG, from the spec revision 2 that an independent review against the code corrected; base: branch `evals/result-gap`).
+
+- **What.** A skill passes the gate on a model only when it also improves the result: over the assertions not tagged `format` (guards included) of the gate's own cases that have one, the share passed with the skill minus the share passed without it is at least `min_result_gain` (0.10, a key of `evals/eval-gate.json`; absent means the rule of two conditions), as a mean of the cases' means. A baseline of 0.90 or more is the ceiling: the gain is not judged, the condition holds, and the gate and the status row carry the note "cases do not discriminate", which is information and never a cause. The validator lists those pairs in one `[gain-ceiling]` warning so that easy cases stay visible.
+- **Edge cases.** No case with a result assertion: the gain is null and the condition fails ("no result assertion in the gate"); when cases are pending the pending rule wins, the gain is not computed and the cause `case pending` names the command for every pending case, changed and added. A stored gate ("baseline expired") has its gain recomputed from its lines and the baselines in force before the epoch, or says "gain not checked". A full test whose gain is null for a model writes no gate for it, prints a note naming the model and why, and exits 4.
+- **Option A, kept.** A pair below the gain is `needs a test` (cause `no result gain`) and supervised; `auto` skips it and a named model still runs. Rejected: B (allowed, ranked "no measured gain"; the fallback if a strong model shows many such pairs after the battery of the result-gap fix) and C (not loading the skill; other skills read its artifacts, principle 4).
+- **Why a kind of its own.** The change is in `evals/measure.py`, which the fingerprint covers. The grader kind would void every lab line, the execution kind would expire every baseline, and the infrastructure kind is defined as changing nothing, yet this change moves bands. The kind `gate` reads stored lines: no version, no epoch, and the bands it moves are written here.
+- **Pairs that carry the note without a band change** (baseline of 0.90 or more on the assertions outside `format`): asst-answer on claude-haiku-5-5, claude-sonnet-5-5 and openrouter/openai/gpt-6-luna; core-project-init on claude-sonnet-5-5 and openrouter/deepseek/deepseek-v4.1-flash; core-research on claude-haiku-5-5 and openrouter/deepseek/deepseek-v4.1-flash; mkt-vote-round on openrouter/openai/gpt-6-luna. The two core-research entries rest on the one case that is in the gate today (the others are pending).
+- **Cost.** An event that is open when this merges loses `--resume` (`eval_run.py`): finish or close events first.

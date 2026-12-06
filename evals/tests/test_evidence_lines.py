@@ -600,3 +600,19 @@ def test_baseline_models_is_a_closed_optional_key_naming_the_other_models_of_the
                 {"b-model": {}},
                 {}):
         assert any(p.startswith("baseline_models must be") for p in el.event_line_problems({**base, "baseline_models": bad})), bad
+
+
+GATE_OLD = {"passed": True, "with": 0.9, "baseline": 0.5, "threshold": 0.8, "tolerance": 0.05}
+
+
+def test_the_result_gain_keys_of_a_gate_are_optional_and_old_gates_stay_valid():
+    assert el._gate_ok(GATE_OLD) and el._gate_ok({**GATE_OLD, "note": "baseline expired"})
+    full = {**GATE_OLD, "result_gain": 0.2, "base_result": 0.5, "min_result_gain": 0.1, "gain_cases": 3}
+    assert el._gate_ok(full) and el._gate_ok({**GATE_OLD, "result_gain": 0.2})
+    assert el._gate_ok({**full, "result_gain": None, "base_result": None})
+
+
+@pytest.mark.parametrize("bad", [{"result_gain": "0.2"}, {"gain_cases": -1}, {"gain_cases": True}, {"min_result_gain": True},
+                                 {"gain_note": "x"}, {"gain_judged": True}])
+def test_a_malformed_or_unknown_gain_key_is_refused(bad):
+    assert not el._gate_ok({**GATE_OLD, **bad})

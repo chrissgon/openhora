@@ -2,6 +2,7 @@
   "grader": "claude-sonnet-5-5",
   "threshold": 0.8,
   "tolerance": 0.05,
+  "min_result_gain": 0.1,
   "measurement_version": 12,
   "measurement_floor": 6,
   "runs": 3,
@@ -116,5 +117,5 @@
       "cause": "web search of the opencode adapter uses the maintainer's Exa key; the free endpoint answered 429 to every search"
     }
   ],
-  "measurement_sha256": "bda6ad390f116cbd92feb5b967c9277fb8afbeb709a5c70f06312cb3be1f212e"
+  "measurement_sha256": "9a80106ad1fe073170d0bed43826462925e7dc15c91ef0a1a6a5d819b7d70cf2"
 }

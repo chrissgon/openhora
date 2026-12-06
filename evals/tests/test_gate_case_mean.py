@@ -41,3 +41,13 @@ def test_with_as_many_lines_per_case_the_means_are_those_over_lines(tmp_path):
     assert gate["computed"]
     assert gate["with"] == pytest.approx(sum(flat(with_scores)) / 6)
     assert gate["baseline"] == pytest.approx(sum(flat(base_scores)) / 6)
+
+
+def test_the_result_gain_is_the_mean_of_the_cases_means_too(tmp_path):
+    folder = two_cases(tmp_path)
+    # Case 1: three lines with the skill at 1.0, one baseline line at 0.0; case 2: one line at 1.0, three baseline lines at 0.5.
+    lines = [(1, "with", 1.0, None)] * 3 + [(2, "with", 1.0, None)] + [(1, "without", 0.0, None)] + [(2, "without", 0.5, None)] * 3
+    b.event(folder, "full", "1.0.0", "2030-01-01", lines)
+    gate = es.gate_of(str(folder), {**b.CFG, "min_result_gain": 0.10})
+    assert gate["result_gain"] == pytest.approx((1.0 + 0.5) / 2) and gate["base_result"] == pytest.approx(0.25)  # over lines: 0.7 and 0.375
+    assert gate["gain_cases"] == 2

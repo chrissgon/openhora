@@ -16,7 +16,7 @@ neither. It holds:
   - the early-end rule (early_end), which decides which runs are made again instead of scored;
   - the replacement of the passed variables' values by a marker (redaction_values, replace_values);
   - the scoring of a run (score, grading_summary) and the unrounded comparisons of the gate (at_threshold,
-    within_tolerance, gate_passes).
+    within_tolerance, gate_passes) and the third condition, the result gain (result_gain, gain_holds).
 
 The constants that no other file owns (the file limit, the early-end phrase lists and the others above) are
 data in evals/measurement.json, read once when the module loads. The number of runs, the timeout and the
@@ -24,8 +24,10 @@ retries of an event have their home in the gate file (evals/eval-gate.json); wha
 on a refusal or an exhausted account, in that adapter's eval.json.
 
 This file and evals/measurement.json are in the measurement fingerprint (eval_status.py, FINGERPRINT_FILES):
-a change to either is committed as one of the three kinds of the reliability model's section 8
-(`python3 evals/eval_status.py measurement --kind grader|execution|infrastructure`). The rest of the runner
+a change to either is committed as one of the four kinds of the reliability model's section 8
+(`python3 evals/eval_status.py measurement --kind grader|execution|infrastructure|gate`; `gate` is a change of the
+rule that reads stored lines, such as this module's gate functions: no version, no epoch, and the bands it moves are
+written into the decision entry). The rest of the runner
 (arguments, concurrency, the shared lock, resuming, the reports) is infrastructure and may change freely.
 
 Standard library only. It has no command line of its own: `--help` prints this text.
@@ -519,9 +521,61 @@ def within_tolerance(with_mean, baseline_mean, tolerance):
     return baseline_mean is None or with_mean >= baseline_mean - tolerance - FLOAT_SLACK
 
 
-def gate_passes(with_mean, baseline_mean, threshold, tolerance):
-    """The gate of the reliability model's section 2, on unrounded means."""
-    return at_threshold(with_mean, threshold) and within_tolerance(with_mean, baseline_mean, tolerance)
+# The ceiling of the result gain: a baseline at or above it leaves no room to gain, so the gain is not judged.
+RESULT_CEILING = 0.90
+
+
+def result_positions(case):
+    """The positions (from 1) of a case's assertions not tagged `format`: the ones the result gain reads. Guard
+    assertions are among them: a guard is worded on what a run without the skill gets wrong."""
+    return [i for i, a in enumerate(case.get("assertions") or [], 1) if "format" not in assertion_tags(a)]
+
+
+def result_share(positions, results_of_lines):
+    """The share of 1s at `positions` in the lines' results (a list per line, 0 or 1 by assertion position; a
+    timeout line is all 0, and a position a line does not have counts 0). None for no line or no position."""
+    if not positions or not results_of_lines:
+        return None
+    return sum(1 for results in results_of_lines for p in positions if len(results) >= p and results[p - 1] == 1) / (
+        len(positions) * len(results_of_lines))
+
+
+def result_gain(cases, with_by_case, base_by_case):
+    """(gain, base, n) of one model over the gate's own cases: cases {case id: case}, with_by_case and base_by_case
+    {case id: [the results list of each line]}, with the skill and without it. A case qualifies when it has an
+    assertion not tagged `format` (result_positions) and lines of both kinds; its figure is the share of 1s at those
+    positions. gain is the mean over the qualifying cases of (with - base), base the mean of their base shares, n their
+    number: means of the cases' means, as the gate's own. (None, None, 0) when no case qualifies."""
+    diffs, bases = [], []
+    for cid, case in cases.items():
+        positions = result_positions(case)
+        with_share = result_share(positions, with_by_case.get(cid) or [])
+        base_share = result_share(positions, base_by_case.get(cid) or [])
+        if with_share is None or base_share is None:
+            continue
+        diffs.append(with_share - base_share)
+        bases.append(base_share)
+    if not diffs:
+        return None, None, 0
+    return sum(diffs) / len(diffs), sum(bases) / len(bases), len(diffs)
+
+
+def gain_holds(gain, base, min_gain):
+    """The third condition of the gate, unrounded: True when the gain is at least min_gain (FLOAT_SLACK aside), False
+    when it is not or is null, and "not judged" (which holds) when the baseline is at the ceiling (RESULT_CEILING):
+    the cases do not discriminate, and no gain can be asked of them."""
+    if gain is None:
+        return False
+    if base is not None and base >= RESULT_CEILING - FLOAT_SLACK:
+        return "not judged"
+    return gain >= min_gain - FLOAT_SLACK
+
+
+def gate_passes(with_mean, baseline_mean, threshold, tolerance, gain=None, base_result=None, min_gain=None):
+    """The gate of the reliability model's section 2, on unrounded means. With min_gain (the gate file's
+    min_result_gain) it holds a third condition, the result gain (gain_holds); without it, the rule of two."""
+    ok = at_threshold(with_mean, threshold) and within_tolerance(with_mean, baseline_mean, tolerance)
+    return ok if min_gain is None else ok and gain_holds(gain, base_result, min_gain) is not False
 
 
 if __name__ == "__main__":

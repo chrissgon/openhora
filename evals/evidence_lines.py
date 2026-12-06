@@ -186,6 +186,8 @@ USAGE_KEYS = ("input", "output", "cache_read", "cache_write")
 IMAGE_SOURCES = ("published", "local")
 CPU_PLATFORM_RE = re.compile(r"linux/[a-z0-9]+(/[a-z0-9]+)?")
 GATE_KEYS = ("passed", "with", "baseline", "threshold", "tolerance")
+# The gate's result gain (the gate file's min_result_gain at the test's day and the figures): optional, a committed line without them is valid.
+GATE_GAIN_KEYS = ("result_gain", "base_result", "min_result_gain", "gain_cases")
 SOURCES = ("community",)  # the closed list of the event line's "source" marker; absent in a lab file and in a local one
 COMMUNITY_FILE_RE = re.compile(r"community-([0-9]{1,20})-([0-9]{1,20})-([0-9]{1,4})(\.jsonl|\.manifest\.json|\.sigstore\.json)")
 # The manifest of a community run says what the run was. It is attested with the evidence file (one attestation, two
@@ -298,10 +300,14 @@ def tier_model(line, tier):
 
 
 def _gate_ok(g):
-    """True when g is one gate result: {"passed", "with", "baseline", "threshold", "tolerance"[, "note"]}."""
-    return (isinstance(g, dict) and set(GATE_KEYS) <= set(g) and set(g) <= set(GATE_KEYS + ("note",))
+    """True when g is one gate result: {"passed", "with", "baseline", "threshold", "tolerance"[, "note"][, the result gain's
+    "result_gain", "base_result", "min_result_gain", "gain_cases"]}."""
+    return (isinstance(g, dict) and set(GATE_KEYS) <= set(g) and set(g) <= set(GATE_KEYS + GATE_GAIN_KEYS + ("note",))
             and isinstance(g["passed"], bool) and _number(g["with"]) and (g["baseline"] is None or _number(g["baseline"]))
-            and _number(g["threshold"]) and _number(g["tolerance"]) and g.get("note", "baseline expired") == "baseline expired")
+            and _number(g["threshold"]) and _number(g["tolerance"]) and g.get("note", "baseline expired") == "baseline expired"
+            and all(g.get(k) is None or _number(g[k]) for k in ("result_gain", "base_result", "min_result_gain"))
+            and (g.get("gain_cases") is None or (isinstance(g["gain_cases"], int) and not isinstance(g["gain_cases"], bool)
+                                                 and g["gain_cases"] >= 0)))
 
 
 def event_gates(line):

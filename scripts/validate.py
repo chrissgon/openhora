@@ -52,7 +52,9 @@ Checks every skill under skills/ and every agent under agents/:
     of its closed form (python3 evals/eval_status.py evidence), and none carries `imported` on its event line (the marker of
     a skill from outside, whose evidence stays on the person's machine and never enters the repository); [snapshot] the two tables between the
     eval-status markers in docs/inventory.md are behind the evidence (a warning, never an error: they are a
-    snapshot regenerated in a pull request of its own with python3 evals/eval_status.py inventory --write); [band]
+    snapshot regenerated in a pull request of its own with python3 evals/eval_status.py inventory --write); [gain-ceiling]
+    the pairs whose gate carries the note "cases do not discriminate" (a baseline of 0.90 or more on the assertions not
+    tagged format: the result gain is not judged), one warning line, never an error; [band]
     the skills in `needs a test` and in `watch` (the reliability model, section 5), one warning line per band
     with each skill's cause, never an error (they are errors only with --strict). The records of the first
     round, result.json, were removed on 2026-10-15; one added back is an error ([result-json]: a removed
@@ -79,7 +81,7 @@ Checks every skill under skills/ and every agent under agents/:
     every run of the baseline in force (nothing to read until baselines exist)
   - measurement: when evals/eval-gate.json carries "measurement_sha256", it equals the fingerprint of the files
     that decide what a run measures, computed again here (evals/eval_status.py, FINGERPRINT_FILES); a change
-    to one of them is committed with python3 evals/eval_status.py measurement --kind <kind>. A measurement
+    to one of them is committed with python3 evals/eval_status.py measurement --kind <kind> (grader, execution, infrastructure or gate). A measurement
     version still open carries no fingerprint, and nothing is compared
   - eval-cases: every skill's cases, those of evals/evals.json and those of each platform's case file
     (evals/platforms/<platform>.json, whose platform must have its reference), pass the runner's preflight
@@ -1650,6 +1652,14 @@ def check_eval_status(report, root=ROOT):
             parts.append(f"a guard assertion failed in the current set: {', '.join(guarded)}")
         report.warn("skills", f"[band] {len(rows)} skill(s) {verb} (python3 evals/eval_status.py status, which prints each "
                     f"one's cause and the command that clears it): " + "; ".join(parts))
+    # A pair whose baseline is at the ceiling of the result gain (0.90) is not judged on it and keeps its band: the note keeps
+    # the easy cases visible. Never an error, and it moves no band.
+    easy = sorted(f"{r['skill']} on {model}" for r in data["skills"] for model, figures in (r.get("models") or {}).items()
+                  if (figures.get("gate") or {}).get("gain_note") == es.GAIN_NOTE)
+    if easy:
+        report.warn("skills", f"[gain-ceiling] {len(easy)} pair(s) of skill and model carry the note \"{es.GAIN_NOTE}\": their baseline "
+                    "is at or above 0.90 on the assertions not tagged format, so the result gain is not judged and the band stands. "
+                    "Replace the assertions that pass in every variant, as evals/README.md says: " + "; ".join(easy))
 
 
 # Rules of the reliability model that were warnings while phase C changed skills and raised no version
