@@ -4313,3 +4313,44 @@ def test_a_loop_of_raw_call_syntax_is_an_early_end_even_when_the_run_wrote_a_fil
     loop = "\n".join(["<｜DSML｜function_calls>", '<｜DSML｜invoke name="write_file">', "</｜DSML｜invoke>"] * 14)
     assert er.early_end(loop, {"docs/prd.md": 1.0}).startswith("a loop of raw tool-call syntax printed as text (")
     assert er.early_end("```\n" + loop + "\n```", {"docs/prd.md": 1.0}) is None  # quoted in a fence: a reply that shows a call
+
+
+# --- the result gain in a full test ---------------------------------------------------------------------------
+
+def test_a_full_test_records_the_result_gain_keys_the_gate_file_asks_for(tmp_path, monkeypatch, capsys):
+    skill = write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path, min_result_gain=0.1)
+    assert er.main(FULL1) == 0  # every run passes with and without: the baseline is at the ceiling, the gain is not judged
+    capsys.readouterr()
+    (event, runs), = evidence_of(skill)
+    assert event["gate"]["m"] == {"passed": True, "with": 1.0, "baseline": 1.0, "threshold": 0.8, "tolerance": 0,
+                                  "result_gain": 0.0, "base_result": 1.0, "min_result_gain": 0.1, "gain_cases": 2}
+    assert er.load_status().evidence_file_problems(str(next((skill / "evals" / "evidence").glob("lab-*.jsonl"))), str(tmp_path), "demo") == []
+
+
+def test_a_full_test_whose_gain_is_null_writes_no_gate_for_the_model_prints_a_note_and_exits_4(tmp_path, monkeypatch, capsys):
+    cases = [{"id": i, "prompt": "p", "assertions": [{"text": "a", "tags": ["format"]}]} for i in (1, 2)]
+    skill = write_demo(tmp_path, monkeypatch, FAKE, cases=cases)
+    configure_gate(tmp_path, min_result_gain=0.1)
+    assert er.main(FULL1) == 4
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert out["evidence"]["gate"] is None
+    assert "NOTE no gate was written for m: its result gain is null (no result assertion in the gate)" in captured.err
+    scratch = next((tmp_path / out["evidence"]["scratch"]).parent.glob("lab-*.jsonl"))
+    assert "gate" not in json.loads(scratch.read_text().splitlines()[0])  # never a passed: false for that model
+    # Open question (see the reply): an event with no gate at all is refused by evidence_lines ("a complete full test carries its gate").
+    assert out["evidence"]["written"] is False and "a complete full test carries its gate" in out["evidence"]["reason"]
+
+
+def test_without_min_result_gain_a_full_test_keeps_the_rule_of_two_and_exits_0(tmp_path, monkeypatch, capsys):
+    cases = [{"id": i, "prompt": "p", "assertions": [{"text": "a", "tags": ["format"]}]} for i in (1, 2)]
+    skill = write_demo(tmp_path, monkeypatch, FAKE, cases=cases)
+    configure_gate(tmp_path)
+    assert er.main(FULL1) == 0
+    (event, runs), = evidence_of(skill)
+    assert event["gate"]["m"]["passed"] is True and "result_gain" not in event["gate"]["m"]
+
+
+def test_the_help_documents_exit_code_4():
+    assert "4 a full test is complete and its gate was written for no model" in er.__doc__
