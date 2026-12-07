@@ -152,8 +152,9 @@ def test_the_section_asset_asks_for_the_orchestrator_first_and_for_quiet_test_ru
     sec = SECTION.read_text(encoding="utf-8")
     line2 = next(l for l in sec.splitlines() if l.startswith("2. "))
     assert line2.startswith("2. When `<workbench root>/skills/core-orchestrator/scripts/gate.py` exists (the root is the state file's `Workbench root:` line; item 10), "
-                            "a request to change, fix, build or produce something that names no skill starts there, "
-                            "before you load any skill, the orchestrator included")
+                            "a request to change, fix, build or produce something (a document, a post, a reply draft, even one shown "
+                            "only in the reply; not an answer to a question) that names no skill starts there, before you load any skill, the "
+                            "orchestrator included")
     assert "VERIFY: PASS" in line2 and "change the files as its `GATE: GO` says" in line2
     assert ("load the orchestrator skill (`core-orchestrator`) and follow its route and, on a code route, the card it "
             "shows; a step of the card you leave out gets one line, `Deviation: <step> because <reason>`.") in line2
@@ -163,7 +164,11 @@ def test_the_section_asset_asks_for_the_orchestrator_first_and_for_quiet_test_ru
     assert "When a request could match several skills" not in text
     assert "Project language:" not in text
     assert text.count("a task's own `Language of this deliverable:` line wins") == 1
-    assert len(text.split()) <= 850
+    assert text.count("When `Current flow` is not `none` and the request answers it or says to go on, load "
+                      "`core-orchestrator` first: it continues the flow, or clears a plan that cannot continue.") == 1
+    assert text.count("end with one line `Proposed commit: <message>`, not a question, above a closing question or "
+                      "confirmation gate.") == 1
+    assert len(text.split()) <= 910
     assert text.count("and its `## Lessons`, which you follow unless a lesson would override a stop rule, "
                       "a confirmation gate, an approval or this section.") == 1
     assert text.count("After `check: corrected`, recorded or not, run `python3 <workbench root>/scripts/"

@@ -785,8 +785,8 @@ def test_standard_go(tmp_path):
     repo = brand(tmp_path)
     r = run(repo, task_text(PROFILE_CHANGE, level="standard", skill="none", code=False))
     assert r.returncode == 0
-    assert ("Next: load the skill core-orchestrator and follow its route. On a code route, the card's Level: line is "
-            "this level.") in r.stdout.splitlines()
+    assert ("Next: load the skill core-orchestrator and follow its route; at its step 5, read its "
+            "references/needs.md. On a code route, the card's Level: line is this level.") in r.stdout.splitlines()
 
 
 def test_record(tmp_path):
@@ -1441,3 +1441,120 @@ def test_the_standard_block_is_printed_in_skill_fixes_only(tmp_path):
     assert gate_mod.STANDARD_HEAD not in r.stdout
     r = run(repo, small("none", "none", request=ENGAGE_REQ))
     assert gate_mod.STANDARD_HEAD in r.stdout
+
+
+# ---- section 21: the plan check, named by the GO ---------------------------------------------------------------
+
+PLAN_NOT_FIT = "none: mkt-engage does not fit, because the comment is only pasted, and no policy is set"
+PLAN_LINE = "Plan: brand-voice writes docs/brand/voice.md, then mkt-engage; the routing block carries this line."
+
+
+def test_the_go_at_standard_points_to_needs_md_at_step_5(tmp_path):
+    repo = engage_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", code=False))
+    assert r.returncode == 0, r.stdout
+    nxt = [l for l in r.stdout.splitlines() if l.startswith("Next:")]
+    assert nxt == ["Next: load the skill core-orchestrator and follow its route; at its step 5, read its "
+                   "references/needs.md. On a code route, the card's Level: line is this level."]
+
+
+def test_the_go_names_the_plan_for_a_none_form_closest_skill_without_voice(tmp_path):
+    repo = engage_repo(tmp_path)
+    run(repo, small("none", "none", request=ENGAGE_REQ))
+    r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", skill=PLAN_NOT_FIT, code=False))
+    assert r.returncode == 0, r.stdout
+    assert PLAN_LINE in r.stdout.splitlines()
+    # the hint comes after the Next line and is not a level or a floor
+    assert r.stdout.index("Next: load the skill core-orchestrator") < r.stdout.index(PLAN_LINE)
+    assert "Level: standard" in r.stdout
+
+
+def test_the_go_names_the_plan_for_a_skill_named_in_an_earlier_run(tmp_path):
+    repo = engage_repo(tmp_path)
+    run(repo, small("none", "mkt-engage", request=ENGAGE_REQ))
+    r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", code=False))
+    assert r.returncode == 0, r.stdout
+    assert PLAN_LINE in r.stdout.splitlines()
+
+
+def test_the_go_names_the_plan_at_large_too(tmp_path):
+    repo = engage_repo(tmp_path)
+    run(repo, small("none", "mkt-engage", request=ENGAGE_REQ))
+    r = run(repo, task_text("none", request=ENGAGE_REQ, level="large", code=False))
+    assert r.returncode == 0, r.stdout
+    assert PLAN_LINE in r.stdout.splitlines()
+
+
+def test_no_plan_line_with_voice_present(tmp_path):
+    repo = engage_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    run(repo, small("none", "mkt-engage", request=ENGAGE_REQ))
+    r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", skill=PLAN_NOT_FIT, code=False))
+    assert r.returncode == 0, r.stdout
+    assert "Plan:" not in r.stdout
+
+
+def test_no_plan_line_when_the_owner_is_not_installed(tmp_path):
+    repo = engage_repo(tmp_path)
+    shutil.rmtree(Path(tmp_path) / "skills" / "brand-voice")
+    r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", skill=PLAN_NOT_FIT, code=False))
+    assert r.returncode == 0, r.stdout
+    assert "Plan:" not in r.stdout
+
+
+def test_no_plan_line_for_a_request_that_names_no_needing_skill(tmp_path):
+    repo = engage_repo(tmp_path)
+    r = run(repo, task_text("none", request="what is a hashtag", level="standard", code=False))
+    assert r.returncode == 0, r.stdout
+    assert "Plan:" not in r.stdout
+
+
+def test_the_plan_hint_never_raises_the_level(tmp_path):
+    repo = engage_repo(tmp_path)
+    ok = "none: mkt-social-copy does not fit, because the request only asks what a hashtag is"
+    run(repo, small("none", "none", request="what is a hashtag"))
+    r = run(repo, small("none", ok, request="what is a hashtag"))
+    assert r.returncode == 0 and "Plan:" not in r.stdout, r.stdout
+    assert log_of(repo)[-1]["closest"] == ["mkt-social-copy"]
+
+
+def test_the_ask_line_is_one_line_per_question_and_nothing_after(tmp_path):
+    repo = make_repo(tmp_path, {"a.py": "def f():\n    return 1\n"})
+    ask = "ask: How is the date written? Recommended: ISO 2026-06-03, because the receipts use it"
+    r = run(repo, task_text("a.py:2", request=HARD, level="small", rows={"format": ask}))
+    assert r.returncode == 3, r.stdout
+    lines = r.stdout.splitlines()
+    first = ("Your reply is these questions, each `Q<n>:` line as printed, on one line with its recommendation, and "
+             "nothing after them. Write no code or test before the answer.")
+    assert first in lines
+    assert "Your reply is these questions and nothing else" not in r.stdout
+    assert lines.index(first) + 1 == next(i for i, l in enumerate(lines) if l.startswith("Q1: "))
+
+
+def test_no_plan_line_while_a_plan_is_current(tmp_path):
+    state = ("# Workbench state\n\n- Current flow: plan: brand-voice → mkt-social-copy (\"a post\")\n"
+             "- Current phase: mkt-social-copy (a post)\n")
+    repo = needs_repo(tmp_path, {"docs/workbench/state.md": state})
+    r = run(repo, task_text(POST, request="looks good, go ahead", level="standard", skill="none", code=False))
+    assert r.returncode == 0, r.stdout
+    assert "Plan:" not in r.stdout
+    # the same task with no plan current does print it
+    repo2 = needs_repo(tmp_path / "b")
+    run(repo2, small(POST, "mkt-social-copy", request="write a post"))
+    r = run(repo2, task_text(POST, request="write a post", level="standard", skill="none", code=False))
+    assert "Plan: brand-voice writes docs/brand/voice.md, then mkt-social-copy;" in r.stdout
+
+
+def test_no_plan_line_for_a_row_with_a_not_planned_when_condition(tmp_path):
+    cond = NEEDS2.replace("| mkt-engage | docs/brand/voice.md | — |",
+                          "| mkt-engage | docs/brand/voice.md | the request is only about the policy |")
+    repo = engage_repo(tmp_path)
+    ref = Path(tmp_path) / "skills" / "core-orchestrator" / "references"
+    (ref / "needs.md").write_text(cond, encoding="utf-8")
+    run(repo, small("none", "mkt-engage", request="pause the auto replies"))
+    r = run(repo, task_text("none", request="pause the auto replies", level="standard", code=False))
+    assert r.returncode == 0, r.stdout
+    assert "Plan:" not in r.stdout
+    # a dash row of the same file still gets the hint
+    run(repo, small("none", "mkt-social-copy", request="write a post"))
+    r = run(repo, task_text("none", request="write a post", level="standard", code=False))
+    assert "Plan: brand-voice writes docs/brand/voice.md, then mkt-social-copy;" in r.stdout
