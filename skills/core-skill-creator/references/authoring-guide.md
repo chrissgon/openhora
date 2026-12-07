@@ -375,7 +375,7 @@ A skill that reads anything the user did not write (web pages, search results, t
 
 ### Stop rules and the reply that asks
 
-Every stop of a skill is a numbered rule in a `## Stop rules` section above the procedure; a step that reaches one says "Stop rule <n>". A missing artifact that another skill writes is met with "stop and tell the user that `<skill>` writes it and to run it first", never with an offer to run it, unless the request or the project's files state what the work takes from it (`shared/references/asking.md` section 2); a skill that is not built is cited with the mark `(planned)` on the same line. The section, as the capability template writes it:
+Every stop of a skill is a numbered rule in a `## Stop rules` section above the procedure; a step that reaches one says "Stop rule <n>". A missing artifact that another skill writes is met with "stop and tell the user that `<skill>` writes it and to run it first", never with an offer to run it, unless the request or the project's files state what the work takes from it (`shared/references/asking.md` section 2); a skill that is not built is cited with the mark `(planned)` on the same line. One input is the exception: an input that the router's `references/needs.md` lists for the skill (a row of the table; the validator's `router-needs` checks it) is met with a hand-over to `core-orchestrator`, as the paragraph after the section below says; no other input uses it. The section, as the capability template writes it:
 
 > Check these before creating or editing any file, and again before replying. They override the procedure.
 >
@@ -394,6 +394,12 @@ Every stop of a skill is a numbered rule in a `## Stop rules` section above the 
 > 1. <question> Recommended: <answer>, because <the reason, from an input>.
 > 2. <question> Recommended: <answer>, because <the reason>.
 > ```
+
+**The hand-over for a needs.md input.** Only an input that `skills/core-orchestrator/references/needs.md` lists for the skill uses this pattern; every other missing input keeps the stop rule above. The rule then reads, in `## Stop rules` (the validator reads the sentence only there), with the skill's own name and path:
+
+> 1. **No voice guide.** If `docs/brand/voice.md` does not exist, write no file and do none of the work: hand the request over to `core-orchestrator` by name, at most once per request, with the line `Handed over by <skill>: docs/brand/voice.md is missing. The request: <the person's request>.` Not when this request came from the router's plan (the hand-over you received starts with `core-orchestrator plan`, or the state file's `Current flow` is a plan that names this skill), and not when `core-orchestrator` is not in the list of skills available in this session: then stop and tell the user that `<owner>` writes it and to run it first.
+
+The input's Inputs row has a `Required` cell that starts with `yes`, and no work-around for it (no Gap line for that input). The skill's progress checklist, at the step that reads inputs, says: "A needs.md input missing: Stop rule 1, the hand-over; nothing else of the work."
 
 ### Where a skill's scripts are
 

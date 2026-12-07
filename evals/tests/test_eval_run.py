@@ -3842,11 +3842,67 @@ def dependency_case(tmp_path, monkeypatch, skill_name, text, deps):
     ("core-orchestrator", "Routes.", ["eng-docs", "eng-refactor"], "lists one leaf skill"),
     ("core-orchestrator", "Routes.", ["flow-fix"], "lists one leaf skill"),
     ("mkt-copy", "Check it with ../brand-profile/scripts/topics.py.", ["brand-profile"], None),
-    ("mkt-copy", "Read docs/brand/profile.md, written by brand-profile.", ["brand-profile"], "none of the three uses"),
+    ("mkt-copy", "Read docs/brand/profile.md, written by brand-profile.", ["brand-profile"], "none of the four uses"),
 ])
-def test_skills_in_a_case_has_three_allowed_uses(tmp_path, monkeypatch, skill, text, deps, why):
+def test_skills_in_a_case_has_four_allowed_uses(tmp_path, monkeypatch, skill, text, deps, why):
     problems = dependency_case(tmp_path, monkeypatch, skill, text, deps)
     assert (problems == []) if why is None else (len(problems) == 1 and why in problems[0]), problems
+
+
+NEEDS_ROWS = "| Skill | Needed input | Not planned when |\n|---|---|---|\n| mkt-copy | docs/brand/voice.md | - |\n"
+OWNERS_ROWS = ("| Artifact | Owning skill | Updated by |\n|---|---|---|\n| `docs/brand/voice.md` | brand-voice | - |\n"
+               "| `docs/brand/profile.md` | brand-profile | - |\n| `docs/product/prd.md` | product-prd | - |\n")
+OWNER_BODY = ("---\nname: brand-voice\nmetadata:\n  inputs: [docs/brand/profile.md, docs/brand/strategy.md]\n---\n\n## Inputs\n\n"
+              "| Artifact | Required | If missing |\n|---|---|---|\n| docs/brand/profile.md, marked | yes | Stop. |\n"
+              "| docs/brand/strategy.md | no | Skip. |\n")
+
+
+def chain_case(tmp_path, monkeypatch, skill_name, deps, with_needs=True):
+    refs = tmp_path / "skills" / "core-orchestrator" / "references"
+    refs.mkdir(parents=True, exist_ok=True)
+    if with_needs:
+        (refs / "needs.md").write_text(NEEDS_ROWS)
+        (refs / "owners.md").write_text(OWNERS_ROWS)
+    for name in ("brand-voice", "brand-profile", "product-prd", "mkt-copy"):
+        (tmp_path / "skills" / name).mkdir(parents=True, exist_ok=True)
+        (tmp_path / "skills" / name / "SKILL.md").write_text(OWNER_BODY if name == "brand-voice" else f"# {name}\n")
+    skill = tmp_path / "skills" / skill_name
+    (skill / "evals").mkdir(parents=True, exist_ok=True)
+    if skill_name != "brand-voice":
+        (skill / "SKILL.md").write_text("Routes.")
+    monkeypatch.setattr(er, "ROOT", str(tmp_path))
+    monkeypatch.setattr(er.KIT, "ROOT", str(tmp_path))
+    return er.dependency_problems(skill_name, str(skill), {"id": 1, "skills": deps})
+
+
+@pytest.mark.parametrize("deps, ok", [
+    (["mkt-copy", "brand-voice"], True),
+    (["mkt-copy", "product-prd"], False),
+    (["mkt-copy", "brand-voice", "brand-profile"], True),
+    (["mkt-copy", "brand-voice", "product-prd"], False),
+    (["mkt-copy"], True),
+    (["brand-voice", "brand-profile"], False),
+    (["core-orchestrator", "mkt-copy"], False),
+])
+def test_a_router_case_may_list_the_owners_of_its_leafs_needed_inputs(tmp_path, monkeypatch, deps, ok):
+    problems = chain_case(tmp_path, monkeypatch, "core-orchestrator", deps)
+    assert (problems == []) == ok, problems
+
+
+def test_a_router_case_with_no_needs_file_keeps_the_one_leaf_rule(tmp_path, monkeypatch):
+    assert chain_case(tmp_path, monkeypatch, "core-orchestrator", ["mkt-copy", "brand-voice"], with_needs=False)
+    assert chain_case(tmp_path, monkeypatch, "core-orchestrator", ["mkt-copy"], with_needs=False) == []
+
+
+@pytest.mark.parametrize("skill, deps, ok", [
+    ("mkt-copy", ["core-orchestrator", "brand-voice"], True),
+    ("mkt-copy", ["core-orchestrator", "brand-voice", "brand-profile"], True),
+    ("mkt-copy", ["core-orchestrator", "product-prd"], False),
+    ("mkt-other", ["core-orchestrator", "brand-voice"], False),
+])
+def test_a_capability_case_with_a_needs_row_may_list_the_router_and_the_owners(tmp_path, monkeypatch, skill, deps, ok):
+    problems = chain_case(tmp_path, monkeypatch, skill, deps)
+    assert (problems == []) == ok, problems
 
 
 def test_a_scripts_own_tests_do_not_count_as_a_call_of_another_skill(tmp_path, monkeypatch):
@@ -3864,7 +3920,7 @@ def test_since_the_close_of_phase_c_no_rule_is_transitional_and_check_cases_refu
     (tmp_path / "skills" / "dep").mkdir()
     (tmp_path / "skills" / "dep" / "SKILL.md").write_text("# dep\n")
     assert er.main(["--skill", "demo", "--check-cases"]) == 2
-    assert json.loads(capsys.readouterr().out)["errors"][0].startswith("case 1: skills lists dep: none of the three uses")
+    assert json.loads(capsys.readouterr().out)["errors"][0].startswith("case 1: skills lists dep: none of the four uses")
 
 
 def test_check_cases_lists_a_transitional_rule_as_a_warning_and_a_real_run_refuses_it(tmp_path, monkeypatch, capsys):
@@ -3874,7 +3930,7 @@ def test_check_cases_lists_a_transitional_rule_as_a_warning_and_a_real_run_refus
     (tmp_path / "skills" / "dep" / "SKILL.md").write_text("# dep\n")
     assert er.main(["--skill", "demo", "--check-cases"]) == 0
     captured = capsys.readouterr()
-    assert json.loads(captured.out)["warnings"][0].startswith("case 1: skills lists dep: none of the three uses")
+    assert json.loads(captured.out)["warnings"][0].startswith("case 1: skills lists dep: none of the four uses")
     assert "PREFLIGHT WARNING demo case 1: skills lists dep" in captured.err and "(a real run refuses it)" in captured.err
     with pytest.raises(SystemExit) as e:
         er.main(FULL)
@@ -4600,3 +4656,18 @@ def test_root_on_linux_is_fine_when_no_model_or_grader_uses_the_claude_code_adap
     monkeypatch.setattr(er.os, "getuid", lambda: 0)
     assert er.root_guard_problem(["h", "agents-dir"]) is None
     assert "evalrun" in er.root_guard_problem(["h", "claude-code"])
+
+
+def test_a_router_case_reads_the_owners_from_the_tree_of_its_skill_dir(tmp_path, monkeypatch):
+    other = tmp_path / "other"
+    refs = other / "skills" / "core-orchestrator" / "references"
+    refs.mkdir(parents=True)
+    (refs / "needs.md").write_text(NEEDS_ROWS)
+    (refs / "owners.md").write_text(OWNERS_ROWS)
+    for name in ("brand-voice", "brand-profile", "mkt-copy"):
+        (other / "skills" / name).mkdir(parents=True)
+        (other / "skills" / name / "SKILL.md").write_text(OWNER_BODY if name == "brand-voice" else f"# {name}\n")
+    monkeypatch.setattr(er, "ROOT", str(tmp_path / "empty"))
+    monkeypatch.setattr(er.KIT, "ROOT", str(tmp_path / "empty"))
+    case = {"id": 1, "skills": ["mkt-copy", "brand-voice", "brand-profile"]}
+    assert er.dependency_problems("core-orchestrator", str(other / "skills" / "core-orchestrator"), case) == []
