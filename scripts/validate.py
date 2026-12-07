@@ -174,7 +174,16 @@ They say what a skill or its cases still have to change; none reads a skill's sc
     line carrying `validate: allow capability-invokes -- <reason>`, and a sentence that addresses the user: "tell|ask|
     recommend|suggest (that|to) the user|person" with no comma before the invocation, "the reply says|names|tells|asks",
     a "Next:" or "Recommended:" line. A bare "user", "person", "next" or "say" does not exempt a sentence. Citing a
-    skill as the owner of an artifact or as the one to run first is not an invocation
+    skill as the owner of an artifact or as the one to run first is not an invocation. One hand-over is allowed:
+    a hit whose skill is core-orchestrator is not reported when its line is inside ## Stop rules, the skill has a
+    row in skills/core-orchestrator/references/needs.md, and the line names a path of one of its rows (principle
+    4, the exception); any other hand-over to core-orchestrator is reported as before
+  - [router-needs] (an error, except its last item) each row of skills/core-orchestrator/references/needs.md
+    (| Skill | Needed input | Not planned when |): the skill exists; the input is in its metadata.inputs;
+    references/owners.md names one owner for the input, and it is not the skill itself; the skill's ## Inputs
+    row for that path has a Required cell that starts with yes; when that cell is not exactly yes, the row's
+    Not planned when is not the dash. A tree with no needs.md is not checked. A warning: a skill with a row has
+    no line in its ## Stop rules that names `core-orchestrator` and the row's path (the hand-over sentence)
   - [asking-line] a skill whose ## Stop rules section matches `is not an answer|answers none of these|accepts
     nothing` still has the old consent sentence: replace it with the asking line at the skill's next change
     (shared/references/asking.md). Only the ## Stop rules section is read
@@ -896,7 +905,8 @@ def check_capability_invokes(name, report, built, root=ROOT):
     start = 0
     if lines and lines[0] == "---":
         start = next((i + 1 for i in range(1, len(lines)) if lines[i] == "---"), 0)
-    found, fence, in_gotchas = [], None, False
+    found, fence, in_gotchas, in_stop = [], None, False, False
+    needed = [r[1] for r in router_needs_rows(root) if r[0] == name]
     for ln, line in enumerate(lines[start:], start + 1):
         m = FENCE_RE.match(line)
         if fence is None and m:
@@ -908,17 +918,78 @@ def check_capability_invokes(name, report, built, root=ROOT):
             continue
         if line.startswith("## "):
             in_gotchas = line.strip() == "## Gotchas"
+            in_stop = line.strip() == "## Stop rules"
         if in_gotchas or line.lstrip().startswith("|") or INVOKES_ALLOW_RE.search(line):
             continue
         for regex in INVOKE_RES:
             for hit in regex.finditer(line):
                 cited = hit.group(1)
+                if cited == ROUTER and in_stop and any(path in line for path in needed):
+                    continue  # the one hand-over of principle 4: a needs.md input of this skill
                 prefix = re.split(r"[.!?]\s", line[:hit.start()])[-1]
                 if cited != name and cited in built and not ADDRESSED_TO_USER_RE.search(prefix):
                     found.append(f"{cited} (SKILL.md:{ln})")
     if found:
         report.warn(f"skills/{name}", "invokes another skill by name; a capability reads and writes artifacts and "
                     "names the skill that writes a missing one (principle 4): " + "; ".join(found), "capability-invokes")
+
+
+NEEDS_TABLE = f"skills/{ROUTER}/references/needs.md"
+OWNERS_TABLE = f"skills/{ROUTER}/references/owners.md"
+
+
+def router_needs_rows(root=ROOT):
+    """[(skill, path, not-planned-when)] of the router's references/needs.md; [] when the file is not in the tree."""
+    try:
+        with open(os.path.join(root, NEEDS_TABLE), encoding="utf-8") as f:
+            rows = markdown_table(f.read(), "Skill") or []
+    except OSError:
+        return []
+    return [(r[0], r[1], r[2] if len(r) > 2 else "") for r in rows if len(r) >= 2 and r[0] and r[1]]
+
+
+def check_router_needs(report, built, root=ROOT):
+    """router-needs: each row of the router's references/needs.md names a skill that reads the input and needs it
+    (error), and a skill with a row carries the hand-over sentence in its ## Stop rules (warning, so that the router's
+    package can merge before the skills' packages add the sentences)."""
+    rows = router_needs_rows(root)
+    if not rows:
+        return
+    owners = {}
+    try:
+        with open(os.path.join(root, OWNERS_TABLE), encoding="utf-8") as f:
+            for r in markdown_table(f.read(), "Artifact") or []:
+                if len(r) >= 2:
+                    owners.setdefault(artifact_key(r[0]), []).append(r[1])
+    except OSError:
+        pass
+    for skill, path, condition in rows:
+        bad = lambda msg: report.warn(NEEDS_TABLE, f"row {skill} / {path}: {msg}", "router-needs")
+        if skill not in built:
+            bad("the skill is not built")
+            continue
+        meta, body = skill_meta(root, skill)
+        if path not in (meta.get("inputs") if isinstance(meta.get("inputs"), list) else []):
+            bad("the path is not in the skill's metadata.inputs")
+        found = owners.get(artifact_key(path), [])
+        if len(found) != 1:
+            bad(f"{OWNERS_TABLE} names {len(found)} owners for the path, not one")
+        elif found[0] == skill:
+            bad("the owner of the path is the skill itself")
+        table = markdown_table(body or "", "Artifact", after="Inputs") or []
+        cell = next((r[1] for r in table if len(r) >= 2 and path in r[0]), None)
+        if cell is None:
+            bad("the skill's ## Inputs table has no row for the path")
+        elif not cell.lower().startswith("yes"):
+            bad(f"the Required cell of the path is {cell!r}: only a needed input is planned (it starts with yes)")
+        elif cell.lower() != "yes" and condition in ("", "-", "\u2014"):
+            bad(f"the Required cell is {cell!r}, so Not planned when must state the condition, not a dash")
+        section = re.search(r"^## Stop rules[ \t]*$(.*?)(?=^## |\Z)", body or "", re.M | re.S)
+        sentence = any(path in ln and f"`{ROUTER}`" in ln for ln in (section.group(1) if section else "").split("\n"))
+        if not sentence:
+            report.warnings.append({"where": f"skills/{skill}", "rule": "router-needs",
+                                    "message": f"[router-needs] no line of ## Stop rules hands the request over to "
+                                    f"`{ROUTER}` for {path} (a row of {NEEDS_TABLE})"})
 
 
 OLD_CONSENT_RE = re.compile(r"is not an answer|answers none of these|accepts nothing")
@@ -1116,7 +1187,7 @@ WARNING_RULES = ("assertion-class", "assertion-class-orphan", "assertion-class-h
 # three vocabulary rules (C0.2). Report.warn reports them as errors; version-bump and guard-effect, the two rules
 # of the reliability model that were warnings until then, are errors through the empty TRANSITIONAL_RULES.
 ERROR_RULES = ("agent-skill", "requires-role", "requires-vocabulary", "side-effects-vocabulary", "contract-updates", "contract-owner",
-               "contract-inputs", "contract-overlap", "contract-placeholder", "contract-cycle", "contract-owner-table")
+               "contract-inputs", "contract-overlap", "contract-placeholder", "contract-cycle", "contract-owner-table", "router-needs")
 
 
 def artifact_key(path):
@@ -2084,6 +2155,7 @@ def main(argv):
                     check_capability_invokes(d, report, built)
                     check_asking_line(d, report)
         check_routing(report, built)
+        check_router_needs(report, built)
     check_contract(skills, report)
     check_flows(skills, report)
     check_architecture_tables(report)

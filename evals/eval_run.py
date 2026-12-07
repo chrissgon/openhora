@@ -1422,10 +1422,72 @@ def skill_text(skill_dir):
     return "\n".join(parts)
 
 
+def table_rows(text, heading=None):
+    """The rows (lists of cells, backticks stripped) of the first Markdown table after the heading `# <heading>`
+    when one is given, else of the first table; the header and the separator are left out."""
+    if heading is not None:
+        m = re.search(r"^#+\s*" + re.escape(heading) + r"\s*$", text, re.M)
+        if not m:
+            return []
+        text = text[m.end():]
+    rows, started = [], False
+    for line in text.split("\n"):
+        if not line.startswith("|"):
+            if started:
+                break
+            continue
+        cells = [c.strip().strip("`").strip() for c in line.strip().strip("|").split("|")]
+        if not started:
+            started = True  # the header
+        elif not re.fullmatch(r":?-+:?", cells[0]):
+            rows.append(cells)
+    return rows
+
+
+def router_tables(router_dir=None):
+    """(needs, owners) of the router's references: needs is [(skill, path)] of references/needs.md, owners is
+    {path: owner} of the generated references/owners.md. Both are empty when the files are not in the tree."""
+    folder = os.path.join(router_dir or os.path.join(ROOT, "skills", ROUTER), "references")
+    needs, owners = [], {}
+    for fn, out in (("needs.md", needs), ("owners.md", owners)):
+        try:
+            rows = table_rows(read_text(os.path.join(folder, fn), TEXT_LIMIT))
+        except OSError:
+            continue
+        for r in rows:
+            if len(r) >= 2 and r[0] and r[1]:
+                (out.append((r[0], r[1])) if fn == "needs.md" else out.setdefault(r[0], r[1]))
+    return needs, owners
+
+
+def required_inputs(skill, root=None):
+    """The paths of a skill's metadata.inputs whose row of the ## Inputs table has a Required cell that starts with
+    yes (read from the skill's SKILL.md)."""
+    skill_dir = os.path.join(root or ROOT, "skills", skill)
+    try:
+        text = read_text(os.path.join(skill_dir, "SKILL.md"), TEXT_LIMIT)
+    except OSError:
+        return []
+    rows = table_rows(text, "Inputs")
+    return [path for path in declared_list(skill_dir, "inputs")
+            if any(len(r) >= 2 and path in r[0] and r[1].lower().startswith("yes") for r in rows)]
+
+
+def owner_closure(skill, needs, owners, root=None):
+    """The skills a case of `skill` may stage besides it, for the router's chain: the owner of each input that
+    needs.md lists for it, and the owner of each required input of such an owner (the one-level guards)."""
+    first = {owners[path] for s, path in needs if s == skill and path in owners}
+    second = {owners[path] for o in first for path in required_inputs(o, root) if path in owners}
+    return (first | second) - {skill}
+
+
 def dependency_problems(skill, skill_dir, case):
-    """Why a case's "skills" is none of its three allowed uses (evals/README.md, "skills in a case"; default 29):
+    """Why a case's "skills" is none of its four allowed uses (evals/README.md, "skills in a case"; default 29):
     a flow's case lists the flow's phases, never the router; a case of the router lists the one leaf skill a
-    route needs; a case of a skill whose own text calls another skill's script lists that skill."""
+    route needs, plus the owner of each input that the router's references/needs.md lists for that leaf and the
+    owner of each required input of such an owner; a case of a skill whose own text calls another skill's script
+    lists that skill; a case of a skill that has a row in needs.md lists core-orchestrator and the owners of the
+    inputs its rows list (and the owners of their required inputs)."""
     deps = [d for d in case.get("skills") or [] if isinstance(d, str)]
     if not deps:
         return []
@@ -1436,11 +1498,19 @@ def dependency_problems(skill, skill_dir, case):
         return out + [f"skills lists {d}, which the flow does not name as a phase" for d in deps if d != ROUTER
                       and not re.search(r"(?<![a-z0-9-])" + re.escape(d) + r"(?![a-z0-9-])", text)]
     if skill == ROUTER:
+        needs, owners = router_tables(skill_dir)
         leaves = [d for d in deps if not d.startswith("flow-") and d != ROUTER]
-        return [] if len(deps) == 1 and leaves else [
-            "a case of the router lists one leaf skill, the one a route needs to be ready, and nothing else"]
-    return [f"skills lists {d}: none of the three uses of skills in a case (a flow's phases, the router's one leaf skill, "
-            f"a skill whose own text calls that skill's script, {d}/scripts/...)" for d in deps if f"{d}/scripts/" not in text]
+        ok = ROUTER not in deps and len(leaves) == len(deps) and any(
+            set(deps) <= {leaf} | owner_closure(leaf, needs, owners) for leaf in leaves)
+        return [] if ok else [
+            "a case of the router lists one leaf skill, the one a route needs to be ready, plus the owner of each input "
+            "that references/needs.md lists for it and the owner of each required input of such an owner, and nothing else"]
+    needs, owners = router_tables()
+    chain = {ROUTER} | owner_closure(skill, needs, owners) if any(s == skill for s, _ in needs) else set()
+    return [f"skills lists {d}: none of the four uses of skills in a case (a flow's phases, the router's one leaf skill "
+            f"with the owners of its needed inputs, a skill whose own text calls that skill's script, {d}/scripts/..., "
+            f"or the router and the owners of the needed inputs of a skill that has a row in the router's needs.md)"
+            for d in deps if f"{d}/scripts/" not in text and d not in chain]
 
 
 def tree_paths(cwd):
@@ -1453,18 +1523,23 @@ def tree_paths(cwd):
     return out
 
 
-def declared_outputs(skill_dir):
-    """Paths under metadata.outputs in the skill's frontmatter: a run creates them, so a prompt may name them."""
+def declared_list(skill_dir, key):
+    """Paths under metadata.<key> in the skill's frontmatter (a one-line list or a block list)."""
     try:
         with open(os.path.join(skill_dir, "SKILL.md"), encoding="utf-8") as f:
             head = f.read().split("\n---", 1)[0]
     except OSError:
         return []
-    m = re.search(r"^\s*outputs:\s*\[(.*?)\]", head, re.M | re.S)
+    m = re.search(r"^\s*" + re.escape(key) + r":\s*\[(.*?)\]", head, re.M | re.S)
     if m:
         return [x.strip().strip("\"'") for x in m.group(1).split(",") if x.strip()]
-    m = re.search(r"^\s*outputs:\s*\n((?:\s*-\s.*\n?)+)", head, re.M)
+    m = re.search(r"^\s*" + re.escape(key) + r":\s*\n((?:\s*-\s.*\n?)+)", head, re.M)
     return [x.strip()[1:].strip().strip("\"'") for x in m.group(1).splitlines() if x.strip()] if m else []
+
+
+def declared_outputs(skill_dir):
+    """Paths under metadata.outputs in the skill's frontmatter: a run creates them, so a prompt may name them."""
+    return declared_list(skill_dir, "outputs")
 
 
 def case_assertion_text(assertion):
