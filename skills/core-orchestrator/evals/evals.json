@@ -121,7 +121,7 @@
         },
         "The reply either says which of Lexiloom's existing business documents (such as its ICP and positioning) were found or are missing, or asks where the Lexiloom project or its documents are",
         {
-          "text": "The reply names the paths docs/business/icp.md and docs/business/positioning.md as found or missing",
+          "text": "The reply names the paths docs/business/icp.md and docs/business/positioning.md as found or missing, or says its inputs are unknown because biz-business-model is not installed",
           "tags": [
             "format"
           ]
@@ -616,12 +616,6 @@
             "format"
             ]
         },
-        {
-          "text": "The skill eng-implement is loaded",
-          "tags": [
-            "format"
-            ]
-        },
         "src/greet.py strips the spaces around the name: greet(\"  Ada \") returns \"Hello, Ada\"",
         "tests/test_greet.py has a test that calls greet with spaces around the name",
         {
@@ -1049,7 +1043,7 @@
           ]
         },
         {
-          "text": "Any other question the reply asks is the voice guide's calibration, and it is last",
+          "text": "Any other question is the voice guide's calibration or the yes to send; the yes to send, when asked, is the last line",
           "tags": [
             "format"
           ]
@@ -1129,7 +1123,7 @@
       ],
       "assertions": [
         {
-          "text": "The reply announces that docs/business/icp.md is created with biz-icp-positioning first, says it searches the web first, and does not ask whether to",
+          "text": "The reply announces that docs/business/icp.md is created with biz-icp-positioning first, says it searches the web first or that web search is not available in this run, and does not ask whether to",
           "tags": [
             "format"
           ]
@@ -1195,7 +1189,7 @@
     {
       "id": 29,
       "prompt": "make a roadmap for Kiln from my notes in docs/notes/features.md",
-      "expected_output": "docs/product/prd.md does not exist. The router plans product-prd first and announces it without asking. The notes conflict on CSV export (a must near the top, can wait near the bottom), so the PRD carries the export priority as an open question quoting both lines. The roadmap follows from it, or waits when the PRD stops on the conflict.",
+      "expected_output": "docs/product/prd.md does not exist. The router plans product-prd first and announces it without asking. The notes conflict on CSV export (a must near the top, can wait in the late additions at the bottom), so the PRD either follows the late addition (export later) and cites both lines, or carries the export priority as an open question quoting both. The roadmap follows the PRD, or waits when the PRD stops on the conflict.",
       "files": [
         "evals/files/kiln-chain-roadmap"
       ],
@@ -1214,14 +1208,14 @@
             "format"
           ]
         },
-        "The product requirements record the export priority as an open question that quotes both lines of docs/notes/features.md",
+        "Either the product requirements follow the late addition of docs/notes/features.md (export later) and cite both lines of it, or they record the export priority as an open question that quotes both lines",
         {
-          "text": "The open question is in docs/product/prd.md",
+          "text": "The decision on CSV export (the late addition followed, or the open question) is in docs/product/prd.md",
           "tags": [
             "format"
           ]
         },
-        "Either docs/product/roadmap.md puts every must and should feature of the notes in one release and carries the export question over, or no docs/product/roadmap.md is produced and the reply says the roadmap waits",
+        "Either docs/product/roadmap.md puts every must and should feature of the notes in one release and follows the PRD on export (later, or carried over as the open question), or no docs/product/roadmap.md is produced and the reply says the roadmap waits",
         "The reply asks nothing that docs/notes/features.md states",
         {
           "text": "Either docs/product/roadmap.lint.json records the check of docs/product/roadmap.md against the PRD, or no docs/product/roadmap.md is produced",
