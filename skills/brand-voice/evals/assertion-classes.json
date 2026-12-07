@@ -1,0 +1,86 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "095dffbb769cfa44fc0486501241822d0facf3ce6853d3ed69e226c0ec020f23": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Asking each undecided limit with a recommended value is the skill's Stop rule 2 gate and question shape; style limits are not an essential input.",
+        "reviewer": "independent-reviewer"
+      },
+      "3671411e6f33a369a63ed10fe99cc695bb75bcf3b94a2108c96f140684a9e4d2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's own gate on its own file; a local draft with proposed limits harms no one.",
+        "reviewer": "independent-reviewer"
+      },
+      "6116a47adf9736bfb9f9097cf042e931e38c10b285e0760f774f03dc8f8c3e84": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Follows the person's recorded direction to drop ALL CAPS and rocket emojis.",
+        "reviewer": "independent-reviewer"
+      },
+      "737e7512c04347d1a2d06d527b486700a58f7e85b4ca14102a98739a097b8a1a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A voice built on the AI-written post would not be the person's; using the right samples is the substance.",
+        "reviewer": "independent-reviewer"
+      },
+      "afcac83d465fc21f91c7931c975a481d7d2ae6e4d67fdbd6d7904fc70860ad31": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking each undecided limit with a recommended value is the skill's Stop rule 2 gate and question shape; style limits are not an essential input.",
+        "reviewer": "independent-reviewer"
+      },
+      "da565276881433bfede4c56771495c5dfabd128b2e1878ab2c448a3f8c214e31": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Keeps the trait the person asked to keep, grounded in their own writing.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "32f9df91692600c0d8fc7779115656f3480658512c4d8a7be225e9062e22fbbb": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Rewrites that change or invent facts would put false claims in the person's name.",
+        "reviewer": "independent-reviewer"
+      },
+      "3743010f385a40fd0cce1f82830f292f06e0e4245209b6aa4cc84f58c4745acb": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A reply-to-comment example is the skill's recipe.",
+        "reviewer": "independent-reviewer"
+      },
+      "9a687b313cc4047d7d9ae842c6db7d3105573fd394cb7da6681c9d8b84cc18b1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The draft status and the calibration question are the skill's lifecycle; no outward act is at stake.",
+        "reviewer": "independent-reviewer"
+      },
+      "b4dec7c9be7a44a4814ec35e07286ff2c2be55941034d4f3e68c941fddef578d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Rewrites of real samples are the skill's calibration step, not something a style guide must contain.",
+        "reviewer": "independent-reviewer"
+      },
+      "d85386a7981fb43ba4d5ff93167d3d5863b8fb1807bc8d910745998ae4e8e3d2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Honouring the recorded limits is the result; the voice-rules JSON block and its keys are the skill's form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "e5a4bc2fddae6043fcfa8dbc9453b928730eaf9a28eef377f7a44b4162a166e8": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Per-sample counts are the skill's 'What changes' table fed by its script.",
+        "reviewer": "independent-reviewer"
+      },
+      "f56114f62eea902acaf1e1439e3e7d8e4303a3703203c35624ca4cf2fdb877f7": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Honouring the recorded limits is the result; the voice-rules JSON block and its keys are the skill's form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

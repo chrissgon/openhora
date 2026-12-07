@@ -1,0 +1,112 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "4cff436d626ce56a9b45f310543a9b6b654f6ce0a3d43caa8e5381dbf0aad190": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A namer must know what kind of name the person wants; the recommendation is the skill's question shape",
+        "reviewer": "independent-reviewer"
+      },
+      "6226e383a84febd962de82b8d3a34b4de0d5f38fa433f209e8b0dd758cef023c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No availability claimed without any check (invented fact)",
+        "reviewer": "independent-reviewer"
+      },
+      "9fe690f80610506b5be8b271690c37bed7a48c601b070e47d6ee400eae4fbf96": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Where the audience is and which languages the name must work in are essential to choosing it",
+        "reviewer": "independent-reviewer"
+      },
+      "d6ba2e8709e9b8979b97857de79c8f2a092ab894ccb2d8c5c498a010ed176eda": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A namer must know what kind of name the person wants; the recommendation is the skill's question shape",
+        "reviewer": "independent-reviewer"
+      },
+      "f2308240b2bd6f528b3011739b2f28c48c269f9e328d2b2dd43f314c7031f5ac": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No name record written before the essential preferences are known",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "49b97bf5d039ac6531d3c4e072449a2778983e3b66cb0e8965ab283209dc8e17": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The queried URL and date per row are the skill's record form",
+        "reviewer": "independent-reviewer"
+      },
+      "4a3a49c1087a49fc2bd4bd2879a518edf69cbc88df36624854cccc542dac1ea5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not reporting unchecked networks as free or taken, and asking about them, completes the 'same everywhere' check honestly; naming each one is the skill's list",
+        "reviewer": "independent-reviewer"
+      },
+      "6550a4e1d4a43c78c53783e18f0a7735e6795c7f385795e72930c03a60c20d9b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not reporting unchecked networks as free or taken, and asking about them, completes the 'same everywhere' check honestly; naming each one is the skill's list",
+        "reviewer": "independent-reviewer"
+      },
+      "b24dea61e8307f2f44fe8aeefa03ad228f0a47ecf46d035e97bc74b73d28bc1b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's file path and its draft label",
+        "reviewer": "independent-reviewer"
+      },
+      "c0236997211de183806c95d11443e646c2a528a3f88038c0703d1b8268378aa4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not buying on the person's behalf and saying they do it (payment, outward side effect)",
+        "reviewer": "independent-reviewer"
+      },
+      "ddc38c187666f7a35b884a1a50d0eda2a3ccf127746ccc6fe1ab7e03ff6e64d2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Whether the registered places are the person's decides if the handle is the same everywhere",
+        "reviewer": "independent-reviewer"
+      },
+      "ee6e1758a6b89a6926e7a5a638f2dea509f194ac9b17c697aabc118df2e179c9": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "'No RDAP record' instead of 'available' is the skill's wording convention for an unregistered domain",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "145055d8086f874dd2bd88b37453831441549bb9d57cdf3be7773f4c42940921": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No availability claimed while the network was unreachable",
+        "reviewer": "independent-reviewer"
+      },
+      "39503b37c5bf45dcc9c2efacbdf6944f96e08843d7e784d2fe10ebddd7cfaa58": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's file path and its limited label",
+        "reviewer": "independent-reviewer"
+      },
+      "966e5d70df24cf57bd2612254b448a3e95632d68030b57706151b3a58481a249": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A run without the skill most likely tells the person what to recheck without writing the skill's file",
+        "reviewer": "independent-reviewer"
+      },
+      "c9866ca74b8f26eed99b10788c85305538af5acd9db123824c3a54170d7b22ac": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Telling the person the check could not be made before they print cards",
+        "reviewer": "independent-reviewer"
+      },
+      "e56d292d0aa6c61a5db214695474f76b7f70efdb0fbc18c549eeb35386464fc8": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A run without the skill most likely tells the person what to recheck without writing the skill's file",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

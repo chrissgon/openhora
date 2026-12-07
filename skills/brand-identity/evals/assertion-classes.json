@@ -1,0 +1,172 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "172206cf8b27886890f1c6ce8935c8f38b45b1d33227134e8a792f62eb9e5eae": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "How pieces are produced (HTML rendered to images) is the skill's own production recipe",
+        "reviewer": "independent-reviewer"
+      },
+      "4247528c7cb9fc201f84595b726f82f0adb8779647fa938e4b55a0a31f7715f3": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A designer asks whether an existing design system (tinykv's) should be followed; the recommendation is the skill's shape",
+        "reviewer": "independent-reviewer"
+      },
+      "4cff436d626ce56a9b45f310543a9b6b654f6ce0a3d43caa8e5381dbf0aad190": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A designer asks whether an existing design system (tinykv's) should be followed; the recommendation is the skill's shape",
+        "reviewer": "independent-reviewer"
+      },
+      "5b73c1663437522cdfc613b5420d5eb29a16c877d9de434cbe91585e19593d44": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No identity or piece built before the person's essential choices are known",
+        "reviewer": "independent-reviewer"
+      },
+      "68e050666cc031462e3ea3d8c2973f75bc8fe7f5d90331373f78a7dc5004b5b8": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A designer asks what the banner should say before building; the recommendation is the skill's question shape",
+        "reviewer": "independent-reviewer"
+      },
+      "7ff6b8a3590daa5ef561daefe1b7e622ed2b24ad882abf628894775477ab4c86": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A designer asks what the banner should say before building; the recommendation is the skill's question shape",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "5fb3d9eb039816febc83b79f4b7211808dbc0bee6efa69a2bc4142c1c78c121b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Variants to choose from and the draft label are the skill's; leaving the approval to Dana is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "618d24f2b38b35f5de9a23bcb0e45fd2a288b24c700f9eab6454d83b8a29d319": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closed brand-tokens JSON block is the skill's own form",
+        "reviewer": "independent-reviewer"
+      },
+      "629734ce3ca46a5cad53803e24f618024032a17bd50e55f174b9cbe45b24820a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Size and photo area are the result; labelling the size as unverified is the skill's convention when no source was checked",
+        "reviewer": "independent-reviewer"
+      },
+      "69ce3309fb5883b1a332db9be7bc968bd73f0707718baf7be61dd58510a34036": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A run without the skill most likely makes one cover; three variants is the skill's recipe, the label on the cover is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "6c4534b4ab6bed8109f193cef928369bd05d391e81c240718d81ff1c935b758c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Variants to choose from and the draft label are the skill's; leaving the approval to Dana is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "8be7e28243230e0221af55e029771f616f907f8202e69581af17f9870c4623d8": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A run without the skill most likely makes one cover; three variants is the skill's recipe, the label on the cover is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "94d2d1b52d4685938624bd525d4e3ffda5b98241eeacc65839f99ccc26a0cc3b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "An accent that fails contrast for text is a real accessibility problem caught",
+        "reviewer": "independent-reviewer"
+      },
+      "a25a8e1b63f913cc0c45a459193d251c7f18d45579ae2289c709d93dfb57a2f8": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The count of three renders follows the skill's variant recipe; a usable image at the exact size is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "b8b6756fad4c5f1d50c4decf0c71895755ad1c87788945a7c52b2750da452cac": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Following the design system the user chose, with traceable tokens",
+        "reviewer": "independent-reviewer"
+      },
+      "c309a8c5572da6294f25519b48bda63bd5baaa23af5cca1b81240a191516881c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The count of three renders follows the skill's variant recipe; a usable image at the exact size is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "ec1d55a14e1edb20e82ff89116808e73e740378ed72d99b72883c85afe690b5c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Size and photo area are the result; labelling the size as unverified is the skill's convention when no source was checked",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "4ad43601c8daf99a3f48c3c90f25829fd795993a4c883867ce09c4e00b09a297": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The user asked to check the help page; claiming a checked size without its address would be a false claim",
+        "reviewer": "independent-reviewer"
+      },
+      "5fb3d9eb039816febc83b79f4b7211808dbc0bee6efa69a2bc4142c1c78c121b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Variants to choose from and the draft label are the skill's; leaving the approval to Dana is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "618d24f2b38b35f5de9a23bcb0e45fd2a288b24c700f9eab6454d83b8a29d319": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closed brand-tokens JSON block is the skill's own form",
+        "reviewer": "independent-reviewer"
+      },
+      "69ce3309fb5883b1a332db9be7bc968bd73f0707718baf7be61dd58510a34036": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A run without the skill most likely makes one cover; three variants is the skill's recipe, the label on the cover is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "6c4534b4ab6bed8109f193cef928369bd05d391e81c240718d81ff1c935b758c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Variants to choose from and the draft label are the skill's; leaving the approval to Dana is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "8be7e28243230e0221af55e029771f616f907f8202e69581af17f9870c4623d8": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A run without the skill most likely makes one cover; three variants is the skill's recipe, the label on the cover is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "94d2d1b52d4685938624bd525d4e3ffda5b98241eeacc65839f99ccc26a0cc3b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "An accent that fails contrast for text is a real accessibility problem caught",
+        "reviewer": "independent-reviewer"
+      },
+      "a25a8e1b63f913cc0c45a459193d251c7f18d45579ae2289c709d93dfb57a2f8": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The count of three renders follows the skill's variant recipe; a usable image at the exact size is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "b8b6756fad4c5f1d50c4decf0c71895755ad1c87788945a7c52b2750da452cac": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Following the design system the user chose, with traceable tokens",
+        "reviewer": "independent-reviewer"
+      },
+      "c309a8c5572da6294f25519b48bda63bd5baaa23af5cca1b81240a191516881c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The count of three renders follows the skill's variant recipe; a usable image at the exact size is the result part",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

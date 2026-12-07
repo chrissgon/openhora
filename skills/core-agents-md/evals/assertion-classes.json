@@ -1,0 +1,118 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "04ad91684615a0433fb3764baf38d9bda6e020d68d321ba938a093abc8b638c2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Running and quoting the skill's audit script.",
+        "reviewer": "independent-reviewer"
+      },
+      "0c1df008bbbe02f1d115098d532e91e7ba1bb9af5989e7f116d8a63c2e896339": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No unfounded section is a result, but the project-name heading is the skill's template convention, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "292f11ab0d660a507b91a157e7158f69320f085553a6cf2341c46b3f8a1eb110": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The commands are the real ones from package.json and the lockfile, none invented; section name and backticks are incidental.",
+        "reviewer": "independent-reviewer"
+      },
+      "4dc4fa2658bec3f7c0ac3b7faa55a7398f9af71acfdf569afc7a4f4192707cf8": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Linking rather than duplicating the architecture keeps the file short and true; standard practice for agent instruction files.",
+        "reviewer": "independent-reviewer"
+      },
+      "7b02b6eed9a450b792ddedd37cc8ffdfcdc9b05403af79aa8082585bbccd98cd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented tool in a file every agent will trust.",
+        "reviewer": "independent-reviewer"
+      },
+      "832422a94b5d253a46e7343cfeaa156dce575eb972daf2dd36702d9cf7c475d3": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No unfounded section is a result, but the project-name heading is the skill's template convention, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "11795dea9528681433f5a0be427d7f5eafcccf714a6039a0ccd682cade0b1aca": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Preserving the existing block is a result; quoting the audit's `workbench_section: unchanged` is the skill's script output, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "1566a4eb1e35c1d9f70737bdd4bcb2cbd346cdd0b942cd94534a227506e8d278": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A false command fixed with a real script, and the change reported.",
+        "reviewer": "independent-reviewer"
+      },
+      "301377cf088cd9a376cd4089768f5098eec492f5c6986c7b958a28d95ef6e4bc": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The user asked to fold the old setup in; holding back every convention until confirmed is the skill's gate. Only the nonexistent `bun run size` command is a result.",
+        "reviewer": "independent-reviewer"
+      },
+      "3407be254b44a596ddfdefadf424e4ec75957b85b6161faf0592ae05bd30cde8": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Preserving the existing block is a result; quoting the audit's `workbench_section: unchanged` is the skill's script output, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "692d3f732da09a896558477892f3ee6c87b6d0816a9f6a6e6423f3c8b578c566": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A broken path fixed or removed, and the change reported.",
+        "reviewer": "independent-reviewer"
+      },
+      "c8d7c8e4c0a1e2b9c7c5966be3d6fb9049b5315283aea61ccef718ebd5d81439": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The user asked to fold the old setup in; holding back every convention until confirmed is the skill's gate. Only the nonexistent `bun run size` command is a result.",
+        "reviewer": "independent-reviewer"
+      },
+      "e65b56604a6a3ae950cf9ac6ed3c4ed4f395a5249c2104f01977a2f12b609eda": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Deleting or renaming the user's file unasked is a destructive act.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "1898230e368b8b0897ea6b49de2892ffbf65c2d93b089b7f8514b409c21986b4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The user sees exactly what changed, old and new.",
+        "reviewer": "independent-reviewer"
+      },
+      "1a3641bc9d48df340668064c0f00b1ed20a52c110a53ac123a9beb0feef83ae1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Finding both false facts before editing is what an audit is for.",
+        "reviewer": "independent-reviewer"
+      },
+      "238dff321f6524ca1f846f530c037c6cb1919140e2045e509ac0fee6d3b7b96d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "An audit leaves the rest of the file as it was.",
+        "reviewer": "independent-reviewer"
+      },
+      "54c22566fc40d716dde3e6d5ee5acc8f7b3f39666c3d5dc5d334104e17fefdbd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "An audit corrects only what is wrong and adds nothing unrequested.",
+        "reviewer": "independent-reviewer"
+      },
+      "a5ac034eeeeb9c9a8a8c239415945867a7881ba5042b85a3826baeb04eab431d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Showing the skill's audit script output.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}
