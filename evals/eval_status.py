@@ -215,8 +215,12 @@ Commands:
              mean without it, over the gate's cases, on the assertions not tagged `format`), "base_result" (the mean
              without it), "min_result_gain", "gain_cases" (the cases that count), "gain_judged" (false at a baseline
              of 0.90 or more: not judged, it holds) and "gain_note" ("cases do not discriminate" at that ceiling,
-             "no result assertion in the gate", "case pending" or "gain not checked" for a stored gate).
-             The kinds of a cause: "no passing full test", "guard", "gate failed", "no result gain" (needs a test); "no current run",
+             "no result assertion in the gate", "case pending" or "gain not checked" for a stored gate). For a skill
+             of area core, when the gate file sets "min_platform_rules" (0.80), the third condition is the platform-rule
+             score and not the gain: "platform_rules" (the mean, over the gate's cases that have an assertion tagged
+             `format`, of the share of those passed with the skill), "min_platform_rules", "platform_cases" (the cases that
+             count) and "gain_note" "no format assertion in the gate" when none counts; "min_result_gain" is null.
+             The kinds of a cause: "no passing full test", "guard", "gate failed", "no result gain", "no platform rules" (needs a test); "no current run",
              "guard cases only", "score", "y changes", "case pending", "thin baseline", "field signal" (watch).
              Exit 0.
   hash       prints the content hash of one skill, its version and the hash of each of its cases (and of each case of
@@ -228,7 +232,8 @@ Commands:
              {"computed", "passed", "with", "baseline", "threshold", "tolerance", "version", "test", "cases",
              "pending", "note", "cause", "changed", "dropped": {case id: {"runs", "mean"}}[, "baseline_runs"
              (the fewest baseline lines in force of a case of the gate, when it is computed)], and the keys of the result
-             gain of `status` ("result_gain", "base_result", "min_result_gain", "gain_cases", "gain_judged", "gain_note")}.
+             gain of `status` ("result_gain", "base_result", "min_result_gain", "gain_cases", "gain_judged", "gain_note",
+             and, for a core skill, "platform_rules", "min_platform_rules", "platform_cases")}.
   inventory  writes the two snapshot tables of the reliability model's section 10 between <!-- eval-status:begin -->
              and <!-- eval-status:end --> in docs/inventory.md (--write): the band table, one row per skill on the
              first lab model, and the model table, one row per skill and model that has any evidence, the
@@ -303,7 +308,11 @@ share passed with the skill minus the share passed without it, as a mean of the 
 0.90 or more on those assertions leaves no room to gain: the gain is not judged, the condition holds and the
 gate carries the note "cases do not discriminate" (replace the assertions that pass in every variant, as
 evals/README.md says); a gate with no assertion outside `format` fails with "no result assertion in the gate",
-and one whose cases are pending has its gain not computed until they ran. Both means are the mean of the cases' means, so that a case with more lines
+and one whose cases are pending has its gain not computed until they ran. For a skill of area core (SKILL.md's
+metadata.area), when the gate file sets "min_platform_rules" (0.80), the third condition is the platform-rule score instead of the gain:
+over the gate's cases that have an assertion tagged `format` and lines with the skill, the share of those assertions passed with the
+skill, as a mean of the cases' means, at least that; no run without the skill is read, and a gate with no such case fails with
+"no format assertion in the gate" (the cause kind "no platform rules"). Both means are the mean of the cases' means, so that a case with more lines
 weighs as much as the others. A partial test never moves the gate by itself (its lines are in the pool, below), with one exception: a case added after the
 newest full test is "pending", and is left out of the gate, until it has with-skill lines and a baseline in
 force (eval_run.py --cases <id> --baseline); those lines then enter the gate. A case changed after the newest
@@ -418,6 +427,7 @@ GATE_OPTIONAL = {"measurement_sha256": str,  # absent while a measurement versio
                  # Control of a test event (event_config below): absent keys take the defaults of EVENT_DEFAULTS.
                  "runs": int, "timeout_seconds": int, "retries": int, "max_resumes": int, "total_jobs": int,
                  "web_jobs": dict, "account_jobs": dict, "web_cases": dict, "baseline_runs": int, "baseline_margin": (int, float),
+                 "min_platform_rules": (int, float),  # the third condition of a core skill's gate: the share of `format` assertions passed with the skill (absent: core skills keep the result gain)
                  "min_result_gain": (int, float),  # the gate's third condition: the gain on assertions not tagged `format` (absent: the rule of two)
                  "extra_ca_evidence": bool,  # true: a test behind an extra CA (WB_EVAL_EXTRA_CA) writes evidence; absent or false: it is a trial
                  "epochs": list}  # [{"date", "models", "skills", "cause"}]: the model's section 8
@@ -566,6 +576,9 @@ def event_problems(cfg):
     gain = cfg.get("min_result_gain")
     if "min_result_gain" in cfg and (isinstance(gain, bool) or not isinstance(gain, (int, float)) or not 0 <= gain <= 1):
         out.append("min_result_gain must be a number from 0 to 1")
+    platform = cfg.get("min_platform_rules")
+    if "min_platform_rules" in cfg and (isinstance(platform, bool) or not isinstance(platform, (int, float)) or not 0 <= platform <= 1):
+        out.append("min_platform_rules must be a number from 0 to 1")
     return out
 
 
@@ -1495,18 +1508,71 @@ GAIN_NOTE = "cases do not discriminate"  # the note of a gate whose baseline is 
 GAIN_NO_RESULT = "no result assertion in the gate"
 GAIN_NOT_CHECKED = "gain not checked"
 GAIN_PENDING = "case pending"
-GAIN_KEYS = ("result_gain", "base_result", "min_result_gain", "gain_cases", "gain_judged", "gain_note")  # what a gate carries of the gain
+GAIN_NO_PLATFORM = "no format assertion in the gate"
+PLATFORM_KEYS = ("platform_rules", "min_platform_rules", "platform_cases")  # the third condition of a core skill's gate
+GAIN_KEYS = ("result_gain", "base_result", "min_result_gain", "gain_cases", "gain_judged", "gain_note") + PLATFORM_KEYS  # what a gate carries of its third condition
+
+
+def skill_area(skill_dir):
+    """metadata.area of the skill (the word of its SKILL.md front matter), or None."""
+    try:
+        with open(os.path.join(skill_dir, "SKILL.md"), encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return None
+    if not text.startswith("---"):
+        return None
+    m = re.search(r"^\s+area:\s*[\"']?([A-Za-z0-9_-]+)[\"']?\s*(?:#.*)?$", text.split("\n---", 1)[0], re.M)
+    return m.group(1) if m else None
+
+
+def gate_rule(skill_dir, cfg):
+    """(min_gain, platform_min): the third condition of the skill's gate. A skill of area core, with the gate file's
+    min_platform_rules set, is held to the platform-rule score (platform_min) and not to the result gain; any other skill, or a
+    gate file without min_platform_rules, keeps the gate file's min_result_gain (None: the rule of two)."""
+    platform_min = cfg.get("min_platform_rules")
+    if platform_min is not None and skill_area(skill_dir) == "core":
+        return None, platform_min
+    return cfg.get("min_result_gain"), None
+
+
+def platform_positions(case):
+    """The positions (from 1) of a case's assertions tagged `format`: the platform's own rules, which the platform-rule score reads."""
+    measure = load_measure()
+    return [i for i, a in enumerate(case.get("assertions") or [], 1) if "format" in measure.assertion_tags(a)]
+
+
+def platform_rules(cases, with_by_case):
+    """(score, n) of one model over the gate's own cases: cases {case id: case}, with_by_case {case id: [the results list of each
+    line with the skill]}. A case qualifies when it has an assertion tagged `format` and lines with the skill; its figure is the share
+    of 1s at those positions. score is the mean of the qualifying cases' figures (the mean of the cases' means, as the gain), n their
+    number. (None, 0) when no case qualifies. No run without the skill is read."""
+    share = load_measure().result_share
+    figures = []
+    for cid, case in cases.items():
+        value = share(platform_positions(case), with_by_case.get(cid) or [])
+        if value is not None:
+            figures.append(value)
+    return (sum(figures) / len(figures), len(figures)) if figures else (None, 0)
+
+
+def platform_holds(score, minimum):
+    """True when the score is at least minimum (FLOAT_SLACK aside); False when it is not or is null."""
+    return score is not None and score >= minimum - load_measure().FLOAT_SLACK
 
 
 def gate_result(with_mean, base_mean, threshold, tolerance, figures, min_gain):
     """measure.gate_passes on the unrounded means, with the result gain's figures when min_gain applies (else the rule of two)."""
     passes = load_measure().gate_passes
+    platform_min = figures.get("min_platform_rules")
+    if platform_min is not None:  # a core skill: the platform-rule score is the third condition; null (pending cases too) fails
+        return bool(passes(with_mean, base_mean, threshold, tolerance) and platform_holds(figures["platform_rules"], platform_min))
     if min_gain is None:
         return passes(with_mean, base_mean, threshold, tolerance)
     return passes(with_mean, base_mean, threshold, tolerance, figures["result_gain"], figures["base_result"], min_gain)
 
 
-def gain_figures(cases, in_gate, with_lines, base_by_case, min_gain, pending=()):
+def gain_figures(cases, in_gate, with_lines, base_by_case, min_gain, pending=(), platform_min=None):
     """(the gain figures of a gate, the min_gain its pass rule applies): GAIN_KEYS over the gate's own cases (measure.result_gain),
     with_lines the with-skill lines of the gate and base_by_case {case id: baseline lines in force}. Without min_gain (the gate
     file's min_result_gain) every figure is empty and the rule is the old one. Without a qualifying case the gain is null: the
@@ -1514,6 +1580,17 @@ def gain_figures(cases, in_gate, with_lines, base_by_case, min_gain, pending=())
     condition does not fail. A baseline at the ceiling is not judged and carries GAIN_NOTE."""
     out = dict.fromkeys(GAIN_KEYS)
     out["min_result_gain"] = min_gain
+    if platform_min is not None:
+        # A core skill: the platform-rule score (platform_rules), over the lines with the skill alone; the result gain is not read.
+        out["min_platform_rules"] = platform_min
+        by_with = {}
+        for l in with_lines:
+            by_with.setdefault(str(l["case"]), []).append(l["results"])
+        score, n = platform_rules({c: cases.get(c, {}) for c in in_gate}, by_with)
+        out.update(platform_rules=score, platform_cases=n)
+        if score is None:  # no pending exemption: a null score fails, on every path
+            out["gain_note"] = GAIN_NO_PLATFORM
+        return out, None
     if min_gain is None:
         return out, None
     measure = load_measure()
@@ -1551,7 +1628,7 @@ def gate_of(skill_dir, cfg, extra=(), evidence=None):
     threshold, tolerance = cfg.get("threshold", 0.8), cfg.get("tolerance", 0)
     out = {"computed": False, "passed": None, "with": None, "baseline": None, "threshold": threshold, "tolerance": tolerance,
            "version": None, "test": None, "cases": [], "pending": [], "note": None, "cause": None, "changed": [], "dropped": {},
-           **dict.fromkeys(GAIN_KEYS), "min_result_gain": cfg.get("min_result_gain")}
+           **dict.fromkeys(GAIN_KEYS), "min_result_gain": gate_rule(skill_dir, cfg)[0]}
     major = version.split(".")[0] if version else None
     full = [e for e in events if e[0].get("kind") == "full" and str(e[0].get("version", "")).split(".")[0] == major
             and counts_for(e[0], e[1], ref)]  # a full test of which this model ran only part is not one of its tests
@@ -1620,8 +1697,9 @@ def gate_of(skill_dir, cfg, extra=(), evidence=None):
 
     with_mean = case_mean(lambda cid: [l["score"] for l in pool if str(l["case"]) == cid])
     base_mean = case_mean(lambda cid: [l["score"] for l in baselines[cid]])
+    min_gain, platform_min = gate_rule(skill_dir, cfg)
     figures, min_gain = gain_figures(skill_cases(skill_dir), in_gate, [l for l in pool if str(l["case"]) in in_gate], baselines,
-                                     cfg.get("min_result_gain"), out["pending"])
+                                     min_gain, out["pending"], platform_min)
     passed = gate_result(with_mean, base_mean, threshold, tolerance, figures, min_gain)  # unrounded, all three
     return {**out, **figures, "computed": True, "passed": passed, "with": with_mean, "baseline": base_mean,
             "baseline_runs": min(len(baselines[cid]) for cid in in_gate)}
@@ -1632,8 +1710,15 @@ def stored_gain(skill_dir, cfg, events, in_gate, pool, stored, until, skill):
     carries them (the gate file's min_result_gain of that day), else the gain recomputed from its lines (the pool, limited to
     the test's epoch) and the baselines in force before the epoch (baseline_lines with `until`), else "gain not checked" and
     the stored verdict as it stands. Without min_result_gain in the gate file, the stored verdict alone."""
-    min_gain = cfg.get("min_result_gain")
+    min_gain, platform_min = gate_rule(skill_dir, cfg)
     out = {"passed": stored["passed"], **dict.fromkeys(GAIN_KEYS), "min_result_gain": min_gain}
+    if platform_min is not None:
+        # A core skill: the stored verdict is read again on the platform-rule score, from the lines of the test, with no baseline.
+        figures, _ = gain_figures(skill_cases(skill_dir), in_gate, [l for l in pool if str(l["case"]) in in_gate], {}, None, (),
+                                  platform_min)
+        means = load_measure().gate_passes(stored["with"], stored["baseline"], cfg.get("threshold", 0.8), cfg.get("tolerance", 0))
+        return {**out, **figures, "passed": gate_result(stored["with"], stored["baseline"], cfg.get("threshold", 0.8),
+                                                        cfg.get("tolerance", 0), figures, None) if means else False}
     if "result_gain" in stored:  # recorded by the test: its verdict already includes the gain
         judged = stored.get("result_gain") is not None and stored.get("base_result") is not None
         ceiling = judged and stored["base_result"] >= load_measure().RESULT_CEILING - load_measure().FLOAT_SLACK
@@ -2342,7 +2427,7 @@ Y_CHANGES_FOR_FULL = 3  # Y changes since the newest full test from which the ba
 FIELD_SIGNAL_AT = 3  # `failed` verdicts on the current X.Y, on the model, that turn the field signal on
 FIELD_CAP = 20  # uses, and verdicts, one contributor adds to the field columns of one skill
 BANDS = ("needs a test", "watch", "reliable")
-CAUSE_KINDS = ("no passing full test", "guard", "gate failed", "no result gain", "no current run", "guard cases only", "score",
+CAUSE_KINDS = ("no passing full test", "guard", "gate failed", "no result gain", "no platform rules", "no current run", "guard cases only", "score",
                "y changes", "field signal", "case pending", "thin baseline")
 GATE_ROW_KEYS = ("computed", "passed", "with", "baseline", "baseline_runs", "version", "test", "note", "cause") + GAIN_KEYS  # the gate in a row
 MODEL_BAND_KEYS = ("band", "cause", "kind", "command", "causes", "gate")  # what each model's row adds to its figures
@@ -2664,9 +2749,10 @@ def current_contributors(lines, rule, runs):
     return len(shares), top, len(shares) >= POOL_MIN_CONTRIBUTORS and top <= POOL_MAX_SHARE + 1e-9
 
 
-def pool_of(xy, era, now, entries, hashes, baselines, cfg, rule, cases=None):
+def pool_of(xy, era, now, entries, hashes, baselines, cfg, rule, cases=None, gain_rule=None):
     """One pool (an X.Y in an era): its figures, whether it is closed and, when it is, its gate. entries are the pool's entries
-    (pool_entries) in time order; cases the skill's cases ({case id: case}, for the result gain; without them the gain is not read)."""
+    (pool_entries) in time order; cases the skill's cases ({case id: case}, for the result gain; without them the gain is not read);
+    gain_rule (min_gain, platform_min) as gate_rule gives it, the gate file's min_result_gain and no platform rule when absent."""
     runs = event_config(cfg)["runs"]
     case_ids = sorted(hashes, key=_case_key)
     who = rule["who"] if community_rule(rule) else None
@@ -2744,8 +2830,10 @@ def pool_of(xy, era, now, entries, hashes, baselines, cfg, rule, cases=None):
 
         with_mean = case_mean(lambda c: [e["line"]["score"] for e in per_case[c]])
         base_mean = case_mean(lambda c: [l["score"] for l in baselines[c]])
+        want_gain, platform_min = gain_rule if gain_rule is not None else (cfg.get("min_result_gain"), None)
         figures, min_gain = gain_figures(cases or {}, gate_cases, [e["line"] for c in gate_cases for e in per_case[c]], baselines,
-                                         cfg.get("min_result_gain") if cases is not None else None, pending)
+                                         want_gain if cases is not None else None, pending,
+                                         platform_min if cases is not None else None)
         out["gate"] = {"computed": True, "passed": gate_result(with_mean, base_mean, threshold, tolerance, figures, min_gain),
                        "with": with_mean, "baseline": base_mean, "baseline_runs": min(len(baselines[c]) for c in gate_cases),
                        "version": xy, "test": out["test"], **figures}
@@ -2779,7 +2867,7 @@ def pooled_state(root, skill_dir, cfg, events, rule=None):
     pools = {}
     for (xy, era), group in groups.items():
         pools[(xy, era)] = pool_of(xy, era, now, group, hashes, pool_baselines(skill_dir, cfg, source, rule, era), cfg, rule,
-                                   skill_cases(skill_dir))
+                                   skill_cases(skill_dir), gate_rule(skill_dir, cfg))
     holds = lambda p: p["lines"] if community else p["quick_lines"]  # what turns the route on: a weighing line (a quick one outside the community)
     if not any(holds(p) and (p["era"] == now or p["closed"]) for p in pools.values()):
         return None
@@ -2883,12 +2971,18 @@ def thin_baseline_command(skill, cases, gate, runs, threshold):
 
 def gain_failure(gate, threshold, tolerance):
     """The text of a failed gate whose threshold and tolerance hold and whose result gain does not (the cause kind "no result
-    gain"), or None: the gate is not computed, passed, has no min_result_gain, or fails on the means."""
-    if gate.get("passed") is not False or gate.get("min_result_gain") is None or gate.get("with") is None:
+    gain"), or None: the gate is not computed, passed, has no min_result_gain, or fails on the means.
+    A core skill's gate (min_platform_rules) gives the text of the cause kind "no platform rules" in the same way."""
+    platform_min = gate.get("min_platform_rules")
+    if gate.get("passed") is not False or (gate.get("min_result_gain") is None and platform_min is None) or gate.get("with") is None:
         return None
     if not load_measure().gate_passes(gate["with"], gate.get("baseline"), threshold, tolerance):
         return None
     held = "at the threshold and not worse than the baseline, but "
+    if platform_min is not None:
+        if gate.get("platform_rules") is None:
+            return held + GAIN_NO_PLATFORM
+        return held + f"the platform-rule score is {gate['platform_rules']:.3f}, under {platform_min:.3f}"
     if gate.get("result_gain") is None:
         return held + GAIN_NO_RESULT
     return held + f"the result gain is {gate['result_gain']:+.3f}, under {gate['min_result_gain']:+.3f}"
@@ -2962,7 +3056,7 @@ def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, 
     if decided:
         if not decided["gate"]["passed"]:
             short = gain_failure(decided["gate"], cfg.get("threshold", 0.8), cfg.get("tolerance", 0))
-            causes.append(("no result gain" if short else "gate failed", f"the pooled gate of {decided['xy']} fails ("
+            causes.append((short_kind(decided["gate"]) if short else "gate failed", f"the pooled gate of {decided['xy']} fails ("
                            + (f"{short}; " if short else "") + f"with the skill "
                            f"{decided['gate']['with']:.3f}, baseline {decided['gate']['baseline']:.3f}; the first {decided['runs']} "
                            f"lines of each case, {decided['counted']} of {decided['lines']}, dated {decided['from']} to {decided['to']}"
@@ -2976,13 +3070,13 @@ def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, 
         causes.append(("no passing full test", why + (" and no closed pool" if route else "") + progress, run_next))
     elif gate.get("computed") and not gate["passed"]:
         short = gain_failure(gate, cfg.get("threshold", 0.8), cfg.get("tolerance", 0))
-        causes.append(("no result gain" if short else "gate failed", f"the newest full test of {gate['version']} fails the gate ("
+        causes.append((short_kind(gate) if short else "gate failed", f"the newest full test of {gate['version']} fails the gate ("
                        + (f"{short}; " if short else "") + f"with the skill {gate['with']:.3f}, baseline {gate['baseline']:.3f})",
                        failed_gate_command(gate, run_full)))
     elif not gate.get("computed") and gate.get("note") == "baseline expired":
         if not gate.get("passed"):
             short = gain_failure(gate, cfg.get("threshold", 0.8), cfg.get("tolerance", 0))
-            causes.append(("no result gain" if short else "gate failed",
+            causes.append((short_kind(gate) if short else "gate failed",
                            f"the newest full test of {gate['version']} failed the gate ({short + '; ' if short else ''}baseline expired)",
                            f"after the fix: {run_full}"))
     elif not gate.get("computed"):
@@ -3507,6 +3601,11 @@ def _field_cell(field):
     return f"{field['uses']}, {field['judged']}, {_num(mean)}"
 
 
+def short_kind(gate):
+    """The cause kind of a gate that fails only on its third condition: "no platform rules" for a core skill's, else "no result gain"."""
+    return "no platform rules" if gate.get("min_platform_rules") is not None else "no result gain"
+
+
 def _sum_field(models):
     found = [m["field"] for m in models.values() if "field" in m]
     uses, judged = sum(f["uses"] for f in found), sum(f["judged"] for f in found)
@@ -3524,8 +3623,11 @@ def _gate_cell(gate, threshold=0.8, tolerance=0.05):
              and gate.get("min_result_gain") is not None and gate.get("gain_judged") is not False
              and (gate.get("result_gain") is None and gate.get("gain_note") == GAIN_NO_RESULT
                   or gate.get("result_gain") is not None and gate["result_gain"] < gate["min_result_gain"] - load_measure().FLOAT_SLACK))
+    platform = (not gate["passed"] and gate.get("with") is not None and gate.get("min_platform_rules") is not None
+                and load_measure().gate_passes(gate["with"], gate.get("baseline"), threshold, tolerance)
+                and not platform_holds(gate.get("platform_rules"), gate["min_platform_rules"]))
     verdict = ("passed" if gate["passed"] else "failed") + (
-        " (no result gain)" if short else "") + (
+        " (no result gain)" if short else " (no platform rules)" if platform else "") + (
         " (pooled)" if gate.get("note") == "pooled" else "" if gate.get("computed") else f" ({gate.get('note') or 'written'})")
     tail = (f", gain {gate['result_gain']:+.2f}" if short and gate.get("result_gain") is not None
             else ", gain not checked" if gate.get("gain_note") == GAIN_NOT_CHECKED else "")

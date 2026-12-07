@@ -463,7 +463,8 @@ whether the event is complete and, for a complete full test, the gate's result f
 the event were all graded and whose baseline ran or is in force ("gate": {model id: result}), with the two means
 it was computed from (the mean with the skill on that model is at the threshold or above and is not below the
 baseline's mean by more than the tolerance, both unrounded, and, when the gate file sets "min_result_gain", the
-result gain is at least that: the gate also records "result_gain", "base_result", "min_result_gain" and "gain_cases"). A model
+result gain is at least that: the gate also records "result_gain", "base_result", "min_result_gain" and "gain_cases"; for a skill of area core, with "min_platform_rules" in the gate file, the third condition is the
+platform-rule score of eval_status.py and the gate records none of these figures, which are computed again from the lines). A model
 whose gain is null (no assertion outside `format` in the gate's cases) gets no gate in the event, only the marker {"judged": false,
 "reason": ...} (readers take it as no gate): the runner prints a note that names it, and the test exits 4 when it is the
 lead model; another model's null gain only adds the note. A run line also carries "usage" when the run's
@@ -1070,6 +1071,7 @@ def parse(argv):
     opts["grader"] = opts["grader"] or gate.get("grader")
     opts["tolerance"], opts["measurement_version"] = gate.get("tolerance") or 0, gate.get("measurement_version")
     opts["min_result_gain"] = gate.get("min_result_gain")  # the gate's third condition; None: the rule of two
+    opts["min_platform_rules"] = gate.get("min_platform_rules")  # the third condition of a core skill instead of the gain; None: the gain
     # The variables of a model's key are the model's own, whichever place it takes in the event: its entry's
     # "pass_env", and its "web_pass_env" on a run on the open network, when it has one. A model the file does not
     # list passes none of its own.
@@ -2743,6 +2745,32 @@ def run(argv):
             undo()
 
 
+def lead_fallback_gate(cases_of, run_lines, model, o, min_gain, platform_min):
+    """(the gate of the lead model computed on this test's own lines, None) or (None, why it has no gain to judge): the gate
+    file's rules as eval_status.gate_result applies them. The gate carries "figures", the gain's or the platform rules'. A core
+    skill (platform_min) with no platform-rule score fails: it is never exempt, whatever cases are pending."""
+    status = load_status()
+
+    def per_case(variant):
+        by = {}
+        for l in run_lines:
+            if l["variant"] == variant and l["model"] == model:
+                by.setdefault(str(l["case"]), []).append(l["score"])
+        return statistics.mean(statistics.mean(v) for v in by.values()) if by else None
+
+    with_mean, base_mean = per_case("with"), per_case("without")
+    figures, applied = status.gain_figures(
+        cases_of, sorted({str(l["case"]) for l in run_lines if l["variant"] == "with"}),
+        [l for l in run_lines if l["variant"] == "with" and l["model"] == model],
+        {c: [l for l in run_lines if l["variant"] == "without" and l["model"] == model and str(l["case"]) == c]
+         for c in {str(l["case"]) for l in run_lines}}, min_gain, (), platform_min)
+    if min_gain is not None and figures["result_gain"] is None:
+        return None, figures["gain_note"] or "no result gain could be computed"
+    return {"passed": bool(status.gate_result(with_mean, base_mean, o["threshold"], o["tolerance"], figures, applied)),
+            "with": with_mean, "baseline": base_mean, "threshold": o["threshold"], "tolerance": o["tolerance"],
+            "figures": figures}, None
+
+
 def run_event(argv, cleanup):
     o = parse(argv)
     if o["check_cases"]:
@@ -3494,11 +3522,13 @@ def run_event(argv, cleanup):
         # the ones it reused), unrounded. A model with no baseline of its own has no gate in the event.
         source = local_events if home == "local" else None
         gates, no_gain = {}, {}
-        min_gain = o.get("min_result_gain")
+        min_gain, platform_min = status.gate_rule(skill_dir, {"min_result_gain": o.get("min_result_gain"),
+                                                              "min_platform_rules": o.get("min_platform_rules")})
         cases_of = status.skill_cases(skill_dir)
 
         def gain_keys(figures):
-            """What a model's gate records of the result gain: the gate file's min_result_gain and the figures (nothing without it)."""
+            """What a model's gate records of the result gain: the gate file's min_result_gain and the figures (nothing without it,
+            and nothing for a core skill, whose platform-rule score is read again from the lines)."""
             return ({} if min_gain is None else {"result_gain": figures["result_gain"], "base_result": figures["base_result"],
                                                  "min_result_gain": min_gain, "gain_cases": figures["gain_cases"]})
 
@@ -3522,28 +3552,12 @@ def run_event(argv, cleanup):
                 print(f"NOTE the gate could not be computed from the evidence ({computed['cause']}); it is computed on this "
                       "test's own lines", file=sys.stderr)
 
-                def per_case(variant):
-                    by = {}
-                    for l in run_lines:
-                        if l["variant"] == variant and l["model"] == model_ids[LEAD_SLOT]:
-                            by.setdefault(str(l["case"]), []).append(l["score"])
-                    return statistics.mean(statistics.mean(v) for v in by.values()) if by else None
-
-                with_mean, base_mean = per_case("with"), per_case("without")
-                figures, applied = status.gain_figures(
-                    cases_of, sorted({str(l["case"]) for l in run_lines if l["variant"] == "with"}),
-                    [l for l in run_lines if l["variant"] == "with" and l["model"] == model_ids[LEAD_SLOT]],
-                    {c: [l for l in run_lines if l["variant"] == "without" and l["model"] == model_ids[LEAD_SLOT] and str(l["case"]) == c]
-                     for c in {str(l["case"]) for l in run_lines}}, min_gain)
-                if min_gain is not None and figures["result_gain"] is None:
-                    no_gain[model_ids[slot]] = figures["gain_note"] or "no result gain could be computed"
+                found, why = lead_fallback_gate(cases_of, run_lines, model_ids[LEAD_SLOT], o, min_gain, platform_min)
+                if found is None:
+                    no_gain[model_ids[slot]] = why
                 else:
-                    gates[model_ids[slot]] = {
-                        "passed": bool(load_measure().gate_passes(with_mean, base_mean, o["threshold"], o["tolerance"],
-                                                                  *((figures["result_gain"], figures["base_result"], applied)
-                                                                    if applied is not None else ()))),
-                        "with": with_mean, "baseline": base_mean, "threshold": o["threshold"], "tolerance": o["tolerance"],
-                        **gain_keys(figures)}
+                    gates[model_ids[slot]] = {**found, **gain_keys(found["figures"])}
+                    del gates[model_ids[slot]]["figures"]
         for who, why in no_gain.items():
             print(f"NOTE no gate was written for {who}: its result gain is null ({why}). The gate file asks for a gain of "
                   f"{min_gain} on assertions not tagged format; give the cases such an assertion and a baseline, then run the "
