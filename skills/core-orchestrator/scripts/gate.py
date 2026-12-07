@@ -42,9 +42,10 @@ An answer of a decision row (a code request) has one of these forms (a row `- ot
   n/a                  the change does not touch this; refused when a trigger word of the row stands in the Request
   n/a: <reason>        the same, with a reason of at least three words
   "<words>"            copied exactly from the Request or an Answer: line (case, backticks and spaces ignored)
-  from <path>:<line>: "<words>"   the words stand on that line, or within two lines of it, of a README or a .md or
-                       .txt file under docs/ that git tracks and the work tree has not changed, and Change at does
-                       not list (research briefs, comments and code never decide)
+  from <path>:<line>: "<words>"   at least three words, twelve characters, of that line, whole and in order, of a
+                       README or a .md or .txt file under docs/ that git tracks and the work tree has not changed,
+                       and Change at does not list (research briefs, comments, sources, exports, links and code
+                       never decide)
   ask: <question>? Recommended: <answer>, because <reason>
   accepted: <answer>   the person took the recommendation; needs an Answer: line and an earlier GATE: ASK run
   unchanged            the change keeps this as it is today
@@ -279,7 +280,8 @@ def parse_task(text):
             errors.append(f"decisions: {row} is not a known row")
         elif not answer or decision_form(answer) is None:
             errors.append(f"decisions: the answer of {row} has no known form: n/a, n/a: <reason>, \"<words>\", "
-                          "ask: <question>? Recommended: <answer>, because <reason>, accepted: <answer>, unchanged")
+                          "from <path>:<line>: \"<words>\", ask: <question>? Recommended: <answer>, because "
+                          "<reason>, accepted: <answer>, unchanged")
     return task
 
 

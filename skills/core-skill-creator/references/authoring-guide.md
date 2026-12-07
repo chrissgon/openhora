@@ -375,7 +375,7 @@ A skill that reads anything the user did not write (web pages, search results, t
 
 ### Stop rules and the reply that asks
 
-Every stop of a skill is a numbered rule in a `## Stop rules` section above the procedure; a step that reaches one says "Stop rule <n>". A missing artifact that another skill writes is met with "stop and tell the user that `<skill>` writes it and to run it first", never with an offer to run it; a skill that is not built is cited with the mark `(planned)` on the same line. The section, as the capability template writes it:
+Every stop of a skill is a numbered rule in a `## Stop rules` section above the procedure; a step that reaches one says "Stop rule <n>". A missing artifact that another skill writes is met with "stop and tell the user that `<skill>` writes it and to run it first", never with an offer to run it, unless the request or the project's files state what the work takes from it (`shared/references/asking.md` section 2); a skill that is not built is cited with the mark `(planned)` on the same line. The section, as the capability template writes it:
 
 > Check these before creating or editing any file, and again before replying. They override the procedure.
 >

@@ -1045,12 +1045,13 @@ def test_the_missing_file_message_carries_the_separator_hint(tmp_path):
     assert "missing.py does not exist" in r.stdout and "separate them" not in r.stdout
 
 
-DOC_LINES = "# Notes\nName: Fernhill\nDate format: YYYY-MM-DD\nother\nmore\nfar\nfar2\nfar3\n"
+DOC_LINES = "# Notes\nName: Fernhill Bike Care\nDate format: YYYY-MM-DD\nother\nmore\nfar\nfar2\nfar3\n"
 
 
 def doc_repo(tmp_path, extra=None):
     files = {"a.py": "def f():\n    return 1\n", "README.md": DOC_LINES, "docs/notes/x.md": DOC_LINES,
              "docs/workbench/research/x.md": DOC_LINES, "docs/marketing/engagement-inbox.md": DOC_LINES,
+             "docs/sources/s.md": DOC_LINES, "docs/design/handoff/h1/export/e.md": DOC_LINES,
              "node_modules/pkg/README.md": DOC_LINES, "b.py": "z = 3\n", **(extra or {})}
     return make_repo(tmp_path, files)
 
@@ -1061,8 +1062,8 @@ def cite(repo, row, change_at="a.py:2", request="please change the layout of the
 
 def test_a_decision_cites_a_project_document(tmp_path):
     repo = doc_repo(tmp_path)
-    for answer in ('from README.md:2: "Name: Fernhill"', 'from README.md:4: "Name: Fernhill"',
-                   'from docs/notes/x.md:2: "name: fernhill"'):
+    for answer in ('from README.md:2: "Name: Fernhill Bike Care"', 'from docs/notes/x.md:2: "name: fernhill bike care"',
+                   'from README.md:3: "Date format: YYYY-MM-DD"'):
         r = cite(repo, answer)
         assert r.returncode == 0 and "FIX" not in r.stdout, (answer, r.stdout)
 
@@ -1081,29 +1082,74 @@ def test_a_document_citation_is_refused(tmp_path):
         assert r.returncode == 1, (answer, r.stdout)
         return "\n".join(l for l in r.stdout.splitlines() if l.startswith("FIX decisions"))
 
-    assert "is not on README.md:7" in fix('from README.md:7: "Name: Fernhill"')
+    assert "is not on README.md:7" in fix('from README.md:7: "Name: Fernhill Bike Care"')
     assert "another place does it" in fix('from b.py:1: "z = 3"')
     assert "external content" in fix('from .workbench-local/task.md:1: "Request"')
-    assert "external content" in fix('from docs/workbench/research/x.md:2: "Name: Fernhill"')
-    assert "external content" in fix('from docs/marketing/engagement-inbox.md:2: "Name: Fernhill"')
-    assert "external content" in fix('from node_modules/pkg/README.md:2: "Name: Fernhill"')
-    assert "changed in this session" in fix('from docs/notes/z.md:2: "Name: Fernhill"')
-    assert "changed in this session" in fix('from docs/notes/y.md:2: "Name: Fernhill"')
-    assert "changed in this session" in fix('from README.md:2: "Name: Fernhill"', "a.py:2, README.md")
-    assert "git work tree" not in fix('from README.md:2: "Name: Fernhill"', "a.py:2, README.md")
+    assert "external content" in fix('from docs/workbench/research/x.md:2: "Name: Fernhill Bike Care"')
+    assert "external content" in fix('from docs/marketing/engagement-inbox.md:2: "Name: Fernhill Bike Care"')
+    assert "external content" in fix('from node_modules/pkg/README.md:2: "Name: Fernhill Bike Care"')
+    assert "external content" in fix('from docs/sources/s.md:2: "Name: Fernhill Bike Care"')
+    assert "external content" in fix('from docs/design/handoff/h1/export/e.md:2: "Name: Fernhill Bike Care"')
+    assert "changed in this session" in fix('from docs/notes/z.md:2: "Name: Fernhill Bike Care"')
+    assert "changed in this session" in fix('from docs/notes/y.md:2: "Name: Fernhill Bike Care"')
+    assert "changed in this session" in fix('from README.md:2: "Name: Fernhill Bike Care"', "a.py:2, README.md")
+    assert "git work tree" not in fix('from README.md:2: "Name: Fernhill Bike Care"', "a.py:2, README.md")
+
+
+def test_cited_words_must_be_enough_and_on_the_line(tmp_path):
+    repo = doc_repo(tmp_path, {"README.md": "# Notes\nline1\nName: Fernhill Bike Care\nPrice: 60 a month per school\n"})
+
+    def fix(words):
+        r = cite(repo, f'from README.md:3: "{words}"')
+        return r.returncode, "\n".join(l for l in r.stdout.splitlines() if l.startswith("FIX decisions"))
+
+    for weak in ("1", "Fernhill Bike", "Name: Fernhill"):
+        assert fix(weak)[0] == 1, weak
+    assert cite(repo, 'from README.md:3: " "').returncode == 1
+    assert "too short" in fix("Fernhill Bike")[1]
+    code, out = fix("Price: 60 a month per school")  # on the next line, not the cited one
+    assert code == 1 and "is not on README.md:3" in out
+    code, out = fix("Fernhill Bike Ca")  # not whole words
+    assert code == 1 and "is not on README.md:3" in out
+    above = cite(repo, 'from README.md:4: "Name: Fernhill Bike Care"')  # found only on the line above
+    assert above.returncode == 1 and "is not on README.md:4" in above.stdout
+    assert fix("name: FERNHILL bike care") == (0, "")
+    assert fix("Name: Fernhill Bike Care") == (0, "")
+
+
+def test_a_citation_reports_every_failed_condition(tmp_path):
+    repo = doc_repo(tmp_path)
+    r = cite(repo, 'from docs/sources/s.md:2: "x"', "a.py:2, docs/sources/s.md")
+    out = [l for l in r.stdout.splitlines() if l.startswith("FIX decisions")]
+    assert len(out) == 3, out
+    assert any("external content" in l for l in out) and any("changed in this session" in l for l in out)
+    assert any("too short" in l for l in out)
+
+
+def test_a_symbolic_link_is_not_a_document(tmp_path):
+    repo = doc_repo(tmp_path)
+    write(repo, ".workbench-local/secret.md", DOC_LINES)
+    (repo / "docs" / "notes" / "link.md").symlink_to(repo / ".workbench-local" / "secret.md")
+    (repo / "docs" / "notes" / "rlink.md").symlink_to(repo / "docs" / "workbench" / "research" / "x.md")
+    (repo / "docs" / "dirlink").symlink_to(repo / "docs" / "workbench" / "research")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "links")
+    for path in ("docs/notes/link.md", "docs/notes/rlink.md", "docs/dirlink/x.md"):
+        r = cite(repo, f'from {path}:2: "Name: Fernhill Bike Care"')
+        assert r.returncode == 1 and "symbolic link" in r.stdout, (path, r.stdout)
 
 
 def test_a_document_citation_needs_a_git_work_tree(tmp_path):
     repo = doc_repo(tmp_path)
     shutil.rmtree(repo / ".git")
-    r = cite(repo, 'from README.md:2: "Name: Fernhill"')
+    r = cite(repo, 'from README.md:2: "Name: Fernhill Bike Care"')
     assert r.returncode == 1 and "a document can be cited only in a git work tree" in r.stdout
 
 
 def test_a_document_citation_of_a_nested_repository_is_external(tmp_path):
     repo = doc_repo(tmp_path)
     (repo / "docs" / "notes" / ".git").mkdir()
-    r = cite(repo, 'from docs/notes/x.md:2: "Name: Fernhill"')
+    r = cite(repo, 'from docs/notes/x.md:2: "Name: Fernhill Bike Care"')
     assert r.returncode == 1 and "external content" in r.stdout
 
 
@@ -1114,5 +1160,5 @@ def test_a_cited_hard_format_must_show_a_format(tmp_path):
         return run(repo, task_text("a.py:2", request=HARD, level="small", rows={"format": answer}))
 
     assert go('from README.md:3: "Date format: YYYY-MM-DD"').returncode == 0
-    r = go('from README.md:2: "Name: Fernhill"')
+    r = go('from README.md:2: "Name: Fernhill Bike Care"')
     assert r.returncode == 1 and "does not show a format" in r.stdout

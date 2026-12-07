@@ -151,6 +151,10 @@ def test_the_stop_gate_wording_is_in_the_templates_and_in_the_standard():
     guide = read("skills/core-skill-creator/references/authoring-guide.md")
     assert NOT_AN_ANSWER in capability and NOT_AN_ANSWER in flow and NOT_AN_ANSWER in guide
     assert "supplies no missing fact" in standard
+    assert flow.count(NOT_AN_ANSWER) == 2, "rule 1 of the flow template carries the asking line too"
+    assert "does not choose between options the question listed" not in flow
+    unless = "unless the request or the project's files state what the work takes from it"
+    assert unless in standard and unless in guide
     assert "is not an answer to a question and does not accept" not in capability + flow + guide + standard
     assert "Nothing is written before the answer" in capability and "Nothing is written before the answer" in flow
     assert "nothing is written before the answer" in standard

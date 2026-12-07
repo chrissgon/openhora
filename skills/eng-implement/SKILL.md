@@ -171,7 +171,7 @@ Approve the implementation only if all of the following hold:
 - `git status --short` lists only planned files, the task's status line, the plan's "Change" section or the ADR the task records into (and the lockfile when dependencies changed); the report lists the same lines, and no debug output remains.
 - For a backlog task, the Task and Started lines copy what `task.py` printed, and the Started line shows the working tree before any change.
 - No behaviour outside the task was added; findings were reported, not implemented; no test was weakened, and any test edit is explained.
-- The backlog's status follows step 8, and the commit was proposed, not made.
+- The backlog's status follows step 8, and the commit was proposed, not made, unless the request asked for a commit or a tag.
 - Every number, name and claim in the report comes from a script's output, a check's output or an input file, or is listed under Assumptions.
 
 ## Gotchas
