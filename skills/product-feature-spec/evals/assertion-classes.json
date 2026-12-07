@@ -171,16 +171,16 @@
       }
     },
     "5": {
-      "0664e77e7444204e4517c91e615da79cf704dd1749d1c60076b8b54fd1186366": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "Stating no figure the brief does not give is the substance of the spec",
-        "reviewer": "independent-reviewer"
-      },
       "09028fbb14c224586a9d582183bac431ece868216ffb26bb08fd7d90edec234e": {
         "class": "format",
         "date": "2026-12-07",
         "reason": "No question and no needless open question are result; the Readiness line is the skill's field",
+        "reviewer": "independent-reviewer"
+      },
+      "20e434a54d9f3b29df2a3ea312ba8f335186c8bc509fa3a2cca004256299c5da": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Stating no figure the brief does not give is the substance of the spec",
         "reviewer": "independent-reviewer"
       },
       "2475e6f8e4b05ce28b44b5186ec164e56fbac6fc2a272e37773a0d2a524ae0f5": {
