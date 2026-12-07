@@ -1528,3 +1528,33 @@ def test_the_ask_line_is_one_line_per_question_and_nothing_after(tmp_path):
     assert first in lines
     assert "Your reply is these questions and nothing else" not in r.stdout
     assert lines.index(first) + 1 == next(i for i, l in enumerate(lines) if l.startswith("Q1: "))
+
+
+def test_no_plan_line_while_a_plan_is_current(tmp_path):
+    state = ("# Workbench state\n\n- Current flow: plan: brand-voice → mkt-social-copy (\"a post\")\n"
+             "- Current phase: mkt-social-copy (a post)\n")
+    repo = needs_repo(tmp_path, {"docs/workbench/state.md": state})
+    r = run(repo, task_text(POST, request="looks good, go ahead", level="standard", skill="none", code=False))
+    assert r.returncode == 0, r.stdout
+    assert "Plan:" not in r.stdout
+    # the same task with no plan current does print it
+    repo2 = needs_repo(tmp_path / "b")
+    run(repo2, small(POST, "mkt-social-copy", request="write a post"))
+    r = run(repo2, task_text(POST, request="write a post", level="standard", skill="none", code=False))
+    assert "Plan: brand-voice writes docs/brand/voice.md, then mkt-social-copy;" in r.stdout
+
+
+def test_no_plan_line_for_a_row_with_a_not_planned_when_condition(tmp_path):
+    cond = NEEDS2.replace("| mkt-engage | docs/brand/voice.md | — |",
+                          "| mkt-engage | docs/brand/voice.md | the request is only about the policy |")
+    repo = engage_repo(tmp_path)
+    ref = Path(tmp_path) / "skills" / "core-orchestrator" / "references"
+    (ref / "needs.md").write_text(cond, encoding="utf-8")
+    run(repo, small("none", "mkt-engage", request="pause the auto replies"))
+    r = run(repo, task_text("none", request="pause the auto replies", level="standard", code=False))
+    assert r.returncode == 0, r.stdout
+    assert "Plan:" not in r.stdout
+    # a dash row of the same file still gets the hint
+    run(repo, small("none", "mkt-social-copy", request="write a post"))
+    r = run(repo, task_text("none", request="write a post", level="standard", code=False))
+    assert "Plan: brand-voice writes docs/brand/voice.md, then mkt-social-copy;" in r.stdout

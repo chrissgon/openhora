@@ -402,7 +402,7 @@ def owner_of(path):
     return None
 
 
-def needs_missing(root, task, cov, skills_dir, extra=()):
+def needs_missing(root, task, cov, skills_dir, extra=(), dash_only=False):
     """The first (skill, input path, owner) of the needs floor (2.5), or None: the task's skill, or the one owner of
     every path of Change at, or a skill of extra, has a row in needs.md, that row's input does not exist in the
     project, and its owner (from owners.md) is installed (with no installed owner the router writes no plan)."""
@@ -412,8 +412,10 @@ def needs_missing(root, task, cov, skills_dir, extra=()):
         skill = next(iter(shared)) if len(shared) == 1 else None
     wanted = [s for s in [skill] + list(extra) if s]
     every = frontmatter.skills(skills_dir)
-    for name, path, _ in needs_rows():
+    for name, path, condition in needs_rows():
         if name not in wanted or os.path.exists(os.path.join(root, path)):
+            continue
+        if dash_only and condition not in ("—", "-", "–", ""):
             continue
         owner = owner_of(path)
         if owner and owner != name and owner in every:
@@ -434,8 +436,12 @@ def needs_reason(root, task, cov, skills_dir, extra=()):
 def plan_hint(root, task, cov, skills_dir, names):
     """The `Plan:` line of the GO at standard and large (section 21), or None: a skill named on this run or an
     earlier run of the Request, a closest skill of a `none:` reason included (names), has a needs.md row whose input
-    is missing and whose owner is installed. It only prints; it never raises the level."""
-    found = needs_missing(root, task, cov, skills_dir, names)
+    is missing and whose owner is installed. It only prints; it never raises the level. No hint while a plan is
+    current (the orchestrator continues or clears it), and none for a row with a `Not planned when` condition: code
+    cannot read the condition, so the router decides."""
+    if plan_is_current(root):
+        return None
+    found = needs_missing(root, task, cov, skills_dir, names, dash_only=True)
     if not found:
         return None
     name, path, owner = found
