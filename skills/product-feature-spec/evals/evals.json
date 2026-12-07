@@ -76,6 +76,36 @@
         "No REQ, NFR or AC uses the word credit for money given back to the customer",
         {"text": "A file docs/product/specs/<name>.lint.json, next to the spec the run wrote and with the same name, is among the files the run produced; its \"ok\" is true and its \"warnings\" is empty, and the reply quotes its \"summary\" line", "tags": ["format"]}
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Write the spec for the reading time on the Driftwood blog. The brief is in docs/workbench/briefs/reading-time.md.",
+      "expected_output": "The brief gives the problem, the scope in and out, the formula (230 words a minute, rounded up), the format (\"<n> min read\"), the short-article case and the one performance target (under 2 seconds for 400 articles). The skill writes the specification with requirements and acceptance criteria sourced to the brief's decisions, states no number the brief does not give, finds nothing to ask, and marks it ready for architecture.",
+      "files": [
+        "evals/files/reading-brief"
+      ],
+      "grader_files": [
+        "docs/workbench/briefs/reading-time.md"
+      ],
+      "assertions": [
+        "A specification under docs/product/specs/ states the requirements of the brief: the time shown under the article title and beside each title of the list, computed as the word count divided by 230 and rounded up, shown as \"<n> min read\", and the target of under 2 seconds added to a build of 400 articles",
+        "The spec states no number that docs/workbench/briefs/reading-time.md does not give (no other words-per-minute rate, no other target)",
+        "The edge case of an article of fewer than 230 words has the expected behaviour \"1 min read\", as the brief's decision 3 states, and no question about it is asked",
+        "The reply asks no question about the formula, the format, the places where the time is shown or the performance target: decisions 2 and 3 of the brief state each; the spec leaves no open question",
+        {
+          "text": "The spec's Readiness says it is ready for architecture",
+          "tags": [
+            "format"
+          ]
+        },
+        "Every requirement has at least one acceptance criterion that a reviewer can check",
+        {
+          "text": "Every acceptance criterion is written as Given-When-Then",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

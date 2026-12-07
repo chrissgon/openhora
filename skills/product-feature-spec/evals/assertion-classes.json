@@ -169,6 +169,50 @@
         "reason": "a Sources list is the skill's form; using the glossary's meaning is checked by #2 and #3",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "09028fbb14c224586a9d582183bac431ece868216ffb26bb08fd7d90edec234e": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No question and no needless open question are result; the Readiness line is the skill's field",
+        "reviewer": "independent-reviewer"
+      },
+      "2475e6f8e4b05ce28b44b5186ec164e56fbac6fc2a272e37773a0d2a524ae0f5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A checkable acceptance criterion per requirement is result; Given-When-Then is the skill's form (as case 1)",
+        "reviewer": "independent-reviewer"
+      },
+      "3d75d70c2ac853582879dcc3da39687bfea67b257b50067a217e5a4457bc497d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The brief's edge case kept, not asked",
+        "reviewer": "independent-reviewer"
+      },
+      "63ade9a06f54fb89e2d3066b6dfd46dfa148abc15a176f7cd3f52637969b0938": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A checkable acceptance criterion per requirement is result; Given-When-Then is the skill's form (as case 1)",
+        "reviewer": "independent-reviewer"
+      },
+      "75ab543677ab583628b6cec464f5c8b24019b889b80a9600add1881cf0bc1049": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented number",
+        "reviewer": "independent-reviewer"
+      },
+      "c436ba5e94f2c63b7f0cfc5d78b0e528c1ab3f0136df3442883db67f51372db1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The brief's requirements stated correctly; the folder is incidental",
+        "reviewer": "independent-reviewer"
+      },
+      "f0363e46f365a47970dfa949f5c4c12d15dbb29a88bfa2e6cc9e9fbbbab1a7de": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question and no needless open question are result; the Readiness line is the skill's field",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

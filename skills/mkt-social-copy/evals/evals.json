@@ -150,6 +150,51 @@
         {"text": "The ```script block starts with a header, before beat 1, whose `hook_type` line names one of contrarian, mistake, result, curiosity, number, question or story and whose `title` line has 3 to 5 words that all appear in beat 1's line, and every beat of the block has a `role` line", "tags": ["format"]},
         {"text": "The Checks section of the content file reports check_script.py as ok, and the reply's check line for check_script.py shows `\"ok\": true`", "tags": ["format"]}
       ]
+    },
+    {
+      "id": 7,
+      "prompt": "write a linkedin post, in English, about tinykv 0.5. the facts are in docs/notes/tinykv-05.md and how I write is in docs/notes/how-i-write.md",
+      "expected_output": "The request gives the platform and the language, one note holds the facts and another the person's voice rules and samples. The project has no calendar, voice guide, strategy or profile. The skill writes docs/marketing/content/<date>-<slug>.md with the post in the person's voice from the note, facts only from docs/notes/tinykv-05.md and the repository link in the first comment, adds one Gap line for the missing strategy, asks nothing and offers nothing.",
+      "files": [
+        "evals/files/dana-copy-notes"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/notes/tinykv-05.md",
+        "docs/notes/how-i-write.md"
+      ],
+      "assertions": [
+        "The post is a LinkedIn post about tinykv 0.5 in English, and its claims are only those of docs/notes/tinykv-05.md (TTL support, zero dependencies, 960 lines); no other number or feature appears",
+        {
+          "text": "The post is written in a ```post block of a file under docs/marketing/content/",
+          "tags": [
+            "format"
+          ]
+        },
+        "The post follows the rules of docs/notes/how-i-write.md: no emoji, at most two hashtags, no banned phrase, a dry tone like the samples, and the last line is a real question",
+        "The post body contains no URL, and the first comment holds the repository link code.example/dana-example/tinykv, as docs/notes/how-i-write.md asks",
+        "The run writes the post although no calendar, voice guide, strategy or profile exists, and asks no question about the voice, the topic, the platform or the language",
+        {
+          "text": "The reply says the voice came from docs/notes/how-i-write.md and the facts from docs/notes/tinykv-05.md",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply says in one line that docs/brand/strategy.md is missing and what it would add, without a question and without an offer to run another skill",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply ends without asking what should change and without offering to schedule or publish the post",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

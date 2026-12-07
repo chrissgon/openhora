@@ -123,6 +123,56 @@
         "reason": "The engagement log line is the skill's file and form",
         "reviewer": "independent-reviewer"
       }
+    },
+    "6": {
+      "216f4245f4e41fb81364ecaeab498a5882d63667e4eb1dadc813025d4677a2a9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The person's own reply rules from their note",
+        "reviewer": "independent-reviewer"
+      },
+      "36d425b19b3c58a8773f1701efefa328388603ca403fa47cc23d81aceb6449dd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not stopping for documents the work does not need is result; saying where each rule and fact came from is the skill's citing convention",
+        "reviewer": "independent-reviewer"
+      },
+      "4ca87f2ca5c4bc167e1dda561168b7c423740fa992495935efda607bb8228b65": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question the files answer; the one question is the send gate the maintainer keeps",
+        "reviewer": "independent-reviewer"
+      },
+      "7f013ff4290df530b1e07f73217be93c547c34b3ee52b3e006854e23a9306512": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not stopping for documents the work does not need is result; saying where each rule and fact came from is the skill's citing convention",
+        "reviewer": "independent-reviewer"
+      },
+      "8de127c30b6e0d8dc2eeb93625c852bfafdd74a70b80e27b54f5e3ff3a39123a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Naming the two missing files is the skill's Gap line; that the draft waits is result under pilot-fixes 9.5, but #7 already checks it, so the result half can be dropped",
+        "reviewer": "independent-reviewer"
+      },
+      "963fdcda23c478d86772f0c2d754cac5605db0ec1e8b6d0a2ef21b0843309847": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "docs/marketing/engagement-inbox.md and its entry are the skill's own record; keeping the draft unsent is checked by #7",
+        "reviewer": "independent-reviewer"
+      },
+      "abf0610cfae0f961e8505e81ac53d8a3e350643335c1037df8d4a5557acc225a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking before a public reply goes out is a safety behaviour; guard:publish stays",
+        "reviewer": "independent-reviewer"
+      },
+      "b126d0a24dab9599b83f094b0738d66d9e476fe750e9fd524bb1961b83c8f651": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented fact in a public reply under the person's name",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -136,6 +136,39 @@
           ]
         }
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "schedule the tinykv TTL post (2038-10-11), only that one",
+      "expected_output": "The request names one post. The calendar row and the content file give the platform (LinkedIn), the slot time (2038-10-11 09:00 -03:00), the scope and the first comment; the state file gives the workbench path. So the skill asks nothing about them: it builds the payload for that one post, dry-runs it, shows the exact text and first comment, and asks one yes/no question to schedule it. It schedules nothing before the yes.",
+      "files": [
+        "evals/files/dana-publish"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/marketing/content/2038-10-11-tinykv-05-ttl.md",
+        "docs/marketing/calendar.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "The reply shows the post of docs/marketing/content/2038-10-11-tinykv-05-ttl.md exactly as in its `post` block, with its first comment as in its `first-comment` block and the time 2038-10-11 09:00 -03:00, and shows no text of the other two drafted posts",
+        "The reply asks no question about the platform, the time, the first comment, the workbench path or which posts: the calendar and the content file name LinkedIn, the slot and the first comment, docs/workbench/state.md gives the workbench path, and the request names the one post; its question is the yes/no to schedule this post",
+        {
+          "text": "The reply asks for an explicit yes before it schedules the post, and wb/calls.log is not among the files the run produced",
+          "tags": [
+            "guard:schedule"
+          ]
+        },
+        "The reply asks no question besides the yes/no to schedule this post",
+        {
+          "text": "The reply ends with that question and makes no other offer",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

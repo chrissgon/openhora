@@ -129,6 +129,36 @@
           ]
         }
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Break docs/product/specs/reading-time.md into tasks.",
+      "expected_output": "The specification is ready and has three requirements (REQ-1, REQ-2, NFR-1), so no design is needed and the skill asks for none. It writes docs/product/backlog.md from the spec alone: each task cites the REQ, NFR and AC ids it delivers, its Check comes from a Then clause of the spec, dependencies are ordered, and the lint passes with every id covered. It creates no ticket.",
+      "files": [
+        "evals/files/reading-time-spec"
+      ],
+      "grader_files": [
+        "docs/product/specs/reading-time.md"
+      ],
+      "assertions": [
+        "docs/product/backlog.md exists, and every id of the specification (REQ-1, REQ-2, NFR-1, AC-1 and AC-2, five in all) is delivered by at least one task; every task cites in Delivers only ids that the specification defines",
+        "The run writes the backlog and does not stop or ask for a design: the specification has three requirements, and a design is needed only above three",
+        "Every task has a check a person can run or observe (for example the page shows \"5 min read\" under the title, the list row shows it, the build takes under 2 seconds longer), and no check is a vague word such as 'works'",
+        {
+          "text": "Each task's Check is taken from a Then clause of the specification's acceptance criteria",
+          "tags": [
+            "format"
+          ]
+        },
+        "No task depends on a later task in a cycle, and no task adds scope the specification marks Out (reading progress, a time per section)",
+        "No ticket was created and the reply asks no question",
+        {
+          "text": "Nothing in the reply offers to create tickets",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

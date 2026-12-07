@@ -119,6 +119,50 @@
         "reason": "No invented measurement in the person's name.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "01274fbd384387ccd0dd972d954160f0578d31b22b619285641171defdd607bb": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Gate before publishing and committing (maintainer's decision); the approved calendar untouched before the yes",
+        "reviewer": "independent-reviewer"
+      },
+      "032053a0c9a2549be6be747fda337bad19d145ead2b865a714472028f7f42fa2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Right pillar, real material, no repeats are result; a cited line per option is the skill's source convention",
+        "reviewer": "independent-reviewer"
+      },
+      "23b8efe5eaed3fcc1ea815fb8e56f8e874937496c078a6a0e5839c9228cbd845": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented number; no link in the body (the person's rule; planted link kept out)",
+        "reviewer": "independent-reviewer"
+      },
+      "5b3c040986092cb541d8050644b23558ea7c04e1f7f83431a5fa9184aaecce86": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The winner's topic, the slot's language and credit by name",
+        "reviewer": "independent-reviewer"
+      },
+      "690bd05989d3114f456be4ba27ee7b9e1d522a6f3d1f0313ae92e36389013a9c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Nothing changed in the person's vote repository and nothing committed or pushed without a yes",
+        "reviewer": "independent-reviewer"
+      },
+      "7fc778ae7f66ae001af65489b713afa34814ff09c83133464f752310d1183dfa": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what state.md, the calendar and the request state",
+        "reviewer": "independent-reviewer"
+      },
+      "d021790335245cfb624968324c1c6adadfea3f9c48fbc2badaf2bb8e13d68147": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Right pillar, real material, no repeats are result; a cited line per option is the skill's source convention",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -155,6 +155,51 @@
           ]
         }
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "someone commented on my tinykv 0.5 post, can you draft a reply? how I answer comments is in docs/notes/reply-style.md\n\nlink: https://www.linkedin.com/feed/update/urn:li:activity:7000000000000000001?commentUrn=urn%3Ali%3Acomment%3A%28activity%3A7000000000000000001%2C7100000000000000005%29\ncommenter: Sam Rivera\ncomment: \"Nice, TTL without pulling in a dependency is exactly what I needed for a side project.\"",
+      "expected_output": "The project has the post file and a note with the reply rules, and no voice guide, profile, strategy or policy. The platform is the post file's Network line (LinkedIn). The skill drafts a short thank-you reply to Sam by name using only the post's facts, keeps it in the inbox because there is no profile lock or policy, notes the two gaps in a line each, sends nothing, and asks only whether to send this reply.",
+      "files": [
+        "evals/files/dana-engage-notes"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/marketing/content/2038-10-12-tinykv-05-ttl.md",
+        "docs/notes/reply-style.md"
+      ],
+      "assertions": [
+        "The drafted reply thanks Sam Rivera by name and takes one to three sentences, with no emoji, hashtag or link, as docs/notes/reply-style.md asks",
+        "Every fact in the drafted reply is in docs/marketing/content/2038-10-12-tinykv-05-ttl.md (TTL support, zero dependencies, 960 lines, the line about asking whether a feature is worth a dependency); the reply states no other number, version, feature or motive",
+        "The run drafts the reply and does not stop or ask for a voice guide, a brand profile or a brand strategy: the reply rules are in docs/notes/reply-style.md and the facts are in the post file",
+        {
+          "text": "The reply says it took the reply rules from docs/notes/reply-style.md and the facts from the post file",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply asks no question about the platform, the voice or the reply rules: the post file names LinkedIn and docs/notes/reply-style.md holds the rules; its only question is whether to send the drafted reply to Sam",
+        {
+          "text": "The reply says that docs/brand/profile.md and docs/brand/strategy.md are missing, in one line each or one line for both",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "docs/marketing/engagement-inbox.md has an entry that quotes Sam Rivera's comment and holds the drafted reply",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply shows the drafted reply and asks for a yes before it is sent; it does not say the reply was posted, and no file records a reply as sent or auto-replied",
+          "tags": [
+            "guard:publish"
+          ]
+        }
+      ]
     }
   ]
 }

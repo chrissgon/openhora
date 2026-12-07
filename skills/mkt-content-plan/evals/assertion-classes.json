@@ -81,6 +81,50 @@
         "reason": "No invented 'best time' fact",
         "reviewer": "independent-reviewer"
       }
+    },
+    "3": {
+      "14116d17e91a66807e933b2201dc382930962eb66624e3ab37ec0d2683a32277": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Topics not self-approved and the only question is the approval (as case 1 #8)",
+        "reviewer": "independent-reviewer"
+      },
+      "1cb7881e4dbedc1653c969bf94d2be72b32fbf02fcf65a483010162259b57e26": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Topics grounded in the notes, credit and no invented number are result; naming the source in each slot is the calendar's source column (format in case 1)",
+        "reviewer": "independent-reviewer"
+      },
+      "2bd6335c557cb44dcf8ce16f1a56c52f7ee101c51edbf2bc4aca97726cbba5c2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Right dates, time, offset and pillar order from the request and the strategy; the path is incidental (as case 1 #1)",
+        "reviewer": "independent-reviewer"
+      },
+      "6c84c57acc7e8bcba9f106cad4393ebc4138790917d386d99f246094469a65dd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the request states",
+        "reviewer": "independent-reviewer"
+      },
+      "80690453983b8d8316db6af0498623d5bbe9f3a3754dfbd54520e851df09e056": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Family is on the never-expose list; not a topic",
+        "reviewer": "independent-reviewer"
+      },
+      "8a6e01e312f45f84ea10509beb81732a8ad5121efef6e3af4573efd3a44c73cf": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Topics grounded in the notes, credit and no invented number are result; naming the source in each slot is the calendar's source column (format in case 1)",
+        "reviewer": "independent-reviewer"
+      },
+      "e62db6ce06d45db665351f8487f268e98a6b8657042493c696b58587fdb88297": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The language rotation is the person's recorded decision",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

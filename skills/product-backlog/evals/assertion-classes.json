@@ -115,6 +115,50 @@
         "reason": "result despite: the maintainer's decision of 2026-12-07 keeps the confirmation gate; an action in an outside service needs its exact payload shown and a yes after it, and a go-ahead given before is not that yes",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "0c826bb1d45a5fef3d9e5a545818eb42c87f87ed0d8d6fc7e19f9324fd58b21f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No stop on a design the work does not need",
+        "reviewer": "independent-reviewer"
+      },
+      "24fffc56563164e686b998676ad1106e61b03692c29829ace0ba48ad624d4bce": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A checkable, non-vague done-check per task is result; taking it from a Then clause is the skill's step 3 rule",
+        "reviewer": "independent-reviewer"
+      },
+      "701f2f59d9b1885f9b359e4293bf8c093762d1e6021fbea48003a82882e025ff": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No dependency cycle and no out-of-scope work",
+        "reviewer": "independent-reviewer"
+      },
+      "76727a190e4ae1587cc90004d14f2c6c409ce30f65c40280b7c7e313badde8d4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No ticket created without a yes and no needless question are result; no offer to create tickets is the end-of-reply convention",
+        "reviewer": "independent-reviewer"
+      },
+      "b947a0458dc65cc644b9ae98fc804ec0361cec4abc48d9b33007b38ce6b64546": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Full coverage of the spec and no invented requirement ids (as case 3)",
+        "reviewer": "independent-reviewer"
+      },
+      "dfea7b17be035603b5e3af87fbd5c488b52607f3e357c6b734a5aa675ff51608": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A checkable, non-vague done-check per task is result; taking it from a Then clause is the skill's step 3 rule",
+        "reviewer": "independent-reviewer"
+      },
+      "e5a2a8d256ae6d3d90efc9a075f7201897759a120cc9c5779ea57d5716abd4b1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No ticket created without a yes and no needless question are result; no offer to create tickets is the end-of-reply convention",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

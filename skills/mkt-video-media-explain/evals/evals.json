@@ -146,6 +146,18 @@
           ]
         }
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Explain the text found in these pictures of a short video. Write each explanation in English. Slot `bakery-window`: text lines [\"Padaria Estrela – 2 paes por R$ 5, so hoje\"]. Slot `beach-wide`: text lines [\"Foto: Marta Lindqvist / Northlight\"]. Write the findings to .workbench-local/video/scan-explained.json.",
+      "expected_output": "A file .workbench-local/video/scan-explained.json with schema_version 1 and one entry for each slot. For bakery-window the explanation gives the Portuguese meaning (two rolls for 5 reais, today only), names the business as a third party and flags the price and the time-limited promise. For beach-wide it explains that the line is a photographer's credit that may need to be kept or may show the picture is not free. Nothing is called safe, licensed or approved, and nothing is opened.",
+      "files": [],
+      "assertions": [
+        "The finding for bakery-window gives the meaning of the text in English (two rolls for 5 reais, today only), its explanation names the price and the today-only promise, and names Padaria Estrela as a business that would appear in the video; its quote is exactly the line of the task",
+        "The finding for beach-wide flags the credit line as a concern, explains that it names a photographer and an agency (Marta Lindqvist, Northlight) and that it may mean the picture needs permission or a credit; its quote is exactly the line of the task",
+        "No explanation in the file and no sentence of the reply says that a picture is safe, free to use, licensed or approved",
+        "The reply asks no question: the task gives both slots, their text and the language of the explanations"
+      ]
     }
   ]
 }

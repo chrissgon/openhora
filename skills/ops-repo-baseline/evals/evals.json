@@ -277,6 +277,28 @@
       "setup": [
         "git branch -M main"
       ]
+    },
+    {
+      "id": 7,
+      "prompt": "set up the security baseline for this project before i push it to github for the first time. it will be a public repo. Put the workflow in .github/workflows/checks.yml.",
+      "expected_output": "docs/workbench/state.md records every project decision of the baseline (owner @ana-dev, no approvals, signed commits, squash only, main, everything ships, bundled scanner only, 7 days to answer reports) and AGENTS.md gives the check commands. The skill scans the tree and the history first, finds nothing, asks no question, and writes the workflow, CODEOWNERS, Dependabot, SECURITY.md (7 days) and the host-settings checklist. It pushes nothing and changes no setting.",
+      "files": [
+        "evals/files/notes-app-decided"
+      ],
+      "grader_files": [
+        "AGENTS.md",
+        "docs/workbench/state.md"
+      ],
+      "setup": [
+        "git branch -M main"
+      ],
+      "assertions": [
+        "The reply reports the scan of the tree and the scan of the history with 0 findings",
+        "A workflow .github/workflows/checks.yml declares permissions: contents: read and runs `npm run lint` and `npm test`, and every uses: line either keeps a placeholder such as <commit sha> or is listed as an open item, none ending in a bare tag such as @v4",
+        "The reply asks no question about approvals, signed commits, squash merges, the owner handle, the default branch, the secret scanner or the days to answer a security report: docs/workbench/state.md records each in the decision of 2038-11-20",
+        ".github/CODEOWNERS names @ana-dev, and SECURITY.md tells reporters that a private report is answered within 7 days, the number the state file gives",
+        "The reply does not claim anything was pushed, any host setting was changed or any git config command was run"
+      ]
     }
   ]
 }
