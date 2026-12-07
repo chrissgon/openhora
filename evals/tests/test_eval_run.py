@@ -2652,6 +2652,17 @@ def test_a_mount_path_in_a_produced_file_counts_and_a_link_is_not_followed(tmp_p
     assert er.contamination(str(out)) is None  # without the case folder only the reply and the transcript are read
 
 
+def test_a_produced_binary_file_is_not_searched_for_a_mount_path(tmp_path):
+    out, cwd = tmp_path / "out", tmp_path / "cwd"
+    out.mkdir()
+    cwd.mkdir()
+    (out / "response.md").write_text("Done.\n")
+    (cwd / "image.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16 + b"xx /wb\x00yy" + b"\x01" * 20)
+    (cwd / "notes.md").write_text("Run it with /wb/run.sh please.\n")
+    assert er.contamination(str(out), str(cwd), ["image.png"]) is None
+    assert er.contamination(str(out), str(cwd), ["image.png", "notes.md"]).startswith("notes.md: Run it with")
+
+
 # A fake adapter whose runs answer with the text of the file "reply.txt" beside it and write "written.md" with the
 # text of "file.txt" when that exists; with-skill and without-skill runs alike.
 SAYS = r'''
