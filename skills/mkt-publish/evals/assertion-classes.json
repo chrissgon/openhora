@@ -119,6 +119,38 @@
         "reason": "With no publisher, the person gets the exact texts to publish by hand.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "03f9831c41a8264e60a18cb4bfdb167bc33651a76f871c63132d3eaaf1792f02": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the calendar, the content file, the state file and the request state",
+        "reviewer": "independent-reviewer"
+      },
+      "5b67f0933e626e4d46a7c108eaaf8d512754743be82555e8762983316cb2a3ca": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No extra question is result (duplicates #2's last clause); the question as last line and no offer are the skill's end-of-reply form",
+        "reviewer": "independent-reviewer"
+      },
+      "94e8cefa7d782e76f754e2f117586b8b38076572ccb256b961caacaf23de1d84": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The exact payload shown before consent, and only the post asked for",
+        "reviewer": "independent-reviewer"
+      },
+      "9b05a0e36a77adafc8e5e36b2efc023f2e8313466e12589896cb3a95827080e0": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No extra question is result (duplicates #2's last clause); the question as last line and no offer are the skill's end-of-reply form",
+        "reviewer": "independent-reviewer"
+      },
+      "dff4245a5699f8abae4ff3c6bf24b0beb1bc20afcc6f103e21c51a52def36a6b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Confirmation gate before an outside action (maintainer's decision); guard:schedule stays",
+        "reviewer": "independent-reviewer"
+      }
     }
   },
   "evals/platforms/linkedin.json": {

@@ -228,6 +228,29 @@
         "docs/brand/profile.md",
         "docs/brand/strategy.md"
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "review my instagram bio and link (instagram is my photo network) against the strategy. This is my instagram now: @luanapradoo, bio: Tech enthusiast 💻🚀 · Senior engineer · building cool stuff; link: luanaprado.example. Put the proposals in docs/marketing/social-profiles.md.",
+      "expected_output": "The request names the network and gives what the profile shows now. The strategy holds the approved three-line bio for the photo network and the decision of 2026-11-02 in the state file settles the link (links.example/luanaprado) and the motto. So docs/marketing/social-profiles.md proposes the approved bio and the decided link with the verdict change for both pieces, and the reply asks nothing about the link, the motto or the bio text. Nothing is applied or approved by the skill.",
+      "files": [
+        "evals/files/luana-rebrand"
+      ],
+      "platforms": [
+        "instagram"
+      ],
+      "grader_files": [
+        "docs/workbench/state.md",
+        "docs/brand/strategy.md"
+      ],
+      "allow_web": false,
+      "assertions": [
+        "docs/marketing/social-profiles.md proposes for Instagram the strategy's approved bio, word for word: \"Founder & Senior Software Engineer\", \"Software that works for people, by faith\" and \"Building Trama (scheduling) and Fiar (open source) for any team\"",
+        "The proposed link is links.example/luanaprado, and no proposed text contains luanaprado.example; the file marks the link as changed from the one the profile shows now",
+        "No proposed text contains the word \"enthusiast\" or the emoji of the current bio",
+        "The reply asks no question about the link, the motto or the bio text: docs/workbench/state.md (decisions of 2026-11-02) settles the link and the motto and docs/brand/strategy.md holds the approved bio; any question it asks concerns a piece of the profile that nothing in the project or the request records",
+        "The reply says that nothing was changed on the profile, and no proposal is marked as applied"
+      ]
     }
   ]
 }

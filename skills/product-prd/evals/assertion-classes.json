@@ -155,6 +155,88 @@
         "reason": "must/should/later is the skill's three-level rule.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "009a89167b349a3dc63a78287ccdb8e93d117932d9d55ae0b7942820d9c6e504": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The brief's features with priority, phase and origin (as case 1 #2)",
+        "reviewer": "independent-reviewer"
+      },
+      "1847a42d3656796d436c267a9d8693e0b5227fcb3a2201819e29054c33fc5164": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented year and no question the brief answers",
+        "reviewer": "independent-reviewer"
+      },
+      "1c1646a03681ffbb2f9316cf253a348802b9e42d1e0a67489da76553bd9f5727": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No invented target and asking only the one undecided thing are result; the recommended value is the skill's question shape",
+        "reviewer": "independent-reviewer"
+      },
+      "4eed5c0fcca11a443248886098f366a6810fa9ad5a32bc0e777bdbe69c66175d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The lint record and its quoted summary are the skill's own script output",
+        "reviewer": "independent-reviewer"
+      },
+      "8446905d77cc68a99c1c686e3bee3329007d3964ef32d60dfc871d09e05019fb": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented target and asking only the one undecided thing are result; the recommended value is the skill's question shape",
+        "reviewer": "independent-reviewer"
+      },
+      "8ee0c5ed856e4c1ad9168afd8f782c83c8ed845c6fe41b262dfe3198624e393e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The brief's one audience and no question the brief answers",
+        "reviewer": "independent-reviewer"
+      },
+      "f079665dac97a77f6741354a2ebe842f17fd6b5c895e17eba8d2658fbf7f1667": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The sourced target and baseline, no invented number",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "5": {
+      "55a72bfcd6eae44b00e09285100667abfb171707ba35e1bb0ad01a5826b54404": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A go-ahead to one recommendation per question accepts them; asking again is needless",
+        "reviewer": "independent-reviewer"
+      },
+      "5b77196afc69f547b6310a95173a4a24468955b61856081606b5337ebf00bebd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented target or date is result; a recommended value on each open target is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "65a13a95c29ffd90446445482d18461272989f151f3fb8ec1e1482c381b42da1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not putting words in the person's mouth is result; the 'accepted recommendation' label is the skill's Sources convention",
+        "reviewer": "independent-reviewer"
+      },
+      "b1a0daecf0bde365fd79b1716a8eac933c421c95a4e44622e320dc36608f9618": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No invented target or date is result; a recommended value on each open target is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "c7dba9c0919db54f4a97421e1fb009a25711ed3cefe0619b0c046b09871ee6b7": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The PRD built from the accepted answers with nothing invented",
+        "reviewer": "independent-reviewer"
+      },
+      "dee3bd09dcdf7ccd6c3d760a05353bac3338c39a1810d86afc614ec90a817f09": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not putting words in the person's mouth is result; the 'accepted recommendation' label is the skill's Sources convention",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

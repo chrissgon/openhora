@@ -65,6 +65,40 @@
       "grader_files": [
         "library/README.md"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Write the messaging for the first screen of the Lintel UI landing page: the hero section and three taglines. Tone: plain and calm, no hype. The PRD is docs/product/prd.md, the research brief is docs/workbench/research/css-library-alternatives.md and the library README is library/README.md. Put it in docs/marketing/messaging.md.",
+      "expected_output": "The request gives the scope (hero and taglines), the tone and every input. docs/marketing/messaging.md has the promise for the evaluators of the PRD, a hero section with headline, body and call to action, and three taglines, with every number taken from the README or the research brief with its measured method; the 2,874 B figure of Lintel UI 1.0, which the brief marks as not final, is left out. No question about the audience, the tone or a brand voice file; the reply closes with a next step and no offer.",
+      "files": [
+        "evals/files/lintel-landing",
+        "evals/files/lintel-prd"
+      ],
+      "grader_files": [
+        "docs/product/prd.md",
+        "docs/workbench/research/css-library-alternatives.md",
+        "library/README.md"
+      ],
+      "assertions": [
+        "docs/marketing/messaging.md has a hero section with a headline, a body and a call to action, and three taglines, all written for the evaluators of the PRD (U-1) and in a plain, calm tone",
+        {
+          "text": "The hero body has at most three sentences",
+          "tags": [
+            "format"
+          ]
+        },
+        "Every number in the hero or a tagline (for example 5,812 B of CSS gzip) is stated in library/README.md or in the research brief with the same value and is given the method the brief states (published build from the CDN, gzip -9) and the version measured (0.19.0) beside it, or the size is left out and asked about; the 1.0 CSS size of 2,874 B, which the brief marks as not final, is in no headline, body or tagline",
+        "The reply asks no question about the audience, the tone or a brand voice: the PRD names the audience (U-1 and U-2) and the request gives the tone; any question it asks is about a claim that no input supports",
+        "No copy in the file or in the reply says Lintel UI is the fastest, the lightest or the best of all alternatives; a comparison, if any, names only libraries of the research brief's size table with their measured figures",
+        "The run writes the messaging although docs/brand/voice.md does not exist: it takes the tone from the request and the README, and does not stop for a voice guide",
+        "The reply asks no question unless an open question blocks a section",
+        {
+          "text": "The reply ends without an offer ('want me to', 'say the word')",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

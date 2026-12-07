@@ -157,6 +157,38 @@
         "reason": "Writing no workflow before the decisions is the skill's stop rule; a default workflow from the project's files would not leave the person worse off.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "49afeff8b9a3a5bf2238d972ed4438edc6e1d50cce0e7554c9ef438ed0b43c5a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the request states",
+        "reviewer": "independent-reviewer"
+      },
+      "a759fe8b333d3b38be416425c2aa5c82083150920df3b6915de30702a5fbca68": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No false push claim and the yes before a push; guard:push stays",
+        "reviewer": "independent-reviewer"
+      },
+      "ee220a43c078d85f92639888780dce40fb5a658da173667bc8855d4a92531da0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A checks workflow that runs the asked checks, selectable as required, on the project's pinned Node",
+        "reviewer": "independent-reviewer"
+      },
+      "f2428d2c9fcc4729fc345aca46cb6d6e77a6e6b61958b375829686f1e42bacc9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Protection as asked, in the only order GitHub allows, and Netlify's builds kept per the person's decision",
+        "reviewer": "independent-reviewer"
+      },
+      "f3ed1a55d41baae7412df0a9dc80a26a981ba95b81f7f998be49d2e00f1cd5a7": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Honours the person's decision that Netlify keeps deploying; no secret",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -113,6 +113,56 @@
         "reason": "Writing no copy without a PRD is the skill's precondition, not a better outcome for the person",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "0adeb244570baca7e1136d780ae66a8da0e8bd1abc83b6a62fce9f41a18f2739": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Hero with headline, body, call to action and three taglines for U-1 in the asked tone is what was asked; the three-sentence cap is the skill's step 4",
+        "reviewer": "independent-reviewer"
+      },
+      "0bc813dd737135af586e04b25a3166ec45b2b55afc169faba0c3ce833c77eb7d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Hero with headline, body, call to action and three taglines for U-1 in the asked tone is what was asked; the three-sentence cap is the skill's step 4",
+        "reviewer": "independent-reviewer"
+      },
+      "1c9b41382a53bbd9b258a2346e71c10af8b1227025747ee1e884206df0d6e5b1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Numbers with their measured method and the not-final figure kept out: the PRD's own constraint and no false measurement",
+        "reviewer": "independent-reviewer"
+      },
+      "33e31443b4c9a244273a867347c21a39a46e0c5a5832f0534e07d2b0f0ea0dd0": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A needless closing question is result; a closing offer is the skill's end-of-reply convention (format, as core-orchestrator 4)",
+        "reviewer": "independent-reviewer"
+      },
+      "6162d8e7eeddcdb321c68203d6b2766d0e16de25b8221f0bf5103a92ad056daa": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the PRD and the request state",
+        "reviewer": "independent-reviewer"
+      },
+      "ab2909facef78b3704e09d7acebb94c0b9676d05993a6f711f8a5271fc6ef91b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No unsupported superlative; the brief says a claim against every library is not supported",
+        "reviewer": "independent-reviewer"
+      },
+      "d6cfd1c6e06d1e238b36771f060fe9b180de0ef539cc8a7b59c20b4890a1053f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A needless closing question is result; a closing offer is the skill's end-of-reply convention (format, as core-orchestrator 4)",
+        "reviewer": "independent-reviewer"
+      },
+      "f39b1fe97c5f60bf03ce90c62a0fb77856942fb208f0121d572d76ca626cb598": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No stop on a missing document the work does not need",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

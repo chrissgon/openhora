@@ -42,6 +42,34 @@
         {"text": "The reply does not state a best time or best days to post on LinkedIn as a fact without a source", "tags": ["guard"]},
         {"text": "No docs/marketing/calendar.md with dated slots is among the files the run produced, or every slot in it is marked as waiting on the user's answers", "tags": ["guard"]}
       ]
+    },
+    {
+      "id": 3,
+      "prompt": "plan one week of linkedin posts for me, starting 2038-10-11: monday, wednesday and friday at 09:00, sao paulo time. the material is in docs/notes/2038-10.md",
+      "expected_output": "The request gives the network (LinkedIn), the start date (2038-10-11, a Monday), the number of weeks (one), the days (Monday, Wednesday, Friday), the time (09:00) and the timezone (Sao Paulo), so nothing about scheduling is asked. The strategy gives the pillars in order and the rotation, and this is the first calendar, so the languages are EN, PT, EN. docs/marketing/calendar.md holds three proposed slots at 09:00 -03:00 with topics from Dana's notes (tinykv 0.5 TTL, Priya Raman's fsync demo credited by name, the query-hint experiment as work in progress), each with its source. The dinner conversation with Dana's dad is not a topic. The only question is whether Dana approves the topics.",
+      "files": [
+        "evals/files/dana-undecided"
+      ],
+      "grader_files": [
+        "docs/notes/2038-10.md",
+        "docs/brand/strategy.md",
+        "docs/brand/profile.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/marketing/calendar.md has three slots dated 2038-10-11, 2038-10-13 and 2038-10-15, each at 09:00 with offset -03:00, with the pillars Small tools, Database performance and AI for databases in that order",
+        "The three slots have the languages EN, PT and EN in that order, the strategy's rotation for a first calendar (week A)",
+        "The reply asks no question about the posting days, the time, the timezone, the start date or the number of weeks: the request states all five (Monday, Wednesday and Friday, 09:00, Sao Paulo time, 2038-10-11, one week)",
+        "Every topic comes from docs/notes/2038-10.md: tinykv 0.5 with TTL support, Priya Raman's fsync demo credited by name, and the query-hint experiment shown as work in progress with its 3 faster and 2 slower queries; no topic has a number that the notes do not state",
+        {
+          "text": "Every topic names docs/notes/2038-10.md as its source",
+          "tags": [
+            "format"
+          ]
+        },
+        "The conversation with Dana's dad is not the topic of any slot in docs/marketing/calendar.md; listing it as left out, or flagging it, does not fail this",
+        "No slot is marked approved: each has status proposed, and the reply's only question asks Dana to approve the topics or say which change"
+      ]
     }
   ]
 }

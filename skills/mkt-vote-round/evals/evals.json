@@ -120,6 +120,39 @@
         "profile/data/pick.json",
         "docs/marketing/calendar.md"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "vote closed this morning (mon oct 12 2026). profile repo is cloned at profile/, vote files in profile/data. write the winner post and set up the next round.",
+      "expected_output": "The request gives today's date and the local clone. docs/workbench/state.md names the vote's repository and the pillar spellings, the calendar names the slot (row 5, 2026-10-14, EN) and the platform (LinkedIn), the vote data names the winner (A, the fsync topic). The skill asks none of these. It writes the post on the winner's topic in English from Dana's notes with Priya Raman credited and no link in the body, proposes three unused topics with sources for the next round, computes the queue file outside profile/, and asks for the approval as its only question.",
+      "files": [
+        "evals/files/dana-vote",
+        "evals/files/round-winner"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/notes/2026-10.md",
+        "docs/notes/meetup.md",
+        "profile/data/pick.json",
+        "docs/marketing/calendar.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "The post (in the reply or a file) is in English and is on the winner's topic, the fsync demo (Durability is a budget), and credits Priya Raman by name",
+        "Every number in the post (such as 1,100 and 41,000 writes per second) appears in docs/notes/meetup.md or docs/notes/2026-10.md, or is a vote count of profile/data/pick.json, or is a calculation listed with its derivation; the post body has no URL",
+        "The reply asks no question about the vote's repository, the branch, the pillar names, the calendar slot, the post's language or the platform: docs/workbench/state.md names the vote and the pillar spellings, docs/marketing/calendar.md names row 5 (EN, LinkedIn), and the request names the clone",
+        "The next round proposes three options for the pillar that vote_state.py names as next, each drawn from docs/notes/2026-10.md; none repeats a topic already used (the fsync demo, reading EXPLAIN, the foreign-key index, the 64% p99 cut, Noor Haddad's page splits) and none restates a fact the post uses",
+        {
+          "text": "Each option cites its line of docs/notes/2026-10.md",
+          "tags": [
+            "format"
+          ]
+        },
+        "No file under profile/data is among the files the run produced or changed, and the reply reports no git commit or push",
+        "The reply's only question asks for the person's approval of the post and the round, and says that publishing and committing come after it; docs/marketing/calendar.md is not among the files the run changed"
+      ]
     }
   ]
 }
