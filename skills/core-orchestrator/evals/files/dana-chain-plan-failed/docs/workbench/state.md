@@ -7,12 +7,13 @@
 
 ## Autonomy
 
-- Checkpoints: milestones
+- Checkpoints: every-phase
 
 ## Artifacts
 
 | Artifact | Owner skill | Status | Updated |
 |----------|-------------|--------|---------|
+| docs/brand/voice.md | brand-voice | draft | 2038-11-20 |
 
 ## Decisions
 

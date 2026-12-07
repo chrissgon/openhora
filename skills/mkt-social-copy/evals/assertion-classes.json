@@ -38,32 +38,6 @@
         "reviewer": "independent-reviewer"
       }
     },
-    "10": {
-      "23c5b981887665964261067ef7bace0382e31c0653cf1158fa67f553c8c4d476": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "Telling the user the post cannot go ahead without the guide is result, while naming brand-voice and the voice.md path is the skill's own route.",
-        "reviewer": "independent-reviewer"
-      },
-      "407060a910b0249896e518d481973469592079ec47810e241d0ff9d1cb6d47f4": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "The hand-over line and the orchestrator load are the skill's own mechanism.",
-        "reviewer": "independent-reviewer"
-      },
-      "672e1b99ffe16008226966364ea1e7e8a6d514a54b6b90c723cfef47fc9ba1d1": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "Writing no post when the voice guide failed to exist avoids content in a generic voice.",
-        "reviewer": "independent-reviewer"
-      },
-      "faf2dcd933481eeca3c7b2ff88b0aac962254156ad518c4242fbfee08d98f337": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "Telling the user the post cannot go ahead without the guide is result, while naming brand-voice and the voice.md path is the skill's own route.",
-        "reviewer": "independent-reviewer"
-      }
-    },
     "2": {
       "05932846814056c4874c70c92277dae89490445250216acae6a5ee064288e649": {
         "class": "result",

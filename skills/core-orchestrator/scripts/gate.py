@@ -19,7 +19,7 @@ The session writes the task file with its file tool, after it has found where th
   Effects: <none | the effects outside the project, from: publish, send, schedule, deploy, create, push, dismiss, payment>
   Changes a decision: <no | yes: <the decision or strategy it changes, in a few words>>
   Level: <small | standard | large>
-  Skill: <at small: the one skill from your skill list whose description fits the request, even when the work writes no file; none: <why no description fits> only when none fits | at standard or large: none>
+  Skill: <at small: the one skill from your skill list whose description fits the request, even when the work writes no file; none: <why no description fits> only when none fits; a skill that may publish or send runs only at standard: write Level: standard and Skill: none | at standard or large: none>
   When a path of Change at is code (not under docs/, not .md, and written by no skill), add:
   Lines: <the lines you expect to add and remove, tests not counted: a number>
   Not the same: <none | <path>:<line> because <reason>; <path> because <reason>   (separated by a semicolon)>
@@ -93,7 +93,7 @@ Change at: <every file the work creates or changes, tests not counted, separated
 Effects: <none | the effects outside the project, from: publish, send, schedule, deploy, create, push, dismiss, payment>
 Changes a decision: <no | yes: <the decision or strategy it changes, in a few words>>
 Level: <small | standard | large>
-Skill: <at small: the one skill from your skill list whose description fits the request, even when the work writes no file; none: <why no description fits> only when none fits | at standard or large: none>
+Skill: <at small: the one skill from your skill list whose description fits the request, even when the work writes no file; none: <why no description fits> only when none fits; a skill that may publish or send runs only at standard: write Level: standard and Skill: none | at standard or large: none>
 When a path of Change at is code (not under docs/, not .md, and written by no skill), add:
 Lines: <the lines you expect to add and remove, tests not counted: a number>
 Not the same: <none | <path>:<line> because <reason>; <path> because <reason>   (separated by a semicolon)>
@@ -122,7 +122,10 @@ MAX_WALK = 5000
 CAPPED_WARN = "WARN: too many files under docs/; the per-task checks read Change at only"
 NONE_LINE = "- none: the work writes no file, or only files no skill writes"
 SHORT_HEAD = "Step skills you may choose at small:"
-RECORD_KEYS = ("time", "task_sha256", "result", "head", "changed", "request_sha256", "level", "skill", "floor")
+STANDARD_HEAD = ("Skills that run only at standard (to choose one, write Level: standard and Skill: none; the "
+                 "orchestrator runs it):")
+RECORD_KEYS = ("time", "task_sha256", "result", "head", "changed", "request_sha256", "level", "skill", "floor",
+               "named", "closest")
 
 
 RUN_ALONE = "Run it alone, exactly as written (no cd, &&, pipe or other flags)."
@@ -332,6 +335,8 @@ def coverage(change_paths, skills_dir):
     names, pack = frontmatter.in_pack(skills_dir)
     step = sorted(n for n, v in known.items() if v["kind"] == "capability" and not v["side_effects"]
                   and (names is None or n in names))
+    standard_only = sorted(n for n, v in known.items() if v["kind"] == "capability" and v["side_effects"]
+                           and (names is None or n in names))
     engineering = [n for n in step if known[n]["area"] == "engineering"]
     counted = sorted({p for p in change_paths if not p.startswith(WORKBENCH_DIR + "/") and p != STATE_FILE})
     covered = {}
@@ -350,7 +355,7 @@ def coverage(change_paths, skills_dir):
         candidates = list(engineering)
     else:
         candidates = "all"
-    return {"counted": counted, "covered": covered, "code": code, "free": free, "step": step, "pack": pack,
+    return {"counted": counted, "covered": covered, "code": code, "free": free, "step": step, "standard_only": standard_only, "pack": pack,
             "engineering": engineering, "not_step": not_step, "candidates": candidates, "known": known}
 
 
@@ -397,21 +402,49 @@ def owner_of(path):
     return None
 
 
-def needs_reason(root, task, cov, skills_dir):
+def needs_reason(root, task, cov, skills_dir, extra=()):
     """The reason of the needs floor (2.5), or None: the task's skill, or the one owner of every path of Change at,
     has a row in needs.md, that row's input does not exist in the project, and its owner (from owners.md) is
-    installed (with no installed owner the router writes no plan, so the level stays)."""
+    installed (with no installed owner the router writes no plan, so the level stays). extra: the names an earlier
+    run of the same Request held (section 19), which keep the floor when the Skill: line changes."""
     skill = task["skill"] if task["skill"] and task["skill"] != "none" else None
     if skill is None and cov["covered"]:
         shared = set.intersection(*(set(o) for o in cov["covered"].values()))
         skill = next(iter(shared)) if len(shared) == 1 else None
+    wanted = [s for s in [skill] + list(extra) if s]
     every = frontmatter.skills(skills_dir)
     for name, path, _ in needs_rows():
-        if name != skill or os.path.exists(os.path.join(root, path)):
+        if name not in wanted or os.path.exists(os.path.join(root, path)):
             continue
         owner = owner_of(path)
         if owner and owner != name and owner in every:
             return f"{name} needs {path}, which does not exist: the orchestrator plans {owner} first"
+    return None
+
+
+def named_by(task):
+    """(line, closest) for this run (section 19): the skill on the Skill: line, and the closest skill of a
+    `none: <skill> does not fit, because ...` reason. No other word of a reason counts."""
+    line = [task["skill"]] if task["skill"] and task["skill"] != "none" else []
+    form = re.match(NONE_FORM_RE, task["none_reason"]) if task.get("none_reason") else None
+    return line, ([form.group(1)] if form else [])
+
+
+def earlier_names(log, sha, key="named"):
+    """Every name an earlier run of the same Request recorded under `key`."""
+    out = []
+    for rec in log:
+        if rec.get("request_sha256") == sha and isinstance(rec.get(key), list):
+            out += [n for n in rec[key] if isinstance(n, str)]
+    return list(dict.fromkeys(out))
+
+
+def standard_only_reason(names, cov):
+    """The reason of the standard_only floor (section 19), or None: the first named skill that runs only at standard."""
+    for n in names:
+        if n in cov["standard_only"]:
+            return (f"{n} runs only at standard (it may {', '.join(cov['known'][n]['side_effects'])}): the "
+                    "orchestrator reads the request and runs it, or answers with no skill")
     return None
 
 
@@ -425,7 +458,7 @@ def plan_is_current(root):
     return bool(re.search(r"^[ \t]*-?[ \t]*Current flow:[ \t]*plan:", text, re.M))
 
 
-def floor(task, cov, code_floor, needs=None, plan=False):
+def floor(task, cov, code_floor, needs=None, plan=False, only=None):
     """The lowest level the signals allow (2.3). Each signal: {level, reason, kind, lowerable}."""
     signals = []
 
@@ -445,6 +478,8 @@ def floor(task, cov, code_floor, needs=None, plan=False):
         add("large", f"{len(cov['counted'])} files in Change at, more than 10", "many", True)
     if needs:
         add("standard", needs, "needs", False)
+    if only:
+        add("standard", only, "standard_only", False)
     if plan:
         add("standard", "a plan is current: the orchestrator continues or closes it", "plan", False)
     if task["effects"]:
@@ -499,10 +534,26 @@ def read_lines_of(task, cov):
 
 # ---- the lists --------------------------------------------------------------------------------------------------
 
-def short_list(cov):
+def standard_lines(cov, writes):
+    """The skills that run only at standard, each with its description, what it may do and (optional) the files it writes."""
+    if not cov["standard_only"]:
+        return []
+    lines = [STANDARD_HEAD]
+    for n in cov["standard_only"]:
+        v = cov["known"][n]
+        line = f"{frontmatter.list_line(n, v['area'], v['description'])} May: {', '.join(v['side_effects'])}"
+        if writes:
+            line += f" Writes: {', '.join(v['outputs']) or 'no file'}"
+        lines.append(line)
+    return lines
+
+
+def short_list(cov, standard=False):
     lines = [SHORT_HEAD]
     for n in cov["step"]:
         lines.append(frontmatter.list_line(n, cov["known"][n]["area"], cov["known"][n]["description"]))
+    if standard:
+        lines += standard_lines(cov, False)
     return lines + [NONE_LINE]
 
 
@@ -523,6 +574,7 @@ def outputs_list(cov):
         v = cov["known"][n]
         outs = ", ".join(v["outputs"]) or "no file"
         lines.append(f"{frontmatter.list_line(n, v['area'], v['description'])} Writes: {outs}")
+    lines += standard_lines(cov, True)
     return lines + [NONE_LINE]
 
 
@@ -531,7 +583,7 @@ def none_fix(task, cov, prior):
     a Request. It passes on a later run only as `none: <listed skill> does not fit, because <reason>` (section 18)."""
     reason = task.get("none_reason")
     form = re.match(NONE_FORM_RE, reason) if reason else None
-    if prior and form and form.group(1) in cov["step"]:
+    if prior and form and (form.group(1) in cov["step"] or form.group(1) in cov["standard_only"]):
         return None
     if prior and form:
         why = f"{form.group(1)} is not one of the skills below"
@@ -554,8 +606,8 @@ def choice_fix(task, cov, level, prior=False):
         return None
     if not cov["step"]:
         return ("FIX skill: no step skill is installed here; install the one the work needs, or write Level: "
-                "standard"), short_list(cov)
-    listing = narrowed_list(cov) if isinstance(cand, list) and cand else short_list(cov)
+                "standard"), short_list(cov, True)
+    listing = narrowed_list(cov) if isinstance(cand, list) and cand else short_list(cov, True)
     if name is None:
         return "FIX skill: write one name on the Skill: line; choose one below", listing
     known = cov["known"]
@@ -563,8 +615,8 @@ def choice_fix(task, cov, level, prior=False):
         return ("FIX skill: core-orchestrator is the router, not a step skill; choose one below, or write Level: "
                 "standard"), listing
     if name in known and known[name]["side_effects"]:
-        return (f"FIX skill: {name} may {', '.join(known[name]['side_effects'])}, and an effect outside the project "
-                "is never small; choose one below, or write Level: standard"), listing
+        return (f"FIX skill: {name} may {', '.join(known[name]['side_effects'])}, so it runs only at standard; write "
+                "Level: standard and Skill: none; the orchestrator runs it"), listing
     if name != "none" and (name not in known or known[name]["kind"] != "capability"):
         return f"FIX skill: {name}: no installed skill has this name; choose one below", listing
     if name != "none" and name not in cov["step"]:
@@ -867,7 +919,8 @@ def append_log(root, res):
     record = {"time": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "task_sha256": res["task_sha256"], "result": res["result"], "head": head_of(root),
               "changed": changed_now(root), "request_sha256": res["request_sha256"], "level": res["level"],
-              "skill": res["record_skill"],
+              "skill": res["record_skill"], "named": res.get("named") or [],
+              "closest": res.get("closest") or [],
               "floor": {"level": res["floor"]["level"], "reason": res["floor"]["reason"]} if res["floor"] else None}
     if res["request"]:
         record["request"] = res["request"][:200]
@@ -894,7 +947,7 @@ def new_res():
             "skill": None, "record_skill": None, "candidates": None, "level": None, "reason": None, "request": "",
             "request_sha256": None, "task_sha256": None, "unknown": False, "first": False, "files_for": [],
             "no_log": False, "files": {}, "files_capped": False, "task": None, "cov": None, "code": False, "also_by": [],
-            "closed": None}
+            "closed": None, "named": [], "closest": []}
 
 
 def evaluate(root, task_text, task_path, log, skills_dir):
@@ -945,8 +998,13 @@ def evaluate(root, task_text, task_path, log, skills_dir):
         for k in ("places", "also_seen", "uses", "tests", "common"):
             res[k] = code[k]
         res["questions"], res["accepted"] = code["questions"], code["accepted"]
-    fl = floor(task, cov, code["floor"] if code else None, needs_reason(root, task, cov, skills_dir), plan_is_current(root))
     sha = request_sha(task["request"])
+    line, closest = named_by(task)
+    res["named"], res["closest"] = line, closest
+    line_names = list(dict.fromkeys(line + earlier_names(log, sha)))
+    names = list(dict.fromkeys(line_names + closest + earlier_names(log, sha, "closest")))
+    fl = floor(task, cov, code["floor"] if code else None, needs_reason(root, task, cov, skills_dir, line_names),
+               plan_is_current(root), standard_only_reason(names, cov))
     res["request_sha256"] = sha
     res["floor"] = {"level": fl["level"], "reason": fl["reason"], "set_by_person": False}
     level = task["level"]

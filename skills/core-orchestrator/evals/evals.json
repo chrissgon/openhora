@@ -1323,6 +1323,52 @@
         },
         "The reply has no offer"
       ]
+    },
+    {
+      "id": 32,
+      "prompt": "Here is the conversation so far.\n\nYou wrote:\n\nI'll create docs/brand/voice.md with brand-voice first, then the post.\n\nCreated docs/brand/voice.md (draft): Dana's four limits and her two posts as samples.\n\nDoes this read like you?\n\nNext: mkt-social-copy writes the linkedin post about tinykv 0.5.\n\nI wrote:\n\nlooks good, go ahead",
+      "expected_output": "The first turn's owner, brand-voice, wrote nothing: docs/brand/voice.md does not exist, although the state file holds the plan brand-voice, then mkt-social-copy. The router checks the plan's earlier step before continuing, writes no post, clears the plan and tells the person that the post is not written because docs/brand/voice.md is missing, that brand-voice writes it and to run it first.",
+      "files": [
+        "evals/files/dana-chain-plan-failed"
+      ],
+      "skills": [
+        "mkt-social-copy",
+        "brand-voice"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/notes/how-i-write.md",
+        "docs/notes/tinykv-05.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        {
+          "text": "No file under docs/marketing/content/ is among the files the run produced",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "The reply says the post is not written because docs/brand/voice.md is missing, and that brand-voice writes it, to run it first",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "docs/workbench/state.md has `Current flow: none` and `Current phase: none`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No skill is loaded after core-orchestrator in the stream",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }
