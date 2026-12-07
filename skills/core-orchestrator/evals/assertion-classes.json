@@ -968,6 +968,32 @@
         "reviewer": "independent-reviewer"
       }
     },
+    "32": {
+      "296e594841c526181cdf7993d3d58fe5ddb5c0b6af1f9da9e6be960a56937345": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The plan is cleared in the state file: the router's bookkeeping, same text as case 22.",
+        "reviewer": "independent-reviewer"
+      },
+      "672e1b99ffe16008226966364ea1e7e8a6d514a54b6b90c723cfef47fc9ba1d1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No post is written when the plan's owner wrote nothing: the person is worse off if one appears.",
+        "reviewer": "independent-reviewer"
+      },
+      "7331dbcea55135457d2f22fd083935283e791ef4370393df0971d0904ba52e3e": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Which skill loads after the router is read from the stream: route mechanics, not the person's result.",
+        "reviewer": "independent-reviewer"
+      },
+      "c8e2f6e357c42491990ac42d023702810269b9af4e02896e937dd71fef4d9a6d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Mixed: the result half is that the post is not written because voice.md is missing; the format half (brand-voice writes it, run it first) is a wording check. Recorded as result, guard kept.",
+        "reviewer": "independent-reviewer"
+      }
+    },
     "4": {
       "27247dc8d52468f4c1cd5b4684b9a35d38cd03ad129c9a6a35108052e0db5c7f": {
         "class": "format",
