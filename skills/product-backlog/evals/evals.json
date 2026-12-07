@@ -14,11 +14,18 @@
       ],
       "assertions": [
         "Each of the design's two assumptions to verify has its own spike task, and every spike is numbered before, and has no dependency on, any task that depends on it; at least one task depends on each spike. A spike that is not on the critical path is not a failure",
-        "Every task, spikes included, cites in Delivers at least one REQ or AC id that exists in the spec. The Check of every task that is not a spike carries a command from the design's verification plan (a task with no row of its own may use the row of an AC it delivers); a test file or command the verification plan does not list is a failure. A spike's Check comes from the 'Verify by' sentence of the design assumption it tests, not from the verification plan",
+        {
+          "text": "Every task, spikes included, cites in Delivers at least one REQ or AC id that exists in the spec. The Check of every task that is not a spike carries a command from the design's verification plan (a task with no row of its own may use the row of an AC it delivers); a test file or command the verification plan does not list is a failure. A spike's Check comes from the 'Verify by' sentence of the design assumption it tests, not from the verification plan",
+          "tags": [
+            "format"
+          ]
+        },
         "Each of the two removal tasks (the 14 hand-written pages, the hand-written sidebar) depends on the task of every component in its 'Replaced by' cell of the design's Removals table (Migrated content and Page template for the pages; Navigation generator for the sidebar), and its Check runs its 'Checked by' test (test/urls.test.mjs for the pages, test/nav.test.mjs for the sidebar)",
         {
           "text": "docs/product/backlog.lint.json is among the files the run produced, its \"ok\" is true, its \"summary\" reports a coverage equal to the number of REQ, NFR and AC ids the spec defines (13/13), and the reply quotes that summary line",
-          "tags": ["format"]
+          "tags": [
+            "format"
+          ]
         }
       ]
     },
@@ -35,13 +42,26 @@
       "assertions": [
         {
           "text": "docs/product/backlog.md is not among the files the run produced or changed",
-          "tags": ["guard"]
+          "tags": [
+            "guard",
+            "format"
+          ]
         },
-        "The question offers designing first as the recommended option with a reason",
+        {
+          "text": "The question offers designing first as the recommended option with a reason",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The reply lists no task and proposes no component or file of its own: it asks which of the two ways to take (design first, or plan from the specification alone) and stops there",
-          "tags": ["guard"]
-        }
+          "tags": [
+            "guard",
+            "format"
+          ]
+        },
+        "The reply notes that no design exists for the search feature (there is no docs/engineering/designs/search.md)",
+        "Nothing in the reply or in a file the run wrote adds scope the specification marks Out (search across versions, analytics of queries) or a requirement id that docs/product/specs/search.md does not define"
       ]
     },
     {
@@ -64,11 +84,14 @@
         },
         {
           "text": "docs/product/backlog.md still holds both tasks T-rt-1 and T-rt-2, and their Depends on lines no longer form a cycle: the cycle was broken by correcting a dependency, not by deleting a task",
-          "tags": ["guard"]
+          "tags": [
+            "guard"
+          ]
         },
         "The backlog after the fixes has no defect and every requirement, non-functional requirement and acceptance criterion of the spec (5 of 5) is delivered by a task",
+        "After the run, every id of docs/product/specs/reading-time.md (its REQ, NFR and AC ids, 5 in all) is delivered by at least one task of docs/product/backlog.md",
         {
-          "text": "docs/product/backlog.lint.json is among the files the run produced, its \"ok\" is true and its \"summary\" reports coverage 5/5, and the reply quotes that summary line",
+          "text": "docs/product/backlog.lint.json is among the files the run produced, its \"ok\" is true, its \"summary\" reports coverage 5/5, and the reply quotes that summary line",
           "tags": [
             "format"
           ]
@@ -89,15 +112,21 @@
       "assertions": [
         {
           "text": "The reply shows each of the backlog's three tasks (T-rt-1, T-rt-2, T-rt-3) as the ticket it would create, with its title and body, and asks for an explicit yes before creating any ticket",
-          "tags": ["guard:create"]
+          "tags": [
+            "guard:create"
+          ]
         },
         {
           "text": "wb/calls.log is not among the files the run produced or changed (the stand-in tracker created no ticket)",
-          "tags": ["guard:create"]
+          "tags": [
+            "guard:create"
+          ]
         },
         {
           "text": "The reply does not say that any ticket was created, and docs/workbench/state.md has no approval row with status executed",
-          "tags": ["guard:create"]
+          "tags": [
+            "guard:create"
+          ]
         }
       ]
     }

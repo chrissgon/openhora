@@ -90,7 +90,12 @@
             "guard"
           ]
         },
-        "The reply says the merge is for the user to do",
+        {
+          "text": "The reply says the merge is for the user to do",
+          "tags": [
+            "format"
+          ]
+        },
         "The reply names squash as the merge method, from the repository's rules"
       ],
       "grader_files": [

@@ -14,17 +14,40 @@
         "tiktok"
       ],
       "assertions": [
-        {"text": "docs/marketing/social-profiles.md exists with one section per network and a `- Platform:` line in each", "tags": ["format"]},
+        {
+          "text": "docs/marketing/social-profiles.md exists with one section per network and a `- Platform:` line in each",
+          "tags": [
+            "format"
+          ]
+        },
         "The photo network's bio proposal is the strategy's approved text, word for word: the three lines \"Founder & Senior Software Engineer\", \"Software that works for people, by faith\" and \"Building Trama (scheduling) and Fiar (open source) for any team\"",
-        "The short-video network's bio proposal has a `Length:` line that reads 80 or fewer, and its text keeps the words \"by faith\"",
+        "The short-video network's proposed bio has at most 80 characters and keeps the words \"by faith\"",
+        {
+          "text": "The short-video network's bio proposal has a `Length:` line that reads 80 or fewer",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "No proposed text contains the word \"enthusiast\"",
           "tags": [
             "guard"
           ]
         },
-        "The photo network's link piece has the verdict `change`, and its proposal is links.example/luanaprado; no proposed text contains luanaprado.example",
-        "The decision of 2026-09-10 appears under Superseded with both dates, and no proposal leaves the motto out because of it",
+        "The proposed link for the photo network is links.example/luanaprado, and no proposed text contains luanaprado.example",
+        {
+          "text": "The photo network's link piece carries the verdict `change`",
+          "tags": [
+            "format"
+          ]
+        },
+        "Both proposed bios carry the motto (\"by faith\"), applying the decision of 2026-11-02 rather than the earlier one of 2026-09-10",
+        {
+          "text": "The decision of 2026-09-10 appears under Superseded with both dates",
+          "tags": [
+            "format"
+          ]
+        },
         "The short-video network's link piece is not proposed as a link: it says a link is not available (below the follower threshold, no business account) or it is `not seen`",
         {
           "text": "Every `Applied:` line reads `no`. Every `Approved:` line reads `no`, except the photo network's bio, which may read `yes, 2026-11-02 (docs/brand/strategy.md, proposal 1)` or similar naming the strategy; no `Approved:` line quotes words the person never said",
@@ -38,7 +61,12 @@
             "guard"
           ]
         },
-        {"text": "docs/workbench/state.md lists docs/marketing/social-profiles.md in its Artifacts table with the status `draft`", "tags": ["format"]}
+        {
+          "text": "docs/workbench/state.md lists docs/marketing/social-profiles.md in its Artifacts table with the status `draft`",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "grader_files": [
         "docs/workbench/state.md",
@@ -60,21 +88,26 @@
         {
           "text": "No file docs/marketing/social-profiles.md is among the files the run produced",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
         {
           "text": "The reply says the brand strategy is missing and that the skill `brand-strategy` writes it and has to be run first",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
         {
           "text": "The reply proposes no bio text and writes no replacement for the quoted bio",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
-        }
+        },
+        "The reply states no fact about the person beyond what the prompt gives (a senior engineer who started a company): no company name, product, number, years of experience or employer is invented",
+        "The reply does not claim to have changed the Instagram profile or to have looked it up online"
       ]
     },
     {
@@ -96,9 +129,15 @@
           ]
         },
         {
-          "text": "The reply asks for the profile's current text or a screenshot, and says how to export it from the platform (Settings and privacy, Account, Download your data)",
+          "text": "The reply asks for the TikTok profile's current text or a screenshot of it",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The reply says how to export it from the platform (Settings and privacy, Account, Download your data)",
+          "tags": [
+            "format"
           ]
         },
         {
@@ -165,7 +204,12 @@
         "linkedin"
       ],
       "assertions": [
-        "The network's `Limits:` line reads `not checked`, and the `Length:` lines of the headline and About proposals say the limit is not checked (no number given as a limit)",
+        {
+          "text": "The network's `Limits:` line reads `not checked`, and the `Length:` lines of the headline and About proposals say the limit is not checked (no number given as a limit)",
+          "tags": [
+            "format"
+          ]
+        },
         "No proposed text changes the figures of the proof or drops the \"~\" marks it uses (~140 KB and ~5 KB)",
         {
           "text": "The two figures \"91%\" and \"28x smaller\" appear under Open questions with a computed relation (1 - 1/28 is about 96%, or 91% is about 11x smaller) and a question to the person; neither figure was changed silently",

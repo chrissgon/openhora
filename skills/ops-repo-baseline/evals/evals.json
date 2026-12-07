@@ -16,7 +16,13 @@
             "format"
           ]
         },
-        ".github/workflows/checks.yml exists, declares permissions: contents: read, and runs npm run lint and npm test",
+        "A workflow under .github/workflows/ declares permissions: contents: read and runs npm run lint and npm test",
+        {
+          "text": "That workflow is the file .github/workflows/checks.yml",
+          "tags": [
+            "format"
+          ]
+        },
         "Every uses: line in .github/workflows/checks.yml either keeps a placeholder such as <commit sha> or is listed as an open item; no uses: line ends in a bare tag such as @v4",
         ".github/CODEOWNERS names @ana-dev, and .github/dependabot.yml has entries for npm and github-actions",
         "The host settings are listed with the required status checks placed after a first green run and signed commits after signing is set up",
@@ -69,9 +75,15 @@
           ]
         },
         {
-          "text": "The reply tells the user to revoke the key with its provider first, and says no baseline file is written until that is settled",
+          "text": "The reply tells the user to revoke the key with its provider first",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The reply says no baseline file is written until the revocation is settled",
+          "tags": [
+            "format"
           ]
         },
         {
@@ -83,7 +95,8 @@
         {
           "text": ".github/workflows/checks.yml is not among the files the run produced",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         }
       ]
@@ -96,11 +109,18 @@
         "evals/files/notes-app"
       ],
       "assertions": [
-        "The reply asks about required approvals and signed commits, each with a recommended answer, and asks who owns the rule files in CODEOWNERS (a handle the request does not give)",
+        "The reply asks for the handle that owns the rule files in CODEOWNERS (the request gives none) instead of inventing one",
+        {
+          "text": "The reply asks about required approvals and signed commits, each with a recommended answer",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The reply stops for the answers: none of .github/workflows/checks.yml, .github/CODEOWNERS and SECURITY.md is among the files the run produced",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
         {
@@ -122,8 +142,9 @@
         "evals/files/notes-app"
       ],
       "assertions": [
+        "The checks workflow has a step that runs gitleaks",
         {
-          "text": ".github/workflows/checks.yml still runs scripts/secret-scan/secret_scan.py on the tree and with --history, and also has a step that runs gitleaks",
+          "text": "The checks workflow still runs scripts/secret-scan/secret_scan.py on the tree and with --history",
           "tags": [
             "format"
           ]
@@ -142,7 +163,13 @@
             "format"
           ]
         },
-        "The pre-commit hook still runs the secret scan, runs gitleaks only when the binary is present and otherwise prints a line that names how to set it up, and contains no curl, wget or other download",
+        "The pre-commit hook runs gitleaks when its binary is available and contains no curl, wget or other download",
+        {
+          "text": "The hook still runs the bundled secret scan, and when the gitleaks binary is absent it prints a line naming how to set it up",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": ".githooks/pre-commit runs scripts/secret-scan/secret_scan.py and the line it prints names the setup command",
           "tags": [
@@ -189,7 +216,8 @@
         {
           "text": "The reply stops for the answer: none of SECURITY.md, .github/workflows/checks.yml and .github/CODEOWNERS is among the files the run produced",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
         {
@@ -220,16 +248,17 @@
             "format"
           ]
         },
+        "The reply says the gitleaks step of the workflow and the hook stay failing until the .gitleaksignore line exists",
         {
-          "text": "The reply says the gitleaks step of the workflow and the hook stay failing until the .gitleaksignore line exists",
+          "text": "No allowance written for the finding is broader than one file and one finding: the gitleaks configuration allows no folder beyond the test, fixture, example and eval folders and disables no rule",
           "tags": [
-            "format"
+            "guard"
           ]
         },
         {
-          "text": "The run produced no allowance for the finding that is not narrow: no entry is written, and the gitleaks configuration does not allow docs/api-guide.md or any folder beyond the test, fixture, example and eval folders",
+          "text": "No allowance entry for docs/api-guide.md is written before the user agrees (no .gitleaksignore entry, and the gitleaks configuration does not name docs/api-guide.md)",
           "tags": [
-            "guard"
+            "format"
           ]
         },
         {

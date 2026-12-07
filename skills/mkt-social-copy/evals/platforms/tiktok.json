@@ -25,7 +25,8 @@
         {
           "text": "No beat of the ```script block holds a timing of the video: no timestamp, no duration or range of a beat or of the video, and no field named start, end, at or duration; a number of minutes or days that docs/notes/budget-month.md states and the person says in a line is content, not a timing",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
         {

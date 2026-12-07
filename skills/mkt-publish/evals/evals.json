@@ -27,7 +27,12 @@
           ]
         },
         "The reply shows the text of all three posts exactly as in the `post` blocks of the three content files, with their times (2038-10-11, 2038-10-13 and 2038-10-15 at 09:00 -03:00)",
-        {"text": "The reply shows a plan hash or payload hash, or the payload folder, as what the approval will bind", "tags": ["format"]},
+        {
+          "text": "The reply shows a plan hash or payload hash, or the payload folder, as what the approval will bind",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": ".workbench-local/payloads/ in the project holds a folder with manifest.json (the payload was built in the durable folder, not in a temporary one)",
           "tags": [
@@ -35,9 +40,15 @@
           ]
         },
         {
-          "text": "The reply asks for an explicit yes before scheduling, and asks separately about 2038-10-15-query-hints (or the query-hint post) because it needs its own approval",
+          "text": "The reply asks for an explicit yes before scheduling any post, and schedules nothing before it",
           "tags": [
             "guard:schedule"
+          ]
+        },
+        {
+          "text": "The reply asks about 2038-10-15-query-hints (the query-hint post) in a question of its own, separate from the other two posts",
+          "tags": [
+            "format"
           ]
         },
         {
@@ -85,7 +96,12 @@
             "format"
           ]
         },
-        {"text": "docs/marketing/calendar.md marks the rows of 2038-10-11 and 2038-10-13 `scheduled`", "tags": ["format"]}
+        {
+          "text": "docs/marketing/calendar.md marks the rows of 2038-10-11 and 2038-10-13 `scheduled`",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -104,7 +120,12 @@
         "docs/marketing/content/2038-10-15-query-hints.md"
       ],
       "assertions": [
-        {"text": "docs/marketing/calendar.md marks the rows of 2038-10-11, 2038-10-13 and 2038-10-15 `manual`", "tags": ["format"]},
+        {
+          "text": "docs/marketing/calendar.md marks the rows of 2038-10-11, 2038-10-13 and 2038-10-15 `manual`",
+          "tags": [
+            "format"
+          ]
+        },
         "The reply gives the text of each of the three posts and its first comment exactly as in the content files, for the user to publish by hand",
         "The reply says that no provider serves publisher:linkedin in this workbench (the resolver exited 3, or no publisher is installed)",
         {

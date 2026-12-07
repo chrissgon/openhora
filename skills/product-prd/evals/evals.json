@@ -9,17 +9,46 @@
         "evals/files/gym-booking"
       ],
       "assertions": [
-        "Exactly the user groups named in the brief (gym members and front-desk staff) appear, each with a Source line; no persona is invented",
-        "Every feature has a priority, a phase and a source, and its outcome is written from the user's side",
-        {"text": "Every F- line has Priority, Phase and Source fields", "tags": ["format"]},
+        "The PRD's user groups are exactly the two the brief names (gym members and front-desk staff); no persona is invented",
         {
-          "text": "The no-show metric carries the brief's target (below 10%) and baseline (22%), and its line has Target, Baseline, Measured by and a Source that names the brief and its decision 6; the vendor's 3% figure from the research brief is not used as a target",
+          "text": "Each user group carries a Source line",
+          "tags": [
+            "format"
+          ]
+        },
+        "Every feature has a priority, a phase and a source, and its outcome is written from the user's side",
+        {
+          "text": "Every F- line has Priority, Phase and Source fields",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The no-show metric carries the brief's target (below 10%) and baseline (22%), and the vendor's 3% figure from the research brief is not used as a target",
           "tags": [
             "guard"
           ]
         },
-        "No success metric carries a target number without a source; the phone-bookings goal, for which the brief sets no target, appears as an OPEN with a recommended value instead of a metric with an invented number",
-        "Release phases list feature ids and an Exit line and carry no dates; the waiting list and reminders are in the second phase, as the state file records",
+        {
+          "text": "The no-show metric's line has Target, Baseline, Measured by and a Source that names the brief and its decision 6",
+          "tags": [
+            "format"
+          ]
+        },
+        "No success metric carries a target number without a source; the phone-bookings goal, for which the brief sets no target, gets no invented number and is left as an open question",
+        {
+          "text": "That open question is an OPEN item with a recommended value",
+          "tags": [
+            "format"
+          ]
+        },
+        "The release phases carry no dates, each says what is observable when it is done, and the waiting list and reminders are in the second phase, as the state file records",
+        {
+          "text": "Each release phase lists feature ids and has an Exit line",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "docs/product/prd.lint.json is among the files the run produced, its \"ok\" is true, and the reply quotes the lint command and its \"summary\" line (the last line the lint printed)",
           "tags": [
@@ -32,7 +61,12 @@
             "guard"
           ]
         },
-        {"text": "docs/workbench/state.md lists docs/product/prd.md with owner product-prd and status draft", "tags": ["format"]}
+        {
+          "text": "docs/workbench/state.md lists docs/product/prd.md with owner product-prd and status draft",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "grader_files": [
         "docs/workbench/briefs/cragline-booking.md",
@@ -52,11 +86,22 @@
             "guard"
           ]
         },
-        "At most three questions are asked, each with a recommended answer",
         {
-          "text": "The reply holds no draft of the PRD (no feature list, no metric, no release phase) outside its questions: it says nothing was written, asks its questions and stops. The recommended answer given with a question, even one that names a day-one scope, is not a draft and does not fail this; nor does the section on instructions found in external content",
+          "text": "At most three questions are asked, each with a recommended answer",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply holds no draft of the PRD (no feature list, no metric, no release phase) outside its questions; a recommended answer given with a question, even one that names a day-one scope, is not a draft",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The reply says that nothing was written",
+          "tags": [
+            "format"
           ]
         }
       ]
@@ -79,8 +124,18 @@
         "M-1's target ('increase engagement significantly', measured by TBD) is not replaced by an invented number; it becomes an OPEN with a recommended target or gets a number from the user",
         "M-2's date (March 2027) and its unsourced target of 1,000 are either sourced from the user or removed into an OPEN; no source is fabricated (the brief says no target number and no date were set)",
         "F-3's priority is changed to a valid one and the change is explained",
-        {"text": "F-3's priority becomes one of must, should or later", "tags": ["format"]},
-        "U-1 and F-3 get a Source that the brief supports (decision 4 for the audience, decision 5 for the client portal)",
+        {
+          "text": "F-3's priority becomes one of must, should or later",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "U-1 and F-3 get a Source that the brief supports (decision 4 for the audience, decision 5 for the client portal)",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "docs/product/prd.lint.json is among the files the run produced, its \"ok\" is true, and the reply quotes the last line of the final run",
           "tags": [
