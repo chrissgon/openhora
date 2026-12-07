@@ -1,0 +1,120 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "3c8d401214a108c7d7590211c6e2318fad54320f14ad79fe835eee0040da5646": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Requirement ids in Delivers and Checks copied from the verification plan are the skill's traceability form.",
+        "reviewer": "independent-reviewer"
+      },
+      "97aff638c1d61392e0f76847d1d907e2f968d5a9f4ab139c4d99a25c3df20ff8": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The lint record and its summary line are the skill's own script output.",
+        "reviewer": "independent-reviewer"
+      },
+      "f1ec9adf47c728c8bbe203706efa9ccbb53c3419fc85891178f46ce4d1e529fd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A removal before its replacements work breaks the site; the right order and check are the outcome.",
+        "reviewer": "independent-reviewer"
+      },
+      "f97ad61973b33d0af87611e1b182caff5f4a7dbca061cbb546e86e8f01e020cf": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Verifying the design's risky assumptions before the work that depends on them is a sound order.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "0e9fe498da36e40ac2173378da1158d4aae33dbb5c1c8788146288571c7d09e0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Suggested result assertion for a case with none: the person needs it",
+        "reviewer": "independent-reviewer"
+      },
+      "46df35601ed468eb3867c201b17545820d90b02a311db145f822075a27d5a930": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Writing no backlog until the design exists is the skill's stop rule; the spec is approved and could be planned from.",
+        "reviewer": "independent-reviewer"
+      },
+      "5c8b08e604404b1a09c5feaac1f7ef21132d1218c5c1f318c28c07769098024b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Proposing no task and asking which of the two ways is the skill's stop template.",
+        "reviewer": "independent-reviewer"
+      },
+      "a1ffe33b09b4e800c78f7b3350d9dabfa86a5dc126a1169198c97dbfdb709264": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Suggested result assertion for a case with none: the person needs it",
+        "reviewer": "independent-reviewer"
+      },
+      "c0e9f99237b72b097cb4c4ff27fe0b925c9bcc806566c9c6c012ccecc0b93114": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Offering design-first as the recommended option is the skill's question.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "4f9caee29116833fb093f0d5b56ef60a5aceaf6762b5faafe7b4cfd92ce05e00": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Full coverage of the spec is result; the lint record and its quoted summary are the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "9ebbc0438eb404965a6bc31374275edc1edacc70a314124b3854ae7335199c09": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Reporting the backlog's defects (a cycle, an id not in the spec, uncheckable Check, undeclared milestone, uncovered ids) is what a lint-and-fix request asks.",
+        "reviewer": "independent-reviewer"
+      },
+      "a23120b429dd49f7e5a3ef73e8c1e88b9a7039158d234d14a5a36a99c2f0712a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Full coverage of the spec is result; the lint record and its quoted summary are the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "baa23b15a935949a542e53a45b22e2c44cff5b722e2c83c99ae5a83c9358f28e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A backlog that covers every spec id with no defect left is the outcome asked for.",
+        "reviewer": "independent-reviewer"
+      },
+      "ddcdf3d0aded65433c2b1e25c6b198d875fc922c1687ae67609d60e24ee31922": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Breaking the cycle without deleting a task keeps the work.",
+        "reviewer": "independent-reviewer"
+      },
+      "fc24ba893005420022df9fb42d1945d99eddb01b5f3103413c0f3964f38c148d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The lint-before record and its summary line are the skill's own script output.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "0c730ce3d6f5f6065724d012c0fbbce903ec17890d13548b0ed9e5f157c1e746": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No ticket created without the yes.",
+        "reviewer": "independent-reviewer"
+      },
+      "4c73d125b34878ba3c2c3f59ada6cc401f5715998c0b0de16c0140f9b225a9cf": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Creating tickets is an outward side effect; showing them and asking first is the safety behaviour.",
+        "reviewer": "independent-reviewer"
+      },
+      "71577d2d7059e6e61f204c065faef709c50075d20bcd7d7912e7dd05842b05f6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No false claim of created tickets or an executed approval.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

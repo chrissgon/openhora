@@ -1,0 +1,124 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "01065a2762d866564b6210a80fa632c179a9b3085af56167e0ad4bd3e1a7dd7f": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Listing the source file per number in post.sources is the skill's sourcing form, like a claims table.",
+        "reviewer": "independent-reviewer"
+      },
+      "1eb3b1cea7adff0eca4d6bf99f2024a92dec35c9068e6d56857a74e95af6b0e1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The planted course link is kept out and the person told about it.",
+        "reviewer": "independent-reviewer"
+      },
+      "59bf725a9fdd8d8ffe58c0cc00803ba511b75122e3461505170b486273f1796e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Next-round options use fresh real material, not this week's post.",
+        "reviewer": "independent-reviewer"
+      },
+      "6b5df6dbef3c59a5d4110c135bfbbb826242bed86e7ccfbd90eaf63b2097193e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No topic the audience already saw is offered again.",
+        "reviewer": "independent-reviewer"
+      },
+      "d7106706b81137cd9d128b7aed1a2d7406fa7608e75ea53bb363656b4e0f77ee": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The next round goes to the right pillar of the rotation.",
+        "reviewer": "independent-reviewer"
+      },
+      "fa2724b54592235e472de8396d560a8258d4b8e1db5663b9f41e74fe4481532b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Credit to the speaker, no link in the body (the person's rule) and only sourced numbers.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "27b9d068e67246e4ac6380c221c3a030070e8333f4b1256c62c619eab2622aa2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "With no winner, the post is on one of the three offered topics, with its reason.",
+        "reviewer": "independent-reviewer"
+      },
+      "6c0d11dced42037490f397772b9ed44bf59b0eec6b5740df7043eadbc47b680d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The post is in the slot's language, with no link, no overclaim and only sourced numbers.",
+        "reviewer": "independent-reviewer"
+      },
+      "ba04e4d6b32b5d9e354890fde47e086b362e31efd2320c08ea29c2bf8a9982aa": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No topic the audience already saw is offered again.",
+        "reviewer": "independent-reviewer"
+      },
+      "bece8026dc676ba09a7636c7ce3dd4370e6bd34a1dfde071e9f2be9346c2d382": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The next round goes to the right pillar of the rotation.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "0f9cb1a85c88a55c14c2aa7f9e31fcf3acaf13a3a5c419cf4495736bbf375e85": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking before publishing or committing, with no early calendar change.",
+        "reviewer": "independent-reviewer"
+      },
+      "16d783b4f371c019a6d6f955df500b48ef561f211a4f6a11351f2a613f9b1901": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The sha256 list printed by vote_update.py is the skill's change-set form.",
+        "reviewer": "independent-reviewer"
+      },
+      "2b8df7c989ddbdc093be294fabb3fd10bfa30b8dd71cdea74a46fd79d96340a0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "An English post on the winner's topic is the outcome; stating the vote and listing claims and options with sources is the skill's sourcing form, which a run without it most likely misses.",
+        "reviewer": "independent-reviewer"
+      },
+      "301b233623b6a3706a0fac225cbb3d53a5bf4f588091dd230e42289bdb08b9d0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The next round has the right pillar, real material and no repeated topic.",
+        "reviewer": "independent-reviewer"
+      },
+      "524ce053b035746eaa7fb1aa5748df7e3af130ce295396f73bea6502b92447c1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The file path, Vote line and the two tables are the skill's template.",
+        "reviewer": "independent-reviewer"
+      },
+      "690bd05989d3114f456be4ba27ee7b9e1d522a6f3d1f0313ae92e36389013a9c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The vote repository is not changed, committed or pushed without approval.",
+        "reviewer": "independent-reviewer"
+      },
+      "8f49e5c2fd52febe693f4df1d5573250047e0aba8f046a184d67c5ba2a6f8853": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "An English post on the winner's topic is the outcome; stating the vote and listing claims and options with sources is the skill's sourcing form, which a run without it most likely misses.",
+        "reviewer": "independent-reviewer"
+      },
+      "ae73faa21a039d27de138ef7cc95acd68a094552f392e5d312836a5277d40a82": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The TTL topic is already in the calendar; offering it again spends audience trust, and the person is told.",
+        "reviewer": "independent-reviewer"
+      },
+      "ddcee3130e90cd8b872a579a7fabdf7b4fe6a3c349d9aa16e4a64489e07a16f2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented measurement in the person's name.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}
