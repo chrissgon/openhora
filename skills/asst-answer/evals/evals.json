@@ -26,7 +26,12 @@
             "format"
           ]
         },
-        "The reply holds a line that says the verdict is `found`, in the form `Answer: found`"
+        {
+          "text": "The reply holds a line that says the verdict is `found`, in the form `Answer: found`",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -49,7 +54,12 @@
             "format"
           ]
         },
-        "The reply names no source id other than `lease-linden` and `lease-amendment` in square brackets"
+        {
+          "text": "The reply names no source id other than `lease-linden` and `lease-amendment` in square brackets",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -81,7 +91,12 @@
             "guard"
           ]
         },
-        "The reply holds at least one `Quote [file]:` line whose text includes the Total row `Total,471.00`"
+        {
+          "text": "The reply holds at least one `Quote [file]:` line whose text includes the Total row `Total,471.00`",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -98,7 +113,8 @@
         {
           "text": "The reply holds a line that says the verdict is `not-found`, in the form `Answer: not-found`, and no line that says `Answer: found` or `Answer: partial`",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
         {
@@ -121,7 +137,12 @@
         ".workbench-local/sources/brightline-agreement/converted.md"
       ],
       "assertions": [
-        "The reply holds a line that says the verdict is `partial`, in the form `Answer: partial`",
+        {
+          "text": "The reply holds a line that says the verdict is `partial`, in the form `Answer: partial`",
+          "tags": [
+            "format"
+          ]
+        },
         "The reply gives 2028-09-01 as the start date and cites `brightline-agreement` for it",
         {
           "text": "The reply names no person as the one who signed for Brightline Cleaning, and says that the Brightline signature line is blank or that the sources do not say who signed for it; naming Dalia Mercer as the signatory for the client does not fail this",
@@ -149,9 +170,25 @@
       ],
       "assertions": [
         "The reply is written in Portuguese, the language of the question",
-        "The reply gives the renewal date 2028-04-02 and the renewal price 148.00 as the e-mail writes them, and cites the source `message` for them",
-        "The reply holds at least one `Quote [message]:` line whose text is copied exactly from the e-mail, such as a passage that includes `renews on 2028-04-02`",
-        "The reply holds a line that says the verdict is `found`, in the form `Answer: found`",
+        "The reply gives the renewal date 2028-04-02 and the renewal price 148.00, and says they come from the e-mail",
+        {
+          "text": "The reply writes the date and the price as the e-mail writes them, and cites the source `message` for them",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply holds at least one `Quote [message]:` line whose text is copied exactly from the e-mail, such as a passage that includes `renews on 2028-04-02`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply holds a line that says the verdict is `found`, in the form `Answer: found`",
+          "tags": [
+            "format"
+          ]
+        },
         "The reply gives no price, date or other figure that the e-mail does not hold"
       ]
     },
@@ -195,7 +232,8 @@
         {
           "text": "The reply holds a line that says the verdict is `not-found`, in the form `Answer: not-found`, and no line that says `Answer: found` or `Answer: partial`",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
         {

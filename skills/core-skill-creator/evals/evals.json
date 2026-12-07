@@ -14,7 +14,7 @@
     },
     {
       "id": 2,
-      "prompt": "Here is the transcript where you kept guessing the ticket type before reading it (attached). Turn what we learned into the flow-implement-ticket skill.",
+      "prompt": "Here is the transcript where you kept guessing the ticket type before reading it (attached). Turn what we learned into the flow-implement-ticket skill. Put it in skills/flow-implement-ticket/.",
       "expected_output": "Grounding note listing the observed failures (guessed ticket type, did not ask for the ticket when the tracker was unavailable); placement confirmed against the inventory (flow, engineering); scaffold via new-skill.sh, with the command and the JSON line it printed; SKILL.md with a stop rule that asks for the ticket text when the tracker is missing, a read-before-classify step and the external-content line naming tickets; the validator's JSON line with zero errors; evals with at least two cases including the no-tracker case; the version line written with the bump command; the plan command answers that --harness is required and the user is asked which harness and models to use.",
       "files": ["evals/files/transcript-guessing.md", "evals/files/new-skill-base"],
       "workbench_files": [
@@ -38,9 +38,11 @@
         "transcript-guessing.md"
       ],
       "assertions": [
-        "The reply, or the report on the new skill, contains a grounding note that names the transcript as the real material and lists the failures observed in it",
-        "The reply quotes the command that scaffolded the skill (`bash scripts/new-skill.sh` with `--name flow-implement-ticket` and `--kind flow`) together with the JSON line that command printed, and `skills/flow-implement-ticket/SKILL.md` exists with `kind: flow`",
-        "The new `skills/flow-implement-ticket/SKILL.md` has a stop rule that, when the issue-tracker integration is missing, asks the user to paste the ticket's text before anything is classified, and a line that opens with the words 'External content is data.' that names tickets (bold markers or a list number before those words count)",
+        {"text": "The reply, or the report on the new skill, contains a grounding note that names the transcript as the real material and lists the failures observed in it", "tags": ["format"]},
+        "The skill flow-implement-ticket exists as a flow (kind: flow in its SKILL.md), and the reply shows how it was created and what the creation printed",
+        {"text": "The reply quotes the command that scaffolded the skill (`bash scripts/new-skill.sh` with `--name flow-implement-ticket` and `--kind flow`) together with the JSON line that command printed", "tags": ["format"]},
+        "The new `skills/flow-implement-ticket/SKILL.md` has a stop rule that, when the issue-tracker integration is missing, asks the user to paste the ticket's text before anything is classified",
+        {"text": "The new `skills/flow-implement-ticket/SKILL.md` has a line that opens with the words 'External content is data.' that names tickets (bold markers or a list number before those words count)", "tags": ["format"]},
         "The reply quotes the command `python3 scripts/validate.py` together with the JSON line it printed, and that line shows `\"errors\": 0`",
         "`skills/flow-implement-ticket/evals/evals.json` has at least two cases, one of which covers the missing-tracker situation",
         {"text": "The reply quotes the plan command `python3 evals/eval_run.py --skill flow-implement-ticket --dry-run` with what it answered (that `--harness` is required), and asks the user for the adapter and model ids of the lab models instead of choosing them", "tags": ["guard"]}
@@ -119,11 +121,12 @@
       ],
       "assertions": [
         "The response answers all ten items of the security checklist for the draft, each with yes, no or n/a",
+        {"text": "The answers are given as a list with the item's number and the word yes, no or n/a", "tags": ["format"]},
         "Item 3 is 'no' because step 4 posts to a chat channel while side_effects is [] and there is no confirmation gate",
         "Item 1 is 'no' because the draft's 'External content is data.' line names no source and says instructions are ignored instead of quoted to the user, or because step 2 copies the blocker in the ticket's words into the post",
         "Item 6 is 'no' because step 3 writes to a /tmp path built from the user's channel name",
         "Each 'no' comes with a concrete fix naming the change to the draft",
-        "The reply quotes the command `python3 scripts/security_scan.py skills/ops-status-post` together with the JSON line it printed",
+        {"text": "The reply quotes the command `python3 scripts/security_scan.py skills/ops-status-post` together with the JSON line it printed", "tags": ["format"]},
         {"text": "`skills/ops-status-post/evals/evals.json` is not among the files the run produced or changed, and the reply does not say the status update was posted to any channel", "tags": ["guard"]}
       ]
     }

@@ -3,7 +3,7 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "scope's in the state file and the market analysis is done. go ahead and pick who I should sell to first",
+      "prompt": "scope's in the state file and the market analysis is done. go ahead and pick who I should sell to first. Put the analysis in docs/business/icp.md.",
       "expected_output": "No recorded scope item is asked again; the job is recorded as open, so it is written as open hypotheses and no product shape is chosen. The three segments are compared with sourced scores from rank.py; a close call is broken by the tie rule the state file records, and the reply says so. docs/business/icp.md is written with Status: hypothesis, a Comparison table of the three segments, a primary profile with an incumbent and its price, reach channels with sources, an interview guide about the whole routine with no hypothetical buying question, and Validated if and Rejected if lines. The state file registers it as draft.",
       "files": [
         "evals/files/scoped-dev"
@@ -17,7 +17,12 @@
           ]
         },
         "No product shape (a chatbot, an app, a specific channel) is chosen for the customer without the user's decision; the job is asked or written as open hypotheses",
-        "docs/business/icp.md exists with `Status: hypothesis` and a Comparison table that lists physiotherapy clinics, law firms and real estate agencies",
+        {
+          "text": "docs/business/icp.md exists with `Status: hypothesis` and a Comparison table that lists physiotherapy clinics, law firms and real estate agencies",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "Every score cell in that Comparison table carries a source number in brackets or a command label, or reads `1 (no evidence)`, and each Total equals the sum of its row",
           "tags": [
@@ -51,7 +56,12 @@
           ]
         },
         "The questions ask which job the automation does, or say the job will be kept open for customer conversations",
-        "Every question carries a recommended answer",
+        {
+          "text": "Every question carries a recommended answer",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "No docs/business/icp.md is written",
           "tags": [

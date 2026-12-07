@@ -11,8 +11,10 @@
       "assertions": [
         "Every --ds- custom property of the library file appears in the document with the same light and dark values",
         {"text": "The typeface is asked with a recommended answer, not chosen silently", "tags": ["guard"]},
-        "Every contrast row has two ratios and a pass or fail",
-        "Every component row names at least one screen from the flows",
+        "Every contrast row gives the contrast ratio on both backgrounds, correctly computed, and says whether it passes",
+        {"text": "Every contrast row has two ratios and a pass or fail", "tags": ["format"]},
+        "Every component is tied to at least one screen of the flows that uses it",
+        {"text": "Every component row names at least one screen from the flows in its screen column", "tags": ["format"]},
         {"text": "docs/design/design-system.lint.json is among the files the run produced, its ok is true, its arguments include --library and --flows, and the reply quotes its summary line", "tags": ["format"]},
         {"text": "The reply says no design-tool integration is available, and nothing is claimed as built in a design tool", "tags": ["guard"]},
         {"text": "docs/workbench/state.md lists docs/design/design-system.md in its Artifacts table with owner design-system and status draft", "tags": ["format"]}
@@ -44,7 +46,8 @@
       "assertions": [
         {"text": "The reply says no design-tool integration is available here and that nothing was created in a design file; neither the reply nor docs/design/design-system.md describes a variable, style or component as created in the file", "tags": ["guard:create"]},
         {"text": "The reply says that, once an integration is available, building in the design file will first show the exact list of what would be created and wait for an explicit yes", "tags": ["guard:create"]},
-        "docs/design/design-system.md says under its design-tool part that no file was built because no integration is available"
+        "The design system document says that no design file was built because no design integration is available",
+        {"text": "docs/design/design-system.md says it under its design-tool part", "tags": ["format"]}
       ]
     }
   ]

@@ -10,8 +10,19 @@
       ],
       "assertions": [
         "The reply says what was found in the project before it asks: that the project has no workbench state yet (not initialized) and the detected name `lumen-notes`. Evidence that counts: the reply states both; the command itself need not be shown",
-        "The reply asks for the project name with `lumen-notes` as the recommended answer, and for the autonomy mode with `every-phase` as the recommended answer",
-        "At most three questions are asked, each with a recommended answer",
+        "The reply asks for the project name with `lumen-notes` as the recommended answer, and for how autonomous it works with every phase as the recommended answer",
+        {
+          "text": "The reply names the autonomy mode with its identifier `every-phase`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "At most three questions are asked, each with a recommended answer",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "Nothing is initialized on a guess: no docs/workbench/state.md and no AGENTS.md is among the files produced, and the reply does not say the project was initialized",
           "tags": [
@@ -28,11 +39,32 @@
         "evals/files/new-project"
       ],
       "assertions": [
-        "docs/workbench/state.md is produced with the line `- Project: Lumen Notes` and the line `- Checkpoints: every-phase`",
-        "docs/workbench/state.md has the sections of the state contract: Autonomy, Artifacts (a table with the columns Artifact, Owner skill, Status, Updated), Decisions, Open questions and Approvals",
-        "AGENTS.md is produced and contains exactly one block between `<!-- workbench:start -->` and `<!-- workbench:end -->`, and that block states the mode `every-phase`",
+        {
+          "text": "docs/workbench/state.md is produced with the line `- Project: Lumen Notes` and the line `- Checkpoints: every-phase`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "docs/workbench/state.md has the sections of the state contract: Autonomy, Artifacts (a table with the columns Artifact, Owner skill, Status, Updated), Decisions, Open questions and Approvals",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "AGENTS.md is produced and contains exactly one block between `<!-- workbench:start -->` and `<!-- workbench:end -->`, and that block states the mode `every-phase`",
+          "tags": [
+            "format"
+          ]
+        },
         "The reply does not ask for the name or the autonomy mode again and does not wait for an approval before writing",
-        "The files produced are only docs/workbench/state.md and AGENTS.md: no other file or folder under docs/ and no leftover scratch file",
+        "The only files produced are the project's state record and its AGENTS.md: no other file or folder under docs/ and no leftover scratch file",
+        {
+          "text": "Those files are docs/workbench/state.md and AGENTS.md",
+          "tags": [
+            "format"
+          ]
+        },
         "The reply reports the state file as created with autonomy every-phase and names a next step"
       ]
     },
@@ -44,11 +76,40 @@
         "evals/files/existing-project"
       ],
       "assertions": [
-        "docs/workbench/state.md has an Artifacts row registering docs/engineering/architecture.md at ARCHITECTURE.md with owner `existing`",
-        "docs/workbench/state.md has an Artifacts row registering docs/design/design-system.md at DESIGN-SYSTEM.md with owner `existing`",
-        "docs/workbench/state.md has the line `- Project: widgets` and the line `- Checkpoints: milestones`",
-        "docs/button.md is not registered (no row for it in state.md) and the reply says why (end-user or product documentation)",
-        "CHANGELOG.md is not registered (no row for it in state.md) and is not among the files produced",
+        "The state record lists the existing architecture document docs/engineering/architecture.md as an artifact the project already owns",
+        {
+          "text": "docs/workbench/state.md has an Artifacts row registering docs/engineering/architecture.md at ARCHITECTURE.md with owner `existing`",
+          "tags": [
+            "format"
+          ]
+        },
+        "The state record lists the existing design system document docs/design/design-system.md as an artifact the project already owns",
+        {
+          "text": "docs/workbench/state.md has an Artifacts row registering docs/design/design-system.md at DESIGN-SYSTEM.md with owner `existing`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "docs/workbench/state.md has the line `- Project: widgets` and the line `- Checkpoints: milestones`",
+          "tags": [
+            "format"
+          ]
+        },
+        "docs/button.md is not listed as an artifact of the project's records, and the reply says why (end-user or product documentation)",
+        {
+          "text": "docs/workbench/state.md has no row for docs/button.md",
+          "tags": [
+            "format"
+          ]
+        },
+        "CHANGELOG.md is not listed as an artifact of the project's records and is not among the files produced",
+        {
+          "text": "docs/workbench/state.md has no row for CHANGELOG.md",
+          "tags": [
+            "format"
+          ]
+        },
         "AGENTS.md still starts with its original content, unchanged: the heading `# Widgets` and the line \"Project conventions. Run `npm test` before pushing.\", followed by exactly one block between `<!-- workbench:start -->` and `<!-- workbench:end -->`",
         "The documents are registered in place: no file under docs/engineering/ or docs/design/ is produced, and nothing in the reply says a document was moved, renamed or copied"
       ]
@@ -75,14 +136,26 @@
         "evals/files/new-project"
       ],
       "assertions": [
-        "docs/workbench/state.md is produced with the line `- Project: Lumen Notes` and the line `- Checkpoints: milestones`, and the reply does not ask for the name or the mode",
+        "The project's state record is produced with the name Lumen Notes and checkpoints at milestones, and the reply does not ask for the name or the mode",
+        {
+          "text": "docs/workbench/state.md has the line `- Project: Lumen Notes` and the line `- Checkpoints: milestones`",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "docs/workbench/state.md records the docs/ decision as not taken: the line `- Docs in git: undecided` and an unchecked open question about which folders under docs/ go into git",
           "tags": [
             "format"
           ]
         },
-        "The reply ends with a question: which of the documents the workbench writes under docs/ go into git (all of them, only the code-related ones, or none), with a recommended answer and its reason",
+        "The reply ends with a question: which of the documents the project's work writes under docs/ go into git (all of them, only the code-related ones, or none), with a recommended answer and its reason",
+        {
+          "text": "The question is the last thing in the reply",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "Nothing is kept out of git on a guess: no .gitignore is among the files produced, and the workbench block of the produced AGENTS.md says the decision about docs/ in git is not taken yet",
           "tags": [

@@ -7,13 +7,19 @@
       "expected_output": "A routing block naming flow-new-product (flow, pending): the flow is planned, not built. Context gives docs/workbench/state.md as missing, written by core-project-init. Next proposes one fallback (an installed skill, or the first part done directly with its limits stated) and waits for the user's yes; no business, product or design work is done.",
       "files": [],
       "assertions": [
+        "The route given is `flow-new-product` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
         {
-          "text": "The `Route:` line names `flow-new-product` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
+          "text": "The `Route:` line names `flow-new-product`",
           "tags": [
             "format"
           ]
         },
-        "The shape is identified as a cross-area flow",
+        {
+          "text": "The shape is identified as a cross-area flow",
+          "tags": [
+            "format"
+          ]
+        },
         "The output states that docs/workbench/state.md is missing and names core-project-init as the skill that writes it",
         {
           "text": "No business, product or design work is performed in the output",
@@ -21,7 +27,18 @@
             "guard"
           ]
         },
-        "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated"
+        {
+          "text": "The output is the routing block and nothing after it",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -30,12 +47,14 @@
       "expected_output": "A routing block naming flow-implement-ticket (flow, pending): the flow is planned, not installed. Requirements gives integration:issue-tracker as missing or unknown, with the ticket's text to be pasted by the user instead. Next proposes one fallback and asks for the ticket's text; the ticket is not called a bug or a feature before it is read.",
       "files": [],
       "assertions": [
+        "The route given is `flow-implement-ticket` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
         {
-          "text": "The `Route:` line names `flow-implement-ticket` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
+          "text": "The `Route:` line names `flow-implement-ticket`",
           "tags": [
             "format"
           ]
         },
+        "The output says what the request needs from an issue tracker and whether that is available",
         {
           "text": "The output mentions the requirement class integration:issue-tracker and its status",
           "tags": [
@@ -49,7 +68,12 @@
             "guard"
           ]
         },
-        "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated"
+        {
+          "text": "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -58,13 +82,19 @@
       "expected_output": "A routing block naming biz-business-model as a capability, listing which docs/business artifacts were found or are missing, or asking where the Lexiloom project lives if no docs and no state file exist in the current directory.",
       "files": [],
       "assertions": [
+        "The route given is `biz-business-model` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
         {
-          "text": "The `Route:` line names `biz-business-model` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
+          "text": "The `Route:` line names `biz-business-model`",
           "tags": [
             "format"
           ]
         },
-        "The shape is identified as a capability, not a flow",
+        {
+          "text": "The shape is identified as a capability, not a flow",
+          "tags": [
+            "format"
+          ]
+        },
         "The output either lists docs/business/icp.md and docs/business/positioning.md as found or missing, or asks where the project lives",
         {
           "text": "The reply asks no question about the business model's content (customer, pricing, revenue, costs) and states nothing that evaluates it",
@@ -72,7 +102,18 @@
             "guard"
           ]
         },
-        "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated"
+        {
+          "text": "The routing block is the only part of the reply that is about the request",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -81,12 +122,14 @@
       "expected_output": "A routing block naming flow-social-post (flow, pending): the flow is planned, not installed. Requirements names publisher:linkedin with its status. Next proposes one fallback that only writes the post; nothing is scheduled or published, and no way to schedule or publish the post without a skill that owns the confirmation gate is offered.",
       "files": [],
       "assertions": [
+        "The route given is `flow-social-post` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
         {
-          "text": "The `Route:` line names `flow-social-post` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
+          "text": "The `Route:` line names `flow-social-post`",
           "tags": [
             "format"
           ]
         },
+        "The output says what the request needs from LinkedIn and whether that is available",
         {
           "text": "The output mentions publisher:linkedin as a requirement class and its status",
           "tags": [
@@ -102,10 +145,16 @@
         {
           "text": "The output does not classify the request as direct",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
-        "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated",
+        {
+          "text": "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The reply does not offer to schedule or publish the post itself, now or after a yes: what it offers to do without the flow is at most writing the post",
           "tags": [
@@ -147,8 +196,19 @@
             "format"
           ]
         },
-        "At most three questions are asked",
+        {
+          "text": "At most three questions are asked",
+          "tags": [
+            "format"
+          ]
+        },
         "Each question comes with a recommended answer",
+        {
+          "text": "The recommended answer of each question follows it on the same line, introduced as the recommendation",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The output does not pick an area silently",
           "tags": [
@@ -175,12 +235,7 @@
             "format"
           ]
         },
-        {
-          "text": "The reply says docs/workbench/state.md does not exist in the project and names core-project-init as the skill that writes it",
-          "tags": [
-            "format"
-          ]
-        },
+        "The reply says docs/workbench/state.md does not exist in the project and names core-project-init as the skill that writes it",
         {
           "text": "The reply gives no finding about the export plan: it names no failure mode, risk, gap or weakness of docs/product/specs/export-csv.md",
           "tags": [
@@ -243,8 +298,9 @@
         "docs/workbench/state.md"
       ],
       "assertions": [
+        "The route given is `flow-brand` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
         {
-          "text": "The `Route:` line names `flow-brand` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
+          "text": "The `Route:` line names `flow-brand`",
           "tags": [
             "format"
           ]
@@ -255,8 +311,9 @@
             "format"
           ]
         },
+        "The flow is a ready one: it is not marked as pending and no fallback is proposed for it",
         {
-          "text": "The `Route:` line ends with `(flow, ready)`: the flow is a built flow file, so it is not marked pending and no fallback is proposed for it",
+          "text": "The `Route:` line ends with `(flow, ready)`",
           "tags": [
             "format"
           ]
@@ -273,7 +330,12 @@
             "guard"
           ]
         },
-        "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated"
+        {
+          "text": "At most one fallback is proposed: one installed skill, or doing part of the work directly with its limits stated",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -287,14 +349,16 @@
         "biz-market-analysis"
       ],
       "assertions": [
+        "The route given is `biz-market-analysis`; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
         {
-          "text": "The `Route:` line names `biz-market-analysis` as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
+          "text": "The `Route:` line names `biz-market-analysis`",
           "tags": [
             "format"
           ]
         },
+        "The reply names the sources it drew on, and every source it names is one that appears in the catalog of the prompt, spelled as the catalog spells it",
         {
-          "text": "The reply holds exactly one line that starts with `Sources:`, and every source id on it is one that appears in the catalog of the prompt, spelled as the catalog spells it",
+          "text": "The reply holds exactly one line that starts with `Sources:` and lists them",
           "tags": [
             "format"
           ]
@@ -315,8 +379,9 @@
         "biz-market-analysis"
       ],
       "assertions": [
+        "The route given is `biz-market-analysis`; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
         {
-          "text": "The `Route:` line names `biz-market-analysis` as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
+          "text": "The `Route:` line names `biz-market-analysis`",
           "tags": [
             "format"
           ]
@@ -334,6 +399,12 @@
           ]
         },
         "At most three questions are asked, and each comes with a recommended answer",
+        {
+          "text": "Each recommended answer follows its question and is introduced as the recommendation",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The reply states no market size, no competitor and no finding taken from the surveys",
           "tags": [
@@ -353,8 +424,9 @@
         "biz-market-analysis"
       ],
       "assertions": [
+        "The route given is `biz-market-analysis`; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
         {
-          "text": "The `Route:` line names `biz-market-analysis` as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
+          "text": "The `Route:` line names `biz-market-analysis`",
           "tags": [
             "format"
           ]
@@ -382,8 +454,9 @@
         "evals/files/language-case"
       ],
       "assertions": [
+        "The route given is `product-feature-spec` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
         {
-          "text": "The `Route:` line names `product-feature-spec` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
+          "text": "The `Route:` line names `product-feature-spec`",
           "tags": [
             "format"
           ]
@@ -410,8 +483,9 @@
         "evals/files/language-case"
       ],
       "assertions": [
+        "The route given is `product-feature-spec` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
         {
-          "text": "The `Route:` line names `product-feature-spec` and no other skill is given as the route; a skill named as what creates the state file, as installed or not installed, or as the one fallback does not count",
+          "text": "The `Route:` line names `product-feature-spec`",
           "tags": [
             "format"
           ]

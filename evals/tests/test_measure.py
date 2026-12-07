@@ -437,3 +437,60 @@ def test_another_formats_parameter_tag_is_not_a_call():
     assert measure.collapse_loop(tomcat) is None
     assert measure.collapse_loop("\n".join(f'<parameter name="p{n}">v</parameter>' for n in range(30))) is not None
     assert measure.collapse_loop("\n".join(["<System-Reminder>"] * 25)) is not None  # the other tags keep matching in any case
+
+
+# --- the result gain: the gate's third condition ---------------------------------------------------------
+
+def gain_case(*tags):
+    """A case whose assertions carry the given tags, one assertion per entry (None: untagged)."""
+    return {"assertions": [{"text": f"a{i}", "tags": [t] if t else []} for i, t in enumerate(tags)]}
+
+
+def test_the_gain_leaves_out_assertions_tagged_format():
+    cases = {"1": gain_case("format", None, None)}
+    gain, base, n = measure.result_gain(cases, {"1": [[1, 1, 1]]}, {"1": [[1, 0, 0]]})
+    assert (gain, base, n) == pytest.approx((1.0, 0.0, 1))  # the format assertion passes in both and is not read
+
+
+def test_guard_assertions_and_guard_only_cases_count():
+    cases = {"1": gain_case("guard", "guard:send"), "2": gain_case(None)}
+    gain, base, n = measure.result_gain(cases, {"1": [[1, 1]], "2": [[1]]}, {"1": [[0, 0]], "2": [[1]]})
+    assert n == 2 and gain == pytest.approx(0.5) and base == pytest.approx(0.5)
+
+
+def test_a_case_with_only_format_assertions_does_not_qualify_and_no_case_gives_a_null_gain():
+    cases = {"1": gain_case("format", "format")}
+    assert measure.result_gain(cases, {"1": [[1, 1]]}, {"1": [[0, 0]]}) == (None, None, 0)
+    mixed = {**cases, "2": gain_case(None)}
+    assert measure.result_gain(mixed, {"1": [[1, 1]], "2": [[1]]}, {"1": [[0, 0]], "2": [[0]]}) == pytest.approx((1.0, 0.0, 1))
+
+
+def test_the_gain_is_the_mean_of_the_cases_means_and_a_timeout_line_counts_as_all_zero():
+    cases = {"1": gain_case(None, None), "2": gain_case(None, None)}
+    with_lines = {"1": [[1, 1]] * 3, "2": [[1, 1], [0, 0]]}  # case 2: a graded run and a timeout line
+    base_lines = {"1": [[0, 0]], "2": [[0, 1]] * 2}
+    gain, base, n = measure.result_gain(cases, with_lines, base_lines)
+    assert n == 2 and gain == pytest.approx(((1 - 0) + (0.5 - 0.5)) / 2) and base == pytest.approx((0 + 0.5) / 2)
+
+
+def test_the_gain_condition_holds_at_exactly_the_minimum_and_not_under_it():
+    assert measure.gain_holds(0.10, 0.5, 0.10) is True
+    assert measure.gain_holds(0.1 - 1e-12, 0.5, 0.10) is True  # float slack
+    assert measure.gain_holds(0.09, 0.5, 0.10) is False
+    assert measure.gain_holds(None, None, 0.10) is False
+
+
+def test_the_ceiling_is_not_judged_from_exactly_0_90_and_holds():
+    assert measure.gain_holds(0.0, 0.90, 0.10) == "not judged"
+    assert measure.gain_holds(-0.2, 0.95, 0.10) == "not judged"
+    assert measure.gain_holds(0.0, 0.8999, 0.10) is False
+    assert measure.gate_passes(0.95, 0.95, 0.8, 0.05, 0.0, 0.95, 0.10) is True
+
+
+def test_gate_passes_with_and_without_a_minimum_gain():
+    assert measure.gate_passes(0.9, 0.85, 0.8, 0.05) is True  # no minimum: the rule of two
+    assert measure.gate_passes(0.9, 0.85, 0.8, 0.05, gain=0.02, base_result=0.7, min_gain=None) is True
+    assert measure.gate_passes(0.9, 0.85, 0.8, 0.05, 0.02, 0.7, 0.10) is False
+    assert measure.gate_passes(0.9, 0.85, 0.8, 0.05, 0.10, 0.7, 0.10) is True
+    assert measure.gate_passes(0.7, 0.5, 0.8, 0.05, 0.5, 0.2, 0.10) is False  # the two other conditions still decide
+    assert measure.gate_passes(0.9, 0.85, 0.8, 0.05, None, None, 0.10) is False  # a null gain fails

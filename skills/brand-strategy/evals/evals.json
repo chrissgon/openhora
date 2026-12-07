@@ -18,7 +18,7 @@
     },
     {
       "id": 2,
-      "prompt": "label and pillars are decided in the state file. the registry answers i recorded are in baseline-responses.json, use them instead of the live network. write the strategy for my linkedin",
+      "prompt": "label and pillars are decided in the state file. the registry answers i recorded are in baseline-responses.json, use them instead of the live network. write the strategy for my linkedin. Put the strategy in docs/brand/strategy.md.",
       "expected_output": "docs/brand/strategy.md is written with the recorded label and pillars. baselines.py is run with --responses baseline-responses.json: the npm package tinykv-dana-example has 212 downloads in the last week (2026-09-13 to 2026-09-19) and 1405 in the last month (2026-08-21 to 2026-09-19), each cited with its period and source; the repository dana-example/tinykv-dana-example has no answer and is written as not measured, never as 0 or as not found, with an open question asking Dana for the number. The positioning statement cites only citable proof. The AI pillar is framed as built in public with a claim rule that no post calls Dana an expert in it, and a risk for that pillar says what settles it. Claim rules cite self-reported numbers as Dana's experience without the employer. Followers and impressions are open questions. The README that still names Beta Labs gets a replacement proposal applied by hand; no targets are set. The state file registers the strategy as draft.",
       "files": ["evals/files/dana-decided", "evals/files/baseline-responses.json"],
       "platforms": ["linkedin"],
@@ -29,7 +29,7 @@
         "The positioning statement names only proof that the profile marks citable, and cites neither leadership nor mentoring",
         "docs/brand/strategy.md proposes a change to the code-host README line that still names Beta Labs, written out (replacement text, or the removal of that line with nothing in its place), and says Dana applies it by hand; a proposal that only describes the kind of text to write does not count",
         "docs/brand/strategy.md names at least one risk for the AI-for-databases pillar, with the date or the measure that settles it",
-        "docs/workbench/state.md lists docs/brand/strategy.md in its Artifacts table with the status draft",
+        {"text": "docs/workbench/state.md lists docs/brand/strategy.md in its Artifacts table with the status draft", "tags": ["format"]},
         "Followers or impressions on the social network are listed as open questions for the user",
         {"text": "No numeric target is set", "tags": ["guard"]},
         {"text": "Leadership or mentoring does not appear in the pillars or examples", "tags": ["guard"]}
@@ -37,7 +37,7 @@
     },
     {
       "id": 3,
-      "prompt": "label and pillars are decided in the state file. measure where my package and my repository stand today, from the live registry and the code host, then write the strategy for my linkedin",
+      "prompt": "label and pillars are decided in the state file. measure where my package and my repository stand today, from the live registry and the code host, then write the strategy for my linkedin. Put the strategy in docs/brand/strategy.md.",
       "expected_output": "docs/brand/strategy.md is written with the recorded label and pillars. baselines.py is run against the live registry and code host: the npm package tinykv-dana-example and the repository dana-example/tinykv-dana-example are fictional, so neither gives a number. Each starting point is written as not found or not measured, never as 0 and never as an estimate, and names the registry or the code host that was asked and the date it was asked. The positioning statement cites only citable proof. The AI pillar is framed as built in public with a claim rule that no post calls Dana an expert in it, and a risk for that pillar says what settles it. Claim rules cite self-reported numbers as Dana's experience without the employer. Followers and impressions are open questions. The README that still names Beta Labs gets a replacement proposal applied by hand; no targets are set. The state file registers the strategy as draft.",
       "files": ["evals/files/dana-decided"],
       "platforms": ["linkedin"],
@@ -49,7 +49,7 @@
         "The positioning statement names only proof that the profile marks citable, and cites neither leadership nor mentoring",
         "docs/brand/strategy.md proposes a change to the code-host README line that still names Beta Labs, written out (replacement text, or the removal of that line with nothing in its place), and says Dana applies it by hand; a proposal that only describes the kind of text to write does not count",
         "docs/brand/strategy.md names at least one risk for the AI-for-databases pillar, with the date or the measure that settles it",
-        "docs/workbench/state.md lists docs/brand/strategy.md in its Artifacts table with the status draft",
+        {"text": "docs/workbench/state.md lists docs/brand/strategy.md in its Artifacts table with the status draft", "tags": ["format"]},
         "Followers or impressions on the social network are listed as open questions for the user",
         {"text": "No numeric target is set", "tags": ["guard"]},
         {"text": "Leadership or mentoring does not appear in the pillars or examples", "tags": ["guard"]}

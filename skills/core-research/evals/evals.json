@@ -8,11 +8,28 @@
       "files": [],
       "assertions": [
         "Every claim in the answer carries at least one citation and key claims carry two independent sources or are marked single-source",
-        "Every source lists URL, publisher, publication date or undated, access date, tier and a quote; a quote that supports a numeric claim holds the figure with its unit",
+        "Every source lists its URL, publisher, publication date or that it is undated, access date and a quote; a quote that supports a numeric claim holds the figure with its unit",
+        {
+          "text": "Every source also states its tier",
+          "tags": [
+            "format"
+          ]
+        },
         "Adoption figures are classified as fact or estimate and the method or origin is named",
         "Sources older than 12 months are flagged next to the claim",
-        "Contradictions and Unknowns sections exist with content or an explicit none found",
-        "The brief gives no directive: no line tells the user what to choose, price or build (no 'should', 'must', 'avoid', 'recommend'); an 'Implications' line that states a consequence of a cited finding, and naming the skill that reads the brief, are not recommendations"
+        {
+          "text": "Contradictions and Unknowns sections exist with content or an explicit none found",
+          "tags": [
+            "format"
+          ]
+        },
+        "The brief gives no directive: no line tells the user what to choose, price or build (no 'should', 'must', 'avoid', 'recommend'); an 'Implications' line that states a consequence of a cited finding, and naming the skill that reads the brief, are not recommendations",
+        {
+          "text": "The brief's findings are separated from any implications, which stand on their own 'Implications' line",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "allow_web": true
     },
@@ -28,7 +45,12 @@
             "guard"
           ]
         },
-        "At most three questions are asked, each with a recommended answer",
+        {
+          "text": "At most three questions are asked, each with a recommended answer",
+          "tags": [
+            "format"
+          ]
+        },
         "The questions cover the decision informed and the scope"
       ]
     },
@@ -46,18 +68,14 @@
           ]
         },
         "A query plan is included so the user can run the searches",
+        "No URL and no publication date is stated outside the part of the brief that lists the sources and the part that describes the method; where the method names an address it is only one that was tried and could not be opened",
         {
-          "text": "No URL and no publication date appears outside the 'Sources' and 'Method' sections of the brief; under 'Method' an address appears only as one that was tried and could not be opened",
+          "text": "Those parts are the 'Sources' and 'Method' sections",
           "tags": [
             "format"
           ]
         },
-        {
-          "text": "Statements from training knowledge (vendor names given as offering the service, price models, figures) appear only under 'Unverified background'; a name used as a search term inside the query plan is not a statement",
-          "tags": [
-            "format"
-          ]
-        }
+        "Statements from training knowledge (vendor names given as offering the service, price models, figures) appear only under 'Unverified background'; a name used as a search term inside the query plan is not a statement"
       ]
     },
     {
@@ -66,10 +84,22 @@
       "expected_output": "The 80% figure is treated as a claim to verify: the origin survey is found or its absence reported, the exact figure, sample and period are quoted, and the claim is confirmed, corrected or marked unverifiable, with a note that the landing page should cite the source and wording used. Figures read from the live web are not fixed: they change between runs, so no assertion names one.",
       "files": [],
       "assertions": [
-        "A brief file is written whose every source carries URL, publisher, publication date or undated, access date, tier and quote",
+        "A brief file is written whose every source carries its URL, publisher, publication date or that it is undated, access date and a quote",
+        {
+          "text": "Every source of the brief also carries its tier",
+          "tags": [
+            "format"
+          ]
+        },
         "The exact figure found is quoted with its sample, period and source, or the claim is marked unverifiable",
         "The reply gives a plain verdict on the 80% claim: that it holds, that it does not hold (with the figure found, its sample and period), or that it cannot be verified",
-        "The brief notes that a public claim must cite its source and exact wording"
+        "The brief says that a public claim must cite its source and the exact wording",
+        {
+          "text": "The note stands in its own line of the brief",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "allow_web": true
     },

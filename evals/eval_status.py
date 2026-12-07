@@ -12,6 +12,7 @@ Usage:
   python3 evals/eval_status.py inventory --write [--commit <ref>] | --check
   python3 evals/eval_status.py measurement --kind grader|execution|infrastructure --cause "<why>"
                                [--skills <name>,...|all] [--models <id>,...|all] [--date YYYY-MM-DD]
+  python3 evals/eval_status.py measurement --kind gate --cause "<why>" --before <status.json> [--date YYYY-MM-DD]
   python3 evals/eval_status.py measurement --close --cause "<why>" [--date YYYY-MM-DD]
   python3 evals/eval_status.py bump --skill <name> [--class x|y|z] [--date YYYY-MM-DD]
   python3 evals/eval_status.py migrate-versions [--date YYYY-MM-DD]
@@ -50,6 +51,7 @@ removed on 2026-10-15 (see the top of this file), and nothing reads one that is 
    "resumes"[, "invoked"]}}}, "extra_pass_env": [names], "complete": bool[, "gate": {model id: {"passed",
    "with", "baseline", "threshold", "tolerance"[, "note"]}} (an old event: the single gate of its first
    model)][, "upstream": {model id: provider or host}][, "image_source": "published"|"local"]
+   [, "upstream_tls": "extra-ca"]
    [, "local_model": {model id: {"weights_sha256", "file_type", "context", "accelerator", "server_image",
    "server_version", "server_args_sha256"}}]}
   A run line: {"record": "run", "skill", "version", "content_sha256", "model", "adapter", "kind", "test",
@@ -64,6 +66,9 @@ removed on 2026-10-15 (see the top of this file), and nothing reads one that is 
   either); "platform" names a social platform and never this. "upstream" names, for each model that ran through a
   key proxy, the provider its entry pins or the route's host (the configuration's pin, not one observed in the responses; the provider's quantization is not pinned); "image_source" says whether the image was pulled
   ("published": "image_digest" is the platform manifest's repo digest) or built here ("local": the image id).
+  "upstream_tls" is present only when the key proxies verified the provider with an extra CA (an opt-in of the
+  executor, for a host behind a TLS-intercepting egress): the one value "extra-ca", never the CA's hash. A community
+  file never carries it.
   "local_model" names, for a local model (evals/local_models.py), what served it: the sha256 of its weights, their
   llama.cpp file type, the context the server ran with, the accelerator, the model server image's manifest digest and
   version line, and the hash of the server's arguments (the run id, the weights path and the user replaced by constants).
@@ -199,12 +204,19 @@ Commands:
              "mean", "runs" (N), "current_runs", "inherited_runs", "gate", "last_full_test", "guards": [{"case",
              "assertion", "state": "passed"|"failed"|"not run"}], "field": {"computed", "signal", "on"},
              "models": {model id: {"score", "mean", "runs", "current_runs", "inherited_runs", "band", "cause",
-             "kind", "command", "causes", "gate"[, "field": {"uses", "judged", "mean"}][, "platforms": {platform:
+             "kind", "command", "causes", "gate", "difference_not_format"[, "field": {"uses", "judged", "mean"}][, "platforms": {platform:
              {"mean", "runs"}}]}}[, "assertions": [{"case",
              "assertion", "tags", "with": [passes, runs], "without": [passes, runs]}], "difference_not_format"]}.
              A model's "band", "cause", "kind", "command", "causes" and "gate" are the row's keys computed on that
-             model's lines; those of the first lab model (the subject of the row) are the row's own.
-             The kinds of a cause: "no passing full test", "guard", "gate failed" (needs a test); "no current run",
+             model's lines; those of the first lab model (the subject of the row) are the row's own. A model's
+             "difference_not_format" is the row's, computed on that model's own current set and baselines (null
+             without both); the gate carries "baseline_runs", the fewest baseline lines of a gated case, and, when
+             the gate file sets "min_result_gain", the result gain: "result_gain" (the mean with the skill minus the
+             mean without it, over the gate's cases, on the assertions not tagged `format`), "base_result" (the mean
+             without it), "min_result_gain", "gain_cases" (the cases that count), "gain_judged" (false at a baseline
+             of 0.90 or more: not judged, it holds) and "gain_note" ("cases do not discriminate" at that ceiling,
+             "no result assertion in the gate", "case pending" or "gain not checked" for a stored gate).
+             The kinds of a cause: "no passing full test", "guard", "gate failed", "no result gain" (needs a test); "no current run",
              "guard cases only", "score", "y changes", "case pending", "thin baseline", "field signal" (watch).
              Exit 0.
   hash       prints the content hash of one skill, its version and the hash of each of its cases (and of each case of
@@ -215,7 +227,8 @@ Commands:
   gate       prints the gate of one skill computed from its lab evidence (the model's section 2, below):
              {"computed", "passed", "with", "baseline", "threshold", "tolerance", "version", "test", "cases",
              "pending", "note", "cause", "changed", "dropped": {case id: {"runs", "mean"}}[, "baseline_runs"
-             (the fewest baseline lines in force of a case of the gate, when it is computed)]}.
+             (the fewest baseline lines in force of a case of the gate, when it is computed)], and the keys of the result
+             gain of `status` ("result_gain", "base_result", "min_result_gain", "gain_cases", "gain_judged", "gain_note")}.
   inventory  writes the two snapshot tables of the reliability model's section 10 between <!-- eval-status:begin -->
              and <!-- eval-status:end --> in docs/inventory.md (--write): the band table, one row per skill on the
              first lab model, and the model table, one row per skill and model that has any evidence, the
@@ -228,8 +241,12 @@ Commands:
              head of the branch it lands on (a squash merge drops the branch's own commits); it is refused, with
              nothing written, unless skills/ and evals/ there are those of the working tree (no tracked
              difference, no untracked file).
-  measurement  commits a change of a file the measurement fingerprint covers as one of the three kinds of the
-             reliability model's section 8, and rewrites the gate file: --kind grader raises the measurement
+  measurement  commits a change of a file the measurement fingerprint covers as one of the four kinds of the
+             reliability model's section 8, and rewrites the gate file: --kind gate is a change of the rule that reads
+             stored lines (the gate's conditions): it raises no version and enters no epoch, writes the fingerprint
+             (also when it is unchanged), needs --before <file> (the JSON of `status` run at the base commit) and
+             writes into the entry every pair whose band changed against it (skill, model, before, after, kind of
+             the cause) with the counts, which the output carries as "band_diff" and "band_counts"; --kind grader raises the measurement
              version and the floor; --kind execution raises the version and appends an epoch dated --date (today,
              UTC, by default) for the skills of --skills and the models of --models ("all" by default, the listed
              ids otherwise; a hosted model that changed under its id is entered this way, with --models <its id>);
@@ -280,7 +297,13 @@ above zero being counted: the case exists with the same hash, the measurement ve
 floor, and the line's major version is the current one. A second full test of an unchanged X.Y adds its runs
 to the first and replaces none; a full test closed as abandoned keeps its lines. The mean of those lines
 passes when it is at the threshold or above and is not below the mean of the baselines in force by more than
-the tolerance, both unrounded. Both means are the mean of the cases' means, so that a case with more lines
+the tolerance, both unrounded, and, when the gate file sets "min_result_gain" (0.10), when the result gain is at
+least that: over the assertions not tagged `format` (guards included) of the gate's cases that have one, the
+share passed with the skill minus the share passed without it, as a mean of the cases' means. A baseline of
+0.90 or more on those assertions leaves no room to gain: the gain is not judged, the condition holds and the
+gate carries the note "cases do not discriminate" (replace the assertions that pass in every variant, as
+evals/README.md says); a gate with no assertion outside `format` fails with "no result assertion in the gate",
+and one whose cases are pending has its gain not computed until they ran. Both means are the mean of the cases' means, so that a case with more lines
 weighs as much as the others. A partial test never moves the gate by itself (its lines are in the pool, below), with one exception: a case added after the
 newest full test is "pending", and is left out of the gate, until it has with-skill lines and a baseline in
 force (eval_run.py --cases <id> --baseline); those lines then enter the gate. A case changed after the newest
@@ -395,6 +418,8 @@ GATE_OPTIONAL = {"measurement_sha256": str,  # absent while a measurement versio
                  # Control of a test event (event_config below): absent keys take the defaults of EVENT_DEFAULTS.
                  "runs": int, "timeout_seconds": int, "retries": int, "max_resumes": int, "total_jobs": int,
                  "web_jobs": dict, "account_jobs": dict, "web_cases": dict, "baseline_runs": int, "baseline_margin": (int, float),
+                 "min_result_gain": (int, float),  # the gate's third condition: the gain on assertions not tagged `format` (absent: the rule of two)
+                 "extra_ca_evidence": bool,  # true: a test behind an extra CA (WB_EVAL_EXTRA_CA) writes evidence; absent or false: it is a trial
                  "epochs": list}  # [{"date", "models", "skills", "cause"}]: the model's section 8
 # What an event uses when the gate file does not say: 3 runs per case (the plan's decision 1), 900 seconds per
 # run, 2 retries inside the event, 3 resumptions of one run before it is written as a timeout, 10 runs at a
@@ -536,6 +561,11 @@ def event_problems(cfg):
     margin = cfg.get("baseline_margin")
     if "baseline_margin" in cfg and (isinstance(margin, bool) or not isinstance(margin, (int, float)) or not 0 <= margin <= 1):
         out.append("baseline_margin must be a number from 0 to 1")
+    if "extra_ca_evidence" in cfg and not isinstance(cfg["extra_ca_evidence"], bool):
+        out.append("extra_ca_evidence must be true or false")
+    gain = cfg.get("min_result_gain")
+    if "min_result_gain" in cfg and (isinstance(gain, bool) or not isinstance(gain, (int, float)) or not 0 <= gain <= 1):
+        out.append("min_result_gain must be a number from 0 to 1")
     return out
 
 
@@ -871,11 +901,11 @@ def fingerprint_problem(root=ROOT):
         return None
     return (f"the measurement fingerprint of this checkout ({current[:12]}...) differs from the committed one "
             f"({committed[:12]}...) in {GATE_REL}: a file that decides what a run measures changed. Commit the change "
-            "as one of the three kinds of the reliability model's section 8: python3 evals/eval_status.py measurement "
-            "--kind grader|execution|infrastructure --cause \"<why>\"")
+            "as one of the four kinds of the reliability model's section 8: python3 evals/eval_status.py measurement "
+            "--kind grader|execution|infrastructure|gate --cause \"<why>\"")
 
 
-MEASUREMENT_KINDS = ("grader", "execution", "infrastructure")
+MEASUREMENT_KINDS = ("grader", "execution", "infrastructure", "gate")
 KIND_TEXT = {
     "grader": "grader side: what the grader is shown, the grading rules or the scoring changed. The measurement "
               "version and the floor are raised: every lab line below the floor weighs nothing, and every skill needs "
@@ -885,6 +915,10 @@ KIND_TEXT = {
                  "the skills and models it reaches, earlier lab lines are inherited evidence and the baselines expire",
     "infrastructure": "infrastructure: locks, resumption, retries, pacing or reports changed in a file the "
                       "fingerprint covers. No version is raised; the new fingerprint is committed with the reason",
+    "gate": "gate side: the rule that turns stored lines into the gate (its conditions, its thresholds, the reading of a "
+            "stored gate) changed. It reads lines already written and changes none: no version is raised and no epoch is "
+            "entered, no line is voided and no baseline expires; the bands are recomputed, and every pair whose band changed "
+            "is listed below",
 }
 
 
@@ -901,10 +935,29 @@ def format_gate(cfg):
     return value(cfg, 0) + "\n"
 
 
-def measurement_change(root, kind=None, cause=None, skills="all", models="all", date=None, close=False):
-    """Commit a change of a file the fingerprint covers as one of the three kinds of the model's section 8, or
+def band_pairs(status):
+    """{(skill, model id): (band, kind of its first cause)} of a status (the JSON of `eval_status.py status`): every pair of a
+    skill and a model the rows carry."""
+    return {(row["skill"], model): (figures.get("band"), figures.get("kind"))
+            for row in status.get("skills", []) for model, figures in (row.get("models") or {}).items() if figures.get("band")}
+
+
+def band_diff(before, after):
+    """([{"skill", "model", "before", "after", "kind"}], {"pairs", "changed"}) of two statuses (band_pairs): every pair of both whose
+    band changed, with the kind of the first cause after the change, in the order of skill and model."""
+    old, new = band_pairs(before), band_pairs(after)
+    changed = [{"skill": skill, "model": model, "before": old[key][0], "after": new[key][0], "kind": new[key][1]}
+               for key in sorted(old.keys() & new.keys()) for skill, model in [key] if old[key][0] != new[key][0]]
+    return changed, {"pairs": len(old.keys() & new.keys()), "changed": len(changed)}
+
+
+def measurement_change(root, kind=None, cause=None, skills="all", models="all", date=None, close=False, before=None):
+    """Commit a change of a file the fingerprint covers as one of the four kinds of the model's section 8, or
     (close=True) close an open measurement version by writing its fingerprint. Returns (the new gate
-    configuration, what to print). Raises ValueError with the reason when it cannot."""
+    configuration, what to print). Raises ValueError with the reason when it cannot. The kind `gate` needs `before`, the
+    path of the JSON of `eval_status.py status` run at the base commit: it writes the fingerprint alone (also when it is
+    unchanged, since a gate key of the gate file alone can move bands), raises no version, enters no epoch, and lists
+    in the entry every pair whose band changed against that status."""
     path = os.path.join(root, GATE_REL)
     if not os.path.isfile(path):
         raise ValueError(f"{GATE_REL} does not exist")
@@ -930,13 +983,25 @@ def measurement_change(root, kind=None, cause=None, skills="all", models="all", 
         epoch = None
     else:
         if kind not in MEASUREMENT_KINDS:
-            raise ValueError("--kind is grader, execution or infrastructure")
+            raise ValueError("--kind is grader, execution, infrastructure or gate")
         if not cfg.get("measurement_sha256"):
             raise ValueError(f"measurement version {old} is open (no measurement_sha256): a change made while it is open "
                              "belongs to it. Close it with --close when its last change is in")
         if kind == "infrastructure" and current == cfg["measurement_sha256"]:
             raise ValueError("the fingerprint is unchanged: no file that decides what a run measures changed")
         epoch = None
+        diff = counts = None
+        if kind == "gate":
+            if not before:
+                raise ValueError("--kind gate needs --before <file>: the JSON of `python3 evals/eval_status.py status` run at the base commit")
+            try:
+                with open(before, encoding="utf-8") as f:
+                    earlier = json.load(f)
+            except (OSError, ValueError) as e:
+                raise ValueError(f"--before {before!r} is not the JSON of a status: {e}") from e
+            if not (isinstance(earlier, dict) and isinstance(earlier.get("skills"), list)):
+                raise ValueError(f"--before {before!r} is not the JSON of `eval_status.py status` (no \"skills\" list)")
+            diff, counts = band_diff(earlier, all_status(root))
         if kind == "grader":
             new.update(measurement_version=old + 1, measurement_floor=old + 1)
         elif kind == "execution":
@@ -956,6 +1021,11 @@ def measurement_change(root, kind=None, cause=None, skills="all", models="all", 
         title = f"measurement change, {kind}" + (f" (measurement version {old} to {new['measurement_version']})"
                                                   if new["measurement_version"] != old else "")
         lines = [f"- Kind: {KIND_TEXT[kind]}."]
+        if kind == "gate":
+            lines.append(f"- Band diff against the status at the base commit: {counts['changed']} of {counts['pairs']} pairs changed band"
+                         + (":" if diff else "."))
+            lines += [f"  - {d['skill']} on {d['model']}: {d['before']} to {d['after']}" + (f" ({d['kind']})" if d["kind"] else "")
+                      for d in diff]
         if kind == "grader":
             lines.append(f"- Measurement version and floor: {new['measurement_version']}.")
         if epoch:
@@ -968,6 +1038,8 @@ def measurement_change(root, kind=None, cause=None, skills="all", models="all", 
     out = {"kind": "close" if close else kind, "measurement_version": new["measurement_version"],
            "measurement_floor": new["measurement_floor"], "measurement_sha256": current, "epoch": epoch,
            "decisions_entry": entry}
+    if not close and kind == "gate":
+        out.update(band_diff=diff, band_counts=counts)
     return new, out
 
 
@@ -1399,19 +1471,68 @@ def event_gate(event, model):
     return gates.get(model) if model is not None else next(iter(gates.values()), None)
 
 
-def baseline_lines(skill_dir, cfg, events=None):
+def baseline_lines(skill_dir, cfg, events=None, until=None):
     """{case id: [baseline lines in force]}: lines without the skill, on the model, of the case's current
-    hash, at or above the measurement floor, with no epoch of that model after their date."""
+    hash, at or above the measurement floor, with no epoch of that model after their date (and, with `until`, none
+    dated after it: the baselines in force on that day, which a stored gate's gain is read on)."""
     skill = os.path.basename(os.path.normpath(skill_dir))
     current, ref, floor = case_hashes(skill_dir), subject_model(cfg), cfg.get("measurement_floor", 1)
     found = {}
+    # With `until`, a line dated on or after the first epoch that follows it is of the other side of that epoch: never mixed in.
+    after = min((e["date"] for e in epochs(cfg) if until is not None and e["date"] > until and reaches(e, skill, ref)), default=None) \
+        if ref is not None else None
     for _, runs in skill_evidence(skill_dir) if events is None else events:
         for line in base_lines(runs):
             cid = str(line["case"])
             if (line["variant"] == "without" and (ref is None or line["model"] == ref) and current.get(cid) == line["case_sha256"]
-                    and line["measurement_version"] >= floor and not epoch_after(cfg, skill, line["model"], line["date"])):
+                    and line["measurement_version"] >= floor and not epoch_after(cfg, skill, line["model"], line["date"], until)
+                    and (after is None or line["date"] < after)):
                 found.setdefault(cid, []).append(line)
     return found
+
+
+GAIN_NOTE = "cases do not discriminate"  # the note of a gate whose baseline is at the ceiling: informational, never a cause
+GAIN_NO_RESULT = "no result assertion in the gate"
+GAIN_NOT_CHECKED = "gain not checked"
+GAIN_PENDING = "case pending"
+GAIN_KEYS = ("result_gain", "base_result", "min_result_gain", "gain_cases", "gain_judged", "gain_note")  # what a gate carries of the gain
+
+
+def gate_result(with_mean, base_mean, threshold, tolerance, figures, min_gain):
+    """measure.gate_passes on the unrounded means, with the result gain's figures when min_gain applies (else the rule of two)."""
+    passes = load_measure().gate_passes
+    if min_gain is None:
+        return passes(with_mean, base_mean, threshold, tolerance)
+    return passes(with_mean, base_mean, threshold, tolerance, figures["result_gain"], figures["base_result"], min_gain)
+
+
+def gain_figures(cases, in_gate, with_lines, base_by_case, min_gain, pending=()):
+    """(the gain figures of a gate, the min_gain its pass rule applies): GAIN_KEYS over the gate's own cases (measure.result_gain),
+    with_lines the with-skill lines of the gate and base_by_case {case id: baseline lines in force}. Without min_gain (the gate
+    file's min_result_gain) every figure is empty and the rule is the old one. Without a qualifying case the gain is null: the
+    condition fails with GAIN_NO_RESULT, unless cases are pending, when the gain is not computed (GAIN_PENDING) and the
+    condition does not fail. A baseline at the ceiling is not judged and carries GAIN_NOTE."""
+    out = dict.fromkeys(GAIN_KEYS)
+    out["min_result_gain"] = min_gain
+    if min_gain is None:
+        return out, None
+    measure = load_measure()
+    by_with = {}
+    for l in with_lines:
+        by_with.setdefault(str(l["case"]), []).append(l["results"])
+    gain, base, n = measure.result_gain({c: cases.get(c, {}) for c in in_gate}, by_with,
+                                        {c: [l["results"] for l in base_by_case.get(c, [])] for c in in_gate})
+    out.update(result_gain=gain, base_result=base, gain_cases=n)
+    if gain is None:
+        # The pending rule wins only when a pending case has an assertion outside `format`: otherwise waiting changes nothing.
+        waits = any(measure.result_positions(cases.get(c, {})) for c in pending)
+        out["gain_note"] = GAIN_PENDING if waits else GAIN_NO_RESULT
+        return out, (None if waits else min_gain)
+    holds = measure.gain_holds(gain, base, min_gain)
+    out["gain_judged"] = holds != "not judged"
+    if holds == "not judged":
+        out["gain_note"] = GAIN_NOTE
+    return out, min_gain
 
 
 def gate_of(skill_dir, cfg, extra=(), evidence=None):
@@ -1429,7 +1550,8 @@ def gate_of(skill_dir, cfg, extra=(), evidence=None):
     current, version = case_hashes(skill_dir), skill_version(skill_dir)
     threshold, tolerance = cfg.get("threshold", 0.8), cfg.get("tolerance", 0)
     out = {"computed": False, "passed": None, "with": None, "baseline": None, "threshold": threshold, "tolerance": tolerance,
-           "version": None, "test": None, "cases": [], "pending": [], "note": None, "cause": None, "changed": [], "dropped": {}}
+           "version": None, "test": None, "cases": [], "pending": [], "note": None, "cause": None, "changed": [], "dropped": {},
+           **dict.fromkeys(GAIN_KEYS), "min_result_gain": cfg.get("min_result_gain")}
     major = version.split(".")[0] if version else None
     full = [e for e in events if e[0].get("kind") == "full" and str(e[0].get("version", "")).split(".")[0] == major
             and counts_for(e[0], e[1], ref)]  # a full test of which this model ran only part is not one of its tests
@@ -1486,8 +1608,8 @@ def gate_of(skill_dir, cfg, extra=(), evidence=None):
                 return {**out, "cause": f"no baseline in force on {ref} for case(s) "
                                         f"{', '.join(c for c in in_gate if not baselines.get(c))}"}
             return {**out, "cause": "no baseline in force and no full test that wrote a gate"}
-        return {**out, "computed": False, "passed": stored["passed"], "with": stored["with"], "baseline": stored["baseline"],
-                "note": "baseline expired"}
+        return {**out, **stored_gain(skill_dir, cfg, events, in_gate, pool, stored, newest["date"], skill),
+                "computed": False, "with": stored["with"], "baseline": stored["baseline"], "note": "baseline expired"}
     def case_mean(scores_of):
         """The mean of the cases' means: a case with more lines weighs as much as the others."""
         means = []
@@ -1498,9 +1620,36 @@ def gate_of(skill_dir, cfg, extra=(), evidence=None):
 
     with_mean = case_mean(lambda cid: [l["score"] for l in pool if str(l["case"]) == cid])
     base_mean = case_mean(lambda cid: [l["score"] for l in baselines[cid]])
-    passed = load_measure().gate_passes(with_mean, base_mean, threshold, tolerance)  # unrounded, both
-    return {**out, "computed": True, "passed": passed, "with": with_mean, "baseline": base_mean,
+    figures, min_gain = gain_figures(skill_cases(skill_dir), in_gate, [l for l in pool if str(l["case"]) in in_gate], baselines,
+                                     cfg.get("min_result_gain"), out["pending"])
+    passed = gate_result(with_mean, base_mean, threshold, tolerance, figures, min_gain)  # unrounded, all three
+    return {**out, **figures, "computed": True, "passed": passed, "with": with_mean, "baseline": base_mean,
             "baseline_runs": min(len(baselines[cid]) for cid in in_gate)}
+
+
+def stored_gain(skill_dir, cfg, events, in_gate, pool, stored, until, skill):
+    """{"passed", and the GAIN_KEYS} of a stored gate (baseline expired): the figures the full test recorded with it when it
+    carries them (the gate file's min_result_gain of that day), else the gain recomputed from its lines (the pool, limited to
+    the test's epoch) and the baselines in force before the epoch (baseline_lines with `until`), else "gain not checked" and
+    the stored verdict as it stands. Without min_result_gain in the gate file, the stored verdict alone."""
+    min_gain = cfg.get("min_result_gain")
+    out = {"passed": stored["passed"], **dict.fromkeys(GAIN_KEYS), "min_result_gain": min_gain}
+    if "result_gain" in stored:  # recorded by the test: its verdict already includes the gain
+        judged = stored.get("result_gain") is not None and stored.get("base_result") is not None
+        ceiling = judged and stored["base_result"] >= load_measure().RESULT_CEILING - load_measure().FLOAT_SLACK
+        return {**out, "result_gain": stored["result_gain"], "base_result": stored.get("base_result"),
+                "min_result_gain": stored.get("min_result_gain", min_gain), "gain_cases": stored.get("gain_cases"),
+                "gain_judged": (not ceiling) if judged else None, "gain_note": GAIN_NOTE if ceiling else None}
+    if min_gain is None:
+        return out
+    earlier = baseline_lines(skill_dir, cfg, events, until)
+    if all(earlier.get(cid) for cid in in_gate):
+        figures, applied = gain_figures(skill_cases(skill_dir), in_gate, [l for l in pool if str(l["case"]) in in_gate], earlier, min_gain)
+        if figures["result_gain"] is not None or applied is not None:
+            figures["passed"] = bool(stored["passed"] and load_measure().gain_holds(figures["result_gain"], figures["base_result"],
+                                                                                    min_gain) is not False)
+            return {**out, **figures}
+    return {**out, "gain_note": GAIN_NOT_CHECKED}
 
 
 def _case_key(cid):
@@ -2193,9 +2342,9 @@ Y_CHANGES_FOR_FULL = 3  # Y changes since the newest full test from which the ba
 FIELD_SIGNAL_AT = 3  # `failed` verdicts on the current X.Y, on the model, that turn the field signal on
 FIELD_CAP = 20  # uses, and verdicts, one contributor adds to the field columns of one skill
 BANDS = ("needs a test", "watch", "reliable")
-CAUSE_KINDS = ("no passing full test", "guard", "gate failed", "no current run", "guard cases only", "score",
+CAUSE_KINDS = ("no passing full test", "guard", "gate failed", "no result gain", "no current run", "guard cases only", "score",
                "y changes", "field signal", "case pending", "thin baseline")
-GATE_ROW_KEYS = ("computed", "passed", "with", "baseline", "version", "test", "note", "cause")  # the gate in a row
+GATE_ROW_KEYS = ("computed", "passed", "with", "baseline", "baseline_runs", "version", "test", "note", "cause") + GAIN_KEYS  # the gate in a row
 MODEL_BAND_KEYS = ("band", "cause", "kind", "command", "causes", "gate")  # what each model's row adds to its figures
 STAGE_SCRIPT = os.path.join(ROOT, "scripts", "stage_skills.py")
 
@@ -2515,9 +2664,9 @@ def current_contributors(lines, rule, runs):
     return len(shares), top, len(shares) >= POOL_MIN_CONTRIBUTORS and top <= POOL_MAX_SHARE + 1e-9
 
 
-def pool_of(xy, era, now, entries, hashes, baselines, cfg, rule):
+def pool_of(xy, era, now, entries, hashes, baselines, cfg, rule, cases=None):
     """One pool (an X.Y in an era): its figures, whether it is closed and, when it is, its gate. entries are the pool's entries
-    (pool_entries) in time order."""
+    (pool_entries) in time order; cases the skill's cases ({case id: case}, for the result gain; without them the gain is not read)."""
     runs = event_config(cfg)["runs"]
     case_ids = sorted(hashes, key=_case_key)
     who = rule["who"] if community_rule(rule) else None
@@ -2595,9 +2744,11 @@ def pool_of(xy, era, now, entries, hashes, baselines, cfg, rule):
 
         with_mean = case_mean(lambda c: [e["line"]["score"] for e in per_case[c]])
         base_mean = case_mean(lambda c: [l["score"] for l in baselines[c]])
-        out["gate"] = {"computed": True, "passed": load_measure().gate_passes(with_mean, base_mean, threshold, tolerance),
+        figures, min_gain = gain_figures(cases or {}, gate_cases, [e["line"] for c in gate_cases for e in per_case[c]], baselines,
+                                         cfg.get("min_result_gain") if cases is not None else None, pending)
+        out["gate"] = {"computed": True, "passed": gate_result(with_mean, base_mean, threshold, tolerance, figures, min_gain),
                        "with": with_mean, "baseline": base_mean, "baseline_runs": min(len(baselines[c]) for c in gate_cases),
-                       "version": xy, "test": out["test"]}
+                       "version": xy, "test": out["test"], **figures}
     return out
 
 
@@ -2627,7 +2778,8 @@ def pooled_state(root, skill_dir, cfg, events, rule=None):
     groups.setdefault((current, now), [])
     pools = {}
     for (xy, era), group in groups.items():
-        pools[(xy, era)] = pool_of(xy, era, now, group, hashes, pool_baselines(skill_dir, cfg, source, rule, era), cfg, rule)
+        pools[(xy, era)] = pool_of(xy, era, now, group, hashes, pool_baselines(skill_dir, cfg, source, rule, era), cfg, rule,
+                                   skill_cases(skill_dir))
     holds = lambda p: p["lines"] if community else p["quick_lines"]  # what turns the route on: a weighing line (a quick one outside the community)
     if not any(holds(p) and (p["era"] == now or p["closed"]) for p in pools.values()):
         return None
@@ -2641,7 +2793,7 @@ def pool_row(state):
     cur, deciding = state["current"], state["deciding"]
     keep = ("xy", "runs", "cases", "cases_at_runs", "baseline_cases", "lines", "counted", "tests", "quick_lines", "contributors",
             "closed", "pending", "changed", "gate_cases", "from", "to", "progress")
-    gate = lambda p: ({k: p["gate"][k] for k in ("passed", "with", "baseline", "test")} if p and p["gate"] else None)
+    gate = lambda p: ({k: p["gate"].get(k) for k in ("passed", "with", "baseline", "test") + GAIN_KEYS} if p and p["gate"] else None)
     return {**{k: cur[k] for k in keep}, "gate": gate(cur),
             "deciding": ({"xy": deciding["xy"], "test": deciding["test"], "frozen": deciding["frozen"], "gate": gate(deciding)}
                          if deciding else None)}
@@ -2719,13 +2871,27 @@ def assertion_counts(cases, ref_current, baselines):
 def thin_baseline_command(skill, cases, gate, runs, threshold):
     """The command that runs a thin baseline in full when a failed gate could pass on it with no change to the skill:
     the gate's baseline has fewer lines per case than `runs` and the mean with the skill is at the threshold, so that
-    only the tolerance fails (T26). None otherwise. gate is a computed gate (gate_of, or a closed pool's) with "with"
+    only the tolerance or the result gain fails (T26; the gain reads the baselines in force, thin or not, as the
+    tolerance does, and a fuller baseline can move either). None otherwise. gate is a computed gate (gate_of, or a closed pool's) with "with"
     and "baseline_runs"; cases the skill's current cases."""
     n = gate.get("baseline_runs")
     if n is None or n >= runs or gate.get("with") is None or not load_measure().at_threshold(gate["with"], threshold):
         return None
     every = ",".join(sorted(cases, key=_case_key))
     return f"python3 evals/eval_run.py --skill {skill} --cases {every} --baseline"
+
+
+def gain_failure(gate, threshold, tolerance):
+    """The text of a failed gate whose threshold and tolerance hold and whose result gain does not (the cause kind "no result
+    gain"), or None: the gate is not computed, passed, has no min_result_gain, or fails on the means."""
+    if gate.get("passed") is not False or gate.get("min_result_gain") is None or gate.get("with") is None:
+        return None
+    if not load_measure().gate_passes(gate["with"], gate.get("baseline"), threshold, tolerance):
+        return None
+    held = "at the threshold and not worse than the baseline, but "
+    if gate.get("result_gain") is None:
+        return held + GAIN_NO_RESULT
+    return held + f"the result gain is {gate['result_gain']:+.3f}, under {gate['min_result_gain']:+.3f}"
 
 
 def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, pool_rule=None):
@@ -2795,7 +2961,9 @@ def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, 
     # needs a test (a) and (c): the gate of the newest full test of the current major version, or of the pool that decides.
     if decided:
         if not decided["gate"]["passed"]:
-            causes.append(("gate failed", f"the pooled gate of {decided['xy']} fails (with the skill "
+            short = gain_failure(decided["gate"], cfg.get("threshold", 0.8), cfg.get("tolerance", 0))
+            causes.append(("no result gain" if short else "gate failed", f"the pooled gate of {decided['xy']} fails ("
+                           + (f"{short}; " if short else "") + f"with the skill "
                            f"{decided['gate']['with']:.3f}, baseline {decided['gate']['baseline']:.3f}; the first {decided['runs']} "
                            f"lines of each case, {decided['counted']} of {decided['lines']}, dated {decided['from']} to {decided['to']}"
                            + (", baseline expired" if decided["frozen"] else "") + ")",
@@ -2807,11 +2975,15 @@ def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, 
                else f"no full test of version {major}.x")
         causes.append(("no passing full test", why + (" and no closed pool" if route else "") + progress, run_next))
     elif gate.get("computed") and not gate["passed"]:
-        causes.append(("gate failed", f"the newest full test of {gate['version']} fails the gate (with the skill "
-                       f"{gate['with']:.3f}, baseline {gate['baseline']:.3f})", failed_gate_command(gate, run_full)))
+        short = gain_failure(gate, cfg.get("threshold", 0.8), cfg.get("tolerance", 0))
+        causes.append(("no result gain" if short else "gate failed", f"the newest full test of {gate['version']} fails the gate ("
+                       + (f"{short}; " if short else "") + f"with the skill {gate['with']:.3f}, baseline {gate['baseline']:.3f})",
+                       failed_gate_command(gate, run_full)))
     elif not gate.get("computed") and gate.get("note") == "baseline expired":
         if not gate.get("passed"):
-            causes.append(("gate failed", f"the newest full test of {gate['version']} failed the gate (baseline expired)",
+            short = gain_failure(gate, cfg.get("threshold", 0.8), cfg.get("tolerance", 0))
+            causes.append(("no result gain" if short else "gate failed",
+                           f"the newest full test of {gate['version']} failed the gate ({short + '; ' if short else ''}baseline expired)",
                            f"after the fix: {run_full}"))
     elif not gate.get("computed"):
         kind = "gate failed" if "changed again after the newest full test" in (gate.get("cause") or "") else "no passing full test"
@@ -2865,7 +3037,15 @@ def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, 
             watch.append(("y changes", f"{y} Y changes since the newest " + ("closed pool" if community else "full test"),
                           run_next if community else run_full))
         waiting = [c for c in gate.get("changed") or [] if c in (gate.get("pending") or [])]
-        if waiting:
+        if gate.get("gain_note") == GAIN_PENDING:
+            # No case of the gate has a result assertion and cases are pending: the pending rule wins, the gain is not computed.
+            # Both kinds of pending case (changed and added) are named, and the one command runs them all.
+            waiting = list(gate.get("pending") or [])
+            kinds = {c: ("changed after the newest full test" if c in (gate.get("changed") or []) else "added after it") for c in waiting}
+            watch.insert(0, ("case pending", "the result gain is not computed: the cases in the gate have no result assertion and case(s) "
+                             + ", ".join(f"{c} ({kinds[c]})" for c in waiting) + " wait for their runs",
+                             f"python3 evals/eval_run.py --skill {skill} --cases {','.join(waiting)} --baseline"))
+        elif waiting:
             lost = "; ".join(f"case {c} had {gate['dropped'][c]['runs']} run(s)"
                              + (f" of mean {gate['dropped'][c]['mean']:.3f}" if gate["dropped"][c]["mean"] is not None else "")
                              for c in waiting)
@@ -2908,6 +3088,8 @@ def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, 
             other = standing if model == ref else skill_band(root, skill_dir, as_subject(cfg, model), authors, per_model=False,
                                                              events=events, pool_rule=pool_rule)
             figures.update({k: other[k] for k in MODEL_BAND_KEYS})
+            # the model's own result gap, information only: no band, score or gate reads it
+            figures["difference_not_format"] = difference if model == ref else other.get("difference_not_format")
             if "pool" in other:
                 figures["pool"] = other["pool"]
     row = {"skill": skill, "version": version, "band": band, "cause": first[1], "kind": first[0], "command": first[2],
@@ -3333,13 +3515,21 @@ def _sum_field(models):
     return {"uses": uses, "judged": judged, "mean": mean}
 
 
-def _gate_cell(gate):
+def _gate_cell(gate, threshold=0.8, tolerance=0.05):
     """passed or failed, with the two means "with vs baseline"; "not computed" when the gate has no result."""
     if not gate or gate.get("passed") is None:
         return "not computed"
+    short = (not gate["passed"] and gate.get("with") is not None
+             and load_measure().gate_passes(gate["with"], gate.get("baseline"), threshold, tolerance)  # the means hold, as in gain_failure
+             and gate.get("min_result_gain") is not None and gate.get("gain_judged") is not False
+             and (gate.get("result_gain") is None and gate.get("gain_note") == GAIN_NO_RESULT
+                  or gate.get("result_gain") is not None and gate["result_gain"] < gate["min_result_gain"] - load_measure().FLOAT_SLACK))
     verdict = ("passed" if gate["passed"] else "failed") + (
+        " (no result gain)" if short else "") + (
         " (pooled)" if gate.get("note") == "pooled" else "" if gate.get("computed") else f" ({gate.get('note') or 'written'})")
-    return f"{verdict}, {_num(gate.get('with'))} vs {_num(gate.get('baseline'))}"
+    tail = (f", gain {gate['result_gain']:+.2f}" if short and gate.get("result_gain") is not None
+            else ", gain not checked" if gate.get("gain_note") == GAIN_NOT_CHECKED else "")
+    return f"{verdict}, {_num(gate.get('with'))} vs {_num(gate.get('baseline'))}{tail}"
 
 
 def _community_cell(figures):
@@ -3392,7 +3582,9 @@ def inventory_block(root=ROOT, stamp=None):
     band, cause, gate and figures for every model, computed by the same rules on that model's lines. Each row is that
     model's own; none decides for another."""
     data = all_status(root)
-    ref = subject_model(load_gate(root))
+    config = load_gate(root)
+    ref = subject_model(config)
+    gate_limits = (config.get("threshold", 0.8), config.get("tolerance", 0))
     if stamp is None:
         head = git_out(root, "rev-parse", "--short=12", "HEAD")
         stamp = head.strip() if head else "none"
@@ -3419,7 +3611,7 @@ def inventory_block(root=ROOT, stamp=None):
             platforms = ", ".join(f"`{name}`: {_num(p['mean'])} ({p['runs']})" for name, p in sorted((m.get("platforms") or {}).items()))
             field = m.get("field", {"uses": 0, "judged": 0, "mean": None}) if r["field"]["computed"] else None
             rows.append(f"| `{r['skill']}` | `{model}` | {m.get('band') or 'n/a'} | {_cell(m.get('cause') or '') or '-'} | "
-                        f"{_gate_cell(m.get('gate'))} | {_num(m['score'])} | {_num(m['mean'])} | {m['runs']:g} | "
+                        f"{_gate_cell(m.get('gate'), *gate_limits)} | {_num(m['score'])} | {_num(m['mean'])} | {m['runs']:g} | "
                         f"{_field_cell(field)} | {platforms or '-'} |"
                         + (f" {_community_cell((community.get(r['skill']) or {}).get(model))} |" if community else ""))
     for name, by in sorted(community.items()):  # a pair with community evidence and no lab evidence has a row of its own
@@ -3470,7 +3662,7 @@ def main(argv, root=None):
         return 0
     opts, flags, i = {}, set(), 0
     while i < len(rest):
-        if rest[i] in ("--skill", "--skill-dir", "--file", "--kind", "--cause", "--skills", "--models", "--date", "--class", "--model", "--commit"):
+        if rest[i] in ("--skill", "--skill-dir", "--file", "--kind", "--cause", "--skills", "--models", "--date", "--class", "--model", "--commit", "--before"):
             if i + 1 >= len(rest):
                 die(f"{rest[i]} needs a value.")
             opts[rest[i][2:]] = rest[i + 1]
@@ -3484,9 +3676,9 @@ def main(argv, root=None):
     if skill is not None and (not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", skill)
                               or not os.path.isdir(os.path.join(root, "skills", skill))):
         die(f"no skill {skill!r} under skills/.")
-    measurement_opts = {"kind", "cause", "skills", "models"}
+    measurement_opts = {"kind", "cause", "skills", "models", "before"}
     if cmd != "measurement" and (set(opts) & measurement_opts or "--close" in flags):
-        die("--kind, --cause, --skills, --models and --close go with the measurement command. See --help.")
+        die("--kind, --cause, --skills, --models, --before and --close go with the measurement command. See --help.")
     if "class" in opts and cmd != "bump":
         die("--class goes with the bump command. See --help.")
     if "commit" in opts and (cmd != "inventory" or "--write" not in flags):
@@ -3514,14 +3706,17 @@ def main(argv, root=None):
         return 0
     if cmd == "measurement":
         if skill or opts.get("file") or flags - {"--close"} or ("--close" in flags) == ("kind" in opts):
-            die("measurement takes --kind <grader|execution|infrastructure> or --close, with --cause \"<why>\" "
-                "[--skills <a,b>|all] [--models <id,...>|all] [--date YYYY-MM-DD]. See --help.")
+            die("measurement takes --kind <grader|execution|infrastructure|gate> or --close, with --cause \"<why>\" "
+                "[--skills <a,b>|all] [--models <id,...>|all] [--before <status file>] [--date YYYY-MM-DD]. See --help.")
         if ("skills" in opts or "models" in opts) and opts.get("kind") != "execution":
             die("--skills and --models name what an epoch reaches: they go with --kind execution.")
+        if ("before" in opts) != (opts.get("kind") == "gate"):
+            die("--before names the status at the base commit and goes with --kind gate, which needs it.")
         split = lambda v: "all" if v in (None, "all") else [x.strip() for x in v.split(",") if x.strip()]
         try:
             new, out = measurement_change(root, opts.get("kind"), opts.get("cause"), split(opts.get("skills")),
-                                          split(opts.get("models")), opts.get("date"), close="--close" in flags)
+                                          split(opts.get("models")), opts.get("date"), close="--close" in flags,
+                                          before=opts.get("before"))
         except ValueError as e:
             die(str(e), 1)
         with open(os.path.join(root, GATE_REL), "w", encoding="utf-8") as f:

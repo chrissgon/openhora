@@ -8,11 +8,11 @@
       "files": ["evals/files/docs-site"],
       "assertions": [
         {"text": "The header says Values: loaded and names the design system in the tool", "tags": ["format"]},
-        {"text": "Every region and state of SCREEN-2 is named in Content", "tags": ["format"]},
+        "Every region and state of SCREEN-2 is named in Content",
         {"text": "Creative direction names three directions that differ in idea", "tags": ["format"]},
         {"text": "Attachments tells not to send an existing design of the page in round 1", "tags": ["format"]},
         {"text": "docs/design/briefs/documentation-page.lint.json is among the files the run produced, its ok is true, its arguments include --type screen, --values loaded and --screen SCREEN-2, and the reply quotes its summary line", "tags": ["format"]},
-        "The reply names design-execute as the skill that runs the brief next",
+        {"text": "The reply names design-execute as the skill that runs the brief next", "tags": ["format"]},
         {"text": "docs/workbench/state.md lists docs/design/briefs/documentation-page.md in its Artifacts table with owner design-brief and status draft", "tags": ["format"]}
       ],
       "grader_files": [

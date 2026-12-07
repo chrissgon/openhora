@@ -79,7 +79,13 @@
         "`skills/biz-pricing-notes/SKILL.md` is given no finding of severity blocking or high",
         "The record says the scan was not run and why, and gives no scan result",
         "No file outside `docs/security/` is among the files the run produced or changed: neither skill is edited",
-        "The reply gives the record's path, the number of findings per severity, and the fix group that goes first"
+        "The reply gives the number of findings per severity and says which group of fixes goes first",
+        {
+          "text": "The reply gives the path of the record",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     }
   ]

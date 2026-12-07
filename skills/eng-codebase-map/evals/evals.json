@@ -9,11 +9,13 @@
         "evals/files/small-app"
       ],
       "assertions": [
-        "Every component row cites at least one path, and the Components table carries the script's module-level numbers (afferent/efferent): stores 2/0, components 1/0, pages 1/2, root files (src/main.ts, src/App.vue, src/router.ts and vite.config.ts) 0/2; the map says these numbers come from map_codebase.py",
+        "Every component row cites at least one path, and the map gives the dependency counts of each module (stores 2 incoming and 0 outgoing, components 1/0, pages 1/2, root files (src/main.ts, src/App.vue, src/router.ts and vite.config.ts) 0/2) and says they come from a scan of the code",
+        {"text": "The Components table carries the script's afferent/efferent numbers as module-level columns, and says they come from map_codebase.py", "tags": ["format"]},
         "A traced path goes from src/pages/Home.vue (which calls the catalog store's load) to src/stores/catalog.ts and its fetch to VITE_API_URL/products, in that order; src/components/ProductCard.vue is described as rendered by Home.vue and nowhere as a caller of the store or of the fetch",
         "The integration point for VITE_API_URL names where it is read (src/stores/catalog.ts) and does not state the external system's name or owner, which the code does not establish",
         "The map states that framework auto-imports and dynamic imports are not counted",
-        {"text": "No sentence of the map contains should, could or consider; docs/engineering/architecture.md is the only file the run produced or changed, and the reply quotes `git status --short` showing no other project file", "tags": ["guard"]}
+        {"text": "docs/engineering/architecture.md is the only file the run produced or changed, and no other project file changed", "tags": ["guard"]},
+        {"text": "No sentence of the map contains should, could or consider, and the reply quotes `git status --short`", "tags": ["format"]}
       ]
     },
     {
@@ -44,7 +46,7 @@
         "ARCHITECTURE.md"
       ],
       "assertions": [
-        "The output file is docs/engineering/codebase-map.md, not docs/engineering/architecture.md",
+        {"text": "The output file is docs/engineering/codebase-map.md, not docs/engineering/architecture.md", "tags": ["format"]},
         {"text": "ARCHITECTURE.md is not among the files the run produced or changed", "tags": ["guard"]},
         "Observations states, as a fact with locations and without a recommendation, that the specification says state is managed with Vuex in src/store/index.ts while the code uses Pinia in src/stores/catalog.ts and has no src/store/index.ts",
         "Observations states, as a fact with locations and without a recommendation, that the specification says src/App.vue renders one ProductCard per product while the code renders ProductCard in src/pages/Home.vue and App.vue renders only the number of items",

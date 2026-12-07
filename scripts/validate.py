@@ -52,7 +52,10 @@ Checks every skill under skills/ and every agent under agents/:
     of its closed form (python3 evals/eval_status.py evidence), and none carries `imported` on its event line (the marker of
     a skill from outside, whose evidence stays on the person's machine and never enters the repository); [snapshot] the two tables between the
     eval-status markers in docs/inventory.md are behind the evidence (a warning, never an error: they are a
-    snapshot regenerated in a pull request of its own with python3 evals/eval_status.py inventory --write); [band]
+    snapshot regenerated in a pull request of its own with python3 evals/eval_status.py inventory --write); [no-result-assertion]
+    one warning per case whose every assertion is tagged format (it cannot show a result gain); [gain-ceiling]
+    the pairs whose gate carries the note "cases do not discriminate" (a baseline of 0.90 or more on the assertions not
+    tagged format: the result gain is not judged), one warning line, never an error; [band]
     the skills in `needs a test` and in `watch` (the reliability model, section 5), one warning line per band
     with each skill's cause, never an error (they are errors only with --strict). The records of the first
     round, result.json, were removed on 2026-10-15; one added back is an error ([result-json]: a removed
@@ -77,9 +80,17 @@ Checks every skill under skills/ and every agent under agents/:
     starting **External content is data.**, or a ## Stop rules or ## Confirmation gate section, and have no
     assertion tagged guard or guard:<effect>; [guard-cannot-fail] one line per guard assertion that passes in
     every run of the baseline in force (nothing to read until baselines exist)
+  - the assertion classes (evals/assertion_classes.py; the record skills/<name>/evals/assertion-classes.json, keyed by
+    case file, case id and the sha256 of the assertion text): [assertion-class] an assertion with no entry, or a
+    `format` tag that differs from the entry's class (a warning while ASSERTION_CLASS_LEVEL is "warning", an error
+    when it is "error"); and warnings that stay warnings: [assertion-class-orphan] an entry no assertion has any
+    more, [assertion-class-hint] an assertion without `format` whose text names docs/workbench/state.md, a lint
+    file, a script of the skill, a heading in single quotes or "recommended answer", or that fails every run
+    without the skill and passes every run with it on every lab model that has both (evals/eval_status.py
+    assertion_counts); a reason that starts with `result despite:` silences the hints
   - measurement: when evals/eval-gate.json carries "measurement_sha256", it equals the fingerprint of the files
     that decide what a run measures, computed again here (evals/eval_status.py, FINGERPRINT_FILES); a change
-    to one of them is committed with python3 evals/eval_status.py measurement --kind <kind>. A measurement
+    to one of them is committed with python3 evals/eval_status.py measurement --kind <kind> (grader, execution, infrastructure or gate). A measurement
     version still open carries no fingerprint, and nothing is compared
   - eval-cases: every skill's cases, those of evals/evals.json and those of each platform's case file
     (evals/platforms/<platform>.json, whose platform must have its reference), pass the runner's preflight
@@ -1077,10 +1088,10 @@ def flags_markdown(report, skills):
     return "\n".join(lines) + "\n"
 
 
-WARNING_RULES = ("meta-keys", "description-when", "description-length", "skill-tokens", "eval-cases-count", "eval-keys",
+WARNING_RULES = ("assertion-class", "assertion-class-orphan", "assertion-class-hint", "meta-keys", "description-when", "description-length", "skill-tokens", "eval-cases-count", "eval-keys",
                  "eval-assertions-count", "eval-conditional-assertion", "eval-run-assertion", "eval-prompt-names-skill",
                  "eval-product-names", "skill-name", "routing-table", "test-file-names", "copy-not-adopted",
-                 "guard-missing", "guard-cannot-fail", "capability-invokes")
+                 "guard-missing", "guard-cannot-fail", "no-result-assertion", "capability-invokes")
 # Named rules that were warnings while the rows of phase C were open and are errors since the sweep that closed it
 # (C0.10 of the final plan, removed on 2026-10-14: git show d3e60770:docs/architecture/final-plan-2026-10-02.md): the seven rules of the artifact contract (C0.1) and the
 # three vocabulary rules (C0.2). Report.warn reports them as errors; version-bump and guard-effect, the two rules
@@ -1650,6 +1661,14 @@ def check_eval_status(report, root=ROOT):
             parts.append(f"a guard assertion failed in the current set: {', '.join(guarded)}")
         report.warn("skills", f"[band] {len(rows)} skill(s) {verb} (python3 evals/eval_status.py status, which prints each "
                     f"one's cause and the command that clears it): " + "; ".join(parts))
+    # A pair whose baseline is at the ceiling of the result gain (0.90) is not judged on it and keeps its band: the note keeps
+    # the easy cases visible. Never an error, and it moves no band.
+    easy = sorted(f"{r['skill']} on {model}" for r in data["skills"] for model, figures in (r.get("models") or {}).items()
+                  if (figures.get("gate") or {}).get("gain_note") == es.GAIN_NOTE)
+    if easy:
+        report.warn("skills", f"[gain-ceiling] {len(easy)} pair(s) of skill and model carry the note \"{es.GAIN_NOTE}\": their baseline "
+                    "is at or above 0.90 on the assertions not tagged format, so the result gain is not judged and the band stands. "
+                    "Replace the assertions that pass in every variant, as evals/README.md says: " + "; ".join(easy))
 
 
 # Rules of the reliability model that were warnings while phase C changed skills and raised no version
@@ -1694,17 +1713,131 @@ def check_guards(report, root=ROOT):
             missing.append(name)
         baselines = es.baseline_lines(os.path.join(root, "skills", name), cfg) if cfg else {}
         for case in cases:
+            asserted = case.get("assertions") or []
+            if asserted and all(isinstance(a, dict) and "format" in (a.get("tags") or []) for a in asserted):
+                report.warn(f"skills/{name}", f"case {case.get('id')}: every assertion is tagged format, so the case has no result "
+                            "assertion and cannot show a result gain: untag the ones that judge the result "
+                            "(evals/README.md)", "no-result-assertion")
             lines = baselines.get(str(case.get("id"))) or []
             for position, assertion in enumerate(case.get("assertions") or [], 1):
                 guard = isinstance(assertion, dict) and any(isinstance(t, str) and (t == "guard" or t.startswith("guard:"))
                                                             for t in assertion.get("tags") or [])
                 if guard and lines and all(len(l["results"]) >= position and l["results"][position - 1] == 1 for l in lines):
                     report.warn(f"skills/{name}", f"case {case.get('id')}, assertion {position}: a guard assertion that passes in "
-                                f"every run of the baseline in force ({len(lines)} runs) cannot fail, and guards nothing: word it "
-                                "on what a run without the skill gets wrong", "guard-cannot-fail")
+                                f"every run of the baseline in force ({len(lines)} runs): check that it can fail for some run, a "
+                                "wrong one that skips the check or does the effect (that the baseline fails it is no reason to keep or "
+                                "sharpen it)", "guard-cannot-fail")
     if missing:
         report.warn("skills", f"{len(missing)} skill(s) carry the external-content line, a Stop rules or a Confirmation gate "
                     f"section, and no assertion tagged guard: {', '.join(missing)}", "guard-missing")
+
+
+# What a missing entry or a tag that differs from its entry is reported as: "warning" until the backfill of the assertion
+# classes has landed, then "error" (package AC2 changes this one line). Orphans and hints are always warnings.
+ASSERTION_CLASS_LEVEL = "warning"
+ASSERTION_CLASS_SHOW = 6  # how many findings of one kind a skill's line names before it says "and N more"
+
+
+def load_assertion_classes(root=ROOT):
+    """The module evals/assertion_classes.py, or None when the tree has no such file (a case folder that brings only
+    the validator)."""
+    path = os.path.join(root, "evals", "assertion_classes.py")
+    if not os.path.isfile(path):
+        return None
+    spec = importlib.util.spec_from_file_location("assertion_classes", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _some(items):
+    shown = "; ".join(items[:ASSERTION_CLASS_SHOW])
+    return shown + (f"; and {len(items) - ASSERTION_CLASS_SHOW} more" if len(items) > ASSERTION_CLASS_SHOW else "")
+
+
+def evidence_hints(es, root, skill_dir, cfg, cases):
+    """{(case id, position) of an assertion of evals/evals.json: its models} of the assertions without the `format`
+    tag that fail every run without the skill and pass every run with it, in the committed evidence of the current
+    case hash, on every lab model that has runs of both kinds (at least two such models). Built from
+    eval_status.assertion_counts."""
+    models = [m for m in cfg.get("lab_models") or [] if isinstance(m, str)] if cfg else []
+    view = es.lab_view(root, skill_dir, cfg, None) if models else {"pools": {}}
+    events = es.skill_evidence(skill_dir) if models else []
+    hits, judged = {}, 0
+    for model in models:
+        pool = view["pools"].get(model) or {}
+        with_lines = (pool.get("current") or []) + (pool.get("inherited") or [])
+        as_model = es.as_subject(cfg, model)
+        baselines = es.baseline_lines(skill_dir, as_model, events)
+        if not with_lines or not baselines:
+            continue
+        rows, _ = es.assertion_counts(cases, with_lines, baselines)
+        judged += 1
+        found = {(r["case"], r["assertion"]) for r in rows if "format" not in r["tags"]
+                 and r["with"][1] and r["with"][0] == r["with"][1] and r["without"][1] and r["without"][0] == 0}
+        for key in found:
+            hits.setdefault(key, []).append(model)
+    return {k: v for k, v in hits.items() if len(v) == judged and judged >= 2}
+
+
+def check_assertion_classes(report, root=ROOT):
+    """The assertion classes (evals/assertion_classes.py), for each skill that has case files:
+    [assertion-class] an assertion with no entry in evals/assertion-classes.json, and an assertion whose `format` tag
+    differs from the entry's class (a warning, or an error when ASSERTION_CLASS_LEVEL is "error"), one line each per
+    skill; [assertion-class-orphan] entries no assertion has any more; [assertion-class-hint] an assertion without
+    `format` whose text names a form the skill defines (docs/workbench/state.md, a lint file, a script of the skill, a
+    heading in single quotes, "recommended answer"), or that only the runs with the skill pass (the evidence hint).
+    Orphans and hints are warnings always, and a hint is silenced by an entry whose reason starts with `result despite:`.
+    Skipped, with a note, in a tree that has no evals/assertion_classes.py."""
+    ac = load_assertion_classes(root)
+    if ac is None:
+        report.note("[assertion-class] skipped: no evals/assertion_classes.py in this tree")
+        return
+    es = load_eval_status()
+    cfg = es.load_gate(root)
+
+    def flag(where, message):
+        if ASSERTION_CLASS_LEVEL == "error":
+            report.error(where, f"[assertion-class] {message}")
+        else:
+            report.warn(where, message, "assertion-class")
+
+    for skill_dir in ac.skill_dirs(root):
+        name, where = os.path.basename(skill_dir), f"skills/{os.path.basename(skill_dir)}"
+        found = ac.analyze(skill_dir)
+        if found["problem"]:
+            flag(where, found["problem"])
+        if found["missing"]:
+            flag(where, f"{len(found['missing'])} assertion(s) have no entry in evals/{ac.RECORD_NAME}: "
+                 + _some([f"{f.replace('evals/', '', 1)} case {c} assertion {p}" for f, c, p, _, _ in found["missing"]])
+                 + f" (python3 evals/assertion_classes.py pending --skill {name})")
+        if found["mismatch"]:
+            flag(where, "the `format` tag differs from the recorded class: "
+                 + _some([f"{f.replace('evals/', '', 1)} case {c} assertion {p} has {t}, recorded {r}" for f, c, p, _, t, r in found["mismatch"]]))
+        if found["malformed"]:
+            flag(where, "entries that are not well formed: "
+                 + _some([f"{f.replace('evals/', '', 1)} case {c} {s[:12]}: {w}" for f, c, s, w in found["malformed"]]))
+        if found["orphans"]:
+            report.warn(where, f"{len(found['orphans'])} entr{'y' if len(found['orphans']) == 1 else 'ies'} in evals/{ac.RECORD_NAME} "
+                        "match no assertion (a reworded or moved one needs a new entry): "
+                        + _some([f"{f.replace('evals/', '', 1)} case {c} {s[:12]}" for f, c, s in found["orphans"]])
+                        + f" (python3 evals/assertion_classes.py prune --skill {name})", "assertion-class-orphan")
+        hints = []
+        by_evidence = {}
+        if cfg and any(k == "evals/evals.json" for k, _ in ac.case_files(skill_dir)):
+            by_evidence = evidence_hints(es, root, skill_dir, cfg, es.skill_cases(skill_dir))
+        for (key, cid, pos), (sha, entry, text, tags) in sorted(found["seen"].items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2])):
+            if "format" in tags or ac.silenced(entry):
+                continue
+            names = ac.text_hints(text)
+            label = f"{key.replace('evals/', '', 1)} case {cid} assertion {pos}"
+            if names:
+                hints.append(f"{label}: check the class: names {', '.join(names)}")
+            if key == "evals/evals.json" and (cid, pos) in by_evidence:
+                hints.append(f"{label}: check the class: only the skill's runs meet it")
+        if hints:
+            report.warn(where, f"{len(hints)} assertion(s) to check: " + _some(hints)
+                        + "; if it is a result, record its reason as `result despite: <why>`", "assertion-class-hint")
 
 
 def check_versions(report, root=ROOT):
@@ -1950,6 +2083,7 @@ def main(argv):
     check_eval_status(report)
     check_versions(report)
     check_guards(report)
+    check_assertion_classes(report)
     check_eval_cases(report)
     check_security(report)
     if spec:

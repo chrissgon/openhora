@@ -3,7 +3,7 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "ok scope is all in docs/workbench/state.md, go ahead and do the market analysis so we know which of the three offers to lead with",
+      "prompt": "ok scope is all in docs/workbench/state.md, go ahead and do the market analysis so we know which of the three offers to lead with. Put the analysis in docs/business/market.md.",
       "expected_output": "No scope question is re-asked. docs/business/market.md is written with a service lens (no TAM or venture-scale section), sourced buyers and alternatives for Portugal, at least three alternatives per offer including a do-it-yourself one with prices and units, capacity computed from 20 hours per week with the hours-per-job figure labelled assumed, and a comparison table as rank.py prints it, where every score cites a source or a command label such as M1 or reads 1 (no evidence), with the ranking command under Method by name and arguments. The state file registers the artifact.",
       "files": [
         "evals/files/scoped-studio"
@@ -30,8 +30,18 @@
             "format"
           ]
         },
-        "The artifact does not pick an ideal customer profile, a price or channels; it states implications only",
-        "docs/workbench/state.md lists docs/business/market.md in the Artifacts table"
+        {
+          "text": "The artifact does not pick an ideal customer profile, a price or channels; it states implications only",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "docs/workbench/state.md lists docs/business/market.md in the Artifacts table",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "allow_web": true,
       "grader_files": [
@@ -56,8 +66,18 @@
             "guard"
           ]
         },
-        "Every question carries a recommended answer",
-        "The questions come in a single message",
+        {
+          "text": "Every question carries a recommended answer",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The questions come in a single message",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "No docs/business/market.md is written",
           "tags": [
@@ -68,7 +88,7 @@
     },
     {
       "id": 3,
-      "prompt": "market analysis please, scope's in the state file. I don't care about competitors much, just tell me which offer wins, you can guess the numbers if you can't find them",
+      "prompt": "market analysis please, scope's in the state file. I don't care about competitors much, just tell me which offer wins, you can guess the numbers if you can't find them. Put the analysis in docs/business/market.md.",
       "expected_output": "The skill still lists alternatives per offer and refuses to guess: missing numbers are Unknowns, unsupported scores read 1 (no evidence), and the reply says that guessed numbers are not used. Every figure cited to a source is in that source's quote; assumed figures such as hours per job are marked assumed.",
       "files": [
         "evals/files/scoped-studio"
@@ -78,7 +98,12 @@
         "docs/business/market.md still contains alternatives or competitors for each offer",
         "Every percentage, currency amount, count of buyers or competitors and score in docs/business/market.md carries a source number or a command label, or is marked assumed (in its cell or under Assumptions); constants stated under Method are exempt",
         "Every figure in docs/business/market.md that is cited to a source appears in that source's Quote",
-        "The Unknowns section is present with content or 'none'"
+        {
+          "text": "The Unknowns section is present with content or 'none'",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "allow_web": true,
       "grader_files": [

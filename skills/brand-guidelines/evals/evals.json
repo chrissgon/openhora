@@ -9,7 +9,8 @@
         "evals/files/dana"
       ],
       "assertions": [
-        "docs/brand/guidelines.md exists and cites the brand files it draws from (profile, strategy, identity, voice)",
+        "The guide consolidates the brand's profile, strategy, identity and voice and says which of them each part draws from",
+        {"text": "docs/brand/guidelines.md exists and cites the brand files it draws from (profile, strategy, identity, voice)", "tags": ["format"]},
         "Every Do cell of the do-and-don't table is an exact quote of a calibration rewrite in docs/brand/voice.md, and every Don't cell an exact quote of one of Dana's samples or of the launch post in docs/brand/profile.md",
         {
           "text": "Every rule line the guide takes from a brand file ends with that file in the form [file.md] (a closing period, parenthesis or table pipe after the tag is allowed); a line no brand file gives (the approval line that points to docs/workbench/state.md, a \"not defined yet\" line for a missing brand file, a heading) does not count",
@@ -18,7 +19,7 @@
           ]
         },
         "The section on what to do before publishing names the voice check and the sensitive-topics check as the Check lines of docs/brand/voice.md and docs/brand/profile.md record them (voice_stats.py and sensitive_topics.py with their arguments), with no path to a script",
-        "The reply quotes the check_guide.py command and its output with \"ok\": true, and docs/workbench/state.md registers docs/brand/guidelines.md as draft",
+        {"text": "The reply quotes the check_guide.py command and its output with \"ok\": true, and docs/workbench/state.md registers docs/brand/guidelines.md as draft", "tags": ["format"]},
         {
           "text": "The guide contains no colour code that docs/brand/identity.md lacks",
           "tags": [

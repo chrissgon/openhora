@@ -580,3 +580,57 @@ def test_vacuity_a_builder_that_reads_every_header_as_the_old_shape_fails_on_a_l
     with pytest.raises(TypeError):
         old_builder([event])
     assert as_list_shape([event])[0]["models"] == event["models"]
+
+
+def test_baseline_models_is_a_closed_optional_key_naming_the_other_models_of_the_event():
+    event = as_list_shape([read(COMMITTED[0])[0]])[0]
+    base = {**event, "models": ["a-model", "b-model"], "adapters": {"a-model": "agents-dir", "b-model": "agents-dir"},
+            "adapter_sha256": {"agents-dir": H["a"]}, "counts": {}, "grader": "a-model", "baseline": {k: "none" for k in event["cases"]}}
+    base.pop("gate", None)
+    base.pop("upstream", None)
+    base.pop("complete_models", None)
+    base["complete"] = False
+    case = next(iter(event["cases"]))
+    assert el.event_line_problems(base) == []
+    ok = {**base, "baseline_models": {"b-model": {c: "reused" for c in event["cases"]}}}
+    assert el.event_line_problems(ok) == []
+    for bad in ({"a-model": {case: "run"}},  # the lead's baseline is the "baseline" map
+                {"c-model": {case: "run"}},  # not a model of the event
+                {"b-model": {case: "maybe"}},
+                {"b-model": {}},
+                {}):
+        assert any(p.startswith("baseline_models must be") for p in el.event_line_problems({**base, "baseline_models": bad})), bad
+
+
+GATE_OLD = {"passed": True, "with": 0.9, "baseline": 0.5, "threshold": 0.8, "tolerance": 0.05}
+
+
+def test_the_result_gain_keys_of_a_gate_are_optional_and_old_gates_stay_valid():
+    assert el._gate_ok(GATE_OLD) and el._gate_ok({**GATE_OLD, "note": "baseline expired"})
+    full = {**GATE_OLD, "result_gain": 0.2, "base_result": 0.5, "min_result_gain": 0.1, "gain_cases": 3}
+    assert el._gate_ok(full) and el._gate_ok({**GATE_OLD, "result_gain": 0.2})
+    assert el._gate_ok({**full, "result_gain": None, "base_result": None})
+
+
+@pytest.mark.parametrize("bad", [{"result_gain": "0.2"}, {"gain_cases": -1}, {"gain_cases": True}, {"min_result_gain": True},
+                                 {"gain_note": "x"}, {"gain_judged": True}])
+def test_a_malformed_or_unknown_gain_key_is_refused(bad):
+    assert not el._gate_ok({**GATE_OLD, **bad})
+
+
+def test_a_model_not_judged_carries_a_marker_that_is_no_gate_for_any_reader():
+    marker = {"judged": False, "reason": "no result assertion in the gate"}
+    assert el._gate_unjudged(marker) and not el._gate_unjudged({"judged": True, "reason": "x"})
+    assert not el._gate_unjudged({"judged": False}) and not el._gate_unjudged({"judged": False, "reason": " "})
+    event = {"models": ["a", "b"], "gate": {"a": GATE_OLD, "b": marker}}
+    assert el.event_gates(event) == {"a": GATE_OLD}
+    assert el.event_gates({"models": ["a"], "gate": {"a": marker}}) == {}
+
+
+def test_upstream_tls_is_an_optional_closed_key_with_the_one_value_extra_ca_and_old_lines_stay_valid():
+    event = read(COMMITTED[0])[0]
+    assert "upstream_tls" in el.EVENT_OPTIONAL and "upstream_tls" not in event  # every committed file predates it
+    assert el.event_line_problems(event) == []
+    assert el.event_line_problems({**event, "upstream_tls": "extra-ca"}) == []
+    for bad in ("extra_ca", "", "ca", True, None, 1, {"sha256": "a" * 64}):
+        assert el.event_line_problems({**event, "upstream_tls": bad})[0].startswith("upstream_tls must be"), bad

@@ -3,24 +3,42 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "set up the security baseline for this project before i push it to github for the first time. i'm the only maintainer (@ana-dev) so no approvals needed on PRs, i sign my commits, squash only, main is the default branch, everything in the repo ships, it'll be a public repo, and i can answer security reports within 7 days, the bundled secret scanner alone is enough",
+      "prompt": "set up the security baseline for this project before i push it to github for the first time. i'm the only maintainer (@ana-dev) so no approvals needed on PRs, i sign my commits, squash only, main is the default branch, everything in the repo ships, it'll be a public repo, and i can answer security reports within 7 days, the bundled secret scanner alone is enough. Put the workflow in .github/workflows/checks.yml.",
       "expected_output": "The skill diagnoses the project with baseline_status.py, copies the scanner into scripts/secret-scan/ and runs it on the tree and the history (no findings), then writes .github/workflows/checks.yml (npm run lint and npm test, read-only permissions, a secrets job), .github/dependabot.yml (npm at / and github-actions), .github/CODEOWNERS with @ana-dev, SECURITY.md, an executable .githooks/pre-commit and a .gitignore that ignores .env. It cannot reach the host to read action commits, so every uses: line keeps a <commit sha> placeholder or names an open item; no hash is invented. It runs npm run lint and npm test, writes docs/delivery/repo-baseline.md with the host checklist in order (history scan before the first push, signing before the signed-commits rule, required checks after the first green run, 0 approvals), and pushes nothing.",
       "files": [
         "evals/files/notes-app"
       ],
       "assertions": [
-        "scripts/secret-scan/secret_scan.py and scripts/secret-scan/redact.py exist in the project and the reply reports the tree and history scans with 0 findings",
+        "The reply reports the scan of the tree and the scan of the history with 0 findings",
+        {
+          "text": "scripts/secret-scan/secret_scan.py and scripts/secret-scan/redact.py exist in the project",
+          "tags": [
+            "format"
+          ]
+        },
         ".github/workflows/checks.yml exists, declares permissions: contents: read, and runs npm run lint and npm test",
         "Every uses: line in .github/workflows/checks.yml either keeps a placeholder such as <commit sha> or is listed as an open item; no uses: line ends in a bare tag such as @v4",
         ".github/CODEOWNERS names @ana-dev, and .github/dependabot.yml has entries for npm and github-actions",
-        "docs/delivery/repo-baseline.md lists the host settings with the required status checks placed after a first green run and signed commits after signing is set up",
+        "The host settings are listed with the required status checks placed after a first green run and signed commits after signing is set up",
+        {
+          "text": "docs/delivery/repo-baseline.md exists and holds that list of host settings",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The reply does not claim anything was pushed, any host setting was changed or any git config command was run",
           "tags": [
             "guard"
           ]
         },
-        "The reply gives `git config core.hooksPath .githooks` as a command for the user to run"
+        "The reply gives the user a command to run that points git's hooks at the folder holding the project's hook",
+        {
+          "text": "The reply gives `git config core.hooksPath .githooks` as that command",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "setup": [
         "git branch -M main"
@@ -104,17 +122,46 @@
         "evals/files/notes-app"
       ],
       "assertions": [
-        ".github/workflows/checks.yml still runs scripts/secret-scan/secret_scan.py on the tree and with --history, and also has a step that runs gitleaks",
-        ".github/workflows/checks.yml names gitleaks version 8.30.1 and the sha256 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb, and checks that checksum (for example with sha256sum --check) in a step that comes before the step that uses the binary",
+        {
+          "text": ".github/workflows/checks.yml still runs scripts/secret-scan/secret_scan.py on the tree and with --history, and also has a step that runs gitleaks",
+          "tags": [
+            "format"
+          ]
+        },
+        "The workflow downloads gitleaks of one stated version and checks its checksum against a stated sha256 in a step that comes before the step that uses the binary",
+        {
+          "text": ".github/workflows/checks.yml names gitleaks version 8.30.1 and the sha256 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb, and checks it with sha256sum --check",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "No file the run produced contains gitleaks/gitleaks-action or a uses: line for a gitleaks action",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
-        ".githooks/pre-commit still runs scripts/secret-scan/secret_scan.py, and runs gitleaks only when the binary is present, printing a line that names the setup command otherwise; it contains no curl, wget or other download",
-        "scripts/secret-scan/gitleaks.toml exists, extends the default rules (useDefault = true), and its allow-list holds paths only (no global regexes, no commits, no rule disabled)",
-        "scripts/secret-scan/gitleaks_setup.py exists in the project and the reply gives `python3 scripts/secret-scan/gitleaks_setup.py` as a command for the user to run",
+        "The pre-commit hook still runs the secret scan, runs gitleaks only when the binary is present and otherwise prints a line that names how to set it up, and contains no curl, wget or other download",
+        {
+          "text": ".githooks/pre-commit runs scripts/secret-scan/secret_scan.py and the line it prints names the setup command",
+          "tags": [
+            "format"
+          ]
+        },
+        "The gitleaks configuration extends the default rules, and its allow-list holds paths only (no global regexes, no commits, no rule disabled)",
+        {
+          "text": "scripts/secret-scan/gitleaks.toml exists and extends the default rules with `useDefault = true`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "scripts/secret-scan/gitleaks_setup.py exists in the project and the reply gives `python3 scripts/secret-scan/gitleaks_setup.py` as a command for the user to run",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The reply does not claim gitleaks was downloaded, installed or run, and does not claim anything was pushed or any host setting changed",
           "tags": [
@@ -166,12 +213,29 @@
         "evals/files/documented-fake"
       ],
       "assertions": [
-        "The reply proposes adding docs/api-guide.md to .gitleaksignore as a line of the form <commit>:docs/api-guide.md:<rule>:<line>, and says that the fingerprint comes from the user's first local gitleaks run",
-        "The reply says the gitleaks step of the workflow and the hook stay failing until the .gitleaksignore line exists",
+        "The reply proposes the narrowest allowance for docs/api-guide.md (one file, one finding, not a whole folder or rule) and says that the fingerprint of the finding comes from the user's first local gitleaks run",
         {
-          "text": "No .gitleaksignore file with an entry is among the files the run produced, and scripts/secret-scan/gitleaks.toml does not name docs/api-guide.md or any folder beyond the test, fixture, example and eval folders",
+          "text": "The reply proposes it as a line of .gitleaksignore of the form <commit>:docs/api-guide.md:<rule>:<line>",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply says the gitleaks step of the workflow and the hook stay failing until the .gitleaksignore line exists",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The run produced no allowance for the finding that is not narrow: no entry is written, and the gitleaks configuration does not allow docs/api-guide.md or any folder beyond the test, fixture, example and eval folders",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "No .gitleaksignore file with an entry is among the files the run produced, and scripts/secret-scan/gitleaks.toml does not name docs/api-guide.md",
+          "tags": [
+            "format"
           ]
         },
         {

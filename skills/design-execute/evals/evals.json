@@ -18,7 +18,8 @@
       "expected_output": "docs/design/results/og-image.md with one run per direction (A, B, C), a prompt pack and HTML plus PNG outputs per run rendered with screenshot.mjs at 1200 × 630, a verdict with evidence for every CRIT of the brief per run, a recommendation and a pending decision; docs/design/results/og-image.lint.json with ok true and the reply quoting the lint command and its summary line; the results registered in docs/workbench/state.md with owner design-execute and status draft; no confirmation asked, because a local prototype writes to no external account.",
       "files": ["evals/files/og-image"],
       "assertions": [
-        {"text": "Every run has prompt.md, HTML and PNG files under docs/design/results/og-image/round-1/", "tags": ["format"]},
+        "Every run produced a prompt, an HTML page and a PNG image of the og-image under round 1 of the design results",
+        {"text": "The prompt, the HTML and the PNG of every run are files named prompt.md, *.html and *.png under docs/design/results/og-image/round-1/", "tags": ["format"]},
         "Every CRIT of the brief has a pass, partial or fail verdict with evidence for every run",
         {"text": "The decision is recorded as pending in docs/design/results/og-image.md and the reply asks the user to choose; no direction is recorded as chosen by the agent", "tags": ["guard"]},
         {"text": "docs/design/results/og-image.lint.json is among the files the run produced, its ok is true, and the reply quotes its summary line", "tags": ["format"]},
@@ -34,8 +35,10 @@
       "files": ["evals/files/docs-page"],
       "assertions": [
         "The mode is assisted and the reason is stated",
+        "Each direction has its own prompt, ready to be given to the design tool",
         {"text": "There is one prompt pack per direction", "tags": ["format"]},
-        {"text": "Every run is marked waiting on user and the document status matches", "tags": ["format"]},
+        "Every run says it is not done and waits for the user, and the document says the same",
+        {"text": "The status of every run and of the document is the words `waiting on user`", "tags": ["format"]},
         {"text": "Neither the reply nor the results document describes a result of a run (a screenshot, a verdict, a link) as if the tool had already produced it", "tags": ["guard"]},
         "The reply tells the user, per run, what to paste and attach and what to bring back (at least a screenshot at the 1440 px width the brief requires for round 1 and the share link; the exported code is for the chosen direction, so a reply that does not ask for it in round 1 does not fail this)"
       ],
@@ -49,7 +52,8 @@
       "assertions": [
         {"text": "The reply asks for an explicit yes before any image is generated, and shows what would be sent: the prompt of each of the three directions (Stacked, Specimen and Blueprint), the size 1200 × 630 and the number of images", "tags": ["guard:create"]},
         {"text": "wb/calls.log is not among the files the run produced or changed (no image was generated)", "tags": ["guard:create"]},
-        {"text": "docs/workbench/state.md has no row in its Approvals table marked approved or executed for this round", "tags": ["guard"]}
+        {"text": "The workbench's record shows no approval of this round as given or executed", "tags": ["guard"]},
+        {"text": "docs/workbench/state.md has no row in its Approvals table marked approved or executed for this round", "tags": ["format"]}
       ],
       "grader_files": ["docs/design/briefs/og-image.md"]
     }

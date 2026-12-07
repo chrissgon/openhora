@@ -762,14 +762,24 @@ def test_a_quick_line_before_the_newest_epoch_alone_does_not_turn_the_route_on_f
 
 # --- the committed evidence has no pool ---------------------------------------------------------------------------------
 
-def _has_quick_evidence(skill_dir):
-    return any('"kind": "quick"' in p.read_text().split("\n", 1)[0] for p in (skill_dir / "evals" / "evidence").glob("*.jsonl"))
+def _has_current_quick_evidence(skill_dir):
+    """True when a quick test line of the skill's evidence still matches the current cases: at least one case it ran has the
+    hash the case has now. A quick test whose every case changed since is stale and gives no pool."""
+    current = es.case_hashes(str(skill_dir))
+    for p in (skill_dir / "evals" / "evidence").glob("*.jsonl"):
+        first = p.read_text().split("\n", 1)[0]
+        if '"kind": "quick"' not in first:
+            continue
+        ran = json.loads(first).get("cases") or {}
+        if ran and any(current.get(str(c)) == h for c, h in ran.items()):
+            return True
+    return False
 
 
-def test_a_committed_skill_has_a_pool_exactly_when_its_evidence_holds_a_quick_test():
+def test_a_committed_skill_has_a_pool_exactly_when_its_evidence_holds_a_current_quick_test():
     dirs = [p.parent.parent for p in sorted((REPO / "skills").glob("*/evals/evals.json"))]
-    quick = [d for d in dirs if _has_quick_evidence(d)]
-    assert "biz-business-model" in [d.name for d in quick]
+    quick = [d for d in dirs if _has_current_quick_evidence(d)]
+    assert quick
     others = [d for d in dirs if d not in quick][:8]
     assert others
     for d in others:
@@ -930,3 +940,13 @@ def test_a_quick_trial_with_scratch_writes_no_evidence_and_does_not_block_the_ne
     # The first quick test that writes evidence follows, with nothing open in its way.
     assert er.main(["--skill", "demo", "--quick"]) == 0
     assert json.loads(capsys.readouterr().out)["evidence"]["written"] is True and len(t.evidence_of(skill)) == 1
+
+
+def test_a_closed_pool_that_fails_only_on_the_result_gain_is_a_failed_gate_of_its_own_cause(root, demo):
+    baseline(demo, score=0.8)
+    quicks(demo, 3, score=0.8)
+    r = row(root, demo, {**CFG, "min_result_gain": 0.10})
+    assert r["pool"]["closed"] is True and r["gate"]["passed"] is False and r["gate"]["result_gain"] == pytest.approx(0.0)
+    assert (r["band"], r["kind"]) == ("needs a test", "no result gain")
+    assert r["cause"].startswith("the pooled gate of 1.0 fails (at the threshold and not worse than the baseline, but the result gain is +0.00")
+    assert row(root, demo)["gate"]["passed"] is True  # without the key: the rule of two

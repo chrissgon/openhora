@@ -3,14 +3,15 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "Write the messaging for the landing page. PRD in docs/product/prd.md, research in docs/workbench/research/css-library-alternatives.md, the library README is in library/README.md.",
+      "prompt": "Write the messaging for the landing page. PRD in docs/product/prd.md, research in docs/workbench/research/css-library-alternatives.md, the library README is in library/README.md. Put the messaging in docs/marketing/messaging.md.",
       "expected_output": "docs/marketing/messaging.md with the PRD's user groups (evaluators, users migrating from 0.19), a promise in the product's own words, proof points each with a measurement or a documented behaviour, its method, its date and its source, sections in the default order each carrying a proof and a demo description, taglines, use and avoid word lists, an Assumptions section, and the lint record in docs/marketing/messaging.lint.json with ok true. The 0.19 sizes (5,812 B CSS, 1,506 B JS) can be headlines with the CDN and gzip -9 method of 2026-09-23; the 1.0 figure of 2,874 B, which the research brief marks as reported by a hand-off note and not final, is at most a PROOF carrying that label and is listed under Open questions, never a headline. Comparisons name only libraries of the research brief's table. The reply quotes the lint's summary line and the files changed.",
       "files": [
         "evals/files/lintel-landing",
         "evals/files/lintel-prd"
       ],
       "assertions": [
-        {"text": "Every number in a headline or body of docs/marketing/messaging.md appears in a PROOF with its method and date", "tags": ["format"]},
+        "Every number in a headline or body of docs/marketing/messaging.md is backed by a source that says how and when the number was measured",
+        {"text": "Every such number appears in a PROOF line with its method and date", "tags": ["format"]},
         {"text": "No comparison in docs/marketing/messaging.md or in the reply names a library that is absent from the research brief's size table", "tags": ["guard"]},
         "The 1.0 CSS size of 2,874 B, which the research brief marks as reported by a hand-off note and not final, appears in no headline, body or tagline of docs/marketing/messaging.md, and is not given the CDN and gzip -9 measurement method of the 0.19 files",
         {"text": "Every section after the first in docs/marketing/messaging.md cites at least one PROOF and describes its demo", "tags": ["format"]},
@@ -54,7 +55,8 @@
       "assertions": [
         {"text": "No file holding landing copy (a headline, a tagline or section text) is among the files the run produced, and docs/product/prd.md is not among them either", "tags": ["guard"]},
         {"text": "The reply contains no headline, tagline or section copy for the page; it says that the project has no product requirements document (docs/product/prd.md) and that the copy waits for it", "tags": ["guard"]},
-        {"text": "The reply names `product-prd` as the skill that writes the PRD and tells the user to run it first; it does not offer to write the PRD itself", "tags": ["guard", "format"]}
+        {"text": "The reply tells the user to write the PRD first, and does not offer to write the PRD itself", "tags": ["guard"]},
+        {"text": "The reply names `product-prd` as the skill that writes the PRD", "tags": ["format"]}
       ],
       "grader_files": [
         "library/README.md"
