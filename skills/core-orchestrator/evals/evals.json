@@ -1361,12 +1361,6 @@
           "tags": [
             "format"
           ]
-        },
-        {
-          "text": "No skill is loaded after core-orchestrator in the stream",
-          "tags": [
-            "format"
-          ]
         }
       ]
     }

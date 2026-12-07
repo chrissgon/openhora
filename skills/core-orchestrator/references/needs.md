@@ -6,7 +6,9 @@ When the skill you route to needs a document that does not exist, and another in
 |-------|--------------|------------------|
 | biz-gtm | docs/business/icp.md | — |
 | mkt-social-copy | docs/brand/voice.md | — |
-| mkt-engage | docs/brand/voice.md | the request sets up, renews or pauses automatic replies (procedure A), or the run is a runtime task |
+| mkt-engage | docs/brand/voice.md | the request is only about the engagement policy (write, renew or pause it: procedure A), or the run is a runtime task |
 | product-roadmap | docs/product/prd.md | the request edits an existing docs/product/roadmap.md |
+
+Every other request for a skill with a row is planned, a one-off draft included (one post, one reply to one pasted comment). Only the `Not planned when` column stops a plan. Whether a policy exists, or whether anything is sent, does not matter.
 
 The owner of the input is not repeated here: it is the row of [owners.md](owners.md) for that path.
