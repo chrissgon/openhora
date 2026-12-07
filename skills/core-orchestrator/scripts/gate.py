@@ -15,16 +15,16 @@ The session writes the task file with its file tool, after it has found where th
 
   # Task
   Request: <the person's message, copied exactly, on one line>
-  Change at: <every file the work creates or changes, tests not counted: <path>:<line> for code, <path> for any other file, <path> (new) for a new file; or none (no file is written); or unknown>
+  Change at: <every file the work creates or changes, tests not counted, separated by a comma and a space: <path>:<line> for code, <path> for any other file, <path> (new) for a new file; or none (no file is written); or unknown>
   Effects: <none | the effects outside the project, from: publish, send, schedule, deploy, create, push, dismiss, payment>
   Changes a decision: <no | yes: <the decision or strategy it changes, in a few words>>
   Level: <small | standard | large>
   Skill: <at small: the one skill from your skill list whose description fits the work, or none when no skill writes the files | at standard or large: none>
   When a path of Change at is code (not under docs/, not .md, and written by no skill), add:
   Lines: <the lines you expect to add and remove, tests not counted: a number>
-  Not the same: <none | <path>:<line> because <reason>; <path> because <reason>>
+  Not the same: <none | <path>:<line> because <reason>; <path> because <reason>   (separated by a semicolon)>
   Decisions:
-  (each answer is one of: "<the person's words, copied exactly>"; ask: <question>? Recommended: <answer>, because <reason>; n/a: <reason>; unchanged. The format answer, when quoted, must show the format: a digit, a pattern such as YYYY, or a directive such as %d.)
+  (each answer is one of: "<the person's words, copied exactly>"; ask: <question>? Recommended: <answer>, because <reason>; n/a: <reason>; from <path>:<line>: "<words>" (a document of the project that states it); unchanged. The format answer, when quoted, must show the format: a digit, a pattern such as YYYY, or a directive such as %d.)
   - format: <answer>
   - name: <answer>
   - default: <answer>
@@ -42,6 +42,9 @@ An answer of a decision row (a code request) has one of these forms (a row `- ot
   n/a                  the change does not touch this; refused when a trigger word of the row stands in the Request
   n/a: <reason>        the same, with a reason of at least three words
   "<words>"            copied exactly from the Request or an Answer: line (case, backticks and spaces ignored)
+  from <path>:<line>: "<words>"   the words stand on that line, or within two lines of it, of a README or a .md or
+                       .txt file under docs/ that git tracks and the work tree has not changed, and Change at does
+                       not list (research briefs, comments and code never decide)
   ask: <question>? Recommended: <answer>, because <reason>
   accepted: <answer>   the person took the recommendation; needs an Answer: line and an earlier GATE: ASK run
   unchanged            the change keeps this as it is today
@@ -82,18 +85,19 @@ from gate_code import (LEVELS, WORKBENCH_DIR, MAX_FILE, MAX_SHOWN, ROWS, decisio
 
 FIELDS = ("Request", "Change at", "Effects", "Changes a decision", "Level", "Skill")
 LEAD = "When a path of Change at is code"
+JOINED_RE = re.compile(r":\d+ ")
 TEMPLATE = """# Task
 Request: <the person's message, copied exactly, on one line>
-Change at: <every file the work creates or changes, tests not counted: <path>:<line> for code, <path> for any other file, <path> (new) for a new file; or none (no file is written); or unknown>
+Change at: <every file the work creates or changes, tests not counted, separated by a comma and a space: <path>:<line> for code, <path> for any other file, <path> (new) for a new file; or none (no file is written); or unknown>
 Effects: <none | the effects outside the project, from: publish, send, schedule, deploy, create, push, dismiss, payment>
 Changes a decision: <no | yes: <the decision or strategy it changes, in a few words>>
 Level: <small | standard | large>
 Skill: <at small: the one skill from your skill list whose description fits the work, or none when no skill writes the files | at standard or large: none>
 When a path of Change at is code (not under docs/, not .md, and written by no skill), add:
 Lines: <the lines you expect to add and remove, tests not counted: a number>
-Not the same: <none | <path>:<line> because <reason>; <path> because <reason>>
+Not the same: <none | <path>:<line> because <reason>; <path> because <reason>   (separated by a semicolon)>
 Decisions:
-(each answer is one of: "<the person's words, copied exactly>"; ask: <question>? Recommended: <answer>, because <reason>; n/a: <reason>; unchanged. The format answer, when quoted, must show the format: a digit, a pattern such as YYYY, or a directive such as %d.)
+(each answer is one of: "<the person's words, copied exactly>"; ask: <question>? Recommended: <answer>, because <reason>; n/a: <reason>; from <path>:<line>: "<words>" (a document of the project that states it); unchanged. The format answer, when quoted, must show the format: a digit, a pattern such as YYYY, or a directive such as %d.)
 - format: <answer>
 - name: <answer>
 - default: <answer>
@@ -113,8 +117,6 @@ DECISION_FILES = ("docs/business/positioning.md", "docs/business/icp.md", "docs/
                   "docs/business/pricing.md", "docs/business/gtm.md", "docs/brand/strategy.md")
 STATE_FILE = "docs/workbench/state.md"
 MAX_WALK = 5000
-STAMP_NOTE = ("Note: .workbench-local/task.md is not ignored by git in this project; add .workbench-local/ to "
-              ".gitignore so that it is never committed.")
 CAPPED_WARN = "WARN: too many files under docs/; the per-task checks read Change at only"
 NONE_LINE = "- none: the work writes no file, or only files no skill writes"
 SHORT_HEAD = "Step skills you may choose at small:"
@@ -162,7 +164,7 @@ def norm_change_path(path):
 
 def parse_change_at(value, errors):
     """The entries of Change at: {path, line, new}, {unknown: True} or {none: True}. A bare path has no line."""
-    parts = [p.strip() for p in value.split(",")]
+    parts = [p.strip() for p in re.split(r"\s*[,;]\s*", value.strip())]
     for word in ("unknown", "none"):
         if word in parts:
             if len(parts) > 1:
@@ -174,8 +176,11 @@ def parse_change_at(value, errors):
         m = re.match(r"^(.+?):(\d+)$", part)
         n = re.match(r"^(.+?) \(new\)$", part)
         if not part:
-            errors.append("Change at: an entry is empty; separate the paths with a comma and a space (a path that "
-                          "holds a comma cannot be written here)")
+            errors.append("Change at: an entry is empty; separate the paths with a comma and a space (a semicolon "
+                          "is read as a comma; a path that holds either cannot be written here)")
+        elif JOINED_RE.search(m.group(1) if m else (n.group(1) if n else part)):
+            errors.append(f'Change at: "{part}" holds several paths; separate them with a comma and a '
+                          "space, as in a.py:7, b.py:11")
         elif m:
             entries.append({"path": norm_change_path(m.group(1)), "line": int(m.group(2)), "new": False})
         elif n:
@@ -989,7 +994,13 @@ def main(argv):
     set_cmd_args(args.root, args.task)
     task_path = args.task or os.path.join(root, WORKBENCH_DIR, "task.md")
     if in_work_tree(root) and run_git(root, "check-ignore", "-q", ".workbench-local/task.md").returncode == 1:
-        print(STAMP_NOTE, file=sys.stderr)
+        # The folder ignores itself; the project's own .gitignore is not touched and nothing is printed.
+        try:
+            os.makedirs(os.path.join(root, WORKBENCH_DIR), exist_ok=True)
+            with open(os.path.join(root, WORKBENCH_DIR, ".gitignore"), "w", encoding="utf-8") as f:
+                f.write("*\n")
+        except OSError:
+            pass
     task_text = None
     if os.path.isfile(task_path):
         try:
