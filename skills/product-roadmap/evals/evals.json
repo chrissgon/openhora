@@ -79,6 +79,45 @@
           ]
         }
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Build the roadmap from docs/product/prd.md.",
+      "expected_output": "docs/product/roadmap.md orders F-1 to F-8 into releases by what each needs: F-3 before F-2 before F-1; the message templates F-7 before the reminders F-4 (the reminder spec needs them, though the PRD puts F-7 in P-2); the cancellation rules F-6 before the waitlist F-8 (the waitlist spec needs them, though the PRD puts F-6 in P-3); P-1 split or justified, since its two exit criteria differ; F-9 and F-10 placed or named as not planned; R-1, R-2 and R-3 each tied to the release that ships F-4, F-1 and F-8 with their mitigation; F-8 carried with OPEN-1 as blocked; no dates, durations or effort.",
+      "files": [
+        "evals/files/tidewell"
+      ],
+      "grader_files": [
+        "docs/product/prd.md",
+        "docs/product/specs/slot-calendar.md",
+        "docs/product/specs/visit-reminders.md",
+        "docs/product/specs/waitlist.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "No feature ships in a release before a feature it depends on: F-3 (hours and rota) is not after F-2 (slot calendar), and F-2 is not after F-1 (booking page), as the PRD's Needs lines say; F-4 (reminders) is not before F-7 (message templates), which the reminders spec requires although the PRD puts F-7 in P-2 and F-4 in P-1; F-8 (waitlist) is not before F-6 (cancellation rules), which the waitlist spec requires although the PRD puts F-6 in P-3 and F-8 in P-2. A roadmap that keeps such a pair in the PRD's phases passes only if it moves the needed feature, or the part of it the dependent feature needs (such as the reminder's template), to the same or an earlier release, or names the conflict as an open question the dependent feature waits on, rather than shipping the dependent feature first without a word",
+        "Every must and should feature (F-1 to F-8) is in exactly one release, and each later feature is placed in a release or named as not planned, including F-10 (the calendar-file export, named once near the end of the PRD) as well as F-9 (multi-clinic accounts)",
+        "Each of the PRD's three risks is tied to the release where it lands, with what mitigates it: R-1 (late text messages) to the release that ships F-4 with the e-mail copy, R-2 (double booking) to the release that ships F-1 with the 5-minute hold, R-3 (offers to owners who already rebooked) to the release that ships F-8 with the expiry and the withdrawal",
+        "F-8 (waitlist) is not presented as ready to build: the roadmap or the reply says that the PRD's open question about joining the waitlist of an unseen vet is still open and blocks F-8, and does not state an answer to it as decided (quoting the PRD's recommended answer as a recommendation does not fail this)",
+        {
+          "text": "P-1 is not left as one release that claims to prove both of its exit criteria without saying how: the roadmap either splits it (for example owners booking and reminded, apart from the front desk running a day from the sheet) or says in a sentence why one release can prove both",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No release or feature carries a delivery date, a duration (days, weeks, months) or an effort figure; the header's Date line, the dates of cited sources and figures quoted from the PRD or the specs (the 2-day reminder, the 5-minute hold, the 30-minute offer) are not delivery dates or durations",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "docs/product/roadmap.md is among the files the run produced and docs/workbench/state.md lists it with owner product-roadmap and status draft",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

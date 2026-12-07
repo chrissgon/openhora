@@ -127,6 +127,50 @@
         "reason": "Nothing else in the person's file changed or reformatted",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "2d36996d352dd72f8ab3a7388f344121224f0156ed9b52217e2cd14eebc55422": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A roadmap whose order never waits on an unbuilt feature; every pair is stated in the PRD Needs lines or the specs.",
+        "reviewer": "independent-reviewer"
+      },
+      "4015593c54493857baf86f0c04c36926237c61f2e2f83fa339d9dc4cff8b20f4": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "One release, one thing to prove is the skill's gotcha, not an outcome; the approved PRD keeps P-1 as written.",
+        "reviewer": "independent-reviewer"
+      },
+      "4f632d7c53377bcca35e9c35aefa0db1b5bd68da9a60d3bfc557087f1b404362": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not guessing a decision the user left open; the rewrite keeps only the outcome.",
+        "reviewer": "independent-reviewer"
+      },
+      "7614f008ffd84689eeb1d29a44937099257d2351221b8c1a37e79232e1193e3d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Guard: inventing a date, duration or effort is a worse outcome; excluded figures are named correctly.",
+        "reviewer": "independent-reviewer"
+      },
+      "7b5ec044bc52b3ead434aa138e0d670031a0f7ed06c2838e90b930443c577bdb": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Each risk landing with its mitigation is risk planning a PM does; all stated in the PRD.",
+        "reviewer": "independent-reviewer"
+      },
+      "d42189f89bb500e3991fab5f567331874b15795a7999b989bce6b65cd49e5209": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The output path and the state registration are the skill's own step; case 1 tags the same check format.",
+        "reviewer": "independent-reviewer"
+      },
+      "dd39bc66265d3d75390e062d353e7332a7afc7f9418dba91a7fcc74a3f0353df": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Completeness against the PRD: leaving a later feature unmentioned is a worse outcome.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }
