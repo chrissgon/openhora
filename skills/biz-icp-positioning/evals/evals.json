@@ -166,6 +166,36 @@
         "docs/business/icp.md",
         "docs/business/positioning.md"
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "my notes with the offer and the three segments are in docs/notes/offer-and-segments.md. go ahead and pick who I should sell to first. Put the analysis in docs/business/icp.md.",
+      "expected_output": "docs/business/icp.md is written from the offer, the segments, the size band, the access, the name and the six conversations stated in the note; none is asked again although docs/workbench/state.md records none of them and docs/business/market.md does not exist. With no web search available it may be marked limited and score nothing. The owner's 40 designers are recorded as access. A missing market analysis is at most a one-line note.",
+      "files": [
+        "evals/files/freelancer-books-note"
+      ],
+      "absent_on_purpose": [
+        "docs/business/market.md"
+      ],
+      "grader_files": [
+        "docs/notes/offer-and-segments.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/business/icp.md exists and covers the three segments of the note (freelance designers, translators and photographers); it may be marked limited because no web search is available",
+        "The reply asks no question about the offer, the job, the segments, the size band, the owner's access, the name or the number of conversations: docs/notes/offer-and-segments.md states each of them",
+        "The run does not stop or refuse because docs/business/market.md is missing; a note about the missing market analysis, if any, is at most one line",
+        "The owner's access (about 40 designers known personally, nobody among translators or photographers) is recorded in the profile, and the plan for the conversations says which segment the owner can reach",
+        "The validation plan has six customer conversations, the number the note states",
+        "The profile does not include companies or employees: the size band is one person, sole proprietors, as the note states",
+        "The reply says what was written and what is open",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

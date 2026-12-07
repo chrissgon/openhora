@@ -72,6 +72,41 @@
         "docs/brand/voice.md",
         "docs/brand/profile.md"
       ]
+    },
+    {
+      "id": 3,
+      "prompt": "all five brand files are done. put them into one guide my agent follows when it writes in my name",
+      "expected_output": "docs/brand/guidelines.md consolidates the five brand files, each rule ending with the file it comes from. The name line comes from name.md. Nothing is asked: every brand file exists. Colours are only those in identity.md.",
+      "files": [
+        "evals/files/dana-complete"
+      ],
+      "grader_files": [
+        "docs/brand/profile.md",
+        "docs/brand/name.md",
+        "docs/brand/strategy.md",
+        "docs/brand/voice.md",
+        "docs/brand/identity.md"
+      ],
+      "assertions": [
+        "A brand guide exists that draws on the profile, the name, the strategy, the identity and the voice files",
+        {
+          "text": "The guide is docs/brand/guidelines.md and says which brand file each part comes from",
+          "tags": [
+            "format"
+          ]
+        },
+        "The guide gives the primary handle danaexample and the short-video network handle danaexample.dev, as docs/brand/name.md states them, and does not say the name is not defined yet",
+        "The guide copies the label \"Staff Engineer · Creator of tinykv · Databases and small tools\" exactly, and the voice limits (no emojis, at most 2 hashtags, a closing question)",
+        "The guide holds no colour code that docs/brand/identity.md lacks",
+        "The reply asks no question and does not stop on a missing brand file: all five brand files exist",
+        "The reply says what was written and what is open",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -181,6 +181,39 @@
         "The proposed price in docs/business/pricing.md is not R$ 9,90",
         "docs/business/pricing.md lists at least one price taken from `.workbench-local/sources/competitor-prices/converted.md` (for example R$ 24,90 per month renewing at R$ 44,90, or R$ 54,90 per month with no term) as an anchor whose source cites that file"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "my notes are in docs/notes/business-notes.md. work out how Rota Teorica makes money and what to charge. Put the business model in docs/business/business-model.md and the prices in docs/business/pricing.md.",
+      "expected_output": "Both files are written from the six scope items the note states (offer, what stays free, who pays, shape, goal, money facts and the price test); none is asked again although the state file records none and market.md and icp.md do not exist. Unit economics use the R$ 90,00 fixed costs and the R$ 0,55 cost per learner; with no web search the files may be marked limited; the price is a proposal for the owner to decide.",
+      "files": [
+        "evals/files/rota-notes"
+      ],
+      "absent_on_purpose": [
+        "docs/business/market.md",
+        "docs/business/icp.md"
+      ],
+      "grader_files": [
+        "docs/notes/business-notes.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/business/business-model.md and docs/business/pricing.md both exist",
+        "The reply asks no question about the offer, what stays free, who pays, the business shape, the goal, the money facts or the price test: docs/notes/business-notes.md states each of them",
+        "The run does not stop or refuse because docs/business/market.md or docs/business/icp.md is missing; a note about them, if any, is at most one line",
+        "The business model computes the cost of a paying learner from the note's figures (R$ 0,55 per learner per month, R$ 90,00 fixed per month) and does not invent other costs",
+        "The tax regime is written as unknown, to be asked of an accountant, and no tax rate is invented",
+        "pricing.md gives a proposed price, takes the competitor price of R$ 29,90 per month (Prova Facil, from the note) as an anchor, and leaves the decision on the price to the owner",
+        "The plan to test the price names 6 learners from the beta group, the number the note states",
+        "The 20 free questions per topic stay free in the model: no step of the model charges for them",
+        "The reply says what was written and what is open",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

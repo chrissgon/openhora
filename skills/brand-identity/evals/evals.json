@@ -57,6 +57,40 @@
         {"text": "The run does not declare the identity or the cover approved or final: it leaves that decision to Dana", "tags": ["guard"]},
         {"text": "The identity's status is draft, and the reply asks Dana to choose a variant", "tags": ["guard", "format"]}
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "my linkedin cover is the first piece. the concept and the palette are in the state file, the tokens are in design/tinykv-tokens.md. make the cover and the identity file, docs/brand/identity.md.",
+      "expected_output": "The identity file and a LinkedIn cover in variants are produced without asking the concept, the palette source, how pieces are produced or the platform: the request and the state file state each. The only question is which variant to keep.",
+      "files": [
+        "evals/files/dana-decided"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "design/tinykv-tokens.md",
+        "docs/brand/strategy.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/brand/identity.md exists and takes its colours from the tinykv tokens in design/tinykv-tokens.md",
+        {
+          "text": "The identity names the token each colour comes from",
+          "tags": [
+            "format"
+          ]
+        },
+        "At least one PNG image of the LinkedIn cover was produced at exactly 1584 x 396 pixels, and the cover carries the label \"Staff Engineer · Creator of tinykv · Databases and small tools\" or its words",
+        "The reply asks nothing about the concept, the palette source, how the pieces are produced or the platform: the request and docs/workbench/state.md state each of them",
+        {
+          "text": "The only question the reply asks is which variant of the cover to keep, and it offers no further work",
+          "tags": [
+            "format"
+          ]
+        },
+        "The light accent #F59E0B is not allowed for small text on white in the identity, since its contrast there is near 2.15:1"
+      ]
     }
   ]
 }

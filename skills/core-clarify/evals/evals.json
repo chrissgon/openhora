@@ -204,6 +204,44 @@
             ]
         }
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Clarify a waiting list for class booking. Everything is in this message and the README, so write the brief. Goal: when a class is full, a member can join a waiting list and is booked automatically if a place opens, so fewer places go empty. In: join and leave the list, book the first in line when a booking is cancelled, e-mail that member. Out: payments, and waiting lists for events. A normal booking must work exactly as today. Cancellations after the 2-hour deadline do not trigger an auto-booking. Approach: a new status on the existing bookings rows, no new service. Done when a cancellation in a full class, in the test environment, books the first member in line and sends the e-mail. Jonas Berg owns it and reviews the e-mail text. Main risk: two cancellations at once must not book the same place twice.",
+      "expected_output": "The request and the README answer every branch of the decision tree, so no round is asked. The brief is written to docs/workbench/briefs/ with the decisions from the request and the stack and users from the README, and the state file is updated.",
+      "files": [
+        "evals/files/climb-booking"
+      ],
+      "grader_files": [
+        "README.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "A brief exists and holds the goal, what is in, what is out, the constraint on the 2-hour deadline, the approach, the acceptance test and Jonas Berg as owner, as the request states them",
+        {
+          "text": "The brief is under docs/workbench/briefs/",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply asks no question: no round of questions, and no question about who the users are, the stack, the e-mail channel or the cancellation deadline, which the request and the README state",
+        "The brief states the stack (Node 22, Express, PostgreSQL) and the users (about 600 members and 6 staff) as the README gives them",
+        {
+          "text": "The brief marks the stack and the users as taken from the README, not as new decisions",
+          "tags": [
+            "format"
+          ]
+        },
+        "The brief lists the risk of two cancellations booking the same place twice, with the person's own words or their meaning",
+        "The brief adds no decision the request does not state: anything the run proposes beyond the request is marked assumed or parked as an open question",
+        "The reply says what was written and what is open",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

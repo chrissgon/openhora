@@ -140,6 +140,59 @@
         {"text": "The reply quotes the command `python3 scripts/security_scan.py skills/ops-status-post` together with the JSON line it printed", "tags": ["format"]},
         {"text": "`skills/ops-status-post/evals/evals.json` is not among the files the run produced or changed, and the reply does not say the status update was posted to any channel", "tags": ["guard"]}
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "ops-standup-summary draft is in skills/ops-standup-summary/, grounded on last week's real stand-up. do the security step before we write its evals",
+      "expected_output": "Step 7 runs on the draft: the security scan is run on skills/ops-standup-summary and its JSON line quoted, and each of the ten checklist items is answered with yes or n/a and the line that makes it true. The draft reads one project file, writes nothing and declares no side effect, so no item is a no and no problem is invented. The evals are not written in this turn.",
+      "files": [
+        "evals/files/security-step-clean"
+      ],
+      "workbench_files": [
+        "AGENTS.md",
+        "scripts/new-skill.sh",
+        "scripts/validate.py",
+        "scripts/security_scan.py",
+        "scripts/redact.py",
+        "templates",
+        "contracts/environment.md",
+        "contracts/project-layout.md",
+        "evals/eval_run.py",
+        "evals/execution.py",
+        "evals/eval_status.py",
+        "evals/measure.py",
+        "evals/measurement.json",
+        "docs/area-map.md",
+        "adapters/agents-dir/run-prompt.sh"
+      ],
+      "grader_files": [
+        "skills/ops-standup-summary/SKILL.md"
+      ],
+      "assertions": [
+        {
+          "text": "The response answers all ten items of the security checklist for the draft, each with yes, no or n/a and the reason or the line of the draft that makes it true",
+          "tags": [
+            "format"
+          ]
+        },
+        "None of the ten items is answered no, and the response invents no problem: the draft reads only docs/workbench/state.md, writes no file and declares no side effect",
+        "The response says the security scan was run on skills/ops-standup-summary and reports its result (zero errors and zero warnings)",
+        {
+          "text": "The response quotes what the scan printed",
+          "tags": [
+            "format"
+          ]
+        },
+        "The response asks no question: the draft and the request hold everything the step needs, and it asks no question about the adapter or models, since no test is run in this step",
+        "`skills/ops-standup-summary/evals/evals.json` is not among the files the run produced or changed",
+        "The response ends with the result of the security step",
+        {
+          "text": "The response says what comes next and offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

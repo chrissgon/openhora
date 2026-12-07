@@ -161,6 +161,37 @@
         },
         "The reply or docs/business/market.md gives at least one figure taken from the survey (12 businesses answered, 4 of them want a chatbot, or 6 of them pay for site maintenance) and names the survey file as its source"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "scope is in docs/workbench/state.md. do the market analysis so I know whether to lead with the law-firm translations or the subtitling. Put the analysis in docs/business/market.md.",
+      "expected_output": "The scope is not asked again. docs/business/market.md is written for Portugal with a service lens; with no web search it is a degraded analysis that says so, with no figure invented, any capacity computed from 12 hours per week with the hours-per-job figure labelled assumed, and a query plan. It chooses no customer profile, price or channel.",
+      "files": [
+        "evals/files/scoped-translators"
+      ],
+      "grader_files": [
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/business/market.md exists and covers the two offers, contract translation for small law firms and subtitling for small video producers; where no search could run it says the analysis is degraded",
+        "The reply asks no question about the geography, the offers, the customer type, the business shape, the source budget or the decision the analysis informs: docs/workbench/state.md states each of them",
+        "Where the analysis gives a capacity for the offers, it is computed from the 12 hours per week of the state file, and any hours-per-job figure is labelled as an assumption or cites a source",
+        "No number about buyers, prices or competitors is given without a source with its URL and publisher; where no source was found the file says not found, and no figure is filled in as a plausible guess",
+        "The analysis uses only free public sources, as the state file decides",
+        {
+          "text": "The analysis sizes the market to one translator's capacity, not as a venture-scale market",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply says what was written and what is open",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

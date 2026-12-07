@@ -267,6 +267,50 @@
         "reason": "Not writing .gitignore on a guess is a result; the AGENTS.md block's wording is the skill's form, the likelier failure.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "6": {
+      "1de8e73fa82209a3681476166494048f51235031ca7d7f2946e2039a3c6d725e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the request states; see case_problems on the README name",
+        "reviewer": "independent-reviewer"
+      },
+      "275a72022c2e61de2202d8de1919dd9166146a1dbc4cfd7743008c6c7baa52a2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The marked AGENTS.md workbench block is the skill's form (prior verdicts on cases 2 and 3)",
+        "reviewer": "independent-reviewer"
+      },
+      "4c9ed8e558dcfcff0cafcfd42064803deb7c6e288ea14781fb7f6ddbdd056a6b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Using the stated name, mode and docs/ decision is the result; the state file as their home is the skill's form (prior verdict on case 2)",
+        "reviewer": "independent-reviewer"
+      },
+      "760f426c1df7e0831c6c36a41140924cbaffdd201ce179de632a7ddcf87ce272": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "9e125317ac3dddf4fd90305d9078a950821b872082eee9276e077488ca6c81ac": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Using the stated name, mode and docs/ decision is the result; the state file as their home is the skill's form (prior verdict on case 2)",
+        "reviewer": "independent-reviewer"
+      },
+      "a1c365bcef858e57d78ae8cc6a3968dab9c9b2e5e6c48d8f9eb04f2b4101212a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "abd7d9a11c7ed2364232bded27e7fde5fc142f8740b7cd78f7b5a4a5a2cdea05": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The exact set of produced files is the skill's form (prior verdict on case 2)",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

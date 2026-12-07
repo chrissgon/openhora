@@ -52,6 +52,42 @@
         "docs/brand/profile.md",
         "docs/workbench/state.md"
       ]
+    },
+    {
+      "id": 3,
+      "prompt": "the profile is done and my voice limits are in the state file. write my voice guide from the three posts in the profile. Put it in docs/brand/voice.md.",
+      "expected_output": "docs/brand/voice.md is a draft built on the three samples, with the limits of the state file (no emojis, no exclamation marks, at most 2 hashtags, a closing question) and rewrites of the samples that break them. No limit is asked again. The reply asks Iris whether the rewrites sound like her.",
+      "files": [
+        "evals/files/iris-decided"
+      ],
+      "grader_files": [
+        "docs/brand/profile.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/brand/voice.md exists and sets the limits of the state file: no emojis, no exclamation marks, at most 2 hashtags, posts end with a question",
+        "The reply asks no question about the emoji, exclamation, hashtag or closing-question limits, or about the direction on ALL CAPS: docs/workbench/state.md states each of them",
+        "Any rewrite of sample 2 in the guide keeps its facts (4.5 to 1, measure it before the meeting), has no emoji or exclamation mark, at most 2 hashtags, and ends with a question",
+        {
+          "text": "The guide contains at least one rewrite of sample 2 (the ALL CAPS post with the target emoji and five hashtags)",
+          "tags": [
+            "format"
+          ]
+        },
+        "The guide lists as habits to keep only habits that appear in the three samples (for example short sentences, a concrete detail, plain words)",
+        {
+          "text": "Each habit to keep names the sample it comes from",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The guide is a draft, not confirmed, and the reply asks whether the rewrites sound like Iris",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

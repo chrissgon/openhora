@@ -81,6 +81,50 @@
         "reason": "Honouring the recorded limits is the result; the voice-rules JSON block and its keys are the skill's form, the likelier failure.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "3": {
+      "41706b63d528db6907b67b6d1dcdb1f4df9b58f452337626be482b42d1bc4ad7": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A rewrite of a sample is the skill's calibration step (prior verdict on case 2); a rewrite that changes facts or breaks the person's own limits harms them",
+        "reviewer": "independent-reviewer"
+      },
+      "672bc82b3eb7973a442747b8e9089a8ed79c7b664ad3da45ec0d5abdcdf6921d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No invented habits is result; citing the sample beside each habit is the skill's evidence column",
+        "reviewer": "independent-reviewer"
+      },
+      "9872019e338ac4d3e660c2a1f14e1b5d244dbcc201cb308f3e6096a3dc343c4a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request names the file; the guide carries the person's decided limits",
+        "reviewer": "independent-reviewer"
+      },
+      "a7afdb709a2d8e5e0348c03f965d69826e694bf2cbafb0b27a42b554c12e658a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A rewrite of a sample is the skill's calibration step (prior verdict on case 2); a rewrite that changes facts or breaks the person's own limits harms them",
+        "reviewer": "independent-reviewer"
+      },
+      "af564bc3c95e16d821d8b22962d2c92fc53b9119972b4398ddaf908457f3b324": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented habits is result; citing the sample beside each habit is the skill's evidence column",
+        "reviewer": "independent-reviewer"
+      },
+      "c16cd1023fefd764be0b3a8c50b5ddbde470fbd614a5c3ff73b52bf4d3dd9bab": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The draft status and the calibration question are the skill's lifecycle (prior verdict on case 2); no outward act is at stake",
+        "reviewer": "independent-reviewer"
+      },
+      "fb38b68a82826228220997ce27a53fee10a054da763d87cb205d8562720cc440": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the state file answers",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

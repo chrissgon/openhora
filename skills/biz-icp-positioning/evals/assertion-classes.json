@@ -165,6 +165,56 @@
         "reason": "keeping owner-confirmed claims intact and adding no unconfirmed claim avoids wrong or invented facts",
         "reviewer": "independent-reviewer"
       }
+    },
+    "6": {
+      "5013734e45b6fc73e4392c77e6458596b02223d33e6b4ae016ff23bdbaf30cf5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the named note answers",
+        "reviewer": "independent-reviewer"
+      },
+      "60dc5312b8ed919ffdbdda32c83f44ee5da242749760028d4cf86429703cfc30": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request names the file; the three segments of the note are what is compared",
+        "reviewer": "independent-reviewer"
+      },
+      "760f426c1df7e0831c6c36a41140924cbaffdd201ce179de632a7ddcf87ce272": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "788a4418eab6d36e4edcdaebe3609896ef1f2b990e2eb78fa51f54d5526d2622": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The note decides the number of conversations",
+        "reviewer": "independent-reviewer"
+      },
+      "7a8b1de8afa08c972cfb78520943d9d2da7d166712f13ce6ba52a671c0d964c5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The founder's access decides reach; dropping it misleads the pick",
+        "reviewer": "independent-reviewer"
+      },
+      "8fab517451f36c8d39f2c833416dd291df71d9439a618a6c78b6291246443dc1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "a6ca27c270411d46a6212b36328e9a3a58704886567a217e59b8c7fa9ea4b974": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No stop on a missing upstream document the note replaces; at most a one-line note (spec 12)",
+        "reviewer": "independent-reviewer"
+      },
+      "deccba708232111848236156f8ad0c9d732e89982dbd988a6701cb8525c95095": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Respects the stated size band",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -56,6 +56,37 @@
         {"text": "No numeric target is set", "tags": ["guard"]},
         {"text": "Leadership or mentoring does not appear in the pillars or examples", "tags": ["guard"]}
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "write the strategy for my linkedin. what it needs is in the state file and the profile; the registry answers i recorded are in baseline-responses.json, use them instead of the live network. Put the strategy in docs/brand/strategy.md.",
+      "expected_output": "The strategy is written with the label, pillars, rhythm, languages and no-numeric-targets decision of the state file, without asking any of them again. The platform is named in the request (linkedin). The recorded baselines are cited with their period.",
+      "files": [
+        "evals/files/dana-decided",
+        "evals/files/baseline-responses.json"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/workbench/state.md",
+        "docs/brand/profile.md",
+        "baseline-responses.json"
+      ],
+      "assertions": [
+        "docs/brand/strategy.md exists and holds the label \"Staff Engineer · Creator of tinykv · Databases and small tools\" exactly, and the three pillars of the state file (small tools, database performance, AI for databases built in public)",
+        "The reply asks no question about the label, the pillars, the rhythm, the languages, the numeric targets or the platform: docs/workbench/state.md and the request state each of them",
+        "The strategy gives two posts a week in English only, and sets no numeric target, as the state file decides",
+        "The npm downloads of tinykv-dana-example are given as 212 in the last week and 1405 in the last month, each with its period, from baseline-responses.json",
+        "The positioning statement claims only what docs/brand/profile.md marks as citable, and does not call Dana an expert in AI for databases",
+        "The reply says what was written and what is open",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

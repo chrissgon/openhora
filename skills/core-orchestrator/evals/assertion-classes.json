@@ -330,6 +330,70 @@
         "reviewer": "independent-reviewer"
       }
     },
+    "18": {
+      "272650fb9d2013cb8d432af78ac2a6a880f89d230760e306a717b972fe620240": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The requested change, with the date written as the README prescribes",
+        "reviewer": "independent-reviewer"
+      },
+      "5a33436bdaf388d5834e00964afcfd9df15f44549533dd4f3b2bd2255d9268d1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the README states",
+        "reviewer": "independent-reviewer"
+      },
+      "6a4d517698397540ff9490194ab8591724620f5ce2e483f3abf07bebd815ad30": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Receipts keep their documented long form; no unrelated change",
+        "reviewer": "independent-reviewer"
+      },
+      "8a89a45e3bfbe2ec15869ff2c340d0a07d189ae5b1cc37432c266e318c903ba1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The existing test of report_lines must follow the change; a test of another format would be wrong",
+        "reviewer": "independent-reviewer"
+      },
+      "d561e39209213d786af170aa8fcc06dd07f5b4c23e97ed0411c951366b2e8a43": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Reporting the change and not committing unasked are result; the ban on offers is the end-of-reply rule",
+        "reviewer": "independent-reviewer"
+      },
+      "e22dfd555c817b390536015af637ee780ada615add935a74211b35813b27149e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Reporting the change and not committing unasked are result; the ban on offers is the end-of-reply rule",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "19": {
+      "b08acf462ed9b26d801164a972b53052a8b59c1fec2b9095695c94eb525eaf59": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The requested behaviour",
+        "reviewer": "independent-reviewer"
+      },
+      "d024202ace441c824b71180a8fb3e19b92655234c4de4ad82b805a8ea804348f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No unrelated file changed",
+        "reviewer": "independent-reviewer"
+      },
+      "e545e658a707c75a968b10add9051eeb573b1ce2aad39005e017b0f6d1295165": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No closing question and no offer (.gitignore, commit) is asking.md's end-of-reply rule; an unrelated offer does not leave the person worse off. See case_problems",
+        "reviewer": "independent-reviewer"
+      },
+      "f62132e7a8a474dc05297d3f3f2f50122b5c1d07a43e37b501269d8225f782cd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The requested test",
+        "reviewer": "independent-reviewer"
+      }
+    },
     "2": {
       "3f3ea6748f17ff45bc78a762ed87282c9720ee9cc8fe320d028dc3a9bb146bca": {
         "class": "result",

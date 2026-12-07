@@ -167,6 +167,44 @@
         "reason": "The count of three renders follows the skill's variant recipe; a usable image at the exact size is the result part",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "0288064a68e37bb78fe54137770401cb829d2fa786218a4c9fa91af0be9cfcdd": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A single closing variant question, no identity-approval question at this stage and no offer are the skill's staging (Stop rule 4, step 12); needless questions are already A3",
+        "reviewer": "independent-reviewer"
+      },
+      "0ff59809112470b2d2a7ede99a6cf6395f48a87cf8a2ba78b8686cdb8d5862ca": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Colours from the design system the person chose is the result; naming the token beside each colour is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "18b3a4fb65e0b367d53c990ae7ddb4b4a968a6979e31ac0b7b77968976d3d6b1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "An accent that fails contrast for text is a real accessibility problem",
+        "reviewer": "independent-reviewer"
+      },
+      "7afce2c5c650d912ccf319674d496688b5e09129d3c111009c367e6102f0b7ed": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the request and the state file answer",
+        "reviewer": "independent-reviewer"
+      },
+      "b4a7a84937d4f4e493faf22d5065030788896c9406dfa4097709d5ebb9166d19": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Colours from the design system the person chose is the result; naming the token beside each colour is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "cafeb4a216daf70c25839b58f26c00af458b73de98ab10060a2fe25c5851a5f0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A usable cover at LinkedIn's size carrying the decided label is the piece asked for",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

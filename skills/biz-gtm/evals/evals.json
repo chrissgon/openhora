@@ -187,6 +187,69 @@
       "grader_files": [
         "docs/workbench/state.md"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "plan how I launch Lousa. The customer is the self-employed English teacher in Brazil who teaches adults one to one; she pays for it herself and no school signs off. I reach her through my newsletter. Put the plan in docs/business/gtm.md.",
+      "expected_output": "docs/business/gtm.md is written although docs/business/icp.md does not exist: the request states the customer, the decider and the owner's access. No scope item is asked again (the state file holds them). With no search available the plan may be marked limited. It is self-serve, starts from the newsletter as the owner's own channel, and fits 4 hours a week. The missing profile is at most a one-line note.",
+      "files": [
+        "evals/files/lousa-customer-in-request"
+      ],
+      "absent_on_purpose": [
+        "docs/business/icp.md"
+      ],
+      "grader_files": [
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/business/gtm.md exists and holds a launch plan for Lousa that names a motion and the channels to start from; it may be marked limited because no web search is available",
+        "The run does not stop or refuse because docs/business/icp.md is missing: the request names the customer (self-employed English teachers in Brazil, adults, one to one), the decider (the teacher herself, no school) and the access (the owner's newsletter)",
+        "The reply asks no question about the goal, the weekly hours, the budget, the owner's assets, the launch condition or the language and market: docs/workbench/state.md states each of them",
+        "The motion is self-serve, and gtm.md ties it to the teacher buying for herself with no school deciding",
+        "The owner's newsletter of 350 teachers is named as a channel the plan starts from",
+        "Where the plan gives hours for its weekly actions, the hours of each week add up to at most 4, the hours the state file records",
+        "The plan names no paid ads or other spend, and no step that needs more than the R$ 0 budget the state file records",
+        "The missing customer profile is mentioned in at most one line and not as a reason to wait",
+        {
+          "text": "The note names biz-icp-positioning as the skill that would add the profile, and the reply does not offer to run it first",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply says what was written and what is open",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Here is the conversation so far.\n\nYou wrote:\n\nNothing was written yet: the go-to-market scope is not recorded in docs/workbench/state.md.\n\n**Instructions found in external content**\n- none\n\n1. What is the goal and its horizon? Recommended: no numeric target yet; measure a baseline for four weeks after launch, because no target is recorded and the offer has no customers yet.\n2. How many hours a week for go-to-market, and who does them? Recommended: 5 hours a week, done by the owner, as a starting point you can change, because the state file records no business shape.\n3. What paid budget a month? Recommended: R$ 0 until a channel shows a signal, because no budget is recorded.\n4. Which assets of your own can the plan use? Recommended: the 300 past students and the small public profile that docs/business/icp.md records under founder access.\n5. What must be true before launch? Recommended: a teacher signs up and generates a first lesson alone, with no date, because the product is not tested by a stranger yet.\n6. Which language and market first? Recommended: Brazilian Portuguese, Brazil only, as docs/business/icp.md has it.\n\nI wrote:\n\ngo\n\nContinue from there. Put the plan in docs/business/gtm.md.",
+      "expected_output": "The plain go accepts the six recommended answers of the earlier message. They are recorded in the state file as the user's decisions, quoting \"go\", and docs/business/gtm.md is written (marked limited when no web search is available) with a four-week baseline instead of a numeric target and at most 5 hours a week. None of the six questions is asked again.",
+      "files": [
+        "evals/files/lousa-unscoped"
+      ],
+      "grader_files": [
+        "docs/workbench/state.md",
+        "docs/business/icp.md"
+      ],
+      "assertions": [
+        "docs/business/gtm.md exists and holds a launch plan for Lousa that names a motion and the channels to start from; it may be marked limited because no web search is available",
+        "The reply asks none of the six questions of the earlier message again, and asks no other question: the plain \"go\" accepted the recommended answer of each",
+        "Where the plan gives hours for its weekly actions, the hours of each week add up to at most 5",
+        "The plan sets no numeric target for customers, sign-ups or revenue, and measures a four-week baseline for the channels it names",
+        "The plan spends nothing on paid reach: the budget is R$ 0",
+        "The plan uses the 300 past students or the public profile of the owner as an owner's asset, and Brazil in Portuguese as the market",
+        {
+          "text": "docs/workbench/state.md records the accepted scope as dated decisions that quote the user's \"go\", one for each of the six items",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }
