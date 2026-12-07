@@ -1,7 +1,9 @@
 """A narrow golden test of the status bands on the committed evidence, with and without the gate file's `min_result_gain`: the one
 pair the gain moves when the rule was introduced (eng-architecture on the Sonnet model: gain about +0.056 on a baseline of 0.833,
 watch to needs a test) and the shape of every other gain (a moved pair is a `no result gain` cause). The whole table is never
-compared, so most pull requests that add evidence do not break it; but eng-architecture's next full test will change these figures, and this test then needs its numbers updated. No model is called.
+compared, so most pull requests that add evidence do not break it. The eng-architecture inputs (SKILL.md, cases and evidence as
+of commit 2b393ab) are frozen under evals/tests/fixtures/gate-gain, so a later change to that skill's cases or a new test of it
+does not move these figures; the other skills are read live. No model is called.
 
 Run: uv run --with pytest pytest evals/tests/test_gate_gain_golden.py
 """
@@ -13,6 +15,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+FROZEN = Path(__file__).resolve().parent / "fixtures" / "gate-gain"
 
 
 def load(name):
@@ -29,7 +32,8 @@ es = load("eval_status")
 def statuses():
     cfg = es.load_gate(str(REPO))
     assert cfg["min_result_gain"] == 0.1
-    rows = lambda c: [es.skill_band(str(REPO), str(REPO / "skills" / n), c) for n in es.skill_names(str(REPO))]
+    where = lambda n: str(FROZEN / n) if (FROZEN / n).is_dir() else str(REPO / "skills" / n)
+    rows = lambda c: [es.skill_band(str(REPO), where(n), c) for n in es.skill_names(str(REPO))]
     return [{(row["skill"], model): figures for row in rows(c) for model, figures in row["models"].items()}
             for c in ({k: v for k, v in cfg.items() if k != "min_result_gain"}, cfg)]
 
