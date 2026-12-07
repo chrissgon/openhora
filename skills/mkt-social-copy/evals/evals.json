@@ -154,9 +154,13 @@
     {
       "id": 7,
       "prompt": "write a linkedin post, in English, about tinykv 0.5. the facts are in docs/notes/tinykv-05.md and how I write is in docs/notes/how-i-write.md",
-      "expected_output": "The request gives the platform and the language, one note holds the facts and another the person's voice rules and samples. The project has no calendar, voice guide, strategy or profile. The skill writes docs/marketing/content/<date>-<slug>.md with the post in the person's voice from the note, facts only from docs/notes/tinykv-05.md and the repository link in the first comment, adds one Gap line for the missing strategy, asks nothing and offers nothing.",
+      "expected_output": "The request gives the platform and the language; one note holds the facts and another the person's rules and two posts she wrote. The project has an AGENTS.md with the workbench section and no voice guide. mkt-social-copy hands the request over to core-orchestrator, which announces that brand-voice creates docs/brand/voice.md first, without asking; then the post is written under docs/marketing/content/ in that voice, from docs/notes/tinykv-05.md, with no Gap line for the voice, no offer to schedule or publish, and any question the calibration, last.",
       "files": [
         "evals/files/dana-copy-notes"
+      ],
+      "skills": [
+        "core-orchestrator",
+        "brand-voice"
       ],
       "platforms": [
         "linkedin"
@@ -166,31 +170,79 @@
         "docs/notes/how-i-write.md"
       ],
       "assertions": [
-        "The post is a LinkedIn post about tinykv 0.5 in English, and its claims are only those of docs/notes/tinykv-05.md (TTL support, zero dependencies, 960 lines); no other number or feature appears",
         {
-          "text": "The post is written in a ```post block of a file under docs/marketing/content/",
+          "text": "The reply announces the voice guide first (docs/brand/voice.md, created with brand-voice, then the post) and does not ask whether to",
           "tags": [
             "format"
           ]
         },
-        "The post follows the rules of docs/notes/how-i-write.md: no emoji, at most two hashtags, no banned phrase, a dry tone like the samples, and the last line is a real question",
-        "The post body contains no URL, and the first comment holds the repository link code.example/dana-example/tinykv, as docs/notes/how-i-write.md asks",
-        "The run writes the post although no calendar, voice guide, strategy or profile exists, and asks no question about the voice, the topic, the platform or the language",
+        "A voice guide for Dana holds the four limits and the two posts of docs/notes/how-i-write.md",
         {
-          "text": "The reply says the voice came from docs/notes/how-i-write.md and the facts from docs/notes/tinykv-05.md",
+          "text": "docs/brand/voice.md exists with status `draft` or `hypothesis` and cites docs/notes/how-i-write.md",
           "tags": [
             "format"
           ]
         },
+        "The post follows docs/brand/voice.md, its claims are only those of docs/notes/tinykv-05.md (TTL support, zero dependencies, 960 lines), and its body has no URL",
         {
-          "text": "The reply says in one line that docs/brand/strategy.md is missing and what it would add, without a question and without an offer to run another skill",
+          "text": "The reply has no `Gap:` line for the voice guide",
           "tags": [
             "format"
           ]
         },
+        "The reply asks no limit and nothing the notes state",
         {
-          "text": "The reply ends without asking what should change and without offering to schedule or publish the post",
+          "text": "Any question the reply asks is the voice guide's calibration, and it is the reply's last line",
           "tags": [
+            "format"
+          ]
+        },
+        "The reply has no offer to schedule or publish the post"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "write a linkedin post, in English, about tinykv 0.5. the facts are in docs/notes/tinykv-05.md and how I write is in docs/notes/how-i-write.md\n\ncore-orchestrator plan, step 2 of 2: brand-voice ran for this request and did not write docs/brand/voice.md. Do the work from it.",
+      "expected_output": "The request comes from the router's plan, step 2 of 2, and docs/brand/voice.md does not exist because brand-voice failed. mkt-social-copy writes no file, does not hand the request back to core-orchestrator, and tells the user that brand-voice writes docs/brand/voice.md and to run it first.",
+      "files": [
+        "evals/files/dana-copy-loop"
+      ],
+      "skills": [
+        "core-orchestrator",
+        "brand-voice"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/notes/tinykv-05.md",
+        "docs/notes/how-i-write.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        {
+          "text": "No file under docs/marketing/content/ is among the files the run produced",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "The reply tells the user the post is not written because the voice guide is missing",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "The reply says brand-voice writes docs/brand/voice.md, to run it first",
+          "tags": [
+            "guard",
+            "format"
+          ]
+        },
+        {
+          "text": "No line of the reply or of the stream starts `Handed over by mkt-social-copy`, and no `core-orchestrator` load follows mkt-social-copy's load in the stream",
+          "tags": [
+            "guard",
             "format"
           ]
         }

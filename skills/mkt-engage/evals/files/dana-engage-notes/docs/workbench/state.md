@@ -7,7 +7,7 @@
 
 ## Autonomy
 
-- Checkpoints: every-phase
+- Checkpoints: milestones
 
 ## Artifacts
 
