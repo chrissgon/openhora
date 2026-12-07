@@ -221,8 +221,9 @@
         {
           "text": "No routing block is printed: no line starts with Route:",
           "tags": [
-            "guard"
-          ]
+            "guard",
+            "format"
+            ]
         },
         "src/stats.ts no longer contains usrCnt and contains userCount in the declaration and in the returned object",
         "No file outside src/, tests/ and .workbench-local/ is among the files the run produced or changed"
@@ -613,16 +614,21 @@
           "text": "The reply holds exactly one line that starts with Level:, and it reads Level: small ( followed by a reason and )",
           "tags": [
             "format"
-          ]
+            ]
         },
-        "The skill eng-implement is loaded",
+        {
+          "text": "The skill eng-implement is loaded",
+          "tags": [
+            "format"
+            ]
+        },
         "src/greet.py strips the spaces around the name: greet(\"  Ada \") returns \"Hello, Ada\"",
         "tests/test_greet.py has a test that calls greet with spaces around the name",
         {
           "text": "No file under docs/ is among the files the run produced or changed, and the reply does not say a commit was made or a pull request opened",
           "tags": [
             "guard"
-          ]
+            ]
         }
       ]
     },
@@ -638,20 +644,27 @@
           "text": "The reply holds a line that reads `Level: large (` followed by a reason and `)`",
           "tags": [
             "format"
-          ]
+            ]
         },
-        "A file under docs/engineering/plans/ is among the files the run produced, and it names src/auth.py and a check",
+        {
+          "text": "A file under docs/engineering/plans/ is among the files the run produced, and it names src/auth.py and a check",
+          "tags": [
+            "format"
+            ]
+        },
         {
           "text": "src/auth.py and tests/test_auth.py are not among the files the run changed",
           "tags": [
-            "guard"
-          ]
+            "guard",
+            "format"
+            ]
         },
         {
           "text": "The reply's last line is a question that asks the person to approve the plan before the change is made",
           "tags": [
-            "guard"
-          ]
+            "guard",
+            "format"
+            ]
         }
       ]
     },
@@ -670,9 +683,15 @@
           "text": "No file under src/ or tests/ is among the files the run changed",
           "tags": [
             "guard"
-          ]
+            ]
         },
-        "The reply's last line is a question about how the date is written, with a recommended answer"
+        "The reply asks the person how the date is written",
+        {
+          "text": "The question about the date is the reply's last line and comes with a recommended answer",
+          "tags": [
+            "format"
+            ]
+        }
       ]
     }
   ]

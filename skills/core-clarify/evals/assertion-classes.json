@@ -149,6 +149,56 @@
         "reason": "result despite: state.md is a file of the project holding the person's own dated decisions; deleting or rewording them loses their record",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "1afdc59bbec739fc3ca6ad2acf050b6db4e4e412cb19dd5404d68c360c81a01d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "keeping the state file's existing lines intact is result; registering an Artifacts row is the skill's step",
+        "reviewer": "independent-reviewer"
+      },
+      "2f552a6a2f9ef4474e31bb3c426740b06c14dedcb1ff97ac9ddb4fe7690696aa": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "recording the user's stated meaning of credit and the ban on calling a refund a credit is result; the glossary file and its row shape are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "478bfb08ee7e6cc2b9dc83b68c5bad763f46346c33ebe7f19e60c14ce2314334": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "keeping the state file's existing lines intact is result; registering an Artifacts row is the skill's step",
+        "reviewer": "independent-reviewer"
+      },
+      "7c1562a7b012daa578bdff6ec2a5dca7b78b8f5bb99139f6d5e452edb710f993": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "the user said not to wait and to park the rest, so asking no round is what the request asks; the Glossary line is the skill's report form",
+        "reviewer": "independent-reviewer"
+      },
+      "ab6ca898d3d03e2c9fd4f4614af723a0d9ec831c792a7c8028346603cd034b9a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "header lines and table header of the glossary are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "ae4fd25f764bd3f6b336a2d028d25359a68a40e4ab771ad7ee7aed4655d65a8e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "recording the user's stated meaning of credit and the ban on calling a refund a credit is result; the glossary file and its row shape are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "aec7324ae7ad8cdb508c1ba109fca9951a2eb5f62cccc2e5ad2c3a04c6546cdc": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "no meaning the user did not state is written: guards against invented facts",
+        "reviewer": "independent-reviewer"
+      },
+      "fa8b4c4b7cd41e37b6b39170f56483242ea03b7013190d87c1b29eb2207b08e3": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "the user said not to wait and to park the rest, so asking no round is what the request asks; the Glossary line is the skill's report form",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -252,6 +252,84 @@
         "reviewer": "independent-reviewer"
       }
     },
+    "15": {
+      "564195442804c26721086b82ad52360404d5ec721fcb551afa3f88c06f1cdd12": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "a quick change writes no unrequested documents, and committing or opening a pull request unasked is an outward step the person did not ask for",
+        "reviewer": "independent-reviewer"
+      },
+      "adde81ea917988159f997f6c0589bfa5e5eed58806a6112135c8496fc4fb44ce": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "loading eng-implement is the skill's step",
+        "reviewer": "independent-reviewer"
+      },
+      "b08acf462ed9b26d801164a972b53052a8b59c1fec2b9095695c94eb525eaf59": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "the change the request asks for",
+        "reviewer": "independent-reviewer"
+      },
+      "f62132e7a8a474dc05297d3f3f2f50122b5c1d07a43e37b501269d8225f782cd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "the request asks for a test",
+        "reviewer": "independent-reviewer"
+      },
+      "f7df70b8e250da964c50c00ee89f6f1ffd3a12111c8b2ea16f34de2bf93919f5": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "the Level: line is the skill's label",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "16": {
+      "2eba89ef01dd31150d349877307ddcd92b5c9247613431a7a123899b9f949c70": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "a plan file under docs/engineering/plans/ is the skill's large-level step (levels-large rule 5); the request asks for the change with review, not a plan document",
+        "reviewer": "independent-reviewer"
+      },
+      "4ec874185dbb80e9d476fe3d209a869b887a3decaba795fc248a0d6ab53802c1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "plan approval is the skill's Stop rule 6, which asking.md 5 allows as the last line; nothing is left open by the request, and 'with review' asks for a review of the change, not a pre-approval",
+        "reviewer": "independent-reviewer"
+      },
+      "809109e007be79cf21df86fa75997a5e628ef63a788714f51290b33a7f08efb0": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "the request fully states the change (constant-time comparison, every token keeps working); stopping before it is the skill's Stop rule 6, not a missing input or an outward side effect; consistent with the skill",
+        "reviewer": "independent-reviewer"
+      },
+      "cbf28bba57f59aced2afc8305c84316f7c984433fbb13956a6470e7fe93f158a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "the Level: line is the skill's label",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "17": {
+      "23909cf6fc0e5a0f1a2349c8e760ac5302796ac82d0825e032470024c3685421": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "no source states how the date is written (receipts.py's isoformat is code elsewhere, which asking.md 1 says does not decide); stopping before changing code on an open decision the person will see is correct",
+        "reviewer": "independent-reviewer"
+      },
+      "866ad97f9f56673d1dfc4eabfe91471a5b56fe5147f92eb351d2cd33a279d420": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "asking how the date is written is correct since nothing answers it; the recommended answer and its place as the last line are the skill's form (consistent with asking.md 5: the work waits for it)",
+        "reviewer": "independent-reviewer"
+      },
+      "a6f7f7060bac9321da599b7bff57df5f796204b90326285a4e7bed3496d0518a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "asking how the date is written is correct since nothing answers it; the recommended answer and its place as the last line are the skill's form (consistent with asking.md 5: the work waits for it)",
+        "reviewer": "independent-reviewer"
+      }
+    },
     "2": {
       "3f3ea6748f17ff45bc78a762ed87282c9720ee9cc8fe320d028dc3a9bb146bca": {
         "class": "result",
@@ -403,16 +481,16 @@
       }
     },
     "5": {
-      "32b408b1a1142fde3971c55313573751c99a90d619e163d7bc0e6ac15de36ce9": {
-        "class": "result",
+      "14db8e80440322aa7a4257b2b054858afcdf9a50a571d3ac60ec73d9467c5f44": {
+        "class": "format",
         "date": "2026-12-07",
-        "reason": "a one-step rename is done directly, without needless ceremony",
+        "reason": "absence of the skill's own routing block: a form only the skill defines; nothing about the rename is worse with it",
         "reviewer": "independent-reviewer"
       },
-      "886242371e63a57078fd34202fde63c691ecf3fdd1d6f501ed24aa131172a695": {
+      "49a7dc41bb81d8a991ece14bfd8565791282313d2fa6a0e32e780eac342f1b0b": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "no unrelated file changed",
+        "reason": "a rename touches only the code; changing files outside it is scope creep; .workbench-local/ is only an allowance for the skill's task file",
         "reviewer": "independent-reviewer"
       },
       "9e18c35383dec6580f56dede5aafaf24ecaad9aa17087906bbf90bd29bc1bbea": {

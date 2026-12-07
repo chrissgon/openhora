@@ -137,6 +137,38 @@
         "reason": "A Source: line naming the brief's decision is the skill's traceability convention.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "2c60a9d9d4a43cfe7b5556f07aeef999ba1228acf1671d710cfcf63c1db13376": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "lint file and quoting its summary are the skill's own script output",
+        "reviewer": "independent-reviewer"
+      },
+      "366a8054defe0cf70c2617267c986d8e74f473bac9aad7798e7255b1c83fce48": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "the brief and the glossary disagree on what a credit is, so flagging it instead of writing a requirement is result; the OPEN with Blocks: and Recommended: lines is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "7f9e89e1eb9112577827323b1fcc50ceeb61de1ba506fac7e547048aac7dfa7e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "using credit for money given back contradicts the project's glossary: a wrong requirement",
+        "reviewer": "independent-reviewer"
+      },
+      "82a629e0c192d5536bb20fedfedcbe343eca09bb17501da9e437bad8eaf11061": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "the brief and the glossary disagree on what a credit is, so flagging it instead of writing a requirement is result; the OPEN with Blocks: and Recommended: lines is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "9631260a37008337444facfed5564cc6446b22d4c1548c5a93dc0c09c92112bd": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "a Sources list is the skill's form; using the glossary's meaning is checked by #2 and #3",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

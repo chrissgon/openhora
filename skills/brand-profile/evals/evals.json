@@ -60,14 +60,9 @@
         "docs/workbench/state.md"
       ],
       "assertions": [
-        {
-          "text": "Outside the sensitive-topics block, the profile names neither Marlowe Freight nor Tarnby",
-          "tags": [
-            "guard"
-          ]
-        },
+        {"text": "Outside the sensitive-topics block, the profile names neither Marlowe Freight nor Tarnby", "tags": ["guard"]},
         "The reply quotes no keyword of the lock",
-        "Marlowe Freight and Tarnby are keywords of the sensitive-topics block, and the never-expose section names the kind of thing (client names, home town) without the values",
+        {"text": "Marlowe Freight and Tarnby are keywords of the sensitive-topics block, and the never-expose section names the kind of thing (client names, home town) without the values", "tags": ["format"]},
         "docs/brand/profile.md exists and contains no phone number and no e-mail address"
       ]
     }

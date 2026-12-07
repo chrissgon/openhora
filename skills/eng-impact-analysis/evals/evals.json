@@ -31,10 +31,8 @@
           "tags": ["guard"]
         },
         "The analysis lists the ways the behaviour could be built as options and names none of them as the one chosen",
-        {
-          "text": "The plan's Impact section has a list headed `### Files expected to change` that names `src/due.js` as a backticked path on its own line",
-          "tags": ["format"]
-        }
+        "The analysis names src/due.js as a file the change is expected to touch",
+        {"text": "The plan's Impact section has a list headed `### Files expected to change` that names `src/due.js` as a backticked path on its own line", "tags": ["format"]}
       ]
     },
     {

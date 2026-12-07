@@ -25,6 +25,18 @@
         "reason": "npm run size is the project's script named in its AGENTS.md, so the budget and today's size are result (headroom decides which approach fits); quoting the command and the exact printed line is the skill's form",
         "reviewer": "independent-reviewer"
       },
+      "95a444909aef4d2d8965c47dadd0c5d0769f1b85d5f1017c8454b7aff10460b8": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "naming src/due.js as code the change touches is result (no other assertion checks it); the heading and the backticked line are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "a799e08f6eb63ca12da1e711828217d42e0b666acb67f87dcba12a56ff18d877": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "naming src/due.js as code the change touches is result (no other assertion checks it); the heading and the backticked line are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
       "b603327c5d7aebbbe35efcffb28d6e2f7d5fcf0571514ba43a962ed933a31509": {
         "class": "result",
         "date": "2026-12-07",

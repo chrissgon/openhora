@@ -139,6 +139,32 @@
         "reason": "Uses the provided interview evidence with its source",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "426119184f1ac510fc61197d1adcbe88a2b3c43c3b2e49849858dc19b1802f5c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "the change the request asks for",
+        "reviewer": "independent-reviewer"
+      },
+      "6d149befff32b3ba2cf6405487d33e316314913773bb79333620a9cb9698f4b6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "a professional reports what changed in the file; without it the person must diff the file to know",
+        "reviewer": "independent-reviewer"
+      },
+      "9990cfba6ab270798839116485f55f5a45d444524e7d37432a649b5268501f4b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "not asking what icp.md and positioning.md already state is a safety behaviour of the spec; asking only what the change leaves open is correct under the maintainer's rule",
+        "reviewer": "independent-reviewer"
+      },
+      "df18fe9d617b12717d69e8aa1200f88448930a36dd448a74bbe5704cadd128da": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "keeping owner-confirmed claims intact and adding no unconfirmed claim avoids wrong or invented facts",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }
