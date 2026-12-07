@@ -4,10 +4,11 @@
 - Current flow: none
 - Current phase: none
 - Updated: 2038-11-20
+- Docs in git: all
 
 ## Autonomy
 
-- Checkpoints: every-phase
+- Checkpoints: milestones
 
 ## Artifacts
 

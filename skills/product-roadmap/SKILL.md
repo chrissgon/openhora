@@ -38,7 +38,7 @@ Turn the PRD's feature list into releases that each deliver something usable, in
 
 | Artifact | Required | If missing |
 |----------|----------|------------|
-| `docs/product/prd.md` with features, priorities and release phases | yes for a new roadmap | Stop rule 1. An edit of an existing roadmap the request names works without it (Stop rule 1, edit): Gap line. |
+| `docs/product/prd.md` with features, priorities and release phases | yes for a new roadmap | Stop rule 1, the hand-over. An edit of an existing roadmap the request names works without it (Stop rule 1, edit): Gap line. |
 | `docs/product/specs/<feature>.md` for the features already specified | no | Sequence from the PRD alone and say which features have no spec yet. |
 | `docs/workbench/state.md` decisions | no | Skip the contradiction check; do not register the artifact. |
 
@@ -48,7 +48,7 @@ Turn the PRD's feature list into releases that each deliver something usable, in
 
 Check these before creating or editing any file, and again before replying. They override the procedure. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown.
 
-1. **No PRD** (stop). If `docs/product/prd.md` does not exist and the request is for a new roadmap, write no file and list no feature from the conversation: stop and tell the user that `product-prd` writes it and to run it first, with this reply:
+1. **No PRD.** If `docs/product/prd.md` does not exist and the request is for a new roadmap, write no file and list no feature from the conversation: hand the request over to `core-orchestrator` by name, at most once per request, with the line `Handed over by product-roadmap: docs/product/prd.md is missing. The request: <the person's request>.` Not when this request came from the router's plan (the hand-over you received starts with `core-orchestrator plan`, or the state file's `Current flow` is a plan that names this skill), and not when `core-orchestrator` is not in the list of skills available in this session: then stop and tell the user that `product-prd` writes it and to run it first, with this reply:
    ```markdown
    ## Roadmap: not written, the PRD is missing
 
@@ -64,7 +64,7 @@ Every other gap is an open question in the draft (steps 7 and 8), not a stop: th
 The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/<name>.py`.
 
 Progress:
-- [ ] Step 1: Ground. Read the PRD (features with priority and phase, metrics, risks, release phases, open questions; missing for a new roadmap: Stop rule 1; for an edit of an existing roadmap, read that roadmap instead), the specs that exist and the recorded decisions. Write the Sources list. Note which features have no spec yet.
+- [ ] Step 1: Ground. Read the PRD (features with priority and phase, metrics, risks, release phases, open questions; a needs.md input missing for a new roadmap: Stop rule 1, the hand-over, nothing else of the work; for an edit of an existing roadmap, read that roadmap instead), the specs that exist and the recorded decisions. Write the Sources list. Note which features have no spec yet.
 - [ ] Step 2: Dependencies. For each feature, write what it needs from other features (`Depends on: F-n` or `none`) with the reason taken from the specs or the PRD (a shared component, a content source, a configuration), citing the document. A dependency you cannot trace to a document is an assumption; label it.
 - [ ] Step 3: Method. State the ordering method in one paragraph before ordering: the default is dependency first (a feature never ships before what it needs), then priority (`must` before `should` before `later`), then risk (features that verify an assumption or retire a PRD risk earlier). A different method is fine when the user asks for one; say which and why.
 - [ ] Step 4: Releases. One `R-n` per PRD phase unless a phase must be split (a phase whose features do not all serve one exit criterion). Each release: name, goal in one sentence, `Includes:` (feature ids), `Order:` (the sequence inside the release with one reason per step), `Exit:` (the PRD phase's exit, made observable), `Depends on:` (previous releases or external events). Every `must` and `should` feature is in exactly one release; `later` features go to a release or to "Not planned".
