@@ -513,7 +513,7 @@ def narrowed_list(cov):
     return lines
 
 
-NONE_FORM_RE = r"^([a-z0-9][a-z0-9-]*) does not fit, because \S+"
+NONE_FORM_RE = r"^([a-z0-9][a-z0-9-]*) does not fit, because \S+ \S+"
 
 
 def outputs_list(cov):

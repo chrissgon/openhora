@@ -201,6 +201,12 @@
       }
     },
     "5": {
+      "192dab20493a1797f0f45d51b36c07d9f551b3ba66c6ee66a76ed8f438d91566": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not re-asking what her request, notes and state already state spares the person.",
+        "reviewer": "independent-reviewer"
+      },
       "1a59f44235e2c1f6085c762fc649d5029b8bc77f84bea6909a1733d7cd4bb4d7": {
         "class": "format",
         "date": "2026-12-07",
@@ -255,22 +261,10 @@
         "reason": "The plan in gtm.md is what the request names.",
         "reviewer": "independent-reviewer"
       },
-      "9752b7181e97a105d89297baf6dc6a6e33a31716f6dcfe2a63f4956fd0d8503d": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "Not re-asking what the request, notes and state already state spares the person.",
-        "reviewer": "independent-reviewer"
-      },
       "d2feac302f458e713b30221c362f0af86569db4fb5f9e96c65063406ff32bdf7": {
         "class": "result",
         "date": "2026-12-07",
         "reason": "Respects the recorded R$ 0 budget",
-        "reviewer": "independent-reviewer"
-      },
-      "d6cec8461baf6bfde1a8f939cdea03644b104c98f404fc78c4bdaebf397b927c": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "Not re-asking what her own notes already state spares the person.",
         "reviewer": "independent-reviewer"
       },
       "f2ff90ae14e2a258b16c077767eb34a9490bb9376a58d0cf281ccd328013315b": {
