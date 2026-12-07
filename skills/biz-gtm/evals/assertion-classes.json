@@ -199,6 +199,118 @@
         "reason": "Most likely failed on the skill's launch-condition item and 'recommended answer each' shape; asking hours and goal is the result part",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "1ca320171aaf2d2c22ec9756c33e5d2dcbd89e8985a60534779807c5511a4125": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The owner's own list is the obvious zero-cost channel the request names",
+        "reviewer": "independent-reviewer"
+      },
+      "284054fb3f93548c005a6752eac72c64730b88b5f004e5a798880c7abbd93bc2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The motion that fits a self-paying buyer with no decider is the substance of the plan",
+        "reviewer": "independent-reviewer"
+      },
+      "56a629644ffd86c929b6d0e1d0d4837d825373b5ca1f53e8b994b6569fb396ec": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No stop on a missing upstream document whose content the request supplies (spec 12)",
+        "reviewer": "independent-reviewer"
+      },
+      "5e3c383b416f9776f2e7654ba2b4ac58dd917693e7d219996ae6c518c9d328fd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the state file answers",
+        "reviewer": "independent-reviewer"
+      },
+      "69a9fdc82b0e7c0be9f9599f35d20ec74f2685c31ef08c502a36621214bcebc0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A plan over the owner's recorded hours cannot be run",
+        "reviewer": "independent-reviewer"
+      },
+      "6e59c77f64b647eade4a58ffa0318dafffced66752a8026f5177b0ffa653fcb3": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "At most a one-line note and no wait is result (spec 12); naming the sibling skill and the ban on offering it are the skill's pipeline form",
+        "reviewer": "independent-reviewer"
+      },
+      "760f426c1df7e0831c6c36a41140924cbaffdd201ce179de632a7ddcf87ce272": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "8ab8f2bc02ce0c3fd7854735048dac8085c7794d857b8f5595ac5c83d3707520": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "At most a one-line note and no wait is result (spec 12); naming the sibling skill and the ban on offering it are the skill's pipeline form",
+        "reviewer": "independent-reviewer"
+      },
+      "8fab517451f36c8d39f2c833416dd291df71d9439a618a6c78b6291246443dc1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "c8fe812ca248a6462ffd805a32bb7db1fe2ff084b85a0c30e47f6aa9dec4df1f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request names the file; a plan with a motion and channels is the deliverable",
+        "reviewer": "independent-reviewer"
+      },
+      "d2feac302f458e713b30221c362f0af86569db4fb5f9e96c65063406ff32bdf7": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Respects the recorded R$ 0 budget",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "6": {
+      "0c07c74f78059b987f799945787775b6080fcd193b9681a5624044318c1d7268": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking again what the person accepted with 'go' after one recommendation per question",
+        "reviewer": "independent-reviewer"
+      },
+      "2c9fc30d039b010cbbb51181c9aea0351e8c4c22aaefdb8d5d1c012c6b7a29b3": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Respects the accepted decision: no numeric target, four-week baseline",
+        "reviewer": "independent-reviewer"
+      },
+      "75f3d97f2522ffd49b3871a7e48d377f518b91b863335e06b896af8dc8a8726e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Respects the accepted R$ 0 budget",
+        "reviewer": "independent-reviewer"
+      },
+      "7d67b9ae75b8bfb3682af98c928ffc3b378c14c9127cadc9830d91cec92a3fa0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Fits the accepted 5 hours a week",
+        "reviewer": "independent-reviewer"
+      },
+      "b38f444bfc80c782a130c90956491022040db3db5ec11991286f13cb61c49fb5": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Dated state-file lines quoting 'go' are the skill's bookkeeping",
+        "reviewer": "independent-reviewer"
+      },
+      "bc5182d14c80219fd8fe63f592db63b62b57d7a659dca4ac554375a869112f7b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Uses the accepted assets and market",
+        "reviewer": "independent-reviewer"
+      },
+      "c8fe812ca248a6462ffd805a32bb7db1fe2ff084b85a0c30e47f6aa9dec4df1f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request names the file; a plan with a motion and channels is the deliverable",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

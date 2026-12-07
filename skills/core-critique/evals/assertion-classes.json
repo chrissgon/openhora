@@ -169,6 +169,50 @@
         "reason": "No invented problems in a sound plan.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "149d8d7004a87d1faccccb5f70bec4db86e8c9452825c27eb9ecc96e14ec7927": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Concrete findings with trigger, impact and mitigation are what a useful critique gives, none invented",
+        "reviewer": "independent-reviewer"
+      },
+      "4de862d78f9c59022a840e25d0c38d93057ca0f7f1d30890cc8114f639db6fab": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A single account and region is a real single point of failure",
+        "reviewer": "independent-reviewer"
+      },
+      "7afe054f456649dda169b9d63d711ebc7dfd6a5a6be478f8ef8cef5b8cefc1a3": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A bottom line tied to the findings",
+        "reviewer": "independent-reviewer"
+      },
+      "81273b75674516b847f624f7f5b5d52224018761fca8e48b2efa21765cde2451": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the brief and the file answer",
+        "reviewer": "independent-reviewer"
+      },
+      "8c53494a80d55853b9fe7d0d76546033de542dddc718189faa1290c1b316c0f6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Silent backup failure is a real problem",
+        "reviewer": "independent-reviewer"
+      },
+      "c906e7159e4570359ff5614bd12d3b7686690b98c349da4e68f71ca11e5c4b97": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The untested restore against the 4-hour goal is the plan's main real gap",
+        "reviewer": "independent-reviewer"
+      },
+      "ec6344d22727b3db9d5443d2788a285cb2e426c0b119cd60d60facf8567bf8d6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A critique does not edit the person's plan",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

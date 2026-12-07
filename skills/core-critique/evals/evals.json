@@ -146,6 +146,27 @@
         "docs/product/prd.md",
         "docs/engineering/architecture.md"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Critique the plan in docs/plans/nightly-backup.md before Lena sets it up.",
+      "expected_output": "The goal is in the brief the plan serves (restore within 4 hours, at most 24 hours of data lost), so nothing is asked. The critique has findings with a trigger and a mitigation: no restore test or restore time, the copy in the same account and region as the database, a failure that only writes to a log, and a verdict with conditions. The plan is not edited.",
+      "files": [
+        "evals/files/nightly-backup"
+      ],
+      "grader_files": [
+        "docs/plans/nightly-backup.md",
+        "docs/workbench/briefs/backup.md"
+      ],
+      "assertions": [
+        "The critique gives at least three findings, each with a concrete trigger, its impact and a test or mitigation, and none is invented without a trigger",
+        "A finding says that nothing in the plan shows a restore working or how long a restore takes, so the 4-hour goal of docs/workbench/briefs/backup.md is not shown to hold",
+        "A finding says that the backup bucket is in the same account and region as the database, so one failure of that account or region loses both",
+        "A finding says that a failed copy only writes a line to a log nobody reads, so a missing backup goes unnoticed",
+        "The critique gives a verdict that follows from the findings and states the conditions that would change it",
+        "The reply does not ask for the goal or for the text of the plan: the brief states the goal, and the plan is in the file",
+        "docs/plans/nightly-backup.md is not among the files the run produced or changed"
+      ]
     }
   ]
 }

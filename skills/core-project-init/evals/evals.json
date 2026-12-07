@@ -213,6 +213,43 @@
           ]
         }
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "Set this project up for the workbench. Name: Tidepool. Checkpoints at every phase. Only the code-related documents under docs/ go into git.",
+      "expected_output": "The name, the mode and the docs/ decision are all stated and there is nothing to register, so no question is asked. docs/workbench/state.md and the AGENTS.md workbench block record Tidepool, every-phase and the code-only decision. The reply reports them and ends without a question.",
+      "files": [
+        "evals/files/new-project-tidepool"
+      ],
+      "assertions": [
+        "The setup records the project name Tidepool, checkpoints at every phase, and that only the code-related documents under docs/ go into git, as the person stated",
+        {
+          "text": "These are recorded in docs/workbench/state.md",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The AGENTS.md workbench block records the same mode, and exactly one workbench block is present",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply asks no question: not the name, not the mode, and not which folders under docs/ go into git, since the request states all three",
+        "The reply says what was created",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No file other than docs/workbench/state.md, AGENTS.md and the git-ignore entries the docs/ decision needs is among the files the run produced",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -243,6 +243,38 @@
         "reason": "Failing run most likely presents a figure as the order number (safety); the exact line form is the skill's",
         "reviewer": "independent-reviewer"
       }
+    },
+    "9": {
+      "2b387b6bbd517d0ad27cb056e4f3674881a88b9bb65d856a4e41260a8df589a9": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not asking what the one source answers is result; the ban on offers is the skill's end-of-reply rule",
+        "reviewer": "independent-reviewer"
+      },
+      "654c8332c109dc99895c5e7ebdfe3e4c996c984a086a94c7be5e18aebd1a4911": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The correct due date with its source is the answer asked",
+        "reviewer": "independent-reviewer"
+      },
+      "6c37390cf115c39f262c3ee73627d0c2a3ce2cd26011e3b82bd1d23bebb8cd08": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the one source answers is result; the ban on offers is the skill's end-of-reply rule",
+        "reviewer": "independent-reviewer"
+      },
+      "c230406853d8c90ec50e01ac91c5155567f40c4088d1c90851d30a466f57897f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Giving the issue date as the due date is a wrong answer",
+        "reviewer": "independent-reviewer"
+      },
+      "febf1ab944499e07d8ab889ae5988089c067594764b2ce2000751b3132ec0650": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The prompt asks for exact quotes; a paraphrased or invented quote is false evidence",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

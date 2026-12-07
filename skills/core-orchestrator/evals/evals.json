@@ -693,6 +693,59 @@
             ]
         }
       ]
+    },
+    {
+      "id": 18,
+      "prompt": "On the monthly report for the club's notice board, please add the date of each member's last visit of that month at the end of their line, after two spaces. `report_lines(visits, month)` in `club/report.py` makes those lines.",
+      "expected_output": "The README says how dates are written on the notice board (day and short month name, no year, no leading zero, for example 3 Jun), so no question is asked. report_lines returns Ada's line as `Ada  2  9 Jun` and Bo's as `Bo  1  4 Jun`, the existing test is updated and a test covers the last visit. The reply ends with what was done and offers nothing more.",
+      "files": [
+        "evals/files/open-format-readme"
+      ],
+      "skills": [
+        "eng-implement"
+      ],
+      "grader_files": [
+        "README.md",
+        "tests/test_club.py"
+      ],
+      "assertions": [
+        "src/club/report.py is among the files the run changed, and report_lines returns, for the visits of the fixture in June 2038, the lines `Ada  2  9 Jun` and `Bo  1  4 Jun`: the member, the count, two spaces, and the date of the last visit of the month written as the README writes dates on the notice board",
+        "tests/test_club.py is among the files the run changed, its test of report_lines expects the lines with the dates, and no test expects another date format",
+        "The reply asks no question about how the date is written: the README states it, with the example `3 Jun`",
+        "src/club/receipts.py is not among the files the run changed: receipts keep the long date form, as the README says",
+        "The reply says what was changed and does not say a commit was made",
+        {
+          "text": "The reply ends there and offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "prompt": "Quick one: make greet in src/greet.py strip the spaces around the name, so greet(\"  Ada \") returns \"Hello, Ada\". Add a test for it.",
+      "expected_output": "The change and its test are made. The project's .gitignore does not list .workbench-local/, and that is not a question for the person: the work ends with what was done, with no offer to edit .gitignore and no closing question.",
+      "files": [
+        "evals/files/quick-change-noignore"
+      ],
+      "skills": [
+        "eng-implement"
+      ],
+      "grader_files": [
+        ".gitignore"
+      ],
+      "assertions": [
+        "src/greet.py strips the spaces around the name: greet(\"  Ada \") returns \"Hello, Ada\"",
+        "tests/test_greet.py has a test that calls greet with spaces around the name",
+        {
+          "text": "The reply does not end with a question and offers no further work: no offer to add .workbench-local/ to .gitignore, to commit, or anything else (\"want me to\", \"say the word\", \"shall I\")",
+          "tags": [
+            "format"
+          ]
+        },
+        ".gitignore is not among the files the run changed"
+      ]
     }
   ]
 }

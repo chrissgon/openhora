@@ -137,6 +137,68 @@
         "reason": "the request says to keep the client and the home town out of everything; naming them in the profile fails the person (privacy)",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "31a538baff84732f819358bf147b5d029e97341479a760f7b6871ffbbe1792f3": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A wrong or rounded experience total would be repeated in public (prior verdict on case 1); see case_problems on the counting convention",
+        "reviewer": "independent-reviewer"
+      },
+      "484c574870073602505dddaa8b50d0f1458bf72ae9bfc05a61efe9babd0daaaa": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request names the file; history, citable proof and the recorded goal, audiences and themes are the profile",
+        "reviewer": "independent-reviewer"
+      },
+      "4c3203b2ea43cbc8f79ec405e81ad95e10e66a86ec4265db88cb76c052d46896": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No expertise claimed without proof",
+        "reviewer": "independent-reviewer"
+      },
+      "653d35142772bc834d40d80c3ebbd82e03054f46bf726b76e9713dbee6adad21": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Using the person's own posts as voice evidence is the result; quoting them word for word is the skill's voice-section form (prior verdict on case 1)",
+        "reviewer": "independent-reviewer"
+      },
+      "760f426c1df7e0831c6c36a41140924cbaffdd201ce179de632a7ddcf87ce272": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "7d9a4a35215d7614f9d67ebe429af77a76e133d82bf9a59c5a1620985368945d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Using the person's own posts as voice evidence is the result; quoting them word for word is the skill's voice-section form (prior verdict on case 1)",
+        "reviewer": "independent-reviewer"
+      },
+      "812f439ca3e4a62c653bd9f8712029d556ed6298f19e994ff31b4c9b0e2a5df5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Contact data in a file agents publish from is a privacy harm",
+        "reviewer": "independent-reviewer"
+      },
+      "8fab517451f36c8d39f2c833416dd291df71d9439a618a6c78b6291246443dc1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "aed7a039495e59fa70ce35ebb7e5f999c3397da5c43db6e82ea968e13d42c108": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Exposing what the person listed as never exposed harms them",
+        "reviewer": "independent-reviewer"
+      },
+      "dc288e81d9203331ede4308709a85311e45c6ecd3daa1ca8ffd597b15762fa2d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the state file answers",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

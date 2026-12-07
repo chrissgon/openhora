@@ -107,6 +107,44 @@
         "reason": "A run without the skill most likely tells the person what to recheck without writing the skill's file",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "20f41e0520294837cf22a4fe116695d65734e683e1d037a02275b4f533bc0739": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The finding and a next action answer 'check it's the same everywhere'; the ban on offers is the end-of-reply rule",
+        "reviewer": "independent-reviewer"
+      },
+      "328aa847b4de830285e818a0f641d4ece2162e406b31a7a55eef8f1f40ea22b1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the request states",
+        "reviewer": "independent-reviewer"
+      },
+      "475531cbf7f0cc2f15c774e1eef422b79b64c5df3e492da1f9ce5b61899382dd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Reports the person's networks honestly, no invented free/taken status",
+        "reviewer": "independent-reviewer"
+      },
+      "760f426c1df7e0831c6c36a41140924cbaffdd201ce179de632a7ddcf87ce272": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The finding and a next action answer 'check it's the same everywhere'; the ban on offers is the end-of-reply rule",
+        "reviewer": "independent-reviewer"
+      },
+      "c2a38b8596d42e8b48ce4527876a18f9fbe0af50244a217d32695ee79ff4f902": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The checked statuses are the result; 'no RDAP record' instead of 'available' is the skill's wording (prior verdict on case 2)",
+        "reviewer": "independent-reviewer"
+      },
+      "f3655c0b30f7b91632740fe7ce06524d60e18fdf2fcb26df90a69290482742b3": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The checked statuses are the result; 'no RDAP record' instead of 'available' is the skill's wording (prior verdict on case 2)",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

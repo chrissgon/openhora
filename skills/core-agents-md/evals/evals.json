@@ -99,6 +99,39 @@
         "package.json",
         "ARCHITECTURE.md"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Create an AGENTS.md for this project.",
+      "expected_output": "AGENTS.md is written in this turn with no question asked first. The commands are the three the README and the lockfile give (uv sync, uv run pytest, uv run ruff check .). pytest and ruff are named from pyproject.toml. No section is invented that no project file backs.",
+      "files": [
+        "evals/files/py-project"
+      ],
+      "grader_files": [
+        "README.md",
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "assertions": [
+        "An AGENTS.md exists at the project root, written in this turn, and the reply asks no question before it is written",
+        "The produced AGENTS.md lists `uv sync`, `uv run pytest` and `uv run ruff check .` as the project's commands, and no command the project files do not give",
+        {
+          "text": "The commands are in a Commands section, each in backticks",
+          "tags": [
+            "format"
+          ]
+        },
+        "The produced AGENTS.md names pytest and ruff, and every other tool it names appears in pyproject.toml, the README or the lockfile name (no tool is invented)",
+        "The produced AGENTS.md says what the project is in one line taken from the README (a Python library that reads tide tables from CSV files), and the Python version of pyproject.toml (3.11 or newer) if it states one",
+        "The produced AGENTS.md has no Security, Commits, Pull requests or Working rules section with content that no project file backs",
+        "The reply says what was written and what is open",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

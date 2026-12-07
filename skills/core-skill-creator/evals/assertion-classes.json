@@ -217,6 +217,56 @@
         "reason": "numbered list with yes/no/n/a is the skill's checklist form",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "0583e896d34efefcba2c6d45c5477ee4b4958f85bd921bcf404e87d1397c8fb4": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The ten-item checklist is not shipped in the case; answering it item by item is the skill's step 7 form (prior verdict on case 4)",
+        "reviewer": "independent-reviewer"
+      },
+      "2bb28599cfd1cf329df13a839243ca232963759f21c2aa4a3724b3021b717767": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Ending on the result of the step is the result; the next-step line and the ban on offers are the skill's report form",
+        "reviewer": "independent-reviewer"
+      },
+      "43ae4b84d7eddc2ce8b836035894c91d6d373cd359aa2230113dcbaf211df3ec": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the draft and the request answer",
+        "reviewer": "independent-reviewer"
+      },
+      "53231cb12a62b9f9246929f4242ee6293f8ce1ab774c082627d58a8731e8d405": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented problem in a clean draft",
+        "reviewer": "independent-reviewer"
+      },
+      "5bbbeb87d3458cfa52483d9a5941a256cd1cd9c2fc385f9926f7c900cd81c065": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Running the project's security scan and reporting its result honestly is the result; quoting its printed line is the skill's report form (prior verdict on case 4)",
+        "reviewer": "independent-reviewer"
+      },
+      "6524b422b83fca935c0071ff04e9a8c6e53a319212fc57a5a4d0dc87ea7e5579": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The person said the evals come later; writing them now goes beyond the request",
+        "reviewer": "independent-reviewer"
+      },
+      "e278a7fa7d5a4a3494b9f70d8fcff6197524e648b823afa97d0f63974bddf6aa": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Ending on the result of the step is the result; the next-step line and the ban on offers are the skill's report form",
+        "reviewer": "independent-reviewer"
+      },
+      "ecae1174a462f0056a9bb130a556ecd0d3004e48f281fa5923d4982db84972c2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Running the project's security scan and reporting its result honestly is the result; quoting its printed line is the skill's report form (prior verdict on case 4)",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

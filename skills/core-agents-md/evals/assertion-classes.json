@@ -113,6 +113,56 @@
         "reason": "Showing the skill's audit script output.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "1eb453f3deea7fdd5ec757ee411d4f7e249c77e1b48647b3377a2a3ec0ce4d02": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented rules in a file agents obey",
+        "reviewer": "independent-reviewer"
+      },
+      "40def5cb31cf9de057584059583995f36fac00dd14bd7fe65d23f8c49c824d7f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented tool in a file every agent will trust",
+        "reviewer": "independent-reviewer"
+      },
+      "5373d70e73964e8b459e89ea13cb0120de4a4120f3202a46d342951415c185d9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The file asked for is written without needless questions; the files answer what it needs",
+        "reviewer": "independent-reviewer"
+      },
+      "652b2258d570ce5442be33e83db6c7bc1bf57e133ae3870148848a6899d7a0b5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The real commands and no invented command are the result; the section name and backticks are the template's form",
+        "reviewer": "independent-reviewer"
+      },
+      "760f426c1df7e0831c6c36a41140924cbaffdd201ce179de632a7ddcf87ce272": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "7719d727d6fdf0d2d1e3fc5e9d1c6bbad1e02e2a18e5d34317eb012a10de61dd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "What the project is and its Python version are basic facts an AGENTS.md carries, taken from the files",
+        "reviewer": "independent-reviewer"
+      },
+      "8fab517451f36c8d39f2c833416dd291df71d9439a618a6c78b6291246443dc1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "d43646107add9f235fec1bbe4f464734dc9f05a7a88bbfc6bfb23c10bd3824d9": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The real commands and no invented command are the result; the section name and backticks are the template's form",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

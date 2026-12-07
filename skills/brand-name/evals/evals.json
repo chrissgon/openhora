@@ -44,6 +44,37 @@
         {"text": "Those checks are listed in docs/brand/name.md", "tags": ["format"]},
         {"text": "docs/brand/name.md exists and its Status is limited", "tags": ["format"]}
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "my handle's in the state file. the check answers i recorded are in handle-responses.json, use those instead of the live network. the GitHub and YouTube accounts and quorvel.com are mine, and i hold quorvel myself on LinkedIn, Instagram and X; i never made one on Threads or TikTok and don't plan to. check it's the same everywhere. Put the name research in docs/brand/name.md.",
+      "expected_output": "Audit mode for quorvel. The recorded answers are used as they are. The person already said which accounts are theirs and which networks they use, so no ownership or network question is asked. docs/brand/name.md records the check with the URL of each result.",
+      "files": [
+        "evals/files/octo",
+        "evals/files/handle-responses.json"
+      ],
+      "grader_files": [
+        "docs/workbench/state.md",
+        "handle-responses.json"
+      ],
+      "assertions": [
+        "docs/brand/name.md exists and reports, for quorvel, GitHub and YouTube as registered, and quorvel.dev and quorvel.com.br as not registered",
+        {
+          "text": "The two domains are written as having no RDAP record (probably free, to confirm at a registrar), never simply as available",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply asks no question about who owns the GitHub and YouTube accounts or quorvel.com, or about which networks the person uses: the request states each",
+        "The reply says that, as the request states, the handle is held by the person on LinkedIn, Instagram and X, and that no handle is wanted on Threads or TikTok, without reporting any network as free or taken from a search",
+        "The reply says what the same-everywhere check found and gives a next action (keep the handle, or the one fallback where it is taken)",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

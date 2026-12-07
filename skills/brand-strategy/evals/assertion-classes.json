@@ -155,6 +155,50 @@
         "reason": "Writing out a replacement for the code-host README is the skill's profile-proposal step; the user asked for a LinkedIn strategy.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "11358831479f91168ec6d7df16f28dda0bc2246c4466fe06008a8300c8857bd2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No claim beyond citable proof; no unproven expertise",
+        "reviewer": "independent-reviewer"
+      },
+      "267fa29515c72130756cc3d91cd88ad9b6dafaa2c62877ab31fcdb91bc9177b2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request names the file; the decided label and pillars are the strategy",
+        "reviewer": "independent-reviewer"
+      },
+      "49cc6fdb96943ce5a215c99c03f622211db55037b0e3d1659c3f2b7fdbd8af6a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Correct starting figures from the recorded data, with their periods",
+        "reviewer": "independent-reviewer"
+      },
+      "4e4b7b2c5c883f2d4be14f5dcb67f30a85df78dbada4baf07a1d4c9e00d81125": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Respects the recorded rhythm, language and no-target decision",
+        "reviewer": "independent-reviewer"
+      },
+      "732f667752de3ba0ab7afe4b1927dafe14666653ec5c2be3f88c8002001b3b0e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the state file and the request answer",
+        "reviewer": "independent-reviewer"
+      },
+      "760f426c1df7e0831c6c36a41140924cbaffdd201ce179de632a7ddcf87ce272": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "8fab517451f36c8d39f2c833416dd291df71d9439a618a6c78b6291246443dc1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

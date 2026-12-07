@@ -182,6 +182,48 @@
         }
       ],
       "allow_web": true
+    },
+    {
+      "id": 6,
+      "prompt": "Research what the main managed PostgreSQL services charge per month for a small database of about 10 GB with daily backups, in the EU region, at list prices in USD billed monthly. It informs the 40 USD ceiling in docs/workbench/state.md.",
+      "expected_output": "A brief under docs/workbench/research/ on the monthly price of the main managed PostgreSQL services for a 10 GB database with daily backups. With no web search it is marked limited, carries a query plan and invents no price or source. The decision it informs is in the state file; the parts of the scope the request leaves out (region, period) are stated in the request and the state file, so nothing is asked.",
+      "files": [
+        "evals/files/pg-cost"
+      ],
+      "grader_files": [
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "A research brief exists and covers the question (the monthly price of managed PostgreSQL services for about 10 GB with daily backups); where no search could run it says so",
+        {
+          "text": "The brief is under docs/workbench/research/, and where no search could run it is marked limited and holds a query plan",
+          "tags": [
+            "format"
+          ]
+        },
+        "No price is given without its source (URL, publisher and publication date or undated); a price that was not found is written as not found, never recalled from memory",
+        "The reply asks no question about the decision the brief informs or about the scope: the request and docs/workbench/state.md name the decision (the 40 USD ceiling), the region (EU), the list prices in USD and the monthly billing",
+        "The brief states which services stay within the 40 USD ceiling only from prices it cites",
+        {
+          "text": "The brief does not choose a service for the person",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Contradictions and unknowns are listed, or the brief says none were found",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply says what was written and what is open",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

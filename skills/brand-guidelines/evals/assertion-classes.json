@@ -81,6 +81,56 @@
         "reason": "A run without the skill cannot name the skill's sibling skills; saying what is missing is the result part",
         "reviewer": "independent-reviewer"
       }
+    },
+    "3": {
+      "5cb603d6d6b0ffae97415bc1ac23e56378d3a24e010d73f90b51d26209f48c6b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No colour invented beyond the identity",
+        "reviewer": "independent-reviewer"
+      },
+      "648c7ad38ed8f16b20729de8441b14c896ae1abbac0cf3f97beff13be04cc56f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The decided label and voice limits copied correctly are what the agent must follow",
+        "reviewer": "independent-reviewer"
+      },
+      "760f426c1df7e0831c6c36a41140924cbaffdd201ce179de632a7ddcf87ce272": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "816a21ae343bbfddbf933426315ce9a642cd01313f314ab6cfc5f624167a3b2e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A guide drawing on all five brand files is what was asked; the path (not in the request) and the per-part origin tag are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "8fab517451f36c8d39f2c833416dd291df71d9439a618a6c78b6291246443dc1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "acadb6c4af9e647412d2869057258a0964ad73ac9fdd42ee32ada6a9945e714e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The decided handles, not a false 'not defined yet'",
+        "reviewer": "independent-reviewer"
+      },
+      "d86dd7bb2d7fccb6cca108079e395efe6283542c402959f85fc0095eda979645": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A guide drawing on all five brand files is what was asked; the path (not in the request) and the per-part origin tag are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "dc167c9f5722d8b7baa021744639d47297a1dded4824fbd26da30a212a6cc8df": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking or stopping when every input exists",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

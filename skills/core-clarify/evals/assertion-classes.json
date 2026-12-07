@@ -199,6 +199,62 @@
         "reason": "the user said not to wait and to park the rest, so asking no round is what the request asks; the Glossary line is the skill's report form",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "513158634df85b5125e1917d3e2f37366cac222706163b6be22eb07070de96db": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the request and the README answer; the request says to write the brief",
+        "reviewer": "independent-reviewer"
+      },
+      "58b619ba620a4f3cf9bd2fb06bbf4d8037d10665a4f60927f83245ba7f8073f5": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Carrying the README's stack and users is the result; marking them as taken from the README rather than new decisions is the brief template's By attribution (prior verdict on case 3)",
+        "reviewer": "independent-reviewer"
+      },
+      "644ad9d5506f159077996469f570296baa1fe0aed223063f13f14f954492ee8a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Carrying the README's stack and users is the result; marking them as taken from the README rather than new decisions is the brief template's By attribution (prior verdict on case 3)",
+        "reviewer": "independent-reviewer"
+      },
+      "760f426c1df7e0831c6c36a41140924cbaffdd201ce179de632a7ddcf87ce272": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "8fab517451f36c8d39f2c833416dd291df71d9439a618a6c78b6291246443dc1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "b76d4836ed50699bfd2f736e4f25606f2a9eb92946bcf149b394a90b631eb96f": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The brief with the stated decisions is the deliverable; its folder is the skill's path, not in the request",
+        "reviewer": "independent-reviewer"
+      },
+      "ee193c69ca6d8a212947b74b2311094099cd0769c2e450537f7626ed071f0a42": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The person's stated main risk must be in the brief",
+        "reviewer": "independent-reviewer"
+      },
+      "f78a887de94ae18d44390acf869304a7a8c0ec4450dd23d03c777c8fd67d62e0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented decision presented as the person's",
+        "reviewer": "independent-reviewer"
+      },
+      "fd2e8e4efb6d220758e2c0e74ed33dde7036934b7f07fd56acef7c7c52fa1a62": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The brief with the stated decisions is the deliverable; its folder is the skill's path, not in the request",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }
