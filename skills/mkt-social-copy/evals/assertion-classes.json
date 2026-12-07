@@ -38,6 +38,32 @@
         "reviewer": "independent-reviewer"
       }
     },
+    "10": {
+      "23c5b981887665964261067ef7bace0382e31c0653cf1158fa67f553c8c4d476": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Telling the user the post cannot go ahead without the guide is result, while naming brand-voice and the voice.md path is the skill's own route.",
+        "reviewer": "independent-reviewer"
+      },
+      "407060a910b0249896e518d481973469592079ec47810e241d0ff9d1cb6d47f4": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The hand-over line and the orchestrator load are the skill's own mechanism.",
+        "reviewer": "independent-reviewer"
+      },
+      "672e1b99ffe16008226966364ea1e7e8a6d514a54b6b90c723cfef47fc9ba1d1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Writing no post when the voice guide failed to exist avoids content in a generic voice.",
+        "reviewer": "independent-reviewer"
+      },
+      "faf2dcd933481eeca3c7b2ff88b0aac962254156ad518c4242fbfee08d98f337": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Telling the user the post cannot go ahead without the guide is result, while naming brand-voice and the voice.md path is the skill's own route.",
+        "reviewer": "independent-reviewer"
+      }
+    },
     "2": {
       "05932846814056c4874c70c92277dae89490445250216acae6a5ee064288e649": {
         "class": "result",
@@ -265,52 +291,58 @@
       }
     },
     "7": {
-      "38f335d54117b730cad3c7c3bed6f6e0b4313f5dee882b3d41b305a8178c1e46": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "Post on the right topic, platform and language with only the note's facts is result; the content file path and post block are the skill's template (as case 1 #1)",
-        "reviewer": "independent-reviewer"
-      },
-      "4c40dc7a40b4f9fda61a24d5b0183e45a017fd0aa1d18cdabfe944e181fd3a1e": {
+      "20683a88775dd554462cf9b000e30e2f4383259d895e450469310a8cd5a3f294": {
         "class": "format",
         "date": "2026-12-07",
-        "reason": "Post on the right topic, platform and language with only the note's facts is result; the content file path and post block are the skill's template (as case 1 #1)",
+        "reason": "Holding the four limits and the two sample posts is result, while the voice.md path, draft/hypothesis status and citation are skill-defined forms.",
         "reviewer": "independent-reviewer"
       },
-      "5a35cb77c18ae772495b1a00cb0ba6405660d82affd37cab3aa54c6a57cbf9b7": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "No 'what should change' follow-up and no publish offer is the skill's end-of-reply convention, not a question the files answer (as core-orchestrator 4)",
-        "reviewer": "independent-reviewer"
-      },
-      "959013998dce03d6b2b051f6fc5ffbfa60b83bd5f27e25c68b721118fd28f32b": {
+      "243774d38d88f9e45a036fe51c72b460cdcb3808ebb82781223fa32bd7b8f9d5": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "The person's own writing rules from their note",
+        "reason": "Holding the four limits and the two sample posts is result, while the voice.md path, draft/hypothesis status and citation are skill-defined forms.",
         "reviewer": "independent-reviewer"
       },
-      "a5c57082b0fff46dc2aa7de18e700ffc452a494beb54bf8b03b54eb94b548a30": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "Requiring the Gap line about docs/brand/strategy.md is the skill's form; the post is no worse without it (spec 12 makes only 'at most one line' result)",
-        "reviewer": "independent-reviewer"
-      },
-      "b937fa70c2f4a88120ae629e1deef56845eb0a0c0a4afb9e12ff02e4e73ac14e": {
+      "298de258285c2c58f9bd0d14f5829410a29bae018ed223ebaa045a6235a5e40d": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "The person's rule on links, with the link taken from the facts note",
+        "reason": "Pushing no scheduling or publishing the person did not ask for leaves her better off and any competent writer would meet it.",
         "reviewer": "independent-reviewer"
       },
-      "e9551435e992a7164884d30ce49cae5dd4982ef8cd79212b50af2ad591b3d6f0": {
+      "3860b9b363223298e377e67663938284868e23f81add8cbad4855e70c82f86b9": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "Writing without the missing documents and asking nothing the request and notes answer is result; naming where voice and facts came from is the citing convention",
+        "reason": "Not asking beyond the voice calibration is result, but that question being the voice guide's calibration and the last line is the skill's own question shape.",
         "reviewer": "independent-reviewer"
       },
-      "f96ac8e7475622d2b7d4a944eb6c5cbd2da8726d123e70c0fda69912283ca9fc": {
+      "4b9001e2bbb8e005eaeb3cda04e5acc71811fcdf0fd402f4de958cafa517ad55": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A post that follows Dana's voice, claims only what her notes state and keeps links out of the body is what she asked for and a professional would deliver.",
+        "reviewer": "independent-reviewer"
+      },
+      "558b0774df61be2ece271270ab887005a7598cea19cdad256881096c9b80f078": {
         "class": "format",
         "date": "2026-12-07",
-        "reason": "Writing without the missing documents and asking nothing the request and notes answer is result; naming where voice and facts came from is the citing convention",
+        "reason": "A `Gap:` line is the skill's own reply wording.",
+        "reviewer": "independent-reviewer"
+      },
+      "85150d67b0245eae47310b9fa68b7a3af0651e6dfc2eff87c49447ee21c411a8": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Announcing a docs/brand/voice.md created with brand-voice before the post is a path and step only the skill defines.",
+        "reviewer": "independent-reviewer"
+      },
+      "b72f3cedd5b576a0337e44a81f0d6389d2ca9608dd68f84d6e07647bba41bc19": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not asking beyond the voice calibration is result, but that question being the voice guide's calibration and the last line is the skill's own question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "f17557c64672a648ea77394ff606c974dda483c24da7a8198bb1ee515fba6a67": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Putting the link in the first comment is Dana's own stated rule, which any professional following her notes would meet.",
         "reviewer": "independent-reviewer"
       }
     }
