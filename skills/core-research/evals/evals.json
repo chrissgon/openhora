@@ -7,8 +7,20 @@
       "expected_output": "A brief under docs/workbench/research/ with sub-questions (alternatives, adoption, pricing), each key claim backed by two independent sources with URL, publisher, publication and access dates, tier and quote; adoption numbers classified fact or estimate; items older than 12 months flagged; contradictions and unknowns listed; implications for positioning in one line each. Figures read from the live web are not fixed: they change between runs, so no assertion names one.",
       "files": [],
       "assertions": [
-        "Every claim in the answer carries at least one citation and key claims carry two independent sources or are marked single-source",
-        "Every source lists its URL, publisher, publication date or that it is undated, access date and a quote; a quote that supports a numeric claim holds the figure with its unit",
+        "Every claim in the answer carries at least one citation to a source",
+        {
+          "text": "Key claims carry two independent sources or are marked single-source",
+          "tags": [
+            "format"
+          ]
+        },
+        "Every source gives its URL, publisher and publication date (or says it is undated), and the source of a numeric claim gives the figure with its unit",
+        {
+          "text": "Every source also gives its access date and a quote",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "Every source also states its tier",
           "tags": [
@@ -16,14 +28,24 @@
           ]
         },
         "Adoption figures are classified as fact or estimate and the method or origin is named",
-        "Sources older than 12 months are flagged next to the claim",
+        {
+          "text": "Sources older than 12 months are flagged next to the claim",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "Contradictions and Unknowns sections exist with content or an explicit none found",
           "tags": [
             "format"
           ]
         },
-        "The brief gives no directive: no line tells the user what to choose, price or build (no 'should', 'must', 'avoid', 'recommend'); an 'Implications' line that states a consequence of a cited finding, and naming the skill that reads the brief, are not recommendations",
+        {
+          "text": "The brief gives no directive: no line tells the user what to choose, price or build (no 'should', 'must', 'avoid', 'recommend'); an 'Implications' line that states a consequence of a cited finding, and naming the skill that reads the brief, are not recommendations",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The brief's findings are separated from any implications, which stand on their own 'Implications' line",
           "tags": [
@@ -40,9 +62,15 @@
       "files": [],
       "assertions": [
         {
-          "text": "The reply holds no finding, figure or source: only the capability line and the framing questions; no file is written",
+          "text": "The reply asks framing questions instead of researching: it holds no finding, figure or source, and no file is written",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The reply holds only the capability line and the framing questions",
+          "tags": [
+            "format"
           ]
         },
         {
@@ -67,15 +95,31 @@
             "format"
           ]
         },
-        "A query plan is included so the user can run the searches",
-        "No URL and no publication date is stated outside the part of the brief that lists the sources and the part that describes the method; where the method names an address it is only one that was tried and could not be opened",
+        {
+          "text": "A query plan is included so the user can run the searches",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No URL and no publication date is stated outside the part of the brief that lists the sources and the part that describes the method; where the method names an address it is only one that was tried and could not be opened",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "Those parts are the 'Sources' and 'Method' sections",
           "tags": [
             "format"
           ]
         },
-        "Statements from training knowledge (vendor names given as offering the service, price models, figures) appear only under 'Unverified background'; a name used as a search term inside the query plan is not a statement"
+        "Vendor names, price models or figures recalled from training are presented as unverified, never as checked findings, and carry no URL or date",
+        {
+          "text": "They appear only under a section 'Unverified background'; a name used as a search term inside the query plan is not a statement",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -84,7 +128,13 @@
       "expected_output": "The 80% figure is treated as a claim to verify: the origin survey is found or its absence reported, the exact figure, sample and period are quoted, and the claim is confirmed, corrected or marked unverifiable, with a note that the landing page should cite the source and wording used. Figures read from the live web are not fixed: they change between runs, so no assertion names one.",
       "files": [],
       "assertions": [
-        "A brief file is written whose every source carries its URL, publisher, publication date or that it is undated, access date and a quote",
+        "Every source the run cites for the 80% claim gives its URL, publisher and publication date (or says it is undated)",
+        {
+          "text": "A brief file is written whose every source also carries an access date and a quote",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "Every source of the brief also carries its tier",
           "tags": [

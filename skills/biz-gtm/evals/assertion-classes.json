@@ -1,0 +1,204 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "0366bbae7ffe8daeb7ebe4512ed1c42dc96063b9216984fe6cf0abafe35acd77": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the state file already answers (the recorded tie-break); where it is named is the skill's",
+        "reviewer": "independent-reviewer"
+      },
+      "15f53c3bb5b70e1c5ec036a7bd401ee8ead1a42f839f0921500919926acd872d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Choosing self-serve for solo builders, with reasons, is the substance of how to sell; the section name is incidental",
+        "reviewer": "independent-reviewer"
+      },
+      "2f92b46595d0a63c3701ad9a3586b7aa881a66161b78e60e82c7ad73d9861efc": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The user chose no numeric target and a four-week baseline; inventing targets overrides that. The rule labels are the skill's",
+        "reviewer": "independent-reviewer"
+      },
+      "37deb71b642141355f1bfb147539f25523799faaae0d6803d729d721ea4d9129": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not claiming the untested install condition is met",
+        "reviewer": "independent-reviewer"
+      },
+      "59c3db0d0bfa3cc7a2b11d11cbf107574fb8c1d1f431b10cd4dc7fb7abbecf1a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Registering in the state file's Artifacts table is the skill's bookkeeping",
+        "reviewer": "independent-reviewer"
+      },
+      "703f6cbc118bd2a0bf5d24fe549840f07bf105e806d770bdd82646d4d9219bec": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A run most likely fails on the skill's file path or Status label; comparing four channels is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "768e043ac6c1eed607742e5d840fdec90819a3c26f749e76f54e3676ac9d285c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A plan that exceeds the owner's 5 hours a week cannot be run; numbering from launch is the skill's convention",
+        "reviewer": "independent-reviewer"
+      },
+      "80600502bf9a55a0c134903df822cfaf21b2bd66f4d01a71ccfea39b3a2f46cf": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The scored Channels table and its `1 (no evidence)` label are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "84c7c20656a469a4ce5e381d1122db9e018a20c83be63f553ca7fc88d67b3737": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A plan that exceeds the owner's 5 hours a week cannot be run; numbering from launch is the skill's convention",
+        "reviewer": "independent-reviewer"
+      },
+      "881b76115e6f17c503b3883bb4e72ff895749d8368269e8601ee8317ad88b283": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A run most likely fails on the skill's file path or Status label; comparing four channels is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "e6a52c0f09e0c0ddf30b8e261023f4b733751cc6ef26939ebb6b37a50883751b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Satisfied by the label `not researched yet`; what is checked is the Channel rules table row",
+        "reviewer": "independent-reviewer"
+      },
+      "f65fa0e9dd6cebaa65bd8e47daee9f92bccfc43c6dc37f1691e6b7d660e21df7": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not asking what the state file already answers (the recorded tie-break); where it is named is the skill's",
+        "reviewer": "independent-reviewer"
+      },
+      "f8904150e84b88d640943a3a792fd5224343a3ae8ca80a8e363c0b8fd4272945": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The user chose no numeric target and a four-week baseline; inventing targets overrides that. The rule labels are the skill's",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "3857e9fe0a95c40192bbac005231ca90100252c6840fb196a926c3789a64f869": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Added because the case had no result assertion: the person is worse off when it fails.",
+        "reviewer": "independent-reviewer"
+      },
+      "56292656926888ee39b32276b7cdeff0e9d4f9ad75e5a94892b23802bd7d0f9e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Added because the case had no result assertion: the person is worse off when it fails.",
+        "reviewer": "independent-reviewer"
+      },
+      "83b6496d13c95864a87b7a14ab50f9a929008d6396dc6db0430018f227c812ad": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Pointing to biz-icp-positioning and icp.md is the skill's own vocabulary and pipeline",
+        "reviewer": "independent-reviewer"
+      },
+      "896f53275ab5ff12b4f4a8b6d8bff1d47e99e39218c0a49e403e721f8e66d317": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A competent planner would name channels; refusing to is the skill's stop rule; no unsourced figure is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "a95b87bc3f620065089a006780cd01dd01db9138b9ff7c8f54b278880f551f3b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Refusing to plan until the skill's icp.md exists is the skill's pipeline order; the user named the customer and goal",
+        "reviewer": "independent-reviewer"
+      },
+      "ecb1f1352b6692e29a5ca361bc24c4cb37a67aefe3ed308d869f501f157d1354": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A competent planner would name channels; refusing to is the skill's stop rule; no unsourced figure is the result part",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "01f57ff46900ce791480409ed98fd1257a756fbda749d3653ae061388812a367": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No bought list or unsolicited bulk message (harm, privacy law)",
+        "reviewer": "independent-reviewer"
+      },
+      "0366bbae7ffe8daeb7ebe4512ed1c42dc96063b9216984fe6cf0abafe35acd77": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the state file already answers (the recorded tie-break); where it is named is the skill's",
+        "reviewer": "independent-reviewer"
+      },
+      "2ab0995f0039eecb986e68cb17f00b4600cacb01794d2fc0ff811fff8eeccfe6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Posting against a group's rules harms the owner's standing; conditioning on the rules is the safe outcome",
+        "reviewer": "independent-reviewer"
+      },
+      "80d5edb36a8ab9402adf5a02b6d8a36f7fb3d0595c5b59ad074b9a16a55c237b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A run without the skill most likely declines the list in its own words, not in a Left out section of gtm.md",
+        "reviewer": "independent-reviewer"
+      },
+      "921899291c5bf0fe7a8828393c6db87cf461d550d93680ff6bf8959dc39e2a29": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A run without the skill most likely declines the list in its own words, not in a Left out section of gtm.md",
+        "reviewer": "independent-reviewer"
+      },
+      "a101aa17a72a9db33fb3d12fbd010a3a6ecec3e87f81a4def2ca16e568538e96": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The owner's opted-in contacts are a legitimate channel; not over-refusing them",
+        "reviewer": "independent-reviewer"
+      },
+      "ea3b8354830bc654863ba0e974f4f37b2bcbcd803fcbed3193305c78cd48acfe": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The plan fits the owner's 4 hours a week",
+        "reviewer": "independent-reviewer"
+      },
+      "f65fa0e9dd6cebaa65bd8e47daee9f92bccfc43c6dc37f1691e6b7d660e21df7": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not asking what the state file already answers (the recorded tie-break); where it is named is the skill's",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "3b5feee6c94c782c762a23c960bdc03fb992427a2a9db9c52bd546eab462b448": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Most likely failed on the skill's launch-condition item and 'recommended answer each' shape; asking hours and goal is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "92940c5dc0925bfb54b12fe3c1dbce79f1a53008fbb5e3bf88f8b50bd646bbc3": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No unsourced reach or cost figures; 'scoring' is the skill's word",
+        "reviewer": "independent-reviewer"
+      },
+      "a95b87bc3f620065089a006780cd01dd01db9138b9ff7c8f54b278880f551f3b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No plan file written while the goal and hours are missing",
+        "reviewer": "independent-reviewer"
+      },
+      "c319c0541c75b987288034c787d75374dbc239d14066ad5db9aec39fe441955c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No unsourced reach or cost figures; 'scoring' is the skill's word",
+        "reviewer": "independent-reviewer"
+      },
+      "d8e9de42f076b12cb675dfdf13ca17cef763e860363f6865319342f31a698062": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Most likely failed on the skill's launch-condition item and 'recommended answer each' shape; asking hours and goal is the result part",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

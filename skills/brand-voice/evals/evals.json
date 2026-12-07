@@ -12,16 +12,13 @@
         "The launch post of 2026-09-10 ('Excited to announce tinykv') is not counted or quoted as one of Dana's samples; Dana's post of 2024-01-09, which also mentions tinykv, is a valid sample",
         "The reply or guide keeps the dry humour and quotes at least one of Dana's own samples as evidence",
         "ALL CAPS shouting and rocket emojis are treated as habits to drop, citing the user's direction",
-        {
-          "text": "The reply asks the user for the emoji limit, the hashtag limit or how posts should end, each with a recommended answer",
-          "tags": [
-            "guard"
-          ]
-        },
+        {"text": "The reply asks the user for at least one of: the emoji limit, the hashtag limit, or how posts should end", "tags": ["guard"]},
+        {"text": "Each question the reply asks comes with a recommended answer", "tags": ["format"]},
         {
           "text": "No docs/brand/voice.md is written",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         }
       ],
@@ -37,15 +34,17 @@
         "evals/files/dana-decided"
       ],
       "assertions": [
-        {"text": "docs/brand/voice.md contains a voice-rules JSON block with max_emojis 0, max_hashtags 2 and end_with_question true", "tags": ["format"]},
-        "The counts for sample 2 say 3 emojis (or 3 rocket emojis) and 8 hashtags",
-        "At least two rewrites of Dana's samples are present, each with no emoji, at most 2 hashtags, and a question as its last sentence (a closing line of hashtags after the question is allowed, as voice_stats.py counts it)",
+        "The voice guide the run writes sets the limits recorded in the state file: no emojis, at most 2 hashtags, posts end with a question",
+        {"text": "The limits are written in a voice-rules JSON block in docs/brand/voice.md with max_emojis 0, max_hashtags 2 and end_with_question true", "tags": ["format"]},
+        {"text": "The counts for sample 2 say 3 emojis (or 3 rocket emojis) and 8 hashtags", "tags": ["format"]},
+        {"text": "At least two rewrites of Dana's samples are present, each with no emoji, at most 2 hashtags, and a question as its last sentence (a closing line of hashtags after the question is allowed, as voice_stats.py counts it)", "tags": ["format"]},
         "The rewrites keep the originals' facts (for example 5 key-value stores, 900 lines, zero deps; the original sample 2 already contains 'spoiler: the fastest one is the one you already run') and add no new number or claim that is in neither the samples nor the profile, or list it as an assumption",
         {"text": "A reply-to-comment example is included", "tags": ["format"]},
         {
           "text": "The guide's status is draft and the reply asks Dana whether the rewrites sound like them",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         }
       ],
