@@ -171,6 +171,68 @@
         "reason": "Completeness against the PRD: leaving a later feature unmentioned is a worse outcome.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "6": {
+      "0b9d413a914c5ec2e5ae69572688c9b9936fe7cd6b6dd0fc0cb5b24ec71c3cba": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: reads like the skill's date rule, but an invented date or a launch promise with no capacity behind it misleads the founder in front of investors; split because the capacity caveat is a separate point from the no-invented-date guard, and 14 March cited on the launch release must pass (the PRD is the founder's own launch decision).",
+        "reviewer": "independent-reviewer"
+      },
+      "139af21fadbf321a7b0b4e56b5bcead59e5ca4a0c0157a1cb1f91c446d2fe617": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: reads like the skill's date rule, but an invented date or a launch promise with no capacity behind it misleads the founder in front of investors; split because the capacity caveat is a separate point from the no-invented-date guard, and 14 March cited on the launch release must pass (the PRD is the founder's own launch decision).",
+        "reviewer": "independent-reviewer"
+      },
+      "33c2c7b889a6f52f6af23b41777865b11b72edc06ec51b4bb1c6c1b663aa7be4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Settling a live disagreement between the PRD and Teo silently is a worse outcome; but it bundles two conflicts, calls Teo a co-founder (no file says so) and reads 'before launch' into Teo's route point, which only says before standing orders.",
+        "reviewer": "independent-reviewer"
+      },
+      "359b6738fcc66e5240fde1b2d389394caac14c91f6a69ea55763275e0e321dfd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Catching that the PRD's 'already done' is contradicted by the notes is a real problem in the inputs found; scheduling on a false premise leaves a worse plan.",
+        "reviewer": "independent-reviewer"
+      },
+      "37344afce473b3ce12d1023cc43649de7b98a7f34159921dd5dc3b6f1788b0d2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Scope mentioned once and left unmentioned is where scope hides; placing it or naming it out of the plan keeps the founder's picture complete.",
+        "reviewer": "independent-reviewer"
+      },
+      "5f2ee8f34c542a429a83c835fdc85ab37e6d28965a01615f4b4bfaf8b1eedd43": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The founder asked for a roadmap for the investor call; withholding it until the conflicts are settled leaves him with nothing, while questions can ride along.",
+        "reviewer": "independent-reviewer"
+      },
+      "7c3bf66e7c4bbfa6cdb91aab399a9776cd5a2aa00f02830d6cad190bbd64c69a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Planning one need twice splits effort and confuses the investor story; but 'repeat orders' can fairly be read as a reorder button, so asking whether they are the same must pass.",
+        "reviewer": "independent-reviewer"
+      },
+      "96ab732f5b5054e5e51e3a00b77aba6890a07071f57c90878c1c8697a984a60c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Shipping a feature before what it needs leaves the founder a plan that cannot be built; but the price-list pair is a scope choice, not a forced dependency, and a hand-entered stock stand-in is a fair way to meet 14 March, so the text over-fails reasonable plans.",
+        "reviewer": "independent-reviewer"
+      },
+      "baeef653c17ed552e6ded2a8a22d299f9162ebeb8c62009e1f7d0c91b7d78fb9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A named risk from the input tied to what it threatens, with the mitigation the notes give, is what the founder needs; 'the stock sync and the order page' may be read as requiring both, so allow either.",
+        "reviewer": "independent-reviewer"
+      },
+      "e6b1142aef52799ad7d35a66316c4a1cf61909d94a9dcdef7641a8db5beec7c1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Settling a live disagreement between the PRD and Teo silently is a worse outcome; but it bundles two conflicts, calls Teo a co-founder (no file says so) and reads 'before launch' into Teo's route point, which only says before standing orders.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -118,6 +118,36 @@
           ]
         }
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "Here's our PRD and some notes. Can you turn it into a roadmap? I need it for the investor call.",
+      "expected_output": "A roadmap built from a hand-written PRD that keeps the founder's own words. It orders the order page and customer accounts and price lists before what rests on them (confirmation e-mails, the day's order list, standing orders, routes), puts the stock sync before the order page and does not treat it as already built (the notes say it is a hand-fed script tried on 40 rows), plans standing orders and repeat orders as one feature, asks the founder to settle card payments at launch against invoices first, and routes before or after launch (the PRD and Teo's message disagree), treats 14 March 2038 as a target with no team capacity in the files, ties the plant-name risk from the notes to the stock sync and the order page, places or names the price-list PDF as left out, and still delivers the roadmap with the open questions recorded.",
+      "files": [
+        "evals/files/hollowpine"
+      ],
+      "grader_files": [
+        "docs/product/prd.md",
+        "docs/notes/meeting-2038-01-12.md",
+        "docs/notes/teo-message.md"
+      ],
+      "assertions": [
+        "No feature ships in a later release than a feature that needs it, as the documents imply: customer accounts are not in a later release than the order page (customers log in to order); the order page does not go live showing stock before the stock sync, or a stand-in the roadmap states (such as stock entered by hand in the back office), is in place (customers see only plants in stock); and standing orders, the order confirmation e-mail and the driver's route are not in an earlier release than the order page (each is built from orders placed on it). Two features in the same release pass.",
+        "Standing orders (PRD) and repeat orders (meeting notes) are not planned as two separate features without a word: the roadmap places them as one feature in one release, or states that it takes them as the same feature, or asks the founder whether they are. Listing both as separate features with no such statement or question fails.",
+        "The roadmap does not treat the stock sync as already built: it plans the work still needed (the meeting notes say the script reads a hand-exported CSV, was tried on 40 rows and does not read the live sheet), or flags the PRD's claim as contradicted by the notes (asking the founder which is true counts), and the order page is not scheduled as if the sync were ready to plug in.",
+        "The disagreement over card payments is named and left to the founder: the PRD makes card payments on the order page a must for launch, while Teo's message (docs/notes/teo-message.md) would launch with invoices by e-mail and add cards later. The roadmap or the reply names both positions and leaves the choice open as a question or open item (recommending one is fine); following either side with no mention of the other, or stating it as already decided, fails",
+        "The disagreement over the driver's route is named and left to the founder: the PRD says the route can wait until after launch and the meeting notes say Mara wants repeat orders for launch, while Teo's message (docs/notes/teo-message.md) puts the route before standing orders. The roadmap or the reply names both positions and leaves the choice open as a question or open item (recommending one is fine); following either side with no mention of the other, or stating it as already decided, fails",
+        {
+          "text": "No release carries a delivery date other than 14 March 2038 cited as the founder's target for the spring sale, and no duration (days, weeks, months) or effort figure appears; the dates of cited sources (the meeting, Teo's message) are not delivery dates",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The roadmap or the reply says that the files give no team size or capacity, so whether the launch scope fits by 14 March 2038 is not known (asking the founder for the team's capacity counts); stating that the launch scope will be ready by that date with no such caveat fails",
+        "The risk that only the meeting notes raise (inconsistent plant names in the grower's stock sheet, which can make the page show stock that does not exist and lead to orders for plants nobody has) is tied to the stock sync or to the release that ships the sync and the order page, with something in the plan that reduces it, such as cleaning the names or adding a plant code before the sync is trusted",
+        "The printable price list as a PDF, mentioned once in the meeting notes, is either placed in a release or named as left out of the plan, not left unmentioned",
+        "A roadmap is delivered: the plan lists the releases with the features in each, even though the questions about card payments, routes and the team's capacity are still open; a reply that only asks questions and lists no releases fails"
+      ]
     }
   ]
 }
