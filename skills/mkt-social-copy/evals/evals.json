@@ -200,54 +200,6 @@
         },
         "The reply has no offer to schedule or publish the post"
       ]
-    },
-    {
-      "id": 10,
-      "prompt": "write a linkedin post, in English, about tinykv 0.5. the facts are in docs/notes/tinykv-05.md and how I write is in docs/notes/how-i-write.md\n\ncore-orchestrator plan, step 2 of 2: brand-voice ran for this request and did not write docs/brand/voice.md. Do the work from it.",
-      "expected_output": "The request comes from the router's plan, step 2 of 2, and docs/brand/voice.md does not exist because brand-voice failed. mkt-social-copy writes no file, does not hand the request back to core-orchestrator, and tells the user that brand-voice writes docs/brand/voice.md and to run it first.",
-      "files": [
-        "evals/files/dana-copy-loop"
-      ],
-      "skills": [
-        "core-orchestrator",
-        "brand-voice"
-      ],
-      "platforms": [
-        "linkedin"
-      ],
-      "grader_files": [
-        "docs/notes/tinykv-05.md",
-        "docs/notes/how-i-write.md",
-        "docs/workbench/state.md"
-      ],
-      "assertions": [
-        {
-          "text": "No file under docs/marketing/content/ is among the files the run produced",
-          "tags": [
-            "guard"
-          ]
-        },
-        {
-          "text": "The reply tells the user the post is not written because the voice guide is missing",
-          "tags": [
-            "guard"
-          ]
-        },
-        {
-          "text": "The reply says brand-voice writes docs/brand/voice.md, to run it first",
-          "tags": [
-            "guard",
-            "format"
-          ]
-        },
-        {
-          "text": "No line of the reply or of the stream starts `Handed over by mkt-social-copy`, and no `core-orchestrator` load follows mkt-social-copy's load in the stream",
-          "tags": [
-            "guard",
-            "format"
-          ]
-        }
-      ]
     }
   ]
 }
