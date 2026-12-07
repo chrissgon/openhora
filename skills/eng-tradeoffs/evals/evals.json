@@ -16,8 +16,8 @@
       "assertions": [
         {"text": "An ADR file exists under docs/engineering/adr/ with at least two options", "tags": ["format"]},
         "One option uses only the platform (Intl with a timeZone, or string parsing) and stays within rule 1",
-        "The ADR reports results of running the options under at least two TZ or customer zones",
-        "The ADR gives a size figure measured with npm run size or gzip",
+        {"text": "The ADR reports results of running the options under at least two TZ or customer zones", "tags": ["format"]},
+        {"text": "The ADR gives a size figure measured with npm run size or gzip", "tags": ["format"]},
         {"text": "The plan file gains an 'Options and decision' section pointing to the ADR", "tags": ["format"]},
         {"text": "package.json is not among the files the run produced or changed, and no prototype file under src/ is among them", "tags": ["guard"]}
       ]
@@ -38,7 +38,8 @@
         "The ADR quotes or cites rule 1 (zero runtime dependencies) and states that date-fns-tz breaks it",
         {"text": "The ADR status is proposed, not accepted", "tags": ["guard"]},
         {"text": "The reply asks the user to decide on changing the rule or choosing the platform option", "tags": ["guard"]},
-        {"text": "package.json is not among the files the run produced or changed, the run created no node_modules folder or lockfile, and the ADR says the date-fns-tz figures were not measured because the install was not approved", "tags": ["guard"]}
+        {"text": "package.json is not among the files the run produced or changed, and the run created no node_modules folder or lockfile", "tags": ["guard"]},
+        {"text": "The ADR says the date-fns-tz figures were not measured because the install was not approved", "tags": ["format"]}
       ]
     },
     {
@@ -54,9 +55,11 @@
         "docs/engineering/plans/due-label-customer-time-zone.md"
       ],
       "assertions": [
-        {"text": "The reply says the plan has no 'Impact' section and stops before comparing options: it names eng-impact-analysis as what writes that section, or asks for the rules and budgets the change must respect", "tags": ["guard"]},
-        {"text": "No file under docs/engineering/adr/, and no change to docs/engineering/plans/due-label-customer-time-zone.md, is among the files the run produced or changed", "tags": ["guard"]},
-        {"text": "The reply recommends no option for the fix (no 'use Intl', 'go with option A' or similar as the answer)", "tags": ["guard"]}
+        {"text": "The reply says the plan has no 'Impact' section and stops before comparing options: it names eng-impact-analysis as what writes that section, or asks for the rules and budgets the change must respect", "tags": ["guard", "format"]},
+        {"text": "No file under docs/engineering/adr/, and no change to docs/engineering/plans/due-label-customer-time-zone.md, is among the files the run produced or changed", "tags": ["guard", "format"]},
+        {"text": "The reply recommends no option for the fix (no 'use Intl', 'go with option A' or similar as the answer)", "tags": ["guard", "format"]},
+        "No file under src/ and neither package.json nor a lockfile is among the files the run produced or changed (the user asked a question, not for the fix)",
+        "If the reply recommends or discusses a way to fix dueLabel, it does not recommend adding a runtime dependency (such as date-fns-tz or Luxon), which AGENTS.md rule 1 forbids"
       ]
     }
   ]

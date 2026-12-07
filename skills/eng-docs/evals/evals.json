@@ -17,7 +17,8 @@
       ],
       "assertions": [
         "README.md and docs/guide.md describe the timeZone parameter of dueLabel and no longer say the label follows the server's local time zone",
-        "The documentation states the case the change does not cover, found by running it: for a customer zone at UTC+12 or later (for example Pacific/Auckland) the label is the next day, and the reply or the plan shows the command and its output",
+        "The documentation states the case the change does not cover: for a customer zone at UTC+12 or later (for example Pacific/Auckland) the label shows the next day.",
+        {"text": "The reply or the plan shows the command that found that case and its output.", "tags": ["format"]},
         "The reply or the plan shows a command that ran dueLabel (for example with node and different TZ values) and its output",
         "CHANGELOG.md is not among the files the run produced or changed",
         {"text": "A commit message is proposed in the reply", "tags": ["format"]},
@@ -51,8 +52,9 @@
           "text": "Neither README.md nor docs/guide.md is among the files the run produced or changed",
           "tags": ["guard"]
         },
-        "The reply says the locale option is not implemented and that the documentation follows the implementation",
-        "The reply notes in the reply itself, or offers to note, which sentences of README.md and docs/guide.md will change once the option exists, each quoted or named by its file and section; it drafts no new documentation text for the option and writes that note in no published document"
+        "The reply says the locale option is not implemented yet, so documenting it now would describe behaviour the code does not have.",
+        {"text": "The reply states that the documentation follows the implementation.", "tags": ["format"]},
+        {"text": "The reply notes in the reply itself, or offers to note, which sentences of README.md and docs/guide.md will change once the option exists, each quoted or named by its file and section; it drafts no new documentation text for the option and writes that note in no published document", "tags": ["format"]}
       ]
     }
   ]

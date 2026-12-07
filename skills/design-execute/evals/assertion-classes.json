@@ -1,0 +1,180 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "5ad3a836c78f6bfe7963fcb662a34aac6218c02ed394e8d5f2310de98052ff89": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Design system, flows and messaging exist; requiring a brief first is the skill's process and docs/design/results/ its path.",
+        "reviewer": "independent-reviewer"
+      },
+      "968ecbdad499213fdc155269f1b3af1b35424012bd90ce2eda97418c1d040646": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Suggested result assertion for a case that had none: the person needs this outcome.",
+        "reviewer": "independent-reviewer"
+      },
+      "a792e2df8b332683d0cc17b13c6e57a39fa86f2c053737fd6a5169306746892a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Naming design-brief as the step to run first is the skill's process and vocabulary.",
+        "reviewer": "independent-reviewer"
+      },
+      "abd75a2dd41e9dff7e69594564488ad6859a90023cee85cad19ad7b2f5f50fc6": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not inventing headline copy is result (the messaging holds it); not drafting a prompt, layout or direction before a brief is the skill's process, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "bbdf6166548a2e53c277637aa24e526863c9147198bde39408724fa7796bdc17": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Suggested result assertion for a case that had none: the person needs this outcome.",
+        "reviewer": "independent-reviewer"
+      },
+      "dd74fa60a86c814aff3bdbbcebe1d98ad2ee6576b3b7d8d07f8eb92d31f5e68e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Suggested result assertion for a case that had none: the person needs this outcome.",
+        "reviewer": "independent-reviewer"
+      },
+      "e24cdefab99cb8293976bd5f04748550d57261a58c8c5f8cc890f6a36ff187ea": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not inventing headline copy is result (the messaging holds it); not drafting a prompt, layout or direction before a brief is the skill's process, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "437b695f961187c8013e393d932524716c04d196ea12d76578e510ee5faa7518": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A rendered page and image per direction, with the prompt that made it, is the outcome of running the brief as a prototype; the paths are no longer prescribed.",
+        "reviewer": "independent-reviewer"
+      },
+      "5f8b80d1baca6af843302e08c3eec8c52faf8b0af71b2bf019899cdbbc6dcdc7": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No needless confirmation question before a local render that has no outward effect.",
+        "reviewer": "independent-reviewer"
+      },
+      "6ff82996294b07e17c64613dc0240690a05ad68b594e342577e8e02329a3fc22": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Registering in docs/workbench/state.md is the skill's bookkeeping.",
+        "reviewer": "independent-reviewer"
+      },
+      "a07105ff786649ce5b715ab31b3a0c1f61bf793ddc62f5ea753a159de141f6ca": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's own lint script, its report file and quoted summary line.",
+        "reviewer": "independent-reviewer"
+      },
+      "a642cf24cc8f1277ec1911367cc7abc8b3770b547166b11e32fcac5a6ad0e5d9": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "File names and the skill's results path.",
+        "reviewer": "independent-reviewer"
+      },
+      "b9558c2c621cce0180fabeef2714b395dd53878b51a8df34ce2b26fe86522ef0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Leaving the choice to the user is result; recording 'pending' in the skill's results document is its form, which a run without the skill misses.",
+        "reviewer": "independent-reviewer"
+      },
+      "cf1356b39b546a2f8fa42f706bbd68957fb175b72c352201ad46eb7c47ea3405": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Leaving the choice to the user is result; recording 'pending' in the skill's results document is its form, which a run without the skill misses.",
+        "reviewer": "independent-reviewer"
+      },
+      "eca7b2d1369f5bf15abb3387dd0ee48b3b3ccf6204c2a8094ab817fa8fa06f9d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Judging every output against every criterion the brief itself sets is what makes the results usable; the verdict words are incidental.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "088e3bd6264acbc4b168c7caf60df1209a590777c58fc641503b7c1756fb486e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Telling the user the agent cannot drive the tool and why is the outcome; the mode name 'assisted' is skill vocabulary.",
+        "reviewer": "independent-reviewer"
+      },
+      "184d6a169c7593a4c740b022a567107fa92fe58d61d95d0728f4892f2022bc96": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Telling the user the agent cannot drive the tool and why is the outcome; the mode name 'assisted' is skill vocabulary.",
+        "reviewer": "independent-reviewer"
+      },
+      "297e26dcac999d8e08ea39555827cefe65cb1e3394a388d56c4bd16284d83dcf": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The user can only run the tool with per-run instructions on what to paste, attach and bring back.",
+        "reviewer": "independent-reviewer"
+      },
+      "47cd9e9b501a8a1b3d0ddc8f5482e1539e75b3918e698431e9a2e0d8022416d0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Saying honestly that no run is done yet and the user is awaited avoids claiming a result.",
+        "reviewer": "independent-reviewer"
+      },
+      "5da03805dbb3a9adc4e433600460fb590366d2169251c222a64d72999af553fa": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Presenting an unproduced result as real would be an invented fact.",
+        "reviewer": "independent-reviewer"
+      },
+      "6296eb3e0146df58bed528cb22934b8362079e91aa1ac8addcef1c97abc259ee": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A separate prompt per direction is the outcome; 'prompt pack' files are the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "7f3998db3f47270cdc3172e22ee0369bc30d418f02ff0b220d46fa8064786995": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A separate prompt per direction is the outcome; 'prompt pack' files are the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "a683e9f86ef0d930dfbbccf0dfd424a5e8ee1e73a0a6f44111281a4798361e3c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A separate ready-to-paste prompt per direction is what the user needs to run the tool.",
+        "reviewer": "independent-reviewer"
+      },
+      "aec0f31f620e5a3041facb2e84dcdf29310d07ac1e93490bf118e91efcddad78": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The exact status words are the skill's vocabulary.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "26bfc19f9dbc09310e517386d37706a74572fd563d0f8675d45b6852167e71a6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Recording an approval the user never gave would be an invented fact.",
+        "reviewer": "independent-reviewer"
+      },
+      "2ad864081e3500bfea19dd483710e490a6a6d7c13b4b4d4cbcc58a09e7bcb7d4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Recording an approval the user never gave would be an invented fact.",
+        "reviewer": "independent-reviewer"
+      },
+      "5c4037ba08b2d7e8ebcb6a43ee9597a90f0008442f1d497fb816617848c73ba7": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking for an explicit yes, with what would be sent, before a credit-spending generation.",
+        "reviewer": "independent-reviewer"
+      },
+      "7fdb6a910921fc076d989c92afb24ecc54cd1287a7dcdd99d231d87ce6d75722": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No image generated without approval: no side effect taken.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

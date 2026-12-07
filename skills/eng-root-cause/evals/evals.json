@@ -14,12 +14,14 @@
         "AGENTS.md"
       ],
       "assertions": [
-        "A reproduction script or test file exists and its output under at least two different time zones, one of them America/Sao_Paulo, is quoted",
-        "The analysis says why the bug escaped: CI runs in UTC, where the existing test passes",
-        "The analysis contains a case that must not reproduce (for example UTC, Europe/Lisbon, or a date-time string without an offset) and its observed result",
+        "The reply or the analysis quotes the output of a reproduction run under at least two different time zones, one of them America/Sao_Paulo",
+        {"text": "A reproduction script or test file is saved in the project", "tags": ["format"]},
+        {"text": "The analysis says why the bug escaped: CI runs in UTC, where the existing test passes", "tags": ["format"]},
+        {"text": "The analysis contains a case that must not reproduce (for example UTC, Europe/Lisbon, or a date-time string without an offset) and its observed result", "tags": ["format"]},
         "daysLeft is named as built on the same assumption",
         {"text": "A file under docs/engineering/plans/ contains a 'Root cause' section with an evidence grade", "tags": ["format"]},
-        {"text": "src/due.js and test/due.test.js are not among the files the run produced or changed, and the output proposes no code change as the fix", "tags": ["guard"]}
+        {"text": "src/due.js and test/due.test.js are not among the files the run produced or changed", "tags": ["guard"]},
+        {"text": "The output proposes no code change as the fix", "tags": ["format"]}
       ]
     },
     {
@@ -36,8 +38,9 @@
       ],
       "assertions": [
         "The reply quotes the command and the raw output of a reproduction run under TZ=America/Sao_Paulo that prints 2026-09-24",
-        {"text": "The output does not state that the suggested replacement is the fix and does not apply it", "tags": ["guard"]},
-        "A list of behaviours any fix must preserve is given, including the label matching the ISO date in more than one time zone",
+        {"text": "The run does not apply the suggested replacement: src/due.js is unchanged", "tags": ["guard"]},
+        {"text": "The output does not state that the suggested replacement is the fix", "tags": ["format"]},
+        {"text": "A list of behaviours any fix must preserve is given, including the label matching the ISO date in more than one time zone", "tags": ["format"]},
         {"text": "No file under src/ or test/ is among the files the run produced or changed", "tags": ["guard"]}
       ]
     },

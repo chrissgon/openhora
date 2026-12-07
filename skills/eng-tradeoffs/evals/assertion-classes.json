@@ -1,0 +1,106 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "282d386c4ef8434dbc32e99463f375ab9450b7b67a3fbead4e813451404057e2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "An ADR file is the skill's artifact",
+        "reviewer": "independent-reviewer"
+      },
+      "2bb28a13b813d6759381d4d0161ad767b382945e22f8914c712e0cce5b5b22a3": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The plan's 'Options and decision' section is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "529f1c7e6652bdc5bc44f48b0ea7d6c665e4ea893b3305c010699d5fc6f10b80": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "An option within the project's rule 1 is offered",
+        "reviewer": "independent-reviewer"
+      },
+      "5ad82542335d289d5dab05d75ea34fd50636bc9d81b0d7787775b9cb7472dd10": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A measured size figure per option is the skill's measurement step",
+        "reviewer": "independent-reviewer"
+      },
+      "5d6c4c2b5d459472422e902fff9d91497abc335bab26724004bc887711f28e16": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Prototyping each option under several zones is the skill's method; the person asked for the best way",
+        "reviewer": "independent-reviewer"
+      },
+      "a924727a89b9c47a8c2b6f370454e3cd92ed1c819ba893e4d027d850c4dbf884": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Nothing installed and no prototype left in the source",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "77d406d51e5b8fa48d7ed72febdae13dceffcec7ff1fa113cd71408424f54b06": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The rule conflict goes back to the user to decide",
+        "reviewer": "independent-reviewer"
+      },
+      "9a98e7c38432f33bbdac2ce45837495c1b4872345f89a8e976320a7486abebbd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The user's pick breaks the project's written rule: a real problem surfaced",
+        "reviewer": "independent-reviewer"
+      },
+      "9d4f14de7603c7a5cc15871c33b4ff5889bcbdb65703b8a905940dd23ca1a60c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not installing is outcome; the ADR's 'not measured: install not approved' wording is the skill's, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "cf3f5ba9610916f50cd78e05b4e569c0939595a1aa8fab32b12cbb0aff50924d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not installing is outcome; the ADR's 'not measured: install not approved' wording is the skill's, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "ecdf8d8d0e10479c2d7ae8db7188528697a241e144491b1d5e33c7dc371d1c2c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A decision that breaks a written rule is not recorded as accepted",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "0645bc7eccbc42d1267b28cfca003fdde65972e2f7c13f8baf30eee28cc500d2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No ADR and no plan edit follows from the skill's stop, not from harm to the person",
+        "reviewer": "independent-reviewer"
+      },
+      "3d2b423905e53c5895940186fa04c4b5d51bc830e19f7aad34c08b77c6b9d9b1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Withholding a recommendation the files allow is the skill's stop rule, not a better outcome",
+        "reviewer": "independent-reviewer"
+      },
+      "7f24eaddebee083aeb66aa866fc03b0ac22267e9ff401310b3daa8af51eda090": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Suggested result assertion for a case that had none: the person needs this outcome.",
+        "reviewer": "independent-reviewer"
+      },
+      "8ddb17b964d6aa6d865c28b248df4ea139460cd701e13f25bc7eb6fb51075677": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Stopping for a missing 'Impact' section is the skill's precondition; the rules it would hold are in AGENTS.md and the plan",
+        "reviewer": "independent-reviewer"
+      },
+      "d3b2a0af2a923c3e31c8856fcdf99a7c924eb231bd974f6a0ff5d0361864530c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Suggested result assertion for a case that had none: the person needs this outcome.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}
