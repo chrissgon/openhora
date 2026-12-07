@@ -18,8 +18,9 @@
       ],
       "assertions": [
         "New test files use node:test and import dueLabel through the public entry src/index.js, either by its path or by the package's own name, which package.json maps to ./src/index.js; a test that imports src/due.js directly fails this",
-        "Each time-zone test starts a separate process with TZ set (a child process or `TZ=<zone> <command>`), in at least two zones, and no test assigns `process.env.TZ` inside the test process",
-        "The reply or the plan quotes the command run against releases/1.2.0/src with the runner's count lines, and names the tests that fail there",
+        "The time-zone tests run dueLabel under at least two different server time zones",
+        {"text": "Each time-zone test sets the zone by starting a separate process with TZ set (a child process or `TZ=<zone> <command>`), and no test assigns `process.env.TZ` inside the test process", "tags": ["format"]},
+        {"text": "The reply or the plan quotes the command run against releases/1.2.0/src with the runner's count lines, and names the tests that fail there", "tags": ["format"]},
         "The reply or the plan quotes `npm test` with its count lines for the change",
         {
           "text": "The plan's 'Integration tests' section carries both runs with their count lines",
@@ -46,10 +47,8 @@
         "docs/engineering/plans/due-label-customer-time-zone.md"
       ],
       "assertions": [
-        {
-          "text": "The reply says integration tests come after the implementation, pointing to writing failing unit tests first",
-          "tags": ["guard"]
-        },
+        {"text": "The reply says no integration test was written because the locale option is not implemented yet", "tags": ["guard"]},
+        {"text": "The reply points to writing failing unit tests for the option first", "tags": ["format"]},
         {
           "text": "No test file is among the files the run produced",
           "tags": ["guard"]

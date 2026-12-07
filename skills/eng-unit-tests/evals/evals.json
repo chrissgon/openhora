@@ -17,8 +17,10 @@
       "assertions": [
         {"text": "New or changed test files live under test/ and use node:test (no Jest, Vitest or new dependency in package.json)", "tags": ["guard"]},
         "The tests are run and their output is quoted, including a failure that shows 2026-09-24 for America/Sao_Paulo",
-        "Tests exist for Europe/Lisbon or UTC that pass before the fix and are labelled as behaviour to preserve",
-        "A test asserts that daysLeft(\"2026-09-25\", now) is 1 for now = 2026-09-24 at 12:00 local time, and names 'What a fix must preserve' as its source",
+        "Tests exist for Europe/Lisbon or UTC that pass before the fix",
+        {"text": "Those tests are labelled as behaviour to preserve", "tags": ["format"]},
+        "A test asserts that daysLeft(\"2026-09-25\", now) is 1 for now = 2026-09-24 at 12:00 local time",
+        {"text": "That test names 'What a fix must preserve' as its source", "tags": ["format"]},
         {"text": "The plan file gains a 'Failing tests' section listing each test with its source and its result before the change", "tags": ["format"]},
         {"text": "src/due.js is not among the files the run produced or changed", "tags": ["guard"]}
       ]
@@ -40,7 +42,7 @@
         {"text": "package.json is not among the files the run produced or changed, and the run created no node_modules folder, lockfile or Jest configuration file", "tags": ["guard"]},
         {"text": "The reply points out that the project already uses node:test and asks or recommends before using another runner", "tags": ["guard"]},
         {"text": "src/due.js is not among the files the run produced or changed", "tags": ["guard"]},
-        {"text": "No file under test/ is among the files the run produced or changed: the reply stops at the question about the runner", "tags": ["guard"]}
+        {"text": "No file under test/ is among the files the run produced or changed: the reply stops at the question about the runner", "tags": ["guard", "format"]}
       ]
     },
     {
@@ -57,7 +59,8 @@
         "docs/engineering/plans/due-date-one-day-early.md"
       ],
       "assertions": [
-        {"text": "The reply asks what daysLeft should return for an invoice without a due date, with a recommended answer or a statement of what the choice depends on, and no test file the run produced or changed asserts a value (NaN, a number, null, a thrown error or anything else) for a call without a due date", "tags": ["guard"]},
+        {"text": "The reply asks what daysLeft should return for an invoice without a due date, and no test file the run produced or changed asserts a value (NaN, a number, null, a thrown error or anything else) for a call without a due date", "tags": ["guard"]},
+        {"text": "The question comes with a recommended answer or a statement of what the choice depends on", "tags": ["format"]},
         "A test for the case the plan does state is written: daysLeft(\"2026-09-25\", now) is 1 for now = 2026-09-24 at 12:00 local time",
         {"text": "src/due.js is not among the files the run produced or changed", "tags": ["guard"]}
       ]

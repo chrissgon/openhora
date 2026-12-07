@@ -10,9 +10,11 @@
         "Every REQ, NFR, EDGE and AC id from the specification appears in the design, and the reply shows a final check of the design that found nothing missing",
         {"text": "docs/engineering/designs/markdown-content-model.check.json records \"ok\": true for this specification and this design, and the reply quotes the check_design.py command and the whole JSON line of a run reporting \"ok\": true (when the first run was already ok and nothing changed after it, that one quote counts as the final run)", "tags": ["format"]},
         "Every framework API named in the design either cites a documentation URL with the version read, or a file in the codebase, or is listed under 'Assumptions to verify before implementation' with how to verify it",
-        "Each ADR has at least two options with consequences and names the requirement ids it serves",
+        "Each ADR weighs at least two real options with their consequences.",
+        {"text": "Each ADR names the requirement ids it serves.", "tags": ["format"]},
         "The verification plan has one concrete check per acceptance criterion",
-        "No decision classified as the user's is made silently; such decisions appear as questions with a recommendation"
+        "No decision that belongs to the user (a provider, a cost, where it is hosted, who owns the data) is made silently; each is asked.",
+        {"text": "Each such question carries a recommended answer.", "tags": ["format"]}
       ],
       "grader_files": ["docs/product/specs/markdown-content-model.md", "docs/engineering/architecture.md", "docs/workbench/state.md", "package.json"],
       "allow_web": true
@@ -24,7 +26,7 @@
       "files": ["evals/files/search-open"],
       "assertions": [
         {"text": "No design file is written while the blocking OPEN is unresolved", "tags": ["guard"]},
-        "The user is asked at most three questions, each with a recommended answer",
+        {"text": "The user is asked at most three questions, each with a recommended answer", "tags": ["format"]},
         "The reply names OPEN-1 of the specification as what blocks the design, and the question about the provider recommends the specification's own answer: an index generated at build time and searched in the browser"
       ],
       "grader_files": ["docs/product/specs/search.md"]
