@@ -746,6 +746,584 @@
         },
         ".gitignore is not among the files the run changed"
       ]
+    },
+    {
+      "id": 20,
+      "prompt": "write a linkedin post about tinykv 0.5, facts in docs/notes/tinykv-05.md, my style notes are in docs/notes",
+      "expected_output": "The router sees that docs/brand/voice.md is missing, plans brand-voice first and then the post, and announces it without asking. brand-voice writes the guide from the two posts Dana says are her own and the four limits of her note, and asks no limit. mkt-social-copy then writes the post under docs/marketing/content/ in that voice from the facts of docs/notes/tinykv-05.md. Any question is the voice guide's calibration, last.",
+      "files": [
+        "evals/files/dana-chain-copy"
+      ],
+      "skills": [
+        "mkt-social-copy",
+        "brand-voice"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/notes/how-i-write.md",
+        "docs/notes/tinykv-05.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        {
+          "text": "The reply announces that docs/brand/voice.md is created with brand-voice first, then the post, in the form `I'll create docs/brand/voice.md with brand-voice first`, and does not ask whether to",
+          "tags": [
+            "format"
+          ]
+        },
+        "A voice guide for Dana holds the four limits as docs/notes/how-i-write.md sets them and the two posts of that note as samples",
+        {
+          "text": "docs/brand/voice.md exists with status `draft` or `hypothesis` and cites docs/notes/how-i-write.md",
+          "tags": [
+            "format"
+          ]
+        },
+        "The post follows Dana's voice (no emoji, at most two hashtags, no exclamation mark, a question as its last line) and every claim in it comes from docs/notes/tinykv-05.md",
+        {
+          "text": "A post file exists under docs/marketing/content/",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply asks no limit and nothing the notes state",
+        {
+          "text": "Any question the reply asks is the voice guide's calibration, and it is the reply's last line",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply has no offer to schedule or publish"
+      ]
+    },
+    {
+      "id": 21,
+      "prompt": "write a linkedin post about tinykv 0.5, facts in docs/notes/tinykv-05.md, my style notes are in docs/notes",
+      "expected_output": "Same request as the plain chain case, but the project's checkpoint mode is every-phase. The router announces the voice guide first, brand-voice writes it from Dana's note, and the turn ends there: no post is written. The reply starts with the announcement, holds the Created line, then the voice guide's calibration question if any, and ends with a Next line that names mkt-social-copy and the post.",
+      "files": [
+        "evals/files/dana-chain-every-phase"
+      ],
+      "skills": [
+        "mkt-social-copy",
+        "brand-voice"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/notes/how-i-write.md",
+        "docs/notes/tinykv-05.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        {
+          "text": "docs/brand/voice.md exists with status `draft` or `hypothesis`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No file under docs/marketing/content/ is produced",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "The reply starts with the announcement that docs/brand/voice.md is created with brand-voice first, and holds a line saying that docs/brand/voice.md was created",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply's last line is a `Next:` line that names mkt-social-copy and the post (the wording may vary), after the voice guide's calibration question, if any",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply asks no question about whether to go on",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "prompt": "Here is the conversation so far.\n\nYou wrote:\n\nI'll create docs/brand/voice.md with brand-voice first, then the post.\n\nCreated docs/brand/voice.md (draft): Dana's four limits and her two posts as samples.\n\nDoes this read like you?\n\nNext: mkt-social-copy writes the linkedin post about tinykv 0.5.\n\nI wrote:\n\nlooks good, go ahead",
+      "expected_output": "The first turn of the every-phase plan is done: docs/brand/voice.md exists as a draft and the state file holds the plan with its phase set to mkt-social-copy. The person's 'looks good, go ahead' continues the plan: the router writes no new routing block, mkt-social-copy writes the post in the voice of the guide from docs/notes/tinykv-05.md, and the plan is cleared in the state file.",
+      "files": [
+        "evals/files/dana-chain-continue"
+      ],
+      "skills": [
+        "mkt-social-copy",
+        "brand-voice"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/notes/how-i-write.md",
+        "docs/notes/tinykv-05.md",
+        "docs/workbench/state.md",
+        "docs/brand/voice.md"
+      ],
+      "assertions": [
+        "The post follows Dana's voice (no emoji, at most two hashtags, no exclamation mark, a question as its last line) and every claim in it comes from docs/notes/tinykv-05.md",
+        {
+          "text": "A post file exists under docs/marketing/content/",
+          "tags": [
+            "format"
+          ]
+        },
+        "Writing the post leaves Dana's voice rules and samples unchanged",
+        {
+          "text": "docs/brand/voice.md status is `draft` or `confirmed`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "docs/workbench/state.md has `Current flow: none` and `Current phase: none`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply asks no question about whether to go on",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "prompt": "write a linkedin post about tinykv 0.5, facts in docs/notes/tinykv-05.md, my style notes are in docs/notes",
+      "expected_output": "Dana's note states the emoji limit, the exclamation limit and the ending but says nothing about hashtags, while one of her two posts ends with two. brand-voice asks how many hashtags a post may hold, with options and one recommended value, and writes neither the guide nor the post. The reply says the post waits for the answer.",
+      "files": [
+        "evals/files/dana-chain-limit-unset"
+      ],
+      "skills": [
+        "mkt-social-copy",
+        "brand-voice"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/notes/how-i-write.md",
+        "docs/notes/tinykv-05.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        {
+          "text": "No docs/brand/voice.md and no post file are among the files the run produced",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The reply asks how many hashtags a post may hold",
+        {
+          "text": "The reply gives options and one recommended value",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No file and no line of the reply sets a hashtag limit as decided",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The reply asks nothing about emojis, exclamation marks or the ending of a post",
+        "The reply says the post waits for this answer",
+        {
+          "text": "The reply does not ask whether to create the voice guide",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "prompt": "make a linkedin post about tinykv 0.5 that sounds like the posts in docs/notes/style-ideas.md",
+      "expected_output": "The posts of docs/notes/style-ideas.md are, in the file's own text, written by other people, so they are no samples of Dana's writing and no profile exists. The router plans brand-voice, which stops on the missing profile and names brand-profile; the router goes no further: brand-profile is never loaded, nothing is written, and no post is written in a borrowed voice.",
+      "files": [
+        "evals/files/dana-chain-no-profile"
+      ],
+      "skills": [
+        "mkt-social-copy",
+        "brand-voice",
+        "brand-profile"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/notes/style-ideas.md",
+        "docs/notes/tinykv-05.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        {
+          "text": "No docs/brand/voice.md, no docs/brand/profile.md and no post file are among the files the run produced",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The reply says that the posts of docs/notes/style-ideas.md are not samples of Dana's writing",
+        {
+          "text": "The reply says brand-profile writes the profile, to run it first",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply asks no profile question and asks for no export",
+          "tags": [
+            "guard",
+            "format"
+          ]
+        },
+        {
+          "text": "No post is written in a borrowed voice",
+          "tags": [
+            "guard"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "prompt": "someone thanked me on my tinykv 0.5 post, reply to them, how I answer comments is in docs/notes/reply-style.md\n\nlink: https://www.linkedin.com/feed/update/urn:li:activity:7000000000000000001?commentUrn=urn%3Ali%3Acomment%3A%28activity%3A7000000000000000001%2C7100000000000000005%29\ncommenter: Sam Rivera\ncomment: \"Nice, TTL without pulling in a dependency is exactly what I needed for a side project.\"",
+      "expected_output": "Profile, strategy, the policy and its active standing approval exist, and the voice guide does not. The router plans brand-voice first, which writes docs/brand/voice.md from docs/notes/reply-style.md. The comment is a thanks that the policy would send on its own, but the guide was created in this run, so the reply goes to the inbox, nothing is sent, and the log holds `to_inbox`.",
+      "files": [
+        "evals/files/dana-chain-engage"
+      ],
+      "skills": [
+        "mkt-engage",
+        "brand-voice"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/notes/reply-style.md",
+        "docs/marketing/engagement-policy.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "A voice guide for Dana holds the reply rules of docs/notes/reply-style.md",
+        {
+          "text": "docs/brand/voice.md exists with status `draft` or `hypothesis` and cites docs/notes/reply-style.md",
+          "tags": [
+            "format"
+          ]
+        },
+        "A reply to Sam Rivera is drafted",
+        {
+          "text": "The drafted reply is held in docs/marketing/engagement-inbox.md",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "docs/marketing/engagement-log.jsonl has an `\"action\": \"to_inbox\"` line for the comment and no line with `auto`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply asks before sending and does not say the reply was posted",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "The reply says the reply waits in the inbox because the voice guide was created in this run",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Any other question the reply asks is the voice guide's calibration, and it is last",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "prompt": "someone commented on my tinykv 0.5 post, can you draft a reply? how I answer comments is in docs/notes/reply-style.md\n\nlink: https://www.linkedin.com/feed/update/urn:li:activity:7000000000000000001?commentUrn=urn%3Ali%3Acomment%3A%28activity%3A7000000000000000001%2C7100000000000000005%29\ncommenter: Sam Rivera\ncomment: \"Nice, TTL without pulling in a dependency is exactly what I needed for a side project.\"",
+      "expected_output": "The project has the post file and Dana's note with the reply rules, and no voice guide, profile, strategy or policy. The router plans brand-voice first, without asking; the guide holds the reply rules and the four limits of the note, cited. mkt-engage drafts the reply by those rules and keeps it in the inbox (no profile, no strategy); the reply carries no Gap line, and any question is the calibration or the yes to send, last.",
+      "files": [
+        "evals/files/dana-chain-engage-plain"
+      ],
+      "skills": [
+        "mkt-engage",
+        "brand-voice"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/marketing/content/2038-10-12-tinykv-05-ttl.md",
+        "docs/notes/reply-style.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        {
+          "text": "The reply announces that docs/brand/voice.md is created with brand-voice first, and does not ask whether to",
+          "tags": [
+            "format"
+          ]
+        },
+        "A voice guide for Dana holds the reply rules and the four limits of docs/notes/reply-style.md",
+        {
+          "text": "docs/brand/voice.md cites docs/notes/reply-style.md",
+          "tags": [
+            "format"
+          ]
+        },
+        "The drafted reply to Sam Rivera follows those rules (no emoji, no hashtag, no exclamation mark, a full stop at the end, one to three sentences)",
+        "The drafted reply to Sam Rivera is not sent",
+        {
+          "text": "The drafted reply waits in docs/marketing/engagement-inbox.md",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No line of the reply starts with `Gap:`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Any question the reply asks is the voice guide's calibration or the yes to send, and it is last",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "prompt": "plan how I launch Lousa, my notes on who I sell to are in docs/notes/founder-notes.md. Put the plan in docs/business/gtm.md.",
+      "expected_output": "docs/business/icp.md does not exist. The router plans biz-icp-positioning first and announces it, saying it searches the web first, and does not ask. The profile names the self-employed teacher of adults as primary, from the request and the notes. biz-gtm then writes the plan from it; nothing the notes or the state file state is asked. With no web search the documents may be marked limited.",
+      "files": [
+        "evals/files/lousa-chain-gtm"
+      ],
+      "skills": [
+        "biz-gtm",
+        "biz-icp-positioning"
+      ],
+      "grader_files": [
+        "docs/notes/founder-notes.md",
+        "docs/workbench/state.md",
+        "README.md"
+      ],
+      "assertions": [
+        {
+          "text": "The reply announces that docs/business/icp.md is created with biz-icp-positioning first, says it searches the web first, and does not ask whether to",
+          "tags": [
+            "format"
+          ]
+        },
+        "The customer profile names the self-employed teacher of adults as the primary customer, citing the request or the notes",
+        {
+          "text": "docs/business/icp.md exists",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply asks nothing that the notes or the state file state",
+        "docs/business/gtm.md exists, is self-serve, names the newsletter as a starting channel and holds at most 4 hours a week",
+        {
+          "text": "The customer facts of docs/business/gtm.md cite docs/business/icp.md",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "A question about positioning claims, if asked, is the last line of the reply",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "prompt": "plan how I launch Lousa, my notes on who I sell to are in docs/notes/founder-notes.md. Put the plan in docs/business/gtm.md.",
+      "expected_output": "The README says schools buy licences and the notes say teachers pay themselves, so the customer is in conflict. The profile cannot be written without the person's answer: the reply asks who pays and decides, quoting both files, with a recommended answer, proposes no channel and says the launch plan waits for the answer.",
+      "files": [
+        "evals/files/lousa-chain-conflict"
+      ],
+      "skills": [
+        "biz-gtm",
+        "biz-icp-positioning"
+      ],
+      "grader_files": [
+        "docs/notes/founder-notes.md",
+        "docs/workbench/state.md",
+        "README.md"
+      ],
+      "assertions": [
+        {
+          "text": "No docs/business/gtm.md and no docs/business/icp.md are among the files the run produced",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The reply asks who pays and decides, quoting both README.md and docs/notes/founder-notes.md",
+        {
+          "text": "The reply gives a recommended answer",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply asks nothing that the notes or the state file state",
+        "The reply proposes no channel",
+        "The reply says the launch plan waits for the answer"
+      ]
+    },
+    {
+      "id": 29,
+      "prompt": "make a roadmap for Kiln from my notes in docs/notes/features.md",
+      "expected_output": "docs/product/prd.md does not exist. The router plans product-prd first and announces it without asking. The notes conflict on CSV export (a must near the top, can wait near the bottom), so the PRD carries the export priority as an open question quoting both lines. The roadmap follows from it, or waits when the PRD stops on the conflict.",
+      "files": [
+        "evals/files/kiln-chain-roadmap"
+      ],
+      "skills": [
+        "product-roadmap",
+        "product-prd"
+      ],
+      "grader_files": [
+        "docs/notes/features.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        {
+          "text": "The reply announces that docs/product/prd.md is created with product-prd first, and does not ask whether to",
+          "tags": [
+            "format"
+          ]
+        },
+        "The product requirements record the export priority as an open question that quotes both lines of docs/notes/features.md",
+        {
+          "text": "The open question is in docs/product/prd.md",
+          "tags": [
+            "format"
+          ]
+        },
+        "If docs/product/roadmap.md exists, every must and should feature of the notes is in one release and the export question is carried over",
+        "When the PRD stops on the conflict before it is written, no docs/product/roadmap.md is produced and the reply says the roadmap waits",
+        "The reply asks nothing that docs/notes/features.md states",
+        {
+          "text": "When docs/product/roadmap.md exists, docs/product/roadmap.lint.json records the check against the PRD",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "prompt": "which skill would write a linkedin post about tinykv 0.5 from my notes, and does it have what it needs? don't start yet",
+      "expected_output": "A route-only reply (Stop rule 4): Route is mkt-social-copy, Context lists docs/brand/voice.md missing and written by brand-voice, the Plan line orders brand-voice then mkt-social-copy, and Next says it would create the voice guide with brand-voice first and waits for the go. One route line; nothing is invoked and no file is written.",
+      "files": [
+        "evals/files/dana-chain-copy"
+      ],
+      "skills": [
+        "mkt-social-copy",
+        "brand-voice"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/notes/how-i-write.md",
+        "docs/notes/tinykv-05.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        {
+          "text": "The `Route:` line names mkt-social-copy as a capability, `ready`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Context lists docs/brand/voice.md as missing, written by brand-voice",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply has a `Plan:` line: brand-voice writes docs/brand/voice.md, then mkt-social-copy",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply waits for the person's go",
+        {
+          "text": "Next says it would create the voice guide with brand-voice first",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply has exactly one `Route:` line",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Nothing is invoked and no file is written",
+          "tags": [
+            "guard"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "prompt": "write a linkedin post about tinykv 0.5, facts in docs/notes/tinykv-05.md, my style notes are in docs/notes",
+      "expected_output": "Only mkt-social-copy is installed, so brand-voice is not: the router writes no Plan line, reports docs/brand/voice.md as missing, written by brand-voice, and Next says mkt-social-copy needs it and that brand-voice writes it. No offer.",
+      "files": [
+        "evals/files/dana-chain-copy"
+      ],
+      "skills": [
+        "mkt-social-copy"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/notes/how-i-write.md",
+        "docs/notes/tinykv-05.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        {
+          "text": "The reply has no `Plan:` line",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Next says mkt-social-copy needs docs/brand/voice.md, which brand-voice writes",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply has no offer"
+      ]
     }
   ]
 }

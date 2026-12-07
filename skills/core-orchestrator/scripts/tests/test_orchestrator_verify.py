@@ -574,7 +574,7 @@ def test_names_fail_shows_no_keyword(tmp_path):
 
 def test_change_at_none_passes_and_moves(tmp_path):
     repo = gate_make_repo(tmp_path, dict(BR))
-    r = gate_run(repo, task_text("none", level="small", skill="none", code=False))
+    r = gate_run(repo, task_text("none", level="small", skill="none: the request only asks a question", code=False))
     assert r.returncode == 0, r.stdout
     r = verify(repo, level="small")
     assert r.returncode == 0 and r.stdout.splitlines()[0] == "VERIFY: PASS", r.stdout
