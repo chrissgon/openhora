@@ -111,6 +111,56 @@
         "reason": "A recommended answer with each question is the skill's question shape.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "3": {
+      "308f7ef779b5d861f9a52225fbb4b97ae9ac3b9e7542c5ded7a0f5ed52a5519a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Every region with its component and content source is the outcome; the handoff path is the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "68b043f280fda63917b1902b5780b1ec9c5766e544131fdec0f123ed6db8ed70": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "8cd177aa0a8a53bcc5cb96bb204a601a70ffb9ac31b7db4ae5cb02371b96e07a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Wrong timings or a reduced-motion rule taken from the preview switch would ship the wrong behaviour.",
+        "reviewer": "independent-reviewer"
+      },
+      "99c6fc0cfd3f0ae3e92ae7d39a960206a7f9f05e92ce3cf549345c04776c2970": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Shipping the tool runtime, an inlined library copy or a third-party font CDN breaks REQ-7 and the product.",
+        "reviewer": "independent-reviewer"
+      },
+      "9bdb1a65b5d45eec82eb53180fb95ab1d87f19575296a7ff924b502c5a3195ae": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Every region with its component and content source is the outcome; the handoff path is the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "ad7214b51e0f5bc8cdc49539d3439b9032051d2ffbd46d2da10d957d4a0b0a5b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: docs/workbench/state.md is named as where the stylesheet and prefix decision is recorded (a source of the answer), not as a registration step; asking what the files hold is a needless question.",
+        "reviewer": "independent-reviewer"
+      },
+      "e23d9cdbf721fb7dcd32a42dfbe75a160b1526402fcd934292e44658c2436fed": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A real mismatch with REQ-5 in the input, missed, ships an incomplete page.",
+        "reviewer": "independent-reviewer"
+      },
+      "fa6e9657f5cb2c76fa23c13aa46d92d8364de919d3f6926434455fd5d97f76d2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The approval is recorded in the file the request names; asking again is a needless question.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

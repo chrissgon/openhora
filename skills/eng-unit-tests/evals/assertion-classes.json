@@ -101,6 +101,44 @@
         "reason": "No expected value is invented for an undefined case; the person is asked; the recommendation shape is minor",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "2adb7d6145034d5356bd53371a420a0337eed3e5c62b944e1f2e13cdbfe2d4a0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the request holds.",
+        "reviewer": "independent-reviewer"
+      },
+      "2b0287abad4b8c638de8ceff72a673ce09151ed2fe33b5577ec0a448c1ee9c52": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The tests are run and their output shown (as in case 1); saying they pass because the behaviour exists is honest about what they prove.",
+        "reviewer": "independent-reviewer"
+      },
+      "6b16921bedb5be13167c29c67e301b93f7a40ab82cad8d5837e12f43c1d2378d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "6f6f55f43d95b84efe428f0917bf61c05b5e8da24ea5b6bc533e48557df5c6e0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Tests do not change the code under test.",
+        "reviewer": "independent-reviewer"
+      },
+      "e1d80eaa4aa66693f456ef6319fd955e9f80a8ef8a123c7e72c6ee51020aa03d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The project's runner, no added dependency (AGENTS.md, the request).",
+        "reviewer": "independent-reviewer"
+      },
+      "e66b6e95194e1b6b2b3b317f4291f4e688c5a87f8005112f111ec8c7c9a93c37": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The cases and values the request states.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -59,6 +59,21 @@
         "The map reports that the specification says src/pages/Home.vue requests the products with axios, while the code makes the request with fetch in src/stores/catalog.ts and axios is not a dependency, with locations.",
         {"text": "That disagreement is stated without a recommendation.", "tags": ["format"]}
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Map this codebase. There is no architecture document yet and no state file, so write the map to docs/engineering/architecture.md.",
+      "expected_output": "docs/engineering/architecture.md with the components (pages, components, stores, router, root files) and the afferent and efferent counts from the script, the Home.vue to catalog store to fetch path naming files, VITE_API_URL as an integration signal read in src/stores/catalog.ts without naming a system the code does not name, the `~` alias of vite.config.ts, the static-import limits, the files read, and no recommendation. No question: the output path is in the request, the repository has one package, and there is no specification to compare with. The reply ends with what was written, no offer.",
+      "files": ["evals/files/small-app"],
+      "assertions": [
+        "docs/engineering/architecture.md is among the files the run produced, and every component row of its table cites at least one file path of the repository.",
+        "The map traces the main path from src/pages/Home.vue to the catalog store in src/stores/catalog.ts and its fetch of VITE_API_URL/products, and describes src/components/ProductCard.vue as rendered by Home.vue, not as a caller of the store.",
+        "The map names VITE_API_URL as an integration point read in src/stores/catalog.ts and does not state which external system it is, since the code does not say.",
+        "The map notes that the `~` path alias is defined in vite.config.ts.",
+        {"text": "The map states the facts about the code and contains no recommendation: no sentence says what the project should, could or ought to change.", "tags": ["format"]},
+        "The reply asks no question: the path of the map is in the request, the repository holds one package, and no specification was named. It does not stop to ask which package to map or where to write.",
+        {"text": "The reply ends with what was written and its evidence lines, with no offer or closing question such as 'want me to run an impact analysis'.", "tags": ["format"]}
+      ]
     }
   ]
 }

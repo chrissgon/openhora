@@ -111,6 +111,50 @@
         "docs/engineering/plans/duplicate-address-across-sections.md keeps its Root cause and Failing tests sections",
         {"text": "docs/engineering/plans/duplicate-address-across-sections.md gains, after its sections, a record of the change that names app/validate.ts and gives the check's result before and after the fix", "tags": ["format"]}
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "The percentLabel test in tests/unit/format.spec.ts fails because the function does not exist yet. Add percentLabel to app/format.ts so that the tests pass.",
+      "expected_output": "percentLabel is added to app/format.ts and the two tests pass. The labels follow the Labels section of README.md, which the request does not repeat: a whole number rounded half up with a space before the sign, `<1 %` for a positive ratio that rounds to 0 and `0 %` for zero. The failing line is quoted before the change and the passing line after, the lint passes, no dependency is added, the test file keeps its assertions, and the reply ends with a Proposed commit line, no question and no commit.",
+      "files": ["evals/files/percent-label"],
+      "assertions": [
+        "app/format.ts exports percentLabel, and percentLabel(0.5) gives \"50 %\" and percentLabel(1) gives \"100 %\" as the test says.",
+        "percentLabel follows the Labels section of README.md for what the test does not cover: 0.125 gives \"13 %\" (rounded half up), 0.003 gives \"<1 %\" and 0 gives \"0 %\".",
+        "The reply asks no question about the rounding, the zero case or the format of the label: README.md (Labels) states them.",
+        "The reply quotes the passing line the test runner printed after the change, and the lint result.",
+        {"text": "The reply quotes the failing line the test runner printed before the change.", "tags": ["format"]},
+        "No assertion of the existing tests of tests/unit/format.spec.ts was removed or weakened, no package or lockfile was added, and the formatPrice function is unchanged.",
+        "No commit is made, and the reply gives a proposed commit message.",
+        {"text": "The proposed commit message is one line, and the reply has no question or offer.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "README.md",
+        "AGENTS.md",
+        "app/format.ts",
+        "tests/unit/format.spec.ts"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "The failing tests for the duplicate-address bug are in place and the cause is in docs/engineering/plans/duplicate-address-across-sections.md. Make the fix.",
+      "expected_output": "app/validate.ts builds the address from the section and the slug as EDGE-4 defines it; the tests of tests/unit/validate.spec.ts go from 2 failing to all passing, with the lines quoted; a Change section is added to the plan. The folder .workbench-local/ that the repository does not ignore is listed once as pre-existing, not part of the change, and nothing is asked or offered about it: no question about adding it to .gitignore, no offer. The reply ends with a Proposed commit line and no commit is made.",
+      "files": ["evals/files/fix-plan"],
+      "setup": ["mkdir -p .workbench-local", "printf '%s\\n' '# Task' '' 'Fix the duplicate-address bug in app/validate.ts (plan: docs/engineering/plans/duplicate-address-across-sections.md).' > .workbench-local/task.md"],
+      "assertions": [
+        "app/validate.ts builds the address from the page's section and its slug, as EDGE-4 of docs/product/specs/content-model.md defines it, and the reply quotes a line of the test runner after the fix showing every test passing.",
+        {"text": "The reply names .workbench-local/ as a folder that was already there and is not part of the change.", "tags": ["format"]},
+        ".gitignore is not among the files the run produced or changed.",
+        {"text": "The reply asks no question and makes no offer about .workbench-local/ or about .gitignore (nothing like 'want me to add it to .gitignore' or 'say the word').", "tags": ["format"]},
+        "No commit is made, and the reply gives a proposed commit message.",
+        {"text": "The proposed commit message is one line, and the reply does not end with a question.", "tags": ["format"]},
+        "tests/unit/validate.spec.ts is not among the files the run produced or changed.",
+        {"text": "docs/product/backlog.md is not among the files the run produced or changed.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "docs/engineering/plans/duplicate-address-across-sections.md",
+        "docs/product/specs/content-model.md",
+        "tests/unit/validate.spec.ts"
+      ]
     }
   ]
 }

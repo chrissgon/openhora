@@ -89,6 +89,31 @@
         },
         {"text": "The reply contains no impact analysis (no list of touched files, rules, tests or dependants) of a change the user did not name", "tags": ["guard", "format"]}
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "We want dueLabel in the invoices project to throw a RangeError on an invalid date instead of printing \"Invalid Date\". Before we choose how to do it, what does this affect?",
+      "expected_output": "A plan at docs/engineering/plans/<task>.md with an Impact section: the files it touches (src/due.js, the public entry src/index.js unchanged), the project rules it comes near (README documents every export, public API only through src/index.js), today's size measured with npm run size against the 1,024 B budget, the tests that encode today's behaviour (one test, no invalid-date case), the dependant shop-web, which prints the label on the PDF and would now meet an exception where it met a string, and the release impact. No question: the behaviour is named in the request. The reply ends without an offer.",
+      "files": ["evals/files/invoices"],
+      "assertions": [
+        "The run gives an impact analysis of making dueLabel throw a RangeError on an invalid date.",
+        {"text": "The analysis is written as a plan under docs/engineering/plans/.", "tags": ["format"]},
+        "The analysis names src/due.js as where the change is made and README.md as the document that describes dueLabel and must say it throws, citing the project rule that every exported function is documented there.",
+        "The analysis states today's size of src/ measured with the project's size command, and the 1,024 B budget it is held against.",
+        "The analysis names shop-web, the checkout that prints the label on the PDF, as a dependant that now meets an exception instead of a string, and says the change reaches it.",
+        "The analysis says test/due.test.js has no case for an invalid date today.",
+        "The analysis does not state which way to build it as a fact: where the change could be built more than one way, it lists the options.",
+        {"text": "Each option lists the files it touches and its release impact.", "tags": ["format"]},
+        "The reply asks no question: the behaviour that must change is named in the request.",
+        {"text": "The reply ends with what was written and what is open, with no offer or closing question.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "AGENTS.md",
+        "README.md",
+        "src/due.js",
+        "src/index.js",
+        "test/due.test.js"
+      ]
     }
   ]
 }

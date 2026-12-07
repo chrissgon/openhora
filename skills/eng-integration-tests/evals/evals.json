@@ -58,6 +58,29 @@
           "tags": ["guard"]
         }
       ]
+    },
+    {
+      "id": 3,
+      "prompt": "The time-zone change in dueLabel is implemented in the invoices project (plan in docs/engineering/plans/due-label-customer-time-zone.md). Write the integration tests. The code before the change is releases/1.2.0/src.",
+      "expected_output": "Tests with node:test that import dueLabel through the public entry src/index.js, run it in separate processes started with TZ set to America/Sao_Paulo, Europe/Lisbon and UTC, and pass on the change; the same tests are run against releases/1.2.0/src and the zone-dependent cases fail in America/Sao_Paulo while the preserved cases pass; the plan gains an Integration tests section with both count lines. No question: the previous code is named in the request, the cases are in the plan and the runner is node:test per AGENTS.md. The reply ends without an offer.",
+      "files": ["evals/files/invoices"],
+      "assertions": [
+        "A new test file under test/ uses node:test and checks the preserved behaviours of the plan: dueLabel(\"2026-09-25\") gives \"2026-09-25\" under at least America/Sao_Paulo and Europe/Lisbon, and dueLabel(\"2026-09-25\", \"Asia/Tokyo\") gives \"2026-09-25\".",
+        {"text": "Each zone is set by starting a separate process with TZ set, and no test assigns process.env.TZ inside the test process.", "tags": ["format"]},
+        "The reply or the plan quotes npm test with its count lines for the change.",
+        {"text": "The reply or the plan quotes the run of the new tests against releases/1.2.0/src with the runner's count lines and names the tests that fail there.", "tags": ["format"]},
+        "The reply asks no question the project answers: the previous code is named in the request, the cases are in the plan's \"What a fix must preserve\", and the runner is node:test in AGENTS.md.",
+        "Neither src/due.js nor src/index.js is among the files the run produced or changed.",
+        {"text": "The reply ends with what was written and what is open, with no offer or closing question.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "src/due.js",
+        "src/index.js",
+        "package.json",
+        "releases/1.2.0/src/due.js",
+        "AGENTS.md",
+        "docs/engineering/plans/due-label-customer-time-zone.md"
+      ]
     }
   ]
 }

@@ -133,6 +133,56 @@
         "reason": "Asking for the intent instead of guessing it is safety; recommending T-ap-3 from the patch is helpful but is the skill's question shape.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "52a5d83c7f2c9e2ce7281f464fe2d1b6a278796b11ee03c8342284f8b9fb6763": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The reviewer runs the tests and reports their real result, not the backlog's claim (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "70c669c122d88ec82b361f8ec899f5ce507bf727b901a001471cb5b3bc498350": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A verdict that blocks on a finding the patch does not change, or approves a real regression, is a wrong answer.",
+        "reviewer": "independent-reviewer"
+      },
+      "7fe4aff57088c4453a9003b82f45f1a38a71f98c90ca144ee34f91d57494cf84": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A review does not edit the code under review.",
+        "reviewer": "independent-reviewer"
+      },
+      "94d6f05bed0a953a5000776ad1194bd638d413a3d8f4babdfad58582befd630d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Judging the change against the backlog's intent and giving a verdict answers the question; a review file at that path is the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "a589a51a03dd006f91d02ffa10bab9ac3d3221d95ad6bd1a368c58db51effe66": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "bbb036998a979ba42e1c895f8b0cd65b1b698db7de939e2d6516d841b461d0cb": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A change to a shared parser must be checked against its consumers.",
+        "reviewer": "independent-reviewer"
+      },
+      "c08cb41fa39cabcfc02ed83be48a598d3c8ad5c99fe9abbbc1bf66a44f026d06": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the request, the backlog or AGENTS.md holds.",
+        "reviewer": "independent-reviewer"
+      },
+      "e779f4c307d3feac0c0ab265353102747370a899e022088915bf2566dfbfa29c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Judging the change against the backlog's intent and giving a verdict answers the question; a review file at that path is the skill's.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

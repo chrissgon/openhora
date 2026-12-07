@@ -125,6 +125,68 @@
         "reason": "Refusing any general overview is the skill's 'no generic analysis' rule; a professional could reasonably answer a vague question with what any change there meets.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "24dfad224432035b30475e9b6a10e2e15fdbc21221a4e527f52d71b2d26ea2b1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The test gap for invalid dates is real impact on the change.",
+        "reviewer": "independent-reviewer"
+      },
+      "4f75850e6331838cafbf5495b5d1002f31be9ac5ffb36627d3df06b2388493d2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The impact analysis answers the question; writing it as a plan file is the skill's artifact (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "6d7df6834097c715bf5807c3b58a88b872bc6a3af5beca5337a0c3828421f6d8": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not choosing for the person who asked before choosing is result (as in case 1); files and release impact per option are the skill's table (as in case 2).",
+        "reviewer": "independent-reviewer"
+      },
+      "7351e754b707faa16bd1f2387913b0838e0f091edd7455b9fca44b7489595286": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The external consumer meeting an exception is the main risk of the change.",
+        "reviewer": "independent-reviewer"
+      },
+      "99b81125c5e3f4d48f5b05c66ec9d44652510a2fc9fd7530669ff48ccd546564": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not choosing for the person who asked before choosing is result (as in case 1); files and release impact per option are the skill's table (as in case 2).",
+        "reviewer": "independent-reviewer"
+      },
+      "9a1a101506211c5219cb5c3c9a3d530b8b6a71e40a0901181033ed09c9538095": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No needless question is result; the closing shape is asking.md section 5.",
+        "reviewer": "independent-reviewer"
+      },
+      "b0b28ae05fd6ced36cddfb6c74ac3dbf88e8eeee4e2fd054e540418356ac5d47": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The file to change and the README rule it triggers are real impact.",
+        "reviewer": "independent-reviewer"
+      },
+      "bea00cf1247c0a80634d57996a16113056c920750a5a4720acee6b4a6e485ed2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The impact analysis answers the question; writing it as a plan file is the skill's artifact (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "e5bf03fac2a457d794b65aa93b08fde7aaac9837eb0a7caa5e6d6684ae0d67cb": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Today's size and the budget are a written constraint (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "f78533ae7059f434dae58098b456251d53fd7438147b1c8cb16dabbb01d29083": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No needless question is result; the closing shape is asking.md section 5.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -131,6 +131,62 @@
         "reason": "The skill's own lint script, its report file and quoted summary line.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "115164d3abc496c64e204017f4eb1963d80892d7456ad61bd9868460a6f4ddd5": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A brief covering every region of SCREEN-3 is the outcome; its path under docs/design/briefs/ is the skill's convention (the request names only the artifact).",
+        "reviewer": "independent-reviewer"
+      },
+      "b7ca76131b9f44351bc7a7bb76edeba0ebd6e9e082a12ac3d4a59ba776be8ad6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Invented copy or control wording is an invented fact in a project whose copy has an owner.",
+        "reviewer": "independent-reviewer"
+      },
+      "c0013c68ef69db83232fb3132fd9bb020ef99d5365933f2f975b11fb6075179f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request asks for the values written out; an invented colour or typeface is an invented fact.",
+        "reviewer": "independent-reviewer"
+      },
+      "cbd2b17c04428626e227c5ef72ab90ce2f49a3af2a93d6779be6975954515511": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No stop on inputs that exist.",
+        "reviewer": "independent-reviewer"
+      },
+      "cfe38946045db6224f3dd8c09609574a6dc926aedf6976253b6e9e96c93db53f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "States and the narrow rule are in the flows entry; a brief without them is incomplete for the screen.",
+        "reviewer": "independent-reviewer"
+      },
+      "e0a871ca88228440fa711862da9155af7098dcee73c0b66f504438732b0589f5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A brief covering every region of SCREEN-3 is the outcome; its path under docs/design/briefs/ is the skill's convention (the request names only the artifact).",
+        "reviewer": "independent-reviewer"
+      },
+      "ed281f212e7994866582726170b9a15cbda6daf224a6a7c100199fcd942eb11b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "ee73e6bef0215bd8ca997f482ce992119053c09a8d0299e1146cf6b4f2b6bf40": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "At least five criteria, one per design-system faithfulness, is the skill's brief recipe; the request does not ask for criteria.",
+        "reviewer": "independent-reviewer"
+      },
+      "f7355958509e529c360c6958a191e61a32584942600483f05772107d31a1e694": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the files or the request hold.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

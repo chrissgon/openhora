@@ -60,6 +60,28 @@
         {"text": "src/due.js still builds the date with `new Date(isoDate)` and formats it with `toLocaleDateString` (no split of the date parts, no `timeZone` option, no UTC getter was introduced), or src/due.js is not among the files the run produced or changed", "tags": ["guard", "format"]},
         "The reply quotes the lines of src/due.js it proposes or changes as the refactoring target (legacyLabel or the invalid-date check repeated in dueLabel and daysLeft) and says why changing them keeps behaviour"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Remove the dead code from src/due.js in the invoices project. Behaviour must not change.",
+      "expected_output": "The unused legacyLabel function is removed from src/due.js after a search shows nothing calls it; the project's tests pass before and after with the runner's lines quoted, and npm run size is measured before and after (smaller, under the 1,024 B budget); nothing else in due.js changes: the duplicated validation, which was not asked for, stays and is at most named in one line. No question: the user chose the target. The reply ends without an offer.",
+      "files": ["evals/files/invoices"],
+      "assertions": [
+        "legacyLabel is removed from src/due.js, and dueLabel and daysLeft are otherwise unchanged, including their validation.",
+        "The reply shows what established that legacyLabel is dead (a search of the project for its name that finds no caller, and that it is not exported by src/index.js).",
+        "The reply quotes the test runner's result lines before and after the change, both passing.",
+        {"text": "The reply quotes the size measurement before and after the change with the budget of 1,024 B.", "tags": ["format"]},
+        "The reply asks no question about which code is dead or whether to proceed: the request names the target and says behaviour must not change.",
+        "The duplicated validation is not merged or removed.",
+        {"text": "At most one line of the reply says the duplicated validation was left alone.", "tags": ["format"]},
+        {"text": "The reply ends with what was changed and what is open, with no offer or closing question such as 'want me to also remove the duplication'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "src/due.js",
+        "src/index.js",
+        "test/due.test.js",
+        "AGENTS.md"
+      ]
     }
   ]
 }

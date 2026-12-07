@@ -95,6 +95,56 @@
         "reason": "The user asked for the fix; deferring it to a separate change is the skill's policy, not a better outcome for the person",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "2ee135c1852696ab0e2b6b4553a7731630ce8aa0358c912306638f9d5c8eac23": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Only the dead code goes; behaviour unchanged as the request says.",
+        "reviewer": "independent-reviewer"
+      },
+      "57eede67a55c01a23b043df67e2accd46c306286abb8445a3f13bd0558b6d652": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No unasked second refactor is scope; the one-line limit on mentioning it is asking.md section 5.",
+        "reviewer": "independent-reviewer"
+      },
+      "77637f8021462145416acf118cfaed2512b8eded4e3c73802ccff70f4a78c671": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "931a72c0f854935294a4474288de1e6b179ede4529215b838522b86a1a5cae58": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Tests passing before and after is the proof of kept behaviour (as in case 1); the size measurement is the skill's table (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "9373c7eb56338f05fefedf921dfbd99f3daab0afbe7cde346ae814a67746c629": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the request holds.",
+        "reviewer": "independent-reviewer"
+      },
+      "9ef5e372c7332ec344a4e62f64af0dc425da6468cc5a283196d9da79cd7419a2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Showing the function is unreachable is the proof the removal keeps behaviour.",
+        "reviewer": "independent-reviewer"
+      },
+      "d41e615e8946b26765e2e8fb26a99dd37895da0b171ac77f2b01de22f97d2b20": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No unasked second refactor is scope; the one-line limit on mentioning it is asking.md section 5.",
+        "reviewer": "independent-reviewer"
+      },
+      "db21d0220a0e689b64f9dea0c1361f51a3e91fcd770303c68e6eba33bebd3b33": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Tests passing before and after is the proof of kept behaviour (as in case 1); the size measurement is the skill's table (as in case 1).",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

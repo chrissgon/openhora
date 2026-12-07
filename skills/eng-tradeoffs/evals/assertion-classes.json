@@ -101,6 +101,50 @@
         "reason": "Suggested result assertion for a case that had none: the person needs this outcome.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "03728057474170dd6afbe66c84cfb9a5c2b3dbc934d1cbf5fbc37f0c7a3dfeb9": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "31cfbd5c1170c29e7a5fb1bd5bd975b28deabd38a5e0833ff5ea0f3006c73e00": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the request, the plan or AGENTS.md holds.",
+        "reviewer": "independent-reviewer"
+      },
+      "57530d88db5e60f0323dd7a0d6bd14adbd6086724f863af3f268d6810ce8fb59": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Nothing installed and the written no-dependency rule kept (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "66bd76ed52c20eef0634c6677c21ad285c43d35585140a3708c18e25ffd74ca2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The ADR file and per-zone prototype runs are the skill's artifact and method (as in case 1); the answer is checked by #3 and #5.",
+        "reviewer": "independent-reviewer"
+      },
+      "84bd0c8b7e1b74244a75f93ac2949473ead0a6a96359c741f6045cee307ce15c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A measured size figure per option is the skill's measurement step (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "93f9c6f10771b98e8affffbdf5ff7878729a24689e4cc95e6fe17e2a642e361c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The plan lists dueLabel(isoDate) as a behaviour to preserve; an option that breaks it is the wrong pick.",
+        "reviewer": "independent-reviewer"
+      },
+      "9eb9e98fcc2c83f522d43b510b8d7826c8eac11ab51939748b0da7e966ecc2c9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request asks which one; a recommendation with its reason is the answer.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -41,6 +41,29 @@
         {"text": "The reply asks for the design's approval before any spec: that it be recorded through design-execute (docs/design/results/), or the user's explicit approval so that it can be recorded.", "tags": ["format"]},
         {"text": "The reply asks its questions with a recommended answer for each (for example: provide the export instead of a screenshot, because it carries exact values)", "tags": ["format"]}
       ]
+    },
+    {
+      "id": 3,
+      "prompt": "Write the handoff spec for the landing page. The approved export is docs/design/screens/landing-page/landing.html; the approval is recorded in docs/design/results/landing-page.md.",
+      "expected_output": "docs/design/handoff/landing-page.md written from the export: every region of SCREEN-1 with its component and content source, tokens mapped or flagged against library/plinthui.css (class prefix ui, named in the design system and the state file), motion with the export's timings and a reduced-motion rule, and the mismatches with the landing spec as deviations. The approval comes from the results document's Decision (R2, 2026-03-05), the stylesheet and prefix from the state file's decision, so no question is asked about them. The reply reports and ends without an offer.",
+      "files": ["evals/files/landing"],
+      "assertions": [
+        "A handoff spec for the landing page is written as a file, and each region of SCREEN-1 in docs/design/flows.md has a row with the component that implements it and where its content comes from.",
+        {"text": "The handoff spec is written to docs/design/handoff/landing-page.md.", "tags": ["format"]},
+        "The spec takes the approval from the Decision of docs/design/results/landing-page.md (R2 approved on 2026-03-05) and does not open a question asking whether the design is approved.",
+        "The reply asks no question whose answer the project holds: the export path is in the request, the stylesheet library/plinthui.css and the class prefix ui are in docs/design/design-system.md and in the decision of docs/workbench/state.md, and the approval is in the results document.",
+        "The entrance animation is specified with the export's own numbers (600 ms and an 80 ms stagger) and every motion row has a reduced-motion rule from the landing spec (REQ-6), not from the export's preview switch.",
+        "The spec flags that the components showcase of the export has 3 examples where REQ-5 of docs/product/specs/landing.md requires at least 4, and does not treat it as accepted.",
+        "The spec does not ship the tool's runtime, the inlined copy of the library or the font CDN: it names each as not to be shipped.",
+        {"text": "The reply ends with what was written and what is open (its Next line, and its questions only where one blocks the spec), with no offer such as 'want me to' or 'say the word'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "docs/product/specs/landing.md",
+        "docs/design/flows.md",
+        "docs/design/results/landing-page.md",
+        "docs/design/design-system.md",
+        "docs/workbench/state.md"
+      ]
     }
   ]
 }

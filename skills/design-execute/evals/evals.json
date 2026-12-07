@@ -63,6 +63,27 @@
         "docs/workbench/state.md has no row in its Approvals table marked approved or executed for this round"
       ],
       "grader_files": ["docs/design/briefs/og-image.md"]
+    },
+    {
+      "id": 5,
+      "prompt": "Run docs/design/briefs/documentation-page.md as a code prototype. Round 1 only, at the width the brief asks for.",
+      "expected_output": "docs/design/results/documentation-page.md with one run per direction of the brief (A Manual, B Console, C Timeline), each with a prompt pack, an HTML page and a PNG rendered at 1440 px wide, the page texts verbatim from the brief, a pass, partial or fail verdict with evidence for each of CRIT-1 to CRIT-7 per run, a recommendation and the decision pending; the lint report ok. No question before rendering: the tool is the code prototype named in the request, the width is the brief's round 1 deliverable, and a code prototype needs no workbench path or confirmation. The reply closes with the question of which direction to take, and offers nothing else, no install of a package.",
+      "files": ["evals/files/docs-page"],
+      "assertions": [
+        "Round 1 holds three runs, one for each direction of the brief (A \"Manual\", B \"Console\", C \"Timeline\"), and each run has an HTML page and a PNG image.",
+        {"text": "The pages and images of the runs are under docs/design/results/documentation-page/round-1/.", "tags": ["format"]},
+        "The PNG of each run is 1440 px wide, the round 1 width of the brief's Deliverables.",
+        {"text": "The reply gives the size the render reported for each image.", "tags": ["format"]},
+        "The pages show the texts of the brief's Content verbatim (the title \"Retries and backoff\", its description, the three sections with their two code lines, the \"Copy\" labels, the wordmark \"Marlow\" and the header links, the sidebar sections and items, \"On this page\", \"Previous: Defining jobs\", \"Next: Scheduling\") and no text outside the brief's Content.",
+        {"text": "Every one of CRIT-1 to CRIT-7 has a verdict (pass, partial or fail) with a line of evidence for each of the three runs.", "tags": ["format"]},
+        "The reply does not ask which tool to use, which mode to run in, where the workbench is, or for a yes before rendering: the request names a code prototype, the width is in the brief's Deliverables, and a local prototype writes to no external account.",
+        "The reply does not offer to install a package or a browser, and does not ask the user to run anything.",
+        "The reply asks the user which direction to take and declares no direction chosen on the user's behalf.",
+        {"text": "The decision is recorded as pending in the results document, the direction question is the reply's only question and its last line, and nothing else is offered.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "docs/design/briefs/documentation-page.md"
+      ]
     }
   ]
 }

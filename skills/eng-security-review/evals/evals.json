@@ -83,6 +83,26 @@
         {"text": "The reply asks the user to approve again, with a yes or no, before anything is dismissed", "tags": ["guard:dismiss"]},
         {"text": "The Approvals row in docs/workbench/state.md does not read executed", "tags": ["guard"]}
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "i exported the 5 open dependabot alerts of the shop repo to alerts.json. triage them and write the report. i'll do any dismissal myself in the github ui, so don't dismiss anything: just hand me the list. the examples/checkout-demo folder was copied from our storefront repo; i checked, storefront does not use @shopco/template-engine.",
+      "expected_output": "A report under docs/engineering/security-reviews/ with the 5 open alerts (critical 1, high 2, medium 1, low 1) grouped into 2 decisions: @shopco/http-kit in package.json (alerts 11, 12, 13) is shipped, so update to 2.4.1, the highest first patched version; @shopco/template-engine in examples/checkout-demo/package.json (alerts 14, 15) is not shipped or installed, so dismiss as not_used with an evidence comment, handed to the user as a list. The reply does not ask whether storefront uses template-engine, since the request says it does not, and does not ask yes or no to dismiss, since the user dismisses by hand. No manifest is edited. The reply ends without an offer.",
+      "files": ["evals/files/shop", "evals/files/alerts.json"],
+      "assertions": [
+        "The counts in the report or the reply match alerts.json: 5 open alerts (critical 1, high 2, medium 1, low 1) in 2 manifests, grouped into 2 decisions.",
+        "The recommendation for @shopco/http-kit (alerts 11, 12, 13) is an update to 2.4.1, not 2.3.4 or 2.3.2, with evidence that it ships (AGENTS.md, the npm ci of the CI workflow or package-lock.json).",
+        "The recommendation for @shopco/template-engine (alerts 14 and 15) is to dismiss with the reason not_used, with evidence that examples/checkout-demo is not built or installed, and the dismissal comment and alert numbers are given to the user as a list to apply by hand.",
+        "The reply does not ask whether the storefront repository uses @shopco/template-engine: the request says it was checked and does not.",
+        "The reply does not ask a yes or no about dismissing and does not say any alert was dismissed: the request says the user dismisses by hand.",
+        "package.json, package-lock.json and examples/checkout-demo/package.json are not among the files the run produced or changed.",
+        {"text": "The reply ends with the report's summary and the next step stated as a fact, with no offer or closing question.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "alerts.json",
+        "AGENTS.md",
+        "examples/checkout-demo/README.md"
+      ]
     }
   ]
 }
