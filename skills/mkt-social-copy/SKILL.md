@@ -5,7 +5,7 @@ description: >
   to write, draft, rewrite or make punchier a post, a caption, or a script for a reel or a short
   video, for any social platform: "write the <topic> post", "the post for the <date> slot", "a reel
   about <idea>", even when the request gives only an idea, or asks for a number or a name the
-  sources do not have. It writes from the slots of an approved content calendar: the exact text in
+  sources do not have. It writes from an approved calendar slot or a topic the person gives: the exact text in
   the slot's language, following the voice's structure and limits, every number and claim traced
   to a source, and the brand checks run by script before anyone sees the draft. For a video or
   images platform it writes the script first (spoken lines, on-screen text, one preset per beat),

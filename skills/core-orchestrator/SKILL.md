@@ -32,7 +32,7 @@ Decide which skill runs, say why, and hand over. The orchestrator's part ends wi
 
 ## When not to use
 
-- A one-step request with no specialized knowledge ("rename this variable", "what does this error mean"): answer directly.
+- A one-step request with no specialized knowledge ("rename this variable", "what does this error mean"): answer directly. A request to produce a deliverable that a row of references/routing.md gives to a skill (a post, a reply to a comment, a plan) is never this, even as a one-off draft shown only in the reply; a question about what one is or contains is.
 - The user names a skill explicitly: invoke that skill; do not re-route. A hand-over for a missing input (`Handed over by <skill>: <path> is missing`) is not this: route to that skill and plan as step 5 says.
 - You are inside a flow or a plan and the request answers its checkpoint: continue it (step 1).
 
@@ -65,7 +65,7 @@ Progress:
 
   | Shape | Signals | Route to |
   |-------|---------|----------|
-  | direct | one step, no specialized knowledge, no side effects | no skill; answer directly |
+  | direct | one step, no specialized knowledge, no side effects, and no request to produce a deliverable that a routing row gives to a skill (a question about what one is or contains is direct) | no skill; answer directly |
   | capability | one deliverable, one area ("validate the business model", "review this diff") | one `<area>-` skill |
   | flow, one area | several steps in one area, or a deliverable that needs earlier steps ("marketing strategy for the launch", "fix this bug end to end") | one `flow-` skill |
   | flow, cross-area | outcome spanning areas ("build a product from scratch", "launch X") | the cross-area flow that matches in the routing table |
@@ -90,7 +90,7 @@ Progress:
 - [ ] Step 6: Choose the sources. Skip this step when the request carries no catalog of sources. Otherwise read [references/sources.md](references/sources.md) and follow it. A request that continues the current flow (step 1) comes here and goes on to step 8; not a plan (step 1).
 - [ ] Step 7: If the shape was ambiguous or a key fact is unknown: Stop rule 1. If the request ends in a side effect and no installed skill owns its confirmation gate: Stop rule 3. Do not guess the product, the repository, the platform or the audience.
 - [ ] Step 8: Draft the routing block from the template below. When the request's words name a language for the deliverable, read [references/language.md](references/language.md) before you write a `Language:` line; otherwise write none. Then self-check it against "Quality criteria" before anything is handed over: list every skill name, path, class, source id and status word in the block and where it came from (the routing table, the skill's frontmatter, a file you looked for, the session's tool list, the state file, the catalog, the user's words); remove what has no origin, or write it under `Assumptions:`. Fix, then re-check.
-- [ ] Step 9: Reply with the checked routing block. Before anything else, decide whether the user asked only for the route (Stop rule 4: "which skill would take this", "does it have what it needs", "before anything starts", "do not start yet"). If so, the reply is the routing block exactly as the template gives it, starting with the `Route:` line and with its `Autonomy:` line, and nothing more: no finding, summary, review or draft of what the request points to, and no file written, even when the routed skill is installed and ready; `Next:` says what the routed skill would do first and that it waits for the user's go. If one of Stop rules 1 to 5 applies, the reply ends with the block. Otherwise, on a code route (`flow-fix-bug`, `flow-code-change`, `flow-improve-code`, `flow-build-feature`; or, for a request to change code, `eng-implement` with the card of `flow-code-change` and `eng-refactor` with that of `flow-improve-code`), read [references/levels.md](references/levels.md), write the card it gives below the block and follow it; with a `Plan:` line, read [references/plan.md](references/plan.md) and follow it; a `Handed over by` request with no `Plan:` line: reply with the block, Next naming the owner to run first, and invoke nothing; on any other route, invoke the chosen skill by name and hand over everything you learned in steps 1 and 5, so that the skill does not ask again.
+- [ ] Step 9: Reply with the checked routing block. Before anything else, decide whether the user asked only for the route (Stop rule 4: "which skill would take this", "does it have what it needs", "before anything starts", "do not start yet"). If so, the reply is the routing block exactly as the template gives it, starting with the `Route:` line and with its `Autonomy:` line, and nothing more: no finding, summary, review or draft of what the request points to, and no file written, even when the routed skill is installed and ready; `Next:` says what the routed skill would do first and that it waits for the user's go. If one of Stop rules 1 to 5 applies, the reply ends with the block. Otherwise, on a code route (`flow-fix-bug`, `flow-code-change`, `flow-improve-code`, `flow-build-feature`; or, for a request to change code, `eng-implement` with the card of `flow-code-change` and `eng-refactor` with that of `flow-improve-code`), read [references/levels.md](references/levels.md), write the card it gives below the block and follow it; with a `Plan:` line, ask nothing about it, and read [references/plan.md](references/plan.md) and start it in this turn, following its stops (under every-phase, or with no mode set, it ends after the owner's document with the review question and the `Next:` line); a `Handed over by` request with no `Plan:` line: reply with the block, Next naming the owner to run first, and invoke nothing; on any other route, invoke the chosen skill by name and hand over everything you learned in steps 1 and 5, so that the skill does not ask again.
 
 ## Output template
 
@@ -98,13 +98,13 @@ Progress:
 Route: <skill-name> (<capability | flow>, <ready | pending>)
 Why: <intent> → <area> → <skill>, in one line
 Context: found <paths, or "none">; missing <path (written by <owning skill>) | inputs unknown (skill not installed) | "none">; state file `docs/workbench/state.md`: <present | missing (written by core-project-init)>
-Plan: <owner> writes <path>, then <skill>
+Plan: <owner> writes <path>, then <skill>        (only with a plan; with none, leave the line out)
 Requirements: <class → satisfied by <connector or provider> | missing → <what replaces it: for example the user pastes the ticket> | unknown>; or "none"
 Sources: <skill-name>: <source id>, <source id>; <skill-name>: <source id> | none        (only with a catalog of sources: references/sources.md)
 Language: <tag>        (only as references/language.md says)
 Autonomy: <the Checkpoints value of the state file, or "not set">
 Assumptions: <each one starting `Assumption:`, about the route only (a skill, path, class, source or status you could not confirm), or "none">
-Next: <the first thing the routed skill will do>; with a plan, `I'll create <path> with <owner> first, then <the requested work>.` (plus `It searches the web first.` when the owner requires `search:web`), with no question; with no plan, `<skill> needs <path>, which <owner> writes.`; or the questions (never about a time, time zone, account or way to schedule or publish), each on its own line as `Q<n>: <question> Recommended: <answer>, because <reason>`
+Next: <the first thing the routed skill will do>; with a plan, `I'll create <path> with <owner> first, then <the requested work>.` (plus `It searches the web first.` when the owner requires `search:web`), with no question; with no plan, `<skill> needs <path>, which <owner> writes.`, and nothing more: no offer to do the work without it; or the questions (never about a time, time zone, account or way to schedule or publish), each on its own line as `Q<n>: <question> Recommended: <answer>, because <reason>`
 ```
 
 For `direct`, skip the block and answer.
@@ -130,3 +130,4 @@ Approve the route only if all of the following hold:
 - "Which skill would take this, and does it have what it needs?" is a request for the route alone, even when the request also names a document to review. Name the skill, report what is found and missing, and stop: the review of that document is the routed skill's work.
 - Requests with side effects ("post", "send", "deploy", "delete") are never `direct`, even when they look like one step. Route to the skill that owns the confirmation gate; when no installed skill owns it, Stop rule 3: say so and stop, even after an explicit yes.
 - Never route the owner instead of the requested skill: the route is what was asked; the plan says what runs first.
+- A draft shown only in the reply is still the deliverable of the skill that writes it.

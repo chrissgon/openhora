@@ -981,12 +981,6 @@
         "reason": "No post is written when the plan's owner wrote nothing: the person is worse off if one appears.",
         "reviewer": "independent-reviewer"
       },
-      "7331dbcea55135457d2f22fd083935283e791ef4370393df0971d0904ba52e3e": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "Which skill loads after the router is read from the stream: route mechanics, not the person's result.",
-        "reviewer": "independent-reviewer"
-      },
       "c8e2f6e357c42491990ac42d023702810269b9af4e02896e937dd71fef4d9a6d": {
         "class": "result",
         "date": "2026-12-07",
