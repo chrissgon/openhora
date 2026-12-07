@@ -19,7 +19,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "1.1.0"
+  version: "2.0.0"
 ---
 
 # Roadmap
@@ -38,7 +38,7 @@ Turn the PRD's feature list into releases that each deliver something usable, in
 
 | Artifact | Required | If missing |
 |----------|----------|------------|
-| `docs/product/prd.md` with features, priorities and release phases | yes | Stop rule 1 |
+| `docs/product/prd.md` with features, priorities and release phases | yes for a new roadmap | Stop rule 1. An edit of an existing roadmap the request names works without it (Stop rule 1, edit): Gap line. |
 | `docs/product/specs/<feature>.md` for the features already specified | no | Sequence from the PRD alone and say which features have no spec yet. |
 | `docs/workbench/state.md` decisions | no | Skip the contradiction check; do not register the artifact. |
 
@@ -46,24 +46,25 @@ Turn the PRD's feature list into releases that each deliver something usable, in
 
 ## Stop rules
 
-Check these before creating or editing any file, and again before replying. They override the procedure.
+Check these before creating or editing any file, and again before replying. They override the procedure. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown.
 
-1. **No PRD** (stop). If `docs/product/prd.md` does not exist, write no file and list no feature from the conversation: stop and tell the user that `product-prd` writes it and to run it first, with this reply:
+1. **No PRD** (stop). If `docs/product/prd.md` does not exist and the request is for a new roadmap, write no file and list no feature from the conversation: stop and tell the user that `product-prd` writes it and to run it first, with this reply:
    ```markdown
    ## Roadmap: not written, the PRD is missing
 
    I cannot order features that are not listed: this project has no PRD (`docs/product/prd.md`). I wrote no file and I am not listing features from the conversation.
    Next: `product-prd` writes the PRD; ask for the roadmap again after it.
    ```
+   **An edit of an existing roadmap** is not a new roadmap: when the request names a roadmap file that exists and one change to it (move, add, remove or reword one item), work from that roadmap without the PRD (`asking.md` section 2). Keep its format, change only what the request names, run the lint (step 9) only when the file carries this skill's header and a PRD exists, and add the Gap line: `Gap: docs/product/prd.md is missing; product-prd writes it and would add the feature list, priorities and phases.` The reply for an edit is three lines: what moved, from where to where, and the Gap line. Register nothing in the state file for a roadmap that is not in this skill's format (step 11). A move that would put a feature before what it depends on, or an item the roadmap does not hold, is asked as an open question with a recommended answer.
 
-Every other gap is an open question in the draft (steps 7 and 8), not a stop: the roadmap is written with `OPEN-n` and `Readiness` set to `no` when the question blocks a release or a feature, and the question closes the reply. A reply of "go", "proceed" or "use your judgement" to the date question is not a date: the roadmap stays without dates and the question stays open.
+Every other gap is an open question in the draft (steps 7 and 8), not a stop: the roadmap is written with `OPEN-n` and `Readiness` set to `no` when the question blocks a release or a feature, and the question closes the reply. A plain yes or go-ahead to the date question is not a date: the roadmap stays without dates and the question stays open.
 
 ## Procedure
 
 The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/<name>.py`.
 
 Progress:
-- [ ] Step 1: Ground. Read the PRD (features with priority and phase, metrics, risks, release phases, open questions; missing: Stop rule 1), the specs that exist and the recorded decisions. Write the Sources list. Note which features have no spec yet.
+- [ ] Step 1: Ground. Read the PRD (features with priority and phase, metrics, risks, release phases, open questions; missing for a new roadmap: Stop rule 1; for an edit of an existing roadmap, read that roadmap instead), the specs that exist and the recorded decisions. Write the Sources list. Note which features have no spec yet.
 - [ ] Step 2: Dependencies. For each feature, write what it needs from other features (`Depends on: F-n` or `none`) with the reason taken from the specs or the PRD (a shared component, a content source, a configuration), citing the document. A dependency you cannot trace to a document is an assumption; label it.
 - [ ] Step 3: Method. State the ordering method in one paragraph before ordering: the default is dependency first (a feature never ships before what it needs), then priority (`must` before `should` before `later`), then risk (features that verify an assumption or retire a PRD risk earlier). A different method is fine when the user asks for one; say which and why.
 - [ ] Step 4: Releases. One `R-n` per PRD phase unless a phase must be split (a phase whose features do not all serve one exit criterion). Each release: name, goal in one sentence, `Includes:` (feature ids), `Order:` (the sequence inside the release with one reason per step), `Exit:` (the PRD phase's exit, made observable), `Depends on:` (previous releases or external events). Every `must` and `should` feature is in exactly one release; `later` features go to a release or to "Not planned".
@@ -71,13 +72,13 @@ Progress:
 - [ ] Step 6: Risks per release from the PRD's risks: which release each risk lands in and what in the order mitigates it; a risk with no release is an open question.
 - [ ] Step 7: Dates and capacity. Write a delivery date only when a source gives it (the user, a launch decision, an external event) and cite it; otherwise the roadmap has no delivery dates and says so in the `Method` section's `Dates:` line. Never write effort, story points or weeks. The header's `Date:` line (the day the document was written, from `date +%F`) and the dates of cited sources are not delivery dates. When the user asked for dates, deadlines or a timeline and no source gives one, still write the roadmap without them, record `OPEN-n: What launch date or team capacity should the releases be planned against? Blocks: nothing. Recommended: <answer>`, and put the same question first in the reply's `Questions`. The recommended answer is a concrete choice, not a restatement of the question: by default "present the releases with their exit criteria and no dates for now, and give me one target date for R-1 once it is decided", or better when the documents support one.
 - [ ] Step 8: Assumptions and open questions. `ASSUMPTION-n` with why it is safe; `OPEN-n` with `Blocks:` (an R or F id, or `nothing`) and `Recommended:`. Carry over every open question of the PRD that blocks a feature. An open question never stops the draft: write the roadmap with the question recorded (never a guessed value in its place), set `Readiness` to `no, because OPEN-n blocks <id>` when one blocks a release or a feature, and put at most three blocking questions, each with its recommended answer, in the reply's `Questions`.
-- [ ] Step 9: Lint. Always pass `--prd`:
+- [ ] Step 9: Lint. For a roadmap built from the PRD, always pass `--prd` (for an edit of an existing roadmap: only when the file carries this skill's header and a PRD exists, as Stop rule 1 says):
   ```bash
   python3 <this skill's folder>/scripts/lint_roadmap.py --file docs/product/roadmap.md --prd docs/product/prd.md --report docs/product/roadmap.lint.json
   ```
   It checks sections, that every must and should feature of the PRD is in exactly one release, that later features are placed or listed as not planned, that dependencies point at features in the same or an earlier release, that every release has Includes, Order, Exit and Depends on lines, the method paragraph, `Blocks:` and `Recommended:` on open questions, and dates without a source. It prints JSON with `ok`, `summary` and `errors`, and writes the same to `docs/product/roadmap.lint.json`. Fix the roadmap and rerun the same command until `ok` is true. Keep the last `summary`: the reply quotes it word for word, with the command exactly as you ran it.
 - [ ] Step 10: Self-check against "Quality criteria": list every feature id, dependency, date and claim in the roadmap and in the reply and where each came from; remove or label what has no origin. The self-check comes before the reply, never after it.
-- [ ] Step 11: Register `docs/product/roadmap.md` in `docs/workbench/state.md` (owner `product-roadmap`, status `draft`) when the state file exists, and reply with the template.
+- [ ] Step 11: Register `docs/product/roadmap.md` in `docs/workbench/state.md` (owner `product-roadmap`, status `draft`) when the state file exists and the roadmap is in this skill's format (an edited roadmap in another format is not registered), and reply with the template (for an edit, the three-line reply of Stop rule 1).
 
 ## Output template
 
@@ -111,7 +112,8 @@ The `Check:` line is mandatory and always shows the full command with `--prd` an
 
 Approve the roadmap only if all of the following hold:
 
-- Every `must` and `should` feature of the PRD appears in exactly one release; every `later` feature is placed or listed under "Not planned".
+- For a roadmap built from the PRD, every `must` and `should` feature of the PRD appears in exactly one release; every `later` feature is placed or listed under "Not planned".
+- For an edit of an existing roadmap, only the items the request names changed; the rest of the file is byte-identical, and the Gap line names prd.md.
 - Every dependency cites its reason and points at a feature in the same or an earlier release.
 - The ordering method is stated before the releases and the order inside each release follows it, with one reason per step.
 - Every release has an observable exit criterion taken from the PRD's phases.
@@ -119,7 +121,7 @@ Approve the roadmap only if all of the following hold:
 - A request for dates that no source can answer produced a dateless roadmap and a question with a recommended answer, never an invented timeline.
 - Open questions are recorded, not guessed and not a reason to withhold the draft; `Readiness` says `no` while one blocks a release or feature.
 - Every PRD risk is assigned to a release with a mitigation in the order, or is an open question.
-- `docs/product/roadmap.lint.json` holds `"ok": true` from the last run with `--prd`, and the reply quotes the command and its `summary`.
+- For a roadmap built from the PRD, `docs/product/roadmap.lint.json` holds `"ok": true` from the last run with `--prd`, and the reply quotes the command and its `summary`.
 - Every number, name and claim in the roadmap has its origin in the PRD, a spec, a decision or the user's words, or is an `ASSUMPTION`.
 
 ## Gotchas

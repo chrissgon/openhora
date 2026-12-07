@@ -22,7 +22,7 @@ metadata:
   updates: [docs/product/backlog.md, docs/engineering/plans/<task>.md, docs/engineering/adr/<NNNN>-<title>.md]
   requires: []
   side_effects: []
-  version: "2.0.0"
+  version: "3.0.0"
 ---
 
 # Implement
@@ -50,7 +50,7 @@ Turn one task into working code whose done-ness is proven by the task's own chec
 
 ## Stop rules
 
-Check these before creating or editing any file, and again before replying. They override the procedure. A "go", "proceed" or "use your judgement" is not an answer to a question and does not accept the recommendation: ask again. Nothing is written before the answer, except where a rule says what is kept.
+Check these before creating or editing any file, and again before replying. They override the procedure. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown. Nothing is written before the answer, except where a rule says what is kept.
 
 1. **No task.** The request names no backlog task, no fix plan, no review finding and no failing check, and describes no change to existing code: write no file and ask which task, recommending the first task in the backlog's order whose status is `todo` and whose dependencies are `done`. Without a backlog, ask for the check that will prove the work done.
 2. **A dependency is not done.** `task.py` printed `"dependencies_done": false`: do not mark the task and write no file. Reply with the Task line, name each dependency with the status the script printed, and recommend implementing that dependency first.
@@ -85,7 +85,7 @@ Progress:
 - [ ] Step 5: Implement the smallest change that makes the check pass, in the files planned in step 3, following the conventions read there (formatter, lint, naming, commit rules). No abstraction for one use, no option nobody asked for, no "while I'm here" edits. Anything the task did not foresee: Stop rule 5.
 - [ ] Step 6: Prove it. Run the task's Check, then the project's fast checks from `AGENTS.md` (lint, type-check, unit tests); when a check is flaky or cannot run here, read [references/proof.md](references/proof.md). Iterate until everything passes, then copy verbatim the line of each last run that shows its result (the runner's line with the passing count; when the check still fails, the failing line). Never edit a test to make it pass unless the test was wrong, and then say so.
 - [ ] Step 7: Confine the diff. Run `git status --short`: it lists new, untracked files too, which `git diff --stat` leaves out. It shows only the planned files and the task's status line in the backlog (plus the lockfile when dependencies changed, and the ADR when the task records a result there). Revert or explain anything else, and remove debug output. The Files changed line copies its lines; outside a git repository, list the files you created, changed or deleted.
-- [ ] Step 8: Record the status with `task.py --status <status> --note "<check command>: <the result line>"`. The status is `done` only when the Check passes, or when the task's `Does:` makes a recorded result the deliverable (a spike that records its outcome whether the option holds or not) and the note says that result; otherwise it is `blocked`, with the failing line in the note. Do not commit: propose the commit message and let the user or the flow commit.
+- [ ] Step 8: Record the status with `task.py --status <status> --note "<check command>: <the result line>"`. The status is `done` only when the Check passes, or when the task's `Does:` makes a recorded result the deliverable (a spike that records its outcome whether the option holds or not) and the note says that result; otherwise it is `blocked`, with the failing line in the note. Do not commit unless the request asks for a commit or a tag; end with one line `Proposed commit: <message>`, not a question.
 - [ ] Step 9: Self-check against "Quality criteria": list every number, name and claim in the report and where it came from (a script's output, a check's output, an input file); remove or label what has no origin.
 - [ ] Step 10: Reply with the template and name the next task from the backlog's order.
 
