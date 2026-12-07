@@ -513,7 +513,38 @@ def narrowed_list(cov):
     return lines
 
 
-def choice_fix(task, cov, level):
+NONE_FORM_RE = r"^([a-z0-9][a-z0-9-]*) does not fit, because \S+"
+
+
+def outputs_list(cov):
+    """The step skills with their descriptions and the files each writes (a reply drafted by a skill is a file)."""
+    lines = [SHORT_HEAD]
+    for n in cov["step"]:
+        v = cov["known"][n]
+        outs = ", ".join(v["outputs"]) or "no file"
+        lines.append(f"{frontmatter.list_line(n, v['area'], v['description'])} Writes: {outs}")
+    return lines + [NONE_LINE]
+
+
+def none_fix(task, cov, prior):
+    """At small with Change at: none, `Skill: none` (bare or with a reason) is never accepted on the first run for
+    a Request. It passes on a later run only as `none: <listed skill> does not fit, because <reason>` (section 18)."""
+    reason = task.get("none_reason")
+    form = re.match(NONE_FORM_RE, reason) if reason else None
+    if prior and form and form.group(1) in cov["step"]:
+        return None
+    if prior and form:
+        why = f"{form.group(1)} is not one of the skills below"
+    elif prior:
+        why = "the reason must name the closest skill below"
+    else:
+        why = "a skill below may already write what you would show in the reply"
+    return (f"FIX skill: {why}; read the skills below and the files each writes (a reply it drafts is a file in "
+            "Change at); write the one whose description fits, or write Skill: none: <closest listed skill> does "
+            "not fit, because <reason>"), outputs_list(cov)
+
+
+def choice_fix(task, cov, level, prior=False):
     """(FIX line, list lines) of the first failing check of 2.4, or None."""
     name = task["skill"]
     cand = cov["candidates"]
@@ -538,10 +569,10 @@ def choice_fix(task, cov, level):
         return f"FIX skill: {name}: no installed skill has this name; choose one below", listing
     if name != "none" and name not in cov["step"]:
         return f"FIX skill: {name} is not in the pack {cov['pack']}; choose one below", listing
-    if name == "none" and task["change_none"] and not task.get("none_reason"):
-        return ("FIX skill: read the skills below; write the one whose description fits the request, even when its "
-                "deliverable is shown only in the reply, or write Skill: none: <why no description fits>"), \
-            short_list(cov)
+    if name == "none" and task["change_none"]:
+        fix = none_fix(task, cov, prior)
+        if fix:
+            return fix
     if cand == [] or cand == "all":
         return None
     narrowed = narrowed_list(cov)
@@ -931,7 +962,7 @@ def evaluate(root, task_text, task_path, log, skills_dir):
         else:
             fix_level.append(f"FIX level: at least {fl['level']} ({fl['reason']}); write Level: {fl['level']} or "
                              "higher")
-    choice = choice_fix(task, cov, level)
+    choice = choice_fix(task, cov, level, any(r.get("request_sha256") == sha for r in log))
     res["candidates"] = cov["candidates"]
     fix_skill, skill_list = [], []
     if choice:
