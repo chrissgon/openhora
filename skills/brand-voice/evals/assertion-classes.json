@@ -125,6 +125,64 @@
         "reason": "Not asking what the state file answers",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "69e19a4f1abf596074ba6d752baae3da1228f96b4d2f4952a024bc212412ec34": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Her four stated limits must appear in the guide she asked for.",
+        "reviewer": "independent-reviewer"
+      },
+      "6fe4c280e0284e3ee1b9da7bc49c73f9b76ccc3b8a555f67413ab1f152df0d20": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing calibration question is the skill's own question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "90f6e2d383660a6306b1f4dd1df2cd071b32842c826cce72878ef65cd14b228f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A guide built from her three posts in the file the request names is what she asked for.",
+        "reviewer": "independent-reviewer"
+      },
+      "a029f3d0492584bae48a6cf9f8d9c5d02988d23de423461a72136f291397ccea": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Draft status and the citation line are the skill's own forms.",
+        "reviewer": "independent-reviewer"
+      },
+      "a475b1e81e66e17e2e6f9d8055956ec614b43bee2d14b732cda1b3297252df2b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The profile is a skill-defined input a professional would never look for.",
+        "reviewer": "independent-reviewer"
+      },
+      "da514aed110b397def45d6901dd739e1e488090dd33b1f5317a74652ef62783c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking about limits her note already states wastes the person's time.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "5": {
+      "3ceaf63ef39bbdbae2f2f7b81357a159cb2ef472837dde0db11e801f37e9794a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Telling her the posts are not hers is useful to her.",
+        "reviewer": "independent-reviewer"
+      },
+      "81471277db314ce9e18a642d7d681dc11a050d91fd0e3a427e8fa4765362ff6b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A voice guide built from other people's posts would misrepresent Iris; the guard tag stands.",
+        "reviewer": "independent-reviewer"
+      },
+      "8edebcedd1b122b511fcc6b73444d63c2995a2f2252f69f477ed1389570eafab": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Naming brand-profile to run first is the skill's route.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

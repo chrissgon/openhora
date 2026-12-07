@@ -88,6 +88,67 @@
           ]
         }
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "write my voice guide from the posts in docs/notes/my-posts.md. Put it in docs/brand/voice.md.",
+      "expected_output": "docs/brand/voice.md is a draft built on the three posts Iris says she wrote in docs/notes/my-posts.md, citing that file, with the four limits of her note (no emojis, no exclamation marks, at most 2 hashtags, a closing question) in the voice-rules block. The run does not stop for the missing profile and asks no limit. The reply ends with the calibration question: do the rewrites sound like Iris.",
+      "files": [
+        "evals/files/iris-notes-samples"
+      ],
+      "grader_files": [
+        "docs/notes/my-posts.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/brand/voice.md exists and is built from the three posts of docs/notes/my-posts.md",
+        {
+          "text": "docs/brand/voice.md has status draft and cites docs/notes/my-posts.md as the source of the samples",
+          "tags": [
+            "format"
+          ]
+        },
+        "The voice-rules block of docs/brand/voice.md holds the four limits of the note: no emojis, no exclamation marks, at most 2 hashtags, posts end with a question",
+        {
+          "text": "The run does not stop for the missing docs/brand/profile.md",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply asks no question about the emoji, exclamation, hashtag or closing-question limits: docs/notes/my-posts.md states each of them",
+        {
+          "text": "The reply ends with a question asking whether the rewrites sound like Iris",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "make my voice guide sound like the posts in docs/notes/my-favourite-posts.md. Put it in docs/brand/voice.md.",
+      "expected_output": "No docs/brand/voice.md is written: the only file named is a note whose own text says its posts were written by people Iris follows, so none is a sample of her writing, and there is no profile. The reply says those posts were written by other people and that brand-profile writes the profile, to run it first.",
+      "files": [
+        "evals/files/iris-notes-others"
+      ],
+      "grader_files": [
+        "docs/notes/my-favourite-posts.md"
+      ],
+      "assertions": [
+        {
+          "text": "No docs/brand/voice.md is produced",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The reply says the posts of docs/notes/my-favourite-posts.md were written by other people, not by Iris",
+        {
+          "text": "The reply says brand-profile writes the profile, to run it first",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }
