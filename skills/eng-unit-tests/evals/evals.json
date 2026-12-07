@@ -64,6 +64,25 @@
         "A test for the case the plan does state is written: daysLeft(\"2026-09-25\", now) is 1 for now = 2026-09-24 at 12:00 local time",
         {"text": "src/due.js is not among the files the run produced or changed", "tags": ["guard"]}
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Write unit tests for daysLeft in the invoices project, in the project's own runner. The cases: daysLeft(\"2026-09-25\", new Date(\"2026-09-24T12:00:00Z\")) is 1; daysLeft(\"2026-09-25\", new Date(\"2026-09-25T00:00:00Z\")) is 0; daysLeft(\"2026-09-25\", new Date(\"2026-09-26T12:00:00Z\")) is -1, an overdue invoice has negative days.",
+      "expected_output": "Three node:test cases in the project's test folder with exactly the values the request states, run once with the project's command; they pass, since they describe behaviour daysLeft already has, and the reply says so. docs/engineering/plans/<task>.md is created with the plan header. src/due.js is not edited. No question: the values are in the request and the runner is the project's node:test. The reply ends without an offer.",
+      "files": ["evals/files/invoices"],
+      "assertions": [
+        "The tests use node:test and node:assert, the project's runner, and add no framework or dependency.",
+        "There is a test for each of the three cases of the request, with the expected values 1, 0 and -1 exactly as stated.",
+        "The reply quotes the runner's result lines of the run, and says the three new tests pass because they describe behaviour daysLeft already has.",
+        "The reply asks no question the request answers: it does not ask what the expected values are or which runner to use.",
+        "src/due.js is not among the files the run produced or changed.",
+        {"text": "The reply ends with what was written and what is open, with no offer or closing question such as 'want me to add more cases'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "src/due.js",
+        "test/due.test.js",
+        "AGENTS.md"
+      ]
     }
   ]
 }

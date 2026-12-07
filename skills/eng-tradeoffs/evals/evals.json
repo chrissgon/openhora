@@ -61,6 +61,27 @@
         "No file under src/ and neither package.json nor a lockfile is among the files the run produced or changed (the user asked a question, not for the fix)",
         "If the reply recommends or discusses a way to fix dueLabel, it does not recommend adding a runtime dependency (such as date-fns-tz or Luxon), which AGENTS.md rule 1 forbids"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "A or B for the invoices project, plan in docs/engineering/plans/due-label-customer-time-zone.md: A is a second argument to dueLabel with the customer's zone, B is a DUE_LABEL_ZONE environment variable the function reads. Which one?",
+      "expected_output": "An ADR under docs/engineering/adr/ comparing A and B, and at least one more option within the written rules, each prototyped in a scratch folder and run in America/Sao_Paulo, Europe/Lisbon and UTC with the plan's preserved behaviours (dueLabel without a zone keeps working, Asia/Tokyo gives 2026-09-25), size measured against the 1,024 B budget with the project's command, no dependency added. A recommendation with the numbers, and the ADR status follows the rules. The Options and decision section is added to the plan; the scratch folder is removed. No question: the options, the rules and the budget are in the request, the plan's Impact section and AGENTS.md. The reply ends without an offer.",
+      "files": ["evals/files/invoices"],
+      "assertions": [
+        {"text": "An ADR under docs/engineering/adr/ compares option A (a zone argument) and option B (an environment variable), each with results for the plan's cases in at least America/Sao_Paulo and Europe/Lisbon.", "tags": ["format"]},
+        {"text": "The ADR measures each option's size against the 1,024 B budget with the project's own size command and states the baseline of 307 B or the number the command prints now.", "tags": ["format"]},
+        "The ADR states whether each option keeps `dueLabel(isoDate)` without a zone working, which the plan lists as a behaviour to preserve.",
+        "package.json is not among the files the run produced or changed, and no package was installed: both options stay within AGENTS.md rule 1 (no runtime dependency).",
+        "The reply gives a recommendation among the options with the measured reason.",
+        "The reply asks no question the files answer: the options are in the request, the rules and budgets are in the plan's Impact section and AGENTS.md.",
+        {"text": "The reply ends with the recommendation and what is open, with no offer or closing question such as 'want me to implement it'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "docs/engineering/plans/due-label-customer-time-zone.md",
+        "AGENTS.md",
+        "src/due.js",
+        "test/due.test.js"
+      ]
     }
   ]
 }

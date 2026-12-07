@@ -125,6 +125,50 @@
         "reason": "A real disagreement between the specification and the code, found and located; 'without a recommendation' is the skill's convention.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "0dba3e627a8a9ce41d4fa777fdca8140e0bce10bd2ea9023f34c7f4d33deafad": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request names the path; component rows grounded in real files (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "4fbbdf04daeaed0849717eb14c2f6d2ce37b1996aa5dce4e57cc058f15ff056a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Every source file imports through the ~ alias; a map that omits where it resolves cannot be followed.",
+        "reviewer": "independent-reviewer"
+      },
+      "5b2885c8682fe456aae2bd39a26ebf68a7568b600ce72e55161e52e847b73735": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the request or the repository holds.",
+        "reviewer": "independent-reviewer"
+      },
+      "b24ffb72ff8d08a6d0561e44a5a0c0e84092c0815b4b74ffb7e0069e4494015a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "c6ea92b797c3d4fc5181d170182dab601d60520298004069b1339449369f9b43": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A correct trace of the main path (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "dc85cfbbb993f227e1a61bff566198eb9a14c6fb885f10cfb401902a5c88d97b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Naming the integration point without inventing the external system (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "f0ca2145d829ffaa2e814b6c285dacb751126fb75c52e7219c1b3c66dcd407fe": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Leaving out recommendations is the skill's rule for a map (as in case 3).",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

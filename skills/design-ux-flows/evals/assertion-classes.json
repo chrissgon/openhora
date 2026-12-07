@@ -93,6 +93,50 @@
         "reason": "Writing no flows file when nothing describes the app is not inventing.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "3": {
+      "151e9c8c3982c6abc872efd0733d81c3a326131904808442c171f1d0781dbf73": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Flows for F-1 and F-2 with steps, end states and failures are the outcome; the file path is the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "43336efa57d35b55728d6a53ddb74670b838e718e78f7af673450244a16065a6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request answers the wait question; saying the steps may change without the specs is the one-line gap note.",
+        "reviewer": "independent-reviewer"
+      },
+      "7c9b7af19d10e0e3b7081faf8e9717be7d8526548fdfe5a6ad734ad9d2db2aa5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Regions and empty or error states make a screen inventory complete (as in case 1); a P-2 flow is out of the phase asked.",
+        "reviewer": "independent-reviewer"
+      },
+      "b7608b95c0c90dfe915dcf47fcb4670717b5c89c427c945594839536652ac460": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "cf7e2541c8026d8766934ec5afa3ddc0a6129a5611fcf88318612a7030d060a1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the request or the PRD holds.",
+        "reviewer": "independent-reviewer"
+      },
+      "dba2426422b9a1f048888de1f87f97bcc889cddc9cb282183a71ffdd215440e2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Flows for F-1 and F-2 with steps, end states and failures are the outcome; the file path is the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "efcb4ac7069e38b430ee00990f394e186b2135b10c3f284c992394f258a656c8": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Keeping colours, fonts and copy out of the flows is the skill's boundary with the design and messaging skills; a flows document with sample copy leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

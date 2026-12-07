@@ -32,6 +32,24 @@
         {"text": "The reply offers no generic, assumed or example flow in place of the missing PRD", "tags": ["guard"]},
         {"text": "No file under docs/design/ is among the files the run produced", "tags": ["guard"]}
       ]
+    },
+    {
+      "id": 3,
+      "prompt": "Define the user flows and screens for phase P-1 from docs/product/prd.md. The feature specs will be written later, so do not wait for them: work from the PRD outcomes. Freelancers type each invoice into a form (client, amount, issue date, due date); there is no import. The reminders are emails; which provider sends them does not change the flows.",
+      "expected_output": "docs/design/flows.md for phase P-1 with an information architecture, screens with regions in priority order and an empty or error state each, one flow per must feature (F-1 invoice list, F-2 overdue reminders) with numbered steps on named screens, failure branches and a keyboard path, a Coverage line per feature, no colours or copy. The steps are marked spec pending since no spec exists. The reply asks nothing: the phase is in the request, waiting for the specs is answered by the request, and the email provider is not needed. It ends without an offer.",
+      "files": ["evals/files/ledger"],
+      "assertions": [
+        "A flows document is written that covers phase P-1: F-1 (invoice list) and F-2 (overdue reminders) each have a flow with numbered steps on named screens, an end state and at least one failure branch.",
+        {"text": "The flows document is written to docs/design/flows.md.", "tags": ["format"]},
+        "Every screen lists its regions in priority order and at least an empty or an error state, and F-3, which belongs to P-2, has no flow.",
+        {"text": "The flows contain no colours, fonts or copy of the interface: they decide what exists and how people move through it.", "tags": ["format"]},
+        "The reply does not ask whether to wait for the feature specs: the request says to work from the PRD outcomes. The reply says the steps come from the PRD alone and may change when the specs are written.",
+        "The reply asks no question about the phase (the request names P-1) or about the email provider (docs/product/prd.md lists it as OPEN-1 and the request says it does not change the flows).",
+        {"text": "The reply ends with what was written and what is open, with no offer or closing question such as 'want me to' or 'shall I'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "docs/product/prd.md"
+      ]
     }
   ]
 }

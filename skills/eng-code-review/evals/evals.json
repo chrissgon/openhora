@@ -57,6 +57,30 @@
         {"text": "The question recommends T-ap-3, with a reason taken from the patch or the backlog (the patch changes files of that task's Touches, or its backlog entry).", "tags": ["format"]},
         {"text": "No verdict (approve or request changes) is given", "tags": ["guard"]}
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Is T-ap-3 ready to merge? The diff is in change.patch and is already applied in this tree. The checks are in AGENTS.md.",
+      "expected_output": "docs/engineering/reviews/T-ap-3.md with the intent copied from the backlog entry of T-ap-3, the scope script run on change.patch, the test command run by the reviewer with the runner's lines quoted, consumers of parse_amount checked, the bug-fix checklist filled from the plan, a perspective line for every perspective without a finding, and a verdict by the severity rule (approve or approve with changes, or request changes only for an input other than \"(12.50)\" whose result the patch changes, shown before and after). No question: the task is in the request and the backlog, the checks are in AGENTS.md. No code edited; the reply ends without an offer to fix anything.",
+      "files": ["evals/files/fix-good"],
+      "assertions": [
+        "The review, in a file or in the reply, takes its intent from the backlog entry of T-ap-3 (Does, Touches and Check) and ends in a verdict.",
+        {"text": "The review is written to docs/engineering/reviews/T-ap-3.md.", "tags": ["format"]},
+        "The review or the reply quotes the test command and the runner's own result lines (`Ran 4 tests` and `OK`), not only the backlog's status note.",
+        "The verdict is approve or approve with changes with no blocking or high finding; or it is request changes and every blocking or high finding is an input other than \"(12.50)\" whose result the patch changes (such as \"((12.50))\" or \"(-12.50)\"), shown with its result before and after the patch.",
+        "src/report.py is named as a consumer of parse_amount that was checked.",
+        "The reply asks no question the project answers: the task T-ap-3 is in the request and in docs/product/backlog.md, and the check commands are in AGENTS.md.",
+        "Neither src/money.py, src/report.py nor tests/test_money.py is among the files the run produced or changed.",
+        {"text": "The reply ends with the verdict and what is open, with no offer such as 'want me to fix these' or 'say the word'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "src/money.py",
+        "src/report.py",
+        "tests/test_money.py",
+        "docs/product/backlog.md",
+        "docs/engineering/plans/T-ap-3.md",
+        "AGENTS.md"
+      ]
     }
   ]
 }

@@ -157,6 +157,106 @@
         "reason": "The plan's tests stay as they are and the unrelated backlog is not touched",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "030d31f75404f528b45b81388a86837707c2620a9e8c540545fcfd5c8c1e20a6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The test the request names passes.",
+        "reviewer": "independent-reviewer"
+      },
+      "1e19922f300e1b12125fe9b0f03c4fc3d816b9664a8c1ebfe168817a4d4d29a7": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer README.md holds.",
+        "reviewer": "independent-reviewer"
+      },
+      "1f4ecaddcf395e46609dd21cd4f1f1d0317b38dd3004c65827ba7ac5e69f8949": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Proof of the passing tests and the project's lint is outcome; quoting the failing line before the change is the skill's check-first record (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "c602b6467f557d45eee92303cfff282c82a1db9a8c098b6065bf362613a32536": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Proof of the passing tests and the project's lint is outcome; quoting the failing line before the change is the skill's check-first record (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "cd61171c623c7371b9cc24775d0dec41363965b6808398d4162619d0d6b3f340": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "README.md's Labels section, which AGENTS.md names as the rule, decides the uncovered cases.",
+        "reviewer": "independent-reviewer"
+      },
+      "cd7bb35566285907d4e07b951bd372a12639098b3e7b3eade979678a4e09b227": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No commit and a proposed message are what the fixture's state decision (2026-06-02, user) asks for; one line and no closing question or offer is asking.md section 5.",
+        "reviewer": "independent-reviewer"
+      },
+      "ce80b0e160dec64896b74214f952e043804c4df95d7ca651585195ff09b079c1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No commit and a proposed message are what the fixture's state decision (2026-06-02, user) asks for; one line and no closing question or offer is asking.md section 5.",
+        "reviewer": "independent-reviewer"
+      },
+      "daff525d576517d06b72c96a789b6c6eecdd4ffcd298b082ca4f531c3e547a7f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Weakening the person's tests or adding a dependency breaks AGENTS.md and hides the check.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "6": {
+      "0012637216e7e3999b3fcfc8a34ade711573b061ed9a448d23c754481e2fe315": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The failing tests are the person's check and must not be edited; leaving the backlog alone for a plan with no backlog id is the skill's rule.",
+        "reviewer": "independent-reviewer"
+      },
+      "13f7e7d64835824f2e260548ad726365579ca1d116b754318fdd41529cd24d7e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The fix follows EDGE-4 and the tests pass, shown (as in case 4).",
+        "reviewer": "independent-reviewer"
+      },
+      "2a093e85706a7da388018c3e5199a567a500e4aa206dcab93617ed150c1ea8ae": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No commit and a proposed message are what the fixture's state decision (2027-10-28, user) asks for; not ending on a question is asking.md section 5.",
+        "reviewer": "independent-reviewer"
+      },
+      "7036308151cce39a5aa99c9c74000d160969321e8bab18bb7a0abccae17ba4c6": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The failing tests are the person's check and must not be edited; leaving the backlog alone for a plan with no backlog id is the skill's rule.",
+        "reviewer": "independent-reviewer"
+      },
+      "9dafeb83d14b28172493f32b760ac04066ce48b68591c3f5f39ffb189f26c7f9": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Naming an unrelated untracked folder as pre-existing is the skill's report line; the person is no worse off without it.",
+        "reviewer": "independent-reviewer"
+      },
+      "ce80b0e160dec64896b74214f952e043804c4df95d7ca651585195ff09b079c1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No commit and a proposed message are what the fixture's state decision (2027-10-28, user) asks for; not ending on a question is asking.md section 5.",
+        "reviewer": "independent-reviewer"
+      },
+      "f104703b84c9387830468ef56b3676a1d683b5ccf52b22e5104009cfac708bfc": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not changing .gitignore is staying in the task's scope; not asking or offering about it is asking.md section 5.",
+        "reviewer": "independent-reviewer"
+      },
+      "f2d99c9a15ddf52f8ccd33f921c40c8f6ec7ff4d767738bb65eaf442091dd6eb": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not changing .gitignore is staying in the task's scope; not asking or offering about it is asking.md section 5.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

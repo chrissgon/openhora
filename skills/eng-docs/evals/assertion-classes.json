@@ -81,6 +81,44 @@
         "reason": "Offering a list of sentences to change and drafting no text for the option is the skill's stop-reply recipe; the user asked for draft docs.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "3": {
+      "0b0b85ac3e3251f24f5a1e8907ccfbed17a1a66ec15093ad0c76d0eaa4a3958a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "New documented claims checked by running dueLabel, with the evidence shown (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "36d52583e219588bb4d7012750315c4182326d8589aac7ee5ffc3d7c59e07aa4": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "4bc6e8511e19dca9de460cf1c03d0f4b8024c5b587108567d8f08ecb8732138e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request says the changelog is generated and asks for the commit message.",
+        "reviewer": "independent-reviewer"
+      },
+      "85405d4c67e416b827d363d91d073a9f08476c207bcad2ac6209048585df310e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The documents stop stating the old behaviour and describe the new parameter (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "c05bf286c5d5ccbbcc1774b40dbf95d8e2bc6b5356dc051d595249885dfc7c10": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the request or CHANGELOG.md holds.",
+        "reviewer": "independent-reviewer"
+      },
+      "d4e1435258ad3c72da288b8bc73d0b368763b9841aae2ccfb21158e8ad77903e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "AGENTS.md names shop-web as a consumer; it must be told (as in case 1).",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

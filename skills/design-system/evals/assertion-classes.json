@@ -131,6 +131,62 @@
         "reason": "The user asked for a build: the document must not leave the false impression that a design file exists.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "0cd0a31b3edc372f191673aca270341f4af60af70c2e067a54e4c63df51f27e4": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The brand colour the request names is result; labelling its source in the document is the skill's Source column.",
+        "reviewer": "independent-reviewer"
+      },
+      "65982dbbf48881ca45a40c9f116895ca9c08e9289ea0fe2b81a76abfc4b4b1d4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A wrong contrast ratio is a wrong fact the person would rely on for accessibility.",
+        "reviewer": "independent-reviewer"
+      },
+      "69bda2c79bb439ff5f96e17fdc3929d13353f7168f931b5e76da61c67af17c37": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Mirroring every library token with its values is the outcome; the document's path is the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "71e939a6d85b5d0292cacb0b0fe459875e53570b0e22559093ffe1ee55bc43c2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Tying each component row to a screen id is the skill's traceability column (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "80b62ba5d42ca94638a17afdfbac990439d14ebb342ec05ef94e91835eb280a7": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Mirroring every library token with its values is the outcome; the document's path is the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "9886d608d900bfa28102976ec414e5d8f7aee632b9acfb86e23e75a83be83be0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the request holds.",
+        "reviewer": "independent-reviewer"
+      },
+      "bdf4cf41b33269580142958bff4b2650e7f70bebd41c4e3029b54e3cfcc39761": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The brand colour the request names is result; labelling its source in the document is the skill's Source column.",
+        "reviewer": "independent-reviewer"
+      },
+      "cf3d9d018cb7167689563b6dc8a2a25937cafde77af846062b69be7ee97627d4": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The request already says to build nothing; restating it and the closing shape are the reply's form, and an offer leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "fa313a7f615b4cf771e51bf2303d1e982302379ee2f328e9bdff7f72fa85f74b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request names the typefaces; another one is a wrong value.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

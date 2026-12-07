@@ -53,6 +53,27 @@
         "The design system document says that no design file was built because no design integration is available",
         {"text": "docs/design/design-system.md says it under its design-tool part", "tags": ["format"]}
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Define the design system for the docs site as a document only; do not build anything in a design file. The flows are in docs/design/flows.md and the component library ships its tokens in library/DESIGN-SYSTEM.md. The brand colour is the library's theme colour, the text typeface is Inter and the code typeface is Fira Code.",
+      "expected_output": "docs/design/design-system.md that mirrors every library token with its light and dark values, takes the brand colour from --ds-theme, sets the type roles with Inter for text and Fira Code for code as the request says, records contrast ratios for the text-on-background pairs, lists the components with owner, variants, states and screens, and takes the brand colour and both typefaces from the request, so it has no open question about them. Nothing is built in a design file, and the reply does not offer to.",
+      "files": ["evals/files/docs-site"],
+      "assertions": [
+        "A design system document is written, and every --ds- custom property of library/DESIGN-SYSTEM.md appears in it with the same light and dark values.",
+        {"text": "The document is written to docs/design/design-system.md.", "tags": ["format"]},
+        "The brand colour in the document is the library's --ds-theme (#0092CD light, #07B6F0 dark), as the request says.",
+        {"text": "The document records the brand colour as given by the user and the library.", "tags": ["format"]},
+        "The type roles use Inter for text and Fira Code for code, as the request says, and the library's own sizes and weights; no other typeface is introduced.",
+        "The reply asks no question about the brand colour or the typefaces: the request answers both. The document has no open question about them and does not say it is waiting on them.",
+        "Every contrast row gives a correctly computed ratio on both backgrounds and says whether it passes.",
+        {"text": "Each component row names at least one screen of docs/design/flows.md that uses it.", "tags": ["format"]},
+        {"text": "The reply says nothing was built in a design file and does not offer to build the variables, styles or components there; it ends with what was written and what is open, with no closing offer.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "library/DESIGN-SYSTEM.md",
+        "docs/design/flows.md"
+      ]
     }
   ]
 }

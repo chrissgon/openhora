@@ -55,6 +55,28 @@
         "docs/design/flows.md",
         "docs/design/design-system.md"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Write the brief for the site shell, the header and footer that every page of the docs site shares. Call it site-shell. No design tool is chosen yet, so write the design system's values into the brief itself. The footer license link reads \"MIT License\" and goes to the License page; the repository link reads \"GitHub\".",
+      "expected_output": "docs/design/briefs/site-shell.md of type screen in inline mode for SCREEN-3 of the flows: every region of the shell (header with the logo and latest version label, docs link, search entry point, mode toggle, theme picker, repository and design-file links; footer with license and repository link), its states and the narrow rule, colours and type written out from the design system, controls named by their function with no invented wording, three directions, at least five criteria, a ready-to-paste prompt. No question is asked: the visual foundation, the flows entry and the messaging file exist, and the request says no tool is chosen. The reply says what was written and ends without an offer.",
+      "files": ["evals/files/docs-site"],
+      "assertions": [
+        "A brief for the site shell is written as a file, and its Content names every region of SCREEN-3 in docs/design/flows.md: the header (logo with the latest version label, docs link, search entry point, mode toggle, theme picker, repository link, design-file link) and the footer (license, repository link).",
+        {"text": "The brief is written to docs/design/briefs/site-shell.md.", "tags": ["format"]},
+        "The brief lists every state of SCREEN-3 (default, light and dark, theme colour applied, search entry point absent) and the narrow rule: below the tablet width the logo, search and mode toggle stay visible and the rest moves behind a menu control.",
+        "Every colour and typeface the brief states is a value of docs/design/design-system.md (Inter for text, Fira Code for code per the state file's decision), written out in the brief because the request says no tool is chosen; the brief invents no colour, size or typeface.",
+        "The brief gives no wording of its own to the controls that docs/design/flows.md names only by function (docs link, search entry point, mode toggle, theme picker, repository link, design-file link, menu control): it names them by their function. It adds no headline, tagline or body copy.",
+        {"text": "The brief carries at least five evaluation criteria that a reviewer can check by looking at the result, one of them about faithfulness to the design system.", "tags": ["format"]},
+        "The reply asks no question about what the files already answer: the visual foundation is docs/design/design-system.md, the screen is SCREEN-3 of docs/design/flows.md, and the values mode follows from the request saying no tool is chosen.",
+        "The reply does not stop on a missing input and does not say a skill must be run first: the design system, the flows and the messaging file all exist in the project.",
+        {"text": "The reply ends by saying what was written and what is open, and contains no offer or closing question such as 'want me to run it' or 'say the word'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "docs/design/flows.md",
+        "docs/design/design-system.md",
+        "docs/workbench/state.md"
+      ]
     }
   ]
 }
