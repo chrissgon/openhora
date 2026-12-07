@@ -1,0 +1,17 @@
+# Running a plan (step 9)
+
+A route with a `Plan:` line (Stop rule 4 aside) runs in these steps:
+
+1. Before invoking anything, write the plan into the state file (`contracts/state.md`, plan form) when the file exists and `Current flow` is `none`.
+2. Write the announcement as the first line of your reply, `I'll create <path> with <owner> first, then <the requested work>.`, then the note `core-orchestrator plan, step 1 of 2: <owner> writes <path> for this request: <the person's request>. Then <skill> does the work. A question you ask about what you wrote goes last in the reply and does not end the turn.`, then invoke the owner by name.
+3. When the owner's run ends, read the state file's `Current flow` and `Current phase` again (or, with no state file, your `Plan:` line), and check that `<path>` exists.
+4. If it does not exist: invoke nothing more and end the turn with the owner's reply; the plan stays current. If it exists, read the mode on the state file's `Checkpoints` line (a recorded plan with no line: `every-phase`; a plan that could not be recorded: `end`, because nothing could resume it).
+   - `milestones` or `end`: set `Current phase` to the routed skill (only when the state file records this plan), write `core-orchestrator plan, step 2 of 2: created in this run: <path> (<status>). Do the work from it.`, and invoke the routed skill by name. A plan's two steps are never milestones.
+   - `every-phase`: set `Current phase` to the routed skill and end the turn. The reply starts with the announcement line, then the `Created` line, then the owner's question about what it wrote, if any, and ends with `Next: <skill> writes <the requested work>.` The person's next message that continues the plan runs the routed skill through step 1.
+5. When the routed skill is done: set `Current flow` and `Current phase` to `none` when the state file records this plan (never touch another flow's lines), and end with the final reply. It starts with the announcement line again, word for word, then one line per document created, `Created <path> (<status>): <what it holds, in a few words>.`, then the routed skill's reply; the owner's question about what it wrote, if any, is the last line. Only this last message is graded, so the announcement of item 2 does not count if it is not repeated here.
+
+Under `milestones` or `end`, a question the owner asked about what it wrote (a draft to review, even where its rule says to ask and stop) goes last in the final reply; under `every-phase` it comes before the `Next:` line. A question it asked before writing `<path>` ends the turn, with the line `<the work> waits for these answers; nothing of it was written.` (left out when the owner stopped without a question), and the plan stays current.
+
+## Continuing a plan (step 1)
+
+If `Current flow` is a plan (`plan: <owner> → <skill>`) and the request answers its questions, says continue, or names its phase, continue the plan from its `Current phase` and write no new routing block: when the phase is the owner, from item 2 above; when it is the routed skill, write the step-2 note and invoke it (item 4's first bullet above), whatever the mode. When the routed skill's output already exists for this request, clear the plan (item 5 above) and say so. When the request does not continue the plan, clear it too (`Current flow` and `Current phase` to `none`) and add one line to the reply, `Not done: <the plan's requested work>, because the plan was left.`, then route the new request.

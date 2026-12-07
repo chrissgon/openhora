@@ -489,7 +489,7 @@ def test_template_has_answer_forms_and_skill_line():
     t = gate_mod.TEMPLATE
     assert "Decisions:\n(each answer is one of:" in t
     assert "a digit, a pattern such as YYYY, or a directive such as %d.)" in t
-    assert "Skill: <at small: the one skill from your skill list whose description fits the work" in t
+    assert "Skill: <at small: the one skill from your skill list whose description fits the request" in t
     assert "tests not counted, separated by a comma and a space:" in t
     assert "(separated by a semicolon)" in t
     assert 'from <path>:<line>: "<words>"' in t
@@ -701,8 +701,8 @@ def test_free_list(tmp_path):
 
 def test_none_allowed(tmp_path):
     repo = brand(tmp_path)
-    for change in ("README.md", "none"):
-        r = run(repo, small(change, "none"))
+    for change, skill in (("README.md", "none"), ("none", "none: no skill fits this request")):
+        r = run(repo, small(change, skill))
         assert r.returncode == 0, r.stdout
         assert ("Next: do the work in this session, with no skill; write only the files of Change at.") in \
             r.stdout.splitlines()
@@ -1162,3 +1162,95 @@ def test_a_cited_hard_format_must_show_a_format(tmp_path):
     assert go('from README.md:3: "Date format: YYYY-MM-DD"').returncode == 0
     r = go('from README.md:2: "Name: Fernhill Bike Care"')
     assert r.returncode == 1 and "does not show a format" in r.stdout
+
+
+# ---- rev 8: a missing needed input raises the level; `Skill: none` is chosen, not defaulted ----------------------
+
+NEEDS = "| Skill | Needed input | Not planned when |\n|-------|--------------|------------------|\n| mkt-social-copy | docs/brand/voice.md | — |\n"
+COPY = {"mkt-social-copy": dict(area="marketing", desc="Writes the posts of the person.",
+                                outputs=["docs/marketing/content/<post>.md"])}
+
+
+OWNERS = "| Artifact | Owning skill | Updated by |\n|----------|--------------|------------|\n| `docs/brand/voice.md` | brand-voice | - |\n"
+
+
+def needs_repo(tmp_path, files=None, needs=NEEDS, drop=()):
+    repo = make_repo(tmp_path, {"README.md": "# demo\n", **(files or {})}, extra=COPY)
+    ref = Path(tmp_path) / "skills" / "core-orchestrator" / "references"
+    ref.mkdir()
+    (ref / "needs.md").write_text(needs, encoding="utf-8")
+    (ref / "owners.md").write_text(OWNERS, encoding="utf-8")
+    for name in drop:
+        shutil.rmtree(Path(tmp_path) / "skills" / name)
+    return repo
+
+
+POST = "docs/marketing/content/post.md (new)"
+
+
+def test_a_missing_needed_input_raises_the_floor_to_standard(tmp_path):
+    repo = needs_repo(tmp_path)
+    r = run(repo, small(POST, "mkt-social-copy", request="write a post"))
+    assert r.returncode == 1, r.stdout
+    assert "mkt-social-copy needs docs/brand/voice.md, which does not exist: the orchestrator plans brand-voice first" in r.stdout
+    r = run(repo, task_text(POST, request="write a post", level="standard", code=False))
+    assert "FIX level" not in r.stdout
+
+
+def test_the_same_task_with_the_input_present_stays_small(tmp_path):
+    repo = needs_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    r = run(repo, small(POST, "mkt-social-copy", request="write a post"))
+    assert r.returncode == 0 and "mkt-social-copy" in r.stdout, r.stdout
+
+
+def test_skill_none_with_no_file_gets_a_fix_with_the_list(tmp_path):
+    repo = needs_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    r = run(repo, small("none", "none", request="write a post"))
+    assert r.returncode == 1
+    assert "FIX skill: read the skills below; write the one whose description fits the request" in r.stdout
+    assert "Step skills you may choose at small:" in r.stdout and "mkt-social-copy" in r.stdout
+
+
+def test_skill_none_with_a_reason_passes(tmp_path):
+    repo = needs_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    r = run(repo, small("none", "none: the request only asks a question", request="what is a hashtag"))
+    assert r.returncode == 0, r.stdout
+    r = run(repo, small("none", "none: no", request="what is a hashtag"))
+    assert r.returncode == 1
+
+
+def test_a_current_plan_raises_the_floor_to_standard(tmp_path):
+    state = ("# Workbench state\n\n- Current flow: plan: brand-voice → mkt-social-copy (\"a post\")\n"
+             "- Current phase: mkt-social-copy (a post)\n")
+    repo = needs_repo(tmp_path, {"docs/brand/voice.md": "# voice\n", "docs/workbench/state.md": state})
+    r = run(repo, small(POST, "mkt-social-copy", request="continue"))
+    assert r.returncode == 1, r.stdout
+    assert "a plan is current: the orchestrator continues or closes it" in r.stdout
+
+
+def test_a_state_file_with_no_plan_leaves_the_floor(tmp_path):
+    state = "# Workbench state\n\n- Current flow: none\n- Current phase: none\n"
+    repo = needs_repo(tmp_path, {"docs/brand/voice.md": "# voice\n", "docs/workbench/state.md": state})
+    r = run(repo, small(POST, "mkt-social-copy", request="write a post"))
+    assert r.returncode == 0, r.stdout
+
+
+def test_a_needs_row_whose_owner_is_not_installed_stays_small(tmp_path):
+    repo = needs_repo(tmp_path, drop=("brand-voice",))
+    r = run(repo, small(POST, "mkt-social-copy", request="write a post"))
+    assert r.returncode == 0 and "does not exist" not in r.stdout, r.stdout
+
+
+def test_the_one_owner_of_every_change_at_path_is_the_needs_skill(tmp_path):
+    repo = needs_repo(tmp_path)
+    r = run(repo, small(POST, "none: no skill fits", request="write a post"))
+    assert "mkt-social-copy needs docs/brand/voice.md, which does not exist: the orchestrator plans brand-voice first" \
+        in r.stdout, r.stdout
+
+
+def test_a_row_with_a_not_planned_when_condition_raises_the_floor_too(tmp_path):
+    cond = NEEDS.replace("| \u2014 |", "| the request edits an existing post |")
+    assert "existing post" in cond
+    repo = needs_repo(tmp_path, needs=cond)
+    r = run(repo, small(POST, "mkt-social-copy", request="write a post"))
+    assert r.returncode == 1 and "the orchestrator plans brand-voice first" in r.stdout, r.stdout

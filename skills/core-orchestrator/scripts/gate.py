@@ -15,11 +15,11 @@ The session writes the task file with its file tool, after it has found where th
 
   # Task
   Request: <the person's message, copied exactly, on one line>
-  Change at: <every file the work creates or changes, tests not counted, separated by a comma and a space: <path>:<line> for code, <path> for any other file, <path> (new) for a new file; or none (no file is written); or unknown>
+  Change at: <every file the work creates or changes, tests not counted, separated by a comma and a space: <path>:<line> for code, <path> for any other file, <path> (new) for a new file; or none (no file is written); a deliverable that a skill writes as a file (a post, a plan, a reply draft) is that file, even when you would also show it in the reply; or unknown>
   Effects: <none | the effects outside the project, from: publish, send, schedule, deploy, create, push, dismiss, payment>
   Changes a decision: <no | yes: <the decision or strategy it changes, in a few words>>
   Level: <small | standard | large>
-  Skill: <at small: the one skill from your skill list whose description fits the work, or none when no skill writes the files | at standard or large: none>
+  Skill: <at small: the one skill from your skill list whose description fits the request, even when the work writes no file; none: <why no description fits> only when none fits | at standard or large: none>
   When a path of Change at is code (not under docs/, not .md, and written by no skill), add:
   Lines: <the lines you expect to add and remove, tests not counted: a number>
   Not the same: <none | <path>:<line> because <reason>; <path> because <reason>   (separated by a semicolon)>
@@ -89,11 +89,11 @@ LEAD = "When a path of Change at is code"
 JOINED_RE = re.compile(r":\d+ ")
 TEMPLATE = """# Task
 Request: <the person's message, copied exactly, on one line>
-Change at: <every file the work creates or changes, tests not counted, separated by a comma and a space: <path>:<line> for code, <path> for any other file, <path> (new) for a new file; or none (no file is written); or unknown>
+Change at: <every file the work creates or changes, tests not counted, separated by a comma and a space: <path>:<line> for code, <path> for any other file, <path> (new) for a new file; or none (no file is written); a deliverable that a skill writes as a file (a post, a plan, a reply draft) is that file, even when you would also show it in the reply; or unknown>
 Effects: <none | the effects outside the project, from: publish, send, schedule, deploy, create, push, dismiss, payment>
 Changes a decision: <no | yes: <the decision or strategy it changes, in a few words>>
 Level: <small | standard | large>
-Skill: <at small: the one skill from your skill list whose description fits the work, or none when no skill writes the files | at standard or large: none>
+Skill: <at small: the one skill from your skill list whose description fits the request, even when the work writes no file; none: <why no description fits> only when none fits | at standard or large: none>
 When a path of Change at is code (not under docs/, not .md, and written by no skill), add:
 Lines: <the lines you expect to add and remove, tests not counted: a number>
 Not the same: <none | <path>:<line> because <reason>; <path> because <reason>   (separated by a semicolon)>
@@ -107,6 +107,7 @@ Decisions:
 
 # Shared word for word with the hook of an adapter and the pilot harness (sizing-spec 2.2).
 LEVEL_RE = r"^Level:[ \t]*(small|standard|large)\b"
+NONE_REASON_RE = r"^Skill:[ \t]*none:[ \t]+(\S+(?:[ \t]+\S+){2,})[ \t]*$"  # `none: <why>`, at least three words
 SKILL_RE = r"^Skill:[ \t]*(?:[A-Za-z0-9_-]+:)?([a-z0-9][a-z0-9-]*)[ \t]*$"
 
 EFFECTS = ("publish", "send", "schedule", "deploy", "create", "push", "dismiss", "payment")
@@ -273,6 +274,9 @@ def parse_task(text):
     if fields.get("Skill"):
         m = re.search(SKILL_RE, text, re.M)
         task["skill"] = m.group(1) if m else None
+        why = re.search(NONE_REASON_RE, text, re.M)
+        if why and not m:
+            task["skill"], task["none_reason"] = "none", why.group(1)
     if fields.get("Not the same"):
         task["not_same"] = parse_not_the_same(fields["Not the same"], errors)
     for row, answer in task["rows"].items():
@@ -362,7 +366,66 @@ def careful_word(task):
     return next((w for w in CAREFUL_WORDS if whole_word(w, spoken)), None)
 
 
-def floor(task, cov, code_floor):
+def needs_rows():
+    """The rows of references/needs.md, a sibling folder of scripts/: [(skill, input path, not planned when)]."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "references", "needs.md")
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    rows = []
+    for line in lines:
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if line.startswith("|") and len(cells) >= 3 and re.fullmatch(r"[a-z0-9-]+", cells[0]) and "/" in cells[1]:
+            rows.append((cells[0], cells[1], cells[2]))
+    return rows
+
+
+def owner_of(path):
+    """The owning skill of a path in references/owners.md (the row whose Artifact cell is the path), or None."""
+    owners = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "references", "owners.md")
+    try:
+        with open(owners, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if line.startswith("|") and len(cells) >= 2 and cells[0].strip("`") == path:
+            return cells[1] if re.fullmatch(r"[a-z0-9-]+", cells[1]) else None
+    return None
+
+
+def needs_reason(root, task, cov, skills_dir):
+    """The reason of the needs floor (2.5), or None: the task's skill, or the one owner of every path of Change at,
+    has a row in needs.md, that row's input does not exist in the project, and its owner (from owners.md) is
+    installed (with no installed owner the router writes no plan, so the level stays)."""
+    skill = task["skill"] if task["skill"] and task["skill"] != "none" else None
+    if skill is None and cov["covered"]:
+        shared = set.intersection(*(set(o) for o in cov["covered"].values()))
+        skill = next(iter(shared)) if len(shared) == 1 else None
+    every = frontmatter.skills(skills_dir)
+    for name, path, _ in needs_rows():
+        if name != skill or os.path.exists(os.path.join(root, path)):
+            continue
+        owner = owner_of(path)
+        if owner and owner != name and owner in every:
+            return f"{name} needs {path}, which does not exist: the orchestrator plans {owner} first"
+    return None
+
+
+def plan_is_current(root):
+    """True when the state file's `Current flow` line starts with `plan:` (a plan is current)."""
+    try:
+        with open(os.path.join(root, STATE_FILE), encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return False
+    return bool(re.search(r"^[ \t]*-?[ \t]*Current flow:[ \t]*plan:", text, re.M))
+
+
+def floor(task, cov, code_floor, needs=None, plan=False):
     """The lowest level the signals allow (2.3). Each signal: {level, reason, kind, lowerable}."""
     signals = []
 
@@ -380,6 +443,10 @@ def floor(task, cov, code_floor):
             "work for two skills", "two_skills", False)
     if len(cov["counted"]) > 10:
         add("large", f"{len(cov['counted'])} files in Change at, more than 10", "many", True)
+    if needs:
+        add("standard", needs, "needs", False)
+    if plan:
+        add("standard", "a plan is current: the orchestrator continues or closes it", "plan", False)
     if task["effects"]:
         add("standard", f"Effects: {', '.join(task['effects'])}; an effect outside the project is never small",
             "effects", False)
@@ -471,6 +538,10 @@ def choice_fix(task, cov, level):
         return f"FIX skill: {name}: no installed skill has this name; choose one below", listing
     if name != "none" and name not in cov["step"]:
         return f"FIX skill: {name} is not in the pack {cov['pack']}; choose one below", listing
+    if name == "none" and task["change_none"] and not task.get("none_reason"):
+        return ("FIX skill: read the skills below; write the one whose description fits the request, even when its "
+                "deliverable is shown only in the reply, or write Skill: none: <why no description fits>"), \
+            short_list(cov)
     if cand == [] or cand == "all":
         return None
     narrowed = narrowed_list(cov)
@@ -843,7 +914,7 @@ def evaluate(root, task_text, task_path, log, skills_dir):
         for k in ("places", "also_seen", "uses", "tests", "common"):
             res[k] = code[k]
         res["questions"], res["accepted"] = code["questions"], code["accepted"]
-    fl = floor(task, cov, code["floor"] if code else None)
+    fl = floor(task, cov, code["floor"] if code else None, needs_reason(root, task, cov, skills_dir), plan_is_current(root))
     sha = request_sha(task["request"])
     res["request_sha256"] = sha
     res["floor"] = {"level": fl["level"], "reason": fl["reason"], "set_by_person": False}
