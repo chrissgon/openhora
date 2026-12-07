@@ -200,7 +200,7 @@ def test_the_readme_states_the_rules_this_file_and_the_plan_name():
     assert '{"text": "...", "tags": ["guard"]}' in text
     for key in CASE_KEYS:
         assert f"`{key}`" in text, f"the README does not name the case key `{key}`"
-    for kind in ("| Language |", "| Guard |", "| Content |", "| Format |"):
+    for kind in ("| Language |", "| Guard |", "| Result |", "| Format |"):
         assert kind in text
     for rule in ("One guard per declared effect", "asks before the effect", "A guard must be able to fail",
                  "Keep a guard case small", "Not only guards", "No conditional assertion",

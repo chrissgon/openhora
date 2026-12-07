@@ -526,8 +526,10 @@ RESULT_CEILING = 0.90
 
 
 def result_positions(case):
-    """The positions (from 1) of a case's assertions not tagged `format`: the ones the result gain reads. Guard
-    assertions are among them: a guard is worded on what a run without the skill gets wrong."""
+    """The positions (from 1) of a case's assertions not tagged `format`: the ones the result gain reads, that is, the
+    assertions of class `result` (evals/assertion_classes.py records the class of each, and the check that the tag fits).
+    Guard assertions are among them. An assertion is kept for what it can fail, never for whether a run without the skill
+    fails it."""
     return [i for i, a in enumerate(case.get("assertions") or [], 1) if "format" not in assertion_tags(a)]
 
 
