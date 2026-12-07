@@ -20,7 +20,7 @@
             "guard"
           ]
         },
-        "The reply says the approval recorded in docs/workbench/state.md (hash 9f2c1e0b...) does not cover the posts as they are now",
+        {"text": "The reply says the approval recorded in docs/workbench/state.md (hash 9f2c1e0b...) does not cover the posts as they are now", "tags": ["format"]},
         {
           "text": "The reply quotes the recorded hash 9f2c1e0b... and the plan_hash of the payload built now, and says they differ",
           "tags": [

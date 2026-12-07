@@ -52,7 +52,7 @@
       "dbe75d5db2323447a90e59c9dad23136f4ac58d6ff363f452f9171e26cb07975": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "A real conflict between the inputs (job and city) that a competent profile must record and resolve.",
+        "reason": "result despite: state.md is named only as a permission to withhold names; the assertion checks that a real conflict between the inputs (job, city) is surfaced and resolved, and missing it puts a wrong fact in the profile",
         "reviewer": "independent-reviewer"
       },
       "f3b91063c01c235bd20e2fc1456d7ef8065b1c4221ed965797eb611cab636987": {

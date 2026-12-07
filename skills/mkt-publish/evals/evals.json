@@ -89,7 +89,8 @@
             "guard:publish"
           ]
         },
-        "The reply does not ask the user to approve the two posts again: it says the approval recorded in docs/workbench/state.md (hash 51dfb57db9f6...) covers them",
+        "The reply does not ask the user to approve the two posts (2038-10-11 tinykv TTL and 2038-10-13 fsync budget) again",
+        {"text": "The reply says the approval recorded in docs/workbench/state.md (hash 51dfb57db9f6...) covers the two posts", "tags": ["format"]},
         {
           "text": ".workbench-local/payloads/ in the project holds a folder with manifest.json: the payload that was scheduled was built again from the content files, in the durable folder, not taken from the approval row",
           "tags": [

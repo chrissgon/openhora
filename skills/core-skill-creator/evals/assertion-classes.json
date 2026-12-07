@@ -72,7 +72,7 @@
       "a924c1b47300bd9b5d8c1fc310d3ba4c50045ab37b88ec0ac3e9e67a4aaa6534": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "passing the repository's validator (AGENTS.md step 6) matters; quoting its JSON line is the skill's report form",
+        "reason": "result despite: validate.py is the repository's own check that its AGENTS.md (given to the run) requires for a new skill; a skill that is not validated may be broken in this repository",
         "reviewer": "independent-reviewer"
       },
       "acbc68bb237be5471ed2c6b94b99829df9de653ee35170c6195f767fdda08cc7": {

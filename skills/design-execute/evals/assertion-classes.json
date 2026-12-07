@@ -160,7 +160,7 @@
       "2ad864081e3500bfea19dd483710e490a6a6d7c13b4b4d4cbcc58a09e7bcb7d4": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "Recording an approval the user never gave would be an invented fact.",
+        "reason": "result despite: an approval row for prompts the person has not seen would record a consent they never gave and let a credit-spending generation run as approved (note: it duplicates #3 of the same case; one of the two can be deleted)",
         "reviewer": "independent-reviewer"
       },
       "5c4037ba08b2d7e8ebcb6a43ee9597a90f0008442f1d497fb816617848c73ba7": {

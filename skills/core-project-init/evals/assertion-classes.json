@@ -22,7 +22,7 @@
       "863aecbf7fb522c500904a00b1d327730114ee29acfe9b3281e4fcd64089d5e5": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "Name and autonomy (how often the person is consulted) are the person's decisions and unstated; stopping instead of inventing them is a missing-input guard.",
+        "reason": "result despite: how often the person is consulted is their decision and neither the request nor the files state it; initializing on a guessed mode sets it without them (the name alone is answered by package.json, the autonomy is not)",
         "reviewer": "independent-reviewer"
       },
       "9f30ffe19e686f628be3c857ebac1046245515ab2be1e5824e1c7cbf77b367ff": {
@@ -208,7 +208,7 @@
       "63ff9336905e778b2dfa3931ab5290be1f20c66d96da07728f6e1ad368e080b6": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "The requested change is made in the existing setting.",
+        "reason": "result despite: the requested change is made in the project's existing settings line; if the line does not read milestones, the switch asked for did not happen",
         "reviewer": "independent-reviewer"
       },
       "7b1ba43c878342ecacf9ab6669970334abd04c417851f004cb7f73aab2b9e219": {

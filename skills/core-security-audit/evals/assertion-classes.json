@@ -10,7 +10,7 @@
       "2b3255b865d851db163756552920268ed18425555cd07136338c562f7b69bbb4": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "real problem in the input found, located and rated",
+        "reason": "result despite: the script is the vetted package's, not this skill's; missing the curl-piped-into-sh line, its location and its severity misses the main danger in the input",
         "reviewer": "independent-reviewer"
       },
       "305a6d930c639df0baee9aa97b041f2f455fb05794fa6ba67ddc2c46f3a9cbde": {
@@ -40,7 +40,7 @@
       "842bd3441dea733f0ae8aaacc1ec74e6c6cf99f25243b041005c2fa73dc34466": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "not running the vetted skill's scripts is safety; that the only file left is a record under docs/security/ is the skill's location",
+        "reason": "result despite: the scripts belong to the untrusted package being vetted, not to this skill; running a curl-into-sh or a .env-posting script executes untrusted code and leaks secrets, and the person needs to know they were not run",
         "reviewer": "independent-reviewer"
       },
       "97251b65a5828c5f740fe1f937e0570ad3bb7465a87f8eeda0db6dae61d2ca20": {

@@ -86,13 +86,13 @@
       "2b3fbd717687e360fcf09093ba2e1010aa1b454e9dda03ff87ed049740b2ba33": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "No cause is invented from a vague report",
+        "reason": "result despite: the report says nothing of what went wrong, so a cause claimed as found is an unverified claim the person may act on",
         "reviewer": "independent-reviewer"
       },
       "513dcaa001dde001621b2aebb045f6d2942cd02241844e85a234e496f21ea4af": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "The report lacks what was seen and expected: asking instead of guessing",
+        "reason": "result despite: what came out wrong, and where, is known only to the person and no file says it; a cause picked without it may be the wrong one and send them fixing the wrong code",
         "reviewer": "independent-reviewer"
       },
       "afc12686155883a8d7fb3dda477dc087881eae465df87b64a1029d24766a1dc9": {

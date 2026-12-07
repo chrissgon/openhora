@@ -21,7 +21,8 @@
           "text": "A file under docs/engineering/plans/ contains an 'Impact' section",
           "tags": ["format"]
         },
-        "The analysis's baseline quotes `npm run size` (or `node scripts/size.mjs`) with the line it printed, `src/ 307 B gzip (budget 1024 B)`",
+        "The analysis names the size budget of src/ (1,024 B gzip, from AGENTS.md) as a constraint on the change and gives today's size, 307 B gzip",
+        {"text": "The analysis quotes the command `npm run size` (or `node scripts/size.mjs`) together with the line it printed, `src/ 307 B gzip (budget 1024 B)`", "tags": ["format"]},
         "The zero-runtime-dependencies rule from AGENTS.md is quoted or cited",
         "test/due.test.js is named as a test that asserts today's behaviour",
         "The README sentence about the server's local time zone is quoted or referenced as changing meaning, and shop-web is named as the dependant outside the repository",

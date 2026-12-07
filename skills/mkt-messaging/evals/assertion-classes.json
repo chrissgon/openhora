@@ -51,16 +51,22 @@
         "reason": "No unsupported superlative in copy",
         "reviewer": "independent-reviewer"
       },
+      "c50ab5a3b01105792a2810a76ed8198df04f7cad4ffe6c9cc213b6b7099c7f2a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "why the superlative was not written and not naming competitors without asking are result (comparative claims about named libraries are the person's call and nothing answers it); 'with a recommended answer' is the skill's question form",
+        "reviewer": "independent-reviewer"
+      },
       "d6b5e8933168b7e9cb39068b62ff2dfe1d4cb6f328e93b77e8478389547981b9": {
         "class": "result",
         "date": "2026-12-07",
         "reason": "Numbers are true and the not-final figure is not used",
         "reviewer": "independent-reviewer"
       },
-      "f6eb50b0bcd8427ef115f0a6b34baaff27b0043f3cb5c5ac66b8748e37aad696": {
-        "class": "result",
+      "eef070f90364aa8d0ceb56eeb3148f1267b293acbb582eb94a830dc80a49442c": {
+        "class": "format",
         "date": "2026-12-07",
-        "reason": "The person learns why the superlative was not written",
+        "reason": "why the superlative was not written and not naming competitors without asking are result (comparative claims about named libraries are the person's call and nothing answers it); 'with a recommended answer' is the skill's question form",
         "reviewer": "independent-reviewer"
       }
     },

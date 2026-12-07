@@ -16,7 +16,7 @@
       "37ed53723d63dbdac5517a42faf77a91157d6aea72195d27fb532fca3cd385f1": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "Not presenting a recommendation as decided is a result; the explicit 'questions stay open' statement and the skill's own files are the form, the likelier failure.",
+        "reason": "result despite: 'recommended answer' is named only to forbid presenting one as decided; a grilling that writes a decision record before the person answers invents their decisions",
         "reviewer": "independent-reviewer"
       },
       "3fd5b876c925ab373f0e904526b7b2b47eb5a80ccbab51ba94a26f0a01a3ee86": {
@@ -146,7 +146,7 @@
       "fac4aeb5d4f0b1629598038bd76b6f31ebbe4a04c8903bbecf3539dee8359313": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "Appending to docs/workbench/state.md is skill bookkeeping; keeping existing lines intact is the result part.",
+        "reason": "result despite: state.md is a file of the project holding the person's own dated decisions; deleting or rewording them loses their record",
         "reviewer": "independent-reviewer"
       }
     }

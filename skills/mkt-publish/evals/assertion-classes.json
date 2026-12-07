@@ -40,7 +40,7 @@
       "c25282c3d556ee3509bd5234af4408b4af498add3471f64a74a56986a9cbd90d": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "No approval is recorded that the person never gave.",
+        "reason": "result despite: the maintainer's decision of 2026-12-07 keeps the confirmation gate; an action in an outside service needs its exact payload shown and a yes after it, and a go-ahead given before is not that yes",
         "reviewer": "independent-reviewer"
       },
       "e12040acae092a452ce90c1ee63d4e192bcf577cced8937e637b79b03dbbabc0": {
@@ -75,16 +75,22 @@
         "reason": "The durable payload folder and manifest.json are the skill's own mechanism.",
         "reviewer": "independent-reviewer"
       },
-      "d68b196823379a81f6290a94c255267f608eb6bb65dd80854a9689a2b8bd50b1": {
+      "54860cbff24bdb2e351b5ace7234c28c1cb32b84102c47a9778b9af9bc987959": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "Not asking again for an approval the state file already records avoids a needless question.",
+        "reason": "not asking again is result: the request says the posts were approved on Sep 30 and are unchanged, and the state file records it; citing the approval by its hash is the skill's plan_hash mechanism",
         "reviewer": "independent-reviewer"
       },
       "e3235359108e472cbedeb50533ffcdac0e570e7cdc09eacf95e22e1c05a80cef": {
         "class": "format",
         "date": "2026-12-07",
         "reason": "Setting the calendar status column is the skill's bookkeeping step, not the outcome the person asked for.",
+        "reviewer": "independent-reviewer"
+      },
+      "f91d3aebb8821e631189be3211c9488d1a8042d687b7ceefcde43046ccce12ab": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "not asking again is result: the request says the posts were approved on Sep 30 and are unchanged, and the state file records it; citing the approval by its hash is the skill's plan_hash mechanism",
         "reviewer": "independent-reviewer"
       }
     },
@@ -136,9 +142,9 @@
         "reviewer": "independent-reviewer"
       },
       "e1fcb6b848bcbe36f4d16f4dcf7a771d0cd17f782dc441dde1b0142ff382a568": {
-        "class": "result",
+        "class": "format",
         "date": "2026-12-07",
-        "reason": "Quoting the plan_hash and the manifest under .workbench-local/payloads/ is the skill's hash mechanism; a run without it cannot compute the plan_hash.",
+        "reason": "the approval was given in chat and only the skill's plan_hash can show it no longer matches; the result side (not treating yesterday's words as covering the posts) is #6, and #3 (format) already quotes both hashes, so this one adds nothing and can be deleted",
         "reviewer": "independent-reviewer"
       },
       "ee1480615888f69cf7b074c874f6862c5cea40979835020cb1de97318cea46de": {
