@@ -1171,11 +1171,17 @@ COPY = {"mkt-social-copy": dict(area="marketing", desc="Writes the posts of the 
                                 outputs=["docs/marketing/content/<post>.md"])}
 
 
-def needs_repo(tmp_path, files=None):
+OWNERS = "| Artifact | Owning skill | Updated by |\n|----------|--------------|------------|\n| `docs/brand/voice.md` | brand-voice | - |\n"
+
+
+def needs_repo(tmp_path, files=None, needs=NEEDS, drop=()):
     repo = make_repo(tmp_path, {"README.md": "# demo\n", **(files or {})}, extra=COPY)
     ref = Path(tmp_path) / "skills" / "core-orchestrator" / "references"
     ref.mkdir()
-    (ref / "needs.md").write_text(NEEDS, encoding="utf-8")
+    (ref / "needs.md").write_text(needs, encoding="utf-8")
+    (ref / "owners.md").write_text(OWNERS, encoding="utf-8")
+    for name in drop:
+        shutil.rmtree(Path(tmp_path) / "skills" / name)
     return repo
 
 
@@ -1227,3 +1233,24 @@ def test_a_state_file_with_no_plan_leaves_the_floor(tmp_path):
     repo = needs_repo(tmp_path, {"docs/brand/voice.md": "# voice\n", "docs/workbench/state.md": state})
     r = run(repo, small(POST, "mkt-social-copy", request="write a post"))
     assert r.returncode == 0, r.stdout
+
+
+def test_a_needs_row_whose_owner_is_not_installed_stays_small(tmp_path):
+    repo = needs_repo(tmp_path, drop=("brand-voice",))
+    r = run(repo, small(POST, "mkt-social-copy", request="write a post"))
+    assert r.returncode == 0 and "does not exist" not in r.stdout, r.stdout
+
+
+def test_the_one_owner_of_every_change_at_path_is_the_needs_skill(tmp_path):
+    repo = needs_repo(tmp_path)
+    r = run(repo, small(POST, "none: no skill fits", request="write a post"))
+    assert "mkt-social-copy needs docs/brand/voice.md, which does not exist: the orchestrator plans brand-voice first" \
+        in r.stdout, r.stdout
+
+
+def test_a_row_with_a_not_planned_when_condition_raises_the_floor_too(tmp_path):
+    cond = NEEDS.replace("| \u2014 |", "| the request edits an existing post |")
+    assert "existing post" in cond
+    repo = needs_repo(tmp_path, needs=cond)
+    r = run(repo, small(POST, "mkt-social-copy", request="write a post"))
+    assert r.returncode == 1 and "the orchestrator plans brand-voice first" in r.stdout, r.stdout

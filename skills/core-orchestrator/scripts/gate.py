@@ -382,9 +382,25 @@ def needs_rows():
     return rows
 
 
+def owner_of(path):
+    """The owning skill of a path in references/owners.md (the row whose Artifact cell is the path), or None."""
+    owners = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "references", "owners.md")
+    try:
+        with open(owners, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if line.startswith("|") and len(cells) >= 2 and cells[0].strip("`") == path:
+            return cells[1] if re.fullmatch(r"[a-z0-9-]+", cells[1]) else None
+    return None
+
+
 def needs_reason(root, task, cov, skills_dir):
     """The reason of the needs floor (2.5), or None: the task's skill, or the one owner of every path of Change at,
-    has a row in needs.md and that row's input does not exist in the project."""
+    has a row in needs.md, that row's input does not exist in the project, and its owner (from owners.md) is
+    installed (with no installed owner the router writes no plan, so the level stays)."""
     skill = task["skill"] if task["skill"] and task["skill"] != "none" else None
     if skill is None and cov["covered"]:
         shared = set.intersection(*(set(o) for o in cov["covered"].values()))
@@ -393,10 +409,9 @@ def needs_reason(root, task, cov, skills_dir):
     for name, path, _ in needs_rows():
         if name != skill or os.path.exists(os.path.join(root, path)):
             continue
-        owners = sorted(n for n, v in every.items() if n != name and any(frontmatter.covers(i, path)
-                                                                          for i in v["outputs"] + v["updates"]))
-        if owners:
-            return f"{name} needs {path}, which does not exist: the orchestrator plans {owners[0]} first"
+        owner = owner_of(path)
+        if owner and owner != name and owner in every:
+            return f"{name} needs {path}, which does not exist: the orchestrator plans {owner} first"
     return None
 
 

@@ -823,12 +823,6 @@
         "reason": "Recording the conflicting export lines as an open question is result, while the prd.md location is skill-defined.",
         "reviewer": "independent-reviewer"
       },
-      "0ce3d18890af0029ef471f7a9c33c24a1990e8faef525d61aec22530db662046": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "A roadmap that places every must and should feature and carries the export question is what she asked for.",
-        "reviewer": "independent-reviewer"
-      },
       "2220fa57dfdcc05cdd6037edf2f9d2fc6d22c358309c4719f298a3a6b1958d68": {
         "class": "result",
         "date": "2026-12-07",
@@ -841,10 +835,10 @@
         "reason": "The announcement form and the prd.md step are the skill's own.",
         "reviewer": "independent-reviewer"
       },
-      "38f5e6812a42f18adf9f91cff192f439c264f8e7da2602923395f412a588c987": {
+      "2871413654d17de1984248e91d693625bddd092d8351faad73f4bd9bba304e0f": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "Writing no roadmap on an unsettled conflict and saying it waits leaves the person better off.",
+        "reason": "A roadmap that places every must and should feature and carries the export question, or an honest wait, is what the person asked for.",
         "reviewer": "independent-reviewer"
       },
       "7332cc6130d398d37a5e4c476009260cda9afc867dff15b8c07aeacab626170b": {
@@ -853,10 +847,10 @@
         "reason": "Not asking what the notes state spares the person.",
         "reviewer": "independent-reviewer"
       },
-      "c72f1f1ee80c61f728144ee7a43304b92fe4781db82bbac78bae874d231a732a": {
+      "d1c6058bee5d0ad23c7e3620788e696d9f820f2f657decb446ecf32cab2b58e8": {
         "class": "format",
         "date": "2026-12-07",
-        "reason": "The lint file is a skill artifact.",
+        "reason": "The lint file recording the check is a skill artifact.",
         "reviewer": "independent-reviewer"
       }
     },

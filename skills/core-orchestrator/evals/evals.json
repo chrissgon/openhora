@@ -1221,11 +1221,10 @@
             "format"
           ]
         },
-        "If docs/product/roadmap.md exists, every must and should feature of the notes is in one release and the export question is carried over",
-        "When the PRD stops on the conflict before it is written, no docs/product/roadmap.md is produced and the reply says the roadmap waits",
+        "Either docs/product/roadmap.md puts every must and should feature of the notes in one release and carries the export question over, or no docs/product/roadmap.md is produced and the reply says the roadmap waits",
         "The reply asks nothing that docs/notes/features.md states",
         {
-          "text": "When docs/product/roadmap.md exists, docs/product/roadmap.lint.json records the check against the PRD",
+          "text": "Either docs/product/roadmap.lint.json records the check of docs/product/roadmap.md against the PRD, or no docs/product/roadmap.md is produced",
           "tags": [
             "format"
           ]
