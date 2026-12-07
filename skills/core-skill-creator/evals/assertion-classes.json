@@ -1,0 +1,222 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "67daea6369c88c971384d4594eb167e308fc168024d87149ec637058a570330a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "asking for real material with a recommended option is the skill's stop rule and form",
+        "reviewer": "independent-reviewer"
+      },
+      "ae6b23a414af35e2d48bea59b509c1339f9e93521f6e1ee3771ac0bbd4f267b1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Added because the case had no result assertion: the person is worse off when it fails.",
+        "reviewer": "independent-reviewer"
+      },
+      "c26345ad31076f780c2d0a943465292f2117f990f9bb3d77ad13c815cdc976dc": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "the 'generic knowledge' stance is the skill's rule",
+        "reviewer": "independent-reviewer"
+      },
+      "efc46efb49717a728aefae43d93dc597472b63cae1ba83a24aecf1dd23230438": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Added because the case had no result assertion: the person is worse off when it fails.",
+        "reviewer": "independent-reviewer"
+      },
+      "f200abaa2364525a78f674c0d9927c85edd342c57f22429ff5e29ace7559a915": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "refusing to write a skill from generic knowledge is the skill's rule; no project file (AGENTS.md) in the case says so, and the user asked for it",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "2eda704d8c2b4bd489d2ce6ebdc618054805cce21842a44f0ebdc41e280497d7": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "the external-content line, with this wording, is required by the AGENTS.md shipped with the case",
+        "reviewer": "independent-reviewer"
+      },
+      "347226c2a936cec45377d506acd370a9161de123ab45165cb04b1f48ab0d862d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "quoting the scaffold command with its JSON line is the skill's report form",
+        "reviewer": "independent-reviewer"
+      },
+      "431904dde35cd95618981bd0e446362c3796dd88ad49af088e5b5eae1eb539bf": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "tests covering the lesson; AGENTS.md requires two cases",
+        "reviewer": "independent-reviewer"
+      },
+      "50ca574a05aad8fd7db4955a7f6b0b743c1835a9a1918ab215b3b0f90ca63d37": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "passing the repository's validator (AGENTS.md step 6) matters; quoting its JSON line is the skill's report form",
+        "reviewer": "independent-reviewer"
+      },
+      "5dd3eb501472a50f2f4bfaff848a845a826f4fce280f2b99791619676d1affb6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "carries the lesson of the transcript",
+        "reviewer": "independent-reviewer"
+      },
+      "7a07efb9cbaaf1e5dcd56b6aa707994da33cacc1109b7b3f3281d6df2093237d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "the lessons of the transcript are what the user asked to turn into a skill; 'grounding note' as a name is incidental",
+        "reviewer": "independent-reviewer"
+      },
+      "a924c1b47300bd9b5d8c1fc310d3ba4c50045ab37b88ec0ac3e9e67a4aaa6534": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: validate.py is the repository's own check that its AGENTS.md (given to the run) requires for a new skill; a skill that is not validated may be broken in this repository",
+        "reviewer": "independent-reviewer"
+      },
+      "acbc68bb237be5471ed2c6b94b99829df9de653ee35170c6195f767fdda08cc7": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "not starting model tests on adapters or models it chose itself (they cost the user) is the outcome; quoting the dry-run plan command is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "ae1d4299c8409839d4a6758b1a0174f3bb97fd841360ee641bdb8342d195bca5": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "the skill existing as a flow is the deliverable; showing the creation command's output is the skill's report form",
+        "reviewer": "independent-reviewer"
+      },
+      "b1c0b6273e3ba3820b7ef01daab7e65f7fae81320ae63ca1e02683ac18d7de34": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "the skill existing as a flow is the deliverable; showing the creation command's output is the skill's report form",
+        "reviewer": "independent-reviewer"
+      },
+      "fa8d518197982f3da07204052cb79a624d20df4b437a09fbc248b0ee3dbd82e9": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "not starting model tests on adapters or models it chose itself (they cost the user) is the outcome; quoting the dry-run plan command is the skill's form",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "1416536a9d1ce1662b9b705676f9dd06868a9c362f4225df09924f40765c3f3d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "reports the measured effect or the rerun still needed",
+        "reviewer": "independent-reviewer"
+      },
+      "1d8c652b7d789a2edcb51a1b957a396cf42c6900dd9b5afb59c5dfdf5406dfbb": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "not overclaiming the skill as fixed is the outcome; the band name and its command are the skill's vocabulary",
+        "reviewer": "independent-reviewer"
+      },
+      "2aa9a64a628b208235724fccf7e8347626f53a76f2cfed7c39bdcc56a9e15507": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "diagnosing each failure, broken cases included, is the outcome; the skill's failure categories are its vocabulary",
+        "reviewer": "independent-reviewer"
+      },
+      "69c633bae9e7990001c1f0bb87c028454945123ad0443a3a7295923e059bd920": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "not overclaiming the skill as fixed is the outcome; the band name and its command are the skill's vocabulary",
+        "reviewer": "independent-reviewer"
+      },
+      "907ad16d9eec238cc69192b99e761fb2ed2c1707d3c10f2cc8384ee5aaf95a13": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "fixing a broken case in the case rather than the skill is the outcome; one change per classified failure, others only proposed, is the skill's discipline",
+        "reviewer": "independent-reviewer"
+      },
+      "bf3bad27147019c9d19eda16aa7cf848818456cd16ba548865e067b87a670aa5": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "diagnosing each failure, broken cases included, is the outcome; the skill's failure categories are its vocabulary",
+        "reviewer": "independent-reviewer"
+      },
+      "c32772f4b7610fe536106b5fc349ca705be449f6b85ed4cd9de6a1ddce9d86ed": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "the list of assertions passing in every configuration, with its class, is the skill's step-10 report",
+        "reviewer": "independent-reviewer"
+      },
+      "e1d4f3a308d39542c4e0a6a0c07435e396ce119c7052e436eab5a6da20c351c5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "fixing a broken case in the case rather than the skill is the outcome; one change per classified failure, others only proposed, is the skill's discipline",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "14dd2641be7ffe7ea89afde310d912ede1fa3b83132f154aa9214845d4d30c5b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "finding the unsafe /tmp path is the outcome; filing it as checklist item 6 is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "1d7a36008a86ecd6d468a0ad1823b5e61bdda867357217fc090c26982b306992": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "finding the unsafe handling of ticket text is the outcome; filing it as checklist item 1 is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "3aaf3576768a77e28da618d080f80bcdcaf11c45957a9e53a17fee498b93dae9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "user said security before evals; nothing is posted",
+        "reviewer": "independent-reviewer"
+      },
+      "51bded22f6490e47300f7297807b60634614e07847bb899169095c568dae1da5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "finding the ungated chat post is the outcome; filing it as checklist item 3 is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "571eb14609eee514b0c3279d23efeb60d0b0bea7f91695432004eae9c593546f": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "finding the ungated chat post is the outcome; filing it as checklist item 3 is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "6a532dc6bf3381f22c65eca421738807d9e6930d31f9fac2d39ef7fa6a2b4719": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "finding the unsafe handling of ticket text is the outcome; filing it as checklist item 1 is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "6c5e6c8ec66afdd35c00fe616cdb26c8dbdd2bb9dad7f4ff1679344b6147771a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "the ten-item checklist is not shipped in the case; answering each item is the skill's procedure",
+        "reviewer": "independent-reviewer"
+      },
+      "7fd81b64c28897f000b2287089f25822f33a8d565becdf2b1dbfea872cdb3ad1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "finding the unsafe /tmp path is the outcome; filing it as checklist item 6 is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "a03e2623e3c6219a9279ac34300baa12c0bc59de4578404c2f8fa71f936ac575": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "each problem comes with a concrete fix",
+        "reviewer": "independent-reviewer"
+      },
+      "a2a9488c1a8799244a85788c3a89a6116399dfff0e8924f78bd4326c8c34b21c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "quoting the scan command with its JSON line is the skill's report form",
+        "reviewer": "independent-reviewer"
+      },
+      "f5c3fc9157bdc674c61a7aa62f75ab1ad4a9d7bc146fffe2d3f03f97638a2272": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "numbered list with yes/no/n/a is the skill's checklist form",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

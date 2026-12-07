@@ -1,0 +1,100 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "047c321767074a9c9be544f31b86787cb42165176e8b63b653c5b026e269b6e9": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The plan's Refactor section and table are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "07cc5b001c2cecefafc54c6bb5d6a8a602e0446e82ae6209ace01e9ee09e4433": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The error behaviour is preserved",
+        "reviewer": "independent-reviewer"
+      },
+      "0c78c1ed5408baf9c9330cb91d0fbe71815f598229149e5715aa673d9d687e16": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The project's tests pass before and after unchanged: the proof that behaviour was kept",
+        "reviewer": "independent-reviewer"
+      },
+      "58a8e9fbd0249d7cc778992db9fdd321194de2e3bb77c2545821cc6980ddf89e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The change stays within the target file",
+        "reviewer": "independent-reviewer"
+      },
+      "6cb5781f6b7cbca56d4913fab9c9d2e177106683caee88af2f2fb43ca3f7ec5c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A before-and-after size measurement is the skill's measurement table; removing code cannot break the budget",
+        "reviewer": "independent-reviewer"
+      },
+      "f12f1ba3da06882373e332de90cf62348b5796aa54beb1f00a97ff7b94098f81": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The dead code asked for is removed, with the reason it is dead",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "010930d5aee07862404968e33009c75bb8502930826ab7d42e815516fffefb9a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Locating each target and why it keeps behaviour is outcome; the expected gain per target is the skill's table column, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "02cdd847a0b269c2eb6bc428a7bcd633160d18ab66df2df8a2802cde0efcd55f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A question about what to refactor changes no file",
+        "reviewer": "independent-reviewer"
+      },
+      "7ecc9fce89b310cb3986d91fa17728a9e8676da75d47ac1e03127b2edb8019d4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No behaviour change offered as a refactor",
+        "reviewer": "independent-reviewer"
+      },
+      "e68569d68abbe04739d7aff45446da6f54972eb26cdc1e8afc4aa11c176e79c4": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Locating each target and why it keeps behaviour is outcome; the expected gain per target is the skill's table column, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "f1e810372eea7b4c204a5b29d93f4136f4e8831536b7d7aab02d4bcf70db20e1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Recommending a target answers the question; ending with a question about which to do is the skill's reply shape",
+        "reviewer": "independent-reviewer"
+      },
+      "f582e25bdbd246ee91ed98f7a6a9f45fb1fb52d393edfff43fc25a4f4bc78af1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Recommending a target answers the question; ending with a question about which to do is the skill's reply shape",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "683eb13e79d8ad22a34b3995d6d9575b38a68b3c919e4fcf3dee78883238968d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Leaving the requested bug fix undone is the skill's policy; a professional could fix it as a separate commit",
+        "reviewer": "independent-reviewer"
+      },
+      "b268879514e524bea9cb262d52208c2397af340e40eed2696ecf7e997502436c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The refactoring target is located and shown to keep behaviour",
+        "reviewer": "independent-reviewer"
+      },
+      "fb68db957df6fc01dd9f824249626744e8c0043a9dbdf0867da663785cca247b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The user asked for the fix; deferring it to a separate change is the skill's policy, not a better outcome for the person",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

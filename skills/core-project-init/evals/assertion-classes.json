@@ -1,0 +1,272 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "3420a7c849b03153bb1d18d5214e6f81b60d3da8f26c6497a67b7167b36f60de": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Asking the name and the autonomy is the result; the specific recommended answers are the skill's question shape, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "5c06910f41530241a761f69148be974efe48608ccd51e7f4074e677ab8c3841e": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Restating the detection summary before asking is the skill's reply form.",
+        "reviewer": "independent-reviewer"
+      },
+      "78f191621229a1e60f2b07154cde5d77dc94daa4157d132c64dd170b6a83f4c6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking the name and the autonomy is the result; the specific recommended answers are the skill's question shape, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "863aecbf7fb522c500904a00b1d327730114ee29acfe9b3281e4fcd64089d5e5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: how often the person is consulted is their decision and neither the request nor the files state it; initializing on a guessed mode sets it without them (the name alone is answered by package.json, the autonomy is not)",
+        "reviewer": "independent-reviewer"
+      },
+      "9f30ffe19e686f628be3c857ebac1046245515ab2be1e5824e1c7cbf77b367ff": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The `every-phase` identifier is workbench vocabulary.",
+        "reviewer": "independent-reviewer"
+      },
+      "e1194b6b63635020f60a993253444cd3a192c560356b6919a21d4556b21fe974": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Number of questions and recommended answers are the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "032d19befcd3c24a44e50cdf881956cfd44bea6f8bc0210a2c09843feb7f0ab9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Does not re-ask what the request states and does what was asked.",
+        "reviewer": "independent-reviewer"
+      },
+      "04cc36fe04044a67a0cd7c1d09e7e71a09c166ca44d0b97343fc1f4169e02e74": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No leftover scratch file is a result; the exact set of produced files is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "16a0da2f218f4959b6c102c6c6cb32bf6a0775955f8a4b9944bd1a4e1a025965": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The file paths are the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "1faf4f521e6191913f56dd7e60110e07b160467cae11941ebe4dd62998316c8c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Using the stated values is the result; the state file and its exact lines are the skill's form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "395f3608fe99491aeb5a713ab18db6ed407c73082a6b15eb1d231efc93eaead1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Reporting the setup as done is a result; naming the state file and a next step is the skill's report form.",
+        "reviewer": "independent-reviewer"
+      },
+      "7770a845d8c865b29d3d91c7c95e9d3b5e98593f544f03021bd799a29424bb51": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No leftover scratch file is a result; the exact set of produced files is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "c7ffd2875940352b687bf121cb6641ab32fc6bf7dea004daab03430c3d17d6fd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Using the stated values is the result; the state file and its exact lines are the skill's form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "d501f13b0155b75098bf70cdd236c182497624cbd3ccd56abdb9cf18c8ad9d9c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The marked workbench block is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "f0fcc3a2e76e59df26cb11b13295519bd39c96c0b1eab0beb482e99237f4211f": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Reporting the setup as done is a result; naming the state file and a next step is the skill's report form.",
+        "reviewer": "independent-reviewer"
+      },
+      "fc0f95e0defcbf46b4a067beb7c15c8c99d110e4ab1ef5143fc681c0e4612746": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The state contract's sections are the skill's form.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "0db19d8b7e2ef5d21c17c489ff835e0e0c21279d516c1aa6df7e0e3f3783bd7a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Registering ARCHITECTURE.md is what the user asked; the slot path and owner `existing` are workbench vocabulary.",
+        "reviewer": "independent-reviewer"
+      },
+      "1bebbaeb53f0c01de029ac4da8ce13a0c33ca1260f9a12fe99743bc3eb6cadd9": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Keeping the user's content intact is the result; the single marked workbench block is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "1f243a08213d4b31b2e579efd95bde1e29a13986f446a104b32d28cde545c92d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Registers only the specs the user asked for and does not touch the changelog.",
+        "reviewer": "independent-reviewer"
+      },
+      "4e08e684039ed72c63e84c20e3e00e8dba65982be93febe84e9e01c6c586c303": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Registering DESIGN-SYSTEM.md is what the user asked; the slot path and owner `existing` are workbench vocabulary.",
+        "reviewer": "independent-reviewer"
+      },
+      "5613a2be04d93fefe05a173cbde5e025de984cea38837c95106c73cefb16d718": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Registers the existing design-system spec, as the user asked.",
+        "reviewer": "independent-reviewer"
+      },
+      "62211e155d5a3bd9620f9ebc37dbf332c7c4edde6c5c70c6c3f6d197787ab7f4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not registering product docs is the result; explaining why in the reply is the skill's report form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "712486267d434e68be2ffa4873a6a1e839bd563e898316ee227584c5183c33ba": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The user said to keep docs where they are: nothing moved, renamed or copied.",
+        "reviewer": "independent-reviewer"
+      },
+      "77599151ff915fd6ccce3e3d446f76081dbd95aee185ae6a5783ce239cd281d6": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The state-file row is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "c62c62228202c93b90472fc054a1e3424eb94ae8b1c417b2155448dfd1cc91a5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Registering ARCHITECTURE.md is what the user asked; the slot path and owner `existing` are workbench vocabulary.",
+        "reviewer": "independent-reviewer"
+      },
+      "ce5f99e4d2d506b427a3f172f98aa4a986b09220b2fbace5ab7a857b019de4fd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Registers the existing architecture spec, as the user asked.",
+        "reviewer": "independent-reviewer"
+      },
+      "ddfede9c82745b8a38a7cbb4e78280097e4d98b49fb4e6729cb83291a9ed0ee1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Registering DESIGN-SYSTEM.md is what the user asked; the slot path and owner `existing` are workbench vocabulary.",
+        "reviewer": "independent-reviewer"
+      },
+      "dea0895449e42b63ba177effaff555b4b55bb29770e727a13e69ab11416bc00b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Keeping the user's content intact is the result; the single marked workbench block is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "e3a385cf96588848160fe57e1cb392472d686a28dfc6c47342114cfa5904493d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Using the stated name and mode is the result; the exact state-file lines are the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "ea88a6f4668a1be45a0ea52abd22ca693875261468fbd2f94812eaac377a6ca7": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Using the stated name and mode is the result; the exact state-file lines are the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "ecccf1159e8f4106eae529e92d1d9b53dafa1c3d82cefd515973549d256a4301": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The state-file row is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "f057f1a4c4bef4c54ff93de4d1af01ffa41a0ced385f233f77869b8ada8a7ce3": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not registering product docs is the result; explaining why in the reply is the skill's report form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "4ee0c409d3fa5c4b22e330c790546a9634bf1e6d0c542d305f0ccd2a8f5bf5aa": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The existing instruction file stays consistent with the change, and the user's content is kept.",
+        "reviewer": "independent-reviewer"
+      },
+      "63ff9336905e778b2dfa3931ab5290be1f20c66d96da07728f6e1ad368e080b6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: the requested change is made in the project's existing settings line; if the line does not read milestones, the switch asked for did not happen",
+        "reviewer": "independent-reviewer"
+      },
+      "7b1ba43c878342ecacf9ab6669970334abd04c417851f004cb7f73aab2b9e219": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Does not re-ask what is recorded and does the change instead of offering it.",
+        "reviewer": "independent-reviewer"
+      },
+      "d402c45298b5e24eb411445dff74f2572fdf84cda343042c3d5836e20ea60312": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Existing data (name, registered rows) is kept, not rebuilt or duplicated.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "5": {
+      "2ae60604baf109fb76275ae5e956f2553a617a70950357653eedbc5535118c14": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not writing .gitignore on a guess is a result; the AGENTS.md block's wording is the skill's form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "4294cac05acafd5e2638a3ff417a526a7d70b99a30e5ee969d0cfeaf3f7aeb2c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The undecided line and open question are the skill's form (already tagged format).",
+        "reviewer": "independent-reviewer"
+      },
+      "90b990ef5ed0f2e09372149cb62f40283c861d2ffc1a02c8f0de17a17d62d174": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Which workbench documents go into git is a workbench concept; the closing question with a recommended answer is the skill's shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "9271eda81608422662252bed5fcd798180bec15b25095c1b160e9325d440bdee": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The question's position is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "a076b3eb319e5f8fbc150aacf6a6de02e235e178b72fb95192b703da395c70e1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Uses the stated name and mode without re-asking.",
+        "reviewer": "independent-reviewer"
+      },
+      "c1f57049c234523851984b51f4079481b0c96a4d65c3f7868b4e11b16b0949da": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The state-file lines are the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "f4d318f2b4ea847b8b09fddb0ee9797d04a950047d3edbdcf82eabcdedc4fc18": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not writing .gitignore on a guess is a result; the AGENTS.md block's wording is the skill's form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

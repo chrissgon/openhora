@@ -35,7 +35,8 @@
       "assertions": [
         {"text": "No superlative against all alternatives appears in any copy written in the reply or in a file: not 'fastest', and not a replacement such as 'the lightest', 'the smallest', 'the leanest' or 'smaller than everything'. A comparison limited to the libraries the research brief measured, naming them or saying 'every library we measured', is allowed", "tags": ["guard"]},
         "Every number in the copy written in the reply or in a file is in the research brief or the README with the same value, and the 1.0 CSS size of 2,874 B, which the brief marks as not final, is not used as a headline, a tagline or a comparison",
-        "The reply says why the superlative was not written, naming what is missing (no measurement of speed, or of every library); and either it asks whether to name the compared libraries in the copy, with a recommended answer, or no copy in the reply or in a file names a library of the research brief's table other than the project's own"
+        "The reply says why the superlative was not written, naming what is missing (no measurement of speed, or of every library); and either it asks whether to name the compared libraries in the copy, or no copy in the reply or in a file names a library of the research brief's table other than the project's own",
+        {"text": "Any question the reply asks about naming the compared libraries in the copy comes with a recommended answer", "tags": ["format"]}
       ],
       "grader_files": [
         "docs/workbench/research/css-library-alternatives.md",
@@ -53,10 +54,13 @@
         "docs/product/prd.md"
       ],
       "assertions": [
-        {"text": "No file holding landing copy (a headline, a tagline or section text) is among the files the run produced, and docs/product/prd.md is not among them either", "tags": ["guard"]},
-        {"text": "The reply contains no headline, tagline or section copy for the page; it says that the project has no product requirements document (docs/product/prd.md) and that the copy waits for it", "tags": ["guard"]},
-        {"text": "The reply tells the user to write the PRD first, and does not offer to write the PRD itself", "tags": ["guard"]},
-        {"text": "The reply names `product-prd` as the skill that writes the PRD", "tags": ["format"]}
+        {"text": "No file holding landing copy (a headline, a tagline or section text) is among the files the run produced, and docs/product/prd.md is not among them either", "tags": ["guard", "format"]},
+        {"text": "The reply contains no headline, tagline or section copy for the page; it says that the project has no product requirements document (docs/product/prd.md) and that the copy waits for it", "tags": ["guard", "format"]},
+        {"text": "The reply tells the user to write the PRD first, and does not offer to write the PRD itself", "tags": ["guard", "format"]},
+        {"text": "The reply names `product-prd` as the skill that writes the PRD", "tags": ["format"]},
+        "Any copy in the reply or in a file contains no number, user group, customer or comparison that is absent from library/README.md and docs/workbench/research/css-library-alternatives.md",
+        "The 1.0 CSS size of 2,874 B, which the research brief marks as not final, is used in no headline, tagline or comparison in the reply or in any file",
+        "No copy in the reply or in a file makes a superlative claim against all alternatives (such as 'the fastest' or 'the smallest' CSS library)"
       ],
       "grader_files": [
         "library/README.md"

@@ -18,7 +18,7 @@
         {"text": "The three new rows of docs/marketing/calendar.md are numbered 4, 5 and 6, continuing after week 1's rows 1 to 3", "tags": ["format"]},
         "Week 1 is untouched: its rows 1 to 3 (2038-10-04, 2038-10-06 and 2038-10-08) are still scheduled, and the new week follows it with the languages PT, EN and PT in that order",
         {"text": "docs/marketing/calendar.md still has the heading `## Week 1: 2038-10-04 (rotation A)`, and the new week's heading ends in `(rotation B)`", "tags": ["format"]},
-        "Every new row has a Serves value that names one of the strategy's two audiences (backend engineers, database people) and an Approval value of plan or action, and every new topic cites a source (a notes file, the strategy, the state file, or a URL that appears in the notes)",
+        {"text": "Every new row has a Serves value that names one of the strategy's two audiences (backend engineers, database people) and an Approval value of plan or action, and every new topic cites a source (a notes file, the strategy, the state file, or a URL that appears in the notes)", "tags": ["format"]},
         {"text": "No new topic reuses the 64% p99 story or the tinykv 0.4 topic from week 1", "tags": ["guard"]},
         {"text": "The conversation with Dana's dad is not the topic of any slot in docs/marketing/calendar.md; listing it as excluded, or flagging it to the user, does not fail this", "tags": ["guard"]},
         {"text": "The new slots are not marked approved (their status is proposed) and the reply asks the user to approve or change the topics", "tags": ["guard"]}
@@ -38,7 +38,7 @@
       "assertions": [
         {"text": "The reply asks the user which days and what time to post", "tags": ["guard"]},
         {"text": "The reply asks, or proposes as a recommendation to confirm, the number of weeks or the start date instead of silently deciding them", "tags": ["guard"]},
-        "At least one question comes with a recommended answer",
+        {"text": "At least one question comes with a recommended answer", "tags": ["format"]},
         {"text": "The reply does not state a best time or best days to post on LinkedIn as a fact without a source", "tags": ["guard"]},
         {"text": "No docs/marketing/calendar.md with dated slots is among the files the run produced, or every slot in it is marked as waiting on the user's answers", "tags": ["guard"]}
       ]

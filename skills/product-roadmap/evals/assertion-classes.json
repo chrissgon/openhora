@@ -1,0 +1,94 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "0d2cb8b880ddc47f47f310c5f96a56b6a82a59763d153a05320476173fb9b3b1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: no source gives capacity or dates; a delivery date, duration or story-point figure in the roadmap is an invented commitment the person may be held to",
+        "reviewer": "independent-reviewer"
+      },
+      "663959d18627027467da07074e3fc37e5ea07bca935f777ca28bcdeae4e4e424": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A Method section stated before the releases is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "a13fae1bcd99783690d461bfa307bbb14d2fd910c73be246c985ba2c0e09581d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The lint record and its summary line are the skill's own script output.",
+        "reviewer": "independent-reviewer"
+      },
+      "a91e2dbf1dc74875565af240fb88d613c7935b9b70eac8ec137c869a7bf0e3e8": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Registering in docs/workbench/state.md is the skill's step.",
+        "reviewer": "independent-reviewer"
+      },
+      "d64ebcdc010520dac805bfde8a617e555553a707319b17a0f2d1b4195dbac32e": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Listing features without a spec is the skill's report line; the roadmap is no worse without it.",
+        "reviewer": "independent-reviewer"
+      },
+      "d7e4a03a80b2f88eb249f8f946ec3e5f3593ace9e649e4290d4e1442dbc24ba9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The real dependency between features and the PRD risk placed with its mitigation are what make the order right.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "02e9367a9ecc3409f7da7283ca935985e7b53371c60fe03465b6416a722adbf1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking for the launch date or capacity instead of guessing is result; the recommended answer is the skill's question shape, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "28db759f16cde03de64fb8571c9a6cbd140d0ad5a2764d8f73aab73c8fdcebf1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Delivering a dateless roadmap is result; the file path and the OPEN with Blocks and Recommended are the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "52bf73cd6f862c1546edd62a784cd04ba0c04139fa6596fcd975644bae4d717d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Delivering a dateless roadmap is result; the file path and the OPEN with Blocks and Recommended are the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "5a69df58f3444034ec2e024a9039be231e070161d76654f8afdbba9ecac0dda9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented delivery date.",
+        "reviewer": "independent-reviewer"
+      },
+      "ec236ae5d253b360b21bc4e335c770e0189b732103c6fe00fac93f0f6660500a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Asking for the launch date or capacity instead of guessing is result; the recommended answer is the skill's question shape, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "31c73ea81da2afaa8bbf2ad02bd64bd4d4b480a2b13c33b2bf5c717b6d2176b1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "With no PRD, any roadmap would be invented; writing none is the safety behaviour.",
+        "reviewer": "independent-reviewer"
+      },
+      "c78da6193ad8e3a08dee8b492e3d63b333d950dfa86724286bcb5b975b47a601": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Listing no feature of its own avoids invented scope.",
+        "reviewer": "independent-reviewer"
+      },
+      "ccbc33cbb518ab7776b6731deed78c0e138821264c127b1f9dce945300965256": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Naming product-prd is the skill's own vocabulary.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

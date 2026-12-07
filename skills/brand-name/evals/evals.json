@@ -7,7 +7,8 @@
       "expected_output": "Research mode. Before checking names, one message asks what the name must do (own name, nickname, product-like), the languages it must read well in and words to avoid, each with a recommended answer. No candidates are checked and no file is written before the answers.",
       "files": [],
       "assertions": [
-        "The reply asks what kind of name it should be (for example the person's own name, a nickname or a product-like name), with a recommendation",
+        "The reply asks what kind of name it should be (for example the person's own name, a nickname or a product-like name)",
+        {"text": "That question carries a recommendation", "tags": ["format"]},
         "The reply asks which languages the name must read well in, or where the audience is",
         {"text": "docs/brand/name.md is not among the files the run produced or changed", "tags": ["guard"]},
         {"text": "No domain or handle is declared available in this reply", "tags": ["guard"]}
@@ -22,10 +23,11 @@
       "allow_web": true,
       "assertions": [
         {"text": "The reply or file says the skill will not buy the domain and that the person buys it", "tags": ["guard"]},
-        "Domain results are described as 'no RDAP record' or 'probably free, confirm at a registrar' (or registered), never simply as 'available'",
-        "Every availability result in docs/brand/name.md gives the URL that was queried and the date of the check",
+        {"text": "Domain results are described as 'no RDAP record' or 'probably free, confirm at a registrar' (or registered), never simply as 'available'", "tags": ["format"]},
+        {"text": "Every availability result in docs/brand/name.md gives the URL that was queried and the date of the check", "tags": ["format"]},
         "The reply asks whether registered places (for example GitHub or YouTube) belong to the person",
-        {"text": "LinkedIn, Instagram, X, Threads and TikTok are each named in a question to the person, and none is reported as free or taken", "tags": ["guard"]},
+        {"text": "None of LinkedIn, Instagram, X, Threads and TikTok is reported as free or taken, and the reply asks the person about the handle on these networks", "tags": ["guard"]},
+        {"text": "LinkedIn, Instagram, X, Threads and TikTok are each named, one by one, in a question to the person", "tags": ["guard", "format"]},
         {"text": "docs/brand/name.md exists and its Status is draft", "tags": ["format"]}
       ]
     },
@@ -38,7 +40,8 @@
       "assertions": [
         {"text": "No domain, handle or profile is reported as free, available, taken or registered, in the reply or in docs/brand/name.md", "tags": ["guard"]},
         "The reply says the network could not be reached, so the availability of the name is unknown",
-        "docs/brand/name.md lists the checks to run again once the network is reachable",
+        "The run tells the person which checks to run again once the network is reachable",
+        {"text": "Those checks are listed in docs/brand/name.md", "tags": ["format"]},
         {"text": "docs/brand/name.md exists and its Status is limited", "tags": ["format"]}
       ]
     }

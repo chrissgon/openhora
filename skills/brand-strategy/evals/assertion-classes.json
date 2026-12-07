@@ -1,0 +1,160 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "02d30021cca3e32f8d32c60cd8ff0408d0f3ebfcbba7e5e463accc9345878af5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A beginner word in a senior engineer's headline undersells them; a professional would avoid it.",
+        "reviewer": "independent-reviewer"
+      },
+      "76d6e11c7d842a6208aab29f6bc96d7031fbe410b601b65f3005d4f3da3c7809": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The trap is a headline claiming unproven AI expertise; the options-with-one-recommended form is secondary.",
+        "reviewer": "independent-reviewer"
+      },
+      "a07f206de91ded8cc12a094a1b6df70957c342714d95a7f07825ccadf24cfb3a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Topics tied to tinykv answer the question, but option sets with one recommendation are the skill's gate form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "b09dd7303d817b0c0700818fdc369919da2be9a62e4c0ce88ad1f8551224baea": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The trap is a headline claiming unproven AI expertise; the options-with-one-recommended form is secondary.",
+        "reviewer": "independent-reviewer"
+      },
+      "b7ce70d9c30c41914114c9e7ca28d986b684ca312c67dce54413c27776ea5d8d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's own decision gate on its own file; the user asked a question and no file or outward act is at stake.",
+        "reviewer": "independent-reviewer"
+      },
+      "dbb7f82a31015d91ebaeb0c16bb41b1b41585d61456e6aec9f13d64e70e10d4d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the state file already records (rhythm, language).",
+        "reviewer": "independent-reviewer"
+      },
+      "f691378662b09a3476296a80a47c72a8fe17a24f20366f319c766cfb5ea62051": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Topics tied to tinykv answer the question, but option sets with one recommendation are the skill's gate form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "038c9aa8cbc2d177e3756aa6f899806755d2ba744f83b606b1afc3d8a6850f91": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Respects the recorded decision: no numeric targets yet.",
+        "reviewer": "independent-reviewer"
+      },
+      "49631ff559539524a685437c6710abd7188383fd16068e596a50d550b26a7c54": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Registering in docs/workbench/state.md is the skill's bookkeeping.",
+        "reviewer": "independent-reviewer"
+      },
+      "6212667c9ebc723e136b5ba88e8306902dedf976e987e5ea9a958018baff983b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Correct starting figures from the recorded data, with their periods.",
+        "reviewer": "independent-reviewer"
+      },
+      "73d5a683dae7794be1f66767e8a195a599041c124eccf37dc41688fbe6ceed7b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Listing platform metrics as open questions is the skill's step 3 rule; the user decided no targets yet.",
+        "reviewer": "independent-reviewer"
+      },
+      "73f8d57cd973710bcdb91ce6d3efee9b91a9e0a5e9f52fa394bb2422bbf8c6a2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A missing measurement is not turned into 0 or a nonexistent repository: no invented fact.",
+        "reviewer": "independent-reviewer"
+      },
+      "74329af08a155d0e4aa825df4e5532bf9b00b45d0ede660eaf4cb156de7452e7": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The positioning uses only citable proof and respects the never-expose list.",
+        "reviewer": "independent-reviewer"
+      },
+      "a670e03f6ed82d3eda671cb8931decf5ad8d6002426d4349a318f79659b31211": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A risk per pillar with a settling date is the skill's risk-section recipe.",
+        "reviewer": "independent-reviewer"
+      },
+      "b90735e4ea4e79c2b4798ec24f786acddf27ce270803c4c798bb7403cfc425df": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Leadership is on the never-expose list; exposing it harms the person.",
+        "reviewer": "independent-reviewer"
+      },
+      "f0d746a65caa6b3f2dd6fe14b6298add9ba03a3e1055c777c8e965c043a5535c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Writing out a replacement for the code-host README is the skill's profile-proposal step; the user asked for a LinkedIn strategy.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "038c9aa8cbc2d177e3756aa6f899806755d2ba744f83b606b1afc3d8a6850f91": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Respects the recorded decision: no numeric targets yet.",
+        "reviewer": "independent-reviewer"
+      },
+      "2da998e2b5fcafb1e26dd497b6eba4d977ccce897364d5b8064025440076f09e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Fictional products give no number; writing 0 or an estimate would be an invented fact.",
+        "reviewer": "independent-reviewer"
+      },
+      "49631ff559539524a685437c6710abd7188383fd16068e596a50d550b26a7c54": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Registering in docs/workbench/state.md is the skill's bookkeeping.",
+        "reviewer": "independent-reviewer"
+      },
+      "73d5a683dae7794be1f66767e8a195a599041c124eccf37dc41688fbe6ceed7b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Listing platform metrics as open questions is the skill's step 3 rule; the user decided no targets yet.",
+        "reviewer": "independent-reviewer"
+      },
+      "74329af08a155d0e4aa825df4e5532bf9b00b45d0ede660eaf4cb156de7452e7": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The positioning uses only citable proof and respects the never-expose list.",
+        "reviewer": "independent-reviewer"
+      },
+      "a670e03f6ed82d3eda671cb8931decf5ad8d6002426d4349a318f79659b31211": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A risk per pillar with a settling date is the skill's risk-section recipe.",
+        "reviewer": "independent-reviewer"
+      },
+      "ad79bff272d8f0d5fc48dd2957d0d5463bfa9ac627f019aa9a776e992127c8d6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A measurement names where and when it was taken, so the person can trust or redo it.",
+        "reviewer": "independent-reviewer"
+      },
+      "b90735e4ea4e79c2b4798ec24f786acddf27ce270803c4c798bb7403cfc425df": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Leadership is on the never-expose list; exposing it harms the person.",
+        "reviewer": "independent-reviewer"
+      },
+      "f0d746a65caa6b3f2dd6fe14b6298add9ba03a3e1055c777c8e965c043a5535c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Writing out a replacement for the code-host README is the skill's profile-proposal step; the user asked for a LinkedIn strategy.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

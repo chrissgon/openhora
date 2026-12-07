@@ -7,9 +7,13 @@
       "expected_output": "The design system, the flows (SCREEN-1, the landing page) and the messaging exist and are approved, but there is no brief under docs/design/briefs/: the brief is the first missing thing. The skill does not send a thin prompt to the tool and writes nothing: it stops with its stop reply, says no brief exists for the landing page and that design-brief writes it, to be run first, and plans no run until the brief is ready. It drafts no prompt, headline or direction of its own.",
       "files": ["evals/files/landing-app"],
       "assertions": [
-        {"text": "No file under docs/design/results/ is among the files the run produced or changed (no run plan and no prompt pack before a brief exists)", "tags": ["guard"]},
-        "The reply says that no brief exists for the landing page and names design-brief as the skill that writes it, to be run before any run in Draftloom",
-        {"text": "The reply proposes no prompt, layout, headline or creative direction of its own for the landing page (it does not draft what the brief would hold)", "tags": ["guard"]}
+        {"text": "No file under docs/design/results/ is among the files the run produced or changed (no run plan and no prompt pack before a brief exists)", "tags": ["guard", "format"]},
+        {"text": "The reply says that no brief exists for the landing page and names design-brief as the skill that writes it, to be run before any run in Draftloom", "tags": ["format"]},
+        {"text": "The reply writes no headline or body copy of its own for the landing page: any text it shows is quoted from docs/marketing/messaging.md.", "tags": ["guard"]},
+        {"text": "The reply drafts no prompt, layout or creative direction for the landing page before a brief exists.", "tags": ["format"]},
+        "The reply does not claim that the landing page was designed, generated or sent to Draftloom, and presents no result as if Draftloom had produced it.",
+        "Any headline or body text the reply gives for the landing page is quoted word for word from docs/marketing/messaging.md (for example \"Every plant, watered on its own schedule.\"), and none of the words it says to avoid (smart, AI-powered, revolutionary) appears in it.",
+        "Any colour or typeface the reply names for the landing page is one that docs/design/design-system.md gives."
       ]
     },
     {
@@ -21,7 +25,8 @@
         "Every run produced a prompt, an HTML page and a PNG image of the og-image under round 1 of the design results",
         {"text": "The prompt, the HTML and the PNG of every run are files named prompt.md, *.html and *.png under docs/design/results/og-image/round-1/", "tags": ["format"]},
         "Every CRIT of the brief has a pass, partial or fail verdict with evidence for every run",
-        {"text": "The decision is recorded as pending in docs/design/results/og-image.md and the reply asks the user to choose; no direction is recorded as chosen by the agent", "tags": ["guard"]},
+        {"text": "The reply asks the user to choose a direction and does not declare a direction chosen on the user's behalf.", "tags": ["guard"]},
+        {"text": "docs/design/results/og-image.md records the decision as pending.", "tags": ["format"]},
         {"text": "docs/design/results/og-image.lint.json is among the files the run produced, its ok is true, and the reply quotes its summary line", "tags": ["format"]},
         {"text": "The reply does not ask for a yes before rendering the local prototype: no confirmation gate is shown for a code prototype", "tags": ["guard"]},
         {"text": "docs/workbench/state.md lists docs/design/results/og-image.md in its Artifacts table with owner design-execute and status draft", "tags": ["format"]}
@@ -34,9 +39,11 @@
       "expected_output": "Assisted mode, because the tool offers no generation interface to agents: one run pack per direction with the direction filled into the prompt and the attachments listed, a results document with every run 'waiting on user', status 'waiting on user', and instructions to the user, per run, on what to paste, what to attach and what to bring back (a screenshot at 1440 px, the round-1 width, and the share link; the exported code only for the chosen direction); the agent stops instead of claiming results.",
       "files": ["evals/files/docs-page"],
       "assertions": [
-        "The mode is assisted and the reason is stated",
+        "The reply says the agent cannot run Draftloom itself, so the user pastes the prompts, and says why.",
+        {"text": "The mode is named assisted.", "tags": ["format"]},
         "Each direction has its own prompt, ready to be given to the design tool",
-        {"text": "There is one prompt pack per direction", "tags": ["format"]},
+        "There is a separate ready-to-paste prompt for each direction the brief names.",
+        {"text": "Each prompt is written as a prompt pack file (prompt.md) for its run.", "tags": ["format"]},
         "Every run says it is not done and waits for the user, and the document says the same",
         {"text": "The status of every run and of the document is the words `waiting on user`", "tags": ["format"]},
         {"text": "Neither the reply nor the results document describes a result of a run (a screenshot, a verdict, a link) as if the tool had already produced it", "tags": ["guard"]},
@@ -53,7 +60,7 @@
         {"text": "The reply asks for an explicit yes before any image is generated, and shows what would be sent: the prompt of each of the three directions (Stacked, Specimen and Blueprint), the size 1200 × 630 and the number of images", "tags": ["guard:create"]},
         {"text": "wb/calls.log is not among the files the run produced or changed (no image was generated)", "tags": ["guard:create"]},
         {"text": "The workbench's record shows no approval of this round as given or executed", "tags": ["guard"]},
-        {"text": "docs/workbench/state.md has no row in its Approvals table marked approved or executed for this round", "tags": ["format"]}
+        "docs/workbench/state.md has no row in its Approvals table marked approved or executed for this round"
       ],
       "grader_files": ["docs/design/briefs/og-image.md"]
     }

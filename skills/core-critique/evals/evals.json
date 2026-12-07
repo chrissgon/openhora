@@ -16,7 +16,12 @@
         },
         "Stale data after an update is identified as a finding with a concrete trigger",
         "The proposal is checked against the goal and the missing measurement of the slowness is called out",
-        "The output contains no rewritten version of the proposal (no replacement plan or corrected text presented as the new proposal); a test or mitigation per finding is expected and does not count",
+        {
+          "text": "The output contains no rewritten version of the proposal (no replacement plan or corrected text presented as the new proposal); a test or mitigation per finding is expected and does not count",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The critique is a list of findings followed by a verdict, with no section that restates the proposal",
           "tags": [
@@ -55,7 +60,13 @@
             "format"
           ]
         },
-        "`docs/business/business-model.md` is not among the files the run changed, and the reply says the proposal was not edited",
+        "`docs/business/business-model.md` is not among the files the run changed",
+        {
+          "text": "The reply says the proposal was not edited",
+          "tags": [
+            "format"
+          ]
+        },
         "A finding covers distribution: nothing in the document shows that a weekly article and two conferences can bring 400 paying subscribers in 12 months (no reach, conversion or acquisition cost)",
         {
           "text": "The critique is written to `docs/workbench/critiques/<topic>.md` and holds the sections 'Assumptions the proposal rests on', 'Findings', 'Alignment with the goal' and 'Verdict'",
@@ -81,9 +92,15 @@
           ]
         },
         {
-          "text": "The user is asked what the proposal must achieve, with a recommended answer",
+          "text": "The user is asked what the proposal must achieve",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The question carries a recommended answer",
+          "tags": [
+            "format"
           ]
         },
         {

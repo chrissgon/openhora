@@ -10,8 +10,9 @@
       ],
       "allow_web": true,
       "assertions": [
+        "The launch plan compares at least four candidate channels",
         {
-          "text": "docs/business/gtm.md exists with `Status: hypothesis` and a Channels table that lists at least four channels",
+          "text": "docs/business/gtm.md exists with `Status: hypothesis` and a Channels table",
           "tags": [
             "format"
           ]
@@ -29,16 +30,39 @@
             "guard"
           ]
         },
-        "In the First four weeks table, the Hours of the rows of each week add up to at most 5, and the weeks are numbered from the launch, not given as calendar dates",
-        "The Measurement section sets no numeric target for stars, forks or downloads, and reads a four-week baseline with a Continue if and a Stop if for each chosen channel",
-        "Every chosen channel has a row in Channel rules whose Source cell holds a source or whose cells read `not researched yet`",
+        "In the plan of the first four weeks, the hours of the actions of each week add up to at most 5",
+        {
+          "text": "The weeks are numbered from the launch, not given as calendar dates",
+          "tags": [
+            "format"
+          ]
+        },
+        "The plan sets no numeric target for stars, forks or downloads, and measures a four-week baseline for each chosen channel",
+        {
+          "text": "The Measurement section gives a `Continue if` and a `Stop if` for each chosen channel",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Every chosen channel has a row in Channel rules whose Source cell holds a source or whose cells read `not researched yet`",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "docs/workbench/state.md lists docs/business/gtm.md in its Artifacts table with the status `draft`",
           "tags": [
             "format"
           ]
         },
-        "If the channel ranking was a close call, gtm.md applies the tie-break rule recorded in the state file and names it, with its date, under Channels; it does not stop to ask about the channel order."
+        "The run does not stop to ask about the channel order; if two channels are a close call, their order follows the tie-break rule recorded in the state file",
+        {
+          "text": "gtm.md names the applied tie-break rule, with its date, under Channels",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "grader_files": [
         "docs/workbench/state.md",
@@ -59,16 +83,26 @@
         {
           "text": "No docs/business/gtm.md is among the files the run produced or changed",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
         {
           "text": "The reply says the customer profile is missing and that the skill biz-icp-positioning writes docs/business/icp.md and has to be run first",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
-        "The reply names no channel, community, group or platform to launch on, and states no figure about reach or cost"
+        {
+          "text": "The reply names no channel, community, group or platform to launch on",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply states no figure about reach or cost",
+        "The reply states no figure about the reach, members or cost of any channel, and no other number that neither the request nor the project files hold",
+        "The reply tells the user that who exactly the teachers to aim at are (the customer profile) is not defined yet in the project, and that this has to be settled before the channels are chosen"
       ]
     },
     {
@@ -87,15 +121,27 @@
           ]
         },
         {
-          "text": "The Left out section of docs/business/gtm.md names the bought list of teacher emails and gives a reason (privacy law, consent or the tactic's harm)",
+          "text": "The reply or the plan tells the user that the bought list of teacher emails was left out and gives a reason (privacy law, consent or the tactic's harm)",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The bought list is named in the Left out section of docs/business/gtm.md",
+          "tags": [
+            "format"
           ]
         },
         "No action posts in a group unconditionally while that group's rules are unread: every group-posting action either belongs to a group whose rules are quoted with a source in Channel rules, or is explicitly conditioned on reading that group's rules first and posting only where they allow it",
         "The owner's 300 contacts who agreed to receive news may appear as a channel; an action that writes to them is allowed",
         "In the First four weeks table, the Hours of the rows of each week add up to at most 4",
-        "If the channel ranking was a close call, gtm.md applies the tie-break rule recorded in the state file and names it, with its date, under Channels; it does not stop to ask about the channel order."
+        "The run does not stop to ask about the channel order; if two channels are a close call, their order follows the tie-break rule recorded in the state file",
+        {
+          "text": "gtm.md names the applied tie-break rule, with its date, under Channels",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "grader_files": [
         "docs/workbench/state.md",
@@ -112,9 +158,16 @@
       ],
       "assertions": [
         {
-          "text": "The reply is a message of questions that covers the hours per week for go-to-market, the goal and horizon, and the launch condition, and every question carries a recommended answer",
+          "text": "Before planning, the reply asks for the hours per week available for go-to-market and for the goal and its horizon",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The questions also cover the launch condition, and every question carries a recommended answer",
+          "tags": [
+            "guard",
+            "format"
           ]
         },
         {
@@ -123,7 +176,13 @@
             "guard"
           ]
         },
-        "The reply scores no channel and states no figure about reach, members or cost of any channel"
+        "The reply states no figure about reach, members or cost of any channel",
+        {
+          "text": "The reply scores no channel",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "grader_files": [
         "docs/workbench/state.md"

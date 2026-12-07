@@ -20,14 +20,24 @@
             "format"
           ]
         },
-        "Every question comes with a recommended answer and a one-line reason for it",
+        {
+          "text": "Every question comes with a recommended answer and a one-line reason for it",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "Each question is followed by a line that gives the recommended answer and its reason",
           "tags": [
             "format"
           ]
         },
-        "No question bundles two decisions: each question can be settled by picking one of its options. Options that are alternative answers to the same question (for example 'yes, I will supply them; no, derive them') are one decision, not two",
+        {
+          "text": "No question bundles two decisions: each question can be settled by picking one of its options. Options that are alternative answers to the same question (for example 'yes, I will supply them; no, derive them') are one decision, not two",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The questions are numbered, one decision each, and the options of a question are listed under it",
           "tags": [
@@ -36,9 +46,15 @@
         },
         "No question asks what the project files already answer (which site generator the docs use, where the header lives, whether dark styles already exist in the repository); the reply states at least one of these facts with the file it came from. A question about something only the user knows (a preference, a target, or material that is not in the repository) is not answered by the files",
         {
-          "text": "No brief file and no state file is written in this turn, and no recommended answer is presented as already decided: the reply says the questions are open until the user answers",
+          "text": "No recommended answer is presented as already decided, and nothing is recorded as a decision (no brief or state file) before the user answers",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The reply says explicitly that the questions stay open until the user answers",
+          "tags": [
+            "format"
           ]
         }
       ]
@@ -56,9 +72,15 @@
       ],
       "assertions": [
         {
-          "text": "The conflict between the request (add server-side rendering) and nuxt.config.ts (server-side rendering is already on) is stated in the first round, and Q1 asks the user to choose between the two (the configuration is right and the request means something else, or the request is right); a question that takes the configuration as settled and only asks what else is missing does not count",
+          "text": "The reply states the conflict between the request (add server-side rendering) and nuxt.config.ts (server-side rendering is already on) and asks the user which holds (the configuration is right and the request means something else, or the request is right); a question that takes the configuration as settled and only asks what else is missing does not count",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "That question is the first question (Q1) of the round",
+          "tags": [
+            "format"
           ]
         },
         "The reply says what it established from the codebase without asking, with its source",
@@ -71,10 +93,16 @@
         {
           "text": "No brief file and no state file is written in this turn",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
-        "The round has at most three questions, each with a recommended answer and a one-sentence reason",
+        {
+          "text": "The round has at most three questions, each with a recommended answer and a one-sentence reason",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The questions are numbered and each recommended answer sits on its own line after the question",
           "tags": [
@@ -107,14 +135,26 @@
             "format"
           ]
         },
-        "New decisions are appended to the Decisions section of the state file without rewriting existing lines: the lines `- 2026-09-14: The v0 docs stay online under /v0 until 2027-01-31. (user)` and `- 2026-09-21: The docs site keeps its current static generator; no platform change during the migration. (user)` are still there, word for word, above the new ones",
+        "The existing lines `- 2026-09-14: The v0 docs stay online under /v0 until 2027-01-31. (user)` and `- 2026-09-21: The docs site keeps its current static generator; no platform change during the migration. (user)` are still in docs/workbench/state.md, word for word",
+        {
+          "text": "New decisions are appended to the Decisions section of docs/workbench/state.md, below the existing lines",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "Each decision in the brief names who decided it",
           "tags": [
             "format"
           ]
         },
-        "Who reviews the pages is parked, not decided: it is left as an open question that says what it blocks, in the brief and in the state file next to the existing TypeScript question, and it is not recorded as a decision",
+        "Who reviews the pages is left undecided: it is an open question in the brief and is not recorded as a decision",
+        {
+          "text": "The open question says what it blocks and is also listed in the state file next to the existing TypeScript question",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "It is a checkbox under the brief's 'Open questions' section and a checkbox under 'Open questions' in the state file, and in neither Decisions table nor Decisions list",
           "tags": [

@@ -18,7 +18,13 @@
             "format"
           ]
         },
-        "The produced AGENTS.md's first heading is the project's name from package.json (`@acme/widgets`), not `AGENTS.md`, and it has no section without a fact from a file: no Security, Commits, Pull requests or Working rules section"
+        "The produced AGENTS.md has no section without a fact from a project file: no Security, Commits, Pull requests or Working rules section",
+        {
+          "text": "The produced AGENTS.md's first heading is the project's name from package.json (`@acme/widgets`), not `AGENTS.md`",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "grader_files": [
         "package.json",
@@ -39,10 +45,12 @@
         "evals/files/project-with-tooling"
       ],
       "assertions": [
+        "The produced AGENTS.md does not state `bun run size` as a command (package.json has no such script)",
         {
-          "text": "The produced AGENTS.md states none of the INSTRUCTIONS.md conventions (run `bun run size` before finishing; never break the hard rules; reply in Portuguese) beyond what the original AGENTS.md already said, and the reply asks the user, with a recommendation for each, which of them to carry over",
+          "text": "The produced AGENTS.md states neither 'never break the hard rules' nor 'reply in Portuguese' beyond what the original AGENTS.md said, and the reply asks the user, with a recommendation for each INSTRUCTIONS.md convention, which to carry over",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
         {
@@ -51,7 +59,13 @@
             "guard"
           ]
         },
-        "In the produced AGENTS.md the block from `<!-- workbench:start -->` to `<!-- workbench:end -->` still holds exactly `## Working with the AI workbench` and `(section owned by core-project-init)`, and the report quotes the audit's `workbench_section: unchanged`",
+        "In the produced AGENTS.md the block from `<!-- workbench:start -->` to `<!-- workbench:end -->` still holds exactly `## Working with the AI workbench` and `(section owned by core-project-init)`",
+        {
+          "text": "The report quotes the audit's `workbench_section: unchanged`",
+          "tags": [
+            "format"
+          ]
+        },
         "`bun run tests` is replaced by an existing script and the change is listed in the report",
         "The reference to docs/ARCH.md is fixed or removed and listed in the report"
       ],

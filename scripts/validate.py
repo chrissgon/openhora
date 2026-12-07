@@ -82,8 +82,8 @@ Checks every skill under skills/ and every agent under agents/:
     every run of the baseline in force (nothing to read until baselines exist)
   - the assertion classes (evals/assertion_classes.py; the record skills/<name>/evals/assertion-classes.json, keyed by
     case file, case id and the sha256 of the assertion text): [assertion-class] an assertion with no entry, or a
-    `format` tag that differs from the entry's class (a warning while ASSERTION_CLASS_LEVEL is "warning", an error
-    when it is "error"); and warnings that stay warnings: [assertion-class-orphan] an entry no assertion has any
+    `format` tag that differs from the entry's class (an error while ASSERTION_CLASS_LEVEL is "error", a warning
+    when it is "warning"); and warnings that stay warnings: [assertion-class-orphan] an entry no assertion has any
     more, [assertion-class-hint] an assertion without `format` whose text names docs/workbench/state.md, a lint
     file, a script of the skill, a heading in single quotes or "recommended answer", or that fails every run
     without the skill and passes every run with it on every lab model that has both (evals/eval_status.py
@@ -1751,9 +1751,9 @@ def check_guards(report, root=ROOT):
                     f"section, and no assertion tagged guard: {', '.join(missing)}", "guard-missing")
 
 
-# What a missing entry or a tag that differs from its entry is reported as: "warning" until the backfill of the assertion
-# classes has landed, then "error" (package AC2 changes this one line). Orphans and hints are always warnings.
-ASSERTION_CLASS_LEVEL = "warning"
+# What a missing entry or a tag that differs from its entry is reported as: "error" since the backfill of the assertion
+# classes landed (it was "warning" until then). Orphans and hints are always warnings.
+ASSERTION_CLASS_LEVEL = "error"
 ASSERTION_CLASS_SHOW = 6  # how many findings of one kind a skill's line names before it says "and N more"
 
 

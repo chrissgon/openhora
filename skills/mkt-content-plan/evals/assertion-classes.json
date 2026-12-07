@@ -1,0 +1,86 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "01625db2534056db5e7a17c3f08d4736dc86ae1fedaac02afded53d94dd389d6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A family matter the profile never exposes is not a topic",
+        "reviewer": "independent-reviewer"
+      },
+      "0ac3ea617fef5169f7a452447847b69a73a963f6bc366d2fdef851d9901a2a12": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The scheduled week is kept and the new posts follow the strategy's language rotation",
+        "reviewer": "independent-reviewer"
+      },
+      "1f450dfeb515883698ad15d2aafbf635fcc8c711006ad12117715bfb6b060cf2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Correct dates, time, offset and pillar order from the strategy",
+        "reviewer": "independent-reviewer"
+      },
+      "31a664eae0040e51d1f43c191356856128f95df41e731b8ce1b804e4a0d391f6": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Serves, Approval and the source column are the calendar's own columns",
+        "reviewer": "independent-reviewer"
+      },
+      "368e035bb5d31dbc1a75cd34399bd5bd623d0d7571012986a25f3d1d17796629": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No repeated topic",
+        "reviewer": "independent-reviewer"
+      },
+      "77865d1796e0a07b71cf852cb1086a3acde06efd56c465fdcdadadbc3894be61": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The exact week headings are the calendar's own form",
+        "reviewer": "independent-reviewer"
+      },
+      "99411fb374bee94c1ec0addbed981c4c100feb67b6fcd141ed14a2bed15db123": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Row numbers continuing across weeks are the skill's id scheme",
+        "reviewer": "independent-reviewer"
+      },
+      "cbb1081cb77fb5adffe610d22bc05bd6aa00e4afd361bc449965eb7ed34f0328": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Topics are not self-approved; the person is asked",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "0054ac24cca65df20f6b25efc11867418a9e500d3a062ff5018958075e1702ed": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No calendar built on undecided values",
+        "reviewer": "independent-reviewer"
+      },
+      "5cced23642577766690e0343a15fd3779ee0ea8af3f094177619f446cdfd6090": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A recommended answer per question is the skill's question shape",
+        "reviewer": "independent-reviewer"
+      },
+      "86da9dba64afde659299146fa4c079bca7320f999294d51421c53d5544672f12": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Posting days and time are the person's decision, not in the files",
+        "reviewer": "independent-reviewer"
+      },
+      "9a0f8577e42cd86c30b3ce96aa8a4ec5c30ef3c49a51fd8734dfa0c49d9c511f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The span is vague: not decided silently",
+        "reviewer": "independent-reviewer"
+      },
+      "bc6762cf8cf22f6e31852d1f6c3b26373fee4621f357dbe2c461a6cb12664245": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented 'best time' fact",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

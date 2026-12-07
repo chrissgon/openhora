@@ -1,5 +1,5 @@
 """The validator's `assertion-class` check (scripts/validate.py, check_assertion_classes): a missing entry and a tag that
-differs from its entry (a warning while ASSERTION_CLASS_LEVEL is "warning", an error when it is "error"), an orphan entry,
+differs from its entry (an error while ASSERTION_CLASS_LEVEL is "error", a warning when it is "warning"), an orphan entry,
 the text hints, the evidence hint and the `result despite:` silence. Offline; each test writes a small tree.
 
 Run: uv run --with pytest pytest scripts/tests/test_validate_assertion_classes.py
@@ -69,20 +69,21 @@ def check(root):
 
 
 def by_rule(report):
-    return sorted((x.get("rule") or "-", x["message"]) for x in report.warnings + report.errors)
+    # an error carries no rule key: its message starts with the bracketed rule
+    return sorted((x.get("rule") or x["message"].split("]")[0].lstrip("["), x["message"].split("] ", 1)[-1] if "rule" not in x else x["message"])
+                  for x in report.warnings + report.errors)
 
 
-def test_a_missing_entry_is_a_warning_with_its_position_and_the_command(tree):
+def test_a_missing_entry_is_an_error_with_its_position_and_the_command(tree):
     cases(tree, [PLAIN, TAGGED])
     report = check(tree)
-    assert not report.errors and [r for r, _ in by_rule(report)] == ["assertion-class"]
-    message = report.warnings[0]["message"]
+    assert not report.warnings and [r for r, _ in by_rule(report)] == ["assertion-class"]
+    message = report.errors[0]["message"]
     assert "2 assertion(s) have no entry" in message and "case 1 assertion 2" in message
     assert "assertion_classes.py pending --skill eng-demo" in message
 
 
-def test_the_switch_makes_a_missing_entry_and_a_mismatch_errors_and_leaves_hints_and_orphans_warnings(tree, monkeypatch):
-    monkeypatch.setattr(validate, "ASSERTION_CLASS_LEVEL", "error")
+def test_a_missing_entry_and_a_mismatch_are_errors_and_hints_and_orphans_stay_warnings(tree):
     cases(tree, [HEADING, TAGGED])
     write(tree, "skills/eng-demo/evals/assertion-classes.json",
           {"evals/evals.json": {"1": {sha(TAGGED["text"]): entry("result"), "0" * 64: entry()}}})
@@ -196,4 +197,4 @@ def test_the_evidence_hint_needs_the_current_case_and_every_run_to_agree_and_is_
 
 def test_the_new_rules_are_named_for_the_flags_table():
     assert {"assertion-class", "assertion-class-orphan", "assertion-class-hint"} <= set(validate.WARNING_RULES)
-    assert validate.ASSERTION_CLASS_LEVEL in ("warning", "error")
+    assert validate.ASSERTION_CLASS_LEVEL == "error"

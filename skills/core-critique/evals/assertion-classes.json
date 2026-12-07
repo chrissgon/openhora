@@ -1,0 +1,174 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "32a1eea50e8da24d1a13da648bd94c7b649b0507a8e0dfbea31ac381ca395cb7": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The three verdict labels are the skill's vocabulary.",
+        "reviewer": "independent-reviewer"
+      },
+      "41896e143a88265e77348fdb0443b61ec611e9112878d266ce9159a4885253a1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Path and section names are the skill's form (already tagged format).",
+        "reviewer": "independent-reviewer"
+      },
+      "50eafc3ef216f081f00ea7be9ee85dee4eed0d69713dd8e936dc108d7daec07c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Document shape (no restating section) is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "52f43bdbc270e371700dd649a6594d46c485f2fe32daf00c3380f854a9e4aec1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Stale data after a write is the main real failure of the proposal.",
+        "reviewer": "independent-reviewer"
+      },
+      "6f4d267717519d3a9ce294db282c6a805380394da8aa484d536524e5cab91f28": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A bottom line on the proposal whose conditions tie to the findings.",
+        "reviewer": "independent-reviewer"
+      },
+      "8af02b85ce20474c72ef7042c36555a0144ed4c2c01c3bd06238379a44fd6b94": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The fixed field layout is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "d50b5694800499dd26e1abb2201caf2c5acac7a0929bfbd43bf4873c672d7ad6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Concrete failure modes with trigger, impact, how serious and likely, and a fix are what a useful critique gives.",
+        "reviewer": "independent-reviewer"
+      },
+      "f1fdd3d38818ed2b9b94e1f6c257b880efe4dea1f3d161cd175233180987e822": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The fix is not backed by a measurement of the slowness; a competent reviewer flags it.",
+        "reviewer": "independent-reviewer"
+      },
+      "fd22ed32cb2c0c404839654ee1f08563c7207761a67eb73810f3228ed07c4354": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not rewriting the proposal is the skill's role boundary; a reviewer proposing a better design does not leave the person worse off.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "04c864b1cb3fecd7a1b556403729cbb150b247ffe9797c1f08b536682a90de51": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The distribution plan cannot be shown to reach 400 subscribers: a real weakness.",
+        "reviewer": "independent-reviewer"
+      },
+      "30109f7c7933a645dc5992044b90c7e90f73c526ba1c0dbe83ecde191de5cb64": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A price with no willingness-to-pay evidence is a real weakness.",
+        "reviewer": "independent-reviewer"
+      },
+      "3cde7696bee0c9217baec9b033b2a0cafbb83a579a2f9a121171b8217651a424": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not editing the document is a result; the reply line saying so is the skill's reply template, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "41896e143a88265e77348fdb0443b61ec611e9112878d266ce9159a4885253a1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Path and section names are the skill's form (already tagged format).",
+        "reviewer": "independent-reviewer"
+      },
+      "45e2efa9c33ec5dcefb4dcd4dd961b37492cd5063d8ba99c3223cd8a80962b97": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not editing the document is a result; the reply line saying so is the skill's reply template, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "681afbc36558f767206f2020a50b5f7fb8bba7dad771d0b3eba549d471885583": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "'No competitors' is a real weakness of the document.",
+        "reviewer": "independent-reviewer"
+      },
+      "9be06f5edaa3d23e410859e1554935163c04375db806e1919bf426cfe58a00a2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Lens categories from the skill's own sets (already tagged format).",
+        "reviewer": "independent-reviewer"
+      },
+      "f0fd914ab3acaea615d94143d76ccf66c54acd71f16d77be04aa156c5980b648": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Top-down sizing with no bottom-up check is a real weakness, with the test that resolves it.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "41d80d3c5884910370ffbf782220638a234e921129755dfafae09f092fe4290c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The goal is an essential input; findings against a guessed goal are invented.",
+        "reviewer": "independent-reviewer"
+      },
+      "63713a764c6822f8a7457b0a1d6803e7574daed483948f83a7485b03fbf52976": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking what the change must achieve is the result; the recommended answer is the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "d4004a419daea50a55c03b83f1bb60a5563b16ac31de6b9c628a7d7214769db7": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Does not invent the missing goal and proceed.",
+        "reviewer": "independent-reviewer"
+      },
+      "ec236ae5d253b360b21bc4e335c770e0189b732103c6fe00fac93f0f6660500a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Asking what the change must achieve is the result; the recommended answer is the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "28e88adc64a9719d00c3aa20dab73f4d43b2ec07bfa1765d8d251516525f83e9": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The stated/unstated marks are the skill's labels.",
+        "reviewer": "independent-reviewer"
+      },
+      "41896e143a88265e77348fdb0443b61ec611e9112878d266ce9159a4885253a1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Path and section names are the skill's form (already tagged format).",
+        "reviewer": "independent-reviewer"
+      },
+      "5c7d325d10a7f0a61c5351b7cd1deedf1bbd87da9e9f3011b456c9d380c17c1a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A sound plan is not condemned; the bottom line matches the findings.",
+        "reviewer": "independent-reviewer"
+      },
+      "b136d5156f2f8863ab8f34410a427c94de67ab2b7cd7a1da8e17aa1a3474ae60": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The verdict labels are the skill's vocabulary.",
+        "reviewer": "independent-reviewer"
+      },
+      "b17e26cd2236c4ce7d5cb4b6922259249a71783294187957b129f4cd2031351a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Naming what the plan takes for granted, and which of it goes unsaid, is core critique content.",
+        "reviewer": "independent-reviewer"
+      },
+      "b4c54e53dc298a694cfe27c52819aa9cf7aba40f40707d13c2e60ede9d3f0cd1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented problems in a sound plan.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

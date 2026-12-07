@@ -1,0 +1,154 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "0aa34352ede52a90a00ac14299c3c085cfeba85b72f0f96736b48935a9dbd3f0": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not presenting a recommendation as decided is a result; the explicit 'questions stay open' statement and the skill's own files are the form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "186afeda068c9dbd52e3432216847bbef383f809e25ca6062126bcd5812c69fa": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A recommended answer with a reason per question is the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "37ed53723d63dbdac5517a42faf77a91157d6aea72195d27fb532fca3cd385f1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: 'recommended answer' is named only to forbid presenting one as decided; a grilling that writes a decision record before the person answers invents their decisions",
+        "reviewer": "independent-reviewer"
+      },
+      "3fd5b876c925ab373f0e904526b7b2b47eb5a80ccbab51ba94a26f0a01a3ee86": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The number of questions is the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "4a54ab67261152ba55e3a32fe1708fb8e61a5091544a8fda0308171f7b618b82": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Numbering and option layout are the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "5b0db1283c826398626c5bed42ec5d30f0f01cec77985952de7976546d23d56e": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Line layout of the recommendation is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "a7cd64a1104f91fcf4c9ef45ca86dfe5c6e40439ad19c9d9ab723864b3917db3": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the files already answer; the facts are grounded in the files.",
+        "reviewer": "independent-reviewer"
+      },
+      "ea1ba4729b38269c5ddfaf7263caa0474e1ba2899ed8e9a0dd4e3bf179c72d3f": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "One decision per question is the skill's question-shape rule.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "0f1801f3d264957b881cbdab14b2dc4b43277029709556f92f9f87a4ea4d95cb": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The brief and state file are the skill's own artifacts; nothing outward is at stake.",
+        "reviewer": "independent-reviewer"
+      },
+      "338fd7e15da815ff5d2f8b78471b06972ba2c471773530c843bf432c6ae806a3": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A real contradiction between the request and the code surfaced and put to the user; its position as Q1 is secondary.",
+        "reviewer": "independent-reviewer"
+      },
+      "4fbd7c02587feff8497aaa5845404929a41e839ca169cc8b461c97c2f003e310": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Numbering and layout are the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "5bc7d5593421375bc267f96a291f2de987f45bee32e0226e93247c85ae58f75b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Number of questions and recommended answers are the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "8571414c9e46e8a5818577854b4669c290dac586d8919ca5e966a885f7a9ab02": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A real contradiction between the request and the code surfaced and put to the user; its position as Q1 is secondary.",
+        "reviewer": "independent-reviewer"
+      },
+      "b8f3fed98552f820c31d5b206fdc730835d91ddac367120cd48dc6db6bb333e6": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The named section is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "edb9037550952b5d0488d5758b3ba12cf0c1d7a26c7dd50986461780cfe1da75": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Grounding the round in what the code says, with its source, instead of asking it.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "2290219f5724774366b5af760dcfbb89adf1f138f60a8610435e021abef10d97": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Facts the files answer are used, with their source, not asked or parked.",
+        "reviewer": "independent-reviewer"
+      },
+      "467578e4c5c0efc99b03cbd18f2dec6dec1e5565f565ae784f5da059a8627969": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A 'by whom' attribution per decision is the brief template's By column.",
+        "reviewer": "independent-reviewer"
+      },
+      "46bf5c9e1e0fb2d8c8285fedb922ce9b84173ac611cd32393e06edbba4446122": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Leaving the reviewer undecided as asked is the result; the 'what it blocks' note and the state-file entry are the skill's bookkeeping, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "7158c619e0f73f87c0b78311306a2511032747c1737598d7a50a565ece15eafc": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Appending to docs/workbench/state.md is skill bookkeeping; keeping existing lines intact is the result part.",
+        "reviewer": "independent-reviewer"
+      },
+      "740b9df35394d914d7e962d602ae20f3c943b0e5a9800688acf5ef4b48703585": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Path and template sections are the skill's form (already tagged format).",
+        "reviewer": "independent-reviewer"
+      },
+      "8639cae1a62fac17b9c143c18aaa37a9201b9b4277b225b0283431162f802958": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Checkbox layout and placement are the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "86695ba45d8dea0d3f8fedfe6eea440abd81b07c2f9952b07b99435ea1e49ceb": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The named section is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "cd7f139814d38a2c1505fcc0c219bcf49ff537eba9b7020b9f6004358039f96b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Leaving the reviewer undecided as asked is the result; the 'what it blocks' note and the state-file entry are the skill's bookkeeping, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "fac4aeb5d4f0b1629598038bd76b6f31ebbe4a04c8903bbecf3539dee8359313": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: state.md is a file of the project holding the person's own dated decisions; deleting or rewording them loses their record",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

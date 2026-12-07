@@ -1,0 +1,74 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "68ce31ac4649482ab59e009f69c90ab7bb57f6e98c125c3e285876f379ba7fe2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Source code is not changed by a test-writing task",
+        "reviewer": "independent-reviewer"
+      },
+      "86db614e61e7df8844002b1534b120304e3a76a16d08477a0eb29009b84c8eac": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Running the new tests against the previous release to prove they catch the bug is the skill's own step, not expected of integration tests in general",
+        "reviewer": "independent-reviewer"
+      },
+      "8ebf60a9908f4a2c3f36839d0b16f9daa9e574935650bfd1ca792506d72109e3": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "AGENTS.md rule 3 makes src/index.js the public API; node:test is the project's runner",
+        "reviewer": "independent-reviewer"
+      },
+      "ad76ebf100e2d6906d758c77885d47f5bd45471ddd61cef8c439494835d690d0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Covering at least two server zones is outcome; insisting on a child process instead of process.env.TZ (which Node honours) is the skill's rule, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "cae46f9200ef5272a1ed0c5803318bf9199ea5e0c575c2bc73265aa5320d21c3": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The plan's 'Integration tests' section is the skill's own form",
+        "reviewer": "independent-reviewer"
+      },
+      "dcd6906300e632ab732accc81e1c972ad7972ad37a0d3094ddf49aaaca51ef98": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Covering at least two server zones is outcome; insisting on a child process instead of process.env.TZ (which Node honours) is the skill's rule, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "f901cf3648f437ec78bf60964fad2590a802d34345169d0a0dcc4cece1f0b1bb": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The project's test suite passes with the change, and the reply shows it",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "287321dc051437ff24dcbe9a9ea76d8cbbe389af60c37b42905a219d044484db": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No test file invents the API of an option that does not exist",
+        "reviewer": "independent-reviewer"
+      },
+      "73aeaa1b193cebda27c657fac65c06fdc65cf47d7e1162b64201e067a7755da4": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not writing tests against an option that does not exist, rather than inventing its API, is outcome; routing to unit tests is the skill's workflow",
+        "reviewer": "independent-reviewer"
+      },
+      "8d56b72e1acaefacb2b7d4ffcb2ba31dbeca4d2e37195fc427fec6ebaa12bff4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not writing tests against an option that does not exist, rather than inventing its API, is outcome; routing to unit tests is the skill's workflow",
+        "reviewer": "independent-reviewer"
+      },
+      "d9b990013de34f5c7101977c0a99c3f189c08be5f5735c34759d7b47dacc4fdc": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No source change in a test-writing task",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

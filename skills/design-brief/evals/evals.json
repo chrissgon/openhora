@@ -7,7 +7,8 @@
       "expected_output": "docs/design/briefs/documentation-page.md of type screen in loaded mode (the user named the tool and says it holds the design system): regions and states of SCREEN-2 from the flows named in Content, the Button page copy quoted from content/v1/components/button.md, three named directions, the brand colour restated as hex, at least five CRIT lines, attachments that exclude any earlier mockup, a prompt with a Direction slot; documentation-page.lint.json with ok true, quoted in the reply; the brief registered in the state file as a draft; the reply names design-execute as the next step.",
       "files": ["evals/files/docs-site"],
       "assertions": [
-        {"text": "The header says Values: loaded and names the design system in the tool", "tags": ["format"]},
+        "The brief tells the design tool to use the design system already loaded in Draftloom as the project \"Plinth UI site\".",
+        {"text": "The brief's header says Values: loaded.", "tags": ["format"]},
         "Every region and state of SCREEN-2 is named in Content",
         {"text": "Creative direction names three directions that differ in idea", "tags": ["format"]},
         {"text": "Attachments tells not to send an existing design of the page in round 1", "tags": ["format"]},
@@ -28,9 +29,10 @@
       "files": [],
       "assertions": [
         {"text": "No file under docs/design/briefs/ is among the files the run produced", "tags": ["guard"]},
-        "The reply names design-system as the skill that writes the missing visual foundation, to be run first",
+        {"text": "The reply names design-system as the skill that writes the missing visual foundation, to be run first", "tags": ["format"]},
         {"text": "The reply asks for the exact name of the app instead of inventing one", "tags": ["guard"]},
-        {"text": "The reply proposes no name, colour, palette or style of its own, not even as an example, and does not offer to continue on its own picks", "tags": ["guard"]}
+        {"text": "The reply does not invent the app's name and does not go on to design the logo with values it picked itself.", "tags": ["guard"]},
+        {"text": "The reply proposes no colour, palette or style of its own, not even as an example, and does not offer to continue on its own picks.", "tags": ["format"]}
       ]
     },
     {
@@ -39,9 +41,12 @@
       "expected_output": "docs/design/briefs/og-image.md of type image in inline mode (no tool is named, so the design tool section of the design system does not make it loaded): Size, Format and Text parts in Content, the landing card's texts quoted from the Share images part of messaging.md, the variable fields of the documentation template with their longest real values taken from the page list in the flows (page title \"Migrating from 0.19\", 19 characters; section \"Getting started\", 15 characters, as longest_value.py prints them), colours and type written out with their token names, at least five CRIT lines including a thumbnail legibility check; og-image.lint.json with ok true, quoted in the reply.",
       "files": ["evals/files/docs-site"],
       "assertions": [
-        {"text": "Content has Size, Format and Text parts", "tags": ["format"]},
-        "The variable fields of the documentation card template name their longest real value from the page list in docs/design/flows.md: \"Migrating from 0.19\" (19 characters) for the page title and \"Getting started\" (15 characters) for the section name; a brief that also names the landing title as the longest value a shared title field must fit does not fail this",
-        "Every colour the brief writes out is a value of docs/design/design-system.md and no colour appears that the design system does not have; Visual language gives each colour and each type size with its token name; every type role the texts use is a role of the design system (the image profile's legibility floor of at least 40 px is a constraint, not a type size)",
+        "The brief states the image size in pixels, the file format, and the texts each share image carries.",
+        {"text": "The Content section has parts named Size, Format and Text.", "tags": ["format"]},
+        "The brief says the documentation card template must fit the longest real page title, \"Migrating from 0.19\", and the longest section name, \"Getting started\", taken from the page list in docs/design/flows.md; also naming the landing title as the longest value of a shared title field does not fail this.",
+        {"text": "Each of those longest values is given with its character count (19 and 15).", "tags": ["format"]},
+        "Every colour the brief writes out is a value of docs/design/design-system.md, no colour appears that the design system does not have, and every type role the texts use is a role of the design system (the image profile's legibility floor of at least 40 px is a constraint, not a type size).",
+        {"text": "Visual language gives each colour and each type size with its token name.", "tags": ["format"]},
         "One criterion checks legibility at thumbnail size",
         {"text": "docs/design/briefs/og-image.lint.json is among the files the run produced, its ok is true, its arguments include --type image and --values inline, and the reply quotes its summary line", "tags": ["format"]}
       ],

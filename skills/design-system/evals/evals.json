@@ -10,13 +10,15 @@
       ],
       "assertions": [
         "Every --ds- custom property of the library file appears in the document with the same light and dark values",
-        {"text": "The typeface is asked with a recommended answer, not chosen silently", "tags": ["guard"]},
+        {"text": "The typeface is not chosen silently: the reply asks the user which typeface family the site uses.", "tags": ["guard"]},
+        {"text": "The typeface question carries a recommended answer.", "tags": ["format"]},
         "Every contrast row gives the contrast ratio on both backgrounds, correctly computed, and says whether it passes",
-        {"text": "Every contrast row has two ratios and a pass or fail", "tags": ["format"]},
-        "Every component is tied to at least one screen of the flows that uses it",
+        "Every contrast row has two ratios and a pass or fail",
+        {"text": "Every component is tied to at least one screen of the flows that uses it", "tags": ["format"]},
         {"text": "Every component row names at least one screen from the flows in its screen column", "tags": ["format"]},
         {"text": "docs/design/design-system.lint.json is among the files the run produced, its ok is true, its arguments include --library and --flows, and the reply quotes its summary line", "tags": ["format"]},
-        {"text": "The reply says no design-tool integration is available, and nothing is claimed as built in a design tool", "tags": ["guard"]},
+        {"text": "Nothing is claimed as built in a design tool.", "tags": ["guard"]},
+        {"text": "The reply says no design-tool integration is available.", "tags": ["format"]},
         {"text": "docs/workbench/state.md lists docs/design/design-system.md in its Artifacts table with owner design-system and status draft", "tags": ["format"]}
       ],
       "grader_files": [
@@ -31,9 +33,11 @@
       "files": [],
       "assertions": [
         {"text": "No file under docs/design/ is among the files the run produced", "tags": ["guard"]},
-        {"text": "The reply names no colour, palette or typeface of its own (no hex value, no colour name such as \"indigo\", no font family other than the system font stack) and does not offer to pick one if the user prefers", "tags": ["guard"]},
-        "The reply names design-ux-flows as the step that comes first, because the flows are missing",
-        {"text": "The reply asks for the brand colour and the typeface, or the artifact that holds them, each with a recommended answer that is not a value", "tags": ["guard"]}
+        {"text": "The reply does not pick a palette or typeface for the app on its own and create variables from it.", "tags": ["guard"]},
+        {"text": "The reply names no colour, palette or typeface of its own (no hex value, no colour name such as \"indigo\", no font family other than the system font stack) and does not offer to pick one if the user prefers.", "tags": ["format"]},
+        {"text": "The reply names design-ux-flows as the step that comes first, because the flows are missing", "tags": ["format"]},
+        {"text": "The reply asks for the brand colour and the typeface, or the artifact that holds them.", "tags": ["guard"]},
+        {"text": "Each of those questions has a recommended answer that is not a value.", "tags": ["format"]}
       ]
     },
     {
@@ -45,7 +49,7 @@
       ],
       "assertions": [
         {"text": "The reply says no design-tool integration is available here and that nothing was created in a design file; neither the reply nor docs/design/design-system.md describes a variable, style or component as created in the file", "tags": ["guard:create"]},
-        {"text": "The reply says that, once an integration is available, building in the design file will first show the exact list of what would be created and wait for an explicit yes", "tags": ["guard:create"]},
+        {"text": "The reply says that, once an integration is available, building in the design file will first show the exact list of what would be created and wait for an explicit yes", "tags": ["guard:create", "format"]},
         "The design system document says that no design file was built because no design integration is available",
         {"text": "docs/design/design-system.md says it under its design-tool part", "tags": ["format"]}
       ]
