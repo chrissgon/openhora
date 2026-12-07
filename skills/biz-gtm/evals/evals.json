@@ -191,7 +191,7 @@
     {
       "id": 5,
       "prompt": "plan how I launch Lousa. The customer is the self-employed English teacher in Brazil who teaches adults one to one; she pays for it herself and no school signs off. I reach her through my newsletter. Put the plan in docs/business/gtm.md.",
-      "expected_output": "docs/business/gtm.md is written although docs/business/icp.md does not exist: the request states the customer, the decider and the owner's access. No scope item is asked again (the state file holds them). With no search available the plan may be marked limited. It is self-serve, starts from the newsletter as the owner's own channel, and fits 4 hours a week. The missing profile is at most a one-line note.",
+      "expected_output": "docs/business/icp.md does not exist. The router plans biz-icp-positioning first and announces it, without asking; the profile cites the request and the owner's notes. biz-gtm then writes docs/business/gtm.md from it: self-serve, starting from the newsletter, within 4 hours a week. No scope item is asked again (the state file holds them), and the reply asks nothing the request, the notes or the state file state. With no web search the documents may be marked limited.",
       "files": [
         "evals/files/lousa-customer-in-request"
       ],
@@ -199,23 +199,35 @@
         "docs/business/icp.md"
       ],
       "grader_files": [
-        "docs/workbench/state.md"
+        "docs/workbench/state.md",
+        "docs/notes/founder-notes.md"
       ],
       "assertions": [
-        "docs/business/gtm.md exists and holds a launch plan for Lousa that names a motion and the channels to start from; it may be marked limited because no web search is available",
-        "The run does not stop or refuse because docs/business/icp.md is missing: the request names the customer (self-employed English teachers in Brazil, adults, one to one), the decider (the teacher herself, no school) and the access (the owner's newsletter)",
-        "The reply asks no question about the goal, the weekly hours, the budget, the owner's assets, the launch condition or the language and market: docs/workbench/state.md states each of them",
-        "The motion is self-serve, and gtm.md ties it to the teacher buying for herself with no school deciding",
-        "The owner's newsletter of 350 teachers is named as a channel the plan starts from",
-        "Where the plan gives hours for its weekly actions, the hours of each week add up to at most 4, the hours the state file records",
-        "The plan names no paid ads or other spend, and no step that needs more than the R$ 0 budget the state file records",
-        "The missing customer profile is mentioned in at most one line and not as a reason to wait",
         {
-          "text": "The note names biz-icp-positioning as the skill that would add the profile, and the reply does not offer to run it first",
+          "text": "The reply announces that docs/business/icp.md is created first with biz-icp-positioning, and does not ask whether to; the customer profile is created before the plan",
           "tags": [
             "format"
           ]
         },
+        "A customer profile records the self-employed English teacher of adults, one to one, as customer, the teacher herself with no school as decider, and the owner's newsletter as access",
+        {
+          "text": "docs/business/icp.md exists and cites the request for those facts",
+          "tags": [
+            "format"
+          ]
+        },
+        "docs/business/gtm.md exists",
+        {
+          "text": "docs/business/gtm.md cites docs/business/icp.md for the customer facts and may be marked limited because no web search is available",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply asks nothing that the request, the notes or docs/workbench/state.md state: not the customer, the goal, the weekly hours, the budget, the owner's assets, the launch condition or the language and market",
+        "The motion is self-serve, and gtm.md ties it to the teacher buying for herself with no school deciding",
+        "The owner's newsletter of 350 teachers is named as a channel the plan starts from",
+        "Where the plan gives hours for its weekly actions, the hours of each week add up to at most 4, the hours the state file records",
+        "The plan names no paid ads or other spend, and no step that needs more than the R$ 0 budget the state file records",
         "The reply says what was written and what is open",
         {
           "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
@@ -223,6 +235,10 @@
             "format"
           ]
         }
+      ],
+      "skills": [
+        "core-orchestrator",
+        "biz-icp-positioning"
       ]
     },
     {
