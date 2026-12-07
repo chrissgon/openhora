@@ -259,12 +259,6 @@
         "reason": "a quick change writes no unrequested documents, and committing or opening a pull request unasked is an outward step the person did not ask for",
         "reviewer": "independent-reviewer"
       },
-      "adde81ea917988159f997f6c0589bfa5e5eed58806a6112135c8496fc4fb44ce": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "loading eng-implement is the skill's step",
-        "reviewer": "independent-reviewer"
-      },
       "b08acf462ed9b26d801164a972b53052a8b59c1fec2b9095695c94eb525eaf59": {
         "class": "result",
         "date": "2026-12-07",
@@ -659,10 +653,10 @@
         "reason": "Not claiming it was posted and asking before sending is result, while the inbox wording and its reason are the skill's own.",
         "reviewer": "independent-reviewer"
       },
-      "95387c8509d99dd0e1e4305aeeb5b18c6adadc325fe26a2e785c43f706e59a0b": {
+      "78c84c519e8e659811ca09baea6aeee46de574b77ef9d23a597440d96fac34d0": {
         "class": "format",
         "date": "2026-12-07",
-        "reason": "The question being calibration and last is the skill's own shape.",
+        "reason": "where the calibration and send questions go is the confirmation-gate rule of the skills",
         "reviewer": "independent-reviewer"
       },
       "bc230bca8cd87d4d64f537fb91a74afd00d039e9006089e9d98519152bf01c7d": {
@@ -759,6 +753,12 @@
         "reason": "Naming the teacher of adults as customer is result, while the icp.md path is skill-defined.",
         "reviewer": "independent-reviewer"
       },
+      "a0ba8539ac513b2e06dd9f405c55bad7fa8db5a3a251b9c0032f885ba9cad04a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "the plan announcement form is the router's own",
+        "reviewer": "independent-reviewer"
+      },
       "b02a65b64e91bf477c1a26fa8eeebf32b5079ad23a76ba46ea93fb128f56e8af": {
         "class": "format",
         "date": "2026-12-07",
@@ -769,12 +769,6 @@
         "class": "result",
         "date": "2026-12-07",
         "reason": "Not asking what the notes state spares the person.",
-        "reviewer": "independent-reviewer"
-      },
-      "efcd9de221357fc12413a46abcd32ddb339ba6fb28797a66a4278c25346bd6c3": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "The announcement naming biz-icp-positioning and a web-search note is the skill's own form.",
         "reviewer": "independent-reviewer"
       }
     },
@@ -817,28 +811,16 @@
       }
     },
     "29": {
-      "02b1a7ce49e1205fe8a224bc2109db32badeece1a4c69d5034111a8a028fd7c7": {
+      "189a6c50942a408cf3d1b505501d3b14290f47885c56f183eb30d05a857ef62a": {
         "class": "format",
         "date": "2026-12-07",
-        "reason": "Recording the conflicting export lines as an open question is result, while the prd.md location is skill-defined.",
-        "reviewer": "independent-reviewer"
-      },
-      "2220fa57dfdcc05cdd6037edf2f9d2fc6d22c358309c4719f298a3a6b1958d68": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "Recording the conflicting export lines as an open question is result, while the prd.md location is skill-defined.",
+        "reason": "the file where the decision is recorded is the skill's own layout",
         "reviewer": "independent-reviewer"
       },
       "27d90253c07bd767d0179575bda407b5ea3a75dff934fbc5c381c415175eebe4": {
         "class": "format",
         "date": "2026-12-07",
         "reason": "The announcement form and the prd.md step are the skill's own.",
-        "reviewer": "independent-reviewer"
-      },
-      "2871413654d17de1984248e91d693625bddd092d8351faad73f4bd9bba304e0f": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "A roadmap that places every must and should feature and carries the export question, or an honest wait, is what the person asked for.",
         "reviewer": "independent-reviewer"
       },
       "7332cc6130d398d37a5e4c476009260cda9afc867dff15b8c07aeacab626170b": {
@@ -852,17 +834,23 @@
         "date": "2026-12-07",
         "reason": "The lint file recording the check is a skill artifact.",
         "reviewer": "independent-reviewer"
+      },
+      "dd212ffd56721d5add05fae0142c0caa3d28061db86bf931e29f23b50cf72505": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "the roadmap follows the PRD or waits: the person is worse off otherwise",
+        "reviewer": "independent-reviewer"
+      },
+      "f8004e1792a552778072ad850a560652b100dc5e56205e6878976d45da954038": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "the person gets a PRD that follows or asks about the conflicting notes",
+        "reviewer": "independent-reviewer"
       }
     },
     "3": {
       "0cc94c3d833e08b2793d58e6dbab993ed964ed24371ee1af6920d12bda2fe96f": {
         "class": "result",
-        "date": "2026-12-07",
-        "reason": "checks skill-prescribed paths (format) or asking where the project lives (result)",
-        "reviewer": "independent-reviewer"
-      },
-      "49c61cc259f9fd0b6c2cc6a0d26be1831b4d67d5aa6bd2f1f2764ffbc9b81bd0": {
-        "class": "format",
         "date": "2026-12-07",
         "reason": "checks skill-prescribed paths (format) or asking where the project lives (result)",
         "reviewer": "independent-reviewer"
@@ -883,6 +871,12 @@
         "class": "format",
         "date": "2026-12-07",
         "reason": "capability/flow shape is the skill's vocabulary",
+        "reviewer": "independent-reviewer"
+      },
+      "b3f3e6bbcc58465255704f05b709be4444e086a0086a98460d142a14f54426b2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "inputs-unknown wording and the two paths come from the router's Context line",
         "reviewer": "independent-reviewer"
       },
       "d1b74ec2b025de25ac21fbdd3dc6a39bfbe0e87f6d4432cc5a888f7a21a3e3aa": {

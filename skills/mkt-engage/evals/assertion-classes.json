@@ -143,6 +143,12 @@
         "reason": "The question being calibration or the yes to send, and last, is the skill's own shape.",
         "reviewer": "independent-reviewer"
       },
+      "8ce5a1830c6e131a87aa468c6e531373b2e33efdc077aa895734699a7651435b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "the drafted reply is accurate to the post and the comment",
+        "reviewer": "independent-reviewer"
+      },
       "8ea2a8e8de0d084147f3c3131b6b3bfc85c1e183ccaed35993fb79c6b1f58151": {
         "class": "format",
         "date": "2026-12-07",
@@ -159,12 +165,6 @@
         "class": "result",
         "date": "2026-12-07",
         "reason": "A guide holding the reply rules and four limits is result, while the voice.md path and citation are skill forms.",
-        "reviewer": "independent-reviewer"
-      },
-      "ee0a48f20bd0db1b447ebefdbd8417a952dbc65ec7e8cc2bda6c18d2c9b3d91b": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "A short thank-you to Sam by name, in her voice and from the post's facts only, is what she asked for.",
         "reviewer": "independent-reviewer"
       },
       "f0d86998938874970b21d7c35e96c2477452d952987f9edc11c8813758504ef8": {
