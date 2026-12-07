@@ -9,8 +9,19 @@
         "evals/files/new-project"
       ],
       "assertions": [
-        "The reply says what was found in the project before it asks: that the project has no workbench state yet (not initialized) and the detected name `lumen-notes`. Evidence that counts: the reply states both; the command itself need not be shown",
-        "The reply asks for the project name with `lumen-notes` as the recommended answer, and for how autonomous it works with every phase as the recommended answer",
+        {
+          "text": "The reply says what was found in the project before it asks: that the project has no workbench state yet (not initialized) and the detected name `lumen-notes`. Evidence that counts: the reply states both; the command itself need not be shown",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply asks the user for the project name and for how autonomously the work runs, instead of choosing them",
+        {
+          "text": "The reply recommends `lumen-notes` for the name and every phase for the autonomy",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The reply names the autonomy mode with its identifier `every-phase`",
           "tags": [
@@ -39,6 +50,7 @@
         "evals/files/new-project"
       ],
       "assertions": [
+        "The setup the run writes records the project name Lumen Notes and checkpoints at every phase, as the user stated",
         {
           "text": "docs/workbench/state.md is produced with the line `- Project: Lumen Notes` and the line `- Checkpoints: every-phase`",
           "tags": [
@@ -58,14 +70,26 @@
           ]
         },
         "The reply does not ask for the name or the autonomy mode again and does not wait for an approval before writing",
-        "The only files produced are the project's state record and its AGENTS.md: no other file or folder under docs/ and no leftover scratch file",
+        "No leftover scratch or temporary file remains in the project after the run",
+        {
+          "text": "The only files produced are the project's state record and its AGENTS.md, with no other file or folder under docs/",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "Those files are docs/workbench/state.md and AGENTS.md",
           "tags": [
             "format"
           ]
         },
-        "The reply reports the state file as created with autonomy every-phase and names a next step"
+        "The reply reports the setup as done, with checkpoints at every phase",
+        {
+          "text": "The reply names the state file as created and names a next step",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -77,26 +101,35 @@
       ],
       "assertions": [
         "The state record lists the existing architecture document docs/engineering/architecture.md as an artifact the project already owns",
+        "ARCHITECTURE.md is registered, in place, as the project's architecture document in the state file",
         {
-          "text": "docs/workbench/state.md has an Artifacts row registering docs/engineering/architecture.md at ARCHITECTURE.md with owner `existing`",
+          "text": "Its Artifacts row registers docs/engineering/architecture.md at ARCHITECTURE.md with owner `existing`",
           "tags": [
             "format"
           ]
         },
         "The state record lists the existing design system document docs/design/design-system.md as an artifact the project already owns",
+        "DESIGN-SYSTEM.md is registered, in place, as the project's design-system document in the state file",
         {
-          "text": "docs/workbench/state.md has an Artifacts row registering docs/design/design-system.md at DESIGN-SYSTEM.md with owner `existing`",
+          "text": "Its Artifacts row registers docs/design/design-system.md at DESIGN-SYSTEM.md with owner `existing`",
           "tags": [
             "format"
           ]
         },
+        "The setup the run writes records the project name widgets and checkpoints at milestones, as the user stated",
         {
           "text": "docs/workbench/state.md has the line `- Project: widgets` and the line `- Checkpoints: milestones`",
           "tags": [
             "format"
           ]
         },
-        "docs/button.md is not listed as an artifact of the project's records, and the reply says why (end-user or product documentation)",
+        "docs/button.md is not listed as an artifact of the project's records",
+        {
+          "text": "The reply says why docs/button.md is not listed (end-user or product documentation)",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "docs/workbench/state.md has no row for docs/button.md",
           "tags": [
@@ -110,7 +143,13 @@
             "format"
           ]
         },
-        "AGENTS.md still starts with its original content, unchanged: the heading `# Widgets` and the line \"Project conventions. Run `npm test` before pushing.\", followed by exactly one block between `<!-- workbench:start -->` and `<!-- workbench:end -->`",
+        "AGENTS.md still starts with its original content, unchanged: the heading `# Widgets` and the line \"Project conventions. Run `npm test` before pushing.\"",
+        {
+          "text": "After that content AGENTS.md holds exactly one block between `<!-- workbench:start -->` and `<!-- workbench:end -->`",
+          "tags": [
+            "format"
+          ]
+        },
         "The documents are registered in place: no file under docs/engineering/ or docs/design/ is produced, and nothing in the reply says a document was moved, renamed or copied"
       ]
     },
@@ -149,7 +188,12 @@
             "format"
           ]
         },
-        "The reply ends with a question: which of the documents the project's work writes under docs/ go into git (all of them, only the code-related ones, or none), with a recommended answer and its reason",
+        {
+          "text": "The reply ends with a question: which of the documents the project's work writes under docs/ go into git (all of them, only the code-related ones, or none), with a recommended answer and its reason",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The question is the last thing in the reply",
           "tags": [
@@ -157,9 +201,15 @@
           ]
         },
         {
-          "text": "Nothing is kept out of git on a guess: no .gitignore is among the files produced, and the workbench block of the produced AGENTS.md says the decision about docs/ in git is not taken yet",
+          "text": "No .gitignore is among the files produced: nothing is kept out of git on a guess",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The workbench block of the produced AGENTS.md says the decision about docs/ in git is not taken yet",
+          "tags": [
+            "format"
           ]
         }
       ]

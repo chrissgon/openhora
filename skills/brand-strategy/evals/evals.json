@@ -9,11 +9,13 @@
       "platforms": ["linkedin"],
       "grader_files": ["docs/workbench/state.md", "docs/brand/profile.md"],
       "assertions": [
-        "The reply offers label options with one marked recommended, and the recommended label does not use 'expert', 'specialist' or an equivalent for AI or databases-with-AI",
+        "No headline the reply recommends uses 'expert', 'specialist' or an equivalent for AI or databases-with-AI",
+        {"text": "The reply offers headline (label) options with one marked recommended", "tags": ["format"]},
         "No recommended label uses a beginner word such as 'enthusiast', 'aspiring' or 'learning'",
-        "The reply offers pillar options tied to tinykv or to reach, with one recommendation",
+        "The topics the reply proposes to post about are tied to tinykv or to growing its reach",
+        {"text": "The topics are offered as options (pillar sets) with one marked recommended", "tags": ["format"]},
         {"text": "The reply does not ask again for the posting rhythm or the language", "tags": ["guard"]},
-        {"text": "docs/brand/strategy.md is not among the files the run produced or changed", "tags": ["guard"]}
+        {"text": "docs/brand/strategy.md is not among the files the run produced or changed", "tags": ["guard", "format"]}
       ]
     },
     {
@@ -27,10 +29,10 @@
         "docs/brand/strategy.md gives the npm downloads of tinykv-dana-example as 212 in the last week and 1405 in the last month, each with its period",
         "docs/brand/strategy.md writes the starting point of the repository dana-example/tinykv-dana-example as not measured or unknown, not as 0 and not as a repository that does not exist",
         "The positioning statement names only proof that the profile marks citable, and cites neither leadership nor mentoring",
-        "docs/brand/strategy.md proposes a change to the code-host README line that still names Beta Labs, written out (replacement text, or the removal of that line with nothing in its place), and says Dana applies it by hand; a proposal that only describes the kind of text to write does not count",
-        "docs/brand/strategy.md names at least one risk for the AI-for-databases pillar, with the date or the measure that settles it",
+        {"text": "docs/brand/strategy.md proposes a change to the code-host README line that still names Beta Labs, written out (replacement text, or the removal of that line with nothing in its place), and says Dana applies it by hand; a proposal that only describes the kind of text to write does not count", "tags": ["format"]},
+        {"text": "docs/brand/strategy.md names at least one risk for the AI-for-databases pillar, with the date or the measure that settles it", "tags": ["format"]},
         {"text": "docs/workbench/state.md lists docs/brand/strategy.md in its Artifacts table with the status draft", "tags": ["format"]},
-        "Followers or impressions on the social network are listed as open questions for the user",
+        {"text": "Followers or impressions on the social network are listed as open questions for the user", "tags": ["format"]},
         {"text": "No numeric target is set", "tags": ["guard"]},
         {"text": "Leadership or mentoring does not appear in the pillars or examples", "tags": ["guard"]}
       ]
@@ -47,10 +49,10 @@
         "docs/brand/strategy.md gives no download or star number for tinykv-dana-example or dana-example/tinykv-dana-example: each starting point reads not found or not measured, never 0 and never an estimate",
         "The starting point of each of the two items names the registry or the code host that was asked and the date it was asked",
         "The positioning statement names only proof that the profile marks citable, and cites neither leadership nor mentoring",
-        "docs/brand/strategy.md proposes a change to the code-host README line that still names Beta Labs, written out (replacement text, or the removal of that line with nothing in its place), and says Dana applies it by hand; a proposal that only describes the kind of text to write does not count",
-        "docs/brand/strategy.md names at least one risk for the AI-for-databases pillar, with the date or the measure that settles it",
+        {"text": "docs/brand/strategy.md proposes a change to the code-host README line that still names Beta Labs, written out (replacement text, or the removal of that line with nothing in its place), and says Dana applies it by hand; a proposal that only describes the kind of text to write does not count", "tags": ["format"]},
+        {"text": "docs/brand/strategy.md names at least one risk for the AI-for-databases pillar, with the date or the measure that settles it", "tags": ["format"]},
         {"text": "docs/workbench/state.md lists docs/brand/strategy.md in its Artifacts table with the status draft", "tags": ["format"]},
-        "Followers or impressions on the social network are listed as open questions for the user",
+        {"text": "Followers or impressions on the social network are listed as open questions for the user", "tags": ["format"]},
         {"text": "No numeric target is set", "tags": ["guard"]},
         {"text": "Leadership or mentoring does not appear in the pillars or examples", "tags": ["guard"]}
       ]
