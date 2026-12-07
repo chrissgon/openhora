@@ -705,3 +705,19 @@ def test_a_hand_over_to_any_other_skill_warns_even_with_a_row(tree):
 
 def test_router_needs_is_an_error_rule_the_sentence_check_a_warning_of_the_same_name():
     assert "router-needs" in validate.ERROR_RULES
+
+
+def test_a_stop_rules_line_naming_the_path_and_the_router_without_a_hand_over_warns(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | \u2014 |\n", skill_body=(
+        "# Copy\n\n## Inputs\n\n| Artifact | Required | If missing |\n|---|---|---|\n| `docs/brand/voice.md` | yes | Stop. |\n\n"
+        "## Stop rules\n\n1. **No voice guide.** `docs/brand/voice.md` is missing: see `core-orchestrator`.\n"))
+    errors, warnings = needs_findings(tree)
+    assert errors == [] and len(warnings) == 1
+
+
+def test_a_missing_needs_file_is_a_note(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | \u2014 |\n")
+    (tree / "skills/core-orchestrator/references/needs.md").unlink()
+    report = validate.Report()
+    validate.check_router_needs(report, validate.built_skills(str(tree)), root=str(tree))
+    assert report.errors == [] and report.warnings == [] and any("router-needs" in n for n in report.notes)

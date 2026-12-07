@@ -4656,3 +4656,18 @@ def test_root_on_linux_is_fine_when_no_model_or_grader_uses_the_claude_code_adap
     monkeypatch.setattr(er.os, "getuid", lambda: 0)
     assert er.root_guard_problem(["h", "agents-dir"]) is None
     assert "evalrun" in er.root_guard_problem(["h", "claude-code"])
+
+
+def test_a_router_case_reads_the_owners_from_the_tree_of_its_skill_dir(tmp_path, monkeypatch):
+    other = tmp_path / "other"
+    refs = other / "skills" / "core-orchestrator" / "references"
+    refs.mkdir(parents=True)
+    (refs / "needs.md").write_text(NEEDS_ROWS)
+    (refs / "owners.md").write_text(OWNERS_ROWS)
+    for name in ("brand-voice", "brand-profile", "mkt-copy"):
+        (other / "skills" / name).mkdir(parents=True)
+        (other / "skills" / name / "SKILL.md").write_text(OWNER_BODY if name == "brand-voice" else f"# {name}\n")
+    monkeypatch.setattr(er, "ROOT", str(tmp_path / "empty"))
+    monkeypatch.setattr(er.KIT, "ROOT", str(tmp_path / "empty"))
+    case = {"id": 1, "skills": ["mkt-copy", "brand-voice", "brand-profile"]}
+    assert er.dependency_problems("core-orchestrator", str(other / "skills" / "core-orchestrator"), case) == []

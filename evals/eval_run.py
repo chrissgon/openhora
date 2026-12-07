@@ -379,9 +379,9 @@ templates/, providers/, adapters/ or skills/, or the case lists it in "absent_on
 entry has its reference, shared/references/platforms/<name>.md; (f) the folder holds no harness settings
 (above); (g) each assertion is a text, or an object with a text; (h) a folder the prompt names, a token that
 ends in "/", is a folder of the case (a folder in "files" is copied by content, so its own name is not in the
-case), unless it is produced, absent on purpose or a workbench folder; (i) "skills" is one of its three allowed
+case), unless it is produced, absent on purpose or a workbench folder; (i) "skills" is one of its four allowed
 uses: a flow's case lists the flow's phases and never the router, a case of the router lists the one leaf
-skill a route needs, a case of a skill whose own text calls another skill's script (<other>/scripts/) lists
+skill a route needs plus the owners of its needed inputs, a case of a skill whose own text calls another skill's script (<other>/scripts/) lists
 that skill; (j) a case that sets "allow_web" is one of the gate file's "web_cases". A cited path is a
 token with a "/" and a file extension, or one ending in .md .json .yml .yaml .toml .css .js .ts .py .html;
 URLs, absolute paths, globs and placeholders are ignored, and a path matches a fixture when it is that
@@ -1499,9 +1499,10 @@ def dependency_problems(skill, skill_dir, case):
                       and not re.search(r"(?<![a-z0-9-])" + re.escape(d) + r"(?![a-z0-9-])", text)]
     if skill == ROUTER:
         needs, owners = router_tables(skill_dir)
+        tree = os.path.dirname(os.path.dirname(os.path.normpath(skill_dir)))
         leaves = [d for d in deps if not d.startswith("flow-") and d != ROUTER]
         ok = ROUTER not in deps and len(leaves) == len(deps) and any(
-            set(deps) <= {leaf} | owner_closure(leaf, needs, owners) for leaf in leaves)
+            set(deps) <= {leaf} | owner_closure(leaf, needs, owners, tree) for leaf in leaves)
         return [] if ok else [
             "a case of the router lists one leaf skill, the one a route needs to be ready, plus the owner of each input "
             "that references/needs.md lists for it and the owner of each required input of such an owner, and nothing else"]

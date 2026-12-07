@@ -954,6 +954,7 @@ def check_router_needs(report, built, root=ROOT):
     package can merge before the skills' packages add the sentences)."""
     rows = router_needs_rows(root)
     if not rows:
+        report.note(f"[router-needs] skipped: {NEEDS_TABLE} is not in this tree")
         return
     owners = {}
     try:
@@ -985,7 +986,8 @@ def check_router_needs(report, built, root=ROOT):
         elif cell.lower() != "yes" and condition in ("", "-", "\u2014"):
             bad(f"the Required cell is {cell!r}, so Not planned when must state the condition, not a dash")
         section = re.search(r"^## Stop rules[ \t]*$(.*?)(?=^## |\Z)", body or "", re.M | re.S)
-        sentence = any(path in ln and f"`{ROUTER}`" in ln for ln in (section.group(1) if section else "").split("\n"))
+        sentence = any(path in ln and f"`{ROUTER}`" in ln and re.search(r"\bhand\w*\b.*\bover\b", ln, re.I)
+                       for ln in (section.group(1) if section else "").split("\n"))
         if not sentence:
             report.warnings.append({"where": f"skills/{skill}", "rule": "router-needs",
                                     "message": f"[router-needs] no line of ## Stop rules hands the request over to "
