@@ -701,11 +701,10 @@ def test_free_list(tmp_path):
 
 def test_none_allowed(tmp_path):
     repo = brand(tmp_path)
-    for change, skill in (("README.md", "none"), ("none", "none: no skill fits this request")):
-        r = run(repo, small(change, skill))
-        assert r.returncode == 0, r.stdout
-        assert ("Next: do the work in this session, with no skill; write only the files of Change at.") in \
-            r.stdout.splitlines()
+    r = run(repo, small("README.md", "none"))
+    assert r.returncode == 0, r.stdout
+    assert ("Next: do the work in this session, with no skill; write only the files of Change at.") in \
+        r.stdout.splitlines()
 
 
 def test_covered_is_not_code(tmp_path):
@@ -1207,16 +1206,38 @@ def test_skill_none_with_no_file_gets_a_fix_with_the_list(tmp_path):
     repo = needs_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
     r = run(repo, small("none", "none", request="write a post"))
     assert r.returncode == 1
-    assert "FIX skill: read the skills below; write the one whose description fits the request" in r.stdout
+    assert "FIX skill: a skill below may already write what you would show in the reply" in r.stdout
     assert "Step skills you may choose at small:" in r.stdout and "mkt-social-copy" in r.stdout
+    assert "Writes: docs/marketing/content/<post>.md" in r.stdout
 
 
-def test_skill_none_with_a_reason_passes(tmp_path):
+def test_skill_none_with_a_reason_on_the_first_run_gets_the_fix(tmp_path):
     repo = needs_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    for reason in ("none: the draft is shown in the reply and no file is written",
+                   "none: mkt-social-copy does not fit, because the draft is only shown"):
+        r = run(repo, small("none", reason, request="write a post"))
+        assert r.returncode == 1, r.stdout
+        assert "Writes: docs/marketing/content/<post>.md" in r.stdout
+        (Path(repo) / ".workbench-local" / "gate.json").unlink()
+
+
+def test_skill_none_in_the_accepted_form_passes_on_a_later_run(tmp_path):
+    repo = needs_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    ok = "none: mkt-social-copy does not fit, because the request only asks what a hashtag is"
+    assert run(repo, small("none", "none", request="what is a hashtag")).returncode == 1
     r = run(repo, small("none", "none: the request only asks a question", request="what is a hashtag"))
+    assert r.returncode == 1 and "must name the closest skill" in r.stdout
+    r = run(repo, small("none", "none: not-a-skill does not fit, because it asks a question",
+                        request="what is a hashtag"))
+    assert r.returncode == 1 and "not-a-skill is not one of the skills below" in r.stdout
+    r = run(repo, small("none", ok, request="what is a hashtag"))
     assert r.returncode == 0, r.stdout
-    r = run(repo, small("none", "none: no", request="what is a hashtag"))
-    assert r.returncode == 1
+
+
+def test_a_file_in_change_at_is_not_affected_by_the_none_fix(tmp_path):
+    repo = needs_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    r = run(repo, small("README.md", "none", request="fix the readme"))
+    assert r.returncode == 0, r.stdout
 
 
 def test_a_current_plan_raises_the_floor_to_standard(tmp_path):
