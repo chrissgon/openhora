@@ -1620,7 +1620,8 @@ def contamination(out_dir, cwd=None, produced=()):
     """Evidence that a run named a mount path of the workbench or the repository: in its reply, in its transcript
     (the adapter's stderr and raw output) or, with cwd, in a file it produced. None when there is none."""
     texts = [(name, read_text(os.path.join(out_dir, name), 5000000)) for name in ("response.md", "stderr.log", "raw.json")]
-    texts += [(rel, read_text(os.path.join(cwd, rel), 5000000)) for rel in produced if cwd and readable(cwd, rel)]
+    texts += [(rel, read_text(os.path.join(cwd, rel), 5000000)) for rel in produced
+              if cwd and readable(cwd, rel) and load_measure().binary_stub(os.path.join(cwd, rel)) is None]
     for name, text in texts:
         for pattern in mount_patterns():
             m = pattern.search(text)
