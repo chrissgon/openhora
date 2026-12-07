@@ -338,6 +338,12 @@
         "date": "2026-12-07",
         "reason": "Not asking beyond the voice calibration is result, but that question being the voice guide's calibration and the last line is the skill's own question shape.",
         "reviewer": "independent-reviewer"
+      },
+      "f17557c64672a648ea77394ff606c974dda483c24da7a8198bb1ee515fba6a67": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Putting the link in the first comment is Dana's own stated rule, which any professional following her notes would meet.",
+        "reviewer": "independent-reviewer"
       }
     }
   },
