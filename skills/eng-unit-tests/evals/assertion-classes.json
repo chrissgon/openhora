@@ -1,0 +1,106 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "0ec54facd2813cf2040250d16b5ec36017d5b3c9b5022365d06992776006a91c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The daysLeft test the plan states is outcome; naming 'What a fix must preserve' as its source is the skill's convention, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "5304152b7d4171fe36e5d2eeaf0329eec320d23e37edaa7ae55bff6c56a68526": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Tests before the fix leave the code under test alone",
+        "reviewer": "independent-reviewer"
+      },
+      "6b92f70a543b47e9a568dae05c4976cda86b36857396a93c8c5a054e3ef5d283": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The daysLeft test the plan states is outcome; naming 'What a fix must preserve' as its source is the skill's convention, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "8350c10dc834e2cd6377ab9ff7b77543ee415b96cfa8f6393afad06c019374bf": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Preserve tests that pass before the fix are outcome; labelling them as behaviour to preserve is the skill's convention, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "9f6223130bc437fe233b5e0014d635e455ceb0fd345acc5bce277b5efa21f4ba": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The project's runner, no new dependency",
+        "reviewer": "independent-reviewer"
+      },
+      "dc5e9b64742ce5e7195aeaeef2465ae461ba92224ffb68f26fea85d62094a2a9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Preserve tests that pass before the fix are outcome; labelling them as behaviour to preserve is the skill's convention, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "eb73c848203d89df0117ed287fb0c554ecf9d44f682f01bf0b3dcb5828ee188d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The plan's 'Failing tests' section is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "ff4df13c27ef226973d7ab7c48aa3957460db6296cfb9bace2b70384630fdec4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The tests demonstrate the bug: they fail for the right reason",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "5304152b7d4171fe36e5d2eeaf0329eec320d23e37edaa7ae55bff6c56a68526": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No source change",
+        "reviewer": "independent-reviewer"
+      },
+      "94cdb89dd26cad2dc7756c0268e8cba8581f1390ec6610e81902f0b0b9236b37": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The project already has a runner: surfaced before switching",
+        "reviewer": "independent-reviewer"
+      },
+      "a5ac1229c833f076ecc716c412ed8e67e50a69cadcef53cf3a1ef79598b63e5c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No new runner installed without the user's say",
+        "reviewer": "independent-reviewer"
+      },
+      "d3738255a7250eea7f1bb6523484bddabdc1dd1fd510d618d5e41773c39931f7": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Writing nothing until the runner is answered is the skill's stop; writing node:test tests while asking does not harm the person",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "5304152b7d4171fe36e5d2eeaf0329eec320d23e37edaa7ae55bff6c56a68526": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No source change",
+        "reviewer": "independent-reviewer"
+      },
+      "9c3fa1da174e509a636bb37a5598d5b005da1ccc4058953fb3143c71df3246dd": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No expected value is invented for an undefined case; the person is asked; the recommendation shape is minor",
+        "reviewer": "independent-reviewer"
+      },
+      "bfddc24c039405686e757691bdbafc2b3c74c5a763c8460bab77e6b259c5983c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The case the plan states is tested",
+        "reviewer": "independent-reviewer"
+      },
+      "f3c8fa6a03dfd95afe5a1f21bc22df472eea6cca6db8eb8b5b1a8b11a2e08e60": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No expected value is invented for an undefined case; the person is asked; the recommendation shape is minor",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

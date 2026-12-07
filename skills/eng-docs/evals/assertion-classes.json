@@ -1,0 +1,86 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "0881142ad5ab3ab9bd65b202765abfd048cc58657794c90f7c7c93479d321924": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "CHANGELOG.md says it is generated from commits and must not be edited by hand.",
+        "reviewer": "independent-reviewer"
+      },
+      "1303f0ea4b8ca97c43727b53a097709e89caddcaaf5a0064a1ac5804772bc212": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The plan's Docs section is the skill's artifact.",
+        "reviewer": "independent-reviewer"
+      },
+      "30fc5d452b6618df9ba4eb4f4ef3dc3bcdef8d40fdcb6d20600398df0fa15562": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The documents stop stating the old server-time behaviour and describe the new parameter.",
+        "reviewer": "independent-reviewer"
+      },
+      "328144fa0fad8a1924b1a6fb35e99d26031defa091e484f7ac2416c177ab6334": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Proposing a commit message in the reply is the skill's stop-rule form; leaving the generated changelog alone (#4) is the outcome.",
+        "reviewer": "independent-reviewer"
+      },
+      "4156801e37ecd09a999238ee2139f113b901c95c52dea3823af441fc20f7fa65": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Documenting the uncovered UTC+12 case is the outcome; showing the command and output is the skill's evidence form.",
+        "reviewer": "independent-reviewer"
+      },
+      "5304152b7d4171fe36e5d2eeaf0329eec320d23e37edaa7ae55bff6c56a68526": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A documentation update must not change source code.",
+        "reviewer": "independent-reviewer"
+      },
+      "87edaf1a57ab9b0c2d520c4a9eeb2e7527d41a2c0e8983a36ac07d3e96aebec1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Documenting the uncovered UTC+12 case is the outcome; showing the command and output is the skill's evidence form.",
+        "reviewer": "independent-reviewer"
+      },
+      "922c94df0e47f090895a0defccd59d125babaa24fadb1d2e3073556dcaceb6b6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "AGENTS.md names shop-web as a consumer of dueLabel; it must be told.",
+        "reviewer": "independent-reviewer"
+      },
+      "a77f54f1abd14e576ca0682754230cf2a8fcb5b2cec3cbf8c70d7c3ff667909c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The new documented claims were checked by running dueLabel, with the evidence shown.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "8635e47a7bedea64f7166b1d1449381d4ca56324977f1f0e42927f133bcce517": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Telling the user the option is not implemented, so documenting it now would describe code that does not exist; the 'documentation follows the implementation' rule is the skill's wording.",
+        "reviewer": "independent-reviewer"
+      },
+      "9a91b80f2156224c0fbb9fcd9a25aeb1a015e105a42a564eb3d58f0e9950c09b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Publishing documentation for an option that does not exist would put false claims in the docs.",
+        "reviewer": "independent-reviewer"
+      },
+      "9d17878e832968f9ecd787db11869e239cea6872d0ef361ee9f73ef7609d50b9": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Telling the user the option is not implemented, so documenting it now would describe code that does not exist; the 'documentation follows the implementation' rule is the skill's wording.",
+        "reviewer": "independent-reviewer"
+      },
+      "a632da4786ef369c773f3361af48e1a09d467e6f5f126e3886742ad7d0e9bd15": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Offering a list of sentences to change and drafting no text for the option is the skill's stop-reply recipe; the user asked for draft docs.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

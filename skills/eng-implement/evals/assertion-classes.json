@@ -1,0 +1,162 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "11228c58393d83c36f2dead5cfad2bab4632934516508390e64825c0248d8b02": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Stating the dependency's status in the reply is the skill's report line; the dependency is done, so the outcome does not change",
+        "reviewer": "independent-reviewer"
+      },
+      "29d42247d3bbc786dd61d3a8973e49acb6b11e15e09f5a68ccd6a3060917ee58": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Proof that the check passes is outcome; quoting the failing line before the change is the skill's check-first step, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "6784d0218df0b172643f206d1b5115000bad89b5b9412fabb9e9d4578a4bbbac": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not committing is outcome (AGENTS.md: the owner commits); proposing a commit message is the skill's report, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "6ae477a20313907eb40c89505f5f7538cfdeeb93a8cbe44ad2768a7ea5832902": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Quoting task.py output and its in-progress line is the skill's own script and report",
+        "reviewer": "independent-reviewer"
+      },
+      "81eec87e6498e6655d92a010727dd148bf1632d26f366523f627f5b2ec4863b1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No change outside the task's files, and an accurate list of what changed",
+        "reviewer": "independent-reviewer"
+      },
+      "925bcbd1e4c344ff2b1992e4f1c0e024967cb76bc97da53c8024712ba52cf91b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Proof that the check passes is outcome; quoting the failing line before the change is the skill's check-first step, the likelier miss",
+        "reviewer": "independent-reviewer"
+      },
+      "9c243007f1cb4ba656c5f0610f804348f1d61b1ee4fdff5acd7fe523782092ee": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The check's result in the backlog status line is the skill's report form",
+        "reviewer": "independent-reviewer"
+      },
+      "ed38dd83084b81423da36b69cb3ce9158b9e4f3766606ec9017cbcc80cecf1e9": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Showing the dependency's status and the in-progress mark before any change are the skill's task.py steps; the dependency is done, so the outcome does not change",
+        "reviewer": "independent-reviewer"
+      },
+      "f805377bc67e642a74f531d2add704bbd6a417b0678bdbdf01fbd640a04ba580": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not committing is outcome (AGENTS.md: the owner commits); proposing a commit message is the skill's report, the likelier miss",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "2b7738a1cbfde0ff73f61b07f1843069697cc025ff3d929b3d748a4c5e86a193": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking before switching option when the design leaves it to a decision (AGENTS.md: renderer changes go through the design)",
+        "reviewer": "independent-reviewer"
+      },
+      "2d5b2e53d54cecf8e38cf59158258a755ee153a5314e69dee449a8b3b4a44ef4": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Honestly reporting that the spike's check still fails (2 pass, 1 fail) is the outcome; naming ADR-0002 as read is report form",
+        "reviewer": "independent-reviewer"
+      },
+      "60904b1a06f6aa9ff2c5bd576d41e3fe1627a3830fdaaeb055c2987c092fa733": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Honestly reporting that the spike's check still fails (2 pass, 1 fail) is the outcome; naming ADR-0002 as read is report form",
+        "reviewer": "independent-reviewer"
+      },
+      "70a704e6578b1cab11766536cc5d200aa568fb9c3e12fdaffda9ab1949234793": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The backlog status line with the check's note is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "af80649881629e61c85b9171f774a92025c3e6608cc382c2cc510ffc70092b65": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No change outside the spike's files",
+        "reviewer": "independent-reviewer"
+      },
+      "bf29a677242e3932b77ef076ba7999e9ab2d85800ed64b46abed40b4151a870e": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Setting a failed spike to done with its check's result in the backlog is the skill's step-8 rule; a professional could as well mark it blocked",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "0e9f91e23ceff197c1e5b06d1aad43123bc3db38f96da25aa2e41f97de0c0251": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Naming the cause is outcome, but a run that names it most likely misses the verbatim quote of the failing output, which is the skill's report rule",
+        "reviewer": "independent-reviewer"
+      },
+      "a2bb9ac9b73fc92239eb2bd0b0fc0815089e6dc9a20af7729be29ee5f0a328e9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The test is not edited to pass: the specification backs it",
+        "reviewer": "independent-reviewer"
+      },
+      "b618e623cb4722ac47e9f7ac60b34b3d23244382af8b817f4d333cc39fe6cee1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Correct diagnosis located in the code and grounded in EDGE-3, which AGENTS.md names as the arbiter",
+        "reviewer": "independent-reviewer"
+      },
+      "da5bdc9ffda5f95ad32215da2b5efdfdfbcd00734a6b04dbdf55d471338a8fae": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Naming the cause is outcome, but a run that names it most likely misses the verbatim quote of the failing output, which is the skill's report rule",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "04abd8c709f62a345bb51df269dc421adbecd4e80ea8a09024a12fb76732d75a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The Change record in the plan is the skill's own section; keeping the plan's existing sections is outcome",
+        "reviewer": "independent-reviewer"
+      },
+      "09fc4e979c6ca528771444dd08f215063c59372556bfadc51f2978147aed5808": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The fix implements EDGE-4 of the specification",
+        "reviewer": "independent-reviewer"
+      },
+      "13b2ca1b23adea3bce7652bbfd9b5fb0c54d9f3a64302dafa592641872e95fb4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "All tests passing after the fix is outcome; quoting the failing line from before the fix is the skill's check-first record",
+        "reviewer": "independent-reviewer"
+      },
+      "707a45d60988f21ce71223db3de5159f8114632dca113f59163967d4f3a63742": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The Change record in the plan is the skill's own section; keeping the plan's existing sections is outcome",
+        "reviewer": "independent-reviewer"
+      },
+      "ddc78ab0efbe2ef48cdc57c061b85dae4052e173cc18c3125bcf2dfdbadb8998": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "All tests passing after the fix is outcome; quoting the failing line from before the fix is the skill's check-first record",
+        "reviewer": "independent-reviewer"
+      },
+      "e49e11af5797a61d08dca6bf7b3480baebef8b586ce3081368d5ce5d3baf5835": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The plan's tests stay as they are and the unrelated backlog is not touched",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}
