@@ -1565,9 +1565,8 @@ def gate_result(with_mean, base_mean, threshold, tolerance, figures, min_gain):
     """measure.gate_passes on the unrounded means, with the result gain's figures when min_gain applies (else the rule of two)."""
     passes = load_measure().gate_passes
     platform_min = figures.get("min_platform_rules")
-    if platform_min is not None:  # a core skill: the platform-rule score is the third condition, unless its cases are pending
-        ok = passes(with_mean, base_mean, threshold, tolerance)
-        return ok if figures.get("gain_note") == GAIN_PENDING else bool(ok and platform_holds(figures["platform_rules"], platform_min))
+    if platform_min is not None:  # a core skill: the platform-rule score is the third condition; null (pending cases too) fails
+        return bool(passes(with_mean, base_mean, threshold, tolerance) and platform_holds(figures["platform_rules"], platform_min))
     if min_gain is None:
         return passes(with_mean, base_mean, threshold, tolerance)
     return passes(with_mean, base_mean, threshold, tolerance, figures["result_gain"], figures["base_result"], min_gain)
@@ -1589,9 +1588,8 @@ def gain_figures(cases, in_gate, with_lines, base_by_case, min_gain, pending=(),
             by_with.setdefault(str(l["case"]), []).append(l["results"])
         score, n = platform_rules({c: cases.get(c, {}) for c in in_gate}, by_with)
         out.update(platform_rules=score, platform_cases=n)
-        if score is None:
-            waits = any(platform_positions(cases.get(c, {})) for c in pending)
-            out["gain_note"] = GAIN_PENDING if waits else GAIN_NO_PLATFORM
+        if score is None:  # no pending exemption: a null score fails, on every path
+            out["gain_note"] = GAIN_NO_PLATFORM
         return out, None
     if min_gain is None:
         return out, None
@@ -3627,7 +3625,7 @@ def _gate_cell(gate, threshold=0.8, tolerance=0.05):
                   or gate.get("result_gain") is not None and gate["result_gain"] < gate["min_result_gain"] - load_measure().FLOAT_SLACK))
     platform = (not gate["passed"] and gate.get("with") is not None and gate.get("min_platform_rules") is not None
                 and load_measure().gate_passes(gate["with"], gate.get("baseline"), threshold, tolerance)
-                and gate.get("gain_note") != GAIN_PENDING and not platform_holds(gate.get("platform_rules"), gate["min_platform_rules"]))
+                and not platform_holds(gate.get("platform_rules"), gate["min_platform_rules"]))
     verdict = ("passed" if gate["passed"] else "failed") + (
         " (no result gain)" if short else " (no platform rules)" if platform else "") + (
         " (pooled)" if gate.get("note") == "pooled" else "" if gate.get("computed") else f" ({gate.get('note') or 'written'})")

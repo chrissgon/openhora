@@ -2745,6 +2745,32 @@ def run(argv):
             undo()
 
 
+def lead_fallback_gate(cases_of, run_lines, model, o, min_gain, platform_min):
+    """(the gate of the lead model computed on this test's own lines, None) or (None, why it has no gain to judge): the gate
+    file's rules as eval_status.gate_result applies them. The gate carries "figures", the gain's or the platform rules'. A core
+    skill (platform_min) with no platform-rule score fails: it is never exempt, whatever cases are pending."""
+    status = load_status()
+
+    def per_case(variant):
+        by = {}
+        for l in run_lines:
+            if l["variant"] == variant and l["model"] == model:
+                by.setdefault(str(l["case"]), []).append(l["score"])
+        return statistics.mean(statistics.mean(v) for v in by.values()) if by else None
+
+    with_mean, base_mean = per_case("with"), per_case("without")
+    figures, applied = status.gain_figures(
+        cases_of, sorted({str(l["case"]) for l in run_lines if l["variant"] == "with"}),
+        [l for l in run_lines if l["variant"] == "with" and l["model"] == model],
+        {c: [l for l in run_lines if l["variant"] == "without" and l["model"] == model and str(l["case"]) == c]
+         for c in {str(l["case"]) for l in run_lines}}, min_gain, (), platform_min)
+    if min_gain is not None and figures["result_gain"] is None:
+        return None, figures["gain_note"] or "no result gain could be computed"
+    return {"passed": bool(status.gate_result(with_mean, base_mean, o["threshold"], o["tolerance"], figures, applied)),
+            "with": with_mean, "baseline": base_mean, "threshold": o["threshold"], "tolerance": o["tolerance"],
+            "figures": figures}, None
+
+
 def run_event(argv, cleanup):
     o = parse(argv)
     if o["check_cases"]:
@@ -3526,26 +3552,12 @@ def run_event(argv, cleanup):
                 print(f"NOTE the gate could not be computed from the evidence ({computed['cause']}); it is computed on this "
                       "test's own lines", file=sys.stderr)
 
-                def per_case(variant):
-                    by = {}
-                    for l in run_lines:
-                        if l["variant"] == variant and l["model"] == model_ids[LEAD_SLOT]:
-                            by.setdefault(str(l["case"]), []).append(l["score"])
-                    return statistics.mean(statistics.mean(v) for v in by.values()) if by else None
-
-                with_mean, base_mean = per_case("with"), per_case("without")
-                figures, applied = status.gain_figures(
-                    cases_of, sorted({str(l["case"]) for l in run_lines if l["variant"] == "with"}),
-                    [l for l in run_lines if l["variant"] == "with" and l["model"] == model_ids[LEAD_SLOT]],
-                    {c: [l for l in run_lines if l["variant"] == "without" and l["model"] == model_ids[LEAD_SLOT] and str(l["case"]) == c]
-                     for c in {str(l["case"]) for l in run_lines}}, min_gain, (), platform_min)
-                if min_gain is not None and figures["result_gain"] is None:
-                    no_gain[model_ids[slot]] = figures["gain_note"] or "no result gain could be computed"
+                found, why = lead_fallback_gate(cases_of, run_lines, model_ids[LEAD_SLOT], o, min_gain, platform_min)
+                if found is None:
+                    no_gain[model_ids[slot]] = why
                 else:
-                    gates[model_ids[slot]] = {
-                        "passed": bool(status.gate_result(with_mean, base_mean, o["threshold"], o["tolerance"], figures, applied)),
-                        "with": with_mean, "baseline": base_mean, "threshold": o["threshold"], "tolerance": o["tolerance"],
-                        **gain_keys(figures)}
+                    gates[model_ids[slot]] = {**found, **gain_keys(found["figures"])}
+                    del gates[model_ids[slot]]["figures"]
         for who, why in no_gain.items():
             print(f"NOTE no gate was written for {who}: its result gain is null ({why}). The gate file asks for a gain of "
                   f"{min_gain} on assertions not tagged format; give the cases such an assertion and a baseline, then run the "

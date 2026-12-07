@@ -147,3 +147,107 @@ def test_the_gate_file_key_is_a_number_from_0_to_1():
 def test_the_committed_gate_file_sets_the_key_and_is_valid():
     cfg = json.loads((Path(es.__file__).parent / "eval-gate.json").read_text(encoding="utf-8"))
     assert cfg["min_platform_rules"] == 0.8 and es.gate_problems() == []
+
+
+# --- a null platform-rule score fails on every path, pending cases or not --------------------------------------------
+
+NO_FORMAT = [{"text": "r"}] * 5  # a core skill's cases with no `format` assertion: the score is null
+MOD_CFG = {**b.CFG, **GAIN, **MIN}
+
+
+def test_pending_cases_do_not_exempt_a_core_gate_with_a_null_score(tmp_path):
+    folder = make(tmp_path, assertions=NO_FORMAT)
+    run(folder, [1] * 5, [0] * 5)
+    # A case added after the full test is pending, and has format assertions: the score of the gate is still null.
+    cases = [{"id": i, "prompt": f"p{i}", "assertions": NO_FORMAT} for i in (1, 2)] + [{"id": 3, "prompt": "p3", "assertions": ASSERTIONS}]
+    (folder / "evals" / "evals.json").write_text(json.dumps({"evals": cases}))
+    gate = es.gate_of(str(folder), MOD_CFG)
+    assert gate["pending"] == ["3"] and gate["computed"] is True
+    assert gate["passed"] is False and gate["platform_rules"] is None and gate["gain_note"] == es.GAIN_NO_PLATFORM
+    row = es.skill_band(str(tmp_path), str(folder), MOD_CFG, None)
+    assert row["kind"] == "no platform rules" and row["gate"]["passed"] is False
+
+
+def test_gain_figures_of_a_core_gate_never_wait_for_pending_cases():
+    cases = {"1": {"assertions": NO_FORMAT}, "2": {"assertions": ASSERTIONS}}
+    figures, applied = es.gain_figures(cases, ["1"], [{"case": "1", "results": [1] * 5}], {}, None, ("2",), 0.8)
+    assert applied is None and figures["platform_rules"] is None and figures["gain_note"] == es.GAIN_NO_PLATFORM
+    assert es.gate_result(0.9, 0.5, 0.8, 0.05, figures, None) is False
+
+
+def test_the_result_gain_of_another_skill_still_waits_for_pending_cases():
+    cases = {"1": {"assertions": [{"text": "f", "tags": ["format"]}]}, "2": {"assertions": [{"text": "r"}]}}
+    figures, applied = es.gain_figures(cases, ["1"], [{"case": "1", "results": [1]}], {"1": [{"results": [0]}]}, 0.10, ("2",))
+    assert figures["gain_note"] == es.GAIN_PENDING and applied is None
+
+
+def stored(folder, in_gate, lines, cfg=MOD_CFG, gate=None):
+    return es.stored_gain(str(folder), {**cfg, "threshold": 0.8, "tolerance": 0.05}, [], in_gate, lines,
+                          gate or {"passed": True, "with": 0.9, "baseline": 0.5}, "2030-02-01", folder.name)
+
+
+def test_a_stored_gate_of_a_core_skill_is_read_again_on_the_platform_rules(tmp_path):
+    folder = make(tmp_path, assertions=WIDE)
+    good = [{"case": c, "results": [1] * 20} for c in ("1", "2")]
+    bad = [{"case": c, "results": [0, 0, 0, 0] + [1] * 16} for c in ("1", "2")]
+    assert stored(folder, ["1", "2"], good)["passed"] is True
+    out = stored(folder, ["1", "2"], bad)
+    assert out["passed"] is False and out["platform_rules"] == pytest.approx(0.0)
+    assert stored(folder, ["1", "2"], good, gate={"passed": True, "with": 0.5, "baseline": 0.9})["passed"] is False  # the means fail
+    assert stored(folder, ["1", "2"], good, cfg={**GAIN})["platform_rules"] is None  # no key: the gain path
+
+
+def test_a_stored_gate_with_a_null_score_fails_with_cases_pending_or_not(tmp_path):
+    folder = make(tmp_path, assertions=NO_FORMAT)
+    lines = [{"case": c, "results": [1] * 5} for c in ("1", "2")]
+    out = stored(folder, ["1", "2"], lines)
+    assert out["passed"] is False and out["platform_rules"] is None and out["gain_note"] == es.GAIN_NO_PLATFORM
+
+
+def quick_pool(folder, results):
+    """Three quick tests of every case with the skill, and the baseline in force: a closed pool."""
+    for n in range(1, 4):
+        path = b.event(folder, "quick", "1.0.0", f"2030-01-{n:02d}", [(c, "with", sum(results) / len(results), {"results": results}) for c in (1, 2)])
+        lines = [json.loads(l) for l in path.read_text().splitlines()]
+        lines[0]["runs"] = 1
+        lines[0]["baseline"] = {c: "none" for c in lines[0]["cases"]}
+        path.write_text("".join(json.dumps(l) + "\n" for l in lines))
+    b.event(folder, "partial", "1.0.0", "2029-12-01", [(c, "without", 0.5, {"results": [1, 0] * (len(results) // 2)}) for c in (1, 2) for _ in range(3)])
+
+
+def test_a_pooled_gate_of_a_core_skill_is_decided_on_the_platform_rules(tmp_path):
+    folder = make(tmp_path / "ok", assertions=WIDE)
+    quick_pool(folder, [1] * 20)
+    row = es.skill_band(str(tmp_path / "ok"), str(folder), MOD_CFG, None)
+    assert row["pool"]["closed"] is True and row["gate"]["note"] == "pooled" and row["gate"]["passed"] is True
+    assert row["gate"]["platform_rules"] == pytest.approx(1.0)
+    folder = make(tmp_path / "low", assertions=WIDE)
+    quick_pool(folder, [0, 0, 0, 0] + [1] * 16)  # 0.8 on the whole, 0 on format
+    row = es.skill_band(str(tmp_path / "low"), str(folder), MOD_CFG, None)
+    assert row["gate"]["passed"] is False and row["kind"] == "no platform rules"
+    folder = make(tmp_path / "none", assertions=[{"text": f"r{i}"} for i in range(20)])
+    quick_pool(folder, [1] * 20)
+    row = es.skill_band(str(tmp_path / "none"), str(folder), MOD_CFG, None)
+    assert row["gate"]["passed"] is False and row["gate"]["gain_note"] == es.GAIN_NO_PLATFORM
+
+
+def test_the_runner_fallback_gate_of_a_core_skill(tmp_path):
+    spec2 = importlib.util.spec_from_file_location("eval_run_core_gate", Path(__file__).resolve().parents[1] / "eval_run.py")
+    er = importlib.util.module_from_spec(spec2)
+    spec2.loader.exec_module(er)
+    o = {"threshold": 0.8, "tolerance": 0.05}
+
+    def lines(with_results):
+        return [{"case": c, "variant": v, "model": "m", "score": sum(r) / len(r), "results": r}
+                for c in (1, 2) for v, r in (("with", with_results), ("without", [0] * 20))]
+
+    cases = {"1": {"assertions": WIDE}, "2": {"assertions": WIDE}}
+    found, why = er.lead_fallback_gate(cases, lines([1] * 20), "m", o, None, 0.8)
+    assert why is None and found["passed"] is True and found["figures"]["platform_rules"] == pytest.approx(1.0)
+    found, _ = er.lead_fallback_gate(cases, lines([0] * 4 + [1] * 16), "m", o, None, 0.8)
+    assert found["passed"] is False  # 0.8 on the whole, 0 on format
+    plain = {"1": {"assertions": NO_FORMAT * 4}, "2": {"assertions": NO_FORMAT * 4}}
+    found, _ = er.lead_fallback_gate(plain, lines([1] * 20), "m", o, None, 0.8)
+    assert found["passed"] is False and found["figures"]["platform_rules"] is None  # null fails, no gate is skipped
+    found, why = er.lead_fallback_gate(plain, lines([1] * 20), "m", o, 0.10, None)  # a non-core skill keeps the result gain
+    assert why is None and found["passed"] is True and found["figures"]["result_gain"] == pytest.approx(1.0)
