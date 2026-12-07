@@ -32,6 +32,7 @@ es = load("eval_status")
 def statuses():
     cfg = es.load_gate(str(REPO))
     assert cfg["min_result_gain"] == 0.1
+    cfg = {k: v for k, v in cfg.items() if k != "min_platform_rules"}  # this test is of the gain; core skills' platform rule is test_core_gate.py's
     where = lambda n: str(FROZEN / n) if (FROZEN / n).is_dir() else str(REPO / "skills" / n)
     rows = lambda c: [es.skill_band(str(REPO), where(n), c) for n in es.skill_names(str(REPO))]
     return [{(row["skill"], model): figures for row in rows(c) for model, figures in row["models"].items()}
