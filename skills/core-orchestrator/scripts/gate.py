@@ -125,7 +125,7 @@ SHORT_HEAD = "Step skills you may choose at small:"
 STANDARD_HEAD = ("Skills that run only at standard (to choose one, write Level: standard and Skill: none; the "
                  "orchestrator runs it):")
 RECORD_KEYS = ("time", "task_sha256", "result", "head", "changed", "request_sha256", "level", "skill", "floor",
-               "named")
+               "named", "closest")
 
 
 RUN_ALONE = "Run it alone, exactly as written (no cd, &&, pipe or other flags)."
@@ -422,27 +422,20 @@ def needs_reason(root, task, cov, skills_dir, extra=()):
     return None
 
 
-def named_by(task, cov):
-    """The skills this run's task file names (section 19): the one on the Skill: line, or the closest skill of a
-    `none:` reason (the name before `does not fit`, and any standard-only skill the reason holds as a word)."""
-    names = []
-    if task["skill"] and task["skill"] != "none":
-        names.append(task["skill"])
-    reason = task.get("none_reason")
-    if reason:
-        form = re.match(NONE_FORM_RE, reason)
-        if form:
-            names.append(form.group(1))
-        names += [n for n in cov["standard_only"] if whole_word(n, reason)]
-    return list(dict.fromkeys(names))
+def named_by(task):
+    """(line, closest) for this run (section 19): the skill on the Skill: line, and the closest skill of a
+    `none: <skill> does not fit, because ...` reason. No other word of a reason counts."""
+    line = [task["skill"]] if task["skill"] and task["skill"] != "none" else []
+    form = re.match(NONE_FORM_RE, task["none_reason"]) if task.get("none_reason") else None
+    return line, ([form.group(1)] if form else [])
 
 
-def earlier_names(log, sha):
-    """Every name an earlier run of the same Request recorded under `named`."""
+def earlier_names(log, sha, key="named"):
+    """Every name an earlier run of the same Request recorded under `key`."""
     out = []
     for rec in log:
-        if rec.get("request_sha256") == sha and isinstance(rec.get("named"), list):
-            out += [n for n in rec["named"] if isinstance(n, str)]
+        if rec.get("request_sha256") == sha and isinstance(rec.get(key), list):
+            out += [n for n in rec[key] if isinstance(n, str)]
     return list(dict.fromkeys(out))
 
 
@@ -555,11 +548,12 @@ def standard_lines(cov, writes):
     return lines
 
 
-def short_list(cov):
+def short_list(cov, standard=False):
     lines = [SHORT_HEAD]
     for n in cov["step"]:
         lines.append(frontmatter.list_line(n, cov["known"][n]["area"], cov["known"][n]["description"]))
-    lines += standard_lines(cov, False)
+    if standard:
+        lines += standard_lines(cov, False)
     return lines + [NONE_LINE]
 
 
@@ -612,8 +606,8 @@ def choice_fix(task, cov, level, prior=False):
         return None
     if not cov["step"]:
         return ("FIX skill: no step skill is installed here; install the one the work needs, or write Level: "
-                "standard"), short_list(cov)
-    listing = narrowed_list(cov) if isinstance(cand, list) and cand else short_list(cov)
+                "standard"), short_list(cov, True)
+    listing = narrowed_list(cov) if isinstance(cand, list) and cand else short_list(cov, True)
     if name is None:
         return "FIX skill: write one name on the Skill: line; choose one below", listing
     known = cov["known"]
@@ -926,6 +920,7 @@ def append_log(root, res):
               "task_sha256": res["task_sha256"], "result": res["result"], "head": head_of(root),
               "changed": changed_now(root), "request_sha256": res["request_sha256"], "level": res["level"],
               "skill": res["record_skill"], "named": res.get("named") or [],
+              "closest": res.get("closest") or [],
               "floor": {"level": res["floor"]["level"], "reason": res["floor"]["reason"]} if res["floor"] else None}
     if res["request"]:
         record["request"] = res["request"][:200]
@@ -952,7 +947,7 @@ def new_res():
             "skill": None, "record_skill": None, "candidates": None, "level": None, "reason": None, "request": "",
             "request_sha256": None, "task_sha256": None, "unknown": False, "first": False, "files_for": [],
             "no_log": False, "files": {}, "files_capped": False, "task": None, "cov": None, "code": False, "also_by": [],
-            "closed": None, "named": []}
+            "closed": None, "named": [], "closest": []}
 
 
 def evaluate(root, task_text, task_path, log, skills_dir):
@@ -1004,9 +999,11 @@ def evaluate(root, task_text, task_path, log, skills_dir):
             res[k] = code[k]
         res["questions"], res["accepted"] = code["questions"], code["accepted"]
     sha = request_sha(task["request"])
-    names = list(dict.fromkeys(named_by(task, cov) + earlier_names(log, sha)))
-    res["named"] = named_by(task, cov)
-    fl = floor(task, cov, code["floor"] if code else None, needs_reason(root, task, cov, skills_dir, names),
+    line, closest = named_by(task)
+    res["named"], res["closest"] = line, closest
+    line_names = list(dict.fromkeys(line + earlier_names(log, sha)))
+    names = list(dict.fromkeys(line_names + closest + earlier_names(log, sha, "closest")))
+    fl = floor(task, cov, code["floor"] if code else None, needs_reason(root, task, cov, skills_dir, line_names),
                plan_is_current(root), standard_only_reason(names, cov))
     res["request_sha256"] = sha
     res["floor"] = {"level": fl["level"], "reason": fl["reason"], "set_by_person": False}

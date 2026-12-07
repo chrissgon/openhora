@@ -504,12 +504,9 @@ def test_short_list(tmp_path):
     lst = out.split(gate_mod.TEMPLATE)[1].strip().splitlines()
     assert lst[0] == "Step skills you may choose at small:"
     assert lst[-1] == "- none: the work writes no file, or only files no skill writes"
-    split = lst.index(gate_mod.STANDARD_HEAD)
-    names = [ln.split(" ")[1] for ln in lst[1:split]]
+    assert gate_mod.STANDARD_HEAD not in lst
+    names = [ln.split(" ")[1] for ln in lst[1:-1]]
     assert names == ["brand-profile", "brand-voice", "eng-implement", "eng-root-cause"]
-    only = [ln.split(" ")[1] for ln in lst[split + 1:-1]]
-    assert only == ["mkt-publish", "product-backlog"]
-    assert "- mkt-publish (marketing): Publishes a post to a network. May: publish" in lst
     assert "- core-orchestrator" not in out
     assert "- eng-implement (engineering): Whenever someone asks to implement or fix something concrete." in lst
 
@@ -1343,10 +1340,10 @@ def test_naming_it_in_a_none_reason_raises_to_standard(tmp_path):
     run(repo, small("none", "none", request=ENGAGE_REQ))
     r = run(repo, small("none", reason, request=ENGAGE_REQ))
     assert r.returncode == 1 and "FIX level: at least standard (mkt-engage runs only at standard" in r.stdout
-    # not in the "does not fit" form: a reason that holds the name as a word counts too
+    # a mention of the name outside the `does not fit` form is not a name (section 19, review)
     (Path(repo) / ".workbench-local" / "gate.json").unlink()
     r = run(repo, small("none", "none: mkt-engage needs a policy and sends replies", request=ENGAGE_REQ))
-    assert r.returncode == 1 and "FIX level: at least standard (mkt-engage runs only at standard" in r.stdout
+    assert "runs only at standard" not in r.stdout
     # at standard the person-free route is GO
     r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", code=False))
     assert r.returncode == 0, r.stdout
@@ -1361,7 +1358,7 @@ def test_the_named_skill_holds_for_the_request_across_runs(tmp_path, voice):
     assert r.returncode == 1
     assert "FIX level: at least standard (mkt-engage " in r.stdout
     assert ("runs only at standard" in r.stdout) == voice
-    assert log_of(repo)[-1]["named"] == ["brand-voice"]
+    assert log_of(repo)[-1]["closest"] == ["brand-voice"] and log_of(repo)[-1]["named"] == []
 
 
 def test_the_needs_floor_of_the_named_skill_holds_when_the_skill_line_changes(tmp_path):
@@ -1387,7 +1384,7 @@ def test_an_unnamed_run_keeps_going_to_small(tmp_path):
     run(repo, small("none", "none", request="what is a hashtag"))
     r = run(repo, small("none", ok, request="what is a hashtag"))
     assert r.returncode == 0, r.stdout
-    assert log_of(repo)[-1]["named"] == ["brand-voice"]
+    assert log_of(repo)[-1]["closest"] == ["brand-voice"]
 
 
 def test_a_name_in_neither_list_keeps_its_fix(tmp_path):
@@ -1410,3 +1407,37 @@ def test_a_file_in_change_at_is_not_affected_by_the_standard_only_list(tmp_path)
     r = run(repo, small("README.md", "none", request="fix the readme"))
     assert r.returncode == 0, r.stdout
     assert log_of(repo)[-1]["named"] == []
+
+
+def test_a_mention_in_a_reason_with_a_file_in_change_at_does_not_raise(tmp_path):
+    repo = engage_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    for reason in ("none: documents the mkt-engage usage, no skill writes the readme",
+                   "none: see docs/notes/mkt-engage-notes.md, no skill writes it",
+                   "none: this is not about mkt-engage at all"):
+        (Path(repo) / ".workbench-local" / "gate.json").unlink(missing_ok=True)
+        r = run(repo, small("README.md", reason, request="fix the readme typo"))
+        assert "runs only at standard" not in r.stdout and "FIX level" not in r.stdout, r.stdout
+
+
+def test_a_question_without_the_needs_input_stays_small_with_a_closest_skill(tmp_path):
+    repo = engage_repo(tmp_path)
+    ok = "none: mkt-social-copy does not fit, because the request only asks what a hashtag is"
+    run(repo, small("none", "none", request="what is a hashtag"))
+    r = run(repo, small("none", ok, request="what is a hashtag"))
+    assert r.returncode == 0, r.stdout
+
+
+def test_a_none_form_naming_a_standard_only_skill_raises_to_standard(tmp_path):
+    repo = engage_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    run(repo, small("none", "none", request=ENGAGE_REQ))
+    r = run(repo, small("none", "none: mkt-engage does not fit, because the comment is only pasted",
+                        request=ENGAGE_REQ))
+    assert r.returncode == 1 and "FIX level: at least standard (mkt-engage runs only at standard" in r.stdout
+
+
+def test_the_standard_block_is_printed_in_skill_fixes_only(tmp_path):
+    repo = engage_repo(tmp_path)
+    r = run(repo)
+    assert gate_mod.STANDARD_HEAD not in r.stdout
+    r = run(repo, small("none", "none", request=ENGAGE_REQ))
+    assert gate_mod.STANDARD_HEAD in r.stdout
