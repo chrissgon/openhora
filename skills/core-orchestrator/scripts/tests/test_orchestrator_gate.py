@@ -402,9 +402,29 @@ def test_log_two_runs(tmp_path):
 
 def test_ignore_note(tmp_path):
     repo = make_repo(tmp_path, {"a.py": "x = 1\n"}, ignore=False)
-    assert "is not ignored by git" in run(repo).stderr
-    repo = make_repo(sub(tmp_path, "two"), {"a.py": "x = 1\n"})
-    assert "is not ignored" not in run(repo).stderr
+    gitignore = (repo / ".gitignore").read_text() if (repo / ".gitignore").exists() else None
+    r = run(repo)
+    assert r.stderr == "" and "is not ignored" not in r.stdout
+    assert (repo / ".workbench-local" / ".gitignore").read_text() == "*\n"
+    assert subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", ".workbench-local/task.md"]).returncode == 0
+    after = (repo / ".gitignore").read_text() if (repo / ".gitignore").exists() else None
+    assert after == gitignore
+
+
+def test_ignore_file_not_written_when_ignored_or_outside_git(tmp_path):
+    repo = make_repo(sub(tmp_path, "one"), {"a.py": "x = 1\n"})
+    r = run(repo)
+    assert r.stderr == "" and not (repo / ".workbench-local" / ".gitignore").exists()
+    plain = sub(tmp_path, "two") / "plain"
+    plain.mkdir()
+    install_skills(sub(tmp_path, "three"))
+    r = subprocess.run([sys.executable, str(sub_script(tmp_path)), "--root", str(plain)], capture_output=True,
+                       text=True, env=ENV)
+    assert r.stderr == "" and not (plain / ".workbench-local" / ".gitignore").exists()
+
+
+def sub_script(tmp_path):
+    return Path(tmp_path) / "three" / "skills" / "core-orchestrator" / "scripts" / "gate.py"
 
 
 def test_entry_points(tmp_path):
@@ -470,6 +490,9 @@ def test_template_has_answer_forms_and_skill_line():
     assert "Decisions:\n(each answer is one of:" in t
     assert "a digit, a pattern such as YYYY, or a directive such as %d.)" in t
     assert "Skill: <at small: the one skill from your skill list whose description fits the work" in t
+    assert "tests not counted, separated by a comma and a space:" in t
+    assert "(separated by a semicolon)" in t
+    assert 'from <path>:<line>: "<words>"' in t
 
 
 def test_short_list(tmp_path):
@@ -986,4 +1009,110 @@ def test_a_path_with_a_space(tmp_path):
     assert r.returncode == 0 and "FIX" not in r.stdout, r.stdout
     assert "docs/my notes.md" in log_of(repo)[0]["files"]
     r = run(repo, small("docs/a.md, , docs/b.md", "none"))
-    assert r.returncode == 1 and "an entry is empty" in r.stdout and "holds a comma" in r.stdout
+    assert r.returncode == 1 and "an entry is empty" in r.stdout and "a comma and a space" in r.stdout and "semicolon" in r.stdout
+
+
+# ---- #1136: Change at separators, document citations, the missing-file hint -------------------------------------
+
+def test_semicolons_parse_like_commas(tmp_path):
+    repo = make_repo(tmp_path, {**BRAND, "docs/brand/a.md": "# A\n"})
+    errors = []
+    got = gate_mod.parse_change_at("docs/brand/a.md; docs/brand/profile.md; README.md", errors)
+    assert errors == [] and [e["path"] for e in got] == ["docs/brand/a.md", "docs/brand/profile.md", "README.md"]
+    got = gate_mod.parse_change_at("a.py:3, b.py:4; c.py (new)", errors)
+    assert errors == [] and [e["path"] for e in got] == ["a.py", "b.py", "c.py"]
+    r = run(repo, small("docs/brand/profile.md; docs/brand/voice.md, README.md", "none"))
+    assert "FIX change at" not in r.stdout and "FIX task" not in r.stdout, r.stdout
+
+
+def test_a_space_joined_entry_is_refused(tmp_path):
+    repo = make_repo(tmp_path, {**BRAND})
+    r = run(repo, small("docs/brand/profile.md:1 docs/brand/voice.md:1", "none"))
+    assert r.returncode == 1
+    assert "FIX task: Change at:" in r.stdout and "holds several paths" in r.stdout
+    assert "a.py:7, b.py:11" in r.stdout
+
+
+def test_the_missing_file_message_carries_the_separator_hint(tmp_path):
+    repo = make_repo(tmp_path, {"a.py": "x = 1\n", "b.py": "y = 2\n"})
+    r = run(repo, task_text("a.py b.py:1"))
+    assert "FIX change at: a.py b.py does not exist" in r.stdout
+    assert "separate them with a comma and a space" in r.stdout
+    r = run(repo, task_text("missing.py:1"))
+    assert "missing.py does not exist" in r.stdout and "separate them" not in r.stdout
+    # a semicolon or comma never reaches the entry: the parser splits on both
+    r = run(repo, task_text("a.py:1; missing.py:1"))
+    assert "missing.py does not exist" in r.stdout and "separate them" not in r.stdout
+
+
+DOC_LINES = "# Notes\nName: Fernhill\nDate format: YYYY-MM-DD\nother\nmore\nfar\nfar2\nfar3\n"
+
+
+def doc_repo(tmp_path, extra=None):
+    files = {"a.py": "def f():\n    return 1\n", "README.md": DOC_LINES, "docs/notes/x.md": DOC_LINES,
+             "docs/workbench/research/x.md": DOC_LINES, "docs/marketing/engagement-inbox.md": DOC_LINES,
+             "node_modules/pkg/README.md": DOC_LINES, "b.py": "z = 3\n", **(extra or {})}
+    return make_repo(tmp_path, files)
+
+
+def cite(repo, row, change_at="a.py:2", request="please change the layout of the header"):
+    return run(repo, task_text(change_at, request=request, level="small", rows={"name": row}))
+
+
+def test_a_decision_cites_a_project_document(tmp_path):
+    repo = doc_repo(tmp_path)
+    for answer in ('from README.md:2: "Name: Fernhill"', 'from README.md:4: "Name: Fernhill"',
+                   'from docs/notes/x.md:2: "name: fernhill"'):
+        r = cite(repo, answer)
+        assert r.returncode == 0 and "FIX" not in r.stdout, (answer, r.stdout)
+
+
+def test_a_document_citation_is_refused(tmp_path):
+    repo = doc_repo(tmp_path)
+    write(repo, "untracked.md", DOC_LINES)
+    write(repo, "docs/notes/y.md", DOC_LINES)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "more")
+    write(repo, "docs/notes/y.md", DOC_LINES + "changed\n")
+    write(repo, "docs/notes/z.md", DOC_LINES)
+
+    def fix(answer, change_at="a.py:2"):
+        r = cite(repo, answer, change_at)
+        assert r.returncode == 1, (answer, r.stdout)
+        return "\n".join(l for l in r.stdout.splitlines() if l.startswith("FIX decisions"))
+
+    assert "is not on README.md:7" in fix('from README.md:7: "Name: Fernhill"')
+    assert "another place does it" in fix('from b.py:1: "z = 3"')
+    assert "external content" in fix('from .workbench-local/task.md:1: "Request"')
+    assert "external content" in fix('from docs/workbench/research/x.md:2: "Name: Fernhill"')
+    assert "external content" in fix('from docs/marketing/engagement-inbox.md:2: "Name: Fernhill"')
+    assert "external content" in fix('from node_modules/pkg/README.md:2: "Name: Fernhill"')
+    assert "changed in this session" in fix('from docs/notes/z.md:2: "Name: Fernhill"')
+    assert "changed in this session" in fix('from docs/notes/y.md:2: "Name: Fernhill"')
+    assert "changed in this session" in fix('from README.md:2: "Name: Fernhill"', "a.py:2, README.md")
+    assert "git work tree" not in fix('from README.md:2: "Name: Fernhill"', "a.py:2, README.md")
+
+
+def test_a_document_citation_needs_a_git_work_tree(tmp_path):
+    repo = doc_repo(tmp_path)
+    shutil.rmtree(repo / ".git")
+    r = cite(repo, 'from README.md:2: "Name: Fernhill"')
+    assert r.returncode == 1 and "a document can be cited only in a git work tree" in r.stdout
+
+
+def test_a_document_citation_of_a_nested_repository_is_external(tmp_path):
+    repo = doc_repo(tmp_path)
+    (repo / "docs" / "notes" / ".git").mkdir()
+    r = cite(repo, 'from docs/notes/x.md:2: "Name: Fernhill"')
+    assert r.returncode == 1 and "external content" in r.stdout
+
+
+def test_a_cited_hard_format_must_show_a_format(tmp_path):
+    repo = doc_repo(tmp_path)
+
+    def go(answer):
+        return run(repo, task_text("a.py:2", request=HARD, level="small", rows={"format": answer}))
+
+    assert go('from README.md:3: "Date format: YYYY-MM-DD"').returncode == 0
+    r = go('from README.md:2: "Name: Fernhill"')
+    assert r.returncode == 1 and "does not show a format" in r.stdout

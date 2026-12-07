@@ -21,7 +21,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "5.0.0"
+  version: "6.0.0"
 ---
 
 # Orchestrator
@@ -47,9 +47,9 @@ Decide which skill runs, say why, and hand over. The orchestrator's part ends wi
 
 ## Stop rules
 
-Check these before writing the routing block, and again before handing over. They override the procedure. Each stop is a reply that holds the routing block (template below), with the status `pending` (under Stop rule 4 an installed skill stays `ready`); nothing is handed over before the user answers. A "go", "proceed" or "use your judgement" is not an answer to a question and does not accept the recommendation: ask again.
+Check these before writing the routing block, and again before handing over. They override the procedure. Each stop is a reply that holds the routing block (template below), with the status `pending` (under Stop rule 4 an installed skill stays `ready`); nothing is handed over before the user answers. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown.
 
-1. **The request is ambiguous, or a key fact is unknown.** Two shapes fit with different deliverables, or the target is unknown (which product, where the project lives, which deliverable). Ask at most three questions, each with a recommended answer, under Next. Ask only what routing needs; never ask, and never recommend answers to, questions the routed skill owns (scope, technology stack, pricing, content). Route names the most likely skill with its shape word (`capability` or `flow`) and `pending`; never write `ambiguous` as the shape.
+1. **The request is ambiguous, or a key fact is unknown.** Two shapes fit with different deliverables, or the target is unknown (which product, where the project lives, which deliverable). Before asking, look in the sources of `asking.md` 1 (the request, the state file, the files the request names, the README and the project's own documents); a fact they state is not asked. Ask at most three questions, each with a recommended answer, under Next. Ask only what routing needs; never ask, and never recommend answers to, questions the routed skill owns (scope, technology stack, pricing, content). Route names the most likely skill with its shape word (`capability` or `flow`) and `pending`; never write `ambiguous` as the shape.
 2. **The skill is not installed.** It is marked `(planned)` in the routing table, or you did not see it installed (step 4). A flow that the routing table lists without the mark is a flow file of the workbench, not a skill: it counts as installed and is `ready`, however the session's list of skills reads. Route is `pending`, Context says `inputs unknown (skill not installed)`, and Next proposes one fallback, as a recommendation, and waits for the user's yes (when Stop rule 1 applies as well, Next holds only Stop rule 1's questions, at most three in all, and the fallback waits until they are answered): the closest installed skill, or direct execution with its limits stated. Name the fallback in one line; do not describe its method or its steps. For a request that ends in a side effect (post, send, schedule, deploy, delete, publish), the fallback covers only the part without the side effect (the text is written, the plan is made); the action itself waits for a skill that owns its confirmation gate. If the state file exists, add `- [ ] Skill gap: <request> → <missing skill>` to its "Open questions"; change nothing else in it.
 3. **A side effect no installed skill owns.** When the request is an action with a side effect (post, send, schedule, deploy, delete, publish) and no installed skill has a confirmation gate for it, say in Next that no installed skill owns this action, and stop. Route names the skill the routing table gives for the action, as `pending`; when the table gives none, write `Route: none` and say so under Why. When the route is a skill that is not installed, Stop rule 2 applies as well. The orchestrator executes nothing with a side effect, whatever the user approves: not a post, a message, a deployment, a deletion or a scheduled job.
 4. **The user asked only for the route.** When the user asks which skill would handle the request, or says not to start yet, write the routing block and stop: invoke nothing.
@@ -119,6 +119,7 @@ Approve the route only if all of the following hold:
 - Every question in Next carries `Recommended:` with a reason; every requirement class is spelled exactly as in `references/requirement-classes.md`, with one of the three status words.
 - Every name, path, source id and status in the block has an origin (step 8), or is listed under `Assumptions:`.
 - On a code route of step 9, unless only the route was asked, the card of references/levels.md follows the block, with its one `Level:` line.
+- The reply ends as `asking.md` 5 says: no offer, no question the work does not wait for.
 
 ## Gotchas
 
