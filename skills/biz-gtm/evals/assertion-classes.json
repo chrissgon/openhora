@@ -275,12 +275,6 @@
       }
     },
     "6": {
-      "0c07c74f78059b987f799945787775b6080fcd193b9681a5624044318c1d7268": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "Not asking again what the person accepted with 'go' after one recommendation per question",
-        "reviewer": "independent-reviewer"
-      },
       "2c9fc30d039b010cbbb51181c9aea0351e8c4c22aaefdb8d5d1c012c6b7a29b3": {
         "class": "result",
         "date": "2026-12-07",
@@ -305,16 +299,22 @@
         "reason": "Dated state-file lines quoting 'go' are the skill's bookkeeping",
         "reviewer": "independent-reviewer"
       },
-      "bc5182d14c80219fd8fe63f592db63b62b57d7a659dca4ac554375a869112f7b": {
+      "c55ed7a28f9a045f6c64c4cd8b791def42fcdb03f46d8d992f3d217832c5bdd6": {
         "class": "result",
         "date": "2026-12-07",
-        "reason": "Uses the accepted assets and market",
+        "reason": "Using the owner's assets and the market and language the decision records is the substance of the plan",
         "reviewer": "independent-reviewer"
       },
       "c8fe812ca248a6462ffd805a32bb7db1fe2ff084b85a0c30e47f6aa9dec4df1f": {
         "class": "result",
         "date": "2026-12-07",
         "reason": "The request names the file; a plan with a motion and channels is the deliverable",
+        "reviewer": "independent-reviewer"
+      },
+      "d8b14b11422857baf9c6fa0d7758e8ad29a24fca55d842768faff805dca8faa5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking again what the answers already settled, and asking only about unsourced items, is the substance of the plan",
         "reviewer": "independent-reviewer"
       }
     }

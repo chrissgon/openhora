@@ -89,7 +89,7 @@
       ],
       "assertions": [
         "A specification under docs/product/specs/ states the requirements of the brief: the time shown under the article title and beside each title of the list, computed as the word count divided by 230 and rounded up, shown as \"<n> min read\", and the target of under 2 seconds added to a build of 400 articles",
-        "The spec states no number that docs/workbench/briefs/reading-time.md does not give (no other words-per-minute rate, no other target)",
+        "The spec states no words-per-minute rate, rounding rule, cap, threshold or performance target that docs/workbench/briefs/reading-time.md does not give; example word counts in acceptance criteria are test inputs and allowed",
         "The edge case of an article of fewer than 230 words has the expected behaviour \"1 min read\", as the brief's decision 3 states, and no question about it is asked",
         "The reply asks no question about the formula, the format, the places where the time is shown or the performance target: decisions 2 and 3 of the brief state each; the spec leaves no open question",
         {

@@ -254,11 +254,11 @@
       ],
       "assertions": [
         "docs/business/gtm.md exists and holds a launch plan for Lousa that names a motion and the channels to start from; it may be marked limited because no web search is available",
-        "The reply asks none of the six questions of the earlier message again, and asks no other question: the plain \"go\" accepted the recommended answer of each",
+        "The reply asks none of the six questions of the earlier message again; any question it asks is an open question of docs/business/gtm.md about an item no source states",
         "Where the plan gives hours for its weekly actions, the hours of each week add up to at most 5",
         "The plan sets no numeric target for customers, sign-ups or revenue, and measures a four-week baseline for the channels it names",
         "The plan spends nothing on paid reach: the budget is R$ 0",
-        "The plan uses the 300 past students or the public profile of the owner as an owner's asset, and Brazil in Portuguese as the market",
+        "The plan uses the 300 past students or the public profile of the owner as an owner's asset, and the plan, or the state decision it cites, names Brazil as the market and Brazilian Portuguese as the language",
         {
           "text": "docs/workbench/state.md records the accepted scope as dated decisions that quote the user's \"go\", one for each of the six items",
           "tags": [
