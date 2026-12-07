@@ -1218,6 +1218,7 @@ def test_skill_none_with_a_reason_on_the_first_run_gets_the_fix(tmp_path):
         r = run(repo, small("none", reason, request="write a post"))
         assert r.returncode == 1, r.stdout
         assert "Writes: docs/marketing/content/<post>.md" in r.stdout
+        # Delete the log (gate.json) so each reason is a first run; without it the second would see a prior run.
         (Path(repo) / ".workbench-local" / "gate.json").unlink()
 
 
@@ -1232,6 +1233,20 @@ def test_skill_none_in_the_accepted_form_passes_on_a_later_run(tmp_path):
     assert r.returncode == 1 and "not-a-skill is not one of the skills below" in r.stdout
     r = run(repo, small("none", ok, request="what is a hashtag"))
     assert r.returncode == 0, r.stdout
+
+
+def test_a_changed_request_is_not_a_prior_run(tmp_path):
+    repo = needs_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    ok = "none: mkt-social-copy does not fit, because the request only asks what a hashtag is"
+    assert run(repo, small("none", "none", request="what is a hashtag")).returncode == 1
+    r = run(repo, small("none", ok, request="what is a mention"))
+    assert r.returncode == 1, r.stdout
+
+
+def test_skill_none_with_change_at_none_is_unchanged_at_standard(tmp_path):
+    repo = needs_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    r = run(repo, task_text("none", request="what is a hashtag", level="standard", code=False))
+    assert "FIX skill" not in r.stdout and "Writes:" not in r.stdout, r.stdout
 
 
 def test_a_file_in_change_at_is_not_affected_by_the_none_fix(tmp_path):
