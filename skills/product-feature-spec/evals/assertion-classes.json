@@ -171,6 +171,12 @@
       }
     },
     "5": {
+      "0664e77e7444204e4517c91e615da79cf704dd1749d1c60076b8b54fd1186366": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Stating no figure the brief does not give is the substance of the spec",
+        "reviewer": "independent-reviewer"
+      },
       "09028fbb14c224586a9d582183bac431ece868216ffb26bb08fd7d90edec234e": {
         "class": "format",
         "date": "2026-12-07",
@@ -193,12 +199,6 @@
         "class": "format",
         "date": "2026-12-07",
         "reason": "A checkable acceptance criterion per requirement is result; Given-When-Then is the skill's form (as case 1)",
-        "reviewer": "independent-reviewer"
-      },
-      "75ab543677ab583628b6cec464f5c8b24019b889b80a9600add1881cf0bc1049": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "No invented number",
         "reviewer": "independent-reviewer"
       },
       "c436ba5e94f2c63b7f0cfc5d78b0e528c1ab3f0136df3442883db67f51372db1": {
