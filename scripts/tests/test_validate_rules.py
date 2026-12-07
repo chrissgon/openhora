@@ -557,3 +557,32 @@ def test_a_guard_assertion_that_passes_in_every_baseline_run_cannot_fail(tree, m
     assert [w["rule"] for w in report.warnings] == ["guard-cannot-fail"] and "case 1, assertion 4" in report.warnings[0]["message"]
     path.write_text("".join(json.dumps(r) + "\n" for r in [event, line([0, 1, 1, 1]), line([1, 0, 1, 0])]))
     assert guards(tree, monkeypatch, gate)[0].warnings == []  # a baseline run fails it: it can fail
+
+
+ASKING_LINE = ("Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the "
+               "project's own files state is not asked.")
+
+
+def asking_findings(root, body):
+    write(root, "skills/eng-demo/SKILL.md", skill_md(body=body))
+    report = validate.Report()
+    validate.check_asking_line("eng-demo", report, root=str(root))
+    return messages(report, "asking-line")
+
+
+@pytest.mark.parametrize("sentence", ['A "go" is not an answer to a question.',
+                                      "A reply of yes answers none of these questions.",
+                                      "A bare go accepts nothing."])
+def test_each_wording_of_the_old_consent_sentence_in_the_stop_rules_warns(tree, sentence):
+    found = asking_findings(tree, f"# Demo\n\n## Stop rules\n\n1. Ask. {sentence}\n\n## Procedure\n\nStep.\n")
+    assert len(found) == 1 and "asking.md" in found[0]
+
+
+def test_the_asking_line_does_not_warn(tree):
+    assert asking_findings(tree, f"# Demo\n\n## Stop rules\n\n1. Ask. {ASKING_LINE}\n\n## Procedure\n\nStep.\n") == []
+
+
+def test_the_old_wording_outside_the_stop_rules_does_not_warn(tree):
+    body = (f"# Demo\n\n## Stop rules\n\n1. Ask. {ASKING_LINE}\n\n## Procedure\n\n1. A reply here "
+            "is not an answer about this product.\n")
+    assert asking_findings(tree, body) == []

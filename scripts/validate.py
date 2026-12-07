@@ -175,6 +175,9 @@ They say what a skill or its cases still have to change; none reads a skill's sc
     recommend|suggest (that|to) the user|person" with no comma before the invocation, "the reply says|names|tells|asks",
     a "Next:" or "Recommended:" line. A bare "user", "person", "next" or "say" does not exempt a sentence. Citing a
     skill as the owner of an artifact or as the one to run first is not an invocation
+  - [asking-line] a skill whose ## Stop rules section matches `is not an answer|answers none of these|accepts
+    nothing` still has the old consent sentence: replace it with the asking line at the skill's next change
+    (shared/references/asking.md). Only the ## Stop rules section is read
   - [routing-table] every built skill is in skills/core-orchestrator/references/routing.md, and a name in
     that table is built or marked (planned), never both
   - [test-file-names] test file names are unique across the folders scripts/test_dirs.py lists
@@ -918,6 +921,22 @@ def check_capability_invokes(name, report, built, root=ROOT):
                     "names the skill that writes a missing one (principle 4): " + "; ".join(found), "capability-invokes")
 
 
+OLD_CONSENT_RE = re.compile(r"is not an answer|answers none of these|accepts nothing")
+
+
+def check_asking_line(name, report, root=ROOT):
+    """asking-line: a skill whose `## Stop rules` section still holds an old consent sentence is warned, so that it
+    takes the asking line (shared/references/asking.md) at its next change. Only that section is read."""
+    path = os.path.join(root, "skills", name, "SKILL.md")
+    if not os.path.isfile(path):
+        return
+    _, body = split_frontmatter(path)
+    section = re.search(r"^## Stop rules[ \t]*$(.*?)(?=^## |\Z)", strip_code(body or ""), re.M | re.S)
+    if section and OLD_CONSENT_RE.search(section.group(1)):
+        report.warn(f"skills/{name}", "old consent sentence in ## Stop rules: replace it with the asking line at the "
+                    "skill's next change (shared/references/asking.md)", "asking-line")
+
+
 def check_agent_skills(report, root=ROOT):
     """agent-skill: every skill an agent cites exists. Counted: each name in metadata.skills (a folder of skills/ with
     a SKILL.md only: the runtime stages each entry as a skill folder) and each backticked name with an area prefix in
@@ -1091,7 +1110,7 @@ def flags_markdown(report, skills):
 WARNING_RULES = ("assertion-class", "assertion-class-orphan", "assertion-class-hint", "meta-keys", "description-when", "description-length", "skill-tokens", "eval-cases-count", "eval-keys",
                  "eval-assertions-count", "eval-conditional-assertion", "eval-run-assertion", "eval-prompt-names-skill",
                  "eval-product-names", "skill-name", "routing-table", "test-file-names", "copy-not-adopted",
-                 "guard-missing", "guard-cannot-fail", "no-result-assertion", "capability-invokes")
+                 "guard-missing", "guard-cannot-fail", "no-result-assertion", "capability-invokes", "asking-line")
 # Named rules that were warnings while the rows of phase C were open and are errors since the sweep that closed it
 # (C0.10 of the final plan, removed on 2026-10-14: git show d3e60770:docs/architecture/final-plan-2026-10-02.md): the seven rules of the artifact contract (C0.1) and the
 # three vocabulary rules (C0.2). Report.warn reports them as errors; version-bump and guard-effect, the two rules
@@ -2063,6 +2082,7 @@ def main(argv):
                     check_evals(d, report)
                     check_skill_names(d, report, built)
                     check_capability_invokes(d, report, built)
+                    check_asking_line(d, report)
         check_routing(report, built)
     check_contract(skills, report)
     check_flows(skills, report)
