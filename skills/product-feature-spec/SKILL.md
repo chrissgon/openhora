@@ -1,15 +1,11 @@
 ---
 name: product-feature-spec
 description: >
-  Turn a feature request, a brief or a phase of a plan into a specification engineering can
-  build and a reviewer can check: functional and non-functional requirements with numbers,
-  constraints, edge cases with expected behaviour, acceptance criteria in Given-When-Then,
-  assumptions and open questions, each requirement traced to a source. Use this skill when
-  starting feature work, when a brief or PRD exists and engineering needs something concrete,
-  when someone asks for requirements or acceptance criteria, or before architecture and
-  backlog. Use it too to lint, check, fix or update a spec that already exists (it carries the
-  spec lint script). It never invents a requirement or a number: what has no source becomes a
-  question.
+  Turn a feature request, a brief or a phase of a plan into a specification engineering can build:
+  requirements with numbers, edge cases, acceptance criteria in Given-When-Then and open questions,
+  each traced to a source. Use this skill when starting feature work, when someone asks for
+  requirements or acceptance criteria, before architecture and backlog, or to lint or fix an
+  existing spec. It never invents a requirement.
 license: MIT
 metadata:
   area: product

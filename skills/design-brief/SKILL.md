@@ -1,17 +1,10 @@
 ---
 name: design-brief
 description: >
-  Use this skill first, before drawing, coding or generating any visual yourself, whenever
-  someone asks to make, design, mock up, draw or generate a visual artifact: a logo, an app
-  icon, a screen or page, a mockup, a presentation, an animation or a still image such as a
-  social card, even when you could write the SVG or HTML directly and even if the word
-  "brief" is never said. It checks that the visual foundation, the flows and the copy exist,
-  stops and names the skill that writes them when they do not, and otherwise writes the
-  brief a design tool needs: subject, audience and voice, the copy verbatim from its source,
-  the design system (values written out, or referenced when the tool already loaded it),
-  named creative directions, content, constraints, deliverables per round, evaluation
-  criteria and a ready-to-paste prompt. design-execute then runs the brief in a tool. Not
-  for tokens and components (design-system), flows and screen inventory (design-ux-flows)
+  Use this skill first, before drawing, coding or generating any visual yourself, whenever someone
+  asks to make, design or mock up a logo, an icon, a screen or page, a presentation, an animation or
+  a social card, even when you could write the SVG or HTML directly. It checks the foundations exist
+  and writes the brief a design tool runs. Not for tokens (design-system), flows (design-ux-flows)
   or copy (mkt-messaging).
 license: MIT
 metadata:

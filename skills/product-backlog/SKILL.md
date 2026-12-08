@@ -1,15 +1,11 @@
 ---
 name: product-backlog
 description: >
-  Break an approved specification and its design into ordered, implementable tasks: each task
-  cites the requirements and acceptance criteria it delivers and the design components it
-  touches, declares its dependencies, and ends with a concrete check. Produces the dependency
-  order, the critical path and milestones that each deliver something usable. Use this skill
-  after eng-architecture, when someone asks what to build first, how to split the work, or to
-  plan a sprint or milestone; also to add a feature's tasks to an existing backlog, to lint,
-  check or fix a backlog that already exists (it carries the backlog lint script), or to create
-  its tasks as tickets in an issue tracker. Not for estimating in days or for deciding scope:
-  scope was decided in the specification.
+  Break an approved specification and its design into ordered, implementable tasks, each citing what
+  it delivers and touches, its dependencies and a concrete check, with the critical path and
+  milestones. Use this skill after eng-architecture, when someone asks what to build first, how to
+  split the work or to plan a sprint; also to lint or fix a backlog, or create its tasks as tickets.
+  Not for estimating or deciding scope.
 license: MIT
 metadata:
   area: product

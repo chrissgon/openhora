@@ -1,16 +1,10 @@
 ---
 name: biz-market-analysis
 description: >
-  Analyze the market for a business or an offer and write docs/business/market.md: who the
-  buyers are and how many, what they use today and what it costs, who competes, what trends
-  help or hurt, and a ranked comparison of the offers or segments on explicit criteria, every
-  number sourced. Use this skill when someone asks for a market analysis, market size,
-  competitors, "is there demand for", "which of my services should I sell first", or before
-  ICP, positioning, pricing or go-to-market work, even if they do not say "market". It sizes
-  the market to the business in front of it (a one-person service firm is not a venture
-  startup), asks for scope before searching, and never fills a gap with a plausible number.
-  Not for choosing the ideal customer (biz-icp-positioning) or validating a raw idea
-  (biz-validate-idea, planned).
+  Analyze a market and write docs/business/market.md: buyers and how many, what they use and pay,
+  competitors, trends, a ranked comparison, every number sourced. Use this skill when someone asks
+  for a market analysis, market size, competitors, "is there demand for" or which service to sell
+  first, even without "market". Not for the ideal customer (biz-icp-positioning).
 license: MIT
 metadata:
   area: business
@@ -20,7 +14,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # Market analysis

@@ -1,16 +1,11 @@
 ---
 name: mkt-content-plan
 description: >
-  Plan the posts of the coming weeks for a person or a brand: one slot per post with the date and
-  time (computed, with the timezone offset), the content pillar, the post language from the
-  strategy's rotation, a topic drawn from real material (a shipped artifact, a number, a real
-  failure, a lived story) with its source, who the post serves, and whether it needs a one-by-one
-  approval. Writes docs/marketing/calendar.md, which mkt-social-copy drafts from and mkt-publish
-  schedules. Use this skill when someone asks for a content calendar, an editorial plan, "what do I
-  post next week", a posting schedule, or before any batch of posts is written, even if they never
-  say "calendar". It never invents a topic without material behind it; a slot with nothing real to
-  say becomes a question. Not for the pillars themselves (brand-strategy) or the post text
-  (mkt-social-copy).
+  Plan the posts of the coming weeks: one slot per post with date and time, pillar, language, a
+  topic drawn from real material with its source, and whether it needs approval. Writes
+  docs/marketing/calendar.md. Use this skill when someone asks for a content calendar, an editorial
+  plan, "what do I post next week" or before a batch of posts, even without "calendar". Not for
+  pillars (brand-strategy) or post text (mkt-social-copy).
 license: MIT
 metadata:
   area: marketing
@@ -20,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Content plan

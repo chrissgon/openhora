@@ -1,13 +1,11 @@
 ---
 name: mkt-video-media-search
 description: >
-  Find candidate pictures and short clips on the open web for the cutaways of a short video: for each slot's search words, a few
-  direct links to an image file or a video file, with the page each was found on, its title, the resolution and terms the page
-  states and whether it shows a film, series, anime, TV, game or music-video work. Use this skill when a task says "Find media
-  for these cutaways" or when someone asks to find b-roll, stock footage, a wallpaper or a picture for a reel's cutaway from given
-  words, even if they do not say "web search". It only searches and lists: it downloads nothing, never trusts a stated licence,
-  and writes one file the person reviews. Not for writing the script (mkt-social-copy) or choosing animations
-  (mkt-video-animations).
+  Find candidate pictures and short clips on the open web for a short video's cutaways: for each
+  slot's search words, a few direct file links with their page, title, resolution, stated terms and
+  whether they show a film or other work. Use this skill when a task says "Find media for these
+  cutaways" or someone asks for b-roll or stock footage from given words. It downloads nothing and
+  trusts no stated licence.
 license: MIT
 metadata:
   area: marketing
@@ -17,7 +15,7 @@ metadata:
   updates: []
   requires: [search:web]
   side_effects: []
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Video media search

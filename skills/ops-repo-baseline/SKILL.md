@@ -1,15 +1,11 @@
 ---
 name: ops-repo-baseline
 description: >
-  Set up a repository's security baseline: a secret scan of the working tree and the whole history
-  before anything is published (with an optional pinned second scanner), a checks workflow with actions pinned to commits and read-only
-  permissions, Dependabot, CODEOWNERS for the rule files, SECURITY.md and a pre-commit hook; then
-  write the host settings (push protection, private reporting, alerts, squash only, a ruleset with
-  signed commits and required checks) as a checklist in the order that works, with each project
-  decision asked with a recommended answer. Use this skill when the user asks to secure, harden or
-  set up a repository, before a first push or making a repository public, or asks for branch
-  protection, required checks, signed commits, Dependabot or a security policy. Not for a pipeline
-  that builds and deploys (ops-ci-pipeline) or triaging alerts (eng-security-review).
+  Set up a repository's security baseline: a secret scan of the tree and history, a pinned read-only
+  checks workflow, Dependabot, CODEOWNERS, SECURITY.md and a pre-commit hook, then the host settings
+  as an ordered checklist. Use this skill when the user asks to secure or harden a repository,
+  before a first push or going public, or for branch protection, signed commits or a security
+  policy. Not for deploy pipelines (ops-ci-pipeline).
 license: MIT
 metadata:
   area: delivery
@@ -19,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # Repository baseline

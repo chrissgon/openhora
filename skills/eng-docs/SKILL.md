@@ -1,14 +1,10 @@
 ---
 name: eng-docs
 description: >
-  Bring the documentation in line with a code change: find every document whose sentences the
-  change makes false, incomplete or newly true, verify each claim you write by running it,
-  edit the documents in the project's conventions, leave generated documents to their
-  generators, and list what other repositories must change. Use this skill after a change is
-  implemented and before it is reviewed or released, or when someone asks "refresh the docs",
-  "update the docs for this" or "does the documentation still hold", even if they only mention
-  the code. Also use it when a guide makes a promise the code does not keep. Also use it when
-  someone asks to document a feature that is not built yet, to say the documentation follows
+  Bring the documentation in line with a code change: find every document the change makes false or
+  incomplete, verify each claim by running it, and edit in the project's conventions. Use this skill
+  after a change is implemented and before release, or when someone asks "update the docs for this"
+  or "does the documentation still hold". When the feature is not built yet, it says the docs follow
   the implementation.
 license: MIT
 metadata:
@@ -19,7 +15,7 @@ metadata:
   updates: [docs/engineering/plans/<task>.md]
   requires: []
   side_effects: []
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Documentation

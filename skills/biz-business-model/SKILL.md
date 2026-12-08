@@ -2,15 +2,10 @@
 name: biz-business-model
 description: >
   Use this skill first, before answering from your own knowledge, when someone asks how to make
-  money with an offer, how much to charge, subscription or one-off, what a pricing page says,
-  about unit economics, margins, break-even, a revenue model or a business model, in any
-  wording ("how much should I charge for my app?"), and before go-to-market or a business plan,
-  even if they never say "business model". It asks for the offer, the paying customer, the hours,
-  the goal and the money facts it cannot know, takes price anchors from the market analysis,
-  computes unit economics and the hours the goal needs with a script, and writes
-  docs/business/business-model.md and docs/business/pricing.md with a proposed test price, a
-  price test whose criteria are written first, and the price decision left to the user. Not for
-  the market or offer (biz-market-analysis), the customer (biz-icp-positioning) or channels (biz-gtm).
+  money with an offer, what to charge, about unit economics, margins, break-even or a business model
+  ("how much should I charge?"). It computes the numbers with a script and writes the business model
+  and pricing, leaving the price to the user. Not for the market (biz-market-analysis) or channels
+  (biz-gtm).
 license: MIT
 metadata:
   area: business

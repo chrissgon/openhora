@@ -1,16 +1,11 @@
 ---
 name: product-prd
 description: >
-  Write the product requirements document for a product or a product-sized change: problem and
-  goal, users, scope in and out, features as user outcomes with priority and release phase,
-  success metrics with numbers, constraints, risks and release phases, every line traced to a
-  source. Use this skill when a new product or a rebuild is being defined, when someone asks for
-  a PRD, product requirements, "what are we building", a feature list or launch scope, before
-  feature specifications, roadmap and backlog exist, and to lint, check, review or fix an
-  existing docs/product/prd.md (it carries the PRD lint script). It never invents users, metrics
-  or dates: what has no source becomes a question with a recommended answer. Not for one
-  feature (product-feature-spec), for scope still undecided (core-clarify) or for validating
-  the idea itself (biz-validate-idea, planned).
+  Write the product requirements document for a product or a product-sized change: problem, users,
+  scope, features as outcomes with priority, success metrics, risks and release phases, every line
+  traced to a source. Use this skill when a product is being defined, when someone asks for a PRD,
+  "what are we building" or launch scope, or to lint or fix docs/product/prd.md. Not for one feature
+  (product-feature-spec) or undecided scope (core-clarify).
 license: MIT
 metadata:
   area: product
