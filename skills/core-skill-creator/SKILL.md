@@ -3,7 +3,7 @@ name: core-skill-creator
 description: >
   Use this skill first, before reading the material the user points to, whenever the user asks to
   make, add, rewrite, fix, improve or test a skill, to turn a transcript or a lesson into a skill,
-  before changing anything under `skills/`, or when a skill scored low, failed a gate or sits in
+  before changing anything under `skills/`, when a draft needs its security step before its cases, or when a skill scored low, failed a gate or sits in
   `needs a test` or `watch`. It grounds the skill in real material, validates it and runs its tests;
   it refuses generic knowledge.
 license: MIT

@@ -71,7 +71,7 @@ def test_short_list_total_is_the_measured_one():
     step = [n for n, v in skills.items() if n != "core-orchestrator" and v["kind"] == "capability"
             and not v["side_effects"] and n in names]
     assert pack == "default" and len(step) == 42
-    assert sum(len(frontmatter.list_line(n, skills[n]["area"], skills[n]["description"])) + 1 for n in step) == 8748
+    assert sum(len(frontmatter.list_line(n, skills[n]["area"], skills[n]["description"])) + 1 for n in step) == 8753
 
 
 def test_in_pack_default_and_all(monkeypatch):

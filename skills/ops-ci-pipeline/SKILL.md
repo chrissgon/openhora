@@ -5,7 +5,7 @@ description: >
   deployed, asking the open decisions first, with a checklist of the settings only the user can
   apply. Use this skill when someone asks "set up CI", "deploy pipeline", "protect main", "preview
   per PR" or "GitHub Actions", when a deploy skipped the tests, or when a CI run fails in a way
-  nobody can read.
+  nobody can read or reports "The operation was canceled".
 license: MIT
 metadata:
   area: delivery

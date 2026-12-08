@@ -4,7 +4,7 @@ description: >
   Define a product's information architecture, screen inventory and user flows from its PRD and
   specs, before any screen is drawn, with failure branches and the keyboard path. Use this skill at
   the start of design, when someone asks for user flows, a site map, navigation, "how does the user
-  get from A to B" or which screens are needed. Not for visual decisions (design-system,
+  get from A to B" or which screens are needed, also with no PRD, to say what comes first. Not for visual decisions (design-system,
   design-brief) or requirements (product-feature-spec).
 license: MIT
 metadata:

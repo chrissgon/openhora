@@ -3,8 +3,8 @@ name: core-orchestrator
 description: >
   If the project's AGENTS.md names gate.py, run it first and load this skill only at standard or
   large. Else load it FIRST, before answering, reading code or writing a file, on any request to
-  start, build, fix, design, plan, write, review, validate, improve, publish, schedule or send a
-  piece of work, even one naming an external system, and on any question about which skill fits,
+  start, build, implement, fix, design, plan, write, review, validate, improve, publish, schedule or send a
+  piece of work, even one naming an external system, and on any question about which skill fits or whether its inputs are in place,
   "where are we", "what's next" or "what can you do here", a request continuing a multi-phase
   effort, even when another skill's description matches or the user says not to run it yet. It names
   the route and what is found or missing, then stops; a code change goes on with a short card. Skip

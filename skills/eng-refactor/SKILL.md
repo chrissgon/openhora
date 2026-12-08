@@ -2,8 +2,8 @@
 name: eng-refactor
 description: >
   Change the shape of code without changing what it does. Use this skill when a request says
-  refactor, "tidy this up", "clean up", "simplify" or "remove the duplication", even with a fix
-  asked on the way (the skill keeps the fix out). It names the smell, agrees a target with the user,
+  refactor, "tidy this up", "clean up", "simplify", "remove the duplication" or "remove the dead code", even with a fix
+  asked on the way (the skill keeps the fix out), and when asked what is worth refactoring. It names the smell, agrees a target with the user,
   records the checks before, changes one kind of thing at a time and shows the same checks green
   after.
 license: MIT
