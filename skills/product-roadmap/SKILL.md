@@ -4,8 +4,8 @@ description: >
   Order a product's features into releases from the PRD: what ships together, in what sequence and
   why, an exit criterion per release, dependencies and risks, and no dates unless a source gives
   them. Use this skill after product-prd and the feature specs, when someone asks what ships
-  first, how to phase a launch or for a roadmap, or to re-plan when scope changes. Not for tasks
-  (product-backlog) or scope (product-prd).
+  first, how to phase a launch or for a roadmap, plan or timeline, or to re-plan when scope
+  changes. Not for tasks (product-backlog) or deciding scope (product-prd, core-clarify).
 license: MIT
 metadata:
   area: product
