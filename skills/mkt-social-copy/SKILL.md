@@ -4,8 +4,9 @@ description: >
   Write social media posts in a person's or a brand's voice: a post, a caption, or a script for a
   reel or short video, for any platform, from an approved calendar slot or a topic the person
   gives, every number and claim traced to a source and the brand checks run by script. Use this
-  skill when someone asks to write, draft or rewrite a post, even from just an idea. Not for
-  topics (mkt-content-plan), publishing (mkt-publish) or replies to comments (mkt-engage).
+  skill when someone asks to write, draft, rewrite or make punchier a post, even from just an
+  idea. Not for topics (mkt-content-plan), editing the video, publishing (mkt-publish) or replies
+  to comments (mkt-engage).
 license: MIT
 metadata:
   area: marketing

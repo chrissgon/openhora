@@ -2,10 +2,10 @@
 name: biz-gtm
 description: >
   Use this skill first, before answering from your own knowledge, when someone asks how to launch,
-  get the first customers, which channels to use or for a go-to-market plan ("how do I get my
-  first 10 paying users?"), even without "go-to-market". It scores channels on sourced facts and
-  writes the launch plan. Not for who to sell to (biz-icp-positioning), prices (biz-business-
-  model) or copy (mkt-messaging).
+  get the first customers, which channels to use, where to find buyers or for a go-to-market plan
+  ("how do I get my first 10 paying users?"), even without "go-to-market". It scores channels on
+  sourced facts and writes the launch plan. Not for who to sell to (biz-icp-positioning), prices
+  (biz-business-model), copy (mkt-messaging) or posting (mkt-publish).
 license: MIT
 metadata:
   area: business

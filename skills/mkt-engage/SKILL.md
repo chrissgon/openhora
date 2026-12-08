@@ -4,9 +4,10 @@ description: >
   Draft replies to comments on a person's own social posts, even one pasted comment: classify
   each, draft in their voice and keep the reply in the approval inbox for their yes; only inside
   an engagement policy they approved once may a script send one on its own. Use this skill when
-  someone asks to answer, reply to, draft a reply to or handle comments, "set up auto replies",
-  "pause the auto replies", "renew the policy", "send the replies in my inbox", or the runtime
-  hands over a comment. Not for posts (mkt-social-copy).
+  someone asks to answer, reply to, draft a reply to or handle comments, "reply to people on my
+  posts", "set up auto replies", "pause the auto replies", "renew the policy", "send the replies
+  in my inbox", or the runtime hands over a comment. Not for posts (mkt-social-copy) or commenting
+  on other people's posts.
 license: MIT
 metadata:
   area: marketing
@@ -80,7 +81,7 @@ Progress:
       --comment-file <comment.json> --category <category> --language <language> --reply-file <reply.txt> \
       [--sources-file <sources.json>]
   ```
-  Pass `--sources-file` for `question_answerable_from_sources`; without it the gate answers `inbox`. An input of the reply created in this run (`docs/brand/voice.md` written by the router's plan before this skill ran) is never trusted for `auto`: it was created in this run when the router's note says `created in this run: <path>`, or when the state file's row of that input was written today with status `draft`; then keep every reply as `inbox`, whatever the gate prints, even under a standing policy. Keep the `idempotency_key` it prints.
+  Pass `--sources-file` for `question_answerable_from_sources`; without it the gate answers `inbox`. With no profile (Stop rule 2) or no strategy (Stop rule 3), keep every reply as `inbox`, whatever the gate prints. An input of the reply created in this run (`docs/brand/voice.md` written by the router's plan before this skill ran) is never trusted for `auto`: it was created in this run when the router's note says `created in this run: <path>`, or when the state file's row of that input was written today with status `draft`; then keep every reply as `inbox`, whatever the gate prints, even under a standing policy. Keep the `idempotency_key` it prints.
 - [ ] B6: `auto`, only when the profile and the strategy both exist (Stop rules 2 and 3) and no input of the reply was created in this run (B5); otherwise do B7: resolve the publisher by its class. `<workbench root>` is `WORKBENCH_ROOT`; when it is not set, the workbench path recorded as a decision in the state file; when neither exists, Stop rule 6. `python3 <workbench root>/providers/resolve.py --class publisher:<platform>` prints the path of the provider script, `<publisher>` (exit 3: no provider; treat the reply as `inbox`). Send the reply file as it is: `uv run <publisher> comment --platform <platform> --post-id <post_id> --parent-comment-id <parent_comment_id> --text-file <reply.txt> --idempotency-key <idempotency_key> --confirmed`. Then record the log entry (template below) with `"action": "auto_replied"`: `python3 <this skill's folder>/scripts/policy_gate.py record --log docs/marketing/engagement-log.jsonl --entry-file <entry.json>`. A provider error: record `failed` and do B7.
 - [ ] B7: `inbox`: keep the drafted reply where it outlives the session: `mkdir -p -m 700 .workbench-local/payloads/engage/<idempotency_key>`, copy `reply.txt` there, and run `git check-ignore -q .workbench-local/payloads/engage/<idempotency_key>/reply.txt`; exit 1 means git would commit it: add the line `.workbench-local/` to `.gitignore` and say so. Append the entry (template below) to `docs/marketing/engagement-inbox.md` and record `to_inbox` in the log. A reply the person approves from the inbox is sent only if that file's `sha256sum` still matches the entry (the confirmation gate), then recorded as `replied`.
 - [ ] B8: Self-check: every reply sent was `auto` in the gate's output for that exact file; every fact in a reply has a source; nothing was sent for a comment in the inbox; every count in the report comes from the gate's output or the log.
