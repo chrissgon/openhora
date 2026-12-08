@@ -1,11 +1,16 @@
 ---
 name: design-ux-flows
 description: >
-  Define a product's information architecture, screen inventory and user flows from its PRD and
-  specs, before any screen is drawn, with failure branches and the keyboard path. Use this skill at
-  the start of design, when someone asks for user flows, a site map, navigation, "how does the user
-  get from A to B" or which screens are needed, also with no PRD, to say what comes first. Not for visual decisions (design-system,
-  design-brief) or requirements (product-feature-spec).
+  Define the information architecture, the screen inventory and the user flows of a product
+  from its PRD and feature specs, before any screen is drawn: which pages exist and how they
+  nest, which screens the design must produce with their regions and states, and how each user
+  group moves through them step by step, including failure branches and the keyboard path.
+  Use this skill at the start of the design phase, when someone asks for user flows, a site map,
+  navigation structure, wireframe notes, "how does the user get from A to B", or which screens
+  are needed; also when a new feature changes navigation, and when flows are asked for with no
+  PRD, to say what comes first. Every node, screen and flow traces to a PRD feature, a spec
+  requirement or the user's words. Not for visual decisions (design-system, design-brief) or
+  requirements (product-feature-spec).
 license: MIT
 metadata:
   area: design
@@ -15,7 +20,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "1.3.0"
+  version: "1.2.0"
 ---
 
 # UX flows and information architecture

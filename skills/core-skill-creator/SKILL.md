@@ -1,11 +1,16 @@
 ---
 name: core-skill-creator
 description: >
-  Use this skill first, before reading the material the user points to, whenever the user asks to
-  make, add, rewrite, fix, improve or test a skill, to turn a transcript or a lesson into a skill,
-  before changing anything under `skills/`, when a draft needs its security step before its cases, or when a skill scored low, failed a gate or sits in
-  `needs a test` or `watch`. It grounds the skill in real material, validates it and runs its tests;
-  it refuses generic knowledge.
+  Use this skill first, before searching for or reading the material the user points to, whenever
+  the user asks to make, add, write, rewrite, fix, improve or test a skill, or to turn a
+  transcript, a correction or a lesson into a skill ("here is the transcript where you kept
+  getting X wrong, attached; turn what we learned into the Y skill"); before creating or
+  changing anything under `skills/`; when a draft needs its security step before its cases; when
+  a skill scored low, failed its gate or a guard, or sits in `needs a test` or `watch` ("X got
+  0.39 on one model, improve it"); when the orchestrator recorded a skill gap; or when a skill
+  failed on a real task. It grounds the skill in real material, scaffolds, validates, reviews
+  security, writes cases with tagged guards and runs the tests; it refuses to write a skill from
+  generic knowledge and says what is needed first.
 license: MIT
 metadata:
   area: core

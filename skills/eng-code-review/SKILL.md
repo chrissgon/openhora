@@ -1,11 +1,16 @@
 ---
 name: eng-code-review
 description: >
-  Review a code change before it merges (working tree, commits, branch, pull request or patch)
-  against its task and conventions: it measures the diff with a script, re-runs the checks, reads
-  the changed code and its consumers, and gives findings with evidence and a verdict. Use this skill
-  when the user says "review my changes", "review this PR", "is this ready to merge" or "LGTM?", or a flow reaches review. Not
-  for plans (core-critique) or a bug's cause (eng-root-cause).
+  Review a code change before it merges (working tree, commit range, branch, pull request or
+  patch) against its task, the design contracts and the project's conventions, from six
+  perspectives, plus a bug-fix checklist for a fix. It measures the diff with a script, re-runs
+  the project's checks instead of trusting the implementation report, reads the changed code and
+  its consumers, and returns findings with a location, quoted evidence, a severity and a fix,
+  closed by a verdict: approve, approve with changes or request changes. Use this skill when the
+  user says "review my changes", "check this patch", "review this PR", "is this ready to merge"
+  or "LGTM?", or when a flow reaches the review step after eng-implement, even for a change
+  called trivial. Not for plans or documents (core-critique), finding a bug's cause
+  (eng-root-cause) or fixing findings (eng-implement).
 license: MIT
 metadata:
   area: engineering
@@ -15,7 +20,7 @@ metadata:
   updates: []
   requires: [integration:vcs]
   side_effects: []
-  version: "1.5.0"
+  version: "1.4.0"
 ---
 
 # Code review
