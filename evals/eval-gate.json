@@ -9,6 +9,7 @@
   "runs": 3,
   "baseline_runs": 3,
   "baseline_margin": 0.2,
+  "extra_ca_evidence": true,
   "timeout_seconds": 1800,
   "retries": 2,
   "max_resumes": 3,
