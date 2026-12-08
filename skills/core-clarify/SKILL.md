@@ -4,7 +4,8 @@ description: >
   Interview the user about a plan, idea or request until goal, scope, constraints, decisions and
   open points are written down, every question with a recommended answer. Use this skill when the
   user asks to be grilled or interviewed, says "let's clarify X" or "what do you need to know", when
-  a request is ambiguous, and as the first phase of a flow that starts from a loose description.
+  a request is ambiguous, when the user asks for a brief written from what they said ("don't wait,
+  write the brief"), and as the first phase of a flow that starts from a loose description.
 license: MIT
 metadata:
   area: core
@@ -14,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # Clarify
@@ -70,7 +71,7 @@ Progress:
     --open "<question still open>"
   ```
   Repeat `--decision` and `--open` once per item. When it reports that there is no state file, do not create one: the decisions stay in the brief only; say so.
-  Then the glossary. When the user stated what a term of the project's business means (in the request, or in an answer recorded as a decision with `By` `user`), write it to `docs/product/glossary.md`. Make a folder with `mktemp -d` and write `entries.json` in it with the tool that writes files, never with a shell command: a JSON list with one object per term, `{"term": "<the term as the user writes it>", "means": "<the user's meaning, one sentence>", "avoid": ["<a word the user said not to use for it>"]}` (`avoid` may be `[]`). Then run:
+  Then the glossary. When the user stated what a term of the project's business means (in the request, or in an answer recorded as a decision with `By` `user`), write it to `docs/product/glossary.md`. Make a folder with `mktemp -d` and write `entries.json` in it with the tool that writes files, never with a shell command: a JSON list with one object per term, `{"term": "<the term as the user writes it>", "means": "<the user's meaning, one sentence>", "avoid": ["<a word the user said not to use for it, or a thing the user said this term never means>"]}` (`avoid` may be `[]`). Then run:
   ```bash
   python3 <this skill's folder>/scripts/clarify.py glossary --file docs/product/glossary.md \
     --entries <that folder>/entries.json --language <the brief's Language tag> --state docs/workbench/state.md
