@@ -4,8 +4,7 @@ description: >
   Bring the documentation in line with a code change: find every document the change makes false or
   incomplete, verify each claim by running it, and edit in the project's conventions. Use this skill
   after a change is implemented and before release, or when someone asks "update the docs for this"
-  or "does the documentation still hold". When the feature is not built yet, it says the docs follow
-  the implementation.
+  or "does the documentation still hold". Use it too when someone asks to document a feature not built yet: it decides what may be written now.
 license: MIT
 metadata:
   area: engineering
@@ -15,7 +14,7 @@ metadata:
   updates: [docs/engineering/plans/<task>.md]
   requires: []
   side_effects: []
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # Documentation
@@ -27,7 +26,7 @@ Leave no sentence that a change made wrong, and no new behaviour undocumented, i
 ## When not to use
 
 - Documenting a whole feature or system from nothing (a new product's guides): a documentation plan with the user, not a change-driven update.
-- The change is not implemented yet: documentation written against intended code describes code that may never exist; run after `eng-implement`.
+- The change is not implemented yet: use this skill anyway; Stop rule 1 answers and writes nothing, and the documentation follows `eng-implement`.
 - The release notes themselves: `ops-release` (planned). When the changelog is generated from commits, this skill only proposes the commit message.
 
 ## Inputs
