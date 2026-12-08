@@ -14,7 +14,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "1.3.0"
+  version: "2.0.0"
 ---
 
 # Research
@@ -27,7 +27,7 @@ Replace "I believe" with "source [3] says, as of this date". The brief is writte
 
 - The answer is in the repository, an artifact or the state file: read it; that is not research.
 - The question is about the user's own intent or preferences: `core-clarify`.
-- A single well-known fact with no consequence for a decision: answer inline, cite one source.
+- A single well-known fact with no consequence for a decision: answer inline, cite one source. A figure the user asks you to confirm or will publish is never this case.
 
 ## Inputs
 
@@ -45,7 +45,7 @@ Check these before creating or editing any file, and again before replying. They
 
 1. **The question or the decision is missing.** If the request gives no question that can be stated in one sentence (a topic alone, such as "research AI in education"), or names no decision or consumer and the state file records none, write no file and run no search: reply with the template below, at most three questions, each with a recommended answer, and stop until the user answers. A "go", "proceed" or "use your judgement" is not an answer to a question and does not accept the recommendation: ask again. "Yes", or "yes to all", after the questions were shown accepts the recommendations it covers. When the question and the decision are clear and only parts of the scope are missing (geography, period, language), do not stop: use the defaults of step 2 and mark them `assumed` on the Scope line.
 
-The reply that asks:
+The reply that asks, and nothing after its last question:
 
 ```markdown
 Search capability: <full | partial (<what works and what does not>) | none>
@@ -71,13 +71,13 @@ Progress:
 - [ ] Step 6: Measure what is measurable instead of quoting it: download counts from the package registry's API, versions and licenses from the registry, file sizes by fetching the published file and compressing it locally, prices from the vendor's page. A measurement is a tier 1 source; write the exact command under "Method". When a secondary figure disagrees with a measurement, the measurement wins and the disagreement goes under "Contradictions". Measurements need no search, so they are made in degraded mode too.
 - [ ] Step 7: Verify. A key claim needs two independent sources; ten outlets repeating one press release are one source. Classify every claim as `fact` (measured, primary), `estimate` (modelled or projected, method stated or not) or `opinion`. Mark any claim backed by a single source with the literal tag `single-source` next to its citation. A trend ("growing", "declining", "the leading position") is an `opinion` unless two dated measurements over time show it. A sentence that extends a source past what it measured is not supported: drop it or move it to `opinion`. Flag anything older than the recency threshold (12 months for technology, market and pricing data; 3 years for regulation and standards unless amended) next to the claim, with the words `older than <n> months`.
 - [ ] Step 8: Where sources disagree, record both values, each with its citation, and the likely reason (different method, period, definition). Do not average them or pick one silently.
-- [ ] Step 9: Synthesize per sub-question with a confidence level: `high` (two or more tier 1–2 sources, recent, agreeing), `medium` (one strong source, or agreeing weaker ones), `low` (single or tier 3 source, old, or disputed). List what remains unknown and what the findings imply for the decision. An implication states a consequence of a cited finding and carries that finding's citation ("a per-seat price of X [2] sets the floor for the budget"), never a directive: no imperative verb, no "should", "must", "avoid" or "position around", no choice between options. The skill that asked decides. Only when the user says the figure will be published (a landing page, an ad, a pitch), add one line stating that the public claim must cite its source and reproduce its exact wording, sample and period. When nothing was found, the sections hold exactly this:
+- [ ] Step 9: Synthesize per sub-question with a confidence level: `high` (two or more tier 1–2 sources, recent, agreeing), `medium` (one strong source, or agreeing weaker ones), `low` (single or tier 3 source, old, or disputed). List what remains unknown and what the findings imply for the decision. An implication states a consequence of a cited finding and carries that finding's citation ("a per-seat price of X [2] sets the floor for the budget"), never a directive: no imperative verb, no "should", "must", "avoid" or "position around", no choice between options. The skill that asked decides. Only when the user says the figure will be published (a landing page, an ad, a pitch), write the template's `Publication note:` line, never as a bullet of Implications. When nothing was found, the sections hold exactly this:
   - "Answer in brief": one line, `- Nothing established: <why>`.
   - "Findings": under each sub-question, `- not established`.
   - "Contradictions": `- none found`. "Implications": `- none: no finding to draw a consequence from`.
   - What you recall from training (vendors, price models, figures) goes only under "Unverified background", each line starting `Assumption:`, with no URL and no date.
 - [ ] Step 10: Write the brief from the template below to `docs/workbench/research/<topic>.md`. If `docs/workbench/state.md` exists, add the brief's row to its "Artifacts" table, or update the row when it is there, in the state file's own format: `| docs/workbench/research/<topic>.md | core-research | draft | <date> |`. Change nothing else in the state file; if it does not exist, do not create it.
-- [ ] Step 11: Check: `python3 <this skill's folder>/scripts/check_brief.py --file docs/workbench/research/<topic>.md --report docs/workbench/research/<topic>.check.json`. Fix every error it prints and run it again until it prints `"ok": true`. It fails on a source line missing URL, publisher, publication date or `undated`, access date, tier or quote; on a placeholder URL; on a claim with no citation (a `not established` line is not a claim); on a claim with one source not tagged `single-source`; on an old source cited without an age flag; on a figure without a citation under "Contradictions" or "Implications"; on a directive in "Implications"; on an implication in a limited brief with no source; on a URL or publication date outside "Sources" and "Method"; and, below `full`, on a missing query plan. Then open every URL once more if fetching is available; remove any citation you cannot reproduce.
+- [ ] Step 11: Check: `python3 <this skill's folder>/scripts/check_brief.py --file docs/workbench/research/<topic>.md --report docs/workbench/research/<topic>.check.json`. Fix every error it prints and run it again until it prints `"ok": true`. It fails on a source line missing URL, publisher, publication date or `undated`, access date, tier or quote; on an empty quote; on a placeholder URL; on a claim with no citation (a `not established` line is not a claim); on a claim with one source not tagged `single-source`; on an old source cited without an age flag; on a figure without a citation under "Contradictions" or "Implications"; on a directive in "Implications"; on an implication in a limited brief with no source; on a URL or publication date outside "Sources" and "Method"; and, below `full`, on a missing query plan. Then open every URL once more if fetching is available; remove any citation you cannot reproduce.
 - [ ] Step 12: Self-check against "Quality criteria": list every number, name and claim in the brief and in the reply, and where each came from (a source `[n]`, a measurement, the user's words); remove or move to "Unverified background" what has no origin. Every figure in the reply carries the `[n]` it has in the brief. Fix, then re-check.
 - [ ] Step 13: Reply with the reply template under "Output template". The self-check comes before the reply, never after it.
 
@@ -115,6 +115,10 @@ Write to `docs/workbench/research/<topic>.md`:
 
 ## Implications for <decision>
 - <a consequence of a cited finding, with its [n]; no "should", "must", "avoid" or "position around"> | none: no finding to draw a consequence from
+
+## Publication note
+Only when the user says the figure will be published; else leave the section out.
+Publication note: a public claim must cite its source [n] and reproduce its exact wording, sample and period.
 
 ## Unverified background
 Only in limited mode. From training knowledge, not checked against a source, each line starting `Assumption:`.

@@ -100,6 +100,16 @@ def test_each_missing_source_field_is_an_error(tmp_path, field, broken, fragment
     one_error(tmp_path, brief(sources=broken), fragment)
 
 
+@pytest.mark.parametrize("quote", ["none retrieved", "N/A", "", "not retrieved", "Unavailable"])
+def test_an_empty_quote_is_an_error(tmp_path, quote):
+    broken = GOOD_SOURCES.replace('Quote: "Tailwind CSS: 62% used"', "Quote: " + quote)
+    one_error(tmp_path, brief(sources=broken), "source [1]: the quote is empty")
+
+
+def test_an_ordinary_quote_passes(tmp_path):
+    proc, data = run(tmp_path, brief())
+    assert not any("quote is empty" in e for e in data["errors"])
+
 def test_a_claim_without_a_citation_is_an_error(tmp_path):
     one_error(tmp_path, brief(answer="- Tailwind leads the market (fact) — confidence: high"),
               "claim without a citation in 'Answer in brief'")

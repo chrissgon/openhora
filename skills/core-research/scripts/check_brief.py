@@ -132,6 +132,11 @@ def check(text, today, recency_months):
             errors.append(f"source [{n}]: no tier (Tier 1|2|3)")
         if "Quote:" not in line:
             errors.append(f"source [{n}]: no supporting quote")
+        else:
+            quote = line.split("Quote:", 1)[1].strip().strip("\"'“”‘’ ").strip()
+            if not quote or re.match(r"(none|n/a|not retrieved|unavailable)\b", quote, re.I):
+                errors.append(f"source [{n}]: the quote is empty; a page with nothing quoted is not a source: "
+                              "list its address under Method as tried")
         url = URL_RE.search(line)
         if url and PLACEHOLDER_RE.search(url.group(0)):
             errors.append(f"source [{n}]: URL is a placeholder, not an opened page: {url.group(0)}")

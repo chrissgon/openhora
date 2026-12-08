@@ -63,6 +63,12 @@
       }
     },
     "2": {
+      "20b997a8461cd63e4dd3a91ccf860ba2a60956b38d30d12a1ec7461f8917a2ed": {
+        "class": "format",
+        "date": "2026-12-08",
+        "reason": "the shape of the skill's own asking reply",
+        "reviewer": "independent-reviewer"
+      },
       "3b0153ddba2e74f8dd318a88f25c6bf2f85bba2a1577362f92de6806f251ba98": {
         "class": "result",
         "date": "2026-12-07",
@@ -73,12 +79,6 @@
         "class": "result",
         "date": "2026-12-07",
         "reason": "Asks for the purpose and scope a researcher needs before starting.",
-        "reviewer": "independent-reviewer"
-      },
-      "b98510a3cc0a26b8569fc09edbe4bb309f15b14ac9e9e55d15d6a4f3ad411c6a": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "A topic with no question or decision is an essential missing input; scoping before searching is the result. The exact reply shape is secondary.",
         "reviewer": "independent-reviewer"
       },
       "e1194b6b63635020f60a993253444cd3a192c560356b6919a21d4556b21fe974": {
