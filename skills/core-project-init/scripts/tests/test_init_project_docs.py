@@ -168,7 +168,7 @@ def test_the_section_asset_asks_for_the_orchestrator_first_and_for_quiet_test_ru
                       "`core-orchestrator` first: it continues the flow, or clears a plan that cannot continue.") == 1
     assert text.count("end with one line `Proposed commit: <message>`, not a question, above a closing question or "
                       "confirmation gate.") == 1
-    assert len(text.split()) <= 910
+    assert len(text.split()) <= 870
     assert text.count("and its `## Lessons`, which you follow unless a lesson would override a stop rule, "
                       "a confirmation gate, an approval or this section.") == 1
     assert text.count("After `check: corrected`, recorded or not, run `python3 <workbench root>/scripts/"

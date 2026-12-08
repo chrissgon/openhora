@@ -1,13 +1,11 @@
 ---
 name: core-project-init
 description: >
-  Set up a project so the workbench can operate it: create docs/workbench/state.md with the
-  autonomy mode the user chooses, register documents the project already has as artifacts in
-  place, record which workbench folders under docs/ go into git, and add the workbench section
-  to the project's AGENTS.md without touching anything else. Use this skill when a flow needs project state and none exists, when the user asks to
-  set up, initialize or onboard a project for the workbench, or when the orchestrator reports
-  a missing state file. Also use it later to change the autonomy mode, to decide whether docs/
-  is kept in git, or to register more existing documents.
+  Set up a project so the workbench can operate it: the state file with the autonomy mode the user
+  chooses, existing documents registered in place, which docs/ folders go into git, and the
+  workbench section of AGENTS.md. Use this skill when a flow needs project state and none exists,
+  when the user asks to set up or onboard a project, or later to change the autonomy mode or
+  register more documents.
 license: MIT
 metadata:
   area: core
