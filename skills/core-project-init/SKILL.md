@@ -4,8 +4,9 @@ description: >
   Set up a project so the workbench can operate it: the state file with the autonomy mode the user
   chooses, existing documents registered in place, which docs/ folders go into git, and the
   workbench section of AGENTS.md. Use this skill when a flow needs project state and none exists,
-  when the user asks to set up or onboard a project, or later to change the autonomy mode or
-  register more documents.
+  when the orchestrator reports a missing state file, when the user asks to set up or onboard a
+  project, or later to change the autonomy mode, decide whether docs/ is kept in git or register
+  more documents.
 license: MIT
 metadata:
   area: core

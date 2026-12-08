@@ -3,12 +3,12 @@ name: core-orchestrator
 description: >
   If the project's AGENTS.md names gate.py, run it first and load this skill only at standard or
   large. Else load it FIRST, before answering, reading code or writing a file, on any request to
-  start, build, fix, design, plan, write, review, improve, publish or send a piece of work, even one
-  naming an external system, and on any question about which skill fits, "where are we", "what's
-  next" or "what can you do here", even when another skill's description matches or the user says
-  not to run it yet. It names the route and what is found or missing, then stops; a code change goes
-  on with a short card. Skip it only for a one-step request with no specialized knowledge and no
-  side effects.
+  start, build, fix, design, plan, write, review, validate, improve, publish, schedule or send a
+  piece of work, even one naming an external system, and on any question about which skill fits,
+  "where are we", "what's next" or "what can you do here", a request continuing a multi-phase
+  effort, even when another skill's description matches or the user says not to run it yet. It names
+  the route and what is found or missing, then stops; a code change goes on with a short card. Skip
+  it only for a one-step request with no specialized knowledge and no side effects.
 license: MIT
 metadata:
   area: core
@@ -82,7 +82,7 @@ Progress:
   | A change to existing code that you describe, with the check that proves it, to its pull request | flow-code-change |
 
   Any other request, or one that also fits a row that is not a code row (a ticket, a review, a design, a security alert, a new codebase), reads [references/routing.md](references/routing.md) and matches a row there.
-- [ ] Step 4: Pick the skill from the routing table row and copy its name exactly as written there, without the `(planned)` mark; never compose, extend or abbreviate a name (there is no `-validator`, `-checker` or `-helper` variant of any skill). Then check that it is installed: look at the list of skills available in this session, or at the skills directories in the project and the user's home. Otherwise, or when it is marked `(planned)`: Stop rule 2; never mark it `ready`.
+- [ ] Step 4: Pick the skill from the routing table row and copy its name exactly as written there, without the `(planned)` mark; never compose, extend or abbreviate a name (there is no `-validator`, `-checker` or `-helper` variant of any skill). Then check that it is installed: look at the list of skills available in this session, or at the skills directories in the project and the user's home. A skill you did not see installed, or one marked `(planned)`: Stop rule 2; never mark it `ready`.
 - [ ] Step 5: Check what the installed skill needs. Open its `SKILL.md` frontmatter only (the lines between the two `---` marks): never read the skill's body, never write a file, and never open the file or document the request points to (not even to check a date or field). Check each input by existence only: list the files and folders; a read is not a check. Note each path of `metadata.inputs` and `metadata.updates` as `found` or `missing` (a placeholder such as `<feature>` matches any file). Write a missing path as `missing <path> (written by <owning skill>)`, the owner from its "Artifact" row of [references/owners.md](references/owners.md) (same placeholder rule), or as `missing <path> (no built skill writes it)` when no row has it. For each class in `metadata.requires`, or that the request implies when the skill is not installed, read [references/requires.md](references/requires.md) and follow it. Missing inputs and requirements never block routing; you only report them.
 - [ ] Step 5, plan check: read [references/needs.md](references/needs.md) now (the routed skill's body is no substitute for it), and write the `Plan:` line as it says: for each missing input of the routed skill that its rows list, unless the row's `Not planned when` fits the request, take its owner from references/owners.md. When that owner is installed (step 4) and its own rows list no missing input, write the `Plan:` line; otherwise no plan, and Next names the owner.
 - [ ] Step 6: Choose the sources. Skip this step when the request carries no catalog of sources. Otherwise read [references/sources.md](references/sources.md) and follow it. A request that continues the current flow (step 1) comes here and goes on to step 8; not a plan (step 1).
@@ -113,7 +113,7 @@ Approve the route only if all of the following hold:
 
 - Exactly one skill is named as the route, with its shape word, `ready` or `pending`; or `Route: none` under Stop rule 3; or the shape is `direct`. The name appears verbatim in `references/routing.md`.
 - "Why" names the intent and the area, not keywords from the request.
-- None of the routed skill's work was done in the routing block or the card, and nothing with a side effect was executed. No question or offer concerns the time, account or means of a side effect. The block says nothing about what the routed skill's input holds: no finding, risk, gap, date or fact check of it; that is the routed skill's to judge.
+- None of the routed skill's work was done in the routing block or the card, and nothing with a side effect was executed. No question or offer concerns the time, account or means of a side effect, and Next never offers to schedule or publish, now or after a yes. The block says nothing about what the routed skill's input holds: no finding, risk, gap, date or fact check of it; that is the routed skill's to judge.
 - Every missing input and unsatisfied requirement is stated, each missing input with the skill that writes it; none blocked the route.
 - Every question in Next carries `Recommended:` with a reason; every requirement class is spelled exactly as in `references/requirement-classes.md`, with one of the three status words.
 - A `Plan:` line names one installed owner from references/needs.md and the routed skill, never an owner's owner, and the route stays the requested skill; Next announces it and asks nothing.
