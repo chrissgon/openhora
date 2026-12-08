@@ -4,7 +4,7 @@ description: >
   Review a code change before it merges (working tree, commits, branch, pull request or patch)
   against its task and conventions: it measures the diff with a script, re-runs the checks, reads
   the changed code and its consumers, and gives findings with evidence and a verdict. Use this skill
-  when the user says "review my changes", "review this PR" or "LGTM?", or a flow reaches review. Not
+  when the user says "review my changes", "review this PR", "is this ready to merge" or "LGTM?", or a flow reaches review. Not
   for plans (core-critique) or a bug's cause (eng-root-cause).
 license: MIT
 metadata:
