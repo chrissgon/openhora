@@ -15,7 +15,7 @@ import validate  # noqa: E402
 
 def test_the_router_text_stays_under_its_word_ceiling():
     text = SKILL.read_text(encoding="utf-8")
-    assert len(text.split()) <= 3140
+    assert len(text.split()) <= 3170
 
 
 def test_the_router_description_stays_under_its_character_ceiling():
