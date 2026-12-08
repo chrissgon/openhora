@@ -1,15 +1,11 @@
 ---
 name: ops-ci-pipeline
 description: >
-  Set up or change a project's CI/CD pipeline so that the build the tests ran on is the build that
-  is deployed, after asking the decisions the request leaves open (a preview per pull request or a
-  shared branch, which checks block a merge, how the main branch is protected), with a checklist of
-  the host and repository settings only the user can apply (secrets, stopping the host's own
-  builds, branch protection). Use this skill when someone asks
-  "set up CI", "deploy pipeline", "protect main", "preview per PR", "GitHub Actions",
-  or when a deploy reached production without the tests running. Also use it when a CI run fails
-  in a way nobody can read, passes locally and fails on the runner, or a job reports "The
-  operation was canceled" and someone asks to fix the workflow.
+  Set up or change a project's CI/CD pipeline so that the build the tests ran on is the build
+  deployed, asking the open decisions first, with a checklist of the settings only the user can
+  apply. Use this skill when someone asks "set up CI", "deploy pipeline", "protect main", "preview
+  per PR" or "GitHub Actions", when a deploy skipped the tests, or when a CI run fails in a way
+  nobody can read or reports "The operation was canceled".
 license: MIT
 metadata:
   area: delivery
@@ -19,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md, docs/engineering/plans/<task>.md]
   requires: [integration:vcs, search:web]
   side_effects: [push, deploy]
-  version: "3.1.0"
+  version: "3.2.0"
 ---
 
 # CI pipeline

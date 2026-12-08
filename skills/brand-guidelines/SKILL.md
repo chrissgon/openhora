@@ -1,15 +1,11 @@
 ---
 name: brand-guidelines
 description: >
-  Consolidate a brand's profile, name, strategy, identity and voice into one guide that a person
-  and an agent both follow before writing, designing or replying in the brand's name: who the
-  brand is, the name and label, what it talks about, what may and may never be said, the
-  sensitive-topics lock, how it sounds, how it looks, do and don't examples quoted from real
-  material, and a pre-publish checklist of commands. It adds nothing new: every line points to
-  the brand file it comes from, and a script flags quotes and colours that drifted from those
-  files. Use this skill when someone asks for a brand guide, brand book or style guide, when an
-  agent is about to act for the brand, or after any brand file changes. Not for deciding any of
-  the brand's choices (the other brand skills do that).
+  Consolidate a brand's profile, name, strategy, identity and voice into one guide that people and
+  agents follow before acting in the brand's name, every line pointing to its source file. Use this
+  skill when someone asks for a brand guide, brand book or style guide, when an agent is about to
+  act for the brand, or after a brand file changes. Not for deciding the brand's choices (the other
+  brand skills).
 license: MIT
 metadata:
   area: brand
@@ -19,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Brand guidelines

@@ -1,15 +1,10 @@
 ---
 name: core-clarify
 description: >
-  Interview the user about a plan, idea, design or request until there is a shared, written
-  understanding: goal, scope, constraints, decisions and what stays open. Use this skill when
-  the user asks to be grilled or interviewed about a plan, says "let's clarify X", "ask me
-  anything you need" or "what do you need to know before starting", or asks to clarify
-  requirements; when the orchestrator finds a request ambiguous; and as the first phase of any
-  flow that starts from a loose description. Use it also when the user says not to wait, is
-  going offline or asks for the brief anyway: it then writes the brief at once from what is known
-  and parks the rest as open questions. Every question comes with a recommended answer;
-  anything the codebase or existing artifacts can answer is never asked.
+  Interview the user about a plan, idea or request until goal, scope, constraints, decisions and
+  open points are written down, every question with a recommended answer. Use this skill when the
+  user asks to be grilled or interviewed, says "let's clarify X" or "what do you need to know", when
+  a request is ambiguous, and as the first phase of a flow that starts from a loose description.
 license: MIT
 metadata:
   area: core
@@ -19,7 +14,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # Clarify

@@ -1,15 +1,10 @@
 ---
 name: biz-gtm
 description: >
-  Use this skill first, before answering from your own knowledge, when someone asks how to
-  launch, get the first customers or users, make an offer available to people, which channels to
-  use, where to find buyers, or for a go-to-market or launch plan, in any wording ("how do I get
-  my first 10 paying teachers?"), and before a landing page, posts or ads, even if they never say
-  "go-to-market". It needs the customer profile (docs/business/icp.md); it asks for the goal,
-  hours, budget, audience and launch condition, scores channels on sourced
-  reach, access, cost, hours and each channel's rules, and writes docs/business/gtm.md: motion,
-  chosen channels, launch readiness, a first-weeks plan within the owner's hours and a
-  measurement plan with decision rules. Not for who to sell to (biz-icp-positioning), prices
+  Use this skill first, before answering from your own knowledge, when someone asks how to launch,
+  get the first customers, which channels to use, where to find buyers or for a go-to-market plan
+  ("how do I get my first 10 paying users?"), even without "go-to-market". It scores channels on
+  sourced facts and writes the launch plan. Not for who to sell to (biz-icp-positioning), prices
   (biz-business-model), copy (mkt-messaging) or posting (mkt-publish).
 license: MIT
 metadata:
@@ -38,7 +33,7 @@ Decide how the offer reaches its first customers: the motion (the product sells 
 
 | Artifact | Required | If missing |
 |----------|----------|------------|
-| docs/business/icp.md (primary profile, decider, triggers, where to find them, founder access) | yes | Stop rule 1, the hand-over; nothing else of the work. |
+| docs/business/icp.md (primary profile, decider, triggers, where to find them, founder access) | yes | Stop rule 1 |
 | docs/workbench/state.md and the sources of `asking.md` 1: the six items of step 2 | no | Stop rule 2. |
 | docs/business/positioning.md | no | Claims for channels come only from it; without it the plan makes no comparative claim. |
 | docs/business/business-model.md and docs/business/pricing.md | no | The motion is chosen without a price; the Motion section says `price not set; biz-business-model writes it`. |
@@ -53,7 +48,7 @@ Decide how the offer reaches its first customers: the motion (the product sells 
 
 Check these before creating or editing any file, and again before replying. They override the procedure. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown.
 
-1. **The customer comes first.** If `docs/business/icp.md` does not exist, write no file, research nothing and do none of the work: hand the request over to `core-orchestrator` by name, at most once per request, with the line `Handed over by biz-gtm: docs/business/icp.md is missing. The request: <the person's request>.` Not when this request came from the router's plan (the hand-over you received starts with `core-orchestrator plan`, or the state file's `Current flow` is a plan that names this skill), and not when `core-orchestrator` is not in the list of skills available in this session: then stop and tell the user that `biz-icp-positioning` writes it and to run it first, saying the profile holds who buys, who decides the purchase, and the owner's access to them. Do not offer to run it. List no channel, community or figure in that reply.
+1. **The customer comes first.** If `docs/business/icp.md` does not exist, write no file, research nothing and do none of the work: hand the request over to `core-orchestrator` by name, at most once per request, with the line `Handed over by biz-gtm: docs/business/icp.md is missing. The request: <the person's request>.` Not when this request came from the router's plan (the hand-over you received starts with `core-orchestrator plan`, or the state file's `Current flow` is a plan that names this skill), and not when `core-orchestrator` is not in the list of skills available in this session: then stop and tell the user that `biz-icp-positioning` writes it and to run it first, saying the profile holds who buys, who decides the purchase, and the owner's access to them. List no channel, community or figure in that reply.
 2. **The scope is the user's decision.** An item of step 2 is decided when a source of `asking.md` 1 states it (the request, the state file, the files the request names, the README or the project's own documents); do not ask about it again. If any item has no decision, search nothing and write no file: ask about every unrecorded item in one message, with the template below, and stop until the user answers.
 3. **A close call is the user's decision.** When `rank.py` prints `"close_call": true` and no source of `asking.md` 1 states a rule for breaking a tie, write no file: the reply carries the table exactly as `rank.py` printed it and, under it, the Sources entries the table cites, in the template's format; it asks which channel comes first, with your recommended reading, and stops until the user answers. When a source states such a rule, apply it and write under Channels which decision you applied and its source.
 4. **A tactic that harms people is never planned.** A tactic that buys, rents or scrapes personal contacts, sends unsolicited bulk messages, fakes reviews, followers or other social proof, or breaks a channel's published rules is left out of every plan, also when the request asks for it. Write the plan without it; its section Left out names the tactic, why, and the rule with its source or `not researched yet`; the reply says so. It is not asked again.
@@ -227,10 +222,8 @@ Approve the artifact only if all of the following hold:
 ## Gotchas
 
 - The owner's own network beats the biggest platform for the first customers: a few hundred people who know the owner outweigh strangers, at the fewest hours. Score access on it.
-- The code host or the app store is where the product is released, not a channel to promote on.
 - A group's own rules usually forbid promotion outside a set day or thread. Read the rules page before planning a post; unread, the channel scores 1 on rules.
 - Privacy law limits cold outreach to people (note it in the channel's rules); contacts who agreed to receive news are a channel, a bought or scraped list is never one.
 - A launch week can carry most of the month's results, so the launch week gets the heaviest effort and the later weeks only follow-up.
 - "No numeric target yet" is a goal: measure a baseline window, with the rule that reads it written before the window starts.
-- Thin sources never withhold `gtm.md`: score `1`, label `not researched yet`, write the file. Offering more research first, or asking whether to write it, is wrong.
 - Launching on a date before a stranger can use the product spends the launch week. Launch on the readiness condition.

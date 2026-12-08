@@ -1,15 +1,10 @@
 ---
 name: core-research
 description: >
-  Research a question and return a sourced brief: every claim cited with URL, publisher,
-  publication date and access date; key claims backed by two independent sources; facts
-  separated from estimates and opinions; contradictions and unknowns listed. Use this skill
-  whenever a decision needs facts from outside the repository: market size, competitors,
-  prices, adoption, regulations, library comparisons, best practices, or when the user asks
-  "is this true?", "confirm that ...", "is this number right?", "find sources for ..." or
-  "what do X charge?". Also use it when another skill needs evidence it does not have.
-  Without a web search capability it still produces a limited brief and says so; it never
-  invents a source.
+  Research a question and return a sourced brief: every claim cited with URL and dates, key claims
+  backed by two independent sources, facts separated from estimates, unknowns listed. Use this skill
+  when a decision needs facts from outside the repository (market, prices, regulations, library
+  comparisons) or the user asks "is this true?" or "find sources for". It never invents a source.
 license: MIT
 metadata:
   area: core
@@ -19,7 +14,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Research

@@ -1,15 +1,11 @@
 ---
 name: mkt-messaging
 description: >
-  Write the messaging of a product or a launch: the audience it speaks to, the promise, the
-  proof points with their sources, the sections of a landing page with purpose, headline, body,
-  demo and call to action, taglines and words to avoid, every claim traced to a research
-  brief, a product artifact, a measurement or the user's words. Use this skill when someone
-  asks for landing page copy, a value proposition, taglines, "what should the site say", a
-  launch message or the sections of a marketing page, before that page is designed. It never
-  invents a number, a customer or a comparison; what has no source becomes a question or is
-  left out. Not for the visual design of the page (design-brief), for positioning research
-  (core-research, biz-icp-positioning) or for publishing (mkt-publish).
+  Write the messaging of a product or launch: audience, promise, sourced proof points, landing page
+  sections with headline, body and call to action, taglines and words to avoid. Use this skill when
+  someone asks for landing page copy, a value proposition, taglines, "what should the site say" or a
+  launch message, before the page is designed. It never invents a number. Not for page design
+  (design-brief) or publishing (mkt-publish).
 license: MIT
 metadata:
   area: marketing
@@ -19,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Messaging

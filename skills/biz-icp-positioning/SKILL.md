@@ -1,18 +1,11 @@
 ---
 name: biz-icp-positioning
 description: >
-  Use this skill first, before answering from your own knowledge, whenever someone asks who
-  to sell to, which customers, niche or segment to target, for an ICP, a target customer or
-  personas for an offer, or "how do we stand out", in any wording ("who should I sell my
-  automation to?"), and before pricing, go-to-market, messaging or a landing page, even if
-  they never say "ICP". It asks for the segments, size band and access it cannot know,
-  compares candidate segments on sourced evidence (pain, reachable base, ability to pay,
-  incumbents, reach, regulation), writes docs/business/icp.md with a primary and a secondary
-  profile, who not to sell to and a plan to validate it in customer conversations, and
-  docs/business/positioning.md with the alternatives buyers use today and only the
-  differentiators the business can truly claim. The profile stays a hypothesis until
-  customers confirm it. Not for sizing the market (biz-market-analysis) or writing copy
-  (mkt-messaging).
+  Use this skill first, before answering from your own knowledge, when someone asks who to sell
+  to, which niche or segment, for an ICP, personas or "how do we stand out", even without "ICP".
+  It compares segments on sourced evidence and writes the customer profile and the positioning, a
+  hypothesis until customers confirm it. Not for market size (biz-market-analysis) or copy (mkt-
+  messaging).
 license: MIT
 metadata:
   area: business
@@ -42,7 +35,7 @@ Pick the customers the business goes after first and say, truthfully, why they s
 
 | Artifact | Required | If missing |
 |----------|----------|------------|
-| docs/business/market.md | no | The offer and the segments come from the request or the project's own notes (`asking.md` 1) when they state them, with the Gap line (`asking.md` 2); else Stop rule 1 asks for them, and the message says that `docs/business/market.md` does not exist and that `biz-market-analysis` writes it. |
+| docs/business/market.md | no | Offer and segments from a source of `asking.md` 1, with the Gap line (`asking.md` 2); else Stop rule 1, whose message names `biz-market-analysis` as its writer. |
 | docs/workbench/state.md, the request and the project's own notes: decisions on offer, job, segments, size band, founder access, name, validation, how to break a tie | no | Stop rule 1. |
 | The project language: the task's `Project language:` or `Language of this deliverable:` line; else the `language` key of `docs/workbench/runtime.json`; else English | no | English for a new artifact; an artifact being updated keeps its own language. Reply in the user's language. |
 | docs/workbench/research/*.md on these segments | no | Research in step 4; reuse cited claims instead of searching again. |
@@ -239,9 +232,6 @@ Approve the artifacts only if all of the following hold:
 ## Gotchas
 
 - Combining two facts into a product ("most sell over a messaging app" + "this segment has manual rework" = "build them a messaging assistant") is an assumption, even when each fact is sourced. A user who sees the leap reopens the choice.
-- Size filters lie when the law lets businesses work through partners instead of employees: a salon's team can be registered as individual micro-entrepreneurs. Check the legal structure before trusting "with employees".
-- The strongest competitor for a small automation service is often a feature inside the software the segment already pays for (a scheduling system's reminders, an ordering platform's bot). Find its price before scoring incumbents.
 - A platform that owns the channel can also own the bot (an ordering marketplace buying a messaging-bot company). Buyers' distrust of that is a positioning angle, but only with a dated source.
 - Professional councils regulate advertising and AI use (no promised results, no AI delivering diagnoses, no outbound telemarketing). Read the official text; it changes what the offer may do, not only what the ads may say.
-- A founder with no contacts reaches segments through public registries, map listings, associations and events; score reach on those, not on the size of the segment.
 - A rule stated from memory in the reply ("advertising was liberalised", "article 92") reads as a finding. Until it is researched it is `not researched yet`.

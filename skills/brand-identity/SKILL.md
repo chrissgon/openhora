@@ -1,15 +1,11 @@
 ---
 name: brand-identity
 description: >
-  Define the visual identity of a person or a brand and prove it on a first real piece: colours
-  with WCAG contrast computed per use, typefaces with their licences checked, the recurring
-  elements, the formats with their safe areas, and machine-readable tokens, all derived from an
-  existing design system when the brand has one. Produces the pieces as HTML rendered to exact-size
-  images, in variants the person chooses from. Use this skill when someone needs a cover or banner,
-  a visual style for posts, colours or fonts for their brand, a look for their site, or asks what
-  their brand should look like, even if they never say "identity". Not for the voice
-  (brand-voice), a full design system for a product (design-system) or the layout of an
-  application (design-brief).
+  Define a brand's visual identity and prove it on a first real piece: colours with computed
+  contrast, licensed typefaces, recurring elements, formats and tokens, rendered as variants. Use
+  this skill when someone needs a cover or banner, a visual style, colours or fonts for a brand, or
+  asks what their brand should look like. Not for the voice (brand-voice), a product design system
+  (design-system) or app layout (design-brief).
 license: MIT
 metadata:
   area: brand
@@ -19,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "1.5.0"
+  version: "1.6.0"
 ---
 
 # Brand identity

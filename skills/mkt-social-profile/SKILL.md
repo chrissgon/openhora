@@ -1,16 +1,11 @@
 ---
 name: mkt-social-profile
 description: >
-  Review, audit and rewrite a person's or a brand's social profile, network by network. Use this skill
-  when someone asks to review, audit, fix, rewrite or update a profile: the bio, the name field, the
-  headline, the about text, the link or the link page, pinned posts, highlights, the photo or the cover,
-  in any wording ("fix my bio", "review my profile on <network>", "update my profiles to the new
-  positioning"), even for one field. It reads the brand's label and claim rules, compares
-  every visible piece the person shows (text or screenshots) with them and with the decided link, writes
-  each replacement text in full inside the platform's limits, checked by script, and lists what the
-  person changes by hand. It never changes a profile or looks one up online. Not for the label
-  (brand-strategy), handles (brand-name), the photo or cover image (design-brief) or posts
-  (mkt-social-copy).
+  Review, audit and rewrite a person's or a brand's social profile, network by network: bio, name
+  field, headline, about text, link, pinned posts, photo or cover. Use this skill when someone asks
+  to review, fix or update a profile, even one field ("fix my bio"). It writes each replacement in
+  full within the platform's limits and never changes a profile itself. Not for the label
+  (brand-strategy), handles (brand-name) or posts (mkt-social-copy).
 license: MIT
 metadata:
   area: marketing
@@ -20,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Social profiles

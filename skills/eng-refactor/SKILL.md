@@ -1,14 +1,11 @@
 ---
 name: eng-refactor
 description: >
-  Change the shape of code without changing what it does. Use this skill whenever a request
-  says refactor, "tidy this up", "clean up", "simplify" or "remove the duplication", including a
-  request that also asks for a fix on the way ("refactor due.js and fix the bug"): the skill
-  keeps the fix out of the refactor. It names the smell with the evidence that removing it
-  changes nothing, gets the user's agreement on a target it chose itself, records the
-  project's full check and measurements before, makes one kind of change at a time, and shows
-  the same check green and the measurements after. Also use it to propose a target when asked
-  what is worth refactoring.
+  Change the shape of code without changing what it does. Use this skill when a request says
+  refactor, "tidy this up", "clean up", "simplify", "remove the duplication" or "remove the dead code", even with a fix
+  asked on the way (the skill keeps the fix out), and when asked what is worth refactoring. It names the smell, agrees a target with the user,
+  records the checks before, changes one kind of thing at a time and shows the same checks green
+  after.
 license: MIT
 metadata:
   area: engineering
@@ -18,7 +15,7 @@ metadata:
   updates: [docs/engineering/plans/<task>.md]
   requires: []
   side_effects: []
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Refactor

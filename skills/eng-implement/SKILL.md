@@ -1,18 +1,11 @@
 ---
 name: eng-implement
 description: >
-  Use this skill first, before looking the task up or reading the code, whenever someone asks
-  to implement, build, code or fix something concrete: a backlog task named by its id
-  ("implement T-12", "do T-ab-3"), a spike or any other task of the backlog, a fix plan with a
-  confirmed cause and a failing test, a review finding, a failing test or check to make pass
-  ("just make it pass"), or a small change to existing code. With a task id, its first step
-  finds the task and its dependencies with its own script, so there is nothing to look up
-  before loading it. It makes the smallest change that makes the task's check pass, tests
-  first when the task specifies them, nothing outside the task's scope and the project's
-  conventions from its instruction file; it asks when the task leaves the user a decision,
-  runs the check before and after, and reports the changed files with the check's output
-  quoted. Not for designing (eng-architecture), for exploring (eng-codebase-map) or for
-  reviewing (eng-code-review).
+  Use this skill first, before looking the task up or reading the code, when someone asks to
+  implement, build, code or fix something concrete: a backlog task by id ("implement T-12"), a fix
+  plan with a confirmed cause, a review finding, a failing check to make pass, or a small change to
+  existing code. It makes the smallest change that passes the task's check and quotes the output.
+  Not for design (eng-architecture) or review (eng-code-review).
 license: MIT
 metadata:
   area: engineering
