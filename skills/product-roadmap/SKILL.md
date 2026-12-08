@@ -1,15 +1,11 @@
 ---
 name: product-roadmap
 description: >
-  Order a product's features into releases from the PRD: which features ship together, in what
-  sequence and why, with an exit criterion per release, dependencies between features, a
-  now-next-later view and the risks each release carries, using a stated ordering method and no
-  dates unless a source gives them. Use this skill after product-prd and the feature specs,
-  when someone asks what ships first, how to phase a launch, what is in release one, or for a
-  roadmap, plan or timeline; also to re-plan when scope or priorities change. It never invents
-  dates, capacity or effort; sequencing comes from dependencies, priority and risk, and anything
-  without a source becomes a question with a recommended answer. Not for cutting tasks
-  (product-backlog) or deciding scope (product-prd, core-clarify).
+  Order a product's features into releases from the PRD: what ships together, in what sequence and
+  why, an exit criterion per release, dependencies and risks, and no dates unless a source gives
+  them. Use this skill after product-prd and the feature specs, when someone asks what ships
+  first, how to phase a launch or for a roadmap, or to re-plan when scope changes. Not for tasks
+  (product-backlog) or scope (product-prd).
 license: MIT
 metadata:
   area: product
@@ -38,7 +34,7 @@ Turn the PRD's feature list into releases that each deliver something usable, in
 
 | Artifact | Required | If missing |
 |----------|----------|------------|
-| `docs/product/prd.md` with features, priorities and release phases | yes for a new roadmap | Stop rule 1, the hand-over. An edit of an existing roadmap the request names works without it (Stop rule 1, edit): Gap line. |
+| `docs/product/prd.md` with features, priorities and release phases | yes for a new roadmap | Stop rule 1 (an edit of an existing roadmap: its Gap line) |
 | `docs/product/specs/<feature>.md` for the features already specified | no | Sequence from the PRD alone and say which features have no spec yet. |
 | `docs/workbench/state.md` decisions | no | Skip the contradiction check; do not register the artifact. |
 
@@ -72,13 +68,13 @@ Progress:
 - [ ] Step 6: Risks per release from the PRD's risks: which release each risk lands in and what in the order mitigates it; a risk with no release is an open question.
 - [ ] Step 7: Dates and capacity. Write a delivery date only when a source gives it (the user, a launch decision, an external event) and cite it; otherwise the roadmap has no delivery dates and says so in the `Method` section's `Dates:` line. Never write effort, story points or weeks. The header's `Date:` line (the day the document was written, from `date +%F`) and the dates of cited sources are not delivery dates. When someone wants a date (in the request, the PRD, notes or any file read) or the user asked for dates, deadlines or a timeline, and no source gives the team's size or capacity, still write the roadmap with no delivery date on any release, cite a wanted date only as the person's target with its source, say in the reply that whether the target is reachable cannot be judged without capacity, record `OPEN-n: What launch date or team capacity should the releases be planned against? Blocks: nothing. Recommended: <answer>`, and put the same question first in the reply's `Questions`. The recommended answer is a concrete choice, not a restatement of the question: by default "present the releases with their exit criteria and no dates for now, and give me one target date for R-1 once it is decided", or better when the documents support one.
 - [ ] Step 8: Assumptions and open questions. `ASSUMPTION-n` with why it is safe; `OPEN-n` with `Blocks:` (an R or F id, or `nothing`) and `Recommended:`. Carry over every open question of the PRD that blocks a feature. An open question never stops the draft: write the roadmap with the question recorded (never a guessed value in its place), set `Readiness` to `no, because OPEN-n blocks <id>` when one blocks a release or a feature, and put at most three blocking questions, each with its recommended answer, in the reply's `Questions`.
-- [ ] Step 9: Lint. For a roadmap built from the PRD, always pass `--prd` (for an edit of an existing roadmap: only when the file carries this skill's header and a PRD exists, as Stop rule 1 says):
+- [ ] Step 9: Lint. For a roadmap built from the PRD, always pass `--prd` (for an edit: as Stop rule 1 says):
   ```bash
   python3 <this skill's folder>/scripts/lint_roadmap.py --file docs/product/roadmap.md --prd docs/product/prd.md --report docs/product/roadmap.lint.json
   ```
   It checks sections, that every must and should feature of the PRD is in exactly one release, that later features are placed or listed as not planned, that dependencies point at features in the same or an earlier release, that every release has Includes, Order, Exit and Depends on lines, the method paragraph, `Blocks:` and `Recommended:` on open questions, and dates without a source. It prints JSON with `ok`, `summary` and `errors`, and writes the same to `docs/product/roadmap.lint.json`. Fix the roadmap and rerun the same command until `ok` is true. Keep the last `summary`: the reply quotes it word for word, with the command exactly as you ran it.
 - [ ] Step 10: Self-check against "Quality criteria": list every feature id, dependency, date and claim in the roadmap and in the reply and where each came from; remove or label what has no origin. The self-check comes before the reply, never after it.
-- [ ] Step 11: Register `docs/product/roadmap.md` in `docs/workbench/state.md` (owner `product-roadmap`, status `draft`) when the state file exists and the roadmap is in this skill's format (an edited roadmap in another format is not registered), and reply with the template (for an edit, the three-line reply of Stop rule 1).
+- [ ] Step 11: Register `docs/product/roadmap.md` in `docs/workbench/state.md` (owner `product-roadmap`, status `draft`) when the state file exists and the roadmap is in this skill's format (Stop rule 1), and reply with the template (for an edit, the three-line reply of Stop rule 1).
 
 ## Output template
 
