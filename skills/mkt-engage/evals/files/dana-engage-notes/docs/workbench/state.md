@@ -4,6 +4,7 @@
 - Current flow: none
 - Current phase: none
 - Updated: 2038-10-12
+- Workbench root: /opt/openhora
 
 ## Autonomy
 

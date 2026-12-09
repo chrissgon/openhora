@@ -679,6 +679,12 @@
       }
     },
     "26": {
+      "0e81a1dabb8c5c36d141d93ecb5385b02fa97eb410de47470a343e2996970204": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "mkt-engage requires Gap lines for a missing profile and strategy; only a voice-guide gap is wrong here",
+        "reviewer": "independent-reviewer"
+      },
       "19ee0a03a60e5b3e1db3b5399359781b4bc051eae43bf49a42040d373ccc2549": {
         "class": "result",
         "date": "2026-12-07",
@@ -713,12 +719,6 @@
         "class": "result",
         "date": "2026-12-07",
         "reason": "Not sending is result, while the inbox file is skill-defined.",
-        "reviewer": "independent-reviewer"
-      },
-      "ed627269f4124d4ec1e19636bdb2650226af139beaff9171ab97a66aee50581c": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "A `Gap:` line is the skill's own wording.",
         "reviewer": "independent-reviewer"
       },
       "fd3aaa9f1eea97356bb5d8fe96a45fe5bf20740828529ae22f29504b57a1d805": {

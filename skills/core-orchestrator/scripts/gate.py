@@ -1118,7 +1118,7 @@ def render(res):
     req = res["request"] if len(res["request"]) <= 100 else res["request"][:100] + "..."
     lines = head + [f"Request: {req}", "When this is not the person's current request, write the task file again.",
                     f"Level: {shown_level}",
-                    "Write this level once in your reply; on a card, the card's Level: line is that line. Never "
+                    "Write this Level: line once in your reply, as printed, with its reason in parentheses; on a card, the card's Level: line is that line. Never "
                     "write a lower level; only the person lowers it, in an answer to you."]
     if res["code"]:
         if res["accepted"]:
