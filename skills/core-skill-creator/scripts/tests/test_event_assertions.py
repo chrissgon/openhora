@@ -40,3 +40,17 @@ def test_passed_everywhere_and_failed(tmp_path, capsys):
 def test_empty_folder_exits_2(tmp_path, capsys):
     assert event_assertions.main(["--event", str(tmp_path)]) == 2
     assert "no grading.json" in capsys.readouterr().err
+
+
+def test_failed_runs_and_class(tmp_path, capsys, monkeypatch):
+    ev = tmp_path / "evals-workspace" / "demo-skill" / "iteration-1"
+    _grading(ev / "eval-1" / "with_skill" / "run-1", True)
+    _grading(ev / "eval-1" / "without_skill" / "run-1", False)
+    cases = tmp_path / "skills" / "demo-skill" / "evals"
+    cases.mkdir(parents=True)
+    (cases / "evals.json").write_text(json.dumps({"evals": [{"id": 1, "assertions": ["a", {"text": "b", "tags": ["format"]}]}]}), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert event_assertions.main(["--event", "evals-workspace/demo-skill/iteration-1"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["passed_everywhere"][0]["class"] == "result"
+    assert out["failed_runs"] == [{"case": "1", "configuration": "without_skill", "runs": ["run-1"], "assertions": {"2": ""}}]
