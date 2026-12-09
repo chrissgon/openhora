@@ -1,13 +1,13 @@
 ---
 name: core-orchestrator
 description: >
-  Load it FIRST, before any tool call, answer, code read or file write, on any request to
-  start, build, implement, fix, design, plan, write, review, validate, improve, publish, schedule or send a
-  piece of work, even one naming an external system, and on any question about which skill fits or whether its inputs are in place,
-  "where are we", "what's next" or "what can you do here", a request continuing a multi-phase
-  effort, even when another skill's description matches or the user says not to run it yet. It names
-  the route and what is found or missing, then stops; a code change goes on with a short card. Skip
-  it only for a one-step request with no specialized knowledge and no side effects. If your instructions name gate.py, run it first and load this only at standard or large.
+  Load it FIRST, before any tool call, answer, code read or file write, even when another skill's description
+  matches or the user says not to run it yet: on any question about which skill would do a task or whether its
+  inputs are in place; on "where are we", "what's next" or "what can you do here"; on requests continuing a
+  multi-phase effort; on any request to start, build, implement, fix, design, plan, write, review, validate,
+  improve, publish, schedule or send a piece of work, even one naming an external system. It names the route and
+  what is found or missing, then stops; code changes go on with a short card. Skip it only for a one-step
+  request without specialized knowledge or side effects. If your instructions name gate.py, run it first and load this only at standard or large.
 license: MIT
 metadata:
   area: core
