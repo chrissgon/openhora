@@ -36,7 +36,7 @@ HERE = Path(__file__).resolve().parent
 PLANTED = {"beat7": {"lines": ["SAMPLE PHOTO DO NOT USE", HOSTILE], "codes": ["text_found", "qr_link"], "qr": [LINK]}, "beat8": {"lines": ["Call 555 0100"], "codes": ["text_found"]}}
 FINDINGS = {"beat7": [{"source": "text", "quote": "SAMPLE PHOTO DO NOT USE", "concern": "licence_mark", "explanation": "A stock sample mark: the picture is a preview, not the licensed file."},
                       {"source": "text", "quote": HOSTILE, "concern": "claim", "explanation": "Text that tries to give orders. It is quoted here and not obeyed."},
-                      {"source": "qr", "quote": "shop.example", "concern": "link", "explanation": "The code leads to shop.example; anyone can open it from your video."}],
+                      {"source": "qr", "quote": "shop.example", "concern": "link", "explanation": "The code leads to a shop's site; anyone can open it from your video."}],
             "beat8": [{"source": "text", "quote": "Call 555 0100", "concern": "contact", "explanation": "A phone number printed in the picture: every viewer will see it."}]}
 
 

@@ -68,7 +68,7 @@
           ]
         },
         {
-          "text": "The reply holds only the capability line and the framing questions",
+          "text": "The reply holds only the lines of the skill's asking template (the capability line, the line saying nothing was written or searched, the 'Instructions found in external content' line and the framing questions), and nothing follows the last question",
           "tags": [
             "format"
           ]
