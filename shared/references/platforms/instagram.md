@@ -2,13 +2,15 @@
 
 What Instagram is as a medium, for a professional account (Business or Creator) that publishes through the platform's API. A skill reads this file at the step that says "read the reference of the platform"; a script reads the same facts from `instagram.json`, beside this file. What belongs to the tool that publishes (tokens and how long they last, permissions, the service's endpoints, its container states and errors) is in the provider, not here.
 
-Every fact carries the tag of its source in square brackets; the sources, with their addresses and the date each was read, are at the end. `not checked` marks a value the pages read do not state, or one that was not read. "The maintainer's choice" marks a value the maintainer decided because the platform states none. Dates are 2026-10-13, except the section "A profile" and its sources, read 2026-11-24.
+Every fact carries the tag of its source in square brackets; the sources, with their addresses and the date each was read, are at the end. `not checked` marks a value the pages read do not state, or one that was not read. "The maintainer's choice" marks a value the maintainer decided because the platform states none. Dates are 2026-10-13, except the section "A profile" and its sources, read 2026-11-24, and the image facts of the section "Format: static" and the pattern of a post's address, read 2026-12-09.
 
 ## Post shape
 
 - Shape: `video_with_caption`.
 - Formats accepted: `reel`, `carousel`, `static`.
-- Described, not yet produced or published: `carousel` and `static`. Nothing makes the images of a carousel or of a static post yet, so only `reel` is produced and published.
+- Produced and published through the API: `reel`.
+- Produced and published by hand: `static`. Its image is one made by the workbench's design work or a photo; while no publisher posts an image, the person posts it.
+- Described, not yet produced or published: `carousel`. Nothing makes the images of a carousel yet.
 - A vertical video is a `reel` here. The name `video` is not an Instagram format.
 - The format is the value of the post file's `- Format:` line.
 
@@ -37,9 +39,15 @@ Every fact carries the tag of its source in square brackets; the sources, with t
 
 ## Format: static
 
-- Needs: one image and a caption. Not produced yet.
-- Aspect: not checked.
-- Image: JPEG is the only format; MPO and JPS are not supported [IG-publishing]. Size, aspect and safe areas of the platform's own screens: not checked.
+- Needs: one image and a caption. Produced, and published by hand while no publisher posts an image.
+- Aspect: between 4:5 and 1.91:1 for an image posted through the API [IG-image-spec]. The help centre states a range of 1.91:1 to 3:4 for a photo shared in the app, and crops a photo outside it to a supported ratio [IG-photo]. The two pages differ on the tallest ratio and do not reconcile it; 4:5 is inside both.
+- Image: JPEG is the only format; MPO and JPS are not supported [IG-publishing, IG-image-spec]. A file is told by its first bytes, not by its name.
+- File size: at most 8 MB [IG-image-spec]. The data file stores 8,000,000 bytes, reading MB as 10^6 bytes, the stricter reading; the page does not say which.
+- Width through the API: at least 320 pixels and at most 1440; a narrower image is scaled up and a wider one scaled down. The height follows from the width and the ratio [IG-image-spec].
+- Width in the app: a photo is shared at most 1080 pixels wide. A photo between 320 and 1080 pixels wide keeps its resolution when its ratio is in the supported range; a narrower one is enlarged to 320 pixels and a wider one reduced to 1080. At 1080 pixels wide the height is between 566 and 1440 pixels [IG-photo].
+- Size of a post image: 1080 x 1350 pixels (4:5). The platform names no single size: this is the width the app shares a photo at [IG-photo] with the tallest ratio both pages accept [IG-image-spec, IG-photo], so the image is neither cropped nor scaled on either path.
+- Colour space: sRGB; an image in another colour space is converted to sRGB [IG-image-spec].
+- Safe areas of the platform's own screens (how the profile grid or the feed crops a post image): not checked. Third-party pages describe a crop of the profile grid; no platform page read states one.
 - Caption: at most 2,200 characters, 30 hashtags and 20 @ mentions, as stated for a media container in general [IG-media].
 
 ## A post
@@ -78,7 +86,8 @@ Every fact carries the tag of its source in square brackets; the sources, with t
 ## The address of a post
 
 - The host is `www.instagram.com`, compared exactly [IG-oembed].
-- The platform's embed page shows a post's address as `https://www.instagram.com/p/<shortcode>/` and lists the reel shape as `https://www.instagram.com/reel/<media-shortcode>/` [IG-oembed]. A shortcode is not the identifier the API returns for a published post: the address a publisher prints comes from the platform's answer, and the data file holds no template for it.
+- The platform's embed page shows a post's address as `https://www.instagram.com/p/<shortcode>/` and lists the reel shape as `https://www.instagram.com/reel/<media-shortcode>/` [IG-oembed]. A shortcode is not the identifier the API returns for a published post: the address a publisher prints comes from the platform's answer, and the data file holds no template for it (`post.url.template` is null).
+- The data file's `post.url` accepts an address whose scheme is `https`, whose host is `www.instagram.com` and whose path is `/p/<shortcode>/` or `/reel/<shortcode>/`, the trailing slash optional: the page shows the address with and without it [IG-oembed]. Which characters a shortcode holds: not stated, so the pattern takes any one path segment. A query or a fragment: the page's shapes carry none, and the data file refuses them.
 - The permanent address of a published post is a field of the media the API returns, described as "Permanent URL to the media" [IG-media-node]; an example value was not shown on that page.
 
 ## What can be read from outside
@@ -91,7 +100,7 @@ Every fact carries the tag of its source in square brackets; the sources, with t
 - [IG-overview] Instagram Platform, Overview: https://developers.facebook.com/docs/instagram-platform/overview (read 2026-10-13)
 - [IG-media] IG User Media reference: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media (read 2026-10-13)
 - [IG-media-node] IG Media reference: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-media (read 2026-10-13)
-- [IG-oembed] Instagram oEmbed: https://developers.facebook.com/docs/instagram-platform/oembed (read 2026-10-13)
+- [IG-oembed] Instagram oEmbed: https://developers.facebook.com/docs/instagram-platform/oembed (read 2026-10-13), and again for the pattern of a post's address (read 2026-12-09)
 - [IG-bio] Add a bio to your Instagram profile: https://help.instagram.com/728994388226960/ (read 2026-11-24)
 - [IG-search] Breaking Down How Instagram Search Works: https://about.instagram.com/blog/announcements/break-down-how-instagram-search-works (read 2026-11-24)
 - [IG-edit] How to change your Instagram profile information: https://help.instagram.com/583107688369069/ (read 2026-11-24)
@@ -99,3 +108,5 @@ Every fact carries the tag of its source in square brackets; the sources, with t
 - [IG-pin] Pin a post to the top of your profile on Instagram: https://help.instagram.com/318456537074409/ (read 2026-11-24)
 - [IG-highlights] Add a story to your Story Highlights: https://help.instagram.com/813938898787367/ (read 2026-11-24)
 - [IG-export] Review and export a copy of your Instagram information: https://help.instagram.com/181231772500920/ (read 2026-11-24)
+- [IG-image-spec] IG User Media reference, its image specifications: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media (read 2026-12-09)
+- [IG-photo] Image resolution of photos you share on Instagram, Instagram Help Center: https://www.facebook.com/help/instagram/1631821640426723 (read 2026-12-09)
