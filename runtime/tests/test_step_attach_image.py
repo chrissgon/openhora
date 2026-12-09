@@ -299,3 +299,40 @@ def test_the_module_reads_no_limit_from_a_constant():
     source = Path(step_attach.__file__).read_text(encoding="utf-8")
     for number in ("1080", "1350", "8388608"):
         assert number not in source, f"{number} is a limit of a platform's data file"
+
+
+def test_a_type_limit_smaller_than_the_platform_limit_refuses_an_image_between_the_two(project, tmp_path):
+    write_post(project, "mid")
+    image = write_image(project, "mid.png", png(1080, 1350, os.urandom(2000)))     # about 2 KB: over the type's 1000, under the platform's 5000
+    services = custom_platform(tmp_path, lambda d: (d["media"].update(max_bytes=5000), d["media"]["types"][0].update(max_bytes=1000)))
+    _, task = run(project, [{"post": CONTENT.format("mid"), "image": image}], services=services)
+    refused = result(task)["refused"][0]
+    assert refused["limit"] == "bytes" and refused["allowed"] == 1000 and refused["applied"] == "media.types[png].max_bytes"
+
+
+def test_a_type_with_no_limit_of_its_own_uses_the_platform_limit(project, tmp_path):
+    write_post(project, "own")
+    image = write_image(project, "own.jpg", jpeg(1080, 1350) + os.urandom(2000))
+    services = custom_platform(tmp_path, lambda d: (d["media"].update(max_bytes=5000), d["media"]["types"][0].update(max_bytes=1000)))
+    _, task = run(project, [{"post": CONTENT.format("own"), "image": image}], services=services)
+    assert len(result(task)["attached"]) == 1, "the jpg type has no max_bytes: media.max_bytes applies"
+    heavy = write_image(project, "own2.jpg", jpeg(1080, 1350) + os.urandom(6000))
+    _, task = run(project, [{"post": CONTENT.format("own"), "image": heavy}], services=services)
+    assert result(task)["refused"][0]["applied"] == "media.max_bytes" and result(task)["refused"][0]["allowed"] == 5000
+
+
+def test_a_type_limit_larger_than_the_platform_limit_changes_nothing(project, tmp_path):
+    write_post(project, "big")
+    image = write_image(project, "big.png", png(1080, 1350, os.urandom(2000)))
+    services = custom_platform(tmp_path, lambda d: (d["media"].update(max_bytes=1000), d["media"]["types"][0].update(max_bytes=9000)))
+    _, task = run(project, [{"post": CONTENT.format("big"), "image": image}], services=services)
+    assert result(task)["refused"][0]["allowed"] == 1000
+
+
+@pytest.mark.parametrize("value", [0, -5, "8000000", 1.5, True, None])
+def test_a_type_limit_that_is_not_a_positive_integer_fails_the_step_naming_the_key(project, tmp_path, value):
+    write_post(project, "bad")
+    image = write_image(project, "bad.png", png(1080, 1350))
+    services = custom_platform(tmp_path, lambda d: d["media"]["types"][0].update(max_bytes=value))
+    out, _ = run(project, [{"post": CONTENT.format("bad"), "image": image}], services=services)
+    assert out["ok"] is False and out["code"] == "platform_key_missing" and out["field"] == "media.types[png].max_bytes"

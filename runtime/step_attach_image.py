@@ -17,7 +17,7 @@ Arguments (checked when the task is planned, so the plan's hash covers exactly w
 `image` null is a text-only slot: its file is not read and not written, and it gets no `- Image:` line from this step. At most 20 posts,
 each once.
 
-Every limit is read from the platform's data file, never from this module: `media.max_bytes`, `media.types` (each type's `magic_hex`, with
+Every limit is read from the platform's data file, never from this module: `media.max_bytes` (and, for a type that has one, that type's own positive `max_bytes`: the smaller of the two applies and a refusal names it in `applied`), `media.types` (each type's `magic_hex`, with
 an optional `magic_offset`, and its `extensions`) and `media.post_image.width` and `.height`. A data file that lacks one of those keys
 stops the step (`platform_key_missing`, the key named in the failure's field), so a platform that has not been given an image size
 cannot attach an image. The type is judged by the file's bytes, and the pixel size is read from its header (PNG, JPEG and GIF headers are
@@ -65,6 +65,8 @@ DATA_MAX = 256 * 1024
 TYPE_KEYS = ("name", "extensions", "magic_hex")
 CONFIG_KEYS = ("media.max_bytes", "media.types", "media.post_image.width", "media.post_image.height")
 STEP = "attach"
+FIELD_OK = re.compile(r"[A-Za-z0-9_.\[\]-]{1,40}")
+IMAGE_TYPES = ("png", "jpg", "gif")      # the types whose header this module can read
 
 
 def check(args) -> dict:
@@ -137,6 +139,14 @@ def _limits(ctx: steps.Context, platform: str) -> dict:
         if not ok:
             raise steps.StepFailure("platform_key_missing", key, "", f"the platform's data file needs a usable {key} to attach an image")
         found[key] = value
+    for t in found["media.types"]:
+        if "max_bytes" in t:
+            value = t["max_bytes"]
+            if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                name = str(t.get("name"))
+                key = f"media.types[{name}].max_bytes"
+                raise steps.StepFailure("platform_key_missing", key if FIELD_OK.fullmatch(key) else "media.types.max_bytes", "",
+                                        "a type's own max_bytes is a positive integer")
     return {"max_bytes": found["media.max_bytes"], "types": found["media.types"],
             "width": found["media.post_image.width"], "height": found["media.post_image.height"]}
 
@@ -199,23 +209,39 @@ def _jpeg_size(data: bytes):
     return None
 
 
+def applied(kind, limits: dict):
+    """(the size limit that applies to an image of this type, the key it comes from): the smaller of `media.max_bytes` and the type's own
+    `max_bytes` when it has one."""
+    own = kind.get("max_bytes") if isinstance(kind, dict) else None
+    if own is not None and own < limits["max_bytes"]:
+        return own, f"media.types[{kind['name']}].max_bytes"
+    return limits["max_bytes"], "media.max_bytes"
+
+
+def read_cap(limits: dict) -> int:
+    """The most bytes an image may have under any type this module reads: what is read before the type is known."""
+    caps = [applied(t, limits)[0] for t in limits["types"] if str(t["name"]).lower() in IMAGE_TYPES]
+    return max(caps) if caps else limits["max_bytes"]
+
+
 def judge(rel: str, data: bytes, limits: dict):
-    """None when the image passes, else (limit word, number found or None, number allowed or None)."""
-    if len(data) > limits["max_bytes"]:
-        return "bytes", len(data), limits["max_bytes"]
+    """None when the image passes, else (limit word, number found or None, number allowed or None, the key a bytes limit came from)."""
     kind = detect(data, limits["types"])
     if kind is None:
-        return "type", None, None
+        return "type", None, None, None
+    cap, key = applied(kind, limits)
+    if len(data) > cap:
+        return "bytes", len(data), cap, key
     suffix = os.path.splitext(rel)[1].lower()
     if suffix not in [e.lower() for e in kind["extensions"] if isinstance(e, str)]:
-        return "extension", None, None
+        return "extension", None, None, None
     size = pixel_size(str(kind["name"]).lower(), data)
     if size is None:
-        return "unreadable", None, None
+        return "unreadable", None, None, None
     if size[0] != limits["width"]:
-        return "width", size[0], limits["width"]
+        return "width", size[0], limits["width"], None
     if size[1] != limits["height"]:
-        return "height", size[1], limits["height"]
+        return "height", size[1], limits["height"], None
     return None
 
 
@@ -259,19 +285,22 @@ def _attach(ctx: steps.Context, state: dict) -> dict:
             text_only.append(post)
             continue
         try:
-            data = steps.read_file(ctx, image, limits["max_bytes"])
+            data = steps.read_file(ctx, image, read_cap(limits))
             why = judge(image, data, limits)
         except steps.StepFailure as e:
             if e.code == "too_large":
-                why = ("bytes", None, limits["max_bytes"])
+                why = ("bytes", None, read_cap(limits), "media.max_bytes" if read_cap(limits) == limits["max_bytes"] else None)
             elif e.code == "missing":
-                why = ("missing", None, None)
+                why = ("missing", None, None, None)
             else:
                 raise
         if why is None:
             pending.append((post, image))
         else:
-            refused.append({"post": post, "image": image, "limit": why[0], "found": why[1], "allowed": why[2]})
+            entry = {"post": post, "image": image, "limit": why[0], "found": why[1], "allowed": why[2]}
+            if why[3]:
+                entry["applied"] = why[3]      # the key the size limit came from
+            refused.append(entry)
     for post, image in pending:        # every post file is read before one is written, so a missing one writes nothing
         raw = _read(ctx, post, publish_document.CONTENT_MAX, "post")
         try:
