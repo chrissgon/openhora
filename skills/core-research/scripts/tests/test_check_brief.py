@@ -100,6 +100,16 @@ def test_each_missing_source_field_is_an_error(tmp_path, field, broken, fragment
     one_error(tmp_path, brief(sources=broken), fragment)
 
 
+@pytest.mark.parametrize("quote", ["none retrieved", "N/A", "", "not retrieved", "Unavailable"])
+def test_an_empty_quote_is_an_error(tmp_path, quote):
+    broken = GOOD_SOURCES.replace('Quote: "Tailwind CSS: 62% used"', "Quote: " + quote)
+    one_error(tmp_path, brief(sources=broken), "source [1]: the quote is empty")
+
+
+def test_an_ordinary_quote_passes(tmp_path):
+    proc, data = run(tmp_path, brief())
+    assert not any("quote is empty" in e for e in data["errors"])
+
 def test_a_claim_without_a_citation_is_an_error(tmp_path):
     one_error(tmp_path, brief(answer="- Tailwind leads the market (fact) — confidence: high"),
               "claim without a citation in 'Answer in brief'")
@@ -121,6 +131,15 @@ def test_an_old_source_needs_an_age_flag(tmp_path):
     flagged = "### Adoption\n- 62% used Tailwind (fact) [1 single-source], older than 12 months — confidence: low"
     answer = "- Tailwind is the most used CSS framework (fact) [1][2], [1] older than 12 months \u2014 confidence: medium"
     assert errors_of(tmp_path, brief(sources=old, findings=flagged, answer=answer)) == []
+
+
+def test_a_claim_stating_an_old_date_needs_an_age_flag(tmp_path):
+    bare = "- Tailwind led the survey on 2024-01-15 (fact) [1][2] \u2014 confidence: medium"
+    one_error(tmp_path, brief(answer=bare), "claim states a date (2024-01-15) older than 12 months")
+    flagged = "- Tailwind led the survey on 2024-01-15 (fact) [1][2], older than 12 months \u2014 confidence: low"
+    assert errors_of(tmp_path, brief(answer=flagged)) == []
+    recent = "- Tailwind led the survey on 2026-09-01 (fact) [1][2] \u2014 confidence: high"
+    assert errors_of(tmp_path, brief(answer=recent)) == []
 
 
 def test_a_directive_in_implications_is_an_error(tmp_path):
@@ -188,6 +207,28 @@ def test_not_established_is_not_a_claim_in_a_full_brief_either(tmp_path):
     findings = ("### Adoption\n- 62% used Tailwind (fact) [1 single-source] — confidence: medium\n"
                 "### Pricing\n- not established: every pricing page needed a login")
     assert errors_of(tmp_path, brief(findings=findings)) == []
+
+
+def test_a_not_established_tail_does_not_exempt_a_claim(tmp_path):
+    findings = ("### Pricing\n- Pricing: open source, no paid tier found "
+                "(not established: no vendor pricing page was opened)")
+    one_error(tmp_path, brief(findings=findings), "claim without a citation in 'Findings by sub-question'")
+
+
+def test_a_bare_not_established_line_passes(tmp_path):
+    findings = ("### Adoption\n- 62% used Tailwind (fact) [1 single-source] — confidence: medium\n"
+                "### Stars\n- StyleX stars: not established\n"
+                "### Pricing\n- not established: every pricing page needed a login")
+    assert errors_of(tmp_path, brief(findings=findings)) == []
+
+
+def test_an_uncited_contradiction_without_a_figure_is_an_error(tmp_path):
+    one_error(tmp_path, brief(contradictions="- The survey and the registry disagree about the leader"),
+              "contradiction without a citation in 'Contradictions'")
+
+
+def test_none_found_in_contradictions_passes_with_a_scope_tail(tmp_path):
+    assert errors_of(tmp_path, brief(contradictions="- none found in 2025 or 2026 sources")) == []
 
 
 # A figure without a citation: "Contradictions" and "Implications" only.

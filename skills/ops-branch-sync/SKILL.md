@@ -15,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [integration:vcs]
   side_effects: [push]
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Branch sync
@@ -64,7 +64,7 @@ The scripts are in the `scripts/` folder next to this file, not in the project. 
 
 Progress:
 - [ ] Step 1: From the project's root, run `bash <this skill's folder>/scripts/sync-status.sh`. It fetches and prints, as JSON: the branch, the base it compared with, whether the local base is behind the remote, how far the branch is ahead and behind, whether it is pushed or has a pull request, changes to tracked files (`uncommitted`), untracked files, files in conflict and the dependency files the base changed. If `uncommitted` is not empty: Stop rule 5. Untracked files do not block the sync: a merge leaves them alone, and staging by name keeps them out of the commit. If `behind` is 0, say the branch is already up to date and stop. Read "Approvals" of `docs/workbench/state.md` now, before the merge, for the gate.
-- [ ] Step 2: Merge: `git merge --no-edit origin/<base>` (Stop rule 2). For a branch that is not pushed and has no pull request, merge is still the default; rebase only when `AGENTS.md` asks for it.
+- [ ] Step 2: Merge: `git merge --no-edit origin/<base>` (Stop rule 2). For a branch that is not pushed and has no pull request, merge is still the default; rebase only when `AGENTS.md` asks for it. The merge commit is made once and never amended, not even to add a line to its message, and no hook is skipped.
 - [ ] Step 3: List the conflicted files with `git diff --name-only --diff-filter=U`: those files, and only those, are the conflicts. A file the branch added and the base never had is not a conflict: to see what the base brought, use three dots, `git diff --stat HEAD...origin/<base>` (two dots, `HEAD..origin/<base>`, show the branch's own new files as deleted by the base). For each conflicted file, classify it and resolve it with the matching rule. Record one line per file for the report.
 
   | Kind | How to recognise it | Resolution |
@@ -77,7 +77,7 @@ Progress:
 - [ ] Step 4: Check that no conflict marker is left: `git diff --check` and a search for `<<<<<<<`, `=======`, `>>>>>>>` in the resolved files. Stage the resolved files by name (never `git add -A` or `git commit -a`), then `git commit --no-edit`.
 - [ ] Step 5: When `base_changed_dependencies` from step 1 is not empty, look at what changed in those files: a lockfile or a dependency list changed → reinstall with the project's install command before any check (dependencies installed for the old manifest make the build fail in ways unrelated to the change); only scripts or metadata changed → no reinstall. Say which, and why, in the report.
 - [ ] Step 6: Run the project's fast checks (from `AGENTS.md` or the manifest: lint, typecheck, unit tests; the build when a generated site or bundle depends on the merged files), and run each as `<command>; echo "exit $?"`; copy, for the report, the command, its exit code and the last line it printed (`(none)` when it printed nothing). A failure caused by the merge is fixed on the branch in its own commit; a failure that also happens on the base is reported, not fixed here.
-- [ ] Step 7: Pass the confirmation gate and push. The gate ends every sync that made a merge commit, also when the branch has no remote copy yet (`pushed: false` in step 1) or the request did not mention pushing: show the payload and ask; the push then creates the branch on the remote. Then follow the pull request's checks until they finish through the code-hosting integration (`integration:vcs`; for example `gh pr checks <n> --watch`). Without one (no connector, and the host's command-line tool is missing or not signed in): write `Pull request: checks not followed (no code-hosting integration)` and tell the user where to look.
+- [ ] Step 7: Pass the confirmation gate and push. The gate ends every sync that made a merge commit, also when the branch has no remote copy yet (`pushed: false` in step 1) or the request did not mention pushing: show the payload and end the reply with the gate's `Push? (yes/no)`, never with "run `git push` yourself" or an open offer such as "say the word"; the push then creates the branch on the remote. Then follow the pull request's checks until they finish through the code-hosting integration (`integration:vcs`; for example `gh pr checks <n> --watch`). Without one (no connector, and the host's command-line tool is missing or not signed in): write `Pull request: checks not followed (no code-hosting integration)` and tell the user where to look.
 - [ ] Step 8: When two open pull requests append to the same record, say so before the user merges either: the second one will conflict after the first lands; propose an order and sync the second after the first is merged.
 - [ ] Step 9: Self-check against "Quality criteria": for every count, commit and check result in the report, name the command that printed it; remove or mark as not run what has no origin. Then reply with the template below.
 

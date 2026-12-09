@@ -15,7 +15,7 @@ metadata:
   updates: []
   requires: [search:web]
   side_effects: []
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Video media search
@@ -96,6 +96,7 @@ Write to `.workbench-local/video/web-candidates.json`, one JSON object:
 - File: `.workbench-local/video/web-candidates.json`
 - Check: `<the check command exactly as run>` → `<the summary line it printed, copied character for character>`
 - Slots: <one line per slot: its name, the number of candidates, the number marked screen_work, or the open code>
+- Screen works: <one line per candidate whose screen_work is true: "<its title or file name>: a still (or clip) of <the work, named as the task or the page names it>, a screen work whose rights belong to its owners"; or none>
 - Not verified: no licence was checked and nothing was downloaded; each link is a claim of its page, for the person to review.
 - Skipped pages: <the number skipped for a login, a payment or a bot wall, or `none`>
 
@@ -110,6 +111,7 @@ Approve the output only if all of the following hold:
 - Every candidate's `media_url` and `page_url` is a link you saw on a page you opened in this session; none is built, guessed or completed from memory.
 - No candidate comes from a page that needs a login or a payment, or that refused automated reading, and no step tried to get around such a page.
 - Every candidate has `screen_work` as `true` or `false`, and it is `true` for each still or clip of a film, series, anime, TV show, game or music video.
+- The reply's Screen works line names the work of each candidate marked `screen_work` true and says its rights belong to its owners, or reads none.
 - `licence_claim`, `site_terms` and `resolution` are what the page states, or the field says `none stated` or is left out; none is guessed or taken from memory about the site.
 - Every slot has up to 3 candidates or an `open` item; no link is invented to fill a slot.
 - The reply says that nothing was downloaded and no licence was checked.

@@ -15,7 +15,9 @@ import validate  # noqa: E402
 
 def test_the_router_text_stays_under_its_word_ceiling():
     text = SKILL.read_text(encoding="utf-8")
-    assert len(text.split()) <= 3170
+    # 3170 until 2026-12-09; the battery fixes (6.1.0: load first, the plan on every route, the ticket row) took it
+    # to 3254 words, and the maintainer allows a skill to grow minimally for its best score.
+    assert len(text.split()) <= 3260
 
 
 def test_the_router_description_stays_under_its_character_ceiling():

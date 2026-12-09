@@ -1505,7 +1505,7 @@ def test_no_plan_line_for_a_request_that_names_no_needing_skill(tmp_path):
     repo = engage_repo(tmp_path)
     r = run(repo, task_text("none", request="what is a hashtag", level="standard", code=False))
     assert r.returncode == 0, r.stdout
-    assert "Plan:" not in r.stdout
+    assert not [l for l in r.stdout.splitlines() if l.startswith("Plan:")]
 
 
 def test_the_plan_hint_never_raises_the_level(tmp_path):
@@ -1553,8 +1553,31 @@ def test_no_plan_line_for_a_row_with_a_not_planned_when_condition(tmp_path):
     run(repo, small("none", "mkt-engage", request="pause the auto replies"))
     r = run(repo, task_text("none", request="pause the auto replies", level="standard", code=False))
     assert r.returncode == 0, r.stdout
-    assert "Plan:" not in r.stdout
+    assert not [l for l in r.stdout.splitlines() if l.startswith("Plan:")]
+    checks = [l for l in r.stdout.splitlines() if l.startswith("Plan check: when the route is")]
+    assert checks and any("unless" in l for l in checks)
     # a dash row of the same file still gets the hint
     run(repo, small("none", "mkt-social-copy", request="write a post"))
     r = run(repo, task_text("none", request="write a post", level="standard", code=False))
     assert "Plan: brand-voice writes docs/brand/voice.md, then mkt-social-copy;" in r.stdout
+
+
+def test_plan_check_line_when_nothing_is_named_and_the_input_is_missing(tmp_path):
+    repo = engage_repo(tmp_path)
+    r = run(repo, task_text("none", request="what is a hashtag", level="standard", skill="none", code=False))
+    assert r.returncode == 0, r.stdout
+    assert [l for l in r.stdout.splitlines() if l.startswith("Plan check:")]
+
+
+def test_no_plan_check_line_when_change_at_holds_code(tmp_path):
+    repo = engage_repo(tmp_path)
+    (Path(repo) / "a.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+    r = run(repo, task_text("a.py:2", request="fix it", level="standard", skill="none"))
+    assert "Plan check:" not in r.stdout, r.stdout
+
+
+def test_no_plan_check_line_when_the_voice_file_exists(tmp_path):
+    repo = engage_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    r = run(repo, task_text("none", request="what is a hashtag", level="standard", skill="none", code=False))
+    assert r.returncode == 0, r.stdout
+    assert "Plan check:" not in r.stdout

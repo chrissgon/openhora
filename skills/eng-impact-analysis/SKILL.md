@@ -15,7 +15,7 @@ metadata:
   updates: [docs/engineering/plans/<task>.md]
   requires: []
   side_effects: []
-  version: "2.2.0"
+  version: "2.3.0"
 ---
 
 # Impact analysis
@@ -72,7 +72,7 @@ What must behave differently when the change is done? For example:
 The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/<name>.py`.
 
 Progress:
-- [ ] Step 1: Write the change as behaviour, not as an approach ("a saved draft survives a reload", not "add a storage write"). If the request names an approach, analyse the behaviour it serves and list the approach as one option (Stop rule 3). No behaviour named: Stop rule 1.
+- [ ] Step 1: Write the change as behaviour, not as an approach ("a saved draft survives a reload", not "add a storage write"). If the request names an approach, analyse the behaviour it serves and list the approach as one option (Stop rule 3). No behaviour named: Stop rule 1; each example answer names a function and the behaviour it has today, and nothing more: no file a change would touch, no rule, test or dependant.
 - [ ] Step 2: Find the code: the files that implement the behaviour today, their entry points and exports (`package.json` `exports`, public headers, routes), and generated files derived from them. For each, say when it is touched: always, or only under some approaches.
 - [ ] Step 3: Read the project's written rules and budgets and quote each one the change comes near, with its section. Measure every budget now with the project's own command (a size script, a bundle report, a benchmark) and copy the line it printed, verbatim, as the baseline. A rule that some approach would break is a user decision; mark it so, and never treat the rule as negotiable in the analysis.
 - [ ] Step 4: List the tests and checks that encode today's behaviour: specs that assert the current internals (a downloaded file list, a call count), checks that run on every build (server-side import, export resolution). For each, say whether it must keep passing or will change by design.

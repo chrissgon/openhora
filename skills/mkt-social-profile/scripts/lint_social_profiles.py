@@ -34,6 +34,8 @@ limit is null, has the limit "not checked" and gives no problem. Problems, each 
   approved_without_words: an Approved or Applied line that starts with the yes word and has no date, or an
     Approved line with neither quoted words nor brackets that name the strategy (`yes, <date> (docs/brand/
     strategy.md, proposal 1)`), or an Applied line with neither quoted words nor words in brackets.
+  approval_reused: an Approved line that cites a strategy proposal an earlier line of the file already cites;
+    one proposal approves one piece.
   change_without_proposal: a piece whose verdict is the change word and that has no proposed block, unless
     its Why line starts with "remove:" (a piece to remove has no proposed text).
   missing_section: a heading of --required-headings is not a "## " heading of the file.
@@ -250,6 +252,7 @@ def lint(a, labels, text, allowed, rules):
         add("no_network", 1, "file", "no section has a '- %s:' line" % labels["platform"])
 
     exceptions = {e.strip().lower() for e in a.exception}
+    cited = {}
     for sec in sections:
         name = sec["platform"]
         if not sec["pieces"] and not name:
@@ -269,6 +272,15 @@ def lint(a, labels, text, allowed, rules):
                     if not ok:
                         add("approved_without_words", n, where,
                             "a yes needs a date and the person's quoted words: %r" % value[:80])
+                    if from_strategy:
+                        pm = re.search(r"proposal\s*(\d+)", value, re.I)
+                        key = pm.group(1) if pm else value.strip().lower()
+                        if key in cited:
+                            add("approval_reused", n, where,
+                                "strategy proposal %s already approves %s; one proposal approves one piece: "
+                                "this one reads no" % (pm.group(1) if pm else key, cited[key]))
+                        else:
+                            cited[key] = where
             if piece["lines"] is None:
                 if piece["verdict"] == a.change_word.lower() and not piece["why"].lower().startswith("remove:"):
                     add("change_without_proposal", piece["line"], where, "the verdict is a change and no proposed block")

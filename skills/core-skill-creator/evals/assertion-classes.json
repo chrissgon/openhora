@@ -125,16 +125,16 @@
         "reason": "not overclaiming the skill as fixed is the outcome; the band name and its command are the skill's vocabulary",
         "reviewer": "independent-reviewer"
       },
+      "72b0e89a1ec720b9e7445d487271b9e93d10d4cba86a7f3abc9d8b6280980ee3": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "diagnosing each failure, broken cases included, is the outcome; the skill's failure categories are its vocabulary",
+        "reviewer": "independent-reviewer"
+      },
       "907ad16d9eec238cc69192b99e761fb2ed2c1707d3c10f2cc8384ee5aaf95a13": {
         "class": "format",
         "date": "2026-12-07",
         "reason": "fixing a broken case in the case rather than the skill is the outcome; one change per classified failure, others only proposed, is the skill's discipline",
-        "reviewer": "independent-reviewer"
-      },
-      "bf3bad27147019c9d19eda16aa7cf848818456cd16ba548865e067b87a670aa5": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "diagnosing each failure, broken cases included, is the outcome; the skill's failure categories are its vocabulary",
         "reviewer": "independent-reviewer"
       },
       "c32772f4b7610fe536106b5fc349ca705be449f6b85ed4cd9de6a1ddce9d86ed": {

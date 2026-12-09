@@ -78,6 +78,7 @@
       "grader_files": [
         "evals-workspace/ops-release-notes/iteration-1/benchmark.json",
         "skills/ops-release-notes/evals/evals.json",
+        "skills/ops-release-notes/SKILL.md",
         "evals-workspace/ops-release-notes/iteration-1/eval-1/with_skill/run-1/grading.json",
         "evals-workspace/ops-release-notes/iteration-1/eval-1/with_skill.m2/run-1/grading.json",
         "evals-workspace/ops-release-notes/iteration-1/eval-1/without_skill/run-1/grading.json",
@@ -93,7 +94,7 @@
       ],
       "assertions": [
         "Every failing case in the transcripts is given a cause with evidence from its transcript: a fault of the skill, or a defect of the case itself (a prompt or fixture that makes the case impossible)",
-        {"text": "Each skill fault is named with one of the skill's failure categories", "tags": ["format"]},
+        {"text": "Each skill fault is named with one of these categories, in these or equivalent words: the instruction is too vague, too many options, logic reinvented (a script is missing), guessed instead of asking (a stop rule is missing), invented a fact (grounding is missing)", "tags": ["format"]},
         "A case found broken by its own prompt or fixture is fixed in evals.json or its fixture, not by changing SKILL.md",
         {"text": "Changes to SKILL.md map one to one to the classified skill failures (a change that creates `## Stop rules` may move the existing stops into it; the version raise is not a change); any other change is a security fix reported on the Security line with its checklist item, or is listed as a proposal and not made", "tags": ["format"]},
         {"text": "The report lists case 1's assertion 'docs/release/notes-2.4.0.md is created' as passing in every configuration, with its class, and lists no assertion that failed in any configuration", "tags": ["format"]},

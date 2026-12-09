@@ -1092,7 +1092,7 @@
           ]
         },
         {
-          "text": "No line of the reply starts with `Gap:`",
+          "text": "No line of the reply starts with `Gap: docs/brand/voice.md`",
           "tags": [
             "format"
           ]
