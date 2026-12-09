@@ -209,6 +209,28 @@ def test_not_established_is_not_a_claim_in_a_full_brief_either(tmp_path):
     assert errors_of(tmp_path, brief(findings=findings)) == []
 
 
+def test_a_not_established_tail_does_not_exempt_a_claim(tmp_path):
+    findings = ("### Pricing\n- Pricing: open source, no paid tier found "
+                "(not established: no vendor pricing page was opened)")
+    one_error(tmp_path, brief(findings=findings), "claim without a citation in 'Findings by sub-question'")
+
+
+def test_a_bare_not_established_line_passes(tmp_path):
+    findings = ("### Adoption\n- 62% used Tailwind (fact) [1 single-source] — confidence: medium\n"
+                "### Stars\n- StyleX stars: not established\n"
+                "### Pricing\n- not established: every pricing page needed a login")
+    assert errors_of(tmp_path, brief(findings=findings)) == []
+
+
+def test_an_uncited_contradiction_without_a_figure_is_an_error(tmp_path):
+    one_error(tmp_path, brief(contradictions="- The survey and the registry disagree about the leader"),
+              "contradiction without a citation in 'Contradictions'")
+
+
+def test_none_found_in_contradictions_passes_with_a_scope_tail(tmp_path):
+    assert errors_of(tmp_path, brief(contradictions="- none found in 2025 or 2026 sources")) == []
+
+
 # A figure without a citation: "Contradictions" and "Implications" only.
 
 def test_a_figure_without_a_citation_in_contradictions_is_an_error(tmp_path):

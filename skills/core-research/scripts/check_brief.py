@@ -19,11 +19,13 @@ What fails the check:
   - no source entry (a line `[n] ...`) when the capability is `full`; a limited brief may have none
   - a source line without URL, publisher (after an em dash), `Published <date | undated>`, `Accessed <date>`,
     `Tier 1|2|3` or `Quote:`; a placeholder URL
-  - a bullet of "Answer in brief" or "Findings" with no citation, unless it says `not established` or
-    `Nothing established`; a citation of a source no entry defines; a claim with one source and no
+  - a bullet of "Answer in brief" or "Findings" with no citation, unless it is only `<point>: not established
+    (<why>)` or `Nothing established: <why>` (an optional short label, then the words, nothing else before
+    them); a citation of a source no entry defines; a claim with one source and no
     `single-source` tag; a claim citing a source older than the recency threshold with no age flag
   - a bullet of "Contradictions" or "Implications" that holds a figure (a number other than a year) and no
     citation. "Unknowns" is never checked for figures: an unknown names what is missing, not a finding.
+  - a bullet of "Contradictions" with no citation and no figure, other than `- none found`
   - a directive in "Implications" (should, must, avoid, position around, do not)
   - in a limited brief with no source, an "Implications" bullet other than `none: ...`
   - a URL or a publication date outside "Sources" and "Method"
@@ -53,7 +55,9 @@ PLACEHOLDER_RE = re.compile(r"[<>{}]|\.\.\.|example\.(com|org)|/owner/repo|<pkg>
 URL_RE = re.compile(r"https?://\S+")
 PUBLISHED_RE = re.compile(r"Published\s+(\d{4}-\d{2}-\d{2})")
 FLAG_RE = re.compile(r"older than|stale|flagged", re.I)
-NOT_ESTABLISHED_RE = re.compile(r"\bnot established\b|\bnothing established\b", re.I)
+# "Not established" exempts a line only when that is all it says: an optional short label, then the words.
+NOT_ESTABLISHED_RE = re.compile(r"^-\s*(?:[^:\[(]{1,80}?(?::\s*|\s+(?:is|are|was|were)\s+))?(?:not|nothing) established\b", re.I)
+CONTRA_NONE_RE = re.compile(r"^-\s*none found\b[^.;]*\.?$", re.I)
 NONE_RE = re.compile(r"^-\s*none\b", re.I)
 YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
 URL_SECTIONS = ("Sources", "Method")
@@ -172,9 +176,10 @@ def check(text, today, recency_months):
                             f"with no age flag in '{heading}': {line[:80]}"
                         )
                 if not ids:
-                    if NOT_ESTABLISHED_RE.search(line):
+                    if NOT_ESTABLISHED_RE.match(line):
                         continue
-                    errors.append(f"claim without a citation in '{heading}': {line[:80]}")
+                    errors.append(f"claim without a citation in '{heading}' (cite it, or write "
+                                  f"'- <point>: not established (<why>)' with nothing else on the line): {line[:80]}")
                     continue
                 claims += 1
                 for n in sorted(set(ids)):
@@ -192,6 +197,11 @@ def check(text, today, recency_months):
             for line in bullets:
                 if holds_figure(line) and not CITATION_RE.search(line):
                     errors.append(f"figure without a citation in '{heading}': {line[:80]}")
+        if heading.startswith("Contradictions"):
+            for line in bullets:
+                if not CITATION_RE.search(line) and not holds_figure(line) and not CONTRA_NONE_RE.match(line):
+                    errors.append(f"contradiction without a citation in '{heading}' (each side cites its [n]; "
+                                  f"else '- none found'): {line[:80]}")
         if heading.startswith("Implications"):
             for line in bullets:
                 if IMPERATIVE_RE.search(line):
