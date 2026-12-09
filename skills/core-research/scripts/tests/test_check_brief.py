@@ -133,6 +133,15 @@ def test_an_old_source_needs_an_age_flag(tmp_path):
     assert errors_of(tmp_path, brief(sources=old, findings=flagged, answer=answer)) == []
 
 
+def test_a_claim_stating_an_old_date_needs_an_age_flag(tmp_path):
+    bare = "- Tailwind led the survey on 2024-01-15 (fact) [1][2] \u2014 confidence: medium"
+    one_error(tmp_path, brief(answer=bare), "claim states a date (2024-01-15) older than 12 months")
+    flagged = "- Tailwind led the survey on 2024-01-15 (fact) [1][2], older than 12 months \u2014 confidence: low"
+    assert errors_of(tmp_path, brief(answer=flagged)) == []
+    recent = "- Tailwind led the survey on 2026-09-01 (fact) [1][2] \u2014 confidence: high"
+    assert errors_of(tmp_path, brief(answer=recent)) == []
+
+
 def test_a_directive_in_implications_is_an_error(tmp_path):
     one_error(tmp_path, brief(implications="- We should ship Tailwind classes [1]"), "reads as a directive")
 

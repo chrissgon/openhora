@@ -161,6 +161,16 @@ def check(text, today, recency_months):
         if any(heading.startswith(s) for s in CLAIM_SECTIONS):
             for line in bullets:
                 ids = CITATION_RE.findall(line)
+                for iso in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", line):
+                    try:
+                        stated = datetime.date.fromisoformat(iso)
+                    except ValueError:
+                        continue
+                    if months_between(stated, today) > recency_months and not FLAG_RE.search(line):
+                        errors.append(
+                            f"claim states a date ({iso}) older than {recency_months} months "
+                            f"with no age flag in '{heading}': {line[:80]}"
+                        )
                 if not ids:
                     if NOT_ESTABLISHED_RE.search(line):
                         continue
