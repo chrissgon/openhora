@@ -78,9 +78,9 @@ def text_of(project, name):
     return (project / CONTENT.format(name)).read_text(encoding="utf-8")
 
 
-def test_the_kind_is_registered_one_step_no_gate_and_not_unattended():
+def test_the_kind_is_registered_one_step_no_gate_and_unattended():
     kind = steps.kind_of("attach-image")
-    assert kind.order == ("attach",) and kind.gates == {} and kind.effectful == () and kind.unattended is False
+    assert kind.order == ("attach",) and kind.gates == {} and kind.effectful == () and kind.unattended is True
 
 
 def test_ac28_a_1080_by_1350_png_is_attached_on_the_image_line(project):

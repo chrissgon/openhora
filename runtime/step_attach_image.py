@@ -35,8 +35,8 @@ Where the line goes: in the header of the content file (the lines above its firs
 replaced by the new one, any other `- Image:` line of the header is dropped, and when there is none the line is added after the header's
 last non-blank line. Nothing else in the file changes.
 
-The kind is not `unattended`: it is started by the person, who sees the plan. It writes only the posts it attaches an image to (its footprint),
-through the engine's `write_file`, and reads only through the engine's `read_file`.
+The kind is `unattended`: a routine or a round may start it without the person, because it has no external effect. It reads files and writes only
+its footprint (the posts it attaches an image to) through the engine's `write_file`, and reads only through the engine's `read_file`.
 
 Standard library only. Runs on Python 3.9.
 """
@@ -302,7 +302,7 @@ KIND = steps.register(steps.Kind(
     executors={STEP: _run},
     footprint=lambda args: tuple(sorted({p["post"] for p in args["posts"] if p["image"] is not None})),
     check=check,
-    unattended=False,
+    unattended=True,
 ))
 
 
