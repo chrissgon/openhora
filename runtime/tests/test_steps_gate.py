@@ -162,6 +162,9 @@ def test_a_gate_is_the_last_step_with_no_executor_an_earlier_redo_and_there_is_a
     assert "the gate" in refused(order=("a", "b"), executors={"a": lambda c, s: {}}, gates={"b": "not a gate"})
 
 
+UNATTENDED_GATED = {"topics-card"}
+
+
 def test_every_kind_this_checkout_registers_keeps_the_rule_no_step_performs_an_external_effect_itself():
     names = steps.load_builtin()
     assert {"ingest", "write-back", "output-page", "output-table", "export-csv", "export-xlsx", "export-docx", "export-pdf"} <= set(names)
@@ -169,7 +172,10 @@ def test_every_kind_this_checkout_registers_keeps_the_rule_no_step_performs_an_e
         kind = steps.REGISTRY[name]
         assert kind.effectful == (), name
         if kind.gates:
-            assert kind.order[-1] in kind.gates and kind.order[-1] not in kind.executors and not kind.unattended, name
+            assert kind.order[-1] in kind.gates and kind.order[-1] not in kind.executors, name
+            # A kind with a gate is never started by the dispatcher on its own, except the ones named here: they only prepare a decision for the person's own
+            # chats, and what they write, they write only on the approval of its hash (a routine starts `topics-card`, PB20; the approval is never the routine's).
+            assert not kind.unattended or name in UNATTENDED_GATED, name
 
 
 # --- the structure of limit L30: what a step module can reach ------------------------------------------------------------------------
@@ -187,7 +193,11 @@ ALLOWED = {
     "step_output.py": {"output_document", "steps", "table_data", "write_document"},
     "step_send_email.py": {"mail_refs", "phrases", "send_document", "steps"},      # W2: the message a reply answers (pure) and the sentences of the phrase table
     "step_publish_post.py": {"publish_document", "steps"},
+<<<<<<< HEAD
     "step_attach_image.py": {"publish_document", "steps"},      # PB21: the post path rule and the content size (pure); the platform's data file is read as a file
+=======
+    "step_topics_card.py": {"steps", "topics_document"},      # PB20: the pure topics document and the engine; the writes are in effect_topics.py alone
+>>>>>>> c544487d (PB20: step kind topics-card, the week's topics approved in the chat, and the contract line for approval fields)
     "step_media.py": {"captions", "deliver_document", "publish_document", "steps", "theme", "workcopy"},      # V1b1: the pure review and theme, the pure delivery document, the post path rule (pure), the credential scan; the engine and the store through ctx.services
     "step_calendar_event.py": {"calendar_document", "steps"},
     "step_files.py": {"files_document", "phrases", "steps", "workcopy"},      # W4a: the pure document of a file write, the sentences, the engine; the writers are in effect_files.py alone

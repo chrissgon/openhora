@@ -292,6 +292,10 @@ One paragraph each, `path`: what it owns, a blank line between (SPEC-HOTSPOTS: a
 
 `runtime/effect_deliver.py`: The effect kind of a video's delivery (package V1b1-3; the word `deliver`, limit L67): `execute` marks the render a delivery document names as delivered through `runtime/media.py` `mark_delivered`, which hashes the file again (a changed render is `stale`, answered by code, and the task renders again); no provider is called and nothing is published. `approve-effect-deliver` is its group: a grant for a messaging app (decision 14), refused from the MCP mode and from the `--lan` socket.
 
+`runtime/effect_topics.py`: The effect kind of a week's topics (package PB20; the word `topics`): `execute` writes the four approval fields `mkt-content-plan` step 9 writes (the slots `topic-approved`, the calendar's header `topics approved (<date>)`, the calendar's row of the state file `approved`, the decision), only on the approval of the exact topics document's hash, after reading the calendar again (a calendar that changed since the card is `stale`, answered by code, and the task reads it again); no provider is called, nothing is published. `approve-effect-topics` is its group: a grant for a messaging app, from a card that carries every topic. The step kind is `runtime/step_topics_card.py`; the line of `contracts/project-layout.md`, "Approval fields", names its writers.
+
+`runtime/topics_document.py`: The document of a week's topics and the pure edits of approving it; the step kind imports it and not the effect module.
+
 `runtime/step_tasks_item.py`: The step kind `tasks-item` (package CB-5): `prepare` resolves the list the accepted `accounts` names (Microsoft's default list to its id), reads the task of a completion through the read-only `tasks_read` service, has the writer's dry run checked against the arguments and writes the effect document; the gate `tasks` opens the card.
 
 `runtime/tasks_reader.py`: The reader of the person's own task lists (package CB-5): the class `integration:tasks`, `lists` and `open` only, every answer checked and every title cleaned before another module sees it.
