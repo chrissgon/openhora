@@ -102,7 +102,7 @@ Sources: <skill-name>: <source id>, <source id>; <skill-name>: <source id> | non
 Language: <tag>        (only as references/language.md says)
 Autonomy: <the Checkpoints value of the state file, or "not set">
 Assumptions: <each one starting `Assumption:`, about the route only (a skill, path, class, source or status you could not confirm), or "none">
-Next: <the first thing the routed skill will do>; with a plan, `I'll create <path> with <owner> first, then <the requested work>.` (plus `It searches the web first.` when the owner requires `search:web`), with no question; with no plan, `<skill> needs <path>, which <owner> writes.`, and nothing more: no offer to do the work without it; or the questions (never about a time, time zone, account or way to schedule or publish), each on its own line as `Q<n>: <question> Recommended: <answer>, because <reason>`
+Next: <the first thing the routed skill will do>; with a plan, `I'll create <path> with <owner> first, then <the requested work>.` (plus `It searches the web first.` when the owner requires `search:web`), with no question; with no plan, `<skill> needs <path>, which <owner> writes.`, and nothing more: no offer to do the work without it; not installed, `Recommended fallback: <an installed skill | I do <the part with no side effect> directly; limit: <what is lost>>; waiting for your yes.`, nothing more; or the questions (never about a time, time zone, account or way to schedule or publish), each on its own line as `Q<n>: <question> Recommended: <answer>, because <reason>`
 ```
 
 For `direct`, skip the block and answer.
@@ -120,7 +120,3 @@ Approve the route only if all of the following hold:
 - When the routed skill's needs.md row has a missing input and an installed owner, the block has a `Plan:` line, unless the row's `Not planned when` fits the request.
 - On a code route of step 9, unless only the route was asked, the card of references/levels.md follows the block, with its one `Level:` line.
 - The reply ends as `asking.md` 5 says: no offer, no question the work does not wait for.
-
-## Gotchas
-
-- A draft shown only in the reply is still the deliverable of the skill that writes it.
