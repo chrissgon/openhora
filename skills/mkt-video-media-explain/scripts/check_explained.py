@@ -21,7 +21,7 @@ What fails the check:
   - a finding with a key other than source, quote, concern and explanation, or a missing one; a `source` other than
     `text` or `qr`; a `concern` outside the closed list; a quote or an explanation that is empty, not text, over its
     bound (quote 200 characters, explanation 240) or holds a control, bidirectional or zero-width character
-  - an explanation that holds a web address (`://`)
+  - an explanation that holds a web address (`://`) or a host its own quote holds
   - an `open` item with a code other than `nothing_to_explain`
   - with --task-file, a quote that is not one of the slot's lines
 
@@ -46,6 +46,7 @@ MAX_QUOTE = 200
 MAX_EXPLANATION = 240
 MAX_FINDINGS = 12
 SLOT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
+HOST_RE = re.compile(r"(?i)\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b")
 UNSAFE = re.compile("[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 
 
@@ -124,6 +125,10 @@ def check(doc, slots, lines=None):
                     err(at, field, problem)
             if isinstance(f["explanation"], str) and "://" in f["explanation"]:
                 err(at, "explanation", "web_address")
+            if isinstance(f["explanation"], str) and isinstance(f["quote"], str):
+                low = f["explanation"].lower()
+                if any(host.lower() in low for host in HOST_RE.findall(f["quote"])):
+                    err(at, "explanation", "repeats_host")
             if lines is not None and isinstance(slot, str) and isinstance(f["quote"], str) and f["quote"] not in lines.get(slot, []):
                 err(at, "quote", "not_a_line_of_the_task")
     counts["slots"] = len(seen)
