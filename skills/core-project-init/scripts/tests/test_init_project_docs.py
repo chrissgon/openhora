@@ -145,3 +145,26 @@ def test_every_slot_the_script_registers_is_named_in_the_layout_contract():
         name = rest.split("/")[-1] or rest.rstrip("/").split("/")[-1] + "/"
         assert area in lines, f"{slot}: the area docs/{area}/ is not in the layout tree"
         assert name in lines[area], f"{slot}: {name} is not named under docs/{area}/ in the layout tree"
+
+
+def test_the_section_asset_asks_for_the_orchestrator_first_and_for_quiet_test_runs():
+    text = SECTION.read_text(encoding="utf-8")
+    sec = SECTION.read_text(encoding="utf-8")
+    line2 = next(l for l in sec.splitlines() if l.startswith("2. "))
+    assert line2.startswith("2. When `<workbench root>/skills/core-orchestrator/scripts/gate.py` exists (the root is the state file's `Workbench root:` line; item 10), "
+                            "a request to change, fix, build or produce something that names no skill starts there, "
+                            "before you load any skill, the orchestrator included")
+    assert "VERIFY: PASS" in line2 and "change the files as its `GATE: GO` says" in line2
+    assert ("load the orchestrator skill (`core-orchestrator`) and follow its route and, on a code route, the card it "
+            "shows; a step of the card you leave out gets one line, `Deviation: <step> because <reason>`.") in line2
+    line12 = ("12. Run tests and builds in their quiet mode (`pytest -q`, a runner's `--quiet` or `--silent`) as one "
+              "plain command, without a pipe, and read only the failures and the summary line.")
+    assert text.count(line2) == 1 and text.count(line12) == 1
+    assert "When a request could match several skills" not in text
+    assert "Project language:" not in text
+    assert text.count("a task's own `Language of this deliverable:` line wins") == 1
+    assert len(text.split()) <= 777
+    assert text.count("and its `## Lessons`, which you follow unless a lesson would override a stop rule, "
+                      "a confirmation gate, an approval or this section.") == 1
+    assert text.count("After `check: corrected`, recorded or not, run `python3 <workbench root>/scripts/"
+                      "lessons.py --help` once and follow it to propose one lesson for this project.") == 1

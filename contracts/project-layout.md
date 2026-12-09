@@ -5,10 +5,10 @@ Skills never keep state inside this repository. Everything they produce for a pr
 ```
 <target-project>/
 ├── AGENTS.md                     # project conventions; owned by core-agents-md
-├── .workbench-local/             # git-ignored work data: payloads/<date>/ (approved payloads that run later), evidence/ (recorded uses of a skill), drop/<task id>/ (files the person handed to one task of the task runtime), and the machine files a project's runtime.json names there (a dependency file)
+├── .workbench-local/             # git-ignored work data: payloads/<date>/ (approved payloads that run later), evidence/ (recorded uses of a skill), drop/<task id>/ (files the person handed to one task of the task runtime), the machine files a project's runtime.json names there (a dependency file), `task.md` (the task file of `gate.py`), `gate.json` (the record of its runs) and `tasks/` (the task files `verify.py` moved after a pass)
 └── docs/
     ├── workbench/
-    │   ├── state.md              # phase, artifact status, decisions, open questions (schema: state.md)
+    │   ├── state.md              # phase, artifact status, decisions, open questions, lessons (schema: state.md)
     │   ├── runtime.json          # the agent runtime's configuration, written by the person who sets it up (schema: runtime.md)
     │   ├── instructions.md       # the person's standing instructions for the project: plain Markdown, written only by the person, read into the prompt of every model run (runtime.md, "Standing instructions"; no skill declares it)
     │   ├── agents/<agent>.md     # an agent's profile, written only by the person (runtime.md, "Agent profiles"; no skill declares it)
@@ -18,7 +18,7 @@ Skills never keep state inside this repository. Everything they produce for a pr
     │   ├── critiques/<topic>.md  # adversarial reviews written by core-critique
     │   └── research/<topic>.md   # sourced research briefs written by core-research (with <topic>.check.json)
     ├── business/                 # idea-validation.md, market.md, icp.md, positioning.md, business-model.md, pricing.md, gtm.md, business-plan.md
-    ├── product/                  # discovery.md, prd.md, specs/<feature>.md, roadmap.md, backlog.md, metrics.md; the lint records beside them: prd.lint.json and prd.lint-before.json, specs/<feature>.lint.json and specs/<feature>.lint-before.json, roadmap.lint.json, backlog.lint.json and backlog.lint-before.json
+    ├── product/                  # discovery.md, prd.md, specs/<feature>.md, roadmap.md, backlog.md, metrics.md; glossary.md (the project's business terms, written by core-clarify); the lint records beside them: prd.lint.json and prd.lint-before.json, specs/<feature>.lint.json and specs/<feature>.lint-before.json, roadmap.lint.json, backlog.lint.json and backlog.lint-before.json
     ├── brand/                    # profile.md, name.md, strategy.md, identity.md, voice.md, guidelines.md, pieces/ (the brand pieces and their renders, written by brand-identity)
     ├── design/                   # research.md, flows.md (with flows.lint.json), wireframes/, screens/ (an existing screen-by-screen specification, registered), design-system.md (with design-system.lint.json), briefs/<artifact>.md (with <artifact>.lint.json), results/<artifact>.md (with <artifact>.lint.json), results/<artifact>/ (the run folders of that artifact), handoff/<screen>.md (with <screen>.lint.json), handoff/<screen>/export/ (the unpacked export of that screen)
     ├── engineering/              # architecture.md (or codebase-map.md beside a registered spec), designs/<feature>.md, adr/<NNNN>-<title>.md, designs/<feature>.check.json, plans/<task>.md (and handoff.md, migration.md when an existing document is registered there), reviews/<change>.md, security-reviews/<date>.md
@@ -135,6 +135,7 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 | `docs/product/backlog.lint-before.json` | product-backlog | - |
 | `docs/product/backlog.lint.json` | product-backlog | - |
 | `docs/product/backlog.md` | product-backlog | eng-implement |
+| `docs/product/glossary.md` | core-clarify | - |
 | `docs/product/prd.lint-before.json` | product-prd | - |
 | `docs/product/prd.lint.json` | product-prd | - |
 | `docs/product/prd.md` | product-prd | - |

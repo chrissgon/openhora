@@ -6,6 +6,7 @@ Walk the branches in order; later branches depend on earlier ones. Mark each ite
 - What must be true when this is done? Stated as an outcome, not an activity.
 - For whom? Which user, customer or system benefits.
 - How will we know? The observable signal of success.
+- Terms: a word of the request that names a thing of this business and could mean two things here (a "credit" that is a prepaid balance or a refund). It is `known (docs/product/glossary.md)` when the glossary defines it; otherwise it is `must ask` only when the two meanings lead to different decisions in this topic.
 
 ## 2. Scope
 - What is in, at minimum, for this to count?
