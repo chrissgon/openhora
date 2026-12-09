@@ -68,7 +68,7 @@ def drifts(prompt: str) -> bool:
 
 
 def test_every_case_prompt_is_the_text_the_ask_run_is_given():
-    assert [c["id"] for c in CASES] == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert [c["id"] for c in CASES] == [1, 2, 3, 4, 5, 6, 7, 8, 9]
     for case in CASES:
         assert not drifts(case["prompt"]), f"asst-answer case {case['id']}: the prompt is not the one ask builds"
 

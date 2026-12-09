@@ -50,6 +50,7 @@ Measurement version 12, measurement floor 6.
 | `threshold` | 0.8 |
 | `tolerance` | 0.05 |
 | `min_result_gain` | 0.1 |
+| `min_platform_rules` | 0.8 |
 | `measurement_version` | 12 |
 | `measurement_floor` | 6 |
 | `runs` | 3 |
