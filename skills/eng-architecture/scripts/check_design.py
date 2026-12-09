@@ -11,12 +11,17 @@ adrs_failed). Each run overwrites it: the file holds the last run. It is written
 the check (exit 0 or 1), never on a usage error.
 
 Checks:
-  - every REQ-n, NFR-n, EDGE-n and AC-n id in the specification appears in the design
+  - every REQ-n, NFR-n, EDGE-n and AC-n id in the specification appears in the design (an AC id inside a
+    range of a verification-plan row counts as appearing)
   - required design sections are present
   - every ADR referenced in the design (ADR-NNNN) exists in --adr-dir
   - every ADR file in --adr-dir has Status, Context, Options with at least two "### Option" entries,
     Decision and Consequences
-  - the verification plan has at least one row per AC (an AC id inside the Verification plan section)
+  - the verification plan has at least one row per AC (an AC id inside the Verification plan section; a
+    row's first cell may hold one AC id, a list (`AC-4, AC-5`) or a range (`AC-4 to AC-6`, `AC-4..6`), and
+    a range covers every id in it)
+  - an id defined in the specification as withdrawn (`- REQ-n (withdrawn):` or `- REQ-n: Withdrawn. ...`)
+    is not required in the design; one whose text only mentions withdrawal is
   - every item under "## Assumptions to verify before implementation" says how to verify it (a "Verify"
     part), unless the section holds only "none"
   - a warning lists the code identifiers the design and the ADRs name (a dotted name such as `Astro.props`,
@@ -44,22 +49,61 @@ ID_RE = re.compile(r"\b((?:REQ|NFR|EDGE|AC)-\d+)\b")
 DEF_RE = re.compile(r"^\s*-\s*((?:REQ|NFR|EDGE|AC)-\d+)\s*(?:\([^)]*\))?:", re.M)
 
 
-def defined_ids(spec_text):
-    """Ids the specification defines (`- REQ-n:` lines); a definition line saying "withdrawn" is excluded.
+# A definition marked withdrawn: the word in the parenthesis between the id and its colon
+# (`- REQ-3 (withdrawn):`), or as the first word after the colon (`- REQ-3: Withdrawn. ...`,
+# `- REQ-3: **Withdrawn**: ...`). The word anywhere else in the line is part of the requirement's text.
+WITHDRAWN_RE = re.compile(r"^\s*-\s*(?:REQ|NFR|EDGE|AC)-\d+\s*(?:\([^)]*\bwithdrawn\b[^)]*\)\s*:"
+                          r"|(?:\([^)]*\))?\s*:\s*[*_~\[(]*\s*withdrawn\b)", re.I)
 
-    Ids that only appear as citations of another document (\"content-model spec REQ-10\") are not
-    this specification's requirements and are not returned. Falls back to every id mentioned when
-    the specification defines none in this form.
+
+def defined_ids(spec_text):
+    """Ids the specification defines (`- REQ-n:` lines); a definition marked withdrawn is excluded.
+
+    A definition is marked withdrawn by the word in the parenthesis after its id (`- REQ-3 (withdrawn):`)
+    or as the first word of its text (`- REQ-3: Withdrawn. ...`); a requirement whose text only mentions
+    withdrawal (\"a withdrawn price\") is kept. Ids that only appear as citations of another document
+    (\"content-model spec REQ-10\") are not this specification's requirements and are not returned.
+    Falls back to every id mentioned when the specification defines none in this form.
     """
     ids = set(DEF_RE.findall(spec_text))
     if not ids:
         return set(ID_RE.findall(spec_text))
     for line in spec_text.splitlines():
         m = DEF_RE.match(line)
-        if m and "withdrawn" in line.lower():
+        if m and WITHDRAWN_RE.match(line):
             ids.discard(m.group(1))
     return ids
 
+
+PLAN_CELL_RE = re.compile(r"^AC-\d+(?:\s*(?:,|;|/|&|\band\b|\bto\b|\.\.|-|\u2013|\u2014)\s*(?:AC-)?\d+)*$", re.I)
+
+
+def plan_row_ids(cell):
+    """The AC ids of a verification-plan row's first cell: one id (`AC-4`), a list (`AC-4, AC-5 and AC-7`)
+    or a range (`AC-4 to AC-6`, `AC-4–AC-6`, `AC-4..6`). A cell that is anything else (the header, a
+    separator row, prose) gives no id."""
+    cell = cell.strip().strip("*`").strip()
+    if not PLAN_CELL_RE.match(cell):
+        return []
+    ids = []
+    for m in re.finditer(r"(?:AC-)?(\d+)(?=\s*(?:to\b|\.\.|-(?!-)|\u2013|\u2014)\s*(?:AC-)?(\d+))"
+                         r"|(?:AC-)?(\d+)", cell, re.I):
+        if m.group(1):
+            lo, hi = int(m.group(1)), int(m.group(2))
+            ids.extend(range(lo, hi + 1) if lo <= hi else [lo, hi])
+        else:
+            ids.append(int(m.group(3)))
+    return list(dict.fromkeys(f"AC-{n}" for n in ids))
+
+
+def plan_ids(plan):
+    """The AC ids the Verification plan section covers: every AC id it mentions, and every id of a list or
+    a range in a table row's first cell (`| AC-4 to AC-6 |` covers AC-5 too)."""
+    ids = set(re.findall(r"\bAC-\d+\b", plan))
+    for line in plan.splitlines():
+        if line.lstrip().startswith("|"):
+            ids.update(plan_row_ids(line.strip().strip("|").split("|")[0]))
+    return ids
 
 
 ASSUMPTIONS = "## Assumptions to verify before implementation"
@@ -188,15 +232,15 @@ def main(argv):
     s, d = read(spec), read(design)
     errors, warnings = [], []
     spec_ids = sorted(defined_ids(s), key=lambda x: (x.split("-")[0], int(x.split("-")[1])))
-    design_ids = set(ID_RE.findall(d))
+    plan = section(d, "## Verification plan")
+    plan_acs = plan_ids(plan)
+    design_ids = set(ID_RE.findall(d)) | plan_acs
     missing = [i for i in spec_ids if i not in design_ids]
     if missing:
         errors.append(f"ids from the spec not mentioned in the design: {missing}")
     for h in DESIGN_SECTIONS:
         if h not in d:
             errors.append(f"design lacks section {h!r}")
-    plan = section(d, "## Verification plan")
-    plan_acs = set(re.findall(r"\bAC-\d+\b", plan))
     spec_acs = [i for i in spec_ids if i.startswith("AC-")]
     unplanned = [a for a in spec_acs if a not in plan_acs]
     if unplanned:
