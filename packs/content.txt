@@ -8,3 +8,4 @@ mkt-social-profile
 mkt-messaging
 mkt-video-media-search
 mkt-video-media-explain
+mkt-trend-scan
