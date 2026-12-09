@@ -22,39 +22,44 @@ has one module for a word, so this module is the registry's row and holds both:
 and not a POLICY one (effects.step_only_words), so the reply's bounds keep naming `publish`. What a standing approval covers is the reply to a
 comment on a post the project published, and no bound can name a post: the step path's approval is the hash of the exact text, each time.
 
-Execution (`execute`, the step path's only place a post is published; reached from runtime/ops_step_effects.py `approve` and nowhere else). It
-refuses unless `approval` is the person's approval of exactly this document (scope action, status pending-execution, payload_sha256 the hash of the
-document's canonical text) and `key` is the document's own. Then the post is built again by the publishing skill's own script
+Execution (`execute`, the step path's only place an approval is executed; reached from runtime/ops_step_effects.py `approve` and nowhere else). Since
+package PB18 it SCHEDULES and publishes nothing (docs/decisions/2026-12-09-pb18-approval-schedules-the-job-publishes.md). It refuses unless `approval`
+is the person's approval of exactly this document (scope action, status pending-execution, payload_sha256 the hash of the document's canonical text) and
+`key` is the document's own. A slot that is past or within two minutes is `late` (LateError: nothing is scheduled, and the decision is answered with the
+question "publish now, or at the next free slot of the week?"). Then the post is built again by the publishing skill's own script
 (runtime/publish_payload.py) in a private folder, and the document must still be that post: the key, the slot, the text, the first comment and the
-image (its source file opened with no link on the way and its hash) are compared, and another is `stale` (nothing is published, the decision is
-answered and the task starts over from `prepare`). The files the script wrote are the files the publisher is given. The provider's dry run is made
-again and, without the ledger's lines and the private folder's path, must equal the one in the document (else `deviation`; where a published key's
-dry run names the post it holds, the document's placeholder stands for it), and print the document's ledger; the person's ledger variable and the
-scheduled jobs pinned to this key are read too (else `deviation`); then `publish
---confirmed` is called with the document's key. Results: `published`; `replayed` (the ledger held this key with this content already, from the
-publishing skill's job or from an earlier approval: nothing was published again); `unknown` (a timeout, or a failure after which the ledger
-holds the key `pending`, or cannot be read: the post may or may not be out; the effect stays open, approving it again meets the ledger, and the
-person settles a pending key with the provider's `resolve`); `published, but the call failed` (also `unknown`: the ledger holds the key as
-published; if the first comment failed, approving again replays the post and retries only the comment); or a refusal with nothing published (the
-ledger holds nothing under the key afterwards).
+image (its source file opened with no link on the way and its hash) are compared, and another is `stale` (nothing is scheduled, the decision is
+answered and the task starts over from `prepare`). The provider's dry run is made again and, without the ledger's lines and the private folder's path,
+must equal the one in the document (else `deviation`; where a published key's dry run names the post it holds, the document's placeholder stands for
+it), and print the document's ledger; the person's ledger variable and the scheduled jobs pinned to this key are read too (else `deviation`). A key the
+ledger holds as `published` is not scheduled (the result says so); one it holds as anything else is `unknown`. The image's file in the project is read
+again and must have `image.sha256` (else `stale`). The approved bytes are copied into the snapshot folder (runtime/publish_schedule.py) and ONE job of
+the class `scheduler:job` is scheduled at the slot (the scheduler's dry run, then its confirmed call with its digest): the job
+(runtime/publish_job.py) is the only code that calls `publish --confirmed`. Results: `scheduled` (the job's id and digest), `already_published` (nothing
+scheduled), or a refusal with nothing scheduled and nothing published (the ledger holds nothing under the key).
 
 The key is the publishing skill's: the content file's name without `.md`. The ledger is the provider's, in the data folder both paths see
-(runtime/publish_payload.py PASSES), so a post published by either path is not published again by the other.
+(runtime/publish_payload.py PASSES), and the job is given the path the document names, so a post published by either path is not published again by the other.
 
 Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import datetime
+import hashlib
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import effect_reply  # noqa: E402
+import effect_send  # noqa: E402  (read_project_file: the one reader of a project file with no link on the way)
 import effects  # noqa: E402
 import project_config  # noqa: E402
 import publish_document  # noqa: E402
 import publish_payload  # noqa: E402
+import publish_schedule  # noqa: E402
+from publish_schedule import LateError  # noqa: E402,F401  (the late approval: the question is asked, nothing is scheduled)
 from publish_document import WORD, document, check, title, summary, body, sha  # noqa: E402,F401  (the pure half, re-exported)
 
 # --- the policy path: the reply to a comment under a standing approval, exactly as effect_reply.py states it --------------------------------------
@@ -74,16 +79,14 @@ STEP = True       # opened by a step task (runtime/steps.py, Gate) and approved 
 FORGETS_KEYS = False      # the provider's ledger keeps a key for ever, so an old decision is no reason to refuse
 APPROVAL_GROUP = "approve-effect-publish"      # decision POL-1: the group a project's policy grants to let a messaging app approve a post
 NOTHING_DONE = "nothing was published"      # the words ops_step_effects.py starts a refusal with
+SCHEDULE_TIMEOUT = 120
+SCHEDULER_PASSES = ("SCHEDULER_HOME", "UV_PYTHON", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "SCHEDULER_UNITS_DIR")      # what the scheduler reads from its environment
 CALL_TIMEOUT = 420        # seconds: an image upload, the post, and the first comment's retries
 CHECK_TIMEOUT = 90
 UNKNOWN_NEXT = ("the outcome is unknown: look at the profile for the post. The effect stays open. Approving it again with the same hash asks the "
                 "provider's ledger first: a key it holds as published is not published again. A key it holds as pending stays blocked, for this "
                 "path and for the publishing skill's job, until you settle it with the provider's `resolve` verb (providers/publisher/README.md): "
                 "give it the post's id if the post is there, or --not-published if it is not, after which approving again publishes it")
-PARTIAL_NEXT = ("the provider's ledger holds this key as published, so neither this approval nor the publishing skill's job makes a second post. "
-                "Read the reason: if it says the first comment failed, the post is out, and approving again with the same hash retries only the "
-                "comment; if it says the key holds other content, the post under this key is another one and nothing was published by this attempt "
-                "(reject this decision)")
 STALE_NOTE = ("Nothing was published by this attempt: the post file, its first comment or its image is not what the task read (it was edited, "
               "replaced or can no longer be built). The task starts over from the step that reads; start it again to be asked about the post as it "
               "is now.")
@@ -103,11 +106,6 @@ class UnknownError(effects.EffectError):
 
     def __init__(self, reason: str):
         super().__init__("unknown", reason)
-
-
-class PartialError(UnknownError):
-    """The ledger holds the key as published after a failed call: the post is out and its first comment failed, or the key holds another post."""
-    next = PARTIAL_NEXT
 
 
 def describe(doc: dict) -> str:
@@ -196,6 +194,27 @@ class Call:
     def build(self, doc: dict, project: str, work_dir=None):
         return publish_payload.build(self.root, project, doc["content"], doc["platform"], work_dir)
 
+    def scheduler(self, verb, args):
+        """The scheduler provider (class scheduler:job): `schedule` with a dry run and then the confirmed call. Nothing here publishes."""
+        resolve = _resolve(self.root)
+        try:
+            return resolve.call("scheduler:job", verb, args, root=self.root, timeout=SCHEDULE_TIMEOUT,
+                                env=resolve.provider_environment("scheduler:job", None, SCHEDULER_PASSES))
+        except resolve.ProviderCallError as e:
+            raise effects.EffectError("not-configured" if e.kind == "not-configured" else "provider", f"the scheduler: {verb}: {e.reason}") from None
+
+    def job_facts(self, doc: dict) -> dict:
+        """What the job needs of the publisher: its script and how it is started (`uv run`, or the system interpreter when it has no dependencies)."""
+        resolve = _resolve(self.root)
+        try:
+            path = resolve.resolve(publish_payload.publisher_class(doc["platform"]), root=self.root)["path"]
+            launcher = [("python3" if w == sys.executable else w) for w in resolve.interpreter_for(path)]
+        except (resolve.UnknownClass, resolve.Unresolved, resolve.ProviderCallError) as e:
+            raise effects.EffectError("not-configured", f"the publisher cannot be found for the job: {e}") from None
+        folders = (self.cfg.get("raw") or {}).get("path")      # runtime.json's "path": the folders to put first on the job's PATH, so that uv resolves
+        return {"publisher": path, "launcher": launcher,
+                "folders": [f for f in folders if isinstance(f, str) and os.path.isabs(f)] if isinstance(folders, list) else []}
+
     def ledger_problem(self, doc: dict, args: list):
         """Why the ledger of the document may not be the one that decides whether this key was published (publish_payload.ledger_problem), or None."""
         return publish_payload.ledger_problem(_resolve(self.root), self.root, doc["platform"], doc["idempotency_key"], args, doc["ledger"])
@@ -215,43 +234,34 @@ def _same_as_document(built, doc: dict) -> None:
         raise StaleError("the post is not the one the task read")
 
 
-def _recorded(call, args):
-    """What the ledger holds under the key now, by a dry run of the same call: "published", "pending", None (nothing) or "unreported"."""
-    try:
-        shown = call("publish", args + ["--dry-run"])
-    except effects.EffectError:
-        return "unreported"
-    return shown.get("existing_status", "unreported") if isinstance(shown, dict) else "unreported"
-
-
-def _after_failure(call, args, failure: effects.EffectError) -> effects.EffectError:
-    """The error to raise after a failed `publish --confirmed`. A refusal before anything was sent (a usage error, a token that is not set up)
-    stands as it is. Any other failure may have left the key in the ledger: published (the post is out; its first comment failed), pending (the
-    outcome is unknown), or nothing (the key was released, so nothing was published); a ledger that says nothing about it is read as unknown."""
-    if failure.kind in ("usage", "not-configured"):
-        return failure
-    state = _recorded(call, args)
-    if state is None:
-        return failure
-    return PartialError(failure.reason) if state == "published" else UnknownError(failure.reason)
+def now():
+    """The clock (a test replaces it): the moment an approval is executed, an aware UTC time."""
+    return datetime.datetime.now(datetime.timezone.utc)
 
 
 def execute(doc: dict, approval: dict, call, key: str, work_dir=None, project=None) -> dict:
-    """The publication, and the only place it is made. It refuses unless `approval` is the person's approval of exactly this document: scope action,
-    status pending-execution, and a payload_sha256 equal to the hash of the document's canonical text (EffectError deviation), and unless `key` is the
-    document's own. Then the document is checked again, the post is built again with the publishing skill's script (`call.build`) and must still be
-    the document's (StaleError), the provider's dry run must equal the document's (EffectError deviation), and `publish --confirmed` is called with the
-    document's key. `call(verb, args)` is the seam: the provider's one JSON object, or EffectError (UnknownError when the outcome is not known).
-    `project` is the project's folder. Returns publish_document.facts."""
+    """The execution of an approved post: it SCHEDULES, it publishes nothing (package PB18; docs/decisions/2026-12-09-pb18-approval-schedules-the-job-publishes.md).
+    It refuses unless `approval` is the person's approval of exactly this document: scope action, status pending-execution, and a payload_sha256 equal
+    to the hash of the document's canonical text (EffectError deviation), and unless `key` is the document's own. A slot that has passed or is too near
+    is LateError (nothing is scheduled; the decision is answered with the question). Then the document is checked again, the post is built again with
+    the publishing skill's script (`call.build`) and must still be the document's (StaleError), the provider's dry run must equal the document's
+    (EffectError deviation), the image's file in the project must still have the document's sha256 (StaleError), and one job of the scheduler is
+    scheduled at the slot (`call.scheduler`), over a snapshot of the approved bytes in the runtime's data folder `work_dir`. A key the ledger holds as
+    published is not scheduled (the result says so); one it holds otherwise is UnknownError. `call(verb, args)` is the seam of the publisher: the
+    provider's one JSON object, or EffectError. `project` is the project's folder. Returns publish_document.facts."""
     if not isinstance(approval, dict) or approval.get("scope") != "action" or approval.get("status") != "pending-execution" \
             or approval.get("payload_sha256") != sha(effects._text(doc)):
         raise effects.EffectError("deviation", "there is no approval of this exact content: nothing is published")
     check(doc)
     if key != doc["idempotency_key"]:
         raise effects.EffectError("deviation", "the key is not the one this post derives from its file: nothing is published")
-    builder = getattr(call, "build", None)
-    if builder is None or not project:
-        raise effects.EffectError("not-configured", "the post cannot be built again without the project and the publishing skill's script: nothing is published")
+    if publish_schedule.is_late(doc["slot"], now()):
+        raise LateError(doc)
+    builder, scheduler, job_facts = (getattr(call, name, None) for name in ("build", "scheduler", "job_facts"))
+    if builder is None or scheduler is None or job_facts is None or not project or not work_dir or not getattr(call, "root", None):
+        raise effects.EffectError("not-configured", "the post cannot be scheduled without the project, the publishing skill's script, the scheduler and "
+                                  "the runtime's data folder: nothing is published")
+    digest = approval["payload_sha256"]
     try:
         built = builder(doc, project, work_dir)
     except publish_payload.PayloadError as e:
@@ -268,21 +278,34 @@ def execute(doc: dict, approval: dict, call, key: str, work_dir=None, project=No
         why = getattr(call, "ledger_problem", lambda doc, args: None)(doc, args)
         if why:
             raise effects.EffectError("deviation", f"{why}: nothing is published")
-        try:
-            done = call("publish", args + ["--confirmed"])
-        except UnknownError:
-            raise
-        except effects.EffectError as failure:
-            raise _after_failure(call, args, failure) from None
+        held = shown.get("existing_status")
+        if held == "published":      # the ledger holds the key already, from the skill's job or an earlier job: there is nothing to schedule
+            return publish_document.facts(doc, {"already_published": True})
+        if held not in (None, ""):
+            raise UnknownError(f"the publisher's ledger holds this key as {held}: the post may or may not be out")
+        if doc["image"] is not None:      # the first of the image's two checks (the job makes the second, at the slot): the file in the project, now
+            try:
+                original = effect_send.read_project_file(project, doc["image"]["source"], publish_document.IMAGE_MAX)
+            except (OSError, ValueError):
+                raise StaleError("the image is missing, is a link or is not a regular file of the project") from None
+            if hashlib.sha256(original).hexdigest() != doc["image"]["sha256"]:
+                raise StaleError("the image in the project is not the one whose sha256 the post states")
+        files = publish_schedule.write_snapshot(work_dir, doc, built, digest)
     finally:
         built.cleanup()
-    url = done.get("post_url") if isinstance(done, dict) else None
-    if not isinstance(url, str) or not url or len(url) > 500:
-        raise UnknownError("the provider's answer is not a published post: the post may or may not be out")
-    first = done.get("first_comment")
-    comment = "none" if doc["comment"] is None else ("replayed" if isinstance(first, dict) and first.get("replayed") else
-                                                      "posted" if isinstance(first, dict) else "not_reported")
-    return publish_document.facts(doc, {"replayed": done.get("replayed") is True, "post_url": url, "first_comment": comment})
+    facts = job_facts(doc)
+    job = publish_schedule.command_file(doc, files, digest, root=call.root, project=project, data_dir=work_dir, **facts)
+    command = publish_schedule.write_command_file(publish_schedule.snapshot_folder(work_dir, doc["idempotency_key"], digest), job)
+    job_id = publish_schedule.job_id(doc["idempotency_key"])
+    if publish_schedule.is_late(doc["slot"], now()):      # the clock is read again at the last moment before the scheduler is asked
+        raise LateError(doc)
+    plan = ["--id", job_id, "--at", doc["slot"], "--command-file", command]
+    dry = scheduler("schedule", plan + ["--dry-run"])
+    approved = dry.get("approved") if isinstance(dry, dict) else None
+    if not isinstance(approved, str) or len(approved) != 64:
+        raise effects.EffectError("provider", "the scheduler's dry run did not state the digest of the job: nothing is scheduled")
+    scheduler("schedule", plan + ["--confirmed", "--approved", approved])
+    return publish_document.facts(doc, {"job": job_id, "digest": approved})
 
 
 if __name__ == "__main__":

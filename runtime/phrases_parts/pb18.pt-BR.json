@@ -1,0 +1,18 @@
+{
+ "package": "pb18",
+ "table": {
+  "PUB_NOTICE_PUBLISHED": "Publicado: {post_key}. A publicação está em {url}",
+  "PUB_NOTICE_PUBLISHED_NO_URL": "Publicado: {post_key}. O endereço que o publicador deu não está na forma dos endereços de publicação da plataforma, então não o mostro: procure a publicação no perfil.",
+  "PUB_NOTICE_PUBLISHED_COMMENT_FAILED": "Publicado: {post_key}. A publicação está em {url}\nO primeiro comentário não foi publicado. Nada mais é publicado para ela até você agir.",
+  "PUB_NOTICE_PUBLISHED_NO_URL_COMMENT_FAILED": "Publicado: {post_key}. O endereço que o publicador deu não está na forma dos endereços de publicação da plataforma, então não o mostro: procure a publicação no perfil.\nO primeiro comentário não foi publicado. Nada mais é publicado para ela até você agir.",
+  "PUB_NOTICE_MISSED": "Não publicado: {post_key} era para {slot} e não pôde ser publicado em até 15 minutos depois disso (perdido). Nada foi publicado. Publico agora, ou no próximo horário livre da semana?",
+  "PUB_NOTICE_FAILED": "Não publicado: {post_key} ({code}). Nada mais é publicado para ela até você agir.",
+  "PUB_NEXT_NOT_CONFIGURED": "Próximo passo: configure o publicador da plataforma, ou renove o token dele (o auth.py do provedor, executado por você), e inicie a tarefa de novo.",
+  "PUB_NEXT_ALREADY_PUBLISHED": "Próximo passo: nenhum. O registro do publicador já tem esta chave como publicada, por este job ou pela skill de publicação.",
+  "PUB_NEXT_OUTCOME_UNKNOWN": "Próximo passo: veja no perfil se a publicação está lá, depois resolva a chave com o verbo resolve do publicador: dê o id da publicação se ela está lá, ou diga que não foi publicada. Depois inicie a tarefa de novo.",
+  "PUB_NEXT_SNAPSHOT_CHANGED": "Próximo passo: a publicação ou a imagem não é a que você aprovou, então nada foi publicado. Olhe os arquivos do projeto e inicie a tarefa de novo para ser perguntado sobre a publicação como ela está agora.",
+  "PUB_NEXT_PROVIDER_FAILED": "Próximo passo: a plataforma ou o publicador recusou a publicação e nenhuma chave está registrada como publicada. Leia o motivo na pasta do job do agendador, corrija, e inicie a tarefa de novo.",
+  "PUB_NEXT_TOO_EARLY": "Próximo passo: o job disparou antes do horário e não publicou nada. Inicie a tarefa de novo."
+ },
+ "same_as_english": []
+}

@@ -253,13 +253,13 @@ def check(doc) -> dict:
 def title(doc: dict) -> str:
     """The title of the pending decision."""
     first = doc["text"].strip().splitlines()[0] if doc["text"].strip() else ""
-    return f"Publish now on {doc['platform']}: {first[:80]}"
+    return f"Schedule on {doc['platform']} for {doc['slot']}: {first[:80]}"
 
 
 def describe(doc: dict) -> str:
     """What is approved, in one line."""
     first = " ".join(doc["text"].split())
-    return f"publish a post on {doc['platform']} ({doc['idempotency_key']}): {first[:120]}"
+    return f"schedule a post on {doc['platform']} ({doc['idempotency_key']}) to be published at {doc['slot']}: {first[:120]}"
 
 
 def summary(doc: dict) -> dict:
@@ -269,9 +269,11 @@ def summary(doc: dict) -> dict:
 
 
 def facts(doc: dict, done: dict) -> dict:
-    """What the execution records of a publication that landed: `done` is {"replayed", "post_url", "first_comment"}."""
-    return {"published": True, "replayed": done.get("replayed") is True, "post_url": done["post_url"], "first_comment": done["first_comment"],
-            "idempotency_key": doc["idempotency_key"]}
+    """What the execution records of an approval that landed. Approving schedules and publishes nothing (package PB18): `done` is {"job", "digest"} of
+    the job that was scheduled, or {"already_published": True} when the publisher's ledger already held the key (nothing was scheduled)."""
+    if done.get("already_published") is True:
+        return {"scheduled": False, "published": True, "replayed": True, "idempotency_key": doc["idempotency_key"]}
+    return {"scheduled": True, "published": False, "at": doc["slot"], "job": done["job"], "job_digest": done["digest"], "idempotency_key": doc["idempotency_key"]}
 
 
 def body(doc: dict, digest: str) -> str:
@@ -279,9 +281,12 @@ def body(doc: dict, digest: str) -> str:
     comment, the image by name, size and hash, what the provider's dry run says it will send, and the hash of the effect with the command that
     approves it."""
     comment, image = doc["comment"], doc["image"]
-    lines = ["Code publishes this post after your approval, once, as it is below, and nothing else.", "",
+    lines = ["Code schedules this post after your approval, once, as it is below, and nothing else; a job publishes it at its slot.", "",
              f"Platform: {doc['platform']} (publisher: {doc['provider']})",
-             f"It is published NOW, when you approve, and not at its slot ({doc['slot']}): scheduling stays with the publishing skill.",
+             f"Approving does NOT publish it. It schedules ONE job that publishes exactly this post at its slot, {doc['slot']}, from a snapshot of what is below "
+             "(the text, the first comment and the image's hash), even if the runtime is not running then.",
+             "The job publishes at most 15 minutes after the slot; later than that it publishes nothing and tells you (missed). If the slot is already past "
+             "when you approve, nothing is scheduled or published and you are asked whether to publish now or at the next free slot.",
              f"Content file: {doc['content']}",
              f"Key: {doc['idempotency_key']} (the publisher publishes a key once, and the publishing skill uses the same key: a post that went out by "
              "either path is not published again by the other)",
@@ -297,14 +302,14 @@ def body(doc: dict, digest: str) -> str:
     if image is None:
         lines += ["Image: (none)", ""]
     else:
-        lines += [f"Image: {image['name']}, {image['bytes']} bytes, sha256 {image['sha256']} (a copy of {image['source']}, published only if it is still the "
-                  "same file)", "The image itself is not on this card: look at it in the project before you approve.", ""]
+        lines += [f"Image: {image['name']}, {image['bytes']} bytes, sha256 {image['sha256']} (a copy of {image['source']}, published only if the file in the project is "
+                  "still the same when the job fires)", "The image itself is not on this card: look at it in the project before you approve.", ""]
     lines += ["----- what the provider's dry run says it will send (the ledger's own lines left out) -----",
               json.dumps(doc["dry_run"], indent=1, sort_keys=True, ensure_ascii=False), "----- end of the dry run -----", "",
               f"Hash of this effect (it covers the text, the first comment, the image, the ledger and the dry run): {digest}",
               "Approve exactly this: " + operations.command_line("approve", "<project>", pending_id="<this pending decision's id>", sha256=digest),
-              "It is published once, whatever the number of approvals of this hash. Or answer with what to change, or reject it: nothing is published "
-              "until you approve."]
+              "It is scheduled once and published once, whatever the number of approvals of this hash. Or answer with what to change, or reject it: "
+              "nothing is scheduled or published until you approve."]
     return "\n".join(lines) + "\n"
 
 

@@ -173,7 +173,7 @@ def approve(ctx: dict, item: dict, sha256: str, found, call=None, actor=None) ->
             try:
                 result = module.execute(doc, approval, call or module.caller(cfg, ctx["root"]), key, cfg["data_dir"], project=cfg["project"])
             except effects.EffectError as e:
-                if e.kind == "stale":
+                if e.kind in ("stale", "late"):      # `late` (PB18): a post's slot has passed; nothing is scheduled, and the decision is answered with the question
                     refused_line(pending_id, gate.word, e)
                     answer = getattr(e, "answer", None) or stale_answer(getattr(e, "rows_written", 0))      # a kind may word its own
                     with core._write_lock(cfg, wait=None):

@@ -1,6 +1,6 @@
 {
   "flow": "publish-post",
-  "title": "Publish one drafted post now, after you approve its exact text",
+  "title": "Schedule one drafted post for its slot, after you approve its exact text",
   "params": {
     "post": {
       "description": "the drafted post: its content file, docs/marketing/content/<name>.md (the name without .md is the key the publishing skill uses)",
@@ -19,8 +19,8 @@
         "post": "{post}",
         "platform": "{platform}"
       },
-      "title": "Publish the post",
-      "text": "Prepare the post for the person to approve: nothing is published until the person approves the hash of its exact text, first comment and image. It is published now, once, under the key the publishing skill uses; scheduling stays with that skill.",
+      "title": "Schedule the post",
+      "text": "Prepare the post for the person to approve: nothing is scheduled or published until the person approves the hash of its exact text, first comment and image. Approving schedules one job that publishes that snapshot at the post's slot, once, under the key the publishing skill uses.",
       "depends_on": [],
       "milestone": true
     }

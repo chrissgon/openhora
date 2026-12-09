@@ -33,7 +33,7 @@ mode = json.load(open(mode_file)) if os.path.isfile(mode_file) else {}
 ledger_path = os.environ.get("PUBLISHER_LINKEDIN_LEDGER") or os.path.join(os.environ.get("XDG_DATA_HOME") or here, "standin-ledger.json")
 EXPIRES = "2099-01-01T00:00:00Z"
 FLAGS = {"--platform": 1, "--text-file": 1, "--first-comment-file": 1, "--media": 1, "--idempotency-key": 1, "--dry-run": 0, "--confirmed": 0,
-         "--check": 0}
+         "--check": 0, "--ledger": 1}
 
 
 def log(entry):
@@ -59,6 +59,11 @@ while i < len(rest):
         i += 2
     else:
         i += 1
+if "--ledger" in values:
+    pinned = values["--ledger"]
+    if os.environ.get("PUBLISHER_LINKEDIN_LEDGER") and os.environ["PUBLISHER_LINKEDIN_LEDGER"] != pinned:
+        usage("--ledger pins another ledger than PUBLISHER_LINKEDIN_LEDGER names")
+    ledger_path = pinned
 log({"argv": argv, "xdg_data_home": os.environ.get("XDG_DATA_HOME"), "env": sorted(os.environ)})
 
 if "--check" in seen:
@@ -163,7 +168,8 @@ with open(os.path.join(here, "posts.jsonl"), "a") as f:
     f.write(json.dumps({"key": key, "text": text, "comment": comment, "media_sha256": hashlib.sha256(media).hexdigest() if media is not None else None}) + "\n")
 ledger["entries"][key] = {"status": "published", "digest": digest, "post_urn": urn}
 save()
-if how == "comment":
+if how == "comment":      # as the real provider: the post's address on stdout with the comment's error, and exit 1
+    print(json.dumps(post_json(urn, False, {"first_comment_error": "the comment was refused (400)"})))
     print(f"error: the post is published ({urn}) but its first comment failed. Rerun the same command.", file=sys.stderr)
     sys.exit(1)
 print(json.dumps(post_json(urn, False, comment_part())))
