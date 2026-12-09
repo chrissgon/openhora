@@ -22,7 +22,7 @@ metadata:
   updates: [docs/product/backlog.md, docs/engineering/plans/<task>.md, docs/engineering/adr/<NNNN>-<title>.md]
   requires: []
   side_effects: []
-  version: "1.1.0"
+  version: "2.0.0"
 ---
 
 # Implement
@@ -54,7 +54,7 @@ Check these before creating or editing any file, and again before replying. They
 
 1. **No task.** The request names no backlog task, no fix plan, no review finding and no failing check, and describes no change to existing code: write no file and ask which task, recommending the first task in the backlog's order whose status is `todo` and whose dependencies are `done`. Without a backlog, ask for the check that will prove the work done.
 2. **A dependency is not done.** `task.py` printed `"dependencies_done": false`: do not mark the task and write no file. Reply with the Task line, name each dependency with the status the script printed, and recommend implementing that dependency first.
-3. **No check.** The task has no `Check:` line and nothing names a test or command that proves the work: write no file and ask for the check, recommending the one the design's verification plan names for this task, when it names one.
+3. **No check.** The task has no `Check:` line and nothing names a test or command that proves the work: write no file and ask for the check, recommending the one the design's verification plan names for this task, when it names one. A change marked `Level: small` that names no check is not this rule: its check is a test you write first, which fails before the change.
 4. **A decision the task leaves open.** A name, a default or an API detail that neither the design nor `AGENTS.md` settles: write no code and ask, with the answer the nearest design section or convention supports as the recommendation. Never widen the task to settle a question.
 5. **Something the task did not foresee.** The check needs what the task did not plan (a missing dependency, a wrong contract, an assumption of the design that fails): stop changing code. Keep the task's own files, record the result where the task says to record it (a spike's ADR section), set the status as step 8 says, and reply with the report template, its Check line quoting the failing line, and as its last line the question how to go on: the options the design or the ADR gives, one recommended. Never switch to another option or improvise around the problem.
 6. **A test and the specification disagree, or no cause is found.** When the specification contradicts the failing test, write no file and ask before editing the test, quoting both. When the cause of a failing check is in neither the code, the uncommitted change nor the specification, write no file and say that `eng-root-cause` finds it.
@@ -101,9 +101,9 @@ A fix plan is `docs/engineering/plans/<task>.md` handed over with its cause and,
 
 ## Without a task id
 
-When the user reports a failing test or check and asks to make it pass, asks for a small change to existing code, or hands over one finding of a code review, there is no backlog task: skip `task.py` and the backlog. The check is the test or command the user named, or the one the finding names; a finding without one gets a test, written first, that fails on the quoted line. A change with no check: Stop rule 3.
+When the user reports a failing test or check and asks to make it pass, asks for a small change to existing code, or hands over one finding of a code review, there is no backlog task: skip `task.py` and the backlog. The check is the test or command the user named, or the one the finding names; a finding without one gets a test, written first, that fails on the quoted line. A change marked `Level: small` with no test or command named: the check is a test you write first that fails before the change; write it, then go on. Any other change with no check: Stop rule 3.
 
-1. Run the check before touching any file and copy verbatim the line that shows the failure.
+1. Run the check before touching any file other than that test and copy verbatim the line that shows the failure.
 2. Find the cause before choosing what to edit: the failing assertion, the code under test, the uncommitted change (`git diff`) and the specification or design that defines the behaviour. Name the cause with its file and line. When the specification backs the test, fix the code and leave the test as it is; otherwise Stop rule 6.
 3. Follow steps 5 to 7 and 9, then reply with the "Fixed" template.
 

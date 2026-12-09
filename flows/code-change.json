@@ -20,5 +20,18 @@
       ],
       "milestone": true
     }
-  ]
+  ],
+  "by_level": {
+    "small": [
+      "implement"
+    ],
+    "standard": [
+      "implement",
+      "pull-request"
+    ],
+    "large": [
+      "implement",
+      "pull-request"
+    ]
+  }
 }

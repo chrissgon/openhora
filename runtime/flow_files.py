@@ -28,7 +28,9 @@ other thing of that name: a SKILL.md a person runs in a tool). Its form:
       "args": {...},                  the kind's arguments, checked by the kind when the plan is built
       "title": "<one line>", "text": "<optional; the title when absent>",
       "depends_on": [...], "milestone": ...}
-   ]}
+   ],
+   "by_level": {                      optional: the task keys a session runs at each level of a change (see "Levels")
+     "small": ["<key>", ...], "standard": [...], "large": [...]}}
 
 A task has `skill` or `step`, never both. A skill task receives the sources it lists and the sources of every `ingest`
 step it depends on, directly or through other tasks (sources_of): the plan shows them, and the flow check
@@ -45,6 +47,13 @@ Date variables. `{today}` (the ISO date) and `{week}` (the ISO week, YYYY-Www) a
 given, in the time zone of that clock (dates() says which). A name that is neither declared nor one of these is a
 problem, so a literal brace group around a lowercase word cannot sit in a flow's text. template_sha256() hashes the flow
 with its placeholders unfilled: the hash a routine's approval covers (the template, never the values the dates take).
+
+Levels. `by_level` gives, for each level of a change (LEVELS, smallest first), the keys of the tasks a session runs at
+that level, each once and in the order of the file; a level holds every task of the level below it, and the largest
+holds every task. A session reads it through skills/core-orchestrator/references/levels.md, which a test
+(runtime/tests/test_flow_files_levels.py) keeps equal to it. The runtime does not read it: normalise() leaves it out of
+the loaded form, so plans, template_sha256() and to_file() do not change with it (a project flow written back by
+to_file() loses it).
 
 No other key is read today. Reserved for later stages of the platform plan: a top-level "include" (a flow that includes
 another) and a task with "writer": "user" in place of "skill" (a document the person writes).
@@ -77,7 +86,8 @@ import imported  # noqa: E402  (the same folder: the names a project lists as im
 
 ROOT = os.path.dirname(HERE)
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
-TOP_KEYS = {"flow", "title", "params", "tasks"}
+TOP_KEYS = {"flow", "title", "params", "tasks", "by_level"}
+LEVELS = ("small", "standard", "large")   # the levels of a change, smallest first (skills/core-orchestrator/references/levels.md)
 SKILL_TASK_KEYS = {"key", "skill", "title", "text", "depends_on", "milestone", "sources", "web"}
 STEP_TASK_KEYS = {"key", "step", "args", "title", "text", "depends_on", "milestone"}
 TASK_KEYS = SKILL_TASK_KEYS | STEP_TASK_KEYS
@@ -193,6 +203,32 @@ def _param_problems(params, out: list) -> dict:
     return good
 
 
+def _level_problems(masks, keys: list) -> list:
+    """Why a flow's `by_level` is not well formed; [] when it is. `keys` is the task keys of the file, in order."""
+    if not isinstance(masks, dict) or set(masks) != set(LEVELS):
+        return [f"\"by_level\" must be an object with exactly the keys {', '.join(LEVELS)}"]
+    out, below = [], []
+    for level in LEVELS:
+        steps = masks[level]
+        where = f"by_level {level!r}"
+        if not isinstance(steps, list) or not steps or not all(isinstance(s, str) for s in steps):
+            out.append(f"{where} must be a list of at least one task key")
+            continue
+        unknown = [s for s in steps if s not in keys]
+        if unknown:
+            out.append(f"{where} names {', '.join(unknown)}, which is not a task of the file")
+            continue
+        if steps != [k for k in keys if k in steps]:
+            out.append(f"{where} must list each task once, in the order of the file")
+        dropped = [s for s in below if s not in steps]
+        if dropped:
+            out.append(f"{where} leaves out {', '.join(dropped)}, which a smaller level runs")
+        if level == LEVELS[-1] and steps != keys:
+            out.append(f"{where} must list every task of the file: the largest level is the whole flow")
+        below = steps
+    return out
+
+
 def placeholders(flow: dict) -> set:
     """The names of the placeholders the tasks of a flow (file form or loaded form) use, `.sha256` kept as part of the
     name: {"topic", "survey.sha256", "today"}."""
@@ -266,6 +302,8 @@ def problems(data, name: str, root: str = ROOT, imported=()) -> list:
             out.append(f"{where}: \"milestone\" must be true or false")
         if isinstance(key, str):
             seen.append(key)
+    if "by_level" in data:
+        out += _level_problems(data["by_level"], seen)
     used = placeholders({"tasks": [t for t in tasks if isinstance(t, dict)]})
     for token in sorted(used):
         base, dotted = (token[:-len(".sha256")], True) if token.endswith(".sha256") else (token, False)
