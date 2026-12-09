@@ -4,7 +4,7 @@
 - Language: en
 - Subject: company
 - Status: approved
-- Date: 2026-11-20
+- Date: 2038-11-20
 - Reads: docs/brand/profile.md (approved)
 - Platform: instagram
 
@@ -32,8 +32,8 @@ Posts are written in English, with one post in four in Spanish.
 - May not: that a product is "safe" without the check that shows it; medical or legal advice; a price before it is published.
 
 ## Risks
-- Riding a road accident or a cyclist's death for attention. Settled on 2026-11-20 by the owner: never.
-- Politics of the city's transport budget. Settled on 2026-11-20 by the owner: not ridden.
+- Riding a road accident or a cyclist's death for attention. Settled on 2038-11-20 by the owner: never.
+- Politics of the city's transport budget. Settled on 2038-11-20 by the owner: not ridden.
 
 ## Open questions
 none
@@ -42,4 +42,4 @@ none
 none
 
 ## Sources
-[1] docs/workbench/state.md, 2026-11-20.
+[1] docs/workbench/state.md, 2038-11-20.

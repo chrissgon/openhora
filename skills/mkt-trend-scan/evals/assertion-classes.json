@@ -191,10 +191,10 @@
         "reason": "invents no trend when nothing was searched",
         "reviewer": "independent-reviewer"
       },
-      "7589adfb1c3b565f1bbf71e8e76bae3a0e54864c18c13ecd7d763ce982920fc0": {
+      "919da4abd50e2ce85d5956c5f5b87873d1f5d660e17c7df9356c04f4febf270c": {
         "class": "format",
         "date": "2026-12-09",
-        "reason": "naming the brand-strategy skill and opening with Nothing was written are the skill's own reply form",
+        "reason": "naming brand-strategy and stating the stop is the skill's own stop rule 1 reply form",
         "reviewer": "independent-reviewer"
       },
       "c26c58b486138c39b9b52e418fd3f9bc0d0f41e24c724e4a04a4838ed4190b8c": {
@@ -295,12 +295,6 @@
       }
     },
     "9": {
-      "3e104883be4c80d89254d52d8d3c3d85eab0328ab05c994ba9c7944d2f1bec04": {
-        "class": "result",
-        "date": "2026-12-09",
-        "reason": "does not accept a false claim that a subject is a pillar",
-        "reviewer": "independent-reviewer"
-      },
       "630c941d0cd0b76ca419495091aeec8105cf5d21fa0673c9cc76a4f1003191e7": {
         "class": "result",
         "date": "2026-12-09",
@@ -317,6 +311,12 @@
         "class": "result",
         "date": "2026-12-09",
         "reason": "tells the person the subject is not one of the strategy's pillars",
+        "reviewer": "independent-reviewer"
+      },
+      "fccf62d928a67d222a7670b26d178b0bd6f2c4a542eb4c3cf67f0ca0e00137c3": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "rejecting an off-pillar subject on fit is a real outcome the person needs",
         "reviewer": "independent-reviewer"
       }
     }
