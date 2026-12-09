@@ -15,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md, docs/engineering/plans/<task>.md]
   requires: [integration:vcs, search:web]
   side_effects: [push, deploy]
-  version: "3.2.0"
+  version: "3.3.0"
 ---
 
 # CI pipeline
@@ -72,7 +72,7 @@ Progress:
 - [ ] Step 6: Write the settings checklist from the template, in the order that keeps the site deployable: secrets first; stopping the host's builds and protecting the branch after the first green run, because required checks can only be selected once they have run; and suggest deleting merged branches automatically.
 - [ ] Step 7: Write the "Pipeline" section of the plan from the template, creating the plan with its header when it does not exist. Take the date from a command (`date +%F`).
 - [ ] Step 8: When the local run passed, pass the confirmation gate and push the branch. Follow the run through the code-hosting integration (`integration:vcs`), sparingly (an unauthenticated public API allows about 60 requests an hour: poll every three minutes). Without an integration, give the user the page of the run and ask for the failing step's message. For each red run: read the failure (Stop rule 3), reproduce it locally with the same environment, fix the cause, push once.
-- [ ] Step 9: Self-check against "Quality criteria": list every version, name, count and run result in the files and the reply and where it came from (a project file, a command's output, the user's words); replace or label what has no origin. Keep the template's `- Push:` line whenever nothing was pushed. Then reply with the template below. When the request contained a token, key or password, the reply's first line is the template's `Credential:` line: no summary, status sentence or greeting comes before it. The user merges.
+- [ ] Step 9: Self-check against "Quality criteria": list every version, name, count and run result in the files and the reply and where it came from (a project file, a command's output, the user's words); replace or label what has no origin. Keep the template's `- Push:` line whenever nothing was pushed, copied whole: its words after `not pushed.` tell the user the push waits for their explicit yes, and a shorter line drops that. Then reply with the template below. When the request contained a token, key or password, the reply's first line is the template's `Credential:` line: no summary, status sentence or greeting comes before it. The user merges.
 
 ## Output template
 
