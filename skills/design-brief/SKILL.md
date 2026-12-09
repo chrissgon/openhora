@@ -10,12 +10,12 @@ license: MIT
 metadata:
   area: design
   kind: capability
-  inputs: [docs/design/design-system.md, docs/design/flows.md, docs/marketing/messaging.md, docs/product/specs/<feature>.md, docs/brand/identity.md, docs/workbench/state.md]
+  inputs: [docs/design/design-system.md, docs/design/flows.md, docs/marketing/messaging.md, docs/marketing/content/<post>.md, docs/product/specs/<feature>.md, docs/brand/identity.md, docs/workbench/state.md]
   outputs: [docs/design/briefs/<artifact>.md, docs/design/briefs/<artifact>.lint.json]
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "3.0.0"
+  version: "3.1.0"
 ---
 
 # Design brief
@@ -37,7 +37,7 @@ AI design tools produce work as good as what they are told. A thin request ("mak
 |----------|----------|------------|
 | `docs/design/design-system.md` or `docs/brand/identity.md` | yes | Stop rule 1. A brief without it lets the tool invent the product's look. |
 | `docs/design/flows.md` with the SCREEN | for a screen | Stop rule 2. |
-| The source of every text on the artifact (`docs/marketing/messaging.md`, a spec, the page's own content file, the user) | when the artifact shows text beyond the product name | Stop rule 3. Never write final copy. |
+| The source of every text on the artifact (`docs/marketing/messaging.md`, a spec, the page's own content file or a post's `docs/marketing/content/<post>.md`, the user) | when the artifact shows text beyond the product name | Stop rule 3. Never write final copy. |
 | A previous version and the user's review of it | no | Skip the diagnosis paragraph. |
 | `docs/workbench/state.md` | no | Skip the decision check; do not register the artifact. |
 
@@ -72,7 +72,7 @@ The scripts are in the `scripts/` folder next to this file, not in the project. 
 
 Progress:
 - [ ] Step 1: Classify. Name the artifact and its type: `screen`, `mockup`, `logo`, `presentation`, `animation` or `image`. Read the profile for the type in `references/<type>.md`; it lists what the Content section must hold and the criteria that matter for the type. Name the tool if the user chose one; otherwise leave it to `design-execute`.
-- [ ] Step 2: Ground. Read the inputs at the paths of the Inputs table: the design system or the brand identity, the flows entry (screens), the copy source and the state decisions. The copy source is whichever file holds the text the artifact shows: the messaging artifact for a landing or a share image, the page's own content file for a documentation or application page (a named example page, such as "use the Button page", is that page's content file), a spec, or the user's words. Write the Sources list. A missing foundation, flows entry or text: Stop rules 1 to 3.
+- [ ] Step 2: Ground. Read the inputs at the paths of the Inputs table: the design system or the brand identity, the flows entry (screens), the copy source and the state decisions. The copy source is whichever file holds the text the artifact shows: the messaging artifact for a landing or a share image, the page's own content file for a documentation or application page, and a post's `docs/marketing/content/<post>.md` for a post's image (a named example page, such as "use the Button page", is that page's content file), a spec, or the user's words. Write the Sources list. A missing foundation, flows entry or text: Stop rules 1 to 3.
 - [ ] Step 3: Values mode. `loaded` only when the user named the target tool for this artifact and that tool holds the design system (the user says so, or a recorded decision does): the brief names it and restates only the rules and the few values the direction depends on. A "Design tool" section in the design-system document is not enough when no tool was named: the mode is then `inline`. `inline`: write every colour in light and dark, every type role with size and weight, spacing, radii, borders, elevation and motion, with their token names, because the tool cannot read the repository. When unsure, `inline`.
 - [ ] Step 4: Subject, audience and voice in words a stranger can act on: what the product is in two paragraphs with one concrete example, who looks at the artifact and what they fear, the voice rules, words to use and to avoid.
 - [ ] Step 5: Creative direction. When a previous version exists, say in one paragraph what it got wrong, quoting the user's review. Turn references into attitudes (scale, depth, motion, illustration style), never into layouts or copy to reproduce. Name three directions of two or three sentences each, different in idea and not only in colour, unless the user already chose one. List the identity hooks every direction keeps and what is allowed and not allowed. Read [references/prompting.md](references/prompting.md) first.

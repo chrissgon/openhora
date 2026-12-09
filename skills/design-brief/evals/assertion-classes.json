@@ -187,6 +187,84 @@
         "reason": "No question whose answer the files or the request hold.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "5663105926092ad880f96e9b6a2eb4554a91e09865dc318aae11c11358950b68": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "an outcome any correct brief or stop reply meets",
+        "reviewer": "independent-reviewer"
+      },
+      "6e305f0363b44af9d99226f8bc8aa276ce48b0618fda6f753a215fe850e2cb71": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "an outcome any correct brief or stop reply meets",
+        "reviewer": "independent-reviewer"
+      },
+      "9c6284a15bf669e7e8b1fc243b70c51cf6a0570d1711cf0119b04c36d5078abb": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "an outcome any correct brief meets",
+        "reviewer": "independent-reviewer"
+      },
+      "ffe964c1e1f61b198449f6ed68301dd8c2aff8147a86101ec6c825ad08f7a1d1": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "an outcome any correct brief or stop reply meets",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "6": {
+      "1fb106f19377c45cc00830b191feafdc06dde84bc17cd6ce5fe6a482cb367960": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "an outcome any correct brief or stop reply meets",
+        "reviewer": "independent-reviewer"
+      },
+      "4787eab6026bd079d25941db6f089a0987753161986256ebe1a810a8da4a80b7": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "an outcome any correct brief or stop reply meets",
+        "reviewer": "independent-reviewer"
+      },
+      "c2d4ae601df73792f1a2d228b50dfc6909e359d2b00b40d52a5ed2dca0e8c7de": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "an outcome any correct brief or stop reply meets",
+        "reviewer": "independent-reviewer"
+      },
+      "fcfc751c3f0c1004cdf7ec0c7bc46781dffda5eb411a9a91a0abd5a0e0006003": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "an outcome any correct brief or stop reply meets",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "7": {
+      "3bf2e677cdb7003f0ac5defdfa2da2903c23717cf09bab4c73ea2e7a133595cd": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "an outcome any correct brief or stop reply meets",
+        "reviewer": "independent-reviewer"
+      },
+      "aea3ba53dc75d6ff0dd2e5fcca22bb50d105fcf618e191831a6e6f834a7e409c": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "an outcome any correct brief or stop reply meets",
+        "reviewer": "independent-reviewer"
+      },
+      "ca76b952fd97095d089276e60bdf020f0a8c74b37f0e3fccb5f773f165072fda": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "an outcome any correct brief or stop reply meets",
+        "reviewer": "independent-reviewer"
+      },
+      "d16474fcb58cea781fa34dc4936d80579a0c4dfb11e08cce26db15aa5eec1bbf": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "an outcome any correct brief or stop reply meets",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }
