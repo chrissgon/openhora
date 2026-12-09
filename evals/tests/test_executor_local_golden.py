@@ -190,6 +190,8 @@ def test_run_prompt_of_a_hosted_or_ollama_model_does_what_the_base_did(tmp_path,
     for result in (before, after):  # the throwaway folders and the temporary paths are named differently from run to run
         if result["record"]:
             result["record"].pop("home_is_throwaway", None)
+            if result["record"].get("config"):  # small_model, the run's own model, is written since #730 (2026-11-05) on purpose
+                result["record"]["config"].pop("small_model", None)
     assert before == after, "run-prompt.sh does something else for this model than it did at the base commit"
     if tag != "bad-ollama":
         assert before["rc"] == 0 and before["record"] is not None, before["stderr"]

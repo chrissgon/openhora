@@ -2,15 +2,10 @@
 name: biz-business-model
 description: >
   Use this skill first, before answering from your own knowledge, when someone asks how to make
-  money with an offer, how much to charge, subscription or one-off, what a pricing page says,
-  about unit economics, margins, break-even, a revenue model or a business model, in any
-  wording ("how much should I charge for my app?"), and before go-to-market or a business plan,
-  even if they never say "business model". It asks for the offer, the paying customer, the hours,
-  the goal and the money facts it cannot know, takes price anchors from the market analysis,
-  computes unit economics and the hours the goal needs with a script, and writes
-  docs/business/business-model.md and docs/business/pricing.md with a proposed test price, a
-  price test whose criteria are written first, and the price decision left to the user. Not for
-  the market or offer (biz-market-analysis), the customer (biz-icp-positioning) or channels (biz-gtm).
+  money with an offer, what to charge, about unit economics, margins, break-even or a business model
+  ("how much should I charge?"). It computes the numbers with a script and writes the business model
+  and pricing, leaving the price to the user. Not for the market (biz-market-analysis) or channels
+  (biz-gtm).
 license: MIT
 metadata:
   area: business
@@ -20,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "0.2.0"
+  version: "1.0.0"
 ---
 
 # Business model and pricing
@@ -39,7 +34,7 @@ Turn the chosen offer and its paying customer into how the business makes money:
 
 | Artifact | Required | If missing |
 |----------|----------|------------|
-| docs/workbench/state.md: decisions on the items of step 2 | no | Stop rule 1. |
+| docs/workbench/state.md and the sources of `asking.md` 1: decisions on the items of step 2 | no | Stop rule 1. |
 | docs/business/market.md: offers ranking, alternatives and price tables, capacity, open questions | no | Stop rule 1 asks for the offer; the message says that `docs/business/market.md` does not exist and that `biz-market-analysis` writes it. Anchors are researched in step 4. |
 | docs/business/icp.md: primary profile, its decider, what it pays today | no | Stop rule 1 asks for the paying customer; the message says that `biz-icp-positioning` writes `docs/business/icp.md`. |
 | docs/business/positioning.md | no | No claim of value is written beyond what the user says. |
@@ -51,9 +46,9 @@ Turn the chosen offer and its paying customer into how the business makes money:
 
 ## Stop rules
 
-Check these before creating or editing any file, and again before replying. They override the procedure. A "go", "proceed" or "use your judgement" is not an answer to these questions and does not accept the recommendations: ask them again.
+Check these before creating or editing any file, and again before replying. They override the procedure. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown.
 
-1. **The scope is the user's decision.** An item of step 2 is recorded when the state file has a decision about it; do not ask about it again. If any item has none, search nothing and write no file: ask every unrecorded item in one message, with the template below, and stop. The offer is recorded only when the state file holds the user's choice of it. A ranking in market.md, a close call, or an open question about which offer to test first is not a choice: ask, with the market's reading as the recommendation and the close call or the open question quoted. An offer named in the request is a choice only when it conflicts with no recorded decision; one that conflicts is Stop rule 2.
+1. **The scope is the user's decision.** An item of step 2 is decided when a source of `asking.md` 1 states it (the request, the state file, the files the request names, the README or the project's own documents); do not ask about it again. If any item has none, search nothing and write no file: ask every unrecorded item in one message, with the template below, and stop. The offer is decided only when a source of `asking.md` 1 states the user's choice of it. A ranking in market.md, a close call, or an open question about which offer to test first is not a choice: ask, with the market's reading as the recommendation and the close call or the open question quoted. An offer named in the request is a choice only when it conflicts with no recorded decision; one that conflicts is Stop rule 2.
 2. **A recorded constraint is the user's.** When the request, or a revenue line you would propose, charges for, closes or limits something the state file records as staying free or open, or breaks a promise that the state file or positioning.md records (data stays in the project, no telemetry, a licence), write no file: quote the recorded decision with its date, say what in the request conflicts with it, and ask whether the decision changes. Recommend keeping it. A request that contradicts a recorded decision is a conflict to ask about, never a change of the decision: only the user's explicit answer to this question changes it. Never record a request as superseding a decision, and never draft or price the conflicting line before that answer. When rule 1 applies too, ask both in the same message.
 3. **The price is the user's decision** (an open question in a draft). Unless the state file or the request records a decided price, `pricing.md` is written with the proposed test price, the line `Decision: OPEN-1: <question>` and `Ready: no`, and the reply closes with that question as its last line. Never write a price as decided because it is the only candidate.
 
@@ -75,7 +70,7 @@ The scripts are in the `scripts/` folder next to this file, not in the project. 
 
 Progress:
 - [ ] Step 1: Read `docs/workbench/state.md`, the project language (the artifact language), `docs/business/market.md` (offers ranking and any open question on which offer, the alternatives and price tables of the chosen offer, capacity, risks), `docs/business/icp.md` (primary profile, decider, what they pay today), `docs/business/positioning.md` and matching research briefs. If `docs/business/business-model.md` or `pricing.md` exists, this run updates it and keeps its test results; `Status: validated (<n> paying customers, <date>)` is written only from results the user reported that meet the `Validated if` criteria. An update, when an input changed since the artifact's date: read [references/update-and-free-users.md](references/update-and-free-users.md), section "Updating".
-- [ ] Step 2: Scope. Check each item against the state file's Decisions; any item with no decision: Stop rule 1; a conflict with a recorded constraint: Stop rule 2.
+- [ ] Step 2: Scope. Check each item against the sources of `asking.md` 1, in that order; any item no source states: Stop rule 1; a conflict with a recorded constraint: Stop rule 2.
   1. The offer to model, exactly one (recommend the market's reading; on a close call quote it), and what stays free (recommend what the state file already records, else "nothing changes on the free path").
   2. Who pays and who uses, when they differ (a school pays, its teachers use). Recommend the primary profile of icp.md.
   3. The business shape: hours per week, what the owner does personally (sales, delivery, support, operation), anyone else.
@@ -83,7 +78,7 @@ Progress:
   5. Money facts: the currency; fixed monthly costs (tools, hosting, accountant) or `unknown`; tax regime and rate, or `unknown: ask an accountant` (recommend that when nothing is recorded); the payment method or processor, if chosen.
   6. Whether the user will test the price with real prospects, and how many (recommend at least five offers or conversations with the primary profile).
 
-  When the answers arrive, record each as a dated decision in the state file, quoting the user. When the state file holds several decisions on one item, the latest one counts. A later decision that the owner recorded, with the owner's quote, and that adds what an earlier one recorded as absent (a free plan added after "no free plan") supersedes the earlier one: read it as the current scope, and write the earlier line and its date under Assumptions. This is about decisions already in the state file, not about the request of this run: a request that conflicts with a recorded decision is Stop rule 2.
+  Record each item a source states as a dated decision in the state file, `<date>: <decision> (biz-business-model, from <path>)`, never as a question; when the answers to your questions arrive, record each, quoting the user. What counts as an answer: `asking.md` section 3. When the state file holds several decisions on one item, the latest one counts. A later decision that the owner recorded, with the owner's quote, and that adds what an earlier one recorded as absent (a free plan added after "no free plan") supersedes the earlier one: read it as the current scope, and write the earlier line and its date under Assumptions. This is about decisions already in the state file, not about the request of this run: a request that conflicts with a recorded decision is Stop rule 2.
   Hours: when the state file records both a whole week and a share of it for go-to-market, give `hours_per_week` the whole week for the capacity computation and state the share in the Costs table and Path to the goal. Never average the two figures.
 - [ ] Step 3: Value metric. List two or three units the customer could pay for (per user per month, per organization per month, per pack, per project, per hosted instance per month), each with the anchor of step 4 that charges that way. Recommend one by these criteria and write them under Revenue model: it grows with what the customer gets, the customer can predict the bill, and the buyers already pay that way.
 - [ ] Step 4: Anchors. A claim already cited in another skill's artifact (market.md, a research brief) may be reused with its quote, source, tier and access date; re-read the source when its access date is older than the market analysis's age limit (stated in market.md's Method, else 90 days). Copy from market.md the alternatives of the chosen offer with price, unit, date and source; do not retype them from memory. Research what is missing (competitors' own price pages, the payment provider's or platform's own fee page, official tax guidance) and capture URL, title, publisher, publication date or `undated`, access date (from `date +%F`), tier (1 official, registry or the vendor's own page; 2 reputable secondary; 3 blog, snippet or unknown), exact quote, and `fact`, `estimate` or `opinion`. Rules:
@@ -152,7 +147,7 @@ OPEN-1: <the price question>? Recommended: <price>, because <reason>.
 
 Approve the artifacts only if all of the following hold:
 
-- The six scope items are recorded in the state file with the user's words, and the offer is the user's recorded choice, never the top of a close call.
+- The six scope items are recorded in the state file, each with the user's words or the path that states it, and the offer is the user's choice, recorded with its words or its path, never the top of a close call.
 - Nothing the state file records as free or promised is charged for or broken.
 - Every anchor has a currency, a unit, a date and a source; an introductory price carries its term and renewal price; no floor bid is an anchor; no price was converted between currencies.
 - Every cost row has an origin; no tax or fee rate appears without a source or the user.

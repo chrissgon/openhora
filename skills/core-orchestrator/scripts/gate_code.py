@@ -163,6 +163,9 @@ def decision_form(answer):
         return "na_reason", a[4:].strip()
     if len(a) >= 3 and a.startswith('"') and a.endswith('"'):
         return "quote", a[1:-1].strip()
+    m = re.match(r'^from\s+(?P<path>\S+?):(?P<line>\d+):\s*"(?P<words>.+)"$', a)
+    if m:
+        return "from", (m.group("path"), int(m.group("line")), m.group("words").strip())
     m = re.match(r"^ask:\s*(?P<q>.*?\?)\s*Recommended:\s*(?P<a>.+?),?\s*because\s+(?P<r>.+)$", a)
     if m:
         return "ask", (m.group("q").strip(), m.group("a").strip(), m.group("r").strip())
@@ -234,7 +237,99 @@ def shows_format(text):
                 or re.search(r"%[A-Za-z]", text))
 
 
-def check_decisions(task, log):
+EXTERNAL_DOCS = ("docs/workbench/research/", "docs/workbench/critiques/", "docs/marketing/engagement-inbox.md",
+                 "docs/marketing/engagement-log.jsonl", WORKBENCH_DIR + "/")
+EXTERNAL_PATTERNS = (r"^docs/sources/", r"^docs/design/handoff/[^/]+/export/")
+VENDORED = ("node_modules", "vendor", "third_party")
+
+
+def holds_own_git(root, path):
+    """True when a folder between the project root and the file holds its own .git."""
+    parts = path.split("/")[:-1]
+    for i in range(1, len(parts) + 1):
+        if os.path.exists(os.path.join(root, *parts[:i], ".git")):
+            return True
+    return False
+
+
+def person_document(path):
+    """The root README, or a .md or .txt file under docs/."""
+    if "/" not in path:
+        return re.match(r"^README(\..*)?$", path, re.I) is not None
+    return path.startswith("docs/") and path.endswith((".md", ".txt"))
+
+
+def cited_words(text):
+    """The words of a text: runs of letters or digits, lower case."""
+    return [w.lower() for w in re.findall(r"[^\W_]+", text.replace("`", ""))]
+
+
+def on_the_line(words, line_text):
+    """True when the words stand, whole and in order, in the line."""
+    want, have = cited_words(words), cited_words(line_text)
+    return bool(want) and any(have[i:i + len(want)] == want for i in range(len(have) - len(want) + 1))
+
+
+def holds_a_link(root, path):
+    """True when a part of the path, from the project root to the file, is a symlink."""
+    here = root
+    for part in path.split("/"):
+        here = os.path.join(here, part)
+        if os.path.islink(here):
+            return True
+    return os.path.realpath(os.path.join(root, path)) != os.path.join(os.path.realpath(root), *path.split("/"))
+
+
+def cited_document(root, task, row, payload, is_hard):
+    """FIX lines for an answer `from <path>:<line>: "<words>"`; none when the citation holds."""
+    path, line, words = payload
+    path = os.path.normpath(path).replace(os.sep, "/")
+    head = f"FIX decisions: {row}: "
+    if root is None:
+        return [head + "a document can be cited only in a git work tree: quote the person or ask"]
+    why = safe_path(root, path)
+    if why:
+        return [head + f"{path}: {why}: quote the person or ask"]
+    if not in_work_tree(root):
+        return [head + "a document can be cited only in a git work tree: quote the person or ask"]
+    fix = []
+    readable = True
+    parts = path.split("/")
+    if holds_a_link(root, path):
+        fix.append(head + f"{path} is, or is reached through, a symbolic link: cite the file itself, quote the "
+                          "person or ask")
+        readable = False
+    if (any(path.startswith(p) or path == p for p in EXTERNAL_DOCS) or any(p in VENDORED for p in parts)
+            or any(re.match(p, path) for p in EXTERNAL_PATTERNS) or holds_own_git(root, path)):
+        fix.append(head + f"{path} is external content (research, comments, sources, an export, a vendored file): "
+                          "it never decides; quote the person or ask")
+        readable = False
+    elif not person_document(path):
+        fix.append(head + "code shows how another place does it, not this decision: quote the person or ask")
+        readable = False
+    changed = {e["path"] for e in task["change_at"] if e.get("path")}
+    tracked = run_git(root, "ls-files", "--error-unmatch", "--", path).returncode == 0
+    unchanged = tracked and run_git(root, "diff", "--quiet", "HEAD", "--", path).returncode == 0
+    if path in changed or not unchanged:
+        fix.append(head + f"{path} was written or changed in this session, or git does not track it: quote the "
+                          "person or ask")
+    if len(cited_words(words)) < 3 or len(words.strip()) < 12:
+        fix.append(head + f'"{words}" is too short to cite: copy at least three words, twelve characters, of the '
+                          "line, or ask")
+    elif readable:
+        lines = read_lines(root, path)
+        if lines is None or not 1 <= line <= len(lines):
+            fix.append(head + f"{path}:{line} is not a line of a text file: copy the line number, or quote the "
+                              "person or ask")
+        elif not on_the_line(words, lines[line - 1]):
+            fix.append(head + f'"{words}" is not on {path}:{line}: copy the words of that line exactly, or ask')
+    if is_hard and not shows_format(words):
+        fix.append('FIX decisions: format: "' + words + '" does not show a format (a digit, a pattern such as YYYY '
+                   "or a directive such as %d): copy the words that show it, or ask")
+    return fix
+
+
+def check_decisions(task, log, root=None):
     """{fix: [lines], ask: [(question, recommended, reason)], accepted: [(row, answer)]}. No printing."""
     fix, ask, accepted = [], [], []
     request = task["request"]
@@ -268,6 +363,8 @@ def check_decisions(task, log):
             elif is_hard and not shows_format(payload):
                 fix.append(f'FIX decisions: format: "{payload}" does not show a format (a digit, a pattern such as '
                            "YYYY or a directive such as %d): copy the words that show it, or ask")
+        elif kind == "from":
+            fix += cited_document(root, task, row, payload, is_hard)
         elif kind == "accepted":
             if not answers or not asked_before:
                 fix.append(f"FIX decisions: {row}: accepted: needs an Answer: line from the person after a "
@@ -420,8 +517,10 @@ def source_of(root, change_at):
             continue
         lines = read_lines(root, e["path"])
         if lines is None:
+            hint = ("; if this is several paths, separate them with a comma and a space"
+                    if re.search(r"[,;] |\s\S*[./]\S*", e["path"]) else "")
             fix.append(f"FIX change at: {e['path']} does not exist or is not a text file; write {e['path']} (new) "
-                       "for a file you will create")
+                       f"for a file you will create{hint}")
             continue
         total = len(lines) - (1 if lines and lines[-1] == "" else 0)
         if not 1 <= e["line"] <= max(total, 1):
@@ -534,7 +633,7 @@ def run(root, task, log, covered):
         context[len(fix_place) - 1] = context_lines(root, place["path"], place["line"])
     files = sorted({e["path"] for e in task["change_at"] if e.get("path") and counted_file(e["path"], covered)})
     floor = level_floor(files, task["lines"], info["texts"])
-    dec = check_decisions(task, log)
+    dec = check_decisions(task, log, root)
     return {"floor": floor, "places": required, "also_seen": also,
             "uses": [u for u in found["uses"] if not u["test"] and not not_same_hit(task["not_same"], u["path"],
                                                                                       u["line"])],

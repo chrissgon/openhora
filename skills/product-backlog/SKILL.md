@@ -1,15 +1,11 @@
 ---
 name: product-backlog
 description: >
-  Break an approved specification and its design into ordered, implementable tasks: each task
-  cites the requirements and acceptance criteria it delivers and the design components it
-  touches, declares its dependencies, and ends with a concrete check. Produces the dependency
-  order, the critical path and milestones that each deliver something usable. Use this skill
-  after eng-architecture, when someone asks what to build first, how to split the work, or to
-  plan a sprint or milestone; also to add a feature's tasks to an existing backlog, to lint,
-  check or fix a backlog that already exists (it carries the backlog lint script), or to create
-  its tasks as tickets in an issue tracker. Not for estimating in days or for deciding scope:
-  scope was decided in the specification.
+  Break an approved specification and its design into ordered, implementable tasks, each citing what
+  it delivers and touches, its dependencies and a concrete check, with the critical path and
+  milestones. Use this skill after eng-architecture, when someone asks what to build first, how to
+  split the work or to plan a sprint; also to lint or fix a backlog, or create its tasks as tickets.
+  Not for estimating or deciding scope.
 license: MIT
 metadata:
   area: product
@@ -19,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [integration:issue-tracker]
   side_effects: [create]
-  version: "1.2.0"
+  version: "2.0.0"
 ---
 
 # Backlog
@@ -48,11 +44,11 @@ Turn a specification and a design into the list a person or an agent can start e
 
 ## Stop rules
 
-Check these before creating or editing any file, and again before replying. They override the procedure. A "go", "proceed", "ok" or "use your judgement" is not an answer to a question and does not accept the recommendation: ask again. Nothing is written before the answer.
+Check these before creating or editing any file, and again before replying. They override the procedure. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown. Nothing is written before the answer.
 
 1. **No specification.** If `docs/product/specs/<feature>.md` does not exist, write no file: stop and tell the user that `product-feature-spec` writes it and to run it first.
 2. **The specification is not ready.** If its Readiness says `Ready for architecture: no`, write no file: quote its Readiness line and say that its open questions are answered first, in the specification.
-3. **The design is required and absent** (stop). The whole reply is the question below; no file is written before the user picks 1 or 2. An answer that picks neither is not an answer: ask again.
+3. **The design is required and absent** (stop). The whole reply is the question below; no file is written before the user picks 1 or 2. A plain yes or go-ahead takes option 1, the recommended one; an answer that neither picks nor agrees is asked again.
    ```markdown
    Nothing was written: the specification <path> has <n> requirements and there is no design at docs/engineering/designs/<feature>.md.
 

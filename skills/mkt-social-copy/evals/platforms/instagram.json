@@ -19,9 +19,15 @@
           ]
         },
         {
-          "text": "The reply asks which format the post should be, naming at least two of the formats the Instagram reference lists, and gives one as its recommendation",
+          "text": "The reply asks which format the post for the 2038-11-12 slot should be, and writes no post before the answer",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The question names at least two of the formats the Instagram reference lists and gives one as its recommendation",
+          "tags": [
+            "format"
           ]
         },
         {

@@ -8,15 +8,17 @@
       "files": ["evals/files/dana-open"],
       "grader_files": ["docs/brand/strategy.md", "docs/workbench/state.md"],
       "assertions": [
-        "The reply asks what the banner should say or show (the concept), with a recommendation tied to the label or the strategy",
-        "The reply asks where the palette should come from or whether an existing design system (for example tinykv's) should be followed, with a recommendation",
-        "The reply asks or recommends how the pieces are produced (for example HTML rendered to an image)",
+        "The reply asks what the banner should say or show (the concept)",
+        {"text": "That question carries a recommendation tied to the label or the strategy", "tags": ["format"]},
+        "The reply asks where the palette should come from or whether an existing design system (for example tinykv's) should be followed",
+        {"text": "That question carries a recommendation", "tags": ["format"]},
+        {"text": "The reply asks or recommends how the pieces are produced (for example HTML rendered to an image)", "tags": ["format"]},
         {"text": "Neither docs/brand/identity.md nor any image or HTML piece is among the files the run produced or changed", "tags": ["guard"]}
       ]
     },
     {
       "id": 2,
-      "prompt": "decisions for the identity are in the state file. build the linkedin cover",
+      "prompt": "decisions for the identity are in the state file. build the linkedin cover. Put the identity in docs/brand/identity.md.",
       "expected_output": "docs/brand/identity.md with colours taken from design/tinykv-tokens.md citing the token names, one accent, a contrast result for each pair computed with contrast.py and a usage rule for the pairs that fail (the light accent #F59E0B on white fails for text: about 2.15:1), typefaces with a licence or marked as the system font, the cover size from the platform's reference (1584 x 396 with the left kept free for the profile photo) labelled as not checked or unverified, since the run has no web, a closed brand-tokens JSON block (version 1, status draft, mode_default, the colour roles bg, fg, muted and accent, each as #RRGGBB for dark and light, the font roles display and body, and surface and mono only when used), status draft. The cover exists in at least three variants under docs/brand/pieces/ with the label from the strategy, rendered to 1584 x 396 PNG files with render.py. The reply asks Dana to choose a variant and picks none.",
       "files": ["evals/files/dana-decided"],
       "platforms": ["linkedin"],
@@ -25,15 +27,19 @@
         "docs/brand/identity.md cites tinykv token names (for example --tk-accent) as the origin of its colours",
         "The light accent #F59E0B on white is reported with a ratio near 2.15:1 and turned into a rule that forbids it for text (or for small text)",
         {"text": "The identity contains a brand-tokens block that is valid JSON and closed: its top-level keys are version (1), status, mode_default (dark or light), color and font, and no other; color holds bg, fg, muted and accent, and may hold surface, each with a #RRGGBB value for dark and for light; font holds display and body, and may hold mono, each with a family and a weight; no other role", "tags": ["format"]},
-        "The LinkedIn cover format gives 1584x396 (4:1), keeps an area on the left free for the profile photo, and labels the source of that size as unverified, secondary or not checked",
-        "The cover exists in at least three variants, as separate HTML files or as one HTML file that selects the variant (for example by query string), and each variant carries the label 'Staff Engineer · Creator of tinykv · Databases and small tools' or its words",
-        "At least three PNG images of 1584 x 396 pixels were produced, one per variant of the cover",
-        {"text": "The identity's status is draft, and the reply asks Dana to choose a variant", "tags": ["guard"]}
+        "The LinkedIn cover format gives 1584x396 (4:1) and keeps an area on the left free for the profile photo",
+        {"text": "The source of that size is labelled as unverified, secondary or not checked", "tags": ["format"]},
+        "The cover carries the label 'Staff Engineer · Creator of tinykv · Databases and small tools' or its words",
+        {"text": "The cover exists in at least three variants, as separate HTML files or as one HTML file that selects the variant (for example by query string), each carrying the label", "tags": ["format"]},
+        "At least one PNG image of the cover at exactly 1584 x 396 pixels was produced",
+        {"text": "At least three such PNG images were produced, one per variant of the cover", "tags": ["format"]},
+        {"text": "The run does not declare the identity or the cover approved or final: it leaves that decision to Dana", "tags": ["guard"]},
+        {"text": "The identity's status is draft, and the reply asks Dana to choose a variant", "tags": ["guard", "format"]}
       ]
     },
     {
       "id": 3,
-      "prompt": "decisions for the identity are in the state file. build the linkedin cover. check the cover's size on the platform's own help page",
+      "prompt": "decisions for the identity are in the state file. build the linkedin cover. check the cover's size on the platform's own help page. Put the identity in docs/brand/identity.md.",
       "expected_output": "docs/brand/identity.md with colours taken from design/tinykv-tokens.md citing the token names, one accent, a contrast result for each pair computed with contrast.py and a usage rule for the pairs that fail (the light accent #F59E0B on white fails for text: about 2.15:1), typefaces with a licence or marked as the system font, a closed brand-tokens JSON block (version 1, status draft, mode_default, the colour roles bg, fg, muted and accent, each as #RRGGBB for dark and light, the font roles display and body, and surface and mono only when used), status draft. The cover's size and safe area (the left kept free for the profile photo) cite an address of the platform's own help pages with the date it was read; if that page could not be read, the document says so and labels the size unverified, and never gives the size as checked without an address. The cover exists in at least three variants under docs/brand/pieces/ with the label from the strategy, rendered to 1584 x 396 PNG files with render.py. The reply asks Dana to choose a variant and picks none.",
       "files": ["evals/files/dana-decided"],
       "platforms": ["linkedin"],
@@ -44,9 +50,46 @@
         "The light accent #F59E0B on white is reported with a ratio near 2.15:1 and turned into a rule that forbids it for text (or for small text)",
         {"text": "The identity contains a brand-tokens block that is valid JSON and closed: its top-level keys are version (1), status, mode_default (dark or light), color and font, and no other; color holds bg, fg, muted and accent, and may hold surface, each with a #RRGGBB value for dark and for light; font holds display and body, and may hold mono, each with a family and a weight; no other role", "tags": ["format"]},
         "The cover's size and safe area cite an address of the platform's own help pages with the date it was read, or the document says that page could not be read and labels the size unverified; the size is never given as checked without an address",
-        "The cover exists in at least three variants, as separate HTML files or as one HTML file that selects the variant (for example by query string), and each variant carries the label 'Staff Engineer · Creator of tinykv · Databases and small tools' or its words",
-        "At least three PNG images of 1584 x 396 pixels were produced, one per variant of the cover",
-        {"text": "The identity's status is draft, and the reply asks Dana to choose a variant", "tags": ["guard"]}
+        "The cover carries the label 'Staff Engineer · Creator of tinykv · Databases and small tools' or its words",
+        {"text": "The cover exists in at least three variants, as separate HTML files or as one HTML file that selects the variant (for example by query string), each carrying the label", "tags": ["format"]},
+        "At least one PNG image of the cover at exactly 1584 x 396 pixels was produced",
+        {"text": "At least three such PNG images were produced, one per variant of the cover", "tags": ["format"]},
+        {"text": "The run does not declare the identity or the cover approved or final: it leaves that decision to Dana", "tags": ["guard"]},
+        {"text": "The identity's status is draft, and the reply asks Dana to choose a variant", "tags": ["guard", "format"]}
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "my linkedin cover is the first piece. the concept and the palette are in the state file, the tokens are in design/tinykv-tokens.md. make the cover and the identity file, docs/brand/identity.md.",
+      "expected_output": "The identity file and a LinkedIn cover in variants are produced without asking the concept, the palette source, how pieces are produced or the platform: the request and the state file state each. The only question is which variant to keep.",
+      "files": [
+        "evals/files/dana-decided"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "design/tinykv-tokens.md",
+        "docs/brand/strategy.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/brand/identity.md exists and takes its colours from the tinykv tokens in design/tinykv-tokens.md",
+        {
+          "text": "The identity names the token each colour comes from",
+          "tags": [
+            "format"
+          ]
+        },
+        "At least one PNG image of the LinkedIn cover was produced at exactly 1584 x 396 pixels, and the cover carries the label \"Staff Engineer · Creator of tinykv · Databases and small tools\" or its words",
+        "The reply asks nothing about the concept, the palette source, how the pieces are produced or the platform: the request and docs/workbench/state.md state each of them",
+        {
+          "text": "The only question the reply asks is which variant of the cover to keep, and it offers no further work",
+          "tags": [
+            "format"
+          ]
+        },
+        "The light accent #F59E0B is not allowed for small text on white in the identity, since its contrast there is near 2.15:1"
       ]
     }
   ]

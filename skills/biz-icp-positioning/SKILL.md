@@ -1,18 +1,11 @@
 ---
 name: biz-icp-positioning
 description: >
-  Use this skill first, before answering from your own knowledge, whenever someone asks who
-  to sell to, which customers, niche or segment to target, for an ICP, a target customer or
-  personas for an offer, or "how do we stand out", in any wording ("who should I sell my
-  automation to?"), and before pricing, go-to-market, messaging or a landing page, even if
-  they never say "ICP". It asks for the segments, size band and access it cannot know,
-  compares candidate segments on sourced evidence (pain, reachable base, ability to pay,
-  incumbents, reach, regulation), writes docs/business/icp.md with a primary and a secondary
-  profile, who not to sell to and a plan to validate it in customer conversations, and
-  docs/business/positioning.md with the alternatives buyers use today and only the
-  differentiators the business can truly claim. The profile stays a hypothesis until
-  customers confirm it. Not for sizing the market (biz-market-analysis) or writing copy
-  (mkt-messaging).
+  Use this skill first, before answering from your own knowledge, when someone asks who to sell
+  to, which niche or segment, for an ICP, personas or "how do we stand out", even without "ICP".
+  It compares segments on sourced evidence and writes the customer profile and the positioning, a
+  hypothesis until customers confirm it. Not for market size (biz-market-analysis) or copy (mkt-
+  messaging).
 license: MIT
 metadata:
   area: business
@@ -22,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "2.0.0"
+  version: "3.0.0"
 ---
 
 # ICP and positioning
@@ -42,8 +35,8 @@ Pick the customers the business goes after first and say, truthfully, why they s
 
 | Artifact | Required | If missing |
 |----------|----------|------------|
-| docs/business/market.md | no | Stop rule 1 asks for the offer and the segments; the message says that `docs/business/market.md` does not exist and that `biz-market-analysis` writes it. |
-| docs/workbench/state.md: decisions on offer, job, segments, size band, founder access, name, validation, how to break a tie | no | Stop rule 1. |
+| docs/business/market.md | no | Offer and segments from a source of `asking.md` 1, with the Gap line (`asking.md` 2); else Stop rule 1, whose message names `biz-market-analysis` as its writer. |
+| docs/workbench/state.md, the request and the project's own notes: decisions on offer, job, segments, size band, founder access, name, validation, how to break a tie | no | Stop rule 1. |
 | The project language: the task's `Project language:` or `Language of this deliverable:` line; else the `language` key of `docs/workbench/runtime.json`; else English | no | English for a new artifact; an artifact being updated keeps its own language. Reply in the user's language. |
 | docs/workbench/research/*.md on these segments | no | Research in step 4; reuse cited claims instead of searching again. |
 | `search:web` capability | yes for the comparison | Write the query plan and the interview plan, mark both artifacts `Status: limited` (lint them with `--status-words limited`), and score nothing. |
@@ -52,9 +45,9 @@ Pick the customers the business goes after first and say, truthfully, why they s
 
 ## Stop rules
 
-Check these before creating or editing any file, and again before replying. They override the procedure. A "go", "proceed" or "use your judgement" is not an answer to any of these questions and does not accept the recommendations: ask them again.
+Check these before creating or editing any file, and again before replying. They override the procedure. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown.
 
-1. **The scope is the user's decision.** An item of step 2 is recorded when the state file has a decision about it, or when an existing `docs/business/icp.md` or `docs/business/positioning.md` states it and the request does not change it; do not ask about it again, and ask only about the items the requested change leaves open. If any item has no decision, search nothing and write no file: ask about every unrecorded item in one message, with the template below, and stop until the user answers.
+1. **The scope is the user's decision.** An item of step 2 is decided when a source of `asking.md` 1 states it (an existing `docs/business/icp.md` or `docs/business/positioning.md` included, unless the request changes it); do not ask about it again, and ask only about the items no source states. The absence of `docs/business/market.md` is not by itself a question, and neither is a missing web search: their Inputs rows say what to do; an item of step 2 that no source states (for example, the three segments) still goes here. Call an item unstated only after you have also opened, with the file-reading tool, the README and the files under `docs/notes/`, within the cap of `asking.md` 1 item 5 (at most five files from `docs/`): first the files whose name or heading matches the item, then the rest in name order. The `Looked in:` line lists them and says how many notes files were left unopened. Listing a folder is not reading it. `asking.md` 1 still applies in full (the request, the state file and the other sources). If any item has no decision, search nothing and write no file: ask about every unrecorded item in one message, with the template below, and stop until the user answers.
 2. **A close call is the user's decision.** When `rank.py` prints `"close_call": true` and the state file records no rule for breaking a tie, write no file: the reply carries the table exactly as `rank.py` printed it and, under it, the Sources entries the table cites, in the template's format; it asks which segment comes first, with your recommended reading, and stops until the user answers. When the state file records such a rule, apply it and write under Comparison which decision you applied.
 3. **The claims are the user's.** Before `docs/business/positioning.md` is written, every attribute under "What we can truly claim" is confirmed by the user or by a source. For any that is not, write no `positioning.md`: the reply carries the alternatives table of step 8 with its sources, asks which attributes can truly be claimed against each alternative, with recommendations (for example independence from a platform, integration with the tools they already have, a fixed price, response time), and stops until the user answers.
 
@@ -62,6 +55,7 @@ The reply that asks:
 
 ```markdown
 Nothing was written yet: <what is undecided, in one line>.
+<Stop rule 1 only: "Looked in: <every file you opened for the items, by path>; <n> notes files left unopened.">
 <Stop rule 1 only, when there is no docs/business/market.md: "There is no market analysis (docs/business/market.md); `biz-market-analysis` writes it.">
 <Stop rule 2 only: the table as rank.py printed it, then the Sources entries it cites>
 <Stop rule 3 only: the alternatives table, every row with its source>
@@ -76,7 +70,7 @@ The scripts are in the `scripts/` folder next to this file, not in the project. 
 
 Progress:
 - [ ] Step 1: Read `docs/workbench/state.md`, the project language (the artifact language), `docs/business/market.md` (ranking, Implications, Unknowns) and matching research briefs. If `docs/business/icp.md` exists, this run updates it and keeps its interview results.
-- [ ] Step 2: Scope. Check each item against the state file's Decisions and the existing artifacts; any item recorded in neither: Stop rule 1.
+- [ ] Step 2: Scope. Before any item goes to Stop rule 1, list `docs/` once and read the project's notes (`docs/notes/`) and the README, as `asking.md` 1 says: founder notes often state the job, the segments and the validation plan. Check each item against the sources of `asking.md` 1 and the existing artifacts; any item no source states: Stop rule 1. When the request or a project note asks the analysis to choose (which offer, which segment first), the top of the ranking is the choice, written `chosen by the ranking, as <path> asks`; a close call is still Stop rule 2.
   1. The offer to position (recommend the top of the market ranking), and, when the offer is a broad capability ("automation with AI", "custom software"), which job it does for the customer. Recommend leaving the job open for the interviews to find when the user has no experience in the segment; never pick one yourself.
   2. The segments to compare, at least three (recommend the ones market.md names under Implications).
   3. The size band (for example: small companies with staff, no sole proprietors).
@@ -84,7 +78,7 @@ Progress:
   5. The name to position under, or "decide later in the brand skills".
   6. Whether the user will hold customer conversations to validate, and how many (recommend at least five in the primary segment).
 
-  When the answers arrive, record each as a dated decision in the state file, quoting the user.
+  Record each item with its source as a dated decision in the state file, `<date>: <decision> (biz-icp-positioning, from <path>)`; when the answers to your questions arrive, quote the user. What counts as an answer: `asking.md` section 3.
 - [ ] Step 3: For each segment, write two or three queries in the market's language per sub-question of step 4.
 - [ ] Step 4: Research each segment. Capture every claim with URL, title, publisher, publication date or `undated`, access date (from `date +%F`), tier (1 official, registry or the vendor's own page; 2 reputable secondary or a vendor's own survey; 3 blog, snippet or unknown), exact quote, and `fact`, `estimate` or `opinion`. Flag anything older than 12 months. Keep research notes in the artifact's Sources; write no other file. Sub-questions:
   - Base: how many businesses, split by size band, from registries or councils. Check for legal structures that hide staff (partner or contractor arrangements) before using size as a proxy.
@@ -102,7 +96,7 @@ Progress:
   Paste the table as printed, and record the command under Method with a label: `M1: rank.py with the scores of the Comparison table on standard input`.
 - [ ] Step 6: If `rank.py` printed `"close_call": true`: Stop rule 2. Record the answer as a dated decision.
 - [ ] Step 7: Write `docs/business/icp.md` from its template: primary and secondary profiles, who not to sell to and why, the job the customer hires the offer for, triggers, the decider, where to find them, and the validation plan. When the job is open, write it as a list of hypotheses with their evidence, none chosen, and make the interview guide ask about the whole routine ("which tasks took the most hours last week") instead of one product; the validation criterion is then "the same task named by most interviews". The interview guide asks about past behaviour and current spend ("when did this last happen, what did it cost, what did you try"), never "would you buy". Pass and fail criteria are written before any interview.
-- [ ] Step 8: Positioning. Skip it while the job is open (no decision in the state file and none in the user's request): record under Open questions that positioning waits for the interviews. Otherwise, from the research, list the alternatives the primary profile uses today, each with a source; when none is found, write `not found` in the table and say so in the reply, never an unsourced list of examples. An attribute is confirmed by the user only when the user names it as true against a named alternative of that table ("we can claim a fixed price against the portal"), in the request or in an answer to Stop rule 3; a description of the product in the request ("we're the bot that answers 24/7") is a candidate to put to the user, never a confirmation, and "Confirmed by" is never filled from it. Any claim not confirmed: Stop rule 3. A claim states only what a competitor's page says positively: what its page does not mention is not a difference, and an advantage not yet verified goes under "Proof to collect", never under claims. An owner instruction that is conditional ("if we have an advantage over X, cite it") confirms no claim by itself: each claim it yields needs its own source, and "Confirmed by" names that source plus the owner's instruction. When the artifact already exists and a later decision recorded in the state file undercuts the wording of a confirmed claim (for example the product now does what the claim said it does not), the claim is reopened: do not rewrite it, and put the change to the owner under Stop rule 3. Do not invent a differentiator, a case, a number of clients or a guarantee. Then write `docs/business/positioning.md` from its template; every comparison cites a source, and claims the segment's rules forbid go under "Do not claim". The reply states no alternative, price or rule without its source URL; what was not researched yet is written `not researched yet`, never from memory.
+- [ ] Step 8: Positioning. Skip it while the job is open (no decision in the state file and none in the user's request): record under Open questions that positioning waits for the interviews. Otherwise, from the research, list the alternatives the primary profile uses today, each with a source; when none is found, write `not found` in the table and say so in the reply, never an unsourced list of examples. An attribute is confirmed by the user only when the user names it as true against a named alternative of that table ("we can claim a fixed price against the portal"), in the request, in an answer to Stop rule 3, or in a project note in which the person names the attribute true against a named alternative (cite its path); a description of the product in the request ("we're the bot that answers 24/7") is a candidate to put to the user, never a confirmation, and "Confirmed by" is never filled from it. Any claim not confirmed: Stop rule 3. A claim states only what a competitor's page says positively: what its page does not mention is not a difference, and an advantage not yet verified goes under "Proof to collect", never under claims. An owner instruction that is conditional ("if we have an advantage over X, cite it") confirms no claim by itself: each claim it yields needs its own source, and "Confirmed by" names that source plus the owner's instruction. When the artifact already exists and a later decision recorded in the state file undercuts the wording of a confirmed claim (for example the product now does what the claim said it does not), the claim is reopened: do not rewrite it, and put the change to the owner under Stop rule 3. Do not invent a differentiator, a case, a number of clients or a guarantee. Then write `docs/business/positioning.md` from its template; every comparison cites a source, and claims the segment's rules forbid go under "Do not claim". The reply states no alternative, price or rule without its source URL; what was not researched yet is written `not researched yet`, never from memory.
 - [ ] Step 9: Register each artifact you wrote in the state file's Artifacts table (`biz-icp-positioning`, `draft`, date): the row says `draft` while the artifact's own header says `hypothesis`. Add an open question per unknown that blocks pricing or channels.
 - [ ] Step 10: Check each artifact you wrote:
   ```bash
@@ -223,7 +217,7 @@ The reply. The `Check` lines are copied from what the commands printed, never wr
 
 Approve the artifacts only if all of the following hold:
 
-- The six scope items are recorded in the state file with the user's words.
+- The six scope items are recorded in the state file, each with the user's words or the path that states it.
 - At least three segments were compared; every score cites a source or is `1` with the no-evidence label; the table is the script's output, and each Total is the sum of its row.
 - A close call was put to the user, or broken by a rule the state file records, and the answer or the rule is written under Comparison.
 - Every segment count names its size band and source; sole proprietors are separated when the size band excludes them.
@@ -238,9 +232,6 @@ Approve the artifacts only if all of the following hold:
 ## Gotchas
 
 - Combining two facts into a product ("most sell over a messaging app" + "this segment has manual rework" = "build them a messaging assistant") is an assumption, even when each fact is sourced. A user who sees the leap reopens the choice.
-- Size filters lie when the law lets businesses work through partners instead of employees: a salon's team can be registered as individual micro-entrepreneurs. Check the legal structure before trusting "with employees".
-- The strongest competitor for a small automation service is often a feature inside the software the segment already pays for (a scheduling system's reminders, an ordering platform's bot). Find its price before scoring incumbents.
 - A platform that owns the channel can also own the bot (an ordering marketplace buying a messaging-bot company). Buyers' distrust of that is a positioning angle, but only with a dated source.
 - Professional councils regulate advertising and AI use (no promised results, no AI delivering diagnoses, no outbound telemarketing). Read the official text; it changes what the offer may do, not only what the ads may say.
-- A founder with no contacts reaches segments through public registries, map listings, associations and events; score reach on those, not on the size of the segment.
 - A rule stated from memory in the reply ("advertising was liberalised", "article 92") reads as a finding. Until it is researched it is `not researched yet`.

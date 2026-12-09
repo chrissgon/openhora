@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -3841,11 +3842,67 @@ def dependency_case(tmp_path, monkeypatch, skill_name, text, deps):
     ("core-orchestrator", "Routes.", ["eng-docs", "eng-refactor"], "lists one leaf skill"),
     ("core-orchestrator", "Routes.", ["flow-fix"], "lists one leaf skill"),
     ("mkt-copy", "Check it with ../brand-profile/scripts/topics.py.", ["brand-profile"], None),
-    ("mkt-copy", "Read docs/brand/profile.md, written by brand-profile.", ["brand-profile"], "none of the three uses"),
+    ("mkt-copy", "Read docs/brand/profile.md, written by brand-profile.", ["brand-profile"], "none of the four uses"),
 ])
-def test_skills_in_a_case_has_three_allowed_uses(tmp_path, monkeypatch, skill, text, deps, why):
+def test_skills_in_a_case_has_four_allowed_uses(tmp_path, monkeypatch, skill, text, deps, why):
     problems = dependency_case(tmp_path, monkeypatch, skill, text, deps)
     assert (problems == []) if why is None else (len(problems) == 1 and why in problems[0]), problems
+
+
+NEEDS_ROWS = "| Skill | Needed input | Not planned when |\n|---|---|---|\n| mkt-copy | docs/brand/voice.md | - |\n"
+OWNERS_ROWS = ("| Artifact | Owning skill | Updated by |\n|---|---|---|\n| `docs/brand/voice.md` | brand-voice | - |\n"
+               "| `docs/brand/profile.md` | brand-profile | - |\n| `docs/product/prd.md` | product-prd | - |\n")
+OWNER_BODY = ("---\nname: brand-voice\nmetadata:\n  inputs: [docs/brand/profile.md, docs/brand/strategy.md]\n---\n\n## Inputs\n\n"
+              "| Artifact | Required | If missing |\n|---|---|---|\n| docs/brand/profile.md, marked | yes | Stop. |\n"
+              "| docs/brand/strategy.md | no | Skip. |\n")
+
+
+def chain_case(tmp_path, monkeypatch, skill_name, deps, with_needs=True):
+    refs = tmp_path / "skills" / "core-orchestrator" / "references"
+    refs.mkdir(parents=True, exist_ok=True)
+    if with_needs:
+        (refs / "needs.md").write_text(NEEDS_ROWS)
+        (refs / "owners.md").write_text(OWNERS_ROWS)
+    for name in ("brand-voice", "brand-profile", "product-prd", "mkt-copy"):
+        (tmp_path / "skills" / name).mkdir(parents=True, exist_ok=True)
+        (tmp_path / "skills" / name / "SKILL.md").write_text(OWNER_BODY if name == "brand-voice" else f"# {name}\n")
+    skill = tmp_path / "skills" / skill_name
+    (skill / "evals").mkdir(parents=True, exist_ok=True)
+    if skill_name != "brand-voice":
+        (skill / "SKILL.md").write_text("Routes.")
+    monkeypatch.setattr(er, "ROOT", str(tmp_path))
+    monkeypatch.setattr(er.KIT, "ROOT", str(tmp_path))
+    return er.dependency_problems(skill_name, str(skill), {"id": 1, "skills": deps})
+
+
+@pytest.mark.parametrize("deps, ok", [
+    (["mkt-copy", "brand-voice"], True),
+    (["mkt-copy", "product-prd"], False),
+    (["mkt-copy", "brand-voice", "brand-profile"], True),
+    (["mkt-copy", "brand-voice", "product-prd"], False),
+    (["mkt-copy"], True),
+    (["brand-voice", "brand-profile"], False),
+    (["core-orchestrator", "mkt-copy"], False),
+])
+def test_a_router_case_may_list_the_owners_of_its_leafs_needed_inputs(tmp_path, monkeypatch, deps, ok):
+    problems = chain_case(tmp_path, monkeypatch, "core-orchestrator", deps)
+    assert (problems == []) == ok, problems
+
+
+def test_a_router_case_with_no_needs_file_keeps_the_one_leaf_rule(tmp_path, monkeypatch):
+    assert chain_case(tmp_path, monkeypatch, "core-orchestrator", ["mkt-copy", "brand-voice"], with_needs=False)
+    assert chain_case(tmp_path, monkeypatch, "core-orchestrator", ["mkt-copy"], with_needs=False) == []
+
+
+@pytest.mark.parametrize("skill, deps, ok", [
+    ("mkt-copy", ["core-orchestrator", "brand-voice"], True),
+    ("mkt-copy", ["core-orchestrator", "brand-voice", "brand-profile"], True),
+    ("mkt-copy", ["core-orchestrator", "product-prd"], False),
+    ("mkt-other", ["core-orchestrator", "brand-voice"], False),
+])
+def test_a_capability_case_with_a_needs_row_may_list_the_router_and_the_owners(tmp_path, monkeypatch, skill, deps, ok):
+    problems = chain_case(tmp_path, monkeypatch, skill, deps)
+    assert (problems == []) == ok, problems
 
 
 def test_a_scripts_own_tests_do_not_count_as_a_call_of_another_skill(tmp_path, monkeypatch):
@@ -3863,7 +3920,7 @@ def test_since_the_close_of_phase_c_no_rule_is_transitional_and_check_cases_refu
     (tmp_path / "skills" / "dep").mkdir()
     (tmp_path / "skills" / "dep" / "SKILL.md").write_text("# dep\n")
     assert er.main(["--skill", "demo", "--check-cases"]) == 2
-    assert json.loads(capsys.readouterr().out)["errors"][0].startswith("case 1: skills lists dep: none of the three uses")
+    assert json.loads(capsys.readouterr().out)["errors"][0].startswith("case 1: skills lists dep: none of the four uses")
 
 
 def test_check_cases_lists_a_transitional_rule_as_a_warning_and_a_real_run_refuses_it(tmp_path, monkeypatch, capsys):
@@ -3873,7 +3930,7 @@ def test_check_cases_lists_a_transitional_rule_as_a_warning_and_a_real_run_refus
     (tmp_path / "skills" / "dep" / "SKILL.md").write_text("# dep\n")
     assert er.main(["--skill", "demo", "--check-cases"]) == 0
     captured = capsys.readouterr()
-    assert json.loads(captured.out)["warnings"][0].startswith("case 1: skills lists dep: none of the three uses")
+    assert json.loads(captured.out)["warnings"][0].startswith("case 1: skills lists dep: none of the four uses")
     assert "PREFLIGHT WARNING demo case 1: skills lists dep" in captured.err and "(a real run refuses it)" in captured.err
     with pytest.raises(SystemExit) as e:
         er.main(FULL)
@@ -4313,3 +4370,304 @@ def test_a_loop_of_raw_call_syntax_is_an_early_end_even_when_the_run_wrote_a_fil
     loop = "\n".join(["<｜DSML｜function_calls>", '<｜DSML｜invoke name="write_file">', "</｜DSML｜invoke>"] * 14)
     assert er.early_end(loop, {"docs/prd.md": 1.0}).startswith("a loop of raw tool-call syntax printed as text (")
     assert er.early_end("```\n" + loop + "\n```", {"docs/prd.md": 1.0}) is None  # quoted in a fence: a reply that shows a call
+
+
+# --- the result gain in a full test ---------------------------------------------------------------------------
+
+def test_a_full_test_records_the_result_gain_keys_the_gate_file_asks_for(tmp_path, monkeypatch, capsys):
+    skill = write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path, min_result_gain=0.1)
+    assert er.main(FULL1) == 0  # every run passes with and without: the baseline is at the ceiling, the gain is not judged
+    capsys.readouterr()
+    (event, runs), = evidence_of(skill)
+    assert event["gate"]["m"] == {"passed": True, "with": 1.0, "baseline": 1.0, "threshold": 0.8, "tolerance": 0,
+                                  "result_gain": 0.0, "base_result": 1.0, "min_result_gain": 0.1, "gain_cases": 2}
+    assert er.load_status().evidence_file_problems(str(next((skill / "evals" / "evidence").glob("lab-*.jsonl"))), str(tmp_path), "demo") == []
+
+
+def test_a_full_test_whose_gain_is_null_keeps_its_lines_marks_the_model_not_judged_and_exits_4(tmp_path, monkeypatch, capsys):
+    cases = [{"id": i, "prompt": "p", "assertions": [{"text": "a", "tags": ["format"]}]} for i in (1, 2)]
+    skill = write_demo(tmp_path, monkeypatch, FAKE, cases=cases)
+    configure_gate(tmp_path, min_result_gain=0.1)
+    assert er.main(FULL1) == 4
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert out["evidence"]["reason"] is None and out["evidence"]["written"] is True and out["evidence"]["gate"] is None
+    assert "NOTE no gate was written for m: its result gain is null (no result assertion in the gate)" in captured.err
+    (event, runs), = evidence_of(skill)  # the lines stand as evidence, and no lasting passed: false is written
+    assert event["gate"] == {"m": {"judged": False, "reason": "no result assertion in the gate"}} and len(runs) == 4
+    assert er.load_status().event_gate(event, "m") is None
+
+
+def test_without_min_result_gain_a_full_test_keeps_the_rule_of_two_and_exits_0(tmp_path, monkeypatch, capsys):
+    cases = [{"id": i, "prompt": "p", "assertions": [{"text": "a", "tags": ["format"]}]} for i in (1, 2)]
+    skill = write_demo(tmp_path, monkeypatch, FAKE, cases=cases)
+    configure_gate(tmp_path)
+    assert er.main(FULL1) == 0
+    (event, runs), = evidence_of(skill)
+    assert event["gate"]["m"]["passed"] is True and "result_gain" not in event["gate"]["m"]
+
+
+def test_the_help_documents_exit_code_4():
+    assert "4 a full test is complete and the LEAD model has no gate" in er.__doc__
+
+
+# --- the extra CA (WB_EVAL_EXTRA_CA): the runner's side. The executor's own side is faked: no docker, no CA file. ---
+
+CA_HASH = "ab" * 32
+
+
+def in_ca_mode(monkeypatch, cpus=4, free_gb=100):
+    """Fake the executor's answers: the setting is on (extra_ca_requested), ensure() returns the two keys, host_cpus() says `cpus`
+    (an exception when it is one), and the disk has `free_gb` GB free. Call it after write_demo, which fakes ensure()."""
+    executor = er.load_executor()
+    base = executor.ensure()
+    seen = []
+    monkeypatch.setenv("WB_EVAL_EXTRA_CA", "/fake/ca.pem")  # the runner asks the executor only when the variable is set
+    monkeypatch.setattr(executor, "extra_ca_requested", lambda: True)
+    monkeypatch.setattr(executor, "ensure", lambda: seen.append("ensure") or {**base, "upstream_tls": "extra-ca", "upstream_ca_sha256": CA_HASH})
+
+    def host_cpus():
+        seen.append("host_cpus")
+        if isinstance(cpus, Exception):
+            raise cpus
+        return cpus
+    monkeypatch.setattr(executor, "host_cpus", host_cpus)
+    monkeypatch.setattr(er.shutil, "disk_usage", lambda path: types.SimpleNamespace(total=10 ** 12, used=0, free=free_gb * 10 ** 9))
+    return seen
+
+
+WEB_AND_PLAIN = [{"id": 1, "prompt": "p", "assertions": ["a"], "allow_web": True}, {"id": 2, "prompt": "q", "assertions": ["a"]}]
+
+
+def test_the_extra_ca_refuses_a_web_case_before_any_event_folder_and_names_the_way_out(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE, WEB_AND_PLAIN)
+    configure_gate(tmp_path, web_cases={"demo": [1]})
+    in_ca_mode(monkeypatch)
+    for argv, words in ((["--skill", "demo"], ("--cases <ids>", "case(s) 1")), (["--skill", "demo", "--cases", "1"], ("--cases <ids>",)),
+                        (["--skill", "demo", "--quick"], ("quick test", "Mac"))):
+        with pytest.raises(SystemExit) as e:
+            er.main(argv)
+        err = capsys.readouterr().err
+        assert e.value.code == 2 and all(w in err for w in words), argv
+        assert not (tmp_path / "evals-workspace").exists()  # no event folder exists
+    assert er.main(["--skill", "demo", "--cases", "2"]) == 0  # the cases without the web run as usual
+    capsys.readouterr()
+
+
+def test_without_the_extra_ca_a_web_case_runs_as_before(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE, WEB_AND_PLAIN)
+    configure_gate(tmp_path, web_cases={"demo": [1]})
+    executor = er.load_executor()
+    monkeypatch.setattr(executor, "extra_ca_requested", lambda: False)
+    assert er.main(["--skill", "demo"]) == 0
+    assert bench_of(tmp_path)["web_cases"] == [1]
+    capsys.readouterr()
+
+
+SETUP_CASE = [{"id": 1, "prompt": "p", "assertions": ["a"], "setup": ["touch marker"]}]
+
+
+def watch_boxes(monkeypatch, seen):
+    """Record each container command run in a box (a case's setup, the git init) in `seen`, in order with the executor's calls."""
+    inner = er.run_group
+    def run_group(cmd, timeout, cwd=None, env=None, box=None):
+        if box:
+            seen.append("box")
+        return inner(cmd, timeout, cwd, env, box)
+    monkeypatch.setattr(er, "run_group", run_group)
+
+
+def test_in_ca_mode_the_ca_is_taken_before_the_preflight_runs_a_cases_setup(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE, SETUP_CASE)
+    configure_gate(tmp_path)
+    seen = in_ca_mode(monkeypatch)
+    watch_boxes(monkeypatch, seen)
+    assert er.main(["--skill", "demo", "--quick"]) == 0
+    assert seen.index("ensure") < seen.index("box") and seen.count("ensure") == 1  # taken first, and once
+    capsys.readouterr()
+
+
+def test_in_ca_mode_a_case_with_setup_is_refused_for_a_low_disk_before_the_ca_is_taken(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE, SETUP_CASE)
+    configure_gate(tmp_path)
+    seen = in_ca_mode(monkeypatch, free_gb=1)
+    watch_boxes(monkeypatch, seen)
+    with pytest.raises(SystemExit) as e:
+        er.main(["--skill", "demo", "--quick"])
+    assert e.value.code == 2 and "free" in capsys.readouterr().err
+    assert seen == [] and not (tmp_path / "evals-workspace").exists()  # no container, no ensure(), nothing written
+
+
+def test_in_ca_mode_check_cases_with_setup_takes_the_ca_first(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE, SETUP_CASE)
+    seen = in_ca_mode(monkeypatch)
+    watch_boxes(monkeypatch, seen)
+    assert er.main(["--skill", "demo", "--check-cases", "--with-setup"]) == 0
+    assert seen.index("ensure") < seen.index("box")
+    capsys.readouterr()
+
+
+def test_a_quick_test_of_a_skill_without_a_web_case_runs_in_ca_mode(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path)
+    in_ca_mode(monkeypatch)
+    assert er.main(["--skill", "demo", "--quick"]) == 0
+    capsys.readouterr()
+
+
+def test_ca_mode_without_the_gate_key_is_a_trial_with_the_key_it_writes_evidence_and_off_it_the_key_changes_nothing(tmp_path, monkeypatch, capsys):
+    skill = write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path)
+    in_ca_mode(monkeypatch)
+    assert er.main(["--skill", "demo"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["evidence"]["written"] is False and out["evidence"]["reason"] == er.EXTRA_CA_TRIAL and evidence_of(skill) == []
+    assert event_file(tmp_path, out)[0]["upstream_tls"] == "extra-ca"  # the trial's own file says how it ran
+    assert json.loads((tmp_path / out["iteration_dir"] / "event.json").read_text())["extra_ca_trial"] is True
+    configure_gate(tmp_path, extra_ca_evidence=False)  # false is the same as absent
+    assert er.main(["--skill", "demo"]) == 0
+    assert json.loads(capsys.readouterr().out)["evidence"]["reason"] == er.EXTRA_CA_TRIAL
+    configure_gate(tmp_path, extra_ca_evidence=True)
+    assert er.main(["--skill", "demo"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["evidence"]["written"] is True
+    (line, _), = evidence_of(skill)
+    assert line["upstream_tls"] == "extra-ca" and CA_HASH not in json.dumps(line)  # the closed word, never the hash
+    assert "extra_ca_trial" not in json.loads((tmp_path / out["iteration_dir"] / "event.json").read_text())
+
+
+def test_outside_ca_mode_the_gate_key_changes_nothing_and_the_line_has_no_upstream_tls(tmp_path, monkeypatch, capsys):
+    skill = write_demo(tmp_path, monkeypatch, FAKE)
+    monkeypatch.setattr(er.load_executor(), "extra_ca_requested", lambda: False)
+    for value in (True, False, None):
+        configure_gate(tmp_path, extra_ca_evidence=value)
+        assert er.main(["--skill", "demo"]) == 0
+        assert json.loads(capsys.readouterr().out)["evidence"]["written"] is True
+    assert len(evidence_of(skill)) == 3 and all("upstream_tls" not in line for line, _ in evidence_of(skill))
+
+
+def test_a_trial_stays_a_trial_when_the_gate_key_is_added_and_the_event_is_resumed(tmp_path, monkeypatch, capsys):
+    skill = control_demo(tmp_path, monkeypatch, fail_q_with_f=9)
+    configure_gate(tmp_path)  # no extra_ca_evidence
+    in_ca_mode(monkeypatch)
+    assert er.main(FULL) == 1  # one run fails: the event stays open
+    out = json.loads(capsys.readouterr().out)
+    event = tmp_path / out["iteration_dir"]
+    assert json.loads((event / "event.json").read_text())["extra_ca_trial"] is True and out["evidence"]["reason"] == er.EXTRA_CA_TRIAL
+    (tmp_path / "adapters" / "h" / "fail-q-with-f").unlink()
+    configure_gate(tmp_path, extra_ca_evidence=True)  # the key is merged meanwhile
+    assert er.main(["--resume", str(event)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["complete"] is True and out["evidence"]["written"] is False and evidence_of(skill) == []  # no evidence from a trial
+    assert out["evidence"]["reason"] == er.EXTRA_CA_TRIAL
+    assert json.loads((event / "event.json").read_text())["extra_ca_trial"] is True
+    # A new event after the key is merged is evidence again.
+    assert er.main(FULL) == 0
+    assert json.loads(capsys.readouterr().out)["evidence"]["written"] is True and len(evidence_of(skill)) == 1
+
+
+def test_host_cpus_is_read_once_after_ensure_and_before_the_first_run_and_a_failing_read_is_null(tmp_path, monkeypatch, capsys):
+    skill = write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path)
+    seen = in_ca_mode(monkeypatch, cpus=4)
+    monkeypatch.setattr(er, "run_group", lambda *a, **k: seen.append("run") or er._run_group(a[0], a[1], k.get("cwd"), k.get("env"), None))
+    monkeypatch.setattr(er.KIT, "run_group", er.run_group)
+    assert er.main(["--skill", "demo"]) == 0
+    capsys.readouterr()
+    assert seen[:2] == ["ensure", "host_cpus"] and seen.count("host_cpus") == 1 and "run" in seen[2:]
+    bench = bench_of(tmp_path)
+    assert bench["host_cpus"] == 4 and bench["upstream_ca_sha256"] == CA_HASH and bench["environment"]["upstream_tls"] == "extra-ca"
+    in_ca_mode(monkeypatch, cpus=RuntimeError("docker did not say"))
+    assert er.main(["--skill", "demo"]) == 0  # the event goes on
+    capsys.readouterr()
+    newest = sorted((tmp_path / "evals-workspace" / "demo").glob("iteration-*"))[-1]
+    assert json.loads((newest / "benchmark.json").read_text())["host_cpus"] is None
+
+
+def test_the_start_line_names_the_ca_by_12_hex_and_a_standard_event_prints_none(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path)
+    assert er.main(["--skill", "demo"]) == 0
+    assert "UPSTREAM TLS" not in capsys.readouterr().err
+    assert "upstream_tls" not in json.dumps(bench_of(tmp_path)) and "host_cpus" not in bench_of(tmp_path)
+    in_ca_mode(monkeypatch)
+    assert er.main(["--skill", "demo"]) == 0
+    assert f"UPSTREAM TLS: extra CA {CA_HASH[:12]}\n" in capsys.readouterr().err
+
+
+def test_the_event_line_carries_upstream_tls_exactly_when_ensure_returned_it(tmp_path, monkeypatch, capsys):
+    skill = write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path)
+    assert er.main(["--skill", "demo"]) == 0  # ensure() returns no such key
+    assert "upstream_tls" not in evidence_of(skill)[0][0]
+    capsys.readouterr()
+    in_ca_mode(monkeypatch)
+    configure_gate(tmp_path, extra_ca_evidence=True)
+    assert er.main(["--skill", "demo", "--scratch"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert event_file(tmp_path, out)[0]["upstream_tls"] == "extra-ca"
+
+
+def test_the_disk_floor_refuses_an_event_under_4_gb_in_ca_mode_only(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path)
+    in_ca_mode(monkeypatch, free_gb=3)
+    with pytest.raises(SystemExit) as e:
+        er.main(["--skill", "demo"])
+    err = capsys.readouterr().err
+    assert e.value.code == 2 and "3.0 GB free" in err and "at least 4 GB" in err and "evals-workspace" in err
+    assert not any((tmp_path / "evals-workspace").glob("*/iteration-*")) if (tmp_path / "evals-workspace").exists() else True
+    in_ca_mode(monkeypatch, free_gb=5)
+    assert er.main(["--skill", "demo"]) == 0
+    capsys.readouterr()
+    # Outside CA mode the disk is not asked.
+    monkeypatch.setattr(er.load_executor(), "extra_ca_requested", lambda: False)
+    monkeypatch.setattr(er.shutil, "disk_usage", lambda path: types.SimpleNamespace(total=1, used=1, free=0))
+    assert er.main(["--skill", "demo"]) == 0
+    capsys.readouterr()
+
+
+def test_a_real_event_as_root_on_linux_with_the_claude_code_adapter_is_refused_before_it_exists(tmp_path, monkeypatch, capsys):
+    write_demo(tmp_path, monkeypatch, FAKE)
+    configure_gate(tmp_path, m={"adapter": "claude-code"})
+    adapter = tmp_path / "adapters" / "claude-code"
+    shutil.copytree(tmp_path / "adapters" / "h", adapter)
+    monkeypatch.setattr(er.sys, "platform", "linux")
+    monkeypatch.setattr(er.os, "getuid", lambda: 0)
+    with pytest.raises(SystemExit) as e:
+        er.main(["--skill", "demo"])
+    err = capsys.readouterr().err
+    assert e.value.code == 2 and "uid 0" in err and "evalrun" in err and "Behind a TLS-intercepting egress" in err
+    assert not (tmp_path / "evals-workspace").exists()
+    assert er.main(["--skill", "demo", "--dry-run"]) == 0  # a plan is not refused
+    assert "uid 0" not in capsys.readouterr().err
+    monkeypatch.setattr(er.os, "getuid", lambda: 1001)
+    assert er.main(["--skill", "demo"]) == 0
+    capsys.readouterr()
+    monkeypatch.setattr(er.os, "getuid", lambda: 0)
+    monkeypatch.setattr(er.sys, "platform", "darwin")
+    assert er.main(["--skill", "demo"]) == 0
+    capsys.readouterr()
+
+
+def test_root_on_linux_is_fine_when_no_model_or_grader_uses_the_claude_code_adapter(monkeypatch):
+    monkeypatch.setattr(er.sys, "platform", "linux")
+    monkeypatch.setattr(er.os, "getuid", lambda: 0)
+    assert er.root_guard_problem(["h", "agents-dir"]) is None
+    assert "evalrun" in er.root_guard_problem(["h", "claude-code"])
+
+
+def test_a_router_case_reads_the_owners_from_the_tree_of_its_skill_dir(tmp_path, monkeypatch):
+    other = tmp_path / "other"
+    refs = other / "skills" / "core-orchestrator" / "references"
+    refs.mkdir(parents=True)
+    (refs / "needs.md").write_text(NEEDS_ROWS)
+    (refs / "owners.md").write_text(OWNERS_ROWS)
+    for name in ("brand-voice", "brand-profile", "mkt-copy"):
+        (other / "skills" / name).mkdir(parents=True)
+        (other / "skills" / name / "SKILL.md").write_text(OWNER_BODY if name == "brand-voice" else f"# {name}\n")
+    monkeypatch.setattr(er, "ROOT", str(tmp_path / "empty"))
+    monkeypatch.setattr(er.KIT, "ROOT", str(tmp_path / "empty"))
+    case = {"id": 1, "skills": ["mkt-copy", "brand-voice", "brand-profile"]}
+    assert er.dependency_problems("core-orchestrator", str(other / "skills" / "core-orchestrator"), case) == []

@@ -62,3 +62,13 @@ def test_a_closed_pool_that_fails_on_a_thin_baseline_is_asked_to_run_it_in_full_
     assert row["command"] == ("python3 evals/eval_run.py --skill core-demo --cases 1,2,3 --baseline (the baseline has 1 of 3 "
                               "runs per case: run it in full first; if the gate still fails, after the fix: "
                               "python3 evals/eval_run.py --skill core-demo --quick)")
+
+
+def test_a_gate_that_fails_on_the_result_gain_with_a_thin_baseline_is_asked_to_run_it_in_full_first(tmp_path):
+    folder = b.skill(tmp_path)
+    lines = [(c, "with", 0.8, None) for c in (1, 2, 3) for _ in range(3)] + [(c, "without", 0.8, None) for c in (1, 2, 3)]
+    b.event(folder, "full", "1.0.0", "2030-01-01", lines,
+            gate={"passed": False, "with": 0.8, "baseline": 0.8, "threshold": 0.8, "tolerance": 0.05})
+    row = b.es.skill_band(str(tmp_path), str(folder), {**b.CFG, "min_result_gain": 0.10})
+    assert (row["band"], row["kind"]) == ("needs a test", "no result gain")
+    assert row["command"].startswith("python3 evals/eval_run.py --skill core-demo --cases 1,2,3 --baseline (the baseline has 1 of 3 runs")

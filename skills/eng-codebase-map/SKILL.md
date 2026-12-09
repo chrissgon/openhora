@@ -1,14 +1,11 @@
 ---
 name: eng-codebase-map
 description: >
-  Describe how an existing codebase is actually built: structure, stack, entry points, the
-  components and their measured coupling, data and control flow along the main paths,
-  integration points, security boundaries, and observations where code and documentation
-  disagree. Use this skill when someone says "map this codebase", "map the repo", "how is this
-  put together", "walk me through the architecture" or "I'm new here", when onboarding to a
-  repository, before impact analysis, refactoring or a migration plan, when a project has no
-  architecture document, or when an architecture document exists and must be compared with the
-  code. It reads and reports only: it never changes code and never recommends.
+  Describe how an existing codebase is actually built: structure, stack, entry points, components
+  and coupling, data flow, integration points and where code and docs disagree. Use this skill when
+  someone says "map this codebase", "how is this put together" or "I'm new here", before impact
+  analysis, a refactor or a migration, or when an architecture document must be compared with the
+  code. It reads only; it never changes code.
 license: MIT
 metadata:
   area: engineering
@@ -18,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # Codebase map

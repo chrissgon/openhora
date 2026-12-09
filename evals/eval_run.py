@@ -64,7 +64,9 @@ floor) are unchanged and it has as many lines as a full test runs it: it is reus
 baseline of the cases the event runs, in force or not (for a case added or changed after the newest full test:
 `--cases <id> --baseline`, which is how such a case enters the gate).
 `--baseline-on <model>` (repeatable) also runs the baseline on another model of the event, for
-whoever wants that column. An event is full by its lead model (the first --model, by default the first of the gate
+whoever wants that column: in a full test a case whose baseline is in force on that model (by the same rules as the
+lead's) is reused there and not run, and `--baseline` forces it; a partial test runs it as before. The event line's
+"baseline_models" says, per such model and case, "run", "reused" or "none". An event is full by its lead model (the first --model, by default the first of the gate
 file's "lab_models"): it is complete when every run with the skill and every baseline run on that model is graded. A
 run that is missing on another model leaves it complete; that run is listed and the event exits 1, its evidence
 is written, and that model has no gate in the event.
@@ -377,9 +379,9 @@ templates/, providers/, adapters/ or skills/, or the case lists it in "absent_on
 entry has its reference, shared/references/platforms/<name>.md; (f) the folder holds no harness settings
 (above); (g) each assertion is a text, or an object with a text; (h) a folder the prompt names, a token that
 ends in "/", is a folder of the case (a folder in "files" is copied by content, so its own name is not in the
-case), unless it is produced, absent on purpose or a workbench folder; (i) "skills" is one of its three allowed
+case), unless it is produced, absent on purpose or a workbench folder; (i) "skills" is one of its four allowed
 uses: a flow's case lists the flow's phases and never the router, a case of the router lists the one leaf
-skill a route needs, a case of a skill whose own text calls another skill's script (<other>/scripts/) lists
+skill a route needs plus the owners of its needed inputs, a case of a skill whose own text calls another skill's script (<other>/scripts/) lists
 that skill; (j) a case that sets "allow_web" is one of the gate file's "web_cases". A cited path is a
 token with a "/" and a file extension, or one ending in .md .json .yml .yaml .toml .css .js .ts .py .html;
 URLs, absolute paths, globs and placeholders are ignored, and a path matches a fixture when it is that
@@ -460,7 +462,12 @@ counts of retries, refusals, timeouts, pauses, early ends and resumptions, the n
 whether the event is complete and, for a complete full test, the gate's result for each model whose runs in
 the event were all graded and whose baseline ran or is in force ("gate": {model id: result}), with the two means
 it was computed from (the mean with the skill on that model is at the threshold or above and is not below the
-baseline's mean by more than the tolerance, both unrounded). A run line also carries "usage" when the run's
+baseline's mean by more than the tolerance, both unrounded, and, when the gate file sets "min_result_gain", the
+result gain is at least that: the gate also records "result_gain", "base_result", "min_result_gain" and "gain_cases"; for a skill of area core, with "min_platform_rules" in the gate file, the third condition is the
+platform-rule score of eval_status.py and the gate records none of these figures, which are computed again from the lines). A model
+whose gain is null (no assertion outside `format` in the gate's cases) gets no gate in the event, only the marker {"judged": false,
+"reason": ...} (readers take it as no gate): the runner prints a note that names it, and the test exits 4 when it is the
+lead model; another model's null gain only adds the note. A run line also carries "usage" when the run's
 tokens could be read whole (run_usage): the key proxy's count, else the model usage of the raw output.
 Where the evidence goes (evidence_home): into the skill's folder when every model of the event is one of the gate
 file's "lab_models" and runs through the adapter its entry names; otherwise into the person's local evidence folder,
@@ -471,6 +478,11 @@ measurement fingerprint that differs from the committed one (a file that decides
 a run measures changed in this checkout); chosen variants (--only, --ablate, --no-grade); a skill
 with no version; a skill folder that changed during the event. An incomplete event writes nothing into the
 skill either: resume it. The reason is printed, and stored in benchmark.json "scratch".
+An extra CA. With WB_EVAL_EXTRA_CA set (the executor's opt-in for a host behind a TLS-intercepting egress), an event is a trial unless
+the gate file says "extra_ca_evidence": true; a trial is recorded in event.json ("extra_ca_trial") and stays one when it is resumed.
+A web case is refused before the event exists (a web run does not trust the extra CA), a quick test of a skill that has one
+included; an event starts only with 4 GB free (evals-workspace/ and the temporary base). The event line carries "upstream_tls":
+"extra-ca" exactly when the executor reported it; benchmark.json carries "upstream_ca_sha256", "upstream_ca_passes" and "host_cpus".
 Extra variables. A variable named with --pass-env changes what a run is (an adapter reads several, and one replaces the runner by a command). The event
 line names them in "extra_pass_env", and such an event is a trial. The runner refuses the variables that would sign a host
 or the password manager back in: the git-host and npm tokens, and the whole OP_ family (OP_SERVICE_ACCOUNT_TOKEN, OP_SESSION_*,
@@ -528,7 +540,12 @@ own. A process that moves itself to yet another session escapes this.
 
 Exit codes: 0 ok; 1 the iteration is incomplete (a run or a grading failed on infrastructure: rerun);
 2 usage error or a preflight error in the cases; 3 the iteration is complete and the conditions are not met
-(reported, not an error of the tool).
+(reported, not an error of the tool); 4 a full test is complete and the LEAD model has no gate
+because its result gain is null: the gate file sets "min_result_gain" and no assertion outside `format` (or no baseline)
+lets the gain be read, so the model carries the marker {"judged": false, "reason"} in place of a gate. The note on stderr
+names the model and why (it is also printed for another model, which does not change the exit code). Code 4 is not a
+pass: the test's lines stand as evidence, and the gate is read from the lines once the cases or the baseline are
+there; code 1 and code 3 win over it.
 """
 import concurrent.futures
 import contextlib
@@ -608,7 +625,7 @@ MEASURE_NAMES = ("FILE_LIMIT", "VCS_LIMIT", "VCS_SCRIPT", "GRADING_RETRIES", "RE
                  "EARLY_END_MARKUP", "EARLY_END_ANNOUNCE", "EARLY_END_NOT", "EARLY_END_BLOCKER", "EARLY_END_BLOCKER_MIN",
                  "EARLY_END_SHORT", "PSEUDO_TAG_LINE_RE", "TAG_ONLY_LINE_RE", "early_end", "redaction_values",
                  "replace_values", "facts_block", "binary_stub", "shown", "assertion_text", "grading_prompt",
-                 "read_grading", "grading_summary", "score", "at_threshold", "within_tolerance", "gate_passes", "cut_vcs",
+                 "read_grading", "grading_summary", "score", "at_threshold", "within_tolerance", "gate_passes", "result_gain", "gain_holds", "cut_vcs",
                  "assertion_tags", "guard_positions", "failed_guards", "confirmed_guards")
 
 
@@ -1053,6 +1070,8 @@ def parse(argv):
         opts["threshold"] = 0.8
     opts["grader"] = opts["grader"] or gate.get("grader")
     opts["tolerance"], opts["measurement_version"] = gate.get("tolerance") or 0, gate.get("measurement_version")
+    opts["min_result_gain"] = gate.get("min_result_gain")  # the gate's third condition; None: the rule of two
+    opts["min_platform_rules"] = gate.get("min_platform_rules")  # the third condition of a core skill instead of the gain; None: the gain
     # The variables of a model's key are the model's own, whichever place it takes in the event: its entry's
     # "pass_env", and its "web_pass_env" on a run on the open network, when it has one. A model the file does not
     # list passes none of its own.
@@ -1403,10 +1422,72 @@ def skill_text(skill_dir):
     return "\n".join(parts)
 
 
+def table_rows(text, heading=None):
+    """The rows (lists of cells, backticks stripped) of the first Markdown table after the heading `# <heading>`
+    when one is given, else of the first table; the header and the separator are left out."""
+    if heading is not None:
+        m = re.search(r"^#+\s*" + re.escape(heading) + r"\s*$", text, re.M)
+        if not m:
+            return []
+        text = text[m.end():]
+    rows, started = [], False
+    for line in text.split("\n"):
+        if not line.startswith("|"):
+            if started:
+                break
+            continue
+        cells = [c.strip().strip("`").strip() for c in line.strip().strip("|").split("|")]
+        if not started:
+            started = True  # the header
+        elif not re.fullmatch(r":?-+:?", cells[0]):
+            rows.append(cells)
+    return rows
+
+
+def router_tables(router_dir=None):
+    """(needs, owners) of the router's references: needs is [(skill, path)] of references/needs.md, owners is
+    {path: owner} of the generated references/owners.md. Both are empty when the files are not in the tree."""
+    folder = os.path.join(router_dir or os.path.join(ROOT, "skills", ROUTER), "references")
+    needs, owners = [], {}
+    for fn, out in (("needs.md", needs), ("owners.md", owners)):
+        try:
+            rows = table_rows(read_text(os.path.join(folder, fn), TEXT_LIMIT))
+        except OSError:
+            continue
+        for r in rows:
+            if len(r) >= 2 and r[0] and r[1]:
+                (out.append((r[0], r[1])) if fn == "needs.md" else out.setdefault(r[0], r[1]))
+    return needs, owners
+
+
+def required_inputs(skill, root=None):
+    """The paths of a skill's metadata.inputs whose row of the ## Inputs table has a Required cell that starts with
+    yes (read from the skill's SKILL.md)."""
+    skill_dir = os.path.join(root or ROOT, "skills", skill)
+    try:
+        text = read_text(os.path.join(skill_dir, "SKILL.md"), TEXT_LIMIT)
+    except OSError:
+        return []
+    rows = table_rows(text, "Inputs")
+    return [path for path in declared_list(skill_dir, "inputs")
+            if any(len(r) >= 2 and path in r[0] and r[1].lower().startswith("yes") for r in rows)]
+
+
+def owner_closure(skill, needs, owners, root=None):
+    """The skills a case of `skill` may stage besides it, for the router's chain: the owner of each input that
+    needs.md lists for it, and the owner of each required input of such an owner (the one-level guards)."""
+    first = {owners[path] for s, path in needs if s == skill and path in owners}
+    second = {owners[path] for o in first for path in required_inputs(o, root) if path in owners}
+    return (first | second) - {skill}
+
+
 def dependency_problems(skill, skill_dir, case):
-    """Why a case's "skills" is none of its three allowed uses (evals/README.md, "skills in a case"; default 29):
+    """Why a case's "skills" is none of its four allowed uses (evals/README.md, "skills in a case"; default 29):
     a flow's case lists the flow's phases, never the router; a case of the router lists the one leaf skill a
-    route needs; a case of a skill whose own text calls another skill's script lists that skill."""
+    route needs, plus the owner of each input that the router's references/needs.md lists for that leaf and the
+    owner of each required input of such an owner; a case of a skill whose own text calls another skill's script
+    lists that skill; a case of a skill that has a row in needs.md lists core-orchestrator and the owners of the
+    inputs its rows list (and the owners of their required inputs)."""
     deps = [d for d in case.get("skills") or [] if isinstance(d, str)]
     if not deps:
         return []
@@ -1417,11 +1498,20 @@ def dependency_problems(skill, skill_dir, case):
         return out + [f"skills lists {d}, which the flow does not name as a phase" for d in deps if d != ROUTER
                       and not re.search(r"(?<![a-z0-9-])" + re.escape(d) + r"(?![a-z0-9-])", text)]
     if skill == ROUTER:
+        needs, owners = router_tables(skill_dir)
+        tree = os.path.dirname(os.path.dirname(os.path.normpath(skill_dir)))
         leaves = [d for d in deps if not d.startswith("flow-") and d != ROUTER]
-        return [] if len(deps) == 1 and leaves else [
-            "a case of the router lists one leaf skill, the one a route needs to be ready, and nothing else"]
-    return [f"skills lists {d}: none of the three uses of skills in a case (a flow's phases, the router's one leaf skill, "
-            f"a skill whose own text calls that skill's script, {d}/scripts/...)" for d in deps if f"{d}/scripts/" not in text]
+        ok = ROUTER not in deps and len(leaves) == len(deps) and any(
+            set(deps) <= {leaf} | owner_closure(leaf, needs, owners, tree) for leaf in leaves)
+        return [] if ok else [
+            "a case of the router lists one leaf skill, the one a route needs to be ready, plus the owner of each input "
+            "that references/needs.md lists for it and the owner of each required input of such an owner, and nothing else"]
+    needs, owners = router_tables()
+    chain = {ROUTER} | owner_closure(skill, needs, owners) if any(s == skill for s, _ in needs) else set()
+    return [f"skills lists {d}: none of the four uses of skills in a case (a flow's phases, the router's one leaf skill "
+            f"with the owners of its needed inputs, a skill whose own text calls that skill's script, {d}/scripts/..., "
+            f"or the router and the owners of the needed inputs of a skill that has a row in the router's needs.md)"
+            for d in deps if f"{d}/scripts/" not in text and d not in chain]
 
 
 def tree_paths(cwd):
@@ -1434,18 +1524,23 @@ def tree_paths(cwd):
     return out
 
 
-def declared_outputs(skill_dir):
-    """Paths under metadata.outputs in the skill's frontmatter: a run creates them, so a prompt may name them."""
+def declared_list(skill_dir, key):
+    """Paths under metadata.<key> in the skill's frontmatter (a one-line list or a block list)."""
     try:
         with open(os.path.join(skill_dir, "SKILL.md"), encoding="utf-8") as f:
             head = f.read().split("\n---", 1)[0]
     except OSError:
         return []
-    m = re.search(r"^\s*outputs:\s*\[(.*?)\]", head, re.M | re.S)
+    m = re.search(r"^\s*" + re.escape(key) + r":\s*\[(.*?)\]", head, re.M | re.S)
     if m:
         return [x.strip().strip("\"'") for x in m.group(1).split(",") if x.strip()]
-    m = re.search(r"^\s*outputs:\s*\n((?:\s*-\s.*\n?)+)", head, re.M)
+    m = re.search(r"^\s*" + re.escape(key) + r":\s*\n((?:\s*-\s.*\n?)+)", head, re.M)
     return [x.strip()[1:].strip().strip("\"'") for x in m.group(1).splitlines() if x.strip()] if m else []
+
+
+def declared_outputs(skill_dir):
+    """Paths under metadata.outputs in the skill's frontmatter: a run creates them, so a prompt may name them."""
+    return declared_list(skill_dir, "outputs")
 
 
 def case_assertion_text(assertion):
@@ -2127,6 +2222,11 @@ def check_cases_only(o):
     gate = load_status().load_gate(ROOT)
     files = [o["platform"]] if o["platform"] else [None] + ([] if o.get("skill_dir") else platform_case_names(o["skill"]))
     errors, unchecked, warnings, total = [], [], [], 0
+    if o["with_setup"] and EXECUTOR == "container" and extra_ca_requested():  # the setup runs in the container, which needs the CA copy first
+        try:
+            load_executor().ensure()
+        except Exception as e:
+            die(f"the eval container is not available: {e}", 1)
     for platform in files:
         data = load_evals(o["skill"], platform, o.get("skill_dir"))
         cases = data.get("evals") or []
@@ -2498,7 +2598,52 @@ def upstream_of(models, model_ids, passed):
     return out or None
 
 
-def scratch_reason(o, gate, environment, version=None, fingerprint=None):
+EXTRA_CA_TRIAL = ("the event ran behind an extra CA (WB_EVAL_EXTRA_CA) and the gate file does not say \"extra_ca_evidence\": true: "
+                  "cloud lines are evidence only after the pilot that compares them with the Mac's passes, so the event is a trial")
+EXTRA_CA_FREE_GB = 4  # an event in CA mode starts with at least this much free disk (evals-workspace/ and the temporary base)
+
+
+def extra_ca_requested():
+    """Whether WB_EVAL_EXTRA_CA asks for the executor's extra CA: the executor's own answer, which needs no docker."""
+    # The variable first: with it unset the executor is not even loaded (a case folder ships this runner without executor.py).
+    return bool(os.environ.get("WB_EVAL_EXTRA_CA")) and bool(load_executor().extra_ca_requested())
+
+
+def root_guard_problem(adapters):
+    """Why a real event may not start as root: on Linux the image's claude refuses to start as uid 0, so every run of the
+    claude-code adapter would end as a silent score-0 failure. None when the runner is not root, is not on Linux, or no
+    model or grader uses that adapter."""
+    if not sys.platform.startswith("linux") or not hasattr(os, "getuid") or os.getuid() != 0:
+        return None
+    if "claude-code" not in set(adapters):
+        return None
+    return ("the runner is uid 0 and a model or the grader of this event uses the claude-code adapter, whose CLI refuses to start "
+            "as root: every run would fail. Run the battery as the non-root battery user of the cloud setup (evalrun, uid 1001, "
+            "in the docker group; evals/README.md, section \"Behind a TLS-intercepting egress\") and start the test again.")
+
+
+def extra_ca_trial(environment, gate, resumed=None):
+    """Whether the event is a trial for the extra CA (decision D2): it ran behind the CA and the gate file does not
+    say "extra_ca_evidence": true; or it began as such a trial (its event.json says so), whatever the gate file says now."""
+    if (resumed or {}).get("extra_ca_trial"):
+        return True
+    return (environment or {}).get("upstream_tls") == "extra-ca" and (gate or {}).get("extra_ca_evidence") is not True
+
+
+def free_space_problem(paths, floor_gb=EXTRA_CA_FREE_GB):
+    """Why an event may not start for want of disk: the first of `paths` (folders, or what would hold them) with less than
+    floor_gb GB free, with its free space; None when each has enough."""
+    for path in paths:
+        probe = path
+        while probe and not os.path.exists(probe) and os.path.dirname(probe) != probe:
+            probe = os.path.dirname(probe)
+        free = shutil.disk_usage(probe).free
+        if free < floor_gb * 10 ** 9:
+            return f"{path} has {free / 10 ** 9:.1f} GB free and an event behind an extra CA needs at least {floor_gb} GB"
+    return None
+
+
+def scratch_reason(o, gate, environment, version=None, fingerprint=None, resumed=None):
     """Why this event writes its files into the scratch tree of its run folder and never into the skill's
     folder, or None when it may write evidence. Evidence comes only from an event that used the configured
     values and real runners: every other event is a trial of the harness, of a case or of a change."""
@@ -2516,6 +2661,8 @@ def scratch_reason(o, gate, environment, version=None, fingerprint=None):
     if host and host != environment.get("image_platform"):
         return (f"the image is for {environment.get('image_platform')} and the docker host is {host}: the runs were emulated, "
                 "and a run on an emulated platform is not a run on the platform it says")
+    if extra_ca_trial(environment, gate, resumed):
+        return EXTRA_CA_TRIAL
     if o["extra_pass_env"]:
         return (f"extra variables were passed into the runs ({', '.join(o['extra_pass_env'])}): they change what a "
                 "run is, so the event is a trial")
@@ -2674,6 +2821,32 @@ def run(argv):
             undo()
 
 
+def lead_fallback_gate(cases_of, run_lines, model, o, min_gain, platform_min):
+    """(the gate of the lead model computed on this test's own lines, None) or (None, why it has no gain to judge): the gate
+    file's rules as eval_status.gate_result applies them. The gate carries "figures", the gain's or the platform rules'. A core
+    skill (platform_min) with no platform-rule score fails: it is never exempt, whatever cases are pending."""
+    status = load_status()
+
+    def per_case(variant):
+        by = {}
+        for l in run_lines:
+            if l["variant"] == variant and l["model"] == model:
+                by.setdefault(str(l["case"]), []).append(l["score"])
+        return statistics.mean(statistics.mean(v) for v in by.values()) if by else None
+
+    with_mean, base_mean = per_case("with"), per_case("without")
+    figures, applied = status.gain_figures(
+        cases_of, sorted({str(l["case"]) for l in run_lines if l["variant"] == "with"}),
+        [l for l in run_lines if l["variant"] == "with" and l["model"] == model],
+        {c: [l for l in run_lines if l["variant"] == "without" and l["model"] == model and str(l["case"]) == c]
+         for c in {str(l["case"]) for l in run_lines}}, min_gain, (), platform_min)
+    if min_gain is not None and figures["result_gain"] is None:
+        return None, figures["gain_note"] or "no result gain could be computed"
+    return {"passed": bool(status.gate_result(with_mean, base_mean, o["threshold"], o["tolerance"], figures, applied)),
+            "with": with_mean, "baseline": base_mean, "threshold": o["threshold"], "tolerance": o["tolerance"],
+            "figures": figures}, None
+
+
 def run_event(argv, cleanup):
     o = parse(argv)
     if o["check_cases"]:
@@ -2739,6 +2912,15 @@ def run_event(argv, cleanup):
         die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a local model's run has no web (its network reaches "
             "its model server and nothing else; web cases of a local model are a later package). Run the others with "
             f"--cases <ids> (a partial test).", 2)
+    if extra_ca_requested() and any(web.values()) and not closing:
+        # A web run does TLS from the run container, which does not trust the extra CA: its fetches would fail and its scores would
+        # not be the Mac's. Stopped here, before any event folder, because a refusal raised later comes back as a capped adapter failure.
+        webbed = [str(c["id"]) for c in cases if web[c["id"]]]
+        if o.get("quick"):
+            die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a web run does not work behind an extra CA "
+                "(WB_EVAL_EXTRA_CA), and a quick test takes no --cases. Run this quick test on the Mac, with no extra CA.", 2)
+        die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a web run does not work behind an extra CA "
+            "(WB_EVAL_EXTRA_CA). Run the others with --cases <ids> (a partial test), and the web cases on the Mac, with no extra CA.", 2)
     # Only the cases the gate file lists run on the open network: nothing else opens it, whatever a case says.
     unlisted = [str(c["id"]) for c in cases if web[c["id"]] and not status.web_case_allowed(gate, o["skill"], c["id"])]
     if o.get("skill_dir"):  # a skill from outside is in no list: its web cases are for the flag and the audit (imported_event_problems)
@@ -2790,6 +2972,19 @@ def run_event(argv, cleanup):
     grader_eval = {} if o["dry"] else adapter_eval(o["grader_harness"])
     settings = set() if o["dry"] else harness_settings()
     sources = {c["id"]: case_files(skill_dir, c) for c in cases}
+    # Behind the extra CA the container's commands need the CA copy ensure() takes, and the preflight runs a case's setup in the container:
+    # in that mode only, with a case that has setup in a real new event, the same checks and ensure() come first, once (reused below).
+    environment, early = None, False
+    if (EXECUTOR == "container" and not o["dry"] and resumed is None and any(c.get("setup") for c in cases)
+            and extra_ca_requested()):
+        problem = root_guard_problem(list(harness_for.values()) + [o["grader_harness"]]) or free_space_problem(
+            [os.path.join(ROOT, "evals-workspace"), temp_base()])
+        if problem:
+            die(problem, 2)
+        try:
+            environment, early = load_executor().ensure(), True
+        except Exception as e:
+            die(f"the eval container is not available: {e}", 1)
     # Before anything is spent or written: a case that cites a file it does not ship measures nothing.
     problems, unchecked = (preflight(skill_dir, cases, sources, setup=not o["dry"], gate=gate, platform=o.get("platform"),
                                      web_cases_ok=bool(o.get("skill_dir") and o.get("allow_web_cases")))
@@ -2805,12 +3000,26 @@ def run_event(argv, cleanup):
     if resumed is not None and resumed["content_sha256"] != start_hash:
         die(f"the skill folder changed since the event {os.path.relpath(it_dir, ROOT)} started: an event runs on one "
             "content of the skill. Start a new event.", 2)
-    environment = None
+    if not o["dry"] and not closing:
+        problem = root_guard_problem(list(harness_for.values()) + [o["grader_harness"]])
+        if problem:
+            die(problem, 2)
+    host_cpus = None
     if EXECUTOR == "container" and not o["dry"]:
+        if not early and resumed is None and extra_ca_requested():  # an event behind the extra CA runs on a small cloud disk: refuse before it starts
+            problem = free_space_problem([os.path.join(ROOT, "evals-workspace"), temp_base()])
+            if problem:
+                die(problem, 2)
         try:  # the images, the internal network and the proxy: built and started once, before any run
-            environment = load_executor().ensure()
+            environment = environment if early else load_executor().ensure()
         except Exception as e:
             die(f"the eval container is not available: {e}", 1)
+        if (environment or {}).get("upstream_tls"):
+            print(f"UPSTREAM TLS: extra CA {str(environment.get('upstream_ca_sha256') or '')[:12]}", file=sys.stderr)
+            try:  # read once, here and never at the end of the event; a failed read is recorded as null and the event goes on
+                host_cpus = load_executor().host_cpus()
+            except Exception:
+                host_cpus = None
     local_line = None
     if local and EXECUTOR == "container" and not o["dry"]:
         try:  # the model server image is present (a test never pulls); what served the model is described once per event
@@ -2843,6 +3052,13 @@ def run_event(argv, cleanup):
     in_force = {cid: len(lines) for cid, lines in status.baseline_lines(skill_dir, gate_cfg, local_events).items()}
     slot_names = [slot for slot, _ in models]
     baseline_on = [slot for slot, m in models if m in o["baseline_on"]]
+    # The same, per --baseline-on model (by its id, not the alias given on the command line): a baseline in force on it is
+    # reused in a full test like the lead's, and not run again.
+    slot_force = {LEAD_SLOT: in_force}
+    for slot, m in models:
+        if slot in baseline_on and slot != LEAD_SLOT:
+            slot_cfg = {**model_cfg(gate, status.model_id(model_cfg(gate, m), m)), "threshold": o["threshold"], "tolerance": o["tolerance"]}
+            slot_force[slot] = {cid: len(lines) for cid, lines in status.baseline_lines(skill_dir, slot_cfg, local_events).items()}
 
     def baseline_slots(case):
         """Where the case runs without the skill in this event: on the lead model when its baseline is not in
@@ -2853,7 +3069,9 @@ def run_event(argv, cleanup):
         if o["only"]:
             return slot_names if o["only"] == "without" else []
         wanted = o["baseline"] or (not o["cases"] and in_force.get(str(case["id"]), 0) < baseline_count)
-        return [t for t in slot_names if (t == LEAD_SLOT and wanted) or t in baseline_on]
+        def on_other(t):  # a partial test runs it as before; a full test only where the model's baseline is not in force
+            return t in baseline_on and (o["baseline"] or bool(o["cases"]) or slot_force[t].get(str(case["id"]), 0) < baseline_count)
+        return [t for t in slot_names if (t == LEAD_SLOT and (wanted or (t in baseline_on and bool(o["cases"])))) or (t != LEAD_SLOT and on_other(t))]
     if resumed is not None and resumed.get("plan"):
         planned = {(str(cid), v, t) for cid, v, t in resumed["plan"]}  # a resumption runs the plan it started with
         baseline_slots = lambda case: [t for t in slot_names if (str(case["id"]), "without_skill", t) in planned]
@@ -2882,7 +3100,7 @@ def run_event(argv, cleanup):
         return 2 if problems else 0
     version = status.skill_version(skill_dir)
     fingerprint = status.measurement_fingerprint(ROOT)  # computed when the event starts, written into every line
-    scratch = scratch_reason(o, gate, environment, version, fingerprint)
+    scratch = scratch_reason(o, gate, environment, version, fingerprint, resumed)
     all_cases = evals.get("evals") or []
     hashes = {str(c["id"]): status.case_hash(skill_dir, c, evals.get("allow_web") is True) for c in cases}
     # An event is a full test when it runs every current case with the skill on the lead model, graded:
@@ -2919,6 +3137,8 @@ def run_event(argv, cleanup):
                  **({"local_model": local_line} if local_line else {}),
                  "plan": sorted({(str(c["id"]), v, t) for c, v, t, _, _ in jobs}),
                  "options": dict(o)}
+        if extra_ca_trial(environment, gate):  # a trial stays a trial on every later pass, whatever the gate file says then
+            event["extra_ca_trial"] = True
     else:
         pass_no = resumed.get("passes", 1)
         if resumed.get("cases") != hashes:
@@ -2928,6 +3148,9 @@ def run_event(argv, cleanup):
             die(f"a file that decides what a run measures changed since the event {os.path.relpath(it_dir, ROOT)} started: "
                 "its runs would not be one measurement. Start a new event.", 2)
         event = {**resumed, "state": "open", "passes": pass_no + (0 if closing else 1), "scratch": scratch}
+    ca_hash = (environment or {}).get("upstream_ca_sha256")
+    if ca_hash and not closing and ca_hash not in event.get("upstream_ca_passes", [])[-1:]:
+        event["upstream_ca_passes"] = event.get("upstream_ca_passes", []) + [ca_hash]  # the CA of each pass, for benchmark.json
     write_json(os.path.join(it_dir, "event.json"), event)
     test, kind = event["test"], event["kind"]
 
@@ -3276,6 +3499,10 @@ def run_event(argv, cleanup):
     bench["early_ends"] = early_end_stats({model_of[slot]: c for slot, c in early_counts.items()})
     bench["early_end_warning"] = early_end_warning(bench["early_ends"], o["early_rate"])
     bench["scratch"] = scratch
+    if (environment or {}).get("upstream_tls"):  # local to this machine: an evidence line holds no hash of a CA
+        bench["upstream_ca_sha256"] = environment.get("upstream_ca_sha256")
+        bench["upstream_ca_passes"] = event.get("upstream_ca_passes") or []
+        bench["host_cpus"] = host_cpus
     write_json(os.path.join(it_dir, "benchmark.json"), bench)
     if infra_failures:
         print(f"INCOMPLETE: {len(infra_failures)} of {len(jobs)} runs failed on infrastructure and have no score "
@@ -3334,6 +3561,12 @@ def run_event(argv, cleanup):
                 if variant == "with" and "invoked" in c:
                     into["invoked"] = into.get("invoked", 0) + c["invoked"]
     ran_baseline = {str(job[0]["id"]) for job in jobs if job[1] == "without_skill" and job[2] == LEAD_SLOT}
+    # The baseline of each --baseline-on model, case by case: run in this event, in force and reused, or none.
+    ran_on = {slot: {str(job[0]["id"]) for job in jobs if job[1] == "without_skill" and job[2] == slot} for slot in baseline_on}
+    baseline_models = {model_ids[slot]: {cid: ("run" if cid in ran_on[slot] else "reused"
+                                               if kind == "full" and slot_force[slot].get(cid, 0) >= baseline_count else "none")
+                                         for cid in hashes}
+                       for slot in baseline_on if slot != LEAD_SLOT}
     reused = {cid for cid, n in in_force.items() if n >= baseline_count} if kind == "full" else set()  # a partial test uses none
     # What each model that ran through a key proxy was served by: the provider its entry of the gate file pins, or,
     # with no pin, the route's upstream host. What the event line's "upstream" states.
@@ -3352,44 +3585,63 @@ def run_event(argv, cleanup):
                   "web_cases": bench["web_cases"], "counts": line_counts, "extra_pass_env": o["extra_pass_env"],
                   "complete": bool(complete_ref), "complete_models": [model_ids[t] for t, _ in models if complete_by[t]],
                   **({"upstream": upstream} if upstream else {}),
+                  **({"baseline_models": baseline_models} if baseline_models else {}),
                   **({"imported": True} if o.get("skill_dir") else {}),
                   **({"local_model": event["local_model"]} if event.get("local_model") else {}),
-                  **({"image_source": environment["image_source"]} if (environment or {}).get("image_source") else {})}
-    gate_result = None
+                  **({"image_source": environment["image_source"]} if (environment or {}).get("image_source") else {}),
+                  **({"upstream_tls": environment["upstream_tls"]} if (environment or {}).get("upstream_tls") else {})}
+    gate_result, gate_unjudged = None, False
     if kind == "full" and complete_ref:
         # The gate of each model of the event, evaluated when a full test ends, by the rule of the model's section 2 on
         # that model's own lines: this test's lines with the skill on the model, with those of the earlier full tests
         # that list it, of the same X.Y and epoch, against the baselines in force for it (the ones this test ran, and
         # the ones it reused), unrounded. A model with no baseline of its own has no gate in the event.
         source = local_events if home == "local" else None
-        gates = {}
+        gates, no_gain = {}, {}
+        min_gain, platform_min = status.gate_rule(skill_dir, {"min_result_gain": o.get("min_result_gain"),
+                                                              "min_platform_rules": o.get("min_platform_rules")})
+        cases_of = status.skill_cases(skill_dir)
+
+        def gain_keys(figures):
+            """What a model's gate records of the result gain: the gate file's min_result_gain and the figures (nothing without it,
+            and nothing for a core skill, whose platform-rule score is read again from the lines)."""
+            return ({} if min_gain is None else {"result_gain": figures["result_gain"], "base_result": figures["base_result"],
+                                                 "min_result_gain": min_gain, "gain_cases": figures["gain_cases"]})
+
         for slot, model in models:
             if not complete_by[slot]:  # a run of this model is missing: its gate would be computed on part of the test
                 continue
             cfg = {**model_cfg(gate, model), "threshold": o["threshold"], "tolerance": o["tolerance"]}
             computed = status.gate_of(skill_dir, cfg, extra=[(event_line, run_lines)], evidence=source)
-            if computed["passed"] is not None:
+            if (computed["passed"] is not None and min_gain is not None and computed.get("result_gain") is None
+                    and computed.get("gain_note") != status.GAIN_NOT_CHECKED):
+                # No gain to judge (no assertion outside `format` in the cases, or none that has a baseline), also when the stored
+                # gate's gain is recomputed null: the model is marked not judged and no gate is written for it; never a lasting
+                # passed: false.
+                no_gain[model_ids[slot]] = computed.get("gain_note") or "no result gain could be computed"
+            elif computed["passed"] is not None:
                 gates[model_ids[slot]] = {"passed": bool(computed["passed"]), "with": computed["with"],
                                           "baseline": computed["baseline"], "threshold": o["threshold"],
-                                          "tolerance": o["tolerance"],
+                                          "tolerance": o["tolerance"], **gain_keys(computed),
                                           **({"note": computed["note"]} if computed["note"] else {})}
             elif slot == LEAD_SLOT:  # not computable from the lines (it should be, right after a full test): this test's own lines
                 print(f"NOTE the gate could not be computed from the evidence ({computed['cause']}); it is computed on this "
                       "test's own lines", file=sys.stderr)
 
-                def per_case(variant):
-                    by = {}
-                    for l in run_lines:
-                        if l["variant"] == variant and l["model"] == model_ids[LEAD_SLOT]:
-                            by.setdefault(str(l["case"]), []).append(l["score"])
-                    return statistics.mean(statistics.mean(v) for v in by.values()) if by else None
-
-                with_mean, base_mean = per_case("with"), per_case("without")
-                gates[model_ids[slot]] = {
-                    "passed": bool(load_measure().gate_passes(with_mean, base_mean, o["threshold"], o["tolerance"])),
-                    "with": with_mean, "baseline": base_mean, "threshold": o["threshold"], "tolerance": o["tolerance"]}
+                found, why = lead_fallback_gate(cases_of, run_lines, model_ids[LEAD_SLOT], o, min_gain, platform_min)
+                if found is None:
+                    no_gain[model_ids[slot]] = why
+                else:
+                    gates[model_ids[slot]] = {**found, **gain_keys(found["figures"])}
+                    del gates[model_ids[slot]]["figures"]
+        for who, why in no_gain.items():
+            print(f"NOTE no gate was written for {who}: its result gain is null ({why}). The gate file asks for a gain of "
+                  f"{min_gain} on assertions not tagged format; give the cases such an assertion and a baseline, then run the "
+                  "full test again.", file=sys.stderr)
+        gate_unjudged = model_ids[LEAD_SLOT] in no_gain  # the lead model has no result gain to judge: exit 4, never a clean 0
         gate_result = gates.get(model_ids[LEAD_SLOT])  # the event is full by its lead model: the gate its exit code reads
-        event_line["gate"] = gates
+        if gates or no_gain:  # a model not judged carries the marker {"judged": false, "reason"} in place of a gate: its lines stand
+            event_line["gate"] = {**gates, **{who: {"judged": False, "reason": why} for who, why in no_gain.items()}}
     evidence = {"written": False, "path": None, "scratch": None, "reason": scratch, "test": test, "kind": kind,
                 "lines": len(run_lines), "gate": gate_result, "home": home}
     if not o["grade"]:
@@ -3468,9 +3720,12 @@ def run_event(argv, cleanup):
     if infra_failures:
         return 1
     if gate_result is not None:
-        return 0 if gate_result["passed"] else 3
-    if conditions and condition_fails(conditions):
+        if not gate_result["passed"]:
+            return 3
+    elif conditions and condition_fails(conditions):
         return 3
+    if gate_unjudged:
+        return 4  # a complete full test whose lead model has no result gain to judge: no gate was written, which is not a pass
     return 0
 
 

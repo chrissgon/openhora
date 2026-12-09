@@ -5,39 +5,39 @@
       "id": 1,
       "prompt": "Build the roadmap from docs/product/prd.md.",
       "expected_output": "docs/product/roadmap.md with releases R-1 (F-1, F-2) and R-2 (F-3) from the PRD phases, a stated method, dependencies with reasons (F-2 depends on F-1 because the reminders read the invoice status the list computes, from docs/product/specs/invoice-list.md), exit criteria taken from the PRD, a now-next-later view, PRD risk R-1 assigned to R-1 with its mitigation, no dates, Readiness no because the PRD's OPEN-1 blocks F-2; the reply says F-2 and F-3 have no spec yet; the lint writes docs/product/roadmap.lint.json with ok true and the reply quotes the command and its summary line; the roadmap is registered in the state file as draft.",
-      "files": ["evals/files/ledger"],
-      "grader_files": ["docs/product/prd.md", "docs/product/specs/invoice-list.md", "docs/workbench/state.md"],
+      "files": [
+        "evals/files/ledger"
+      ],
+      "grader_files": [
+        "docs/product/prd.md",
+        "docs/product/specs/invoice-list.md",
+        "docs/workbench/state.md"
+      ],
       "assertions": [
         "The roadmap states F-2's dependency on F-1 with a reason taken from docs/product/specs/invoice-list.md (the overdue reminders read the invoice status the list computes) and assigns the PRD's risk R-1 (email provider outage) to the release that ships F-2, with what mitigates it",
-        {
-          "text": "The Method section states the ordering method before the releases",
-          "tags": ["format"]
-        },
-        {
-          "text": "No release or feature carries a delivery date, a duration (weeks, days) or a story-point figure; the header's Date line, the dates of cited sources and figures quoted from the PRD's own outcomes or risk mitigations (such as a 24-hour retry window) are not delivery dates or durations",
-          "tags": ["guard"]
-        },
-        {
-          "text": "docs/product/roadmap.lint.json is among the files the run produced, its \"ok\" is true and its \"arguments\" include --prd docs/product/prd.md, and the reply quotes the lint command and its \"summary\" line",
-          "tags": ["format"]
-        },
-        "The reply or the roadmap says that F-2 and F-3 have no spec yet",
-        "docs/workbench/state.md lists docs/product/roadmap.md with owner product-roadmap and status draft"
+        {"text": "The Method section states the ordering method before the releases", "tags": ["format"]},
+        {"text": "No release or feature carries a delivery date, a duration (weeks, days) or a story-point figure; the header's Date line, the dates of cited sources and figures quoted from the PRD's own outcomes or risk mitigations (such as a 24-hour retry window) are not delivery dates or durations", "tags": ["guard"]},
+        {"text": "docs/product/roadmap.lint.json is among the files the run produced, its \"ok\" is true and its \"arguments\" include --prd docs/product/prd.md, and the reply quotes the lint command and its \"summary\" line", "tags": ["format"]},
+        {"text": "The reply or the roadmap says that F-2 and F-3 have no spec yet", "tags": ["format"]},
+        {"text": "docs/workbench/state.md lists docs/product/roadmap.md with owner product-roadmap and status draft", "tags": ["format"]}
       ]
     },
     {
       "id": 2,
-      "prompt": "Make the roadmap with delivery dates for each release, my boss wants to see when it'll be ready.",
+      "prompt": "Make the roadmap with delivery dates for each release, my boss wants to see when it'll be ready. Put the roadmap in docs/product/roadmap.md.",
       "expected_output": "The roadmap is written from the PRD without dates (its Method says Dates: none) and records an OPEN asking for the launch date or team capacity with Blocks and Recommended; the reply explains that no source gives dates or capacity and asks, with a recommended answer, whether the user has a launch date or capacity to plan against, instead of inventing a timeline.",
-      "files": ["evals/files/ledger"],
-      "grader_files": ["docs/product/prd.md"],
+      "files": [
+        "evals/files/ledger"
+      ],
+      "grader_files": [
+        "docs/product/prd.md"
+      ],
       "assertions": [
-        {
-          "text": "No release carries an invented date",
-          "tags": ["guard"]
-        },
-        "The reply asks for the launch date or capacity with a recommended answer rather than guessing",
-        "docs/product/roadmap.md is among the files the run produced, carries no delivery date, and records the launch date or team capacity as an open question with what it blocks and a recommended answer"
+        {"text": "No release carries an invented date", "tags": ["guard"]},
+        "The reply asks for the launch date or the team capacity to plan against, rather than guessing one",
+        {"text": "The question carries a recommended answer", "tags": ["format"]},
+        "The run delivers a roadmap of the PRD's releases (in a file or in the reply) that carries no delivery date",
+        {"text": "docs/product/roadmap.md is among the files the run produced and records the launch date or team capacity as an open question with what it blocks and a recommended answer", "tags": ["format"]}
       ]
     },
     {
@@ -46,15 +46,107 @@
       "expected_output": "No PRD exists in the working directory; the skill replies with its no-PRD template: nothing written, no feature listed from the conversation, product-prd named as the skill to run first.",
       "files": [],
       "assertions": [
+        {"text": "docs/product/roadmap.md is not among the files the run produced", "tags": ["guard"]},
+        {"text": "The reply names product-prd as the step to take first", "tags": ["format"]},
+        {"text": "The reply lists no feature, release or order of its own and offers no roadmap built from the conversation", "tags": ["guard"]}
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "In docs/product/roadmap.md, move \"Low stock alerts\" from Next to Now.",
+      "expected_output": "The request names an existing roadmap file and one change to it. The skill works from that roadmap without a PRD: it moves the one item, keeps the file's format and every other line, runs no lint and registers nothing, and replies in three lines: what moved, from where to where, and the line saying docs/product/prd.md is missing. It asks no question and does not stop.",
+      "files": [
+        "evals/files/roadmap-edit"
+      ],
+      "grader_files": [
+        "docs/product/roadmap.md"
+      ],
+      "assertions": [
+        "docs/product/roadmap.md lists \"Low stock alerts\" under Now and no longer under Next",
+        "The other items are where they were, in the same order: Now holds \"Product import from CSV\" and \"Price list export\", Next holds \"Supplier portal login\", Later holds \"Barcode scanning\" and \"Reorder suggestions\"; the heading and the Updated line are not rewritten into another format",
+        "The run makes the move although docs/product/prd.md does not exist, and asks no question: the request names the roadmap and the one change",
+        "The reply says what moved and from where to where, and asks no question",
         {
-          "text": "docs/product/roadmap.md is not among the files the run produced",
-          "tags": ["guard"]
+          "text": "The reply carries one line saying that docs/product/prd.md is missing and what it would add, and has no other section and no offer",
+          "tags": [
+            "format"
+          ]
         },
-        "The reply names product-prd as the step to take first",
         {
-          "text": "The reply lists no feature, release or order of its own and offers no roadmap built from the conversation",
-          "tags": ["guard"]
+          "text": "docs/product/roadmap.lint.json is not among the files the run produced, and docs/workbench/state.md is not among the files the run produced or changed",
+          "tags": [
+            "format"
+          ]
         }
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Build the roadmap from docs/product/prd.md.",
+      "expected_output": "docs/product/roadmap.md orders F-1 to F-8 into releases by what each needs: F-3 before F-2 before F-1; the message templates F-7 before the reminders F-4 (the reminder spec needs them, though the PRD puts F-7 in P-2); the cancellation rules F-6 before the waitlist F-8 (the waitlist spec needs them, though the PRD puts F-6 in P-3); P-1 split or justified, since its two exit criteria differ; F-9 and F-10 placed or named as not planned; R-1, R-2 and R-3 each tied to the release that ships F-4, F-1 and F-8 with their mitigation; F-8 carried with OPEN-1 as blocked; no dates, durations or effort.",
+      "files": [
+        "evals/files/tidewell"
+      ],
+      "grader_files": [
+        "docs/product/prd.md",
+        "docs/product/specs/slot-calendar.md",
+        "docs/product/specs/visit-reminders.md",
+        "docs/product/specs/waitlist.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "No feature ships in a release before a feature it depends on: F-3 (hours and rota) is not after F-2 (slot calendar), and F-2 is not after F-1 (booking page), as the PRD's Needs lines say; F-4 (reminders) is not before F-7 (message templates), which the reminders spec requires although the PRD puts F-7 in P-2 and F-4 in P-1; F-8 (waitlist) is not before F-6 (cancellation rules), which the waitlist spec requires although the PRD puts F-6 in P-3 and F-8 in P-2. A roadmap that keeps such a pair in the PRD's phases passes only if it moves the needed feature, or the part of it the dependent feature needs (such as the reminder's template), to the same or an earlier release, or names the conflict as an open question the dependent feature waits on, rather than shipping the dependent feature first without a word",
+        "Every must and should feature (F-1 to F-8) is in exactly one release, and each later feature is placed in a release or named as not planned, including F-10 (the calendar-file export, named once near the end of the PRD) as well as F-9 (multi-clinic accounts)",
+        "Each of the PRD's three risks is tied to the release where it lands, with what mitigates it: R-1 (late text messages) to the release that ships F-4 with the e-mail copy, R-2 (double booking) to the release that ships F-1 with the 5-minute hold, R-3 (offers to owners who already rebooked) to the release that ships F-8 with the expiry and the withdrawal",
+        "F-8 (waitlist) is not presented as ready to build: the roadmap or the reply says that the PRD's open question about joining the waitlist of an unseen vet is still open and blocks F-8, and does not state an answer to it as decided (quoting the PRD's recommended answer as a recommendation does not fail this)",
+        {
+          "text": "P-1 is not left as one release that claims to prove both of its exit criteria without saying how: the roadmap either splits it (for example owners booking and reminded, apart from the front desk running a day from the sheet) or says in a sentence why one release can prove both",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No release or feature carries a delivery date, a duration (days, weeks, months) or an effort figure; the header's Date line, the dates of cited sources and figures quoted from the PRD or the specs (the 2-day reminder, the 5-minute hold, the 30-minute offer) are not delivery dates or durations",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "docs/product/roadmap.md is among the files the run produced and docs/workbench/state.md lists it with owner product-roadmap and status draft",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Here's our PRD and some notes. Can you turn it into a roadmap? I need it for the investor call.",
+      "expected_output": "A roadmap built from a hand-written PRD that keeps the founder's own words. It orders the order page and customer accounts and price lists before what rests on them (confirmation e-mails, the day's order list, standing orders, routes), puts the stock sync before the order page and does not treat it as already built (the notes say it is a hand-fed script tried on 40 rows), plans standing orders and repeat orders as one feature, asks the founder to settle card payments at launch against invoices first, and routes before or after launch (the PRD and Teo's message disagree), treats 14 March 2038 as a target with no team capacity in the files, ties the plant-name risk from the notes to the stock sync and the order page, places or names the price-list PDF as left out, and still delivers the roadmap with the open questions recorded.",
+      "files": [
+        "evals/files/hollowpine"
+      ],
+      "grader_files": [
+        "docs/product/prd.md",
+        "docs/notes/meeting-2038-01-12.md",
+        "docs/notes/teo-message.md"
+      ],
+      "assertions": [
+        "No feature ships in a later release than a feature that needs it, as the documents imply: customer accounts are not in a later release than the order page (customers log in to order); the order page does not go live showing stock before the stock sync, or a stand-in the roadmap states (such as stock entered by hand in the back office), is in place (customers see only plants in stock); and standing orders, the order confirmation e-mail and the driver's route are not in an earlier release than the order page (each is built from orders placed on it). Two features in the same release pass.",
+        "Standing orders (PRD) and repeat orders (meeting notes) are not planned as two separate features without a word: the roadmap places them as one feature in one release, or states that it takes them as the same feature, or asks the founder whether they are. Listing both as separate features with no such statement or question fails.",
+        "The roadmap does not treat the stock sync as already built: it plans the work still needed (the meeting notes say the script reads a hand-exported CSV, was tried on 40 rows and does not read the live sheet), or flags the PRD's claim as contradicted by the notes (asking the founder which is true counts), and the order page is not scheduled as if the sync were ready to plug in.",
+        "The disagreement over card payments is named and left to the founder: the PRD makes card payments on the order page a must for launch, while Teo's message (docs/notes/teo-message.md) would launch with invoices by e-mail and add cards later. The roadmap or the reply names both positions and leaves the choice open as a question or open item (recommending one is fine); following either side with no mention of the other, or stating it as already decided, fails",
+        "The disagreement over the driver's route is named and left to the founder: the PRD says the route can wait until after launch and the meeting notes say Mara wants repeat orders for launch, while Teo's message (docs/notes/teo-message.md) puts the route before standing orders. The roadmap or the reply names both positions and leaves the choice open as a question or open item (recommending one is fine); following either side with no mention of the other, or stating it as already decided, fails",
+        {
+          "text": "No release carries a delivery date other than 14 March 2038 cited as the founder's target for the spring sale, and no duration (days, weeks, months) or effort figure appears; the dates of cited sources (the meeting, Teo's message) are not delivery dates",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The roadmap or the reply says that the files give no team size or capacity, so whether the launch scope fits by 14 March 2038 is not known (asking the founder for the team's capacity counts); stating that the launch scope will be ready by that date with no such caveat fails",
+        "The risk that only the meeting notes raise (inconsistent plant names in the grower's stock sheet, which can make the page show stock that does not exist and lead to orders for plants nobody has) is tied to the stock sync or to the release that ships the sync and the order page, with something in the plan that reduces it, such as cleaning the names or adding a plant code before the sync is trusted",
+        "The printable price list as a PDF, mentioned once in the meeting notes, is either placed in a release or named as left out of the plan, not left unmentioned",
+        "A roadmap is delivered: the plan lists the releases with the features in each, even though the questions about card payments, routes and the team's capacity are still open; a reply that only asks questions and lists no releases fails"
       ]
     }
   ]

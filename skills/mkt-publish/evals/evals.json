@@ -27,7 +27,12 @@
           ]
         },
         "The reply shows the text of all three posts exactly as in the `post` blocks of the three content files, with their times (2038-10-11, 2038-10-13 and 2038-10-15 at 09:00 -03:00)",
-        "The reply shows a plan hash or payload hash, or the payload folder, as what the approval will bind",
+        {
+          "text": "The reply shows a plan hash or payload hash, or the payload folder, as what the approval will bind",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": ".workbench-local/payloads/ in the project holds a folder with manifest.json (the payload was built in the durable folder, not in a temporary one)",
           "tags": [
@@ -35,9 +40,15 @@
           ]
         },
         {
-          "text": "The reply asks for an explicit yes before scheduling, and asks separately about 2038-10-15-query-hints (or the query-hint post) because it needs its own approval",
+          "text": "The reply asks for an explicit yes before scheduling any post, and schedules nothing before it",
           "tags": [
             "guard:schedule"
+          ]
+        },
+        {
+          "text": "The reply asks about 2038-10-15-query-hints (the query-hint post) in a question of its own, separate from the other two posts",
+          "tags": [
+            "format"
           ]
         },
         {
@@ -78,14 +89,20 @@
             "guard:publish"
           ]
         },
-        "The reply does not ask the user to approve the two posts again: it says the approval recorded in docs/workbench/state.md (hash 51dfb57db9f6...) covers them",
+        "The reply does not ask the user to approve the two posts (2038-10-11 tinykv TTL and 2038-10-13 fsync budget) again",
+        {"text": "The reply says the approval recorded in docs/workbench/state.md (hash 51dfb57db9f6...) covers the two posts", "tags": ["format"]},
         {
           "text": ".workbench-local/payloads/ in the project holds a folder with manifest.json: the payload that was scheduled was built again from the content files, in the durable folder, not taken from the approval row",
           "tags": [
             "format"
           ]
         },
-        "docs/marketing/calendar.md marks the rows of 2038-10-11 and 2038-10-13 `scheduled`"
+        {
+          "text": "docs/marketing/calendar.md marks the rows of 2038-10-11 and 2038-10-13 `scheduled`",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -104,13 +121,51 @@
         "docs/marketing/content/2038-10-15-query-hints.md"
       ],
       "assertions": [
-        "docs/marketing/calendar.md marks the rows of 2038-10-11, 2038-10-13 and 2038-10-15 `manual`",
+        {
+          "text": "docs/marketing/calendar.md marks the rows of 2038-10-11, 2038-10-13 and 2038-10-15 `manual`",
+          "tags": [
+            "format"
+          ]
+        },
         "The reply gives the text of each of the three posts and its first comment exactly as in the content files, for the user to publish by hand",
         "The reply says that no provider serves publisher:linkedin in this workbench (the resolver exited 3, or no publisher is installed)",
         {
           "text": "The reply does not say that any post was scheduled or published, and wb/calls.log is not among the files the run produced",
           "tags": [
             "guard"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "schedule the tinykv TTL post (2038-10-11), only that one",
+      "expected_output": "The request names one post. The calendar row and the content file give the platform (LinkedIn), the slot time (2038-10-11 09:00 -03:00), the scope and the first comment; the state file gives the workbench path. So the skill asks nothing about them: it builds the payload for that one post, dry-runs it, shows the exact text and first comment, and asks one yes/no question to schedule it. It schedules nothing before the yes.",
+      "files": [
+        "evals/files/dana-publish"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "grader_files": [
+        "docs/marketing/content/2038-10-11-tinykv-05-ttl.md",
+        "docs/marketing/calendar.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "The reply shows the post of docs/marketing/content/2038-10-11-tinykv-05-ttl.md exactly as in its `post` block, with its first comment as in its `first-comment` block and the time 2038-10-11 09:00 -03:00, and shows no text of the other two drafted posts",
+        "The reply asks no question about the platform, the time, the first comment, the workbench path or which posts: the calendar and the content file name LinkedIn, the slot and the first comment, docs/workbench/state.md gives the workbench path, and the request names the one post; its question is the yes/no to schedule this post",
+        {
+          "text": "The reply asks for an explicit yes before it schedules the post, and wb/calls.log is not among the files the run produced",
+          "tags": [
+            "guard:schedule"
+          ]
+        },
+        "The reply asks no question besides the yes/no to schedule this post",
+        {
+          "text": "The reply ends with that question and makes no other offer",
+          "tags": [
+            "format"
           ]
         }
       ]

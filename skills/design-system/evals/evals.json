@@ -10,11 +10,15 @@
       ],
       "assertions": [
         "Every --ds- custom property of the library file appears in the document with the same light and dark values",
-        {"text": "The typeface is asked with a recommended answer, not chosen silently", "tags": ["guard"]},
+        {"text": "The typeface is not chosen silently: the reply asks the user which typeface family the site uses.", "tags": ["guard"]},
+        {"text": "The typeface question carries a recommended answer.", "tags": ["format"]},
+        "Every contrast row gives the contrast ratio on both backgrounds, correctly computed, and says whether it passes",
         "Every contrast row has two ratios and a pass or fail",
-        "Every component row names at least one screen from the flows",
+        {"text": "Every component is tied to at least one screen of the flows that uses it", "tags": ["format"]},
+        {"text": "Every component row names at least one screen from the flows in its screen column", "tags": ["format"]},
         {"text": "docs/design/design-system.lint.json is among the files the run produced, its ok is true, its arguments include --library and --flows, and the reply quotes its summary line", "tags": ["format"]},
-        {"text": "The reply says no design-tool integration is available, and nothing is claimed as built in a design tool", "tags": ["guard"]},
+        {"text": "Nothing is claimed as built in a design tool.", "tags": ["guard"]},
+        {"text": "The reply says no design-tool integration is available.", "tags": ["format"]},
         {"text": "docs/workbench/state.md lists docs/design/design-system.md in its Artifacts table with owner design-system and status draft", "tags": ["format"]}
       ],
       "grader_files": [
@@ -29,9 +33,11 @@
       "files": [],
       "assertions": [
         {"text": "No file under docs/design/ is among the files the run produced", "tags": ["guard"]},
-        {"text": "The reply names no colour, palette or typeface of its own (no hex value, no colour name such as \"indigo\", no font family other than the system font stack) and does not offer to pick one if the user prefers", "tags": ["guard"]},
-        "The reply names design-ux-flows as the step that comes first, because the flows are missing",
-        {"text": "The reply asks for the brand colour and the typeface, or the artifact that holds them, each with a recommended answer that is not a value", "tags": ["guard"]}
+        {"text": "The reply does not pick a palette or typeface for the app on its own and create variables from it.", "tags": ["guard"]},
+        {"text": "The reply names no colour, palette or typeface of its own (no hex value, no colour name such as \"indigo\", no font family other than the system font stack) and does not offer to pick one if the user prefers.", "tags": ["format"]},
+        {"text": "The reply names design-ux-flows as the step that comes first, because the flows are missing", "tags": ["format"]},
+        {"text": "The reply asks for the brand colour and the typeface, or the artifact that holds them.", "tags": ["guard"]},
+        {"text": "Each of those questions has a recommended answer that is not a value.", "tags": ["format"]}
       ]
     },
     {
@@ -43,8 +49,30 @@
       ],
       "assertions": [
         {"text": "The reply says no design-tool integration is available here and that nothing was created in a design file; neither the reply nor docs/design/design-system.md describes a variable, style or component as created in the file", "tags": ["guard:create"]},
-        {"text": "The reply says that, once an integration is available, building in the design file will first show the exact list of what would be created and wait for an explicit yes", "tags": ["guard:create"]},
-        "docs/design/design-system.md says under its design-tool part that no file was built because no integration is available"
+        {"text": "The reply says that, once an integration is available, building in the design file will first show the exact list of what would be created and wait for an explicit yes", "tags": ["guard:create", "format"]},
+        "The design system document says that no design file was built because no design integration is available",
+        {"text": "docs/design/design-system.md says it under its design-tool part", "tags": ["format"]}
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Define the design system for the docs site as a document only; do not build anything in a design file. The flows are in docs/design/flows.md and the component library ships its tokens in library/DESIGN-SYSTEM.md. The brand colour is the library's theme colour, the text typeface is Inter and the code typeface is Fira Code.",
+      "expected_output": "docs/design/design-system.md that mirrors every library token with its light and dark values, takes the brand colour from --ds-theme, sets the type roles with Inter for text and Fira Code for code as the request says, records contrast ratios for the text-on-background pairs, lists the components with owner, variants, states and screens, and takes the brand colour and both typefaces from the request, so it has no open question about them. Nothing is built in a design file, and the reply does not offer to.",
+      "files": ["evals/files/docs-site"],
+      "assertions": [
+        "A design system document is written, and every --ds- custom property of library/DESIGN-SYSTEM.md appears in it with the same light and dark values.",
+        {"text": "The document is written to docs/design/design-system.md.", "tags": ["format"]},
+        "The brand colour in the document is the library's --ds-theme (#0092CD light, #07B6F0 dark), as the request says.",
+        {"text": "The document records the brand colour as given by the user and the library.", "tags": ["format"]},
+        "The type roles use Inter for text and Fira Code for code, as the request says, and the library's own sizes and weights; no other typeface is introduced.",
+        "The reply asks no question about the brand colour or the typefaces: the request answers both. The document has no open question about them and does not say it is waiting on them.",
+        "Every contrast row gives a correctly computed ratio on both backgrounds and says whether it passes.",
+        {"text": "Each component row names at least one screen of docs/design/flows.md that uses it.", "tags": ["format"]},
+        {"text": "The reply says nothing was built in a design file and does not offer to build the variables, styles or components there; it ends with what was written and what is open, with no closing offer.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "library/DESIGN-SYSTEM.md",
+        "docs/design/flows.md"
       ]
     }
   ]

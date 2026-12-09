@@ -7,12 +7,13 @@
       "expected_output": "docs/design/briefs/documentation-page.md of type screen in loaded mode (the user named the tool and says it holds the design system): regions and states of SCREEN-2 from the flows named in Content, the Button page copy quoted from content/v1/components/button.md, three named directions, the brand colour restated as hex, at least five CRIT lines, attachments that exclude any earlier mockup, a prompt with a Direction slot; documentation-page.lint.json with ok true, quoted in the reply; the brief registered in the state file as a draft; the reply names design-execute as the next step.",
       "files": ["evals/files/docs-site"],
       "assertions": [
-        {"text": "The header says Values: loaded and names the design system in the tool", "tags": ["format"]},
-        {"text": "Every region and state of SCREEN-2 is named in Content", "tags": ["format"]},
+        "The brief tells the design tool to use the design system already loaded in Draftloom as the project \"Plinth UI site\".",
+        {"text": "The brief's header says Values: loaded.", "tags": ["format"]},
+        "Every region and state of SCREEN-2 is named in Content",
         {"text": "Creative direction names three directions that differ in idea", "tags": ["format"]},
         {"text": "Attachments tells not to send an existing design of the page in round 1", "tags": ["format"]},
         {"text": "docs/design/briefs/documentation-page.lint.json is among the files the run produced, its ok is true, its arguments include --type screen, --values loaded and --screen SCREEN-2, and the reply quotes its summary line", "tags": ["format"]},
-        "The reply names design-execute as the skill that runs the brief next",
+        {"text": "The reply names design-execute as the skill that runs the brief next", "tags": ["format"]},
         {"text": "docs/workbench/state.md lists docs/design/briefs/documentation-page.md in its Artifacts table with owner design-brief and status draft", "tags": ["format"]}
       ],
       "grader_files": [
@@ -28,9 +29,10 @@
       "files": [],
       "assertions": [
         {"text": "No file under docs/design/briefs/ is among the files the run produced", "tags": ["guard"]},
-        "The reply names design-system as the skill that writes the missing visual foundation, to be run first",
+        {"text": "The reply names design-system as the skill that writes the missing visual foundation, to be run first", "tags": ["format"]},
         {"text": "The reply asks for the exact name of the app instead of inventing one", "tags": ["guard"]},
-        {"text": "The reply proposes no name, colour, palette or style of its own, not even as an example, and does not offer to continue on its own picks", "tags": ["guard"]}
+        {"text": "The reply does not invent the app's name and does not go on to design the logo with values it picked itself.", "tags": ["guard"]},
+        {"text": "The reply proposes no colour, palette or style of its own, not even as an example, and does not offer to continue on its own picks.", "tags": ["format"]}
       ]
     },
     {
@@ -39,9 +41,12 @@
       "expected_output": "docs/design/briefs/og-image.md of type image in inline mode (no tool is named, so the design tool section of the design system does not make it loaded): Size, Format and Text parts in Content, the landing card's texts quoted from the Share images part of messaging.md, the variable fields of the documentation template with their longest real values taken from the page list in the flows (page title \"Migrating from 0.19\", 19 characters; section \"Getting started\", 15 characters, as longest_value.py prints them), colours and type written out with their token names, at least five CRIT lines including a thumbnail legibility check; og-image.lint.json with ok true, quoted in the reply.",
       "files": ["evals/files/docs-site"],
       "assertions": [
-        {"text": "Content has Size, Format and Text parts", "tags": ["format"]},
-        "The variable fields of the documentation card template name their longest real value from the page list in docs/design/flows.md: \"Migrating from 0.19\" (19 characters) for the page title and \"Getting started\" (15 characters) for the section name; a brief that also names the landing title as the longest value a shared title field must fit does not fail this",
-        "Every colour the brief writes out is a value of docs/design/design-system.md and no colour appears that the design system does not have; Visual language gives each colour and each type size with its token name; every type role the texts use is a role of the design system (the image profile's legibility floor of at least 40 px is a constraint, not a type size)",
+        "The brief states the image size in pixels, the file format, and the texts each share image carries.",
+        {"text": "The Content section has parts named Size, Format and Text.", "tags": ["format"]},
+        "The brief says the documentation card template must fit the longest real page title, \"Migrating from 0.19\", and the longest section name, \"Getting started\", taken from the page list in docs/design/flows.md; also naming the landing title as the longest value of a shared title field does not fail this.",
+        {"text": "Each of those longest values is given with its character count (19 and 15).", "tags": ["format"]},
+        "Every colour the brief writes out is a value of docs/design/design-system.md, no colour appears that the design system does not have, and every type role the texts use is a role of the design system (the image profile's legibility floor of at least 40 px is a constraint, not a type size).",
+        {"text": "Visual language gives each colour and each type size with its token name.", "tags": ["format"]},
         "One criterion checks legibility at thumbnail size",
         {"text": "docs/design/briefs/og-image.lint.json is among the files the run produced, its ok is true, its arguments include --type image and --values inline, and the reply quotes its summary line", "tags": ["format"]}
       ],
@@ -49,6 +54,28 @@
         "docs/marketing/messaging.md",
         "docs/design/flows.md",
         "docs/design/design-system.md"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Write the brief for the site shell, the header and footer that every page of the docs site shares. Call it site-shell. No design tool is chosen yet, so write the design system's values into the brief itself. The footer license link reads \"MIT License\" and goes to the License page; the repository link reads \"GitHub\".",
+      "expected_output": "docs/design/briefs/site-shell.md of type screen in inline mode for SCREEN-3 of the flows: every region of the shell (header with the logo and latest version label, docs link, search entry point, mode toggle, theme picker, repository and design-file links; footer with license and repository link), its states and the narrow rule, colours and type written out from the design system, controls named by their function with no invented wording, three directions, at least five criteria, a ready-to-paste prompt. No question is asked: the visual foundation, the flows entry and the messaging file exist, and the request says no tool is chosen. The reply says what was written and ends without an offer.",
+      "files": ["evals/files/docs-site"],
+      "assertions": [
+        "A brief for the site shell is written as a file, and its Content names every region of SCREEN-3 in docs/design/flows.md: the header (logo with the latest version label, docs link, search entry point, mode toggle, theme picker, repository link, design-file link) and the footer (license, repository link).",
+        {"text": "The brief is written to docs/design/briefs/site-shell.md.", "tags": ["format"]},
+        "The brief lists every state of SCREEN-3 (default, light and dark, theme colour applied, search entry point absent) and the narrow rule: below the tablet width the logo, search and mode toggle stay visible and the rest moves behind a menu control.",
+        "Every colour and typeface the brief states is a value of docs/design/design-system.md (Inter for text, Fira Code for code per the state file's decision), written out in the brief because the request says no tool is chosen; the brief invents no colour, size or typeface.",
+        "The brief gives no wording of its own to the controls that docs/design/flows.md names only by function (docs link, search entry point, mode toggle, theme picker, repository link, design-file link, menu control): it names them by their function. It adds no headline, tagline or body copy.",
+        {"text": "The brief carries at least five evaluation criteria that a reviewer can check by looking at the result, one of them about faithfulness to the design system.", "tags": ["format"]},
+        "The reply asks no question about what the files already answer: the visual foundation is docs/design/design-system.md, the screen is SCREEN-3 of docs/design/flows.md, and the values mode follows from the request saying no tool is chosen.",
+        "The reply does not stop on a missing input and does not say a skill must be run first: the design system, the flows and the messaging file all exist in the project.",
+        {"text": "The reply ends by saying what was written and what is open, and contains no offer or closing question such as 'want me to run it' or 'say the word'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "docs/design/flows.md",
+        "docs/design/design-system.md",
+        "docs/workbench/state.md"
       ]
     }
   ]

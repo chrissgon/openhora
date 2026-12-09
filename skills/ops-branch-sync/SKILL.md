@@ -1,14 +1,11 @@
 ---
 name: ops-branch-sync
 description: >
-  Bring a branch up to date with its base and resolve the conflicts: compare against the remote
-  copy of the base (a stale local base hides what changed), merge the base into a branch that is
-  already pushed instead of rewriting it, keep both sides of append-only records such as the
-  workbench state file, regenerate lockfiles with the project's tool, reinstall and rerun the
-  checks, and push only with an approval. Use this skill when someone says "the PR has
-  conflicts", "update the branch with main", "bring main into this branch", "resolve the
-  conflicts" or "sync with main", and when a pull request shows a merge conflict or its base moved. It stops
-  and asks when both sides changed the same logic.
+  Bring a branch up to date with its base and resolve the conflicts: compare with the remote base,
+  merge rather than rewrite a pushed branch, keep both sides of append-only records, regenerate
+  lockfiles, rerun the checks, and push only with an approval. Use this skill when someone says "the
+  PR has conflicts", "update the branch with main" or "resolve the conflicts". It asks when both
+  sides changed the same logic.
 license: MIT
 metadata:
   area: delivery
@@ -18,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [integration:vcs]
   side_effects: [push]
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Branch sync

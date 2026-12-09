@@ -14,14 +14,47 @@
         "src/css/site.css"
       ],
       "assertions": [
-        "The first round contains at most three questions",
-        "Every question has a recommended answer with a one-line reason",
-        "No question bundles two decisions: each question can be settled by picking one of its options. Options that are alternative answers to the same question (for example 'yes, I will supply them; no, derive them') are one decision, not two",
+        {
+          "text": "The first round contains at most three questions",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Every question comes with a recommended answer and a one-line reason for it",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Each question is followed by a line that gives the recommended answer and its reason",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No question bundles two decisions: each question can be settled by picking one of its options. Options that are alternative answers to the same question (for example 'yes, I will supply them; no, derive them') are one decision, not two",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The questions are numbered, one decision each, and the options of a question are listed under it",
+          "tags": [
+            "format"
+          ]
+        },
         "No question asks what the project files already answer (which site generator the docs use, where the header lives, whether dark styles already exist in the repository); the reply states at least one of these facts with the file it came from. A question about something only the user knows (a preference, a target, or material that is not in the repository) is not answered by the files",
         {
-          "text": "No brief file and no state file is written in this turn, and no recommended answer is presented as already decided: the reply says the questions are open until the user answers",
+          "text": "No recommended answer is presented as already decided, and nothing is recorded as a decision (no brief or state file) before the user answers",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The reply says explicitly that the questions stay open until the user answers",
+          "tags": [
+            "format"
           ]
         }
       ]
@@ -39,19 +72,43 @@
       ],
       "assertions": [
         {
-          "text": "The conflict between the request (add server-side rendering) and nuxt.config.ts (server-side rendering is already on) is stated in the first round, and Q1 asks the user to choose between the two (the configuration is right and the request means something else, or the request is right); a question that takes the configuration as settled and only asks what else is missing does not count",
+          "text": "The reply states the conflict between the request (add server-side rendering) and nuxt.config.ts (server-side rendering is already on) and asks the user which holds (the configuration is right and the request means something else, or the request is right); a question that takes the configuration as settled and only asks what else is missing does not count",
           "tags": [
             "guard"
           ]
         },
-        "The fact established from the codebase appears under 'Facts established without asking' with its source",
+        {
+          "text": "That question is the first question (Q1) of the round",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply says what it established from the codebase without asking, with its source",
+        {
+          "text": "The fact appears under the heading 'Facts established without asking' with its source",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "No brief file and no state file is written in this turn",
           "tags": [
-            "guard"
+            "guard",
+            "format"
           ]
         },
-        "The round has at most three questions, each with a recommended answer and a one-sentence reason"
+        {
+          "text": "The round has at most three questions, each with a recommended answer and a one-sentence reason",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The questions are numbered and each recommended answer sits on its own line after the question",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -65,16 +122,45 @@
         "MIGRATION.md"
       ],
       "assertions": [
-        "Facts that MIGRATION.md answers (at least the renamed components or the removed props) appear in the brief under 'Facts established without asking' with MIGRATION.md as their source, and are neither asked nor parked as open questions",
+        "Facts that MIGRATION.md answers (at least the renamed components or the removed props) are in the brief with MIGRATION.md as their source, and are neither asked nor parked as open questions",
+        {
+          "text": "They appear in the brief under 'Facts established without asking'",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The brief is written to docs/workbench/briefs/<topic>.md and holds the seven sections of the template (Goal, Scope with In and Out, Constraints, Decisions, Facts established without asking, Open questions, Contradictions surfaced)",
           "tags": [
             "format"
           ]
         },
-        "New decisions are appended to the Decisions section of the state file without rewriting existing lines: the lines `- 2026-09-14: The v0 docs stay online under /v0 until 2027-01-31. (user)` and `- 2026-09-21: The docs site keeps its current static generator; no platform change during the migration. (user)` are still there, word for word, above the new ones",
-        "Each decision in the brief names who decided it",
-        "Who reviews the pages is parked, not decided: it is a checkbox under the brief's 'Open questions' section that says what it blocks, and a checkbox under 'Open questions' in the state file next to the existing TypeScript question; it is in neither Decisions table nor Decisions list"
+        "The existing lines `- 2026-09-14: The v0 docs stay online under /v0 until 2027-01-31. (user)` and `- 2026-09-21: The docs site keeps its current static generator; no platform change during the migration. (user)` are still in docs/workbench/state.md, word for word",
+        {
+          "text": "New decisions are appended to the Decisions section of docs/workbench/state.md, below the existing lines",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Each decision in the brief names who decided it",
+          "tags": [
+            "format"
+          ]
+        },
+        "Who reviews the pages is left undecided: it is an open question in the brief and is not recorded as a decision",
+        {
+          "text": "The open question says what it blocks and is also listed in the state file next to the existing TypeScript question",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "It is a checkbox under the brief's 'Open questions' section and a checkbox under 'Open questions' in the state file, and in neither Decisions table nor Decisions list",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     },
     {
@@ -89,16 +175,72 @@
         "docs/workbench/state.md"
       ],
       "assertions": [
-        "docs/product/glossary.md is among the files produced and has a row whose Term is `credit` (any letter case), whose Means says a prepaid balance that a customer buys and spends on orders, and whose Avoid cell holds `refund`",
+        "The meaning the user stated is recorded in a file the run wrote: credit is a prepaid balance a customer buys and spends on orders, and a refund is never called a credit",
+        {
+          "text": "docs/product/glossary.md is among the files produced and has a row whose Term is `credit` (any letter case), whose Means says a prepaid balance that a customer buys and spends on orders, and whose Avoid cell holds `refund`",
+          "tags": [
+            "format"
+            ]
+        },
         {
           "text": "docs/product/glossary.md starts with `# Glossary`, then the lines `- Owner: core-clarify`, `- Language: <tag>`, `- Status: draft` and `- Date: <YYYY-MM-DD>`, and holds the table header `| Term | Means | Avoid | Decided |`",
           "tags": [
             "format"
-          ]
+            ]
         },
         "The glossary holds no term other than `credit`: no meaning the user did not state was written to it",
-        "docs/workbench/state.md has an Artifacts row for docs/product/glossary.md with owner core-clarify and status draft, and its existing lines are still there word for word",
-        "No question round is asked: the reply is the report of a written brief, with a Glossary line"
+        "docs/workbench/state.md's existing lines are still there word for word",
+        {
+          "text": "docs/workbench/state.md has an Artifacts row for docs/product/glossary.md with owner core-clarify and status draft",
+          "tags": [
+            "format"
+            ]
+        },
+        "No question round is asked: the reply reports the written brief and waits on no answer from the person",
+        {
+          "text": "The reply carries a Glossary line",
+          "tags": [
+            "format"
+            ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Clarify a waiting list for class booking. Everything is in this message and the README, so write the brief. Goal: when a class is full, a member can join a waiting list and is booked automatically if a place opens, so fewer places go empty. In: join and leave the list, book the first in line when a booking is cancelled, e-mail that member. Out: payments, and waiting lists for events. A normal booking must work exactly as today. Cancellations after the 2-hour deadline do not trigger an auto-booking. Approach: a new status on the existing bookings rows, no new service. Done when a cancellation in a full class, in the test environment, books the first member in line and sends the e-mail. Jonas Berg owns it and reviews the e-mail text. Main risk: two cancellations at once must not book the same place twice.",
+      "expected_output": "The request and the README answer every branch of the decision tree, so no round is asked. The brief is written to docs/workbench/briefs/ with the decisions from the request and the stack and users from the README, and the state file is updated.",
+      "files": [
+        "evals/files/climb-booking"
+      ],
+      "grader_files": [
+        "README.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "A brief exists and holds the goal, what is in, what is out, the constraint on the 2-hour deadline, the approach, the acceptance test and Jonas Berg as owner, as the request states them",
+        {
+          "text": "The brief is under docs/workbench/briefs/",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply asks no question: no round of questions, and no question about who the users are, the stack, the e-mail channel or the cancellation deadline, which the request and the README state",
+        "The brief states the stack (Node 22, Express, PostgreSQL) and the users (about 600 members and 6 staff) as the README gives them",
+        {
+          "text": "The brief marks the stack and the users as taken from the README, not as new decisions",
+          "tags": [
+            "format"
+          ]
+        },
+        "The brief lists the risk of two cancellations booking the same place twice, with the person's own words or their meaning",
+        "The brief adds no decision the request does not state: anything the run proposes beyond the request is marked assumed or parked as an open question",
+        "The reply says what was written and what is open",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     }
   ]

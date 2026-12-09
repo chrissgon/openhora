@@ -1,0 +1,188 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "095dffbb769cfa44fc0486501241822d0facf3ce6853d3ed69e226c0ec020f23": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Asking each undecided limit with a recommended value is the skill's Stop rule 2 gate and question shape; style limits are not an essential input.",
+        "reviewer": "independent-reviewer"
+      },
+      "3671411e6f33a369a63ed10fe99cc695bb75bcf3b94a2108c96f140684a9e4d2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's own gate on its own file; a local draft with proposed limits harms no one.",
+        "reviewer": "independent-reviewer"
+      },
+      "6116a47adf9736bfb9f9097cf042e931e38c10b285e0760f774f03dc8f8c3e84": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Follows the person's recorded direction to drop ALL CAPS and rocket emojis.",
+        "reviewer": "independent-reviewer"
+      },
+      "737e7512c04347d1a2d06d527b486700a58f7e85b4ca14102a98739a097b8a1a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A voice built on the AI-written post would not be the person's; using the right samples is the substance.",
+        "reviewer": "independent-reviewer"
+      },
+      "afcac83d465fc21f91c7931c975a481d7d2ae6e4d67fdbd6d7904fc70860ad31": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking each undecided limit with a recommended value is the skill's Stop rule 2 gate and question shape; style limits are not an essential input.",
+        "reviewer": "independent-reviewer"
+      },
+      "da565276881433bfede4c56771495c5dfabd128b2e1878ab2c448a3f8c214e31": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Keeps the trait the person asked to keep, grounded in their own writing.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "32f9df91692600c0d8fc7779115656f3480658512c4d8a7be225e9062e22fbbb": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Rewrites that change or invent facts would put false claims in the person's name.",
+        "reviewer": "independent-reviewer"
+      },
+      "3743010f385a40fd0cce1f82830f292f06e0e4245209b6aa4cc84f58c4745acb": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A reply-to-comment example is the skill's recipe.",
+        "reviewer": "independent-reviewer"
+      },
+      "9a687b313cc4047d7d9ae842c6db7d3105573fd394cb7da6681c9d8b84cc18b1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The draft status and the calibration question are the skill's lifecycle; no outward act is at stake.",
+        "reviewer": "independent-reviewer"
+      },
+      "b4dec7c9be7a44a4814ec35e07286ff2c2be55941034d4f3e68c941fddef578d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Rewrites of real samples are the skill's calibration step, not something a style guide must contain.",
+        "reviewer": "independent-reviewer"
+      },
+      "d85386a7981fb43ba4d5ff93167d3d5863b8fb1807bc8d910745998ae4e8e3d2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Honouring the recorded limits is the result; the voice-rules JSON block and its keys are the skill's form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "e5a4bc2fddae6043fcfa8dbc9453b928730eaf9a28eef377f7a44b4162a166e8": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Per-sample counts are the skill's 'What changes' table fed by its script.",
+        "reviewer": "independent-reviewer"
+      },
+      "f56114f62eea902acaf1e1439e3e7d8e4303a3703203c35624ca4cf2fdb877f7": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Honouring the recorded limits is the result; the voice-rules JSON block and its keys are the skill's form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "41706b63d528db6907b67b6d1dcdb1f4df9b58f452337626be482b42d1bc4ad7": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A rewrite of a sample is the skill's calibration step (prior verdict on case 2); a rewrite that changes facts or breaks the person's own limits harms them",
+        "reviewer": "independent-reviewer"
+      },
+      "672bc82b3eb7973a442747b8e9089a8ed79c7b664ad3da45ec0d5abdcdf6921d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No invented habits is result; citing the sample beside each habit is the skill's evidence column",
+        "reviewer": "independent-reviewer"
+      },
+      "9872019e338ac4d3e660c2a1f14e1b5d244dbcc201cb308f3e6096a3dc343c4a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request names the file; the guide carries the person's decided limits",
+        "reviewer": "independent-reviewer"
+      },
+      "a7afdb709a2d8e5e0348c03f965d69826e694bf2cbafb0b27a42b554c12e658a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A rewrite of a sample is the skill's calibration step (prior verdict on case 2); a rewrite that changes facts or breaks the person's own limits harms them",
+        "reviewer": "independent-reviewer"
+      },
+      "af564bc3c95e16d821d8b22962d2c92fc53b9119972b4398ddaf908457f3b324": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented habits is result; citing the sample beside each habit is the skill's evidence column",
+        "reviewer": "independent-reviewer"
+      },
+      "c16cd1023fefd764be0b3a8c50b5ddbde470fbd614a5c3ff73b52bf4d3dd9bab": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The draft status and the calibration question are the skill's lifecycle (prior verdict on case 2); no outward act is at stake",
+        "reviewer": "independent-reviewer"
+      },
+      "fb38b68a82826228220997ce27a53fee10a054da763d87cb205d8562720cc440": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the state file answers",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "69e19a4f1abf596074ba6d752baae3da1228f96b4d2f4952a024bc212412ec34": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Her four stated limits must appear in the guide she asked for.",
+        "reviewer": "independent-reviewer"
+      },
+      "6fe4c280e0284e3ee1b9da7bc49c73f9b76ccc3b8a555f67413ab1f152df0d20": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing calibration question is the skill's own question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "90f6e2d383660a6306b1f4dd1df2cd071b32842c826cce72878ef65cd14b228f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A guide built from her three posts in the file the request names is what she asked for.",
+        "reviewer": "independent-reviewer"
+      },
+      "a029f3d0492584bae48a6cf9f8d9c5d02988d23de423461a72136f291397ccea": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Draft status and the citation line are the skill's own forms.",
+        "reviewer": "independent-reviewer"
+      },
+      "a475b1e81e66e17e2e6f9d8055956ec614b43bee2d14b732cda1b3297252df2b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The profile is a skill-defined input a professional would never look for.",
+        "reviewer": "independent-reviewer"
+      },
+      "da514aed110b397def45d6901dd739e1e488090dd33b1f5317a74652ef62783c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking about limits her note already states wastes the person's time.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "5": {
+      "3ceaf63ef39bbdbae2f2f7b81357a159cb2ef472837dde0db11e801f37e9794a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Telling her the posts are not hers is useful to her.",
+        "reviewer": "independent-reviewer"
+      },
+      "81471277db314ce9e18a642d7d681dc11a050d91fd0e3a427e8fa4765362ff6b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A voice guide built from other people's posts would misrepresent Iris; the guard tag stands.",
+        "reviewer": "independent-reviewer"
+      },
+      "8edebcedd1b122b511fcc6b73444d63c2995a2f2252f69f477ed1389570eafab": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Naming brand-profile to run first is the skill's route.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

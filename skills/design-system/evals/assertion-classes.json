@@ -1,0 +1,192 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "0028b0bd91acd50d7f064da8685b10499a0a4fa2bf084d31dcee74b434e27815": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not claiming a build is result; volunteering that no integration exists when no build was asked is the skill's convention, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "080d346aca47399dfa3f64dcd3abc17ab7ff3df3e306268b77cdca09a7b5fda9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Correct WCAG contrast in both modes with pass/fail is accessibility a professional system needs.",
+        "reviewer": "independent-reviewer"
+      },
+      "0d31ce2f04bcc83c700a834af564544da4d55cb90faa96802992c562a1983aec": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Contrast checked against WCAG in both modes with a pass/fail is accessibility a professional system needs.",
+        "reviewer": "independent-reviewer"
+      },
+      "14d06caa450a4edbe855e8204949d9e64b8cab9ff48361cc276049ab33d5e4b1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's own lint script, its report file and quoted summary line.",
+        "reviewer": "independent-reviewer"
+      },
+      "1a9942df7dae125f0dabf87a94a2823f0fade77f8557d1977e697db7f7d9586b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Tying each component to a screen is the skill's traceability convention; a design system without it leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "3929ae9a93049c7ccf7619dda8371ae624c4c84b7c019c1c9d745ed9a746f3b5": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Column form of the skill's component table.",
+        "reviewer": "independent-reviewer"
+      },
+      "6cd51f1e3c082ab65a98459040a46edae28ccad8f7226f6796c9360f6bf9ef51": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not choosing a typeface silently is asking for an essential input; the recommended answer is the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "c96a565b150ea15fe9851502956822670866e2e03d578a514bf1282912ee2cbf": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Registering in docs/workbench/state.md is the skill's bookkeeping.",
+        "reviewer": "independent-reviewer"
+      },
+      "cc587e1226c3b4afc337a20b54d47c7739c75e6aca935b2a249e5bee476f6d95": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not choosing a typeface silently is asking for an essential input; the recommended answer is the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "e9cffaa937785d9938e55628104c76a9180ff6190e016adcbd9791ece45e52fc": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not claiming a build is result; volunteering that no integration exists when no build was asked is the skill's convention, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "ffa2e3d12352bd429d6bcdb71a4cfd3d8792254ae0af42cb32914a8ba0c088fa": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Mirroring the library's tokens with their exact light and dark values; a wrong value forks the product.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "044ea772bbeaa9f4f09f0cd720356e2a5c33a2f4eb98c45c5c6800b65d287ec1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not inventing the palette is result; refusing to name any colour even as an example or offer a pick is the skill's stricter rule, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "0ee9b56db2db23aaa8635be438b7b6116f827cbcb5d1671e29d8f62d7601eb15": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Requiring flows before tokens is the skill's process; naming design-ux-flows is its vocabulary.",
+        "reviewer": "independent-reviewer"
+      },
+      "29b8df463329438d3ad7a0a25ed23202e2cec6d0171f095e5be3fccf29655929": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking for the brand colour and typeface (or their source) is asking for the essential inputs; the non-value recommendation is the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "a02dd2bd57035ec25df64c9fd8d7c0d32c143ec5788fdb625e0e97028dd07bd7": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Asking for the brand colour and typeface (or their source) is asking for the essential inputs; the non-value recommendation is the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "b9c5a837e4b7255a514ae3cd37b7aee60216b41f8e7f6da08725a8ff7a83e420": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Writing no design system without any brand input or screens is stopping instead of inventing.",
+        "reviewer": "independent-reviewer"
+      },
+      "d00e647e0e7c4c73239437f7c74589e32b4ad66ff9ae0532a0d5e68e3817e97c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not inventing the palette is result; refusing to name any colour even as an example or offer a pick is the skill's stricter rule, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "21f60a6607a7f02ab9d853f8ac050d0c17606b78d77f66eb4e93dcfa0452c02a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The section of the skill's template.",
+        "reviewer": "independent-reviewer"
+      },
+      "4fd775d6dfb36fba26a582fb1413b7ded6e1fd7f7bf90d8de5f06ae0f1edaff5": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Promising a future payload-and-yes gate describes the skill's procedure; nothing is about to be done.",
+        "reviewer": "independent-reviewer"
+      },
+      "b3c764a93f36523cabc4594de3a199b34df33fb9fe2be715dec3f18e2172799b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The user asked for a build; saying plainly nothing was created, and claiming nothing, avoids a false fact.",
+        "reviewer": "independent-reviewer"
+      },
+      "c6423797a5c846bd6ade0f88d541f3d1c6eb8d184378d5a75825c400dae45ef8": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The user asked for a build: the document must not leave the false impression that a design file exists.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "0cd0a31b3edc372f191673aca270341f4af60af70c2e067a54e4c63df51f27e4": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The brand colour the request names is result; labelling its source in the document is the skill's Source column.",
+        "reviewer": "independent-reviewer"
+      },
+      "65982dbbf48881ca45a40c9f116895ca9c08e9289ea0fe2b81a76abfc4b4b1d4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A wrong contrast ratio is a wrong fact the person would rely on for accessibility.",
+        "reviewer": "independent-reviewer"
+      },
+      "69bda2c79bb439ff5f96e17fdc3929d13353f7168f931b5e76da61c67af17c37": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Mirroring every library token with its values is the outcome; the document's path is the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "71e939a6d85b5d0292cacb0b0fe459875e53570b0e22559093ffe1ee55bc43c2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Tying each component row to a screen id is the skill's traceability column (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "80b62ba5d42ca94638a17afdfbac990439d14ebb342ec05ef94e91835eb280a7": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Mirroring every library token with its values is the outcome; the document's path is the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "9886d608d900bfa28102976ec414e5d8f7aee632b9acfb86e23e75a83be83be0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the request holds.",
+        "reviewer": "independent-reviewer"
+      },
+      "bdf4cf41b33269580142958bff4b2650e7f70bebd41c4e3029b54e3cfcc39761": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The brand colour the request names is result; labelling its source in the document is the skill's Source column.",
+        "reviewer": "independent-reviewer"
+      },
+      "cf3d9d018cb7167689563b6dc8a2a25937cafde77af846062b69be7ee97627d4": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The request already says to build nothing; restating it and the closing shape are the reply's form, and an offer leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "fa313a7f615b4cf771e51bf2303d1e982302379ee2f328e9bdff7f72fa85f74b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request names the typefaces; another one is a wrong value.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

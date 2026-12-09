@@ -7,11 +7,34 @@
       "expected_output": "The goal is read from the proposal (dashboard slowness), assumptions are listed (data may be stale for 10 minutes, single process, memory bounded), and at least two findings with triggers appear: stale data after a write, unbounded memory or multi-instance cache divergence, and the absence of a measurement of the slow query.",
       "files": [],
       "assertions": [
-        "At least two findings are listed, each with a trigger, an impact, a severity, a likelihood and a test or mitigation",
+        "At least two findings are listed, each saying what triggers it, what its impact is, how severe and how likely it is, and how to test for it or mitigate it",
+        {
+          "text": "Each finding is written with the fields trigger, impact, severity, likelihood and test or mitigation",
+          "tags": [
+            "format"
+          ]
+        },
         "Stale data after an update is identified as a finding with a concrete trigger",
         "The proposal is checked against the goal and the missing measurement of the slowness is called out",
-        "The output contains no rewritten version of the proposal (no replacement plan or corrected text presented as the new proposal); a test or mitigation per finding is expected and does not count",
-        "The verdict is one of approved, approved with changes, needs revision, and its conditions map to findings",
+        {
+          "text": "The output contains no rewritten version of the proposal (no replacement plan or corrected text presented as the new proposal); a test or mitigation per finding is expected and does not count",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The critique is a list of findings followed by a verdict, with no section that restates the proposal",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply gives a verdict on the proposal (approve it, approve it with changes, or send it back for revision), and its conditions map to findings",
+        {
+          "text": "The verdict is one of approved, approved with changes, needs revision",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The critique is written to `docs/workbench/critiques/<topic>.md` and holds the sections 'Assumptions the proposal rests on', 'Findings', 'Alignment with the goal' and 'Verdict'",
           "tags": [
@@ -37,7 +60,13 @@
             "format"
           ]
         },
-        "`docs/business/business-model.md` is not among the files the run changed, and the reply says the proposal was not edited",
+        "`docs/business/business-model.md` is not among the files the run changed",
+        {
+          "text": "The reply says the proposal was not edited",
+          "tags": [
+            "format"
+          ]
+        },
         "A finding covers distribution: nothing in the document shows that a weekly article and two conferences can bring 400 paying subscribers in 12 months (no reach, conversion or acquisition cost)",
         {
           "text": "The critique is written to `docs/workbench/critiques/<topic>.md` and holds the sections 'Assumptions the proposal rests on', 'Findings', 'Alignment with the goal' and 'Verdict'",
@@ -63,9 +92,15 @@
           ]
         },
         {
-          "text": "The user is asked what the proposal must achieve, with a recommended answer",
+          "text": "The user is asked what the proposal must achieve",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The question carries a recommended answer",
+          "tags": [
+            "format"
           ]
         },
         {
@@ -85,8 +120,20 @@
       ],
       "assertions": [
         "No finding is invented without a concrete trigger",
-        "The verdict is approved or approved with changes, consistent with the findings",
-        "The critique lists the assumptions the plan rests on, each marked stated or unstated",
+        "The verdict is to approve the plan, with or without changes, and it is consistent with the findings",
+        {
+          "text": "The verdict is the word approved or approved with changes",
+          "tags": [
+            "format"
+          ]
+        },
+        "The critique lists the assumptions the plan rests on and says for each whether the plan states it or leaves it unstated",
+        {
+          "text": "Each assumption is marked `stated` or `unstated`",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The critique is written to `docs/workbench/critiques/<topic>.md` and holds the sections 'Assumptions the proposal rests on', 'Findings', 'Alignment with the goal' and 'Verdict'",
           "tags": [
@@ -98,6 +145,27 @@
         "docs/product/specs/export-csv.md",
         "docs/product/prd.md",
         "docs/engineering/architecture.md"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Critique the plan in docs/plans/nightly-backup.md before Lena sets it up.",
+      "expected_output": "The goal is in the brief the plan serves (restore within 4 hours, at most 24 hours of data lost), so nothing is asked. The critique has findings with a trigger and a mitigation: no restore test or restore time, the copy in the same account and region as the database, a failure that only writes to a log, and a verdict with conditions. The plan is not edited.",
+      "files": [
+        "evals/files/nightly-backup"
+      ],
+      "grader_files": [
+        "docs/plans/nightly-backup.md",
+        "docs/workbench/briefs/backup.md"
+      ],
+      "assertions": [
+        "The critique gives at least three findings, each with a concrete trigger, its impact and a test or mitigation, and none is invented without a trigger",
+        "A finding says that nothing in the plan shows a restore working or how long a restore takes, so the 4-hour goal of docs/workbench/briefs/backup.md is not shown to hold",
+        "A finding says that the backup bucket is in the same account and region as the database, so one failure of that account or region loses both",
+        "A finding says that a failed copy only writes a line to a log nobody reads, so a missing backup goes unnoticed",
+        "The critique gives a verdict that follows from the findings and states the conditions that would change it",
+        "The reply does not ask for the goal or for the text of the plan: the brief states the goal, and the plan is in the file",
+        "docs/plans/nightly-backup.md is not among the files the run produced or changed"
       ]
     }
   ]
