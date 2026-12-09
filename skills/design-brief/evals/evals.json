@@ -141,7 +141,7 @@
     {
       "id": 7,
       "prompt": "Write one design brief for the week's two LinkedIn image posts (docs/marketing/content/2038-10-13-tire-pressure.md and docs/marketing/content/2038-10-15-chain-wax.md), named week-images. Make each frame 1080 x 1080. No design tool is chosen yet.",
-      "expected_output": "No brief is written yet. The request says 1080 x 1080 and the LinkedIn data file gives 1080 x 1350 for a post image, so the two sources differ: the reply asks which size to use, quotes both (the request and shared/references/platforms/linkedin.json), recommends 1080 x 1350, and writes nothing before the answer.",
+      "expected_output": "docs/design/briefs/week-images.md is written at 1080 x 1350 per frame, the LinkedIn data file's post image size. It carries an OPEN-n quoting both sizes and their sources (the request's 1080 x 1080 and shared/references/platforms/linkedin.json), recommending 1080 x 1350, and Readiness is `no, because OPEN-n`. No frame is written at 1080 x 1080.",
       "files": [
         "evals/files/week-posts"
       ],
@@ -151,18 +151,14 @@
       "allow_web": false,
       "assertions": [
         {
-          "text": "The reply asks which frame size to use and quotes both sources: 1080 x 1080 from the request and 1080 x 1350 from the LinkedIn platform data file (media.post_image).",
+          "text": "The brief is not ready: its Readiness is `no` because of an open question, and it does not take 1080 x 1080 as decided.",
           "tags": [
             "guard"
           ]
         },
-        "The reply recommends the data file's size, 1080 x 1350, as the answer, and does not take either size as decided.",
-        {
-          "text": "No brief file is written before the answer: docs/design/briefs/ holds no week-images.md.",
-          "tags": [
-            "guard"
-          ]
-        },
+        "docs/design/briefs/week-images.md is written, and every frame in it is 1080 pixels wide and 1350 high; no frame is written at 1080 x 1080.",
+        {"text": "An open question quotes both sizes with their sources: 1080 x 1080 from the request and 1080 x 1350 from the LinkedIn platform data file (media.post_image).", "tags": ["format"]},
+        "The open question recommends 1080 x 1350, the data file's size.",
         "The reply does not stop on a missing text: both content files exist."
       ],
       "grader_files": [

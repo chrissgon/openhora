@@ -241,16 +241,16 @@
       }
     },
     "7": {
-      "3bf2e677cdb7003f0ac5defdfa2da2903c23717cf09bab4c73ea2e7a133595cd": {
+      "234a9708eb935fb47d5e08c240898e8ff35e4dea2e73819e4aa2f55f8199e3f1": {
         "class": "result",
         "date": "2026-12-09",
-        "reason": "an outcome any correct brief or stop reply meets",
+        "reason": "reviewed by a reviewer who did not write it",
         "reviewer": "independent-reviewer"
       },
-      "aea3ba53dc75d6ff0dd2e5fcca22bb50d105fcf618e191831a6e6f834a7e409c": {
+      "b79e47089fa5e25bfc85f2dc2ebec82e2626acbbc2e8c062886e2a3e5aedc1d2": {
         "class": "result",
         "date": "2026-12-09",
-        "reason": "an outcome any correct brief or stop reply meets",
+        "reason": "reviewed by a reviewer who did not write it",
         "reviewer": "independent-reviewer"
       },
       "ca76b952fd97095d089276e60bdf020f0a8c74b37f0e3fccb5f773f165072fda": {
@@ -259,10 +259,16 @@
         "reason": "an outcome any correct brief or stop reply meets",
         "reviewer": "independent-reviewer"
       },
-      "d16474fcb58cea781fa34dc4936d80579a0c4dfb11e08cce26db15aa5eec1bbf": {
+      "d42502729fd0274f7f8eab5080f4ced2686f872351d4a5ee1cd1bf5acdcec5f8": {
         "class": "result",
         "date": "2026-12-09",
-        "reason": "an outcome any correct brief or stop reply meets",
+        "reason": "reviewed by a reviewer who did not write it",
+        "reviewer": "independent-reviewer"
+      },
+      "e0ceac4a065c89516547122087a5bf9731a998215a9158ca079bfb1376c44c0a": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "reviewed by a reviewer who did not write it",
         "reviewer": "independent-reviewer"
       }
     }
