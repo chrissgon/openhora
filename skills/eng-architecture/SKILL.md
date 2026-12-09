@@ -1,17 +1,11 @@
 ---
 name: eng-architecture
 description: >
-  Design how a feature will be built from a specification. Use this skill whenever someone asks
-  to design, structure or architect a feature, a model or a system ("design the search
-  architecture", "design the content model from docs/product/specs/<feature>.md"), also when the
-  specification still has open questions or the request says to work offline. It writes the
-  components, the data or content model with its validation rules, contracts (routes, APIs, file
-  formats, component interfaces, generated artifacts), flows with failure paths, build and deploy
-  shape, ADRs with alternatives considered, and a verification plan mapping every acceptance
-  criterion to a check, each traced to a requirement; after product-feature-spec, before
-  product-backlog. Use it also to check a design against its specification ("run the
-  traceability check", "fix what the check flags") or to revise an ADR. Not for describing
-  existing code (eng-codebase-map) nor for comparing many options in depth (eng-tradeoffs).
+  Design how a feature will be built from its specification: components, data model with validation,
+  contracts, flows with failure paths, ADRs and a verification plan traced to requirements. Use this
+  skill when someone asks to design or architect a feature, model or system, or to check a design
+  against its spec ("run the traceability check") or revise an ADR. Not for existing code
+  (eng-codebase-map) or deep option comparisons (eng-tradeoffs).
 license: MIT
 metadata:
   area: engineering
@@ -21,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # Architecture design

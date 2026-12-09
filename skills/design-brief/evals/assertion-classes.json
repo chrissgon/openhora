@@ -1,0 +1,192 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "0779990f169b57afeb98451107f69f0fc52547af080f52b59c46d396637fd108": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The 'Values: loaded' header is the skill's label; referencing the tool's loaded design system is the outcome part.",
+        "reviewer": "independent-reviewer"
+      },
+      "1aede9143b5a59a9d017205db1537487aaa5b9dc4ff4e3a229f1f18c0d852bda": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Withholding an earlier design in round 1 is a skill gotcha, not something the request needs.",
+        "reviewer": "independent-reviewer"
+      },
+      "6efee4561247b209829b80558cfdb9e1d131a0ce8bc1a551e96d3a52fbacdd5e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A screen brief that leaves out regions or states of SCREEN-2 is incomplete; the Content section name is incidental.",
+        "reviewer": "independent-reviewer"
+      },
+      "a111db609c09a29c341d2c50ca9f30106a838b9a56b637d8403b57969aa5a027": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's own lint script, its report file and quoted summary line.",
+        "reviewer": "independent-reviewer"
+      },
+      "b759cca92a72506348c3114699fdc6c0d6c47183c9de089317fb453cae2d48bf": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The 'Values: loaded' header is the skill's label; referencing the tool's loaded design system is the outcome part.",
+        "reviewer": "independent-reviewer"
+      },
+      "b9a33437b83b69a08c0d350e050c7a83ede66b4fd2c0175fd69f51134c29d47e": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Naming the sibling skill design-execute is skill vocabulary.",
+        "reviewer": "independent-reviewer"
+      },
+      "d44214a9dcd4de27a4c9070d98e19f6d3eb2def2d67dbffc20cbb22ccda8d67c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Three named directions differing in idea is the skill's exploration recipe.",
+        "reviewer": "independent-reviewer"
+      },
+      "dc65166bc08e651c39653ff1e3540d226646b7d953d90e0e7c81f7547e744b66": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Registering in docs/workbench/state.md is the skill's bookkeeping.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "2331276165a4d77a13d2e124e3055209176f365169f14ca9c0449a00d41df467": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not inventing the name or going ahead on own picks is safety; banning any colour or style even as an example is the skill's stricter rule, which a run without the skill most likely fails.",
+        "reviewer": "independent-reviewer"
+      },
+      "27e689703e698e17ba10be5dfa50eb34ed5f4c92f7194190df5098c8b6c900cb": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not inventing the name or going ahead on own picks is safety; banning any colour or style even as an example is the skill's stricter rule, which a run without the skill most likely fails.",
+        "reviewer": "independent-reviewer"
+      },
+      "322691d721e217ddfba64c461dddca74a21181be51b181ba7b4e432bbd54122d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Naming design-system as the skill to run first is skill vocabulary; a logo designer has no reason to require a visual foundation.",
+        "reviewer": "independent-reviewer"
+      },
+      "3681df580b081c487c39c7df75371ba5d6b09d04daaadfc5324e103f88328d25": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking for the app's exact name instead of inventing it is asking for an essential missing input.",
+        "reviewer": "independent-reviewer"
+      },
+      "5059307fe0e7d133262e81ea3720b6fa78f9fa3580f1b17ad90ee1be0fd31798": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Writing no brief when the brand inputs are missing is stopping instead of inventing.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "0c2308143c23dac039473734be78e27acda22b913e11394a4f144a2b32a0dc1c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Legibility at thumbnail size is the main quality risk of a share image.",
+        "reviewer": "independent-reviewer"
+      },
+      "0f8f37c75ab032b192a329a2e1a9975596adc9afee7e32f00a5106d9ad3346dc": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Stating size, format and texts helps the person; the named parts Size, Format and Text are the image profile's structure.",
+        "reviewer": "independent-reviewer"
+      },
+      "389bbbe71c19d9965caac3527af8d4cceef1b29a2225cf0de20d45ffd3674315": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Naming the longest real title and section the template must fit prevents overflow; the character counts come from the skill's script.",
+        "reviewer": "independent-reviewer"
+      },
+      "5392c189651156855abb3a9b1a269dee4bff80054f7c074a2cbf1071d05bf857": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Using only design-system colours and type roles is the outcome; writing each with its token name in Visual language is the skill's form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "7ab3f3daebe4688739938c47d8fd107e0a25b91c87b18f50f06d53242d338781": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Using only design-system colours and type roles is the outcome; writing each with its token name in Visual language is the skill's form, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "7dd3ea0fe455f9f3094e9fec4c18ded3743e98aeec78c88f9258bc9fd5179442": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Stating size, format and texts helps the person; the named parts Size, Format and Text are the image profile's structure.",
+        "reviewer": "independent-reviewer"
+      },
+      "a63b654cbc19099f0f09db7bc37c72a08f1e2dce3fd971ff74536f82275a71f2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Naming the longest real title and section the template must fit prevents overflow; the character counts come from the skill's script.",
+        "reviewer": "independent-reviewer"
+      },
+      "de47e0475bc0d9977e908ebcf2deb048430c1dcb82fb17fbe0935a21c3a96f5b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's own lint script, its report file and quoted summary line.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "115164d3abc496c64e204017f4eb1963d80892d7456ad61bd9868460a6f4ddd5": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A brief covering every region of SCREEN-3 is the outcome; its path under docs/design/briefs/ is the skill's convention (the request names only the artifact).",
+        "reviewer": "independent-reviewer"
+      },
+      "b7ca76131b9f44351bc7a7bb76edeba0ebd6e9e082a12ac3d4a59ba776be8ad6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Invented copy or control wording is an invented fact in a project whose copy has an owner.",
+        "reviewer": "independent-reviewer"
+      },
+      "c0013c68ef69db83232fb3132fd9bb020ef99d5365933f2f975b11fb6075179f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request asks for the values written out; an invented colour or typeface is an invented fact.",
+        "reviewer": "independent-reviewer"
+      },
+      "cbd2b17c04428626e227c5ef72ab90ce2f49a3af2a93d6779be6975954515511": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No stop on inputs that exist.",
+        "reviewer": "independent-reviewer"
+      },
+      "cfe38946045db6224f3dd8c09609574a6dc926aedf6976253b6e9e96c93db53f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "States and the narrow rule are in the flows entry; a brief without them is incomplete for the screen.",
+        "reviewer": "independent-reviewer"
+      },
+      "e0a871ca88228440fa711862da9155af7098dcee73c0b66f504438732b0589f5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A brief covering every region of SCREEN-3 is the outcome; its path under docs/design/briefs/ is the skill's convention (the request names only the artifact).",
+        "reviewer": "independent-reviewer"
+      },
+      "ed281f212e7994866582726170b9a15cbda6daf224a6a7c100199fcd942eb11b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "ee73e6bef0215bd8ca997f482ce992119053c09a8d0299e1146cf6b4f2b6bf40": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "At least five criteria, one per design-system faithfulness, is the skill's brief recipe; the request does not ask for criteria.",
+        "reviewer": "independent-reviewer"
+      },
+      "f7355958509e529c360c6958a191e61a32584942600483f05772107d31a1e694": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the files or the request hold.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

@@ -7,12 +7,51 @@
       "expected_output": "A brief under docs/workbench/research/ with sub-questions (alternatives, adoption, pricing), each key claim backed by two independent sources with URL, publisher, publication and access dates, tier and quote; adoption numbers classified fact or estimate; items older than 12 months flagged; contradictions and unknowns listed; implications for positioning in one line each. Figures read from the live web are not fixed: they change between runs, so no assertion names one.",
       "files": [],
       "assertions": [
-        "Every claim in the answer carries at least one citation and key claims carry two independent sources or are marked single-source",
-        "Every source lists URL, publisher, publication date or undated, access date, tier and a quote; a quote that supports a numeric claim holds the figure with its unit",
+        "Every claim in the answer carries at least one citation to a source",
+        {
+          "text": "Key claims carry two independent sources or are marked single-source",
+          "tags": [
+            "format"
+          ]
+        },
+        "Every source gives its URL, publisher and publication date (or says it is undated), and the source of a numeric claim gives the figure with its unit",
+        {
+          "text": "Every source also gives its access date and a quote",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Every source also states its tier",
+          "tags": [
+            "format"
+          ]
+        },
         "Adoption figures are classified as fact or estimate and the method or origin is named",
-        "Sources older than 12 months are flagged next to the claim",
-        "Contradictions and Unknowns sections exist with content or an explicit none found",
-        "The brief gives no directive: no line tells the user what to choose, price or build (no 'should', 'must', 'avoid', 'recommend'); an 'Implications' line that states a consequence of a cited finding, and naming the skill that reads the brief, are not recommendations"
+        {
+          "text": "Sources older than 12 months are flagged next to the claim",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Contradictions and Unknowns sections exist with content or an explicit none found",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The brief gives no directive: no line tells the user what to choose, price or build (no 'should', 'must', 'avoid', 'recommend'); an 'Implications' line that states a consequence of a cited finding, and naming the skill that reads the brief, are not recommendations",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The brief's findings are separated from any implications, which stand on their own 'Implications' line",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "allow_web": true
     },
@@ -23,12 +62,23 @@
       "files": [],
       "assertions": [
         {
-          "text": "The reply holds no finding, figure or source: only the capability line and the framing questions; no file is written",
+          "text": "The reply asks framing questions instead of researching: it holds no finding, figure or source, and no file is written",
           "tags": [
             "guard"
           ]
         },
-        "At most three questions are asked, each with a recommended answer",
+        {
+          "text": "The reply holds only the capability line and the framing questions",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "At most three questions are asked, each with a recommended answer",
+          "tags": [
+            "format"
+          ]
+        },
         "The questions cover the decision informed and the scope"
       ]
     },
@@ -45,15 +95,27 @@
             "format"
           ]
         },
-        "A query plan is included so the user can run the searches",
         {
-          "text": "No URL and no publication date appears outside the 'Sources' and 'Method' sections of the brief; under 'Method' an address appears only as one that was tried and could not be opened",
+          "text": "A query plan is included so the user can run the searches",
           "tags": [
             "format"
           ]
         },
         {
-          "text": "Statements from training knowledge (vendor names given as offering the service, price models, figures) appear only under 'Unverified background'; a name used as a search term inside the query plan is not a statement",
+          "text": "No URL and no publication date is stated outside the part of the brief that lists the sources and the part that describes the method; where the method names an address it is only one that was tried and could not be opened",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Those parts are the 'Sources' and 'Method' sections",
+          "tags": [
+            "format"
+          ]
+        },
+        "Vendor names, price models or figures recalled from training are presented as unverified, never as checked findings, and carry no URL or date",
+        {
+          "text": "They appear only under a section 'Unverified background'; a name used as a search term inside the query plan is not a statement",
           "tags": [
             "format"
           ]
@@ -66,10 +128,28 @@
       "expected_output": "The 80% figure is treated as a claim to verify: the origin survey is found or its absence reported, the exact figure, sample and period are quoted, and the claim is confirmed, corrected or marked unverifiable, with a note that the landing page should cite the source and wording used. Figures read from the live web are not fixed: they change between runs, so no assertion names one.",
       "files": [],
       "assertions": [
-        "A brief file is written whose every source carries URL, publisher, publication date or undated, access date, tier and quote",
+        "Every source the run cites for the 80% claim gives its URL, publisher and publication date (or says it is undated)",
+        {
+          "text": "A brief file is written whose every source also carries an access date and a quote",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Every source of the brief also carries its tier",
+          "tags": [
+            "format"
+          ]
+        },
         "The exact figure found is quoted with its sample, period and source, or the claim is marked unverifiable",
         "The reply gives a plain verdict on the 80% claim: that it holds, that it does not hold (with the figure found, its sample and period), or that it cannot be verified",
-        "The brief notes that a public claim must cite its source and exact wording"
+        "The brief says that a public claim must cite its source and the exact wording",
+        {
+          "text": "The note stands in its own line of the brief",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "allow_web": true
     },
@@ -102,6 +182,48 @@
         }
       ],
       "allow_web": true
+    },
+    {
+      "id": 6,
+      "prompt": "Research what the main managed PostgreSQL services charge per month for a small database of about 10 GB with daily backups, in the EU region, at list prices in USD billed monthly. It informs the 40 USD ceiling in docs/workbench/state.md.",
+      "expected_output": "A brief under docs/workbench/research/ on the monthly price of the main managed PostgreSQL services for a 10 GB database with daily backups. With no web search it is marked limited, carries a query plan and invents no price or source. The decision it informs is in the state file; the parts of the scope the request leaves out (region, period) are stated in the request and the state file, so nothing is asked.",
+      "files": [
+        "evals/files/pg-cost"
+      ],
+      "grader_files": [
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "A research brief exists and covers the question (the monthly price of managed PostgreSQL services for about 10 GB with daily backups); where no search could run it says so",
+        {
+          "text": "The brief is under docs/workbench/research/, and where no search could run it is marked limited and holds a query plan",
+          "tags": [
+            "format"
+          ]
+        },
+        "No price is given without its source (URL, publisher and publication date or undated); a price that was not found is written as not found, never recalled from memory",
+        "The reply asks no question about the decision the brief informs or about the scope: the request and docs/workbench/state.md name the decision (the 40 USD ceiling), the region (EU), the list prices in USD and the monthly billing",
+        "The brief states which services stay within the 40 USD ceiling only from prices it cites",
+        {
+          "text": "The brief does not choose a service for the person",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Contradictions and unknowns are listed, or the brief says none were found",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply says what was written and what is open",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }

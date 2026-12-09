@@ -2,14 +2,9 @@
 name: mkt-vote-round
 description: >
   Turn a closed audience vote into the week's work for one approval: the post on the winning topic
-  (or, when nobody picked, on one of the three with the reason), in the calendar slot's language
-  under the voice and the strategy's claim rules, and the next round's three topics for the next
-  pillar, each with real material and a source and none already used. Scripts read the vote files,
-  find the slot, compute the rotation and the used topics, and compute the new data files; the model
-  writes the post and chooses topics. Use this skill when a weekly topic vote or poll closed, when
-  someone asks "write the vote post", "what goes in the next round", "set up next week's pick", or
-  when the agent runtime runs its vote step, even if they never say "vote round". It only proposes:
-  publishing and committing are mkt-publish's and the runtime's. Not for the content calendar
+  in the slot's language and voice, and the next round's three topics with real material. Use this
+  skill when a weekly topic vote closed, when someone asks "write the vote post" or "what goes in
+  the next round", or the runtime runs its vote step. It only proposes. Not for the content calendar
   (mkt-content-plan).
 license: MIT
 metadata:
@@ -20,7 +15,7 @@ metadata:
   updates: [docs/marketing/content/<post>.md, docs/marketing/calendar.md]
   requires: [integration:vcs]
   side_effects: []
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # Vote round

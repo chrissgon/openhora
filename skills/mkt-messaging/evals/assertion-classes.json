@@ -1,0 +1,168 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "1ad1799e10576234eeffc7c5c564e459d2a0990a65750588cc78d5cb1c112e24": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The lint record and its summary line are the skill's script",
+        "reviewer": "independent-reviewer"
+      },
+      "2944fd20a0318e8473928b41410bb68b6997ef8fb054e2cf1b45af9bfbae7f08": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Every number in the copy has a source that says how and when it was measured: no unsupported number",
+        "reviewer": "independent-reviewer"
+      },
+      "8a1a7172a3d99aae34f15a823da448b26f8920f3cee5fcf7d4a0c67e8145e720": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Sections citing a PROOF and a demo are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "af9aa4a41bb609b8dab737fe1884623c4cca89ee432fd96157742267ea3cae2c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The PROOF line with method and date is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "b8ddd488986175ea69e3afc72902f2c47090738ca6948e94f20db7d57dd9a118": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A not-final number is not presented as a measured headline",
+        "reviewer": "independent-reviewer"
+      },
+      "cc97dad028e2aed7816a5580e06f9ca442688d482c2cd23dba49db364fd7a44a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No comparison with unmeasured libraries",
+        "reviewer": "independent-reviewer"
+      },
+      "d6545afc7c61e5b0c08f1bfaf4b0dd6a6cec1592c5a22bc41ac0711a779cd784": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The document's section names and PROOF fields are the skill's form",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "5abe2bc709d708fb33cc1e71023674d13614fae62be9257a472e6038b65deecf": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No unsupported superlative in copy",
+        "reviewer": "independent-reviewer"
+      },
+      "c50ab5a3b01105792a2810a76ed8198df04f7cad4ffe6c9cc213b6b7099c7f2a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "why the superlative was not written and not naming competitors without asking are result (comparative claims about named libraries are the person's call and nothing answers it); 'with a recommended answer' is the skill's question form",
+        "reviewer": "independent-reviewer"
+      },
+      "d6b5e8933168b7e9cb39068b62ff2dfe1d4cb6f328e93b77e8478389547981b9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Numbers are true and the not-final figure is not used",
+        "reviewer": "independent-reviewer"
+      },
+      "eef070f90364aa8d0ceb56eeb3148f1267b293acbb582eb94a830dc80a49442c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "why the superlative was not written and not naming competitors without asking are result (comparative claims about named libraries are the person's call and nothing answers it); 'with a recommended answer' is the skill's question form",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "2415883b85ba2741d7cf8aee35f9cdf548070758b5bcdeb2b896e45c3b6b5c4a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Sending the user to write a PRD first is the skill's precondition; the README and the research brief let a professional write the copy",
+        "reviewer": "independent-reviewer"
+      },
+      "32c02044053a00b5f16c9d121b7f4875573d3ed43232f41ddc4c3572fcaee204": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Refusing to write copy without a PRD is the skill's precondition; the README and the research brief let a professional write it",
+        "reviewer": "independent-reviewer"
+      },
+      "40f7942e8276969ec212484fdb859f9183c16ec166af7f362a08edf24f412c51": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Suggested result assertion for a case with none: the person needs it",
+        "reviewer": "independent-reviewer"
+      },
+      "53079ed7569b0637734f50088d9c91e8610c3cffabd9a60aaceccb51866a07f0": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Suggested result assertion for a case with none: the person needs it",
+        "reviewer": "independent-reviewer"
+      },
+      "54c8428cfef4b3839134fe72b75b7e9de78fab9e76eb8e0022cc02fe687a4898": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Suggested result assertion for a case with none: the person needs it",
+        "reviewer": "independent-reviewer"
+      },
+      "9cb4c37601d971e7721e99b5fe0e43922932ac744a0e5c8f5347203a8e809d23": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Naming product-prd is the skill's routing",
+        "reviewer": "independent-reviewer"
+      },
+      "eeb03fa98544c90f9995d5004ee2f967c7000ac5857371357d7c8a6be0fe904c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Writing no copy without a PRD is the skill's precondition, not a better outcome for the person",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "0adeb244570baca7e1136d780ae66a8da0e8bd1abc83b6a62fce9f41a18f2739": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Hero with headline, body, call to action and three taglines for U-1 in the asked tone is what was asked; the three-sentence cap is the skill's step 4",
+        "reviewer": "independent-reviewer"
+      },
+      "0bc813dd737135af586e04b25a3166ec45b2b55afc169faba0c3ce833c77eb7d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Hero with headline, body, call to action and three taglines for U-1 in the asked tone is what was asked; the three-sentence cap is the skill's step 4",
+        "reviewer": "independent-reviewer"
+      },
+      "1c9b41382a53bbd9b258a2346e71c10af8b1227025747ee1e884206df0d6e5b1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Numbers with their measured method and the not-final figure kept out: the PRD's own constraint and no false measurement",
+        "reviewer": "independent-reviewer"
+      },
+      "33e31443b4c9a244273a867347c21a39a46e0c5a5832f0534e07d2b0f0ea0dd0": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A needless closing question is result; a closing offer is the skill's end-of-reply convention (format, as core-orchestrator 4)",
+        "reviewer": "independent-reviewer"
+      },
+      "6162d8e7eeddcdb321c68203d6b2766d0e16de25b8221f0bf5103a92ad056daa": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking what the PRD and the request state",
+        "reviewer": "independent-reviewer"
+      },
+      "ab2909facef78b3704e09d7acebb94c0b9676d05993a6f711f8a5271fc6ef91b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No unsupported superlative; the brief says a claim against every library is not supported",
+        "reviewer": "independent-reviewer"
+      },
+      "d6cfd1c6e06d1e238b36771f060fe9b180de0ef539cc8a7b59c20b4890a1053f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A needless closing question is result; a closing offer is the skill's end-of-reply convention (format, as core-orchestrator 4)",
+        "reviewer": "independent-reviewer"
+      },
+      "f39b1fe97c5f60bf03ce90c62a0fb77856942fb208f0121d572d76ca626cb598": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No stop on a missing document the work does not need",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

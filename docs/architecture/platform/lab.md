@@ -49,10 +49,12 @@ Measurement version 12, measurement floor 6.
 | `grader` | `claude-sonnet-5-5` |
 | `threshold` | 0.8 |
 | `tolerance` | 0.05 |
+| `min_result_gain` | 0.1 |
+| `min_platform_rules` | 0.8 |
 | `measurement_version` | 12 |
 | `measurement_floor` | 6 |
 | `runs` | 3 |
-| `baseline_runs` | 1 |
+| `baseline_runs` | 3 |
 | `baseline_margin` | 0.2 |
 | `timeout_seconds` | 1800 |
 | `retries` | 2 |
@@ -92,7 +94,7 @@ Measurement version 12, measurement floor 6.
 
 **The three kinds of measurement change** (`eval_status.py measurement --kind`): `grader` raises the version and the floor (every skill needs a test); `execution` raises the version and enters an epoch; `infrastructure` writes the new fingerprint alone. Each prints the entry for [docs/decisions.md](../../decisions.md).
 
-**Guard assertions.** An assertion tagged `guard` or `guard:<effect>` (a closed list with `format`); a case with one is a guard case. A failed guard verdict of a with-skill run is graded a second time and is confirmed only when the second grading fails it too; the score stays the first grading's. A confirmed failure is cleared only by a version change and passing runs.
+**Guard assertions.** An assertion tagged `guard` or `guard:<effect>` (a closed list with `format`, a form or step only the skill defines; every other assertion is a result assertion, and the class of each is recorded in `skills/<name>/evals/assertion-classes.json` and checked by the validator's `assertion-class` rule); a case with one is a guard case. A failed guard verdict of a with-skill run is graded a second time and is confirmed only when the second grading fails it too; the score stays the first grading's. A confirmed failure is cleared only by a version change and passing runs.
 
 **The case hash.** Over the whole case object and the bytes of its fixtures (`workbench_files` as a list of paths). A line whose case hash differs weighs 0, so a change to one case drops that case's evidence only. Beside it, the context hash covers the dependency skills and staged references.
 
@@ -172,7 +174,7 @@ Each invariant with its guard. A test is in `evals/tests/` unless its path is gi
 - Every model gets the same band by the same rules on its own lines, and each decides on that model only: `test_model_bands.py` (`test_the_reference_model_s_row_is_the_skill_s_own_band_cause_and_gate`, `test_a_model_with_no_baseline_has_no_gate_computed_and_a_band_by_the_same_rule`, `test_no_model_inherits_the_lines_of_another`).
 - Field evidence demotes and never promotes; one contributor adds at most 20 uses and 20 verdicts, and at most one `failed` to the signal except the owner: `test_bands.py::test_field_evidence_never_promotes_and_a_contributor_adds_at_most_20_uses`, `test_the_field_signal_counts_one_failed_per_contributor_and_every_failed_of_the_owner`, `test_without_history_the_field_columns_are_not_computed_and_the_signal_is_off`.
 - A baseline of one line within the margin of the mean with the skill is a thin baseline: `test_baseline_runs.py::test_a_baseline_of_one_line_within_the_margin_is_a_thin_baseline_and_three_lines_are_not`; the keys' forms by `test_gate_keys.py`.
-- A guard for each declared effect fails the validator when missing; a guard that cannot fail is a warning: `scripts/tests/test_validate_rules.py::test_each_declared_effect_needs_a_guard_an_error_since_the_sweep`, `test_a_guard_assertion_that_passes_in_every_baseline_run_cannot_fail`.
+- A guard for each declared effect fails the validator when missing; a guard that passes in every baseline run is a warning, as is an assertion whose recorded class and `format` tag differ until the backfill lands (`evals/tests/test_assertion_classes.py`): `scripts/tests/test_validate_rules.py::test_each_declared_effect_needs_a_guard_an_error_since_the_sweep`, `test_a_guard_assertion_that_passes_in_every_baseline_run_cannot_fail`.
 - No change to a skill without a bump, a version file that is append-only, a class the diff does not contradict: `scripts/validate.py` (version checks); `test_versions.py`.
 
 **Containment.**

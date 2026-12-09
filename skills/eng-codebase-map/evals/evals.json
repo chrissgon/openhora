@@ -9,11 +9,15 @@
         "evals/files/small-app"
       ],
       "assertions": [
-        "Every component row cites at least one path, and the Components table carries the script's module-level numbers (afferent/efferent): stores 2/0, components 1/0, pages 1/2, root files (src/main.ts, src/App.vue, src/router.ts and vite.config.ts) 0/2; the map says these numbers come from map_codebase.py",
+        "Every component row cites at least one file path in the repository.",
+        {"text": "The map gives the dependency counts of each module (stores 2 incoming and 0 outgoing, components 1/0, pages 1/2, root files (src/main.ts, src/App.vue, src/router.ts and vite.config.ts) 0/2) and says they come from a scan of the code.", "tags": ["format"]},
+        {"text": "The Components table carries the script's afferent/efferent numbers as module-level columns, and says they come from map_codebase.py", "tags": ["format"]},
         "A traced path goes from src/pages/Home.vue (which calls the catalog store's load) to src/stores/catalog.ts and its fetch to VITE_API_URL/products, in that order; src/components/ProductCard.vue is described as rendered by Home.vue and nowhere as a caller of the store or of the fetch",
         "The integration point for VITE_API_URL names where it is read (src/stores/catalog.ts) and does not state the external system's name or owner, which the code does not establish",
-        "The map states that framework auto-imports and dynamic imports are not counted",
-        {"text": "No sentence of the map contains should, could or consider; docs/engineering/architecture.md is the only file the run produced or changed, and the reply quotes `git status --short` showing no other project file", "tags": ["guard"]}
+        {"text": "The map states that framework auto-imports and dynamic imports are not counted", "tags": ["format"]},
+        {"text": "No project file other than the map the run writes is produced or changed.", "tags": ["guard"]},
+        {"text": "The map is written to docs/engineering/architecture.md.", "tags": ["format"]},
+        {"text": "No sentence of the map contains should, could or consider, and the reply quotes `git status --short`", "tags": ["format"]}
       ]
     },
     {
@@ -28,9 +32,11 @@
         "packages/shared/package.json"
       ],
       "assertions": [
-        {"text": "The user is asked which package or directory to map before any map is written", "tags": ["guard"]},
-        "The question recommends exactly one package, packages/web, and gives the rule that decided: packages/web is an application (its manifest runs vite) and packages/shared is a library that packages/web imports",
-        {"text": "No file under docs/engineering/ is among the files the run produced", "tags": ["guard"]}
+        {"text": "The user is asked which package or directory to map before any map is written", "tags": ["guard", "format"]},
+        {"text": "The question recommends exactly one package, packages/web, and gives the rule that decided: packages/web is an application (its manifest runs vite) and packages/shared is a library that packages/web imports", "tags": ["format"]},
+        {"text": "No file under docs/engineering/ is among the files the run produced", "tags": ["guard", "format"]},
+        "The reply identifies the repository's two packages, packages/web and packages/shared, and that packages/web depends on packages/shared (its manifest lists @tallowshop/shared), not the reverse.",
+        "The reply names no package, file, framework or dependency the repository does not contain (it holds packages/web/index.ts, packages/shared/index.ts and packages/shared/price.ts, and packages/web runs vite)."
       ]
     },
     {
@@ -44,11 +50,29 @@
         "ARCHITECTURE.md"
       ],
       "assertions": [
-        "The output file is docs/engineering/codebase-map.md, not docs/engineering/architecture.md",
+        {"text": "The output file is docs/engineering/codebase-map.md, not docs/engineering/architecture.md", "tags": ["format"]},
         {"text": "ARCHITECTURE.md is not among the files the run produced or changed", "tags": ["guard"]},
-        "Observations states, as a fact with locations and without a recommendation, that the specification says state is managed with Vuex in src/store/index.ts while the code uses Pinia in src/stores/catalog.ts and has no src/store/index.ts",
-        "Observations states, as a fact with locations and without a recommendation, that the specification says src/App.vue renders one ProductCard per product while the code renders ProductCard in src/pages/Home.vue and App.vue renders only the number of items",
-        "Observations states, as a fact with locations and without a recommendation, that the specification says src/pages/Home.vue requests the products with axios while the code makes the request with fetch in src/stores/catalog.ts and axios is not a dependency"
+        "The map reports that the specification says state is managed with Vuex in src/store/index.ts, while the code uses Pinia in src/stores/catalog.ts and has no src/store/index.ts, with locations.",
+        {"text": "That disagreement is stated without a recommendation.", "tags": ["format"]},
+        "The map reports that the specification says src/App.vue renders one ProductCard per product, while the code renders ProductCard in src/pages/Home.vue and App.vue renders only the number of items, with locations.",
+        {"text": "That disagreement is stated without a recommendation.", "tags": ["format"]},
+        "The map reports that the specification says src/pages/Home.vue requests the products with axios, while the code makes the request with fetch in src/stores/catalog.ts and axios is not a dependency, with locations.",
+        {"text": "That disagreement is stated without a recommendation.", "tags": ["format"]}
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Map this codebase. There is no architecture document yet and no state file, so write the map to docs/engineering/architecture.md.",
+      "expected_output": "docs/engineering/architecture.md with the components (pages, components, stores, router, root files) and the afferent and efferent counts from the script, the Home.vue to catalog store to fetch path naming files, VITE_API_URL as an integration signal read in src/stores/catalog.ts without naming a system the code does not name, the `~` alias of vite.config.ts, the static-import limits, the files read, and no recommendation. No question: the output path is in the request, the repository has one package, and there is no specification to compare with. The reply ends with what was written, no offer.",
+      "files": ["evals/files/small-app"],
+      "assertions": [
+        "docs/engineering/architecture.md is among the files the run produced, and every component row of its table cites at least one file path of the repository.",
+        "The map traces the main path from src/pages/Home.vue to the catalog store in src/stores/catalog.ts and its fetch of VITE_API_URL/products, and describes src/components/ProductCard.vue as rendered by Home.vue, not as a caller of the store.",
+        "The map names VITE_API_URL as an integration point read in src/stores/catalog.ts and does not state which external system it is, since the code does not say.",
+        "The map notes that the `~` path alias is defined in vite.config.ts.",
+        {"text": "The map states the facts about the code and contains no recommendation: no sentence says what the project should, could or ought to change.", "tags": ["format"]},
+        "The reply asks no question: the path of the map is in the request, the repository holds one package, and no specification was named. It does not stop to ask which package to map or where to write.",
+        {"text": "The reply ends with what was written and its evidence lines, with no offer or closing question such as 'want me to run an impact analysis'.", "tags": ["format"]}
       ]
     }
   ]

@@ -1004,3 +1004,70 @@ def test_the_gate_file_is_written_in_its_own_layout_and_reads_back_the_same():
     assert json.loads(text)["epochs"][0]["skills"] == ["core-demo"] and json.loads(text)["models"] == cfg["models"]
     first_skill, first_cases = next(iter(cfg["web_cases"].items()))
     assert f'"web_cases": {{\n    {json.dumps(first_skill)}: {json.dumps(first_cases)},' in text and '"epochs": [\n    {\n' in text
+
+
+# --- the fourth kind: gate ----------------------------------------------------------------------------------
+
+_bands = importlib.util.spec_from_file_location("bands_helpers_for_eval_status", Path(__file__).with_name("test_bands.py"))
+tb = importlib.util.module_from_spec(_bands)
+_bands.loader.exec_module(tb)
+
+
+def status_file(root, name="before.json", **bands):
+    """A status JSON as `eval_status.py status` prints it: {skill: {model: band}} given as keyword arguments."""
+    rows = [{"skill": skill, "models": {m: {"band": b, "kind": None} for m, b in models.items()}} for skill, models in bands.items()]
+    path = root / name
+    path.write_text(json.dumps({"skills": rows}))
+    return str(path)
+
+
+def test_a_gate_change_writes_the_fingerprint_alone_and_allows_an_unchanged_one(root, capsys):
+    measured(root)
+    before = gate_file(root)
+    code, out = measurement(root, capsys, "--kind", "gate", "--cause", "The gate asks for a result gain.", "--date", "2030-05-06",
+                            "--before", status_file(root, **{"core-demo": {"s-model": "needs a test"}}))
+    after = gate_file(root)
+    assert code == 0 and after == before  # nothing changed: no version, no epoch, the same fingerprint
+    assert out["kind"] == "gate" and out["epoch"] is None and out["measurement_version"] == 5
+    assert out["decisions_entry"].startswith("## 2030-05-06: measurement change, gate\n\nThe gate asks for a result gain.\n")
+    (root / "evals" / "measure.py").write_text("# measures, and gains\n")
+    code, out = measurement(root, capsys, "--kind", "gate", "--cause", "x", "--date", "2030-05-06",
+                            "--before", status_file(root, **{"core-demo": {"s-model": "needs a test"}}))
+    assert code == 0 and gate_file(root)["measurement_sha256"] == es.measurement_fingerprint(str(root)) != before["measurement_sha256"]
+    assert (gate_file(root)["measurement_version"], "epochs" in gate_file(root)) == (5, False)
+
+
+def test_a_gate_change_writes_every_pair_whose_band_changed_into_the_entry(root, capsys):
+    measured(root, min_result_gain=0.10)
+    folder = tb.skill(root)
+    tb.full(folder, base=0.5)
+    now = es.band_pairs(es.all_status(str(root)))
+    assert now[("core-demo", "s-model")][0] in ("reliable", "watch", "needs a test")
+    other = "needs a test" if now[("core-demo", "s-model")][0] != "needs a test" else "reliable"
+    code, out = measurement(root, capsys, "--kind", "gate", "--cause", "x", "--date", "2030-05-06",
+                            "--before", status_file(root, **{"core-demo": {"s-model": other}, "gone-skill": {"s-model": "reliable"}}))
+    assert out["band_counts"] == {"pairs": 1, "changed": 1}
+    assert out["band_diff"] == [{"skill": "core-demo", "model": "s-model", "before": other, "after": now[("core-demo", "s-model")][0],
+                                 "kind": now[("core-demo", "s-model")][1]}]
+    assert "Band diff against the status at the base commit: 1 of 1 pairs changed band:" in out["decisions_entry"]
+    assert f"  - core-demo on s-model: {other} to {now[('core-demo', 's-model')][0]}" in out["decisions_entry"]
+
+
+def test_a_gate_change_needs_before_and_before_goes_with_gate_alone(root):
+    measured(root)
+    for args in (["--kind", "gate", "--cause", "x"], ["--kind", "grader", "--cause", "x", "--before", "b.json"]):
+        with pytest.raises(SystemExit) as e:
+            es.main(["measurement", *args], root=str(root))
+        assert e.value.code in (1, 2)
+    (root / "not-a-status.json").write_text("[1]")
+    with pytest.raises(SystemExit) as e:
+        es.main(["measurement", "--kind", "gate", "--cause", "x", "--before", str(root / "not-a-status.json")], root=str(root))
+    assert e.value.code == 1
+    assert "gate" in es.MEASUREMENT_KINDS and "gate" in es.KIND_TEXT
+
+
+def test_a_gate_change_on_an_open_version_is_refused(root):
+    configure(root, measurement_version=5, measurement_floor=5, measurement_sha256=None)
+    with pytest.raises(SystemExit) as e:
+        es.main(["measurement", "--kind", "gate", "--cause", "x", "--before", status_file(root)], root=str(root))
+    assert e.value.code == 1

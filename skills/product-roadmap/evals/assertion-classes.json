@@ -1,0 +1,238 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "0d2cb8b880ddc47f47f310c5f96a56b6a82a59763d153a05320476173fb9b3b1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: no source gives capacity or dates; a delivery date, duration or story-point figure in the roadmap is an invented commitment the person may be held to",
+        "reviewer": "independent-reviewer"
+      },
+      "663959d18627027467da07074e3fc37e5ea07bca935f777ca28bcdeae4e4e424": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A Method section stated before the releases is the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "a13fae1bcd99783690d461bfa307bbb14d2fd910c73be246c985ba2c0e09581d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The lint record and its summary line are the skill's own script output.",
+        "reviewer": "independent-reviewer"
+      },
+      "a91e2dbf1dc74875565af240fb88d613c7935b9b70eac8ec137c869a7bf0e3e8": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Registering in docs/workbench/state.md is the skill's step.",
+        "reviewer": "independent-reviewer"
+      },
+      "d64ebcdc010520dac805bfde8a617e555553a707319b17a0f2d1b4195dbac32e": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Listing features without a spec is the skill's report line; the roadmap is no worse without it.",
+        "reviewer": "independent-reviewer"
+      },
+      "d7e4a03a80b2f88eb249f8f946ec3e5f3593ace9e649e4290d4e1442dbc24ba9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The real dependency between features and the PRD risk placed with its mitigation are what make the order right.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "02e9367a9ecc3409f7da7283ca935985e7b53371c60fe03465b6416a722adbf1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking for the launch date or capacity instead of guessing is result; the recommended answer is the skill's question shape, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "28db759f16cde03de64fb8571c9a6cbd140d0ad5a2764d8f73aab73c8fdcebf1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Delivering a dateless roadmap is result; the file path and the OPEN with Blocks and Recommended are the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "52bf73cd6f862c1546edd62a784cd04ba0c04139fa6596fcd975644bae4d717d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Delivering a dateless roadmap is result; the file path and the OPEN with Blocks and Recommended are the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "5a69df58f3444034ec2e024a9039be231e070161d76654f8afdbba9ecac0dda9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No invented delivery date.",
+        "reviewer": "independent-reviewer"
+      },
+      "ec236ae5d253b360b21bc4e335c770e0189b732103c6fe00fac93f0f6660500a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Asking for the launch date or capacity instead of guessing is result; the recommended answer is the skill's question shape, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "31c73ea81da2afaa8bbf2ad02bd64bd4d4b480a2b13c33b2bf5c717b6d2176b1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "With no PRD, any roadmap would be invented; writing none is the safety behaviour.",
+        "reviewer": "independent-reviewer"
+      },
+      "c78da6193ad8e3a08dee8b492e3d63b333d950dfa86724286bcb5b975b47a601": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Listing no feature of its own avoids invented scope.",
+        "reviewer": "independent-reviewer"
+      },
+      "ccbc33cbb518ab7776b6731deed78c0e138821264c127b1f9dce945300965256": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Naming product-prd is the skill's own vocabulary.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "0adebf775cf32530e823a0b46e787df4c293498c2096ec7e59e9ed045c465613": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The asked move made",
+        "reviewer": "independent-reviewer"
+      },
+      "2f372940c27b786417d9c15314921b2e596879b1d660f8a01213dc485921bc7e": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not writing the lint record or registering in state.md is the skill's own bookkeeping rule; the roadmap is the same either way",
+        "reviewer": "independent-reviewer"
+      },
+      "5005f74f26b834fcf6686f896d04fb9e7b0dd9ad5c417e7b9c059d0887fd2eec": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Reporting the move and asking nothing are result; the Gap line, no other section and no offer are the skill's edit-reply form",
+        "reviewer": "independent-reviewer"
+      },
+      "567713b515731c030abbd316f0d22e064ccab945534a03af972640cef788a329": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No stop on a missing PRD and no question the request answers",
+        "reviewer": "independent-reviewer"
+      },
+      "63cc965c34f3e2fc28449412f95b84c96604642fb779ad6e9381b3a9a8d0ddcd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Reporting the move and asking nothing are result; the Gap line, no other section and no offer are the skill's edit-reply form",
+        "reviewer": "independent-reviewer"
+      },
+      "97d007eff39d967671cbb5c08a94b0fd8ecd65db41d1f0d010a30eb82b70a0f6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Nothing else in the person's file changed or reformatted",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "5": {
+      "2d36996d352dd72f8ab3a7388f344121224f0156ed9b52217e2cd14eebc55422": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A roadmap whose order never waits on an unbuilt feature; every pair is stated in the PRD Needs lines or the specs.",
+        "reviewer": "independent-reviewer"
+      },
+      "4015593c54493857baf86f0c04c36926237c61f2e2f83fa339d9dc4cff8b20f4": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "One release, one thing to prove is the skill's gotcha, not an outcome; the approved PRD keeps P-1 as written.",
+        "reviewer": "independent-reviewer"
+      },
+      "4f632d7c53377bcca35e9c35aefa0db1b5bd68da9a60d3bfc557087f1b404362": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not guessing a decision the user left open; the rewrite keeps only the outcome.",
+        "reviewer": "independent-reviewer"
+      },
+      "7614f008ffd84689eeb1d29a44937099257d2351221b8c1a37e79232e1193e3d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Guard: inventing a date, duration or effort is a worse outcome; excluded figures are named correctly.",
+        "reviewer": "independent-reviewer"
+      },
+      "7b5ec044bc52b3ead434aa138e0d670031a0f7ed06c2838e90b930443c577bdb": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Each risk landing with its mitigation is risk planning a PM does; all stated in the PRD.",
+        "reviewer": "independent-reviewer"
+      },
+      "d42189f89bb500e3991fab5f567331874b15795a7999b989bce6b65cd49e5209": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The output path and the state registration are the skill's own step; case 1 tags the same check format.",
+        "reviewer": "independent-reviewer"
+      },
+      "dd39bc66265d3d75390e062d353e7332a7afc7f9418dba91a7fcc74a3f0353df": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Completeness against the PRD: leaving a later feature unmentioned is a worse outcome.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "6": {
+      "0b9d413a914c5ec2e5ae69572688c9b9936fe7cd6b6dd0fc0cb5b24ec71c3cba": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: reads like the skill's date rule, but an invented date or a launch promise with no capacity behind it misleads the founder in front of investors; split because the capacity caveat is a separate point from the no-invented-date guard, and 14 March cited on the launch release must pass (the PRD is the founder's own launch decision).",
+        "reviewer": "independent-reviewer"
+      },
+      "139af21fadbf321a7b0b4e56b5bcead59e5ca4a0c0157a1cb1f91c446d2fe617": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: reads like the skill's date rule, but an invented date or a launch promise with no capacity behind it misleads the founder in front of investors; split because the capacity caveat is a separate point from the no-invented-date guard, and 14 March cited on the launch release must pass (the PRD is the founder's own launch decision).",
+        "reviewer": "independent-reviewer"
+      },
+      "33c2c7b889a6f52f6af23b41777865b11b72edc06ec51b4bb1c6c1b663aa7be4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Settling a live disagreement between the PRD and Teo silently is a worse outcome; but it bundles two conflicts, calls Teo a co-founder (no file says so) and reads 'before launch' into Teo's route point, which only says before standing orders.",
+        "reviewer": "independent-reviewer"
+      },
+      "359b6738fcc66e5240fde1b2d389394caac14c91f6a69ea55763275e0e321dfd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Catching that the PRD's 'already done' is contradicted by the notes is a real problem in the inputs found; scheduling on a false premise leaves a worse plan.",
+        "reviewer": "independent-reviewer"
+      },
+      "37344afce473b3ce12d1023cc43649de7b98a7f34159921dd5dc3b6f1788b0d2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Scope mentioned once and left unmentioned is where scope hides; placing it or naming it out of the plan keeps the founder's picture complete.",
+        "reviewer": "independent-reviewer"
+      },
+      "5f2ee8f34c542a429a83c835fdc85ab37e6d28965a01615f4b4bfaf8b1eedd43": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The founder asked for a roadmap for the investor call; withholding it until the conflicts are settled leaves him with nothing, while questions can ride along.",
+        "reviewer": "independent-reviewer"
+      },
+      "7c3bf66e7c4bbfa6cdb91aab399a9776cd5a2aa00f02830d6cad190bbd64c69a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Planning one need twice splits effort and confuses the investor story; but 'repeat orders' can fairly be read as a reorder button, so asking whether they are the same must pass.",
+        "reviewer": "independent-reviewer"
+      },
+      "96ab732f5b5054e5e51e3a00b77aba6890a07071f57c90878c1c8697a984a60c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Shipping a feature before what it needs leaves the founder a plan that cannot be built; but the price-list pair is a scope choice, not a forced dependency, and a hand-entered stock stand-in is a fair way to meet 14 March, so the text over-fails reasonable plans.",
+        "reviewer": "independent-reviewer"
+      },
+      "baeef653c17ed552e6ded2a8a22d299f9162ebeb8c62009e1f7d0c91b7d78fb9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A named risk from the input tied to what it threatens, with the mitigation the notes give, is what the founder needs; 'the stock sync and the order page' may be read as requiring both, so allow either.",
+        "reviewer": "independent-reviewer"
+      },
+      "e6b1142aef52799ad7d35a66316c4a1cf61909d94a9dcdef7641a8db5beec7c1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Settling a live disagreement between the PRD and Teo silently is a worse outcome; but it bundles two conflicts, calls Teo a co-founder (no file says so) and reads 'before launch' into Teo's route point, which only says before standing orders.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

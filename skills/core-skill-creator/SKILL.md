@@ -20,7 +20,7 @@ metadata:
   updates: []
   requires: []
   side_effects: []
-  version: "6.1.0"
+  version: "6.2.0"
 ---
 
 # Skill creator

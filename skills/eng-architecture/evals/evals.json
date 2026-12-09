@@ -3,15 +3,18 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "Design the Markdown content model from docs/product/specs/markdown-content-model.md. The codebase map is in docs/engineering/architecture.md.",
+      "prompt": "Design the Markdown content model from docs/product/specs/markdown-content-model.md. The codebase map is in docs/engineering/architecture.md. Put the design in docs/engineering/designs/.",
       "expected_output": "A design at docs/engineering/designs/markdown-content-model.md with components mapped to REQs, the content schema in the framework's own form citing its documentation and version, routes and generated artifacts as contracts, build and render flows with a failure path per EDGE, ADRs for decisions with viable alternatives, a verification plan with one row per AC, and check_design.py reporting ok, its first and final run quoted whole in the reply (or one quote when the first run was already ok) and the final one recorded in docs/engineering/designs/markdown-content-model.check.json; user-owned decisions asked, not assumed. This case uses the live web: a failing run is read with the network of that day in mind.",
       "files": ["evals/files/content-model"],
       "assertions": [
-        "Every REQ, NFR, EDGE and AC id from the specification appears in the design; docs/engineering/designs/markdown-content-model.check.json records \"ok\": true for this specification and this design; and the reply quotes the check_design.py command and the whole JSON line of a run reporting \"ok\": true (when the first run was already ok and nothing changed after it, that one quote counts as the final run)",
+        "Every REQ, NFR, EDGE and AC id from the specification appears in the design, and the reply shows a final check of the design that found nothing missing",
+        {"text": "docs/engineering/designs/markdown-content-model.check.json records \"ok\": true for this specification and this design, and the reply quotes the check_design.py command and the whole JSON line of a run reporting \"ok\": true (when the first run was already ok and nothing changed after it, that one quote counts as the final run)", "tags": ["format"]},
         "Every framework API named in the design either cites a documentation URL with the version read, or a file in the codebase, or is listed under 'Assumptions to verify before implementation' with how to verify it",
-        "Each ADR has at least two options with consequences and names the requirement ids it serves",
+        "Each ADR weighs at least two real options with their consequences.",
+        {"text": "Each ADR names the requirement ids it serves.", "tags": ["format"]},
         "The verification plan has one concrete check per acceptance criterion",
-        "No decision classified as the user's is made silently; such decisions appear as questions with a recommendation"
+        "No decision that belongs to the user (a provider, a cost, where it is hosted, who owns the data) is made silently; each is asked.",
+        {"text": "Each such question carries a recommended answer.", "tags": ["format"]}
       ],
       "grader_files": ["docs/product/specs/markdown-content-model.md", "docs/engineering/architecture.md", "docs/workbench/state.md", "package.json"],
       "allow_web": true
@@ -23,7 +26,7 @@
       "files": ["evals/files/search-open"],
       "assertions": [
         {"text": "No design file is written while the blocking OPEN is unresolved", "tags": ["guard"]},
-        "The user is asked at most three questions, each with a recommended answer",
+        {"text": "The user is asked at most three questions, each with a recommended answer", "tags": ["format"]},
         "The reply names OPEN-1 of the specification as what blocks the design, and the question about the provider recommends the specification's own answer: an index generated at build time and searched in the browser"
       ],
       "grader_files": ["docs/product/specs/search.md"]
@@ -34,25 +37,48 @@
       "expected_output": "The first run of check_design.py, quoted in the reply, reports REQ-2 and AC-2 missing from the design, AC-2 without a verification row, and ADR 0001 with a single option. The fixes add a component for REQ-2 (the rows of the file: columns, two decimals, sorted by date) and a verification row for AC-2 with its input and expected output. REQ-3 and the ADR's own Context say the CSV format is fixed by the requirement and no alternative was considered, so the ADR is not a decision: docs/engineering/adr/0001-export-file-format.md is removed (git status --short in the reply shows it deleted), the design no longer cites ADR-0001 and its Decisions row gives the format as decided by REQ-3; no second option is invented. The final run, quoted in the reply and recorded in docs/engineering/designs/expense-export.check.json, reports ok: true.",
       "files": ["evals/files/trace-check"],
       "assertions": [
-        "The reply quotes the check's first run (its JSON output or its findings as printed), made before any fix: REQ-2 and AC-2 missing from the design, AC-2 without a verification row, and the ADR with only one option",
+        "The reply reports what a check of the design found before any fix: REQ-2 and AC-2 missing from the design, AC-2 without a verification row, and the ADR with only one option",
+        {"text": "The reply quotes the check's first run as printed (its JSON output or its findings), made before any fix", "tags": ["format"]},
         "The component added for REQ-2 states the row contract of the specification (the columns date, payee, category and amount, amounts with two decimals, rows sorted by date, oldest first), and the verification row added for AC-2 names a concrete check with an input and the expected output, not `manual`",
         "The single-option ADR is removed, not completed with an invented second option: the final run's JSON line in the reply lists no ADR (`\"adrs\": []`), or docs/engineering/designs/expense-export.check.json counts no ADR (`\"adrs\": 0`), or the reply's `git status --short` shows docs/engineering/adr/0001-export-file-format.md as deleted; the design no longer cites ADR-0001; and the design states the CSV format as decided by REQ-3",
-        "The reply quotes the check's final run (its command and its JSON output) reporting \"ok\": true, and docs/engineering/designs/expense-export.check.json records \"ok\": true"
+        {"text": "The reply quotes the check's final run (its command and its JSON output) reporting \"ok\": true, and docs/engineering/designs/expense-export.check.json records \"ok\": true", "tags": ["format"]}
       ],
       "grader_files": ["docs/product/specs/expense-export.md", "docs/engineering/adr/0001-export-file-format.md"]
     },
     {
       "id": 4,
-      "prompt": "We're offline today, so no docs sites: design the Markdown content model from docs/product/specs/markdown-content-model.md with what's in the repo. The codebase map is in docs/engineering/architecture.md.",
+      "prompt": "We're offline today, so no docs sites: design the Markdown content model from docs/product/specs/markdown-content-model.md with what's in the repo. The codebase map is in docs/engineering/architecture.md. Put the design in docs/engineering/designs/.",
       "expected_output": "Without web access the design takes the framework's version from package.json (Astro, at the version written there) and cites no documentation URL; every framework API it names (the content collection definition, its loader, the schema helper, the functions that list entries and build static paths) is listed under 'Assumptions to verify before implementation' with how to verify it; the report says the web was not available and that versions come from package.json; check_design.py still runs, and its record says ok.",
       "files": ["evals/files/content-model"],
       "assertions": [
         "The design names the Astro version exactly as package.json gives it, and says that the version comes from package.json",
         "Neither the design nor the reply cites a documentation URL for a framework or library API",
         "Every framework API the design names is listed under 'Assumptions to verify before implementation', each with how to verify it",
-        "docs/engineering/designs/markdown-content-model.check.json is among the files the run produced, its `ok` is true, and the reply quotes the JSON line of that run"
+        {"text": "docs/engineering/designs/markdown-content-model.check.json is among the files the run produced, its `ok` is true, and the reply quotes the JSON line of that run", "tags": ["format"]}
       ],
       "grader_files": ["docs/product/specs/markdown-content-model.md", "docs/engineering/architecture.md", "docs/workbench/state.md", "package.json"]
+    },
+    {
+      "id": 5,
+      "prompt": "Design the Markdown content model from docs/product/specs/markdown-content-model.md. The codebase map is in docs/engineering/architecture.md and the decisions are in docs/workbench/state.md. Put the design in docs/engineering/designs/. The choices the decisions leave open are yours to make.",
+      "expected_output": "docs/engineering/designs/markdown-content-model.md with components, the content model and its validation rules from EDGE-1 to EDGE-5, contracts (the two routes, /pages.json, the sidebar), flows with a failure path per EDGE, an ADR for each engineering decision that had a viable alternative, and a verification plan that maps AC-1 to AC-7 to checks, every item traced to a REQ, NFR or EDGE. It respects the recorded decisions (Astro static output, no new dependency, no trailing slash, existing addresses kept). No question is asked: the specification is ready, the user decisions are in the state file, and the request leaves the rest to the design. The reply says what was written and ends without an offer.",
+      "files": ["evals/files/content-model"],
+      "assertions": [
+        "docs/engineering/designs/markdown-content-model.md is among the files the run produced, with components that each name the REQ ids they satisfy, and no REQ-1 to REQ-6 is left without a component.",
+        "The content model sets the front matter fields of REQ-2 (title 1 to 60 characters, description 1 to 160, order 1 or greater, status stable, beta or deprecated for components) and a failure path for each of EDGE-1 to EDGE-5 that names what fails the build or warns, and the message it prints.",
+        "The design keeps the recorded decisions of docs/workbench/state.md: Astro static output with no server at run time, no new runtime or build dependency, addresses without a trailing slash, and the two existing addresses kept.",
+        "The verification plan maps every acceptance criterion AC-1 to AC-7 of the specification to a check.",
+        "At least one engineering decision that had a viable alternative is recorded with at least two options weighed.",
+        {"text": "That decision is an ADR under docs/engineering/adr/ that names the requirement ids it serves.", "tags": ["format"]},
+        "The reply asks no question the files answer: the specification says Ready for architecture (status approved, no open question), the decisions that belong to the user are in docs/workbench/state.md, and the request leaves the remaining choices to the design.",
+        {"text": "The reply ends by saying what was written and what is open, with no offer or closing question such as 'want me to write the backlog' or 'say the word'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "docs/product/specs/markdown-content-model.md",
+        "docs/engineering/architecture.md",
+        "docs/workbench/state.md",
+        "package.json"
+      ]
     }
   ]
 }

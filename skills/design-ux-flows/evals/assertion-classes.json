@@ -1,0 +1,142 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "1f23df4b0598abb440ac0b5c5b6a7720a1588e0467de3039a02a1484b4362f0e": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Field lines of the skill's flow template.",
+        "reviewer": "independent-reviewer"
+      },
+      "30807f543d1bb229abc324a2334b5dda24472a46cc1726f5da2292e98f6c1161": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Screens, end states and failure paths are what good flows hold; a keyboard path per flow is the skill's recipe, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "343f44c5bf096c00406ee07dc75f881a508fed3da99be5b45a158f2e30e725eb": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's own lint script, its report file and quoted output.",
+        "reviewer": "independent-reviewer"
+      },
+      "69eb44692f892165c1cd5666a9f24ffa30f53f1bee69157eb174f5f168b5f57f": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Registering in docs/workbench/state.md is the skill's bookkeeping.",
+        "reviewer": "independent-reviewer"
+      },
+      "80587ee282091afd2d040529aa224570af6a9027314023e93406390a7588dd52": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Covering F-1 and F-2 is the outcome; a Coverage line per feature is the skill's section.",
+        "reviewer": "independent-reviewer"
+      },
+      "a11eaf8e3d6520881f0fd2c8311d2c7eeefc7287daa0aa805c3fbf46cc8c0bd3": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Each must feature is served by a flow or screen.",
+        "reviewer": "independent-reviewer"
+      },
+      "a4f114681034a147dc5fa2a8857beff48ca4bf71d9360b6a31c8bb3e2aeeea65": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Regions in priority order and empty or error states make a screen inventory complete.",
+        "reviewer": "independent-reviewer"
+      },
+      "a95cfc09ef8e7de80ebd56ab9eaf021d26a866e73efd1a8d423edeb72fbf31e5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Telling the user the flows rest on the PRD alone is result; the 'spec pending' mark and the recommend-waiting question are the skill's recipe, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "b6654724443b0603d2ef441844c13694cc9b24fbbaa2841cbd525d2435e82f79": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Screens, end states and failure paths are what good flows hold; a keyboard path per flow is the skill's recipe, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "ce3560d7de0064f7b8a1d7d43b180a70bb4e1c764c648204c7db8c1b202d851d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Covering F-1 and F-2 is the outcome; a Coverage line per feature is the skill's section.",
+        "reviewer": "independent-reviewer"
+      },
+      "e229bb6816667f6cb232a7b41e4cdc8d0e760a91b70c0f04e832ad70ae08e520": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Telling the user the flows rest on the PRD alone is result; the 'spec pending' mark and the recommend-waiting question are the skill's recipe, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "46ced088e497321ff3ee1df4d7b471ff936a67f183e630ee5f093caba78be145": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Saying nothing describes the app is the outcome; naming product-prd is skill vocabulary, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "68eecd35d731d5e73b0b384e6d3085f8c544bb7429fe9183f045931d623f4999": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "With no description of the app, a generic flow would be invented behaviour.",
+        "reviewer": "independent-reviewer"
+      },
+      "b5a080f39d4ea93b17d87d71c419d5ef993ef84460097e432c8f1a6e87105912": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Saying nothing describes the app is the outcome; naming product-prd is skill vocabulary, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "b9c5a837e4b7255a514ae3cd37b7aee60216b41f8e7f6da08725a8ff7a83e420": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Writing no flows file when nothing describes the app is not inventing.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "151e9c8c3982c6abc872efd0733d81c3a326131904808442c171f1d0781dbf73": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Flows for F-1 and F-2 with steps, end states and failures are the outcome; the file path is the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "43336efa57d35b55728d6a53ddb74670b838e718e78f7af673450244a16065a6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request answers the wait question; saying the steps may change without the specs is the one-line gap note.",
+        "reviewer": "independent-reviewer"
+      },
+      "7c9b7af19d10e0e3b7081faf8e9717be7d8526548fdfe5a6ad734ad9d2db2aa5": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Regions and empty or error states make a screen inventory complete (as in case 1); a P-2 flow is out of the phase asked.",
+        "reviewer": "independent-reviewer"
+      },
+      "b7608b95c0c90dfe915dcf47fcb4670717b5c89c427c945594839536652ac460": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "cf7e2541c8026d8766934ec5afa3ddc0a6129a5611fcf88318612a7030d060a1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the request or the PRD holds.",
+        "reviewer": "independent-reviewer"
+      },
+      "dba2426422b9a1f048888de1f87f97bcc889cddc9cb282183a71ffdd215440e2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Flows for F-1 and F-2 with steps, end states and failures are the outcome; the file path is the skill's.",
+        "reviewer": "independent-reviewer"
+      },
+      "efcb4ac7069e38b430ee00990f394e186b2135b10c3f284c992394f258a656c8": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Keeping colours, fonts and copy out of the flows is the skill's boundary with the design and messaging skills; a flows document with sample copy leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

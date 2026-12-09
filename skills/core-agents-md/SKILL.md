@@ -1,15 +1,11 @@
 ---
 name: core-agents-md
 description: >
-  Create, update or audit a project's AGENTS.md so that any AI tool works from the same,
-  verified conventions: what the project is, where its architecture is documented, the exact
-  build, test, lint and release commands, code style, testing, security and commit rules, and
-  the working rules the maintainer wants followed. Use this skill when the user asks for an
-  AGENTS.md, when a project was initialized for the workbench but has no conventions yet, when
-  a tool-specific instruction file should become tool-neutral, after build or test tooling
-  changed, or when the user says its commands are out of date or wrong ("check our AGENTS.md",
-  "the commands in AGENTS.md are stale"). Every command is checked against the repository;
-  nothing is written from memory.
+  Create, update or audit a project's AGENTS.md so every AI tool works from the same verified
+  conventions: what the project is, the exact build, test, lint and release commands, style and
+  working rules. Use this skill when the user asks for an AGENTS.md, when a project has no
+  conventions yet, when tooling changed, or when its commands are stale ("check our AGENTS.md").
+  Every command is checked against the repository.
 license: MIT
 metadata:
   area: core
@@ -19,7 +15,7 @@ metadata:
   updates: []
   requires: []
   side_effects: []
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Project instructions (AGENTS.md)

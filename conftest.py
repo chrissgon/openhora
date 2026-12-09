@@ -88,6 +88,13 @@ def no_test_reaches_the_real_secret_store(monkeypatch):
     monkeypatch.setattr(keyring.core, "_keyring_backend", null.Keyring())
 
 
+@pytest.fixture(autouse=True)
+def no_test_inherits_the_extra_ca(monkeypatch):
+    """WB_EVAL_EXTRA_CA (evals/executor.py, "An extra CA") is exported per command for a person's run; a test never
+    inherits it, runtime/tests/ included (they reach the executor). A test of the CA mode sets it with `monkeypatch`."""
+    monkeypatch.delenv("WB_EVAL_EXTRA_CA", raising=False)
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_teardown(item, nextitem):
     yield  # every fixture of the test is torn down, monkeypatch's undo included

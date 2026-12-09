@@ -2,15 +2,10 @@
 name: design-system
 description: >
   Use this skill when someone asks to pick or create a palette, colours, fonts, a theme, design
-  tokens, colour or theme variables (CSS custom properties or design-tool variables), light and
-  dark modes, a style guide or a design system for an app, site or product, even in one line and
-  even when the project has no flows, brand or design files yet: it decides what to ask before
-  any value is written. It defines the foundations screens are built from (colour tokens in
-  light and dark, type scale, spacing, radii, borders, elevation, layout, components with
-  variants and states) and, with a design-tool integration, builds them there. Every value comes
-  from a component library it mirrors, a brand artifact or a user answer; it never invents a
-  palette or a font. Runs after design-ux-flows, before design-brief. Not for screens
-  (design-brief) or a brand's identity (brand-identity).
+  tokens, light and dark modes or a design system for an app or site, even in one line: it decides
+  what to ask before any value is written. It defines tokens, type, spacing and components, every
+  value from a library, a brand file or the user. Not for screens (design-brief) or a brand's
+  identity (brand-identity).
 license: MIT
 metadata:
   area: design
@@ -20,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [integration:design-tool]
   side_effects: [create]
-  version: "2.3.0"
+  version: "2.4.0"
 ---
 
 # Design system

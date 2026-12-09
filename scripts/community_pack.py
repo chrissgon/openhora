@@ -185,6 +185,8 @@ def pack(root, skill, model, out, ids, workflow_ref, commit, local_base):
             problems.append(f"the evidence is of {event.get('skill')}, not of {skill}")
         if "source" in event:
             problems.append("the event line already carries a source")
+        if "upstream_tls" in event:
+            problems.append("the event line carries upstream_tls: a test behind an extra CA is never contributed")
         for n, line in runs:
             problems += [f"line {n}: {p}" for p in lines.run_line_problems(line, event)]
     if problems:

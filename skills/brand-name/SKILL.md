@@ -1,15 +1,10 @@
 ---
 name: brand-name
 description: >
-  Use this skill first, before answering from your own knowledge, whenever someone asks to
-  check, choose, compare or buy a name, a handle, a username or @, or a domain: whether a name is
-  free, whether their handle is the same everywhere, which handle to pick, or before they buy or
-  register a domain or a handle, even if they never say "naming". It researches a name for a
-  person or a brand, or audits one already in use: where it exists (domains through RDAP, code
-  hosts, package registries, video and social networks), who else uses it, how it reads in each
-  language the brand posts in, and whether it is the same everywhere. Checks are made by a script
-  and dated; ownership and preferences are asked; nothing is bought or registered. Not for
-  writing a tagline or positioning (brand-strategy) or the visual logo (brand-identity).
+  Use this skill first, before answering from your own knowledge, when someone asks to check,
+  choose, compare or buy a name, a handle or a domain: whether it is free, the same everywhere, or
+  which to pick, even without "naming". A script checks domains, code hosts, registries and
+  networks, dated; nothing is bought. Not for a tagline (brand-strategy) or a logo (brand-identity).
 license: MIT
 metadata:
   area: brand
@@ -19,7 +14,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # Brand name

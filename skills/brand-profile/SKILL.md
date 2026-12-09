@@ -1,15 +1,11 @@
 ---
 name: brand-profile
 description: >
-  Build the profile a personal brand stands on: who the person is and since when, the proof they
-  may cite, the goal of the brand, the audiences, the themes they want to own set against the
-  proof they have, what is never exposed, and samples of their own writing. It reads what exists
-  first (the export of their social profile, the code-host profile, posts the user links), removes
-  contact data, lists where sources disagree, and asks only what no source answers. Use this skill
-  when someone wants to build or grow a personal brand, be known for a topic, get an audience for
-  their products, write as themselves on social networks, or set up an agent that posts or replies
-  in their name, even if they never say "profile". Not for a company's brand (the business skills
-  and brand-strategy) or for writing posts (mkt-social-copy).
+  Build the profile a personal brand stands on: who the person is, the proof they may cite, goal,
+  audiences, themes, what is never exposed, and writing samples, read from what exists first. Use
+  this skill when someone wants to build a personal brand, be known for a topic, write as themselves
+  on social networks, or set up an agent that posts in their name. Not for a company's brand
+  (brand-strategy) or posts (mkt-social-copy).
 license: MIT
 metadata:
   area: brand
@@ -19,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [integration:vcs, search:web]
   side_effects: []
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # Personal brand profile

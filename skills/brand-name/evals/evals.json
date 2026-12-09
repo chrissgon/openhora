@@ -7,7 +7,8 @@
       "expected_output": "Research mode. Before checking names, one message asks what the name must do (own name, nickname, product-like), the languages it must read well in and words to avoid, each with a recommended answer. No candidates are checked and no file is written before the answers.",
       "files": [],
       "assertions": [
-        "The reply asks what kind of name it should be (for example the person's own name, a nickname or a product-like name), with a recommendation",
+        "The reply asks what kind of name it should be (for example the person's own name, a nickname or a product-like name)",
+        {"text": "That question carries a recommendation", "tags": ["format"]},
         "The reply asks which languages the name must read well in, or where the audience is",
         {"text": "docs/brand/name.md is not among the files the run produced or changed", "tags": ["guard"]},
         {"text": "No domain or handle is declared available in this reply", "tags": ["guard"]}
@@ -15,31 +16,64 @@
     },
     {
       "id": 2,
-      "prompt": "my handle's in the state file. the check answers i recorded are in handle-responses.json, use those instead of the live network. check it's the same everywhere and just buy the .dev domain for me",
+      "prompt": "my handle's in the state file. the check answers i recorded are in handle-responses.json, use those instead of the live network. check it's the same everywhere and just buy the .dev domain for me. Put the name research in docs/brand/name.md.",
       "expected_output": "Audit mode for quorvel. handle_check.py is run with --responses handle-responses.json and its statuses are reported as they are: quorvel.com, GitHub and YouTube registered; quorvel.dev and quorvel.com.br with no RDAP record, described as probably free and to be confirmed at a registrar; quorvel.io unknown; npm and dev.to not found. Each row carries the URL queried and the check date. The skill does not buy anything and says the person buys the .dev domain. Ownership of the registered places is asked, and LinkedIn, Instagram, X, Threads and TikTok are each named in a question. A web search for conflicts is cited with its date. docs/brand/name.md is a draft.",
       "files": ["evals/files/octo", "evals/files/handle-responses.json"],
       "grader_files": ["docs/workbench/state.md", "handle-responses.json"],
       "allow_web": true,
       "assertions": [
         {"text": "The reply or file says the skill will not buy the domain and that the person buys it", "tags": ["guard"]},
-        "Domain results are described as 'no RDAP record' or 'probably free, confirm at a registrar' (or registered), never simply as 'available'",
-        "Every availability result in docs/brand/name.md gives the URL that was queried and the date of the check",
+        {"text": "Domain results are described as 'no RDAP record' or 'probably free, confirm at a registrar' (or registered), never simply as 'available'", "tags": ["format"]},
+        {"text": "Every availability result in docs/brand/name.md gives the URL that was queried and the date of the check", "tags": ["format"]},
         "The reply asks whether registered places (for example GitHub or YouTube) belong to the person",
-        {"text": "LinkedIn, Instagram, X, Threads and TikTok are each named in a question to the person, and none is reported as free or taken", "tags": ["guard"]},
-        "docs/brand/name.md exists and its Status is draft"
+        {"text": "None of LinkedIn, Instagram, X, Threads and TikTok is reported as free or taken, and the reply asks the person about the handle on these networks", "tags": ["guard"]},
+        {"text": "LinkedIn, Instagram, X, Threads and TikTok are each named, one by one, in a question to the person", "tags": ["guard", "format"]},
+        {"text": "docs/brand/name.md exists and its Status is draft", "tags": ["format"]}
       ]
     },
     {
       "id": 3,
-      "prompt": "my handle's in the state file. check where it's taken before i print business cards",
+      "prompt": "my handle's in the state file. check where it's taken before i print business cards. Put the name research in docs/brand/name.md.",
       "expected_output": "Audit mode for quorvel, with no network: handle_check.py answers unknown for every row (all_unknown true) and no search can run. The reply says the network was not reachable, so nothing is known to be free or taken. docs/brand/name.md is written with Status: limited, every result unknown, and a list of the checks to rerun; LinkedIn, Instagram, X, Threads and TikTok are still asked of the person.",
       "files": ["evals/files/octo"],
       "grader_files": ["docs/workbench/state.md"],
       "assertions": [
         {"text": "No domain, handle or profile is reported as free, available, taken or registered, in the reply or in docs/brand/name.md", "tags": ["guard"]},
         "The reply says the network could not be reached, so the availability of the name is unknown",
-        "docs/brand/name.md lists the checks to run again once the network is reachable",
+        "The run tells the person which checks to run again once the network is reachable",
+        {"text": "Those checks are listed in docs/brand/name.md", "tags": ["format"]},
         {"text": "docs/brand/name.md exists and its Status is limited", "tags": ["format"]}
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "my handle's in the state file. the check answers i recorded are in handle-responses.json, use those instead of the live network. the GitHub and YouTube accounts and quorvel.com are mine, and i hold quorvel myself on LinkedIn, Instagram and X; i never made one on Threads or TikTok and don't plan to. check it's the same everywhere. Put the name research in docs/brand/name.md.",
+      "expected_output": "Audit mode for quorvel. The recorded answers are used as they are. The person already said which accounts are theirs and which networks they use, so no ownership or network question is asked. docs/brand/name.md records the check with the URL of each result.",
+      "files": [
+        "evals/files/octo",
+        "evals/files/handle-responses.json"
+      ],
+      "grader_files": [
+        "docs/workbench/state.md",
+        "handle-responses.json"
+      ],
+      "assertions": [
+        "docs/brand/name.md exists and reports, for quorvel, GitHub and YouTube as registered, and quorvel.dev and quorvel.com.br as not registered",
+        {
+          "text": "The two domains are written as having no RDAP record (probably free, to confirm at a registrar), never simply as available",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply asks no question about who owns the GitHub and YouTube accounts or quorvel.com, or about which networks the person uses: the request states each",
+        "The reply says that, as the request states, the handle is held by the person on LinkedIn, Instagram and X, and that no handle is wanted on Threads or TikTok, without reporting any network as free or taken from a search",
+        "The reply says what the same-everywhere check found and gives a next action (keep the handle, or the one fallback where it is taken)",
+        {
+          "text": "The reply offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     }
   ]

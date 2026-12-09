@@ -1,14 +1,11 @@
 ---
 name: eng-impact-analysis
 description: >
-  Map what a change to existing code will touch before anyone designs or writes it: the files
-  and entry points, the project's hard rules and budgets the change comes near (with today's
-  measured numbers), the tests that encode today's behaviour, the public surface and documents
-  that describe it, other repositories that depend on it, and who meets the change. Use this
-  skill before choosing between approaches for a bug fix or an improvement to existing code, or
-  when someone asks "what does this change affect", "what will this break" or "is it safe to
-  change X", even if they do not say impact. Also use it when a fix would cross a rule the
-  project wrote down.
+  Map what a change to existing code will touch before anyone designs or writes it: files and entry
+  points, the project's hard rules and budgets it comes near, the tests that encode today's
+  behaviour, the public surface and dependent repositories. Use this skill before choosing how to
+  fix or improve existing code, or when someone asks "what does this change affect", "what will this
+  break" or "is it safe to change X".
 license: MIT
 metadata:
   area: engineering
@@ -18,7 +15,7 @@ metadata:
   updates: [docs/engineering/plans/<task>.md]
   requires: []
   side_effects: []
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # Impact analysis

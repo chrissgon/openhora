@@ -1,14 +1,11 @@
 ---
 name: brand-voice
 description: >
-  Write the voice guide a person or brand writes and replies in, derived from texts they wrote
-  themselves: the habits to keep with evidence from each sample, the habits to drop, the register,
-  a post structure, rules for replies to comments, checkable limits (emojis, hashtags,
-  exclamations, closing question, banned phrases) that drafts are linted against, and rewrites of
-  real samples that the person calibrates. Use this skill when someone wants posts or replies to
-  sound like them, asks for a tone of voice or style guide, says their old posts "are not them
-  anymore", or before any agent writes in their name, even if they never say "voice". Not for
-  choosing what to post about (brand-strategy) or writing a specific post (mkt-social-copy).
+  Write the voice guide a person or brand writes in, derived from their own texts: habits to keep
+  and drop, register, post structure, reply rules and checkable limits that drafts are linted
+  against. Use this skill when someone wants posts or replies to sound like them, asks for a tone
+  of voice, or before an agent writes in their name, even without "voice". Not for topics (brand-
+  strategy) or a post (mkt-social-copy).
 license: MIT
 metadata:
   area: brand
@@ -18,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "1.2.0"
+  version: "2.0.0"
 ---
 
 # Brand voice
@@ -37,7 +34,7 @@ Give every text written in the person's name (posts, replies, profile copy) one 
 
 | Artifact | Required | If missing |
 |----------|----------|------------|
-| docs/brand/profile.md, with samples marked as written by the person | yes | Stop rule 1. |
+| docs/brand/profile.md with samples marked as the person's, or a file Stop rule 1 counts | yes | Stop rule 1. |
 | At least three samples | yes | Write the guide from what exists, mark it `hypothesis`, and let the calibration carry more weight. |
 | docs/brand/strategy.md: claim rules, languages | no | Skip the rules that depend on it and say so. |
 | The project language: the task's `Project language:` or `Language of this deliverable:` line; else the `language` key of `docs/workbench/runtime.json`; else English | no | English for a new artifact; an artifact being updated keeps its own language. Reply in the user's language. |
@@ -47,11 +44,11 @@ Give every text written in the person's name (posts, replies, profile copy) one 
 
 ## Stop rules
 
-Check these before creating or editing any file, and again before replying. They override the procedure. A "go", "proceed" or "use your judgement" is not an answer to a question and does not accept the recommendation: ask again.
+Check these before creating or editing any file, and again before replying. They override the procedure. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown.
 
-1. **No profile.** If `docs/brand/profile.md` does not exist, or marks no sample as written by the person, write no file: stop and tell the user that `brand-profile` writes it and to run it first. Never offer to run it.
+1. **No sample of the person's own.** Look first (`asking.md` 1). A sample counts when `docs/brand/profile.md` marks it as written by the person, or when a file that the request or a project note names (or that lies in a folder they name) holds it and states, in its own text, that the person wrote it ("Posts I wrote", "Two replies I wrote"). The file's name alone never says it. Cite the file as the source of each such sample. A text that a file says someone else wrote is never a sample. When no sample is marked anywhere, write no file: stop and tell the user that `brand-profile` writes the profile and to run it first. Never offer to run it.
 2. **A limit nobody decided.** When a trait conflicts with the person's stated direction and the state file records no decision on what replaces it (the emoji limit, the hashtag limit, how a post ends), write no `docs/brand/voice.md`: reply with the template below, one message with every open question, and stop until the user answers.
-3. **Confirmed only by the person.** The guide's status becomes `confirmed` only after the person has seen the rewrites and answered. After writing the draft (step 7), ask and stop; never set `confirmed` in the same run that wrote the draft.
+3. **Confirmed only by the person.** The guide's status becomes `confirmed` only after the person has seen the rewrites and answered. After writing the draft (step 7), ask and stop; when a `core-orchestrator plan, step 1 of 2` note handed you this request, put the question last and let the plan go on; never set `confirmed` in the same run that wrote the draft.
 
 The reply that asks (Stop rule 2):
 
@@ -74,7 +71,7 @@ Samples used: <id, date> ...; excluded: <text> (<who wrote it>)
 The script is in the `scripts/` folder next to this file, not in the project. Run it from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/voice_stats.py`. Where the guide records a command, write the script's name and its arguments, never its path.
 
 Progress:
-- [ ] Step 1: Read the state file, the project language (the artifact language), the profile (samples, declared voice direction, never-expose list) and the strategy (claim rules, languages). If the profile is missing or marks no sample as the person's: Stop rule 1. Use only samples the profile marks as written by the person; list the rest as excluded, with who wrote them.
+- [ ] Step 1: Read the state file, the project language (the artifact language), the profile (samples, declared voice direction, never-expose list) and the strategy (claim rules, languages). If neither the profile nor a file of Stop rule 1 gives a sample of the person's own: Stop rule 1. Use only the samples Stop rule 1 counts (cite each file); list the rest as excluded, with who wrote them.
 - [ ] Step 2: Count. Pass the samples as JSON on standard input, with no temporary file:
   ```bash
   python3 <this skill's folder>/scripts/voice_stats.py stats <<'EOF'
@@ -107,7 +104,7 @@ Progress:
 - Language: <the tag this file is written in. On an update: the tag on its Language line (with none, the language the file is written in), unless the request sets another. For a new file: the language the request sets for this deliverable, else the task's language line, else the `language` key of docs/workbench/runtime.json, else English>
 - Status: draft (waiting for calibration) | hypothesis (fewer than three samples) | confirmed (<date>)
 - Date: <YYYY-MM-DD, from `date +%F`>
-- Reads: <profile, strategy>
+- Reads: <profile, strategy, the notes that hold the samples>
 - Applies to: <networks, languages, posts and replies>
 
 ## In one sentence
@@ -169,7 +166,7 @@ Do the rewrites under "Calibration" sound like you? What would you change? <each
 
 Approve the guide only if all of the following hold:
 
-- Every sample used was written by the person; excluded texts are named with who wrote them.
+- Every sample used was written by the person, as the profile marks it or as its cited file states it; excluded texts are named with who wrote them.
 - Every count is `voice_stats.py` output; every trait quotes a sample.
 - Every limit and banned phrase traces to the person's answer or a sample; nothing comes from a generic cliché list.
 - The rewrites keep the originals' facts, add no unproven fact, pass `voice_stats.py check`, and cover each post language plus one reply.
@@ -182,4 +179,3 @@ Approve the guide only if all of the following hold:
 - People drift from their old style on purpose (for example, from heavy emoji use to at most one). The samples show the rhythm and the humour; the stated direction decides the surface.
 - "Relaxed but not too informal" and "funny but not childish" are only testable through rewrites. A user may approve a TV catchphrase because the post is about that show; that becomes the rule, not a ban on catchphrases.
 - The person may reject a framing the samples suggest (a teacher's voice, when they want to sound like a communicator). Ask how they see themselves before naming the voice.
-- Counting emojis and hashtags by eye fails (20 counted as "more than 25"; a hashtag inside the body missed). Use the script.

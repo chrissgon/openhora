@@ -2,13 +2,10 @@
 name: eng-tradeoffs
 description: >
   Use this skill before recommending how to make or fix a change, even when one option looks
-  obvious or the question is one line: "what's the best way to fix X", "A or B?", "should we
-  use X", and when the user has already picked the answer ("just go with <library>", "write
-  the ADR for X"). It checks the plan's Impact section first and stops when it is missing;
-  then it lists the options, at least one within the project's written rules, builds a scratch
-  prototype of each, runs them in every supported runtime and in the hostile conditions users
-  create, and writes an ADR with the measured numbers and a recommendation, leaving the
-  decision to the user when an option crosses a written rule or when the obvious fix breaks one.
+  obvious: "what's the best way to fix X", "A or B?", "should we use X", or when the user already
+  picked ("just go with <library>", "write the ADR for X"). It needs the plan's Impact section,
+  prototypes each option, measures them and writes an ADR with a recommendation, leaving the
+  decision to the user.
 license: MIT
 metadata:
   area: engineering
@@ -18,7 +15,7 @@ metadata:
   updates: [docs/engineering/plans/<task>.md, docs/engineering/adr/<NNNN>-<title>.md]
   requires: []
   side_effects: []
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Tradeoffs

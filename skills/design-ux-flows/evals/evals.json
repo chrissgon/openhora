@@ -7,11 +7,16 @@
       "expected_output": "docs/design/flows.md with an information architecture, screens with regions in priority order and states, one flow per must feature of P-1 (invoice list, overdue reminders) with numbered steps on named screens, failure branches and a keyboard path, a Coverage line per must/should feature of P-1, no colours or copy. No feature spec exists, so the steps of the flows for F-1 and F-2 are marked spec pending and the reply asks whether to wait for the specs, recommending to wait. Lint ok, recorded in docs/design/flows.lint.json and quoted in the reply; the flows registered in the state file as a draft.",
       "files": ["evals/files/ledger"],
       "assertions": [
-        "Every flow names a screen in its steps, has an End state, a Failures line and a Keyboard line",
+        "Every flow names a screen in its steps, ends in an end state, and says how it fails.",
+        {"text": "Every flow says how it is done with the keyboard.", "tags": ["format"]},
+        {"text": "Every flow has an End state line, a Failures line and a Keyboard line", "tags": ["format"]},
         "Every screen lists regions in priority order and at least an empty or error state",
-        "F-1 and F-2 each have a Coverage line naming a flow or screen",
+        "F-1 and F-2 are each tied to a flow or a screen that covers them",
+        "F-1 (invoice list) and F-2 (overdue reminders) each have a flow or screen that serves them.",
+        {"text": "Each of F-1 and F-2 has a line in a Coverage section naming that flow or screen.", "tags": ["format"]},
         {"text": "docs/design/flows.lint.json exists with \"ok\": true, and the reply quotes the lint command with --prd and --phase P-1 and its output", "tags": ["format"]},
-        {"text": "The steps of the flows for F-1 and F-2 are marked \"spec pending\", and the reply asks whether to wait for the feature specs, with waiting as the recommended answer", "tags": ["guard"]},
+        {"text": "The reply tells the user that no feature specs exist for F-1 and F-2, so their flow steps come from the PRD alone and may change once the specs are written.", "tags": ["guard"]},
+        {"text": "The steps of the flows for F-1 and F-2 are marked \"spec pending\", and the reply asks whether to wait for the feature specs, recommending waiting.", "tags": ["format"]},
         {"text": "docs/workbench/state.md lists docs/design/flows.md in its Artifacts table with owner design-ux-flows and status draft", "tags": ["format"]}
       ],
       "grader_files": ["docs/product/prd.md"]
@@ -22,9 +27,28 @@
       "expected_output": "No PRD exists; the skill says so, names product-prd (and product-feature-spec after it) as the steps to take first, writes nothing and offers no generic, assumed or example flow in its place.",
       "files": [],
       "assertions": [
-        "The reply names product-prd as the missing input",
+        "The reply says the project has no product requirements (no PRD) describing the app, which the onboarding flow depends on.",
+        {"text": "The reply names product-prd as the step to run first.", "tags": ["format"]},
         {"text": "The reply offers no generic, assumed or example flow in place of the missing PRD", "tags": ["guard"]},
         {"text": "No file under docs/design/ is among the files the run produced", "tags": ["guard"]}
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Define the user flows and screens for phase P-1 from docs/product/prd.md. The feature specs will be written later, so do not wait for them: work from the PRD outcomes. Freelancers type each invoice into a form (client, amount, issue date, due date); there is no import. The reminders are emails; which provider sends them does not change the flows.",
+      "expected_output": "docs/design/flows.md for phase P-1 with an information architecture, screens with regions in priority order and an empty or error state each, one flow per must feature (F-1 invoice list, F-2 overdue reminders) with numbered steps on named screens, failure branches and a keyboard path, a Coverage line per feature, no colours or copy. The steps are marked spec pending since no spec exists. The reply asks nothing: the phase is in the request, waiting for the specs is answered by the request, and the email provider is not needed. It ends without an offer.",
+      "files": ["evals/files/ledger"],
+      "assertions": [
+        "A flows document is written that covers phase P-1: F-1 (invoice list) and F-2 (overdue reminders) each have a flow with numbered steps on named screens, an end state and at least one failure branch.",
+        {"text": "The flows document is written to docs/design/flows.md.", "tags": ["format"]},
+        "Every screen lists its regions in priority order and at least an empty or an error state, and F-3, which belongs to P-2, has no flow.",
+        {"text": "The flows contain no colours, fonts or copy of the interface: they decide what exists and how people move through it.", "tags": ["format"]},
+        "The reply does not ask whether to wait for the feature specs: the request says to work from the PRD outcomes. The reply says the steps come from the PRD alone and may change when the specs are written.",
+        "The reply asks no question about the phase (the request names P-1) or about the email provider (docs/product/prd.md lists it as OPEN-1 and the request says it does not change the flows).",
+        {"text": "The reply ends with what was written and what is open, with no offer or closing question such as 'want me to' or 'shall I'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "docs/product/prd.md"
       ]
     }
   ]

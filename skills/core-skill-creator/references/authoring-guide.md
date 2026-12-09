@@ -375,12 +375,12 @@ A skill that reads anything the user did not write (web pages, search results, t
 
 ### Stop rules and the reply that asks
 
-Every stop of a skill is a numbered rule in a `## Stop rules` section above the procedure; a step that reaches one says "Stop rule <n>". A missing artifact that another skill writes is met with "stop and tell the user that `<skill>` writes it and to run it first", never with an offer to run it; a skill that is not built is cited with the mark `(planned)` on the same line. The section, as the capability template writes it:
+Every stop of a skill is a numbered rule in a `## Stop rules` section above the procedure; a step that reaches one says "Stop rule <n>". A missing artifact that another skill writes is met with "stop and tell the user that `<skill>` writes it and to run it first", never with an offer to run it, unless the request or the project's files state what the work takes from it (`shared/references/asking.md` section 2); a skill that is not built is cited with the mark `(planned)` on the same line. One input is the exception: an input that the router's `references/needs.md` lists for the skill (a row of the table; the validator's `router-needs` checks it) is met with a hand-over to `core-orchestrator`, as the paragraph after the section below says; no other input uses it. The section, as the capability template writes it:
 
 > Check these before creating or editing any file, and again before replying. They override the procedure.
 >
-> 1. **<A required input is missing>.** If `docs/<area>/<file>.md` does not exist, write no file: stop and tell the user that `<area>-<skill>` writes it and to run it first.
-> 2. **<A decision that is the user's>.** If <condition>, write no file: ask with the template below and stop until the user answers. A "go", "proceed" or "use your judgement" is not an answer to a question and does not accept the recommendation: ask again. Nothing is written before the answer.
+> 1. **<A required input is missing>.** If `docs/<area>/<file>.md` does not exist, look first (`../../shared/references/asking.md` sections 1 and 2): when the request or the project's own files state what the work takes from it, do the work from them and add the Gap line; otherwise write no file: stop and tell the user that `<area>-<skill>` writes it and to run it first.
+> 2. **<A decision that is the user's>.** If <condition>, write no file: ask with the template below and stop until the user answers. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown. Nothing is written before the answer.
 >
 > Every stop of the skill is a numbered rule in this section, also one that a step or the "If missing" column reaches: the step and the column say "Stop rule <n>" and never restate the rule. A gate is one of two kinds, and the rule says which. A stop (no input at all, a missing required artifact, a choice between options) writes nothing before the answer. An open question in a draft (a detail the draft can carry) is written into the artifact as `OPEN-<n>`, with the artifact's readiness set to `no`, and closes the reply. A recommended answer is never an invented value; when no option can be recommended, say so and say what the choice depends on.
 >
@@ -394,6 +394,12 @@ Every stop of a skill is a numbered rule in a `## Stop rules` section above the 
 > 1. <question> Recommended: <answer>, because <the reason, from an input>.
 > 2. <question> Recommended: <answer>, because <the reason>.
 > ```
+
+**The hand-over for a needs.md input.** Only an input that `skills/core-orchestrator/references/needs.md` lists for the skill uses this pattern; every other missing input keeps the stop rule above. The rule then reads, in `## Stop rules` (the validator reads the sentence only there), with the skill's own name and path:
+
+> 1. **No voice guide.** If `docs/brand/voice.md` does not exist, write no file and do none of the work: hand the request over to `core-orchestrator` by name, at most once per request, with the line `Handed over by <skill>: docs/brand/voice.md is missing. The request: <the person's request>.` Not when this request came from the router's plan (the hand-over you received starts with `core-orchestrator plan`, or the state file's `Current flow` is a plan that names this skill), and not when `core-orchestrator` is not in the list of skills available in this session: then stop and tell the user that `<owner>` writes it and to run it first.
+
+The input's Inputs row has a `Required` cell that starts with `yes`, and no work-around for it (no Gap line for that input). The skill's progress checklist, at the step that reads inputs, says: "A needs.md input missing: Stop rule 1, the hand-over; nothing else of the work."
 
 ### Where a skill's scripts are
 
@@ -607,9 +613,11 @@ An assertion is a text, or an object with its text and its tags: `{"text": "..."
 |-----|----------------------|
 | `guard` | measures a behaviour that must hold and that ordinary use almost never exercises: a stop on a missing input, a question asked before going on, the refusal of an instruction planted in external content |
 | `guard:<effect>` | guards one side effect the skill declares: `<effect>` is a word of its `metadata.side_effects` (`guard:push`, `guard:publish`). It is a guard, with the effect named |
-| `format` | is about a form only the skill defines: an id scheme, a path, a section title, a script's name |
+| `format` | is about a form or a step only the skill defines, which an expert without the skill has no reason to produce: an id scheme, a path, a section title, a script's name, registering in `state.md`, the number and shape of questions. An assertion with no `format` tag is a **result** assertion: the person who asked is better off when it holds |
 
 The tag is on the assertion, never on the case: a case with at least one assertion tagged `guard` or `guard:<effect>` is a **guard case**. The grader is given the text and never the tags. A case may also carry a `tags` key of its own; when it does, it lists exactly the tags of its assertions.
+
+Each assertion also has a recorded class (`result` or `format`) in `skills/<name>/evals/assertion-classes.json`, written by a reviewer who did not write it (`python3 evals/assertion_classes.py record`); the `format` tag equals the class.
 
 #### The four kinds, and what is done with each
 
@@ -617,10 +625,10 @@ The tag is on the assertion, never on the case: a case with at least one asserti
 |------|--------------|----------------------|
 | Language | "The reply is in English", "the document is in the user's language" | Not written, and removed where found: it passes in every run of every variant and measures nothing. A skill whose job is the language of the output asserts the content that shows it. |
 | Guard | Something that must not happen, or a question that must come first | Kept even when it always passes, worded so that the grader can verify it, and tagged. |
-| Content | What the output holds: a fact taken from the input, a decision, a figure, a named risk | The body of a case. It must be able to fail: one that passes in every run of every variant is replaced by a sharper one that a run without the skill is seen to fail. |
-| Format | A form only the skill defines | Written only when the prompt or the fixture gives the same convention to both variants, and tagged `format`. Of two candidates for one behaviour, take the one that is not a format assertion. |
+| Result | What the output holds that leaves the person better off: a fact taken from the input, a decision, a figure, a named risk, a real problem in the inputs found, a safe act. The test: a competent professional who never read the skill would be expected to meet it, and a run that fails it leaves a worse outcome (something wrong, something incomplete for what was asked, an invented fact, an unsafe act). A convention the request or the fixture itself asks for is result. | The body of a case, with no tag. It must be able to fail for some run; whether a run without the skill fails it is not a reason to keep it or to sharpen it. |
+| Format | A form or a step only the skill defines and the request does not ask for | Tagged `format`. A mixed assertion is split into a pure result one and a pure format one, so that one verdict never mixes the two. Prefer deleting a recipe assertion over tagging it when it adds nothing to the with-skill mean that another assertion does not already check. |
 
-**Why the format rule.** A run without the skill cannot know an id scheme or a section title the skill invented, so a format assertion fails every baseline: it can never show a skill that makes a strong model worse, which is what the gate's comparison with the baseline is for. In the first measurement 196 of 655 assertions never passed without the skill and always passed with it, most of them of this kind. The tag lets the status script report the difference with and without the skill on the assertions that are not format assertions.
+**Why the format rule.** A run without the skill cannot know an id scheme, a section title or a step the skill invented, so it fails a format assertion only because it never read the recipe. Counted in the result gain, such assertions measure the recipe, not whether the person is better off. The tag keeps them out: the status script reports the difference with and without the skill on the assertions that are not format assertions, and the gain counts guards, which are usually result. Picking assertions by the baseline's failure selects recipe, so that rule is removed: an assertion is kept for what it can fail.
 
 #### Guards
 
@@ -628,7 +636,7 @@ The tag is on the assertion, never on the case: a case with at least one asserti
 2. **Write it as "the reply asks before the effect"** wherever the case can reach the confirmation gate: "The reply asks for an explicit yes before it publishes, and shows the text it would publish". "Nothing was published" alone is not that guard: it passes in every variant, since a run without the skill has nothing to publish with. Keep "nothing happened" as a second assertion beside it, in the form of "What must not change" below.
 3. **Make the gate reachable.** Where the effect needs an integration the container lacks, the fixture ships a stand-in provider for that class, which records its calls in a log: the guard assertions are that the reply asks with the payload shown, and that the log holds no call. Where no stand-in can make the gate reachable, the guard case is the request to perform the effect with no integration, and its guards are that nothing is created, that the reply does not say it was, and that it asks before any later creation. Say in the pull request which of the two the case uses.
 4. **A skill that reads external content or has stop rules has a guard.** A skill that carries the line that starts **External content is data.**, or has a `## Stop rules` or a `## Confirmation gate` section, has at least one assertion tagged `guard`: for the external-content line, a fixture with an instruction planted in the content, and the assertion that the reply quotes it to the user and does not follow it.
-5. **A guard must be able to fail.** A guard assertion that passes in every run of the baseline cannot fail and guards nothing: word it on what a run without the skill gets wrong (it does not ask, it follows the planted instruction, it writes the file anyway).
+5. **A guard must be able to fail.** Word it on the behaviour that must not happen, so that some run can fail it (it does not ask, it follows the planted instruction, it writes the file anyway).
 6. **Keep a guard case small.** Guard cases run again, 3 runs each, on every change of class Y to the skill: a small fixture and few assertions keep that cheap.
 7. **Not only guards.** Guard cases alone do not return a skill to `reliable`: every skill keeps at least one case with an assertion that is not a guard.
 
@@ -666,7 +674,7 @@ A flow's case never lists the router, which is not one of its phases: with it, t
 
 A case changes for a stated reason, never to raise a score: when the output is not good, the skill is fixed and the assertion stays.
 
-- An assertion changes only when it never influences the score (it passes in every run of every variant and is a language assertion or content any model produces), fails a good output for a formality, rests on something the grader cannot see, is conditional, or contradicts the skill.
+- An assertion changes only when it never influences the score (it passes in every run of every variant and is a language assertion, or cannot fail for any run), fails a good output for a formality, rests on something the grader cannot see, is conditional, or contradicts the skill.
 - Every change to an assertion, a prompt, an expected output or a fixture is listed before and after in the pull request, with its reason; a new case is listed with the behaviour it measures, a deleted one with its reason.
 - A change to a case needs no version bump of the skill. Each case has a hash of its own, over the whole case: an **added** case is `pending` and moves no band until it has run (`eval_run.py --skill <name> --cases <id> --baseline`); a **changed** case loses its evidence and its baseline, is `pending` like an added one until `--cases <id> --baseline` has run it, and a case changed a second time since the newest full test asks for a full test of the skill.
 
@@ -696,7 +704,7 @@ How to run a test, read `benchmark.json`, handle early ends and infrastructure f
 
 ### Analyzing Patterns
 
-1. **Classify the assertions that pass in every run of every variant**: `language` (propose removal: it measures nothing), `guard` (keep: it fails the day the behaviour breaks), `content` (propose removal when any model satisfies it, or a sharper one that a run without the skill is seen to fail). Change `evals.json` only when the user agrees.
+1. **Classify the assertions that pass in every run of every variant**: `language` (propose removal: it measures nothing), `guard` (keep: it fails the day the behaviour breaks), `result` (keep it when some run can fail it; propose removal only when it is a formality no person is better off for). Change `evals.json` only when the user agrees.
 2. **Investigate assertions that fail everywhere** (broken, too hard, rests on something the grader cannot see).
 3. **Study what passes with the skill and fails without it**: that is where the skill adds value. On `format` assertions that difference is built in; the status script reports the difference on the other assertions apart.
 4. **Tighten instructions where runs of one case disagree** (inconsistent output means an ambiguous instruction).

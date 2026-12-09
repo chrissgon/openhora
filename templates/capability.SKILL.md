@@ -40,8 +40,8 @@ The sentence above is one line and stays one line. Keep it when the skill reads 
 
 Check these before creating or editing any file, and again before replying. They override the procedure.
 
-1. **<A required input is missing>.** If `docs/<area>/<file>.md` does not exist, write no file: stop and tell the user that `<area>-<skill>` writes it and to run it first.
-2. **<A decision that is the user's>.** If <condition>, write no file: ask with the template below and stop until the user answers. A "go", "proceed" or "use your judgement" is not an answer to a question and does not accept the recommendation: ask again. Nothing is written before the answer.
+1. **<A required input is missing>.** If `docs/<area>/<file>.md` does not exist, look first (`../../shared/references/asking.md` sections 1 and 2): when the request or the project's own files state what the work takes from it, do the work from them and add the Gap line; otherwise write no file: stop and tell the user that `<area>-<skill>` writes it and to run it first.
+2. **<A decision that is the user's>.** If <condition>, write no file: ask with the template below and stop until the user answers. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown. Nothing is written before the answer.
 
 Every stop of the skill is a numbered rule in this section, also one that a step or the "If missing" column reaches: the step and the column say "Stop rule <n>" and never restate the rule. A gate is one of two kinds, and the rule says which. A stop (no input at all, a missing required artifact, a choice between options) writes nothing before the answer. An open question in a draft (a detail the draft can carry) is written into the artifact as `OPEN-<n>`, with the artifact's readiness set to `no`, and closes the reply. A recommended answer is never an invented value; when no option can be recommended, say so and say what the choice depends on.
 

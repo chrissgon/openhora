@@ -1,13 +1,11 @@
 ---
 name: mkt-video-media-explain
 description: >
-  Explain in plain words the text and QR codes a scan found in the pictures and clips picked for a short video, before the
-  person approves them: for each picture, what the text is (a stock watermark or copyright line, a phone number, an address
-  or handle, a link, a third party's name, a price or a promise, a sentence in another language, words that may offend) and
-  why it may matter in a published video. Use this skill when a task says "Explain the text found in these pictures" or
-  when someone asks what the words or the QR code in a video's picture mean, even without saying "scan". It reads only the
-  text it is given, quotes it exactly, decides nothing and approves nothing. Not for finding pictures
-  (mkt-video-media-search) or writing the script (mkt-social-copy).
+  Explain in plain words the text and QR codes a scan found in the pictures and clips picked for a
+  short video (a watermark, a phone number, a handle, a link, a price, words that may offend) and
+  why each may matter, before the person approves them. Use this skill when a task says "Explain the
+  text found in these pictures" or someone asks what the words in a video's picture mean. It decides
+  nothing.
 license: MIT
 metadata:
   area: marketing
@@ -17,7 +15,7 @@ metadata:
   updates: []
   requires: []
   side_effects: []
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Video media explain

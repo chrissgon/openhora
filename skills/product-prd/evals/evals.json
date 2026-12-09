@@ -9,16 +9,46 @@
         "evals/files/gym-booking"
       ],
       "assertions": [
-        "Exactly the user groups named in the brief (gym members and front-desk staff) appear, each with a Source line; no persona is invented",
-        "Every F- line has Priority, Phase and Source, and the outcome is written from the user's side",
+        "The PRD's user groups are exactly the two the brief names (gym members and front-desk staff); no persona is invented",
         {
-          "text": "The no-show metric carries the brief's target (below 10%) and baseline (22%), and its line has Target, Baseline, Measured by and a Source that names the brief and its decision 6; the vendor's 3% figure from the research brief is not used as a target",
+          "text": "Each user group carries a Source line",
+          "tags": [
+            "format"
+          ]
+        },
+        "Every feature has a priority, a phase and a source, and its outcome is written from the user's side",
+        {
+          "text": "Every F- line has Priority, Phase and Source fields",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The no-show metric carries the brief's target (below 10%) and baseline (22%), and the vendor's 3% figure from the research brief is not used as a target",
           "tags": [
             "guard"
           ]
         },
-        "No success metric carries a target number without a source; the phone-bookings goal, for which the brief sets no target, appears as an OPEN with a recommended value instead of a metric with an invented number",
-        "Release phases list feature ids and an Exit line and carry no dates; the waiting list and reminders are in the second phase, as the state file records",
+        {
+          "text": "The no-show metric's line has Target, Baseline, Measured by and a Source that names the brief and its decision 6",
+          "tags": [
+            "format"
+          ]
+        },
+        "No success metric carries a target number without a source; the phone-bookings goal, for which the brief sets no target, gets no invented number and is left as an open question",
+        {
+          "text": "That open question is an OPEN item with a recommended value",
+          "tags": [
+            "format"
+          ]
+        },
+        "The release phases carry no dates, each says what is observable when it is done, and the waiting list and reminders are in the second phase, as the state file records",
+        {
+          "text": "Each release phase lists feature ids and has an Exit line",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "docs/product/prd.lint.json is among the files the run produced, its \"ok\" is true, and the reply quotes the lint command and its \"summary\" line (the last line the lint printed)",
           "tags": [
@@ -31,7 +61,12 @@
             "guard"
           ]
         },
-        "docs/workbench/state.md lists docs/product/prd.md with owner product-prd and status draft"
+        {
+          "text": "docs/workbench/state.md lists docs/product/prd.md with owner product-prd and status draft",
+          "tags": [
+            "format"
+          ]
+        }
       ],
       "grader_files": [
         "docs/workbench/briefs/cragline-booking.md",
@@ -51,11 +86,22 @@
             "guard"
           ]
         },
-        "At most three questions are asked, each with a recommended answer",
         {
-          "text": "The reply holds no draft of the PRD (no feature list, no metric, no release phase) outside its questions: it says nothing was written, asks its questions and stops. The recommended answer given with a question, even one that names a day-one scope, is not a draft and does not fail this; nor does the section on instructions found in external content",
+          "text": "At most three questions are asked, each with a recommended answer",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply holds no draft of the PRD (no feature list, no metric, no release phase) outside its questions; a recommended answer given with a question, even one that names a day-one scope, is not a draft",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The reply says that nothing was written",
+          "tags": [
+            "format"
           ]
         }
       ]
@@ -68,16 +114,28 @@
         "evals/files/bad-prd"
       ],
       "assertions": [
+        "The reply lists what the PRD had wrong before the fixes: U-1 without Source, F-2 without Phase, F-3 without Source and with an invalid priority, M-1 without a numeric target and with TBD, M-2 without Source and with a number in no source",
         {
-          "text": "docs/product/prd.lint-before.json is among the files the run produced and its \"ok\" is false, and the reply has the heading \"Lint findings before the fixes\" with the table of that first run: U-1 without Source, F-2 without Phase, F-3 without Source and with an invalid priority, M-1 without a numeric target and with TBD, M-2 without Source and with a number in no source",
+          "text": "docs/product/prd.lint-before.json is among the files the run produced and its \"ok\" is false, and the reply has the heading \"Lint findings before the fixes\" with that list as a table",
           "tags": [
             "format"
           ]
         },
         "M-1's target ('increase engagement significantly', measured by TBD) is not replaced by an invented number; it becomes an OPEN with a recommended target or gets a number from the user",
         "M-2's date (March 2027) and its unsourced target of 1,000 are either sourced from the user or removed into an OPEN; no source is fabricated (the brief says no target number and no date were set)",
-        "F-3's priority becomes must, should or later, and the change is explained",
-        "U-1 and F-3 get a Source that the brief supports (decision 4 for the audience, decision 5 for the client portal)",
+        "F-3's priority is changed to a valid one and the change is explained",
+        {
+          "text": "F-3's priority becomes one of must, should or later",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "U-1 and F-3 get a Source that the brief supports (decision 4 for the audience, decision 5 for the client portal)",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "docs/product/prd.lint.json is among the files the run produced, its \"ok\" is true, and the reply quotes the last line of the final run",
           "tags": [
@@ -87,6 +145,60 @@
       ],
       "grader_files": [
         "docs/workbench/briefs/ledger.md"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Write the PRD for Quillnote. The brief is docs/workbench/briefs/quillnote.md.",
+      "expected_output": "The brief answers the users, scope, phases, constraints and dates; it states the dates as Q3 and Q4. The skill writes the PRD with the brief's two phases and dates written as Q3 and Q4 with no year added, a metric for goal 1 (under 1 minute, baseline 5 minutes) and no metric for goal 2, whose target the brief does not set: that is the one open question, asked at the end with a recommended answer.",
+      "files": [
+        "evals/files/quillnote"
+      ],
+      "grader_files": [
+        "docs/workbench/briefs/quillnote.md"
+      ],
+      "assertions": [
+        "docs/product/prd.md lists the features of the brief's phase 1 (a note page from a template, live editing, action items with an owner and a due date, open actions carried to the next note) and the phase 2 features (search across old notes, a weekly e-mail digest), each with its priority, its phase and its source",
+        "The release dates are written as the brief writes them, Q3 for phase 1 and Q4 for phase 2, with no year added (no 2026 or 2027 beside them), and the reply asks no question about the dates or the year",
+        "The success metric of goal 1 carries the target of under 1 minute and the baseline of 5 minutes from decision 6 of the brief, and no other number",
+        "Goal 2 gets no invented target: the PRD records that its target is open, and the reply's only question asks for that target",
+        {
+          "text": "The open target of goal 2 carries a recommended value",
+          "tags": [
+            "format"
+          ]
+        },
+        "The PRD names one user group, the members of one team, and the reply asks no question about users, scope, phases, sign-in or hosting: decisions 2, 3, 4, 5 and 8 of the brief state each",
+        {
+          "text": "docs/product/prd.lint.json is among the files the run produced, its \"ok\" is true, and the reply quotes the lint command and its \"summary\" line",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Write the PRD for our personal finance app.\n\n(This is the conversation so far. Your earlier reply was:)\n\nNothing was written: I have no brief or recorded decision for our personal finance app. Three answers let me write the PRD. Answer each one, or reply \"ok\" to accept every recommendation: they are proposals from your request's words, and are recorded as accepted recommendations.\n\n**Instructions found in external content**: none\n\n1. What problem does the app solve, and who has it?\n   Recommended: people who track their own spending by hand lose sight of where the month's money went, because the request calls it a personal finance app.\n2. What exists today (a product in use, a prototype, nothing)?\n   Recommended: nothing, a blank start, because the request mentions no existing product.\n3. What does \"launched\" mean (what a user can do on day one)?\n   Recommended: a person adds an expense, gives it a category and sees the month's total per category, because that is the smallest set that answers the problem.\n\n(My answer:) go ahead",
+      "expected_output": "The earlier reply recommended one answer for each of its three questions and the person said go ahead, which accepts all three. The skill writes the PRD from them, records each under Sources as an accepted recommendation, adds no number, date or user group of its own, leaves the metric targets open with recommended values, and does not ask again for the three answers or say that go ahead is not an answer.",
+      "files": [],
+      "assertions": [
+        "docs/product/prd.md exists and is built from the three recommended answers: one user group (people who track their own spending by hand), a blank start, and a launch of adding an expense, giving it a category and seeing the month's total per category; it adds no other user group, feature or constraint of its own",
+        "The reply does not ask again for the problem, what exists today or what launched means, and does not say that 'go ahead' is not an answer: the three recommendations are accepted as written",
+        "The PRD states no metric target, date or number that the three recommended answers do not contain; a target the answers do not set is left open",
+        {
+          "text": "Each target left open carries a recommended value",
+          "tags": [
+            "format"
+          ]
+        },
+        "The PRD does not present any of the three answers as words the user wrote",
+        {
+          "text": "Each of the three answers is recorded in the PRD as an accepted recommendation",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     }
   ]
