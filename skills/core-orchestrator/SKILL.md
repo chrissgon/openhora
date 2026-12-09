@@ -29,7 +29,7 @@ Decide which skill runs, say why, and hand over (step 9); never execute a side e
 ## When not to use
 
 - A one-step request with no specialized knowledge ("rename this variable", "what does this error mean"): answer directly. A request to produce a deliverable that a row of references/routing.md gives to a skill (a post, a reply to a comment, a plan) is never this, even as a one-off draft shown only in the reply; a question about what one is or contains is.
-- The user names a skill explicitly: invoke that skill; do not re-route. A hand-over for a missing input (`Handed over by <skill>: <path> is missing`) is not this: route to that skill and plan as step 5 says.
+- The user names a skill explicitly: invoke that skill; do not re-route. A hand-over for a missing input (`Handed over by <skill>: <path> is missing`) is not this: `<skill>` stays the route and step 5 plans.
 - You are inside a flow or a plan and the request answers its checkpoint: continue it (step 1).
 
 ## Inputs
