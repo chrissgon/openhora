@@ -31,7 +31,7 @@ sys.path.insert(0, HERE)
 FOLDER = "publish-notices"
 NOTICE_KEYS = ("version", "key", "platform", "slot", "status", "code", "post_url", "first_comment", "approved_sha256", "at")
 STATUS = ("published", "failed", "missed")
-CODES = ("not_configured", "already_published", "outcome_unknown", "snapshot_changed", "provider_failed", "missed", "too_early")
+CODES = ("not_configured", "already_published", "outcome_unknown", "snapshot_changed", "provider_failed", "missed", "too_early", "account_changed")
 FIRST_COMMENT = (None, "none", "posted", "failed")
 KEY = re.compile(r"[a-z0-9][a-z0-9.-]{0,79}")
 SHA256 = re.compile(r"[0-9a-f]{64}")

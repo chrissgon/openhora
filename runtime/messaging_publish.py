@@ -25,7 +25,6 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import phrases  # noqa: E402
-import project_config  # noqa: E402
 import publish_notice  # noqa: E402
 
 
@@ -48,7 +47,7 @@ class Notices:
             if not settings or not settings["senders"]:
                 continue
             try:
-                data_dir = project_config.load(project["path"])["data_dir"]
+                data_dir = bridge.ops.config(project["path"])["data_dir"]
             except Exception:      # noqa: BLE001 - no readable configuration: no data folder, so nothing was scheduled for this project
                 continue
             chats = [c for c in settings["senders"] if bridge.ops.operations.permitted("pending", "messaging", settings["policy"], None, bridge.key(c))]
@@ -70,12 +69,11 @@ class Notices:
         if (path, chat) in self.told:
             return True
         bridge = self.bridge
-        with bridge.sentences_for(chat, project):
-            key, fields = publish_notice.phrase(record)
-            text = bridge.t(key, project=project, chat=chat, **fields)
-            if record["status"] == "failed":
-                text += "\n" + bridge.t(publish_notice.next_key(record), project=project, chat=chat)
-            sent = bridge.reply(chat, text, project)
+        key, fields = publish_notice.phrase(record)
+        text = bridge.t(key, project=project, chat=chat, **fields)      # the project's language is read by `t` from the project and the chat
+        if record["status"] == "failed":
+            text += "\n" + bridge.t(publish_notice.next_key(record), project=project, chat=chat)
+        sent = bridge.reply(chat, text, project)
         if sent is True:
             self.told.add((path, chat))
             return True

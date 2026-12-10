@@ -70,7 +70,7 @@ if "--check" in seen:
     if mode.get("check_exit"):
         print("the token is missing: run auth.py", file=sys.stderr)
         sys.exit(mode["check_exit"])
-    print(json.dumps(mode.get("check") or {"ready": True, "platform": "linkedin", "token_expires_at": EXPIRES}))
+    print(json.dumps(mode.get("check") or {"ready": True, "platform": "linkedin", "token_expires_at": EXPIRES, "person_urn": "urn:li:person:standin"}))
     sys.exit(0)
 if verb != "publish":
     usage("give a verb")

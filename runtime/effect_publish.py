@@ -12,7 +12,7 @@ has one module for a word, so this module is the registry's row and holds both:
                                 is the one a handler hands to ops.execute_under_policy; `GATE` is False, so no skill's confirmation gate opens
                                 an effect of this kind (a skill that publishes still opens a review, as before). effect_reply.py is not edited.
   the step path (new)           a post prepared by a step task of the kind `publish-post` (runtime/step_publish_post.py), approved by the hash of
-                                its exact content, published now and once. The names of runtime/effect_send.py: the document (runtime/
+                                its exact content, scheduled once for its slot, where a job publishes it. The names of runtime/effect_send.py: the document (runtime/
                                 publish_document.py: `document`, `check`, `title`, `body`, `summary`), `describe`, `execute`, and
                                 PROVIDER_CLASS, GATE, POLICY, STEP, NOTHING_DONE, FORGETS_KEYS, `preflight`, `caller`, `idempotency_key`,
                                 `is_long`, `on_cards`, APPROVAL_GROUP.
@@ -83,10 +83,14 @@ SCHEDULE_TIMEOUT = 120
 SCHEDULER_PASSES = ("SCHEDULER_HOME", "UV_PYTHON", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "SCHEDULER_UNITS_DIR")      # what the scheduler reads from its environment
 CALL_TIMEOUT = 420        # seconds: an image upload, the post, and the first comment's retries
 CHECK_TIMEOUT = 90
-UNKNOWN_NEXT = ("the outcome is unknown: look at the profile for the post. The effect stays open. Approving it again with the same hash asks the "
-                "provider's ledger first: a key it holds as published is not published again. A key it holds as pending stays blocked, for this "
-                "path and for the publishing skill's job, until you settle it with the provider's `resolve` verb (providers/publisher/README.md): "
-                "give it the post's id if the post is there, or --not-published if it is not, after which approving again publishes it")
+UNKNOWN_NEXT = ("the outcome is unknown: look at the profile for the post. The effect stays open and nothing was scheduled by this attempt. Approving "
+                "it again with the same hash asks the provider's ledger first: a key it holds as published is not scheduled again. A key it holds "
+                "as pending stays blocked, for this path and for the publishing skill's job, until you settle it with the provider's `resolve` verb "
+                "(providers/publisher/README.md): give it the post's id if the post is there, or --not-published if it is not, after which "
+                "approving again schedules it")
+SCHEDULE_UNKNOWN_NEXT = ("the scheduler did not answer the call that sets the job, so the job `{job}` MAY exist and publish the post at its slot. "
+                         "The effect stays open. Read the scheduler's `list`: if the job is there and the post should not go out, cancel it with the "
+                         "scheduler's `cancel --id {job} --confirmed`; if it is not there, approve again with the same hash")
 STALE_NOTE = ("Nothing was published by this attempt: the post file, its first comment or its image is not what the task read (it was edited, "
               "replaced or can no longer be built). The task starts over from the step that reads; start it again to be asked about the post as it "
               "is now.")
@@ -174,21 +178,21 @@ def _platform_in(args) -> str:
 class Call:
     """The `call(verb, args)` that reaches the publisher the platform in `args` resolves to, and, beside it, `build`, which runs the publishing
     skill's script for a document. The provider starts with the minimum environment and the data folder's variable: no secret of this process
-    reaches it (it reads its token from the secret store). A call that timed out while publishing is `unknown`; any other failure is one with a
-    reason, and `execute` reads the ledger to know what it left."""
+    reaches it (it reads its token from the secret store). This call refuses any argument list that holds `--confirmed` (the runtime never
+    publishes: only the job does); `scheduler` is the scheduler's, and a `--confirmed` call of it that times out is `unknown` (the job may exist)."""
 
     def __init__(self, cfg: dict, root: str):
         self.cfg, self.root = cfg, root
 
     def __call__(self, verb, args):
         platform = _platform_in(args)
+        if "--confirmed" in args:      # the runtime never publishes: `publish --confirmed` is the job's alone (runtime/publish_job.py)
+            raise effects.EffectError("deviation", f"{verb}: the runtime does not call the publisher with --confirmed; only the scheduled job publishes")
         resolve = _resolve(self.root)
         try:
             return resolve.call(publish_payload.publisher_class(platform), verb, args, root=self.root, timeout=CALL_TIMEOUT,
                                 env=publish_payload.environment(resolve, platform))
         except resolve.ProviderCallError as e:
-            if e.kind == "timeout" and "--confirmed" in args:
-                raise UnknownError(f"{verb}: {e.reason}") from None
             raise effects.EffectError({"usage": "usage", "not-configured": "not-configured"}.get(e.kind, "provider"), f"{verb}: {e.reason}") from None
 
     def build(self, doc: dict, project: str, work_dir=None):
@@ -201,6 +205,11 @@ class Call:
             return resolve.call("scheduler:job", verb, args, root=self.root, timeout=SCHEDULE_TIMEOUT,
                                 env=resolve.provider_environment("scheduler:job", None, SCHEDULER_PASSES))
         except resolve.ProviderCallError as e:
+            if e.kind == "timeout" and "--confirmed" in args:      # the job MAY have been set: the effect stays open and says how to look
+                job = args[args.index("--id") + 1] if "--id" in args and args.index("--id") + 1 < len(args) else "publish-<key>"
+                error = UnknownError(f"the scheduler: {verb}: {e.reason}")
+                error.next = SCHEDULE_UNKNOWN_NEXT.format(job=job)
+                raise error from None
             raise effects.EffectError("not-configured" if e.kind == "not-configured" else "provider", f"the scheduler: {verb}: {e.reason}") from None
 
     def job_facts(self, doc: dict) -> dict:
@@ -273,7 +282,9 @@ def execute(doc: dict, approval: dict, call, key: str, work_dir=None, project=No
         shown = call("publish", args + ["--dry-run"])
         if not publish_document.same_dry_run(doc["dry_run"], publish_document.stable_dry_run(shown, (built.folder,))):
             raise effects.EffectError("deviation", "the provider would publish something other than the post that was previewed: nothing is published")
-        if doc["ledger"] is not None and shown.get("ledger") != doc["ledger"]:
+        if doc["ledger"] is None:      # the job is given the ledger the document names; with none named it could publish under another one
+            raise effects.EffectError("deviation", "the post was prepared with no ledger named: nothing is scheduled; prepare it again")
+        if shown.get("ledger") != doc["ledger"]:
             raise effects.EffectError("deviation", "the publisher's ledger is not the one the post was prepared with: nothing is published")
         why = getattr(call, "ledger_problem", lambda doc, args: None)(doc, args)
         if why:

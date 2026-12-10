@@ -391,6 +391,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `publish_job.py`: The job the scheduler runs at the slot of an approved post (PB18), the only code that calls `publish --confirmed`: stdlib only, run from the scheduler's verified copy with the runtime stopped; checks the time window (1 minute early to 15 minutes late, else `missed`), the hashes of its copies and of the image in the project, the publisher's check and dry run, then publishes under the skill's key and ledger and leaves one closed record of the outcome in `<data dir>/publish-notices/pending/`.
 
+`publish_withdraw.py`: Withdrawing a scheduled post (PB18): cancels the job `publish-<key>` through the scheduler's own `cancel` (dry run, then confirmed) when its request is cancelled, its decision rejected or its request cancelled while the job was being set; reports `cancelled` or `not_cancelled` with the way to do it by hand, and never raises.
+
 `publish_notice.py`: The record the job leaves, read and checked (PB18): its closed form, the files waiting, moving one to `sent/`, and the phrase keys of the notices (published with its address, failed with the closed code and the next step, missed with the question).
 
 `messaging_publish.py`: The messaging bridge's part of the notices of a scheduled publication (PB18): at each tick it sends each valid record to the project's listed senders as a message with no button and moves it to `sent/` once every sender was told; a failed send is tried again.

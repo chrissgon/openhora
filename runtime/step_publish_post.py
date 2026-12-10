@@ -140,7 +140,8 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
     try:
         doc = publish_document.document(task_id=ctx.task_id, provider=provider, platform=platform, content=content, slot=post["at"], text=post["text"],
                                         comment=post["comment"], image=image, checks=facts["checks"],
-                                        token_expires_at=expires if isinstance(expires, str) and expires else None, ledger=shown["ledger"],
+                                        token_expires_at=expires if isinstance(expires, str) and expires else None,
+                                        person_urn=ready.get("person_urn") if isinstance(ready.get("person_urn"), str) and ready.get("person_urn") else None, ledger=shown["ledger"],
                                         dry_run=shown["dry_run"])
     except Exception as e:      # an EffectError of the document: its reason names a limit, never the content
         raise steps.StepFailure("content_refused", "post", "", str(getattr(e, "reason", ""))[:200]) from None

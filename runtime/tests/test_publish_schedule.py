@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 import standin_tree as st
-from test_publish_post import (CONTENT, COMMENT, IMAGE, KEY, PNG, SLOT, SLOT_AT, TEXT, add, approve, calls, confirmed, content_file, effect_doc,  # noqa: F401
+from test_publish_post import (CONTENT, cancel_calls, COMMENT, IMAGE, KEY, PNG, SLOT, SLOT_AT, TEXT, add, approve, calls, confirmed, content_file, effect_doc,  # noqa: F401
                                effect_publish, effects, fire, ledger, mode, notices, ops, ops_core, ops_step_effects, opened, pending_of, posts,
                                publish_job, publish_notice, publish_schedule, run_skill_job, run_task, scheduled_jobs, sha, task_state, world)
 
@@ -294,7 +294,7 @@ def test_a_failed_dry_run_publishes_nothing(world):
     def runner(cmd, timeout):
         seen.append(list(cmd))
         if "--check" in cmd:
-            return 0, {"ready": True}, ""
+            return 0, {"ready": True, "person_urn": "urn:li:person:standin"}, ""
         return 1, {}, "the provider failed"
     assert fire_at(world, SLOT_AT, runner=runner) == 1
     assert not any("--confirmed" in c for c in seen) and notices(world)[0]["code"] == "provider_failed"
@@ -306,7 +306,7 @@ def test_an_address_that_is_not_in_the_platforms_form_is_not_shown_but_the_post_
 
     def runner(cmd, timeout):
         if "--check" in cmd:
-            return 0, {"ready": True}, ""
+            return 0, {"ready": True, "person_urn": "urn:li:person:standin"}, ""
         if "--dry-run" in cmd:
             return 0, {"existing_status": None}, ""
         return 0, {"post_url": "https://evil.example/anything", "first_comment": {}}, ""
@@ -488,6 +488,10 @@ class FakeBridge:
             def permitted(*args):
                 return True
 
+        @staticmethod
+        def config(path):
+            return ops_core.context(path)["cfg"]
+
     def __init__(self, project, senders=("telegram-1",), answers=None):
         self.projects, self.ops, self.sent, self.logged = [project], self.Ops(), [], []
         self.senders, self.answers = list(senders), answers or {}
@@ -582,3 +586,174 @@ def test_no_chat_hears_when_the_project_lists_no_sender(world):
     bridge = FakeBridge({"id": "p1", "path": world["path"]}, senders=())
     deliver(world, bridge)
     assert bridge.sent == [] and len(notices(world)) == 1, "the record waits: nothing is lost"
+
+
+# --- the review of PB18: withdrawing, an unknown schedule, the account, the bound read again, the one caller, the ledger, a second firing -------------
+
+
+def scheduler_mode(world, **values):
+    (world["tree"] / "providers" / "scheduler" / "mode.json").write_text(json.dumps(values), encoding="utf-8")
+
+
+def request_of(world, task):
+    ctx = ops_core.context(world["path"])
+    return ctx["store"].task_get(ctx["conn"], task)["parent_id"]
+
+
+def test_the_scheduled_result_and_the_card_say_how_to_withdraw_the_post_by_hand(world):
+    task, item = opened(world)
+    assert f"cancel --id publish-{KEY} --confirmed" in item["body"] and "--dry-run" in item["body"]
+    done = approve(world, item)
+    assert f"cancel --id publish-{KEY} --confirmed" in done["result"]["withdraw"]
+
+
+def test_a_request_cancelled_after_the_post_was_scheduled_cancels_the_job_through_the_scheduler_and_nothing_is_published(world):
+    task, item = opened(world)
+    approve(world, item)
+    assert [j["id"] for j in scheduled_jobs(world)] == [f"publish-{KEY}"]
+    out = ops.cancel(world["path"], request_of(world, task), channel="page")
+    assert [(w["job"], w["state"]) for w in out["withdrawn"]] == [(f"publish-{KEY}", "cancelled")]
+    assert scheduled_jobs(world) == [], "the job is gone: there is nothing for the scheduler to fire"
+    assert [c[c.index("--id") + 2] for c in cancel_calls(world)] == ["--dry-run", "--confirmed"], "the scheduler's own verb: its dry run, then confirmed"
+    nothing_published(world)
+
+
+def test_a_rejected_decision_whose_job_may_exist_cancels_it(world, monkeypatch):
+    """A confirmed scheduler call that timed out leaves the effect open and a job that may exist; rejecting the decision cancels the job."""
+    task, item = opened(world)
+    monkeypatch.setattr(effect_publish, "SCHEDULE_TIMEOUT", 2)
+    scheduler_mode(world, hang_confirmed=6)
+    with pytest.raises(ops_core.OpsError) as unknown:
+        approve(world, item)
+    assert [j["id"] for j in scheduled_jobs(world)] == [f"publish-{KEY}"], "the call timed out after the job was set"
+    scheduler_mode(world)
+    out = ops.reject(world["path"], item["id"], "not this one")
+    assert [w["state"] for w in out["withdrawn"]] == ["cancelled"] and scheduled_jobs(world) == []
+    assert task_state(world, task) == "cancelled"
+    nothing_published(world)
+
+
+def test_a_withdrawal_the_scheduler_refuses_is_told_with_the_way_to_do_it_by_hand_and_the_cancel_still_stands(world):
+    task, item = opened(world)
+    approve(world, item)
+    scheduler_mode(world, cancel_fails=True)
+    out = ops.cancel(world["path"], request_of(world, task), channel="page")
+    [withdrawn] = out["withdrawn"]
+    assert withdrawn["state"] == "not_cancelled" and f"cancel --id publish-{KEY} --confirmed" in withdrawn["by_hand"] and withdrawn["reason"]
+    assert [j["id"] for j in scheduled_jobs(world)] == [f"publish-{KEY}"], "still scheduled: the person is told how to cancel it by hand"
+
+
+def test_a_request_that_scheduled_nothing_makes_no_call_to_the_scheduler_when_it_is_cancelled(world):
+    task, item = opened(world)
+    out = ops.cancel(world["path"], request_of(world, task), channel="page")
+    assert "withdrawn" not in out and cancel_calls(world) == []
+
+
+def test_a_confirmed_scheduler_call_that_times_out_is_unknown_says_the_job_may_exist_and_how_to_look_and_cancel(world, monkeypatch):
+    task, item = opened(world)
+    monkeypatch.setattr(effect_publish, "SCHEDULE_TIMEOUT", 2)
+    scheduler_mode(world, hang_confirmed=6)
+    with pytest.raises(ops_core.OpsError) as refused:
+        approve(world, item)
+    text = str(refused.value)
+    assert "MAY exist" in text and "`list`" in text and f"cancel --id publish-{KEY} --confirmed" in text, text
+    assert "tries again" not in text, "it is not the 'nothing happened' refusal"
+    ctx = ops_core.context(world["path"])
+    assert ctx["store"].pending_get(ctx["conn"], item["id"])["status"] == "open" and task_state(world, task) == "waiting"
+    nothing_published(world)
+
+
+def test_a_scheduler_call_that_fails_without_confirming_is_a_plain_provider_refusal_not_unknown(world):
+    opened(world)
+    call = effect_publish.caller(ops_core.context(world["path"])["cfg"], ops_core.ROOT)
+    scheduler_mode(world, exit=1)
+    with pytest.raises(effects.EffectError) as refused:
+        call.scheduler("schedule", ["--id", "x", "--dry-run"])
+    assert refused.value.kind == "provider"
+
+
+def test_the_account_the_check_names_is_in_the_document_and_the_hash_and_is_given_to_the_job(world):
+    task, item = opened(world)
+    doc = effect_doc(world, task)
+    assert doc["person_urn"] == "urn:li:person:standin" and "urn:li:person:standin" in item["body"]
+    other = {**doc, "person_urn": "urn:li:person:another"}
+    assert effect_publish.sha(effects._text(other)) != effect_publish.sha(effects._text(doc)), "the approval's hash covers the account"
+    approve(world, item)
+    argv = job_of(world)["argv"]
+    assert argv[argv.index("--person-urn") + 1] == "urn:li:person:standin"
+
+
+def test_a_job_whose_check_names_another_member_publishes_nothing_and_says_so(world):
+    task, item = opened(world)
+    approve(world, item)
+    mode(world, check={"ready": True, "platform": "linkedin", "token_expires_at": "2099-01-01T00:00:00Z", "person_urn": "urn:li:person:another"})
+    assert fire(world) == 1
+    [notice] = notices(world)
+    assert notice["status"] == "failed" and notice["code"] == "account_changed" and publish_notice.valid(notice)
+    nothing_published(world)
+    assert publish_notice.next_key(notice) == "PUB_NEXT_ACCOUNT_CHANGED"
+    assert "account" in st.load("phrases").text("PUB_NEXT_ACCOUNT_CHANGED", {}).lower()
+
+
+def test_a_job_whose_check_names_no_member_at_all_publishes_nothing_either(world):
+    task, item = opened(world)
+    approve(world, item)
+    mode(world, check={"ready": True, "platform": "linkedin", "token_expires_at": "2099-01-01T00:00:00Z"})
+    assert fire(world) == 1 and notices(world)[0]["code"] == "account_changed"
+    nothing_published(world)
+
+
+def test_the_fifteen_minute_bound_is_read_again_right_before_the_publishing_call(world):
+    """The check and the dry run are slow: at the start it is 14 minutes after the slot, at the call it is 16. Nothing is published, and it is `missed`."""
+    task, item = opened(world)
+    approve(world, item)
+    clock = [SLOT_AT + datetime.timedelta(minutes=14)]
+
+    def slow(cmd, timeout):
+        done = publish_job.run(cmd, timeout)
+        clock[0] += datetime.timedelta(minutes=1)      # every call to the publisher takes a minute
+        return done
+    code = publish_job.main(job_of(world)["argv"][2:], now=clock[0], runner=slow, clock=lambda: clock[0])
+    assert code == 1
+    [notice] = notices(world)
+    assert notice["status"] == "missed" and notice["code"] == "missed"
+    nothing_published(world)
+
+
+def test_the_bound_still_publishes_when_the_calls_are_fast_enough(world):
+    task, item = opened(world)
+    approve(world, item)
+    assert fire(world, minutes=14) == 0 and len(posts(world)) == 1
+
+
+def test_the_runtime_refuses_to_call_the_publisher_with_confirmed_and_never_reaches_it(world):
+    cfg = ops_core.context(world["path"])["cfg"]
+    call = effect_publish.caller(cfg, ops_core.ROOT)
+    with pytest.raises(effects.EffectError) as refused:
+        call("publish", ["--platform", "linkedin", "--text-file", "/nowhere", "--idempotency-key", KEY, "--confirmed"])
+    assert refused.value.kind == "deviation" and "only the scheduled job publishes" in refused.value.reason
+    assert calls(world) == [], "the stand-in publisher was not started"
+    nothing_published(world)
+
+
+def test_a_document_with_no_ledger_is_never_scheduled(world):
+    task, item = opened(world)
+    doc = {**effect_doc(world, task), "ledger": None}
+    cfg = ops_core.context(world["path"])["cfg"]
+    good = {"scope": "action", "status": "pending-execution", "payload_sha256": effect_publish.sha(effects._text(doc))}
+    call = effect_publish.caller(cfg, ops_core.ROOT)
+    with pytest.raises(effects.EffectError) as refused:
+        effect_publish.execute(doc, good, call, doc["idempotency_key"], cfg["data_dir"], project=cfg["project"])
+    assert refused.value.kind == "deviation" and "no ledger" in refused.value.reason
+    nothing_published(world)
+    assert scheduled_jobs(world) == []
+
+
+def test_a_second_firing_of_the_same_job_after_a_publication_is_already_published_and_makes_no_second_confirmed_call(world):
+    task, item = opened(world)
+    approve(world, item)
+    argv = job_of(world)["argv"][2:]
+    assert fire(world) == 0 and len(confirmed(world)) == 1
+    again = publish_job.main(argv, now=SLOT_AT + datetime.timedelta(minutes=1))
+    assert again == 1 and len(confirmed(world)) == 1 and len(posts(world)) == 1, "no second confirmed call, no second post"
+    assert [n["code"] for n in notices(world)] == [None, "already_published"]

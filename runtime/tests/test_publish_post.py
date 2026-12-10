@@ -276,13 +276,14 @@ def test_the_key_is_the_publishing_skills_and_the_files_are_the_files_its_own_jo
 
 def test_a_different_text_comment_or_image_is_a_different_hash_and_one_approval_covers_one_post():
     base = dict(task_id=1, provider="standin", platform="linkedin", content=CONTENT, slot=SLOT, text=TEXT + "\n", comment=COMMENT + "\n",
-                image={"source": IMAGE, "name": "image.png", "bytes": len(PNG), "sha256": sha(PNG)}, checks="ok", token_expires_at=None,
+                image={"source": IMAGE, "name": "image.png", "bytes": len(PNG), "sha256": sha(PNG)}, checks="ok", token_expires_at=None, person_urn="urn:li:person:standin",
                 ledger="/data/ledger.json", dry_run={"requests": []})
     docs = [publish_document.document(**base), publish_document.document(**{**base, "text": TEXT + " more\n"}),
             publish_document.document(**{**base, "comment": None}), publish_document.document(**{**base, "image": None}),
             publish_document.document(**{**base, "image": {**base["image"], "sha256": sha(b"x")}}),
             publish_document.document(**{**base, "content": "docs/marketing/content/other.md"}),
-            publish_document.document(**{**base, "ledger": "/elsewhere/ledger.json"})]
+            publish_document.document(**{**base, "ledger": "/elsewhere/ledger.json"}),
+            publish_document.document(**{**base, "person_urn": "urn:li:person:another"})]
     digests = [sha(effects._text(d)) for d in docs]
     assert len(set(digests)) == len(docs)
     approval = {"scope": "action", "status": "pending-execution", "payload_sha256": digests[0]}
@@ -665,9 +666,15 @@ def test_a_post_whose_first_comment_failed_is_published_once_and_the_notice_says
     assert run.returncode == 0 and json.loads(run.stdout)["replayed"] is True and len(posts(world)) == 1
 
 
-def test_a_cancel_during_the_scheduling_cancels_the_rest_keeps_the_decision_open_and_the_job_records(world, monkeypatch):
-    """R18 (limit L41): nothing runs for the request but the publication, so the cancel goes on without signalling anything, leaves the decision
-    of the running scheduling open (its record needs it) and cancels the request; the job is then scheduled and records itself."""
+def cancel_calls(world):
+    path = world["tree"] / "providers" / "scheduler" / "cancel-calls.jsonl"
+    return [json.loads(line)["argv"] for line in path.read_text().splitlines()] if path.is_file() else []
+
+
+def test_a_cancel_during_the_scheduling_cancels_the_rest_keeps_the_decision_open_and_the_job_that_was_set_is_withdrawn(world, monkeypatch):
+    """R18 (limit L41) and PB18: nothing runs for the request but the scheduling, so the cancel goes on without signalling anything, leaves the decision
+    of the running scheduling open (its record needs it) and cancels the request; the job is then set, and, the request being cancelled, withdrawn through
+    the scheduler's cancel verb (its dry run, then --confirmed). Nothing is published."""
     task, item = opened(world)
     ctx = ops_core.context(world["path"])
     request = ctx["store"].task_get(ctx["conn"], task)["parent_id"]
@@ -681,7 +688,7 @@ def test_a_cancel_during_the_scheduling_cancels_the_rest_keeps_the_decision_open
                 return getattr(call, name)
 
             def scheduler(self, verb, args):
-                if "--confirmed" in args:      # the scheduling itself is running
+                if verb == "schedule" and "--confirmed" in args:      # the scheduling itself is running
                     seen["out"] = ops.cancel(world["path"], request, channel="page")
                     c = ops_core.context(world["path"])
                     seen["pending"] = c["store"].pending_get(c["conn"], item["id"])["status"]
@@ -695,8 +702,12 @@ def test_a_cancel_during_the_scheduling_cancels_the_rest_keeps_the_decision_open
     monkeypatch.setattr(effect_publish, "caller", watching)
     done = approve(world, item)
     assert seen["out"]["kept"] == [item["id"]] and seen["out"]["writing"][0]["pending"] == item["id"] and seen["out"]["stopped"] == [], seen
+    assert "withdrawn" not in seen["out"], "the cancel left the running scheduling to its own approval"
     assert seen["pending"] == "open" and seen["task"] == "waiting" and seen["request"] == "cancelled", seen
-    assert done["task_state"] == "done" and len(scheduled_jobs(world)) == 1 and posts(world) == [], "the job was scheduled and was recorded; the post goes out at its slot"
+    assert done["task_state"] == "done" and scheduled_jobs(world) == [], "the job was set and, the request being cancelled, withdrawn"
+    assert [w["state"] for w in done["withdrawn"]] == ["cancelled"] and done["withdrawn"][0]["job"] == f"publish-{KEY}"
+    assert [c[c.index("--id") + 2] for c in cancel_calls(world)] == ["--dry-run", "--confirmed"], "the scheduler's cancel: its dry run, then confirmed"
+    assert confirmed(world) == [] and posts(world) == [] and ledger(world) == {}, "nothing was published"
     ctx = ops_core.context(world["path"])
     settled = ctx["store"].pending_get(ctx["conn"], item["id"])
     assert settled["status"] == "resolved" and settled["resolution"] == "approved"
@@ -781,7 +792,7 @@ SCHEDULER = '''# /// script
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-import hashlib, json, os, sys
+import hashlib, json, os, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 json.dump({"SCHEDULER_HOME": os.environ.get("SCHEDULER_HOME")}, open(os.path.join(here, "env.json"), "w"))
 mode = json.load(open(os.path.join(here, "mode.json"))) if os.path.isfile(os.path.join(here, "mode.json")) else {}
@@ -811,7 +822,20 @@ if argv[:1] == ["schedule"]:
         sys.exit(1)
     jobs.append({"id": values["--id"], "at": values["--at"], "argv": command["argv"], "command": command, "approved": digest})
     json.dump(jobs, open(path, "w"))
+    if mode.get("hang_confirmed"):      # the job is set, and the answer never comes
+        time.sleep(mode["hang_confirmed"])
     print(json.dumps({"scheduled": values["--id"], "approved": digest}))
+    sys.exit(0)
+if argv[:1] == ["cancel"]:
+    cid = argv[argv.index("--id") + 1]
+    with open(os.path.join(here, "cancel-calls.jsonl"), "a") as f:
+        f.write(json.dumps({"argv": argv}) + "\\n")
+    if mode.get("cancel_fails") or not any(j.get("id") == cid for j in jobs):
+        print("cancel refused, or no such job", file=sys.stderr)
+        sys.exit(1)
+    if "--confirmed" in argv:
+        json.dump([j for j in jobs if j.get("id") != cid], open(path, "w"))
+    print(json.dumps({"cancelled": cid}))
     sys.exit(0)
 print(json.dumps({"jobs": jobs}))
 '''

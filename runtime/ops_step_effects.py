@@ -48,6 +48,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import effects  # noqa: E402
 import ops_cancel  # noqa: E402  (the name of the lock of a decision's write, shared with the cancel)
+import publish_withdraw  # noqa: E402  (PB18: a post scheduled while its request was being cancelled is withdrawn)
 import ops_core as core  # noqa: E402
 import ops_items  # noqa: E402
 import ops_waits  # noqa: E402
@@ -190,7 +191,8 @@ def approve(ctx: dict, item: dict, sha256: str, found, call=None, actor=None) ->
             with core._write_lock(cfg, wait=None):
                 done = core._stored(ctx, store.effect_done, pending_id, approval["id"], by="user", result=result, actor=actor)
     ops_items.mark_changed(ctx, doc)      # S15c: a calendar or mailbox effect landed: the next list on a phone reads that account's sources again
-    return {"done": done, "approval": approval, "doc": doc, "result": result}
+    withdrawn = publish_withdraw.after_approval(ctx, task) if gate.word == "publish" else []      # PB18: the request was cancelled while the job was being set
+    return {"done": done, "approval": approval, "doc": doc, "result": result, **({"withdrawn": withdrawn} if withdrawn else {})}
 
 
 APPROVE_BUSY = "is being cancelled with its request or written by another approval; wait for that to end, then approve it again if it is still open"

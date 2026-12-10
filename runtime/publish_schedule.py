@@ -141,6 +141,8 @@ def command_file(doc: dict, files: dict, digest: str, *, root: str, project: str
     if files["image"]:
         argv += ["--image", files["image"], "--image-sha256", doc["image"]["sha256"], "--image-source", doc["image"]["source"], "--project", project]
         snapshot.append(files["image"])
+    if doc["person_urn"]:
+        argv += ["--person-urn", doc["person_urn"]]
     outputs = [notices]
     if doc["ledger"]:
         argv += ["--ledger", doc["ledger"]]

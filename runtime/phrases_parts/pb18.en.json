@@ -10,6 +10,7 @@
   "PUB_NEXT_NOT_CONFIGURED": "Next: set up the publisher for the platform, or renew its token (the provider's auth.py, run by you), then start the task again.",
   "PUB_NEXT_ALREADY_PUBLISHED": "Next: nothing. The publisher's ledger holds this key as published already, by this job or by the publishing skill.",
   "PUB_NEXT_OUTCOME_UNKNOWN": "Next: look at the profile for the post, then settle the key with the publisher's resolve verb: give it the post's id if the post is there, or say it was not published. Then start the task again.",
+  "PUB_NEXT_ACCOUNT_CHANGED": "Next: the publisher's account is not the one you approved the post for, so nothing was published. Check which account the publisher is signed in to, then start the task again.",
   "PUB_NEXT_SNAPSHOT_CHANGED": "Next: the post or its image is not what you approved, so nothing was published. Look at the files in the project, then start the task again to be asked about the post as it is now.",
   "PUB_NEXT_PROVIDER_FAILED": "Next: the platform or the publisher refused the post and no key is recorded as published. Read the reason in the scheduler's job folder, fix it, then start the task again.",
   "PUB_NEXT_TOO_EARLY": "Next: the job fired before its slot and published nothing. Start the task again."

@@ -10,6 +10,7 @@
   "PUB_NEXT_NOT_CONFIGURED": "Próximo passo: configure o publicador da plataforma, ou renove o token dele (o auth.py do provedor, executado por você), e inicie a tarefa de novo.",
   "PUB_NEXT_ALREADY_PUBLISHED": "Próximo passo: nenhum. O registro do publicador já tem esta chave como publicada, por este job ou pela skill de publicação.",
   "PUB_NEXT_OUTCOME_UNKNOWN": "Próximo passo: veja no perfil se a publicação está lá, depois resolva a chave com o verbo resolve do publicador: dê o id da publicação se ela está lá, ou diga que não foi publicada. Depois inicie a tarefa de novo.",
+  "PUB_NEXT_ACCOUNT_CHANGED": "Próximo passo: a conta do publicador não é a conta para a qual você aprovou a publicação, então nada foi publicado. Veja em qual conta o publicador está conectado e inicie a tarefa de novo.",
   "PUB_NEXT_SNAPSHOT_CHANGED": "Próximo passo: a publicação ou a imagem não é a que você aprovou, então nada foi publicado. Olhe os arquivos do projeto e inicie a tarefa de novo para ser perguntado sobre a publicação como ela está agora.",
   "PUB_NEXT_PROVIDER_FAILED": "Próximo passo: a plataforma ou o publicador recusou a publicação e nenhuma chave está registrada como publicada. Leia o motivo na pasta do job do agendador, corrija, e inicie a tarefa de novo.",
   "PUB_NEXT_TOO_EARLY": "Próximo passo: o job disparou antes do horário e não publicou nada. Inicie a tarefa de novo."

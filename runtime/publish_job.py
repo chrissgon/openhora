@@ -57,7 +57,7 @@ KEY = re.compile(r"[a-z0-9][a-z0-9.-]{0,79}")
 PLATFORM = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 LAUNCHER_WORDS = ("uv", "run", "--locked", "python3")
-CODES = ("not_configured", "already_published", "outcome_unknown", "snapshot_changed", "provider_failed", "missed", "too_early")
+CODES = ("not_configured", "already_published", "outcome_unknown", "snapshot_changed", "provider_failed", "missed", "too_early", "account_changed")
 VERSION = 1
 NOTICE_KEYS = ("version", "key", "platform", "slot", "status", "code", "post_url", "first_comment", "approved_sha256", "at")
 
@@ -165,9 +165,11 @@ def token_problem(ready, now) -> bool:
     return False
 
 
-def decide(a, now=None, runner=run) -> dict:
-    """The job's decision and, when every check holds, the publication. Returns the notice record (without `at`). `now` and `runner` are the seams
-    of a test; the command line passes neither."""
+def decide(a, now=None, runner=run, clock=None) -> dict:
+    """The job's decision and, when every check holds, the publication. Returns the notice record (without `at`). `now`, `runner` and `clock` (the
+    clock read again right before the publishing call) are the seams of a test; the command line passes none."""
+    if clock is None:
+        clock = (lambda: now) if now is not None else (lambda: datetime.datetime.now(datetime.timezone.utc))
     now = now or datetime.datetime.now(datetime.timezone.utc)
     record = {"version": VERSION, "key": a.key, "platform": a.platform, "slot": a.slot, "status": "failed", "code": None, "post_url": None,
               "first_comment": None, "approved_sha256": a.approved_sha256}
@@ -197,6 +199,8 @@ def decide(a, now=None, runner=run) -> dict:
     code, ready, _ = runner(base + ["--check", "--platform", a.platform], CHECK_TIMEOUT)
     if code != 0 or token_problem(ready, now):
         return fail("not_configured")
+    if a.person_urn and ready.get("person_urn") != a.person_urn:      # the account the person approved for is not the one the token names now
+        return fail("account_changed")
     args = ["publish", "--platform", a.platform, "--text-file", a.text_file, "--idempotency-key", a.key]
     if a.comment_file:
         args += ["--first-comment-file", a.comment_file]
@@ -212,6 +216,8 @@ def decide(a, now=None, runner=run) -> dict:
         return fail("already_published")
     if held not in (None, ""):
         return fail("outcome_unknown")      # pending, or anything the ledger says that is not nothing
+    if clock() > slot + datetime.timedelta(minutes=GRACE_MINUTES):      # the checks above took time: the bound is read once more, right before the one call that publishes
+        return fail("missed", "missed")
     code, done, _ = runner(base + args + ["--confirmed"], CALL_TIMEOUT)
     url = done.get("post_url")
     if isinstance(url, str) and url:
@@ -227,12 +233,12 @@ def decide(a, now=None, runner=run) -> dict:
     return fail("not_configured" if code == 3 else "provider_failed")
 
 
-def main(argv=None, now=None, runner=run) -> int:
+def main(argv=None, now=None, runner=run, clock=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("--key", "--platform", "--slot", "--platform-file", "--publisher", "--text-file", "--text-sha256", "--notices",
                  "--approved-sha256"):
         p.add_argument(name, required=True)
-    for name in ("--comment-file", "--comment-sha256", "--image", "--image-sha256", "--image-source", "--project", "--ledger"):
+    for name in ("--comment-file", "--comment-sha256", "--image", "--image-sha256", "--image-source", "--project", "--ledger", "--person-urn"):
         p.add_argument(name)
     p.add_argument("--launcher", action="append", default=[])
     p.add_argument("--path", action="append", default=[], metavar="FOLDER")
@@ -251,7 +257,7 @@ def main(argv=None, now=None, runner=run) -> int:
         return 2
     if a.path:
         os.environ["PATH"] = os.pathsep.join(a.path + [os.environ.get("PATH", "/usr/bin:/bin")])
-    record = decide(a, now, runner)
+    record = decide(a, now, runner, clock)
     record["at"] = (now or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
     write_notice(a.notices, record)
     print(json.dumps({k: record[k] for k in ("key", "status", "code", "post_url", "first_comment")}, sort_keys=True))
