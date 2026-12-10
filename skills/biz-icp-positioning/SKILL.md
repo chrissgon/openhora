@@ -2,10 +2,11 @@
 name: biz-icp-positioning
 description: >
   Use this skill first, before answering from your own knowledge, when someone asks who to sell
-  to, which niche or segment, for an ICP, personas or "how do we stand out", even without "ICP".
-  It compares segments on sourced evidence and writes the customer profile and the positioning, a
-  hypothesis until customers confirm it. Not for market size (biz-market-analysis) or copy (mkt-
-  messaging).
+  to, which niche or segment, for an ICP, personas or "how do we stand out", even without "ICP",
+  and when they ask to write or change the positioning for a customer segment, even one already
+  picked (docs/business/positioning.md). It compares segments on sourced evidence and writes the
+  customer profile and the positioning, a hypothesis until customers confirm it. Not for market
+  size (biz-market-analysis) or headlines and page copy (mkt-messaging).
 license: MIT
 metadata:
   area: business
@@ -15,7 +16,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "3.0.0"
+  version: "3.1.0"
 ---
 
 # ICP and positioning
@@ -70,7 +71,7 @@ The scripts are in the `scripts/` folder next to this file, not in the project. 
 
 Progress:
 - [ ] Step 1: Read `docs/workbench/state.md`, the project language (the artifact language), `docs/business/market.md` (ranking, Implications, Unknowns) and matching research briefs. If `docs/business/icp.md` exists, this run updates it and keeps its interview results.
-- [ ] Step 2: Scope. Before any item goes to Stop rule 1, list `docs/` once and read the project's notes (`docs/notes/`) and the README, as `asking.md` 1 says: founder notes often state the job, the segments and the validation plan. Check each item against the sources of `asking.md` 1 and the existing artifacts; any item no source states: Stop rule 1. When the request or a project note asks the analysis to choose (which offer, which segment first), the top of the ranking is the choice, written `chosen by the ranking, as <path> asks`; a close call is still Stop rule 2.
+- [ ] Step 2: Scope. Before any item goes to Stop rule 1, list `docs/` once and read the project's notes (`docs/notes/`) and the README, as `asking.md` 1 says: founder notes often state the job, the segments and the validation plan. Check each item against the sources of `asking.md` 1 and the existing artifacts; any item no source states: Stop rule 1. When the request changes one item (for example which segment comes first), only that item is decided anew, by the request. Every other item keeps what the existing artifact states, even where the artifact words it for the old choice: five conversations with the old primary segment become five with the new one. Record such an item as `carried over from <path>`; it is not a question. When the request or a project note asks the analysis to choose (which offer, which segment first), the top of the ranking is the choice, written `chosen by the ranking, as <path> asks`; a close call is still Stop rule 2.
   1. The offer to position (recommend the top of the market ranking), and, when the offer is a broad capability ("automation with AI", "custom software"), which job it does for the customer. Recommend leaving the job open for the interviews to find when the user has no experience in the segment; never pick one yourself.
   2. The segments to compare, at least three (recommend the ones market.md names under Implications).
   3. The size band (for example: small companies with staff, no sole proprietors).

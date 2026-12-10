@@ -14,7 +14,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "1.5.0"
+  version: "1.6.0"
 ---
 
 # Brand name
@@ -89,7 +89,7 @@ Progress:
 - Date: <YYYY-MM-DD>
 
 ## Decision
-<the name, the display name, and why; for research, the chosen candidate or "to be chosen">
+<the name, the display name, and why; for research, the chosen candidate or "to be chosen">. In audit mode, call it `the person's current handle` (or `name`) and cite where it is recorded. In this section, in Assumptions and in Sources, never describe it as `in use`, `taken`, `registered`, `free` or `available`, even when a source uses that word: those words belong only to a script status in the table below, or to the person's own answer about one named place.
 
 ## Where the name is
 | Place | Result (script status) | Theirs? | Source (URL queried) | Checked |
@@ -140,6 +140,7 @@ Reply template. The check line is copied from what the script printed, never wri
 Approve the file only if all of the following hold:
 
 - Every availability result is `handle_check.py` output with its URL and its date; nothing is marked free or taken from memory or from a web search.
+- The person's current name is never described as in use, taken, registered, free or available outside a script status or the person's own answer about one named place; it is `the person's current handle`, with its source.
 - A request to buy is answered with "this skill never buys; you buy it", even when the domain is taken.
 - Every network the script lists under `check_by_hand` is named in a question to the person.
 - A domain is never called available, only "no RDAP record, confirm at a registrar".

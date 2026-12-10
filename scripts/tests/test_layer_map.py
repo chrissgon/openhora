@@ -284,6 +284,9 @@ TOLERATED = {
 NOT_A_DEPENDENCY = {
     ("skills/core-project-init/scripts/init_project.py", "skills/core-orchestrator/scripts/gate.py"):
         "the script checks that the file exists to record the workbench root in the state file; nothing is loaded or run",
+    ("skills/core-orchestrator/scripts/gate.py", "scripts/evidence.py"):
+        "the gate checks that the file exists to find the workbench root it prints for the record of a skill use; "
+        "nothing is loaded or run",
     ("skills/mkt-publish/scripts/payload.py", "providers/secrets/resolver.py"):
         "the script hashes that file into the scheduled job's snapshot (the integrity record of what the job will "
         "run); nothing is loaded or run",
