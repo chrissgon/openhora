@@ -170,6 +170,7 @@ import messaging_pending as pending_view
 import messaging_preview as preview
 import messaging_inbound as inbound
 import messaging_provider as provider
+import messaging_publish as publish_notices
 import messaging_remind as remind
 import messaging_turn
 import messaging_typing as indicator
@@ -334,6 +335,7 @@ class Bridge(shell_kit.Jobs):
             raise Fatal(f"the natural-request language tables are not valid: {e}") from None
         self.attach = attach.Attachments(self)
         self.remind = remind.Reminders(self)
+        self.publications = publish_notices.Notices(self)      # PB18: the notices of the job that publishes an approved post at its slot
         self.video = video.Videos(self)      # V1d-1: a video from a messaging app
         self.messenger, self.ledger, self.platform = messenger, ledger, platform
         self.remind.drafts.clear()      # a new bridge starts with no question open: they are lost on a restart (the store of drafts is shared with the operations layer)
@@ -868,6 +870,7 @@ class Bridge(shell_kit.Jobs):
                     if sent is not None:
                         self.more[key] = left      # a deferred line is not recorded: it is tried again at the next notice period
         self.remind.deliver()
+        self.publications.deliver()
         self.notify_unread()
 
     def hearers(self) -> set:

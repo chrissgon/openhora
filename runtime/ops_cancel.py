@@ -54,6 +54,7 @@ import ops_core as core  # noqa: E402
 import ops_flows  # noqa: E402
 import ops_runs  # noqa: E402
 import ops_waits  # noqa: E402
+import publish_withdraw  # noqa: E402  (PB18: the job of a scheduled post is cancelled with its request)
 import run_stop  # noqa: E402
 
 DEAD_NOTE = "the run was ended by a stop request"
@@ -259,8 +260,10 @@ def cancel_request(ctx: dict, request_id: int, *, by: str = "user", channel=None
         cancelled = sorted({*first["cancelled"], *ended, *late})
         pending = sorted(_cancelled_pending(ctx, request_id) - before)
     ops_flows.discard_staged(ctx, request_id)      # the files handed over for its plan go with it
+    withdrawn = publish_withdraw.request(ctx, request_id, skip={w["task"] for w in writing})      # PB18: a post scheduled for it is withdrawn
     return ops_waits.settled(ctx, _said({"request": request_id, "cancelled": cancelled, "stopped": stopped, "pending": pending,
-                                         "already": first["already"], **({"kept": first["kept"]} if first.get("kept") else {})}, writing))
+                                         "already": first["already"], **({"kept": first["kept"]} if first.get("kept") else {}),
+                                         **({"withdrawn": withdrawn} if withdrawn else {})}, writing))
 
 
 def stop_one(ctx: dict, task_id: int, *, by: str = "user", channel=None, sender=None) -> dict:

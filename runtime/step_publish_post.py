@@ -3,7 +3,7 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""The step kind `publish-post`: publish one drafted post now, as an external effect the person approves (package PUBLISH-EFFECT). The kind
+"""The step kind `publish-post`: schedule one drafted post for its slot, as an external effect the person approves (packages PUBLISH-EFFECT and PB18). The kind
 prepares; it never publishes. Two steps, as in a write-back and an e-mail:
 
   prepare   reads the content file (a regular file under docs/marketing/content/, no link on the way, never the sources folder) and refuses a post
@@ -14,20 +14,20 @@ prepares; it never publishes. Two steps, as in a write-back and an e-mail:
             (runtime/publish_document.py) through the effect-files service to <data_dir>/step-effects/<task id>/<cycle>/effect.json, 0600 in a
             0700 folder.
   publish   the gate (runtime/steps.py, Gate): it has no executor. It opens an `effect` decision whose hash is the hash of the effect document
-            and whose body shows the platform, that it publishes now and not at the slot, the post and its first comment whole, the image by name,
+            and whose body shows the platform, that approving schedules the post for its slot and publishes nothing, the post and its first comment whole, the image by name,
             size and hash, and the provider's dry run; the task waits. The person approves the hash in the terminal or on the page (any other
             channel is refused, unless the project's policy grants it, and a post with an image is never whole on a messaging card), and then
             runtime/ops_step_effects.py calls the effect module (runtime/effect_publish.py), which builds the post again with the same script,
-            compares it with the document (another text, comment or image is `stale`: nothing is published and the task starts over), and
-            publishes once under the key the publishing skill uses.
+            compares it with the document (another text, comment or image is `stale`: nothing is scheduled and the task starts over), and
+            schedules ONE job that publishes the approved snapshot at the slot, once, under the key the publishing skill uses
+            (runtime/publish_job.py; a slot already past is the question "publish now, or at the next free slot of the week?").
 
 Arguments (checked when the task is planned, so the plan's hash covers exactly what will be asked about):
 
   {"post": "docs/marketing/content/<name>.md", "platform": "<platform>"}
 
 The platform is the name the publisher's class takes (`publisher:<platform>`) and the platform's data file is named after (shared/references/platforms/
-<platform>.json); it is lower-cased. Nothing here names a platform. One post per decision; the slot's time is shown, never waited for (scheduling
-stays with the publishing skill).
+<platform>.json); it is lower-cased. Nothing here names a platform. One post per decision; the slot's time is the time of the scheduled job.
 
 Limit L30, in the structure of this file: it imports no module that calls a provider or runs a script. What it needs of the publisher and of the data
 folder it asks of `ctx.services` (runtime/ops_step_seams.py), where `publisher` has a check and a dry run and no way to publish, and `effect_files`
@@ -140,7 +140,8 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
     try:
         doc = publish_document.document(task_id=ctx.task_id, provider=provider, platform=platform, content=content, slot=post["at"], text=post["text"],
                                         comment=post["comment"], image=image, checks=facts["checks"],
-                                        token_expires_at=expires if isinstance(expires, str) and expires else None, ledger=shown["ledger"],
+                                        token_expires_at=expires if isinstance(expires, str) and expires else None,
+                                        person_urn=ready.get("person_urn") if isinstance(ready.get("person_urn"), str) and ready.get("person_urn") else None, ledger=shown["ledger"],
                                         dry_run=shown["dry_run"])
     except Exception as e:      # an EffectError of the document: its reason names a limit, never the content
         raise steps.StepFailure("content_refused", "post", "", str(getattr(e, "reason", ""))[:200]) from None

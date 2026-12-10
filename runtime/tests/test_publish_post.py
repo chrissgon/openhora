@@ -10,6 +10,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_publish_post.py
 """
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import os
@@ -38,6 +39,9 @@ step_publish_post = st.load("step_publish_post")
 project_config = st.load("project_config")
 operations = st.load("operations")
 steps = st.load("steps")
+publish_job = st.load("publish_job")
+publish_notice = st.load("publish_notice")
+publish_schedule = st.load("publish_schedule")
 
 KEY = "2027-10-11-launch"
 CONTENT = f"docs/marketing/content/{KEY}.md"
@@ -78,6 +82,11 @@ def world(tmp_path, monkeypatch):
     shutil.copyfile(st.REPO / "shared" / "references" / "platforms" / "linkedin.json", tree / "shared" / "references" / "platforms" / "linkedin.json")
     (tree / "flows").mkdir(exist_ok=True)
     shutil.copyfile(st.REPO / "flows" / "publish-post.json", tree / "flows" / "publish-post.json")
+    (tree / "providers" / "secrets").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(st.REPO / "providers" / "secrets" / "resolver.py", tree / "providers" / "secrets" / "resolver.py")
+    (tree / "runtime").mkdir(exist_ok=True)
+    shutil.copyfile(st.REPO / "runtime" / "publish_job.py", tree / "runtime" / "publish_job.py")      # the file the scheduled job runs
+    monkeypatch.setattr(effect_publish, "now", lambda: SLOT_AT - datetime.timedelta(days=30))      # a fixed clock: the slot is always in the future for these tests
     monkeypatch.setattr(ops_core, "ROOT", str(tree))
     real_services = ops_step_seams.services      # the seams read the checkout they run from; the stand-in tree is the one with the stand-in publisher
     monkeypatch.setattr(ops_step_seams, "services",
@@ -88,7 +97,9 @@ def world(tmp_path, monkeypatch):
     (project / IMAGE).write_bytes(PNG)
     ops.accept_config(str(project), ops.project_config.load(str(project))["sha256"])
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
-    yield {**built, "path": str(project), "tmp": tmp_path, "provider": tree / "providers" / "publisher"}
+    made = {**built, "path": str(project), "tmp": tmp_path, "provider": tree / "providers" / "publisher"}
+    scheduled(made, [])      # PB18: the scheduler's stand-in (class scheduler:job): approving schedules a job, and the job is run by `fire`
+    yield made
 
 
 def mode(world, **values):
@@ -142,7 +153,7 @@ def task_state(world, task):
 def opened(world, args=None, **extra):
     task = add(world, args, **extra)
     out = run_task(world, task)
-    assert out["ok"] is True and out["task_state"] == "waiting", out
+    assert out["ok"] is True and out["task_state"] == "waiting", json.dumps(out, default=str)
     return task, pending_of(world, task)
 
 
@@ -152,7 +163,38 @@ def effect_doc(world, task):
 
 
 def approve(world, item, channel="terminal"):
+    """The approval: it SCHEDULES one job and publishes nothing (package PB18). `fire` runs the job."""
     return ops.approve(world["path"], item["id"], sha256=item["payload_sha256"], channel=channel, sender=("telegram:830461975213" if channel == "messaging" else None))
+
+
+SLOT_AT = datetime.datetime(2027, 10, 11, 9, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=-3)))      # SLOT, as a time
+
+
+def scheduled_jobs(world):
+    path = world["tree"] / "providers" / "scheduler" / "jobs.json"
+    return json.loads(path.read_text()) if path.is_file() else []
+
+
+def fire(world, minutes=0, key=KEY, runner=None):
+    """What the scheduler does at the slot: it starts the job it was given (its command file's argv, without the interpreter and the script path),
+    `minutes` after the slot. The clock is the job's own seam (publish_job.main's `now`), the publisher the stand-in, as it is in a real firing."""
+    [job] = [j for j in scheduled_jobs(world) if j["id"] == f"publish-{key}"]
+    code = publish_job.main(job["argv"][2:], now=SLOT_AT + datetime.timedelta(minutes=minutes), **({} if runner is None else {"runner": runner}))
+    left = [j for j in scheduled_jobs(world) if j["id"] != job["id"]]      # a job that has run is no longer scheduled (the scheduler archives it)
+    (world["tree"] / "providers" / "scheduler" / "jobs.json").write_text(json.dumps(left), encoding="utf-8")
+    return code
+
+
+def notices(world, folder="pending"):
+    where = Path(ops_core.context(world["path"])["cfg"]["data_dir"]) / "publish-notices" / folder
+    return [json.loads(p.read_text()) for p in sorted(where.glob("*.json"))] if where.is_dir() else []
+
+
+def approve_and_fire(world, item, channel="terminal", minutes=0):
+    """The approval and then the job at the slot: the whole path of a post. Returns the approval's answer, with the job's exit code in `job_exit`."""
+    done = approve(world, item, channel)
+    done["job_exit"] = fire(world, minutes)
+    return done
 
 
 def skill_job_argv(world, key=KEY):
@@ -185,11 +227,11 @@ def test_the_task_opens_an_effect_with_the_hash_of_the_whole_post_and_publishes_
     assert item["kind"] == "effect" and len(item["payload_sha256"]) == 64 and item["payload"]["step"] == {"kind": "publish-post", "step": "publish"}
     assert confirmed(world) == [] and posts(world) == [] and ledger(world) == {}, "preparing publishes nothing and records nothing in the ledger"
     body = item["body"]
-    for needle in (TEXT, COMMENT, "linkedin", KEY, SLOT, "published NOW", "not at its slot", item["payload_sha256"], "approve", "--sha256", sha(PNG), IMAGE,
+    for needle in (TEXT, COMMENT, "linkedin", KEY, SLOT, "Approving does NOT publish it", "schedules ONE job", "15 minutes after the slot", item["payload_sha256"], "approve", "--sha256", sha(PNG), IMAGE,
                    "The image itself is not on this card"):
         assert needle in body, needle
     assert "check line: ok" in body
-    order = [body.index(x) for x in ("Platform:", "published NOW", "the post, exactly as written", "First comment", "Image:", "dry run says")]
+    order = [body.index(x) for x in ("Platform:", "Approving does NOT publish it", "the post, exactly as written", "First comment", "Image:", "dry run says")]
     assert order == sorted(order), "the platform and the moment come first"
     assert TEXT not in json.dumps(item["payload"]) and COMMENT not in json.dumps(item["payload"]), "the state keeps counts and hashes"
     assert item["payload"]["effect"] == {"platform": "linkedin", "key": KEY, "characters": len(TEXT) + 1, "first_comment": True, "image": True,
@@ -234,13 +276,14 @@ def test_the_key_is_the_publishing_skills_and_the_files_are_the_files_its_own_jo
 
 def test_a_different_text_comment_or_image_is_a_different_hash_and_one_approval_covers_one_post():
     base = dict(task_id=1, provider="standin", platform="linkedin", content=CONTENT, slot=SLOT, text=TEXT + "\n", comment=COMMENT + "\n",
-                image={"source": IMAGE, "name": "image.png", "bytes": len(PNG), "sha256": sha(PNG)}, checks="ok", token_expires_at=None,
+                image={"source": IMAGE, "name": "image.png", "bytes": len(PNG), "sha256": sha(PNG)}, checks="ok", token_expires_at=None, person_urn="urn:li:person:standin",
                 ledger="/data/ledger.json", dry_run={"requests": []})
     docs = [publish_document.document(**base), publish_document.document(**{**base, "text": TEXT + " more\n"}),
             publish_document.document(**{**base, "comment": None}), publish_document.document(**{**base, "image": None}),
             publish_document.document(**{**base, "image": {**base["image"], "sha256": sha(b"x")}}),
             publish_document.document(**{**base, "content": "docs/marketing/content/other.md"}),
-            publish_document.document(**{**base, "ledger": "/elsewhere/ledger.json"})]
+            publish_document.document(**{**base, "ledger": "/elsewhere/ledger.json"}),
+            publish_document.document(**{**base, "person_urn": "urn:li:person:another"})]
     digests = [sha(effects._text(d)) for d in docs]
     assert len(set(digests)) == len(docs)
     approval = {"scope": "action", "status": "pending-execution", "payload_sha256": digests[0]}
@@ -290,34 +333,41 @@ def test_limit_43_a_post_without_the_approval_of_its_exact_text_is_refused_by_st
 
 
 @pytest.mark.parametrize("channel", ["terminal", "page"])
-def test_limit_43_with_the_approval_of_its_hash_from_the_terminal_or_the_page_it_is_published_once_now_and_recorded(world, channel):
+def test_limit_43_with_the_approval_of_its_hash_from_the_terminal_or_the_page_it_is_scheduled_once_and_published_by_the_job_at_its_slot(world, channel):
     task, item = opened(world)
     done = approve(world, item, channel)
-    assert done["task_state"] == "done" and done["result"]["published"] is True and done["result"]["replayed"] is False
-    assert done["result"]["post_url"].startswith("https://www.linkedin.com/feed/update/urn:li:share:") and done["result"]["first_comment"] == "posted"
-    [taken] = posts(world)
-    assert taken == {"key": KEY, "text": TEXT, "comment": COMMENT, "media_sha256": sha(PNG)}
-    [real] = confirmed(world)
-    assert "--at" not in real["argv"] and "--ledger" not in real["argv"], "immediate only: no slot time, the provider's own ledger"
-    assert real["argv"][:1] == ["publish"] and real["argv"][real["argv"].index("--idempotency-key") + 1] == KEY
+    assert done["task_state"] == "done" and done["result"]["scheduled"] is True and done["result"]["published"] is False
+    assert done["result"]["at"] == SLOT and done["result"]["job"] == f"publish-{KEY}" and len(done["result"]["job_digest"]) == 64
+    assert confirmed(world) == [] and posts(world) == [] and ledger(world) == {}, "approving publishes nothing and records nothing in the ledger"
+    [job] = scheduled_jobs(world)
+    assert job["id"] == f"publish-{KEY}" and job["at"] == SLOT and job["command"]["grace_minutes"] == 15
     assert task_state(world, task) == "done"
     ctx = ops_core.context(world["path"])
     row = ctx["store"].approval_get(ctx["conn"], done["approval_id"])
     assert row["status"] == "executed" and row["scope"] == "action" and row["payload_sha256"] == item["payload_sha256"]
     settled = ctx["store"].pending_get(ctx["conn"], item["id"])
-    assert settled["status"] == "resolved" and settled["resolution"] == "approved" and settled["payload"]["result"]["published"] is True
-    assert TEXT not in json.dumps(settled["payload"]), "the record keeps the address of the post and counts, not the text"
+    assert settled["status"] == "resolved" and settled["resolution"] == "approved" and settled["payload"]["result"]["scheduled"] is True
+    assert TEXT not in json.dumps(settled["payload"]), "the record keeps the job's id and its digest, not the text"
     with pytest.raises(ops_core.OpsError):
         approve(world, item, channel)
-    assert len(posts(world)) == 1
+    assert len(scheduled_jobs(world)) == 1 and posts(world) == []
     assert list((world["tmp"] / "data").glob("openhora-publish-*")) == [], "the private folder is removed"
+    assert fire(world) == 0      # the slot comes: the job publishes
+    [taken] = posts(world)
+    assert taken == {"key": KEY, "text": TEXT, "comment": COMMENT, "media_sha256": sha(PNG)}
+    [real] = confirmed(world)
+    assert "--at" not in real["argv"] and real["argv"][:1] == ["publish"] and real["argv"][real["argv"].index("--idempotency-key") + 1] == KEY
+    assert real["argv"][real["argv"].index("--ledger") + 1] == str(world["provider"] / "standin-ledger.json"), "the ledger the document names"
+    assert ledger(world)[KEY]["status"] == "published"
+    [notice] = notices(world)
+    assert notice["status"] == "published" and notice["key"] == KEY and notice["approved_sha256"] == item["payload_sha256"]
 
 
 def test_the_state_file_gets_the_generated_row_of_the_executed_approval(world):
     task, item = opened(world)
     done = approve(world, item)
     text = (Path(world["path"]) / "docs" / "workbench" / "state.md").read_text(encoding="utf-8")
-    assert done["state"]["written"] is True and f"sha256:{item['payload_sha256']}" in text and "publish a post on linkedin" in text and "executed" in text
+    assert done["state"]["written"] is True and f"sha256:{item['payload_sha256']}" in text and "schedule a post on linkedin" in text and "executed" in text
 
 
 def test_a_rejected_post_cancels_the_task_and_publishes_nothing(world):
@@ -335,7 +385,7 @@ def test_the_provider_is_given_no_secret_and_the_data_folders_variable(world, mo
     seen = calls(world)
     assert seen and all("LINKEDIN_ACCESS_TOKEN" not in c["env"] and "NOTION_TOKEN" not in c["env"] for c in seen)
     assert all(c["xdg_data_home"] == str(world["tmp"] / "xdg-data") for c in seen)
-    assert (world["tmp"] / "xdg-data" / "standin-ledger.json").is_file() and not (world["provider"] / "standin-ledger.json").exists()
+    assert confirmed(world) == [], "the runtime's calls of the publisher are dry runs and checks: the job is what publishes"
 
 
 # --- the same post cannot go out twice, by either path ---------------------------------------------------------------------------------------
@@ -353,31 +403,37 @@ def test_limit_43_a_post_the_publishing_skills_job_published_is_not_published_ag
     assert len(posts(world)) == 1 and confirmed(world)[-1]["argv"].count("--confirmed") == 1, "the only confirmed call is the skill's"
 
 
-def test_limit_43_a_post_published_by_this_path_is_replayed_by_the_skills_job_and_not_published_again(world):
+def test_limit_43_a_post_published_by_the_scheduled_job_is_replayed_by_the_skills_job_and_not_published_again(world):
     task, item = opened(world)
-    approve(world, item)
+    approve_and_fire(world, item)
     assert len(posts(world)) == 1
     run = run_skill_job(world)
     assert run.returncode == 0, run.stderr
     assert json.loads(run.stdout)["replayed"] is True and len(posts(world)) == 1
 
 
-def test_limit_43_a_post_the_skills_job_published_between_the_preview_and_the_approval_is_replayed_and_published_once(world):
+def test_limit_43_a_post_the_skills_job_published_between_the_preview_and_the_approval_is_not_scheduled_and_published_once(world):
     task, item = opened(world)
     assert run_skill_job(world).returncode == 0
     done = approve(world, item)
-    assert done["result"]["replayed"] is True and len(posts(world)) == 1 and done["task_state"] == "done"
+    assert done["result"] == {"scheduled": False, "published": True, "replayed": True, "idempotency_key": KEY}
+    assert scheduled_jobs(world) == [] and len(posts(world)) == 1 and done["task_state"] == "done"
 
 
-def test_the_same_document_approved_again_is_replayed_not_published_twice(world):
+def test_the_same_document_approved_again_schedules_no_second_job_and_a_published_key_is_not_scheduled(world):
     task, item = opened(world)
     doc = effect_doc(world, task)
     approval = {"scope": "action", "status": "pending-execution", "payload_sha256": item["payload_sha256"]}
     cfg = ops_core.context(world["path"])["cfg"]
     call = effect_publish.caller(cfg, ops_core.ROOT)
-    first = effect_publish.execute(doc, approval, call, doc["idempotency_key"], str(world["tmp"]), project=cfg["project"])
-    second = effect_publish.execute(doc, approval, call, doc["idempotency_key"], str(world["tmp"]), project=cfg["project"])
-    assert first["replayed"] is False and second["replayed"] is True and len(posts(world)) == 1
+    first = effect_publish.execute(doc, approval, call, doc["idempotency_key"], cfg["data_dir"], project=cfg["project"])
+    assert first["scheduled"] is True
+    with pytest.raises(effects.EffectError):      # the scheduler refuses an id that is scheduled: one key, one job
+        effect_publish.execute(doc, approval, call, doc["idempotency_key"], cfg["data_dir"], project=cfg["project"])
+    assert len(scheduled_jobs(world)) == 1 and posts(world) == []
+    assert fire(world) == 0 and len(posts(world)) == 1
+    third = effect_publish.execute(doc, approval, call, doc["idempotency_key"], cfg["data_dir"], project=cfg["project"])
+    assert third["scheduled"] is False and third["replayed"] is True and scheduled_jobs(world) == [] and len(posts(world)) == 1
 
 
 def test_a_post_edited_after_the_skills_job_published_it_is_refused_by_the_ledger_not_published_as_another(world):
@@ -390,30 +446,28 @@ def test_a_post_edited_after_the_skills_job_published_it_is_refused_by_the_ledge
 def test_a_key_left_pending_blocks_both_paths_and_is_named(world):
     mode(world, confirm="unknown")
     task, item = opened(world)
-    with pytest.raises(ops_core.OpsError) as lost:
-        approve(world, item)
-    assert "may or may not" in str(lost.value) or "outcome is unknown" in str(lost.value)
-    assert "resolve" in str(lost.value) and task_state(world, task) == "waiting"
+    approve(world, item)
+    assert fire(world) == 1 and posts(world) == []
+    [notice] = notices(world)
+    assert notice["status"] == "failed" and notice["code"] == "outcome_unknown" and notice["post_url"] is None
     assert ledger(world)[KEY]["status"] == "pending"
     mode(world)
     assert run_skill_job(world).returncode == 1, "the skill's job is blocked by the same pending key"
     out = run_task(world, add(world))
     assert out["code"] == "outcome_unknown"
-    with pytest.raises(ops_core.OpsError):
-        approve(world, item)      # still pending: the ledger refuses, nothing published
     assert posts(world) == []
 
 
 # --- a post that changed since the preview -----------------------------------------------------------------------------------------------------
 
 
-def test_limit_43_an_image_changed_after_the_preview_stops_the_publication_and_asks_again_about_the_file_as_it_is(world):
+def test_limit_43_an_image_changed_after_the_preview_stops_the_scheduling_and_asks_again_about_the_file_as_it_is(world):
     task, item = opened(world)
     (Path(world["path"]) / IMAGE).write_bytes(PNG + b" and a changed pixel")
     with pytest.raises(ops_core.OpsError) as stopped:
         approve(world, item)
     assert "is not the one the task read" in str(stopped.value) and "starts over" in str(stopped.value)
-    assert confirmed(world) == [] and posts(world) == []
+    assert confirmed(world) == [] and posts(world) == [] and scheduled_jobs(world) == []
     ctx = ops_core.context(world["path"])
     old = ctx["store"].pending_get(ctx["conn"], item["id"])
     assert old["status"] == "resolved" and old["resolution"] == "answered" and task_state(world, task) == "ready"
@@ -422,7 +476,7 @@ def test_limit_43_an_image_changed_after_the_preview_stops_the_publication_and_a
     assert out["ok"] is True and out["task_state"] == "waiting"
     new = pending_of(world, task)
     assert new["payload_sha256"] != item["payload_sha256"] and sha(PNG + b" and a changed pixel") in new["body"]
-    assert approve(world, new)["task_state"] == "done" and len(posts(world)) == 1
+    assert approve_and_fire(world, new)["task_state"] == "done" and len(posts(world)) == 1
     with pytest.raises(ops_core.OpsError):
         approve(world, item)
 
@@ -455,12 +509,13 @@ def test_an_image_that_became_a_link_is_stale_too(world):
     assert confirmed(world) == [] and posts(world) == []
 
 
-def test_a_provider_that_would_publish_another_text_than_the_one_previewed_publishes_nothing(world):
+def test_a_provider_that_would_publish_another_text_than_the_one_previewed_schedules_nothing(world):
     task, item = opened(world)
     mode(world, dry_run_text="Buy now at a discount")
     with pytest.raises(ops_core.OpsError) as refused:
         approve(world, item)
     assert "something other than the post that was previewed" in str(refused.value) and posts(world) == [] and confirmed(world) == []
+    assert scheduled_jobs(world) == []
 
 
 # --- what stops it before the effect is opened -------------------------------------------------------------------------------------------------------
@@ -559,61 +614,67 @@ def test_the_publisher_must_still_resolve_to_the_one_the_post_was_prepared_for_a
         del os.environ["PUBLISHER_LINKEDIN_PROVIDER"]
     (world["provider"] / "other.py").unlink()
     assert confirmed(world) == []
-    assert approve(world, item)["task_state"] == "done" and len(posts(world)) == 1
+    assert approve_and_fire(world, item)["task_state"] == "done" and len(posts(world)) == 1
 
 
 # --- the outcomes that are not clean -------------------------------------------------------------------------------------------------------------
 
 
-def test_limit_43_a_refusal_publishes_nothing_leaves_the_effect_open_and_releases_the_key(world):
+def test_limit_43_a_refusal_at_the_slot_publishes_nothing_records_a_failure_and_releases_the_key(world):
     task, item = opened(world)
+    approve(world, item)
     mode(world, confirm="refuse")
-    with pytest.raises(ops_core.OpsError) as refused:
-        approve(world, item)
-    assert "nothing was published" in str(refused.value) and "tries again" in str(refused.value) and posts(world) == []
-    assert ledger(world) == {} and task_state(world, task) == "waiting"
-    ctx = ops_core.context(world["path"])
-    assert ctx["store"].pending_get(ctx["conn"], item["id"])["status"] == "open"
-    mode(world)
-    assert approve(world, item)["task_state"] == "done" and len(posts(world)) == 1
+    assert fire(world) == 1
+    assert posts(world) == [] and ledger(world) == {}, "the platform refused: the key is released"
+    [notice] = notices(world)
+    assert notice["status"] == "failed" and notice["code"] == "provider_failed" and notice["key"] == KEY and notice["post_url"] is None
+    assert task_state(world, task) == "done", "the approval is spent: nothing more happens for the key until the person acts"
+    assert scheduled_jobs(world) == []
 
 
-def test_limit_43_a_lost_answer_is_unknown_the_effect_stays_open_and_the_key_stays_blocked_until_the_person_settles_it(world, monkeypatch):
+def test_limit_43_a_lost_answer_at_the_slot_is_unknown_and_the_key_stays_blocked_until_the_person_settles_it(world, monkeypatch):
     task, item = opened(world)
+    approve(world, item)
     mode(world, confirm="sleep")
-    monkeypatch.setattr(effect_publish, "CALL_TIMEOUT", 1)
-    with pytest.raises(ops_core.OpsError) as lost:
-        approve(world, item)
-    assert "outcome is unknown" in str(lost.value) and "resolve" in str(lost.value) and "profile" in str(lost.value)
-    ctx = ops_core.context(world["path"])
-    assert ctx["store"].pending_get(ctx["conn"], item["id"])["status"] == "open" and task_state(world, task) == "waiting"
-    assert ledger(world)[KEY]["status"] == "pending" and posts(world) == []
+    monkeypatch.setattr(publish_job, "CALL_TIMEOUT", 1)
+    assert fire(world) == 1
+    [notice] = notices(world)
+    assert notice["status"] == "failed" and notice["code"] == "outcome_unknown" and posts(world) == []
+    assert ledger(world)[KEY]["status"] == "pending"
     mode(world)
-    with pytest.raises(ops_core.OpsError) as still:
-        approve(world, item)
-    assert "outcome is unknown" in str(still.value) and posts(world) == []
+    out = run_task(world, add(world))
+    assert out["code"] == "outcome_unknown", "the publish step names the pending key too"
+    assert run_skill_job(world).returncode == 1 and posts(world) == []
     ledger_path = world["provider"] / "standin-ledger.json"      # the person looked, found nothing and settled the key (the provider's resolve)
     data = json.loads(ledger_path.read_text())
     del data["entries"][KEY]
     ledger_path.write_text(json.dumps(data))
-    assert approve(world, item)["task_state"] == "done" and len(posts(world)) == 1
+    task, item = opened(world)      # the person acts: the post is approved again, scheduled again, and goes out
+    assert approve(world, item)["task_state"] == "done" and fire(world) == 0 and len(posts(world)) == 1
 
 
-def test_a_failure_after_which_the_ledger_holds_the_key_as_published_stays_open_and_a_second_approval_does_not_post_twice(world):
+def test_a_post_whose_first_comment_failed_is_published_once_and_the_notice_says_so(world):
     task, item = opened(world)
+    approve(world, item)
     mode(world, confirm="comment")
-    with pytest.raises(ops_core.OpsError) as partial:
-        approve(world, item)
-    assert "ledger holds this key as published" in str(partial.value) and "retries only the comment" in str(partial.value)
-    assert len(posts(world)) == 1 and task_state(world, task) == "waiting"
+    assert fire(world) == 1      # exit 1: the first comment failed
+    assert len(posts(world)) == 1 and ledger(world)[KEY]["status"] == "published"
+    [notice] = notices(world)
+    assert notice["status"] == "published" and notice["first_comment"] == "failed" and notice["post_url"].startswith("https://www.linkedin.com/feed/update/")
     mode(world)
-    done = approve(world, item)
-    assert done["task_state"] == "done" and done["result"]["replayed"] is True and done["result"]["first_comment"] == "posted" and len(posts(world)) == 1
+    run = run_skill_job(world)
+    assert run.returncode == 0 and json.loads(run.stdout)["replayed"] is True and len(posts(world)) == 1
 
 
-def test_a_cancel_during_the_publication_cancels_the_rest_keeps_the_decision_open_and_the_post_records(world, monkeypatch):
-    """R18 (limit L41): nothing runs for the request but the publication, so the cancel goes on without signalling anything, leaves the decision
-    of the running publication open (its record needs it) and cancels the request; the post then goes out and records itself."""
+def cancel_calls(world):
+    path = world["tree"] / "providers" / "scheduler" / "cancel-calls.jsonl"
+    return [json.loads(line)["argv"] for line in path.read_text().splitlines()] if path.is_file() else []
+
+
+def test_a_cancel_during_the_scheduling_cancels_the_rest_keeps_the_decision_open_and_the_job_that_was_set_is_withdrawn(world, monkeypatch):
+    """R18 (limit L41) and PB18: nothing runs for the request but the scheduling, so the cancel goes on without signalling anything, leaves the decision
+    of the running scheduling open (its record needs it) and cancels the request; the job is then set, and, the request being cancelled, withdrawn through
+    the scheduler's cancel verb (its dry run, then --confirmed). Nothing is published."""
     task, item = opened(world)
     ctx = ops_core.context(world["path"])
     request = ctx["store"].task_get(ctx["conn"], task)["parent_id"]
@@ -626,20 +687,27 @@ def test_a_cancel_during_the_publication_cancels_the_rest_keeps_the_decision_ope
             def __getattr__(self, name):
                 return getattr(call, name)
 
-            def __call__(self, verb, args):
-                if "--confirmed" in args:      # the publication itself is running
+            def scheduler(self, verb, args):
+                if verb == "schedule" and "--confirmed" in args:      # the scheduling itself is running
                     seen["out"] = ops.cancel(world["path"], request, channel="page")
                     c = ops_core.context(world["path"])
                     seen["pending"] = c["store"].pending_get(c["conn"], item["id"])["status"]
                     seen["request"] = c["store"].task_get(c["conn"], request)["state"]
                     seen["task"] = c["store"].task_get(c["conn"], task)["state"]
+                return call.scheduler(verb, args)
+
+            def __call__(self, verb, args):
                 return call(verb, args)
         return Watching()
     monkeypatch.setattr(effect_publish, "caller", watching)
     done = approve(world, item)
     assert seen["out"]["kept"] == [item["id"]] and seen["out"]["writing"][0]["pending"] == item["id"] and seen["out"]["stopped"] == [], seen
+    assert "withdrawn" not in seen["out"], "the cancel left the running scheduling to its own approval"
     assert seen["pending"] == "open" and seen["task"] == "waiting" and seen["request"] == "cancelled", seen
-    assert done["task_state"] == "done" and len(posts(world)) == 1, "the post went out and was recorded"
+    assert done["task_state"] == "done" and scheduled_jobs(world) == [], "the job was set and, the request being cancelled, withdrawn"
+    assert [w["state"] for w in done["withdrawn"]] == ["cancelled"] and done["withdrawn"][0]["job"] == f"publish-{KEY}"
+    assert [c[c.index("--id") + 2] for c in cancel_calls(world)] == ["--dry-run", "--confirmed"], "the scheduler's cancel: its dry run, then confirmed"
+    assert confirmed(world) == [] and posts(world) == [] and ledger(world) == {}, "nothing was published"
     ctx = ops_core.context(world["path"])
     settled = ctx["store"].pending_get(ctx["conn"], item["id"])
     assert settled["status"] == "resolved" and settled["resolution"] == "approved"
@@ -684,8 +752,8 @@ def test_the_reply_path_of_the_same_word_is_the_replys_names_unchanged():
     reply = {"policy": "p", "kind": "publish", "target": "t", "files": [], "items": 1, "idempotency_key": "k", "payload_sha256": "a" * 64,
              "args": ["--platform", "linkedin", "--post-id", "t", "--parent-comment-id", "c", "--text-file", "/x/r.txt"]}
     assert kind.describe(reply) == effect_reply.describe(reply) == "reply to a comment on post t"
-    step = {"operation": "post", "platform": "linkedin", "idempotency_key": KEY, "text": "Hello there\n"}
-    assert kind.describe(step) == f"publish a post on linkedin ({KEY}): Hello there"
+    step = {"operation": "post", "platform": "linkedin", "idempotency_key": KEY, "slot": SLOT, "text": "Hello there\n"}
+    assert kind.describe(step) == f"schedule a post on linkedin ({KEY}) to be published at {SLOT}: Hello there"
 
 
 # --- a published key's dry run names the post --------------------------------------------------------------------------------------------------
@@ -724,7 +792,7 @@ SCHEDULER = '''# /// script
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-import json, os, sys
+import hashlib, json, os, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 json.dump({"SCHEDULER_HOME": os.environ.get("SCHEDULER_HOME")}, open(os.path.join(here, "env.json"), "w"))
 mode = json.load(open(os.path.join(here, "mode.json"))) if os.path.isfile(os.path.join(here, "mode.json")) else {}
@@ -735,7 +803,41 @@ if "raw" in mode:
     print(json.dumps(mode["raw"]))
     sys.exit(0)
 path = os.path.join(here, "jobs.json")
-print(json.dumps({"jobs": json.load(open(path)) if os.path.isfile(path) else []}))
+jobs = json.load(open(path)) if os.path.isfile(path) else []
+argv = sys.argv[1:]
+if argv[:1] == ["schedule"]:
+    values = {argv[i]: argv[i + 1] for i in range(1, len(argv) - 1) if argv[i] in ("--id", "--at", "--command-file", "--approved")}
+    command = json.load(open(values["--command-file"]))
+    digest = hashlib.sha256(json.dumps([values["--id"], values["--at"], command], sort_keys=True).encode()).hexdigest()
+    with open(os.path.join(here, "schedule-calls.jsonl"), "a") as f:
+        f.write(json.dumps({"argv": argv, "digest": digest}) + "\\n")
+    if "--dry-run" in argv:
+        print(json.dumps({"dry_run": True, "approved": digest, "id": values["--id"], "at": values["--at"]}))
+        sys.exit(0)
+    if values.get("--approved") != digest or "--confirmed" not in argv or mode.get("schedule_fails"):
+        print("refused: the digest is not the dry run's", file=sys.stderr)
+        sys.exit(1)
+    if any(j.get("id") == values["--id"] for j in jobs):
+        print("a job with this id is scheduled", file=sys.stderr)
+        sys.exit(1)
+    jobs.append({"id": values["--id"], "at": values["--at"], "argv": command["argv"], "command": command, "approved": digest})
+    json.dump(jobs, open(path, "w"))
+    if mode.get("hang_confirmed"):      # the job is set, and the answer never comes
+        time.sleep(mode["hang_confirmed"])
+    print(json.dumps({"scheduled": values["--id"], "approved": digest}))
+    sys.exit(0)
+if argv[:1] == ["cancel"]:
+    cid = argv[argv.index("--id") + 1]
+    with open(os.path.join(here, "cancel-calls.jsonl"), "a") as f:
+        f.write(json.dumps({"argv": argv}) + "\\n")
+    if mode.get("cancel_fails") or not any(j.get("id") == cid for j in jobs):
+        print("cancel refused, or no such job", file=sys.stderr)
+        sys.exit(1)
+    if "--confirmed" in argv:
+        json.dump([j for j in jobs if j.get("id") != cid], open(path, "w"))
+    print(json.dumps({"cancelled": cid}))
+    sys.exit(0)
+print(json.dumps({"jobs": jobs}))
 '''
 
 
@@ -751,7 +853,7 @@ def test_the_ledger_is_in_the_document_and_on_the_card_and_the_provider_must_sti
     task, item = opened(world)
     doc = effect_doc(world, task)
     where = str(world["provider"] / "standin-ledger.json")
-    assert doc["ledger"] == where and where in item["body"] and item["title"].startswith("Publish now on linkedin")
+    assert doc["ledger"] == where and where in item["body"] and item["title"].startswith("Schedule on linkedin")
     other = world["tmp"] / "moved"
     other.mkdir()
     os.environ["XDG_DATA_HOME"] = str(other)      # the provider now prints another ledger than the one the post was prepared with
@@ -760,8 +862,8 @@ def test_the_ledger_is_in_the_document_and_on_the_card_and_the_provider_must_sti
             approve(world, item)
     finally:
         del os.environ["XDG_DATA_HOME"]
-    assert "not the one the post was prepared with" in str(refused.value) and confirmed(world) == [] and posts(world) == []
-    assert approve(world, item)["task_state"] == "done" and len(posts(world)) == 1
+    assert "not the one the post was prepared with" in str(refused.value) and confirmed(world) == [] and scheduled_jobs(world) == []
+    assert approve_and_fire(world, item)["task_state"] == "done" and len(posts(world)) == 1
 
 
 def test_a_ledger_variable_of_the_persons_environment_that_names_another_file_opens_no_effect(world, monkeypatch):
@@ -773,9 +875,9 @@ def test_a_ledger_variable_of_the_persons_environment_that_names_another_file_op
     monkeypatch.setenv("PUBLISHER_LINKEDIN_LEDGER", str(world["tmp"] / "mine" / "ledger.json"))      # changed after the preview
     with pytest.raises(ops_core.OpsError) as refused:
         approve(world, item)
-    assert "your environment names the ledger" in str(refused.value) and posts(world) == []
+    assert "your environment names the ledger" in str(refused.value) and scheduled_jobs(world) == []
     monkeypatch.delenv("PUBLISHER_LINKEDIN_LEDGER")
-    assert approve(world, item)["task_state"] == "done" and len(posts(world)) == 1
+    assert approve_and_fire(world, item)["task_state"] == "done" and len(posts(world)) == 1
 
 
 def test_a_scheduled_job_for_this_key_pinned_to_another_ledger_opens_no_effect_and_blocks_the_approval(world):
@@ -786,19 +888,19 @@ def test_a_scheduled_job_for_this_key_pinned_to_another_ledger_opens_no_effect_a
     scheduled(world, [{"id": KEY, "argv": ["python", "/x/social_vote_job.py", "--key", KEY, "--ledger", "/elsewhere/l.json"]}])
     with pytest.raises(ops_core.OpsError) as refused:
         approve(world, item)
-    assert "a scheduled job for this key is pinned to the ledger /elsewhere/l.json" in str(refused.value) and posts(world) == []
+    assert "a scheduled job for this key is pinned to the ledger /elsewhere/l.json" in str(refused.value) and len(scheduled_jobs(world)) == 1
     out = run_task(world, add(world))
     assert out["code"] == "ledger_differs" and confirmed(world) == []
     scheduled(world, [])
-    assert approve(world, item)["task_state"] == "done" and len(posts(world)) == 1
+    assert approve_and_fire(world, item)["task_state"] == "done" and len(posts(world)) == 1
 
 
 def scheduler_mode(world, **mode):
     (world["tree"] / "providers" / "scheduler" / "mode.json").write_text(json.dumps(mode), encoding="utf-8")
 
 
-def test_a_scheduler_that_fails_or_answers_something_else_is_a_refusal_and_only_one_not_configured_is_no_jobs(world, monkeypatch):
-    task, item = opened(world)      # no scheduler provider in the tree: not configured, so no job to compare with
+def test_a_scheduler_that_fails_or_answers_something_else_is_a_refusal(world, monkeypatch):
+    task, item = opened(world)
     scheduled(world, [])
     for mode in ({"exit": 1}, {"raw": []}, {"raw": {"jobs": "none"}}, {"raw": {"nojobs": []}}):
         scheduler_mode(world, **mode)
@@ -807,8 +909,8 @@ def test_a_scheduler_that_fails_or_answers_something_else_is_a_refusal_and_only_
         with pytest.raises(ops_core.OpsError) as refused:
             approve(world, item)
         assert "not known whether a job for this key is pinned" in str(refused.value) and posts(world) == [], mode
-    scheduler_mode(world, exit=3)      # the provider's own "not configured"
-    assert approve(world, item)["task_state"] == "done" and len(posts(world)) == 1
+    scheduler_mode(world)
+    assert approve_and_fire(world, item)["task_state"] == "done" and len(posts(world)) == 1
 
 
 def test_a_scheduler_that_times_out_is_a_refusal():
@@ -837,7 +939,7 @@ def test_the_scheduler_is_listed_with_the_folder_it_schedules_into_and_only_a_pu
     task, item = opened(world)
     assert json.loads((world["tree"] / "providers" / "scheduler" / "env.json").read_text())["SCHEDULER_HOME"] == str(world["tmp"] / "jobs-home")
     assert all(c["env"] and "SOME_OTHER_LEDGER" not in c["env"] and "PUBLISHER_NOWHERE_LEDGERS" not in c["env"] for c in calls(world))
-    assert approve(world, item)["task_state"] == "done"
+    assert approve_and_fire(world, item)["task_state"] == "done"
 
 
 def test_the_mark_goes_only_inside_string_values_and_only_for_a_post_id_of_eight_characters_or_more():
