@@ -516,5 +516,14 @@
   "duration_tolerance_seconds": 0.2,
   "encode_seconds": 840,
   "time_limit_seconds": 900
+ },
+ "scan_render": {
+  "note": "VQ-P9b, the scan of a finished render (_scan.scan_render). A line read on a frame is declared, drawn by the edit itself, when at least declared_share of its folded tokens match the texts the edit list and the beats draw within window_frames of that frame, a token of edit_min_chars characters or more at an edit distance of edit_distance at most. Starting values of the maintainer's answer of 2026-12-08. text_reads_max and qr_every are budget bounds of the scan, never a limit on what a person may make.",
+  "declared_share": 0.8,
+  "edit_distance": 1,
+  "edit_min_chars": 4,
+  "window_frames": 3,
+  "text_reads_max": 300,
+  "qr_every": 3
  }
 }

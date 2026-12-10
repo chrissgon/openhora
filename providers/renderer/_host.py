@@ -44,6 +44,7 @@ SCAN_MAX_ASSETS = 6                      # the most pictures and clips one `scan
 SCAN_TIMEOUT = 600                       # the scan container's deadline (validity: the inner budget is 480 s); a scan that times out fails alone, never a normalisation
 SCAN_LANG = "eng+por+spa"                # the languages Tesseract reads: English, Portuguese and Spanish (the maintainer's answer P9-2, 2026-11-26); their data is in the image
 SCAN_FRAMES_MAX = int(_media.CLIP_MAX_SECONDS * _media.CLIP_FPS_MAX) + 1       # a clip of 10 s at 60 fps, plus one
+RENDER_FILE = re.compile(r"render-([0-9a-f]{12})\.mp4")      # a stored render, named by the first 12 hex characters of its sha256 (finish_render)
 
 
 
@@ -504,15 +505,104 @@ def check_scan_answer(result: dict, files: dict, kinds: dict) -> list:
     return sorted(rows, key=lambda a: a["slot"])
 
 
+def check_scan_render_answer(result: dict, declared, digest: str) -> dict:
+    """A `scan --render` answer (already through the closed schema `scan_render`) checked again, the answer being untrusted: the render's sha256 and the languages
+    are the ones asked, the counts are consistent and inside the render, every code, kind, scheme and host is in its closed form, and no line or code it reports is
+    one the declared file says the edit draws on that frame (the host runs the same rule, `_scan.Declared`). Returns the answer, or raises
+    Refusal("container_result_invalid", "scan")."""
+    bad = Refusal("container_result_invalid", "scan")
+    try:
+        frames = result["frames"]
+        if result["sha256"] != digest or result["lang"] != SCAN_LANG or not 0 <= frames <= declared.frames + 2:
+            raise bad
+        if not result["partial"] and (abs(frames - declared.frames) > 2 or result["frames_text"] < 1):      # a scan that says it is whole read the whole render
+            raise bad
+        if not (0 <= result["frames_qr"] <= frames and 0 <= result["frames_text"] <= min(frames, declared.cfg["text_reads_max"]) and 0 <= result["frames_changed"] <= frames
+                and result["declared_lines"] >= 0):
+            raise bad
+        if result["text"]["lines"] and result["frames_text"] < 1:
+            raise bad
+        if result["codes"] != sorted(set(result["codes"])) or not set(result["codes"]) <= set(_scan.SCAN_CODES) or (result["partial"] != ("scan_partial" in result["codes"])):
+            raise bad
+        text = result["text"]
+        if text["chars"] < 0 or sum(len(x["line"]) for x in text["lines"]) > _scan.TEXT_CHARS_MAX:
+            raise bad
+        for row in text["lines"]:
+            if not row["line"] or len(row["line"]) > _scan.LINE_MAX or not 0 <= row["first_frame"] <= row["last_frame"] < frames or declared.line_declared(row["line"], row["first_frame"]):
+                raise bad
+        kinds = {q["kind"] for q in result["qr"]}
+        for q in result["qr"]:
+            kind, host, scheme, said = q["kind"], q["host"], q["scheme"], q["text"]
+            shape = {"link": (host is None or _scan.HOST.fullmatch(host)) and scheme is None and said is None,
+                     "action": host is None and scheme in _scan.ACTION_SCHEMES and said is None,
+                     "text": host is None and scheme is None and said is not None and len(said) <= _scan.QR_TEXT_MAX}.get(kind)
+            if not shape or not 0 <= q["first_frame"] <= q["last_frame"] < frames or not 1 <= q["frames"] <= result["frames_qr"] or declared.qr_declared(q, q["first_frame"]):
+                raise bad
+        if any(("qr_" + k) not in result["codes"] for k in kinds):
+            raise bad
+    except (KeyError, TypeError, AttributeError):
+        raise bad from None
+    return result
+
+
+def verb_scan_render(args) -> dict:
+    """`scan --render` (package VQ-P9b): the text and the QR codes in a finished render that the edit did not draw. The render (`render-<sha12>.mp4`, its own sha256
+    or the one given, whose first 12 characters must be its name's) is mounted read-only; the host writes the declared file from the edit list, the beats and the
+    media set's own `scan` answer (`--media-scan`, optional) with the render's timeline (`_render.declared_document`) and stages it. No network, no other file.
+    A warning tool: nothing here refuses a render or a delivery, and a scan that fails is its own closed refusal. The answer is rebuilt from the closed schema
+    `scan_render` and checked again (`check_scan_render_answer`)."""
+    if args.asset or args.size:
+        raise Usage("scan takes --asset or --render, not both")
+    if not (args.edl and args.beats and args.vocabulary):
+        raise Usage("scan --render takes --edl, --beats and --vocabulary: the declared texts come from them")
+    named = RENDER_FILE.fullmatch(os.path.basename(args.render))
+    if named is None:
+        raise Refusal("bad_render", "render")
+    refuse_reference(args.render, "render")
+    try:
+        found = os.lstat(args.render)
+    except OSError:
+        raise Refusal("input_unreadable", "render") from None
+    if not stat.S_ISREG(found.st_mode) or found.st_size > MAX_RECORDING_BYTES:       # the checks `mount_recording` makes, before the file is read to be hashed
+        raise Refusal("input_unreadable", "render")
+    digest = args.sha256 or _media.sha256_file(args.render)
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise Usage("--sha256 takes 64 lowercase hex digits")
+    if digest[:12] != named.group(1):
+        raise Refusal("render_differs", "render")
+    data = load_data()
+    cap = data["limits"]["json_max_bytes"]
+    edl, beats, vocab = read_json(args.edl, cap), read_json(args.beats, cap), load_vocabulary(args.vocabulary)
+    media = read_json(args.media_scan, cap) if args.media_scan else None
+    import _render       # the declared file comes from the render's own timeline
+    try:
+        doc = _render.declared_document(edl, beats, vocab, data, media)
+        declared = _scan.Declared(doc, _scan.render_settings(data))
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError, ZeroDivisionError):
+        raise Refusal("declared_unreadable", "edl") from None
+    with Job(args, SCAN_TIMEOUT, "scan") as job:
+        job.max_entries = 2
+        path = os.path.join(job.root, "declared.json")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, ensure_ascii=False)
+        staged = job.stage("declared.json", path)
+        result = job.run(["scan", "--lang", SCAN_LANG, "--render", job.mount_recording(args.render), "--sha256", digest, "--declared", staged], "scan_render")
+        answer = check_scan_render_answer(result, declared, digest)
+        return dict(answer, ok=True, image={"id": job.image["id"], "tag": job.image["tag"]})
+
+
 def verb_scan(args) -> dict:
     """The text and the QR codes in the normalised pictures and clips of a media set (`_scan.py`, in the common image), read before the person approves them. `--asset SLOT=FILE`
     (at most 6, a slot id, a file named `asset-<sha12>.png` or `.mp4`, the form `asset-sheet --mode full` writes) and `--size SLOT=WxH` (from the set) are staged read-only; the
     container has no network, no recording, no environment. A warning tool: nothing here refuses a picture or an approval, and a scan that fails is its own closed refusal
     (a container of its own, so it never undoes a normalisation). The answer is read as untrusted: rebuilt from a closed schema, then checked again (`check_scan_answer`)."""
+    if getattr(args, "render", None):
+        return verb_scan_render(args)
     items = pairs(args.asset, "--asset SLOT=FILE")
     sizes = pairs(args.size, "--size SLOT=WxH")
     if not items:
-        raise Usage("scan takes at least one --asset SLOT=FILE")
+        raise Usage("scan takes at least one --asset SLOT=FILE, or --render")
     if len(items) > SCAN_MAX_ASSETS:
         raise Refusal("too_many_assets", "asset")
     if set(sizes) != set(items):
@@ -665,3 +755,9 @@ def add_common_parsers(sub) -> None:
     add_limits(sp)
     sp.add_argument("--asset", action="append", metavar="SLOT=FILE", help="a normalised picture or clip as asset-sheet --mode full wrote it, asset-<sha12>.png or .mp4 (at most 6)")
     sp.add_argument("--size", action="append", metavar="SLOT=WxH", help="the width and height of that file, from the media set (one for each --asset)")
+    sp.add_argument("--render", help="VQ-P9b: a stored render, render-<sha12>.mp4, to read instead of --asset (what the edit draws is taken away)")
+    sp.add_argument("--sha256", help="with --render: the render's sha256; the file's own when left out")
+    sp.add_argument("--edl", help="with --render: the edit list the render came from")
+    sp.add_argument("--beats", help="with --render: the beats file the render came from")
+    sp.add_argument("--vocabulary", help="with --render: shared/references/video-presets.json")
+    sp.add_argument("--media-scan", help="with --render: the media set's own scan answer, so that the lines and codes already shown for a picture are declared")

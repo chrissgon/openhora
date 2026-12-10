@@ -15,6 +15,7 @@ only writable mount) and /scratch (memory-backed), with no network.
   cover    --in MP4 --offset-ms N --out PNG                  one frame of a render
   asset-sheet --asset ROW:COL=FILE ... --mode preview|full [--fps N] --out DIR   the pictures and clips to pick from, checked and tiled; in full mode normalised too
   scan     --asset SLOT=FILE ... --size SLOT=WxH ... [--lang eng+por+spa]   the text and the QR codes in the normalised pictures and clips of a media set (a warning, never a refusal)
+  scan     --render MP4 --sha256 H --declared FILE [--lang eng+por+spa]     the same in a finished render, what the edit draws taken away (VQ-P9b; a warning, never a refusal)
   still    --in VIDEO --at-ms N --out PNG                    one frame of a recording, framed as the render frames it (1080x1920)
   admit-check (--entry FILE --component-dir DIR | --port hf:NAME) --vocabulary V --blocks DIR --blocks-sha256 H --scratch DIR [--jobs N]   the determinism test of a candidate
            HyperFrames block, or of one of our own ports of the staged blocks (three forward runs and one reverse run per sample, each in a fresh browser, identical frame hashes; the exact gates; the font check)
@@ -413,9 +414,16 @@ def verb_preview(args) -> dict:
 
 
 def verb_scan(args) -> dict:
-    """Read the text and the QR codes of the normalised pictures and clips `--asset SLOT=FILE` (`_scan.py`); `--size SLOT=WxH` is each one's size. No recording, no network."""
-    ffmpeg, _ = tools(args)
+    """Read the text and the QR codes of the normalised pictures and clips `--asset SLOT=FILE` (`_scan.py`); `--size SLOT=WxH` is each one's size. Or, with
+    `--render MP4 --sha256 H --declared FILE` (VQ-P9b), of a finished render, the text the edit draws taken away (`_scan.scan_render`). No network."""
+    if args.render and (args.asset or args.size):
+        raise Usage("scan takes --asset or --render, not both")
+    ffmpeg, ffprobe = tools(args)
     try:
+        if args.render:
+            if not args.declared or not args.sha256:
+                raise Usage("scan --render takes --sha256 and --declared")
+            return _scan.scan_render(render=args.render, sha256=args.sha256, declared=args.declared, lang=args.lang, ffmpeg=ffmpeg, ffprobe=ffprobe)
         return _scan.scan(assets=args.asset, sizes=args.size, lang=args.lang, ffmpeg=ffmpeg)
     except Refusal as err:
         if err.code == "not_ready":
@@ -533,6 +541,9 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--asset", action="append", metavar="SLOT=FILE", help="a normalised picture or clip, named asset-<sha12>.png or .mp4 (at most 6)")
     sp.add_argument("--size", action="append", metavar="SLOT=WxH", help="the width and height of that file, from the media set")
     sp.add_argument("--lang", default=_scan.DEFAULT_LANG, help="Tesseract's languages joined by +; their data must be installed")
+    sp.add_argument("--render", help="a finished render (an MP4) to read instead of --asset: VQ-P9b")
+    sp.add_argument("--sha256", help="the render's sha256, as the host hashed it (with --render)")
+    sp.add_argument("--declared", help="the declared file the host wrote from the edit list and the beats (with --render)")
     sp = sub.add_parser("analyse")
     common(sp)
     sp.add_argument("--in", dest="input", required=True)

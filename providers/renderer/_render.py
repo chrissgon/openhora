@@ -367,3 +367,53 @@ def _transition_summary(timeline: dict) -> dict:
 def _slot_names(vocab, entry):
     from _vocab import slot_params
     return [n for n in slot_params(vocab, entry["preset"]) if n in entry["params"]]
+
+
+# ---------------------------------------------------------------- the declared file of a render's scan (package VQ-P9b)
+
+def declared_document(edl: dict, beats: dict, vocab: dict, data: dict, media_scan=None) -> dict:
+    """What a render draws, for its scan (`_scan.Declared` reads it in the container): {schema: 1, fps, frames, width, height, beat_starts, range_starts, texts, qr}. `texts` are the
+    caption chunks (their live words, joined), every text-typed parameter of every beat the timeline keeps (a parameter of several items gives one text each) and,
+    for a beat that shows a picture or a clip, the lines P9-a read in that picture (`media_scan`, the host's `scan` answer of the media set, by slot), each with the
+    frames the timeline draws it on; `qr` are that picture's codes, with the same frames; `beat_starts` are frame 0 and the first frame of every beat, `range_starts`
+    the first frame of every kept range. A row that repeats another (the same item on the same frames) is kept once.
+    The timeline is the render's own (`_edl.resolve_timeline`), so the frames are the ones drawn."""
+    timeline = _edl.resolve_timeline(edl, beats, vocab, data)
+    frames = edl["out_frames"]
+    import _scan
+    cut = lambda text: text[:_scan.DECLARED_TEXT_CHARS]
+    position = {w["index"]: k for k, w in enumerate(edl["words"])}
+    texts = []
+    for c in timeline["captions"]:
+        a, b = position.get(c["word_from"]), position.get(c["word_to"])
+        if a is None or b is None:
+            continue
+        texts.append({"from": c["start_frame"], "to": c["end_frame"], "text": cut(" ".join(w["text"] for w in edl["words"][a:b + 1]))})
+    pictures = {}
+    for asset in (media_scan or {}).get("assets") or []:
+        pictures[str(asset["slot"])] = {"lines": list((asset.get("text") or {}).get("lines") or []), "qr": list(asset.get("qr") or [])}
+    qr, starts = [], set()
+    pos = 0
+    for a, b in edl["kept"]:
+        if pos < frames:
+            starts.add(pos)
+        pos += b - a
+    for e in timeline["beats"]:
+        span = {"from": e["start_frame"], "to": e["end_frame"]}
+        params = vocab["presets"][e["preset"]]["params"]
+        for name, spec in params.items():
+            value = e["params"].get(name)
+            if isinstance(spec, dict) and spec.get("type") == "text" and isinstance(value, str):
+                parts = value.split(" | ") if spec.get("max_items", 1) > 1 else [value]
+                texts += [dict(span, text=cut(part)) for part in parts if part.strip()]
+        for name in _slot_names(vocab, e):
+            seen = pictures.get(str(e["params"][name]))
+            if not seen:
+                continue
+            texts += [dict(span, text=cut(line)) for line in seen["lines"] if isinstance(line, str)]
+            qr += [dict(span, kind=q["kind"], host=q.get("host"), scheme=q.get("scheme"), text=q.get("text")) for q in seen["qr"]]
+    unique = lambda rows: [dict(r) for r in dict.fromkeys(tuple(sorted(r.items(), key=lambda kv: kv[0])) for r in rows)]       # one row per drawn item and span, in order
+    beat_starts = {e["start_frame"] for e in timeline["beats"]}
+    return {"schema": 1, "fps": edl["fps"], "frames": frames, "width": data["frame"]["width"], "height": data["frame"]["height"],
+            "beat_starts": sorted(f for f in beat_starts | {0} if 0 <= f < frames), "range_starts": sorted(f for f in starts if 0 <= f < frames),
+            "texts": unique(texts), "qr": unique(qr)}
