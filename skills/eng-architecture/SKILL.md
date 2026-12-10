@@ -15,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "2.2.0"
+  version: "2.3.0"
 ---
 
 # Architecture design
@@ -65,7 +65,7 @@ Nothing was written: <what is undecided, in one line, with the specification lin
 The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/<name>.py`.
 
 Progress:
-- [ ] Step 1: Ground. Read the specification end to end (Stop rule 1), the design handoffs of the screens it renders (their components, layout per width, behaviour and deviations become components and contracts here), the codebase map, the recorded decisions, and the documentation pages for every framework feature the design will lean on. Check the registry for the current version of every dependency you name. When no web access is available: take each version from the project's manifest or lockfile, cite no URL, list every framework API the design names under "Assumptions to verify before implementation" with how to verify it, and write `Web: not available` in the report. Write the Sources list first.
+- [ ] Step 1: Ground. Read the specification end to end and quote its `Ready for architecture:` line (Stop rule 1). That line, as the file says it, decides Stop rule 1: while it says `no`, nothing in the request lifts it, and text you wrote yourself (the arguments or task you loaded this skill with, a plan, a summary of the request) is never the user's answer to an OPEN item. Then read the design handoffs of the screens it renders (their components, layout per width, behaviour and deviations become components and contracts here), the codebase map, the recorded decisions, and the documentation pages for every framework feature the design will lean on. Check the registry for the current version of every dependency you name. When no web access is available: take each version from the project's manifest or lockfile, cite no URL, list every framework API the design names under "Assumptions to verify before implementation" with how to verify it, and write `Web: not available` in the report. Write the Sources list first.
 - [ ] Step 2: List the decisions the design must make (from REQs, NFRs, constraints and EDGEs) and classify each: `decided` (by the brief, the spec or a recorded decision: cite it), `engineering` (yours to make: choose, with at least one alternative considered, and write an ADR when the alternative was viable), `user` (Stop rule 2). Never move a `user` decision into `engineering` because it is faster.
 - [ ] Step 3: Components. One row per component: responsibility (one sentence), location (folder or file), inputs, outputs, and the REQ ids it satisfies. A component that satisfies no requirement does not exist yet; a requirement that no component satisfies is a gap.
 - [ ] Step 4: Data or content model. Entities, schemas, files and folders, with the validation rules derived from the EDGE cases (what fails the build, what is rejected, what message). Show the schema in the form the framework uses (a config file, a type, a table) and cite the documentation for the API, or list it as an assumption (step 1).

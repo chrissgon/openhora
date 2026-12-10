@@ -15,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Brand voice
@@ -89,9 +89,9 @@ Progress:
   EOF
   ```
   and fix until it prints `"ok": true`. A closing line of hashtags after the question is allowed: the script ignores it when it reads how the text ends.
-- [ ] Step 7: Write `docs/brand/voice.md` from the template with status `draft` (or `hypothesis` with fewer than three samples), and register it in the state file's Artifacts table (`brand-voice`, `draft`, date). Then Stop rule 3: show the rewrites and ask, with the reply template below.
+- [ ] Step 7: Write `docs/brand/voice.md` from the template with status `draft` (or `hypothesis` with fewer than three samples), and register it in the state file's Artifacts table (`brand-voice`, `draft`, date). Then Stop rule 3: show the rewrites and ask, with the reply template below. When the request came with a note that starts `core-orchestrator plan, step 1 of 2:`, do not write the reply template and write no message now: a message with no tool call ends the turn, and the plan's next step would never run; go on with step 9. Your calibration question, `Do the rewrites under "Calibration" sound like you?`, is kept for the plan's final reply, where core-orchestrator's `references/plan.md` places it.
 - [ ] Step 8: In a later run, after the person answers: apply every correction as a rule (with the user's words as its source), rerun step 6's check, set the guide's status to `confirmed (<date>)`, set its Artifacts row to `approved`, and record the person's approval as a dated decision quoting them.
-- [ ] Step 9: Self-check against "Quality criteria", before the reply: list every count, quote and rule and where it came from (a `voice_stats.py` output, a sample, the person's words); remove or label what has no origin. If you changed the guide, run step 6's check again.
+- [ ] Step 9: Self-check against "Quality criteria", before the reply: list every count, quote and rule and where it came from (a `voice_stats.py` output, a sample, the person's words); remove or label what has no origin. If you changed the guide, run step 6's check again. Under a `core-orchestrator plan, step 1 of 2:` note, write this list in no message, and no report or hand-back either: a message ends the turn, and no orchestrator takes over when you stop, so the plan's next items are yours to do now, each one a tool call. Open `references/plan.md` in the `core-orchestrator` folder next to this skill's folder; in one command, check that `docs/brand/voice.md` exists and read `docs/workbench/state.md` (its item 3); then do all of its item 4 in this turn, with no message between its actions: the edit that sets `Current phase` to the skill the note names after `Then` (when the state file records no plan, skip only this edit), then the invocation of that skill by name with item 4's `core-orchestrator plan, step 2 of 2:` note as its arguments. A sentence saying the plan goes on is not that invocation; this step ends only when the skill is invoked.
 
 ## Output template
 
@@ -147,7 +147,7 @@ After:
 [n] <file or the person's words, with the date>
 ```
 
-The reply after writing the draft. The `Counts` and `Rewrites checked` lines are copied from what the script printed, never written from memory; the questions close the reply:
+The reply after writing the draft, when no `core-orchestrator plan, step 1 of 2:` note handed you the request (under that note it is not written: steps 7 and 9). The `Counts` and `Rewrites checked` lines are copied from what the script printed, never written from memory; the questions close the reply:
 
 ```markdown
 ## Voice: <name> (draft)

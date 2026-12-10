@@ -1472,7 +1472,7 @@ def test_the_go_names_the_plan_for_a_none_form_closest_skill_without_voice(tmp_p
 def test_the_go_names_the_plan_for_a_skill_named_in_an_earlier_run(tmp_path):
     repo = engage_repo(tmp_path)
     run(repo, small("none", "mkt-engage", request=ENGAGE_REQ))
-    r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", code=False))
+    r = run(repo, task_text("docs/brand/voice.md (new), docs/marketing/engagement-inbox.md (new)", request=ENGAGE_REQ, level="standard", code=False))
     assert r.returncode == 0, r.stdout
     assert PLAN_LINE in r.stdout.splitlines()
 
@@ -1480,7 +1480,7 @@ def test_the_go_names_the_plan_for_a_skill_named_in_an_earlier_run(tmp_path):
 def test_the_go_names_the_plan_at_large_too(tmp_path):
     repo = engage_repo(tmp_path)
     run(repo, small("none", "mkt-engage", request=ENGAGE_REQ))
-    r = run(repo, task_text("none", request=ENGAGE_REQ, level="large", code=False))
+    r = run(repo, task_text("docs/brand/voice.md (new), docs/marketing/engagement-inbox.md (new)", request=ENGAGE_REQ, level="large", code=False))
     assert r.returncode == 0, r.stdout
     assert PLAN_LINE in r.stdout.splitlines()
 
@@ -1551,14 +1551,15 @@ def test_no_plan_line_for_a_row_with_a_not_planned_when_condition(tmp_path):
     ref = Path(tmp_path) / "skills" / "core-orchestrator" / "references"
     (ref / "needs.md").write_text(cond, encoding="utf-8")
     run(repo, small("none", "mkt-engage", request="pause the auto replies"))
-    r = run(repo, task_text("none", request="pause the auto replies", level="standard", code=False))
+    r = run(repo, task_text("docs/marketing/engagement-policy.md", request="pause the auto replies", level="standard",
+                            code=False))
     assert r.returncode == 0, r.stdout
     assert not [l for l in r.stdout.splitlines() if l.startswith("Plan:")]
     checks = [l for l in r.stdout.splitlines() if l.startswith("Plan check: when the route is")]
     assert checks and any("unless" in l for l in checks)
     # a dash row of the same file still gets the hint
     run(repo, small("none", "mkt-social-copy", request="write a post"))
-    r = run(repo, task_text("none", request="write a post", level="standard", code=False))
+    r = run(repo, task_text(POST, request="write a post", level="standard", code=False))
     assert "Plan: brand-voice writes docs/brand/voice.md, then mkt-social-copy;" in r.stdout
 
 
@@ -1581,3 +1582,73 @@ def test_no_plan_check_line_when_the_voice_file_exists(tmp_path):
     r = run(repo, task_text("none", request="what is a hashtag", level="standard", skill="none", code=False))
     assert r.returncode == 0, r.stdout
     assert "Plan check:" not in r.stdout
+
+
+# ---- section 21b: Change at: none with a planned skill ---------------------------------------------------------
+
+CHANGE_FILES = "docs/brand/voice.md (new), docs/marketing/engagement-inbox.md (new)"
+
+
+def change_fixes(r):
+    return [l for l in r.stdout.splitlines() if l.startswith("FIX change at: none")]
+
+
+def test_change_at_none_with_a_planned_skill_is_fixed(tmp_path):
+    repo = engage_repo(tmp_path)
+    run(repo, small("none", "mkt-engage", request=ENGAGE_REQ))
+    r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", code=False))
+    assert r.returncode == 1, r.stdout
+    assert "GATE: GO" not in r.stdout
+    fixes = change_fixes(r)
+    assert len(fixes) == 1
+    assert fixes[0].startswith("FIX change at: none, but mkt-engage writes its deliverable as a file (")
+    assert "docs/marketing/engagement-inbox.md" in fixes[0]
+    assert "docs/brand/voice.md (new) included" in fixes[0]
+
+
+def test_the_change_at_fix_clears_once_the_files_are_listed(tmp_path):
+    repo = engage_repo(tmp_path)
+    run(repo, small("none", "mkt-engage", request=ENGAGE_REQ))
+    run(repo, task_text("none", request=ENGAGE_REQ, level="standard", code=False))
+    r = run(repo, task_text(CHANGE_FILES, request=ENGAGE_REQ, level="standard", code=False))
+    assert r.returncode == 0, r.stdout
+    assert PLAN_LINE in r.stdout.splitlines()
+    assert not change_fixes(r)
+
+
+def test_the_change_at_fix_names_the_not_planned_when_condition(tmp_path):
+    cond = NEEDS2.replace("| mkt-engage | docs/brand/voice.md | — |",
+                          "| mkt-engage | docs/brand/voice.md | the request is only about the policy |")
+    repo = engage_repo(tmp_path)
+    ref = Path(tmp_path) / "skills" / "core-orchestrator" / "references"
+    (ref / "needs.md").write_text(cond, encoding="utf-8")
+    run(repo, small("none", "mkt-engage", request=ENGAGE_REQ))
+    r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", code=False))
+    fixes = change_fixes(r)
+    assert len(fixes) == 1 and "(no plan when the request is only about the policy)" in fixes[0]
+
+
+def test_no_change_at_fix_without_a_named_skill(tmp_path):
+    repo = engage_repo(tmp_path)
+    r = run(repo, task_text("none", request="what is a hashtag", level="standard", skill="none", code=False))
+    assert r.returncode == 0, r.stdout
+    assert not change_fixes(r)
+
+
+def test_no_change_at_fix_with_voice_present(tmp_path):
+    repo = engage_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
+    run(repo, small("none", "mkt-engage", request=ENGAGE_REQ))
+    r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", code=False))
+    assert r.returncode == 0, r.stdout
+    assert not change_fixes(r)
+
+
+def test_no_change_at_fix_while_a_plan_is_current(tmp_path):
+    repo = engage_repo(tmp_path)
+    run(repo, small("none", "mkt-engage", request=ENGAGE_REQ))
+    state = Path(repo) / "docs" / "workbench" / "state.md"
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text("# State\n\nCurrent flow: plan: brand-voice then mkt-engage\n"
+                     "Current phase: brand-voice\n", encoding="utf-8")
+    r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", code=False))
+    assert not change_fixes(r), r.stdout
