@@ -453,6 +453,11 @@ reaches the final frames without being declared is shown to the person before `d
 - **Captions and cards misread while they animate are measured, not gated** (the maintainer, 2026-12-09). Tesseract misreads a drawn line as it slides, types or scales in ("TRACKED EVERY
   (513183" for "TRACKED EVERY DOLLAR"), and such a read is reported as undeclared text: a false row. Loosening the rule further would hide real text, and masking the caption and card areas
   was considered and set aside. The live leg asserts the QR codes strictly and prints the false rows of its two 19.5 s renders; on 2026-12-09 they were 8 rows with the planted code and 4 without, from 218 text reads each (QR exact in both).
+- **The worst-case time, measured on 2026-12-10** (one Mac session, the spec's "Measurement"): a 300 s render at 30 fps (9000 frames, so 3000 QR frames and the cap of 300 text reads), made by
+  looping the live leg's 19.5 s render of the short post up to 9000 frames and encoding it again, with its declared texts repeated on the same frames. The whole host verb, the container start included, took
+  405 s with the planted code on screen for the whole render (1748 of the 3000 QR frames decoded, 7 false rows) and 295 s without it (1 false row); neither was `partial`, and both stayed
+  under the 480 s inner budget, so a code on screen throughout is what costs the most (the spec's estimate, 245 s, left out the decoding of a code that is there). The loop repeats one
+  short post, so the captions and cards are the same ones every 19.5 s; a render with more varied text is not measured.
 
 ## The storyboard (`storyboard`)
 
