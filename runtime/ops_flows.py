@@ -174,6 +174,9 @@ def _from_plan(ctx: dict, item: dict, name: str, title) -> dict:
             one["sources"] = list(t["sources"])
         if t.get("web_off"):
             one["web"] = False
+        for limit in ("max_cost_usd", "timeout_seconds"):
+            if t.get(limit) is not None:
+                one[limit] = t[limit]
         out.append(one)
     params = {}
     if needs_request:

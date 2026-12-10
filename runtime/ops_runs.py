@@ -224,6 +224,30 @@ def _budget(ctx: dict, agent, routing: dict, keys=None):
     return None if routing["billing"] not in (None, "metered") else (found and autonomy.run_budget(found["entry"], found["spent"], per_run)) or per_run
 
 
+def task_limits(task: dict, budget) -> dict:
+    """The spend limit and the time limit a task's run is given (R24): {"max_cost", "timeout", "cost_named", "timeout_named"}. The task's
+    own `max_cost_usd` (a flow's key) is the spend limit unless the run's budget (_budget: the day's cap, or the per-run limit) is smaller,
+    and it is the limit whenever the run has no budget; `max_cost` is None only when neither exists. `timeout` is the task's own
+    `timeout_seconds`, or None to leave the gate file's. `cost_named` and `timeout_named` are the task's own values when they are the limit
+    in force (what a failure names), else None."""
+    own_cost, own_time = task.get("max_cost_usd"), task.get("timeout_seconds")
+    cost = budget if own_cost is None or (budget is not None and budget < own_cost) else own_cost
+    return {"max_cost": cost, "timeout": own_time,
+            "cost_named": own_cost if own_cost is not None and cost == own_cost else None, "timeout_named": own_time}
+
+
+def limit_reached(limits: dict, result: dict):
+    """The sentence that names the limit a failed run reached, or None: the task's time limit when the run failed by timeout, the task's
+    spend limit when the cost the attempts reported (lab.reported_usage) is at the limit. Nothing when the task has no limit of its own in force."""
+    failure = result.get("failure") or {}
+    if failure.get("kind") == "timeout" and limits["timeout_named"] is not None:
+        return f"the task's time limit was reached: timeout_seconds {limits['timeout_named']}"
+    spent = (result.get("reported") or {}).get("cost_usd")
+    if limits["cost_named"] is not None and isinstance(spent, (int, float)) and not isinstance(spent, bool) and spent >= limits["cost_named"]:
+        return f"the task's cost limit was reached: max_cost_usd {limits['cost_named']}"
+    return None
+
+
 def _agents_of_the_day(ctx: dict, keys=None) -> dict:
     """Each area agent's facts, a day's spend and entry, from the store and the configuration: {name: {"facts",
     "entry", "spent", "split", "in_use"}} (split: autonomy.spend_split, for the meters; in_use: core._caps_in_use; keys: the Keys found). The
