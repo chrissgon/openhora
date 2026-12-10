@@ -1250,9 +1250,9 @@ OPERATIONS = (
     # P9-a3: the explanation of the text a scan found in a video's pictures, the one route by which that text goes to a model (limit L83). Class G, kind internal: never served in words. Terminal and page; the local network's
     # socket may not call it (LAN_REFUSED_OPS); messaging and the MCP mode have no row.
     {"name": "video-media-scan-explain", "call": "video_media_scan_explain",
-     "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "confirm", "kind": "flag"}),
+     "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "confirm", "kind": "flag"}, {"name": "render", "kind": "flag"}),
      "channels": ("terminal", "page"), "model": True, "job": True, "channel_arg": True,
-     "help": "explain in plain words the text and QR codes the scan found in the pictures of a new video that waits at the caption review (--task <id>): without --confirm it sends nothing and prints the text that would be sent and the model that would receive it; with --confirm that model runs (it costs model money) and its explanation is kept next to the scan, as text that nobody checked; only text from pictures found on stock libraries and the web is sent, never a picture, a frame, the search words or anything of the recording",
+     "help": "explain in plain words the text and QR codes the scan found in the pictures of a new video that waits at the caption review (--task <id>): without --confirm it sends nothing and prints the text that would be sent and the model that would receive it; with --confirm that model runs (it costs model money) and its explanation is kept next to the scan, as text that nobody checked; only text from pictures found on stock libraries and the web is sent, never a picture, a frame, the search words or anything of the recording; with --render it explains the text read from the finished render instead (VQ-P9b-3), only when the project's media.consent lists render-ocr and its terms were accepted, and sends only those lines and QR items",
      "natural": {"class": "G", "since": 4, "order": 191, "privacy": "off-host", "cost": "model", "what": "explain the text found in the pictures of a new video", "about": "Explain the text found in the pictures of a new video.", "slots": {}}},
 )
 

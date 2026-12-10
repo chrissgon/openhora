@@ -19,6 +19,11 @@ the grounding, and again here by the same rules; either failing refuses the file
 network's socket (runtime/operations.py `LAN_REFUSED_OPS`), messaging or the MCP mode. A run row holds a neutral line, never a quoted text. The skill has no lab evidence until the batched event, so the
 run is supervised and the page says so.
 
+Render mode (package VQ-P9b-3, `render=True`): the same button for the lines a finished render's scan read (`render-scan.json`, written beside the render by the delivery's scan step). Before anything
+is read for sending it calls the media consent check with the word `render-ocr` (runtime/ops_media_consent.py): without the project's consent nothing is sent and the refusal is the reason the button
+shows. With it, only the undeclared text lines and QR items (host, scheme or text) and the seconds they were on screen go, as one slot `render`; never a frame, a path or a file. A `not_checked` or
+empty scan sends nothing. The findings are answered for the page and kept nowhere; they are text a computer read and a model explained, not checked.
+
 Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
@@ -26,6 +31,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 
@@ -35,10 +41,12 @@ if HERE not in sys.path:
 import captions  # noqa: E402
 import isolated  # noqa: E402
 import lab  # noqa: E402
+import media  # noqa: E402
 import media_stock  # noqa: E402
 import ops_cancel  # noqa: E402
 import ops_contained  # noqa: E402
 import ops_core as core  # noqa: E402
+import ops_media_consent  # noqa: E402
 import ops_media_stock  # noqa: E402
 import ops_media_websearch  # noqa: E402
 import ops_runs  # noqa: E402
@@ -60,6 +68,10 @@ PHRASE_KEYS = ("VID_SCAN_EXPLAIN_BUTTON", "VID_SCAN_EXPLAIN_PREVIEW", "VID_SCAN_
                "VID_SCAN_EXPLAIN_BY", "VID_SCAN_EXPLAIN_SUPERVISED") + tuple(ops_media_stock.CONCERN_PHRASE.values())
 LEFT_OUT_REASONS = ("source_not_stock",)
 NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+RENDER_SCAN = "render-scan.json"      # = the contract of the delivery's scan step (written beside the render); read here as untrusted
+RENDER_SCAN_LIMIT = 64 * 1024
+RENDER_SLOT = "render"
+FPS_MAX = 240
 
 
 def _fail(code: str, text: str, status: int = 1) -> "core.OpsError":
@@ -218,10 +230,77 @@ def _keep(ctx: dict, rid: str, assets: list, found: dict, model: str) -> None:
         raise ops_media_stock._stock_error(e) from None
 
 
+# --- the render mode ---------------------------------------------------------------------------------------------------------------------------
+
+
+def _render_consent(ctx: dict) -> None:
+    """The project's consent for the text read from a finished render to go to a model: `core.OpsError` `media_consent_missing` otherwise, which is the reason the button shows."""
+    ops_media_consent.require(ctx, ["render-ocr"])
+
+
+def _read_render_scan(cfg: dict, rid: str):
+    """The render's `render-scan.json` as untrusted, cleaned: one item {"slot", "sha256", "lines", "qr", "line_times", "qr_times"} for the slot `render`, or None when the file is missing, is not the closed form,
+    says `not_checked` or holds no line and no QR item. A plain file of one link and at most 64 KiB, opened without following a link; nothing of it but what is rebuilt here is used."""
+    path = os.path.join(media.folder_of(cfg["data_dir"], rid), RENDER_SCAN)
+    try:
+        fd = os.open(path, os.O_RDONLY | NOFOLLOW)
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not (stat.S_ISREG(info.st_mode) and info.st_nlink == 1) or info.st_size > RENDER_SCAN_LIMIT:
+            return None
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            parsed = json.loads(f.read(RENDER_SCAN_LIMIT + 1).decode("utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+        return None
+    finally:
+        os.close(fd)
+    if not (isinstance(parsed, dict) and parsed.get("schema") == 1 and parsed.get("status") == "checked" and isinstance(parsed.get("sha256"), str) and media_stock.SHA256.fullmatch(parsed["sha256"])):
+        return None
+    fps = parsed.get("fps")
+    if type(fps) is not int or not 1 <= fps <= FPS_MAX:
+        return None
+    high = media_stock.SCAN_FRAMES_MAX * 100
+    seen = lambda first, last: [round(media_stock._scan_int(first, high) / fps, 1), round(media_stock._scan_int(last, high) / fps, 1)]      # noqa: E731
+    lines, line_times, total = [], [], 0
+    for row in (parsed.get("lines") if isinstance(parsed.get("lines"), list) else [])[:media_stock.SCAN_LINES_MAX]:
+        text = media_stock._scan_text(row.get("line"), media_stock.SCAN_LINE_MAX) if isinstance(row, dict) else ""
+        if text and total + len(text) <= media_stock.SCAN_CHARS_MAX:
+            lines.append(text)
+            line_times.append(seen(row.get("first_frame"), row.get("last_frame")))
+            total += len(text)
+    qr, qr_times = [], []
+    for q in (parsed.get("qr") if isinstance(parsed.get("qr"), list) else [])[:media_stock.SCAN_QR_MAX]:
+        if not isinstance(q, dict) or q.get("kind") not in ("link", "action", "text"):
+            continue
+        host = q.get("host") if isinstance(q.get("host"), str) and media_stock.SCAN_HOST.fullmatch(q["host"]) else None
+        scheme = q.get("scheme") if q.get("scheme") in media_stock.SCAN_SCHEMES else None
+        text = media_stock._scan_text(q.get("text"), media_stock.SCAN_QR_TEXT_MAX) or None
+        first = media_stock._scan_int(q.get("first_frame"), high)
+        qr.append({"kind": q["kind"], **({"host": host} if q["kind"] == "link" else {"scheme": scheme} if q["kind"] == "action" else {"text": text})})
+        qr_times.append(seen(first, first + max(media_stock._scan_int(q.get("frames"), high), 1) - 1))
+    if not (lines or qr):
+        return None
+    return {"slot": RENDER_SLOT, "sha256": parsed["sha256"], "lines": lines, "qr": qr, "line_times": line_times, "qr_times": qr_times}
+
+
+def _render_mode_prompt(item: dict, language: str) -> str:
+    """The text of a render-mode run: one sentence naming a finished render, the language, then the slot `render` with each line or QR item and the seconds it was on screen. Only what `_check_sent` checked."""
+    when = lambda t: "seen from %.1f s to %.1f s" % (t[0], t[1])      # noqa: E731
+    group = ["Slot `%s`:" % item["slot"]]
+    for line, t in zip(item["lines"], item["line_times"]):
+        group.append("text line %s, %s." % (json.dumps(line, ensure_ascii=False), when(t)))
+    for q, t in zip(item["qr"], item["qr_times"]):
+        group.append(("QR code opening a link on host %s" % json.dumps(q["host"]) if q["kind"] == "link" else "QR code starting an action, scheme %s" % json.dumps(q["scheme"]) if q["kind"] == "action"
+                      else "QR code holding text %s" % json.dumps(q["text"], ensure_ascii=False)) + ", %s." % when(t))
+    return " ".join(["Explain the text found in a finished render of a short video, read from its frames by a computer.", f"Write each explanation in {language}.", " ".join(group)])
+
+
 # --- the operation ----------------------------------------------------------------------------------------------------------------------------
 
 
-def video_media_scan_explain(project: str, task_id, confirm=False, channel=None) -> dict:
+def video_media_scan_explain(project: str, task_id, confirm=False, channel=None, render=False) -> dict:
     """Explain the text a scan found in the pictures of this video's media set. Without `confirm` it sends nothing and answers {"confirmed": False, "slots": what would be sent, "left_out", "model",
     "autonomy", "message": the sentence that says what goes to whom, "confirm": the label of the button that sends it}; with it, {"confirmed": True, "left_out", "explained": the report of the page}.
     core.OpsError for every refusal, with nothing kept. The text is shown on this computer's own page and the terminal, in fields of their own."""
@@ -230,7 +309,11 @@ def video_media_scan_explain(project: str, task_id, confirm=False, channel=None)
     if not (type(confirm) is bool or confirm is None):
         raise core.OpsError("confirm is true or false", 2)
     cfg = ctx["cfg"]
+    if not (type(render) is bool or render is None):
+        raise core.OpsError("render is true or false", 2)
     task, rid, state = ops_media_stock._task(ctx, task_id)      # 1
+    if render:
+        return _explain_render(ctx, rid, bool(confirm))
     ops_media_stock._at_review(ctx, task, state)
     found = ops_media_stock._fetched_set(ctx, task_id, rid)      # 2
     try:
@@ -271,7 +354,41 @@ def video_media_scan_explain(project: str, task_id, confirm=False, channel=None)
             shutil.rmtree(dest, ignore_errors=True)      # this folder held the lines of a picture and what a model said about them
 
 
-def _run(ctx, rid, found, sent, left_out, meta, keys, routing, prompt, started, dest, prepared_dir) -> dict:
+def _explain_render(ctx: dict, rid: str, confirm: bool) -> dict:
+    """The render mode: the lines of the finished render's scan, behind the `render-ocr` consent. Nothing leaves before `_render_consent` has passed; a missing, `not_checked` or empty scan is `nothing_to_explain`."""
+    cfg = ctx["cfg"]
+    _render_consent(ctx)
+    item = _read_render_scan(cfg, rid)
+    if item is None:
+        raise _fail("nothing_to_explain", phrases.text("VID_SCAN_EXPLAIN_NOTHING", cfg))
+    _check_sent([item])
+    _scope()
+    meta, keys, routing = ops_contained.routed(ctx, SKILL)
+    prompt = ops_runs.task_prompt(_render_mode_prompt(item, LANGUAGES.get(phrases.tag(cfg), "English")), "", [])
+    if not confirm:
+        return {"confirmed": False, "mode": "render", "slots": _shown([item]), "left_out": [], "model": routing["model"], "autonomy": routing["autonomy"], "supervised": routing["autonomy"] != "proven",
+                "message": phrases.text("VID_SCAN_EXPLAIN_PREVIEW", cfg, model=routing["model"]), "confirm": phrases.text("VID_SCAN_EXPLAIN_CONFIRM", cfg),
+                "supervised_note": phrases.text("VID_SCAN_EXPLAIN_SUPERVISED", cfg)}
+    try:
+        identity = lab.skill_identity(SKILL)
+    except lab.LabError:
+        raise _fail("explain_failed", phrases.text("VID_SCAN_EXPLAIN_FAILED", cfg)) from None
+    with core._route_lock(cfg):
+        ops_runs._recover(ctx, holding_route=True)
+        number, dest = ops_contained._contained_folder(cfg)
+        prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, f"contained-{number}")
+        try:
+            with core._claim_lock(cfg):
+                started = core._stored(ctx, ctx["store"].answer_run_start, skill=SKILL, model=routing["model"], adapter=routing["adapter"], skill_version=identity["version"],
+                                       skill_sha256=identity["content_sha256"], billing=routing["billing"] or "unknown", autonomy=routing["autonomy"], title=ctx["store"].ANSWER_TITLE,
+                                       text=NEUTRAL, web=False)
+            return _run(ctx, rid, None, [item], [], meta, keys, routing, prompt, started, dest, prepared_dir, render=True)
+        finally:
+            shutil.rmtree(prepared_dir, ignore_errors=True)
+            shutil.rmtree(dest, ignore_errors=True)
+
+
+def _run(ctx, rid, found, sent, left_out, meta, keys, routing, prompt, started, dest, prepared_dir, render=False) -> dict:
     cfg, store = ctx["cfg"], ctx["store"]
     request_id, run_id = started["request_id"], started["run_id"]
 
@@ -309,6 +426,9 @@ def _run(ctx, rid, found, sent, left_out, meta, keys, routing, prompt, started, 
            image_digest=result["image_digest"], redactions=ops_runs._count(counts.get("redactions")))
     if failed is not None:
         raise failed
+    if render:      # answered, kept nowhere: the page shows it as text a computer read and a model explained, not checked
+        return {"confirmed": True, "mode": "render", "left_out": [], "supervised": routing["autonomy"] != "proven", "supervised_note": phrases.text("VID_SCAN_EXPLAIN_SUPERVISED", cfg),
+                "explained": {"render": {"sha256": sent[0]["sha256"], "findings": findings[sent[0]["sha256"]], "model": routing["model"], "checked": False}}}
     _keep(ctx, rid, found["assets"], findings, routing["model"])
     return {"confirmed": True, "left_out": left_out, "supervised": routing["autonomy"] != "proven", "supervised_note": phrases.text("VID_SCAN_EXPLAIN_SUPERVISED", cfg),
             "explained": ops_media_stock._explained_report(ctx, rid, found["assets"])}

@@ -39,7 +39,8 @@ import project_config  # noqa: E402
 MODEL_WORDS = project_config.MEDIA_CONSENT_WORDS      # sent to a model or a hosted service other than a messaging app: the key
 MESSAGING_WORDS = ("messaging-captions", "messaging-preview")      # sent to a messaging app: the sender's profile (decision D10)
 SENDERS = (("ops_media_phone", "_caption_text", "messaging-captions"),
-           ("ops_media_preview", "video_preview", "messaging-preview"))      # every call of require in runtime/ (module, enclosing function, first purpose), kept equal by a test
+           ("ops_media_preview", "video_preview", "messaging-preview"),
+           ("ops_media_scan_explain", "_render_consent", "render-ocr"))      # every call of require in runtime/ (module, enclosing function, first purpose), kept equal by a test
 CHANNEL = "messaging"
 EFFECT_KIND = "effect:deliver"
 
