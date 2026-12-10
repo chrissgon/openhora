@@ -1,0 +1,11 @@
+{
+  "package": "vq-p9b-2",
+  "add": {
+    "mcp.CHANNEL_ARG": [
+      "video-render-scan"
+    ],
+    "interpreter_coverage.INTERNAL": [
+      "video-render-scan"
+    ]
+  }
+}

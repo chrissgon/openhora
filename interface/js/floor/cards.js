@@ -272,6 +272,21 @@ export function createCard(item, env) {
     return box;
   }
 
+  /** What the scan of the finished video read that the edit did not draw, for this computer's own page only (the lines are text read from the video, so they are never on a phone card):
+   * each row is shown as text. The delivery document holds counts and kinds only, in `effect.scan`. */
+  function scanBlock(it) {
+    const box = h("div");
+    const effect = (it.payload && it.payload.effect) || {};
+    if (!effect.scan || !onLoopback(hostOf(env)) || !can("video-render-scan")) return null;
+    Promise.resolve(api().videoRenderScan(env.project, it.task_id)).then((got) => {
+      const rows = (got && Array.isArray(got.rows) ? got.rows : []).filter((row) => typeof row === "string");
+      if (!rows.length) return;
+      box.append(h("div", { class: "wb-card-hint", text: "Read by the computer in the finished video, not checked" }),
+        h("ul", { class: "wb-dl-rows" }, ...rows.map((row) => h("li", { text: row }))));
+    }).catch(() => {});
+    return box;
+  }
+
   function effectBody() {
     const it = state.item;
     // a tab stop with a name (K-5): the keyboard reaches the whole hash the approval sends
@@ -283,6 +298,7 @@ export function createCard(item, env) {
         h("div", { class: "wb-card-hint", text: "The delivery: what your approval covers" }),
         h("ul", { class: "wb-dl-rows", tabindex: "0", "aria-label": "The delivery document" }, ...deliverRows(it.body).map((line) => h("li", { text: line }))),
         creditsBlock(it),
+        scanBlock(it),
         h("div", { class: "wb-card-hint", text: "Hash of the delivery document" }), hash,
         h("p", { class: "wb-card-line", text: onLoopback(hostOf(env)) ? "Nothing is marked downloadable before you approve this exact content." : LAN_APPROVE }),
         can("reject") ? noteInput() : null, message(), buttons(),

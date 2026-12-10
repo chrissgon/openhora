@@ -421,6 +421,7 @@ ROUTES = (
     _route("GET", "/projects/{p}/videos/{id}/media/file/{name}", "video-media-sheet-file", bind={"task_id": "id", "file": "name"}, take=(), raw=True),
     _route("POST", "/projects/{p}/videos/{id}/media/approve", "video-media-approve", bind={"task_id": "id"}, take=("hash",)),
     _route("GET", "/projects/{p}/videos/{id}/media/credits", "video-credits", bind={"task_id": "id"}, take=()),
+    _route("GET", "/projects/{p}/videos/{id}/render-scan", "video-render-scan", bind={"task_id": "id"}, take=()),
     # V9b-3b: the web search (a job: it runs a model) and the approval of one file found on the web; both loopback only (operations.LAN_REFUSED_OPS, limits L78 and L80).
     _route("POST", "/projects/{p}/videos/{id}/media/websearch", "video-media-websearch", bind={"task_id": "id"}, take=("confirm",)),
     _route("POST", "/projects/{p}/videos/{id}/media/approve-asset", "video-media-approve-asset", bind={"task_id": "id"}, take=("slot", "sha256", "confirm")),

@@ -85,6 +85,7 @@ import effects  # noqa: E402
 import isolated  # noqa: E402
 import item_refs  # noqa: E402
 import media  # noqa: E402
+import media_stock  # noqa: E402
 import files_document  # noqa: E402
 import mail_address  # noqa: E402
 import mail_refs  # noqa: E402
@@ -744,6 +745,14 @@ class MediaStore:
         import media_animation      # inside the method: media_animation imports this module, so a module-level import would be circular
         return media_animation.read_catalogue(self.root())
 
+    def stock_scan(self, rid: str) -> dict:
+        """P9-a's scan of the media set's files, as `media_stock.read_scan` cleaned it, {sha256: entry}: a read for the scan of a finished render (VQ-P9b-2), which hands the engine
+        the lines and codes a picture already showed the person. Nothing is written; no entry (no stock folder, an unreadable file) is an empty dict."""
+        try:
+            return dict(media_stock.read_scan(self._data, rid)["assets"])
+        except Exception:      # the scan of a set is a warning: a file that cannot be read declares nothing
+            return {}
+
     def raw(self, rid: str) -> str:
         try:
             raw = media.load(self._data, rid)["raw"]
@@ -880,6 +889,8 @@ class MediaEngine:
         except resolver.ProviderCallError as e:
             if e.kind == "not-configured":
                 raise StepServiceError("not_configured") from None
+            if verb == "scan" and e.kind == "timeout":      # VQ-P9b-2: the scan of a finished render names its timeout, so the delivery can say why it was not checked
+                raise StepServiceError("engine_failed", "timeout") from None
             if e.kind != "usage" and e.exit_code == 1:
                 found = REFUSAL_LINE.search(getattr(e, "stderr_tail", "") or "") if verb in REASON_VERBS else None
                 reason = found.group(1) + " " + found.group(2) if found else ""

@@ -34,7 +34,7 @@ import re
 WORD = "deliver"
 VERSION = 1
 KEYS = ("blocks", "cover", "effect", "platform", "post", "preview", "recording", "task", "verify", "version", "video")
-OPTIONAL_KEYS = ("advice", "assets", "credits", "left_out", "web")      # V9b-3a: present only when the video uses pictures from the media set; `left_out` (V9b-3f) only when the render left something out; `advice` (video P0b) only when an edit went past a default
+OPTIONAL_KEYS = ("advice", "assets", "credits", "left_out", "scan", "web")      # V9b-3a: present only when the video uses pictures from the media set; `left_out` (V9b-3f) only when the render left something out; `advice` (video P0b) only when an edit went past a default
 LEFT_OUT_MAX = 396      # = captions.EFFECTS_MAX + captions.TRANSITIONS_MAX + 2 × captions.BEATS_CEILING (a test compares)
 LEFT_OUT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 # V9b-3f: what the render left out of the video, as closed words. A row is {id, kind, reason}; the words below are the English body's, and each pair is a phrase key
@@ -68,6 +68,123 @@ ADVICE_WORDS = {
     "pip_card_over_face": "A picture card has {value} px below the face, less than the usual {default} px, so it is drawn over the face.",
     "split_band_over_face": "A split leaves {value} px of caption band clear of the face, less than the usual {default} px, so the captions go over it.",
 }
+# VQ-P9b-2: what a scan of the finished render read that the edit did not draw (runtime/step_media.py `_scan`, the file `render-scan.json`). The document carries COUNTS AND KINDS ONLY: no
+# line, host or scheme read from a frame is ever in the document, its body or its card, because the body is what a messaging card says (runtime/messaging_cards.py). The rows themselves
+# are shown on this computer's page by `scan_view`, from the file, quoted and marked "read by the computer, not checked". `scan` is present only when there is something to say.
+SCAN_REASONS = ("scan_failed", "scan_timeout", "image_not_built")      # = runtime/step_media.py SCAN_REASONS
+SCAN_COUNT_MAX = 99
+SCAN_KEYS = ("partial", "qr_action", "qr_link", "qr_text", "qr_unreadable", "reason", "status", "texts")
+SCAN_WORDS = {      # each key is a phrase key `CARD_VIDEO_RENDER_SCAN_<KEY>` of runtime/phrases_parts/vq-p9b-2.*.json (a test compares them)
+    "found": "Read by the computer in the video, not drawn by the edit: {texts} text lines and {qr} QR codes. Open the delivery to see them.",
+    "kinds": "QR codes by kind: links {link}, actions {action}, text {text}, not readable {unreadable}.",
+    "partial": "The reading of the video stopped before its end.",
+    "not_checked_scan_failed": "The video was not checked for text and QR codes the edit did not draw: the reading failed.",
+    "not_checked_scan_timeout": "The video was not checked for text and QR codes the edit did not draw: the reading took too long.",
+    "not_checked_image_not_built": "The video was not checked for text and QR codes the edit did not draw: the reader is not set up on this computer.",
+}
+SCAN_ROW_WORDS = {      # the rows of this computer's page, each a phrase key `VID_SCAN_RENDER_<KEY>` (a test compares them)
+    "text": "Text read by the computer, not checked: \"{line}\" at {time}",
+    "qr_link": "QR code with a link to {host}, at {time}",
+    "qr_link_no_host": "QR code with a link, at {time}",
+    "qr_action": "QR code that starts an action ({scheme}), at {time}",
+    "qr_text": "QR code that holds a text code, at {time}",
+    "qr_unreadable": "A QR code was found that could not be read.",
+}
+
+
+def scan_summary(scan) -> dict:
+    """The counts and kinds of a `render-scan.json` (already cleaned by runtime/step_media.py), or None when there is nothing to say (a checked scan that found nothing and did not stop early)."""
+    if not isinstance(scan, dict):
+        return None
+    if scan.get("status") == "not_checked":
+        return {"status": "not_checked", "reason": scan.get("reason"), "partial": False, "texts": 0, "qr_link": 0, "qr_action": 0, "qr_text": 0, "qr_unreadable": 0}
+    qr = scan.get("qr") or []
+    found = {"status": "checked", "reason": None, "partial": scan.get("partial") is True, "texts": min(len(scan.get("lines") or []), SCAN_COUNT_MAX),
+             **{"qr_" + k: min(sum(1 for q in qr if q.get("kind") == k), SCAN_COUNT_MAX) for k in ("link", "action", "text")},
+             "qr_unreadable": 1 if "qr_unreadable" in (scan.get("codes") or []) else 0}
+    return found if (found["partial"] or found["texts"] or found["qr_link"] or found["qr_action"] or found["qr_text"] or found["qr_unreadable"]) else None
+
+
+def _check_scan(doc: dict) -> None:
+    """`scan`, present only when it holds something: {status, reason, partial, texts, qr_link, qr_action, qr_text, qr_unreadable}, the counts integers of 0 to SCAN_COUNT_MAX."""
+    if "scan" not in doc:
+        return
+    scan = doc["scan"]
+    _keys(scan, SCAN_KEYS, "scan")
+    if scan["status"] not in ("checked", "not_checked") or type(scan["partial"]) is not bool:
+        raise ValueError("scan.status")
+    if (scan["reason"] is None) != (scan["status"] == "checked") or (scan["reason"] is not None and scan["reason"] not in SCAN_REASONS):
+        raise ValueError("scan.reason")
+    for key in ("texts", "qr_link", "qr_action", "qr_text", "qr_unreadable"):
+        if type(scan[key]) is not int or not 0 <= scan[key] <= SCAN_COUNT_MAX:
+            raise ValueError("scan." + key)
+    if scan["status"] == "not_checked" and (scan["partial"] or any(scan[k] for k in ("texts", "qr_link", "qr_action", "qr_text", "qr_unreadable"))):
+        raise ValueError("scan")
+
+
+def scan_qr_total(scan: dict) -> int:
+    return scan["qr_link"] + scan["qr_action"] + scan["qr_text"]
+
+
+def scan_lines(doc: dict) -> list:
+    """The card lines of the scan, as [key, {field: text}]: counts and kinds, never a read line, host or scheme. None for a document with no `scan`."""
+    scan = doc.get("scan")
+    if not scan:
+        return []
+    if scan["status"] == "not_checked":
+        return [["CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_" + scan["reason"].upper(), {}]]
+    lines = []
+    qr = scan_qr_total(scan)
+    if scan["texts"] or qr:
+        lines.append(["CARD_VIDEO_RENDER_SCAN_FOUND", {"texts": str(scan["texts"]), "qr": str(qr)}])
+    if qr or scan["qr_unreadable"]:
+        lines.append(["CARD_VIDEO_RENDER_SCAN_KINDS", {"link": str(scan["qr_link"]), "action": str(scan["qr_action"]), "text": str(scan["qr_text"]), "unreadable": str(scan["qr_unreadable"])}])
+    if scan["partial"]:
+        lines.append(["CARD_VIDEO_RENDER_SCAN_PARTIAL", {}])
+    return lines
+
+
+def scan_sentences(doc: dict) -> list:
+    """The English sentences of `scan_lines`, which the body holds line for line."""
+    out = []
+    for key, fields in scan_lines(doc):
+        word = key[len("CARD_VIDEO_RENDER_SCAN_"):].lower()
+        out.append(SCAN_WORDS[word].format(**fields))
+    return out
+
+
+def scan_time(frame, fps) -> str:
+    """A frame as m:ss at the render's frame rate."""
+    seconds = int(frame // fps) if isinstance(fps, int) and fps > 0 and type(frame) is int and frame >= 0 else 0
+    return "%d:%02d" % (seconds // 60, seconds % 60)
+
+
+def scan_view(scan, say=None) -> list:
+    """What this computer's page lists of a scan, one sentence each: a text line quoted and marked "read by the computer, not checked" with its time, a QR code by its host (a link),
+    its scheme (an action) or "a text code", a "not checked" scan by its reason in plain words. `scan` is the file `render-scan.json` after the step cleaned it; `say(key, **fields)` says a
+    phrase key of this module (the page's language), the English sentence by default. Never used on a messaging card."""
+    if not isinstance(scan, dict):
+        return []
+    say = say or (lambda key, **fields: (SCAN_WORDS if key.startswith("CARD_VIDEO_RENDER_SCAN_") else SCAN_ROW_WORDS)[key.lower().replace("card_video_render_scan_", "").replace("vid_scan_render_", "")].format(**fields))
+    if scan.get("status") == "not_checked":
+        return [say("CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_" + str(scan.get("reason")).upper())] if scan.get("reason") in SCAN_REASONS else []
+    fps = scan.get("fps")
+    rows = [say("VID_SCAN_RENDER_TEXT", line=row["line"], time=scan_time(row["first_frame"], fps)) for row in scan.get("lines") or []]
+    for q in scan.get("qr") or []:
+        when = scan_time(q["first_frame"], fps)
+        if q["kind"] == "link":
+            rows.append(say("VID_SCAN_RENDER_QR_LINK", host=q["host"], time=when) if q.get("host") else say("VID_SCAN_RENDER_QR_LINK_NO_HOST", time=when))
+        elif q["kind"] == "action":
+            rows.append(say("VID_SCAN_RENDER_QR_ACTION", scheme=q.get("scheme") or "", time=when))
+        else:
+            rows.append(say("VID_SCAN_RENDER_QR_TEXT", time=when))
+    if "qr_unreadable" in (scan.get("codes") or []):
+        rows.append(say("VID_SCAN_RENDER_QR_UNREADABLE"))
+    if scan.get("partial"):
+        rows.append(say("CARD_VIDEO_RENDER_SCAN_PARTIAL"))
+    return rows
+
+
 ASSETS_MAX = 12
 SLOT = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 SOURCE = re.compile(r"[a-z][a-z0-9]{1,30}")
@@ -182,6 +299,7 @@ def check(doc) -> dict:
     _check_assets(doc)
     _check_left_out(doc)
     _check_advice(doc)
+    _check_scan(doc)
     return doc
 
 
@@ -306,7 +424,7 @@ def _check_assets(doc: dict) -> None:
             raise ValueError("credits")
 
 
-def build(*, task, recording, platform, post, video, cover, verify_platform, blocks=(), preview=None, assets=(), web=(), credits=None, left_out=(), advice=()) -> dict:
+def build(*, task, recording, platform, post, video, cover, verify_platform, blocks=(), preview=None, assets=(), web=(), credits=None, left_out=(), advice=(), scan=None) -> dict:
     """The document, already passed through `check`. `video` is `{name, sha256, size, duration_ms}`, `cover` is `{name, sha256, size}` or
     None, `blocks` a sequence of `{id, sha256}` and `preview` None or `{sha256, size, from_sha256}`. `assets`, `web` and `credits` (V9b-3a) are added as keys only
     when they hold something: `assets` `{slot, sha256, source, item, licence}`, `web` `{slot, sha256, page_host, page_sha256}`, `credits` `{count, sha256}`: the number of credit lines and the sha256 of the list (the text is never in the document)."""
@@ -325,6 +443,8 @@ def build(*, task, recording, platform, post, video, cover, verify_platform, blo
         doc["left_out"] = [dict(r) if isinstance(r, dict) else r for r in left_out]
     if advice:      # video P0b: where an edit went past a default; a video that did not keeps the document and the hash it had
         doc["advice"] = [dict(r, ids=list(r["ids"])) if isinstance(r, dict) and isinstance(r.get("ids"), list) else (dict(r) if isinstance(r, dict) else r) for r in advice]
+    if scan:      # VQ-P9b-2: counts and kinds only; a video the scan found nothing in keeps the document and the hash it had
+        doc["scan"] = dict(scan)
     return check(doc)
 
 
@@ -364,6 +484,8 @@ def summary(doc: dict) -> dict:
         found["left_out"] = len(doc["left_out"])
     if doc.get("advice"):
         found["advice"] = len(doc["advice"])
+    if doc.get("scan"):
+        found["scan"] = doc["scan"]["status"]
     return found
 
 
@@ -386,6 +508,7 @@ def card_lines(doc: dict, digest: str) -> list:
     lines.extend(_asset_card_lines(doc))
     lines.extend([left_out_key(r), {"id": r["id"]}] for r in doc.get("left_out") or [])
     lines.extend([advice_key(r), {k: v for k, v in advice_fields(r).items() if k in advice_placeholders(r["code"])}] for r in doc.get("advice") or [])
+    lines.extend(scan_lines(doc))
     lines.append(["CARD_VIDEO_DIGEST", {"digest": digest}])
     lines.append(["CARD_VIDEO_CLOSING", {}])
     return lines
@@ -425,6 +548,7 @@ def body(doc: dict, digest: str) -> str:
     for r in doc.get("left_out") or []:
         lines.append(f"Left out of the video: {r['id']}, {LEFT_OUT_KIND_WORDS[r['kind']]}, {left_out_reasons(r['kind'])[r['reason']]}")
     lines.extend(advice_sentence(r) for r in doc.get("advice") or [])
+    lines.extend(scan_sentences(doc))
     lines.append(f"Delivery document sha256 {digest}")
     lines.append(CLOSING)
     return "\n".join(lines)

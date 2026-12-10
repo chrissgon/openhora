@@ -33,6 +33,7 @@ Standard library only. Runs on Python 3.9.
 from __future__ import annotations
 
 import concurrent.futures
+import json
 import math
 import os
 import re
@@ -43,6 +44,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import captions  # noqa: E402
+import deliver_document  # noqa: E402
 import media  # noqa: E402
 import media_animation  # noqa: E402
 import media_stock  # noqa: E402
@@ -54,6 +56,7 @@ import ops_step_seams  # noqa: E402
 import phrases  # noqa: E402
 import policy_widening  # noqa: E402
 import project_config  # noqa: E402
+import step_media  # noqa: E402  (VQ-P9b-2: scan_checked, the one reader of render-scan.json)
 import steps  # noqa: E402
 
 CLASS = media_stock.CLASS
@@ -631,7 +634,7 @@ def _licence_url(root: str, name: str, licence: str) -> str:
     return given if isinstance(given, str) and URL.fullmatch(given) else ""
 
 
-CLIP_MIN_DURATION = 1.5      # = step_media.CLIP_TIMING["cutaway"]["min_duration"] (a test compares; this module does not import step_media)
+CLIP_MIN_DURATION = 1.5      # = step_media.CLIP_TIMING["cutaway"]["min_duration"] (a test compares the two)
 
 
 def _clip_slot_ok(ctx: dict, store, review: dict, proposal, slot: str) -> bool:
@@ -965,6 +968,25 @@ def video_credits(project: str, task_id, channel=None) -> dict:
     provided = [phrases.text("VID_STOCK_PROVIDED", ctx["cfg"], source=p["source"], link=p.get("link") or "-") for p in found.get("providers") or [] if isinstance(p, dict)]
     return {"task": found.get("task"), "assets": found.get("assets") or [], "credits": found.get("credits") or [], "web": found.get("web") or [], "provided": provided,
             "text_from_the_library": True}      # S4: the credit lines, the titles, the authors and the page addresses are written by the libraries and the web: shown here, on this computer
+
+
+def video_render_scan(project: str, task_id, channel=None) -> dict:
+    """What the scan of a new video's finished render read that the edit did not draw (VQ-P9b-2), for this computer's page only: {"task", "status": "checked" | "not_checked" | "none",
+    "rows": the sentences of `deliver_document.scan_view`, a line quoted and marked "read by the computer, not checked" with its time}. "none" when no scan was kept for the render the task
+    delivers. The lines are text read from the video: shown as text here, never on a messaging card (the delivery document holds counts and kinds only)."""
+    _channel("video-render-scan", channel)
+    ctx = core.context(project)
+    _, rid, _ = _task(ctx, task_id)
+    data = ctx["cfg"]["data_dir"]
+    try:
+        render = json.loads(media.read_work(data, rid, "render.json").decode("utf-8"))
+        got = json.loads(media.read_work(data, rid, "render-scan.json").decode("utf-8"))
+    except (media.MediaError, ValueError, UnicodeDecodeError, RecursionError):
+        return {"task": task_id, "status": "none", "rows": []}
+    checked = step_media.scan_checked(got, render)
+    if checked is None:
+        return {"task": task_id, "status": "none", "rows": []}
+    return {"task": task_id, "status": checked["status"], "rows": deliver_document.scan_view(checked), "text_from_the_video": True}
 
 
 if __name__ == "__main__":

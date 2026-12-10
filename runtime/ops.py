@@ -1521,7 +1521,7 @@ from ops_media_watch import video_watch  # noqa: E402,F401  (V1c-3: watching a v
 from ops_media_phone import video_phone_in, video_phone_posts, video_phone_reply, video_phone_run, video_phone_start  # noqa: E402,F401  (V1d-1: a video from a messaging app)
 from ops_media_cloud import video_phone_fetch  # noqa: E402,F401  (V1d-3: a recording from a Drive link)
 from ops_media_remove import media_remove  # noqa: E402,F401  (media-remove: one recording removed for good)
-from ops_media_stock import video_credits, video_media_approve, video_media_fetch_picks, video_media_find, video_media_sheet_file  # noqa: E402,F401  (V9b-3a: the licensed pictures of a video)
+from ops_media_stock import video_credits, video_media_approve, video_render_scan, video_media_fetch_picks, video_media_find, video_media_sheet_file  # noqa: E402,F401  (V9b-3a: the licensed pictures of a video)
 from ops_media_websearch import video_media_approve_asset, video_media_websearch  # noqa: E402,F401  (V9b-3b: the pictures of a video found on the open web)
 from ops_media_scan_explain import video_media_scan_explain  # noqa: E402,F401  (P9-a3: the text found in a video's pictures, explained on request)
 from ops_references import reference_add, reference_list, reference_read, reference_remove, reference_video  # noqa: E402,F401  (V7b: the reference videos, terminal only)

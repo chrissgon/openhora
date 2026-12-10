@@ -133,6 +133,12 @@ class FakeEngine:
     def _verify(self, a):
         return {"ok": self.verify_ok}
 
+    def _scan(self, a):
+        """`scan --render` (VQ-P9b): a clean answer (nothing read that the edit did not draw) unless a test sets `scan_answer` (a dict merged over it)."""
+        done = {"ok": True, "lang": "eng", "versions": {}, "sha256": flag(a, "--sha256"), "frames": 240, "frames_qr": 80, "frames_text": 30, "frames_changed": 10,
+                "declared_lines": 3, "partial": False, "codes": [], "text": {"lines": [], "chars": 0, "cut": False}, "qr": []}
+        return {**done, **getattr(self, "scan_answer", {})}
+
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
