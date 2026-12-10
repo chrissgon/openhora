@@ -11,3 +11,4 @@
 - **A card nobody answers stays open.** Nothing is drafted or prepared and the slots pass unpublished.
 - **The contract line** (`contracts/project-layout.md`, "Approval fields") says that a runtime step may write an artifact's approval fields only on the person's recorded approval, and names the writers: `topics-card` and the `Decision:` writer of PB23; PB29 adds its slot status writer.
 - Not done: the `card` lines of the phrase table for this card (a phone in another language reads the English card, whose hash is the same), and a Portuguese or other-language heading in a calendar (the header and the slot rows are read by position and by the plan's own words).
+- **R25 replaces the zero-slot end.** The maintainer decided that an empty week will end with a new engine outcome, "nothing to do" (issue R25, a separate package); this package keeps `failed` with `no_posts_planned` until R25 lands.
