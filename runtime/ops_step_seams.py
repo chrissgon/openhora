@@ -67,6 +67,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -639,17 +640,27 @@ class TasksReader:
             shutil.rmtree(folder, ignore_errors=True)
 
 
+ORIGINAL_SUFFIX = ".orig"      # runtime/effect_topics.py reads the file by this name
+
+
 class EffectFiles:
     """The effect documents of a write-back, by task and cycle, in the runtime's data folder (0700 at every level, files 0600)."""
 
     def __init__(self, cfg: dict):
         self._cfg = cfg
 
-    def write(self, task_id: int, cycle: int, doc: dict) -> str:
-        """Write the document; returns its sha256, the hash the person approves."""
+    def write(self, task_id: int, cycle: int, doc: dict, original=None) -> str:
+        """Write the document; returns its sha256, the hash the person approves. `original`: bytes the effect compares the world with later (a topics
+        approval keeps the calendar it read), kept beside the document as `<sha256 of the bytes>.orig`, 0600."""
         folder = ops_step_effects.make_effect_dir(self._cfg, task_id, cycle)
         path, digest = effects.write(folder, doc)
         os.chmod(path, 0o600)
+        if original is not None:
+            name = os.path.join(folder, hashlib.sha256(original).hexdigest() + ORIGINAL_SUFFIX)
+            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(original)
+            os.chmod(name, 0o600)
         return digest
 
     def read(self, task_id: int, cycle: int, digest: str) -> dict:

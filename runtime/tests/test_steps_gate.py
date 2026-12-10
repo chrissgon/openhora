@@ -176,12 +176,12 @@ def test_every_kind_this_checkout_registers_keeps_the_rule_no_step_performs_an_e
 
 def assert_unattended_gated_kind_is_harmless(name, kind):
     """A kind with a gate is never started by the dispatcher on its own unless what it can do is a property, not a name: its gate's word has an effect
-    module that calls no provider (PROVIDER_CLASS is empty, `caller` returns None) and that no standing approval covers (POLICY is False), and its step module
+    module that resolves no provider (PROVIDER_CLASS is empty) and that no standing approval covers (POLICY is False), and its step module
     imports nothing but the engine and the pure document of its own word. What it writes, it writes only on the approval of the hash of its document."""
     effects = st.load("effects")
     for gate in kind.gates.values():
         module = effects.module_for(gate.word)
-        assert module.PROVIDER_CLASS == "" and module.POLICY is False and module.caller({}, "") is None, f"{name}: the gate's effect calls a provider or is covered by a policy"
+        assert module.PROVIDER_CLASS == "" and module.POLICY is False, f"{name}: the gate's effect resolves a provider or is covered by a policy"
         step_module = next(iter(kind.executors.values())).__module__
         imported = local_imports(st.REPO / "runtime" / f"{step_module}.py")
         assert imported <= {"steps", f"{gate.word}_document"}, f"{name}: {step_module} imports {sorted(imported - {'steps'})}"

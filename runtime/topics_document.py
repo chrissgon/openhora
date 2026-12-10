@@ -23,7 +23,7 @@ week of the slots offered: only a label for the person), `calendar` (`path`, and
 
   parse_calendar(text)                 {"slots": [...], "header": line index or None}; ValueError when a row is not a slot row of ten cells
   approve_calendar(text, rows, date)   the calendar with those rows `topic-approved` and the header set
-  calendar_applied(text, doc)          whether the calendar is what approving the document makes it, field by field (a replay after a half write)
+  half_written(original, current, rows)  whether the calendar is exactly what approving those rows makes of the original (a replay after a half write)
   approve_state(text, rows, date)      the state file with its calendar row `approved` and the decision recorded; ValueError without that row
   state_applied(text, rows)            whether the row is `approved` and the decision is recorded already
   build / check / title / body / describe / summary / on_cards / decision_line
@@ -85,32 +85,42 @@ def parse_calendar(text: str) -> dict:
     return {"slots": slots, "header": header}
 
 
-def day_of(when: str):
-    """The date (`datetime.date`) a slot's `When` cell starts with (`YYYY-MM-DD`, the rest is the hour), or None."""
-    found = WEEK.match(when or "")
+def stamp_of(when: str):
+    """A slot's `When` cell as a `datetime` (ISO 8601: `YYYY-MM-DDTHH:MM:SS-03:00`, aware when it carries an offset), or None. A cell that holds only a date
+    is read as that day at midnight with no offset."""
+    text = (when or "").strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
     try:
-        return datetime.date.fromisoformat(found.group(0)) if found else None
+        return datetime.datetime.fromisoformat(text) if WEEK.match(text) else None
     except ValueError:
         return None
+
+
+def _aware(stamp: datetime.datetime) -> datetime.datetime:
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=datetime.timezone.utc)
 
 
 def monday_of_day(day) -> str:
     return (day - datetime.timedelta(days=day.weekday())).isoformat()
 
 
-def proposed(text: str, today: str) -> tuple:
-    """(slots with a topic, rows still proposed that have none, the Monday of their week or None), in the order of the calendar. Only the rows still
-    `proposed` and dated `today` (`YYYY-MM-DD`) or later are taken, and of those only the week of the earliest date: a slot of an older week that nobody
-    answered stays as it is, and a later week waits for its own run. ValueError for a proposed slot whose date is not one."""
-    limit = datetime.date.fromisoformat(today)
+def proposed(text: str, now: str) -> tuple:
+    """(slots with a topic, rows still proposed that have none, the Monday of their week or None), in the order of the calendar. `now` is the engine's clock
+    (ISO 8601, UTC). Only the rows still `proposed` and dated today or later are taken, "today" being the day it is NOW IN THE SLOT'S OWN TIME ZONE (a slot
+    carries its offset: just after midnight UTC it can still be the evening before there), and of those only the week of the earliest date: a slot of an older
+    week that nobody answered stays as it is, and a later week waits for its own run. ValueError for a proposed slot whose date is not one."""
+    moment = _aware(datetime.datetime.fromisoformat(now.strip().replace("Z", "+00:00")))
     found = []
     for s in parse_calendar(text)["slots"]:
         if s["status"] != PROPOSED:
             continue
-        day = day_of(s["when"])
-        if day is None:
+        stamp = stamp_of(s["when"])
+        if stamp is None:
             raise ValueError("a proposed slot has no date")
-        if day >= limit:
+        day = stamp.date()
+        local_today = moment.astimezone(stamp.tzinfo).date() if stamp.tzinfo else moment.date()
+        if day >= local_today:
             found.append((s, day))
     if not found:
         return [], [], None
@@ -137,19 +147,25 @@ def approve_calendar(text: str, rows, date: str) -> str:
     return "".join(lines)
 
 
-def calendar_applied(text: str, doc: dict) -> bool:
-    """Whether the calendar is what approving the document's slots makes it: every slot of the document is in the calendar with the same `when`, pillar,
-    language, topic and material, its status `topic-approved`, and the header reads `topics approved`. A replay after a half write is that and nothing
-    less: rows someone else approved, or a topic edited since the card, are not."""
+def header_date(text: str):
+    """The date the calendar's header says the topics were approved on (`topics approved (<date>)`), or None."""
     parsed = parse_calendar(text)
-    by_n = {s["n"]: s for s in parsed["slots"]}
-    if parsed["header"] is None or "topics approved" not in text.splitlines()[parsed["header"]]:
+    if parsed["header"] is None:
+        return None
+    found = re.search(r"topics approved \((\d{4}-\d{2}-\d{2})\)\s*$", text.splitlines()[parsed["header"]])
+    return found.group(1) if found else None
+
+
+def half_written(original: str, current: str, rows) -> bool:
+    """Whether `current` is, byte for byte, what approving `rows` makes of `original` (the calendar the topics were read from) on the day its own header
+    names: the one state a replay after a half write may find. Any other change since (a cell edited, a row added) is not."""
+    date = header_date(current)
+    if date is None:
         return False
-    for slot in doc["slots"]:
-        found = by_n.get(slot["n"])
-        if found is None or found["status"] != APPROVED or any(found[k] != slot[k] for k in SLOT_KEYS if k != "n"):
-            return False
-    return True
+    try:
+        return approve_calendar(original, rows, date) == current
+    except ValueError:
+        return False
 
 
 def rows_text(rows) -> str:

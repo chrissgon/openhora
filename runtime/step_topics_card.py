@@ -10,9 +10,9 @@ an effect; on the approval, code writes the four things the skill's step 9 write
 Two steps, as in a write-back:
 
   prepare   reads docs/marketing/calendar.md (a regular file of the project, no link on the way, never the sources folder) and the state file's row of it, takes
-            the slots whose status is `proposed` and whose date is the day the step runs or later, and of those only the week of the earliest date (a slot of
+            the slots whose status is `proposed` and whose date is the day the step runs or later (the day it is in the slot's own time zone), and of those only the week of the earliest date (a slot of
             an older week nobody answered stays as it is; the label of the card is that week's Monday, never the run day's), and writes the topics document through the effect-files service to <data_dir>/step-effects/<task id>/<cycle>/
-            effect.json, 0600 in a 0700 folder. A slot with no topic yet is left out of the approval and stays `proposed`.
+            effect.json, 0600 in a 0700 folder, with a copy of the calendar's bytes beside it (`<sha256>.orig`, 0600): the effect needs the calendar the topics were read from to tell a half write of this approval from any other change. A slot with no topic yet is left out of the approval and stays `proposed`.
             A week whose plan holds no such slot (no calendar, or none in it) is the zero-slot end: the step sends ONE notice, "no posts planned for week
             <the Monday>" (the Monday of the argument `week`, else the Monday after the run day), through the `notice` service, writes nothing and ends `failed` with the code `no_posts_planned`, so that no task after it runs and
             nothing is prepared (the content files, the images and the approvals of the next tasks are never made).
@@ -128,7 +128,7 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
     if calendar is None:
         _zero(ctx)
     try:
-        slots, left_out, week = topics_document.proposed(calendar, ctx.now()[:10])
+        slots, left_out, week = topics_document.proposed(calendar, ctx.now())
         has_proposed = bool(slots or left_out)
     except ValueError:
         raise steps.StepFailure("calendar_unreadable", "calendar", "", "a row of the calendar has not the ten cells of the plan's template, or a proposed "
@@ -149,7 +149,7 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
     except ValueError:
         raise steps.StepFailure("content_refused", "calendar", "", "a topic or a material line is empty, too long or holds a control character") from None
     try:
-        written = files.write(ctx.task_id, int(state.get("cycle", 0)), doc)
+        written = files.write(ctx.task_id, int(state.get("cycle", 0)), doc, original=raw)
     except steps.StepFailure:
         raise
     except Exception:

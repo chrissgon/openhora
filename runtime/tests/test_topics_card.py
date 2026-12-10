@@ -180,7 +180,7 @@ def card_of(world, item):
 
 def test_the_calendar_is_read_as_the_plan_writes_it_and_only_proposed_slots_with_a_topic_are_offered():
     text = calendar(statuses=("proposed", "drafted", "proposed"), topics=("a topic", "another", ""))
-    found, left_out, week = topics_document.proposed(text, RUN_DAY)
+    found, left_out, week = topics_document.proposed(text, RUN_DAY + "T08:00:00+00:00")
     assert [s["n"] for s in found] == [2] and left_out == [4] and week == "2026-12-14"
     assert found[0]["pillar"] == "Small tools" and found[0]["material"].startswith("docs/notes/2026-12.md")
 
@@ -197,8 +197,8 @@ def test_approving_the_calendar_changes_the_asked_rows_and_the_header_and_nothin
     assert after.count("| topic-approved |") == 3 and "| proposed |" not in after and "| published |" in after
     assert "- Status: topics approved (2026-12-10)" in after and "- Status: proposed" not in after
     assert [a for a, b in zip(after.splitlines(), before.splitlines()) if a != b].__len__() == 4, "three rows and the header"
-    doc = {"slots": [s for s in topics_document.parse_calendar(before)["slots"] if s["n"] in (2, 3, 4)]}
-    assert topics_document.calendar_applied(after, doc) and not topics_document.calendar_applied(before, doc)
+    assert topics_document.half_written(before, after, [2, 3, 4]) and not topics_document.half_written(before, before, [2, 3, 4])
+    assert not topics_document.half_written(before, after.replace("| plan |", "| other |", 1), [2, 3, 4]), "one cell more edited is no half write"
     with pytest.raises(ValueError):
         topics_document.approve_calendar(after, [2], "2026-12-11")      # a row that is not proposed is never approved twice
 
@@ -475,6 +475,57 @@ def test_a_half_write_that_remains_is_finished_by_approving_again(world):
     assert read(world, STATE).count("Topics approved for calendar rows") == 1 and read(world, CALENDAR).count("| topic-approved |") == 3
 
 
+def test_a_half_write_followed_by_an_edited_approval_cell_is_stale_and_writes_nothing(world):
+    task, item = opened(world)
+    half_write(world)
+    Path(world["path"], CALENDAR).write_text(read(world, CALENDAR).replace("| plan |", "| approved by Sam |", 1), encoding="utf-8")
+    before = (read(world, CALENDAR), read(world, STATE))
+    with pytest.raises(ops.OpsError) as no:
+        approve(world, item)
+    assert "changed after the topics were shown" in str(no.value) and (read(world, CALENDAR), read(world, STATE)) == before
+
+
+def test_a_half_write_followed_by_a_new_approved_row_is_stale_and_writes_nothing(world):
+    task, item = opened(world)
+    half_write(world)
+    Path(world["path"], CALENDAR).write_text(read(world, CALENDAR).replace("\n## Sources", row(5, "A row added by hand", status="topic-approved", at="2026-12-19T09:00:00-03:00") + "\n## Sources"), encoding="utf-8")
+    before = (read(world, CALENDAR), read(world, STATE))
+    with pytest.raises(ops.OpsError) as no:
+        approve(world, item)
+    assert "changed after the topics were shown" in str(no.value) and (read(world, CALENDAR), read(world, STATE)) == before
+
+
+def test_a_half_write_with_the_copy_of_the_calendar_gone_is_stale(world):
+    task, item = opened(world)
+    cfg = ops_core.context(world["path"])["cfg"]
+    for found in Path(cfg["data_dir"], "step-effects").rglob("*.orig"):
+        found.unlink()
+    half_write(world)
+    before = (read(world, CALENDAR), read(world, STATE))
+    with pytest.raises(ops.OpsError):
+        approve(world, item)
+    assert (read(world, CALENDAR), read(world, STATE)) == before
+
+
+def test_the_copy_of_the_calendar_is_kept_beside_the_document_with_mode_0600(world):
+    task, item = opened(world)
+    cfg = ops_core.context(world["path"])["cfg"]
+    copies = list(Path(cfg["data_dir"], "step-effects").rglob("*.orig"))
+    assert len(copies) == 1 and oct(copies[0].stat().st_mode & 0o777) == "0o600"
+    assert copies[0].read_bytes() == read(world, CALENDAR).encode("utf-8") and copies[0].name == item["payload"]["effect"]["calendar_sha256"] + ".orig"
+
+
+def test_execute_given_no_guard_refuses_and_writes_nothing(world):
+    task, item = opened(world)
+    cfg = ops_core.context(world["path"])["cfg"]
+    path = Path(st.load("ops_step_effects").effect_dir(cfg, task, 0)) / "effect.json"
+    doc = json.loads(path.read_text(encoding="ascii"))
+    before = (read(world, CALENDAR), read(world, STATE))
+    with pytest.raises(effects.EffectError) as no:
+        effect_topics.execute(doc, {}, None, "k", cfg["data_dir"], project=world["path"])
+    assert no.value.kind == "deviation" and (read(world, CALENDAR), read(world, STATE)) == before
+
+
 def test_a_half_write_followed_by_an_edited_topic_is_stale_and_writes_nothing(world):
     task, item = opened(world)
     half_write(world)
@@ -595,6 +646,21 @@ def test_the_zero_slot_notice_names_the_week_of_the_step_argument(world):
     assert out["ok"] is False and out["code"] == "no_posts_planned" and world["notice"].said == ["no posts planned for week 2026-12-21"]
 
 
+def test_a_slot_is_today_in_its_own_time_zone_not_in_utc(world, monkeypatch):
+    local = calendar(statuses=("proposed", "published", "published")).replace("2026-12-14T09:00:00-03:00", "2026-12-13T09:00:00-03:00")
+    Path(world["path"], CALENDAR).write_text(local, encoding="utf-8")
+    monkeypatch.setattr(ops_steps, "_now", lambda: "2026-12-14T02:00:00+00:00")      # still the evening of the 13th at -03:00
+    task, item = opened(world)
+    assert item["payload"]["effect"]["slots"] == 1 and item["payload"]["effect"]["week"] == "2026-12-07"
+    monkeypatch.setattr(ops_steps, "_now", lambda: "2026-12-14T05:00:00+00:00")      # the 14th at 02:00 there: the slot of the 13th is past
+    task = add(world)
+    task_out = run_task(world, task)
+    assert task_out["code"] == "no_posts_planned"
+    found, _, week = topics_document.proposed(local, "2026-12-14T02:00:00+00:00")
+    assert [s["n"] for s in found] == [2] and week == "2026-12-07"
+    assert topics_document.proposed(local, "2026-12-14T05:00:00Z")[2] is None
+
+
 def test_a_proposed_slot_with_no_date_is_not_read(world):
     Path(world["path"], CALENDAR).write_text(calendar().replace("2026-12-14T09:00:00-03:00", "next Monday"), encoding="utf-8")
     task = add(world)
@@ -607,7 +673,7 @@ def test_a_proposed_slot_with_no_date_is_not_read(world):
 
 def test_the_effect_context_refuses_a_path_in_the_sources_folder_as_a_step_does(world):
     cfg = ops_core.context(world["path"])["cfg"]
-    guard = effect_topics._context(world["path"]).protected
+    guard = effect_topics.caller(cfg, "")      # what the operation hands `execute`
     inside = os.path.join(cfg["sources_dir"], "anything.md")
     assert guard(cfg["sources_dir"]) is True and guard(inside) is True and guard(os.path.join(world["path"], CALENDAR)) is False
     assert guard(inside) == st.load("sources").inside(cfg, inside)
