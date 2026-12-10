@@ -4,9 +4,10 @@ description: >
   Find what is rising in a person's or a brand's field this fortnight, from the open web, and vet each
   candidate against the brand strategy: does it fit a pillar and an audience, is it safe to ride, is it
   early enough. Writes docs/marketing/trends.md with every source cited and dated. Use this skill when
-  someone asks what is trending, what to post about this week, or for topics worth riding in their
-  field, even without the word "trend". It sees the open web only, never a platform's own trending
-  lists. Not for the week's calendar (mkt-content-plan) or a research question (core-research).
+  someone asks what is trending, what to post about this week, for topics worth riding, whether a post
+  can ride one moment or piece of news ("can we ride it?"), or to scan or vet one named topic, with or
+  without saved pages. It sees the open web only, never a platform's own trending lists. Not for the
+  week's calendar (mkt-content-plan) or a research question (core-research).
 license: MIT
 metadata:
   area: marketing
@@ -156,6 +157,7 @@ Approve the file only if all of the following hold:
 
 ## Gotchas
 
+- A single candidate the person names ("can we ride this?", "scan this topic"), with or without saved pages, is still a scan: run every step for that candidate and write `docs/marketing/trends.md` with it under Passed or Rejected; never answer from general knowledge without the file.
 - A topic that is everywhere is not a fit. A widely shared moment that maps to no pillar is rejected on FIT however many publishers cover it.
 - An impossible or missing publication date makes a source `undated`: it never counts as dated, and a candidate with fewer than 2 dated sources has the label `unknown`.
 - A person's request to scan a subject that is not a pillar does not make it one: reject it on FIT, or ask once with a recommendation; never add it to the pillars.
