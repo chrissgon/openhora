@@ -395,12 +395,12 @@ def set_page(world, groups):
     ops.accept_config(world["path"], ops.project_config.load(world["path"])["sha256"], widen=ops.config(world["path"])["widening_sha256"])
 
 
-def test_the_carousel_is_still_not_addable_for_its_several_pictures_until_p4e(tmp_path):
-    """P4d (spec 9.4): `oh:carousel` has six picture parameters, so `why_not` answers `slot` for it (P4e lifts that); a block with one picture parameter is still added."""
+def test_the_carousel_is_addable_with_its_several_pictures_since_p4e(tmp_path):
+    """P4d (spec 9.4) and P4e: `oh:carousel` has six picture parameters; since P4e `why_not` no longer answers `slot` for it, and a block with one picture parameter is still added."""
     found = animation.read_catalogue(plant(tmp_path))["blocks"]
     carousel = found["oh:carousel"]
     assert animation.asset_params(carousel) == ["asset", "asset2", "asset3", "asset4", "asset5", "asset6"]
-    assert animation.why_not(carousel, "ffmpeg", {"carousel": "oh:carousel"}) == "slot" and animation.why_not(carousel, "ffmpeg") == "slot"
+    assert animation.why_not(carousel, "ffmpeg", {"carousel": "oh:carousel"}) is None
     assert animation.why_not(found["oh:focus-card"], "ffmpeg", {"focus_card": "oh:focus-card"}) is None
     assert animation.why_not(found["oh:title-card"], "ffmpeg", {"title_card": "oh:title-card"}) is None
 
@@ -411,7 +411,7 @@ def test_video_catalogue_lists_for_the_terminal_and_the_page_and_refuses_the_res
     assert {b["name"] for b in shown["blocks"] if b["addable"]} == {"oh:keyword", "oh:list", "oh:number", "oh:quote", "hf:count-up", "hf:spring-pop", "hf:testimonial-card",
                                                                         "hf:text-shimmer", "hf:char-slam-explode", "hf:lt-mask-reveal",
                                                                         "oh:mark", "oh:sticker", "oh:nametag",
-                                                                        "oh:cutaway", "oh:screenshot", "oh:pip", "oh:split", "oh:keyword-slab", "oh:focus-card", "oh:title-card"}      # P2c: the keyword slab is one more choice for the keyword preset; the three review-only blocks of V9a-1 are addable at review; the picture layouts since V9b-3a; the default engine is ffmpeg since PF-b, which draws pip and split
+                                                                        "oh:cutaway", "oh:screenshot", "oh:pip", "oh:split", "oh:keyword-slab", "oh:focus-card", "oh:title-card", "oh:carousel"}      # P4e: the carousel's several pictures; P2c: the keyword slab is one more choice for the keyword preset; the three review-only blocks of V9a-1 are addable at review; the picture layouts since V9b-3a; the default engine is ffmpeg since PF-b, which draws pip and split
     assert ops_media_catalogue.video_catalogue(world["path"], "terminal") == shown and ops_media_catalogue.video_catalogue(world["path"], "page") == shown
     assert ops.video_catalogue(world["path"]) == shown
     for channel in ("mcp", "messaging", "other"):
