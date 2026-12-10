@@ -163,7 +163,8 @@ def test_the_word_tasks_is_in_the_validators_list_and_the_contract_table():
     validate = st.REPO / "scripts" / "validate.py"
     tree = ast.parse(validate.read_text(encoding="utf-8"))
     values = {t.id: [e.value for e in node.value.elts if isinstance(e, ast.Constant)] for node in tree.body if isinstance(node, ast.Assign) for t in node.targets if isinstance(t, ast.Name) and isinstance(node.value, ast.Tuple)}
-    assert values["SIDE_EFFECTS"][-1] == "tasks" and values["RUNTIME_ONLY_EFFECTS"][-1] == "tasks"
+    assert "tasks" in values["SIDE_EFFECTS"] and "tasks" in values["RUNTIME_ONLY_EFFECTS"], "a word the runtime alone has is in both lists"
+    assert values["RUNTIME_ONLY_EFFECTS"].index("tasks") > values["RUNTIME_ONLY_EFFECTS"].index("files")
 
 
 # --- the accepted section -------------------------------------------------------------------------------------------------------------------

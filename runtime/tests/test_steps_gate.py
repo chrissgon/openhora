@@ -169,7 +169,31 @@ def test_every_kind_this_checkout_registers_keeps_the_rule_no_step_performs_an_e
         kind = steps.REGISTRY[name]
         assert kind.effectful == (), name
         if kind.gates:
-            assert kind.order[-1] in kind.gates and kind.order[-1] not in kind.executors and not kind.unattended, name
+            assert kind.order[-1] in kind.gates and kind.order[-1] not in kind.executors, name
+            if kind.unattended:      # a gated kind the dispatcher starts on its own: it must be one that only prepares a decision (see the test below)
+                assert_unattended_gated_kind_is_harmless(name, kind)
+
+
+def assert_unattended_gated_kind_is_harmless(name, kind):
+    """A kind with a gate is never started by the dispatcher on its own unless what it can do is a property, not a name: its gate's word has an effect
+    module that resolves no provider (PROVIDER_CLASS is empty) and that no standing approval covers (POLICY is False), and its step module
+    imports nothing but the engine and the pure document of its own word. What it writes, it writes only on the approval of the hash of its document."""
+    effects = st.load("effects")
+    for gate in kind.gates.values():
+        module = effects.module_for(gate.word)
+        assert module.PROVIDER_CLASS == "" and module.POLICY is False, f"{name}: the gate's effect resolves a provider or is covered by a policy"
+        step_module = next(iter(kind.executors.values())).__module__
+        imported = local_imports(st.REPO / "runtime" / f"{step_module}.py")
+        assert imported <= {"steps", f"{gate.word}_document"}, f"{name}: {step_module} imports {sorted(imported - {'steps'})}"
+
+
+def test_the_kinds_with_a_gate_the_dispatcher_may_start_are_only_those_whose_effect_calls_no_provider_and_no_policy_covers():
+    names = steps.load_builtin()
+    unattended = sorted(n for n in names if steps.REGISTRY[n].gates and steps.REGISTRY[n].unattended)
+    assert unattended, "the property is asserted for at least one kind"
+    for name in unattended:
+        assert_unattended_gated_kind_is_harmless(name, steps.REGISTRY[name])
+
 
 
 # --- the structure of limit L30: what a step module can reach ------------------------------------------------------------------------
@@ -188,6 +212,7 @@ ALLOWED = {
     "step_send_email.py": {"mail_refs", "phrases", "send_document", "steps"},      # W2: the message a reply answers (pure) and the sentences of the phrase table
     "step_publish_post.py": {"publish_document", "steps"},
     "step_attach_image.py": {"publish_document", "steps"},      # PB21: the post path rule and the content size (pure); the platform's data file is read as a file
+    "step_topics_card.py": {"steps", "topics_document"},      # PB20: the pure topics document and the engine; the writes are in effect_topics.py alone
     "step_media.py": {"captions", "deliver_document", "publish_document", "steps", "theme", "workcopy"},      # V1b1: the pure review and theme, the pure delivery document, the post path rule (pure), the credential scan; the engine and the store through ctx.services
     "step_calendar_event.py": {"calendar_document", "steps"},
     "step_files.py": {"files_document", "phrases", "steps", "workcopy"},      # W4a: the pure document of a file write, the sentences, the engine; the writers are in effect_files.py alone
