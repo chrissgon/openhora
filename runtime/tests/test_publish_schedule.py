@@ -474,6 +474,38 @@ def test_the_command_file_is_accepted_by_the_real_scheduler_which_snapshots_what
     assert done.returncode == 0, done.stderr
     recorded = json.loads((tmp_path / "jobs" / f"publish-{KEY}" / "job.json").read_text())
     assert recorded["grace_minutes"] == 15 and recorded["status"] == "scheduled"
+    # What the scheduler's `list` prints is that record, with every file argument swapped for its copy: the withdrawal must still know the job.
+    listed = subprocess.run([sys.executable, str(st.REPO / "providers" / "scheduler" / "launchd.py"), "list"], env=env, capture_output=True, text=True)
+    assert listed.returncode == 0, listed.stderr
+    [stored] = [j for j in json.loads(listed.stdout)["jobs"] if j["id"] == f"publish-{KEY}"]
+    script = [a for a in stored["argv"] if a.endswith("publish_job.py")]
+    assert script and not script[0].endswith("/runtime/publish_job.py") and "/files/" in script[0], "the script argument is the copy in the job's folder"
+    withdraw = st.load("publish_withdraw")
+    assert withdraw.runs_this_approval(stored, KEY, item["payload_sha256"]) is True
+    assert withdraw.runs_this_approval(stored, KEY, "0" * 64) is False and withdraw.runs_this_approval(stored, "another-key", item["payload_sha256"]) is False
+
+
+def test_the_job_systemd_would_store_is_known_to_the_withdrawal_too(world, tmp_path):
+    """systemd.py swaps file arguments for copies the same way: its dry run prints the job it would store, and the withdrawal knows it."""
+    task, item = opened(world)
+    approve(world, item)
+    spec = tmp_path / "job.json"
+    spec.write_text(json.dumps(job_of(world)["command"]))
+    fake = tmp_path / "systemctl"
+    fake.write_text('#!/bin/sh\nexit 0\n')
+    fake.chmod(0o755)
+    import os
+    env = {**os.environ, "SCHEDULER_HOME": str(tmp_path / "jobs"), "SCHEDULER_UNITS_DIR": str(tmp_path / "units"), "SCHEDULER_SYSTEMCTL": str(fake),
+           "SCHEDULER_LOGINCTL": str(fake), "SCHEDULER_NOTIFY": "0", "SCHEDULER_TEST": "1"}
+    env.pop("UV_PYTHON", None)
+    when = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=2)).astimezone().replace(microsecond=0).isoformat()
+    dry = subprocess.run([sys.executable, str(st.REPO / "providers" / "scheduler" / "systemd.py"), "schedule", "--id", f"publish-{KEY}", "--at", when,
+                          "--command-file", str(spec), "--dry-run"], env=env, capture_output=True, text=True)
+    assert dry.returncode == 0, dry.stderr
+    stored = json.loads(dry.stdout)["job"]
+    withdraw = st.load("publish_withdraw")
+    assert not any(a.endswith("/runtime/publish_job.py") for a in stored["argv"]), "the stored argv holds the copies"
+    assert withdraw.runs_this_approval(stored, KEY, item["payload_sha256"]) is True and withdraw.runs_this_approval(stored, KEY, "0" * 64) is False
 
 
 # --- the notices to the listed chats (REQ-15, REQ-16) --------------------------------------------------------------------------------------------------

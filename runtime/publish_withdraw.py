@@ -65,7 +65,9 @@ def runs_this_approval(job, key: str, digest: str) -> bool:
     argv = job.get("argv") if isinstance(job, dict) else None
     if job.get("id") != publish_schedule.job_id(key) or not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
         return False
-    ran = any(a.endswith("/runtime/" + publish_schedule.JOB_SCRIPT) for a in argv)
+    # The real scheduler stores the argv with every file argument swapped for its copy in the job's own folder (`files/<file name>`), so the script is
+    # recognised by its file name; the id, `--key` and `--approved-sha256` are not files and stay as they were scheduled.
+    ran = any(os.path.basename(a) == publish_schedule.JOB_SCRIPT for a in argv)
     pair = lambda flag, value: any(argv[i] == flag and argv[i + 1] == value for i in range(len(argv) - 1))  # noqa: E731
     return ran and pair("--key", key) and pair("--approved-sha256", digest)
 
