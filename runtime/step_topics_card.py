@@ -10,18 +10,20 @@ an effect; on the approval, code writes the four things the skill's step 9 write
 Two steps, as in a write-back:
 
   prepare   reads docs/marketing/calendar.md (a regular file of the project, no link on the way, never the sources folder) and the state file's row of it, takes
-            the slots whose status is `proposed`, and writes the topics document through the effect-files service to <data_dir>/step-effects/<task id>/<cycle>/
+            the slots whose status is `proposed` and whose date is the day the step runs or later, and of those only the week of the earliest date (a slot of
+            an older week nobody answered stays as it is; the label of the card is that week's Monday, never the run day's), and writes the topics document through the effect-files service to <data_dir>/step-effects/<task id>/<cycle>/
             effect.json, 0600 in a 0700 folder. A slot with no topic yet is left out of the approval and stays `proposed`.
-            A week whose plan holds no `proposed` slot (no calendar, or none in it) is the zero-slot end: the step sends ONE notice, "no posts planned for week
-            <the Monday>", through the `notice` service, writes nothing and ends `failed` with the code `no_posts_planned`, so that no task after it runs and
+            A week whose plan holds no such slot (no calendar, or none in it) is the zero-slot end: the step sends ONE notice, "no posts planned for week
+            <the Monday>" (the Monday of the argument `week`, else the Monday after the run day), through the `notice` service, writes nothing and ends `failed` with the code `no_posts_planned`, so that no task after it runs and
             nothing is prepared (the content files, the images and the approvals of the next tasks are never made).
   approval  the gate (runtime/steps.py, Gate): it has no executor. It opens an `effect` decision whose hash is the hash of the topics document and whose body
             lists every topic. The task waits, and a decision nobody answers stays open: nothing is drafted or prepared, and the slots pass unpublished. The
             approval is the person's, by the hash, in the terminal or on the page, or in the chat when the project granted `approve-effect-topics` (the card
             then carries the whole text and an approve button); runtime/ops_step_effects.py then calls the effect module (runtime/effect_topics.py).
 
-Arguments (checked when the task is planned): none, `{}`. The week is what the calendar holds as `proposed`; the kind needs no name of it, so a routine can start
-it with nobody present. It writes the two files the effect writes and says so as its footprint (the admission rule weighs it against other tasks).
+Arguments (checked when the task is planned): none, `{}`, or `{"week": "YYYY-MM-DD"}`, optional, a date of the week the routine prepares (its Monday is
+what the zero-slot notice names; without it the notice names the Monday after the run day). The week of the topics is what the calendar holds as `proposed`
+from the run day on; the kind needs no name of it, so a routine can start it with nobody present. It writes the two files the effect writes and says so as its footprint (the admission rule weighs it against other tasks).
 
 The kind is `unattended`: it only prepares a decision and, at the zero-slot end, sends a notice; what it writes, it writes only on the person's approval.
 
@@ -51,10 +53,19 @@ NOTICE = "no posts planned for week {week}"
 
 
 def check(args) -> dict:
-    """The arguments of a topics-card: none."""
-    if args not in ({}, None):
-        raise steps.StepFailure("bad_args", "args", "", "this step takes no arguments")
-    return {}
+    """The arguments of a topics-card: none, or `week`, a date (`YYYY-MM-DD`) of the week the routine prepares."""
+    if args in ({}, None):
+        return {}
+    if not isinstance(args, dict) or set(args) != {"week"}:
+        raise steps.StepFailure("bad_args", "args", "", "this step takes no argument but an optional `week`, a date")
+    value = args["week"]
+    try:
+        if not isinstance(value, str) or not topics_document.WEEK.fullmatch(value):
+            raise ValueError(value)
+        datetime.date.fromisoformat(value)
+    except ValueError:
+        raise steps.StepFailure("bad_args", "week", "", "`week` is a date, YYYY-MM-DD") from None
+    return {"week": value}
 
 
 def footprint(args) -> tuple:
@@ -84,14 +95,21 @@ def _text(ctx: steps.Context, rel: str, what: str):
 
 
 def monday_of(now: str) -> str:
-    """The Monday of the week of the engine's clock (`ctx.now()`, ISO 8601): the label the notice names the week by."""
-    day = datetime.date.fromisoformat(now[:10])
-    return (day - datetime.timedelta(days=day.weekday())).isoformat()
+    """The Monday of the week of a date or of the engine's clock (`ctx.now()`, ISO 8601)."""
+    return topics_document.monday_of_day(datetime.date.fromisoformat(now[:10]))
+
+
+def notice_week(ctx: steps.Context) -> str:
+    """The week the zero-slot notice names: the Monday of the step's `week` argument, else the Monday after the run day (the week a routine prepares)."""
+    given = (ctx.args or {}).get("week")
+    if given:
+        return monday_of(given)
+    return (datetime.date.fromisoformat(monday_of(ctx.now())) + datetime.timedelta(days=7)).isoformat()
 
 
 def _zero(ctx: steps.Context) -> None:
     """The zero-slot end: one notice to the listed chats, then the task ends. Nothing is written."""
-    week = monday_of(ctx.now())
+    week = notice_week(ctx)
     try:
         sent = _service(ctx, "notice").send(NOTICE.format(week=week))
     except steps.StepFailure:
@@ -110,11 +128,11 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
     if calendar is None:
         _zero(ctx)
     try:
-        slots, left_out = topics_document.proposed(calendar)
+        slots, left_out, week = topics_document.proposed(calendar, ctx.now()[:10])
         has_proposed = bool(slots or left_out)
     except ValueError:
-        raise steps.StepFailure("calendar_unreadable", "calendar", "", "a row of the calendar has not the ten cells of the plan's template: fix it, then "
-                                "start this task again") from None
+        raise steps.StepFailure("calendar_unreadable", "calendar", "", "a row of the calendar has not the ten cells of the plan's template, or a proposed "
+                                "slot has no date: fix it, then start this task again") from None
     if not has_proposed:
         _zero(ctx)
     if not slots:
@@ -126,7 +144,7 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
     if text is None or not topics_document.has_state_row(text):
         raise steps.StepFailure("state_row_missing", "state", "", f"{STATE} has no row for {CALENDAR}: the plan registers it; run it first")
     try:
-        doc = topics_document.build(task=ctx.task_id, week=monday_of(ctx.now()), calendar_sha256=hashlib.sha256(raw).hexdigest(), slots=slots,
+        doc = topics_document.build(task=ctx.task_id, week=week, calendar_sha256=hashlib.sha256(raw).hexdigest(), slots=slots,
                                     left_out=left_out)
     except ValueError:
         raise steps.StepFailure("content_refused", "calendar", "", "a topic or a material line is empty, too long or holds a control character") from None

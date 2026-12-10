@@ -162,9 +162,6 @@ def test_a_gate_is_the_last_step_with_no_executor_an_earlier_redo_and_there_is_a
     assert "the gate" in refused(order=("a", "b"), executors={"a": lambda c, s: {}}, gates={"b": "not a gate"})
 
 
-UNATTENDED_GATED = {"topics-card"}
-
-
 def test_every_kind_this_checkout_registers_keeps_the_rule_no_step_performs_an_external_effect_itself():
     names = steps.load_builtin()
     assert {"ingest", "write-back", "output-page", "output-table", "export-csv", "export-xlsx", "export-docx", "export-pdf"} <= set(names)
@@ -173,9 +170,30 @@ def test_every_kind_this_checkout_registers_keeps_the_rule_no_step_performs_an_e
         assert kind.effectful == (), name
         if kind.gates:
             assert kind.order[-1] in kind.gates and kind.order[-1] not in kind.executors, name
-            # A kind with a gate is never started by the dispatcher on its own, except the ones named here: they only prepare a decision for the person's own
-            # chats, and what they write, they write only on the approval of its hash (a routine starts `topics-card`, PB20; the approval is never the routine's).
-            assert not kind.unattended or name in UNATTENDED_GATED, name
+            if kind.unattended:      # a gated kind the dispatcher starts on its own: it must be one that only prepares a decision (see the test below)
+                assert_unattended_gated_kind_is_harmless(name, kind)
+
+
+def assert_unattended_gated_kind_is_harmless(name, kind):
+    """A kind with a gate is never started by the dispatcher on its own unless what it can do is a property, not a name: its gate's word has an effect
+    module that calls no provider (PROVIDER_CLASS is empty, `caller` returns None) and that no standing approval covers (POLICY is False), and its step module
+    imports nothing but the engine and the pure document of its own word. What it writes, it writes only on the approval of the hash of its document."""
+    effects = st.load("effects")
+    for gate in kind.gates.values():
+        module = effects.module_for(gate.word)
+        assert module.PROVIDER_CLASS == "" and module.POLICY is False and module.caller({}, "") is None, f"{name}: the gate's effect calls a provider or is covered by a policy"
+        step_module = next(iter(kind.executors.values())).__module__
+        imported = local_imports(st.REPO / "runtime" / f"{step_module}.py")
+        assert imported <= {"steps", f"{gate.word}_document"}, f"{name}: {step_module} imports {sorted(imported - {'steps'})}"
+
+
+def test_the_kinds_with_a_gate_the_dispatcher_may_start_are_only_those_whose_effect_calls_no_provider_and_no_policy_covers():
+    names = steps.load_builtin()
+    unattended = sorted(n for n in names if steps.REGISTRY[n].gates and steps.REGISTRY[n].unattended)
+    assert unattended, "the property is asserted for at least one kind"
+    for name in unattended:
+        assert_unattended_gated_kind_is_harmless(name, steps.REGISTRY[name])
+
 
 
 # --- the structure of limit L30: what a step module can reach ------------------------------------------------------------------------

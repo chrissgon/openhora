@@ -17,13 +17,13 @@ status being the last cell. What approving writes is what that skill's step 9 wr
   4. one line in the state file's `## Decisions`: `- <date>: Topics approved for calendar rows <n, n>. (mkt-content-plan, approved by user)`.
 
 The document, every key present: `effect` ("topics"), `version` (1), `task` (the step task that prepared it), `week` (the Monday, `YYYY-MM-DD`, of the
-week the step ran in: only a label for the person), `calendar` (`path`, and `sha256` of the calendar's bytes the topics were read from), `state`
+week of the slots offered: only a label for the person), `calendar` (`path`, and `sha256` of the calendar's bytes the topics were read from), `state`
 (`path`), `slots` (what the person approves: `n`, `when`, `pillar`, `language`, `topic`, `material`, each one line) and `left_out` (the rows still
 `proposed` that have no topic yet: they stay as they are). The date is not in the document: it is the day of the approval, read at that moment.
 
   parse_calendar(text)                 {"slots": [...], "header": line index or None}; ValueError when a row is not a slot row of ten cells
   approve_calendar(text, rows, date)   the calendar with those rows `topic-approved` and the header set
-  calendar_applied(text, rows)         whether those rows are all `topic-approved` already (a replay)
+  calendar_applied(text, doc)          whether the calendar is what approving the document makes it, field by field (a replay after a half write)
   approve_state(text, rows, date)      the state file with its calendar row `approved` and the decision recorded; ValueError without that row
   state_applied(text, rows)            whether the row is `approved` and the decision is recorded already
   build / check / title / body / describe / summary / on_cards / decision_line
@@ -32,6 +32,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import datetime
 import re
 import sys
 
@@ -84,10 +85,38 @@ def parse_calendar(text: str) -> dict:
     return {"slots": slots, "header": header}
 
 
-def proposed(text: str) -> tuple:
-    """(slots with a topic, rows still proposed that have none), in the order of the calendar."""
-    found = [s for s in parse_calendar(text)["slots"] if s["status"] == PROPOSED]
-    return [s for s in found if s["topic"]], [s["n"] for s in found if not s["topic"]]
+def day_of(when: str):
+    """The date (`datetime.date`) a slot's `When` cell starts with (`YYYY-MM-DD`, the rest is the hour), or None."""
+    found = WEEK.match(when or "")
+    try:
+        return datetime.date.fromisoformat(found.group(0)) if found else None
+    except ValueError:
+        return None
+
+
+def monday_of_day(day) -> str:
+    return (day - datetime.timedelta(days=day.weekday())).isoformat()
+
+
+def proposed(text: str, today: str) -> tuple:
+    """(slots with a topic, rows still proposed that have none, the Monday of their week or None), in the order of the calendar. Only the rows still
+    `proposed` and dated `today` (`YYYY-MM-DD`) or later are taken, and of those only the week of the earliest date: a slot of an older week that nobody
+    answered stays as it is, and a later week waits for its own run. ValueError for a proposed slot whose date is not one."""
+    limit = datetime.date.fromisoformat(today)
+    found = []
+    for s in parse_calendar(text)["slots"]:
+        if s["status"] != PROPOSED:
+            continue
+        day = day_of(s["when"])
+        if day is None:
+            raise ValueError("a proposed slot has no date")
+        if day >= limit:
+            found.append((s, day))
+    if not found:
+        return [], [], None
+    week = monday_of_day(min(day for _, day in found))
+    found = [s for s, day in found if monday_of_day(day) == week]
+    return [s for s in found if s["topic"]], [s["n"] for s in found if not s["topic"]], week
 
 
 def approve_calendar(text: str, rows, date: str) -> str:
@@ -108,9 +137,19 @@ def approve_calendar(text: str, rows, date: str) -> str:
     return "".join(lines)
 
 
-def calendar_applied(text: str, rows) -> bool:
-    by_n = {s["n"]: s for s in parse_calendar(text)["slots"]}
-    return all(n in by_n and by_n[n]["status"] == APPROVED for n in rows)
+def calendar_applied(text: str, doc: dict) -> bool:
+    """Whether the calendar is what approving the document's slots makes it: every slot of the document is in the calendar with the same `when`, pillar,
+    language, topic and material, its status `topic-approved`, and the header reads `topics approved`. A replay after a half write is that and nothing
+    less: rows someone else approved, or a topic edited since the card, are not."""
+    parsed = parse_calendar(text)
+    by_n = {s["n"]: s for s in parsed["slots"]}
+    if parsed["header"] is None or "topics approved" not in text.splitlines()[parsed["header"]]:
+        return False
+    for slot in doc["slots"]:
+        found = by_n.get(slot["n"])
+        if found is None or found["status"] != APPROVED or any(found[k] != slot[k] for k in SLOT_KEYS if k != "n"):
+            return False
+    return True
 
 
 def rows_text(rows) -> str:

@@ -23,10 +23,12 @@ runtime/topics_document.py (`check`, `title`, `body`, `describe`, `summary`, `on
     APPROVAL_GROUP       the policy group that lets a messaging app approve this kind (`approve-effect-topics`)
 
 Execution (`execute`). The document was read by the approved hash before this runs, so a changed document never reaches it. The calendar is read again: when
-its bytes are not the ones the topics were read from, and the rows are not already approved (an earlier attempt that did not finish), the answer is `stale`
+its bytes are not the ones the topics were read from, and it is not what this approval would make of them (an earlier attempt that did not finish), the answer is `stale`
 (the decision is answered by code, nothing is written, and the task reads the calendar again). The date is the day of the approval, from the clock of this
-machine. Both files are written with the engine's own writer (steps.write_file: no link on the way, a temporary file renamed over its place), the calendar
-first. A write that fails leaves the decision open; approving it again writes only what is missing.
+machine. Both files are written with the engine's own writer (steps.write_file: no link on the way, never the sources folder, a temporary file renamed over its
+place), the calendar first. A write that fails leaves the decision open. When the state file cannot be written, the calendar is put back as it was (only if
+it still holds what was written); a half write that remains (a crash, or a calendar that could not be put back) is finished by approving again, and only
+when the calendar is, field by field and with its header, what approving makes of the topics shown: otherwise the answer is `stale`.
 
 Standard library only. Runs on Python 3.9.
 """
@@ -40,6 +42,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import effects  # noqa: E402
+import project_config  # noqa: E402
+import sources  # noqa: E402
 import steps  # noqa: E402
 import topics_document  # noqa: E402
 from topics_document import WORD, title, body, describe, summary, on_cards, CALENDAR, STATE  # noqa: E402,F401  (the pure half, re-exported)
@@ -67,24 +71,31 @@ def today() -> str:
     return datetime.date.today().isoformat()
 
 
-def _context(project: str) -> steps.Context:
-    """The engine's writer and reader want a Context; this one holds only the project and the two files this kind may write."""
-    return steps.Context(task_id=0, request_id=0, project=project, args={}, move=None, save=None, alive=lambda: None, decisions=None, now=lambda: "",
-                         footprint=(CALENDAR, STATE))
-
-
-def _read(project: str, rel: str):
+def _context(project: str, cfg=None) -> steps.Context:
+    """The engine's writer and reader want a Context; this one holds only the project, the two files this kind may write and, as every step has it
+    (runtime/ops_steps.py), the guard of the sources folder (limits L23 and L26): no path in or into it is read or written. `cfg` is the project's
+    configuration when the caller has it; `execute` is not given it, so it is read again."""
     try:
-        return steps.read_file(_context(project), rel, LIMIT)
+        cfg = cfg or project_config.load(project)
+    except project_config.ConfigError:
+        raise effects.EffectError("deviation", "the project's configuration cannot be read") from None
+    return steps.Context(task_id=0, request_id=0, project=project, args={}, move=None, save=None, alive=lambda: None, decisions=None, now=lambda: "",
+                         footprint=(CALENDAR, STATE), protected=lambda path: sources.inside(cfg, path))
+
+
+def _read(ctx: steps.Context, rel: str):
+    try:
+        return steps.read_file(ctx, rel, LIMIT)
     except steps.StepFailure as e:
         raise effects.EffectError("deviation", f"{rel} cannot be read ({e.code})") from None
 
 
 def preflight(cfg: dict, doc: dict, root: str):
     """(exit code, sentence) when one of the two files is not a file of the project now, else None."""
+    ctx = _context(cfg["project"], cfg)
     for rel in (CALENDAR, STATE):
         try:
-            steps.read_file(_context(cfg["project"]), rel, LIMIT)
+            steps.read_file(ctx, rel, LIMIT)
         except steps.StepFailure:
             return 1, f"{NOTHING_DONE}: {rel} is not there; start the task again"
     return None
@@ -99,18 +110,19 @@ def idempotency_key(doc: dict, default: str) -> str:
     return default
 
 
-def _write(project: str, rel: str, text: str) -> None:
+def _write(ctx: steps.Context, rel: str, text: str) -> None:
     try:
-        steps.write_file(_context(project), rel, text.encode("utf-8"))
+        steps.write_file(ctx, rel, text.encode("utf-8"))
     except steps.StepFailure as e:
         raise effects.EffectError("provider", f"{rel} could not be written ({e.code}); the effect stays open") from None
 
 
 def execute(doc: dict, approval: dict, call, key: str, work_dir: str, project=None) -> dict:
-    """Write the approval of the topics. `stale` when the calendar is not the one the topics were read from; `deviation` when a file cannot be read or the
-    state file has no row for the calendar."""
-    rows, date = topics_document.rows_of(doc), today()
-    calendar_bytes, state_bytes = _read(project, CALENDAR), _read(project, STATE)
+    """Write the approval of the topics. `stale` when the calendar is not the one the topics were read from (unless it is, field by field, what this approval
+    makes of it: an earlier attempt that did not finish); `deviation` when a file cannot be read or the state file has no row for the calendar. When the
+    state file cannot be written after the calendar was, the calendar's earlier bytes are put back, but only if the file is still the one this call wrote."""
+    rows, date, ctx = topics_document.rows_of(doc), today(), _context(project)
+    calendar_bytes, state_bytes = _read(ctx, CALENDAR), _read(ctx, STATE)
     try:
         calendar, state = calendar_bytes.decode("utf-8"), state_bytes.decode("utf-8")
     except UnicodeDecodeError:
@@ -118,7 +130,7 @@ def execute(doc: dict, approval: dict, call, key: str, work_dir: str, project=No
     try:
         if hashlib.sha256(calendar_bytes).hexdigest() == doc["calendar"]["sha256"]:
             new_calendar = topics_document.approve_calendar(calendar, rows, date)
-        elif topics_document.calendar_applied(calendar, rows):
+        elif topics_document.calendar_applied(calendar, doc):
             new_calendar = None      # an earlier attempt wrote the calendar and not the state file: only the rest is written
         else:
             err = effects.EffectError("stale", "the calendar changed after the topics were shown")
@@ -128,7 +140,22 @@ def execute(doc: dict, approval: dict, call, key: str, work_dir: str, project=No
     except ValueError as e:
         raise effects.EffectError("deviation", str(e)) from None
     if new_calendar is not None:
-        _write(project, CALENDAR, new_calendar)
+        _write(ctx, CALENDAR, new_calendar)
     if new_state is not None:
-        _write(project, STATE, new_state)
+        try:
+            _write(ctx, STATE, new_state)
+        except effects.EffectError:
+            if new_calendar is not None:
+                _put_back(ctx, new_calendar, calendar_bytes)
+            raise
     return {"approved": len(rows), "rows": rows, "date": date, "calendar_written": new_calendar is not None, "state_written": new_state is not None}
+
+
+def _put_back(ctx: steps.Context, written: str, before: bytes) -> None:
+    """The calendar as it was before this call wrote it, only when it still holds what this call wrote (a person's edit since is never overwritten).
+    A failure to put it back leaves the half write, which approving again finishes."""
+    try:
+        if _read(ctx, CALENDAR) == written.encode("utf-8"):
+            steps.write_file(ctx, CALENDAR, before)
+    except (effects.EffectError, steps.StepFailure):
+        pass
