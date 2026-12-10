@@ -1,0 +1,11 @@
+{"week": 1, "post_key": "ledger-0001", "post_url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000001/", "metric": "Impressions", "value": 300, "as_shown": "300", "read": "exact", "source": "typed 2038-10-12"}
+{"week": 1, "post_key": "ledger-0001", "post_url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000001/", "metric": "Reactions", "value": 10, "as_shown": "10", "read": "exact", "source": "typed 2038-10-12"}
+{"week": 1, "post_key": "ledger-0001", "post_url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000001/", "metric": "Comments", "value": 1, "as_shown": "1", "read": "exact", "source": "typed 2038-10-12"}
+{"week": 1, "post_key": "ledger-0002", "post_url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000002/", "metric": "Impressions", "value": 260, "as_shown": "260", "read": "exact", "source": "typed 2038-10-12"}
+{"week": 1, "post_key": "ledger-0002", "post_url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000002/", "metric": "Reactions", "value": 6, "as_shown": "6", "read": "exact", "source": "typed 2038-10-12"}
+{"week": 1, "post_key": "ledger-0002", "post_url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000002/", "metric": "Comments", "value": 0, "as_shown": "0", "read": "exact", "source": "typed 2038-10-12"}
+{"week": 1, "post_key": "ledger-0003", "post_url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000003/", "metric": "Impressions", "value": 350, "as_shown": "350", "read": "exact", "source": "typed 2038-10-12"}
+{"week": 1, "post_key": "ledger-0003", "post_url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000003/", "metric": "Reactions", "value": 8, "as_shown": "8", "read": "exact", "source": "typed 2038-10-12"}
+{"week": 1, "post_key": "ledger-0003", "post_url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000003/", "metric": "Comments", "value": 2, "as_shown": "2", "read": "exact", "source": "typed 2038-10-12"}
+{"week": 1, "post_key": "account", "post_url": "", "metric": "Followers", "value": 880, "as_shown": "880", "read": "exact", "source": "typed 2038-10-12"}
+{"week": 1, "post_key": "account", "post_url": "", "metric": "Account impressions", "value": 1900, "as_shown": "1900", "read": "exact", "source": "typed 2038-10-12"}

@@ -58,6 +58,6 @@ A key derived from an identifier (an idempotency key, a file name) is derived fr
 
 ## What can be read from outside
 
-- Nothing of a member's own numbers: a member account cannot read its analytics or its comments through the API. Followers and impressions are asked of the person, once, and dated.
+- Nothing of a member's own numbers: a member account cannot read its analytics or its comments through the API. Followers and impressions are asked of the person, once, and dated. "Once" is the brand profile; the weekly analysis asks for them every week.
 - No public lookup of a handle (see "A profile").
 - What the person can give: the profile export, a copied comment link with the comment's text, and the numbers they see on their own pages.
