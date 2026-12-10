@@ -54,7 +54,8 @@ of a test or of an internal variable.
 
 What it checks, in order: the request (a new one starts a new log); the file and its fields; the paths of Change at;
 which skills write them; the code lines (a code request); the level against a floor the script computes; the skill
-chosen at small; the decision rows. It prints the level, the one skill to load (or none) and, for code, the other
+chosen at small; the decision rows. (21b: with Change at: none, a skill named on a Skill: line whose needs.md input is missing
+(owner installed) gets FIX change at: the plan writes files.) It prints the level, the one skill to load (or none) and, for code, the other
 places and the open decisions.
 
 Output (stdout): the first line is `GATE: GO`, `GATE: FIX` or `GATE: ASK`. Diagnostics go to stderr.
@@ -467,6 +468,25 @@ def plan_rows(root, cov, skills_dir):
         out.append(f"Plan check: when the route is {name}, the routing block carries `Plan: {owner} writes "
                    f"{path}, then {name}`{unless}.")
     return out
+
+
+def plan_change_fix(root, task, cov, skills_dir, names):
+    """The FIX of section 21b, or []: Change at says none, but a skill named on the Skill: line of this run or of an
+    earlier run of the Request (names) has a needs.md row whose input is missing and whose owner is installed, so the
+    work writes files: the owner's document first, then the skill's own deliverable. The row's `Not planned when`
+    condition is the router's to judge, so the line names it. None while a plan is current."""
+    if not task["change_none"] or plan_is_current(root):
+        return []
+    found = needs_missing(root, task, cov, skills_dir, names)
+    if not found:
+        return []
+    name, path, owner = found
+    outputs = (frontmatter.skills(skills_dir).get(name) or {}).get("outputs") or []
+    cond = next((c for n, p, c in needs_rows() if n == name and p == path), "")
+    unless = "" if cond in ("\u2014", "-", "\u2013", "") else f" (no plan when {cond})"
+    outs = ", ".join(outputs) or "its deliverable"
+    return [f"FIX change at: none, but {name} writes its deliverable as a file ({outs}), and {owner} writes {path} "
+            f"for it first{unless}; write each file the work writes in Change at, {path} (new) included"]
 
 
 def named_by(task):
@@ -1054,6 +1074,7 @@ def evaluate(root, task_text, task_path, log, skills_dir):
                plan_is_current(root), standard_only_reason(names, cov))
     res["plan"] = plan_hint(root, task, cov, skills_dir, names)
     res["plan_rows"] = [] if res["plan"] else plan_rows(root, cov, skills_dir)
+    fix_change_at += plan_change_fix(root, task, cov, skills_dir, line_names)
     res["request_sha256"] = sha
     res["floor"] = {"level": fl["level"], "reason": fl["reason"], "set_by_person": False}
     level = task["level"]
