@@ -238,6 +238,19 @@
      "adopted": true
     }
    ]
+  },
+  {
+   "source": "shared/scripts/slots.py",
+   "to": [
+    {
+     "path": "skills/mkt-content-plan/scripts/slots.py",
+     "adopted": true
+    },
+    {
+     "path": "skills/mkt-analytics/scripts/slots.py",
+     "adopted": true
+    }
+   ]
   }
  ]
 }

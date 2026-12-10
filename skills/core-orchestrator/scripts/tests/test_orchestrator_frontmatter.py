@@ -53,7 +53,7 @@ def test_covers_the_rows_of_f36():
     assert owners("docs/business/market.md") == ["biz-market-analysis"]
     assert owners("docs/product/backlog.md") == ["eng-implement", "product-backlog"]
     assert owners("README.md") == []
-    assert len([n for n in owners("docs/workbench/state.md") if n != "core-orchestrator"]) == 35
+    assert len([n for n in owners("docs/workbench/state.md") if n != "core-orchestrator"]) == 36
 
 
 def test_first_sentence_and_list_line_match_the_catalog():
@@ -70,8 +70,8 @@ def test_short_list_total_is_the_measured_one():
     names, pack = frontmatter.in_pack(SKILLS)
     step = [n for n, v in skills.items() if n != "core-orchestrator" and v["kind"] == "capability"
             and not v["side_effects"] and n in names]
-    assert pack == "default" and len(step) == 43
-    assert sum(len(frontmatter.list_line(n, skills[n]["area"], skills[n]["description"])) + 1 for n in step) == 9008
+    assert pack == "default" and len(step) == 44
+    assert sum(len(frontmatter.list_line(n, skills[n]["area"], skills[n]["description"])) + 1 for n in step) == 9238
 
 
 def test_in_pack_default_and_all(monkeypatch):

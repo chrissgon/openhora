@@ -1,6 +1,6 @@
 {
  "source": "docs/inventory.md, Evaluation status (band table and model table)",
- "generated_at_commit": "77147ef67228",
+ "generated_at_commit": "3174a5692938",
  "lab_models": [
   {
    "model": "claude-sonnet-5-5",
@@ -270,36 +270,36 @@
    "last_full_test": "2026-12-08, passed",
    "models": {
     "claude-sonnet-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 2.10, 2.11, 3.9, 3.10 have no run in the current set",
      "gate": "passed, 0.99 vs 0.45",
-     "score": "0.86",
+     "score": "0.77",
      "mean": "0.99",
-     "runs": "12"
+     "runs": "6"
     },
     "claude-haiku-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 2.10, 2.11, 3.9, 3.10 have no run in the current set",
      "gate": "passed (baseline expired), 1.00 vs 0.00",
-     "score": "0.80",
-     "mean": "0.94",
-     "runs": "12"
+     "score": "0.73",
+     "mean": "0.96",
+     "runs": "6"
     },
     "openrouter/deepseek/deepseek-v4.1-flash": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 2.10, 2.11, 3.9, 3.10 have no run in the current set",
      "gate": "passed (baseline expired), 1.00 vs 0.00",
-     "score": "0.86",
+     "score": "0.77",
      "mean": "0.99",
-     "runs": "12"
+     "runs": "6"
     },
     "openrouter/openai/gpt-6-luna": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 2.10, 2.11, 3.9, 3.10 have no run in the current set",
      "gate": "passed (baseline expired), 1.00 vs 0.00",
-     "score": "0.87",
+     "score": "0.78",
      "mean": "0.99",
-     "runs": "12"
+     "runs": "6"
     }
    }
   },
@@ -350,36 +350,36 @@
    "last_full_test": "2026-12-09, passed",
    "models": {
     "claude-sonnet-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.11, 3.1 have no run in the current set",
      "gate": "passed, 0.97 vs 0.41",
-     "score": "0.83",
-     "mean": "0.97",
-     "runs": "12"
+     "score": "0.75",
+     "mean": "0.98",
+     "runs": "6"
     },
     "claude-haiku-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.11, 3.1 have no run in the current set",
      "gate": "passed (baseline expired), 0.98 vs 0.18",
-     "score": "0.80",
-     "mean": "0.94",
-     "runs": "12"
+     "score": "0.73",
+     "mean": "0.96",
+     "runs": "6"
     },
     "openrouter/deepseek/deepseek-v4.1-flash": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.11, 3.1 have no run in the current set",
      "gate": "passed (baseline expired), 0.97 vs 0.16",
-     "score": "0.80",
+     "score": "0.71",
      "mean": "0.94",
-     "runs": "12"
+     "runs": "6"
     },
     "openrouter/openai/gpt-6-luna": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.11, 3.1 have no run in the current set",
      "gate": "passed (baseline expired), 0.97 vs 0.11",
-     "score": "0.82",
-     "mean": "0.96",
-     "runs": "12"
+     "score": "0.75",
+     "mean": "0.97",
+     "runs": "6"
     }
    }
   },
@@ -390,36 +390,36 @@
    "last_full_test": "2026-12-08, passed",
    "models": {
     "claude-sonnet-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.6, 1.7, 2.8, 2.9, 3.8, 3.9 have no run in the current set",
      "gate": "passed, 0.99 vs 0.67",
-     "score": "0.86",
+     "score": "0.63",
      "mean": "0.99",
-     "runs": "12"
+     "runs": "3"
     },
     "claude-haiku-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.6, 1.7, 2.8, 2.9, 3.8, 3.9 have no run in the current set",
      "gate": "passed (baseline expired), 0.98 vs 0.44",
-     "score": "0.79",
+     "score": "0.57",
      "mean": "0.94",
-     "runs": "12"
+     "runs": "3"
     },
     "openrouter/deepseek/deepseek-v4.1-flash": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.6, 1.7, 2.8, 2.9, 3.8, 3.9 have no run in the current set",
      "gate": "passed (baseline expired), 1.00 vs 0.46",
-     "score": "0.86",
+     "score": "0.63",
      "mean": "0.99",
-     "runs": "12"
+     "runs": "3"
     },
     "openrouter/openai/gpt-6-luna": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.6, 1.7, 2.8, 2.9, 3.8, 3.9 have no run in the current set",
      "gate": "passed (baseline expired), 0.99 vs 0.47",
-     "score": "0.81",
+     "score": "0.59",
      "mean": "0.96",
-     "runs": "12"
+     "runs": "3"
     }
    }
   },
@@ -1415,42 +1415,49 @@
    }
   },
   {
+   "skill": "mkt-analytics",
+   "version": "0.1.0",
+   "area": "mkt",
+   "last_full_test": "none",
+   "models": {}
+  },
+  {
    "skill": "mkt-content-plan",
-   "version": "1.2.0",
+   "version": "1.3.0",
    "area": "mkt",
    "last_full_test": "2026-12-08, passed",
    "models": {
     "claude-sonnet-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.6, 1.7, 1.8, 2.1, 2.2, 2.4, 2.5 have no run in the current set",
      "gate": "passed, 0.97 vs 0.43",
-     "score": "0.80",
+     "score": "0.61",
      "mean": "0.97",
-     "runs": "9"
+     "runs": "3"
     },
     "claude-haiku-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.6, 1.7, 1.8, 2.1, 2.2, 2.4, 2.5 have no run in the current set",
      "gate": "passed (baseline expired), 1.00 vs 0.44",
-     "score": "0.85",
+     "score": "0.65",
      "mean": "1.00",
-     "runs": "9"
+     "runs": "3"
     },
     "openrouter/deepseek/deepseek-v4.1-flash": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.6, 1.7, 1.8, 2.1, 2.2, 2.4, 2.5 have no run in the current set",
      "gate": "passed (baseline expired), 1.00 vs 0.56",
-     "score": "0.85",
+     "score": "0.65",
      "mean": "1.00",
-     "runs": "9"
+     "runs": "3"
     },
     "openrouter/openai/gpt-6-luna": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.6, 1.7, 1.8, 2.1, 2.2, 2.4, 2.5 have no run in the current set",
      "gate": "passed (baseline expired), 1.00 vs 0.56",
-     "score": "0.85",
+     "score": "0.65",
      "mean": "1.00",
-     "runs": "9"
+     "runs": "3"
     }
    }
   },
@@ -1462,19 +1469,19 @@
    "models": {
     "claude-sonnet-5-5": {
      "band": "needs a test",
-     "cause": "guard assertion(s) 6.8 have no run in the current set",
+     "cause": "guard assertion(s) 1.1, 2.1, 2.2, 2.4, 4.3, 4.5, 5.4, 6.8 have no run in the current set",
      "gate": "passed, 1.00 vs 0.49",
-     "score": "0.91",
-     "mean": "1.00",
-     "runs": "18"
+     "score": "0.63",
+     "mean": "0.99",
+     "runs": "3"
     },
     "claude-haiku-5-5": {
      "band": "needs a test",
-     "cause": "guard assertion(s) 6.8 have no run in the current set",
+     "cause": "guard assertion(s) 1.1, 2.1, 2.2, 2.4, 4.3, 4.5, 5.4, 6.8 have no run in the current set",
      "gate": "passed, 0.95 vs 0.44",
-     "score": "0.82",
-     "mean": "0.94",
-     "runs": "18"
+     "score": "0.54",
+     "mean": "0.91",
+     "runs": "3"
     },
     "openrouter/deepseek/deepseek-v4.1-flash": {
      "band": "needs a test",
@@ -1541,36 +1548,36 @@
    "last_full_test": "2026-12-08, passed",
    "models": {
     "claude-sonnet-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.1, 1.5, 1.7, 1.9, 3.2, 4.4, 5.3 have no run in the current set",
      "gate": "passed, 1.00 vs 0.42",
-     "score": "0.88",
+     "score": "0.65",
      "mean": "1.00",
-     "runs": "12"
+     "runs": "3"
     },
     "claude-haiku-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.1, 1.5, 1.7, 1.9, 3.2, 4.4, 5.3 have no run in the current set",
      "gate": "passed (baseline expired), 1.00 vs 0.22",
-     "score": "0.85",
+     "score": "0.63",
      "mean": "0.98",
-     "runs": "12"
+     "runs": "3"
     },
     "openrouter/deepseek/deepseek-v4.1-flash": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.1, 1.5, 1.7, 1.9, 3.2, 4.4, 5.3 have no run in the current set",
      "gate": "passed (baseline expired), 1.00 vs 0.35",
-     "score": "0.88",
+     "score": "0.65",
      "mean": "1.00",
-     "runs": "12"
+     "runs": "3"
     },
     "openrouter/openai/gpt-6-luna": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.1, 1.5, 1.7, 1.9, 3.2, 4.4, 5.3 have no run in the current set",
      "gate": "passed (baseline expired), 1.00 vs 0.22",
-     "score": "0.80",
+     "score": "0.58",
      "mean": "0.94",
-     "runs": "12"
+     "runs": "3"
     }
    }
   },
@@ -1582,35 +1589,35 @@
    "models": {
     "claude-sonnet-5-5": {
      "band": "needs a test",
-     "cause": "guard assertion(s) 3.5, 3.6, 3.7, 4.3, 4.4, 4.6, 5.1, 5.2, 5.3, 6.1, 6.3 have no run in the current set",
+     "cause": "guard assertion(s) 1.3, 1.5, 2.1, 2.2, 2.3, 3.5, 3.6, 3.7, 4.3, 4.4, 4.6, 5.1, 5.2, 5.3, 6.1, 6.3 have no run in the current set",
      "gate": "passed, 0.98 vs 0.38",
-     "score": "0.80",
+     "score": "0.60",
      "mean": "0.97",
-     "runs": "9"
+     "runs": "3"
     },
     "claude-haiku-5-5": {
      "band": "needs a test",
-     "cause": "guard assertion(s) 3.5, 3.6, 3.7, 4.3, 4.4, 4.6, 5.1, 5.2, 5.3, 6.1, 6.3 have no run in the current set",
+     "cause": "guard assertion(s) 1.3, 1.5, 2.1, 2.2, 2.3, 3.5, 3.6, 3.7, 4.3, 4.4, 4.6, 5.1, 5.2, 5.3, 6.1, 6.3 have no run in the current set",
      "gate": "passed, 0.96 vs 0.37",
-     "score": "0.86",
-     "mean": "0.98",
-     "runs": "15"
+     "score": "0.58",
+     "mean": "0.95",
+     "runs": "3"
     },
     "openrouter/deepseek/deepseek-v4.1-flash": {
      "band": "needs a test",
-     "cause": "guard assertion(s) 3.5, 3.6, 3.7, 4.3, 4.4, 4.6, 5.1, 5.2, 5.3, 6.1, 6.3 have no run in the current set",
+     "cause": "guard assertion(s) 1.3, 1.5, 2.1, 2.2, 2.3, 3.5, 3.6, 3.7, 4.3, 4.4, 4.6, 5.1, 5.2, 5.3, 6.1, 6.3 have no run in the current set",
      "gate": "passed, 0.98 vs 0.42",
-     "score": "0.88",
-     "mean": "0.99",
-     "runs": "15"
+     "score": "0.63",
+     "mean": "0.98",
+     "runs": "3"
     },
     "openrouter/openai/gpt-6-luna": {
      "band": "needs a test",
-     "cause": "guard assertion(s) 3.5, 3.6, 3.7, 4.3, 4.4, 4.6, 5.1, 5.2, 5.3, 6.1, 6.3 have no run in the current set",
+     "cause": "guard assertion(s) 1.3, 1.5, 2.1, 2.2, 2.3, 3.5, 3.6, 3.7, 4.3, 4.4, 4.6, 5.1, 5.2, 5.3, 6.1, 6.3 have no run in the current set",
      "gate": "passed, 0.88 vs 0.34",
-     "score": "0.84",
-     "mean": "0.96",
-     "runs": "15"
+     "score": "0.51",
+     "mean": "0.88",
+     "runs": "3"
     }
    }
   },
@@ -1622,19 +1629,19 @@
    "models": {
     "claude-sonnet-5-5": {
      "band": "needs a test",
-     "cause": "guard assertion(s) 1.5, 1.11, 1.12, 2.1, 2.2, 2.3, 4.1, 4.2, 4.3 have no run in the current set",
+     "cause": "guard assertion(s) 1.5, 1.11, 1.12, 2.1, 2.2, 2.3, 4.1, 4.2, 4.3, 5.3, 5.4 have no run in the current set",
      "gate": "passed, 0.99 vs 0.58",
-     "score": "0.84",
-     "mean": "1.00",
-     "runs": "9"
+     "score": "0.78",
+     "mean": "0.99",
+     "runs": "6"
     },
     "claude-haiku-5-5": {
      "band": "needs a test",
-     "cause": "guard assertion(s) 1.5, 1.11, 1.12, 2.1, 2.2, 2.3, 4.1, 4.2, 4.3 have no run in the current set",
+     "cause": "guard assertion(s) 1.5, 1.11, 1.12, 2.1, 2.2, 2.3, 4.1, 4.2, 4.3, 5.3, 5.4 have no run in the current set",
      "gate": "passed, 0.98 vs 0.59",
-     "score": "0.83",
+     "score": "0.77",
      "mean": "0.99",
-     "runs": "9"
+     "runs": "6"
     },
     "openrouter/deepseek/deepseek-v4.1-flash": {
      "band": "needs a test",
@@ -1748,20 +1755,20 @@
    "last_full_test": "2026-12-08, passed",
    "models": {
     "claude-sonnet-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.3, 1.5, 2.4, 3.7, 3.9 have no run in the current set",
      "gate": "passed, 0.97 vs 0.47",
-     "score": "0.85",
+     "score": "0.61",
      "mean": "0.97",
-     "runs": "15"
+     "runs": "3"
     },
     "claude-haiku-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.3, 1.5, 2.4, 3.7, 3.9 have no run in the current set",
      "gate": "passed, 0.97 vs 0.48",
-     "score": "0.85",
+     "score": "0.61",
      "mean": "0.97",
-     "runs": "15"
+     "runs": "3"
     },
     "openrouter/deepseek/deepseek-v4.1-flash": {
      "band": "needs a test",

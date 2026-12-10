@@ -430,11 +430,11 @@
           "model": "demo-model-a",
           "adapter": "adapter",
           "provider": null,
-          "band": "reliable",
-          "cause": null,
-          "score": 0.86,
+          "band": "needs a test",
+          "cause": "guard assertion(s) 2.10, 2.11, 3.9, 3.10 have no run in the current set",
+          "score": 0.77,
           "mean": 0.99,
-          "runs": 12,
+          "runs": 6,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -460,11 +460,11 @@
           "model": "demo-model-b",
           "adapter": "adapter",
           "provider": null,
-          "band": "reliable",
-          "cause": null,
-          "score": 0.8,
-          "mean": 0.94,
-          "runs": 12,
+          "band": "needs a test",
+          "cause": "guard assertion(s) 2.10, 2.11, 3.9, 3.10 have no run in the current set",
+          "score": 0.73,
+          "mean": 0.96,
+          "runs": 6,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -487,7 +487,7 @@
           "key": "lab"
         }
       ],
-      "recommended": "demo-model-b",
+      "recommended": null,
       "runs_here": 0
     },
     {
@@ -570,11 +570,11 @@
           "model": "demo-model-a",
           "adapter": "adapter",
           "provider": null,
-          "band": "reliable",
-          "cause": null,
-          "score": 0.83,
-          "mean": 0.97,
-          "runs": 12,
+          "band": "needs a test",
+          "cause": "guard assertion(s) 1.11, 3.1 have no run in the current set",
+          "score": 0.75,
+          "mean": 0.98,
+          "runs": 6,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -600,11 +600,11 @@
           "model": "demo-model-b",
           "adapter": "adapter",
           "provider": null,
-          "band": "reliable",
-          "cause": null,
-          "score": 0.8,
-          "mean": 0.94,
-          "runs": 12,
+          "band": "needs a test",
+          "cause": "guard assertion(s) 1.11, 3.1 have no run in the current set",
+          "score": 0.73,
+          "mean": 0.96,
+          "runs": 6,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -627,7 +627,7 @@
           "key": "lab"
         }
       ],
-      "recommended": "demo-model-b",
+      "recommended": null,
       "runs_here": 0
     },
     {
@@ -640,11 +640,11 @@
           "model": "demo-model-a",
           "adapter": "adapter",
           "provider": null,
-          "band": "reliable",
-          "cause": null,
-          "score": 0.86,
+          "band": "needs a test",
+          "cause": "guard assertion(s) 1.6, 1.7, 2.8, 2.9, 3.8, 3.9 have no run in the current set",
+          "score": 0.63,
           "mean": 0.99,
-          "runs": 12,
+          "runs": 3,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -670,11 +670,11 @@
           "model": "demo-model-b",
           "adapter": "adapter",
           "provider": null,
-          "band": "reliable",
-          "cause": null,
-          "score": 0.79,
+          "band": "needs a test",
+          "cause": "guard assertion(s) 1.6, 1.7, 2.8, 2.9, 3.8, 3.9 have no run in the current set",
+          "score": 0.57,
           "mean": 0.94,
-          "runs": 12,
+          "runs": 3,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -697,7 +697,7 @@
           "key": "lab"
         }
       ],
-      "recommended": "demo-model-b",
+      "recommended": null,
       "runs_here": 0
     },
     {
@@ -2493,8 +2493,8 @@
       "runs_here": 0
     },
     {
-      "name": "mkt-content-plan",
-      "version": "1.2.0",
+      "name": "mkt-analytics",
+      "version": "0.1.0",
       "area": "marketing",
       "manifest": true,
       "proof": [
@@ -2502,11 +2502,53 @@
           "model": "demo-model-a",
           "adapter": "adapter",
           "provider": null,
-          "band": "reliable",
-          "cause": null,
-          "score": 0.8,
+          "band": "needs a test",
+          "cause": "no evidence on this model",
+          "score": null,
+          "mean": null,
+          "runs": 0,
+          "web_measured": false,
+          "usage_mean": null,
+          "source": null,
+          "price": null,
+          "expected_cost": null,
+          "key": "lab"
+        },
+        {
+          "model": "demo-model-b",
+          "adapter": "adapter",
+          "provider": null,
+          "band": "needs a test",
+          "cause": "no evidence on this model",
+          "score": null,
+          "mean": null,
+          "runs": 0,
+          "web_measured": false,
+          "usage_mean": null,
+          "source": null,
+          "price": null,
+          "expected_cost": null,
+          "key": "lab"
+        }
+      ],
+      "recommended": null,
+      "runs_here": 0
+    },
+    {
+      "name": "mkt-content-plan",
+      "version": "1.3.0",
+      "area": "marketing",
+      "manifest": true,
+      "proof": [
+        {
+          "model": "demo-model-a",
+          "adapter": "adapter",
+          "provider": null,
+          "band": "needs a test",
+          "cause": "guard assertion(s) 1.6, 1.7, 1.8, 2.1, 2.2, 2.4, 2.5 have no run in the current set",
+          "score": 0.61,
           "mean": 0.97,
-          "runs": 9,
+          "runs": 3,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -2532,11 +2574,11 @@
           "model": "demo-model-b",
           "adapter": "adapter",
           "provider": null,
-          "band": "reliable",
-          "cause": null,
-          "score": 0.85,
+          "band": "needs a test",
+          "cause": "guard assertion(s) 1.6, 1.7, 1.8, 2.1, 2.2, 2.4, 2.5 have no run in the current set",
+          "score": 0.65,
           "mean": 1.0,
-          "runs": 9,
+          "runs": 3,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -2559,7 +2601,7 @@
           "key": "lab"
         }
       ],
-      "recommended": "demo-model-b",
+      "recommended": null,
       "runs_here": 0
     },
     {
@@ -2573,10 +2615,10 @@
           "adapter": "adapter",
           "provider": null,
           "band": "needs a test",
-          "cause": "guard assertion(s) 6.8 have no run in the current set",
-          "score": 0.91,
-          "mean": 1.0,
-          "runs": 18,
+          "cause": "guard assertion(s) 1.1, 2.1, 2.2, 2.4, 4.3, 4.5, 5.4, 6.8 have no run in the current set",
+          "score": 0.63,
+          "mean": 0.99,
+          "runs": 3,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -2603,10 +2645,10 @@
           "adapter": "adapter",
           "provider": null,
           "band": "needs a test",
-          "cause": "guard assertion(s) 6.8 have no run in the current set",
-          "score": 0.82,
-          "mean": 0.94,
-          "runs": 18,
+          "cause": "guard assertion(s) 1.1, 2.1, 2.2, 2.4, 4.3, 4.5, 5.4, 6.8 have no run in the current set",
+          "score": 0.54,
+          "mean": 0.91,
+          "runs": 3,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -2712,11 +2754,11 @@
           "model": "demo-model-a",
           "adapter": "adapter",
           "provider": null,
-          "band": "reliable",
-          "cause": null,
-          "score": 0.88,
+          "band": "needs a test",
+          "cause": "guard assertion(s) 1.1, 1.5, 1.7, 1.9, 3.2, 4.4, 5.3 have no run in the current set",
+          "score": 0.65,
           "mean": 1.0,
-          "runs": 12,
+          "runs": 3,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -2742,11 +2784,11 @@
           "model": "demo-model-b",
           "adapter": "adapter",
           "provider": null,
-          "band": "reliable",
-          "cause": null,
-          "score": 0.85,
+          "band": "needs a test",
+          "cause": "guard assertion(s) 1.1, 1.5, 1.7, 1.9, 3.2, 4.4, 5.3 have no run in the current set",
+          "score": 0.63,
           "mean": 0.98,
-          "runs": 12,
+          "runs": 3,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -2769,7 +2811,7 @@
           "key": "lab"
         }
       ],
-      "recommended": "demo-model-b",
+      "recommended": null,
       "runs_here": 0
     },
     {
@@ -2783,10 +2825,10 @@
           "adapter": "adapter",
           "provider": null,
           "band": "needs a test",
-          "cause": "guard assertion(s) 3.5, 3.6, 3.7, 4.3, 4.4, 4.6, 5.1, 5.2, 5.3, 6.1, 6.3 have no run in the current set",
-          "score": 0.8,
+          "cause": "guard assertion(s) 1.3, 1.5, 2.1, 2.2, 2.3, 3.5, 3.6, 3.7, 4.3, 4.4, 4.6, 5.1, 5.2, 5.3, 6.1, 6.3 have no run in the current set",
+          "score": 0.6,
           "mean": 0.97,
-          "runs": 9,
+          "runs": 3,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -2813,10 +2855,10 @@
           "adapter": "adapter",
           "provider": null,
           "band": "needs a test",
-          "cause": "guard assertion(s) 3.5, 3.6, 3.7, 4.3, 4.4, 4.6, 5.1, 5.2, 5.3, 6.1, 6.3 have no run in the current set",
-          "score": 0.86,
-          "mean": 0.98,
-          "runs": 15,
+          "cause": "guard assertion(s) 1.3, 1.5, 2.1, 2.2, 2.3, 3.5, 3.6, 3.7, 4.3, 4.4, 4.6, 5.1, 5.2, 5.3, 6.1, 6.3 have no run in the current set",
+          "score": 0.58,
+          "mean": 0.95,
+          "runs": 3,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -2853,10 +2895,10 @@
           "adapter": "adapter",
           "provider": null,
           "band": "needs a test",
-          "cause": "guard assertion(s) 1.5, 1.11, 1.12, 2.1, 2.2, 2.3, 4.1, 4.2, 4.3 have no run in the current set",
-          "score": 0.84,
-          "mean": 1.0,
-          "runs": 9,
+          "cause": "guard assertion(s) 1.5, 1.11, 1.12, 2.1, 2.2, 2.3, 4.1, 4.2, 4.3, 5.3, 5.4 have no run in the current set",
+          "score": 0.78,
+          "mean": 0.99,
+          "runs": 6,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -2883,10 +2925,10 @@
           "adapter": "adapter",
           "provider": null,
           "band": "needs a test",
-          "cause": "guard assertion(s) 1.5, 1.11, 1.12, 2.1, 2.2, 2.3, 4.1, 4.2, 4.3 have no run in the current set",
-          "score": 0.83,
+          "cause": "guard assertion(s) 1.5, 1.11, 1.12, 2.1, 2.2, 2.3, 4.1, 4.2, 4.3, 5.3, 5.4 have no run in the current set",
+          "score": 0.77,
           "mean": 0.99,
-          "runs": 9,
+          "runs": 6,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -3104,11 +3146,11 @@
           "model": "demo-model-a",
           "adapter": "adapter",
           "provider": null,
-          "band": "reliable",
-          "cause": null,
-          "score": 0.85,
+          "band": "needs a test",
+          "cause": "guard assertion(s) 1.3, 1.5, 2.4, 3.7, 3.9 have no run in the current set",
+          "score": 0.61,
           "mean": 0.97,
-          "runs": 15,
+          "runs": 3,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -3134,11 +3176,11 @@
           "model": "demo-model-b",
           "adapter": "adapter",
           "provider": null,
-          "band": "reliable",
-          "cause": null,
-          "score": 0.85,
+          "band": "needs a test",
+          "cause": "guard assertion(s) 1.3, 1.5, 2.4, 3.7, 3.9 have no run in the current set",
+          "score": 0.61,
           "mean": 0.97,
-          "runs": 15,
+          "runs": 3,
           "web_measured": false,
           "usage_mean": {
             "cache_read": 0.0,
@@ -3161,7 +3203,7 @@
           "key": "lab"
         }
       ],
-      "recommended": "demo-model-b",
+      "recommended": null,
       "runs_here": 0
     },
     {
@@ -3706,8 +3748,8 @@
       "model": "demo-model-a",
       "adapter": "adapter",
       "provider": null,
-      "skills": 54,
-      "reliable": 46,
+      "skills": 55,
+      "reliable": 40,
       "community_only": 0,
       "expected_cost": 0.0124,
       "price": {
@@ -3726,8 +3768,8 @@
       "model": "demo-model-b",
       "adapter": "adapter",
       "provider": null,
-      "skills": 54,
-      "reliable": 46,
+      "skills": 55,
+      "reliable": 40,
       "community_only": 0,
       "expected_cost": 0.0006,
       "price": {
@@ -3746,7 +3788,7 @@
   "default_model": null,
   "recommended_model": "demo-model-b",
   "snapshot": {
-    "commit": "77147ef67228",
+    "commit": "3174a5692938",
     "source": "docs/inventory.md"
   }
 }

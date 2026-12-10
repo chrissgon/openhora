@@ -9,3 +9,4 @@ mkt-messaging
 mkt-video-media-search
 mkt-video-media-explain
 mkt-trend-scan
+mkt-analytics
