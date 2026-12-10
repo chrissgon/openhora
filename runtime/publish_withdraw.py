@@ -10,8 +10,9 @@ scheduled, the job `publish-<key>` that approval set is cancelled, through the s
   task(ctx, task_id)               the same for one task
   after_approval(ctx, task)        the same for the task when its request was cancelled while the approval was scheduling
 
-A post is looked for only where a job was set: the task's effect document names the key, and the folder the scheduling made for that key in the data
-folder must exist. Each answer is {"job", "state", "by_hand"} where state is `cancelled` or `not_cancelled` (the scheduler would not: the job already ran,
+A post is looked for only where this task's approval set a job: the task's effect document (a post of the word `publish`) names the key, the folder the
+scheduling made for that key and the first 16 characters of the task's approved hash must exist, and the scheduler's `list` must show the job of that id
+running runtime/publish_job.py with that key and that hash: another approval's job of the same key, or a job some other tool set, is never cancelled. Each answer is {"job", "state", "by_hand"} where state is `cancelled` or `not_cancelled` (the scheduler would not: the job already ran,
 was never set, or the scheduler could not be asked; the reason is given, and `by_hand` says how to look and cancel). Nothing here raises: it runs after a
 cancel or a rejection that has already been recorded, and a failure to withdraw is reported, never hidden.
 
@@ -34,8 +35,9 @@ STEP_KIND = "publish-post"
 EFFECTS_DIR = "step-effects"      # <data_dir>/step-effects/<task id>/<cycle>/effect.json (runtime/ops_step_effects.py)
 
 
-def keys_of(data_dir: str, task_id: int) -> list:
-    """The keys of the posts the task prepared, from its effect documents (every cycle): a name that is a key, once each."""
+def posts_of(data_dir: str, task_id: int) -> list:
+    """[(key, approved hash)] of the posts the task prepared, from its effect documents (every cycle): only a document that is a post of the word
+    `publish` (`effect` and `operation`), whose key is a name. The hash is the one the person approves: the sha256 of the document's canonical text."""
     base = os.path.join(data_dir, EFFECTS_DIR, str(task_id))
     found = []
     try:
@@ -47,41 +49,59 @@ def keys_of(data_dir: str, task_id: int) -> list:
         try:
             with open(path, encoding="utf-8") as f:
                 doc = json.load(f)
-            key = doc["idempotency_key"]
+            if doc["effect"] != publish_document.WORD or doc["operation"] != publish_document.OPERATION:
+                continue
+            key, digest = doc["idempotency_key"], publish_document.sha(effects._text(doc))
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        if isinstance(key, str) and publish_document.KEY.fullmatch(key) and key not in found:
-            found.append(key)
+        if isinstance(key, str) and publish_document.KEY.fullmatch(key) and (key, digest) not in found:
+            found.append((key, digest))
     return found
 
 
-def has_job_folder(data_dir: str, key: str) -> bool:
-    """Whether the scheduling made a folder for the key (it makes it before it asks the scheduler, so a folder is no proof that a job exists)."""
-    return os.path.isdir(os.path.join(data_dir, publish_schedule.FOLDER, key))
+def runs_this_approval(job, key: str, digest: str) -> bool:
+    """Whether the scheduler's job is the one this approval set: its id is `publish-<key>` and its argv runs runtime/publish_job.py with --key <key> and
+    --approved-sha256 <digest>."""
+    argv = job.get("argv") if isinstance(job, dict) else None
+    if job.get("id") != publish_schedule.job_id(key) or not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
+        return False
+    ran = any(a.endswith("/runtime/" + publish_schedule.JOB_SCRIPT) for a in argv)
+    pair = lambda flag, value: any(argv[i] == flag and argv[i + 1] == value for i in range(len(argv) - 1))  # noqa: E731
+    return ran and pair("--key", key) and pair("--approved-sha256", digest)
 
 
-def withdraw_job(call, key: str) -> dict:
-    """Cancel the job of the key with the scheduler's cancel verb: the dry run, then `--confirmed`."""
+def withdraw_job(call, key: str, digest: str) -> dict:
+    """Cancel the job this approval set, with the scheduler's cancel verb (the dry run, then `--confirmed`), after the scheduler's `list` shows that the
+    job of that id is this approval's."""
     job = publish_schedule.job_id(key)
     by_hand = publish_document.withdraw_by_hand(key)
-    plan = ["--id", job]
+
+    def not_cancelled(reason: str) -> dict:
+        return {"job": job, "state": "not_cancelled", "reason": reason[:200], "by_hand": f"if the post is still scheduled, {by_hand}"}
     try:
+        listed = call.scheduler("list", [])
+        jobs = listed.get("jobs") if isinstance(listed, dict) else None
+        if not isinstance(jobs, list):
+            return not_cancelled("the scheduler's list is not a list of jobs")
+        if not any(isinstance(j, dict) and runs_this_approval(j, key, digest) for j in jobs):
+            return not_cancelled("no job of the scheduler was set by this approval (it already ran, or another approval or another tool owns the id)")
+        plan = ["--id", job]
         call.scheduler("cancel", plan + ["--dry-run"])
         call.scheduler("cancel", plan + ["--confirmed"])
     except effects.EffectError as e:
-        return {"job": job, "state": "not_cancelled", "reason": str(e.reason)[:200], "by_hand": f"if the post is still scheduled, {by_hand}"}
+        return not_cancelled(str(e.reason))
     return {"job": job, "state": "cancelled", "by_hand": by_hand}
 
 
 def task(ctx: dict, task_id: int) -> list:
-    """The posts of one task, withdrawn. [] when it set no job."""
+    """The posts of one task whose approval made a snapshot folder, withdrawn. [] when it set no job."""
     try:
         data_dir = ctx["cfg"]["data_dir"]
-        keys = [k for k in keys_of(data_dir, task_id) if has_job_folder(data_dir, k)]
-        if not keys:
+        mine = [(k, d) for k, d in posts_of(data_dir, task_id) if os.path.isdir(publish_schedule.snapshot_folder(data_dir, k, d))]
+        if not mine:
             return []
         call = effect_publish.caller(ctx["cfg"], ctx["root"])
-        return [withdraw_job(call, k) for k in keys]
+        return [withdraw_job(call, k, d) for k, d in mine]
     except Exception as e:      # noqa: BLE001 - this runs after a cancel that is recorded: say what could not be done, never fail it
         return [{"job": None, "state": "not_cancelled", "reason": f"{e.__class__.__name__}: {str(e)[:150]}",
                  "by_hand": "read the scheduler's `list` for jobs named publish-<key> and cancel the ones whose post should not go out"}]

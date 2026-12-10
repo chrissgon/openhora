@@ -757,3 +757,73 @@ def test_a_second_firing_of_the_same_job_after_a_publication_is_already_publishe
     again = publish_job.main(argv, now=SLOT_AT + datetime.timedelta(minutes=1))
     assert again == 1 and len(confirmed(world)) == 1 and len(posts(world)) == 1, "no second confirmed call, no second post"
     assert [n["code"] for n in notices(world)] == [None, "already_published"]
+
+
+def test_a_document_with_no_account_is_never_scheduled(world):
+    task, item = opened(world)
+    doc = {**effect_doc(world, task), "person_urn": None}
+    cfg = ops_core.context(world["path"])["cfg"]
+    good = {"scope": "action", "status": "pending-execution", "payload_sha256": effect_publish.sha(effects._text(doc))}
+    call = effect_publish.caller(cfg, ops_core.ROOT)
+    with pytest.raises(effects.EffectError) as refused:
+        effect_publish.execute(doc, good, call, doc["idempotency_key"], cfg["data_dir"], project=cfg["project"])
+    assert refused.value.kind == "deviation" and "no account" in refused.value.reason
+    nothing_published(world)
+    assert scheduled_jobs(world) == []
+
+
+# --- the withdrawal is bound to this task's approval, not to the key ------------------------------------------------------------------------------
+
+
+def test_rejecting_the_second_approval_of_the_same_content_leaves_the_first_ones_job_in_place(world):
+    """Two tasks prepared the same content file; the first was approved and its job is scheduled. The second's approval is refused by the scheduler (the job
+    id is taken), after it made its snapshot folder; rejecting it must not cancel the first one's job."""
+    first, item_first = opened(world)
+    approve(world, item_first)
+    [job] = scheduled_jobs(world)
+    second, item_second = opened(world)
+    with pytest.raises(ops_core.OpsError):
+        approve(world, item_second)
+    out = ops.reject(world["path"], item_second["id"], "a copy")
+    assert [w["state"] for w in out["withdrawn"]] == ["not_cancelled"] and "no job of the scheduler was set by this approval" in out["withdrawn"][0]["reason"]
+    assert scheduled_jobs(world) == [job] and cancel_calls(world) == [], "the first approval's job stands, and the scheduler was never told to cancel"
+    nothing_published(world)
+    out = ops.cancel(world["path"], request_of(world, first), channel="page")
+    assert [w["state"] for w in out["withdrawn"]] == ["cancelled"] and scheduled_jobs(world) == [], "its own request's cancel still withdraws it"
+
+
+def test_a_job_with_the_ids_name_that_another_tool_set_is_not_cancelled(world):
+    task, item = opened(world)
+    approve(world, item)
+    jobs_file = world["tree"] / "providers" / "scheduler" / "jobs.json"
+    [job] = scheduled_jobs(world)
+    other = {**job, "argv": ["/usr/bin/python3", "/elsewhere/skills/mkt-publish/scripts/payload.py", "--key", KEY, "--approved-sha256", "0" * 64]}
+    jobs_file.write_text(json.dumps([other]), encoding="utf-8")
+    out = ops.cancel(world["path"], request_of(world, task), channel="page")
+    assert [w["state"] for w in out["withdrawn"]] == ["not_cancelled"] and cancel_calls(world) == []
+    assert json.loads(jobs_file.read_text()) == [other], "the job stays where it is"
+
+
+def test_a_job_that_runs_the_job_script_for_another_key_or_hash_is_not_this_approvals(world):
+    publish_withdraw = st.load("publish_withdraw")
+    argv = ["/usr/bin/python3", "/x/runtime/publish_job.py", "--key", KEY, "--approved-sha256", "a" * 64]
+    assert publish_withdraw.runs_this_approval({"id": f"publish-{KEY}", "argv": argv}, KEY, "a" * 64) is True
+    assert publish_withdraw.runs_this_approval({"id": f"publish-{KEY}", "argv": argv}, KEY, "b" * 64) is False
+    assert publish_withdraw.runs_this_approval({"id": f"publish-{KEY}", "argv": argv}, "other-key", "a" * 64) is False
+    assert publish_withdraw.runs_this_approval({"id": "another-id", "argv": argv}, KEY, "a" * 64) is False
+    assert publish_withdraw.runs_this_approval({"id": f"publish-{KEY}", "argv": ["/x/other.py"] + argv[2:]}, KEY, "a" * 64) is False
+    assert publish_withdraw.runs_this_approval({"id": f"publish-{KEY}"}, KEY, "a" * 64) is False
+
+
+def test_a_document_that_is_not_a_post_never_triggers_a_cancel(world):
+    task, item = opened(world)
+    ctx = ops_core.context(world["path"])
+    data = Path(ctx["cfg"]["data_dir"])
+    digest = effect_publish.sha(effects._text(effect_doc(world, task)))
+    (data / "publish-jobs" / KEY / digest[:16]).mkdir(parents=True, exist_ok=True)      # a folder that looks like an approval's
+    for other in ({"effect": "send", "idempotency_key": KEY}, {"effect": "publish", "operation": "reply", "idempotency_key": KEY}):
+        where = data / "step-effects" / "999" / "0"
+        where.mkdir(parents=True, exist_ok=True)
+        (where / "effect.json").write_text(json.dumps(other), encoding="utf-8")
+        assert st.load("publish_withdraw").task(ctx, 999) == []
+    assert cancel_calls(world) == []

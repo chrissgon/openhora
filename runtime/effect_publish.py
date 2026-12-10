@@ -264,6 +264,8 @@ def execute(doc: dict, approval: dict, call, key: str, work_dir=None, project=No
     check(doc)
     if key != doc["idempotency_key"]:
         raise effects.EffectError("deviation", "the key is not the one this post derives from its file: nothing is published")
+    if doc["person_urn"] is None:      # the account is always bound: the job checks the member the publisher's check names against this one
+        raise effects.EffectError("deviation", "the publisher's check named no account when the post was prepared: nothing is scheduled; prepare it again")
     if publish_schedule.is_late(doc["slot"], now()):
         raise LateError(doc)
     builder, scheduler, job_facts = (getattr(call, name, None) for name in ("build", "scheduler", "job_facts"))
