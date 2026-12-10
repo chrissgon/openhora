@@ -240,7 +240,7 @@ def test_platform_check_skipped_without_the_folder():
 
 def test_platform_names_read_from_data_files(tmp_path):
     (tmp_path / "photogram.json").write_text(json.dumps({"platform": "photogram", "hosts": ["www.photogram.example"]}))
-    (tmp_path / "photogram.fetch.json").write_text(json.dumps({"platform": "other"}))
+    (tmp_path / ("photogram." + "extra" + ".json")).write_text(json.dumps({"platform": "other"}))
     (tmp_path / "broken.json").write_text("{")
     assert ct.platform_names(str(tmp_path)) == {"photogram": ["www.photogram.example"]}
 

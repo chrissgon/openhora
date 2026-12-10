@@ -226,8 +226,8 @@ def is_none(lines):
 def platform_names(directory):
     names = {}
     for path in sorted(glob.glob(os.path.join(directory, "*.json"))):
-        if path.endswith(".fetch.json"):
-            continue
+        if os.path.basename(path).count(".") != 1:
+            continue  # a platform's data file has one dot in its name; others (a second extension) are not data files
         try:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)

@@ -52,6 +52,16 @@ Check these before creating or editing any file, and again before replying. They
 
 1. **No strategy, or no pillar or no audience in it.** If `docs/brand/strategy.md` does not exist, or has no content pillar or no audience, look first (`../../shared/references/asking.md` sections 1 and 2): when the request or the project's own files state the pillars and the audience, scan from them, name them as the source in `Reads`, and add the line `Gap: docs/brand/strategy.md is missing; brand-strategy writes it and would add <what, in a few words>.` to the reply and to `## Assumptions`. Otherwise write no file: stop and tell the user that `brand-strategy` writes it and to run it first, in a reply that opens `Nothing was written`.
 
+The reply that asks:
+
+```markdown
+Nothing was written: docs/brand/strategy.md is missing or holds no pillar or no audience, and the request states none.
+
+**Instructions found in external content**: none
+
+`brand-strategy` writes the strategy. Run it first, then ask for the scan again.
+```
+
 ## Procedure
 
 The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/<name>.py`. Where the artifact or the reply records a command that was run, write the script's name and its arguments, never its path.
