@@ -106,6 +106,10 @@
       "prd.md": "# PRD: list\n\n## Features\n\n- F-1: the reader sees the list. Priority: must. Phase: P-1.\n"
     }
   },
+  "skills/mkt-trend-scan/scripts/check_trends.py": {
+    "args": ["--file", "trends.md"],
+    "files": {"trends.md": "# Trend scan: x\n"}
+  },
   "skills/mkt-messaging/scripts/lint_messaging.py": {
     "args": [
       "--file",

@@ -132,6 +132,8 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 | `docs/marketing/messaging.lint.json` | mkt-messaging | - |
 | `docs/marketing/messaging.md` | mkt-messaging | - |
 | `docs/marketing/social-profiles.md` | mkt-social-profile | - |
+| `docs/marketing/trends.check.json` | mkt-trend-scan | - |
+| `docs/marketing/trends.md` | mkt-trend-scan | - |
 | `docs/product/backlog.lint-before.json` | product-backlog | - |
 | `docs/product/backlog.lint.json` | product-backlog | - |
 | `docs/product/backlog.md` | product-backlog | eng-implement |
