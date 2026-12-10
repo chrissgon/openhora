@@ -63,7 +63,7 @@ import workcopy  # noqa: E402
 KEYS = ("media", "post")
 GATE_STEP = "deliver"
 ORDER = ("take", "transcribe", "analyse", "still", "retakes", "align-proposal", "review", "remap", "base", "align", "check",
-         "render", "cover", "verify", "preview", "document", GATE_STEP)
+         "render", "cover", "verify", "preview", "scan", "document", GATE_STEP)
 DEFAULT_TRANSCRIBER_MODEL = "small"      # the model a project that names none transcribes with: a name pinned in providers/transcriber/models.json (the maintainer's word is pending)
 DEFAULT_LANGUAGE = "pt"                  # whisper's code for pt-BR; the project's `media.language` when set (OPEN-8)
 ID = re.compile(r"[0-9a-f]{16}")         # = media.ID
@@ -98,8 +98,14 @@ VOCABULARY = "shared/references/video-presets.json"
 TRANSCRIPT, ANALYSIS, EDITED, REVIEW = "transcript.json", "analysis.json", "transcript.edited.json", "review.json"
 PROPOSAL_EDL, PROPOSAL_BEATS, EDL, BEATS = "proposal.edl.json", "proposal.beats.json", "edl.json", "beats.json"
 RENDER_JSON, VERIFY_JSON = "render.json", "verify.json"
+SCAN_JSON, SCAN_MEDIA = "render-scan.json", "render-media-scan.json"      # VQ-P9b-2: what the scan of the finished render read (the contract P9b-3 reads), and the lines P9-a read in the pictures, handed to it as declared
+SCAN_REASONS = ("scan_failed", "scan_timeout", "image_not_built")      # = deliver_document.SCAN_REASONS (a test compares)
+SCAN_CODES = ("text_found", "qr_link", "qr_action", "qr_text", "qr_unreadable", "scan_partial")      # = providers/renderer/_scan.py SCAN_CODES (a test compares)
+SCAN_LINE_MAX, SCAN_LINES_MAX, SCAN_QR_MAX, SCAN_QR_TEXT_MAX = 160, 8, 4, 120      # = _scan.LINE_MAX, the answer's 8 lines, _scan.QR_MAX, _scan.QR_TEXT_MAX
+SCAN_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9]{1,11}")
+SCAN_FRAMES_MAX = 10 ** 7
 TIMEOUTS = {"transcribe": 1800 + 120, "analyse": 900 + 60, "retakes": 300, "align-proposal": 300, "base": 300, "align": 300,
-            "check": 300, "render": 2400 + 300, "cover": 300, "still": 300, "verify": 300, "preview": 1200}
+            "check": 300, "render": 2400 + 300, "cover": 300, "still": 300, "verify": 300, "preview": 1200, "scan": 600 + 60}
 SERVICE_CODES = {"not_configured": "not_configured", "engine_failed": "engine_failed", "refused": "engine_refused", "not_found": "recording_missing",
                  "stale": "recording_missing", "taken": "recording_taken", "delivered": "recording_delivered", "unreadable": "recording_unreadable"}
 REVIEW_NEXT = "Edit the captions, then continue."
@@ -901,6 +907,124 @@ def _preview(ctx: steps.Context, state: dict) -> dict:
     return {"name": name, "sha256": digest, "size": size, "from_sha256": render["sha256"]}
 
 
+# --- the scan of the finished render (VQ-P9b-2) --------------------------------------------------------------------------------
+
+
+def _scan_due(state: dict) -> bool:
+    """The scan runs after the render is verified and before the document is written, once a cycle. It warns and never refuses: its own failure is written as `not_checked`."""
+    return steps.step_status(state, "verify") == "done" and steps.step_status(state, "document") != "done"
+
+
+def _scan_int(value, high=SCAN_FRAMES_MAX):
+    return value if type(value) is int and 0 <= value <= high else None
+
+
+def _scan_media(ctx: steps.Context, store, rid: str, render: dict) -> dict:
+    """The lines and codes P9-a read in the pictures THIS render drew (its own record of them, never a set changed since), in the shape the renderer's declared file reads:
+    {"assets": [{"slot", "text": {"lines"}, "qr"}]}. Empty when no picture was drawn or none was scanned."""
+    wanted = {row["slot"]: row["sha256"] for row in render.get("assets") or [] if isinstance(row, dict) and isinstance(row.get("slot"), str) and isinstance(row.get("sha256"), str)}
+    if not wanted:
+        return {}
+    found = getattr(_service(ctx, "media_store"), "stock_scan", None)
+    entries = found(rid) if callable(found) else {}
+    rows = [{"slot": slot, "text": {"lines": list(entries[sha].get("text", {}).get("lines") or [])}, "qr": list(entries[sha].get("qr") or [])}
+            for slot, sha in sorted(wanted.items()) if isinstance(entries.get(sha), dict)]
+    return {"assets": rows} if rows else {}
+
+
+def _scan_clean(done, render: dict, fps: int):
+    """The renderer's answer to `scan --render`, rebuilt as the closed file of the contract: the host already checked it, and this copies only the closed fields it expects and refuses
+    anything else (None), so a line is a text of at most 160 characters with its frames and nothing the engine added reaches the file."""
+    if not isinstance(done, dict) or done.get("ok") is not True or done.get("sha256") != render["sha256"]:
+        return None
+    codes, partial = done.get("codes"), done.get("partial")
+    text, qr = done.get("text"), done.get("qr")
+    if not isinstance(codes, list) or type(partial) is not bool or not isinstance(text, dict) or not isinstance(qr, list):
+        return None
+    if any(c not in SCAN_CODES for c in codes) or partial != ("scan_partial" in codes):
+        return None
+    lines, chars = [], 0
+    for row in text.get("lines") if isinstance(text.get("lines"), list) else []:
+        line = row.get("line") if isinstance(row, dict) else None
+        a, b = (_scan_int(row.get("first_frame")), _scan_int(row.get("last_frame"))) if isinstance(row, dict) else (None, None)
+        if not isinstance(line, str) or not 1 <= len(line) <= SCAN_LINE_MAX or not line.isprintable() or a is None or b is None or b < a or len(lines) >= SCAN_LINES_MAX:
+            return None
+        chars += len(line)
+        lines.append({"line": line, "first_frame": a, "last_frame": b})
+    rows = []
+    for q in qr:
+        if not isinstance(q, dict) or q.get("kind") not in ("link", "action", "text") or len(rows) >= SCAN_QR_MAX:
+            return None
+        host, scheme, said = q.get("host"), q.get("scheme"), q.get("text")
+        a, b, n = _scan_int(q.get("first_frame")), _scan_int(q.get("last_frame")), _scan_int(q.get("frames"))
+        if a is None or b is None or b < a or n is None or n < 1:
+            return None
+        if (host is not None and not (isinstance(host, str) and deliver_document.HOST.fullmatch(host))) or (scheme is not None and not (isinstance(scheme, str) and SCAN_SCHEME.fullmatch(scheme))):
+            return None
+        if said is not None and not (isinstance(said, str) and len(said) <= SCAN_QR_TEXT_MAX and said.isprintable()):
+            return None
+        rows.append({"kind": q["kind"], "host": host if q["kind"] == "link" else None, "scheme": scheme if q["kind"] == "action" else None,
+                     "text": said if q["kind"] == "text" else None, "first_frame": a, "last_frame": b, "frames": n})
+    if chars > 600:
+        return None
+    return {"schema": 1, "render": render["name"], "sha256": render["sha256"], "status": "checked", "reason": None, "partial": partial, "codes": sorted(set(codes)),
+            "lines": lines, "qr": rows, "fps": fps}
+
+
+def _scan_not_checked(render: dict, reason: str, fps) -> dict:
+    return {"schema": 1, "render": render["name"], "sha256": render["sha256"], "status": "not_checked", "reason": reason, "partial": False, "codes": [], "lines": [], "qr": [],
+            "fps": fps if type(fps) is int and 0 < fps <= 240 else 30}
+
+
+def _scan(ctx: steps.Context, state: dict) -> dict:
+    """A side step: the renderer's `scan --render` of the verified render, written as `render-scan.json` (the contract of the scan's delivery rows). Never fails the task and never
+    refuses the delivery: any failure is written as `not_checked` with the closed reason `scan_failed`, `scan_timeout` or `image_not_built`."""
+    store, engine, rid = _handles(ctx)
+    render = _json(store, rid, RENDER_JSON)
+    fps, written = None, None
+    try:
+        fps = _json(store, rid, EDL).get("fps")
+        media_scan = _scan_media(ctx, store, rid, render)
+        flags = ["--render", _asked(store.path, rid, render["name"]), "--sha256", render["sha256"], "--edl", _asked(store.path, rid, EDL),
+                 "--beats", _asked(store.path, rid, BEATS), "--vocabulary", _asked(store.reference, VOCABULARY)]
+        if media_scan:
+            _asked(store.write, rid, SCAN_MEDIA, _dump(media_scan))
+            flags += ["--media-scan", _asked(store.path, rid, SCAN_MEDIA)]
+        done = engine.call("renderer:video", "scan", flags, TIMEOUTS["scan"])
+        written = _scan_clean(done, render, fps) if type(fps) is int and 0 < fps <= 240 else None
+        reason = None if written else "scan_failed"
+    except Exception as e:      # a warning tool: whatever went wrong is a closed reason, never a failed delivery
+        code, why = getattr(e, "code", ""), getattr(e, "reason", "")
+        reason = "image_not_built" if code == "not_configured" else "scan_timeout" if why == "timeout" else "scan_failed"
+    if written is None:
+        written = _scan_not_checked(render, reason, fps)
+    try:
+        _asked(store.write, rid, SCAN_JSON, _dump(written))
+    except Exception:      # the file cannot be kept: the document then says nothing of the scan
+        return {"status": "not_checked", "reason": "scan_failed", "kept": False}
+    return {"status": written["status"], "reason": written["reason"]}
+
+
+def scan_checked(got, render: dict):
+    """A `render-scan.json` read back: the contract's shape, the render's name and sha256 and the closed form again, or None when it is not this render's or not closed."""
+    if not isinstance(got, dict) or got.get("schema") != 1 or got.get("sha256") != render["sha256"] or got.get("render") != render["name"]:
+        return None
+    if got.get("status") == "not_checked":
+        return got if got.get("reason") in SCAN_REASONS else None
+    again = _scan_clean({"ok": True, "sha256": got.get("sha256"), "codes": got.get("codes"), "partial": got.get("partial"), "text": {"lines": got.get("lines")}, "qr": got.get("qr")},
+                        render, got.get("fps")) if got.get("status") == "checked" and type(got.get("fps")) is int and 0 < got["fps"] <= 240 else None
+    return again if again == got else None
+
+
+def _scan_file(ctx: steps.Context, store, rid: str, render: dict):
+    """`render-scan.json` of THIS render, read again and checked (`scan_checked`), or None when it is not there."""
+    try:
+        got = _json(store, rid, SCAN_JSON)
+    except steps.StepFailure:
+        return None
+    return scan_checked(got, render)
+
+
 def _document(ctx: steps.Context, state: dict) -> dict:
     store, _, rid = _handles(ctx)
     files = _service(ctx, "effect_files")
@@ -927,7 +1051,7 @@ def _document(ctx: steps.Context, state: dict) -> dict:
     doc = deliver_document.build(task=ctx.task_id, recording=rid, platform=_platform(state), post=ctx.args["post"],
                                  video={k: render[k] for k in ("name", "sha256", "size", "duration_ms")}, cover=held,
                                  verify_platform=verify["platform"], blocks=render.get("blocks") or [], preview=preview,
-                                 assets=assets, web=web, left_out=render.get("left_out") or [], advice=render.get("advice") or [],
+                                 assets=assets, web=web, left_out=render.get("left_out") or [], advice=render.get("advice") or [], scan=deliver_document.scan_summary(_scan_file(ctx, store, rid, render)),
                                  credits={"count": len(credits), "sha256": hashlib.sha256(json.dumps(credits, ensure_ascii=False).encode("utf-8")).hexdigest()} if credits else None)      # S4: the text stays out
     return {"effect_sha256": _asked(files.write, ctx.task_id, int(state.get("cycle", 0)), doc)}
 
@@ -954,11 +1078,11 @@ def _cleaner(*names):
 CLEANUP = {"transcribe": (TRANSCRIPT,), "analyse": (ANALYSIS,), "still": (STILL_PATTERN,), "retakes": (PROPOSAL_EDL,),
            "align-proposal": (PROPOSAL_BEATS, EDITED, REVIEW),      # new words start the review over
            "base": (EDL,), "align": (BEATS,), "render": (RENDER_PATTERN, RENDER_JSON), "cover": (COVER_PATTERN,), "verify": (VERIFY_JSON,),
-           "preview": (PREVIEW_PATTERN,)}
+           "preview": (PREVIEW_PATTERN,), "scan": (SCAN_JSON, SCAN_MEDIA)}
 
 EXECUTORS = {"take": _take, "transcribe": _transcribe, "analyse": _analyse, "still": _still, "retakes": _retakes, "align-proposal": _align_proposal,
              "remap": _remap, "base": _base, "align": _align, "check": _check, "render": _render, "cover": _cover, "verify": _verify,
-             "preview": _preview, "document": _document}
+             "preview": _preview, "scan": _scan, "document": _document}
 
 KIND = steps.register(steps.Kind(
     name="media",
@@ -966,7 +1090,7 @@ KIND = steps.register(steps.Kind(
     executors=EXECUTORS,
     stops=("review",),
     decisions={"review": _review_decision},
-    side_steps={"still": _still_due, "preview": _preview_due},
+    side_steps={"still": _still_due, "preview": _preview_due, "scan": _scan_due},
     cleanup={name: _cleaner(*names) for name, names in CLEANUP.items()},
     gates={GATE_STEP: steps.Gate(word=deliver_document.WORD, open=_open, redo="remap")},
     footprint=lambda args: (),

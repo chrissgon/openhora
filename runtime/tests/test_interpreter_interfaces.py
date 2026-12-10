@@ -37,7 +37,7 @@ GATED = [
     "video-phone-in", "video-phone-start", "video-phone-reply", "video-phone-run", "video-phone-fetch", "media-remove",
     "reference-add", "reference-video", "reference-list", "reference-read", "reference-remove", "video-storyboard", "video-storyboard-file",
     "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain",
-    "profile", "profile-set", "profile-propose", "profile-accept", "profile-reject"]
+    "profile", "profile-set", "profile-propose", "profile-accept", "profile-reject", "video-render-scan"]
 OPERATIONAL = ["routine-resume", "instructions-set", "instructions-add", "source-refresh", "source-describe", "flow-save", "stage-file", "sync", "hand-over",
                "dispatch", "verdict", "run-next", "run-task", "run-step", "proof", "revoke-policy", "stop-runs"]
 WIDENING = ["give-consent", "set-mode", "set-model", "config", "accept-config", "routine-approve", "source-add", "source-import", "source-drive",
@@ -46,7 +46,7 @@ INTERNAL = ["profile", "profile-set", "profile-propose", "profile-accept", "prof
             "media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-watch",
             "video-phone-in", "video-phone-start", "video-phone-reply", "video-phone-run", "video-phone-fetch", "media-remove",
     "reference-add", "reference-video", "reference-list", "reference-read", "reference-remove", "video-storyboard", "video-storyboard-file",
-    "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain"]
+    "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-render-scan"]
 DECISIONS = ["approve", "reject", "release", "answer", "go-ahead"]
 NOT_SERVED = ["say", "request", "route"]
 READS = ["status", "progress", "pending", "task", "agents", "skills", "costs", "artifacts", "artifact", "instructions", "routines", "sources", "attachments",
@@ -131,8 +131,8 @@ def snapshot_problems(snap: dict) -> list:
 # --- runtime/gated_ops.json ----------------------------------------------------------------------------------------------------------------------
 
 def test_the_literal_lists_are_what_the_test_says_they_are():
-    assert len(GATED) == 79 and len(set(GATED)) == 79
-    assert len(OPERATIONAL) == 17 and len(WIDENING) == 16 and len(INTERNAL) == 46
+    assert len(GATED) == 80 and len(set(GATED)) == 80
+    assert len(OPERATIONAL) == 17 and len(WIDENING) == 16 and len(INTERNAL) == 47
     assert sorted(OPERATIONAL + WIDENING + INTERNAL) == sorted(GATED)
     assert len(DECISIONS) == 5
 

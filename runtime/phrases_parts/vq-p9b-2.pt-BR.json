@@ -1,0 +1,18 @@
+{
+  "package": "vq-p9b-2",
+  "table": {
+    "CARD_VIDEO_RENDER_SCAN_FOUND": "Lidos pelo computador no vídeo, sem terem sido desenhados pela edição: {texts} linhas de texto e {qr} códigos QR. Abra a entrega para ver.",
+    "CARD_VIDEO_RENDER_SCAN_KINDS": "Códigos QR por tipo: links {link}, ações {action}, texto {text}, ilegíveis {unreadable}.",
+    "CARD_VIDEO_RENDER_SCAN_PARTIAL": "A leitura do vídeo parou antes do fim.",
+    "CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_FAILED": "O vídeo não foi verificado quanto a texto e códigos QR que a edição não desenhou: a leitura falhou.",
+    "CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_TIMEOUT": "O vídeo não foi verificado quanto a texto e códigos QR que a edição não desenhou: a leitura demorou demais.",
+    "CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_IMAGE_NOT_BUILT": "O vídeo não foi verificado quanto a texto e códigos QR que a edição não desenhou: o leitor não está configurado neste computador.",
+    "VID_SCAN_RENDER_TEXT": "Texto lido pelo computador, não verificado: \"{line}\" em {time}",
+    "VID_SCAN_RENDER_QR_LINK": "Código QR com um link para {host}, em {time}",
+    "VID_SCAN_RENDER_QR_LINK_NO_HOST": "Código QR com um link, em {time}",
+    "VID_SCAN_RENDER_QR_ACTION": "Código QR que inicia uma ação ({scheme}), em {time}",
+    "VID_SCAN_RENDER_QR_TEXT": "Código QR que contém um código de texto, em {time}",
+    "VID_SCAN_RENDER_QR_UNREADABLE": "Foi encontrado um código QR que não pôde ser lido."
+  },
+  "same_as_english": []
+}

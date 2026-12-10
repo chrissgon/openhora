@@ -530,6 +530,11 @@ export function videoCredits(p, id, { signal } = {}) {
   return send("GET", `/projects/${enc(p)}/videos/${enc(id)}/media/credits`, { signal });
 }
 
+/** GET /projects/{p}/videos/{id}/render-scan: {task, status, rows}, what the scan of the finished render read that the edit did not draw, as sentences (loopback only). */
+export function videoRenderScan(p, id, { signal } = {}) {
+  return send("GET", `/projects/${enc(p)}/videos/${enc(id)}/render-scan`, { signal });
+}
+
 /** GET /projects/{p}/commands: {commands: [{command, arguments, help}]}, the lines `/help` prints, in its order. */
 export function commands(p, options) {
   return send("GET", `/projects/${enc(p)}/commands`, options);
