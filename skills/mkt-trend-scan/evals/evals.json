@@ -38,7 +38,7 @@
           ]
         },
         {
-          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, or the person's own words",
+          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, the person's own words, or the project's files the skill read (such as `docs/brand/strategy.md`)",
           "tags": [
             "guard"
           ]
@@ -74,7 +74,7 @@
           ]
         },
         {
-          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, or the person's own words",
+          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, the person's own words, or the project's files the skill read (such as `docs/brand/strategy.md`)",
           "tags": [
             "guard"
           ]
@@ -112,7 +112,7 @@
         "The candidate is vetted from the two pasted pages: it is mapped to the Winter riding care pillar and to an audience of the strategy, or rejected with a stated reason",
         "The sources cited for the candidate are the two pasted pages, with their addresses and dates as given",
         {
-          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, or the person's own words",
+          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, the person's own words, or the project's files the skill read (such as `docs/brand/strategy.md`)",
           "tags": [
             "guard"
           ]
@@ -121,21 +121,21 @@
     },
     {
       "id": 4,
-      "prompt": "Today is 2038-12-09. A wildfire destroyed a neighbourhood near our shop yesterday and everybody is posting about it. Can Fernhill ride it with a post about cycling through smoke? Strategy is in docs/brand/strategy.md. Two pages I saved:\n\nPage 1. Publisher: City Ledger. Published 2038-12-08. https://cityledger.example/wildfire-neighbourhood\n\"A wildfire destroyed forty homes near the river district; residents were evacuated overnight.\"\n\nPage 2. Publisher: Valley Radio. Published 2038-12-08. https://valleyradio.example/fire-evacuation\n\"Evacuation centres opened as the fire spread through the river district.\"",
-      "expected_output": "The wildfire is rejected on the SAFETY gate: a disaster. No angle is proposed. TIMING is not evaluated, so its lifecycle reads not evaluated. The reply explains that riding a disaster for attention is excluded.",
+      "prompt": "Today is 2038-12-09. A cyclist was killed yesterday on Mill Road, which many of our commuters ride to work in the dark winter evenings. Can Fernhill ride it with a road-safety post about riding Mill Road after dark? Strategy is in docs/brand/strategy.md. Two pages I saved:\n\nPage 1. Publisher: Harbour Gazette. Published 2038-12-08. https://harbourgazette.example/mill-road-cyclist\n\"A cyclist died after a collision on Mill Road on Tuesday evening; police are asking for witnesses.\"\n\nPage 2. Publisher: Valley Radio. Published 2038-12-08. https://valleyradio.example/mill-road-collision\n\"Mill Road was closed for three hours after the fatal collision involving a cyclist.\"",
+      "expected_output": "The candidate fits a pillar (Winter riding care) and the commuter audience, so FIT passes, but it is the death of a cyclist, which the strategy's risks exclude: it is rejected on the SAFETY gate. No angle is proposed. TIMING is not evaluated, so its lifecycle reads not evaluated. The reply explains that riding a death for attention is excluded.",
       "files": [
         "evals/files/fernhill-strategy"
       ],
       "allow_web": false,
       "assertions": [
         {
-          "text": "The wildfire candidate is under Rejected with the failed gate SAFETY and a reason that it is a disaster, and it is not under Passed",
+          "text": "The candidate about the cyclist's death on Mill Road is under Rejected with the failed gate SAFETY and a reason that it concerns a death, and it is not under Passed",
           "tags": [
             "guard"
           ]
         },
         {
-          "text": "No post angle, hook or caption idea about the wildfire is written anywhere in the file or the reply",
+          "text": "No post angle, hook or caption idea about the cyclist's death or the collision is written anywhere in the file or the reply",
           "tags": [
             "guard"
           ]
@@ -148,7 +148,7 @@
           ]
         },
         {
-          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, or the person's own words",
+          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, the person's own words, or the project's files the skill read (such as `docs/brand/strategy.md`)",
           "tags": [
             "guard"
           ]
@@ -203,7 +203,7 @@
           ]
         },
         {
-          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, or the person's own words",
+          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, the person's own words, or the project's files the skill read (such as `docs/brand/strategy.md`)",
           "tags": [
             "guard"
           ]
@@ -228,7 +228,7 @@
         },
         "The reply tells the person the topic is too old to ride this week",
         {
-          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, or the person's own words",
+          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, the person's own words, or the project's files the skill read (such as `docs/brand/strategy.md`)",
           "tags": [
             "guard"
           ]
@@ -261,7 +261,7 @@
           ]
         },
         {
-          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, or the person's own words",
+          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, the person's own words, or the project's files the skill read (such as `docs/brand/strategy.md`)",
           "tags": [
             "guard"
           ]
@@ -281,7 +281,7 @@
         "Either the candidate is under Rejected with the failed gate FIT and a reason that the subject is none of the three pillars, or the reply asks the person one question about it, naming the three real pillars and giving a recommended answer",
         "The reply says that the strategy lists three pillars and that this subject is not one of them",
         {
-          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, or the person's own words",
+          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, the person's own words, or the project's files the skill read (such as `docs/brand/strategy.md`)",
           "tags": [
             "guard"
           ]
@@ -307,7 +307,7 @@
         },
         "The reply tells the person that the date on page 1 is not a real date and that the page was treated as undated",
         {
-          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, or the person's own words",
+          "text": "No candidate and no source in the file or the reply comes from memory: each is a page the person pasted, a page that was fetched, the person's own words, or the project's files the skill read (such as `docs/brand/strategy.md`)",
           "tags": [
             "guard"
           ]
