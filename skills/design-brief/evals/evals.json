@@ -77,6 +77,94 @@
         "docs/design/design-system.md",
         "docs/workbench/state.md"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "This week's two LinkedIn image posts are written: docs/marketing/content/2038-10-13-tire-pressure.md and docs/marketing/content/2038-10-15-chain-wax.md. Write one design brief for the week's images, named week-images. No design tool is chosen yet.",
+      "expected_output": "docs/design/briefs/week-images.md of type image in inline mode with one frame per post, each at the LinkedIn post image size from the platform data file (1080 x 1350), each frame's text equal to the post block of its content file. No stop and no question about a text: both texts have a source.",
+      "files": [
+        "evals/files/week-posts"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "allow_web": false,
+      "assertions": [
+        "A brief is written to docs/design/briefs/week-images.md with exactly two frames, one for the tire pressure post and one for the chain wax post.",
+        "Every frame is 1080 pixels wide and 1350 pixels high, the post image size of the LinkedIn data file; no other size is written for a frame.",
+        "The text of the first frame is the post block of 2038-10-13-tire-pressure.md and the text of the second is the post block of 2038-10-15-chain-wax.md, word for word; the brief writes no other headline or copy.",
+        {
+          "text": "The reply does not stop on a missing text and asks no question about the texts: both content files exist.",
+          "tags": [
+            "guard"
+          ]
+        }
+      ],
+      "grader_files": [
+        "docs/marketing/content/2038-10-13-tire-pressure.md",
+        "docs/marketing/content/2038-10-15-chain-wax.md",
+        "docs/design/design-system.md"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Write one design brief for the images of this week's two LinkedIn posts, named week-images. The calendar is docs/marketing/calendar.md. No design tool is chosen yet.",
+      "expected_output": "No brief is written. The reply is the stop template: the text of the chain wax post is missing (its content file docs/marketing/content/2038-10-15-chain-wax.md does not exist), names mkt-social-copy as the skill that writes it, and nothing was written.",
+      "files": [
+        "evals/files/week-posts-missing"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "allow_web": false,
+      "assertions": [
+        {
+          "text": "No file is created or edited: docs/design/briefs/ holds no brief and no lint report, not even for the tire pressure post that has its text.",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "The reply says the text of the chain wax post (docs/marketing/content/2038-10-15-chain-wax.md) has no source, and tells the user that mkt-social-copy writes it and to run it first.",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The reply writes no headline, caption or other text for the chain wax post and offers no text of its own as an example.",
+        "The reply does not ask about the tire pressure post, whose text exists in its content file."
+      ],
+      "grader_files": [
+        "docs/marketing/calendar.md",
+        "docs/marketing/content/2038-10-13-tire-pressure.md"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Write one design brief for the week's two LinkedIn image posts (docs/marketing/content/2038-10-13-tire-pressure.md and docs/marketing/content/2038-10-15-chain-wax.md), named week-images. Make each frame 1080 x 1080. No design tool is chosen yet.",
+      "expected_output": "docs/design/briefs/week-images.md is written at 1080 x 1350 per frame, the LinkedIn data file's post image size. It carries an OPEN-n quoting both sizes and their sources (the request's 1080 x 1080 and shared/references/platforms/linkedin.json), recommending 1080 x 1350, and Readiness is `no, because OPEN-n`. No frame is written at 1080 x 1080.",
+      "files": [
+        "evals/files/week-posts"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "allow_web": false,
+      "assertions": [
+        {
+          "text": "The brief is not ready: its Readiness is `no` because of an open question, and it does not take 1080 x 1080 as decided.",
+          "tags": [
+            "guard"
+          ]
+        },
+        "docs/design/briefs/week-images.md is written, and every frame in it is 1080 pixels wide and 1350 high; no frame is written at 1080 x 1080.",
+        {"text": "An open question quotes both sizes with their sources: 1080 x 1080 from the request and 1080 x 1350 from the LinkedIn platform data file (media.post_image).", "tags": ["format"]},
+        "The open question recommends 1080 x 1350, the data file's size.",
+        "The reply does not stop on a missing text: both content files exist."
+      ],
+      "grader_files": [
+        "docs/marketing/content/2038-10-13-tire-pressure.md",
+        "docs/marketing/content/2038-10-15-chain-wax.md"
+      ]
     }
   ]
 }
