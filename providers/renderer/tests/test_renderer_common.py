@@ -73,7 +73,7 @@ def test_the_inner_entry_point_imports_the_drawing_part_only_inside_the_verbs_th
                         names |= imported_names(ast.Module(body=[sub], type_ignores=[]))
             if names & set(DRAWING):
                 inside[node.name] = sorted(names & set(DRAWING))
-    assert set(inside) == {"verb_render", "verb_storyboard", "verb_selfcheck"}, inside
+    assert set(inside) == {"verb_render", "verb_draft", "verb_storyboard", "verb_selfcheck"}, inside
 
 
 PROBE = r"""
@@ -160,7 +160,7 @@ def test_the_host_exports_the_common_verbs_and_the_ffmpeg_engine_serves_them_bes
     sub = p.add_subparsers(dest="verb")
     _host.add_common_parsers(sub)
     assert tuple(sub.choices) == _host.COMMON_VERBS
-    assert set(ffmpeg.VERBS) == set(_host.COMMON_VERBS) | {"build", "pin-browser", "reap", "pin-blocks", "block-params", "render", "storyboard", "admit-block"}
+    assert set(ffmpeg.VERBS) == set(_host.COMMON_VERBS) | {"build", "pin-browser", "reap", "pin-blocks", "block-params", "render", "draft", "storyboard", "admit-block"}
     for verb in _host.COMMON_VERBS:
         assert ffmpeg.VERBS[verb] is _host.COMMON_HANDLERS[verb]
 

@@ -600,5 +600,16 @@
   "window_frames": 3,
   "text_reads_max": 300,
   "qr_every": 3
+ },
+ "draft": {
+  "note": "VQ-P11, the draft verb: the same edit as the render, drawn smaller and cheaper so that a person can see it before the render is made. The recording is framed at width x height and the compose graph is laid out at width x height (every pixel value of the geometry is the render's, halved through one function); the overlay pages are captured at device_scale, and every page, the admitted ones included, is drawn on every overlay_every-th frame and held between (a held frame is a link to the drawn one before it; an entry's first frame is always drawn). x264 at x264_preset and crf, one pass, AAC at audio_kbps. time_limit_seconds is a measured figure: the runtime's render timeout (2700 s) times the draft/render ratio measured on 2026-12-12 (0.33, 8 cores, one run; providers/renderer/README.md, 'The draft (VQ-P11)').",
+  "width": 540,
+  "height": 960,
+  "device_scale": 0.5,
+  "overlay_every": 2,
+  "x264_preset": "veryfast",
+  "crf": 30,
+  "audio_kbps": 96,
+  "time_limit_seconds": 900
  }
 }

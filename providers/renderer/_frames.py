@@ -143,8 +143,13 @@ def with_shared_design(data: dict, entry: dict, payload: dict) -> dict:
     return payload
 
 
+def frame_path(frames_dir: str, track: str, f: int) -> str:
+    """The file of frame `f` of a track in the frames folder: `cap_<n>.png` or `beat_<n>.png`, the names the compose reads."""
+    return os.path.join(frames_dir, "%s_%06d.png" % ("cap" if track == "caption" else "beat", f))
+
+
 def draw_frames(*, data, edl, timeline, serve, theme_fonts_urls, assets, browser, jobs_n, frames_dir, workdir, time_limit,
-                templates, png_blank, only=None, backdrop=None, check_all=False, admitted=None, reverse=False):
+                templates, png_blank, only=None, backdrop=None, check_all=False, admitted=None, reverse=False, scale=1, hold=1):
     """Draw every frame of both tracks with `jobs_n` pages at the same time, into `frames_dir`.
 
     `only` (the storyboard's one use): a set of (track, frame) pairs; just those frames of the jobs are drawn and nothing else is
@@ -153,9 +158,14 @@ def draw_frames(*, data, edl, timeline, serve, theme_fonts_urls, assets, browser
     loop is the render's, unchanged.
 
     `admitted` (the second contract, `_hf_host.prepare`'s result, or None): the beats whose block runs on it, and the caption chunks when the caption block does
-    (PF-a4), are drawn from their own page, one per entry per worker (the track's previous page is closed when the next opens), sought with the runtime's seek, every frame written (no link of a frame to the one before it) and no box reported: the render
+    (PF-a4), are drawn from their own page, one per entry per worker (the track's previous page is closed when the next opens), sought with the runtime's seek, every frame written (no link of a frame to the one before it, but under `hold` above 1 the same hold as the first contract's) and no box reported: the render
     checks the pixels of those frames afterwards (`_alpha_gate`). The first contract's path is untouched.
     `reverse` (the admission test's one use): the jobs are taken last frame first.
+    `scale`, `hold` (the draft profile's, VQ-P11; the defaults are the render's): `scale` is the device scale the pages are captured at (the pages are laid out at the frame's size as
+    always, so a PNG is `scale` times the frame's size, and the blank frame is made that size), `hold` is the interval of the frames that are drawn: a frame is drawn when its number is
+    a multiple of `hold` or when it is its entry's first frame, and every other frame of an entry is a hard link of the drawn frame before it (counted as reused, linked once every
+    page is done, so that the choice never depends on which worker took which frame). The page is still asked for every frame, so the caption advice is the render's. An entry's first frame is
+    never held, so no beat starts later than the render starts it.
 
     A page is opened once per block per worker, with the theme's colours and fonts set through CSSOM and every font
     and image awaited before frame 0. A frame whose DOM did not change since the previous frame of the same entry is
@@ -171,13 +181,16 @@ def draw_frames(*, data, edl, timeline, serve, theme_fonts_urls, assets, browser
     tracks, jobs = frame_jobs(timeline, edl["out_frames"])
     if only is not None and not check_all:
         jobs = [j for j in jobs if (j[1], j[0]) in only]
+    owner_of = {(track, f): k for f, track, k in jobs}      # who draws each frame: the held frame's source must be the same entry's
+    holds = []      # [(held frame's file, the drawn frame's file)], linked after every page is done
+    shot = {"scale": scale} if scale != 1 else {}
     if reverse:
         jobs = list(reversed(jobs))              # the admission test seeks the last frame first (with one page, so that the order is the whole order)
     os.makedirs(frames_dir, exist_ok=True)
     blank = os.path.join(frames_dir, "blank.png")
     if only is None:
         with open(blank, "wb") as fh:
-            fh.write(png_blank(w, h))
+            fh.write(png_blank(round(w * scale), round(h * scale)))
     stats = {"rendered": 0, "reused": 0}
     low = {}          # (track, entry number) -> (the lowest bottom of a caption box over its frames, the band's bottom): advice `caption_below_line`, never a refusal
     lock = threading.Lock()
@@ -220,21 +233,25 @@ def draw_frames(*, data, edl, timeline, serve, theme_fonts_urls, assets, browser
                             before = open_track.pop(track, None)          # an entry's frames are contiguous: the track's previous page is done with
                             if before is not None:
                                 pages.pop(before).close()
-                            page = chrome.new_page(w, h, contract="admitted")
+                            page = chrome.new_page(w, h, contract="admitted", **shot)
                             admitted_call(page.open_admitted, admitted["pages"][key][k], admitted["ready"], admitted["fonts"])
                             pages[pkey] = page
                             open_track[track] = pkey
                         if only is not None and (track, f) not in only:
                             continue                                       # a storyboard draws its rest frame only
+                        source = f - f % hold
+                        if hold > 1 and source != f and owner_of.get((track, source)) == k:
+                            holds.append((frame_path(frames_dir, track, f), frame_path(frames_dir, track, source)))      # the draft holds an admitted page's odd frames too: no seek
+                            continue
                         png = admitted_call(pages[pkey].seek_admitted, (f - entry["start_frame"]) / fps)
-                        with open(os.path.join(frames_dir, "%s_%06d.png" % ("cap" if track == "caption" else "beat", f)), "wb") as fh:
+                        with open(frame_path(frames_dir, track, f), "wb") as fh:
                             fh.write(png)
                         with lock:
                             stats["rendered"] += 1
                         continue
                     template = templates[key]
                     if key not in pages:
-                        page = chrome.new_page(w, h)
+                        page = chrome.new_page(w, h, **shot)
                         page.open("/t/" + template, setup_cfg(preset, key))
                         if backdrop:
                             page.set_backdrop(backdrop["color"])
@@ -260,7 +277,11 @@ def draw_frames(*, data, edl, timeline, serve, theme_fonts_urls, assets, browser
                         continue                                           # checked, not drawn
                     if backdrop and preset == "pip":
                         page.evaluate("window.__backdrop(%s, %s, %s)" % (json.dumps(dict(payload["geom"], radius=payload["look"]["radius_px"])), json.dumps(backdrop["slot_fill"]), json.dumps(backdrop["color"])))
-                    dest = os.path.join(frames_dir, "%s_%06d.png" % ("cap" if track == "caption" else "beat", f))
+                    dest = frame_path(frames_dir, track, f)
+                    source = f - f % hold
+                    if hold > 1 and source != f and owner_of.get((track, source)) == k:
+                        holds.append((dest, frame_path(frames_dir, track, source)))      # held: the drawn frame before it, linked at the end
+                        continue
                     prev = last.get(key)
                     if prev and prev[0] == k and prev[1] == sig:
                         os.link(prev[2], dest)
@@ -295,6 +316,9 @@ def draw_frames(*, data, edl, timeline, serve, theme_fonts_urls, assets, browser
             err = Refusal("blocked_request" if blocked else "frame_failed", "frames")
             err.detail = str(errors[0])[:300]
             raise err
+        for dest, source in holds:      # every drawn frame is written now: a held frame is a link of the drawn one (the same entry's, a multiple of `hold`)
+            os.link(source, dest)
+        stats["reused"] += len(holds)
         time.sleep(0.2)                  # a refusal the browser logs arrives a moment after the frame that caused it
         if chrome.blocked or chrome.page_errors:
             raise Refusal("blocked_request", "frames")
