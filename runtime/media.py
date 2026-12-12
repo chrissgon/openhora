@@ -61,7 +61,7 @@ RENDER_DAYS = 30                              # decision 12: the render, 30 days
 ABANDONED_DAYS = 30                           # decision 12: an undelivered recording untouched for 30 days
 STRAY_DAYS = 1                                # a temporary upload file, or a folder with no record
 WORK_NAMES = frozenset({"transcript.json", "analysis.json", "transcript.edited.json", "review.json", "proposal.edl.json",
-                        "proposal.beats.json", "edl.json", "beats.json", "render.json", "verify.json", "render-scan.json", "render-media-scan.json"})
+                        "proposal.beats.json", "edl.json", "beats.json", "render.json", "verify.json", "render-scan.json", "render-media-scan.json", "audio-approved.json"})
 RENDER = re.compile(r"render-[0-9a-f]{12}\.mp4")
 COVER = re.compile(r"cover-[0-9a-f]{12}\.png")
 STILL = re.compile(r"still-[0-9a-f]{12}\.png")

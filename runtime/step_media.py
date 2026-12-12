@@ -40,6 +40,13 @@ from the media set the person chose and approved (runtime/ops_media_stock.py, th
 alone). The engine is given a picture only when it is in the approved set with the set's current hash, its file hashes to the set's sha256 again, and its licence is in the
 accepted tuple or it has its own approval for this task, this sha256 and a source the project still uses (limit L76); anything else stops the step.
 
+The sounds of a video (VQ-P5-2): the person's own music and sound effects, chosen in the caption review (`review["audio"]`, runtime/captions.py) from the project's audio library, are approved by
+hash (`audio-approved.json`, runtime/ops_audio.py, the set document of runtime/audio_set.py, which this module imports because it is pure). Continue (`remap`) is refused while the approval does not
+hold the set's current hash (`audio_not_approved`), when a file of the library is not the one approved (`audio_changed`) and when the recording has no sound (`audio_without_sound`); `align` writes the
+edit list's `audio` section from the review (the bed, the effects by event and the added ones, and `media.loudness` when the project sets one); `render` hands the engine each approved file
+(`--audio <id>=<path> --audio-sha256 <id>=<hash>`, by id, after the `--asset` flags) and keeps what it drew, with its licence, for the delivery. The library is read through the media store's seam
+(`audio_items`, `audio_path`, `audio_sha256`), never here. A review with no sound choice changes nothing: no `audio` section, no flag, the render as it was.
+
 Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
@@ -53,6 +60,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import audio_set  # noqa: E402  (pure: the sounds' set document and its hash)
 import captions  # noqa: E402
 import deliver_document  # noqa: E402
 import publish_document  # noqa: E402
@@ -77,6 +85,12 @@ PREVIEW_NAME = re.compile(r"preview-[0-9a-f]{12}\.mp4")
 STILL_PATTERN, RENDER_PATTERN, COVER_PATTERN = r"still-[0-9a-f]{12}\.png", r"render-[0-9a-f]{12}\.mp4", r"cover-[0-9a-f]{12}\.png"
 PREVIEW_PATTERN = r"preview-[0-9a-f]{12}\.mp4"
 STOCK_SET, STOCK_APPROVED = "stock/set.json", "stock/approved.json"
+AUDIO_APPROVED = "audio-approved.json"      # VQ-P5-2: the approval of the sounds (= media.WORK_NAMES)
+AUDIO_NOT_APPROVED = "Approve the sounds, or clear them, before you continue."      # = the English of the phrase VID_AUDIO_NOT_APPROVED (a test compares)
+AUDIO_WITHOUT_SOUND = "remove the music and the sound effects from the caption review, or start a new video from a recording that has sound"
+SFX_LOST_NEXT = "open the caption review again and place the sound effect again, or remove it"
+AUDIO_DRAWN_KEYS = {"sfx", "dropouts", "loudness"}      # = providers/renderer/_render.py `_audio_summary`
+AUDIO_EVENT_KINDS = ("cut", "card", "keyword", "transition", "word", "beat")      # the `event` of a drawn sound effect (= providers/renderer/_edl.py resolve_audio)
 STOCK_ASSET = "stock/asset-{sha12}.{ext}"      # `.mp4` for a clip, `.png` for a picture
 CLIP_TIMING = {"cutaway": {"tail": 0.2, "min_duration": 1.5, "max_duration": None}}      # = providers/renderer/renderer-presets.json presets.cutaway (a test compares)
 CLIP_SECONDS_MAX = 10.0      # = providers/renderer/_media.py CLIP_MAX_SECONDS (a test compares)
@@ -200,6 +214,86 @@ def _read(ctx: steps.Context, rel: str, limit: int, field: str, what: str) -> by
 def _num(value):
     """A number as the engine gave it, or None: never text, never a boolean."""
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+# --- the sounds (VQ-P5-2) -----------------------------------------------------------------------------------------------------
+
+
+def _audio_items(ctx: steps.Context, store, rid: str, review: dict, state: dict, code: str) -> dict:
+    """{id: {"item", "path"}} of the approved sounds the review names, by id. With no sound named it is {} and nothing is read. Otherwise the recording must have sound
+    (`audio_without_sound`), the approval must hold the current hash of the set document (this task, the review's choices and each item as the library holds it now: `code`, which is
+    `audio_not_approved`) and each file must hash to the sha256 approved (`audio_changed`); a name the library no longer holds is `audio_changed`."""
+    audio = review.get("audio") or {}
+    if not audio_set.has_choices(audio):
+        return {}
+    if ((state["steps"].get("analyse") or {}).get("result") or {}).get("has_audio") is not True:
+        raise steps.StepFailure("audio_without_sound", "audio", "", AUDIO_WITHOUT_SOUND)
+    ids = audio_set.names(audio)
+    try:
+        held = _asked(store.audio_items, ids)
+    except steps.StepFailure:
+        raise steps.StepFailure("audio_changed", "audio", "", "approve the sounds again, or clear them") from None
+    doc = audio_set.set_document(ctx.task_id, audio, held)
+    if not audio_set.approval_matches(doc, _optional_json(store, rid, AUDIO_APPROVED)):
+        raise steps.StepFailure(code, "audio", "", AUDIO_NOT_APPROVED)
+    out = {}
+    for name in ids:
+        try:
+            same = _asked(store.audio_sha256, held[name]) == held[name]["sha256"]
+        except steps.StepFailure:
+            same = False
+        if not same:
+            raise steps.StepFailure("audio_changed", name, "", "approve the sounds again, or clear them")
+        out[name] = {"item": held[name], "path": _asked(store.audio_path, held[name])}
+    return out
+
+
+def _audio_section(store, review: dict, edited: dict, live: set, beats: dict, state: dict) -> dict:
+    """The edit list's `audio` section from the review: the bed, the effect of each event kind, the effects left out and the added ones (a word anchor in the edit list's numbering, a beat
+    anchor as the id of its entry in beats.json), and `loudness` when the project sets one (`media.loudness`; a recording with no sound gets none). {} when there is nothing to say, so the
+    edit list of a video with no sound choice is what it always was. An added effect whose anchor is gone is `sfx_lost`."""
+    audio, section = review.get("audio") or {}, {}
+    if audio_set.has_choices(audio):
+        if audio.get("bed"):
+            section["bed"] = dict(audio["bed"])
+        if audio.get("sfx_by_event"):
+            section["sfx_by_event"] = dict(audio["sfx_by_event"])
+        if audio.get("sfx_off"):
+            section["sfx_off"] = list(audio["sfx_off"])
+        rows, lost = captions.audio_current(review, edited, live, beats)
+        if lost:
+            raise steps.StepFailure("sfx_lost", lost[0], "", SFX_LOST_NEXT)
+        if rows:
+            section["sfx"] = rows
+    loud = _asked(store.setting, "loudness")
+    if isinstance(loud, dict) and loud and (section or ((state["steps"].get("analyse") or {}).get("result") or {}).get("has_audio") is True):
+        section["loudness"] = dict(loud)
+    return section
+
+
+def _audio_drawn(done: dict, handed: dict):
+    """What the renderer says it drew, as the record keeps it, or None when it says nothing: `{"sfx": n, "dropouts": n, "loudness": {integrated_lufs, true_peak_db}, "items": [ids]}`
+    (`items`: the ids of the bed and of each effect drawn). A shape that is not the renderer's (a key more or less, an item that was not handed over, a number that is not finite, a
+    frame that is not a whole number) is `provider_output_invalid` on `render`."""
+    found = done.get("audio_drawn")
+    if found is None:
+        return None
+    bad = steps.StepFailure("provider_output_invalid", "render")
+    if not isinstance(found, dict) or set(found) != AUDIO_DRAWN_KEYS or not isinstance(found["sfx"], list) or not isinstance(found["dropouts"], list) or not isinstance(found["loudness"], dict):
+        raise bad
+    used = set()
+    for row in found["sfx"]:
+        if not (isinstance(row, dict) and set(row) == {"id", "event", "item", "frame"} and row["event"] in AUDIO_EVENT_KINDS and row["item"] in handed
+                and type(row["frame"]) is int and row["frame"] >= 0 and isinstance(row["id"], str) and 1 <= len(row["id"]) <= 64):
+            raise bad
+        used.add(row["item"])
+    for span in found["dropouts"]:
+        if not (isinstance(span, list) and len(span) == 2 and all(type(n) is int and n >= 0 for n in span) and span[0] <= span[1]):
+            raise bad
+    loud = found["loudness"]
+    if set(loud) != {"integrated_lufs", "true_peak_db"} or any(_num(loud[k]) is None or loud[k] - loud[k] != 0 for k in loud):
+        raise bad
+    return {"sfx": len(found["sfx"]), "dropouts": len(found["dropouts"]), "loudness": {k: loud[k] for k in ("integrated_lufs", "true_peak_db")}, "items": sorted(used)}
 
 
 # --- the pictures of the media set (V9b-3a) ----------------------------------------------------------------------------------
@@ -432,7 +526,9 @@ def _remap(ctx: steps.Context, state: dict) -> dict:
     """The edited transcript the later steps read: the person's, or the transcript itself when nothing was edited, hardened word by word and
     scanned for credentials. It removes nothing: the review and the edited transcript hold the person's work."""
     store, _, rid = _handles(ctx)
-    _stock_assets(ctx, store, rid, _load_review(store, rid), "media_not_approved")      # Continue: a pick that is not approved (or a web picture with no approval of its own) stops here
+    review = _load_review(store, rid)
+    _stock_assets(ctx, store, rid, review, "media_not_approved")      # Continue: a pick that is not approved (or a web picture with no approval of its own) stops here
+    _audio_items(ctx, store, rid, review, state, "audio_not_approved")      # Continue: a sound that is not approved, a file that changed, a recording with no sound stops here (VQ-P5-2)
     if _exists(store, rid, EDITED):
         edited = captions.check_edited(_json(store, rid, EDITED))
     else:
@@ -661,6 +757,12 @@ def _align(ctx: steps.Context, state: dict) -> dict:
         raise steps.StepFailure("transition_lost", adrift[0], "", "open the caption review again and place the transition again, or remove it")
     if transitions:
         beats["transitions"] = transitions
+    section = _audio_section(store, review, edited, live, beats, state)      # VQ-P5-2: after the drops and the added animations: a beat anchor names an entry that is left
+    if section != (edl.get("audio") or {}):      # written only when it moved: a video with no sound choice keeps the edit list it had
+        edl = {k: v for k, v in edl.items() if k != "audio"}
+        if section:
+            edl["audio"] = section
+        _asked(store.write, rid, EDL, _dump(edl))
     clips = {s: a["asset"]["seconds"] if isinstance(a["asset"].get("seconds"), (int, float)) and not isinstance(a["asset"]["seconds"], bool) else 0
              for s, a in stock.items() if a["asset"].get("kind") == "clip"}
     trimmed = []
@@ -675,6 +777,8 @@ def _align(ctx: steps.Context, state: dict) -> dict:
              "animations": len(placed), "punches": len(beats.get("punches") or []), "effects": len(effects)}
     if transitions:
         found["transitions"] = len(transitions)      # only a video with a transition adds the key
+    if section:
+        found["audio"] = {"bed": bool(section.get("bed")), "events": len(section.get("sfx_by_event") or {}), "sfx": len(section.get("sfx") or []), "loudness": "loudness" in section}      # only a video with an audio section adds the key
     if stock:
         found["pictures"] = len(stock)      # the approved pictures; only a video that has some adds the key
     if clips:
@@ -717,12 +821,16 @@ def _drawn_pictures(ctx: steps.Context, store, rid: str, code: str) -> dict:
 def _render(ctx: steps.Context, state: dict) -> dict:
     store, _, rid = _handles(ctx)
     pictures = _drawn_pictures(ctx, store, rid, "asset_not_approved")
+    review = _load_review(store, rid)
+    sounds = _audio_items(ctx, store, rid, review, state, "audio_not_approved")      # VQ-P5-2: the approval is checked again here, as a picture's is
     flags = ["--edl", _asked(store.path, rid, EDL), "--beats", _asked(store.path, rid, BEATS),
              "--in", _asked(store.raw, rid), "--out", _asked(store.folder, rid),
              "--platform-file", _asked(store.platform_path, _platform(state)),
              "--vocabulary", _asked(store.reference, VOCABULARY)]
     for slot, found in sorted(pictures.items()):      # only an approved picture a beat draws is handed over, with the sha256 the set recorded (the engine checks it at intake)
         flags += ["--asset", f"{slot}={found['path']}", "--asset-sha256", f"{slot}={found['asset']['sha256']}"]
+    for name, found in sorted(sounds.items()):      # each approved sound, by id, after the pictures, with the sha256 the approval recorded (the engine checks it at intake)
+        flags += ["--audio", f"{name}={found['path']}", "--audio-sha256", f"{name}={found['item']['sha256']}"]
     done = _call(ctx, "renderer:video", "render", flags)
     name, digest = os.path.basename(str(done.get("path") or "")), done.get("sha256")
     if not RENDER_NAME.fullmatch(name) or not isinstance(digest, str) or not SHA256.fullmatch(digest) or name[7:19] != digest[:12]:
@@ -754,6 +862,12 @@ def _render(ctx: steps.Context, state: dict) -> dict:
                 row["credit"] = credit_of[slot]
             drawn.append(row)
         record["assets"] = drawn
+    if sounds:      # what this render mixed, kept with it: the delivery's sound rows and licences come from here, never from a library changed since
+        drawn = _audio_drawn(done, sounds)
+        heard = set(sounds) if drawn is None else set(drawn["items"]) | ({review["audio"]["bed"]["item"]} if (review["audio"].get("bed") or {}).get("item") else set())
+        record["audio"] = [{k: sounds[name]["item"][k] for k in ("id", "kind", "sha256", "source", "licence")} for name in sorted(heard)]
+        if drawn is not None:
+            record["audio_drawn"] = {k: drawn[k] for k in ("sfx", "dropouts", "loudness")}
     effects = _effects_dropped(done)
     left_out = _left_out(done, _json(store, rid, BEATS), handed, effects)      # V9b-3f: what the render left out, in one list for the delivery and the person
     if left_out:
@@ -763,6 +877,8 @@ def _render(ctx: steps.Context, state: dict) -> dict:
         record["advice"] = advice
     _asked(store.write, rid, RENDER_JSON, _dump(record))
     result = {"sha256": digest, "size": size}
+    if sounds:
+        result["sounds"] = len(record["audio"])      # only a video with sound choices adds the key
     if pictures:
         result["pictures"] = len(pictures)
     if left_out_pictures:      # the person is told as for `effects_dropped` (the step result; nothing else shows either): the render is not refused
@@ -1058,6 +1174,7 @@ def _document(ctx: steps.Context, state: dict) -> dict:
                                  video={k: render[k] for k in ("name", "sha256", "size", "duration_ms")}, cover=held,
                                  verify_platform=verify["platform"], blocks=render.get("blocks") or [], preview=preview,
                                  assets=assets, web=web, left_out=render.get("left_out") or [], advice=render.get("advice") or [], scan=deliver_document.scan_summary(_scan_file(ctx, store, rid, render)),
+                                 audio=render.get("audio") or [], audio_drawn=render.get("audio_drawn"),
                                  credits={"count": len(credits), "sha256": hashlib.sha256(json.dumps(credits, ensure_ascii=False).encode("utf-8")).hexdigest()} if credits else None)      # S4: the text stays out
     return {"effect_sha256": _asked(files.write, ctx.task_id, int(state.get("cycle", 0)), doc)}
 
@@ -1082,7 +1199,7 @@ def _cleaner(*names):
 
 
 CLEANUP = {"transcribe": (TRANSCRIPT,), "analyse": (ANALYSIS,), "still": (STILL_PATTERN,), "retakes": (PROPOSAL_EDL,),
-           "align-proposal": (PROPOSAL_BEATS, EDITED, REVIEW),      # new words start the review over
+           "align-proposal": (PROPOSAL_BEATS, EDITED, REVIEW, AUDIO_APPROVED),      # new words start the review over (and the sounds' approval with it)
            "base": (EDL,), "align": (BEATS,), "render": (RENDER_PATTERN, RENDER_JSON), "cover": (COVER_PATTERN,), "verify": (VERIFY_JSON,),
            "preview": (PREVIEW_PATTERN,), "scan": (SCAN_JSON, SCAN_MEDIA)}
 

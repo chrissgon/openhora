@@ -16,6 +16,9 @@ kind `media` (runtime/step_media.py), in one of two places:
 
 `view(ctx, task_id)` reads the same files and writes nothing: the caption review as the person reads it (words, chunks, proposed retakes, beats, and the revision an edit must name).
 
+The sounds (VQ-P5-2): an `audio_*` edit names an item of the project's audio library (runtime/audio_library.py, read here for its ids and kinds); an edit that changes the review's `audio` voids the approval
+of the sounds (`audio-approved.json`), so a sound that was not approved is never mixed.
+
 A pick of a picture for a slot (`slot_asset`) is one of the candidates the media set found for it (runtime/ops_media_stock.py); a pick that changes voids the approval of the media set, so a picture
 that was not approved is never drawn. An edit that changes nothing is refused before anything is written or answered. The files it writes are the person's work: the engine's cleanup never
 removes them. An added animation's parameters are checked by the renderer's own checker (`block-params`, through runtime/media_animation.py and
@@ -34,6 +37,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import audio_library  # noqa: E402
 import captions  # noqa: E402
 import media_animation  # noqa: E402
 import media_stock  # noqa: E402
@@ -51,6 +55,7 @@ BACK_ANSWER = "The captions were changed; the video will be rendered again and s
 WAITING_ONLY = "the captions can be edited only while the video waits at the caption review or at the delivery approval"
 TRANSCRIPT, EDITED, REVIEW = "transcript.json", "transcript.edited.json", "review.json"
 PROPOSAL_EDL, PROPOSAL_BEATS = "proposal.edl.json", "proposal.beats.json"
+AUDIO_APPROVED = step_media.AUDIO_APPROVED      # the approval of the sounds a video uses (runtime/ops_audio.py `video_audio_approve`)
 PRESETS = ("providers", "renderer", "renderer-presets.json")
 
 
@@ -115,6 +120,21 @@ def _assets(data_dir: str, rid: str, review: dict) -> dict:
             if isinstance(a, dict) and isinstance(a.get("slot"), str) and isinstance(a.get("sha256"), str) and review["slot_assets"].get(a["slot"]) == "%s:%s" % (a.get("source"), a.get("item"))}
 
 
+def _audio_kinds(cfg: dict) -> dict:
+    """{id: kind} of the project's audio library, for the review's checks; {} when there is none or its index cannot be read (every sound is then refused as unknown)."""
+    try:
+        return {i["id"]: i["kind"] for i in audio_library.items(cfg["data_dir"])}
+    except audio_library.LibError:
+        return {}
+
+
+def _audio_listing(cfg: dict) -> list:
+    try:
+        return audio_library.items(cfg["data_dir"])
+    except audio_library.LibError:
+        return []
+
+
 def _content(edited: dict, review: dict) -> str:
     """The two documents without the revision counters an edit always raises, to tell whether an edit changed anything."""
     one, two = copy.deepcopy(edited), copy.deepcopy(review)
@@ -124,7 +144,7 @@ def _content(edited: dict, review: dict) -> str:
     return json.dumps([one, two], sort_keys=True)
 
 
-STOCK_REPAIR = ("media_not_approved", "asset_changed", "asset_not_approved")      # a Continue that the media set stopped (V9b-3a): the person approves the set or clears the picks, then starts the video again
+STOCK_REPAIR = ("media_not_approved", "asset_changed", "asset_not_approved", "audio_not_approved", "audio_changed", "audio_without_sound")      # a Continue that the media set (V9b-3a) or the sounds (VQ-P5-2) stopped: the person approves the set or clears the picks or the sounds, then starts the video again
 
 
 def stock_repair(task: dict, state: dict) -> bool:
@@ -181,7 +201,7 @@ def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None) -> 
                 beats={r["beat"] for r in proposal_beats.get("report") or [] if r.get("preset")},
                 slots={s["slot"] for s in proposal_beats.get("slots") or []}, limits=_limits(media_store.root()),
                 animate=media_animation.checker(ctx), stock=_candidates(cfg["data_dir"], rid),
-                caption_blocks=media_animation.caption_blocks(ctx), zoom_defaults=_zoom_defaults(media_store.root()), font_ids=_font_ids(media_store.root()))
+                caption_blocks=media_animation.caption_blocks(ctx), zoom_defaults=_zoom_defaults(media_store.root()), font_ids=_font_ids(media_store.root()), audio_items=_audio_kinds(cfg))
         except captions.CaptionError as e:
             raise core.OpsError(f"refused: {e.code} {e.field}".strip(), 1) from None
         if _content(edited, review) == _content(read_edited, read_review):
@@ -197,6 +217,11 @@ def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None) -> 
             try:
                 media_stock.void_approval(cfg["data_dir"], rid)
             except media_stock.StockError:
+                pass
+        if review["audio"] != read_review["audio"]:      # a sound that changed is not the one that was approved
+            try:
+                media_store.remove(rid, [AUDIO_APPROVED])
+            except ops_step_seams.StepServiceError:
                 pass
         answered = None
         if mode == "gate":
@@ -238,7 +263,7 @@ def view(ctx: dict, task_id: int) -> dict:
         read_edited = captions.check_edited(_json(media_store, rid, EDITED, default=captions.start_edited(transcript)))
         read_review = captions.reconcile(read_edited, captions.check_review(_json(media_store, rid, REVIEW, default=captions.new_review())))
         proposal_edl, proposal_beats = _json(media_store, rid, PROPOSAL_EDL), _json(media_store, rid, PROPOSAL_BEATS)
-        shown = captions.view(read_edited, read_review, proposal_edl, proposal_beats, _assets(ctx["cfg"]["data_dir"], rid, read_review))
+        shown = captions.view(read_edited, read_review, proposal_edl, proposal_beats, _assets(ctx["cfg"]["data_dir"], rid, read_review), _audio_listing(ctx["cfg"]))
     except captions.CaptionError as e:
         raise core.OpsError(f"refused: {e.code} {e.field}".strip(), 1) from None
     try:

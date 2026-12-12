@@ -22,6 +22,12 @@ Three keys are present only when the video uses licensed or found pictures (V9b-
 since a decision's body holds no tool output) and `credits` (the credit lines the licences ask for, which the delivery and the caption carry, at most 12 lines of 600
 characters).
 
+Two more keys are present only when the video has sounds (VQ-P5-2, so a video with none keeps the document and the hash it always had): `audio` (one `{id, kind, sha256, source, licence}`
+per library item the render mixed, `kind` `music` or `sfx`, sorted by id, at most 100: the file's hash, where it came from and the licence the person stated, as the render recorded them) and
+`audio_drawn` (what the renderer says it drew: `sfx` the number of effects placed, `dropouts` the number of silences of the bed, `loudness` `{integrated_lufs, true_peak_db}`; absent when it said
+nothing). The body and the card say the counts and the loudness and never an id or a licence (the person's own words stay on this computer's page: `video-credits` gives them, as it gives the
+credit lines), because a messaging card is the body's English lines and a card that is not the body is hidden.
+
 `check` refuses any other key or type and never echoes content: its `ValueError` names a field. `on_cards` is decision 14: a messaging card may
 approve a delivery only when the preview it carries was made from this render. With no preview it is always False.
 
@@ -34,7 +40,7 @@ import re
 WORD = "deliver"
 VERSION = 1
 KEYS = ("blocks", "cover", "effect", "platform", "post", "preview", "recording", "task", "verify", "version", "video")
-OPTIONAL_KEYS = ("advice", "assets", "credits", "left_out", "scan", "web")      # V9b-3a: present only when the video uses pictures from the media set; `left_out` (V9b-3f) only when the render left something out; `advice` (video P0b) only when an edit went past a default
+OPTIONAL_KEYS = ("advice", "assets", "audio", "audio_drawn", "credits", "left_out", "scan", "web")      # V9b-3a: present only when the video uses pictures from the media set; `left_out` (V9b-3f) only when the render left something out; `advice` (video P0b) only when an edit went past a default
 LEFT_OUT_MAX = 396      # = captions.EFFECTS_MAX + captions.TRANSITIONS_MAX + 2 × captions.BEATS_CEILING (a test compares)
 LEFT_OUT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 # V9b-3f: what the render left out of the video, as closed words. A row is {id, kind, reason}; the words below are the English body's, and each pair is a phrase key
@@ -185,6 +191,73 @@ def scan_view(scan, say=None) -> list:
     return rows
 
 
+# VQ-P5-2: the sounds of a video. The document holds each item's id, kind, hash, source and the person's licence words; the body and the card hold counts and the loudness only. Each key is a
+# phrase key `CARD_VIDEO_AUDIO_<KEY>` of runtime/phrases_parts/vq-p5-2.*.json (a test compares them).
+AUDIO_MAX = 100
+AUDIO_KINDS = ("music", "sfx")
+AUDIO_ID = re.compile(r"[a-z0-9-]{1,32}")
+AUDIO_SOURCE = re.compile(r"[a-z][a-z0-9-]{0,31}")
+AUDIO_LICENCE_MAX = 120
+AUDIO_COUNT_MAX = 100000
+AUDIO_WORDS = {"counts": "Sound: {music} music, {effects} effects", "loudness": "Loudness: {lufs} LUFS integrated, {peak} dBTP true peak"}
+
+
+def _loudness_text(x) -> str:
+    return f"{x:.1f}"
+
+
+def audio_lines(doc: dict) -> list:
+    """The card lines of the sounds, as [key, {field: text}]: the counts of music items and of effects (the effects the renderer placed when it said, else the sound-effect items), and the
+    loudness when the renderer said it. No id, no licence, no hash. [] for a document with no `audio`."""
+    rows = doc.get("audio")
+    if not rows:
+        return []
+    drawn = doc.get("audio_drawn")
+    lines = [["CARD_VIDEO_AUDIO_COUNTS", {"music": str(sum(1 for r in rows if r["kind"] == "music")),
+                                         "effects": str(drawn["sfx"] if drawn else sum(1 for r in rows if r["kind"] == "sfx"))}]]
+    if drawn:
+        lines.append(["CARD_VIDEO_AUDIO_LOUDNESS", {"lufs": _loudness_text(drawn["loudness"]["integrated_lufs"]), "peak": _loudness_text(drawn["loudness"]["true_peak_db"])}])
+    return lines
+
+
+def audio_sentences(doc: dict) -> list:
+    """The English sentences of `audio_lines`, which the body holds line for line."""
+    return [AUDIO_WORDS[key[len("CARD_VIDEO_AUDIO_"):].lower()].format(**fields) for key, fields in audio_lines(doc)]
+
+
+def _check_audio(doc: dict) -> None:
+    """`audio` and `audio_drawn`, present only when they hold something, `audio_drawn` only beside `audio`."""
+    if "audio" not in doc:
+        if "audio_drawn" in doc:
+            raise ValueError("audio_drawn")
+        return
+    rows = doc["audio"]
+    if not isinstance(rows, list) or not rows or len(rows) > AUDIO_MAX:
+        raise ValueError("audio")
+    previous = None
+    for row in rows:
+        _keys(row, ("id", "kind", "sha256", "source", "licence"), "audio")
+        if not (isinstance(row["id"], str) and AUDIO_ID.fullmatch(row["id"])) or (previous is not None and row["id"] <= previous):
+            raise ValueError("audio.id")
+        previous = row["id"]
+        if row["kind"] not in AUDIO_KINDS:
+            raise ValueError("audio.kind")
+        if not _sha(row["sha256"]):
+            raise ValueError("audio.sha256")
+        if not (isinstance(row["source"], str) and AUDIO_SOURCE.fullmatch(row["source"])):
+            raise ValueError("audio.source")
+        if not (isinstance(row["licence"], str) and 1 <= len(row["licence"]) <= AUDIO_LICENCE_MAX and row["licence"] == row["licence"].strip() and row["licence"].isprintable()):
+            raise ValueError("audio.licence")
+    if "audio_drawn" in doc:
+        drawn = doc["audio_drawn"]
+        _keys(drawn, ("sfx", "dropouts", "loudness"), "audio_drawn")
+        if any(type(drawn[k]) is not int or not 0 <= drawn[k] <= AUDIO_COUNT_MAX for k in ("sfx", "dropouts")):
+            raise ValueError("audio_drawn.count")
+        _keys(drawn["loudness"], ("integrated_lufs", "true_peak_db"), "audio_drawn.loudness")
+        if any(type(v) not in (int, float) or v != v or abs(v) > 1000 for v in drawn["loudness"].values()):
+            raise ValueError("audio_drawn.loudness")
+
+
 ASSETS_MAX = 12
 SLOT = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 SOURCE = re.compile(r"[a-z][a-z0-9]{1,30}")
@@ -297,6 +370,7 @@ def check(doc) -> dict:
         if preview["sha256"] == video["sha256"] and preview["size"] != video["size"]:
             raise ValueError("preview.size")
     _check_assets(doc)
+    _check_audio(doc)
     _check_left_out(doc)
     _check_advice(doc)
     _check_scan(doc)
@@ -424,7 +498,7 @@ def _check_assets(doc: dict) -> None:
             raise ValueError("credits")
 
 
-def build(*, task, recording, platform, post, video, cover, verify_platform, blocks=(), preview=None, assets=(), web=(), credits=None, left_out=(), advice=(), scan=None) -> dict:
+def build(*, task, recording, platform, post, video, cover, verify_platform, blocks=(), preview=None, assets=(), web=(), credits=None, left_out=(), advice=(), scan=None, audio=(), audio_drawn=None) -> dict:
     """The document, already passed through `check`. `video` is `{name, sha256, size, duration_ms}`, `cover` is `{name, sha256, size}` or
     None, `blocks` a sequence of `{id, sha256}` and `preview` None or `{sha256, size, from_sha256}`. `assets`, `web` and `credits` (V9b-3a) are added as keys only
     when they hold something: `assets` `{slot, sha256, source, item, licence}`, `web` `{slot, sha256, page_host, page_sha256}`, `credits` `{count, sha256}`: the number of credit lines and the sha256 of the list (the text is never in the document)."""
@@ -439,6 +513,10 @@ def build(*, task, recording, platform, post, video, cover, verify_platform, blo
             doc[key] = [dict(v) if isinstance(v, dict) else v for v in value]
     if credits:
         doc["credits"] = dict(credits)
+    if audio:      # VQ-P5-2: the sounds the render mixed; a video with none keeps the document and the hash it had
+        doc["audio"] = [dict(r) if isinstance(r, dict) else r for r in audio]
+        if audio_drawn:
+            doc["audio_drawn"] = {k: (dict(v) if isinstance(v, dict) else v) for k, v in audio_drawn.items()} if isinstance(audio_drawn, dict) else audio_drawn
     if left_out:      # V9b-3f: `{id, kind, reason}` rows of what the render left out; a video that left nothing out keeps the document and the hash it had
         doc["left_out"] = [dict(r) if isinstance(r, dict) else r for r in left_out]
     if advice:      # video P0b: where an edit went past a default; a video that did not keeps the document and the hash it had
@@ -480,6 +558,8 @@ def summary(doc: dict) -> dict:
              "duration_ms": doc["video"]["duration_ms"], "blocks": len(doc["blocks"]), "preview": doc["preview"] is not None}
     if doc.get("assets"):      # only a video with pictures adds the keys: the summary of every other video is what it always was
         found.update(assets=len(doc["assets"]), web=len(doc.get("web") or []), credits=doc["credits"]["count"] if doc.get("credits") else 0)
+    if doc.get("audio"):
+        found["audio"] = len(doc["audio"])
     if doc.get("left_out"):
         found["left_out"] = len(doc["left_out"])
     if doc.get("advice"):
@@ -506,6 +586,7 @@ def card_lines(doc: dict, digest: str) -> list:
         lines.append(["CARD_VIDEO_NO_BLOCKS", {}])
     lines.append(["CARD_VIDEO_PREVIEW", {"sha": preview["sha256"], "origin": preview["from_sha256"]}] if preview else ["CARD_VIDEO_NO_PREVIEW", {}])
     lines.extend(_asset_card_lines(doc))
+    lines.extend(audio_lines(doc))
     lines.extend([left_out_key(r), {"id": r["id"]}] for r in doc.get("left_out") or [])
     lines.extend([advice_key(r), {k: v for k, v in advice_fields(r).items() if k in advice_placeholders(r["code"])}] for r in doc.get("advice") or [])
     lines.extend(scan_lines(doc))
@@ -545,6 +626,7 @@ def body(doc: dict, digest: str) -> str:
         lines.append(f"{doc['credits']['count']} pictures need a credit; the credit text is on this computer's page (sha256 {doc['credits']['sha256']})")
     for w in doc.get("web") or []:
         lines.append(f"Found on the web, licence not checked: {w['page_host']}")
+    lines.extend(audio_sentences(doc))
     for r in doc.get("left_out") or []:
         lines.append(f"Left out of the video: {r['id']}, {LEFT_OUT_KIND_WORDS[r['kind']]}, {left_out_reasons(r['kind'])[r['reason']]}")
     lines.extend(advice_sentence(r) for r in doc.get("advice") or [])

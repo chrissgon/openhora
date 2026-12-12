@@ -70,6 +70,8 @@ which the runtime then names on every call. The retired name "hyperframes" is ac
 "stock" (package V9b-3a) is a list of 1 to 8 names of the sources of the class stock:media (providers/stock/<name>.py: the libraries a video's pictures are searched
 in), or [] for none; absent means every source that needs no key. Each licensed source is a widening item, so accept-config stops, shows what the person gives away
 (the search words leave this computer) and needs --widen; until then the search answers `stock_not_accepted`.
+"loudness" (package VQ-P5-2) is {"integrated_lufs": -30 to -5, "true_peak_db": -9 to 0}, each optional: the loudness every render with sound is brought to, in the edit list's `audio` section;
+absent, the renderer's -14 LUFS and -1 dBTP (decision 5 of the VQ-P5 spec). A stored render is never rewritten.
 "consent" (package P6, decision VD17) is a list of up to 4 different words from transcript, intonation, published-frames and render-ocr (absent or [] is off): what of a
 recording may reach a model or a hosted service. Each word is a widening item with a terms version, so accept-config stops, shows its terms and needs --widen; the sender
 calls runtime/ops_media_consent.py `require`, which refuses until the record holds the item. No word covers audio or a frame of a recording.
@@ -790,13 +792,14 @@ def _outbox(value, workbench: str):
     return {"provider": provider, "from": sender}
 
 
-MEDIA_KEYS = ("language", "transcriber_model", "renderer", "references", "stock", "web_refused_hosts", "web_allowed_hosts", "websearch", "consent")      # the settings of a new video (runtime/ops_step_seams.py MEDIA_SETTINGS), the reference videos, the stock sources and the open web's host lists and bounds
+MEDIA_KEYS = ("language", "transcriber_model", "renderer", "references", "stock", "web_refused_hosts", "web_allowed_hosts", "websearch", "consent", "loudness")      # the settings of a new video (runtime/ops_step_seams.py MEDIA_SETTINGS), the reference videos, the stock sources and the open web's host lists and bounds
 STOCK_CLASS = "stock:media"
 STOCK_MAX = 8
 WEB_HOSTS_MAX = 100      # = the open-web provider's CAPS["host_list"] (a test reads that file as text and compares)
 WEB_HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")      # = providers/stock/_net.py HOST_RE (a test reads that file as text and compares)
 WEBSEARCH_DEFAULTS = {"max_per_day": 5, "max_cost_usd": 0.6, "timeout_seconds": 300}      # media.websearch (V9b-3b): the bounds of each web search of a video's media, the ranges of `research`
 MEDIA_CONSENT_WORDS = ("transcript", "intonation", "published-frames", "render-ocr")      # `consent` (VD17, P6): what of a recording may reach a model or a hosted service; no word for audio or for a frame of a recording (D2)
+LOUDNESS_RANGES = {"integrated_lufs": (-30, -5), "true_peak_db": (-9, 0)}      # media.loudness (VQ-P5-2): validity bounds = providers/renderer/edl.schema.json audio.loudness; the default (-14, -1) is the renderer's
 MEDIA_REFERENCES = ("on", "off")      # `references`: absent is off; "on" is a widening (runtime/policy_widening.py), accepted with `accept-config --widen`
 MEDIA_RENDERER_CLASS = "renderer:video"
 MEDIA_LANGUAGE = re.compile(r"[a-z]{2,3}|auto")      # = providers/transcriber/whispercpp.py LANGUAGE (a test reads that file as text and compares)
@@ -828,7 +831,7 @@ def _media(value, workbench: str):
     if value is None:
         return None
     if not isinstance(value, dict) or set(value) - set(MEDIA_KEYS):
-        raise ConfigError("runtime.json media must be an object with the keys language, transcriber_model and renderer, each optional, and references (on or off), stock (a list of sources), web_refused_hosts and web_allowed_hosts (lists of host names) and websearch (the bounds of a web search) and consent (a list of words)")
+        raise ConfigError("runtime.json media must be an object with the keys language, transcriber_model and renderer, each optional, and references (on or off), stock (a list of sources), web_refused_hosts and web_allowed_hosts (lists of host names) and websearch (the bounds of a web search) and consent (a list of words) and loudness (the target of the sound's loudness)")
     out = {}
     if "language" in value:
         found = value["language"]
@@ -865,6 +868,12 @@ def _media(value, workbench: str):
             raise ConfigError("runtime.json media.consent must be a list of different words from %s (an empty list turns it off; each word is accepted with accept-config --widen)"
                               % ", ".join(MEDIA_CONSENT_WORDS))
         out["consent"] = list(found)
+    if "loudness" in value:
+        found = value["loudness"]
+        if not isinstance(found, dict) or not found or set(found) - set(LOUDNESS_RANGES) or not all(
+                type(v) in (int, float) and v == v and abs(v) != float("inf") and LOUDNESS_RANGES[k][0] <= v <= LOUDNESS_RANGES[k][1] for k, v in found.items()):
+            raise ConfigError("runtime.json media.loudness must be an object with integrated_lufs (from -30 to -5) and true_peak_db (from -9 to 0), each optional; absent, the renderer's -14 and -1")
+        out["loudness"] = dict(found)
     for name in ("web_refused_hosts", "web_allowed_hosts"):
         if name in value:
             out[name] = _web_hosts(name, value[name])

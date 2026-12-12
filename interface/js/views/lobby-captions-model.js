@@ -316,3 +316,45 @@ export function scanView(scan) {
   const rows = (Array.isArray(scan.rows) ? scan.rows : []).filter((r) => r && typeof r.sentence === "string").map((r) => ({ sentence: r.sentence, quote: lines(r.quote) }));
   return { state: text(scan.state), heading: text(scan.heading), scope: text(scan.scope), quoteLabel: text(scan.quote_label), rows, cleanLines: lines(scan.clean_lines) };
 }
+
+// --- the sounds of a video (VQ-P5-2): the person's own music and sound effects, chosen from the project's audio library ---
+
+/** The kinds of event that can have a sound effect, in the order the page shows them (= the `event` of the `audio_event` edit). */
+export const AUDIO_EVENTS = ["cut", "card", "keyword", "transition"];
+
+/** The bed of the video: a music item of the library, or null to take it away. */
+export function audioBedEdit(item) {
+  return { op: "audio_bed", item: item || null };
+}
+
+/** The sound effect of one kind of event: an item of the library, or null for none. */
+export function audioEventEdit(event, item) {
+  return { op: "audio_event", event, item: item || null };
+}
+
+/** Take an added sound effect away. */
+export function audioSfxRemoveEdit(id) {
+  return { op: "audio_sfx_remove", id };
+}
+
+/** The sound block of the captions view as the page draws it: the bed, the effect of each event, the added effects and the library by kind. Only strings and numbers are kept; a view
+ *  with no `audio` block (an older answer) reads as no choice and an empty library. */
+export function soundView(audio) {
+  const a = audio && typeof audio === "object" ? audio : {};
+  const text = (v) => (typeof v === "string" ? v : "");
+  const items = (list) => (Array.isArray(list) ? list : []).filter((i) => i && typeof i.id === "string")
+    .map((i) => ({ id: i.id, seconds: typeof i.seconds === "number" ? i.seconds : null, licence: text(i.licence) }));
+  const lib = a.library && typeof a.library === "object" ? a.library : {};
+  const events = a.events && typeof a.events === "object" ? a.events : {};
+  return {
+    bed: a.bed && typeof a.bed.item === "string" ? { item: a.bed.item, missing: Boolean(a.bed.missing) } : null,
+    events: AUDIO_EVENTS.map((event) => ({ event, item: events[event] && typeof events[event].item === "string" ? events[event].item : "", missing: Boolean(events[event] && events[event].missing) })),
+    sfx: (Array.isArray(a.sfx) ? a.sfx : []).filter((r) => r && typeof r.id === "string").map((r) => ({ id: r.id, item: text(r.item), word: Number.isInteger(r.word) ? r.word : null,
+      beat: Number.isInteger(r.beat) ? r.beat : null, missing: Boolean(r.missing), lost: Boolean(r.lost) })),
+    music: items(lib.music),
+    effects: items(lib.sfx),
+  };
+}
+
+/** What the page says when the library is empty: the terminal's `audio-import` takes a path on this computer, which the page never reads. */
+export const AUDIO_IMPORT_LINE = "Add a sound with the terminal command audio-import: --file <path> --sound-kind music or sfx --licence <your own words> --confirm.";

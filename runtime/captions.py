@@ -48,6 +48,15 @@ them into beats.json after alignment.
 two together at most 10); `{"op": "font", "role": "display", "id": "<allow-list id>", "weight": 700}` sets one allow-listed font for one role (display, text or mono) for this
 video only, the identity is not changed. Each is cleared with `"clear": true` (a font with its `role`) and a video that chooses nothing is drawn as before.
 
+`audio_bed`, `audio_event`, `audio_sfx_add`, `audio_sfx_remove` and `audio_sfx_off` are the video's sound choices (VQ-P5-2), kept in `review["audio"]` (`{}` when the person chose none) and
+turned into the edit list's `audio` section by the step kind (runtime/step_media.py `_align`): `{"op": "audio_bed", "item": "calm-loop", "gain_db": -20}` puts a music bed under the speech (`item`
+null removes it; `dropouts` is `turns`, the default, or `none`), `{"op": "audio_event", "event": "cut", "item": "whoosh"}` gives every cut, card, keyword or transition one sound effect (`item`
+null clears it), `{"op": "audio_sfx_add", "id": "s1", "item": "pop", "word": 12}` (or `"beat": 3`) adds one effect at a word or at a beat (`audio_sfx_remove` removes it) and `{"op": "audio_sfx_off",
+"id": "cut-2", "off": true}` leaves out one default row. An `item` is the id of a sound of the project's audio library (runtime/audio_library.py, passed in by the caller as `audio_items`, {id: kind}):
+it must be there, `music` for the bed and `sfx` for the rest (`audio_item_unknown`, `audio_kind`). A word anchor is kept in the numbering of transcript.json, as a transition's is. The compressor
+(`duck`) and the loudness are not the person's here: they stay the renderer's defaults and the project's `media.loudness`. `view` shows the current choices and the library's items by kind; the list of the
+default rows with their frames needs the renderer's timeline, so it is not shown here: it is the render's `audio_drawn` after a render (and the draft of VQ-P11 will show it).
+
 Captions are written AS SPOKEN (a speaker's contractions and slang stay as said): nothing here normalises a spelling. The one change a text goes
 through is the renderer's own hardening (NFC, none of the characters of the categories Cc, Cf, Zl, Zp, Cs, Co, Cn, at most
 40 characters, no space inside a word).
@@ -99,6 +108,11 @@ OPS = {
     "caption": {"block", "position", "clear"},
     "zoom": {"mode", "factor", "push_in", "clear"},
     "font": {"role", "id", "weight", "clear"},
+    "audio_bed": {"item", "gain_db", "dropouts"},
+    "audio_event": {"event", "item"},
+    "audio_sfx_add": {"id", "item", "word", "beat", "gain_db"},
+    "audio_sfx_remove": {"id"},
+    "audio_sfx_off": {"id", "off"},
 }
 WORD_OPS = ("edit", "delete", "merge", "split")
 SLOT_CHOICES = ("keyword", "none", "stock")      # `stock` (V9b-3a): the picture comes from the media set the person approves (runtime/media_stock.py); with no approved pick it reads as `none`
@@ -137,6 +151,14 @@ ANIMATION_BEAT_BASE = 1000     # an added animation's `beat` in beats.json is 10
 BLOCK_NAME = re.compile(r"(oh|hf):[a-z][a-z0-9-]{0,39}")      # = providers/renderer/_blocks.py NAME (a test reads that file as text and compares)
 PRESET_NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")             # = _blocks.py PRESET
 PARAM_NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")              # = _blocks.py PARAM_NAME
+AUDIO_EVENTS = ("cut", "card", "keyword", "transition")      # = providers/renderer/edl.schema.json audio.sfx_by_event (a test compares)
+AUDIO_ITEM = re.compile(r"[a-z0-9-]{1,32}")      # = runtime/audio_library.py ID
+AUDIO_KIND = {"bed": "music", "sfx": "sfx"}      # the kind of library item each place takes
+AUDIO_GAIN = (-60, 12)      # validity: = edl.schema.json audio gain_db (HyperFrames' ceiling)
+AUDIO_DROPOUTS = ("turns", "none")      # what `audio_bed` takes for `dropouts`; "none" is stored as []
+SFX_ID = re.compile(r"s[1-9][0-9]?")      # = edl.schema.json audio.sfx id
+SFX_OFF_ID = re.compile(r"(?:cut|card|keyword|transition)-[A-Za-z0-9_-]{1,32}")      # a default row: `cut-<k>`, `card-<beat id>`, `keyword-<beat id>`, `transition-<transition id>`
+SFX_MAX = 99      # validity: = edl.schema.json audio.sfx and sfx_off maxItems
 PARAMS_MAX = 12                                               # = _blocks.py: at most 12 parameters a block
 PARAM_TEXT_MAX = 240                                          # = the longest text parameter _blocks.py allows
 
@@ -162,7 +184,7 @@ def new_review() -> dict:
     return {"version": REVIEW_VERSION, "revision": 0, "confirmed_retakes": [], "kept_retakes": [], "anchors": {}, "dropped_beats": [],
             "empty_slots": {}, "face_box": None, "cover_offset_ms": 0,
             "theme": "identity", "animations": [], "effects": [], "dropped_punches": [],
-            "transitions": [], "slot_searches": {}, "slot_assets": {}, "caption": {}, "zoom": {}, "fonts": {}}
+            "transitions": [], "slot_searches": {}, "slot_assets": {}, "caption": {}, "zoom": {}, "fonts": {}, "audio": {}}
 
 
 def check_review(value) -> dict:
@@ -201,6 +223,7 @@ def check_review(value) -> dict:
     _check_effects(out["effects"], out["dropped_punches"])
     _check_transitions(out["transitions"])
     _check_choices(out["caption"], out["zoom"], out["fonts"])
+    _check_audio(out["audio"])
     return out
 
 
@@ -223,6 +246,50 @@ def _check_choices(caption, zoom, fonts) -> None:
             role in FONT_ROLES and isinstance(spec, dict) and set(spec) == {"id", "weight"} and isinstance(spec["id"], str) and FONT_ID.fullmatch(spec["id"])
             and _is_int(spec["weight"]) and spec["weight"] in FONT_WEIGHTS for role, spec in fonts.items()):
         raise CaptionError("review_unreadable", "fonts")
+
+
+def _gain(value) -> bool:
+    return _number(value) and AUDIO_GAIN[0] <= value <= AUDIO_GAIN[1]
+
+
+def _check_audio(audio) -> None:
+    """The stored sound choices, closed, or CaptionError("review_unreadable", "audio"): `{}` or any of `bed` ({item, gain_db?, dropouts?: "turns" or []}), `sfx_by_event` (event: item, none
+    of them null and none empty), `sfx_off` (sorted, none twice, at most SFX_MAX) and `sfx` ({id, item, word | beat, gain_db?}, by id number, at most SFX_MAX)."""
+    bad = CaptionError("review_unreadable", "audio")
+    if not isinstance(audio, dict) or set(audio) - {"bed", "sfx_by_event", "sfx_off", "sfx"}:
+        raise bad
+    if "bed" in audio:
+        bed = audio["bed"]
+        if not (isinstance(bed, dict) and "item" in bed and set(bed) <= {"item", "gain_db", "dropouts"} and isinstance(bed["item"], str) and AUDIO_ITEM.fullmatch(bed["item"])
+                and ("gain_db" not in bed or _gain(bed["gain_db"])) and ("dropouts" not in bed or bed["dropouts"] == "turns" or bed["dropouts"] == [])):
+            raise bad
+    if "sfx_by_event" in audio:
+        events = audio["sfx_by_event"]
+        if not (isinstance(events, dict) and events and set(events) <= set(AUDIO_EVENTS) and all(isinstance(v, str) and AUDIO_ITEM.fullmatch(v) for v in events.values())):
+            raise bad
+    if "sfx_off" in audio:
+        off = audio["sfx_off"]
+        if not (isinstance(off, list) and off and len(off) <= SFX_MAX and all(isinstance(i, str) and SFX_OFF_ID.fullmatch(i) for i in off) and off == sorted(set(off))):
+            raise bad
+    if "sfx" in audio:
+        rows = audio["sfx"]
+        if not (isinstance(rows, list) and rows and len(rows) <= SFX_MAX):
+            raise bad
+        seen = set()
+        for row in rows:
+            if not (isinstance(row, dict) and {"id", "item"} <= set(row) and (set(row) - {"id", "item", "gain_db"}) in ({"word"}, {"beat"})):
+                raise bad
+            if not (isinstance(row["id"], str) and SFX_ID.fullmatch(row["id"])) or row["id"] in seen or not (isinstance(row["item"], str) and AUDIO_ITEM.fullmatch(row["item"])):
+                raise bad
+            seen.add(row["id"])
+            if "gain_db" in row and not _gain(row["gain_db"]):
+                raise bad
+            if "word" in row and not (_is_int(row["word"]) and row["word"] >= 0):
+                raise bad
+            if "beat" in row and not (_is_int(row["beat"]) and (0 < row["beat"] <= BEATS_CEILING or ANIMATION_BEAT_BASE < row["beat"] <= ANIMATION_BEAT_BASE + ANIMATIONS_MAX)):
+                raise bad
+        if [r["id"] for r in rows] != sorted((r["id"] for r in rows), key=lambda i: int(i[1:])):
+            raise bad
 
 
 def check_search(value, where: str) -> str:
@@ -460,7 +527,7 @@ def _index(value, n: int, where: str, field: str = "index") -> int:
 
 
 def apply_edits(edited: dict, review: dict, edits, *, revision, proposals: dict, beats, slots, limits=None, animate=None, punches=None, stock=None,
-                caption_blocks=None, zoom_defaults=None, font_ids=None) -> tuple:
+                caption_blocks=None, zoom_defaults=None, font_ids=None, audio_items=None) -> tuple:
     """(edited transcript, review, counts) after `edits`, or a CaptionError with nothing changed (both inputs are copied).
 
     edited      the current transcript.edited.json
@@ -481,6 +548,8 @@ def apply_edits(edited: dict, review: dict, edits, *, revision, proposals: dict,
     caption_blocks  the names of the catalogue's caption blocks the engine draws (P2a): a `caption` edit names one of them; None refuses every block (`caption_unavailable`)
     zoom_defaults   {"factor", "push_in"} the renderer's own defaults (ZOOM_DEFAULTS when None): the combined bound of a `zoom` edit is checked on the merged values
     font_ids        {allow-list font id: its weight} (a set of ids is read as weight 500 each): a `font` edit names one of them; None refuses every id (`unknown_font`)
+    audio_items     {library item id: its kind, `music` or `sfx`} (VQ-P5-2): an `audio_*` edit that names an item takes one of them, of the kind the place needs; None means an empty library
+                    (`audio_item_unknown`)
     counts      {"edited", "split", "merged", "deleted"}: how many words each kind of edit touched; never a text."""
     limits = dict({"word_chars_max": WORD_CHARS_MAX, "words_max": WORDS_MAX}, **(limits or {}))
     review = check_review(review)
@@ -501,7 +570,7 @@ def apply_edits(edited: dict, review: dict, edits, *, revision, proposals: dict,
             decisions.append((op, edit, where))
     out_review = copy.deepcopy(review)
     for op, edit, where in decisions:
-        _decide(op, edit, where, words, out_review, proposals, beats, slots, animate, punches, stock, (caption_blocks, zoom_defaults, font_ids))
+        _decide(op, edit, where, words, out_review, proposals, beats, slots, animate, punches, stock, (caption_blocks, zoom_defaults, font_ids), audio_items)
     out, counts = _rebuild(edited, actions, limits)
     _check_grades_apart(out["words"], out_review)
     _check_transitions_apart(out["words"], out_review)
@@ -561,7 +630,8 @@ def _stock_slot(value, where: str, slots, review: dict) -> str:
     return value
 
 
-def _decide(op: str, edit: dict, where: str, words: list, review: dict, proposals: dict, beats, slots, animate=None, punches=None, stock=None, choices=(None, None, None)) -> None:
+def _decide(op: str, edit: dict, where: str, words: list, review: dict, proposals: dict, beats, slots, animate=None, punches=None, stock=None, choices=(None, None, None),
+            audio_items=None) -> None:
     if op == "retake":
         rid = edit.get("id")
         if not isinstance(rid, str) or rid not in proposals or type(edit.get("confirmed")) is not bool:
@@ -655,6 +725,98 @@ def _decide(op: str, edit: dict, where: str, words: list, review: dict, proposal
         _decide_transition(edit, where, words, review, beats)
     elif op in ("caption", "zoom", "font"):
         _decide_choice(op, edit, where, review, *choices)
+    elif op.startswith("audio_"):
+        _decide_audio(op, edit, where, words, review, beats, audio_items)
+
+
+def _library_item(value, place: str, where: str, audio_items) -> str:
+    """The id of a library item for `place` (`bed` takes music, `sfx` a sound effect): `bad_choice` for a value that is not an id, `audio_item_unknown` for one the library does not hold,
+    `audio_kind` for one of the other kind."""
+    if not isinstance(value, str) or not AUDIO_ITEM.fullmatch(value):
+        raise CaptionError("bad_choice", f"{where}.item")
+    found = (audio_items or {}).get(value)
+    if found is None:
+        raise CaptionError("audio_item_unknown", f"{where}.item")
+    if found != AUDIO_KIND[place]:
+        raise CaptionError("audio_kind", f"{where}.item")
+    return value
+
+
+def _audio_gain(edit: dict, where: str):
+    if not _gain(edit["gain_db"]):
+        raise CaptionError("bad_gain", f"{where}.gain_db")
+    return edit["gain_db"]
+
+
+def _tidy_audio(audio: dict) -> None:
+    """Take out every empty part, so a review with no sound choice holds `{}` and nothing else."""
+    for key in ("sfx_by_event", "sfx_off", "sfx"):
+        if key in audio and not audio[key]:
+            del audio[key]
+
+
+def _decide_audio(op: str, edit: dict, where: str, words: list, review: dict, beats, audio_items) -> None:
+    audio = review["audio"]
+    if op == "audio_bed":
+        if "item" not in edit:
+            raise CaptionError("bad_edit", where)
+        if edit["item"] is None:
+            if set(edit) != {"op", "item"}:
+                raise CaptionError("unknown_field", where)
+            audio.pop("bed", None)
+            return
+        bed = dict(audio.get("bed") or {})
+        bed["item"] = _library_item(edit["item"], "bed", where, audio_items)
+        if "gain_db" in edit:
+            bed["gain_db"] = _audio_gain(edit, where)
+        if "dropouts" in edit:
+            if edit["dropouts"] not in AUDIO_DROPOUTS:
+                raise CaptionError("bad_choice", f"{where}.dropouts")
+            bed["dropouts"] = "turns" if edit["dropouts"] == "turns" else []
+        audio["bed"] = bed
+    elif op == "audio_event":
+        if edit.get("event") not in AUDIO_EVENTS or "item" not in edit:
+            raise CaptionError("bad_choice", f"{where}.event")
+        events = dict(audio.get("sfx_by_event") or {})
+        if edit["item"] is None:
+            events.pop(edit["event"], None)
+        else:
+            events[edit["event"]] = _library_item(edit["item"], "sfx", where, audio_items)
+        audio["sfx_by_event"] = events
+    elif op == "audio_sfx_add":
+        rows = list(audio.get("sfx") or [])
+        ident = edit.get("id")
+        if not isinstance(ident, str) or not SFX_ID.fullmatch(ident) or any(r["id"] == ident for r in rows):
+            raise CaptionError("bad_choice", f"{where}.id")
+        if len(rows) >= SFX_MAX:
+            raise CaptionError("too_many_sfx", where)
+        row = {"id": ident, "item": _library_item(edit.get("item"), "sfx", where, audio_items)}
+        if ("word" in edit) == ("beat" in edit):
+            raise CaptionError("bad_edit", where)
+        if "word" in edit:
+            row["word"] = origin_span(words, _index(edit["word"], len(words), where, "word"), edit["word"])[0]
+        else:
+            n, added = edit["beat"], {a["id"] for a in review["animations"]}
+            if not _is_int(n) or not (n in beats or (n > ANIMATION_BEAT_BASE and f"a{n - ANIMATION_BEAT_BASE}" in added)):
+                raise CaptionError("unknown_beat", f"{where}.beat")
+            row["beat"] = n
+        if "gain_db" in edit:
+            row["gain_db"] = _audio_gain(edit, where)
+        audio["sfx"] = sorted(rows + [row], key=lambda r: int(r["id"][1:]))
+    elif op == "audio_sfx_remove":
+        if not any(r["id"] == edit.get("id") for r in audio.get("sfx") or []):
+            raise CaptionError("unknown_sfx", f"{where}.id")
+        audio["sfx"] = [r for r in audio["sfx"] if r["id"] != edit["id"]]
+    elif op == "audio_sfx_off":
+        ident = edit.get("id")
+        if not isinstance(ident, str) or not SFX_OFF_ID.fullmatch(ident) or type(edit.get("off")) is not bool:
+            raise CaptionError("bad_choice", f"{where}.id")
+        off = set(audio.get("sfx_off") or [])
+        if edit["off"] and ident not in off and len(off) >= SFX_MAX:
+            raise CaptionError("too_many_sfx", where)
+        off.add(ident) if edit["off"] else off.discard(ident)
+        audio["sfx_off"] = sorted(off)
+    _tidy_audio(audio)
 
 
 def _decide_choice(op: str, edit: dict, where: str, review: dict, caption_blocks, zoom_defaults, font_ids) -> None:
@@ -975,12 +1137,13 @@ def _shot_openers(proposal_edl: dict) -> set:
     return {index for k, index in opens.items() if k >= 1}
 
 
-def view(edited: dict, review: dict, proposal_edl: dict, proposal_beats: dict, assets: dict) -> dict:
+def view(edited: dict, review: dict, proposal_edl: dict, proposal_beats: dict, assets: dict, library=None) -> dict:
     """The caption review as the page reads it (`captions-read`): the transcript as caption chunks, the retakes proposed
     (struck through, to confirm or reject), the words whose timing the renderer adjusted, each beat with its matched words and
     score (below the threshold flagged), the words left out of the captions, and what the person has decided. Built from the
     proposal edit list and beats (made on transcript.json before the review) and re-mapped onto the edited words. `assets`
-    maps a slot id to the file facts of an upload ({"name", "type", "sha256"}) or None.
+    maps a slot id to the file facts of an upload ({"name", "type", "sha256"}) or None. `library` (VQ-P5-2) is the project's audio items as `audio_library.listing` gives them (id, kind,
+    seconds, licence, ...): the view's `audio` block holds the current choices (a choice whose item is no longer in the library is `missing`) and the library's items by kind for the pickers.
 
     The words are the person's own text. The numbers are counts and indices. The write side takes no time."""
     words = edited["words"]
@@ -1091,19 +1254,40 @@ def view(edited: dict, review: dict, proposal_edl: dict, proposal_beats: dict, a
                    "search": (found.get(slot) or {}).get("search"), "want": (found.get(slot) or {}).get("want"),
                    "pick": review["slot_assets"].get(slot), "animation": a["id"]}
                   for a in review["animations"] if "asset_param" in a for slot, param in zip(animation_slots(a), [a["asset_param"]] + a.get("more_params", []))]
+    audio = _audio_view(review, words, library or [], known)
     unplaced_rows = [{"index": u["index"], "word": (span_current(words, u["index"], u["index"]) or (None,))[0], "start": u["start"],
                       "end": u["end"]} for u in unplaced.values()]
     return {"revision": review["revision"], "words": shown, "chunks": chunks, "segments": segments, "retakes": retakes,
             "beats": beats, "slots": slot_rows, "unplaced": unplaced_rows, "threshold": threshold, "face_box": review["face_box"],
             "cover_offset_ms": review["cover_offset_ms"], "theme": review["theme"], "caption": review["caption"], "zoom": review["zoom"],
             "fonts": review["fonts"], "animations": animations,
-            "effects": effects, "punches": punches, "transitions": transitions,
+            "effects": effects, "punches": punches, "transitions": transitions, "audio": audio,
             "counts": {"words": len(words), "edited": sum(1 for w in shown if w["edited"]), "estimated": sum(1 for w in shown if w["estimated"]),
                        "timing_adjusted": sum(1 for w in shown if w["timing_adjusted"]), "unplaced": len(unplaced_rows),
                        "retakes": len(retakes), "confirmed": len(confirmed), "beats": len(beats),
                        "below_threshold": sum(1 for b in beats if b["below_threshold"]),
                        "animations": len(review["animations"]), "effects": len(review["effects"]),
                        "transitions": len(review["transitions"])}}
+
+
+def _audio_view(review: dict, words: list, library: list, known: set) -> dict:
+    """The `audio` block of the view: the choices (`bed`, `events`, `off`, `sfx`), each item marked `missing` when the library no longer holds it, and `library`, the items by kind."""
+    held = {i["id"]: i["kind"] for i in library}
+    audio = review["audio"]
+    bed = audio.get("bed")
+    sfx = []
+    for row in audio.get("sfx") or []:
+        out = {"id": row["id"], "item": row["item"], "gain_db": row.get("gain_db"), "missing": row["item"] not in held}
+        if "word" in row:
+            now = span_current(words, row["word"], row["word"])
+            out.update(word=now and now[0], beat=None, lost=now is None)
+        else:
+            out.update(word=None, beat=row["beat"], lost=row["beat"] not in known)
+        sfx.append(out)
+    return {"bed": None if bed is None else {"item": bed["item"], "gain_db": bed.get("gain_db"), "dropouts": bed.get("dropouts", "turns"), "missing": bed["item"] not in held},
+            "events": {e: {"item": audio["sfx_by_event"][e], "missing": audio["sfx_by_event"][e] not in held} if e in (audio.get("sfx_by_event") or {}) else None for e in AUDIO_EVENTS},
+            "off": list(audio.get("sfx_off") or []), "sfx": sfx,
+            "library": {kind: [{k: i[k] for k in ("id", "kind", "seconds", "licence")} for i in library if i["kind"] == kind] for kind in ("music", "sfx")}}
 
 
 # --- what the later steps are given -------------------------------------------------------------------------------------------
@@ -1240,4 +1424,28 @@ def effects_current(review: dict, edited: dict, live: set) -> tuple:
         else:
             lost.append(item["id"])
     out.sort(key=lambda e: (e["word_from"], int(e["id"][1:])))
+    return out, lost
+
+
+def audio_current(review: dict, edited: dict, live: set, beats: dict) -> tuple:
+    """([{"id", "item", "word"|"beat", "gain_db"?}] as the edit list's `audio.sfx` reads them, lost ids). A word anchor goes to the first of the edited words that stand for its origin
+    word and is live in the final edit list (the index of the edit list's `words`); a beat anchor goes to the `id` of the entry of beats.json (`overlays` or `layouts`, after the person's
+    drops and the added animations) whose `beat` is its number. A row with no such word or entry is lost. By id number."""
+    words = edited["words"]
+    ids = {}
+    for entry in (beats.get("overlays") or []) + (beats.get("layouts") or []):
+        ids.setdefault(entry.get("beat"), entry.get("id"))
+    out, lost = [], []
+    for row in review["audio"].get("sfx") or []:
+        if "word" in row:
+            now = span_current(words, row["word"], row["word"])
+            inside = [i for i in range(now[0], now[1] + 1) if i in live] if now else []
+            anchor = {"word": inside[0]} if inside else None
+        else:
+            anchor = {"beat": ids[row["beat"]]} if row["beat"] in ids else None
+        if anchor is None:
+            lost.append(row["id"])
+        else:
+            out.append(dict({"id": row["id"], "item": row["item"]}, **anchor, **({"gain_db": row["gain_db"]} if "gain_db" in row else {})))
+    out.sort(key=lambda r: int(r["id"][1:]))
     return out, lost

@@ -85,6 +85,7 @@ import effects  # noqa: E402
 import isolated  # noqa: E402
 import item_refs  # noqa: E402
 import media  # noqa: E402
+import audio_library  # noqa: E402
 import media_stock  # noqa: E402
 import files_document  # noqa: E402
 import mail_address  # noqa: E402
@@ -716,15 +717,15 @@ def renderer(root: str):
 
 MEDIA_ENGINE_CLASSES = {"transcriber:speech": ("transcribe",),
                         "renderer:video": ("analyse", "base", "align", "check", "render", "cover", "still", "preview", "verify",
-                                           "block-params", "storyboard", "asset-sheet", "scan")}     # block-params: the renderer's checker of a block's parameters, on the host, for "Add an animation" (V1b3, VD15); storyboard: a still per beat of a post's script, no recording (V5-1, VD14; runtime/ops_media_storyboard.py asks the ffmpeg engine only)
+                                           "block-params", "storyboard", "asset-sheet", "scan", "audio-normalise")}     # block-params: the renderer's checker of a block's parameters, on the host, for "Add an animation" (V1b3, VD15); storyboard: a still per beat of a post's script, no recording (V5-1, VD14; runtime/ops_media_storyboard.py asks the ffmpeg engine only)
 MEDIA_RENDERER_CLASS = "renderer:video"
 MEDIA_REFERENCES = ("shared/references/video-presets.json",)      # the workbench files a media step may name for the engine
-MEDIA_SETTINGS = ("transcriber_model", "language", "renderer")                # the `media` settings of a project (the defaults are the kind's: runtime/step_media.py)
+MEDIA_SETTINGS = ("transcriber_model", "language", "renderer", "loudness")                # the `media` settings of a project (the defaults are the kind's: runtime/step_media.py)
 MEDIA_CHECKER_SKILL, MEDIA_CHECKER_SCRIPT = "mkt-social-copy", "check_script.py"      # the checker the renderer's `align` stages and runs in its container; named, never imported
 PLATFORM_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 PLATFORM_FILE_MAX = 1024 * 1024
 REFUSAL_LINE = re.compile(r"refused: ([a-z_]{1,40}) ([A-Za-z0-9_.:\[\]-]{1,80})")   # the renderer's first line of a refusal (providers/renderer/ffmpeg.py main)
-REASON_VERBS = ("block-params",)      # the one verb whose closed refusal is kept: it names a parameter the person typed, never its value
+REASON_VERBS = ("block-params", "audio-normalise")      # the verbs whose closed refusal is kept: `block-params` names a parameter the person typed, `audio-normalise` (VQ-P5-2) a code of its closed list (audio_type, audio_too_long, audio_unreadable, audio_corrupt) and the field `input`, never a value
 
 
 def _media_error(e) -> "StepServiceError":
@@ -752,6 +753,31 @@ class MediaStore:
             return dict(media_stock.read_scan(self._data, rid)["assets"])
         except Exception:      # the scan of a set is a warning: a file that cannot be read declares nothing
             return {}
+
+    def audio_items(self, ids) -> dict:
+        """The library items (runtime/audio_library.py) named by `ids`, {id: item}: a read for the sounds of a video (VQ-P5-2). An id the library does not hold is `not_found`; a damaged index
+        is `unreadable`. Nothing is written."""
+        try:
+            held = {i["id"]: i for i in audio_library.items(self._data)}
+        except audio_library.LibError as e:
+            raise StepServiceError(e.code if e.code in ("not_found",) else "unreadable") from None
+        if any(i not in held for i in ids):
+            raise StepServiceError("not_found")
+        return {i: dict(held[i]) for i in ids}
+
+    def audio_path(self, item: dict) -> str:
+        """The path of a library item's file, for the render's `--audio` flag (a plain file opened without following a link)."""
+        try:
+            return audio_library.path_of(self._data, item)
+        except audio_library.LibError as e:
+            raise StepServiceError("not_found" if e.code == "not_found" else "unreadable") from None
+
+    def audio_sha256(self, item: dict) -> str:
+        """The sha256 of a library item's file as it is now."""
+        try:
+            return audio_library.sha256_of(self._data, item)
+        except audio_library.LibError as e:
+            raise StepServiceError("not_found" if e.code == "not_found" else "unreadable") from None
 
     def raw(self, rid: str) -> str:
         try:

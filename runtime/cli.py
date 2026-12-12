@@ -30,6 +30,10 @@ Usage:
   python3 runtime/cli.py video-media-approve --project <dir> --task <id> [--hash <sha256>]
   python3 runtime/cli.py video-credits --project <dir> --task <id>
   python3 runtime/cli.py video-render-scan --project <dir> --task <id>
+  python3 runtime/cli.py audio-import --project <dir> --file <path> --sound-kind music|sfx --licence <your words> [--sound <id>] [--confirm]
+  python3 runtime/cli.py audio-list --project <dir>
+  python3 runtime/cli.py audio-remove --project <dir> --sound <id> [--confirm]
+  python3 runtime/cli.py video-audio-approve --project <dir> --task <id> [--hash <sha256>]
   python3 runtime/cli.py video-media-websearch --project <dir> --task <id> [--confirm]
   python3 runtime/cli.py video-media-approve-asset --project <dir> --task <id> --slot <id> --sha256 <sha256> [--confirm-digits <12 hex digits>]
   python3 runtime/cli.py video-media-scan-explain --project <dir> --task <id> [--confirm] [--render]
@@ -238,6 +242,13 @@ video-media-approve prints the media set of a new video (--task <id>): each pict
           the caption) and the files that need an approval of their own; with --hash <the set's sha256> it approves exactly that set. A pick changed afterwards voids it, and
           the video cannot continue while a pick is not approved.
 video-render-scan prints what the scan of the finished render of a new video read that the edit did not draw (--task <id>), as text read by the computer and not checked.
+audio-import adds one of your own sound files (--file) to the project's audio library, kept outside the project and outside git (--sound-kind music for a bed under the speech, sfx for an
+          effect; --licence is your own words, 1 to 120 characters, shown when a video that uses the sound is approved and delivered). Without --confirm it stores nothing and prints
+          what would be stored; with --confirm the renderer makes the file a 48 kHz stereo WAV of at most 600 seconds. The same file again is the same sound.
+audio-list prints the sounds of the audio library: id, kind, length, licence and source.
+audio-remove removes one sound for good (--sound); without --confirm it removes nothing. It is refused while a video that has not ended has approved sounds that name it.
+video-audio-approve prints the sounds chosen in the caption review of a new video (--task <id>): each one's kind, licence and sha256 and the set's sha256; with --hash <the set's
+          sha256> it approves exactly that set. A sound changed afterwards voids it, and the video cannot continue while its sounds are not approved.
 video-credits prints the credits record of the media set approved for a new video (--task <id>); it is kept a year after the approval.
 video-media-websearch searches the open web for pictures for the slots of a new video that waits at the caption review (--task <id>), when the project's media.stock lists the
           open-web source and its item was accepted with accept-config --widen. Without --confirm it sends nothing and prints the words that would be sent to the web search of the model

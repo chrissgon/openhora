@@ -13,6 +13,7 @@ import { hostOf, onLoopback, LAN_MEDIA } from "../cards/deliver.js";
 import {
   selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation,
   fieldsOf, paramsOf, WHY_TEXT, canEdit, RETAKE_REASONS, retakeState, wordsText,
+  audioBedEdit, audioEventEdit, audioSfxRemoveEdit, soundView, AUDIO_IMPORT_LINE,
   slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
 } from "./lobby-captions-model.js";
 
@@ -113,6 +114,7 @@ export function createCaptionReview(env) {
   let mediaPreview = null;     // the answer of video-media-find without confirm: the words and the sources a search would use
   let mediaFound = null;       // the answer of video-media-find with confirm: the candidates per slot
   let mediaFetched = null;     // the answer of video-media-fetch-picks
+  let audioApproval = null;    // the answer of video-audio-approve: the set of sounds to read, or the approval
   let mediaApproval = null;    // the answer of video-media-approve without a hash: the set to read
   let webPreview = null;       // the answer of video-media-websearch without confirm: the words that would go to the model's web search
   let explainPreview = null;   // the answer of video-media-scan-explain without confirm: the text that would go to the model that explains it, and which model
@@ -256,6 +258,7 @@ export function createCaptionReview(env) {
       await env.api.captionsEdit(project(), task, data.view.revision, list);
       if (mine !== generation) return;
       edited = true;
+      audioApproval = null;      // an edit may have changed the sounds: the approval is read again
       addFor = null;
       catalogueOpen = false;
       formProblem = "";
@@ -595,6 +598,51 @@ export function createCaptionReview(env) {
 
   function sheetImage(name, alt) {
     return sheetUrls[name] ? h("img", { class: "wb-cr-still wb-cr-sheet", src: sheetUrls[name], alt }) : null;
+  }
+
+  function pickOf(label, current, choices, onPick) {
+    const select = h("select", { class: "wb-select wb-cr-field", "aria-label": label }, h("option", { value: "" }, "none"), ...choices.map((i) => h("option", { value: i.id }, i.id)));
+    select.value = choices.some((i) => i.id === current) ? current : "";
+    select.disabled = busy;
+    select.addEventListener("change", () => onPick(select.value));
+    return h("label", { class: "wb-cr-label" }, label, select);
+  }
+
+  function readSounds() {
+    return mediaStep(() => env.api.videoAudioApprove(project(), task), false, async (result) => { audioApproval = result; });
+  }
+
+  function approveSounds() {
+    const read = audioApproval;
+    return mediaStep(() => env.api.videoAudioApprove(project(), task, read.sha256), false, async (result) => {
+      audioApproval = result && result.approved ? Object.assign({}, result, { set: read.set, needed: true }) : result;
+      mediaLine = result && result.approved ? "The sounds are approved." : "";
+    });
+  }
+
+  function soundSection(view) {
+    if (!mediaMay("video-audio-approve")) return null;
+    const s = soundView(view.audio);
+    const parts = [h("p", { class: "wb-steps-note wb-cr-note", text: "Music and sound effects come from your own library; nothing leaves this computer." })];
+    if (!s.music.length && !s.effects.length) {
+      parts.push(h("p", { class: "wb-cr-line", text: "Your audio library is empty." }), h("p", { class: "wb-steps-note wb-cr-note", text: AUDIO_IMPORT_LINE }));
+      return section("Sound", ...parts);
+    }
+    parts.push(pickOf("Music under the speech", s.bed ? s.bed.item : "", s.music, (item) => sendEdit(audioBedEdit(item))));
+    for (const e of s.events) parts.push(pickOf(`Sound effect at each ${e.event}`, e.item, s.effects, (item) => sendEdit(audioEventEdit(e.event, item))));
+    for (const r of s.sfx) {
+      const where = r.word !== null ? `word ${r.word}` : `beat ${r.beat}`;
+      parts.push(h("p", { class: "wb-cr-line", text: `Added effect ${r.id}: ${r.item} at ${where}${r.lost ? " (its place is gone)" : ""}${r.missing ? " (not in the library any more)" : ""}` }),
+        h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(audioSfxRemoveEdit(r.id)))));
+    }
+    const chosen = Boolean(s.bed) || s.events.some((e) => e.item) || s.sfx.length > 0;
+    parts.push(h("div", { class: "wb-cr-actions" }, button("Read the sounds", readSounds, { disabled: !chosen })));
+    if (audioApproval && audioApproval.needed) {
+      parts.push(h("p", { class: "wb-cr-line", text: audioApproval.approved ? "These sounds are approved." : `These sounds have the hash ${audioApproval.sha256}.` }));
+      for (const line of Array.isArray(audioApproval.lines) ? audioApproval.lines : []) if (typeof line === "string") parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: line }));      // the person's own words, drawn as text
+      if (!audioApproval.approved) parts.push(h("div", { class: "wb-cr-actions" }, button("Approve these sounds", approveSounds)));
+    }
+    return section("Sound", ...parts);
   }
 
   function mediaSection(view) {
@@ -986,7 +1034,7 @@ export function createCaptionReview(env) {
       if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));
       if (failure) parts.push(h("p", { class: "notice pui-soft pui-error wb-notice-card", role: "alert", text: failure }));
       const still = stillSection();
-      for (const piece of [still, wordsSection(view), retakesSection(view), beatsSection(view), animationsSection(view), mediaSection(view), fixedSection(view)]) if (piece) parts.push(piece);
+      for (const piece of [still, wordsSection(view), retakesSection(view), beatsSection(view), animationsSection(view), mediaSection(view), soundSection(view), fixedSection(view)]) if (piece) parts.push(piece);
     }
     if (!data) {
       if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));

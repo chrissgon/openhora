@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = []
+# ///
+"""The set of sounds a video uses, and the hash the person approves (package VQ-P5-2). Pure: no file is read, no store is opened and no provider is called, so the step kind
+(runtime/step_media.py, limit L30: it imports no module that calls a provider) and the operation that approves (runtime/ops_audio.py `video_audio_approve`) share one definition of the
+document and of its hash and no copy has to be compared.
+
+The set document is `{"version": 1, "task", "audio", "items"}`: `audio` is the review's sound choices as they are (`review["audio"]`: the bed, the effects by event, the effects left out,
+the added effects), and `items` holds, for every library item the choices name, `{id, kind, sha256, licence, source}` sorted by id: what the file is (its hash), what kind of sound it is, and
+what the person said of its licence. The approval hash is the sha256 of the document's canonical JSON (keys sorted, no spaces, no escaping of non-ASCII characters): it moves when a choice, a
+file, a licence or a source moves. The approval itself, `audio-approved.json` of the recording, is `{hash, at, task, items}` and is written by the operation only.
+
+A review that names no sound (`has_choices` false) needs no approval and the step adds nothing to the edit list or to the render's arguments.
+
+Standard library only. Runs on Python 3.9.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+
+VERSION = 1
+ITEM_KEYS = ("id", "kind", "sha256", "licence", "source")
+
+
+def has_choices(audio) -> bool:
+    """Whether the review's `audio` names a sound: a bed, an effect for an event, or an added effect. `sfx_off` alone leaves out rows of nothing and is not a choice."""
+    if not isinstance(audio, dict):
+        return False
+    return bool(audio.get("bed") or any(audio.get("sfx_by_event", {}).values()) or audio.get("sfx"))
+
+
+def names(audio) -> list:
+    """The library items the choices name, each once, sorted: the bed, the event effects and the added effects."""
+    found = set()
+    if isinstance(audio, dict):
+        if isinstance(audio.get("bed"), dict):
+            found.add(audio["bed"]["item"])
+        found.update(v for v in (audio.get("sfx_by_event") or {}).values() if isinstance(v, str))
+        found.update(r["item"] for r in audio.get("sfx") or [])
+    return sorted(found)
+
+
+def set_document(task, audio: dict, items: dict) -> dict:
+    """The document the person approves: `items` is {id: the library item (a dict with at least ITEM_KEYS)} for every name in `names(audio)`; an item the choices name and `items` lacks is a
+    KeyError, which the caller turns into its own refusal first."""
+    return {"version": VERSION, "task": task, "audio": audio, "items": [{k: items[n][k] for k in ITEM_KEYS} for n in names(audio)]}
+
+
+def canonical(doc) -> bytes:
+    return json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
+def set_hash(doc: dict) -> str:
+    """The sha256 of the set document's canonical JSON: the hash an approval binds."""
+    return hashlib.sha256(canonical(doc)).hexdigest()
+
+
+def approval_matches(doc: dict, approved) -> bool:
+    """Whether `approved` (the file `audio-approved.json`) is the approval of this document: its hash is the document's and its task is the document's."""
+    return isinstance(approved, dict) and approved.get("hash") == set_hash(doc) and approved.get("task") == doc["task"] and type(approved.get("task")) is int
+
+
+if __name__ == "__main__":
+    import sys
+    print(__doc__.strip(), file=sys.stdout if sys.argv[1:] in (["--help"], ["-h"]) else sys.stderr)
+    sys.exit(0 if sys.argv[1:] in (["--help"], ["-h"]) else 2)

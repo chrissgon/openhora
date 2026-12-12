@@ -1,0 +1,10 @@
+{
+  "package": "vq-p5-2",
+  "table": {
+    "CARD_VIDEO_AUDIO_COUNTS": "Sound: {music} music, {effects} effects",
+    "CARD_VIDEO_AUDIO_LOUDNESS": "Loudness: {lufs} LUFS integrated, {peak} dBTP true peak",
+    "VID_AUDIO_NOT_APPROVED": "Approve the sounds, or clear them, before you continue.",
+    "VID_AUDIO_LINE_MUSIC": "Music: {id}, {source}, licence: {licence}, sha256 {sha}",
+    "VID_AUDIO_LINE_SFX": "Sound effect: {id}, {source}, licence: {licence}, sha256 {sha}"
+  }
+}
