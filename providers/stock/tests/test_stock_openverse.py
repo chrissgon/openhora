@@ -73,10 +73,11 @@ def test_the_committed_source_file_holds_the_approved_values_and_is_ready(tmp_pa
     assert committed["licences"] == {"cc0 1.0": "cc0-1.0", "pdm 1.0": "pdm-1.0", "by 4.0": "cc-by-4.0", "by 3.0": "cc-by-3.0", "by 2.5": "cc-by-2.5",
                                      "by 2.0": "cc-by-2.0"}
     assert committed["licence_url"] == "https://docs.openverse.org/terms_of_service.html" and committed["terms_read_on"] == "2026-11-11"
-    assert committed["api"] == {"host": "api.openverse.org", "search_image": "/v1/images/", "search_clip": None, "item_image": "/v1/images/{item}/", "item_clip": None}
+    # the audio fields (VQ-P5-3a) are null until the maintainer fills them: the picture fields are compared here, the audio ones in test_stock_openverse_audio.py
+    assert {k: v for k, v in committed["api"].items() if k not in _stock.AUDIO_API_KEYS} == {"host": "api.openverse.org", "search_image": "/v1/images/", "search_clip": None, "item_image": "/v1/images/{item}/", "item_clip": None}
     assert committed["media_hosts"] == ["api.openverse.org", "live.staticflickr.com", "upload.wikimedia.org"] and committed["redirect_hosts"] == []
     assert committed["path_patterns"]["preview"] == "^/v1/images/[0-9a-f-]{36}/thumb/$" and committed["path_patterns"]["clip"] is None
-    assert committed["rendition"] == {"preview": "thumbnail", "image": "url", "clip": None}
+    assert {k: v for k, v in committed["rendition"].items() if k not in _stock.AUDIO_KIND_KEYS} == {"preview": "thumbnail", "image": "url", "clip": None}
     assert committed["cache_seconds"] == 86400 and committed["credit_line"] == "{title} by {author}, {licence}, via Openverse"
     ready = _stock.read_source(str(COMMITTED), COMMITTED_TODAY, "openverse", None)       # no refusal: the file is ready
     assert set(ready["_patterns"]) == {"preview", "image"}

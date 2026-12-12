@@ -38,7 +38,8 @@ LICENCES_ACCEPTED = ("pexels-license", "pixabay-content-license", "cc0-1.0", "pd
 LICENCES_CREDIT = ("cc-by-4.0", "cc-by-3.0", "cc-by-2.5", "cc-by-2.0")
 UNVERIFIED = "unverified"     # the licence id of a candidate of the `unverified` tier: never in LICENCES_ACCEPTED
 TIERS = ("library", "per-item", "unverified")
-KINDS = ("image", "clip")
+KINDS = ("image", "clip", "sfx", "music")
+AUDIO_KINDS = ("sfx", "music")        # VQ-P5-3a: sound effects and music; an audio search carries metadata only, and `fetch` downloads the one file
 SECRET_IN = ("header", "query", "none")
 
 # The query rule (4.4): English, ASCII letters, 1 to 6 words; no @ . / : or digit.
@@ -56,15 +57,18 @@ CAPS = {
     "preview_bytes": MIB,
     "image_bytes": 16 * MIB, "image_seconds": 60,
     "clip_bytes": 120 * MIB, "clip_seconds": 180,
+    "sfx_bytes": 8 * MIB, "sfx_seconds": 60,
+    "music_bytes": 32 * MIB, "music_seconds": 180,
     "text": 120,                    # characters of a title or an author
     "page": 300,
     "per_page_max": 18,
 }
-FLOOR = {"image": (1080, 1350), "clip_short_side": 1080, "clip_min_seconds": 2, "clip_max_seconds": 60}
+FLOOR = {"image": (1080, 1350), "clip_short_side": 1080, "clip_min_seconds": 2, "clip_max_seconds": 60,
+         "sfx": (0.1, 30), "music": (20, 600)}      # audio: the shortest and the longest length in seconds a candidate may have (600 = the library's SECONDS_MAX)
 TERMS_MAX_DAYS = 365
 CACHE_MAX_SECONDS = 7 * 86400
 CACHE_MAX_BYTES = 2 * MIB      # what cache_put writes and cache_get reads: one number
-TYPES = {"image": ("image/jpeg", "image/png"), "clip": ("video/mp4",)}
+TYPES = {"image": ("image/jpeg", "image/png"), "clip": ("video/mp4",), "sfx": ("audio/mpeg", "audio/ogg"), "music": ("audio/mpeg", "audio/ogg")}
 PREVIEW_TYPES = ("image/jpeg", "image/png")
 DEFAULT_JOBS = 3
 
@@ -75,9 +79,13 @@ EXIT = {"source_not_ready": 3, "terms_stale": 3, "no_key": 3, "query_refused": 2
 
 SOURCE_KEYS = ("source", "licence_tier", "licence", "licences", "licence_url", "terms_read_on", "secret", "secret_in", "api", "media_hosts",
                "redirect_hosts", "path_patterns", "rendition", "cache_seconds", "credit_line", "kinds")
+OPTIONAL_KEYS = ("warning",)      # a source file may carry `warning`: one line of at most 200 printable characters, or null (VQ-P5-3a); a file without the key reads as null
+WARNING_MAX = 200
 OPEN_KEYS = ("source", "licence_tier", "secret_in", "kinds", "terms_read_on")      # the whole source file of an open-web source (sources/web.json)
 API_KEYS = ("host", "search_image", "search_clip", "item_image", "item_clip")
 KIND_KEYS = ("preview", "image", "clip")
+AUDIO_API_KEYS = ("search_sfx", "search_music", "item_sfx", "item_music")      # optional keys of `api`: absent reads as null, and a source that serves the kind needs them
+AUDIO_KIND_KEYS = ("sfx", "music")                                             # optional keys of `path_patterns` and `rendition`, the same
 API_PATH = re.compile(r"/[A-Za-z0-9/_.{}-]{0,99}")
 RENDITION = re.compile(r"[A-Za-z0-9_/.+-]{1,40}")
 MAX_SOURCE_BYTES = 64 * 1024
@@ -109,10 +117,11 @@ def _empty(value) -> bool:
     return value is None or value == "" or value == [] or value == {}
 
 
-def read_source(path, today, implementation=None, secret_name=None) -> dict:
+def read_source(path, today, implementation=None, secret_name=None, warning=None) -> dict:
     """The checked source file at `path`, as a dict with the compiled patterns under `_patterns`. Refusals, in this order: `source_not_ready`
     (exit 3, naming the fields that are null or empty for its tier and kinds, or wrongly shaped), `licence_refused` (a `library` licence or a value
-    of `licences` outside LICENCES_ACCEPTED), `terms_stale` (`terms_read_on` more than 365 days before `today`)."""
+    of `licences` outside LICENCES_ACCEPTED), `terms_stale` (`terms_read_on` more than 365 days before `today`). `warning` is the sentence an implementation
+    requires its source file to carry (its TERMS_WARNING); None when it requires none."""
     try:
         info = os.stat(path)
         if info.st_size > MAX_SOURCE_BYTES:
@@ -124,15 +133,15 @@ def read_source(path, today, implementation=None, secret_name=None) -> dict:
         raise Refusal("source_not_ready", "the source file is not an object", ["file"])
     if set(data) == set(OPEN_KEYS):
         return _read_open(data, implementation)
-    odd = sorted(set(data) ^ set(SOURCE_KEYS))
+    odd = sorted((set(data) - set(OPTIONAL_KEYS)) ^ set(SOURCE_KEYS))
     if odd:
         raise Refusal("source_not_ready", "the source file has unknown or missing keys", odd)
-    problems = _missing(data, implementation, secret_name)
+    problems = _missing(data, implementation, secret_name, warning)
     if problems:
         raise Refusal("source_not_ready", "the source file is not filled: " + ", ".join(problems), problems)
     _check_licences(data)
     _check_terms(data, today)
-    patterns = {k: re.compile(data["path_patterns"][k]) for k in KIND_KEYS if data["path_patterns"].get(k)}
+    patterns = {k: re.compile(data["path_patterns"][k]) for k in KIND_KEYS + AUDIO_KIND_KEYS if data["path_patterns"].get(k)}
     return dict(data, _patterns=patterns)
 
 
@@ -158,7 +167,7 @@ def _read_open(data, implementation) -> dict:
                 rendition={}, cache_seconds=0, credit_line=None, _patterns={})
 
 
-def _missing(d, implementation, secret_name=None) -> list:
+def _missing(d, implementation, secret_name=None, warning=None) -> list:
     out = []
     tier, kinds = d["licence_tier"], d["kinds"]
     if not (isinstance(d["source"], str) and NAME.fullmatch(d["source"])) or (implementation and d["source"] != implementation):
@@ -190,15 +199,15 @@ def _missing(d, implementation, secret_name=None) -> list:
     elif not (isinstance(d["secret"], str) and SECRET_NAME.fullmatch(d["secret"])) or (secret_name is not None and d["secret"] != secret_name):
         out.append("secret")      # the implementation names its own secret: a file cannot point a provider at another credential
     api = d["api"]
-    if not isinstance(api, dict) or set(api) != set(API_KEYS):
+    if not isinstance(api, dict) or not set(API_KEYS) <= set(api) or not set(api) <= set(API_KEYS + AUDIO_API_KEYS):
         out.append("api")
     else:
         if not (_net.valid_host(api["host"])):
             out.append("api.host")
         for kind in kinds:
-            if not (isinstance(api["search_" + kind], str) and API_PATH.fullmatch(api["search_" + kind])):
+            if not (isinstance(api.get("search_" + kind), str) and API_PATH.fullmatch(api["search_" + kind])):
                 out.append("api.search_" + kind)
-            item = api["item_" + kind]
+            item = api.get("item_" + kind)
             if not (isinstance(item, str) and API_PATH.fullmatch(item) and item.count("{item}") == 1):
                 out.append("api.item_" + kind)
     for name in ("media_hosts", "redirect_hosts"):
@@ -208,11 +217,11 @@ def _missing(d, implementation, secret_name=None) -> list:
             out.append(name)
     for name in ("path_patterns", "rendition"):
         block = d[name]
-        if not isinstance(block, dict) or set(block) != set(KIND_KEYS):
+        if not isinstance(block, dict) or not set(KIND_KEYS) <= set(block) or not set(block) <= set(KIND_KEYS + AUDIO_KIND_KEYS):
             out.append(name)
             continue
-        for key in ("preview",) + tuple(kinds):
-            value = block[key]
+        for key in (("preview",) if any(k not in AUDIO_KINDS for k in kinds) else ()) + tuple(kinds):      # an audio-only source has no preview
+            value = block.get(key)
             if name == "rendition":
                 bad = not (isinstance(value, str) and RENDITION.fullmatch(value))
             else:
@@ -226,6 +235,11 @@ def _missing(d, implementation, secret_name=None) -> list:
         out.append("credit_line")
     elif d["credit_line"] is not None and not _text(d["credit_line"], 400):
         out.append("credit_line")
+    own = d.get("warning")
+    if own is not None and not (_text(own, WARNING_MAX) and own.isprintable()):
+        out.append("warning")      # one line: `isprintable` is false for a line break or any control character
+    elif warning is not None and own != warning:
+        out.append("warning")      # the implementation's own sentence is the only one its source file may carry
     return out
 
 
@@ -292,6 +306,21 @@ def clean_text(value, limit) -> str:
     return text[:limit]
 
 
+def clean_url(value):
+    """The URL as given when it is a plain https URL (no query, no fragment, no user info, no port, a host name), else None. The class matches a path pattern on the path
+    alone, so an implementation calls this on every file or preview URL it takes from an answer: a query or a fragment is where a URL stops being the one the pattern checked."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parts = urllib.parse.urlsplit(value)
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme != "https" or parts.query or parts.fragment or "@" in parts.netloc or port is not None or not parts.hostname or "?" in value or "#" in value:
+        return None
+    return value
+
+
 def clean_page(value) -> str:
     """A library page link kept as data: https, a plausible host, no user info, at most 300 characters; else ""."""
     if not isinstance(value, str) or len(value) > CAPS["page"]:
@@ -326,6 +355,8 @@ def candidate(raw, src, kind, impl, allow_unverified):
     if not admit_licence(tier, licence, author, allow_unverified):
         return None, "licence"
     width, height, seconds = raw.get("width"), raw.get("height"), raw.get("seconds")
+    if kind in AUDIO_KINDS:
+        return _audio(raw, src, kind, item, licence, author)
     if not all(isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in (width, height)):
         return None, "too_small"
     if kind == "image":
@@ -352,6 +383,33 @@ def candidate(raw, src, kind, impl, allow_unverified):
     return {"item": item, "kind": kind, "width": width, "height": height, "seconds": seconds, "author": author,
             "title": clean_text(raw.get("title"), CAPS["text"]), "licence": licence, "page": clean_page(raw.get("page")),
             "_preview_url": raw["preview_url"]}, None
+
+
+def _audio(raw, src, kind, item, licence, author):
+    """An audio candidate (VQ-P5-3a): metadata only (no picture, so no size and no preview URL), a length inside the kind's floor, and a file URL whose host and path
+    pass the source file. (candidate, None) or (None, reason) with reason one of too_small, too_long, host."""
+    seconds = raw.get("seconds")
+    try:
+        finite = isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and math.isfinite(seconds)      # a huge integer overflows here: that item only is dropped
+        seconds = round(float(seconds), 3) if finite else None
+    except OverflowError:
+        seconds = None
+    if seconds is None:
+        return None, "too_small"
+    low, high = FLOOR[kind]
+    if seconds > high:
+        return None, "too_long"
+    if seconds < low:
+        return None, "too_small"
+    try:
+        _, _, path = _net.split_url(raw.get("file_url"), src["media_hosts"])
+    except _net.NetError:
+        return None, "host"
+    pattern = src["_patterns"].get(kind)
+    if pattern is None or not pattern.fullmatch(path):
+        return None, "host"
+    return {"item": item, "kind": kind, "seconds": seconds, "author": author, "title": clean_text(raw.get("title"), CAPS["text"]),
+            "licence": licence, "page": clean_page(raw.get("page"))}, None
 
 
 # --- the answer cache (4.1) ------------------------------------------------------------------------------------------------------------
@@ -493,6 +551,8 @@ def _api(impl, src, path, params, cache_parts, environ):
         raise Refusal("source_not_ready", "the source file says the key goes in the %s and the implementation puts it elsewhere" % src["secret_in"], ["secret_in"])
     url = _url(src, path, dict(params, **extra))
     answer = _net.get_json(url, headers, CAPS["search_bytes"], allowed_hosts=[src["api"]["host"]], timeout=CAPS["search_seconds"])
+    if secret and secret in json.dumps(answer, ensure_ascii=False):      # a library that echoes the key in its answer: the whole answer is refused, so no candidate text or cache can carry it
+        raise Refusal("status", "the library's answer is not usable")
     cache_put(impl.SOURCE, key, answer, seconds, secret or None, environ)
     return answer, 1, False
 
@@ -504,20 +564,30 @@ def _allow(args, src):
 
 
 def _name(prefix, source, item, kind):
-    return "%s-%s-%s%s" % (prefix, source, item, "-clip" if kind == "clip" else "")
+    return "%s-%s-%s%s" % (prefix, source, item, {"clip": "-clip", "sfx": "-sfx", "music": "-music"}.get(kind, ""))
+
+
+def _serves(src, kind):
+    """Refuse a kind the source does not serve (`query_refused`). An audio kind that the source file has a slot for but has not switched on is `source_not_ready`
+    (exit 3): its fields are null until the maintainer fills them, and `kinds` is the last of them."""
+    if kind in src["kinds"]:
+        return
+    if kind in AUDIO_KINDS and ("search_" + kind) in src["api"]:
+        raise Refusal("source_not_ready", "the source file has not been filled for %s" % kind,
+                      ["kinds", "api.search_" + kind, "api.item_" + kind, "path_patterns." + kind, "rendition." + kind])
+    raise Refusal("query_refused", "this source does not serve that kind")
 
 
 def do_check(args, impl, environ):
-    src = read_source(args.source_file, args.today, impl.SOURCE, getattr(impl, "SECRET", None))
+    src = read_source(args.source_file, args.today, impl.SOURCE, getattr(impl, "SECRET", None), getattr(impl, "TERMS_WARNING", None))
     _, where = find_secret(src)
     return {"ok": True, "source": impl.SOURCE, "kinds": src["kinds"], "licence_tier": src["licence_tier"], "secret": where or "none"}
 
 
 def do_search(args, impl, environ):
-    src = read_source(args.source_file, args.today, impl.SOURCE, getattr(impl, "SECRET", None))
+    src = read_source(args.source_file, args.today, impl.SOURCE, getattr(impl, "SECRET", None), getattr(impl, "TERMS_WARNING", None))
     kind = args.kind
-    if kind not in src["kinds"]:
-        raise Refusal("query_refused", "this source does not serve that kind")
+    _serves(src, kind)
     query = check_query(args.query)
     if not 1 <= args.count <= CAPS["max_count"]:
         raise Refusal("query_refused", "the count is 1 to %d" % CAPS["max_count"])
@@ -535,6 +605,11 @@ def do_search(args, impl, environ):
         elif len(kept) < args.count:
             kept.append(found)
     written = []
+    if kind in AUDIO_KINDS:      # an audio search downloads nothing: the candidates are their metadata
+        found = {"ok": True, "source": impl.SOURCE, "kind": kind, "candidates": kept, "dropped": dropped, "requests": requests, "cached": cached, "previews": 0}
+        if src.get("warning"):
+            found["warning"] = src["warning"]
+        return found
     try:
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
             jobs = [pool.submit(_preview, src, c, out, written) for c in kept]
@@ -553,8 +628,11 @@ def do_search(args, impl, environ):
     for found, saved in zip(kept, results):
         found["preview"], found["preview_sha256"] = saved["file"], saved["sha256"]
         found.pop("_preview_url")
-    return {"ok": True, "source": impl.SOURCE, "kind": kind, "candidates": kept, "dropped": dropped, "requests": requests, "cached": cached,
-            "previews": len(kept)}
+    found = {"ok": True, "source": impl.SOURCE, "kind": kind, "candidates": kept, "dropped": dropped, "requests": requests, "cached": cached,
+             "previews": len(kept)}
+    if src.get("warning"):
+        found["warning"] = src["warning"]
+    return found
 
 
 def _unlink(path):
@@ -573,10 +651,9 @@ def _preview(src, cand, out, written):
 
 
 def do_fetch(args, impl, environ):
-    src = read_source(args.source_file, args.today, impl.SOURCE, getattr(impl, "SECRET", None))
+    src = read_source(args.source_file, args.today, impl.SOURCE, getattr(impl, "SECRET", None), getattr(impl, "TERMS_WARNING", None))
     kind = args.kind
-    if kind not in src["kinds"]:
-        raise Refusal("query_refused", "this source does not serve that kind")
+    _serves(src, kind)
     if not ITEM.fullmatch(args.item or ""):
         raise Refusal("query_refused", "the item is an id the library gave")
     if not isinstance(args.max_bytes, int) or args.max_bytes <= 0:

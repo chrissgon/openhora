@@ -1,0 +1,21 @@
+{
+  "source": "freesound",
+  "licence_tier": "per-item",
+  "licence": null,
+  "licences": {"creative commons 0": "cc0-1.0", "http://creativecommons.org/publicdomain/zero/1.0/": "cc0-1.0",
+               "https://creativecommons.org/publicdomain/zero/1.0/": "cc0-1.0"},
+  "licence_url": null,
+  "terms_read_on": null,
+  "secret": "STOCK_FREESOUND_API_KEY",
+  "secret_in": "header",
+  "api": {"host": null, "search_image": null, "search_clip": null, "item_image": null, "item_clip": null,
+          "search_sfx": null, "search_music": null, "item_sfx": null, "item_music": null},
+  "media_hosts": [],
+  "redirect_hosts": [],
+  "path_patterns": {"preview": null, "image": null, "clip": null, "sfx": null, "music": null},
+  "rendition": {"preview": null, "image": null, "clip": null, "sfx": "previews.preview-hq-ogg", "music": "previews.preview-hq-ogg"},
+  "cache_seconds": 0,
+  "credit_line": null,
+  "kinds": ["sfx", "music"],
+  "warning": null
+}
