@@ -167,7 +167,7 @@ def wait_job(world, number):
         time.sleep(0.01)
 
 
-ID = {"p": None, "id": "7", "name": "writer", "key": "0123456789abcdef"}
+ID = {"p": None, "id": "7", "name": "writer", "key": "0123456789abcdef", "sound": "calm-loop"}
 
 
 def sample(row, route):
@@ -183,13 +183,13 @@ def sample(row, route):
 
 
 def path_of(world, route):
-    return "/api/v1" + route["pattern"].replace("{p}", world.projects[0]["id"]).replace("{id}", ID["id"]).replace("{name}", ID["name"]).replace("{key}", ID["key"])
+    return "/api/v1" + route["pattern"].replace("{p}", world.projects[0]["id"]).replace("{id}", ID["id"]).replace("{name}", ID["name"]).replace("{key}", ID["key"]).replace("{sound}", ID["sound"])
 
 
 OP_ROUTES = [r for r in service.ROUTES if r["op"] and not r["upload"] and not r["stream"] and not r["download"]]   # the two are tested in test_service_media.py
 VIEW_READS = ("agents", "conversation", "skills", "costs", "connections", "artifacts", "artifact", "artifact-raw", "version", "commands")  # the reads of the views
 READ_OPS = ("status", "pending", "flows", "flow-check", "routines", "task", "progress", "sources", "instructions", "profile", "attachments", "reminders", "items", "agenda",
-            "media-list", "captions-read", "video-download", "video-still", "video-catalogue", "video-storyboard-file", "video-watch", "video-media-sheet-file", "video-credits", "video-render-scan") + VIEW_READS
+            "media-list", "captions-read", "video-download", "video-still", "video-catalogue", "video-storyboard-file", "video-watch", "video-media-sheet-file", "video-credits", "video-render-scan", "audio-list") + VIEW_READS
 
 
 # --- rule 1: the loopback address -----------------------------------------------------------------------------------

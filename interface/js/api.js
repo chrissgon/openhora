@@ -535,6 +535,21 @@ export function videoRenderScan(p, id, { signal } = {}) {
   return send("GET", `/projects/${enc(p)}/videos/${enc(id)}/render-scan`, { signal });
 }
 
+/** GET /projects/{p}/audio: {items: [{id, kind, seconds, licence, source, added_at}], bytes, quota}, the project's audio library (no file, no path). */
+export function audioList(p, { signal } = {}) {
+  return send("GET", `/projects/${enc(p)}/audio`, { signal });
+}
+
+/** POST /projects/{p}/audio/{id}/remove: {confirm} removes one sound for good; without confirm it says what would go. Refused `audio_in_use` while an unfinished video's approved sounds name it. */
+export function audioRemove(p, id, confirm, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/audio/${enc(id)}/remove`, { body: { confirm: confirm === true }, signal });
+}
+
+/** POST /projects/{p}/videos/{id}/audio/approve: {hash?}. Without hash: {needed, approved, set, sha256, licences, lines}; with the set's current hash it approves exactly that set. */
+export function videoAudioApprove(p, id, hash, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/videos/${enc(id)}/audio/approve`, { body: hash ? { hash } : {}, signal });
+}
+
 /** GET /projects/{p}/commands: {commands: [{command, arguments, help}]}, the lines `/help` prints, in its order. */
 export function commands(p, options) {
   return send("GET", `/projects/${enc(p)}/commands`, options);

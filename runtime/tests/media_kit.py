@@ -63,6 +63,7 @@ class FakeEngine:
 
     def __init__(self):
         self.calls, self.salt, self.fail, self.verify_ok = [], b"one", {}, True
+        self.has_audio, self.normalised_seconds, self.audio_drawn = True, 12.5, None      # VQ-P5-2: whether the recording has sound, what `audio-normalise` says its length is, what `render` answers as `audio_drawn` (None: nothing)
         self.proposals, self.final_proposals = [], None      # the retakes the proposal list holds, and the final list's (the same when None)
 
     def of(self, verb):
@@ -72,7 +73,7 @@ class FakeEngine:
         self.calls.append({"cls": cls, "verb": verb, "args": list(args), "timeout": timeout})
         if verb in self.fail:
             raise self.fail[verb]
-        return getattr(self, "_" + verb)(list(args))
+        return getattr(self, "_" + verb.replace("-", "_"))(list(args))
 
     @staticmethod
     def _write(path, data):
@@ -84,7 +85,7 @@ class FakeEngine:
 
     def _analyse(self, a):
         self._write(flag(a, "--out"), {"facts": {"duration": 8.0}, "silences": []})
-        return {"ok": True, "duration": 8.0, "silences": 0, "has_audio": True}
+        return {"ok": True, "duration": 8.0, "silences": 0, "has_audio": self.has_audio}
 
     def _still(self, a):
         data = b"\x89PNG\r\n\x1a\nstill"
@@ -115,6 +116,18 @@ class FakeEngine:
             self._write(flag(a, "--out"), {"overlays": [], "layouts": []})
         return {"ok": True, "beats": 1, "overlays": 0, "layouts": 0, "unmatched": []}
 
+    def _audio_normalise(self, a):
+        """`audio-normalise --in FILE --out DIR` (VQ-P5-1): PCM named by its own bytes in DIR, mode 0400, and the closed answer."""
+        src, out = flag(a, "--in"), flag(a, "--out")
+        data = b"RIFFnormalised" + Path(src).read_bytes()
+        digest = sha(data)
+        name = f"audio-{digest[:12]}.wav"
+        target = Path(out) / name
+        target.write_bytes(data)
+        os.chmod(target, 0o400)
+        return {"ok": True, "file": name, "path": str(target), "sha256": digest, "seconds": self.normalised_seconds, "source_sha256": sha(Path(src).read_bytes()), "replayed": False,
+                "image": {"tag": "fake"}}
+
     def _check(self, a):
         return {"ok": True, "out_seconds": 8.0}
 
@@ -123,8 +136,11 @@ class FakeEngine:
         digest = sha(data)
         path = os.path.join(flag(a, "--out"), f"render-{digest[:12]}.mp4")
         self._write(path, data)
-        return {"ok": True, "path": path, "sha256": digest, "bytes": len(data), "verified": True, "output": {"duration": 8.0, "bytes": len(data)},
+        done = {"ok": True, "path": path, "sha256": digest, "bytes": len(data), "verified": True, "output": {"duration": 8.0, "bytes": len(data)},
                 "blocks": dict(RENDER_BLOCKS), "blocks_sha256": "c" * 64}
+        if self.audio_drawn is not None:
+            done["audio_drawn"] = self.audio_drawn
+        return done
 
     def _cover(self, a):
         self._write(flag(a, "--out"), b"\x89PNG\r\n\x1a\ncover")

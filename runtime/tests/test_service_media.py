@@ -365,12 +365,12 @@ def test_p9_a3_the_explanation_of_the_text_found_is_refused_on_the_lan_socket_an
 
 def test_the_constants_of_the_media_routes():
     assert service.MEDIA_UPLOAD_BYTES == media.MEDIA_MAX_BYTES
-    assert operations.LAN_REFUSED_OPS == ("media-in", "video-download", "video-still", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain")
+    assert operations.LAN_REFUSED_OPS == ("media-in", "video-download", "video-still", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-import", "audio-remove", "video-audio-approve")
     group = operations.GROUPS["media"]
-    assert len(group["operations"]) == 22 and group["kind"] is None
+    assert len(group["operations"]) == 25 and group["kind"] is None
     assert {op for _, _, op in MEDIA_ROUTES} | {"video-catalogue", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch",
                                                 "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan",
-                                                "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain"} == set(group["operations"])
+                                                "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-list", "audio-remove", "video-audio-approve"} == set(group["operations"])
     for channel, listed in operations.GRANTS.items():
         assert "media" not in listed, channel
     assert operations.PAGE_ONLY_GROUPS == ("approve-effects",) and "media" not in operations.DEFAULT_POLICY.get("messaging", ())
@@ -437,3 +437,33 @@ def test_a_body_that_ends_early_or_is_dropped_is_a_400_and_keeps_no_recording(wo
     status, _, body = upload(stage, big, big.total)
     assert status == 200 and body["size"] == big.total and big.reads >= 3
     assert {r["id"] for r in media.records(world["data"])} == before | {body["media"]}
+
+
+def test_vq_p5_2_the_audio_routes_take_a_real_item_id_and_the_part_is_the_librarys_id_shape(stand):
+    import re
+    audio_library = st.load("audio_library")
+    assert service.PARTS["sound"] == audio_library.ID.pattern
+    data = json.dumps({"confirm": True}).encode("utf-8")
+    for item in ("calm-loop", "pop", "a1-b2", "x" * 32):
+        status, _, payload = service.handle(stand.svc, "POST", url(stand, f"/audio/{item}/remove"), headers_of(len(data), "application/json"), data)
+        assert status == 200, (item, payload)
+    assert [c[2]["item_id"] for c in media_calls_named(stand, "audio_remove")] == ["calm-loop", "pop", "a1-b2", "x" * 32]
+    for item in ("Calm", "x" * 33, "a_b", "a.b", "..", "a%2Fb"):
+        status, _, _ = service.handle(stand.svc, "POST", url(stand, f"/audio/{item}/remove"), headers_of(len(data), "application/json"), data)
+        assert status == 404, item
+    status, _, _ = service.handle(stand.svc, "GET", url(stand, "/audio"), headers_of(0, None), b"")
+    assert status == 200 and stand.fake.named("audio_list")
+
+
+def media_calls_named(world, name):
+    return world.fake.named(name)
+
+
+def test_the_import_command_of_the_captions_answer_reaches_the_loopback_page_and_never_the_lan_page(stand):
+    stand.fake.answers["captions_read"] = {"task": 7, "media": "m", "mode": "review", "still": None, "view": {}, "audio_import": "python3 /home/me/cli.py audio-import --project /home/me/p"}
+    status, _, payload = service.handle(stand.svc, "GET", url(stand, "/videos/7/captions"), headers_of(0, None, method="GET"), b"")
+    assert status == 200 and json.loads(payload)["audio_import"].startswith("python3 /home/me/")
+    use_lan(stand)
+    status, _, payload = service.handle(stand.svc, "GET", url(stand, "/videos/7/captions"), headers_of(0, None, lan=True, method="GET"), b"", lan=True)
+    got = json.loads(payload)
+    assert status == 200 and "audio_import" not in got and got["task"] == 7 and "/home/me" not in payload.decode("utf-8")

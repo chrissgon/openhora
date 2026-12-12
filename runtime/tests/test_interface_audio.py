@@ -1,0 +1,60 @@
+"""The page's part of the sounds of a video (package VQ-P5-2): the closed edit objects the Sound section builds and how it reads the `audio` block of the captions view (only strings and
+numbers kept, an older view with no block reads as nothing chosen and an empty library), the page names of the new writes, and the line shown for an empty library. Run with Node over the
+real modules. No browser, no service. Every name is invented.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_audio.py
+"""
+from __future__ import annotations
+
+from test_interface_lobby import INTERFACE, needs_node, run_node  # noqa: F401
+
+MODEL = r"""
+import * as m from "@JS@/views/lobby-captions-model.js";
+const out = {};
+out.edits = [m.audioBedEdit("calm-loop"), m.audioBedEdit(""), m.audioEventEdit("cut", "whoosh"), m.audioEventEdit("card", ""), m.audioSfxRemoveEdit("s2")];
+out.empty = m.soundView(undefined);
+out.view = m.soundView({
+  bed: { item: "calm-loop", gain_db: -20, dropouts: "turns", missing: false },
+  events: { cut: { item: "whoosh", missing: true }, card: null, keyword: null, transition: null },
+  off: ["cut-1"], sfx: [{ id: "s1", item: "pop", word: 3, beat: null, lost: false, missing: false }, { id: "s2", item: "pop", word: null, beat: 2, lost: true, missing: false }, { id: 7 }],
+  library: { music: [{ id: "calm-loop", kind: "music", seconds: 30, licence: "my own track" }, { seconds: 1 }], sfx: [{ id: "pop", kind: "sfx", seconds: 0.5, licence: "mine" }] },
+});
+out.events = m.AUDIO_EVENTS;
+out.line = m.importLine("python3 /ck/runtime/cli.py audio-import --project /work/shop --file <path> --sound-kind <music-or-sfx> --licence <words> --confirm");
+out.fallback = m.importLine(undefined);
+out.fallback2 = m.importLine(42);
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_edits_are_the_closed_objects_and_the_view_keeps_only_what_it_can_draw(tmp_path):
+    got = run_node(tmp_path, MODEL)
+    assert got["edits"] == [{"op": "audio_bed", "item": "calm-loop"}, {"op": "audio_bed", "item": None}, {"op": "audio_event", "event": "cut", "item": "whoosh"},
+                            {"op": "audio_event", "event": "card", "item": None}, {"op": "audio_sfx_remove", "id": "s2"}]
+    assert got["empty"] == {"bed": None, "events": [{"event": e, "item": "", "missing": False} for e in ("cut", "card", "keyword", "transition")], "sfx": [], "music": [], "effects": []}
+    view = got["view"]
+    assert view["bed"] == {"item": "calm-loop", "missing": False}
+    assert view["events"][0] == {"event": "cut", "item": "whoosh", "missing": True} and view["events"][1]["item"] == ""
+    assert [r["id"] for r in view["sfx"]] == ["s1", "s2"] and view["sfx"][1]["lost"] is True and view["sfx"][1]["beat"] == 2 and view["sfx"][0]["word"] == 3
+    assert view["music"] == [{"id": "calm-loop", "seconds": 30, "licence": "my own track"}] and [i["id"] for i in view["effects"]] == ["pop"]
+    assert got["events"] == ["cut", "card", "keyword", "transition"]
+    assert got["line"].endswith("python3 /ck/runtime/cli.py audio-import --project /work/shop --file <path> --sound-kind <music-or-sfx> --licence <words> --confirm"), "the service's command, as it is"
+    assert got["fallback"] == got["fallback2"] == "Add a sound in the terminal with the audio-import command." and "cli.py" not in got["fallback"]
+    model = (INTERFACE / "js" / "views" / "lobby-captions-model.js").read_text(encoding="utf-8")
+    assert "cli.py" not in model and "--project" not in model, "a command is the service's, never built on the page"
+
+
+def test_the_page_names_the_new_writes_and_the_api_calls_the_routes_of_the_service():
+    api = (INTERFACE / "js" / "api.js").read_text(encoding="utf-8")
+    permissions = (INTERFACE / "js" / "permissions.js").read_text(encoding="utf-8")
+    assert '`/projects/${enc(p)}/audio`' in api and '/audio/${enc(id)}/remove' in api and '/videos/${enc(id)}/audio/approve' in api
+    assert 'audioRemove: "audio-remove"' in permissions and 'videoAudioApprove: "video-audio-approve"' in permissions
+    section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8")
+    assert 'mediaMay("video-audio-approve")' in section and "textContent" not in section.split("function soundSection")[1].split("function mediaSection")[0]
+
+
+def test_the_sound_section_draws_a_notice_and_no_picker_over_the_local_network():
+    section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
+    assert section.index("if (!loopback())") < section.index("soundView(view.audio)") < section.index("pickOf("), "the notice is drawn before anything is built from the library"
+    assert "SOUND_LAN" in section

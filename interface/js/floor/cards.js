@@ -272,6 +272,22 @@ export function createCard(item, env) {
     return box;
   }
 
+  /** The licence lines of the sounds a video drew, for this computer's own page only (the person's own words on each licence are never on a phone card): one line of text per sound, with the
+   * sha256 of their rows that the delivery's own line names. The delivery document holds the number of sounds only, in `effect.audio`. */
+  function soundsBlock(it) {
+    const box = h("div");
+    const effect = (it.payload && it.payload.effect) || {};
+    if (!effect.audio || !onLoopback(hostOf(env)) || !can("video-credits")) return null;
+    Promise.resolve(api().videoCredits(env.project, it.task_id)).then((got) => {
+      const lines = (got && Array.isArray(got.sounds) ? got.sounds : []).filter((line) => typeof line === "string");
+      if (!lines.length) return;
+      box.append(h("div", { class: "wb-card-hint", text: "The sounds in the video and their licences, as you stated them" }),
+        h("ul", { class: "wb-dl-rows" }, ...lines.map((line) => h("li", { text: line }))),
+        got.sounds_sha256 ? h("div", { class: "wb-card-hint", text: `sha256 of these rows: ${got.sounds_sha256}` }) : null);
+    }).catch(() => {});
+    return box;
+  }
+
   /** What the scan of the finished video read that the edit did not draw, for this computer's own page only (the lines are text read from the video, so they are never on a phone card):
    * each row is shown as text. The delivery document holds counts and kinds only, in `effect.scan`. */
   function scanBlock(it) {
@@ -298,6 +314,7 @@ export function createCard(item, env) {
         h("div", { class: "wb-card-hint", text: "The delivery: what your approval covers" }),
         h("ul", { class: "wb-dl-rows", tabindex: "0", "aria-label": "The delivery document" }, ...deliverRows(it.body).map((line) => h("li", { text: line }))),
         creditsBlock(it),
+        soundsBlock(it),
         scanBlock(it),
         h("div", { class: "wb-card-hint", text: "Hash of the delivery document" }), hash,
         h("p", { class: "wb-card-line", text: onLoopback(hostOf(env)) ? "Nothing is marked downloadable before you approve this exact content." : LAN_APPROVE }),

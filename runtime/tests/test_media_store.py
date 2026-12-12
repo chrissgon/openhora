@@ -418,3 +418,20 @@ def test_usage_counts_the_regular_files_and_follows_no_link(data, tmp_path):
     outside.write_bytes(b"x" * 5000)
     (Path(media.folder_of(data, rid)) / "analysis.json").symlink_to(outside)
     assert 100 <= media.usage(data) < 5000
+
+
+def test_the_delivery_stamps_the_sounds_record_as_it_stamps_the_credits_so_a_year_counts_from_the_later(data):
+    media_stock = st.load("media_stock")
+    rid = take(data)["id"]
+    sha = add_render(data, rid)
+    assert media_stock.SOUNDS_FOLDER == "sound-credits"      # the folder media.py names
+    rendered = 1_700_000_000
+    media_stock.write_credits(data, 5, media_stock.sounds_record(5, rid, [{"id": "pop", "kind": "sfx", "sha256": "a" * 64, "source": "own", "licence": "mine"}], now=rendered),
+                              media_stock.SOUNDS_FOLDER)
+    late = rendered + 300 * 86400
+    media.mark_delivered(data, rid, sha256=sha, task_id=5, pending_id=None, now=late)
+    record = media_stock.read_credits(data, 5, media_stock.SOUNDS_FOLDER)
+    assert record["delivered_at"] == media._stamp(late)
+    assert media_stock.purge_credits(data, now=rendered + 400 * 86400) == 0, "a year from the render has passed, a year from the delivery has not"
+    assert media_stock.read_credits(data, 5, media_stock.SOUNDS_FOLDER) is not None
+    assert media_stock.purge_credits(data, now=late + 366 * 86400) == 1

@@ -16,6 +16,9 @@ kind `media` (runtime/step_media.py), in one of two places:
 
 `view(ctx, task_id)` reads the same files and writes nothing: the caption review as the person reads it (words, chunks, proposed retakes, beats, and the revision an edit must name).
 
+The sounds (VQ-P5-2): an `audio_*` edit names an item of the project's audio library (runtime/audio_library.py, read here for its ids and kinds); an edit that changes the review's `audio` voids the approval
+of the sounds (`audio-approved.json`), so a sound that was not approved is never mixed.
+
 A pick of a picture for a slot (`slot_asset`) is one of the candidates the media set found for it (runtime/ops_media_stock.py); a pick that changes voids the approval of the media set, so a picture
 that was not approved is never drawn. An edit that changes nothing is refused before anything is written or answered. The files it writes are the person's work: the engine's cleanup never
 removes them. An added animation's parameters are checked by the renderer's own checker (`block-params`, through runtime/media_animation.py and
@@ -34,12 +37,14 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import audio_library  # noqa: E402
 import captions  # noqa: E402
 import media_animation  # noqa: E402
 import media_stock  # noqa: E402
 import ops_core as core  # noqa: E402
 import ops_step_effects  # noqa: E402
 import ops_step_seams  # noqa: E402
+import ops_steps  # noqa: E402
 import ops_waits  # noqa: E402
 import step_media  # noqa: E402
 import steps  # noqa: E402
@@ -51,6 +56,7 @@ BACK_ANSWER = "The captions were changed; the video will be rendered again and s
 WAITING_ONLY = "the captions can be edited only while the video waits at the caption review or at the delivery approval"
 TRANSCRIPT, EDITED, REVIEW = "transcript.json", "transcript.edited.json", "review.json"
 PROPOSAL_EDL, PROPOSAL_BEATS = "proposal.edl.json", "proposal.beats.json"
+AUDIO_APPROVED = step_media.AUDIO_APPROVED      # the approval of the sounds a video uses (runtime/ops_audio.py `video_audio_approve`)
 PRESETS = ("providers", "renderer", "renderer-presets.json")
 
 
@@ -115,6 +121,21 @@ def _assets(data_dir: str, rid: str, review: dict) -> dict:
             if isinstance(a, dict) and isinstance(a.get("slot"), str) and isinstance(a.get("sha256"), str) and review["slot_assets"].get(a["slot"]) == "%s:%s" % (a.get("source"), a.get("item"))}
 
 
+def _audio_kinds(cfg: dict) -> dict:
+    """{id: kind} of the project's audio library, for the review's checks; {} when there is none or its index cannot be read (every sound is then refused as unknown)."""
+    try:
+        return {i["id"]: i["kind"] for i in audio_library.items(cfg["data_dir"])}
+    except audio_library.LibError:
+        return {}
+
+
+def _audio_listing(cfg: dict) -> list:
+    try:
+        return audio_library.items(cfg["data_dir"])
+    except audio_library.LibError:
+        return []
+
+
 def _content(edited: dict, review: dict) -> str:
     """The two documents without the revision counters an edit always raises, to tell whether an edit changed anything."""
     one, two = copy.deepcopy(edited), copy.deepcopy(review)
@@ -124,14 +145,45 @@ def _content(edited: dict, review: dict) -> str:
     return json.dumps([one, two], sort_keys=True)
 
 
-STOCK_REPAIR = ("media_not_approved", "asset_changed", "asset_not_approved")      # a Continue that the media set stopped (V9b-3a): the person approves the set or clears the picks, then starts the video again
+STOCK_REPAIR = ("media_not_approved", "asset_changed", "asset_not_approved", "audio_not_approved", "audio_changed", "audio_without_sound", "sfx_lost")      # a Continue that the media set (V9b-3a) or the sounds (VQ-P5-2) stopped: the person may still choose, approve or clear them
+AUDIO_RENDER_REPAIR = ("audio_not_approved", "audio_changed", "sfx_lost")      # = the sounds' codes of STOCK_REPAIR but `audio_without_sound`, which no later step raises      # the sounds' codes that a later step raises (the render re-checks the approval, the edit list loses an effect's anchor): repaired by starting over from `remap`; the pictures' codes are not
 
 
 def stock_repair(task: dict, state: dict) -> bool:
-    """Whether the task failed because a pick of the media set is not approved (or a picture changed): the review is passed, the video is stopped before it renders, and the
-    person may still choose, approve or clear the pictures. The same words as the review's own edit: `review`."""
+    """Whether the task failed because a pick of the media set or a sound is not approved (or a picture or a sound changed): the review is passed, the video is stopped before it renders, and the
+    person may still choose, approve or clear them. The same words as the review's own edit: `review`. A sound's code raised later (at `align` or `render`) counts too (`reopen` starts the
+    video over from `remap` when the person takes the review up); a picture's code only at `remap`."""
     failure = state.get("failure")
-    return task["state"] == "failed" and isinstance(failure, dict) and failure.get("code") in STOCK_REPAIR and failure.get("step") == "remap"
+    if task["state"] != "failed" or not isinstance(failure, dict):
+        return False
+    if failure.get("step") == "remap":
+        return failure.get("code") in STOCK_REPAIR
+    return failure.get("step") in ("align", "render") and failure.get("code") in AUDIO_RENDER_REPAIR
+
+
+def reopen(ctx: dict, task: dict, state: dict) -> None:
+    """Take the review up again after a sound's refusal that a later step raised: the steps from `remap` become pending (their files removed, as the gate's redo does) and the failure is
+    recorded as the `remap` one it will be again if nothing is mended, so the person can edit, approve and Continue exactly as after a refusal at Continue. Called only by a write that has
+    passed its checks, never by a read or a refusal. The task and its state are read again under the write lock, and nothing happens when the task is no longer in that state or the failure is
+    already at `remap`. `state` is changed in place to what was stored."""
+    failure = state.get("failure")
+    if not isinstance(failure, dict) or failure.get("step") == "remap":
+        return
+    with core._write_lock(ctx["cfg"], wait=None):
+        fresh = core._stored(ctx, ctx["store"].task_get, task["id"])
+        try:
+            now = steps.state_of(steps.kind_of(KIND), fresh.get("step_state"))
+        except steps.StepFailure:
+            return
+        if not stock_repair(fresh, now) or now["failure"].get("step") == "remap":
+            return
+        kept = dict(now["failure"], step="remap")
+        sctx = ops_steps._context(ctx, fresh)
+        steps.prepare_again(sctx, steps.kind_of(KIND), now, "remap")
+        now["failure"] = kept
+        sctx.save(now)
+        state.clear()
+        state.update(now)
 
 
 def _where(ctx: dict, task: dict, state: dict):
@@ -181,13 +233,14 @@ def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None) -> 
                 beats={r["beat"] for r in proposal_beats.get("report") or [] if r.get("preset")},
                 slots={s["slot"] for s in proposal_beats.get("slots") or []}, limits=_limits(media_store.root()),
                 animate=media_animation.checker(ctx), stock=_candidates(cfg["data_dir"], rid),
-                caption_blocks=media_animation.caption_blocks(ctx), zoom_defaults=_zoom_defaults(media_store.root()), font_ids=_font_ids(media_store.root()))
+                caption_blocks=media_animation.caption_blocks(ctx), zoom_defaults=_zoom_defaults(media_store.root()), font_ids=_font_ids(media_store.root()), audio_items=_audio_kinds(cfg))
         except captions.CaptionError as e:
             raise core.OpsError(f"refused: {e.code} {e.field}".strip(), 1) from None
         if _content(edited, review) == _content(read_edited, read_review):
             raise core.OpsError("nothing changed: the captions are as they were", 1)
         if workcopy.scan(" ".join(w["text"] for w in edited["words"]).encode("utf-8")):
             raise core.OpsError("refused: credential_in_transcript edits", 1)
+        reopen(ctx, task, state)      # a refusal above wrote nothing and started nothing over; an edit that passed starts a video stopped later over from `remap`
         try:
             media_store.write(rid, EDITED, (json.dumps(edited, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
             media_store.write(rid, REVIEW, (json.dumps(review, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
@@ -197,6 +250,11 @@ def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None) -> 
             try:
                 media_stock.void_approval(cfg["data_dir"], rid)
             except media_stock.StockError:
+                pass
+        if review["audio"] != read_review["audio"]:      # a sound that changed is not the one that was approved
+            try:
+                media_store.remove(rid, [AUDIO_APPROVED])
+            except ops_step_seams.StepServiceError:
                 pass
         answered = None
         if mode == "gate":
@@ -238,14 +296,15 @@ def view(ctx: dict, task_id: int) -> dict:
         read_edited = captions.check_edited(_json(media_store, rid, EDITED, default=captions.start_edited(transcript)))
         read_review = captions.reconcile(read_edited, captions.check_review(_json(media_store, rid, REVIEW, default=captions.new_review())))
         proposal_edl, proposal_beats = _json(media_store, rid, PROPOSAL_EDL), _json(media_store, rid, PROPOSAL_BEATS)
-        shown = captions.view(read_edited, read_review, proposal_edl, proposal_beats, _assets(ctx["cfg"]["data_dir"], rid, read_review))
+        shown = captions.view(read_edited, read_review, proposal_edl, proposal_beats, _assets(ctx["cfg"]["data_dir"], rid, read_review), _audio_listing(ctx["cfg"]))
     except captions.CaptionError as e:
         raise core.OpsError(f"refused: {e.code} {e.field}".strip(), 1) from None
     try:
         mode = _where(ctx, task, state)[0]
     except core.OpsError:
         mode = None
-    return {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown}
+    command = core._command("audio-import", ctx["cfg"]["project"], uv=False, file="<path of the sound file>", kind="<music or sfx>", licence="<your own words>", confirm=True)
+    return {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown, "audio_import": command}      # the terminal's way to put a sound in the library, spelled by the service
 
 
 if __name__ == "__main__":

@@ -1,0 +1,16 @@
+{
+  "package": "vq-p5-2",
+  "table": {
+    "CARD_VIDEO_AUDIO_COUNTS": "Sound: {music} music, {effects} effects",
+    "CARD_VIDEO_AUDIO_LOUDNESS": "Target loudness: {lufs} LUFS, {peak} dBTP",
+    "VID_AUDIO_NOT_APPROVED": "Approve the sounds, or clear them, before you continue.",
+    "VID_AUDIO_LINE_MUSIC": "Music: {id}, {source}, licence: {licence}, sha256 {sha}",
+    "VID_AUDIO_LINE_SFX": "Sound effect: {id}, {source}, licence: {licence}, sha256 {sha}",
+    "CARD_VIDEO_LEFT_OUT_EFFECT_SFX_BEAT_DROPPED": "Left out of the video: {id}, effect, the scene it was placed on was left out",
+    "CARD_VIDEO_AUDIO_MEASURED_LINEAR": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the master applied a constant gain",
+    "CARD_VIDEO_AUDIO_MEASURED_LIMITED": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the master applied a constant gain and a peak limiter",
+    "CARD_VIDEO_AUDIO_MEASURED_SILENT": "Mix measured before the master: silent, no gain was applied",
+    "CARD_VIDEO_AUDIO_MEASURED_DYNAMIC": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the level could not be held with a constant gain",
+    "CARD_VIDEO_AUDIO_LICENCES": "{count} sounds; their licences are on this computer's page (sha256 {sha})"
+  }
+}

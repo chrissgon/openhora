@@ -78,5 +78,9 @@
  {"op": "profile-propose", "kind": "internal", "group": "profile-edit", "why": "keeps a proposed change to an agent's profile outside the project; never served in words in v1"},
  {"op": "profile-accept", "kind": "internal", "group": "profile-edit", "why": "writes an accepted proposal into an agent's profile, by its sha256; never served in words in v1"},
  {"op": "profile-reject", "kind": "internal", "group": "profile-edit", "why": "drops a proposed change to an agent's profile; never served in words in v1"},
- {"op": "video-render-scan", "kind": "internal", "group": "media", "why": "prints what the scan of a new video's finished render read that the edit did not draw, as text read by the computer; read in the terminal or on this computer's page, not served in words"}
+ {"op": "video-render-scan", "kind": "internal", "group": "media", "why": "prints what the scan of a new video's finished render read that the edit did not draw, as text read by the computer; read in the terminal or on this computer's page, not served in words"},
+ {"op": "audio-import", "kind": "internal", "group": null, "why": "adds one of the person's own sound files to the project's audio library after a normalisation in the renderer's container; terminal only, never served in words"},
+ {"op": "audio-list", "kind": "internal", "group": "media", "why": "lists the sounds of the project's audio library (id, kind, length, the person's licence words); read in the terminal or on this computer's page, not served in words"},
+ {"op": "audio-remove", "kind": "internal", "group": "media", "why": "removes one sound from the audio library for good, refused while an unfinished video's approved sounds name it; never served in words"},
+ {"op": "video-audio-approve", "kind": "internal", "group": "media", "why": "shows the sounds of a new video and approves exactly the set whose hash the person typed; never served in words"}
 ]}

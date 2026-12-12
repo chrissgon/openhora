@@ -47,6 +47,7 @@ import captions  # noqa: E402
 import deliver_document  # noqa: E402
 import media  # noqa: E402
 import media_animation  # noqa: E402
+import audio_set  # noqa: E402
 import media_stock  # noqa: E402
 import operations  # noqa: E402
 import ops_config  # noqa: E402
@@ -355,7 +356,7 @@ def _task(ctx: dict, task_id):
 
 def _at_review(ctx: dict, task: dict, state: dict) -> None:
     """The media set is chosen while the video waits at the caption review, or after the media set stopped a Continue (`ops_media_edit.stock_repair`): a refusal otherwise."""
-    if ops_media_edit.stock_repair(task, state):
+    if ops_media_edit.stock_repair(task, state):      # a check only: the writes below call `ops_media_edit.reopen` once they have passed theirs
         return
     if task["state"] != "waiting" or steps.step_status(state, "review") != "waiting":
         raise _fail("not_at_review", "the media is chosen while the video waits at the caption review")
@@ -555,6 +556,7 @@ def video_media_find(project: str, task_id, confirm=False, channel=None) -> dict
     except media_stock.StockError:
         old = None
     carried = _carried(ctx, rid, old, task_id, slots, web=True)      # V9b-3b: a new find replaces the licensed candidates only; the open-web ones of the same words stay
+    ops_media_edit.reopen(ctx, task, state)
     try:
         media_stock.clear_licensed(data_dir, rid)
         media_stock.void_approval(data_dir, rid)
@@ -711,6 +713,7 @@ def video_media_fetch_picks(project: str, task_id, channel=None) -> dict:
     for _, chosen in picks:      # a source the project no longer lists, or that is licensed and not accepted, is not asked
         if chosen["source"] not in names or (media_stock.tier_of(root, chosen["source"]) != "unverified" and chosen["source"] not in accepted):
             raise _fail("source_off", "a pick comes from a source this project no longer uses: pick again")
+    ops_media_edit.reopen(ctx, task, state)
     try:
         media_stock.void_approval(data_dir, rid)
         media_stock.remove_where(data_dir, rid, lambda n: n.startswith("full-") or n == media_stock.QUARANTINE or n.startswith(".work") or n == media_stock.SHEET
@@ -944,6 +947,7 @@ def video_media_approve(project: str, task_id, hash=None, channel=None) -> dict:
         shown = None
     record = {"hash": digest, "at": media_stock.now_stamp(), "task": task_id, "sources": names, "unverified": own, "scan": shown,      # the same set approved again keeps what was approved file by file; a new set starts with none
               "assets": [{k: a[k] for k in ("slot", "sha256", "source", "item", "licence")} for a in document["assets"]]}
+    ops_media_edit.reopen(ctx, task, state)
     try:
         media_stock.write_doc(data_dir, rid, media_stock.APPROVED, record)
         keep = {media_stock.asset_name(a) for a in document["assets"]}
@@ -962,11 +966,18 @@ def video_credits(project: str, task_id, channel=None) -> dict:
     ctx = core.context(project)
     if isinstance(task_id, bool) or not isinstance(task_id, int):
         raise core.OpsError("the task is a number", 2)
-    found = media_stock.read_credits(ctx["cfg"]["data_dir"], task_id)
-    if found is None:
+    data_dir = ctx["cfg"]["data_dir"]
+    found = media_stock.read_credits(data_dir, task_id)
+    heard = media_stock.read_credits(data_dir, task_id, media_stock.SOUNDS_FOLDER)
+    sounds = [r for r in (heard or {}).get("sounds") or [] if isinstance(r, dict) and all(isinstance(r.get(k), str) for k in ("id", "kind", "sha256", "source", "licence"))]
+    if found is None and not sounds:
         raise _fail("no_credits", "no media set was approved for this task, or its credits record was removed after a year")
+    found = found or {}
     provided = [phrases.text("VID_STOCK_PROVIDED", ctx["cfg"], source=p["source"], link=p.get("link") or "-") for p in found.get("providers") or [] if isinstance(p, dict)]
-    return {"task": found.get("task"), "assets": found.get("assets") or [], "credits": found.get("credits") or [], "web": found.get("web") or [], "provided": provided,
+    return {"task": found.get("task", task_id), "assets": found.get("assets") or [], "credits": found.get("credits") or [], "web": found.get("web") or [], "provided": provided,
+            "sounds": [phrases.text("VID_AUDIO_LINE_MUSIC" if r["kind"] == "music" else "VID_AUDIO_LINE_SFX", ctx["cfg"], id=r["id"], source=r["source"], licence=r["licence"], sha=r["sha256"][:12])
+                       for r in sounds],      # one line per sound the video drew, the person's own words on the licence: the delivery's line names their sha256 (audio_set.rows_hash)
+            "sounds_sha256": audio_set.rows_hash([{k: r[k] for k in ("id", "kind", "sha256", "source", "licence")} for r in sounds]) if sounds else None,
             "text_from_the_library": True}      # S4: the credit lines, the titles, the authors and the page addresses are written by the libraries and the web: shown here, on this computer
 
 
