@@ -91,14 +91,14 @@ def code_of(out, err: str):
     return m.group(1) if m else None
 
 
-def in_image(image, args, folder, mode="rw", entrypoint="ffmpeg", timeout=1800):
-    """One command of the image's own tools, with no network, on a folder mounted at /out. Returns its stdout."""
+def in_image(image, args, folder, mode="rw", entrypoint="ffmpeg", timeout=1800, stream="stdout"):
+    """One command of the image's own tools, with no network, on a folder mounted at /out. Returns its stdout, or its stderr with stream="stderr"."""
     argv = ["docker", "run", "--rm", "--network", "none", "--entrypoint", entrypoint, "-v", "%s:/out:%s" % (folder, mode)]
     if sys.platform.startswith("linux"):
         argv += ["--user", "%d:%d" % (os.getuid(), os.getgid())]
     done = subprocess.run([*argv, image["id"], *args], capture_output=True, text=True, timeout=timeout)
     assert done.returncode == 0, done.stderr[-2000:]
-    return done.stdout
+    return done.stderr if stream == "stderr" else done.stdout
 
 
 def docker_info(fmt: str) -> str:
@@ -545,8 +545,7 @@ def test_f15_a_bed_under_the_voice_with_two_effects_is_one_sha256_at_four_and_at
     assert drawn == runs[1].out["audio_drawn"] and {r["id"] for r in drawn["sfx"]} >= {"s1", "cut-1"} and drawn["loudness"] == {"integrated_lufs": -14, "true_peak_db": -1}
     assert runs[0].out["loudness_measured"]["mode"] in ("linear", "limited") and {"input_i", "input_tp"} <= set(runs[0].out["loudness_measured"])
     folder = Path(runs[0].out["path"]).parent
-    log = subprocess.run(["docker", "run", "--rm", "--network", "none", "--entrypoint", "ffmpeg", "-v", "%s:/out:ro" % folder, runs[0].out["image"]["id"], "-hide_banner", "-nostats",
-                          "-i", "/out/" + Path(runs[0].out["path"]).name, "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True, timeout=600).stderr
+    log = in_image(runs[0].out["image"], ["-hide_banner", "-nostats", "-i", "/out/" + Path(runs[0].out["path"]).name, "-af", "ebur128=peak=true", "-f", "null", "-"], folder, mode="ro", timeout=600, stream="stderr")
     summary = log[log.rindex("Summary:"):]
     lufs, peak = float(re.search(r"I:\s+(-?[0-9.]+) LUFS", summary).group(1)), float(re.search(r"Peak:\s+(-?[0-9.]+) dBFS", summary).group(1))
     assert abs(lufs + 14) <= 1.0 and peak <= -1.0, (lufs, peak)
