@@ -85,6 +85,7 @@ import effects  # noqa: E402
 import isolated  # noqa: E402
 import item_refs  # noqa: E402
 import media  # noqa: E402
+import operations  # noqa: E402
 import audio_library  # noqa: E402
 import media_stock  # noqa: E402
 import files_document  # noqa: E402
@@ -845,12 +846,7 @@ class MediaStore:
         parts = actor.split(":", 3) if isinstance(actor, str) else []
         if len(parts) != 4 or parts[0] != "messaging" or not parts[1] or not parts[3]:
             return False
-        import ops_media_consent      # inside the method: the consent module imports the operations layer
-        try:
-            ops_media_consent.require(self._ctx, ["messaging-preview"], channel="messaging", sender=f"{parts[1]}:{parts[3]}")
-        except core.OpsError:
-            return False
-        return True
+        return operations.preview_held(self._cfg["channels"], f"{parts[1]}:{parts[3]}")
 
     def reference_sha256(self, rel: str) -> str:
         """The sha256 of one of the repository's reference files the media kind may name (VQ-P11-2: an input of a draft)."""

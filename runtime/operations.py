@@ -1763,6 +1763,12 @@ def not_enabled(name: str, channel: str) -> str:
     return f"/{name} is not enabled for this channel; the project's configuration (channels.{channel}) turns it on"
 
 
+def preview_held(policy, sender) -> bool:
+    """Whether a messaging sender holds the grant under which a preview of a delivery, and a draft of a new video, goes to a phone (`messaging-preview`): the sender's profile covers the approval
+    of a delivery. The one rule of runtime/ops_media_consent.py `require` and of the step seams' `draft_seen_by`, here so that neither imports the other."""
+    return bool(isinstance(sender, str) and sender) and refusal("approve", "messaging", policy, "effect:deliver", sender=sender) is None
+
+
 def refusal(op_name: str, channel: str, policy, kind: str | None = None, go_ahead: bool = False, sender=None):
     """The sentence that refuses a call, or None when the channel's policy lets it through (pure; the one helper the
     page, the MCP mode, a typed line, the approve rule and the queue's drain call). `kind` is the decision's kind for
