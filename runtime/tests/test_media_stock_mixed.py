@@ -1,4 +1,4 @@
-"""A source that serves pictures and sounds (the shape of Openverse since VQ-P5-3 STOP 1): its widening group ends in `+audio`, its `means` holds both texts, a picture search is
+"""A source that serves pictures and sounds (the shape of a keyless source that serves both): its widening group ends in `+audio`, its `means` holds both texts, a picture search is
 refused until the item is accepted again, and the sound search lists it for the kinds it serves only. The source is fictional (`mixed`); the sources are the kits' fakes.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_media_stock_mixed.py
@@ -26,7 +26,7 @@ def test_a_mixed_source_has_the_audio_group_both_texts_and_is_accepted_again_bef
     item = policy_widening.stock_items(st.load("project_config").load(world["path"]), "k")[0]
     assert item["group"] == "stock=mixed@%s+audio" % mixed_data()["terms_read_on"]
     assert "are sent to mixed" in item["means"] and "stock sounds from mixed" in item["means"] and "; also " in item["means"]
-    ctx = ops_core.context(world["path"])      # the record of a project that accepted Openverse for pictures before it served sounds: it holds no item of this source
+    ctx = ops_core.context(world["path"])      # the record of a project that accepted a source for pictures before it served sounds: it holds no item of this source
     ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": 1, "items": ""}))
     assert "stock_not_accepted" in str(_error(lambda: ops.video_media_find(world["path"], found["task"])))      # not accepted yet: nothing is searched
     assert found["sources"].calls == []
