@@ -1,5 +1,4 @@
-"""P4b: the blurred shot, the edit-list side. Since 2026-11-28 (P4c) no preset declares `backdrop`: the picture card and the title card draw over the sharp shot, and the carousel (P4d)
-will declare it again. The machinery is held on a copy of the vocabulary where the picture card declares it (`VOCAB_BD`), and what the two cards do now has its own tests below. `_edl.resolve_blurs` (which beats blur the speaker's shot, and over which frames), the timeline's `blurs` key (only a
+"""P4b: the blurred shot, the edit-list side. Since 2026-11-28 (P4c) the picture card and the title card declare no `backdrop` (they draw over the sharp shot); the carousel (P4d) is the one preset that does. The machinery is held on a copy of the vocabulary where the picture card declares it (`VOCAB_BD`), and what the two cards do now has its own tests below. `_edl.resolve_blurs` (which beats blur the speaker's shot, and over which frames), the timeline's `blurs` key (only a
 timeline with a blurred span has it), the defaults' bounds (`_edl.check_backdrop_config`) and the render's `blurs_drawn` (`_render._blur_summary`). No limit on the
 face, no count (the maintainer, 2026-11-28). Offline, synthetic, fictional."""
 from __future__ import annotations
@@ -111,11 +110,12 @@ def test_the_committed_defaults_are_accepted_and_each_bound_is_refused():
         assert refused(_edl.check_backdrop_config, dict(DATA, **broken) if broken else {}).code == "bad_backdrop_config"
 
 
-def test_the_choice_names_stay_for_the_carousel_and_no_review_preset_declares_them_now():
+def test_the_choice_names_belong_to_the_carousel_and_no_other_preset_declares_them():
     assert _edl.BACKDROPS == ("blur", "none")      # a solid colour was removed on 2026-11-28 (P4c); the blur and `_media.blur_stage` stay for the carousel (P4d)
     for preset in ("focus_card", "title_card"):
         assert "backdrop" not in VOCAB["presets"][preset]["params"] and "backdrop" not in DATA["review_presets"][preset]["params"]
-    assert not [n for n, spec in VOCAB["presets"].items() if "backdrop" in spec["params"]]
+    assert [n for n, spec in VOCAB["presets"].items() if "backdrop" in spec["params"]] == ["carousel"]          # P4d: the carousel is the one preset that declares it
+    assert VOCAB["presets"]["carousel"]["params"]["backdrop"] == {"type": "choice", "values": ["blur", "none"], "default": "blur"}
     assert DATA["backdrop"]["blur"] == {"sigma": 40, "darken": 0.5, "saturation": 0.5}      # the maintainer's pick (P4-5, "Desfoque medio")
 
 
