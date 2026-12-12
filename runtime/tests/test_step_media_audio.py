@@ -366,9 +366,10 @@ def test_an_unapproved_set_at_the_render_is_repaired_by_approving_again(world, m
     out = go_on(world, v["task"])
     assert out["ok"] is False and out["code"] == "audio_not_approved" and out["failed"] == "render"
     monkeypatch.setattr(step_media, "_audio_items", world["audio_real"])
-    ops_audio.video_audio_approve(world["path"], v["task"])      # taking the review up again: starts over from `remap`
+    ops_audio.video_audio_approve(world["path"], v["task"])      # a read: nothing starts over
+    assert task_row(world, v["task"])["step_state"]["failure"]["step"] == "render"
+    approve(world, v["task"])      # the approval that writes takes the review up again: the video starts over from `remap`
     assert task_row(world, v["task"])["step_state"]["failure"]["step"] == "remap"
-    approve(world, v["task"])
     assert run_task(world, v["task"])["ok"] is True
 
 

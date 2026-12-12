@@ -925,7 +925,10 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
             return _error(503, "stopping")
     if row["name"] == "commands":
         return _json(200, _shown_commands(service, project, call()))
-    return _json(200, call())
+    answer = call()
+    if lan and row["name"] == "captions-read" and isinstance(answer, dict):      # a command with this computer's paths is for the loopback page alone
+        answer = {k: v for k, v in answer.items() if k != "audio_import"}
+    return _json(200, answer)
 
 
 def _token_file(service: Service, method: str, query: str, loopback: bool = True) -> tuple:

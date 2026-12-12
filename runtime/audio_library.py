@@ -71,6 +71,7 @@ LIBRARY_QUOTA_BYTES = 2 << 30      # the whole folder, as the references' quota 
 SOURCE_MAX_BYTES = 256 << 20      # the largest file an import reads
 SECONDS_MAX = 600.0      # = the renderer's audio-normalise limit (`audio_too_long` over 600 s)
 LICENCE_MAX = 120
+_MADE = {}      # scratch path -> (st_dev, st_ino) of the folder `scratch()` made, for the blocks that are open now
 SCRATCH_STALE_SECONDS = 3600      # a scratch folder older than this was left by an import that died
 ITEMS_MAX = 500
 JSON_LIMIT = 2 * 1024 * 1024
@@ -511,11 +512,15 @@ def scratch(data_dir: str):
         _sweep_scratch(dfd)
         try:
             os.mkdir(name, 0o700, dir_fd=dfd)
+            made = os.stat(name, dir_fd=dfd, follow_symlinks=False)
         except OSError:
             raise LibError("the audio library's scratch folder cannot be made", "unreadable") from None
+        path = os.path.join(root_path(data_dir), name)
+        _MADE[path] = (made.st_dev, made.st_ino)      # what `add` compares the folder with before it keeps anything from it
         try:
-            yield os.path.join(root_path(data_dir), name)
+            yield path
         finally:
+            _MADE.pop(path, None)
             _remove_tree(dfd, name)
     finally:
         os.close(dfd)
@@ -538,6 +543,25 @@ def _sweep_scratch(dfd: int, now: float = None) -> int:
         if stat.S_ISDIR(info.st_mode) and info.st_mtime < limit and _remove_tree(dfd, name):
             gone += 1
     return gone
+
+
+def _open_scratch(dfd: int, scratch_path: str) -> int:
+    """A descriptor of the scratch folder `scratch()` made, only when it is still that folder: the name under the library's descriptor is not a link and has the device and inode recorded at
+    `mkdir`. Anything else (swapped for a link or for another folder meanwhile, or never made by `scratch()`) is `refused`."""
+    name = os.path.basename(scratch_path)
+    made = _MADE.get(scratch_path)
+    refused = LibError("the scratch folder is not the one that was made for this import", "refused")
+    if made is None or not SCRATCH.fullmatch(name):
+        raise refused
+    try:
+        now = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+        sub = os.open(name, os.O_RDONLY | DIRECTORY | NOFOLLOW, dir_fd=dfd)
+    except OSError:
+        raise refused from None
+    if not stat.S_ISDIR(now.st_mode) or (now.st_dev, now.st_ino) != made or (os.fstat(sub).st_dev, os.fstat(sub).st_ino) != made:
+        os.close(sub)
+        raise refused
+    return sub
 
 
 def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licence: str, source_sha256: str, item_id=None, name: str = "", source: str = OWN, now=None) -> dict:
@@ -571,7 +595,7 @@ def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licenc
             if item_id is not None and item_id in taken:
                 raise LibError(f"the id {item_id} is already in the library", "usage")
             chosen = item_id if item_id is not None else derive_id(name, taken, kind)
-            sub = os.open(os.path.basename(scratch_path), os.O_RDONLY | DIRECTORY | NOFOLLOW, dir_fd=dfd)
+            sub = _open_scratch(dfd, scratch_path)
             try:
                 try:
                     fd = _open_in(sub, name_in, os.O_RDONLY)

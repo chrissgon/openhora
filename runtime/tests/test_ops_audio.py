@@ -202,3 +202,37 @@ def test_the_captions_answer_carries_the_terminals_real_import_command_with_the_
         assert flag in command, flag
     row = operations.by_name("audio-import")
     assert {"--" + operations.flag_of(a) for a in row["args"] if a["name"] != "item_id"} <= set(command.replace("<", " <").split()), "every required flag is a real flag of the row"
+
+
+def test_a_missing_or_a_linked_library_at_the_approval_is_a_refusal_with_the_librarys_code_not_a_traceback(audio, monkeypatch):
+    from test_step_media_audio import video
+    v = video(audio, monkeypatch)
+    root = Path(audio_library.root_path(audio["data"]))
+    import shutil
+    moved = Path(audio["tmp"]) / "moved-library"
+    shutil.move(str(root), str(moved))
+    out = refused(ops_audio.video_audio_approve, audio["path"], v["task"])
+    assert "not_found" in out or "no audio library" in out, out      # the library's own code, as an OpsError
+    root.symlink_to(moved)
+    out = refused(ops_audio.video_audio_approve, audio["path"], v["task"])
+    assert "refused" in out or "not a real folder" in out, out
+    assert root.is_symlink() and sorted(p.name for p in moved.iterdir()), "nothing was changed through the link"
+
+
+def test_a_read_or_a_refusal_changes_nothing_of_a_video_stopped_at_the_render_and_only_a_passed_write_starts_it_over(audio, monkeypatch):
+    from test_step_media_audio import approve, at_render_after, edit, go_on, video
+    v = video(audio, monkeypatch)
+    approve(audio, v["task"])
+    at_render_after(audio, monkeypatch, lambda: __import__("os").unlink(work_file(audio, "audio-approved.json")))
+    assert go_on(audio, v["task"])["failed"] == "render"
+    monkeypatch.setattr(st.load("step_media"), "_audio_items", audio["audio_real"])
+    before = (json.dumps(task_row(audio, v["task"])["step_state"], sort_keys=True), sorted(p.name for p in work_file(audio, "x").parent.iterdir()))
+    shown = ops_audio.video_audio_approve(audio["path"], v["task"])      # a read without a hash
+    assert shown["approved"] is False
+    assert refused(ops_audio.video_audio_approve, audio["path"], v["task"], hash="0" * 64)      # a stale hash
+    revision = json.loads(work_file(audio, "review.json").read_text())["revision"]
+    assert "unknown_sfx" in refused(lambda p, t: st.load("ops_media_edit").edit(ops_core.context(p), t, revision, [{"op": "audio_sfx_remove", "id": "s9"}]), audio["path"], v["task"])
+    after = (json.dumps(task_row(audio, v["task"])["step_state"], sort_keys=True), sorted(p.name for p in work_file(audio, "x").parent.iterdir()))
+    assert after == before and task_row(audio, v["task"])["step_state"]["failure"]["step"] == "render"
+    ops_audio.video_audio_approve(audio["path"], v["task"], hash=shown["sha256"])      # a write that passed
+    assert task_row(audio, v["task"])["step_state"]["failure"]["step"] == "remap"

@@ -655,9 +655,15 @@ def mark_delivered(data_dir: str, rid: str, *, sha256: str, task_id: int, pendin
 
 
 def _stamp_credits(data_dir: str, task_id: int, now=None) -> None:
+    """Both records of the task: the credits' and the sounds' (VQ-P5-2, `sound-credits`)."""
+    for folder in ("credits", "sound-credits"):
+        _stamp_record(data_dir, task_id, folder, now)
+
+
+def _stamp_record(data_dir: str, task_id: int, folder: str, now=None) -> None:
     """V9b-3a, limit L77: the credits record of the task (`<data_dir>/media/credits/<task>.json`) learns the time of the delivery, so it is kept until the later of the approval
     and the delivery plus a year. Best effort: a record that is not there or cannot be read is left alone."""
-    path = os.path.join(root_of(data_dir), "credits", "%d.json" % task_id)
+    path = os.path.join(root_of(data_dir), folder, "%d.json" % task_id)
     try:
         fd = os.open(path, os.O_RDONLY | NOFOLLOW)
         with os.fdopen(fd, "rb") as f:

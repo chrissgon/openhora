@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 from pathlib import Path
 
@@ -271,3 +272,30 @@ def test_remove_asks_its_guard_under_the_librarys_lock_before_anything_changes(d
         lib.remove(data, item["id"], guard=guard)
     assert e.value.code == "refused" and seen == [item["id"]] and lib.get(data, item["id"])["id"] == item["id"]
     assert lib.remove(data, item["id"], guard=lambda found: None)["id"] == item["id"]
+
+
+def test_a_scratch_folder_swapped_for_a_link_or_another_folder_before_add_is_refused_and_cleaned_up(data, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    body = b"swap"
+    with lib.scratch(data) as folder:
+        made = normalised(folder, body)
+        name = os.path.basename(folder)
+        root = lib.root_path(data)
+        shutil.rmtree(folder)
+        os.symlink(outside, os.path.join(root, name))      # the folder the renderer wrote in is now a link to somewhere else
+        (outside / made["file"]).write_bytes(b"RIFFnormalised" + body)
+        with pytest.raises(lib.LibError) as e:
+            lib.add(data, scratch_path=folder, normalised=made, kind="music", licence="mine", source_sha256=sha(body))
+        assert e.value.code == "refused" and lib.items(data) == []
+    assert not os.path.lexists(folder) and (outside / made["file"]).exists(), "the link is removed, never followed; what it pointed to is untouched"
+    with lib.scratch(data) as folder:      # another real folder of the same name is not the one that was made either
+        made = normalised(folder, b"two")
+        shutil.rmtree(folder)
+        os.mkdir(folder, 0o700)
+        Path(folder, made["file"]).write_bytes(b"RIFFnormalised" + b"two")
+        with pytest.raises(lib.LibError) as e:
+            lib.add(data, scratch_path=folder, normalised=made, kind="music", licence="mine", source_sha256=sha(b"two"))
+        assert e.value.code == "refused"
+    with pytest.raises(lib.LibError):
+        lib.add(data, scratch_path=os.path.join(lib.root_path(data), ".scratch-aaaaaaaaaaaa"), normalised=made, kind="music", licence="mine", source_sha256=sha(b"x"))

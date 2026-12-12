@@ -162,25 +162,33 @@ def stock_repair(task: dict, state: dict) -> bool:
 
 def reopen(ctx: dict, task: dict, state: dict) -> None:
     """Take the review up again after a sound's refusal that a later step raised: the steps from `remap` become pending (their files removed, as the gate's redo does) and the failure is
-    recorded as the `remap` one it will be again if nothing is mended, so the person can edit, approve and Continue exactly as after a refusal at Continue. Nothing happens for a failure that is
-    already at `remap`. `state` is changed in place."""
+    recorded as the `remap` one it will be again if nothing is mended, so the person can edit, approve and Continue exactly as after a refusal at Continue. Called only by a write that has
+    passed its checks, never by a read or a refusal. The task and its state are read again under the write lock, and nothing happens when the task is no longer in that state or the failure is
+    already at `remap`. `state` is changed in place to what was stored."""
     failure = state.get("failure")
-    if failure.get("step") == "remap":
+    if not isinstance(failure, dict) or failure.get("step") == "remap":
         return
     import ops_steps      # lazily: ops_steps reads the operations, which read this module
-    kept = dict(failure, step="remap")
     with core._write_lock(ctx["cfg"], wait=None):
-        sctx = ops_steps._context(ctx, task)
-        steps.prepare_again(sctx, steps.kind_of(KIND), state, "remap")
-        state["failure"] = kept
-        sctx.save(state)
+        fresh = core._stored(ctx, ctx["store"].task_get, task["id"])
+        try:
+            now = steps.state_of(steps.kind_of(KIND), fresh.get("step_state"))
+        except steps.StepFailure:
+            return
+        if not stock_repair(fresh, now) or now["failure"].get("step") == "remap":
+            return
+        kept = dict(now["failure"], step="remap")
+        sctx = ops_steps._context(ctx, fresh)
+        steps.prepare_again(sctx, steps.kind_of(KIND), now, "remap")
+        now["failure"] = kept
+        sctx.save(now)
+        state.clear()
+        state.update(now)
 
 
-def _where(ctx: dict, task: dict, state: dict, mend: bool = True):
+def _where(ctx: dict, task: dict, state: dict):
     """(mode, the open delivery decision or None): `review` or `gate`, or a refusal when the task waits at neither (a task the media set stopped counts as at the review)."""
     if stock_repair(task, state):
-        if mend:      # a read (`view`) writes nothing: only an edit or an approval starts the video over from `remap`
-            reopen(ctx, task, state)
         return "review", None
     if task["state"] != "waiting":
         raise core.OpsError(WAITING_ONLY, 1)
@@ -232,6 +240,7 @@ def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None) -> 
             raise core.OpsError("nothing changed: the captions are as they were", 1)
         if workcopy.scan(" ".join(w["text"] for w in edited["words"]).encode("utf-8")):
             raise core.OpsError("refused: credential_in_transcript edits", 1)
+        reopen(ctx, task, state)      # a refusal above wrote nothing and started nothing over; an edit that passed starts a video stopped later over from `remap`
         try:
             media_store.write(rid, EDITED, (json.dumps(edited, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
             media_store.write(rid, REVIEW, (json.dumps(review, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
@@ -291,7 +300,7 @@ def view(ctx: dict, task_id: int) -> dict:
     except captions.CaptionError as e:
         raise core.OpsError(f"refused: {e.code} {e.field}".strip(), 1) from None
     try:
-        mode = _where(ctx, task, state, mend=False)[0]
+        mode = _where(ctx, task, state)[0]
     except core.OpsError:
         mode = None
     import operations      # lazily, as `reopen` does

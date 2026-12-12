@@ -202,19 +202,20 @@ def video_audio_approve(project: str, task_id, hash=None, channel=None) -> dict:
     ctx = core.context(project)
     ops_media._channel(ctx, "video-audio-approve", channel)
     task, rid, state = ops_media_stock._task(ctx, task_id)
+    mend = (task, state)
     ops_media_stock._at_review(ctx, task, state)
     data_dir = ctx["cfg"]["data_dir"]
     review, _ = ops_media_stock._read_review(ops_step_seams.MediaStore(ctx), rid)
     audio = review["audio"]
+    lock = audio_library.locked(data_dir) if audio_set.has_choices(audio) else contextlib.nullcontext()
     try:
-        lock = audio_library.locked(data_dir) if audio_set.has_choices(audio) else contextlib.nullcontext()
-    except audio_library.LibError as e:
+        with lock:      # the items are read and the approval written under the library's lock, which `audio-remove` takes to check that no approval names the item
+            return _approve(ctx, task_id, rid, audio, hash, mend)
+    except audio_library.LibError as e:      # the folder is opened when the block is entered, so a missing or linked library is met here
         raise _lib(e) from None
-    with lock:      # the items are read and the approval written under the library's lock, which `audio-remove` takes to check that no approval names the item
-        return _approve(ctx, task_id, rid, audio, hash)
 
 
-def _approve(ctx: dict, task_id, rid: str, audio: dict, hash) -> dict:      # noqa: A002
+def _approve(ctx: dict, task_id, rid: str, audio: dict, hash, mend) -> dict:      # noqa: A002
     data_dir = ctx["cfg"]["data_dir"]
     try:
         held = {i["id"]: i for i in audio_library.items(data_dir)}
@@ -245,6 +246,7 @@ def _approve(ctx: dict, task_id, rid: str, audio: dict, hash) -> dict:      # no
     if hash != digest:
         raise _fail("stale_hash", f"the set is not the one that hash names; read it again (current sha256 {digest})")
     record = {"hash": digest, "at": audio_library.stamp(), "task": task_id, "items": document["items"]}
+    ops_media_edit.reopen(ctx, *mend)      # the checks passed: a video stopped at the render starts over from `remap`; a read above did not
     try:
         media.write_work(data_dir, rid, ops_media_edit.AUDIO_APPROVED, (json.dumps(record, sort_keys=True) + "\n").encode("utf-8"))
     except media.MediaError as e:
