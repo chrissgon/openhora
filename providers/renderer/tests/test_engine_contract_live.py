@@ -585,7 +585,8 @@ def test_f16_a_draft_is_540_by_960_at_the_renders_rate_and_frames_and_is_one_sha
     assert int(render.out["output"]["frames"]) == int(o["frames"]) and out["bytes"] < render.out["bytes"]
     for key in ("beats_drawn", "transitions_drawn", "blurs_drawn", "audio_drawn", "effects_dropped"):      # the timeline is the render's, row for row
         assert out.get(key) == render.out.get(key), key
-    assert out.get("advice") == render.out.get("advice")      # the advice that must be equal: the caption advice and the admitted pages'; the alpha gate's own rows of the first contract are the render's
+    alpha = ("drawn_below_line", "block_not_drawn")      # the rows the alpha gate writes: approximate in a draft (it holds an admitted page's odd frames); the render's own gate runs before delivery
+    assert [r for r in out.get("advice") or [] if r["code"] not in alpha] == [r for r in render.out.get("advice") or [] if r["code"] not in alpha]
     assert out["platform_checked"] is False
     # a draft never passes as a render (hard limit): the host refuses its name in every verb that reads a render, and the container refuses it by size when it is renamed
     more = {"verify": ["--platform-file", K.INSTAGRAM], "preview": ["--out", lab.folder / "f16-preview"], "cover": ["--offset-ms", 0, "--out", lab.folder / "f16-cover.png"]}

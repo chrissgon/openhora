@@ -478,7 +478,7 @@ def test_the_held_frames_do_not_depend_on_how_many_workers_draw(tmp_path, monkey
     assert names[1] == names[3] == names[7]
 
 
-# ---- an admitted (second contract) page: every frame is drawn in a draft too, so the gates read what the render's read
+# ---- an admitted (second contract) page: held on odd frames in a draft too, so its alpha-gate advice is approximate
 
 def rgba_png(w, h, dot=None):
     """A transparent RGBA PNG of w x h with one opaque pixel at (x, y) = `dot`."""
@@ -531,16 +531,22 @@ def admitted_draw(tmp_path, monkeypatch, name, scale, hold):
 
 
 @pytest.mark.skipif(not K.HAVE_FFMPEG, reason=K.SKIP_MEDIA)
-def test_an_admitted_page_that_crosses_the_line_only_on_odd_frames_is_reported_by_the_draft_as_by_the_render(tmp_path, monkeypatch):
+def test_an_admitted_page_that_crosses_the_line_only_on_odd_frames_is_missed_by_the_draft_which_documents_it(tmp_path, monkeypatch):
+    """The draft holds an admitted page's odd frames on the even frame before them (VQ-P11), so its alpha-gate advice is approximate: it may miss a crossing that
+    happens only on an odd frame. The render's own full gate runs before delivery."""
     found = {}
     for name, scale, hold in (("render", 1, 1), ("draft", 0.5, 2)):
         folder, facts, edl, beat, admitted = admitted_draw(tmp_path, monkeypatch, name, scale, hold)
-        assert facts["frames_rendered"] == 12 and facts["frames_reused"] == 0      # every frame of an admitted page is drawn, the draft's too
-        assert all(os.stat(folder / ("beat_%06d.png" % f)).st_nlink == 1 for f in range(4, 16))
+        if name == "render":
+            assert facts["frames_rendered"] == 12 and facts["frames_reused"] == 0
+            assert all(os.stat(folder / ("beat_%06d.png" % f)).st_nlink == 1 for f in range(4, 16))
+        else:
+            assert facts["frames_rendered"] == 6 and facts["frames_reused"] == 6      # frames 4, 6, ..., 14 are drawn; each odd frame is a link of the even one before it
+            assert all(os.stat(folder / ("beat_%06d.png" % f)).st_nlink == 2 for f in range(4, 16))
         tl = {"captions": [], "beats": [dict(beat, face=dict(beat["face"]))], "dropped": []}
         found[name] = _render.check_admitted_layer(DATA, edl, tl, admitted, str(folder), "ffmpeg", scale)
-    assert found["render"] and found["draft"] == found["render"]      # `drawn_below_line` counts the same six odd frames
-    assert any(r["code"] == "drawn_below_line" and r["value"] == 6 for r in found["draft"])
+    assert any(r["code"] == "drawn_below_line" and r["value"] == 6 for r in found["render"])      # the render counts the six odd frames
+    assert not any(r["code"] == "drawn_below_line" for r in found["draft"])                       # the documented approximation: the draft never drew them
 
 
 def test_the_alpha_line_of_a_draft_is_the_first_device_row_wholly_below_it(tmp_path, monkeypatch):
@@ -923,11 +929,19 @@ def test_the_host_made_draft_is_540_by_960_at_the_renders_rate_and_length_and_is
     assert not any(p.name.startswith(".render-") for p in path.parent.iterdir())               # the work folder is gone
 
 
+ALPHA_GATE_ROWS = ("drawn_below_line", "block_not_drawn")      # the rows an admitted page's alpha gate writes: approximate in a draft, which holds its odd frames
+
+
+def advice_without_alpha_gate(answer):
+    return [r for r in answer.get("advice") or [] if r["code"] not in ALPHA_GATE_ROWS]
+
+
 @needs_all
 def test_the_host_made_drafts_timeline_is_the_renders_and_it_drew_half_the_overlay_frames(pair):
     files, render, draft, _ = pair
-    for key in ROWS + ("assets_dropped", "loudness_measured", "effects_dropped", "unmatched_beats", "advice"):
+    for key in ROWS + ("assets_dropped", "loudness_measured", "effects_dropped", "unmatched_beats"):
         assert draft.get(key) == render.get(key), key
+    assert advice_without_alpha_gate(draft) == advice_without_alpha_gate(render)
     assert draft["frames_rendered"] + draft["frames_reused"] == draft["frame_jobs"] and draft["frames_reused"] > render["frames_reused"]
     assert draft["frames_rendered"] < render["frames_rendered"]
     assert "cover" not in draft and draft["platform_checked"] is False and "cover" in render
