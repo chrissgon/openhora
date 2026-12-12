@@ -29,17 +29,19 @@ NAME = re.compile(r"draft-[0-9a-f]{12}\.mp4")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 RECORD, APPROVED = "draft.json", "draft-approved.json"
 NAME_PATTERN = r"draft-[0-9a-f]{12}\.mp4"      # = media.DRAFT (the store removes by this string)
-INPUT_KEYS = ("edl", "beats", "assets", "audio", "stock_approval", "audio_approval")
-FILE_KEYS = ("edl", "beats", "stock_approval", "audio_approval")      # the parts of the inputs a file read now can tell (the operation checks these; the render checks all of them)
+INPUT_KEYS = ("edl", "beats", "assets", "audio", "stock_approval", "audio_approval", "transcript", "review", "vocabulary", "platform")
+FILE_KEYS = ("edl", "beats", "stock_approval", "audio_approval", "transcript", "review")      # the parts of the inputs a file of the recording's folder tells (the operation checks these; the render checks all of them)
+# The renderer's answer to `draft` carries no image id (providers/renderer/_docker.py RESULT_SCHEMAS["draft"]), so the image is not part of the inputs.
 
 
 def _digest(value) -> bool:
     return isinstance(value, str) and SHA256.fullmatch(value) is not None
 
 
-def inputs_doc(edl: str, beats: str, assets: list, audio: list, stock_approval, audio_approval) -> dict:
-    """The inputs document: every part a hash or a sorted list of {slot or id, sha256}. A hash that is None (no file) stays None."""
-    return {"edl": edl, "beats": beats,
+def inputs_doc(edl: str, beats: str, assets: list, audio: list, stock_approval, audio_approval, transcript=None, review=None, vocabulary=None, platform=None) -> dict:
+    """The inputs document: every part a hash or a sorted list of {slot or id, sha256}. A hash that is None (no file) stays None. `transcript` is the edited transcript, `review` the review
+    (the choices of the person), `vocabulary` the presets file and `platform` the platform file handed to the draft."""
+    return {"edl": edl, "beats": beats, "transcript": transcript, "review": review, "vocabulary": vocabulary, "platform": platform,
             "assets": sorted(({"slot": a["slot"], "sha256": a["sha256"]} for a in assets), key=lambda r: r["slot"]),
             "audio": sorted(({"id": a["id"], "sha256": a["sha256"]} for a in audio), key=lambda r: r["id"]),
             "stock_approval": stock_approval, "audio_approval": audio_approval}
@@ -55,7 +57,7 @@ def check_inputs(doc) -> bool:
         return False
     if not _digest(doc["edl"]) or not _digest(doc["beats"]):
         return False
-    for key in ("stock_approval", "audio_approval"):
+    for key in ("stock_approval", "audio_approval", "transcript", "review", "vocabulary", "platform"):
         if doc[key] is not None and not _digest(doc[key]):
             return False
     for key, ident in (("assets", "slot"), ("audio", "id")):

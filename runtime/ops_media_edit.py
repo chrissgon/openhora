@@ -254,6 +254,15 @@ def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None) -> 
         if workcopy.scan(" ".join(w["text"] for w in edited["words"]).encode("utf-8")):
             raise core.OpsError("refused: credential_in_transcript edits", 1)
         reopen(ctx, task, state)      # a refusal above wrote nothing and started nothing over; an edit that passed starts a video stopped later over from `remap`
+        answered = None
+        if mode == "draft":      # the question about the draft is answered first and the draft's files go second (VQ-P11-2): no order lets a `continue` render the old edit while words are being written
+            with core._write_lock(cfg, wait=None):
+                ops_waits.settled(ctx, core._stored(ctx, store.pending_resolve, item["id"], resolution="answered", by="code", answer=DRAFT_BACK))
+            answered = item["id"]
+            try:
+                media_store.remove(rid, [step_media.DRAFT_PATTERN, step_media.DRAFT_JSON, step_media.DRAFT_APPROVED])      # a change voids the draft at once (decision 4 of VQ-P11)
+            except ops_step_seams.StepServiceError:
+                pass
         try:
             media_store.write(rid, EDITED, (json.dumps(edited, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
             media_store.write(rid, REVIEW, (json.dumps(review, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
@@ -269,16 +278,10 @@ def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None) -> 
                 media_store.remove(rid, [AUDIO_APPROVED])
             except ops_step_seams.StepServiceError:
                 pass
-        answered = None
-        if mode in ("gate", "draft"):      # the delivery decision (or the question about the draft) is answered by code: the next run starts the video over from `remap`
+        if mode == "gate":      # the delivery decision is answered by code: the next run starts the video over from `remap`
             with core._write_lock(cfg, wait=None):
-                ops_waits.settled(ctx, core._stored(ctx, store.pending_resolve, item["id"], resolution="answered", by="code", answer=BACK_ANSWER if mode == "gate" else DRAFT_BACK))
+                ops_waits.settled(ctx, core._stored(ctx, store.pending_resolve, item["id"], resolution="answered", by="code", answer=BACK_ANSWER))
             answered = item["id"]
-        if mode == "draft":      # a change voids the draft at once (decision 4 of VQ-P11): the file, its record and the word on it go, and the next run makes a new one after `check`
-            try:
-                media_store.remove(rid, [step_media.DRAFT_PATTERN, step_media.DRAFT_JSON, step_media.DRAFT_APPROVED])
-            except ops_step_seams.StepServiceError:
-                pass
     return {"task": task_id, "mode": mode, "applied": counts, "answered": answered}
 
 

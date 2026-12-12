@@ -837,6 +837,20 @@ class MediaStore:
         except media.MediaError as e:
             raise _media_error(e) from None
 
+    def reference_sha256(self, rel: str) -> str:
+        """The sha256 of one of the repository's reference files the media kind may name (VQ-P11-2: an input of a draft)."""
+        try:
+            return media.sha256_of(self.reference(rel))
+        except media.MediaError as e:
+            raise _media_error(e) from None
+
+    def platform_sha256(self, platform: str) -> str:
+        """The sha256 of a platform's data file (VQ-P11-2: an input of a draft)."""
+        try:
+            return media.sha256_of(self.platform_path(platform))
+        except media.MediaError as e:
+            raise _media_error(e) from None
+
     def settle_cover(self, rid: str, name: str) -> str:
         """Give a cover the engine wrote under a temporary cover name its final name, `cover-<sha256[:12]>.png` of its own bytes, as the delivery
         document requires. Returns the final name."""

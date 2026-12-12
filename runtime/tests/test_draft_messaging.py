@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 import standin_tree as st
-from media_kit import ops, ops_core, open_items, sha, task_row, to_review, work_file, world  # noqa: F401  (world is a fixture)
+from media_kit import ops, ops_core, open_items, run_task, sha, task_row, to_review, work_file, world  # noqa: F401  (world is a fixture)
 from test_step_media_draft import ONE, answer_and_run, draft_name
 from test_ops_media_preview import IDENT, POLICIES, READER, SENDER, accept, refused
 
@@ -33,7 +33,7 @@ def to_draft(world):
     return task
 
 
-def grant(world, policy=("read", "approve-effect-deliver", "media-phone")):
+def grant(world, policy=("read", "answer", "approve-effect-deliver", "media-phone")):
     accept(world, policies={"approver": list(policy), "reader": ["read"]}, channels={"messaging": "approver"},
            messaging={"senders": {"telegram": [IDENT, {"id": READER, "policy": "reader"}]}})
 
@@ -42,7 +42,7 @@ def test_the_draft_goes_to_a_sender_under_the_grant_of_the_preview_of_a_delivery
     grant(world)
     task = to_draft(world)
     got = preview.video_draft_preview(world["path"], task, channel="messaging", sender=SENDER)
-    assert got["data"] == ONE and got["kind"] == "video" and got["sha256"] == sha(ONE) and got["name"] == f"video-{sha(ONE)[:12]}.mp4"
+    assert got["data"] == ONE and got["kind"] == "video" and got["sha256"] == sha(ONE) and got["name"] == f"draft-{sha(ONE)[:12]}.mp4"
 
 
 def test_no_other_grant_and_no_other_channel_gets_the_draft(world):
@@ -70,34 +70,66 @@ def test_a_draft_over_the_cap_is_refused(world, monkeypatch):
     refused(preview.video_draft_preview, world["path"], task, channel="messaging", sender=SENDER)
 
 
-def test_a_reply_continue_to_the_card_approves_the_draft_the_card_names_and_a_correction_asks_for_a_new_one(world):
+def test_a_phone_continue_needs_the_grant_of_the_preview_and_the_approval_is_written_after_the_answer(world):
     grant(world)
     task = to_draft(world)
     [item] = open_items(world, task)
     assert item["payload"]["draft_sha256"] == sha(ONE) and item["payload"]["step"] == {"kind": "media", "step": "draft-review"}
     read = phone.video_phone_reply(world["path"], item["id"], "continue", channel="messaging", sender=SENDER)
     assert read == {"action": "continue", "task": task, "draft": True}
-    held = json.loads(work_file(world, "draft-approved.json").read_text())
-    assert held["draft_sha256"] == sha(ONE)
-    # a correction: the video goes back, the draft is deleted, a new one is asked for
-    work_file(world, "draft-approved.json").unlink()
+    assert not work_file(world, "draft-approved.json").exists(), "the reply writes nothing: the answer, after the bridge's permission check, is the word"
+    with pytest.raises(ops.OpsError):      # a sender who may not answer: the answer is refused, so no approval is ever written
+        ops.answer(world["path"], item["id"], "continue", channel="messaging", sender=f"telegram:{READER}")
+    assert not work_file(world, "draft-approved.json").exists() and [i["id"] for i in open_items(world, task)] == [item["id"]]
+    ops.answer(world["path"], item["id"], "continue", channel="messaging", sender=SENDER)
+    out = run_task(world, task)
+    assert out["ok"] is True and out["stopped"] == "deliver", out      # the approval was written by the answered stop and the draft, its record and the word are deleted once the render exists
+    assert not work_file(world, "draft-approved.json").exists()
+
+
+def test_a_phone_continue_without_the_grant_is_refused_with_the_page_line_and_writes_nothing(world):
+    grant(world, policy=("read", "answer", "media-phone"))      # a sender who may answer but holds no grant of the preview: the draft was never sent to this phone
+    task = to_draft(world)
+    [item] = open_items(world, task)
+    read = phone.video_phone_reply(world["path"], item["id"], "continue", channel="messaging", sender=SENDER)
+    assert read == {"action": "draft_on_page"}
+    assert not work_file(world, "draft-approved.json").exists() and [i["id"] for i in open_items(world, task)] == [item["id"]]
+    bridge, videos = sender(world, CAPS)
+    card = {"pending_id": item["id"], "kind": "question", "project": "p"}
+    videos.bridge.settings = lambda project: {"policy": {}}
+    videos.bridge.ops.operations = SimpleNamespace(permitted=lambda *a, **k: True)
+    videos.bridge.run_op = lambda project, op, **kw: phone.video_phone_reply(world["path"], kw["pending_id"], kw["text"], channel="messaging", sender=SENDER)
+    assert videos.replied({"path": world["path"]}, IDENT, card, "continue") is True and bridge.said == ["VID_DRAFT_ON_PAGE"]
+
+
+@pytest.mark.parametrize("policy, sent", [(("read", "answer", "approve-effect-deliver", "media-phone"), True), (("read", "answer", "media-phone"), False)])
+def test_a_correction_at_the_draft_says_whether_the_new_draft_goes_to_the_phone(world, policy, sent):
+    grant(world, policy=policy)
+    task = to_draft(world)
+    [item] = open_items(world, task)
     seen = st.load("ops_media_edit").view(ops_core.context(world["path"]), task)
-    assert seen["mode"] == "draft"
     first = seen["view"]["words"][0]["text"]
     out = phone.video_phone_reply(world["path"], item["id"], f"{first} -> Maple", channel="messaging", sender=SENDER)
-    assert out["action"] == "edited" and out["mode"] == "draft" and out["run"] is True and out["draft"] is True
-    assert not work_file(world, "draft.json").exists()
+    assert out["action"] == "edited" and out["draft"] is True and out["sent"] is sent
+    bridge, videos = sender(world, CAPS)
+    videos._say = lambda chat, project, key, **fields: bridge.said.append(key)
+    videos.bridge.settings = lambda project: {"policy": {}}
+    videos.bridge.ops.operations = SimpleNamespace(permitted=lambda *a, **k: True)
+    videos.bridge.run_op = lambda project, op, **kw: out if op == "video-phone-reply" else {"started": True}
+    videos.bridge.start = lambda *a, **k: None
+    videos.replied({"path": world["path"]}, IDENT, {"pending_id": item["id"], "kind": "question"}, f"{first} -> Maple")
+    assert bridge.said == ["VID_EDITED_DRAFT" if sent else "VID_EDITED_DRAFT_PAGE"]
 
 
-def test_a_reply_to_a_card_of_an_older_draft_approves_nothing(world):
+def test_a_pt_br_project_gets_the_pt_br_body_of_the_draft_question_and_the_english_is_the_stored_one(world):
     grant(world)
     task = to_draft(world)
     [item] = open_items(world, task)
-    stale = {**item, "payload": {**item["payload"], "draft_sha256": sha(b"another draft")}}
-    ctx = ops_core.context(world["path"])
-    with pytest.raises(ops.OpsError):
-        st.load("ops_draft").draft_approved_for_card(ctx, stale)
-    assert not work_file(world, "draft-approved.json").exists()
+    assert phrases.text("BODY_VIDEO_DRAFT", {"language": "en"}) == item["body"], "the English template is the stored body, character for character"
+    assert phrases.text("TITLE_VIDEO_DRAFT", {"language": "en"}) == item["title"]
+    pt = phrases.body(item["body"], {"language": "pt-BR"})
+    assert pt == phrases.text("BODY_VIDEO_DRAFT", {"language": "pt-BR"}) and pt != item["body"] and "rascunho" in pt
+    assert phrases.body(item["body"], {"language": "en"}) == item["body"]
 
 
 class Bridge:
@@ -145,7 +177,7 @@ def test_the_bridge_sends_the_draft_as_a_video_and_else_says_it_is_on_the_page(w
     project = {"path": world["path"]}
     bridge, videos = sender(world, CAPS)
     videos.draft(project, IDENT, task)
-    assert bridge.sent == [f"video-{sha(ONE)[:12]}.mp4"] and "VID_DRAFT_ON_PAGE" not in bridge.said
+    assert bridge.sent == [f"draft-{sha(ONE)[:12]}.mp4"] and "VID_DRAFT_ON_PAGE" not in bridge.said
     for caps in ({"video_types": [], "max_video_bytes": 1 << 20}, {"video_types": ["mp4"], "max_video_bytes": 10}):      # no video type, over what the app takes
         bridge, videos = sender(world, caps)
         videos.draft(project, IDENT, task)

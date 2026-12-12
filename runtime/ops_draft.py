@@ -17,8 +17,8 @@ person looks at it. The word "render it" is an approval of this one draft, bound
 Approving the draft does not continue the video and is not the delivery's approval: the stop passes at the person's `continue` (the page's button answers it after this call), the step checks this
 approval before it lets the render start, and the render is delivered only by the approval of its own hash at the gate `deliver`, which reads no file this module writes (principle 11).
 
-`draft_approved_for_card(...)` is the messaging reply's way to the same word: a reply `continue` to the card of the draft's question approves the draft the card names (its payload carries the
-sha256), and only that one. Terminal and page only as an operation; the local network's socket may not call it (runtime/operations.py `LAN_REFUSED_OPS`). Standard library only. Runs on Python 3.9.
+A bare `continue` at the stop (terminal, page, Inbox or a messaging card) is the same word for the draft the question's payload names: the stop writes the approval itself, bound to that draft and inputs
+(runtime/step_media.py `_draft_ready`), or sends the video back to `remap` when that draft is no longer the current one. The local network's socket may not call the operation (runtime/operations.py `LAN_REFUSED_OPS`). Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
@@ -70,18 +70,20 @@ def _file_sha(data_dir: str, rid: str, name: str):
 def _now(data_dir: str, rid: str) -> dict:
     """The parts of the inputs a file tells, as they are now (draft_set.FILE_KEYS)."""
     return {"edl": _file_sha(data_dir, rid, step_media.EDL), "beats": _file_sha(data_dir, rid, step_media.BEATS),
-            "stock_approval": _file_sha(data_dir, rid, step_media.STOCK_APPROVED), "audio_approval": _file_sha(data_dir, rid, step_media.AUDIO_APPROVED)}
+            "stock_approval": _file_sha(data_dir, rid, step_media.STOCK_APPROVED), "audio_approval": _file_sha(data_dir, rid, step_media.AUDIO_APPROVED),
+            "transcript": _file_sha(data_dir, rid, step_media.EDITED), "review": _file_sha(data_dir, rid, step_media.REVIEW)}
 
 
 def _void(ctx: dict, item: dict, rid: str) -> None:
-    """The draft is no longer the edit's: its files go and its question is answered by code, so the next run starts over from `remap` and makes a new draft."""
+    """The draft is no longer the edit's: its question is answered by code first (so that a `continue` cannot pass it), and its files go second, so the next run starts over from `remap` and makes a new
+    draft. A crash between the two leaves files with no question: the next run starts over all the same, and the purge sweeps what is left."""
     cfg = ctx["cfg"]
+    with core._write_lock(cfg, wait=None):
+        ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, item["id"], resolution="answered", by="code", answer=step_media.DRAFT_BACK))
     try:
         media.remove_work(cfg["data_dir"], rid, [media.DRAFT, step_media.DRAFT_JSON, step_media.DRAFT_APPROVED])
     except media.MediaError:
         pass
-    with core._write_lock(cfg, wait=None):
-        ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, item["id"], resolution="answered", by="code", answer=step_media.DRAFT_BACK))
 
 
 def _checked(ctx: dict, task_id):
@@ -92,7 +94,8 @@ def _checked(ctx: dict, task_id):
         raise _fail("not_at_draft", NOT_AT_DRAFT)
     record = _record(ctx["cfg"]["data_dir"], rid)
     if record is None or _file_sha(ctx["cfg"]["data_dir"], rid, record["name"]) != record["sha256"]:
-        raise _fail("draft_missing", "the draft is not there any more: change the captions to make a new one")
+        _void(ctx, item, rid)      # a draft that is gone is no dead end: the question is answered, and the next run of the video makes a new draft and asks again
+        raise _fail("draft_missing", "the draft is not there any more: run the video again to make a new one")
     return task, state, rid, item, record
 
 
@@ -129,16 +132,6 @@ def video_draft_approve(project: str, task_id, hash=None, channel=None) -> dict:
         return {"needed": True, "approved": draft_set.approval_matches(held, record),
                 "draft": {k: record[k] for k in ("name", "sha256", "size", "seconds")}, "inputs_sha256": record["inputs_sha256"]}
     return _approve(ctx, task_id, task, rid, item, record, hash)
-
-
-def draft_approved_for_card(ctx: dict, item: dict) -> dict:
-    """A reply `continue` to the card of the draft's question (the messaging bridge's, runtime/ops_media_phone.py): approve the draft whose sha256 the card's payload names, and only that one.
-    The same refusals as `video_draft_approve` with a hash."""
-    task, state, rid, open_item, record = _checked(ctx, item["task_id"])
-    if open_item["id"] != item["id"]:
-        raise _fail("stale_hash", "this card is not the draft's question any more")
-    named = (item.get("payload") or {}).get("draft_sha256")
-    return _approve(ctx, task["id"], task, rid, open_item, record, named)
 
 
 if __name__ == "__main__":

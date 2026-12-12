@@ -41,6 +41,7 @@ MESSAGING_WORDS = ("messaging-captions", "messaging-preview")      # sent to a m
 SENDERS = (("ops_media_phone", "_caption_text", "messaging-captions"),
            ("ops_media_preview", "video_preview", "messaging-preview"),
            ("ops_media_preview", "video_draft_preview", "messaging-preview"),
+           ("ops_media_phone", "_preview_held", "messaging-preview"),
            ("ops_media_scan_explain", "_render_consent", "render-ocr"))      # every call of require in runtime/ (module, enclosing function, first purpose), kept equal by a test
 CHANNEL = "messaging"
 EFFECT_KIND = "effect:deliver"

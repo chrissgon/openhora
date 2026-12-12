@@ -484,6 +484,7 @@ def test_summary_and_next_step_list_the_steps_without_the_side_steps(world):
 
 @pytest.fixture
 def registered(monkeypatch):
+    steps.load_builtin()      # the kinds that register when their module is first imported go into the real registry, never only into the copy below (a test after this one reads them)
     monkeypatch.setattr(steps, "REGISTRY", dict(steps.REGISTRY))
     return steps.register(demo_kind([], name="demo"))
 

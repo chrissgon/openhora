@@ -43,6 +43,7 @@ import ops_step_seams  # noqa: E402
 CHANNEL = "messaging"
 KIND = "effect:" + deliver_document.WORD      # = messaging_cards.effect_kind({"effect_word": "deliver"}) (a test compares)
 NAME = "video-{sha12}.mp4"
+DRAFT_NAME = "draft-{sha12}.mp4"
 NOT_DELIVERY = "this decision is not the delivery of a video"
 NO_PREVIEW = "this video has no preview: approve it in the terminal or on the page"
 CHANGED = "the render changed after it was shown"
@@ -104,7 +105,7 @@ def video_draft_preview(project: str, task_id, channel=None, sender=None) -> dic
     if len(got["data"]) > deliver_document.PREVIEW_MAX_BYTES:
         raise core.OpsError(NO_PREVIEW, 1)
     digest = hashlib.sha256(got["data"]).hexdigest()
-    return {"name": NAME.format(sha12=digest[:12]), "kind": "video", "data": got["data"], "size": len(got["data"]), "sha256": digest}
+    return {"name": DRAFT_NAME.format(sha12=digest[:12]), "kind": "video", "data": got["data"], "size": len(got["data"]), "sha256": digest}      # a draft is named as a draft on the phone, never as a video of the delivery
 
 
 if __name__ == "__main__":

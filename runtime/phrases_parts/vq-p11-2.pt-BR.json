@@ -2,10 +2,11 @@
   "package": "vq-p11-2",
   "table": {
     "TITLE_VIDEO_DRAFT": "Veja o rascunho",
-    "BODY_VIDEO_DRAFT": "Um rascunho da edição está pronto: menor e mais rápido que o vídeo final.\nAssista na página deste computador, ou no celular quando este aplicativo puder enviar vídeos.\nSe estiver certo, renderize. Para mudar algo, mude as legendas: um novo rascunho é feito.\nRenderize quando o rascunho estiver certo.\n\nResponda `continue` para renderizar, ou `stop` para encerrar esta etapa. Qualquer outra resposta não é um veredito: você será perguntado de novo.",
+    "BODY_VIDEO_DRAFT": "Um rascunho da edição está pronto: menor e mais rápido que o vídeo final.\nAssista na página deste computador, ou no celular quando este aplicativo puder enviar vídeos.\nSe estiver certo, renderize. Para mudar algo, mude as legendas: um novo rascunho é feito.\nRenderize quando o rascunho estiver certo.\n\nResponda `continue` para renderizar este rascunho, ou mude as legendas ou a mídia para fazer um novo.",
     "VID_DRAFT": "O rascunho do vídeo ({size}), menor e mais rápido que o final. Responda `continue` para renderizar, ou envie correções como `palavra -> palavra`.",
     "VID_DRAFT_ON_PAGE": "O rascunho está na página deste computador.",
-    "VID_EDITED_DRAFT": "Alterado. Um novo rascunho será feito e enviado a você."
+    "VID_EDITED_DRAFT": "Alterado. Um novo rascunho será feito e enviado a você.",
+    "VID_EDITED_DRAFT_PAGE": "Alterado. Um novo rascunho será feito; ele estará na página deste computador."
   },
   "same_as_english": []
 }

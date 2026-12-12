@@ -290,12 +290,14 @@ class Videos:
             self.run(project, chat, out["task"])
         elif action == "edited":
             if out["run"]:
-                self._say(chat, project, "VID_EDITED_DRAFT" if out.get("draft") else "VID_EDITED_GATE")
+                self._say(chat, project, ("VID_EDITED_DRAFT" if out.get("sent") else "VID_EDITED_DRAFT_PAGE") if out.get("draft") else "VID_EDITED_GATE")
                 self.run(project, chat, out["task"])
             else:
                 self._say(chat, project, "VID_EDITED", words=out["words"])
                 if out.get("cut"):
                     self._say(chat, project, "VID_CUT")
+        elif action == "draft_on_page":
+            self._say(chat, project, "VID_DRAFT_ON_PAGE")
         elif action in ("not_found", "ambiguous"):
             self._say(chat, project, "VID_NOT_FOUND" if action == "not_found" else "VID_AMBIGUOUS", wrong=out["wrong"])
         else:

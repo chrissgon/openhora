@@ -1,6 +1,6 @@
 """The draft of a new video in the step kind `media` (package VQ-P11-2; runtime/step_media.py, runtime/ops_draft.py, runtime/draft_set.py, runtime/ops_media_edit.py): the side step `draft`,
 the stop `draft-review` where the render waits for the person's word, "render it" bound to the draft's hash and the inputs' hash, a change that sends the video back, the draft's deletion once the
-render exists, and a video whose engine cannot draft that is exactly what it was. The renderer is the fake of media_kit (`draft_mode`); every name is invented.
+render exists, and a video whose engine cannot draft: its engine calls, the render's argv and `render.json` are what they were (the step summary lists `draft-review`, waived). The renderer is the fake of media_kit (`draft_mode`); every name is invented.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_step_media_draft.py
 """
@@ -64,7 +64,7 @@ def test_the_kind_has_the_draft_as_a_side_step_and_the_stop_after_check_and_the_
     order = kind.order
     assert order.index("check") + 1 == order.index("draft") and order.index("draft") + 1 == order.index("draft-review") and order.index("draft-review") + 1 == order.index("render")
     assert "draft" in kind.side_steps and "draft-review" in kind.stops and "draft-review" in kind.stop_rules
-    assert step_media.TIMEOUTS["draft"] == 900 + 300 and step_media.TIMEOUTS["draft"] < step_media.TIMEOUTS["render"]
+    assert step_media.TIMEOUTS["draft"] == 900 + 300 + 120 and step_media.TIMEOUTS["draft"] < step_media.TIMEOUTS["render"]
     assert step_media.CLEANUP["draft"] == (step_media.DRAFT_PATTERN, step_media.DRAFT_JSON, step_media.DRAFT_APPROVED)
     assert step_media.DRAFT_PATTERN == media.DRAFT.pattern and (step_media.DRAFT_JSON, step_media.DRAFT_APPROVED) == media.DRAFT_FILES
     assert {step_media.DRAFT_JSON, step_media.DRAFT_APPROVED} <= media.WORK_NAMES and draft_set.NAME_PATTERN == media.DRAFT.pattern
@@ -76,7 +76,7 @@ def test_the_draft_is_asked_with_the_renders_inputs_and_no_cover_and_the_video_w
     engine, folder = world["engine"], media.folder_of(world["data"], world["rid"])
     [draft] = engine.of("draft")
     assert [c["verb"] for c in engine.calls][-2:] == ["check", "draft"] and not engine.of("render")
-    assert draft["cls"] == "renderer:video" and draft["timeout"] == 900 + 300
+    assert draft["cls"] == "renderer:video" and draft["timeout"] == 900 + 300 + 120
     assert draft["args"][:4] == ["--edl", os.path.join(folder, "edl.json"), "--beats", os.path.join(folder, "beats.json")]
     assert flag(draft["args"], "--in") == os.path.join(folder, "raw.mp4") and flag(draft["args"], "--out") == folder
     assert flag(draft["args"], "--platform-file").endswith(os.path.join("platforms", "instagram.json"))      # the platform file goes in, so a draft refuses what the render would
@@ -95,7 +95,7 @@ def test_the_draft_is_asked_with_the_renders_inputs_and_no_cover_and_the_video_w
     assert item["payload"]["step"] == {"kind": "media", "step": "draft-review"} and "words were transcribed" not in item["body"]
 
 
-def test_an_engine_that_cannot_draft_skips_the_draft_and_the_video_is_exactly_what_it_was(world):
+def test_an_engine_that_cannot_draft_skips_the_draft_and_the_render_calls_and_records_are_what_they_were(world):
     task = to_review(world)
     out = answer_and_run(world, task)
     assert out["ok"] is True and out["stopped"] == "deliver", out      # no wait: the render starts as today
@@ -112,7 +112,7 @@ def test_an_engine_that_cannot_draft_skips_the_draft_and_the_video_is_exactly_wh
         "name": f"render-{digest[:12]}.mp4", "sha256": digest, "size": len(b"the rendered video of Aster Lane one"), "duration_ms": 8000,
         "blocks": [{"id": k, "sha256": v} for k, v in sorted({"oh:caption": "a" * 64, "oh:keyword": "b" * 64}.items())], "blocks_sha256": "c" * 64}
     assert sorted(p.name for p in work_file(world, "x").parent.glob("draft*")) == []
-    summary = steps.summary(steps.kind_of("media"), state)
+    summary = steps.summary(steps.kind_of("media"), state)      # what is the same: the engine calls, the render's argv and `render.json`; what is not: the step summary lists `draft-review`, waived
     assert summary["draft-review"] == "done" and {k: v for k, v in summary.items() if v != "done"} == {"deliver": "waiting"}
 
 
@@ -157,15 +157,110 @@ def test_a_draft_file_that_is_not_the_one_named_is_skipped(world, monkeypatch):
     assert out["stopped"] == "deliver" and state_of(world, task)["steps"]["draft"]["result"]["code"] == "draft_differs"
 
 
-def test_the_render_does_not_start_until_the_person_renders_it(world):
+def test_a_bare_continue_is_the_word_on_the_draft_the_question_names_and_the_render_starts(world):
     task = to_draft(world)
     engine = world["engine"]
-    out = answer_and_run(world, task)      # a bare `continue` with no approval of the draft
-    assert out["ok"] is False and out["failed"] == "draft-review" and out["code"] == "draft_not_approved" and not engine.of("render")
-    assert task_row(world, task)["state"] == "failed" and state_of(world, task)["failure"]["code"] == "draft_not_approved"
-    run_task(world, task)      # retry: the question is asked again, with the same draft
     [item] = open_items(world, task)
-    assert item["title"] == "Look at the draft" and item["payload"]["draft_sha256"] == sha(ONE) and not engine.of("render")
+    assert item["payload"]["draft_sha256"] == sha(ONE) and item["payload"]["inputs_sha256"] == json.loads(work_file(world, "draft.json").read_text())["inputs_sha256"]
+    assert item["body"].endswith(step_media.DRAFT_VERDICT_LINE) and steps.VERDICT_LINE not in item["body"]
+    assert not work_file(world, "draft-approved.json").exists()
+    out = answer_and_run(world, task)      # a `continue` from the terminal, the Inbox or a card: no earlier call of `video-draft-approve`
+    assert out["ok"] is True and out["stopped"] == "deliver" and len(engine.of("render")) == 1, out
+    assert state_of(world, task)["steps"]["draft-review"]["status"] == "done"
+
+
+def test_a_continue_is_bound_to_the_draft_the_question_names_not_to_the_one_that_is_there_now(world):
+    task = to_draft(world)
+    ctx = ops_core.context(world["path"])
+    [item] = open_items(world, task)
+    record = json.loads(work_file(world, "draft.json").read_text())
+    other = dict(record, sha256=sha(TWO), name=draft_name(TWO))      # a newer draft replaced the one the question names
+    work_file(world, "draft.json").write_text(json.dumps(other))
+    work_file(world, draft_name(TWO)).write_bytes(TWO)
+    ops.answer(world["path"], item["id"], "continue")
+    out = run_task(world, task)
+    assert out["ok"] is True and out["stopped"] == "draft-review" and not world["engine"].of("render"), out      # not a failure: the video went back and a new draft is asked about
+    assert not work_file(world, "draft-approved.json").exists() or json.loads(work_file(world, "draft-approved.json").read_text())["draft_sha256"] != sha(TWO)
+    assert len(world["engine"].of("draft")) == 2
+
+
+def test_a_continue_after_an_input_changed_restarts_and_never_fails(world):
+    task = to_draft(world)
+    transcript = work_file(world, "transcript.edited.json")
+    transcript.write_text(transcript.read_text() + " ")      # the words moved after the draft was drawn
+    world["engine"].salt = b"two"
+    out = answer_and_run(world, task)
+    assert out["ok"] is True and out["stopped"] == "draft-review" and not world["engine"].of("render"), out
+    assert len(world["engine"].of("draft")) == 2 and state_of(world, task)["failure"] is None
+
+
+def test_a_word_given_before_the_words_changed_does_not_render_the_old_edit(world):
+    task = to_draft(world)
+    approve(world, task)
+    transcript = work_file(world, "transcript.edited.json")
+    transcript.write_text(transcript.read_text() + " ")      # changed after the approval, before the continue
+    world["engine"].salt = b"two"
+    out = answer_and_run(world, task)
+    assert out["ok"] is True and out["stopped"] == "draft-review" and not world["engine"].of("render"), out
+    assert not work_file(world, "draft-approved.json").exists()
+
+
+def test_the_inputs_of_a_draft_name_the_transcript_the_review_the_vocabulary_and_the_platform_file(world):
+    to_draft(world)
+    inputs = json.loads(work_file(world, "draft.json").read_text())["inputs"]
+    for key, name in (("transcript", "transcript.edited.json"), ("review", "review.json")):
+        assert inputs[key] == (sha(work_file(world, name).read_bytes()) if work_file(world, name).exists() else None)
+    assert len(inputs["vocabulary"]) == 64 and len(inputs["platform"]) == 64
+    assert {"transcript", "review", "vocabulary", "platform"} <= set(draft_set.INPUT_KEYS) and "image" not in draft_set.INPUT_KEYS      # the renderer's answer to `draft` carries no image id
+
+
+def test_a_draft_record_that_is_gone_at_the_stop_restarts_and_a_lost_one_at_the_render_restarts_too(world, monkeypatch):
+    task = to_draft(world)
+    work_file(world, "draft.json").unlink()
+    world["engine"].salt = b"two"
+    out = answer_and_run(world, task)      # at the stop
+    assert out["ok"] is True and out["stopped"] == "draft-review" and not world["engine"].of("render"), out
+    assert json.loads(work_file(world, "draft.json").read_text())["sha256"] == sha(TWO)
+    assert steps.kind_of("media").restarts == {("render", "draft_missing"): "remap", ("render", "draft_changed"): "remap", ("render", "draft_not_approved"): "remap"}
+    monkeypatch.setattr(step_media, "_draft_ready", lambda ctx, state, found: None)      # a stop that let the answer pass, and a record that is gone before the render
+    kind = steps.kind_of("media")
+    monkeypatch.setitem(kind.stop_rules, "draft-review", steps.StopRule(due=step_media._draft_review_due, back=("remap", step_media.DRAFT_BACK), ready=step_media._draft_ready))
+    work_file(world, "draft.json").unlink()
+    world["engine"].salt = b"three"
+    out = answer_and_run(world, task)
+    assert out["ok"] is True and out["stopped"] == "draft-review" and not world["engine"].of("render"), out      # the render's check restarted the video; nothing failed
+    assert len(world["engine"].of("draft")) == 3
+
+
+def test_the_question_of_a_void_draft_is_answered_before_its_files_go_and_a_crash_between_leaves_a_video_that_makes_a_new_draft(world, monkeypatch):
+    task = to_draft(world)
+    [item] = open_items(world, task)
+    transcript = work_file(world, "transcript.edited.json")
+    transcript.write_text(transcript.read_text() + " ")
+    seen = []
+
+    def crash(*a, **k):
+        ctx = ops_core.context(world["path"])
+        seen.append(ctx["store"].pending_get(ctx["conn"], item["id"])["resolution"])      # the question is already answered when the files are touched
+        raise RuntimeError("the machine went down")
+    with monkeypatch.context() as patched:
+        patched.setattr(media, "remove_work", crash)
+        with pytest.raises(RuntimeError):
+            ops_draft.video_draft_approve(world["path"], task, hash=sha(ONE))
+    assert seen == ["answered"] and work_file(world, "draft.json").exists()      # the files stayed
+    world["engine"].salt = b"two"
+    out = run_task(world, task)
+    assert out["ok"] is True and out["stopped"] == "draft-review" and len(world["engine"].of("draft")) == 2, out
+
+
+def test_a_lost_record_seen_by_the_approval_answers_the_question_so_the_next_run_makes_a_new_draft(world):
+    task = to_draft(world)
+    work_file(world, "draft.json").unlink()
+    assert "draft_missing" in refused(ops_draft.video_draft_approve, world["path"], task, hash=sha(ONE))
+    assert not open_items(world, task)
+    world["engine"].salt = b"two"
+    out = run_task(world, task)
+    assert out["ok"] is True and out["stopped"] == "draft-review", out
 
 
 def test_render_it_approves_this_draft_by_its_hash_and_the_render_starts_and_deletes_the_draft(world):
@@ -215,16 +310,6 @@ def test_a_changed_approval_of_the_sounds_or_the_media_set_is_a_changed_input(wo
     task = to_draft(world)
     media.write_work(world["data"], world["rid"], "audio-approved.json", b'{"hash": "x"}\n')      # an approval of sounds that appeared after the draft
     assert "draft_changed" in refused(ops_draft.video_draft_approve, world["path"], task, hash=sha(ONE))
-
-
-def test_a_stale_approval_never_passes_the_render(world):
-    task = to_draft(world)
-    approve(world, task)
-    world["engine"].salt = b"two"
-    beats = work_file(world, "beats.json")
-    beats.write_text(beats.read_text() + " ")      # the edit moved under an approval that was given (a file changed by hand): the stop refuses the continue
-    out = answer_and_run(world, task)
-    assert out["ok"] is False and out["code"] == "draft_changed" and not world["engine"].of("render")
 
 
 def test_a_change_of_the_captions_sends_the_video_back_deletes_the_old_draft_and_makes_a_new_one(world):

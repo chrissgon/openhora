@@ -34,7 +34,6 @@ import media  # noqa: E402
 import media_phone_words as words  # noqa: E402
 import ops_actor  # noqa: E402
 import ops_core as core  # noqa: E402
-import ops_draft  # noqa: E402
 import ops_media_consent  # noqa: E402
 import ops_media  # noqa: E402
 import ops_media_edit  # noqa: E402
@@ -176,6 +175,15 @@ def _is_video_decision(ctx: dict, item: dict) -> bool:
     return False
 
 
+def _preview_held(ctx: dict, channel, sender) -> bool:
+    """Whether the sender holds the grant under which a draft goes to a phone (`messaging-preview`)."""
+    try:
+        ops_media_consent.require(ctx, ["messaging-preview"], channel=channel, sender=sender)
+    except core.OpsError:
+        return False
+    return True
+
+
 def video_phone_reply(project: str, pending_id, text, channel=None, sender=None) -> dict:
     """Read the reply `text` to the open decision `pending_id`. A decision that is not a video's caption review or delivery gives {"action": "not-video"} (the
     bridge then treats the reply as it always did). Otherwise {"action": ...}: `continue` (the review is right: the bridge answers it and runs the video),
@@ -191,8 +199,9 @@ def video_phone_reply(project: str, pending_id, text, channel=None, sender=None)
     if read["kind"] == "continue":
         if item["kind"] != "question":
             return {"action": "unknown"}
-        if (item.get("payload") or {}).get("step", {}).get("step") == "draft-review":      # VQ-P11-2: "continue" at the draft is the word "render it" for the draft this card names, by its hash
-            ops_draft.draft_approved_for_card(ctx, item)
+        if (item.get("payload") or {}).get("step", {}).get("step") == "draft-review":      # VQ-P11-2: the draft was sent to this phone only under the grant of the preview, so only a sender who holds it answers for it here; the answer itself is the person's word (runtime/step_media.py `_draft_ready`) and is written after the bridge's own permission check
+            if not _preview_held(ctx, channel, sender):
+                return {"action": "draft_on_page"}
             return {"action": "continue", "task": item["task_id"], "draft": True}
         return {"action": "continue", "task": item["task_id"]}
     if read["kind"] != "corrections":
@@ -206,7 +215,7 @@ def video_phone_reply(project: str, pending_id, text, channel=None, sender=None)
     except words.WordsError as e:
         return {"action": e.code, "wrong": e.wrong}
     done = ops_media_edit.edit(ctx, task, seen["view"]["revision"], edits, actor=sender)
-    return {"action": "edited", "task": task, "mode": done["mode"], "answered": done["answered"], "run": done["mode"] in ("gate", "draft"), "draft": done["mode"] == "draft",
+    return {"action": "edited", "task": task, "mode": done["mode"], "answered": done["answered"], "run": done["mode"] in ("gate", "draft"), "draft": done["mode"] == "draft", "sent": done["mode"] == "draft" and _preview_held(ctx, channel, sender),
             **_caption_text(ctx, task, sender)}
 
 

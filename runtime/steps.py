@@ -82,6 +82,7 @@ REL_PATH = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
 VERDICT_LINE = "Answer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again."
 NOT_A_VERDICT = "Your last answer was neither `continue` nor `stop`, so nothing went on. "
 STATE_VERSION = 1
+BACK = "back"                             # what a StopRule `ready` answers when the answer cannot pass and the task goes back to the rule's `back` step (VQ-P11-2)
 RESTART = "restart"                       # what a gate or a stop answers when the task starts over from an earlier step
 KIND_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 STEP_NAME = re.compile(r"[a-z][a-z0-9-]{0,30}")
@@ -135,6 +136,8 @@ class Kind:
                 it has no executor. See Gate
     stop_rules  {stop: StopRule}: what a stop does besides asking (VQ-P11): it may be not due (a stop that is not due is recorded `done` with no question), an answer
                 may send the task back to an earlier step, and the verdict `continue` may be refused by a check. See StopRule
+    restarts    {(step, code): earlier step}: a failure of `step` with that code is not a failure of the task: the task is prepared again from the earlier step and the run goes on
+                (VQ-P11-2: a draft's record that is gone or no longer the edit's)
     effectful   refused for every kind: no step performs an external effect itself. A review is passed by one word from any channel, and
                 a step before it is no safer, so every external effect goes through a gate (a static test over runtime/step_*.py holds
                 the kinds to it)
@@ -167,6 +170,7 @@ class Kind:
     vet: Callable = None
     routine_slot: Callable = None
     stop_rules: dict = dataclasses.field(default_factory=dict)
+    restarts: dict = dataclasses.field(default_factory=dict)
 
     def steps(self) -> tuple:
         """The steps the summary lists: the order, without the side steps."""
@@ -195,13 +199,16 @@ class StopRule:
     due    function(state) -> bool: whether the stop asks at all; when it is false the stop is recorded `done` with the result {"waived": True} and nothing is asked
     back   (step, answer): an answer to the stop that is exactly `answer` (a code wrote it: an edit of the captions) prepares the task again from `step` and the run goes on from
            there; `step` is an earlier step that is not a stop or a side step
-    ready  function(ctx, state) -> None: called when the person answered `continue`, before the stop is recorded `done`; a StepFailure it raises fails the stop, so the answer
-           passes nothing (the decision is handled, and a retry of the task asks again)
+    verdict_line  the closing line of the stop's question in place of VERDICT_LINE (a stop whose `continue` means something the generic line does not say)
+    ready  function(ctx, state, found) -> None or BACK: called when the person answered `continue` (`found` is the answered decision, its payload names what the answer is about), before the
+           stop is recorded `done`; BACK sends the task to the rule's `back` step (the answer is about something that is no longer there), and a StepFailure it raises fails the stop, so the
+           answer passes nothing (the decision is handled, and a retry of the task asks again)
     """
 
     due: Callable = None
     back: tuple = None
     ready: Callable = None
+    verdict_line: str = None
 
 
 @dataclasses.dataclass
@@ -545,8 +552,9 @@ def _stop_at(ctx: Context, kind: Kind, state: dict, name: str):
             return RESTART
         verdict = verdict_of(found.get("answer"))
         if verdict == CONTINUE:
-            if rule is not None and rule.ready is not None:
-                _guarded(name, rule.ready, ctx, state)
+            if rule is not None and rule.ready is not None and _guarded(name, rule.ready, ctx, state, found) == BACK and rule.back is not None:
+                prepare_again(ctx, kind, state, rule.back[0])
+                return RESTART
             state["steps"][name] = {"status": "done", "at": ctx.now(), "result": {}}
             state["decisions"].pop(name, None)
             state["failure"] = None
@@ -558,7 +566,7 @@ def _stop_at(ctx: Context, kind: Kind, state: dict, name: str):
             raise StepFailure("rejected", name[:40], "", "retry the task to be asked again, or prepare the step again")
         lead = NOT_A_VERDICT
     built = _guarded(name, kind.decisions[name], ctx, state)
-    pending = {"kind": "question", "title": built["title"], "body": lead + built["body"] + "\n\n" + VERDICT_LINE,
+    pending = {"kind": "question", "title": built["title"], "body": lead + built["body"] + "\n\n" + ((rule.verdict_line if rule is not None and rule.verdict_line else None) or VERDICT_LINE),
                "payload": {**(built.get("payload") or {}), "step": {"kind": kind.name, "step": name},
                            "cycle": state.get("cycle", 0), "verdicts": list(VERDICTS)}}
     state["steps"][name] = {"status": "waiting", "at": ctx.now(), "result": {}}
@@ -650,7 +658,15 @@ def run(ctx: Context, kind: Kind, state: dict) -> dict:
                         result = stopped
                         break
                     continue
-                outcome = _execute(ctx, kind, state, name)
+                try:
+                    outcome = _execute(ctx, kind, state, name)
+                except StepFailure as failure:
+                    back = kind.restarts.get((name, failure.code))
+                    if back is None:
+                        raise
+                    prepare_again(ctx, kind, state, back)
+                    restart = True
+                    break
                 state["steps"][name] = {"status": "done", "at": ctx.now(), "result": outcome}
                 state["failure"] = None
                 ctx.save(state)
