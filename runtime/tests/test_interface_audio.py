@@ -20,7 +20,9 @@ out.view = m.soundView({
   library: { music: [{ id: "calm-loop", kind: "music", seconds: 30, licence: "my own track" }, { seconds: 1 }], sfx: [{ id: "pop", kind: "sfx", seconds: 0.5, licence: "mine" }] },
 });
 out.events = m.AUDIO_EVENTS;
-out.line = m.AUDIO_IMPORT_LINE;
+out.line = m.importLine("python3 /ck/runtime/cli.py audio-import --project /work/shop --file <path> --sound-kind <music-or-sfx> --licence <words> --confirm");
+out.fallback = m.importLine(undefined);
+out.fallback2 = m.importLine(42);
 console.log(JSON.stringify(out));
 """
 
@@ -37,7 +39,10 @@ def test_the_edits_are_the_closed_objects_and_the_view_keeps_only_what_it_can_dr
     assert [r["id"] for r in view["sfx"]] == ["s1", "s2"] and view["sfx"][1]["lost"] is True and view["sfx"][1]["beat"] == 2 and view["sfx"][0]["word"] == 3
     assert view["music"] == [{"id": "calm-loop", "seconds": 30, "licence": "my own track"}] and [i["id"] for i in view["effects"]] == ["pop"]
     assert got["events"] == ["cut", "card", "keyword", "transition"]
-    assert "audio-import" in got["line"] and "cli.py" not in got["line"]
+    assert got["line"].endswith("python3 /ck/runtime/cli.py audio-import --project /work/shop --file <path> --sound-kind <music-or-sfx> --licence <words> --confirm"), "the service's command, as it is"
+    assert got["fallback"] == got["fallback2"] == "Add a sound in the terminal with the audio-import command." and "cli.py" not in got["fallback"]
+    model = (INTERFACE / "js" / "views" / "lobby-captions-model.js").read_text(encoding="utf-8")
+    assert "cli.py" not in model and "--project" not in model, "a command is the service's, never built on the page"
 
 
 def test_the_page_names_the_new_writes_and_the_api_calls_the_routes_of_the_service():
@@ -47,3 +52,9 @@ def test_the_page_names_the_new_writes_and_the_api_calls_the_routes_of_the_servi
     assert 'audioRemove: "audio-remove"' in permissions and 'videoAudioApprove: "video-audio-approve"' in permissions
     section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8")
     assert 'mediaMay("video-audio-approve")' in section and "textContent" not in section.split("function soundSection")[1].split("function mediaSection")[0]
+
+
+def test_the_sound_section_draws_a_notice_and_no_picker_over_the_local_network():
+    section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
+    assert section.index("if (!loopback())") < section.index("soundView(view.audio)") < section.index("pickOf("), "the notice is drawn before anything is built from the library"
+    assert "SOUND_LAN" in section

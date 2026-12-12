@@ -7,14 +7,15 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_deliver_document_audi
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 
 import pytest
 
 import standin_tree as st
-from audio_kit import audio_library
+from audio_kit import MEASURED, audio_library
 from media_kit import ops_core, ops_step_seams, open_items, to_gate, world  # noqa: F401  (world is a fixture)
-from test_step_media_audio import approve, go_on, video
+from test_step_media_audio import BAD_MEASURED, approve, go_on, video
 
 dd = st.load("deliver_document")
 phrases = st.load("phrases")
@@ -23,10 +24,13 @@ SHA = "a" * 64
 LICENCE = "my own track, bought in 2024"
 ROWS = [{"id": "calm-loop", "kind": "music", "sha256": SHA, "source": "own", "licence": LICENCE},
         {"id": "pop", "kind": "sfx", "sha256": "b" * 64, "source": "own", "licence": "recorded by me"}]
+SHA_ROWS = st.load("audio_set").rows_hash(ROWS)      # the step computes it; the document only carries it
 DRAWN = {"sfx": 3, "dropouts": 2, "loudness": {"integrated_lufs": -14, "true_peak_db": -1.5}}
 
 
 def doc(**more):
+    if "audio" in more and "audio_sha256" not in more:
+        more["audio_sha256"] = st.load("audio_set").rows_hash(more["audio"])
     return dd.build(task=7, recording="a1" * 8, platform="reels", post="docs/marketing/content/p.md", video={"name": "render-dddddddddddd.mp4", "sha256": DIGEST, "size": 10, "duration_ms": 8000},
                     cover=None, verify_platform="reels", **more)
 
@@ -40,8 +44,10 @@ def test_a_video_with_no_sound_has_no_audio_key_and_the_same_hash():
 def test_the_document_holds_the_rows_and_the_body_and_card_hold_counts_and_the_loudness_only():
     d = doc(audio=ROWS, audio_drawn=DRAWN)
     assert dd.check(copy.deepcopy(d)) and d["audio"] == ROWS and d["audio_drawn"] == DRAWN
-    assert dd.audio_lines(d) == [["CARD_VIDEO_AUDIO_COUNTS", {"music": "1", "effects": "3"}], ["CARD_VIDEO_AUDIO_LOUDNESS", {"lufs": "-14.0", "peak": "-1.5"}]]
-    assert dd.audio_sentences(d) == ["Sound: 1 music, 3 effects", "Loudness: -14.0 LUFS integrated, -1.5 dBTP true peak"]
+    assert dd.audio_lines(d) == [["CARD_VIDEO_AUDIO_COUNTS", {"music": "1", "effects": "3"}], ["CARD_VIDEO_AUDIO_LOUDNESS", {"lufs": "-14.0", "peak": "-1.5"}],
+                                ["CARD_VIDEO_AUDIO_LICENCES", {"count": "2", "sha": SHA_ROWS}]]
+    assert dd.audio_sentences(d) == ["Sound: 1 music, 3 effects", "Target loudness: -14.0 LUFS, -1.5 dBTP", f"2 sounds; their licences are on this computer's page (sha256 {SHA_ROWS})"]
+    assert SHA_ROWS == hashlib.sha256(json.dumps(ROWS, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
     card, body = dd.card_lines(d, DIGEST), dd.body(d, DIGEST)
     assert phrases.card_valid(card) and phrases.card_text(card) == body
     for text in (body, json.dumps(card)):
@@ -50,13 +56,14 @@ def test_the_document_holds_the_rows_and_the_body_and_card_hold_counts_and_the_l
     assert "Sound: 1 music, 3 effects" in body
     assert dd.summary(d)["audio"] == 2
     portuguese = phrases.card_text(card, {"language": "pt-BR"})
-    assert "Som: 1 música, 3 efeitos" in portuguese and LICENCE not in portuguese
+    assert "Som: 1 música, 3 efeitos" in portuguese and LICENCE not in portuguese and "na página deste computador" in portuguese
+    assert "my own track" not in body and "this computer's page (sha256 " + SHA_ROWS + ")" in body      # the licence lines are on the page alone, like the credits
 
 
 def test_without_what_the_renderer_drew_the_counts_are_the_items_and_there_is_no_loudness_line():
     d = doc(audio=ROWS)
     assert dd.check(copy.deepcopy(d)) and "audio_drawn" not in d
-    assert dd.audio_lines(d) == [["CARD_VIDEO_AUDIO_COUNTS", {"music": "1", "effects": "1"}]]
+    assert dd.audio_lines(d) == [["CARD_VIDEO_AUDIO_COUNTS", {"music": "1", "effects": "1"}], ["CARD_VIDEO_AUDIO_LICENCES", {"count": "2", "sha": SHA_ROWS}]]
 
 
 @pytest.mark.parametrize("mutate", [
@@ -108,20 +115,48 @@ def test_the_delivery_of_a_video_with_sounds_carries_the_rows_the_counts_and_no_
     assert gate["payload"]["effect"].get("audio") == 2
 
 
-@pytest.mark.parametrize("mode,line", [("linear", "Recording loudness: -23.4 LUFS, -6.1 dBTP, brought to the target by a gain"),
-                                       ("limited", "Recording loudness: -23.4 LUFS, -6.1 dBTP, brought to the target and held by the limiter"),
-                                       ("silent", "Recording loudness: the recording's sound was silent, no gain was applied")])
-def test_the_measured_loudness_is_said_with_its_mode_in_the_body_and_the_card(mode, line):
-    d = doc(audio=ROWS, audio_drawn=dict(DRAWN, measured={"input_i": -23.4, "input_tp": -6.1, "mode": mode}))
+MIX = "Mix measured before the master: -23.4 LUFS, -6.1 dBTP; "
+LINES = {"linear": MIX + "the master applied a constant gain", "limited": MIX + "the master applied a constant gain and a peak limiter",
+         "dynamic": MIX + "the level could not be held with a constant gain", "silent": "Mix measured before the master: silent, no gain was applied"}
+
+
+@pytest.mark.parametrize("mode", list(MEASURED))
+def test_the_measured_loudness_is_said_with_its_mode_in_the_body_and_the_card(mode):
+    line = LINES[mode]
+    d = doc(audio=ROWS, audio_drawn=dict(DRAWN, measured=copy.deepcopy(MEASURED[mode])))
     assert dd.check(copy.deepcopy(d))
-    assert line in dd.audio_sentences(d)
+    assert line in dd.audio_sentences(d) and "Target loudness: -14.0 LUFS, -1.5 dBTP" in dd.audio_sentences(d)
     card, body = dd.card_lines(d, DIGEST), dd.body(d, DIGEST)
     assert phrases.card_valid(card) and phrases.card_text(card) == body and line in body
     assert ("-23.4" in body) == (mode != "silent")
 
 
-@pytest.mark.parametrize("measured", [{"input_i": -23, "input_tp": -6}, {"input_i": -23, "input_tp": -6, "mode": "loud"}, {"input_i": float("nan"), "input_tp": -6, "mode": "linear"},
-                                      {"input_i": -23, "input_tp": -6, "mode": "linear", "extra": 1}, "linear"])
+@pytest.mark.parametrize("measured", BAD_MEASURED)
 def test_a_malformed_measured_loudness_is_refused_by_the_check(measured):
     with pytest.raises(ValueError):
         doc(audio=ROWS, audio_drawn=dict(DRAWN, measured=measured))
+
+
+def test_the_local_copy_of_the_measured_shape_and_the_modes_equal_audio_sets():
+    audio_set = st.load("audio_set")
+    assert dd.AUDIO_MODES == audio_set.LOUDNESS_MODES
+    from test_step_media_audio import BAD_MEASURED
+    for good in MEASURED.values():
+        assert dd._measured_ok(copy.deepcopy(good)) is True and audio_set.check_measured(copy.deepcopy(good)) == good
+    for bad in BAD_MEASURED:
+        try:
+            audio_set.check_measured(copy.deepcopy(bad))
+            same = True
+        except ValueError:
+            same = False
+        assert dd._measured_ok(copy.deepcopy(bad)) is same is False
+
+
+def test_the_rows_sha256_is_required_with_the_rows_and_is_the_steps_hash():
+    d = doc(audio=ROWS, audio_drawn=DRAWN)
+    assert d["audio_sha256"] == SHA_ROWS
+    for bad in (None, "x", "A" * 64):
+        with pytest.raises(ValueError):
+            doc(audio=ROWS, audio_sha256=bad)
+    with pytest.raises(ValueError):
+        dd.check({**{k: v for k, v in d.items() if k != "audio"}, "audio_sha256": SHA_ROWS})

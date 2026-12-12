@@ -56,3 +56,13 @@ def refused(call, *args, **kw) -> str:
     except ops_core.OpsError as e:
         return str(e)
     raise AssertionError("no refusal")
+
+
+# `loudness_measured` as the renderer answers it: the exact outputs of providers/renderer/_render.py `loudness_summary` (branch vq/p5-mix, run offline on the four modes of
+# `_media.sound_passes`; the renderer is not importable from this checkout). `mode` always; `input_i` and `input_tp` exactly when the mode is not `silent`; `limiter` only after a limiter round.
+MEASURED = {
+    "linear": {"mode": "linear", "input_i": -23.4, "input_tp": -6.1},
+    "limited": {"mode": "limited", "input_i": -23.4, "input_tp": -6.1, "limiter": {"gain_db": 6.5, "limit_db": -1.5}},
+    "dynamic": {"mode": "dynamic", "input_i": -23.4, "input_tp": -6.1, "limiter": {"gain_db": 9.4, "limit_db": -1.5}},
+    "silent": {"mode": "silent"},
+}

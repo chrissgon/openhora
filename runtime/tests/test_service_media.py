@@ -437,3 +437,23 @@ def test_a_body_that_ends_early_or_is_dropped_is_a_400_and_keeps_no_recording(wo
     status, _, body = upload(stage, big, big.total)
     assert status == 200 and body["size"] == big.total and big.reads >= 3
     assert {r["id"] for r in media.records(world["data"])} == before | {body["media"]}
+
+
+def test_vq_p5_2_the_audio_routes_take_a_real_item_id_and_the_part_is_the_librarys_id_shape(stand):
+    import re
+    audio_library = st.load("audio_library")
+    assert service.PARTS["sound"] == audio_library.ID.pattern
+    data = json.dumps({"confirm": True}).encode("utf-8")
+    for item in ("calm-loop", "pop", "a1-b2", "x" * 32):
+        status, _, payload = service.handle(stand.svc, "POST", url(stand, f"/audio/{item}/remove"), headers_of(len(data), "application/json"), data)
+        assert status == 200, (item, payload)
+    assert [c[2]["item_id"] for c in media_calls_named(stand, "audio_remove")] == ["calm-loop", "pop", "a1-b2", "x" * 32]
+    for item in ("Calm", "x" * 33, "a_b", "a.b", "..", "a%2Fb"):
+        status, _, _ = service.handle(stand.svc, "POST", url(stand, f"/audio/{item}/remove"), headers_of(len(data), "application/json"), data)
+        assert status == 404, item
+    status, _, _ = service.handle(stand.svc, "GET", url(stand, "/audio"), headers_of(0, None), b"")
+    assert status == 200 and stand.fake.named("audio_list")
+
+
+def media_calls_named(world, name):
+    return world.fake.named(name)

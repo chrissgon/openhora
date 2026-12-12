@@ -356,5 +356,8 @@ export function soundView(audio) {
   };
 }
 
-/** What the page says when the library is empty: the terminal's `audio-import` takes a path on this computer, which the page never reads. */
-export const AUDIO_IMPORT_LINE = "Add a sound with the terminal command audio-import: --file <path> --sound-kind music or sfx --licence <your own words> --confirm.";
+/** What the page says when the library is empty: the terminal's `audio-import` takes a path on this computer, which the page never reads. The command is the service's (`audio_import` of the captions
+ *  answer, with the project and the real flags), never built on the page; without one the page says where to look. */
+export function importLine(command) {
+  return typeof command === "string" && command ? `Add a sound in the terminal, with your own words on its licence: ${command}` : "Add a sound in the terminal with the audio-import command.";
+}

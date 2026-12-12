@@ -104,7 +104,13 @@ def test_at_most_99_effects_and_99_rows_left_out():
     rows = [{"id": f"s{n}", "item": "pop", "word": 1} for n in range(1, 100)]
     review = captions.new_review()
     review["audio"] = {"sfx": rows}
+    assert refusal([{"op": "audio_sfx_add", "id": "s1", "item": "pop", "word": 2}], review=review).startswith("too_many_sfx")      # the cap is said, not a bad id
+    assert refusal([{"op": "audio_sfx_add", "id": "s50", "item": "pop", "word": 2}], review=review).startswith("too_many_sfx")
+    review["audio"]["sfx"] = rows[:-1]      # 98 rows: the 99th is the last one that fits, and a taken id is still a bad id
+    _, full = apply([{"op": "audio_sfx_add", "id": "s99", "item": "pop", "word": 2}], review=review)
+    assert len(full["audio"]["sfx"]) == 99
     assert refusal([{"op": "audio_sfx_add", "id": "s1", "item": "pop", "word": 2}], review=review).startswith("bad_choice")
+    review["audio"]["sfx"] = rows
     off = captions.new_review()
     off["audio"] = {"sfx_off": sorted(f"cut-{n}" for n in range(1, 100))}
     assert refusal([{"op": "audio_sfx_off", "id": "cut-100", "off": True}], review=off).startswith("too_many_sfx")
@@ -172,3 +178,11 @@ def test_an_edit_through_the_operation_voids_the_approval_of_the_sounds(world, m
     shown = ops_media_edit.view(ctx, task)["view"]["audio"]
     assert shown["bed"]["item"] == "calm-loop" and [i["id"] for i in shown["library"]["music"]] == ["calm-loop"]
     assert "audio-approved.json" in media.WORK_NAMES
+
+
+def test_an_effect_cannot_be_added_on_a_scene_the_person_left_out():
+    review = captions.new_review()
+    review["dropped_beats"] = [2]
+    assert refusal([{"op": "audio_sfx_add", "id": "s1", "item": "pop", "beat": 2}], review=review) == "unknown_beat edits[0].beat"
+    _, ok = apply([{"op": "audio_sfx_add", "id": "s1", "item": "pop", "beat": 1}], review=review)
+    assert ok["audio"]["sfx"] == [{"id": "s1", "item": "pop", "beat": 1}]

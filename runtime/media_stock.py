@@ -88,6 +88,7 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 SOURCE_NAME = re.compile(r"[a-z][a-z0-9]{1,30}")
 SERVED = (SHEET, SHEET_PREVIEW)                       # plus ASSET_FILE: the only files the page is given (the ones the container made)
 CREDITS_FOLDER = "credits"
+SOUNDS_FOLDER = "sound-credits"      # VQ-P5-2: the licence rows of the sounds a video drew, kept like the credits record (a year)
 CREDIT_MAX = 600                                      # = runtime/deliver_document.py CREDIT_MAX (a test compares)
 CREDITS_DAYS = 365
 CREDITS_NAME = re.compile(r"[0-9]{1,9}\.json")
@@ -660,18 +661,18 @@ def adopt(data_dir: str, rid: str, scratch: str, moves: dict) -> None:
 # --- the credits record -----------------------------------------------------------------------------------------------------------------------
 
 
-def credits_folder(data_dir: str) -> str:
-    return os.path.join(media.root_of(data_dir), CREDITS_FOLDER)
+def credits_folder(data_dir: str, name: str = CREDITS_FOLDER) -> str:
+    return os.path.join(media.root_of(data_dir), name)
 
 
-def write_credits(data_dir: str, task: int, doc: dict) -> None:
+def write_credits(data_dir: str, task: int, doc: dict, name: str = CREDITS_FOLDER) -> None:
     """The credits record of a task, `<data_dir>/media/credits/<task>.json` (0600): the set document without `show` and `search`, the credits, and each open-web asset's page
     link and claimed licence. Kept CREDITS_DAYS after its last write (the set approval), apart from the recording's folder."""
     if type(task) is not int or task < 0:
         raise StockError("a task id is a whole number", "usage")
     root = media.root_of(data_dir)
     os.makedirs(root, mode=0o700, exist_ok=True)
-    folder = credits_folder(data_dir)
+    folder = credits_folder(data_dir, name)
     try:
         os.mkdir(folder, 0o700)
     except FileExistsError:
@@ -683,17 +684,17 @@ def write_credits(data_dir: str, task: int, doc: dict) -> None:
     except OSError:
         raise StockError("the credits folder cannot be opened", "unreadable") from None
     try:
-        if doc.get("delivered_at") is None and (read_credits(data_dir, task) or {}).get("delivered_at"):
-            doc = dict(doc, delivered_at=read_credits(data_dir, task)["delivered_at"])      # an approval after the delivery keeps the delivery's time: the later of the two counts
+        if doc.get("delivered_at") is None and (read_credits(data_dir, task, name) or {}).get("delivered_at"):
+            doc = dict(doc, delivered_at=read_credits(data_dir, task, name)["delivered_at"])      # an approval after the delivery keeps the delivery's time: the later of the two counts
         _write_in(fd, "%d.json" % task, (json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8"), 0o600)
     finally:
         os.close(fd)
 
 
-def read_credits(data_dir: str, task: int):
-    """The credits record of a task, or None when there is none (or it is not readable)."""
+def read_credits(data_dir: str, task: int, name: str = CREDITS_FOLDER):
+    """The credits record of a task (or, with `name` SOUNDS_FOLDER, its sounds' record), or None when there is none (or it is not readable)."""
     try:
-        fd = os.open(os.path.join(credits_folder(data_dir), "%d.json" % task), os.O_RDONLY | NOFOLLOW)
+        fd = os.open(os.path.join(credits_folder(data_dir, name), "%d.json" % task), os.O_RDONLY | NOFOLLOW)
     except (OSError, TypeError):
         return None
     try:
@@ -720,29 +721,48 @@ def credits_record(found: dict, document: dict, recording: str, now=None) -> dic
                     for a in document["assets"] if a.get("licence") == UNVERIFIED]}
 
 
-def purge_credits(data_dir: str, *, now: float) -> int:
-    """Remove the credits records whose later of approval and delivery (`approved_at`, `delivered_at`; the file's own time for a record that has neither) was CREDITS_DAYS ago or
-    more (the upkeep part `media` runs it, limit L77). Returns how many went."""
-    folder, count = credits_folder(data_dir), 0
+def remove_credits(data_dir: str, task: int, name: str = CREDITS_FOLDER) -> None:
+    """Remove a task's record of that folder when it is there (a link is removed, never followed)."""
     try:
-        fd = os.open(folder, os.O_RDONLY | DIRECTORY | NOFOLLOW)
-    except OSError:
-        return 0
+        fd = os.open(credits_folder(data_dir, name), os.O_RDONLY | DIRECTORY | NOFOLLOW)
+    except (OSError, TypeError):
+        return
     try:
-        for name in sorted(os.listdir(fd)):
-            try:
-                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-            except OSError:
-                continue
-            if not CREDITS_NAME.fullmatch(name):
-                continue
-            doc = read_credits(data_dir, int(name[:-5])) or {}
-            stamps = [media._epoch(doc.get(k)) for k in ("approved_at", "delivered_at")]
-            base = max([t for t in stamps if t is not None] or [info.st_mtime])
-            if now - base >= CREDITS_DAYS * DAY and media._remove_tree(fd, name):
-                count += 1
+        media._remove_tree(fd, "%d.json" % task)
     finally:
         os.close(fd)
+
+
+def sounds_record(task: int, recording: str, rows: list, now=None) -> dict:
+    """The record of the sounds a render drew: `rows` are the licence rows `{id, kind, sha256, source, licence}` as the render recorded them. Written beside the credits record and kept as long."""
+    return {"version": SET_VERSION, "task": task, "recording": recording, "approved_at": now_stamp(now), "delivered_at": None, "sounds": [dict(r) for r in rows]}
+
+
+def purge_credits(data_dir: str, *, now: float) -> int:
+    """Remove the credits records (and the sounds' records beside them) whose later of approval and delivery (`approved_at`, `delivered_at`; the file's own time for a record that has neither) was
+    CREDITS_DAYS ago or more (the upkeep part `media` runs it, limit L77). Returns how many went."""
+    count = 0
+    for kind in (CREDITS_FOLDER, SOUNDS_FOLDER):
+        folder = credits_folder(data_dir, kind)
+        try:
+            fd = os.open(folder, os.O_RDONLY | DIRECTORY | NOFOLLOW)
+        except OSError:
+            continue
+        try:
+            for name in sorted(os.listdir(fd)):
+                try:
+                    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                except OSError:
+                    continue
+                if not CREDITS_NAME.fullmatch(name):
+                    continue
+                doc = read_credits(data_dir, int(name[:-5]), kind) or {}
+                stamps = [media._epoch(doc.get(k)) for k in ("approved_at", "delivered_at")]
+                base = max([t for t in stamps if t is not None] or [info.st_mtime])
+                if now - base >= CREDITS_DAYS * DAY and media._remove_tree(fd, name):
+                    count += 1
+        finally:
+            os.close(fd)
     return count
 
 

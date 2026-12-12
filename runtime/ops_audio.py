@@ -27,6 +27,7 @@ ids, kinds, lengths and the person's own licence words and may cross it. Standar
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -174,13 +175,15 @@ def audio_remove(project: str, item_id, confirm=False, channel=None) -> dict:
         found = audio_library.get(ctx["cfg"]["data_dir"], item_id)
     except audio_library.LibError as e:
         raise _lib(e) from None
-    users = _users(ctx, item_id)
-    if users:
-        raise _fail("audio_in_use", f"{item_id} is in the approved sounds of the video of task {users[0]}, which has not ended: finish the video, cancel it or change its sounds first")
+    def guard(_item=None):
+        users = _users(ctx, item_id)
+        if users:
+            raise _fail("audio_in_use", f"{item_id} is in the approved sounds of the video of task {users[0]}, which has not ended: finish the video, cancel it or change its sounds first")
+    guard()
     if not confirm:
         return {"id": item_id, "removed": False, "item": _row(found), "warning": REMOVE_WARNING}
     try:
-        audio_library.remove(ctx["cfg"]["data_dir"], item_id)
+        audio_library.remove(ctx["cfg"]["data_dir"], item_id, guard=guard)      # asked again under the library's lock, which the approval takes too
     except audio_library.LibError as e:
         raise _lib(e) from None
     return {"id": item_id, "removed": True}
@@ -203,6 +206,16 @@ def video_audio_approve(project: str, task_id, hash=None, channel=None) -> dict:
     data_dir = ctx["cfg"]["data_dir"]
     review, _ = ops_media_stock._read_review(ops_step_seams.MediaStore(ctx), rid)
     audio = review["audio"]
+    try:
+        lock = audio_library.locked(data_dir) if audio_set.has_choices(audio) else contextlib.nullcontext()
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    with lock:      # the items are read and the approval written under the library's lock, which `audio-remove` takes to check that no approval names the item
+        return _approve(ctx, task_id, rid, audio, hash)
+
+
+def _approve(ctx: dict, task_id, rid: str, audio: dict, hash) -> dict:      # noqa: A002
+    data_dir = ctx["cfg"]["data_dir"]
     try:
         held = {i["id"]: i for i in audio_library.items(data_dir)}
     except audio_library.LibError as e:

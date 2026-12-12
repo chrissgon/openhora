@@ -90,7 +90,6 @@ AUDIO_NOT_APPROVED = "Approve the sounds, or clear them, before you continue."  
 AUDIO_WITHOUT_SOUND = "remove the music and the sound effects from the caption review, or start a new video from a recording that has sound"
 SFX_LOST_NEXT = "open the caption review again and place the sound effect again, or remove it"
 AUDIO_DRAWN_KEYS = {"sfx", "dropouts", "loudness"}      # = providers/renderer/_render.py `_audio_summary`
-LOUDNESS_MODES = ("linear", "limited", "silent")      # = providers/renderer `loudness_measured.mode`; silent: the recording's track was silent and no gain was applied
 AUDIO_EVENT_KINDS = ("cut", "card", "keyword", "transition", "word", "beat")      # the `event` of a drawn sound effect (= providers/renderer/_edl.py resolve_audio)
 STOCK_ASSET = "stock/asset-{sha12}.{ext}"      # `.mp4` for a clip, `.png` for a picture
 CLIP_TIMING = {"cutaway": {"tail": 0.2, "min_duration": 1.5, "max_duration": None}}      # = providers/renderer/renderer-presets.json presets.cutaway (a test compares)
@@ -295,12 +294,12 @@ def _audio_drawn(done: dict, handed: dict):
     if set(loud) != {"integrated_lufs", "true_peak_db"} or any(_num(loud[k]) is None or loud[k] - loud[k] != 0 for k in loud):
         raise bad
     out = {"sfx": len(found["sfx"]), "dropouts": len(found["dropouts"]), "loudness": {k: loud[k] for k in ("integrated_lufs", "true_peak_db")}, "items": sorted(used)}
-    measured = done.get("loudness_measured")      # what the renderer measured of the recording's track and how it brought it to the target
+    measured = done.get("loudness_measured")      # the mix as measured before the master, and how the master brought it to the target
     if measured is not None:
-        if not (isinstance(measured, dict) and set(measured) == {"input_i", "input_tp", "mode"} and measured["mode"] in LOUDNESS_MODES
-                and all(_num(measured[k]) is not None and measured[k] - measured[k] == 0 for k in ("input_i", "input_tp"))):
-            raise bad
-        out["measured"] = {"input_i": measured["input_i"], "input_tp": measured["input_tp"], "mode": measured["mode"]}
+        try:
+            out["measured"] = audio_set.check_measured(measured)
+        except ValueError:
+            raise bad from None
     return out
 
 
@@ -884,6 +883,7 @@ def _render(ctx: steps.Context, state: dict) -> dict:
     if advice:
         record["advice"] = advice
     _asked(store.write, rid, RENDER_JSON, _dump(record))
+    _asked(store.keep_sounds, ctx.task_id, rid, record.get("audio") or [])      # VQ-P5-2: the licence rows outlive the render's record, as the credits do
     result = {"sha256": digest, "size": size}
     if sounds:
         result["sounds"] = len(record["audio"])      # only a video with sound choices adds the key
@@ -1182,7 +1182,7 @@ def _document(ctx: steps.Context, state: dict) -> dict:
                                  video={k: render[k] for k in ("name", "sha256", "size", "duration_ms")}, cover=held,
                                  verify_platform=verify["platform"], blocks=render.get("blocks") or [], preview=preview,
                                  assets=assets, web=web, left_out=render.get("left_out") or [], advice=render.get("advice") or [], scan=deliver_document.scan_summary(_scan_file(ctx, store, rid, render)),
-                                 audio=render.get("audio") or [], audio_drawn=render.get("audio_drawn"),
+                                 audio=render.get("audio") or [], audio_drawn=render.get("audio_drawn"), audio_sha256=audio_set.rows_hash(render["audio"]) if render.get("audio") else None,
                                  credits={"count": len(credits), "sha256": hashlib.sha256(json.dumps(credits, ensure_ascii=False).encode("utf-8")).hexdigest()} if credits else None)      # S4: the text stays out
     return {"effect_sha256": _asked(files.write, ctx.task_id, int(state.get("cycle", 0)), doc)}
 

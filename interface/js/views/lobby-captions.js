@@ -13,7 +13,7 @@ import { hostOf, onLoopback, LAN_MEDIA } from "../cards/deliver.js";
 import {
   selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation,
   fieldsOf, paramsOf, WHY_TEXT, canEdit, RETAKE_REASONS, retakeState, wordsText,
-  audioBedEdit, audioEventEdit, audioSfxRemoveEdit, soundView, AUDIO_IMPORT_LINE,
+  audioBedEdit, audioEventEdit, audioSfxRemoveEdit, soundView, importLine,
   slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
 } from "./lobby-captions-model.js";
 
@@ -25,6 +25,7 @@ export const GATE_LINE = "The delivery card was answered by your edit: the video
 export const READ_ONLY_LINE = "This video is not waiting for a review: its captions are read-only.";
 const POLL_MS = 1000;
 const OPTIONAL_HINT = "Optional; the renderer checks it";
+export const SOUND_LAN = "The sounds of the video are chosen and approved on this computer's own page (127.0.0.1) only.";
 export const MEDIA_LAN = "The pictures of the media set are shown on this computer's own page (127.0.0.1) only.";
 export const MEDIA_CREDIT_LINE = "Credit to put in the caption";
 export const MEDIA_WEB_NOTE = "They can also be searched on the web: no licence is checked, and each file found there needs its own approval after a copyright warning.";
@@ -622,10 +623,11 @@ export function createCaptionReview(env) {
 
   function soundSection(view) {
     if (!mediaMay("video-audio-approve")) return null;
+    if (!loopback()) return section("Sound", h("p", { class: "wb-steps-note wb-cr-note", text: SOUND_LAN }));      // the choice and the approval of sounds are never taken over the local network: no picker is drawn
     const s = soundView(view.audio);
     const parts = [h("p", { class: "wb-steps-note wb-cr-note", text: "Music and sound effects come from your own library; nothing leaves this computer." })];
     if (!s.music.length && !s.effects.length) {
-      parts.push(h("p", { class: "wb-cr-line", text: "Your audio library is empty." }), h("p", { class: "wb-steps-note wb-cr-note", text: AUDIO_IMPORT_LINE }));
+      parts.push(h("p", { class: "wb-cr-line", text: "Your audio library is empty." }), h("p", { class: "wb-steps-note wb-cr-note", text: importLine(data && data.audio_import) }));
       return section("Sound", ...parts);
     }
     parts.push(pickOf("Music under the speech", s.bed ? s.bed.item : "", s.music, (item) => sendEdit(audioBedEdit(item))));

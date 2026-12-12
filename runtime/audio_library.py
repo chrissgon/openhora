@@ -71,6 +71,7 @@ LIBRARY_QUOTA_BYTES = 2 << 30      # the whole folder, as the references' quota 
 SOURCE_MAX_BYTES = 256 << 20      # the largest file an import reads
 SECONDS_MAX = 600.0      # = the renderer's audio-normalise limit (`audio_too_long` over 600 s)
 LICENCE_MAX = 120
+SCRATCH_STALE_SECONDS = 3600      # a scratch folder older than this was left by an import that died
 ITEMS_MAX = 500
 JSON_LIMIT = 2 * 1024 * 1024
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
@@ -98,21 +99,10 @@ def root_path(data_dir: str) -> str:
 
 
 def root_of(data_dir: str) -> str:
-    """The folder of the library, made (mode 0700) with its marker file (mode 0400, written once) when it is not there yet."""
-    root = root_path(data_dir)
-    try:
-        os.makedirs(root, mode=0o700, exist_ok=True)
-        os.chmod(root, 0o700)
-        fd = os.open(os.path.join(root, MARKER), os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o400)
-    except FileExistsError:
-        return root
-    except OSError:
-        raise LibError("the audio library's folder cannot be made", "unreadable") from None
-    try:
-        os.write(fd, MARKER_TEXT)
-    finally:
-        os.close(fd)
-    return root
+    """The folder of the library, made (mode 0700) with its marker file (mode 0400, written once) when it is not there yet. A `media-library` that is a link, or anything but a real
+    folder, is refused (`refused`) before anything is made or changed."""
+    os.close(_open_root(data_dir, make=True))
+    return root_path(data_dir)
 
 
 def in_library(path) -> bool:
@@ -183,13 +173,58 @@ def _is_num(value) -> bool:
 
 
 def _open_root(data_dir: str, *, make: bool = False) -> int:
-    path = root_of(data_dir) if make else root_path(data_dir)
+    """A descriptor of the library's folder, opened without following a link. The folder is looked at with `lstat` first: a link, a file or any other thing that is not a real folder is
+    `refused`, and nothing is made or changed in what it points to. With `make` the folder is made (0700) when it is not there, `fchmod` is applied through the descriptor, and the marker is
+    written once through it (`dir_fd`); every later step of the caller goes through the same descriptor."""
+    root = root_path(data_dir)
+    not_real = LibError("the audio library's folder is not a real folder: remove it and import again", "refused")
     try:
-        return os.open(path, os.O_RDONLY | DIRECTORY | NOFOLLOW)
+        info = os.lstat(root)
     except FileNotFoundError:
-        raise LibError("there is no audio library yet", "not_found") from None
+        info = None
     except OSError:
         raise LibError("the audio library's folder cannot be opened", "unreadable") from None
+    if info is not None and not stat.S_ISDIR(info.st_mode):
+        raise not_real
+    if info is None:
+        if not make:
+            raise LibError("there is no audio library yet", "not_found")
+        try:
+            os.makedirs(data_dir, exist_ok=True)
+            os.mkdir(root, 0o700)
+        except FileExistsError:
+            pass      # made meanwhile; the open below refuses a link put there
+        except OSError:
+            raise LibError("the audio library's folder cannot be made", "unreadable") from None
+    try:
+        fd = os.open(root, os.O_RDONLY | DIRECTORY | NOFOLLOW)
+    except FileNotFoundError:
+        raise LibError("there is no audio library yet", "not_found") from None
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise not_real from None
+        raise LibError("the audio library's folder cannot be opened", "unreadable") from None
+    try:
+        if not stat.S_ISDIR(os.fstat(fd).st_mode):
+            raise not_real
+        if make:
+            os.fchmod(fd, 0o700)
+            try:
+                mark = os.open(MARKER, os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o400, dir_fd=fd)
+            except FileExistsError:
+                mark = None
+            if mark is not None:
+                try:
+                    os.write(mark, MARKER_TEXT)
+                finally:
+                    os.close(mark)
+    except LibError:
+        os.close(fd)
+        raise
+    except OSError:
+        os.close(fd)
+        raise LibError("the audio library's folder cannot be made", "unreadable") from None
+    return fd
 
 
 def _open_in(dfd: int, name: str, flags: int, mode: int = 0o600) -> int:
@@ -364,6 +399,11 @@ def find_source(data_dir: str, source_sha256: str):
 def usage(data_dir: str) -> int:
     """The bytes of every regular file under the library's folder, counted with `lstat` (no link is followed)."""
     total, stack = 0, [root_path(data_dir)]
+    try:
+        if not stat.S_ISDIR(os.lstat(stack[0]).st_mode):      # a link in place of the folder is not followed
+            return 0
+    except OSError:
+        return 0
     while stack:
         folder = stack.pop()
         try:
@@ -376,7 +416,8 @@ def usage(data_dir: str) -> int:
             except OSError:
                 continue
             if stat.S_ISDIR(info.st_mode):
-                stack.append(entry.path)
+                if not SCRATCH.fullmatch(entry.name):      # a scratch folder holds the file being imported, which `add` counts once as `size`
+                    stack.append(entry.path)
             elif stat.S_ISREG(info.st_mode):
                 total += info.st_size
     return total
@@ -461,22 +502,42 @@ def sha256_of(data_dir: str, item: dict) -> str:
 
 @contextlib.contextmanager
 def scratch(data_dir: str):
-    """A scratch folder inside the library (`.scratch-<12 hex>`, mode 0700) for the renderer's normalised file; yields its absolute path and removes it when the block ends."""
-    root = root_of(data_dir)
+    """A scratch folder inside the library (`.scratch-<12 hex>`, mode 0700) for the renderer's normalised file; yields its absolute path and removes it when the block ends. At the start
+    the scratch folders of earlier imports that were never cleaned (older than SCRATCH_STALE_SECONDS) are removed. Everything goes through the descriptor of the library's folder opened
+    first, so a link put in place of the folder meanwhile is never followed."""
+    dfd = _open_root(data_dir, make=True)
     name = f".scratch-{secrets.token_hex(6)}"
-    path = os.path.join(root, name)
     try:
-        os.mkdir(path, 0o700)
-    except OSError:
-        raise LibError("the audio library's scratch folder cannot be made", "unreadable") from None
-    try:
-        yield path
-    finally:
-        dfd = _open_root(data_dir)
+        _sweep_scratch(dfd)
         try:
-            _remove_tree(dfd, name)
+            os.mkdir(name, 0o700, dir_fd=dfd)
+        except OSError:
+            raise LibError("the audio library's scratch folder cannot be made", "unreadable") from None
+        try:
+            yield os.path.join(root_path(data_dir), name)
         finally:
-            os.close(dfd)
+            _remove_tree(dfd, name)
+    finally:
+        os.close(dfd)
+
+
+def _sweep_scratch(dfd: int, now: float = None) -> int:
+    """Remove the scratch folders of the library older than SCRATCH_STALE_SECONDS; returns how many went."""
+    gone, limit = 0, (time.time() if now is None else now) - SCRATCH_STALE_SECONDS
+    try:
+        names = os.listdir(dfd)
+    except OSError:
+        return 0
+    for name in names:
+        if not SCRATCH.fullmatch(name):
+            continue
+        try:
+            info = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+        except OSError:
+            continue
+        if stat.S_ISDIR(info.st_mode) and info.st_mtime < limit and _remove_tree(dfd, name):
+            gone += 1
+    return gone
 
 
 def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licence: str, source_sha256: str, item_id=None, name: str = "", source: str = OWN, now=None) -> dict:
@@ -557,9 +618,21 @@ def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licenc
         os.close(dfd)
 
 
-def remove(data_dir: str, item_id) -> dict:
-    """Remove one item: the index is written without it first, then its file goes. Returns the item removed. LibError (not_found) for an id that is not there. The caller has
-    already refused an item an unfinished video's approved audio names."""
+@contextlib.contextmanager
+def locked(data_dir: str):
+    """The library's lock, held for a block of the caller's: whoever approves a set of sounds takes it while it reads the items and writes the approval, and `remove` takes it for its
+    whole check, so an item cannot go between the two."""
+    dfd = _open_root(data_dir)
+    try:
+        with _lock(dfd):
+            yield
+    finally:
+        os.close(dfd)
+
+
+def remove(data_dir: str, item_id, guard=None) -> dict:
+    """Remove one item: the index is written without it first, then its file goes. Returns the item removed. LibError (not_found) for an id that is not there. `guard(item)`, when given,
+    is called under the library's lock before anything is changed and may raise to refuse (the caller refuses an item an unfinished video's approved audio names)."""
     check_id(item_id)
     dfd = _open_root(data_dir)
     try:
@@ -568,6 +641,8 @@ def remove(data_dir: str, item_id) -> dict:
             found = next((i for i in current if i["id"] == item_id), None)
             if found is None:
                 raise LibError("there is no such sound in the library", "not_found")
+            if guard is not None:
+                guard(found)
             rest = [i for i in current if i["id"] != item_id]
             _write_index(dfd, rest)
             if not any(i["file"] == found["file"] for i in rest):

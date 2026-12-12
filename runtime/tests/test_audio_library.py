@@ -199,3 +199,75 @@ def test_the_media_store_never_sees_the_library(data):
     media.purge(data, now=10 ** 10, busy=lambda task_id: False)      # far in the future: every retention of the store is due
     assert len(lib.items(data)) == 2 and all((Path(lib.root_path(data)) / i["file"]).exists() for i in lib.items(data)), "no sweep, no retention"
     assert os.path.basename(lib.root_path(data)) not in os.listdir(media.root_of(data))
+
+
+def test_a_symlinked_library_folder_is_refused_before_anything_is_made_or_changed_in_its_target(data, tmp_path):
+    target = tmp_path / "elsewhere"
+    target.mkdir()
+    os.chmod(target, 0o755)
+    Path(data).mkdir()
+    os.symlink(target, lib.root_path(data))
+    before = (sorted(p.name for p in target.iterdir()), stat.S_IMODE(os.stat(target).st_mode))
+    for call in (lambda: lib.root_of(data), lambda: lib.scratch(data).__enter__(), lambda: lib.items(data), lambda: lib.listing(data),
+                 lambda: put(data), lambda: lib.remove(data, "calm")):
+        with pytest.raises(lib.LibError) as e:
+            call()
+        assert e.value.code == "refused", e.value
+    assert lib.usage(data) == 0
+    assert (sorted(p.name for p in target.iterdir()), stat.S_IMODE(os.stat(target).st_mode)) == before == ([], 0o755)      # nothing written, nothing chmodded in the target
+    assert os.path.islink(lib.root_path(data))
+
+
+def test_a_file_in_place_of_the_library_folder_is_refused_too(data):
+    Path(data).mkdir()
+    Path(lib.root_path(data)).write_text("not a folder")
+    with pytest.raises(lib.LibError) as e:
+        lib.root_of(data)
+    assert e.value.code == "refused" and Path(lib.root_path(data)).read_text() == "not a folder"
+
+
+def test_a_stale_scratch_folder_is_swept_and_never_counted_in_the_quota(data):
+    root = Path(lib.root_of(data))
+    empty = lib.usage(data)      # the marker
+    old, fresh = root / ".scratch-aaaaaaaaaaaa", root / ".scratch-bbbbbbbbbbbb"
+    for folder in (old, fresh):
+        folder.mkdir()
+        (folder / "audio-000000000000.wav").write_bytes(b"x" * 500)
+    stale = os.stat(old).st_mtime - 2 * lib.SCRATCH_STALE_SECONDS
+    os.utime(old, (stale, stale))
+    assert lib.usage(data) == empty, "a scratch folder holds the file being imported, which `add` counts once"
+    with lib.scratch(data) as folder:
+        assert not old.exists() and fresh.exists() and Path(folder).is_dir()
+    assert not Path(folder).exists() and fresh.exists()
+
+
+def test_the_new_file_is_counted_once_against_the_quota(data, monkeypatch, tmp_path):
+    body = b"x" * 100
+    put(data, body)
+    exactly = lib.usage(data)      # the marker, the index and the one file
+    lib.remove(data, lib.items(data)[0]["id"])
+    other = str(tmp_path / "other")
+    monkeypatch.setattr(lib, "LIBRARY_QUOTA_BYTES", exactly)
+    put(other, body)      # fits exactly when the file in the scratch folder is not counted as well as `size`
+    assert lib.usage(other) <= exactly
+    with pytest.raises(lib.LibError) as e:
+        put(other, b"y" * 100)
+    assert e.value.code == "library_full"
+
+
+def test_remove_asks_its_guard_under_the_librarys_lock_before_anything_changes(data):
+    put(data, b"one")
+    item = lib.items(data)[0]
+    seen = []
+
+    def guard(found):
+        seen.append(found["id"])
+        with pytest.raises(lib.LibError) as busy:      # the lock is held here: another taker that does not wait is `busy`
+            with lib._lock(lib._open_root(data), wait=False):
+                pass
+        assert busy.value.code == "busy"
+        raise lib.LibError("an approval names it", "refused")
+    with pytest.raises(lib.LibError) as e:
+        lib.remove(data, item["id"], guard=guard)
+    assert e.value.code == "refused" and seen == [item["id"]] and lib.get(data, item["id"])["id"] == item["id"]
+    assert lib.remove(data, item["id"], guard=lambda found: None)["id"] == item["id"]

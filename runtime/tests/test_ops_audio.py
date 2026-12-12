@@ -134,3 +134,71 @@ def test_the_registry_rows_and_the_channels(audio):
     assert {("GET", "audio-list"), ("POST", "audio-remove"), ("POST", "video-audio-approve")} <= routes and not any(op == "audio-import" for _, op in routes)
     for channel in ("phone", "page"):      # the import reads a path on this computer: the terminal's alone
         assert "terminal" in refused(ops_audio.audio_import, audio["path"], sound(audio), "music", "licence", channel=channel)
+
+
+def test_the_approval_reads_the_items_and_writes_its_record_under_the_librarys_lock_and_the_removal_checks_under_the_same_lock(audio, monkeypatch):
+    from test_step_media_audio import approve, video
+    v = video(audio, monkeypatch)
+    held = []
+    real = audio_library.locked
+
+    @__import__("contextlib").contextmanager
+    def watched(data_dir):
+        with real(data_dir):
+            held.append("in")
+            yield
+            held.append("out")
+    monkeypatch.setattr(audio_library, "locked", watched)
+    approve(audio, v["task"])
+    assert held == ["in", "out", "in", "out"]      # the read and the approval: two calls of the operation
+    calls = []
+    real_remove = audio_library.remove
+    monkeypatch.setattr(audio_library, "remove", lambda *a, **k: calls.append(k.get("guard")) or real_remove(*a, **k))
+    assert "audio_in_use" in refused(ops_audio.audio_remove, audio["path"], "pop", confirm=True)      # refused before the library is reached (the first check)
+    plain = sound(audio, "other.wav", hertz=330.0)
+    ops_audio.audio_import(audio["path"], plain, "sfx", "my own", confirm=True)
+    assert ops_audio.audio_remove(audio["path"], "other", confirm=True)["removed"] is True
+    assert len(calls) == 1 and callable(calls[0]), "the removal reaches the library with a guard, asked under its lock"
+
+
+def test_video_credits_gives_the_sounds_a_video_drew_with_their_licences_and_keeps_them_as_long_as_the_credits(audio, monkeypatch):
+    from test_step_media_audio import approve, go_on, video
+    v = video(audio, monkeypatch)
+    approve(audio, v["task"])
+    assert go_on(audio, v["task"])["ok"] is True
+    media_stock = st.load("media_stock")
+    record = media_stock.read_credits(audio["data"], v["task"], media_stock.SOUNDS_FOLDER)
+    assert [r["id"] for r in record["sounds"]] == ["calm-loop", "pop", "whoosh"] and record["task"] == v["task"] and record["delivered_at"] is None
+    assert record["sounds"][0] == {"id": "calm-loop", "kind": "music", "sha256": record["sounds"][0]["sha256"], "source": "own", "licence": "my own track"}
+    assert media_stock.read_credits(audio["data"], v["task"]) is None, "no picture credits for this video"
+    shown = st.load("ops_media_stock").video_credits(audio["path"], v["task"])
+    assert shown["credits"] == [] and shown["task"] == v["task"]
+    assert shown["sounds"][0].startswith("Music: calm-loop, own, licence: my own track, sha256 ") and shown["sounds"][1].startswith("Sound effect: pop")
+    assert shown["sounds_sha256"] == st.load("audio_set").rows_hash(record["sounds"])
+    # the delivery's own line names the same hash and says nothing of the licence
+    [gate] = open_items_of(audio, v["task"])
+    assert f"3 sounds; their licences are on this computer's page (sha256 {shown['sounds_sha256']})" in gate["body"] and "my own track" not in gate["body"]
+    # kept a year, not a month: past the render record's 30 days it is still there; past a year it goes
+    media_stock.purge_credits(audio["data"], now=__import__("time").time() + 100 * 86400)
+    assert media_stock.read_credits(audio["data"], v["task"], media_stock.SOUNDS_FOLDER) is not None
+    assert media_stock.purge_credits(audio["data"], now=__import__("time").time() + 400 * 86400) == 1
+    assert media_stock.read_credits(audio["data"], v["task"], media_stock.SOUNDS_FOLDER) is None
+    assert "no_credits" in refused(st.load("ops_media_stock").video_credits, audio["path"], v["task"])
+    assert "video-credits" in operations.LAN_REFUSED_OPS      # this computer's page only: never over the local network, never on a card
+
+
+def open_items_of(world, task):
+    from media_kit import open_items
+    return open_items(world, task)
+
+
+def test_the_captions_answer_carries_the_terminals_real_import_command_with_the_project_and_the_real_flags(audio, monkeypatch):
+    from test_step_media_audio import video
+    v = video(audio, monkeypatch, choices=False)
+    got = st.load("ops_media_edit").view(ops_core.context(audio["path"]), v["task"])
+    command = got["audio_import"]
+    assert command.startswith("python3 ") and "runtime/cli.py audio-import --project " in command and audio["path"] in command
+    for flag in ("--file <path of the sound file>", "--sound-kind <music or sfx>", "--licence <your own words>", "--confirm"):
+        assert flag in command, flag
+    row = operations.by_name("audio-import")
+    assert {"--" + operations.flag_of(a) for a in row["args"] if a["name"] != "item_id"} <= set(command.replace("<", " <").split()), "every required flag is a real flag of the row"

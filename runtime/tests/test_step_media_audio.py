@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import standin_tree as st
-from audio_kit import add_item, audio_library, audio_set, ops_audio, refused, use_engine
+from audio_kit import MEASURED, add_item, audio_library, audio_set, ops_audio, refused, use_engine
 from media_kit import (flag, media, ops, ops_core, ops_step_seams, ops_steps, open_items, run_task, step_media, steps, task_row, to_review,
                        work_file, world)  # noqa: F401  (world is a fixture)
 
@@ -126,12 +126,20 @@ def test_a_library_file_changed_after_the_approval_is_refused_before_the_rendere
     assert out["ok"] is False and out["code"] == "audio_changed" and not world["engine"].of("render")
 
 
-def test_an_item_removed_after_the_approval_is_refused_as_changed(world, monkeypatch):
+def test_audio_remove_refuses_an_item_an_unfinished_videos_approval_names_so_the_removal_after_the_approval_cannot_happen_through_the_operation(world, monkeypatch):
     v = video(world, monkeypatch)
     approve(world, v["task"])
-    audio_library.remove(world["data"], "whoosh")
+    assert "audio_in_use" in refused(ops_audio.audio_remove, world["path"], "whoosh", confirm=True)
+    assert audio_library.get(world["data"], "whoosh")["id"] == "whoosh"
+    assert go_on(world, v["task"])["ok"] is True
+
+
+def test_an_item_removed_from_the_library_itself_after_the_approval_is_refused_as_audio_changed(world, monkeypatch):
+    v = video(world, monkeypatch)
+    approve(world, v["task"])
+    audio_library.remove(world["data"], "whoosh")      # below the operation (a hand on the files): the step still refuses
     out = go_on(world, v["task"])
-    assert out["ok"] is False and out["code"] in ("audio_changed", "audio_not_approved") and not world["engine"].of("render")
+    assert out["ok"] is False and out["code"] == "audio_changed" and out["failed"] == "remap" and not world["engine"].of("render")
 
 
 def test_sounds_on_a_recording_with_no_sound_are_refused(world, monkeypatch):
@@ -202,15 +210,40 @@ def test_a_malformed_audio_drawn_is_provider_output_invalid(world, monkeypatch, 
     assert out["ok"] is False and out["code"] == "provider_output_invalid" and out["failed"] == "render"
 
 
-def test_a_review_with_no_sound_gives_the_edit_list_and_the_arguments_it_always_had(world, monkeypatch):
+def capture_run(world) -> dict:
+    """What a video with no sound choice leaves: the edit list, the render's arguments and the render's record, the paths made generic. The same function ran on the base code (before VQ-P5-2)."""
+    import re
+    from media_kit import to_gate as gate
+    gate(world)
+    swap = {world["rid"]: "<rid>", world["data"]: "<data>", world["path"]: "<project>", str(world["tmp"]): "<tmp>"}
+
+    def norm(text):
+        for real, fake in sorted(swap.items(), key=lambda kv: -len(kv[0])):
+            text = text.replace(real, fake).replace(os.path.realpath(real), fake)
+        return re.sub(r"/[^\"' ]*?/shared/references/", "<checkout>/shared/references/", text)
+    return {"edl.json": norm(work_file(world, "edl.json").read_text()), "render.json": norm(work_file(world, "render.json").read_text()),
+            "render_args": [norm(a) for a in world["engine"].of("render")[-1]["args"]]}
+
+
+def test_a_review_with_no_sound_gives_the_edit_list_the_arguments_and_the_record_byte_for_byte_as_the_code_before_this_package(world, monkeypatch):
+    use_engine(world, monkeypatch)
+    got = capture_run(world)
+    golden = json.loads((Path(__file__).parent / "golden" / "media_no_sound_choices_base.json").read_text())      # captured by running the same task on 6f198f93, the base of the package
+    assert got["edl.json"] == golden["edl.json"]
+    assert got["render_args"] == golden["render_args"]
+    assert got["render.json"] == golden["render.json"]
+    assert "audio" not in json.loads(got["edl.json"]) and "--audio" not in got["render_args"]
+
+
+def test_a_review_with_no_sound_has_no_audio_state_and_needs_no_approval(world, monkeypatch):
     v = video(world, monkeypatch, choices=False)
     assert ops_audio.video_audio_approve(world["path"], v["task"])["needed"] is False
     assert go_on(world, v["task"])["ok"] is True
+    state = task_row(world, v["task"])["step_state"]["steps"]
+    assert "audio" not in state["align"]["result"] and "sounds" not in state["render"]["result"]
     assert "audio" not in edl(world) and "--audio" not in world["engine"].of("render")[-1]["args"] and "--audio-sha256" not in world["engine"].of("render")[-1]["args"]
     record = json.loads(work_file(world, "render.json").read_text())
     assert "audio" not in record and "audio_drawn" not in record
-    state = task_row(world, v["task"])["step_state"]["steps"]
-    assert "audio" not in state["align"]["result"] and "sounds" not in state["render"]["result"]
 
 
 def test_the_projects_loudness_alone_adds_a_section_only_when_the_recording_has_sound(world, monkeypatch):
@@ -250,19 +283,26 @@ def test_an_added_effect_on_a_dropped_beat_reaches_the_person_as_a_left_out_row(
     assert phrases.text("CARD_VIDEO_LEFT_OUT_EFFECT_SFX_BEAT_DROPPED", None, id="s1") == "Left out of the video: s1, effect, " + dd.left_out_reasons("effect")["sfx_beat_dropped"]
 
 
-@pytest.mark.parametrize("mode", ["linear", "limited", "silent"])
+@pytest.mark.parametrize("mode", list(MEASURED))
 def test_the_measured_loudness_and_its_mode_are_kept_with_the_render(world, monkeypatch, mode):
     v = video(world, monkeypatch)
     world["engine"].audio_drawn = {"sfx": [], "dropouts": [], "loudness": {"integrated_lufs": -14, "true_peak_db": -1}}
     base = world["engine"]._render
-    world["engine"]._render = lambda a: {**base(a), "loudness_measured": {"input_i": -23.4, "input_tp": -6.1, "mode": mode}}
+    world["engine"]._render = lambda a: {**base(a), "loudness_measured": MEASURED[mode]}
     approve(world, v["task"])
     assert go_on(world, v["task"])["ok"] is True
-    assert json.loads(work_file(world, "render.json").read_text())["audio_drawn"]["measured"] == {"input_i": -23.4, "input_tp": -6.1, "mode": mode}
+    assert json.loads(work_file(world, "render.json").read_text())["audio_drawn"]["measured"] == MEASURED[mode]
 
 
-@pytest.mark.parametrize("bad", [{"input_i": -23, "input_tp": -6}, {"input_i": -23, "input_tp": -6, "mode": "loud"}, {"input_i": float("nan"), "input_tp": -6, "mode": "linear"},
-                                 {"input_i": "x", "input_tp": -6, "mode": "linear"}, {"input_i": -23, "input_tp": -6, "mode": "linear", "extra": 1}, "linear"])
+BAD_MEASURED = [{"input_i": -23, "input_tp": -6}, {"mode": "loud", "input_i": -23, "input_tp": -6}, {"mode": "linear", "input_i": float("nan"), "input_tp": -6},
+                {"mode": "linear", "input_i": "x", "input_tp": -6}, {"mode": "linear", "input_i": -23, "input_tp": -6, "extra": 1}, "linear",
+                {"mode": "silent", "input_i": -23, "input_tp": -6}, {"mode": "linear"}, {"mode": "linear", "input_i": -23}, {"mode": "silent", "input_tp": -6},
+                {"mode": "linear", "input_i": -23, "input_tp": -6, "limiter": {"gain_db": 1, "limit_db": -1}},      # a limiter with a mode that never went through it
+                {"mode": "limited", "input_i": -23, "input_tp": -6, "limiter": {"gain_db": 1}}, {"mode": "limited", "input_i": -23, "input_tp": -6, "limiter": {"gain_db": 1, "limit_db": "x"}},
+                {"mode": "limited", "input_i": -23, "input_tp": -6, "limiter": {"gain_db": 1, "limit_db": -1, "extra": 2}}, {"mode": "limited", "input_i": -23, "input_tp": -6, "limiter": None}]
+
+
+@pytest.mark.parametrize("bad", BAD_MEASURED)
 def test_a_malformed_measured_loudness_is_provider_output_invalid(world, monkeypatch, bad):
     v = video(world, monkeypatch)
     world["engine"].audio_drawn = {"sfx": [], "dropouts": [], "loudness": {"integrated_lufs": -14, "true_peak_db": -1}}
@@ -271,3 +311,90 @@ def test_a_malformed_measured_loudness_is_provider_output_invalid(world, monkeyp
     approve(world, v["task"])
     out = go_on(world, v["task"])
     assert out["ok"] is False and out["code"] == "provider_output_invalid"
+
+
+
+def at_render_after(world, monkeypatch, action):
+    """The steps' check of the sounds passes at `remap` and `action()` runs just before it is made again at `render`: a refusal the render raises (a file that changed in between)."""
+    real, calls = step_media._audio_items, []
+    world["audio_real"] = real
+
+    def wrapped(*args, **kw):
+        calls.append(1)
+        if len(calls) == 2:
+            action()
+        return real(*args, **kw)
+    monkeypatch.setattr(step_media, "_audio_items", wrapped)
+
+
+def test_an_audio_refusal_at_the_render_is_repaired_through_the_review_like_one_at_continue(world, monkeypatch):
+    v = video(world, monkeypatch)
+    approve(world, v["task"])
+    item = audio_library.get(world["data"], "pop")
+    path = audio_library.path_of(world["data"], item)
+
+    def swap():
+        os.chmod(path, 0o600)
+        Path(path).write_bytes(b"swapped under the same name")
+    at_render_after(world, monkeypatch, swap)
+    out = go_on(world, v["task"])
+    assert out["ok"] is False and out["code"] == "audio_changed" and out["failed"] == "render"
+    row = task_row(world, v["task"])
+    assert ops_media_edit.stock_repair(row, row["step_state"]) is True
+    ctx = ops_core.context(world["path"])
+    assert ops_media_edit.view(ctx, v["task"])["mode"] == "review"      # a read changes nothing:
+    assert task_row(world, v["task"])["step_state"]["failure"]["step"] == "render"
+    monkeypatch.setattr(step_media, "_audio_items", world["audio_real"])
+    edit(world, v["task"], [{"op": "audio_sfx_remove", "id": "s1"}])      # the person takes the review up again: the video starts over from `remap`
+    state = task_row(world, v["task"])["step_state"]
+    assert state["failure"]["step"] == "remap" and state["failure"]["code"] == "audio_changed" and "render" not in state["steps"] and "remap" not in state["steps"]
+    assert task_row(world, v["task"])["state"] == "failed"
+    again = go_on_again(world, v["task"])
+    assert again["ok"] is False and again["code"] == "audio_not_approved" and again["failed"] == "remap"      # the edit voided the approval: the same refusal as at Continue
+    approve(world, v["task"])      # `pop` is no longer in the set: nothing names the file that changed
+    assert go_on_again(world, v["task"])["ok"] is True
+
+
+def go_on_again(world, task):
+    return run_task(world, task)
+
+
+def test_an_unapproved_set_at_the_render_is_repaired_by_approving_again(world, monkeypatch):
+    v = video(world, monkeypatch)
+    approve(world, v["task"])
+    at_render_after(world, monkeypatch, lambda: os.unlink(work_file(world, "audio-approved.json")))
+    out = go_on(world, v["task"])
+    assert out["ok"] is False and out["code"] == "audio_not_approved" and out["failed"] == "render"
+    monkeypatch.setattr(step_media, "_audio_items", world["audio_real"])
+    ops_audio.video_audio_approve(world["path"], v["task"])      # taking the review up again: starts over from `remap`
+    assert task_row(world, v["task"])["step_state"]["failure"]["step"] == "remap"
+    approve(world, v["task"])
+    assert run_task(world, v["task"])["ok"] is True
+
+
+def test_a_lost_effect_at_the_align_is_repaired_by_removing_it_from_the_reopened_review(world, monkeypatch):
+    v = video(world, monkeypatch)
+    approve(world, v["task"])
+    real = captions.audio_current
+    monkeypatch.setattr(captions, "audio_current", lambda r, e, l, b: ([], ["s1"]))      # the effect's word is gone from the final edit list
+    out = go_on(world, v["task"])
+    assert out["ok"] is False and out["code"] == "sfx_lost" and out["failed"] == "align"
+    row = task_row(world, v["task"])
+    assert ops_media_edit.stock_repair(row, row["step_state"]) is True
+    monkeypatch.setattr(captions, "audio_current", real)
+    edit(world, v["task"], [{"op": "audio_sfx_remove", "id": "s1"}])
+    assert task_row(world, v["task"])["step_state"]["failure"]["step"] == "remap"
+    approve(world, v["task"])
+    assert run_task(world, v["task"])["ok"] is True
+
+
+def test_the_pictures_codes_are_still_a_repair_state_only_at_remap_and_the_sounds_later_ones_only_at_align_or_render(world):
+    row = {"state": "failed"}
+    for code in ("asset_changed", "asset_not_approved", "media_not_approved"):
+        assert not ops_media_edit.stock_repair(row, {"failure": {"step": "render", "code": code}})
+        assert ops_media_edit.stock_repair(row, {"failure": {"step": "remap", "code": code}})
+    for step, ok in (("align", True), ("render", True), ("document", False), ("base", False)):
+        assert ops_media_edit.stock_repair(row, {"failure": {"step": step, "code": "audio_changed"}}) is ok
+    assert ops_media_edit.stock_repair(row, {"failure": {"step": "align", "code": "sfx_lost"}})
+    assert not ops_media_edit.stock_repair(row, {"failure": {"step": "render", "code": "audio_without_sound"}})
+    assert not ops_media_edit.stock_repair({"state": "waiting"}, {"failure": {"step": "render", "code": "audio_changed"}})

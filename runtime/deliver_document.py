@@ -25,8 +25,9 @@ characters).
 Two more keys are present only when the video has sounds (VQ-P5-2, so a video with none keeps the document and the hash it always had): `audio` (one `{id, kind, sha256, source, licence}`
 per library item the render mixed, `kind` `music` or `sfx`, sorted by id, at most 100: the file's hash, where it came from and the licence the person stated, as the render recorded them) and
 `audio_drawn` (what the renderer says it drew: `sfx` the number of effects placed, `dropouts` the number of silences of the bed, `loudness` `{integrated_lufs, true_peak_db}`; absent when it said
-nothing). The body and the card say the counts and the loudness and never an id or a licence (the person's own words stay on this computer's page: `video-credits` gives them, as it gives the
-credit lines), because a messaging card is the body's English lines and a card that is not the body is hidden.
+nothing). The body and the card say the counts, the target loudness, the loudness measured before the master with its mode, and how many sounds there are with the sha256 of their rows (as for
+the credits), and never an id or a licence: the person's own words stay on this computer's page, where `video-credits` gives them (`sounds`, one line per sound drawn, kept as long as the credits
+record, a year, and not only as long as the render's own record), and the interface draws them as text; a messaging card never has them, because a messaging card is the body's English lines and a card that is not the body is hidden.
 
 `check` refuses any other key or type and never echoes content: its `ValueError` names a field. `on_cards` is decision 14: a messaging card may
 approve a delivery only when the preview it carries was made from this render. With no preview it is always False.
@@ -40,7 +41,7 @@ import re
 WORD = "deliver"
 VERSION = 1
 KEYS = ("blocks", "cover", "effect", "platform", "post", "preview", "recording", "task", "verify", "version", "video")
-OPTIONAL_KEYS = ("advice", "assets", "audio", "audio_drawn", "credits", "left_out", "scan", "web")      # V9b-3a: present only when the video uses pictures from the media set; `left_out` (V9b-3f) only when the render left something out; `advice` (video P0b) only when an edit went past a default
+OPTIONAL_KEYS = ("advice", "assets", "audio", "audio_drawn", "audio_sha256", "credits", "left_out", "scan", "web")      # V9b-3a: present only when the video uses pictures from the media set; `left_out` (V9b-3f) only when the render left something out; `advice` (video P0b) only when an edit went past a default
 LEFT_OUT_MAX = 396      # = captions.EFFECTS_MAX + captions.TRANSITIONS_MAX + 2 × captions.BEATS_CEILING (a test compares)
 LEFT_OUT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 # V9b-3f: what the render left out of the video, as closed words. A row is {id, kind, reason}; the words below are the English body's, and each pair is a phrase key
@@ -200,11 +201,35 @@ AUDIO_ID = re.compile(r"[a-z0-9-]{1,32}")
 AUDIO_SOURCE = re.compile(r"[a-z][a-z0-9-]{0,31}")
 AUDIO_LICENCE_MAX = 120
 AUDIO_COUNT_MAX = 100000
-AUDIO_WORDS = {"counts": "Sound: {music} music, {effects} effects", "loudness": "Loudness: {lufs} LUFS integrated, {peak} dBTP true peak",
-               "measured_linear": "Recording loudness: {lufs} LUFS, {peak} dBTP, brought to the target by a gain",
-               "measured_limited": "Recording loudness: {lufs} LUFS, {peak} dBTP, brought to the target and held by the limiter",
-               "measured_silent": "Recording loudness: the recording's sound was silent, no gain was applied"}
-LOUDNESS_MODES = ("linear", "limited", "silent")
+AUDIO_MODES = ("linear", "limited", "dynamic", "silent")      # = audio_set.LOUDNESS_MODES (a test compares); this module imports nothing of the repository
+
+
+def _finite(value) -> bool:
+    return type(value) in (int, float) and value == value and abs(value) <= 1000
+
+
+def _measured_ok(value) -> bool:
+    """The renderer's `loudness_measured` in its closed shape: `mode` always; `input_i` and `input_tp` exactly when the mode is not `silent`; `limiter` {gain_db, limit_db} optional and only for
+    `limited` or `dynamic`. The same rule as audio_set.check_measured, which a test compares with this one."""
+    if not isinstance(value, dict) or not set(value) <= {"mode", "input_i", "input_tp", "limiter"} or value.get("mode") not in AUDIO_MODES:
+        return False
+    silent = value["mode"] == "silent"
+    if silent == ("input_i" in value) or silent == ("input_tp" in value):
+        return False
+    if any(k in value and not _finite(value[k]) for k in ("input_i", "input_tp")):
+        return False
+    if "limiter" in value:
+        lim = value["limiter"]
+        return value["mode"] in ("limited", "dynamic") and isinstance(lim, dict) and set(lim) == {"gain_db", "limit_db"} and all(_finite(v) for v in lim.values())
+    return True
+
+
+AUDIO_WORDS = {"counts": "Sound: {music} music, {effects} effects", "loudness": "Target loudness: {lufs} LUFS, {peak} dBTP",
+               "measured_linear": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the master applied a constant gain",
+               "measured_limited": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the master applied a constant gain and a peak limiter",
+               "measured_dynamic": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the level could not be held with a constant gain",
+               "measured_silent": "Mix measured before the master: silent, no gain was applied",
+               "licences": "{count} sounds; their licences are on this computer's page (sha256 {sha})"}
 
 
 def _loudness_text(x) -> str:
@@ -213,7 +238,7 @@ def _loudness_text(x) -> str:
 
 def audio_lines(doc: dict) -> list:
     """The card lines of the sounds, as [key, {field: text}]: the counts of music items and of effects (the effects the renderer placed when it said, else the sound-effect items), and the
-    loudness when the renderer said it. No id, no licence, no hash. [] for a document with no `audio`."""
+    loudness when the renderer said it. No id, no licence; the last line says how many sounds there are and the sha256 of their rows (audio_set.rows_hash), and that their licences are on this computer's page. [] for a document with no `audio`."""
     rows = doc.get("audio")
     if not rows:
         return []
@@ -226,6 +251,7 @@ def audio_lines(doc: dict) -> list:
         if measured:
             mode = measured["mode"]
             lines.append(["CARD_VIDEO_AUDIO_MEASURED_" + mode.upper(), {} if mode == "silent" else {"lufs": _loudness_text(measured["input_i"]), "peak": _loudness_text(measured["input_tp"])}])
+    lines.append(["CARD_VIDEO_AUDIO_LICENCES", {"count": str(len(rows)), "sha": doc["audio_sha256"]}])      # the lines themselves are on this computer's page alone, like the credits'
     return lines
 
 
@@ -237,12 +263,14 @@ def audio_sentences(doc: dict) -> list:
 def _check_audio(doc: dict) -> None:
     """`audio` and `audio_drawn`, present only when they hold something, `audio_drawn` only beside `audio`."""
     if "audio" not in doc:
-        if "audio_drawn" in doc:
+        if "audio_drawn" in doc or "audio_sha256" in doc:
             raise ValueError("audio_drawn")
         return
     rows = doc["audio"]
     if not isinstance(rows, list) or not rows or len(rows) > AUDIO_MAX:
         raise ValueError("audio")
+    if not _sha(doc.get("audio_sha256")):      # the sha256 of the rows (audio_set.rows_hash, computed by the step; a test compares), which the body and the card say
+        raise ValueError("audio_sha256")
     previous = None
     for row in rows:
         _keys(row, ("id", "kind", "sha256", "source", "licence"), "audio")
@@ -267,8 +295,7 @@ def _check_audio(doc: dict) -> None:
             raise ValueError("audio_drawn.loudness")
         if "measured" in drawn:
             got = drawn["measured"]
-            _keys(got, ("input_i", "input_tp", "mode"), "audio_drawn.measured")
-            if got["mode"] not in LOUDNESS_MODES or any(type(got[k]) not in (int, float) or got[k] != got[k] or abs(got[k]) > 1000 for k in ("input_i", "input_tp")):
+            if not _measured_ok(got):
                 raise ValueError("audio_drawn.measured")
 
 
@@ -512,7 +539,7 @@ def _check_assets(doc: dict) -> None:
             raise ValueError("credits")
 
 
-def build(*, task, recording, platform, post, video, cover, verify_platform, blocks=(), preview=None, assets=(), web=(), credits=None, left_out=(), advice=(), scan=None, audio=(), audio_drawn=None) -> dict:
+def build(*, task, recording, platform, post, video, cover, verify_platform, blocks=(), preview=None, assets=(), web=(), credits=None, left_out=(), advice=(), scan=None, audio=(), audio_drawn=None, audio_sha256=None) -> dict:
     """The document, already passed through `check`. `video` is `{name, sha256, size, duration_ms}`, `cover` is `{name, sha256, size}` or
     None, `blocks` a sequence of `{id, sha256}` and `preview` None or `{sha256, size, from_sha256}`. `assets`, `web` and `credits` (V9b-3a) are added as keys only
     when they hold something: `assets` `{slot, sha256, source, item, licence}`, `web` `{slot, sha256, page_host, page_sha256}`, `credits` `{count, sha256}`: the number of credit lines and the sha256 of the list (the text is never in the document)."""
@@ -529,6 +556,7 @@ def build(*, task, recording, platform, post, video, cover, verify_platform, blo
         doc["credits"] = dict(credits)
     if audio:      # VQ-P5-2: the sounds the render mixed; a video with none keeps the document and the hash it had
         doc["audio"] = [dict(r) if isinstance(r, dict) else r for r in audio]
+        doc["audio_sha256"] = audio_sha256
         if audio_drawn:
             doc["audio_drawn"] = {k: (dict(v) if isinstance(v, dict) else v) for k, v in audio_drawn.items()} if isinstance(audio_drawn, dict) else audio_drawn
     if left_out:      # V9b-3f: `{id, kind, reason}` rows of what the render left out; a video that left nothing out keeps the document and the hash it had

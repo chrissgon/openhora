@@ -786,10 +786,10 @@ def _decide_audio(op: str, edit: dict, where: str, words: list, review: dict, be
     elif op == "audio_sfx_add":
         rows = list(audio.get("sfx") or [])
         ident = edit.get("id")
+        if len(rows) >= SFX_MAX:      # first: with every id s1..s99 taken, any other id would be refused as a bad one and the cap would never be said
+            raise CaptionError("too_many_sfx", where)
         if not isinstance(ident, str) or not SFX_ID.fullmatch(ident) or any(r["id"] == ident for r in rows):
             raise CaptionError("bad_choice", f"{where}.id")
-        if len(rows) >= SFX_MAX:
-            raise CaptionError("too_many_sfx", where)
         row = {"id": ident, "item": _library_item(edit.get("item"), "sfx", where, audio_items)}
         if ("word" in edit) == ("beat" in edit):
             raise CaptionError("bad_edit", where)
@@ -798,6 +798,8 @@ def _decide_audio(op: str, edit: dict, where: str, words: list, review: dict, be
         else:
             n, added = edit["beat"], {a["id"] for a in review["animations"]}
             if not _is_int(n) or not (n in beats or (n > ANIMATION_BEAT_BASE and f"a{n - ANIMATION_BEAT_BASE}" in added)):
+                raise CaptionError("unknown_beat", f"{where}.beat")
+            if n in review["dropped_beats"]:      # a scene the person left out plays nothing: the edit list would lose the effect and the render would stop at `sfx_lost`
                 raise CaptionError("unknown_beat", f"{where}.beat")
             row["beat"] = n
         if "gain_db" in edit:

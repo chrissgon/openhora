@@ -2,14 +2,16 @@
   "package": "vq-p5-2",
   "table": {
     "CARD_VIDEO_AUDIO_COUNTS": "Som: {music} música, {effects} efeitos",
-    "CARD_VIDEO_AUDIO_LOUDNESS": "Volume: {lufs} LUFS integrado, {peak} dBTP de pico real",
+    "CARD_VIDEO_AUDIO_LOUDNESS": "Volume alvo: {lufs} LUFS, {peak} dBTP",
     "VID_AUDIO_NOT_APPROVED": "Aprove os sons, ou limpe a escolha, antes de continuar.",
     "VID_AUDIO_LINE_MUSIC": "Música: {id}, {source}, licença: {licence}, sha256 {sha}",
     "VID_AUDIO_LINE_SFX": "Efeito sonoro: {id}, {source}, licença: {licence}, sha256 {sha}",
     "CARD_VIDEO_LEFT_OUT_EFFECT_SFX_BEAT_DROPPED": "Ficou fora do vídeo: {id}, efeito, a cena em que foi colocado ficou fora do vídeo",
-    "CARD_VIDEO_AUDIO_MEASURED_LINEAR": "Volume da gravação: {lufs} LUFS, {peak} dBTP, levado ao alvo por um ganho",
-    "CARD_VIDEO_AUDIO_MEASURED_LIMITED": "Volume da gravação: {lufs} LUFS, {peak} dBTP, levado ao alvo e contido pelo limitador",
-    "CARD_VIDEO_AUDIO_MEASURED_SILENT": "Volume da gravação: o som da gravação estava mudo, nenhum ganho foi aplicado"
+    "CARD_VIDEO_AUDIO_MEASURED_LINEAR": "Mixagem medida antes da masterização: {lufs} LUFS, {peak} dBTP; a masterização aplicou um ganho constante",
+    "CARD_VIDEO_AUDIO_MEASURED_LIMITED": "Mixagem medida antes da masterização: {lufs} LUFS, {peak} dBTP; a masterização aplicou um ganho constante e um limitador de pico",
+    "CARD_VIDEO_AUDIO_MEASURED_SILENT": "Mixagem medida antes da masterização: silenciosa, nenhum ganho foi aplicado",
+    "CARD_VIDEO_AUDIO_MEASURED_DYNAMIC": "Mixagem medida antes da masterização: {lufs} LUFS, {peak} dBTP; o volume não pôde ser mantido com um ganho constante",
+    "CARD_VIDEO_AUDIO_LICENCES": "{count} sons; as licenças deles estão na página deste computador (sha256 {sha})"
   },
   "same_as_english": []
 }

@@ -58,6 +58,43 @@ def set_hash(doc: dict) -> str:
     return hashlib.sha256(canonical(doc)).hexdigest()
 
 
+def rows_hash(rows) -> str:
+    """The sha256 of the sounds' licence rows `[{id, kind, sha256, source, licence}]` as the delivery document holds them (canonical JSON): the delivery's body and card say it, and this computer's
+    page (`video-credits`) shows it beside the lines, so the person can see that the lines are the ones the delivery names."""
+    return hashlib.sha256(canonical(list(rows))).hexdigest()
+
+
+LOUDNESS_MODES = ("linear", "limited", "dynamic", "silent")      # = providers/renderer/_media.py sound_passes `mode`
+MEASURED_KEYS = {"mode", "input_i", "input_tp", "limiter"}
+
+
+def _finite(value) -> bool:
+    return type(value) in (int, float) and value == value and abs(value) <= 1000
+
+
+def check_measured(value) -> dict:
+    """The renderer's `loudness_measured` (providers/renderer/_render.py `loudness_summary`) as a clean copy, or ValueError. The shape is closed: `mode` is always there and one of
+    LOUDNESS_MODES; `input_i` and `input_tp` (the mix measured before the master, in LUFS and dBTP) are there exactly when the mode is not `silent`; `limiter` {gain_db, limit_db} is
+    optional and only for a mode that went through the limiter (`limited`, `dynamic`)."""
+    if not isinstance(value, dict) or not set(value) <= MEASURED_KEYS or value.get("mode") not in LOUDNESS_MODES:
+        raise ValueError("measured")
+    silent = value["mode"] == "silent"
+    if silent == ("input_i" in value) or silent == ("input_tp" in value):
+        raise ValueError("measured")
+    out = {"mode": value["mode"]}
+    for key in ("input_i", "input_tp"):
+        if key in value:
+            if not _finite(value[key]):
+                raise ValueError("measured")
+            out[key] = value[key]
+    if "limiter" in value:
+        lim = value["limiter"]
+        if value["mode"] not in ("limited", "dynamic") or not isinstance(lim, dict) or set(lim) != {"gain_db", "limit_db"} or not all(_finite(v) for v in lim.values()):
+            raise ValueError("measured")
+        out["limiter"] = {"gain_db": lim["gain_db"], "limit_db": lim["limit_db"]}
+    return out
+
+
 def approval_matches(doc: dict, approved) -> bool:
     """Whether `approved` (the file `audio-approved.json`) is the approval of this document: its hash is the document's and its task is the document's."""
     return isinstance(approved, dict) and approved.get("hash") == set_hash(doc) and approved.get("task") == doc["task"] and type(approved.get("task")) is int

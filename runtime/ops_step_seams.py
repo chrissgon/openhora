@@ -779,6 +779,17 @@ class MediaStore:
         except audio_library.LibError as e:
             raise StepServiceError("not_found" if e.code == "not_found" else "unreadable") from None
 
+    def keep_sounds(self, task: int, rid: str, rows: list) -> None:
+        """The licence rows of the sounds a render drew, kept as long as the credits record (a year; the render's own record lasts as long as the recording): this computer's page reads them
+        (`video-credits`). With no rows the earlier record of the task goes."""
+        try:
+            if rows:
+                media_stock.write_credits(self._data, task, media_stock.sounds_record(task, rid, rows), media_stock.SOUNDS_FOLDER)
+            else:
+                media_stock.remove_credits(self._data, task, media_stock.SOUNDS_FOLDER)
+        except media_stock.StockError:
+            raise StepServiceError("unreadable") from None
+
     def raw(self, rid: str) -> str:
         try:
             raw = media.load(self._data, rid)["raw"]

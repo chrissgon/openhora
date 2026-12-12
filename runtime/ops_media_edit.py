@@ -144,19 +144,43 @@ def _content(edited: dict, review: dict) -> str:
     return json.dumps([one, two], sort_keys=True)
 
 
-STOCK_REPAIR = ("media_not_approved", "asset_changed", "asset_not_approved", "audio_not_approved", "audio_changed", "audio_without_sound")      # a Continue that the media set (V9b-3a) or the sounds (VQ-P5-2) stopped: the person approves the set or clears the picks or the sounds, then starts the video again
+STOCK_REPAIR = ("media_not_approved", "asset_changed", "asset_not_approved", "audio_not_approved", "audio_changed", "audio_without_sound", "sfx_lost")      # a Continue that the media set (V9b-3a) or the sounds (VQ-P5-2) stopped: the person may still choose, approve or clear them
+AUDIO_RENDER_REPAIR = ("audio_not_approved", "audio_changed", "sfx_lost")      # = the sounds' codes of STOCK_REPAIR but `audio_without_sound`, which no later step raises      # the sounds' codes that a later step raises (the render re-checks the approval, the edit list loses an effect's anchor): repaired by starting over from `remap`; the pictures' codes are not
 
 
 def stock_repair(task: dict, state: dict) -> bool:
-    """Whether the task failed because a pick of the media set is not approved (or a picture changed): the review is passed, the video is stopped before it renders, and the
-    person may still choose, approve or clear the pictures. The same words as the review's own edit: `review`."""
+    """Whether the task failed because a pick of the media set or a sound is not approved (or a picture or a sound changed): the review is passed, the video is stopped before it renders, and the
+    person may still choose, approve or clear them. The same words as the review's own edit: `review`. A sound's code raised later (at `align` or `render`) counts too (`reopen` starts the
+    video over from `remap` when the person takes the review up); a picture's code only at `remap`."""
     failure = state.get("failure")
-    return task["state"] == "failed" and isinstance(failure, dict) and failure.get("code") in STOCK_REPAIR and failure.get("step") == "remap"
+    if task["state"] != "failed" or not isinstance(failure, dict):
+        return False
+    if failure.get("step") == "remap":
+        return failure.get("code") in STOCK_REPAIR
+    return failure.get("step") in ("align", "render") and failure.get("code") in AUDIO_RENDER_REPAIR
 
 
-def _where(ctx: dict, task: dict, state: dict):
+def reopen(ctx: dict, task: dict, state: dict) -> None:
+    """Take the review up again after a sound's refusal that a later step raised: the steps from `remap` become pending (their files removed, as the gate's redo does) and the failure is
+    recorded as the `remap` one it will be again if nothing is mended, so the person can edit, approve and Continue exactly as after a refusal at Continue. Nothing happens for a failure that is
+    already at `remap`. `state` is changed in place."""
+    failure = state.get("failure")
+    if failure.get("step") == "remap":
+        return
+    import ops_steps      # lazily: ops_steps reads the operations, which read this module
+    kept = dict(failure, step="remap")
+    with core._write_lock(ctx["cfg"], wait=None):
+        sctx = ops_steps._context(ctx, task)
+        steps.prepare_again(sctx, steps.kind_of(KIND), state, "remap")
+        state["failure"] = kept
+        sctx.save(state)
+
+
+def _where(ctx: dict, task: dict, state: dict, mend: bool = True):
     """(mode, the open delivery decision or None): `review` or `gate`, or a refusal when the task waits at neither (a task the media set stopped counts as at the review)."""
     if stock_repair(task, state):
+        if mend:      # a read (`view`) writes nothing: only an edit or an approval starts the video over from `remap`
+            reopen(ctx, task, state)
         return "review", None
     if task["state"] != "waiting":
         raise core.OpsError(WAITING_ONLY, 1)
@@ -267,10 +291,12 @@ def view(ctx: dict, task_id: int) -> dict:
     except captions.CaptionError as e:
         raise core.OpsError(f"refused: {e.code} {e.field}".strip(), 1) from None
     try:
-        mode = _where(ctx, task, state)[0]
+        mode = _where(ctx, task, state, mend=False)[0]
     except core.OpsError:
         mode = None
-    return {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown}
+    import operations      # lazily, as `reopen` does
+    command = operations.command_line("audio-import", ctx["cfg"]["project"], checkout=core.ROOT, uv=False, file="<path of the sound file>", kind="<music or sfx>", licence="<your own words>", confirm=True)
+    return {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown, "audio_import": command}      # the terminal's way to put a sound in the library, spelled by the service
 
 
 if __name__ == "__main__":
