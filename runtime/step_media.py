@@ -137,9 +137,9 @@ SCAN_LINE_MAX, SCAN_LINES_MAX, SCAN_QR_MAX, SCAN_QR_TEXT_MAX = 160, 8, 4, 120   
 SCAN_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9]{1,11}")
 SCAN_FRAMES_MAX = 10 ** 7
 TIMEOUTS = {"transcribe": 1800 + 120, "analyse": 900 + 60, "retakes": 300, "align-proposal": 300, "base": 300, "align": 300,
-            "check": 300, "draft": 1800, "render": 2400 + 300, "cover": 300, "still": 300, "verify": 300, "preview": 1200, "scan": 600 + 60}
-# `draft` 1800 s: measured in the renderer's image at 8 cores on a real-size synthetic case (4556 frames, about 152 s of video), the draft took 363 s and the render 598 s (the render's own
-# timeout is 2700 s); 1800 s is five times the draft's measured time and two thirds of the render's timeout, so a slower machine still finishes and a stuck draft ends well before a render's.
+            "check": 300, "draft": 900 + 300, "render": 2400 + 300, "cover": 300, "still": 300, "verify": 300, "preview": 1200, "scan": 600 + 60}
+# `draft` 900 + 300 s, the render's pattern (2400 + 300): the renderer's own draft limit is 900 s and the host adds 300 s. Measured in the renderer's image at 8 cores on the real-size case: the draft took
+# 230.9 s and the render 705.1 s (0.33), so the limit is about four times the draft's measured time and a stuck draft ends well before a render's.
 SERVICE_CODES = {"not_configured": "not_configured", "engine_failed": "engine_failed", "refused": "engine_refused", "not_found": "recording_missing",
                  "stale": "recording_missing", "taken": "recording_taken", "delivered": "recording_delivered", "unreadable": "recording_unreadable"}
 REVIEW_NEXT = "Edit the captions, then continue."

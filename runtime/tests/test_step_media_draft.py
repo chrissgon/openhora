@@ -64,7 +64,7 @@ def test_the_kind_has_the_draft_as_a_side_step_and_the_stop_after_check_and_the_
     order = kind.order
     assert order.index("check") + 1 == order.index("draft") and order.index("draft") + 1 == order.index("draft-review") and order.index("draft-review") + 1 == order.index("render")
     assert "draft" in kind.side_steps and "draft-review" in kind.stops and "draft-review" in kind.stop_rules
-    assert step_media.TIMEOUTS["draft"] == 1800 and step_media.TIMEOUTS["draft"] < step_media.TIMEOUTS["render"]
+    assert step_media.TIMEOUTS["draft"] == 900 + 300 and step_media.TIMEOUTS["draft"] < step_media.TIMEOUTS["render"]
     assert step_media.CLEANUP["draft"] == (step_media.DRAFT_PATTERN, step_media.DRAFT_JSON, step_media.DRAFT_APPROVED)
     assert step_media.DRAFT_PATTERN == media.DRAFT.pattern and (step_media.DRAFT_JSON, step_media.DRAFT_APPROVED) == media.DRAFT_FILES
     assert {step_media.DRAFT_JSON, step_media.DRAFT_APPROVED} <= media.WORK_NAMES and draft_set.NAME_PATTERN == media.DRAFT.pattern
@@ -76,7 +76,7 @@ def test_the_draft_is_asked_with_the_renders_inputs_and_no_cover_and_the_video_w
     engine, folder = world["engine"], media.folder_of(world["data"], world["rid"])
     [draft] = engine.of("draft")
     assert [c["verb"] for c in engine.calls][-2:] == ["check", "draft"] and not engine.of("render")
-    assert draft["cls"] == "renderer:video" and draft["timeout"] == 1800
+    assert draft["cls"] == "renderer:video" and draft["timeout"] == 900 + 300
     assert draft["args"][:4] == ["--edl", os.path.join(folder, "edl.json"), "--beats", os.path.join(folder, "beats.json")]
     assert flag(draft["args"], "--in") == os.path.join(folder, "raw.mp4") and flag(draft["args"], "--out") == folder
     assert flag(draft["args"], "--platform-file").endswith(os.path.join("platforms", "instagram.json"))      # the platform file goes in, so a draft refuses what the render would
