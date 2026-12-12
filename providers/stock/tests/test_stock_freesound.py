@@ -55,7 +55,8 @@ def test_the_committed_source_file_holds_the_fixed_values_and_nothing_a_maintain
     data = json.loads(COMMITTED.read_text(encoding="utf-8"))
     assert list(data) == list(_stock.SOURCE_KEYS) + ["warning"]
     assert (data["source"], data["licence_tier"], data["secret"], data["secret_in"], data["kinds"]) == ("freesound", "per-item", "STOCK_FREESOUND_API_KEY", "header", ["sfx", "music"])
-    assert data["licences"] == {"creative commons 0": "cc0-1.0", "http://creativecommons.org/publicdomain/zero/1.0/": "cc0-1.0"}
+    assert data["licences"] == {"creative commons 0": "cc0-1.0", "http://creativecommons.org/publicdomain/zero/1.0/": "cc0-1.0",
+                                "https://creativecommons.org/publicdomain/zero/1.0/": "cc0-1.0"}
     assert data["rendition"]["sfx"] == data["rendition"]["music"] == "previews.preview-hq-ogg"
     for key in ("licence_url", "terms_read_on", "credit_line", "warning"):
         assert data[key] is None, key
@@ -118,7 +119,7 @@ def test_candidates_outside_the_length_floor_are_dropped_and_counted(tmp_path, m
 
 
 @pytest.mark.parametrize("licence,expected", [
-    ("Creative Commons 0", "cc0-1.0"), ("http://creativecommons.org/publicdomain/zero/1.0/", "cc0-1.0"), ("creative commons 0", "cc0-1.0"),
+    ("Creative Commons 0", "cc0-1.0"), ("http://creativecommons.org/publicdomain/zero/1.0/", "cc0-1.0"), ("https://creativecommons.org/publicdomain/zero/1.0/", "cc0-1.0"), ("creative commons 0", "cc0-1.0"),
     ("Attribution", None), ("Attribution NonCommercial", None), ("http://creativecommons.org/licenses/by-nc/3.0/", None), ("http://creativecommons.org/licenses/by/4.0/", None),
     ("http://creativecommons.org/licenses/by-sa/4.0/", None), ("Attribution ShareAlike", None), ("Attribution NoDerivatives", None), ("Sampling+", None), ("", None), (None, None), (5, None)])
 def test_each_licence_is_mapped_or_dropped(tmp_path, monkeypatch, licence, expected):
@@ -170,17 +171,38 @@ def test_a_429_is_rate_limited_and_not_retried(tmp_path, monkeypatch):
 
 def test_the_planted_key_is_in_no_output_error_file_or_file_name(tmp_path, monkeypatch):
     r = serve(make(tmp_path, monkeypatch, cache_seconds=3600), [sound(1)])
-    assert r.search("sfx", "soft click", 3)[0] == 0
+    seen = []                      # `Run.run` keeps only the last run's text: every run's stdout and stderr is collected here
+
+    def keep(result):
+        seen.extend([r.stdout, r.stderr])
+        return result
+    assert keep(r.search("sfx", "soft click", 3))[0] == 0
     r.net.add(API, ITEM % 1, json_response(sound(1)))
-    assert r.fetch("sfx", "1", 5_000_000)[0] == 0
+    assert keep(r.fetch("sfx", "1", 5_000_000))[0] == 0
     r.net.add(API, SEARCH, kit.Response(500, b"", {}))
-    r.search("sfx", "another sound", 3)
-    assert kit.KEY not in r.everything()
+    code, got = keep(r.search("sfx", "another sound", 3))
+    assert code == 1 and got["code"] == "status" and len(seen) == 6 and seen[5] != ""      # the error text of the last run is among what is scanned
+    assert kit.KEY not in "\n".join(seen) and kit.KEY not in r.everything()
     assert [q["headers"].get("Authorization") for q in r.net.requests if q["host"] != API] == [None]       # the download carries no key
     for request in r.net.requests:
         assert kit.KEY not in request["target"]
     cached = [p for base, _, files in os.walk(r.state) for p in files]
     assert cached and kit.KEY not in "".join(cached)
+
+
+@pytest.mark.parametrize("field", ["name", "username", "license", "previews"])
+def test_an_answer_that_echoes_the_key_is_refused_whole_and_nothing_is_cached(tmp_path, monkeypatch, field):
+    """What happens: the class refuses the whole answer (`status`), so no candidate text can carry the key and `cache_put` is never reached with it."""
+    r = make(tmp_path, monkeypatch, cache_seconds=3600)
+    echoing = sound(1)
+    echoing[field] = kit.KEY if field != "previews" else {"preview-hq-ogg": "https://%s/previews/1/1_1-hq.ogg" % AUDIO, "note": kit.KEY}
+    r.net.add(API, SEARCH, json_response({"results": [echoing, sound(2)]}))
+    code, got = r.search("sfx", "soft click", 3)
+    assert code == 1 and got == {"ok": False, "code": "status", "fields": []}
+    r.net.add(API, ITEM % 1, json_response(echoing))
+    code, got = r.fetch("sfx", "1", 5_000_000)
+    assert code == 1 and got["code"] == "status" and r.net.count(AUDIO) == 0
+    assert kit.KEY not in r.everything() and not [f for _, _, files in os.walk(r.state) for f in files]       # no output, error, file or cache entry
 
 
 def test_no_key_is_no_key_and_no_request(tmp_path, monkeypatch):
@@ -277,7 +299,7 @@ def test_a_type_outside_the_audio_types_is_refused_before_a_byte_is_read(tmp_pat
     r.net.add(API, ITEM % 3, json_response(sound(3)))
     r.net.add(AUDIO, "/previews/3/3_3-hq.ogg", served)
     code, got = r.fetch("sfx", "3", 5_000_000)
-    assert code == 1 and got["code"] == "type_refused" and os.listdir(r.out) == []
+    assert code == 1 and got["code"] == "type_refused" and os.listdir(r.out) == [] and served.reads == 0
 
 
 def test_a_file_over_the_cap_is_refused_before_a_byte_is_read(tmp_path, monkeypatch):
@@ -347,3 +369,51 @@ def test_the_floor_and_the_caps_of_the_audio_kinds_are_the_decided_ones():
     assert (_stock.CAPS["sfx_seconds"], _stock.CAPS["music_seconds"]) == (60, 180)
     assert _stock.TYPES["sfx"] == _stock.TYPES["music"] == ("audio/mpeg", "audio/ogg")
     assert _stock.FLOOR["image"] == (1080, 1350) and _stock.CAPS["image_bytes"] == 16 * 1024 * 1024       # the picture and clip rules are unchanged
+
+
+# --- the preview URL is a plain https URL ----------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("suffix", ["?anything=x", "?", "#frag", "#"])
+def test_a_preview_url_with_a_query_or_a_fragment_drops_the_item_and_is_never_fetched(tmp_path, monkeypatch, suffix):
+    r = make(tmp_path, monkeypatch)
+    bad = sound(3)
+    bad["previews"]["preview-hq-ogg"] += suffix
+    r.net.add(API, SEARCH, json_response({"results": [bad, sound(4)]}))
+    r.net.add(AUDIO, "/previews/3/3_3-hq.ogg", audio_response(ogg()))
+    code, got = r.search("sfx", "soft click", 3)
+    assert code == 0 and [c["item"] for c in got["candidates"]] == ["4"] and got["dropped"]["host"] == 1
+    r.net.add(API, ITEM % 3, json_response(bad))
+    code, got = r.fetch("sfx", "3", 5_000_000)
+    assert code == 1 and got["code"] == "host_refused" and r.net.count(AUDIO) == 0 and os.listdir(r.out) == []
+
+
+@pytest.mark.parametrize("url", ["http://%s/previews/3/3_3-hq.ogg" % AUDIO, "https://user@%s/previews/3/3_3-hq.ogg" % AUDIO, "https://%s:8443/previews/3/3_3-hq.ogg" % AUDIO, 5, None])
+def test_a_preview_url_that_is_not_plain_https_is_dropped(tmp_path, monkeypatch, url):
+    bad = sound(3)
+    bad["previews"]["preview-hq-ogg"] = url
+    r = make(tmp_path, monkeypatch)
+    r.net.add(API, SEARCH, json_response({"results": [bad]}))
+    code, got = r.search("sfx", "soft click", 3)
+    assert code == 0 and got["candidates"] == [] and r.net.count(AUDIO) == 0
+
+
+# --- a huge duration drops its item and nothing else -----------------------------------------------------------------------------------------
+
+def test_a_duration_too_large_for_a_float_drops_that_item_only(tmp_path, monkeypatch):
+    r = make(tmp_path, monkeypatch)
+    r.net.add(API, SEARCH, json_response({"results": [sound(1, 10**400), sound(2, 3.5), sound(3, -10**400)]}))
+    code, got = r.search("sfx", "soft click", 3)
+    assert code == 0 and [c["item"] for c in got["candidates"]] == ["2"] and got["dropped"]["too_small"] == 2
+    r.net.add(API, ITEM % 1, json_response(sound(1, 10**400)))
+    code, got = r.fetch("sfx", "1", 5_000_000)
+    assert code == 1 and got["code"] == "status"
+
+
+# --- the mp3 signature refuses the reserved header values -------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("head,ok", [(b"\xff\xfb\x90\x00", True), (b"\xff\xf3\x90\x00", True), (b"\xff\xe3\x10\x00", True), (b"ID3\x04", True),
+                                      (b"\xff\xe0", False), (b"\xff\xe0\x00\x00", False), (b"\xff\xff\xff\xff", False), (b"\xff\xeb\x90\x00", False),
+                                      (b"\xff\xf9\x90\x00", False), (b"\xff\xfb\xf0\x00", False), (b"\xff\xfb\x9c\x00", False), (b"\xfe\xfb\x90\x00", False)])
+def test_the_mpeg_frame_signature_refuses_reserved_values(head, ok):
+    import _net
+    assert _net.SIGNATURES["audio/mpeg"](head + b"\x00" * 12) is ok

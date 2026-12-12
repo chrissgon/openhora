@@ -34,9 +34,14 @@ REDIRECTS = (301, 302, 303, 307, 308)
 CHUNK = 64 * 1024
 CODES = ("host_refused", "address_refused", "redirect_refused", "status", "no_length", "too_large", "type_refused", "rate_limited", "network",
          "out_refused")
+def _mpeg_frame(b) -> bool:
+    """The first bytes are an MPEG audio frame header: the 11 bits of sync, and none of the reserved values (version 01, layer 00, bitrate index 1111, sample-rate index 11)."""
+    return (len(b) >= 3 and b[0] == 0xFF and b[1] & 0xE0 == 0xE0 and (b[1] >> 3) & 3 != 1 and (b[1] >> 1) & 3 != 0 and (b[2] >> 4) != 0xF and (b[2] >> 2) & 3 != 3)
+
+
 SIGNATURES = {"image/png": lambda b: b.startswith(b"\x89PNG\r\n\x1a\n"), "image/jpeg": lambda b: b.startswith(b"\xff\xd8\xff"),
               "video/mp4": lambda b: len(b) >= 12 and b[4:8] == b"ftyp",
-              "audio/mpeg": lambda b: b.startswith(b"ID3") or (len(b) >= 2 and b[0] == 0xFF and b[1] & 0xE0 == 0xE0),      # an ID3 tag, or the 11 bits of an MPEG frame sync
+              "audio/mpeg": lambda b: b.startswith(b"ID3") or _mpeg_frame(b),      # an ID3 tag, or the header of an MPEG frame
               "audio/ogg": lambda b: b.startswith(b"OggS")}      # a check of the first bytes against the declared type; nothing is decoded
 EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "video/mp4": "mp4", "audio/mpeg": "mp3", "audio/ogg": "ogg"}
 NAT64 = ipaddress.ip_network("64:ff9b::/96")

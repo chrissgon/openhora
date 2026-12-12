@@ -79,11 +79,15 @@ def _rendition(src, kind, sound):
     node = sound
     for part in src["rendition"][kind].split("."):
         node = node.get(part) if isinstance(node, dict) else None
-    return node if isinstance(node, str) else None
+    return _stock.clean_url(node)      # a plain https URL: a query or a fragment drops the item (search) or is `host_refused` (fetch)
 
 
 def _sound(src, kind, sound):
     seconds = sound.get("duration")
+    try:
+        seconds = float(seconds) if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) else None
+    except OverflowError:      # an integer too large for a float: that item is dropped, the search goes on
+        seconds = None
     return {"item": _id(sound.get("id")), "seconds": seconds, "author": sound.get("username"), "title": sound.get("name"),
             "page": None, "file_url": _rendition(src, kind, sound),
             "licence": _stock.map_licence(src["licences"], licence_key(sound))}

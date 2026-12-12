@@ -8,7 +8,8 @@ from stock_kit import API, CDN, Response
 import freesound
 
 AUDIO = "snd.stock.example"
-FS_TABLE = {"creative commons 0": "cc0-1.0", "http://creativecommons.org/publicdomain/zero/1.0/": "cc0-1.0"}
+FS_TABLE = {"creative commons 0": "cc0-1.0", "http://creativecommons.org/publicdomain/zero/1.0/": "cc0-1.0",
+            "https://creativecommons.org/publicdomain/zero/1.0/": "cc0-1.0"}
 OV_TABLE = {"by 4.0": "cc-by-4.0", "by 3.0": "cc-by-3.0", "cc0 1.0": "cc0-1.0", "pdm 1.0": "pdm-1.0"}
 OGG_PATTERN = r"/previews/[0-9]+/[0-9]+_[0-9]+-hq\.ogg"
 MP3_PATTERN = r"/previews/[0-9]+/[0-9]+_[0-9]+-hq\.mp3"
@@ -33,14 +34,19 @@ def audio_response(body, kind="audio/ogg", **kw):
 
 
 class CountingResponse(Response):
-    """A response that counts the bytes read from it, to prove that a refused download read none."""
+    """A response that counts the reads made on it, to prove that a refused download read none. The fake network serves a shallow copy of a response, so the count is
+    kept in a list that the copy shares."""
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        self.reads = 0
+        self.counter = [0]
+
+    @property
+    def reads(self):
+        return self.counter[0]
 
     def read(self, amount=None):
-        self.reads += 1
+        self.counter[0] += 1
         return super().read(amount)
 
 

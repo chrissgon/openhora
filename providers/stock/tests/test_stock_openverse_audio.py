@@ -157,3 +157,9 @@ def test_a_picture_search_with_the_audio_source_file_is_refused_by_kind(tmp_path
     r = make(tmp_path, monkeypatch)
     code, got = r.search("image", "quiet harbour", 3)
     assert code == 2 and got["code"] == "query_refused" and r.net.count() == 0
+
+
+def test_a_duration_too_large_for_a_float_drops_that_item_only(tmp_path, monkeypatch):
+    r = serve(make(tmp_path, monkeypatch), [ov_sound(1, 10**400), ov_sound(2, 3500), ov_sound(3, -10**400)])
+    code, got = r.search("sfx", "soft click", 3)
+    assert code == 0 and [c["item"] for c in got["candidates"]] == [uid(2)] and got["dropped"]["too_small"] == 2

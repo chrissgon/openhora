@@ -306,6 +306,21 @@ def clean_text(value, limit) -> str:
     return text[:limit]
 
 
+def clean_url(value):
+    """The URL as given when it is a plain https URL (no query, no fragment, no user info, no port, a host name), else None. The class matches a path pattern on the path
+    alone, so an implementation calls this on every file or preview URL it takes from an answer: a query or a fragment is where a URL stops being the one the pattern checked."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parts = urllib.parse.urlsplit(value)
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme != "https" or parts.query or parts.fragment or "@" in parts.netloc or port is not None or not parts.hostname or "?" in value or "#" in value:
+        return None
+    return value
+
+
 def clean_page(value) -> str:
     """A library page link kept as data: https, a plausible host, no user info, at most 300 characters; else ""."""
     if not isinstance(value, str) or len(value) > CAPS["page"]:
@@ -374,7 +389,12 @@ def _audio(raw, src, kind, item, licence, author):
     """An audio candidate (VQ-P5-3a): metadata only (no picture, so no size and no preview URL), a length inside the kind's floor, and a file URL whose host and path
     pass the source file. (candidate, None) or (None, reason) with reason one of too_small, too_long, host."""
     seconds = raw.get("seconds")
-    if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or not math.isfinite(seconds):
+    try:
+        finite = isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and math.isfinite(seconds)      # a huge integer overflows here: that item only is dropped
+        seconds = round(float(seconds), 3) if finite else None
+    except OverflowError:
+        seconds = None
+    if seconds is None:
         return None, "too_small"
     low, high = FLOOR[kind]
     if seconds > high:
@@ -388,7 +408,7 @@ def _audio(raw, src, kind, item, licence, author):
     pattern = src["_patterns"].get(kind)
     if pattern is None or not pattern.fullmatch(path):
         return None, "host"
-    return {"item": item, "kind": kind, "seconds": round(float(seconds), 3), "author": author, "title": clean_text(raw.get("title"), CAPS["text"]),
+    return {"item": item, "kind": kind, "seconds": seconds, "author": author, "title": clean_text(raw.get("title"), CAPS["text"]),
             "licence": licence, "page": clean_page(raw.get("page"))}, None
 
 
@@ -531,6 +551,8 @@ def _api(impl, src, path, params, cache_parts, environ):
         raise Refusal("source_not_ready", "the source file says the key goes in the %s and the implementation puts it elsewhere" % src["secret_in"], ["secret_in"])
     url = _url(src, path, dict(params, **extra))
     answer = _net.get_json(url, headers, CAPS["search_bytes"], allowed_hosts=[src["api"]["host"]], timeout=CAPS["search_seconds"])
+    if secret and secret in json.dumps(answer, ensure_ascii=False):      # a library that echoes the key in its answer: the whole answer is refused, so no candidate text or cache can carry it
+        raise Refusal("status", "the library's answer is not usable")
     cache_put(impl.SOURCE, key, answer, seconds, secret or None, environ)
     return answer, 1, False
 

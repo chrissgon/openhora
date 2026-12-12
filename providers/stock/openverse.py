@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import os
 import sys
-import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _stock  # noqa: E402
@@ -57,18 +56,9 @@ def _int(value):
 
 
 def _clean_url(value):
-    """The URL as given when it is a plain https URL (no query, no fragment, no user info, no port), else None. The class matches the path pattern on the path alone, so
-    this is where a query or a fragment is refused; a None URL is dropped by the class as `host` (search) or refused as `host_refused` (fetch)."""
-    if not isinstance(value, str):
-        return None
-    try:
-        parts = urllib.parse.urlsplit(value)
-        port = parts.port
-    except ValueError:
-        return None
-    if parts.scheme != "https" or parts.query or parts.fragment or "@" in parts.netloc or port is not None or not parts.hostname or "?" in value or "#" in value:
-        return None
-    return value
+    """The URL as given when it is a plain https URL, else None (the class's `clean_url`): a None URL is dropped by the class as `host` (search) or refused as
+    `host_refused` (fetch)."""
+    return _stock.clean_url(value)
 
 
 def licence_key(item) -> "str | None":
@@ -109,7 +99,12 @@ AUDIO_SOURCE_SFX = "freesound"
 
 def _seconds(value):
     """Openverse states an audio length in milliseconds: the length in seconds, or None when it is not a plain number."""
-    return value / 1000.0 if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return None
+    try:
+        return value / 1000.0
+    except OverflowError:      # an integer too large for a float: that item is dropped, the search goes on
+        return None
 
 
 def _audio(src, kind, item):
