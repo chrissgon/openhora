@@ -256,15 +256,16 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
            audio_files=None, audio_sha256s=None, jobs=3, dry_run=False, time_limit=None, cover_out=None, cover_offset_ms=None, blocks_dir=None, blocks_sha256=None, fonts_directory=None,
            scratch=None, vendor=None, hf_registry=None, log=lambda m: None, profile="render") -> dict:
     """The render, or, with `profile="draft"` (VQ-P11), its draft: the same documents, checks, timeline, sound and answer, drawn at the `draft` block of renderer-presets.json (a smaller file, half-scale
-    overlay frames drawn on every other frame, a cheaper encode), written as `draft-<sha12>.mp4` after a check against the draft profile instead of a platform's spec. A draft takes no platform file,
-    cover or platform checks (there is no platform to check against); every other check of the render runs and refuses with the render's own code. The default is every byte of the render as it was."""
+    overlay frames drawn on every other frame, a cheaper encode), written as `draft-<sha12>.mp4` after a check against the draft profile instead of a platform's spec. A draft takes no
+    cover. A platform file, when given, is used only by the render's own document checks (`platform_has_no_video`, `longer_than_platform`, `fps_outside_platform`) and never for the output, which is
+    checked against the draft profile alone; the answer says `platform_checked`. Every other check of the render runs and refuses with the render's own code. The default is every byte of the render as it was."""
     if profile not in ("render", "draft"):
         raise ValueError("unknown profile")
     draft = profile == "draft"
     if not draft and platform_path is None:
         raise Refusal("bad_platform", "platform")      # a render needs its platform file
-    if draft and (platform_path is not None or cover_out is not None):
-        raise Refusal("draft_takes_no_platform", "platform")      # a draft is checked against its own profile: it takes no platform file and no cover
+    if draft and cover_out is not None:
+        raise Refusal("draft_takes_no_cover", "cover")      # a draft has no cover; a platform file, when the caller gives one, is used only by `check_documents` (the render's own document checks)
     started = time.time()
     data, edl, beats, platform, vocab, allow = load_documents(edl_path, beats_path, platform_path, vocabulary_path, fonts_directory)
     spec = _media.draft_settings(data) if draft else None
@@ -314,7 +315,7 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
 
     out_seconds = edl["out_frames"] / edl["fps"]
     limit = time_limit_for(data, out_seconds, time_limit if time_limit is not None or not draft else spec["time_limit_seconds"])
-    plan = compose_plan(data, edl, timeline, assets, platform or {}, os.path.abspath(src), audio_files=audio_loaded)
+    plan = compose_plan(data, edl, timeline, assets, {} if draft else platform, os.path.abspath(src), audio_files=audio_loaded)
     if draft:
         plan["draft"] = _media.draft_plan(spec)
     argv = _media.compose_argv(ffmpeg, plan)
@@ -329,7 +330,7 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
                "beats_drawn": [{"id": e["id"], "preset": e["preset"], "block": e["block"], "start_frame": e["start_frame"], "end_frame": e["end_frame"]} for e in timeline["beats"]],
                "beats_dropped": timeline["dropped"], **({"assets_dropped": sorted(dropped_only)} if dropped_only else {}), **({"beats_dropped_reasons": timeline["dropped_reasons"]} if timeline.get("dropped_reasons") else {}), "effects_dropped": timeline["effects_dropped"], **_transition_summary(timeline), **_blur_summary(timeline), **_audio_summary(timeline, edl["fps"]), "unmatched_beats": beats["unmatched"], "mentions": docs["mentions"],
                "fonts": fonts_used, "blocks": {**tpl_hashes, **{n: p["served_sha256"] for n, p in admitted["proofs"].items()}}, "blocks_sha256": catalogue["sha256"],
-               "ffmpeg_argv": argv, "estimated_bytes": estimate, **({"hf_proofs": admitted["proofs"]} if admitted["proofs"] else {}), **({"profile": "draft"} if draft else {})}
+               "ffmpeg_argv": argv, "estimated_bytes": estimate, **({"hf_proofs": admitted["proofs"]} if admitted["proofs"] else {}), **({"profile": "draft", "platform_checked": platform_path is not None} if draft else {})}
     if advice:
         summary["advice"] = advice
     if dry_run:

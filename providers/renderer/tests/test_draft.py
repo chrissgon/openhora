@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -53,11 +54,11 @@ def refused(fn, *a, **k) -> Refusal:
 def test_the_draft_block_is_the_profile_the_brief_names_and_its_size_is_the_frames_times_the_device_scale():
     cfg = _media.draft_settings(DATA)
     assert cfg == {"width": 540, "height": 960, "device_scale": 0.5, "overlay_every": 2, "x264_preset": "veryfast", "crf": 30, "audio_kbps": 96, "time_limit_seconds": 900}
-    assert (cfg["width"], cfg["height"]) == (round(DATA["frame"]["width"] * cfg["device_scale"]), round(DATA["frame"]["height"] * cfg["device_scale"]))
+    assert (cfg["width"], cfg["height"]) == (DATA["frame"]["width"] // 2, DATA["frame"]["height"] // 2) and cfg["device_scale"] == 0.5
     assert "note" in DATA["draft"] and "PLACEHOLDER" in DATA["draft"]["note"]      # the time limit is not a measured figure until the supervisor measures it
 
 
-@pytest.mark.parametrize("bad", [{"width": 541}, {"height": 961}, {"width": True}, {"device_scale": 0}, {"device_scale": 1.5}, {"device_scale": "0.5"}, {"overlay_every": 0}, {"overlay_every": 9},
+@pytest.mark.parametrize("bad", [{"width": 541}, {"height": 961}, {"width": True}, {"device_scale": 0}, {"device_scale": 1.5}, {"device_scale": 0.25, "width": 270, "height": 480}, {"device_scale": 0.6}, {"device_scale": 1}, {"width": 270, "height": 480}, {"width": 544, "height": 960}, {"device_scale": "0.5"}, {"overlay_every": 0}, {"overlay_every": 9},
                                  {"overlay_every": 1.5}, {"x264_preset": "slow"}, {"x264_preset": "placebo"}, {"crf": -1}, {"crf": 52}, {"audio_kbps": 8}, {"audio_kbps": 400},
                                  {"time_limit_seconds": 5}, {"time_limit_seconds": 5000}, {"extra": 1}])
 def test_a_broken_draft_block_is_not_ready_and_names_the_block(bad):
@@ -115,28 +116,55 @@ def run_dry(docs, monkeypatch, tmp_path, profile="render", edl=None, beats=None,
 
 
 ROWS = ("beats_drawn", "beats_dropped", "transitions_drawn", "blurs_drawn", "audio_drawn", "effects_dropped", "out_frames", "frame_jobs", "out_seconds", "layers", "unmatched_beats",
-        "mentions", "fonts", "blocks")
+        "mentions", "fonts", "blocks", "advice")
 
 
 def test_the_drafts_timeline_rows_are_the_renders_row_for_row(docs, monkeypatch, tmp_path):
+    """A dry run: the documents, the timeline and the checks, with no frame drawn. The host-run pair leg (`pair`, below) is the real comparison of the two outputs."""
     render = run_dry(docs, monkeypatch, tmp_path, "render")
     draft = run_dry(docs, monkeypatch, tmp_path, "draft")
     assert render["beats_drawn"] and render["transitions_drawn"] and render["audio_drawn"]["sfx"]      # the case has something of each
     for key in ROWS:
         assert draft.get(key) == render.get(key), key
-    assert draft["profile"] == "draft" and "profile" not in render and draft["ok"] is True
-    assert set(render) - set(draft) == set() and set(draft) - set(render) == {"profile"}
+    assert draft["profile"] == "draft" and "profile" not in render and draft["ok"] is True and draft["platform_checked"] is False
+    assert set(render) - set(draft) == set() and set(draft) - set(render) == {"profile", "platform_checked"}
+    with_platform = run_dry(docs, monkeypatch, tmp_path, "draft", platform_path=str(K.INSTAGRAM))
+    assert with_platform["platform_checked"] is True and all(with_platform.get(k) == render.get(k) for k in ROWS)
 
 
-def test_a_draft_has_no_platform_file_cover_or_render_key_and_its_dry_run_names_the_profiles_time_limit(docs, monkeypatch, tmp_path):
+def test_a_draft_has_no_cover_and_its_dry_run_names_the_profiles_time_limit(docs, monkeypatch, tmp_path):
     draft = run_dry(docs, monkeypatch, tmp_path, "draft")
     assert draft["time_limit_seconds"] == DATA["draft"]["time_limit_seconds"]
     assert run_dry(docs, monkeypatch, tmp_path, "draft", time_limit=300)["time_limit_seconds"] == 300      # the caller's own limit wins
-    assert refused(run_dry, docs, monkeypatch, tmp_path, "draft", platform_path=str(K.INSTAGRAM)).code == "draft_takes_no_platform"
-    assert refused(run_dry, docs, monkeypatch, tmp_path, "draft", cover_out=str(tmp_path / "c.png"), cover_offset_ms=100).code == "draft_takes_no_platform"
+    assert refused(run_dry, docs, monkeypatch, tmp_path, "draft", cover_out=str(tmp_path / "c.png"), cover_offset_ms=100).code == "draft_takes_no_cover"
     assert refused(run_dry, docs, monkeypatch, tmp_path, "render", platform_path=None).code == "bad_platform"
     with pytest.raises(ValueError):
         _render.render(profile="preview", edl_path="x", beats_path="x", src="x", out="x", platform_path=None, vocabulary_path="x", asset_files={}, asset_sha256s={}, ffmpeg="f", ffprobe="p", browser={})
+
+
+def platform_file(tmp_path, name, **changes):
+    doc = json.loads(Path(K.INSTAGRAM).read_text())
+    for key, value in changes.items():
+        doc[key] = value
+    return str(K.write_json(tmp_path / name, doc))
+
+
+def test_a_platform_that_has_no_video_or_is_shorter_than_the_edit_is_refused_by_the_draft_as_by_the_render(docs, monkeypatch, tmp_path):
+    no_video = platform_file(tmp_path, "text.json", post={"shape": "text"})
+    short = platform_file(tmp_path, "short.json", video=dict(json.loads(Path(K.INSTAGRAM).read_text())["video"], max_seconds=1))
+    for path, code in ((no_video, "platform_has_no_video"), (short, "longer_than_platform")):
+        seen = [refused(run_dry, docs, monkeypatch, tmp_path, p, platform_path=path) for p in ("render", "draft")]
+        assert [(e.code, e.field) for e in seen][0] == [(e.code, e.field) for e in seen][1] and seen[0].code == code
+    low = platform_file(tmp_path, "fps.json", video=dict(json.loads(Path(K.INSTAGRAM).read_text())["video"], fps_min=60))
+    seen = [refused(run_dry, docs, monkeypatch, tmp_path, p, platform_path=low) for p in ("render", "draft")]
+    assert seen[0].code == seen[1].code == "fps_outside_platform"
+    assert run_dry(docs, monkeypatch, tmp_path, "draft")["platform_checked"] is False      # with no file nothing of a platform is checked, and the answer says so
+
+
+def test_the_platform_file_of_a_draft_never_sets_its_output_size_or_cap(docs, monkeypatch, tmp_path):
+    small = platform_file(tmp_path, "cap.json", video=dict(json.loads(Path(K.INSTAGRAM).read_text())["video"], max_bytes=1000))
+    answer = run_dry(docs, monkeypatch, tmp_path, "draft", platform_path=small)
+    assert answer["platform_checked"] is True and answer["estimated_bytes"] == run_dry(docs, monkeypatch, tmp_path, "draft")["estimated_bytes"]
 
 
 def mutated(docs, edit):
@@ -240,12 +268,13 @@ def rich_plan():
     plan["layers"] = ["beat", "caption"]
     plan["pips"].append({"asset": "assets/beat9.mp4", "kind": "clip", "start_frame": 130, "end_frame": 170, "x": 65, "y": 301, "w": 950, "h": 534, "radius": 24})
     plan["splits"] = [{"start_frame": 180, "end_frame": 220, "crop": {"x": 101, "y": 351, "w": 878, "h": 601}, "at": {"x": 101, "y": 1103}}]
-    plan["clips"] = [{"asset": "assets/beat7.mp4", "start_frame": 10, "end_frame": 40, "mode": "glass", "box": {"x": 65, "y": 523, "w": 950, "h": 534}, "radius": 24, "blur": 40,
+    plan["clips"] = [{"asset": "assets/beat7.mp4", "start_frame": 10, "end_frame": 40, "mode": "glass", "box": {"x": 65, "y": 523, "w": 950, "h": 534}, "radius": 24, "blur": 30,
                       "tint": "203040", "tint_alpha": 0.4}]
     kinds = DATA["transitions"]["kinds"]
-    plan["transitions"] = [{"id": "t%d" % n, "kind": kind, "params": kinds[kind], "color": "#101820", "frames": [[50 + 6 * n + k, 0.5 + 0.1 * k] for k in range(3)]}
+    odd = {"blur_to_card": dict(kinds["blur_to_card"], sigma=22)}      # every blur in the plan has its own sigma, so no draft sigma can be taken for another's
+    plan["transitions"] = [{"id": "t%d" % n, "kind": kind, "params": odd.get(kind, kinds[kind]), "color": "#101820", "frames": [[50 + 6 * n + k, 0.5 + 0.1 * k] for k in range(3)]}
                            for n, kind in enumerate(("glitch", "bloom", "zoom_blur", "blur_to_card", "dip"))]
-    plan["blurs"] = [{"id": "b1", "start_frame": 190, "end_frame": 215, "params": DATA["backdrop"]["blur"], "color": "#101820"}]
+    plan["blurs"] = [{"id": "b1", "start_frame": 190, "end_frame": 215, "params": dict(DATA["backdrop"]["blur"], sigma=25), "color": "#101820"}]
     return plan
 
 
@@ -275,11 +304,11 @@ def test_every_pixel_value_the_drafts_plan_holds_is_draft_px_of_the_renders_at_t
     for r, d in zip(plan["splits"], half["splits"]):
         assert d["crop"] == {k: px(v) for k, v in r["crop"].items()} and d["at"] == {k: px(v) for k, v in r["at"].items()} and (d["start_frame"], d["end_frame"]) == (r["start_frame"], r["end_frame"])
     c, d = plan["clips"][0], half["clips"][0]
-    assert d["box"] == {k: px(v) for k, v in c["box"].items()} and (d["radius"], d["blur"]) == (px(c["radius"]), px(c["blur"])) and (d["tint"], d["tint_alpha"], d["mode"]) == (c["tint"], c["tint_alpha"], c["mode"])
+    assert d["box"] == {k: px(v) for k, v in c["box"].items()} and (d["radius"], d["blur"]) == (px(c["radius"]), px(float(c["blur"]))) and (d["tint"], d["tint_alpha"], d["mode"]) == (c["tint"], c["tint_alpha"], c["mode"])
     for r, d in zip(plan["transitions"], half["transitions"]):
         assert d["frames"] == r["frames"] and d["kind"] == r["kind"]
-        assert d["params"] == {k: (px(v) if k in ("sigma", "shift_px") else v) for k, v in r["params"].items()}
-    assert half["blurs"][0]["params"]["sigma"] == px(plan["blurs"][0]["params"]["sigma"]) and half["blurs"][0]["params"]["darken"] == plan["blurs"][0]["params"]["darken"]
+        assert d["params"] == {k: (px(float(v)) if k == "sigma" else px(v) if k == "shift_px" else v) for k, v in r["params"].items()}
+    assert half["blurs"][0]["params"]["sigma"] == 12.5 == px(float(plan["blurs"][0]["params"]["sigma"])) and half["blurs"][0]["params"]["darken"] == plan["blurs"][0]["params"]["darken"]
     assert half["anchor"] == (px(plan["anchor"][0]), px(plan["anchor"][1])) and half["face"] == {k: px(v) for k, v in plan["face"].items()}
     for key in ("fps", "kept", "out_frames", "fade", "zoom", "audio", "has_audio", "layers", "frames_dir", "src", "src_matrix"):
         assert half[key] == plan[key], key                                                       # no frame, second, ratio or sound is touched
@@ -297,22 +326,28 @@ def test_every_pixel_value_in_the_drafts_argv_is_draft_px_of_the_renders_at_the_
         assert a and len(a) == len(b), pattern
         assert b == [tuple(px(v) for v in row) for row in a], pattern
     assert "overlay=0:0:format" in g_draft and set(numbers(g_draft, r"zoompan=[^\[]*:s=(\d+)x(\d+)")) == {(540, 960)}
-    assert not re.findall(r"\b(1080|1920)\b", re.sub(r"scale=1080:1920:flags=\S+?,setsar|:s=1080x1920", "", g_draft.replace("scale=2160:3840", "").replace("crop=2160:3840", ""))), "a render pixel is left in the draft's graph"
+    left = [seg for seg in g_draft.split(";") if not seg.startswith("[0:v:0]") and re.findall(r"\b(1080|1920)\b", seg)]      # the framing's cover scale and crop (twice the draft size) are the one place
+    assert left == [], "a render pixel is left in the draft's graph: %s" % left
     assert numbers(g_draft, r"scale=(\d+):(\d+):flags=\S+?,format=yuv420p,setparams=[^\[]*\[vout\]") == []      # no last scale: the graph is laid out at the draft's size
     assert g_draft.count("scale=540:960") >= 3 and "scale=540:960:flags=%s,format=yuv420p,setparams" % _media.SWS not in g_draft
-    for sigma_r, sigma_d in ((40, 20), (24, 12)):
-        assert "gblur=sigma=%d:" % sigma_r in g_render and "gblur=sigma=%d:" % sigma_d in g_draft
+    sigmas = lambda g: sorted(float(v) for v in re.findall(r"gblur=sigma=([0-9.]+)", g))
+    assert len(sigmas(g_render)) == len(sigmas(g_draft)) > 5 and all(abs(2 * d - r) < 1e-9 for d, r in zip(sigmas(g_draft), sigmas(g_render)))      # every sigma is the exact half, the odd ones too
+    assert {12.5, 15.0, 12.0} <= set(sigmas(g_draft)) and {25.0, 30.0, 24.0} <= set(sigmas(g_render))      # the blurred shot's (25), the glass clip's (30) and its shadow's (24): three distinct sigmas
+    flat = lambda argv, g: " ".join(map(str, argv)) + g
+    anchor = lambda t: [float(v) for v in re.findall(r"zoompan=z='[^']*':x='([0-9.]+)\*\(1-1/zoom\)':y='([0-9.]+)\*", t)[0]]
+    assert anchor(g_draft) == [px(v) for v in anchor(g_render)] and anchor(g_render) == [1080.0, 1520.0]
+    radii = lambda t: [int(v) for v in re.findall(r"clip\(\((\d+)-hypot", t)]
+    assert radii(flat(argv_render, g_render)) and radii(flat(argv_draft, g_draft)) == [px(v) for v in radii(flat(argv_render, g_render))] and 12 in radii(flat(argv_draft, g_draft))
     shifts = lambda g: [int(v) for v in re.findall(r"rgbashift=rh=-(\d+):bh=", g)]
     assert shifts(g_render) and [_media.js_round(_media.draft_px(4) * i) for i in (0.5, 0.6, 0.7)] == shifts(g_draft) and max(shifts(g_render)) == 3
     assert "floor(X/90)" in g_render and "floor(X/45)" in g_draft and "floor(Y/240)" in g_render and "floor(Y/120)" in g_draft and "floor(Y/32)" in g_render and "floor(Y/16)" in g_draft
 
 
-def test_the_framing_is_the_renders_scaled_once_in_the_same_chain_and_the_encode_is_the_profiles():
+def test_the_framing_is_the_renders_at_the_drafts_size_in_one_scale_and_the_encode_is_the_profiles():
     render, draft = _media.compose_argv("ffmpeg", plain_plan()), _media.compose_argv("ffmpeg", drafted(plain_plan))
     g_render, g_draft = graph_of(render), graph_of(draft)
-    framing = _media.framing_filter(1080, 1920, "bt709")
-    assert "[0:v:0]fps=30:start_time=0,%s,format=yuv420p[sv]" % framing in g_render
-    assert "[0:v:0]fps=30:start_time=0,%s,scale=1080:1920:flags=%s,format=yuv420p[sv]" % (framing, _media.SWS) in g_draft
+    assert "[0:v:0]fps=30:start_time=0,%s,format=yuv420p[sv]" % _media.framing_filter(1080, 1920, "bt709") in g_render
+    assert "[0:v:0]fps=30:start_time=0,%s,format=yuv420p[sv]" % _media.framing_filter(540, 960, "bt709") in g_draft      # one scale, the same centred crop, at the draft's size
     for argv, preset, crf, kbps in ((render, "medium", "18", "160k"), (draft, "veryfast", "30", "96k")):
         assert argv[argv.index("-preset") + 1] == preset and argv[argv.index("-crf") + 1] == crf and argv[argv.index("-b:a") + 1] == kbps
     assert render[:render.index("-filter_complex")] == draft[:draft.index("-filter_complex")]      # the same inputs, in the same order
@@ -443,6 +478,79 @@ def test_the_held_frames_do_not_depend_on_how_many_workers_draw(tmp_path, monkey
     assert names[1] == names[3] == names[7]
 
 
+# ---- an admitted (second contract) page: every frame is drawn in a draft too, so the gates read what the render's read
+
+def rgba_png(w, h, dot=None):
+    """A transparent RGBA PNG of w x h with one opaque pixel at (x, y) = `dot`."""
+    import struct
+    import zlib
+    rows = []
+    for y in range(h):
+        row = bytearray(4 * w)
+        if dot is not None and y == dot[1]:
+            row[4 * dot[0]:4 * dot[0] + 4] = b"\xff\xff\xff\xff"
+        rows.append(b"\x00" + bytes(row))
+
+    def chunk(tag, body):
+        return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"".join(rows), 1)) + chunk(b"IEND", b"")
+
+
+class OddPage:
+    """An admitted page that draws one pixel 10 CSS rows below the line, on odd frames only."""
+
+    def __init__(self, scale, line):
+        self.scale, self.line = scale, line
+
+    def open_admitted(self, path, ready, fonts, timeout_s=30):
+        pass
+
+    def close(self):
+        pass
+
+    def seek_admitted(self, t):
+        frame = round(t * 30)
+        dot = (3, int((self.line + 10) * self.scale)) if frame % 2 else None
+        return rgba_png(round(1080 * self.scale), round(1920 * self.scale), dot)
+
+
+def admitted_draw(tmp_path, monkeypatch, name, scale, hold):
+    class Chrome(FakeChrome):
+        def new_page(self, w, h, scale=1, contract=None):
+            assert contract == "admitted"
+            return OddPage(scale, 1560)
+    monkeypatch.setattr(_frames._cdp, "Chrome", Chrome)
+    beat = {"id": "b4", "preset": "keyword", "block": "hf:demo", "start_frame": 4, "end_frame": 16, "face": {"x": 0, "y": 0, "w": 10, "h": 10}, "params": {"text": "x"}}
+    edl = {"fps": 30, "size": [1080, 1920], "out_frames": 20, "words": [], "theme": {"colors": {}}}
+    admitted = {"pages": {"hf:demo": {0: "/h/b0/index.html"}}, "ready": "READY", "fonts": {"faces": [], "system": []}}
+    folder = tmp_path / name
+    layers, facts = _frames.draw_frames(data=DATA, edl=edl, timeline={"captions": [], "beats": [beat], "dropped": []}, serve={}, theme_fonts_urls={}, assets={}, browser="x", jobs_n=1,
+                                        frames_dir=str(folder), workdir=str(tmp_path), time_limit=60, templates={"hf:demo": None}, png_blank=_render.blank_png, admitted=admitted,
+                                        scale=scale, hold=hold)
+    return folder, facts, edl, beat, admitted
+
+
+@pytest.mark.skipif(not K.HAVE_FFMPEG, reason=K.SKIP_MEDIA)
+def test_an_admitted_page_that_crosses_the_line_only_on_odd_frames_is_reported_by_the_draft_as_by_the_render(tmp_path, monkeypatch):
+    found = {}
+    for name, scale, hold in (("render", 1, 1), ("draft", 0.5, 2)):
+        folder, facts, edl, beat, admitted = admitted_draw(tmp_path, monkeypatch, name, scale, hold)
+        assert facts["frames_rendered"] == 12 and facts["frames_reused"] == 0      # every frame of an admitted page is drawn, the draft's too
+        assert all(os.stat(folder / ("beat_%06d.png" % f)).st_nlink == 1 for f in range(4, 16))
+        tl = {"captions": [], "beats": [dict(beat, face=dict(beat["face"]))], "dropped": []}
+        found[name] = _render.check_admitted_layer(DATA, edl, tl, admitted, str(folder), "ffmpeg", scale)
+    assert found["render"] and found["draft"] == found["render"]      # `drawn_below_line` counts the same six odd frames
+    assert any(r["code"] == "drawn_below_line" and r["value"] == 6 for r in found["draft"])
+
+
+def test_the_alpha_line_of_a_draft_is_the_first_device_row_wholly_below_it(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(_render._alpha_gate, "check_range", lambda frames_dir, start, end, line_y, w, h, *a: seen.append(line_y) or [])
+    for line in (1560, 1561, 1559):
+        _render._alpha_gate.check_layer(str(tmp_path), [{"start": 0, "end": 3, "line_y": line}], 1080, 1920, "ffmpeg", "beat", 0.5)
+    assert seen == [780, 781, 780]      # ceil(line / 2): a page that draws above the line in CSS is never reported; one that crosses it by a single CSS row may be missed
+
+
 def test_the_page_is_captured_at_the_drafts_size_and_the_blank_frame_is_that_size(tmp_path, monkeypatch):
     edl, timeline, folder, facts = draw(tmp_path, monkeypatch, "s", scale=0.5, hold=2)
     assert _output.png_size(str(folder / "blank.png")) == (540, 960)
@@ -499,18 +607,30 @@ def test_a_video_has_the_name_of_its_kind_and_a_name_of_the_other_kind_is_refuse
         assert refused(_output.check_video_name, "/o/" + odd, "draft").code == "container_result_invalid"
 
 
-def test_a_render_never_starts_from_a_draft_file_and_the_check_is_in_the_container_and_the_host(tmp_path):
+def test_a_render_never_starts_from_a_draft_file_by_its_name_or_by_the_name_it_resolves_to(tmp_path):
     assert refused(_output.refuse_draft_input, "/x/draft-abababababab.mp4", "in").code == "draft_not_input"
     _output.refuse_draft_input("/x/render-abababababab.mp4", "in")
     _output.refuse_draft_input("/x/recording.mp4", "in")
     import ffmpeg
-    import _inner
-    for module, make in ((ffmpeg, lambda p: types.SimpleNamespace(input=str(p), edl="e.json", asset=None, asset_sha256=None, audio=None, audio_sha256=None, cover_out=None, cover_offset_ms=None, cpuset=None)),
-                         (_inner, lambda p: types.SimpleNamespace(input=str(p), edl="e.json", platform_file=str(K.INSTAGRAM)))):
-        err = refused(module.verb_render, make(tmp_path / "draft-abababababab.mp4"))
-        assert (err.code, err.field) == ("draft_not_input", "in")
-        err = refused(module.verb_render, types.SimpleNamespace(**dict(vars(make(tmp_path / "rec.mp4")), edl=str(tmp_path / "draft-abababababab.mp4"))))
+    real = tmp_path / "draft-abababababab.mp4"
+    real.write_bytes(b"0" * 16)
+    link = tmp_path / "recording.mp4"
+    link.symlink_to(real)      # a symlink under another name is the same file
+    assert (refused(_output.refuse_draft_input, str(link), "in").code, refused(_output.refuse_draft_input, str(link), "in").field) == ("draft_not_input", "in")
+    for verb in (ffmpeg.verb_render, ffmpeg.verb_draft):
+        make = lambda p, edl="e.json": types.SimpleNamespace(input=str(p), edl=edl, asset=None, asset_sha256=None, audio=None, audio_sha256=None, cover_out=None, cover_offset_ms=None, cpuset=None,
+                                                             platform_file=None, time_limit=None)
+        for name in (tmp_path / "draft-abababababab.mp4", link):
+            err = refused(verb, make(name))
+            assert (err.code, err.field) == ("draft_not_input", "in")
+        err = refused(verb, make(tmp_path / "rec.mp4", str(link)))
         assert (err.code, err.field) == ("draft_not_input", "edl")
+
+
+def test_the_container_has_no_name_check_that_could_never_match_and_the_host_is_where_the_name_is_read():
+    import inspect
+    import _inner
+    assert "refuse_draft_input" not in inspect.getsource(_inner)
 
 
 # ---------------------------------------------------------------- the host's tail: the draft's answer is read as untrusted
@@ -617,6 +737,62 @@ def test_the_host_refuses_a_draft_whose_answer_is_not_the_file_the_profile_and_t
     assert not (tmp_path / "out").exists() or list((tmp_path / "out").iterdir()) == [], what      # a refused draft is not kept
 
 
+FACT_CASES = [("fps", dict(fps=24.0)), ("fps missing", dict(fps=None)), ("codec", dict(codec="h265")), ("profile", dict(profile="Main")), ("pix_fmt", dict(pix_fmt="yuv444p")),
+              ("colour matrix", dict(color=["smpte170m", "bt709", "bt709", "tv"])), ("colour range", dict(color=["bt709", "bt709", "bt709", "pc"])), ("no audio though the recording has sound", dict(audio_codec=None)),
+              ("audio codec", dict(audio_codec="mp3")), ("audio rate", dict(audio_rate=44100)), ("audio channels", dict(audio_channels=1)), ("container", dict(container="matroska,webm")),
+              ("faststart", dict(faststart=False)), ("a fact missing", dict(codec=Ellipsis))]
+
+
+@pytest.mark.parametrize("who", ["the draft's own account", "the checker's answer"])
+@pytest.mark.parametrize("what, change", FACT_CASES)
+def test_the_host_re_checks_every_fact_of_both_answers_against_the_profile(tail, tmp_path, who, what, change):
+    call, digest = tail
+    facts = facts_of(BYTES)
+    for k, v in change.items():
+        if v is Ellipsis:
+            del facts[k]
+        else:
+            facts[k] = v
+    over = {"result": {"output": facts}} if who.startswith("the draft") else {"verdict": {"output": facts}}
+    err = refused(call, **over)
+    assert (err.code, err.field) == ("container_result_invalid", "draft"), what
+    assert not (tmp_path / "out").exists() or list((tmp_path / "out").iterdir()) == []
+
+
+def test_a_silent_recording_has_a_draft_with_no_audio_stream_and_a_draft_without_one_is_refused_when_the_recording_has_sound(tail, tmp_path):
+    call, digest = tail
+    silent = facts_of(BYTES, audio_codec=None, audio_rate=None, audio_channels=None)
+    assert refused(call, result={"output": silent}, verdict={"output": silent}).field == "draft"      # the recording has sound (the leg's case): a silent draft is wrong
+    StubChecker.verdict = {"ok": True, "sha256": digest, "output": silent}
+    StubChecker.asked = []
+    answer = {"ok": True, "profile": "draft", "sha256": digest, "bytes": len(BYTES), "out_frames": 30, "output": silent}
+    out = _host.finish_draft(types.SimpleNamespace(), StubJob(tmp_path / "job", {"draft-%s.mp4" % digest[:12]: BYTES}), answer, out_dir=str(tmp_path / "silent"), byte_cap=1 << 20,
+                             out_frames=30, fps=30, has_audio=False)
+    assert out["verified"] is True and StubChecker.asked[0][0][StubChecker.asked[0][0].index("--audio") + 1] == "no"
+
+
+@pytest.mark.parametrize("verb", ["verify", "preview", "cover"])
+def test_a_verb_that_reads_a_stored_render_refuses_a_draft_by_its_name_and_by_the_name_it_resolves_to(verb, tmp_path):
+    run = getattr(_host, "verb_" + verb)
+    args = lambda p: types.SimpleNamespace(input=str(p), sha256=None, edl=None, platform_file=str(K.INSTAGRAM), out=str(tmp_path / "o"), offset_ms=0)
+    draft = tmp_path / "draft-abababababab.mp4"
+    draft.write_bytes(b"0" * 16)
+    link = tmp_path / "render-abababababab.mp4"
+    link.symlink_to(draft)                    # a render's name over a draft's file
+    other = tmp_path / "recording.mp4"
+    other.write_bytes(b"0" * 16)
+    for path in (draft, link, other):
+        err = refused(run, args(path))
+        assert (err.code, err.field) == ("bad_render", "kind"), (verb, path.name)
+
+
+def test_analyse_refuses_a_draft_as_the_recording(tmp_path):
+    named = tmp_path / "draft-abababababab.mp4"
+    named.write_bytes(b"0" * 16)
+    err = refused(_host.verb_analyse, types.SimpleNamespace(input=str(named), out=None, noise_db=-30, min_silence=0.5))
+    assert (err.code, err.field) == ("draft_not_input", "in")
+
+
 def test_a_draft_is_never_copied_out_under_a_render_name_and_a_render_never_under_a_draft_name(tail, tmp_path, monkeypatch):
     call, digest = tail
     monkeypatch.setattr(_output, "video_name", lambda kind, d: "render-%s.mp4" % d[:12])      # a copy-out that would name the draft as a render
@@ -629,7 +805,7 @@ def test_a_draft_is_never_copied_out_under_a_render_name_and_a_render_never_unde
     result = {"sha256": digest}
     with pytest.raises(Refusal) as caught:
         _host.finish_render(types.SimpleNamespace(platform_file=str(K.INSTAGRAM)), job, result, out_dir=str(tmp_path / "out2"), byte_cap=1 << 20, out_seconds=1.0)
-    assert caught.value.field == "kind" or caught.value.code == "container_result_invalid"
+    assert (caught.value.code, caught.value.field) == ("container_result_invalid", "kind")
     assert not (tmp_path / "out2").exists()
 
 
@@ -638,7 +814,7 @@ def test_a_draft_is_never_copied_out_under_a_render_name_and_a_render_never_unde
 def test_the_drafts_answer_is_a_closed_schema_with_the_renders_keys_that_apply_and_none_of_the_platforms_or_the_covers():
     schema = D.RESULT_SCHEMAS["draft"][1]
     render = D.RESULT_SCHEMAS["render"][1]
-    assert set(render) - set(schema) == {"cover"} and set(schema) - set(render) == {"profile"}
+    assert set(render) - set(schema) == {"cover"} and set(schema) - set(render) == {"profile", "platform_checked"}
     for key in ("beats_drawn", "transitions_drawn", "blurs_drawn", "audio_drawn", "loudness_measured", "effects_dropped", "advice", "sha256", "bytes", "seconds", "frames_rendered", "frames_reused"):
         assert key in schema, key
     row = {"ok": True, "profile": "draft", "cover": {"offset_ms": 1, "sha256": "x"}, "platform": "instagram", "extra": 1, "out_frames": 30, "sha256": "a" * 64}
@@ -662,18 +838,22 @@ def dry_draft(world, tmp_path, *more, env=None):
     return world.host(*args, env=env)
 
 
-def test_the_host_draft_verb_takes_the_renders_inputs_and_no_platform_file_and_starts_no_container_in_a_dry_run(world, tmp_path):
+def test_the_host_draft_verb_takes_the_renders_inputs_and_an_optional_platform_file_and_starts_no_container_in_a_dry_run(world, tmp_path):
     rc, out, err = dry_draft(world, tmp_path, "--cpus", "4", "--cpuset", "0-3")
     assert rc == 0, err
     command = out["command"]
     assert out["profile"] == "draft" and out["time_limit_seconds"] == DATA["draft"]["time_limit_seconds"] and command[command.index("--cpuset-cpus") + 1] == "0-3"
     inner = command[command.index("draft"):]
-    assert inner[0] == "draft" and "--platform-file" not in command and "--cover-out" not in command and inner[inner.index("--time-limit") + 1] == "900"
+    assert inner[0] == "draft" and "--platform-file" not in command and "--cover-out" not in command and inner[inner.index("--time-limit") + 1] == "900"      # no platform file unless it is given
     assert world.runs() == []
     rc, out, err = dry_draft(world, tmp_path, "--time-limit", "120")
     assert rc == 0 and out["time_limit_seconds"] == 120
     rc, out, err = dry_draft(world, tmp_path, "--platform-file", K.INSTAGRAM)
-    assert rc == 2                                                                              # no such flag: a usage error
+    assert rc == 0, err
+    inner = out["command"][out["command"].index("draft"):]
+    assert inner[inner.index("--platform-file") + 1].endswith("/platform.json")                # staged as the render stages its own
+    rc, out, err = dry_draft(world, tmp_path, "--platform-file", tmp_path / "missing.json")
+    assert rc == 1 and err.startswith("refused:")
     rc, out, err = dry_draft(world, tmp_path, "--cover-out", tmp_path / "c.png")
     assert rc == 2
     rc, out, err = dry_draft(world, tmp_path, "--cpuset", "x")
@@ -746,11 +926,11 @@ def test_the_host_made_draft_is_540_by_960_at_the_renders_rate_and_length_and_is
 @needs_all
 def test_the_host_made_drafts_timeline_is_the_renders_and_it_drew_half_the_overlay_frames(pair):
     files, render, draft, _ = pair
-    for key in ROWS + ("assets_dropped", "loudness_measured", "effects_dropped", "unmatched_beats"):
+    for key in ROWS + ("assets_dropped", "loudness_measured", "effects_dropped", "unmatched_beats", "advice"):
         assert draft.get(key) == render.get(key), key
     assert draft["frames_rendered"] + draft["frames_reused"] == draft["frame_jobs"] and draft["frames_reused"] > render["frames_reused"]
     assert draft["frames_rendered"] < render["frames_rendered"]
-    assert "cover" not in draft and "platform" not in json.dumps(draft)
+    assert "cover" not in draft and draft["platform_checked"] is False and "cover" in render
 
 
 @needs_all
@@ -779,6 +959,17 @@ def replace(args: list, pairs_: list) -> list:
     for k in range(0, len(pairs_), 2):
         out[out.index(pairs_[k]) + 1] = pairs_[k + 1]
     return out
+
+
+@needs_all
+def test_a_draft_renamed_as_a_render_fails_verify_on_size_in_the_container(pair, tmp_path):
+    files, render, draft, _ = pair
+    renamed = tmp_path / ("render-%s.mp4" % draft["sha256"][:12])
+    shutil.copy(draft["path"], renamed)
+    rc, out, err = K.run_verb("verify", "--in", renamed, "--platform-file", K.INSTAGRAM, "--sha256", draft["sha256"])
+    assert rc == 1 and err.startswith("refused: platform_spec") and "size" in err
+    rc, out, err = K.run_verb("verify", "--in", render["path"], "--platform-file", K.INSTAGRAM, "--sha256", render["sha256"])
+    assert rc == 0, err                                                                         # the real render still passes
 
 
 @needs_all

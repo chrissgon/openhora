@@ -262,8 +262,6 @@ def browser_path(args) -> str:
 
 def verb_render(args) -> dict:
     import _render        # the drawing part: imported only by the verbs that draw (a test holds that the others never load it)
-    _output.refuse_draft_input(args.input, "in")        # a render never starts from a draft
-    _output.refuse_draft_input(args.edl, "edl")
     _output.read_platform(args.platform_file)           # inputs are checked before any tool is looked for
     ffmpeg, ffprobe = tools(args)
     browser = {"path": None} if args.dry_run else {"path": browser_path(args)}
@@ -284,8 +282,6 @@ def verb_render(args) -> dict:
 def verb_draft(args) -> dict:
     """The draft (VQ-P11): `render`'s documents, checks, timeline, sound and answer at the profile of renderer-presets.json `draft`, with no platform file and no cover, written as `draft-<sha12>.mp4`."""
     import _render
-    _output.refuse_draft_input(args.input, "in")
-    _output.refuse_draft_input(args.edl, "edl")
     ffmpeg, ffprobe = tools(args)
     browser = {"path": None} if args.dry_run else {"path": browser_path(args)}
     asset_files = {slot_key(k): v for k, v in pairs(args.asset, "--asset").items()}
@@ -293,7 +289,7 @@ def verb_draft(args) -> dict:
     audio_files, audio_hashes = pairs(args.audio, "--audio"), pairs(args.audio_sha256, "--audio-sha256")
     if (args.vendor or args.hf_registry) and os.environ.get("RENDERER_TEST") != "1":
         raise Usage("--vendor and --hf-registry are for the tests: the image's folders are the only ones a draft reads")
-    return _render.render(edl_path=args.edl, beats_path=args.beats, src=args.input, out=args.out, platform_path=None, profile="draft",
+    return _render.render(edl_path=args.edl, beats_path=args.beats, src=args.input, out=args.out, platform_path=args.platform_file, profile="draft",
                           vocabulary_path=args.vocabulary, asset_files=asset_files, asset_sha256s=asset_hashes, audio_files=audio_files, audio_sha256s=audio_hashes, ffmpeg=ffmpeg,
                           ffprobe=ffprobe, browser=browser, jobs=args.jobs, dry_run=args.dry_run, time_limit=args.time_limit, scratch=args.scratch,
                           blocks_dir=args.blocks, blocks_sha256=args.blocks_sha256, vendor=args.vendor, hf_registry=args.hf_registry)
@@ -408,6 +404,9 @@ def verb_verify(args) -> dict:
     verdict = _media.check_output(ffprobe, args.input, platform)
     failures = list(verdict["failures"])
     facts = verdict["facts"]
+    frame = load_data()["frame"]
+    if facts and (facts.get("width"), facts.get("height")) != (frame["width"], frame["height"]) and "size" not in failures:
+        failures.append("size")      # a render is the frame's size whatever a platform's spec allows: a draft, renamed, fails here
     if facts and facts.get("color") != ["bt709", "bt709", "bt709", "tv"]:
         failures.append("color_tags")
     if facts and args.expect_seconds is not None and abs(facts["duration"] - args.expect_seconds) > 0.3:
@@ -656,6 +655,7 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--hf-registry", help="the folder of the registry files of an admitted block (the image's; another folder only when RENDERER_TEST=1)")
     sp = sub.add_parser("draft")
     common(sp, browser=True)
+    sp.add_argument("--platform-file", help="used by the render's document checks only (platform_has_no_video, longer_than_platform, fps_outside_platform); never for the output")
     sp.add_argument("--edl", required=True)
     sp.add_argument("--beats", required=True)
     sp.add_argument("--in", dest="input", required=True)

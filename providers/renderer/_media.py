@@ -322,8 +322,8 @@ X264_PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast", "medium"
 
 
 def draft_settings(data: dict) -> dict:
-    """The `draft` block of renderer-presets.json, checked: exactly its keys (and a `note`), a size that is the frame's times `device_scale` (so that a page captured
-    at that scale is the size the draft is made at), small positive integers, and an x264 preset no slower than the render's. A block that fails is `not_ready`,
+    """The `draft` block of renderer-presets.json, checked: exactly its keys (and a `note`), a `device_scale` of exactly 0.5 (the one scale `draft_px` supports) and a size that is
+    half the frame's (so that a page captured at that scale is the size the draft is made at), small positive integers, and an x264 preset no slower than the render's. A block that fails is `not_ready`,
     named `draft:settings`; nothing is guessed."""
     block = (data or {}).get("draft")
     try:
@@ -331,9 +331,9 @@ def draft_settings(data: dict) -> dict:
         cfg = {k: block[k] for k in DRAFT_KEYS}
         ints = [cfg[k] for k in ("width", "height", "overlay_every", "crf", "audio_kbps", "time_limit_seconds")]
         assert all(isinstance(v, int) and not isinstance(v, bool) for v in ints)
-        assert isinstance(cfg["device_scale"], (int, float)) and not isinstance(cfg["device_scale"], bool) and 0 < float(cfg["device_scale"]) <= 1
+        assert isinstance(cfg["device_scale"], (int, float)) and not isinstance(cfg["device_scale"], bool) and float(cfg["device_scale"]) == 0.5      # the one scale `draft_px` halves by
         frame = data["frame"]
-        assert cfg["width"] == round(frame["width"] * cfg["device_scale"]) and cfg["height"] == round(frame["height"] * cfg["device_scale"])
+        assert cfg["width"] * 2 == frame["width"] and cfg["height"] * 2 == frame["height"]
         assert cfg["width"] % 2 == 0 and cfg["height"] % 2 == 0       # yuv420p
         assert 1 <= cfg["overlay_every"] <= 4 and 0 <= cfg["crf"] <= 51 and 32 <= cfg["audio_kbps"] <= 320 and 30 <= cfg["time_limit_seconds"] <= 1800
         assert cfg["x264_preset"] in X264_PRESETS
@@ -376,12 +376,13 @@ def draft_geometry(plan: dict) -> dict:
             c = dict(c)
             if c.get("box"):
                 c["box"] = _px_box(c["box"])
-            for k in ("radius", "blur"):
-                if k in c:
-                    c[k] = draft_px(c[k])
+            if "radius" in c:
+                c["radius"] = draft_px(c["radius"])
+            if "blur" in c:
+                c["blur"] = draft_px(float(c["blur"]))      # a sigma stays the exact half
             clips.append(c)
         out["clips"] = clips
-    move = lambda params: {k: (draft_px(v) if k in ("sigma", "shift_px") else v) for k, v in params.items()}
+    move = lambda params: {k: (draft_px(float(v)) if k == "sigma" else draft_px(v) if k == "shift_px" else v) for k, v in params.items()}
     if plan.get("transitions"):
         out["transitions"] = [dict(t, params=move(t["params"])) for t in plan["transitions"]]
     if plan.get("blurs"):
@@ -416,24 +417,35 @@ def check_draft(ffprobe: str, path: str, cfg: dict, *, frames: int, fps, has_aud
              "audio_codec": a["codec_name"] if a else None, "faststart": faststart(path), "frames": v.get("nb_frames"),
              "color": [v.get("color_space"), v.get("color_primaries"), v.get("color_transfer"), v.get("color_range")],
              "audio_rate": int(a["sample_rate"]) if a and str(a.get("sample_rate", "")).isdigit() else None, "audio_channels": int(a["channels"]) if a and "channels" in a else None}
+    return {"facts": facts, "failures": draft_failures(facts, cfg, frames=frames, fps=fps, has_audio=has_audio)}
+
+
+def draft_failures(facts: dict, cfg: dict, *, frames: int, fps, has_audio: bool) -> list:
+    """The closed words of what a draft's ffprobe facts (`check_draft`'s, or the ones a container reported) get wrong against the draft profile and the edit list: container, size, fps,
+    frames, video codec, colour tags, audio and faststart. Missing or ill-typed facts are failures, never exceptions. The one place the profile is read from facts: the container's
+    check and the host's re-check of its answer both use it."""
     failures = []
-    if "mp4" not in facts["container"] and "mov" not in facts["container"]:
-        failures.append("container")
-    if (width, height) != (cfg["width"], cfg["height"]):
-        failures.append("size")
-    if abs(fps_seen - float(fps)) > 0.01:
-        failures.append("fps")
-    if facts["frames"] != str(frames):
-        failures.append("frames")
-    if facts["codec"] != "h264" or facts["profile"] != "High" or facts["pix_fmt"] != "yuv420p":
-        failures.append("video_codec")
-    if facts["color"] != ["bt709", "bt709", "bt709", "tv"]:
-        failures.append("color_tags")
-    if has_audio != (a is not None) or (a is not None and (facts["audio_codec"] != "aac" or facts["audio_rate"] != SAMPLE_RATE or facts["audio_channels"] != 2)):
-        failures.append("audio")
-    if not facts["faststart"]:
-        failures.append("faststart")
-    return {"facts": facts, "failures": failures}
+    try:
+        if "mp4" not in facts["container"] and "mov" not in facts["container"]:
+            failures.append("container")
+        if (facts["width"], facts["height"]) != (cfg["width"], cfg["height"]):
+            failures.append("size")
+        if abs(float(facts["fps"]) - float(fps)) > 0.01:
+            failures.append("fps")
+        if facts["frames"] != str(frames):
+            failures.append("frames")
+        if facts["codec"] != "h264" or facts["profile"] != "High" or facts["pix_fmt"] != "yuv420p":
+            failures.append("video_codec")
+        if facts["color"] != ["bt709", "bt709", "bt709", "tv"]:
+            failures.append("color_tags")
+        has = facts.get("audio_codec") is not None
+        if has_audio != has or (has and (facts["audio_codec"] != "aac" or facts.get("audio_rate") != SAMPLE_RATE or facts.get("audio_channels") != 2)):
+            failures.append("audio")
+        if facts["faststart"] is not True:
+            failures.append("faststart")
+    except (KeyError, TypeError, ValueError):
+        failures.append("facts")
+    return failures
 
 
 # ---------------------------------------------------------------- the render's one ffmpeg command
@@ -1429,13 +1441,10 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
     range and written back as bt709, tagged with setparams. No path is inside the filter graph.
     """
     draft = plan.get("draft")      # the draft profile (VQ-P11): the whole graph is laid out at the draft's size; None for a render
-    prepare = None
     if draft:
-        # The recording is framed as the render frames it (`framing_filter` at the render's size) and scaled once, in the same chain, to the draft's cut size (BASE times its
-        # output size); every pixel value of the geometry below is the render's through `draft_px` (`draft_geometry`), and the overlay frames, drawn at half scale, go in as they are.
-        rw, rh = plan["size"]
+        # Every pixel value of the geometry below is the render's through `draft_px` (`draft_geometry`), the recording is framed by `framing_filter` at the draft's size (the same
+        # centred crop, in one scale), and the overlay frames, drawn at half scale, go in as they are.
         plan = draft_geometry(plan)
-        prepare = "fps=%s:start_time=0,%s,scale=%d:%d:flags=%s,format=yuv420p" % (plan["fps"], framing_filter(rw, rh, plan["src_matrix"]), plan["size"][0] * BASE, plan["size"][1] * BASE, SWS)
     fps, (w, h) = plan["fps"], plan["size"]
     has_audio = plan["has_audio"]
     inputs = ["-threads", str(THREADS), *RECORDING_IN, "-i", plan["src"]]    # the decoder's threads: speed only, a decoder is exact whatever the count
@@ -1485,7 +1494,7 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
         mix_in = nxt
         nxt += 1
 
-    g = base_graph(plan, audio=not has_audio, prepare=prepare)
+    g = base_graph(plan, audio=not has_audio)
     if sound:
         g += loudness_filters(sound["loudness"], sound.get("measured"), "[%d:a]" % mix_in, "[aout]")
     # The concat's output keeps the microsecond time base, and a retime that divides by it (`setpts=N/(fps*TB)`) truncates: a layer retimed

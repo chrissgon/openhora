@@ -20,7 +20,7 @@ Verbs (every verb prints one JSON object on stdout; diagnostics on stderr, the f
   --check                  docker answering and local, the image built from this folder's definition and unchanged, and the tools
                            in it starting (versions printed). Exit 3 names what is missing and the command that fixes it.
   draft --edl <f> --beats <f> --in <video> --out <dir> --vocabulary <f> [...]
-                           the render's inputs with no platform and no cover, drawn at the draft profile (540x960, held overlay frames,
+                           the render's inputs (an optional --platform-file for the document checks only) and no cover, drawn at the draft profile (540x960, held overlay frames,
                            x264 veryfast); written as draft-<sha12>.mp4, never a render's name (VQ-P11).
   build (--dry-run | --confirmed) [--platform linux-arm64|linux64]
                            build the image. The one step that uses the network, at the person's word. Refuses while the browser's
@@ -371,7 +371,9 @@ def verb_draft(args) -> dict:
         edl_doc = json.loads(_assets.read_regular(args.edl, data["limits"]["json_max_bytes"], "input_unreadable", "edl").decode("utf-8"))
         out_frames, fps, has_audio = edl_doc["out_frames"], edl_doc["fps"], bool(edl_doc["source"]["has_audio"])
         limit = _render.time_limit_for(data, out_frames / float(fps), args.time_limit if args.time_limit is not None else spec["time_limit_seconds"])
-        byte_cap = min(D.MAX_OUT_BYTES, _media.byte_limit({}))
+        byte_cap = min(D.MAX_OUT_BYTES, _media.byte_limit({}))      # the draft's own cap: a platform's is the render's
+        if args.platform_file:
+            _assets.read_regular(args.platform_file, MAX_SMALL_FILE, "input_unreadable", "platform")
     except (Refusal, ValueError, KeyError, TypeError, AttributeError, ZeroDivisionError):
         raise Refusal("edl_unreadable", "edl") from None
     dropped = dropped_asset_slots(args, data, asset_files)
@@ -381,6 +383,8 @@ def verb_draft(args) -> dict:
         inner = ["draft", "--edl", job.stage("edl.json", args.edl), "--beats", job.stage("beats.json", args.beats),
                  "--in", job.mount_recording(args.input), "--out", D.MOUNT_OUT, "--scratch", D.MOUNT_SCRATCH, "--vocabulary", job.stage("vocabulary.json", args.vocabulary),
                  "--jobs", str(max(1, min(args.jobs, 2 * max(1, job.limits()[0])))), "--time-limit", str(limit)]
+        if args.platform_file:
+            inner += ["--platform-file", job.stage("platform.json", args.platform_file)]
         blocks_args = stage_blocks(job, _blocks.blocks_dir())
         inner += blocks_args
         registry = _hf_host.test_registry_dir()
@@ -530,6 +534,7 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--cover-offset-ms", type=int)
     sp = sub.add_parser("draft")
     add_limits(sp)
+    sp.add_argument("--platform-file", help="the platform file the render would get: used by the render's document checks only, never for the draft's output (the runtime passes it whenever the render would get one)")
     sp.add_argument("--edl", required=True)
     sp.add_argument("--beats", required=True)
     sp.add_argument("--in", dest="input", required=True)

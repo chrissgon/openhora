@@ -239,10 +239,6 @@ def draw_frames(*, data, edl, timeline, serve, theme_fonts_urls, assets, browser
                             open_track[track] = pkey
                         if only is not None and (track, f) not in only:
                             continue                                       # a storyboard draws its rest frame only
-                        source = f - f % hold
-                        if hold > 1 and source != f and owner_of.get((track, source)) == k:
-                            holds.append((frame_path(frames_dir, track, f), frame_path(frames_dir, track, source)))      # held: the drawn frame before it, linked at the end
-                            continue
                         png = admitted_call(pages[pkey].seek_admitted, (f - entry["start_frame"]) / fps)
                         with open(frame_path(frames_dir, track, f), "wb") as fh:
                             fh.write(png)

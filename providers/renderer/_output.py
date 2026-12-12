@@ -40,10 +40,12 @@ def check_video_name(path, kind: str) -> str:
 
 
 def refuse_draft_input(path, field: str) -> None:
-    """A render does not read a draft: an edit list or a recording that is itself a `draft-<sha12>.mp4` file is refused (`draft_not_input`). A belt, not the guard: the guard is the name the
-    deliver step accepts; and a recording is matched to its edit list by sha256 as well."""
-    if KIND_FILES["draft"].fullmatch(os.path.basename(str(path))):
-        raise Refusal("draft_not_input", field)
+    """A render does not read a draft: an edit list or a recording that is itself a `draft-<sha12>.mp4` file is refused (`draft_not_input`), by the name it is given and by the name of
+    the file it resolves to (`realpath`: a symlink named otherwise is still caught). A copy of a draft's bytes under another name is not caught by name, and is not looked for: that
+    is a belt, not the guard. The guard is the file kinds' names in each verb's copy-out and the deliver step's hash check, which no draft can pass for a render's."""
+    for name in (os.path.basename(str(path)), os.path.basename(os.path.realpath(str(path)))):
+        if KIND_FILES["draft"].fullmatch(name):
+            raise Refusal("draft_not_input", field)
 
 
 def read_platform(path) -> dict:

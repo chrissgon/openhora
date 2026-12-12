@@ -228,8 +228,8 @@ def finish_draft(args, job, result: dict, *, out_dir: str, byte_cap: int, out_fr
         verdict = checker.run(["draft-verify", "--in", checker.mount_recording(candidate), "--sha256", digest, "--expect-frames", str(out_frames), "--expect-fps", "%s" % fps,
                                "--audio", "yes" if has_audio else "no"], "draft-verify")
     facts = verdict.get("output") or {}
-    for seen in (result.get("output") or {}, facts):      # the draft's own account and the checker's: the profile's size and the edit list's frames, whoever says it
-        if (seen.get("width"), seen.get("height")) != (spec["width"], spec["height"]) or seen.get("frames") != str(out_frames):
+    for seen in (result.get("output") or {}, facts):      # the draft's own account and the checker's: every fact against the profile and the edit list, whoever says it
+        if _media.draft_failures(seen, spec, frames=out_frames, fps=fps, has_audio=has_audio):
             raise bad
     if verdict.get("sha256") != digest or facts.get("bytes") != os.path.getsize(candidate) or result.get("bytes") != facts.get("bytes"):
         raise bad
@@ -285,7 +285,16 @@ def dropped_asset_slots(args, data: dict, slots) -> list:
 
 # ---------------------------------------------------------------- the common verbs
 
+def require_render_file(path, field: str) -> None:
+    """A verb that reads a stored render (`verify`, `preview`, `cover`) takes a file named `render-<sha12>.mp4`, by the name it is given and by the name it resolves to: a draft
+    never passes for a render (`bad_render`, field `kind`). The container checks the frame size as well, which holds when a draft is renamed."""
+    for name in (os.path.basename(str(path)), os.path.basename(os.path.realpath(str(path)))):
+        if RENDER_FILE.fullmatch(name) is None:
+            raise Refusal("bad_render", "kind")
+
+
 def verb_analyse(args) -> dict:
+    _output.refuse_draft_input(args.input, "in")      # a recording is never a draft
     with Job(args, 900, "analyse") as job:
         rec = job.mount_recording(args.input)
         result = job.run(["analyse", "--in", rec, "--out", D.MOUNT_OUT + "/analysis.json", "--noise-db", str(args.noise_db),
@@ -342,6 +351,7 @@ def verb_check_documents(args) -> dict:
 
 
 def verb_cover(args) -> dict:
+    require_render_file(args.input, "in")
     with Job(args, 120, "cover") as job:
         result = job.run(["cover", "--in", job.mount_recording(args.input), "--offset-ms", str(args.offset_ms), "--out", D.MOUNT_OUT + "/cover.png"], "cover")
         job.collect("cover.png", args.out, max_bytes=COVER_MAX_BYTES)
@@ -378,6 +388,7 @@ def verb_preview(args) -> dict:
     writes `preview.mp4`; the host hashes it on the way out, refuses more than the preset's max_bytes, a result that does not name this
     render or whose size or frame differs from the file and the preset, and a file that does not start with `ftyp` or has its index after
     its data; then stores it as `preview-<sha12>.mp4`, 0400, never rewritten (the same bytes are a replay)."""
+    require_render_file(args.input, "in")
     spec = load_data()["preview"]
     digest = args.sha256 or _media.sha256_file(args.input)
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
@@ -407,6 +418,7 @@ def verb_verify(args) -> dict:
     """Check a finished render, a file that is already stored, in a fresh container: its sha256 (given, or the file's own when not given),
     ffprobe's facts against the platform file's video spec, the colour tags, and the length when an edit list says what it should be. The
     same inner verb the render runs on its own candidate, started the same way, so an output can be verified without rendering it again."""
+    require_render_file(args.input, "in")
     expect = []
     if args.edl:
         data = load_data()

@@ -560,19 +560,20 @@ def test_f16_a_draft_is_540_by_960_at_the_renders_rate_and_frames_and_is_one_sha
     lab.need(engine)
     rec, edl_file, beats, doc = lab.short()
     runs = []
-    cores = [("a", 4, "0-3"), ("b", 2, "0-1")]
+    cores = [("a", 4, "0-3", 2), ("b", 2, "0-1", 2), ("j", 4, "0-3", 3)]      # (tag, cpus, cpuset, --jobs): one more run at --jobs 3 beside the --jobs 2 ones
     count = docker_info("{{.NCPU}}")
     if count.isdigit() and int(count) >= 8:
-        cores.append(("c", 8, "0-7"))
+        cores.append(("c", 8, "0-7", 2))
     else:
         print("F16: the 8-core run is skipped: the docker daemon has %s CPUs (it needs 8); the runs at 4 and 2 cores are compared" % (count or "an unknown number of"))
-    for tag, cpus, cpuset in cores:
+    for tag, cpus, cpuset, jobs in cores:
         out_dir = lab.folder / ("out-f16-%s-%s" % (tag, engine))
         rc, out, err = host(engine, "draft", "--edl", edl_file, "--beats", beats, "--in", rec, "--out", out_dir, "--vocabulary", K.VOCABULARY, "--cpus", cpus, "--cpuset", cpuset,
-                            "--jobs", 2, timeout=3600)
+                            "--jobs", jobs, timeout=3600)
         assert rc == 0, (out, err[-2000:])
+        assert_clean(out_dir, passed=True)                                                        # no container and no run folder left behind
         runs.append(out)
-    assert len({r["sha256"] for r in runs}) == 1, "the draft is not independent of the cpu count: %s" % [(c[1], r["sha256"][:12]) for c, r in zip(cores, runs)]
+    assert len({r["sha256"] for r in runs}) == 1, "the draft is not independent of the cpu count or the jobs: %s" % [(c[1], c[3], r["sha256"][:12]) for c, r in zip(cores, runs)]
     out = runs[0]
     path = Path(out["path"])
     assert path.name == "draft-%s.mp4" % out["sha256"][:12] and stat.S_IMODE(path.stat().st_mode) == 0o400 and out["profile"] == "draft" and out["verified"] is True
@@ -582,6 +583,20 @@ def test_f16_a_draft_is_540_by_960_at_the_renders_rate_and_frames_and_is_one_sha
     assert o["color"] == ["bt709", "bt709", "bt709", "tv"] and "cover" not in out
     render = lab.f1(engine, "a")
     assert int(render.out["output"]["frames"]) == int(o["frames"]) and out["bytes"] < render.out["bytes"]
+    for key in ("beats_drawn", "transitions_drawn", "blurs_drawn", "audio_drawn", "effects_dropped"):      # the timeline is the render's, row for row
+        assert out.get(key) == render.out.get(key), key
+    assert out.get("advice") == render.out.get("advice")      # the advice that must be equal: the caption advice and the admitted pages'; the alpha gate's own rows of the first contract are the render's
+    assert out["platform_checked"] is False
+    # a draft never passes as a render (hard limit): the host refuses its name in every verb that reads a render, and the container refuses it by size when it is renamed
+    more = {"verify": ["--platform-file", K.INSTAGRAM], "preview": ["--out", lab.folder / "f16-preview"], "cover": ["--offset-ms", 0, "--out", lab.folder / "f16-cover.png"]}
+    for verb, flags in more.items():
+        rc, got, err = host(engine, verb, "--in", path, *flags)
+        assert rc == 1 and code_of(got, err) == "bad_render", (verb, err[-500:])
+    renamed = lab.folder / ("render-%s.mp4" % out["sha256"][:12])
+    shutil.copy(str(path), str(renamed))
+    rc, got, err = host(engine, "verify", "--in", renamed, "--platform-file", K.INSTAGRAM, "--sha256", out["sha256"])
+    assert rc == 1 and code_of(got, err) == "platform_spec" and "size" in err, err[-500:]
+    assert_clean()
 
 
 # ---------------------------------------------------------------- F13 the caption block a video chooses (P2a)

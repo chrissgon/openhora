@@ -576,7 +576,7 @@ RESULT_SCHEMAS = {
                        qr=lst(dct(kind=S, host=opt(S), scheme=opt(S), text=opt(S), first_frame=I, last_frame=I, frames=I), 4)),
     "admit-check": dct(ok=B, served_sha256=S, runtime_sha256=S, samples=I, frames=I, runs=I, blocked=I, seconds=N, browser=S, per_sample=lst(dct(frames=I, digest=S), 20)),
     "draft-verify": dct(ok=B, sha256=S, output=DRAFT_OUTPUT),
-    "draft": dct(ok=B, profile=S, advice=opt(ADVICE), dry_run=B, out_seconds=N, out_frames=I, frame_jobs=I, jobs=I, time_limit_seconds=I, layers=lst(S, 4),      # VQ-P11: the render's answer, with none of the platform's or the cover's keys
+    "draft": dct(ok=B, profile=S, platform_checked=opt(B), advice=opt(ADVICE), dry_run=B, out_seconds=N, out_frames=I, frame_jobs=I, jobs=I, time_limit_seconds=I, layers=lst(S, 4),      # VQ-P11: the render's answer, with none of the platform's or the cover's keys
                  beats_drawn=lst(dct(id=S, preset=S, block=opt(S), start_frame=I, end_frame=I), 100), beats_dropped=lst(S, 100), assets_dropped=opt(lst(S, 36)), beats_dropped_reasons=opt(lst(dct(id=S, reason=S), 100)), effects_dropped=opt(lst(dct(id=S, reason=S), 396)), transitions_drawn=opt(lst(dct(id=S, kind=S, start_frame=I, end_frame=I), 99)), blurs_drawn=opt(lst(dct(id=S, start_frame=I, end_frame=I), 100)),
                  audio_drawn=opt(dct(sfx=lst(dct(id=S, event=S, item=S, frame=I), 1000), dropouts=lst(lst(I, 2), 200), loudness=dct(integrated_lufs=N, true_peak_db=N))),
                  loudness_measured=opt(dct(mode=S, input_i=opt(N), input_tp=opt(N), limiter=opt(dct(gain_db=N, limit_db=N)))), unmatched_beats=lst(I, 100),
