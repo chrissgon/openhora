@@ -247,6 +247,9 @@ export function createVideos(env) {
     } else if (state === "review") {
       out.push(reviewButton(record, "review", key));
       if (held) out.push(link("Open the decision", router.lobbyHash(env.project, "inbox", held.id)));
+    } else if (state === "draft") {
+      out.push(button(`${key}:review`, "Look at the draft", () => env.openReview(record.task, "draft")));
+      if (held) out.push(link("Open the decision", router.lobbyHash(env.project, "inbox", held.id)));
     } else if (state === "deliver") {
       out.push(reviewButton(record, "gate", key));
       if (may("video-watch") && here()) {

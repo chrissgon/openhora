@@ -34,6 +34,7 @@ Usage:
   python3 runtime/cli.py audio-list --project <dir>
   python3 runtime/cli.py audio-remove --project <dir> --sound <id> [--confirm]
   python3 runtime/cli.py video-audio-approve --project <dir> --task <id> [--hash <sha256>]
+  python3 runtime/cli.py video-draft-approve --project <dir> --task <id> [--hash <sha256>]
   python3 runtime/cli.py video-media-websearch --project <dir> --task <id> [--confirm]
   python3 runtime/cli.py video-media-approve-asset --project <dir> --task <id> --slot <id> --sha256 <sha256> [--confirm-digits <12 hex digits>]
   python3 runtime/cli.py video-media-scan-explain --project <dir> --task <id> [--confirm] [--render]
@@ -249,6 +250,8 @@ audio-list prints the sounds of the audio library: id, kind, length, licence and
 audio-remove removes one sound for good (--sound); without --confirm it removes nothing. It is refused while a video that has not ended has approved sounds that name it.
 video-audio-approve prints the sounds chosen in the caption review of a new video (--task <id>): each one's kind, licence and sha256 and the set's sha256; with --hash <the set's
           sha256> it approves exactly that set. A sound changed afterwards voids it, and the video cannot continue while its sounds are not approved.
+video-draft-approve prints the draft a new video waits at (--task <id>): its name, size, length and sha256; with --hash <the draft's sha256> it approves exactly that draft ("render it"), after which the
+          render starts when you answer continue. A change to the captions or the media voids the draft and a new one is made. It is not the delivery's approval: the finished render is approved by its own hash.
 video-credits prints the credits record of the media set approved for a new video (--task <id>); it is kept a year after the approval.
 video-media-websearch searches the open web for pictures for the slots of a new video that waits at the caption review (--task <id>), when the project's media.stock lists the
           open-web source and its item was accepted with accept-config --widen. Without --confirm it sends nothing and prints the words that would be sent to the web search of the model

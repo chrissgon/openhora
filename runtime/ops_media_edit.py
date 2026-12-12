@@ -39,6 +39,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import audio_library  # noqa: E402
 import captions  # noqa: E402
+import draft_set  # noqa: E402
 import media_animation  # noqa: E402
 import media_stock  # noqa: E402
 import ops_core as core  # noqa: E402
@@ -53,7 +54,9 @@ import workcopy  # noqa: E402
 
 KIND = step_media.KIND.name
 BACK_ANSWER = "The captions were changed; the video will be rendered again and shown for a new approval."
-WAITING_ONLY = "the captions can be edited only while the video waits at the caption review or at the delivery approval"
+DRAFT_BACK = step_media.DRAFT_BACK      # the answer of an edit at the draft: the stop's own `back` words (runtime/step_media.py), so the video goes back to `remap` and a new draft is made
+WAITING_ONLY = "the captions can be edited only while the video waits at the caption review, at the draft or at the delivery approval"
+DRAFT_STEP = step_media.DRAFT_STEP
 TRANSCRIPT, EDITED, REVIEW = "transcript.json", "transcript.edited.json", "review.json"
 PROPOSAL_EDL, PROPOSAL_BEATS = "proposal.edl.json", "proposal.beats.json"
 AUDIO_APPROVED = step_media.AUDIO_APPROVED      # the approval of the sounds a video uses (runtime/ops_audio.py `video_audio_approve`)
@@ -147,6 +150,7 @@ def _content(edited: dict, review: dict) -> str:
 
 STOCK_REPAIR = ("media_not_approved", "asset_changed", "asset_not_approved", "audio_not_approved", "audio_changed", "audio_without_sound", "sfx_lost")      # a Continue that the media set (V9b-3a) or the sounds (VQ-P5-2) stopped: the person may still choose, approve or clear them
 AUDIO_RENDER_REPAIR = ("audio_not_approved", "audio_changed", "sfx_lost")      # = the sounds' codes of STOCK_REPAIR but `audio_without_sound`, which no later step raises      # the sounds' codes that a later step raises (the render re-checks the approval, the edit list loses an effect's anchor): repaired by starting over from `remap`; the pictures' codes are not
+DRAFT_REPAIR = ("draft_not_approved", "draft_changed", "draft_missing")      # VQ-P11: the codes of the person's word on a draft (runtime/step_media.py `_draft_held`); the stop `draft-review` raises the three, `render` the last two
 
 
 def stock_repair(task: dict, state: dict) -> bool:
@@ -157,7 +161,9 @@ def stock_repair(task: dict, state: dict) -> bool:
     if task["state"] != "failed" or not isinstance(failure, dict):
         return False
     if failure.get("step") == "remap":
-        return failure.get("code") in STOCK_REPAIR
+        return failure.get("code") in STOCK_REPAIR or failure.get("code") in DRAFT_REPAIR      # (a draft's code is kept on `remap` once a repair started the video over)
+    if failure.get("step") in ("draft-review", "render") and failure.get("code") in DRAFT_REPAIR:      # VQ-P11: the person's word on the draft did not hold: the captions and the media may be changed again, which makes a new draft
+        return True
     return failure.get("step") in ("align", "render") and failure.get("code") in AUDIO_RENDER_REPAIR
 
 
@@ -187,13 +193,20 @@ def reopen(ctx: dict, task: dict, state: dict) -> None:
 
 
 def _where(ctx: dict, task: dict, state: dict):
-    """(mode, the open delivery decision or None): `review` or `gate`, or a refusal when the task waits at neither (a task the media set stopped counts as at the review)."""
+    """(mode, the open decision or None): `review`, `draft` (the open question of the draft) or `gate` (the open delivery decision), or a refusal when the task waits at none (a task the media set stopped counts as at the review)."""
     if stock_repair(task, state):
         return "review", None
     if task["state"] != "waiting":
         raise core.OpsError(WAITING_ONLY, 1)
     if steps.step_status(state, "review") == "waiting":
         return "review", None
+    if steps.step_status(state, DRAFT_STEP) == "waiting":      # VQ-P11: the draft is on the page; a change answers its question and the video goes back to `remap`
+        want = {"kind": KIND, "step": DRAFT_STEP}
+        cycle = state.get("cycle", 0)
+        open_items = [p for p in core._stored(ctx, ctx["store"].pending_list, "open", task["id"])
+                      if p.get("kind") == "question" and (p.get("payload") or {}).get("step") == want and (p.get("payload") or {}).get("cycle", 0) == cycle]
+        if open_items:
+            return "draft", max(open_items, key=lambda p: p["id"])
     if steps.step_status(state, step_media.GATE_STEP) == "waiting":
         want = {"kind": KIND, "step": step_media.GATE_STEP}
         cycle = state.get("cycle", 0)
@@ -241,6 +254,15 @@ def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None) -> 
         if workcopy.scan(" ".join(w["text"] for w in edited["words"]).encode("utf-8")):
             raise core.OpsError("refused: credential_in_transcript edits", 1)
         reopen(ctx, task, state)      # a refusal above wrote nothing and started nothing over; an edit that passed starts a video stopped later over from `remap`
+        answered = None
+        if mode == "draft":      # the question about the draft is answered first and the draft's files go second (VQ-P11-2): no order lets a `continue` render the old edit while words are being written
+            with core._write_lock(cfg, wait=None):
+                ops_waits.settled(ctx, core._stored(ctx, store.pending_resolve, item["id"], resolution="answered", by="code", answer=DRAFT_BACK))
+            answered = item["id"]
+            try:
+                media_store.remove(rid, [step_media.DRAFT_PATTERN, step_media.DRAFT_JSON, step_media.DRAFT_APPROVED])      # a change voids the draft at once (decision 4 of VQ-P11)
+            except ops_step_seams.StepServiceError:
+                pass
         try:
             media_store.write(rid, EDITED, (json.dumps(edited, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
             media_store.write(rid, REVIEW, (json.dumps(review, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
@@ -256,8 +278,7 @@ def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None) -> 
                 media_store.remove(rid, [AUDIO_APPROVED])
             except ops_step_seams.StepServiceError:
                 pass
-        answered = None
-        if mode == "gate":
+        if mode == "gate":      # the delivery decision is answered by code: the next run starts the video over from `remap`
             with core._write_lock(cfg, wait=None):
                 ops_waits.settled(ctx, core._stored(ctx, store.pending_resolve, item["id"], resolution="answered", by="code", answer=BACK_ANSWER))
             answered = item["id"]
@@ -273,9 +294,28 @@ def _still_name(state: dict):
     return name if isinstance(name, str) and step_media.STILL_NAME.fullmatch(name) else None
 
 
+def _draft_of(media_store, rid: str, state: dict, mode):
+    """The draft of the video as the page reads it, or None: {"name", "sha256", "size", "seconds", "approved"} while the video waits at the draft with a draft made for the edit it holds. A
+    record that is not what the step writes, or a file that is gone, is no draft."""
+    if mode != "draft" or steps.step_status(state, "draft") != "done":
+        return None
+    try:
+        record = json.loads(media_store.read(rid, step_media.DRAFT_JSON).decode("utf-8"))
+        if not draft_set.check_record(record):
+            return None
+        media_store.path(rid, record["name"])
+    except (ops_step_seams.StepServiceError, ValueError, UnicodeDecodeError, RecursionError):
+        return None
+    try:
+        approval = json.loads(media_store.read(rid, step_media.DRAFT_APPROVED).decode("utf-8"))
+    except (ops_step_seams.StepServiceError, ValueError, UnicodeDecodeError, RecursionError):
+        approval = None
+    return {"name": record["name"], "sha256": record["sha256"], "size": record["size"], "seconds": record["seconds"], "approved": draft_set.approval_matches(approval, record)}
+
+
 def view(ctx: dict, task_id: int) -> dict:
     """The caption review of the video of `task_id` as the page and the terminal read it (`captions-read`). Returns {"task", "media",
-    "mode": "review" or "gate" (where an edit would go) or None (no edit is taken now), "still": the still's name or None,
+    "mode": "review", "draft" or "gate" (where an edit would go) or None (no edit is taken now), "still": the still's name or None, "draft": the draft of the edit as `_draft_of` says (VQ-P11) or None,
     "view": runtime/captions.py view(...)}. core.OpsError for a task that is not a new video, or one whose proposal is not made yet.
     It writes nothing and takes no lock."""
     task = core._stored(ctx, ctx["store"].task_get, task_id)
@@ -303,8 +343,9 @@ def view(ctx: dict, task_id: int) -> dict:
         mode = _where(ctx, task, state)[0]
     except core.OpsError:
         mode = None
+    drawn = _draft_of(media_store, rid, state, mode)
     command = core._command("audio-import", ctx["cfg"]["project"], uv=False, file="<path of the sound file>", kind="<music or sfx>", licence="<your own words>", confirm=True)
-    return {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown, "audio_import": command}      # the terminal's way to put a sound in the library, spelled by the service
+    return {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown, "audio_import": command, "draft": drawn}      # the terminal's way to put a sound in the library, spelled by the service
 
 
 if __name__ == "__main__":

@@ -51,6 +51,14 @@ def transcript() -> dict:
     return {"schema_version": 1, "language": "pt", "duration": 8.0, "words": words, "segments": segments, "facts": {"timestamps": "dtw"}}
 
 
+class FakeRefusal(Exception):
+    """What MediaEngine raises for a refusal: a closed code and, for the verbs that keep it, the refusal line's words."""
+
+    def __init__(self, code, reason=""):
+        super().__init__(f"{code} {reason}".strip())
+        self.code, self.reason = code, reason
+
+
 def flag(args, name):
     return args[args.index(name) + 1] if name in args else None
 
@@ -64,6 +72,7 @@ class FakeEngine:
     def __init__(self):
         self.calls, self.salt, self.fail, self.verify_ok = [], b"one", {}, True
         self.has_audio, self.normalised_seconds, self.audio_drawn = True, 12.5, None      # VQ-P5-2: whether the recording has sound, what `audio-normalise` says its length is, what `render` answers as `audio_drawn` (None: nothing)
+        self.draft_mode = "unsupported"      # VQ-P11-2: what `draft` answers: "unsupported" (an engine that cannot draft, the default: the video is as it was), "ok" (a draft of fixed bytes), "bad" (a draft the host must refuse)
         self.proposals, self.final_proposals = [], None      # the retakes the proposal list holds, and the final list's (the same when None)
 
     def of(self, verb):
@@ -140,6 +149,21 @@ class FakeEngine:
                 "blocks": dict(RENDER_BLOCKS), "blocks_sha256": "c" * 64}
         if self.audio_drawn is not None:
             done["audio_drawn"] = self.audio_drawn
+        return done
+
+    def _draft(self, a):
+        """`draft` (VQ-P11-1): `draft-<sha12>.mp4` of fixed bytes in `--out`, the closed answer, or the refusal of an engine that cannot draft."""
+        if self.draft_mode == "unsupported":
+            raise FakeRefusal("refused", "draft_unsupported draft")
+        data = b"the draft of Aster Lane " + self.salt
+        digest = sha(data)
+        name = f"draft-{digest[:12]}.mp4"
+        path = os.path.join(flag(a, "--out"), name)
+        self._write(path, data)
+        done = {"ok": True, "profile": "draft", "platform_checked": flag(a, "--platform-file") is not None, "path": path, "file": name, "sha256": digest, "bytes": len(data),
+                "verified": True, "output": {"duration": 8.0, "bytes": len(data), "width": 540, "height": 960}, "out_seconds": 8.0}
+        if self.draft_mode == "bad":
+            done["profile"] = "render"
         return done
 
     def _cover(self, a):

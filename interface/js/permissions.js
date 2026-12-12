@@ -48,6 +48,7 @@ export const OPS = Object.freeze({
   videoMediaScanExplain: "video-media-scan-explain",
   audioRemove: "audio-remove",
   videoAudioApprove: "video-audio-approve",
+  videoDraftApprove: "video-draft-approve",
   verdict: "verdict",
   say: "say",
   giveConsent: "give-consent",

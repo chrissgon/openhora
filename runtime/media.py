@@ -61,11 +61,14 @@ RENDER_DAYS = 30                              # decision 12: the render, 30 days
 ABANDONED_DAYS = 30                           # decision 12: an undelivered recording untouched for 30 days
 STRAY_DAYS = 1                                # a temporary upload file, or a folder with no record
 WORK_NAMES = frozenset({"transcript.json", "analysis.json", "transcript.edited.json", "review.json", "proposal.edl.json",
-                        "proposal.beats.json", "edl.json", "beats.json", "render.json", "verify.json", "render-scan.json", "render-media-scan.json", "audio-approved.json"})
+                        "proposal.beats.json", "edl.json", "beats.json", "render.json", "verify.json", "render-scan.json", "render-media-scan.json", "audio-approved.json",
+                        "draft.json", "draft-approved.json"})
 RENDER = re.compile(r"render-[0-9a-f]{12}\.mp4")
 COVER = re.compile(r"cover-[0-9a-f]{12}\.png")
 STILL = re.compile(r"still-[0-9a-f]{12}\.png")
 PREVIEW = re.compile(r"preview-[0-9a-f]{12}\.mp4")
+DRAFT = re.compile(r"draft-[0-9a-f]{12}\.mp4")      # VQ-P11: the draft of a video, a file kind of its own, never a render (runtime/draft_set.py)
+DRAFT_FILES = ("draft.json", "draft-approved.json")      # its record and the person's word on it: they go with it
 RAW = re.compile(r"raw\.(mp4|mov)")
 REMOVED = re.compile(r"\.removed-[0-9a-f]{16}")   # a recording a person removed (media-remove), renamed out of the store before its files go
 STOCK_DIR = "stock"                           # V9b-3a: <id>/stock/ holds the licensed pictures of a video (runtime/media_stock.py is the one writer)
@@ -132,7 +135,7 @@ def _is_int(value) -> bool:
 def _check_name(name) -> str:
     """A work file's name: one of WORK_NAMES, or a render, cover, still, preview or raw file named by its hash or type, or (to be read or handed to the
     engine, never written here) one of the closed files of the stock folder, `stock/<name>` (STOCK_FILE)."""
-    if isinstance(name, str) and (name in WORK_NAMES or any(p.fullmatch(name) for p in (RENDER, COVER, STILL, PREVIEW, RAW, STOCK_FILE))):
+    if isinstance(name, str) and (name in WORK_NAMES or any(p.fullmatch(name) for p in (RENDER, COVER, STILL, PREVIEW, DRAFT, RAW, STOCK_FILE))):
         return name
     raise MediaError("that is not the name of a file the store keeps", "usage")
 
@@ -560,7 +563,7 @@ def write_work(data_dir: str, rid: str, name: str, data: bytes) -> str:
 
 
 def remove_work(data_dir: str, rid: str, names) -> int:
-    """Remove the work files that match `names`: strings from WORK_NAMES or compiled patterns (RENDER, COVER, STILL, PREVIEW). Never the record and
+    """Remove the work files that match `names`: strings from WORK_NAMES or compiled patterns (RENDER, COVER, STILL, PREVIEW, DRAFT). Never the record and
     never the recording. Returns the number removed."""
     exact, patterns = set(), []
     for item in names:
@@ -906,12 +909,37 @@ def _sweep_stock(data_dir: str, rfd: int, now: float) -> int:
     return count
 
 
+def _sweep_drafts(data_dir: str, rid: str) -> int:
+    """VQ-P11 (decision 1): a draft is deleted once the final render exists. Where a folder holds a render and a draft, the draft, its record and the approval of it are removed
+    (the step does it when the render is made; this is the retention's second hand, for a removal the step could not finish). Returns how many files were removed."""
+    try:
+        dfd = _open_folder(data_dir, rid)
+    except MediaError:
+        return 0
+    count = 0
+    try:
+        names = os.listdir(dfd)
+        if not any(RENDER.fullmatch(n) for n in names):
+            return 0
+        for entry in names:
+            if DRAFT.fullmatch(entry) or entry in DRAFT_FILES:
+                try:
+                    if stat.S_ISREG(os.stat(entry, dir_fd=dfd, follow_symlinks=False).st_mode):
+                        os.unlink(entry, dir_fd=dfd)
+                        count += 1
+                except OSError:
+                    continue
+    finally:
+        os.close(dfd)
+    return count
+
+
 def _is_part(name: str) -> bool:
     """A temporary file of an upload (intake's) or of a write of this module: `.incoming-*.part`, `.<name>.part`."""
     return name.endswith(intake.PART_SUFFIX) and name.startswith((intake.PART_PREFIX, "."))
 
 
-def purge(data_dir: str, *, now: float, busy=lambda task_id: False) -> dict:
+def purge(data_dir: str, *, now: float, busy=lambda task_id: False, render_pending=lambda task_id: False) -> dict:
     """The retention of the store (decision 12), under the upload lock taken without waiting: an upload that is running skips the pass. For each
     recording `due` says what is owed; a recording whose task is running (`busy(task_id)`) is kept; `"all"` removes the folder, `"raw"` removes
     every entry but the record, `render.json`, `verify.json`, the renders and the covers, and records that the recording was purged. Then the
@@ -930,8 +958,11 @@ def purge(data_dir: str, *, now: float, busy=lambda task_id: False) -> dict:
         except OSError:
             return {"removed": [], "kept": [], "stray": 0, "skipped": ["the upload lock cannot be taken"]}
         try:
+            swept = 0
             for record in records(data_dir):
                 rid, what = record["id"], due(record, now)
+                if what != "all" and not (record["task"] is not None and render_pending(record["task"])):      # a task whose render is made but not yet saved as done still needs the draft (the word on it) if it resumes
+                    swept += _sweep_drafts(data_dir, rid)      # VQ-P11: a draft whose render exists goes whatever else is due (a folder that is removed whole needs none)
                 if not what:
                     continue
                 if record["task"] is not None and busy(record["task"]):
@@ -946,7 +977,7 @@ def purge(data_dir: str, *, now: float, busy=lambda task_id: False) -> dict:
                     out["removed"].append({"recording": rid, "what": "raw"})
                 else:
                     out["kept"].append(rid)
-            out["stray"] = _sweep_strays(data_dir, rfd, now) + _sweep_stock(data_dir, rfd, now)
+            out["stray"] = _sweep_strays(data_dir, rfd, now) + _sweep_stock(data_dir, rfd, now) + swept
         finally:
             lock.release()
     finally:

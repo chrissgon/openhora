@@ -36,12 +36,14 @@ import media  # noqa: E402
 import ops_actor  # noqa: E402
 import ops_core as core  # noqa: E402
 import ops_media_consent  # noqa: E402
+import ops_media_watch  # noqa: E402
 import ops_step_effects  # noqa: E402
 import ops_step_seams  # noqa: E402
 
 CHANNEL = "messaging"
 KIND = "effect:" + deliver_document.WORD      # = messaging_cards.effect_kind({"effect_word": "deliver"}) (a test compares)
 NAME = "video-{sha12}.mp4"
+DRAFT_NAME = "draft-{sha12}.mp4"
 NOT_DELIVERY = "this decision is not the delivery of a video"
 NO_PREVIEW = "this video has no preview: approve it in the terminal or on the page"
 CHANGED = "the render changed after it was shown"
@@ -86,6 +88,24 @@ def video_preview(project: str, pending_id, channel=None, sender=None) -> dict:
     if found_sha != preview["sha256"]:
         raise core.OpsError(CHANGED, 1)
     return {"name": NAME.format(sha12=preview["sha256"][:12]), "kind": "video", "data": data, "size": len(data), "sha256": found_sha}
+
+
+def video_draft_preview(project: str, task_id, channel=None, sender=None) -> dict:
+    """The draft a new video waits at, for a messaging sender (VQ-P11-2): {"name", "kind": "video", "data", "size", "sha256"}. The same grant as the preview of a delivery and no other
+    (`messaging-preview`: the sender's profile covers `approve` of a delivery); the draft is the file the page's watch route serves, read and checked there, and at most
+    deliver_document.PREVIEW_MAX_BYTES. A refusal (no grant, nothing waiting at a draft, too large) is a core.OpsError: the bridge then says the draft is on this computer's page."""
+    if channel != CHANNEL:
+        raise core.OpsError("the draft of a video is for a messaging app only", 1)
+    ctx = core.context(project)
+    ops_actor.guard(ctx, "approve", channel, sender, kind=KIND)
+    ops_media_consent.require(ctx, ["messaging-preview"], channel=channel, sender=sender)
+    got = ops_media_watch._open_draft(ctx, task_id)
+    if got is None:
+        raise core.OpsError("this video waits at no draft", 1)
+    if len(got["data"]) > deliver_document.PREVIEW_MAX_BYTES:
+        raise core.OpsError(NO_PREVIEW, 1)
+    digest = hashlib.sha256(got["data"]).hexdigest()
+    return {"name": DRAFT_NAME.format(sha12=digest[:12]), "kind": "video", "data": got["data"], "size": len(got["data"]), "sha256": digest}      # a draft is named as a draft on the phone, never as a video of the delivery
 
 
 if __name__ == "__main__":

@@ -65,8 +65,8 @@ def folder(world) -> Path:
 def test_the_preview_is_a_side_step_between_verify_and_document():
     kind = steps.kind_of("media")
     assert kind.order == ("take", "transcribe", "analyse", "still", "retakes", "align-proposal", "review", "remap", "base", "align", "check",
-                          "render", "cover", "verify", "preview", "scan", "document", "deliver")
-    assert set(kind.side_steps) == {"still", "preview", "scan"} and step_media.TIMEOUTS["preview"] == 1200
+                          "draft", "draft-review", "render", "cover", "verify", "preview", "scan", "document", "deliver")
+    assert set(kind.side_steps) == {"still", "draft", "preview", "scan"} and step_media.TIMEOUTS["preview"] == 1200
     assert step_media.CLEANUP["preview"] == (step_media.PREVIEW_PATTERN,) and step_media.PREVIEW_PATTERN == media.PREVIEW.pattern
 
 

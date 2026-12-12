@@ -82,5 +82,6 @@
  {"op": "audio-import", "kind": "internal", "group": null, "why": "adds one of the person's own sound files to the project's audio library after a normalisation in the renderer's container; terminal only, never served in words"},
  {"op": "audio-list", "kind": "internal", "group": "media", "why": "lists the sounds of the project's audio library (id, kind, length, the person's licence words); read in the terminal or on this computer's page, not served in words"},
  {"op": "audio-remove", "kind": "internal", "group": "media", "why": "removes one sound from the audio library for good, refused while an unfinished video's approved sounds name it; never served in words"},
- {"op": "video-audio-approve", "kind": "internal", "group": "media", "why": "shows the sounds of a new video and approves exactly the set whose hash the person typed; never served in words"}
+ {"op": "video-audio-approve", "kind": "internal", "group": "media", "why": "shows the sounds of a new video and approves exactly the set whose hash the person typed; never served in words"},
+ {"op": "video-draft-approve", "kind": "internal", "group": "media", "why": "shows the draft a new video waits at and approves exactly the draft whose hash the person typed, which lets the render start; never served in words"}
 ]}

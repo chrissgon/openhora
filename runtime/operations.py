@@ -1283,6 +1283,12 @@ OPERATIONS = (
      "channels": ("terminal", "page"), "model": False, "channel_arg": True,
      "help": "approve the sounds of a new video (--task <id>): without --hash it prints the music and sound effects chosen in the caption review, each one's licence and sha256, and the set's sha256; with --hash <sha256> of that set it approves exactly that set",
      "natural": {"class": "G", "since": 4, "order": 201, "privacy": "own", "cost": "none", "what": "approve the sounds of a new video", "about": "Approve the sounds of a new video.", "slots": {}}},
+    # VQ-P11-2: the person's word on the draft of a new video ("render it"). Class G, kind internal: never served in words; terminal and page, never the local network's socket (LAN_REFUSED_OPS).
+    {"name": "video-draft-approve", "call": "video_draft_approve",
+     "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "hash", "kind": "str"}),
+     "channels": ("terminal", "page"), "model": False, "channel_arg": True,
+     "help": "approve the draft of a new video (--task <id>): without --hash it prints the draft the video waits at and its sha256; with --hash <sha256> of that draft it approves exactly that draft, so the render may start once you answer continue; a change to the edit voids it",
+     "natural": {"class": "G", "since": 4, "order": 202, "privacy": "own", "cost": "none", "what": "approve the draft of a new video", "about": "Approve the draft of a new video.", "slots": {}}},
 )
 
 # What the conversation answers itself, with no operation: the help, and a new request whatever is open.
@@ -1410,7 +1416,7 @@ GROUPS = {
     # default policy and widened only with `accept-config --widen`, which prints the retention of the fallback routes. It needs `interpret` beside it (project_config), and does nothing until the
     # newest dated entry of runtime/interpreter_enable.json names a fallback route.
     "interpret-fallback": {"operations": ("say",), "kind": "interpret-fallback"},
-    "media": {"operations": ("media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-list", "audio-remove", "video-audio-approve"), "kind": None},   # V1b2-2: a new video from the page; in no GRANTS list, in no default (the page keeps its ceiling)
+    "media": {"operations": ("media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve"), "kind": None},   # V1b2-2: a new video from the page; in no GRANTS list, in no default (the page keeps its ceiling)
     # V1d-1: a video from a messaging app (decision 14). In no default policy and in no GRANTS list: accept-config --widen turns it on.
     "media-phone": {"operations": ("video-phone-in", "video-phone-start", "video-phone-reply", "video-phone-run", "video-phone-fetch"), "kind": None},
 }
@@ -1439,7 +1445,7 @@ SENDERS_KEY = "senders"                            # POL-2: in the LOADED policy
 EFFECT_CHANNELS = ("terminal", "page")             # the channels an effect may be approved from (decision D8, extended)
 LAN_REFUSED_EFFECTS = ("deliver",)                 # VD18 kept by decision 14: an approval of these effect words that arrives on the LAN socket of --lan is refused (runtime/service.py)
 LAN_REFUSED = "this approval is not taken from the page opened over the local network: approve it on this computer's page or in the terminal"
-LAN_REFUSED_OPS = ("media-in", "video-download", "video-still", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-import", "audio-remove", "video-audio-approve")    # VD18 (limit L68): recorded media and a rendered video cross the loopback socket only (runtime/service.py); V9b-3a (L75): a search that sends words off the computer, a fetch and the approval of the media set are never taken over the local network (the sheet's own PNGs may cross); V9b-3b (L78, L80): the web search and the approval of one file found on the web are the same
+LAN_REFUSED_OPS = ("media-in", "video-download", "video-still", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-import", "audio-remove", "video-audio-approve", "video-draft-approve")    # VD18 (limit L68): recorded media and a rendered video cross the loopback socket only (runtime/service.py); V9b-3a (L75): a search that sends words off the computer, a fetch and the approval of the media set are never taken over the local network (the sheet's own PNGs may cross); V9b-3b (L78, L80): the web search and the approval of one file found on the web are the same
 LAN_REFUSED_MEDIA = "a recording or a video is not sent over the local network: open this computer's own page (http://127.0.0.1) to upload or download it"
 INSTRUCTIONS_CHANNELS = ("terminal", "page")       # the channels that write the person's standing instructions BY DEFAULT (limit L40; a later package of channel policies makes it a grant): the rows instructions-set and instructions-add list exactly these (a literal each, as the table is read by ast.literal_eval; a test compares), and no policy widens a row's channels
 PROFILE_CHANNELS = ("terminal", "page")            # the channels that write an agent's profile BY DEFAULT (limit L40, AC1; as INSTRUCTIONS_CHANNELS: the rows profile-set, profile-accept and profile-reject list exactly these, a literal each, and a test compares)
@@ -1755,6 +1761,12 @@ def not_enabled(name: str, channel: str) -> str:
         places = [words for place, words in (("terminal", "in the terminal"), ("page", "on the page")) if place in row["channels"]]
         return f"/{name} is done " + " or ".join(places) if places else f"/{name} is not done on this channel"
     return f"/{name} is not enabled for this channel; the project's configuration (channels.{channel}) turns it on"
+
+
+def preview_held(policy, sender) -> bool:
+    """Whether a messaging sender holds the grant under which a preview of a delivery, and a draft of a new video, goes to a phone (`messaging-preview`): the sender's profile covers the approval
+    of a delivery. The one rule of runtime/ops_media_consent.py `require` and of the step seams' `draft_seen_by`, here so that neither imports the other."""
+    return bool(isinstance(sender, str) and sender) and refusal("approve", "messaging", policy, "effect:deliver", sender=sender) is None
 
 
 def refusal(op_name: str, channel: str, policy, kind: str | None = None, go_ahead: bool = False, sender=None):

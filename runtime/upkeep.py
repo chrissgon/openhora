@@ -418,10 +418,20 @@ def _sweep_attachment_folder(data_fd: int, name: str, keep: set, now: float, dry
 # --- 3b. the media store (decision 12) ---------------------------------------------------------------------------------------
 
 
+def _render_pending(ctx: dict, task_id) -> bool:
+    """Whether a video task has made its draft and has not saved its render as done (VQ-P11-2): a process that died between the render and its save resumes needing the draft and the word on it, so the
+    retention does not sweep them yet. A task that cannot be read, or has no step state, is not pending."""
+    try:
+        found = (ctx["store"].task_get(ctx["conn"], int(task_id)).get("step_state") or {}).get("steps") or {}
+    except Exception:      # an unreadable task is swept as before
+        return False
+    return (found.get("draft") or {}).get("status") == "done" and (found.get("render") or {}).get("status") != "done"
+
+
 def sweep_media(ctx: dict, *, now: float) -> dict:
     """The retention of the media store (decision 12, runtime/media.py): purge what is due, never a recording whose task is running."""
     data_dir = ctx["cfg"]["data_dir"]
-    done = media.purge(data_dir, now=now, busy=lambda task_id: task_lock_held(data_dir, task_id))
+    done = media.purge(data_dir, now=now, busy=lambda task_id: task_lock_held(data_dir, task_id), render_pending=lambda task_id: _render_pending(ctx, task_id))
     done["removed"] = list(done["removed"]) + sweep_storyboards(data_dir, now=now)
     credits = media_stock.purge_credits(data_dir, now=now)      # V9b-3a, limit L77: the credits records last written a year ago
     done["removed"] += [{"credits": "record", "what": "all"} for _ in range(credits)]

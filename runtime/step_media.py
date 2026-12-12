@@ -17,6 +17,10 @@
   base            the renderer's `base` on the edited transcript, the confirmed retakes cut, the project's theme from its identity
   align           the renderer's `align` on it, the person's anchors over the match, then the person's added animations appended (VD15)
   check           the renderer's `check` (schema, bounds, hardening, credential shapes)
+  draft           a side step (VQ-P11): the renderer's `draft` of the same edit, small and fast, `draft-<sha12>.mp4` (a file kind of its own, never a render); an engine that cannot draft, or a
+                  draft that fails, is `skipped` with its code and the video goes on: its engine calls, the render's argv and `render.json` are what they were
+  draft-review    STOP, only when a draft was made: "Look at the draft". The person's word "render it" is the approval of this draft by its hash and its inputs (runtime/ops_draft.py,
+                  runtime/draft_set.py); a change of the captions or the media answers the stop and the video goes back to `remap`, its draft deleted and a new one made after `check`
   render          the renderer's `render`: the file `render-<sha12>.mp4`, verified in a fresh container by the renderer itself
   cover           the renderer's `cover`
   verify          the renderer's `verify` on the stored file against the platform's spec
@@ -27,6 +31,13 @@
                   captions were edited, or the render changed) renders again and asks again.
                   The document's preview is the render itself when it is at most 15 MiB, else the side step's copy, else none; a
                   preview is what lets a messaging app show and approve the delivery (decision 14).
+
+The draft (VQ-P11-2): `draft` hands the engine what `render` hands it (the edit list, the beats, the recording, the approved pictures and sounds, the platform file for the document checks) and
+validates the answer as `render` does (the closed shape, the name `draft-<sha12>.mp4` bound to its sha256, the profile `draft`, a stored file with that hash). It writes `draft.json` (the answer's
+facts and the hash of the inputs it was drawn from, runtime/draft_set.py) and keeps nothing else. `draft-review` waits only when a draft is in the state; `continue` passes it only when
+`draft-approved.json` approves this draft by its sha256 and the inputs hash (`draft_not_approved`; `draft_changed` when an input changed, `draft_missing` when the file is gone), and `render` checks all
+of it again with the pictures and sounds it hands over. The final render deletes the draft, its record and its approval. A draft is not a render: nothing here reads a `draft-` name where a `render-`
+one is required (`RENDER_NAME` is the one pattern the render's record, the delivery and the effect accept), and the draft's approval is a file of its own that no delivery step reads.
 
 Limit L30, in the structure of this file: it imports no module that calls a provider. The engine (`transcriber:speech` and `renderer:video`, a closed
 list of verbs) and the store of recordings are asked of `ctx.services` (`media_engine`, `media_store`; runtime/ops_step_seams.py). Every file name
@@ -63,6 +74,7 @@ if HERE not in sys.path:
 import audio_set  # noqa: E402  (pure: the sounds' set document and its hash)
 import captions  # noqa: E402
 import deliver_document  # noqa: E402
+import draft_set  # noqa: E402  (pure: the draft's record, its inputs and the approval of it)
 import publish_document  # noqa: E402
 import steps  # noqa: E402
 import theme  # noqa: E402
@@ -71,7 +83,7 @@ import workcopy  # noqa: E402
 KEYS = ("media", "post")
 GATE_STEP = "deliver"
 ORDER = ("take", "transcribe", "analyse", "still", "retakes", "align-proposal", "review", "remap", "base", "align", "check",
-         "render", "cover", "verify", "preview", "scan", "document", GATE_STEP)
+         "draft", "draft-review", "render", "cover", "verify", "preview", "scan", "document", GATE_STEP)
 DEFAULT_TRANSCRIBER_MODEL = "small"      # the model a project that names none transcribes with: a name pinned in providers/transcriber/models.json (the maintainer's word is pending)
 DEFAULT_LANGUAGE = "pt"                  # whisper's code for pt-BR; the project's `media.language` when set (OPEN-8)
 ID = re.compile(r"[0-9a-f]{16}")         # = media.ID
@@ -81,6 +93,12 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 RENDER_NAME = re.compile(r"render-[0-9a-f]{12}\.mp4")
 STILL_NAME = re.compile(r"still-[0-9a-f]{12}\.png")
 PREVIEW_NAME = re.compile(r"preview-[0-9a-f]{12}\.mp4")
+DRAFT_NAME = draft_set.NAME      # VQ-P11: the draft's file name; never accepted where RENDER_NAME is
+DRAFT_PATTERN, DRAFT_JSON, DRAFT_APPROVED = draft_set.NAME_PATTERN, draft_set.RECORD, draft_set.APPROVED      # the store removes a draft by these (= media.DRAFT, media.DRAFT_FILES; a test compares)
+DRAFT_BACK = "The captions were changed; a new draft will be made."      # the answer a change of the captions gives the stop `draft-review` (runtime/ops_media_edit.py): the StopRule's `back`
+DRAFT_STEP = "draft-review"
+DRAFT_NEXT = "open the page, watch the draft and press Render it, or change the captions"
+DRAFT_DONE_NEXT = "the draft no longer matches the edit: open the caption review again, so that a new draft is made"
 # The patterns the store removes by (media.STILL, media.RENDER, media.COVER, media.PREVIEW), as the strings it compiles.
 STILL_PATTERN, RENDER_PATTERN, COVER_PATTERN = r"still-[0-9a-f]{12}\.png", r"render-[0-9a-f]{12}\.mp4", r"cover-[0-9a-f]{12}\.png"
 PREVIEW_PATTERN = r"preview-[0-9a-f]{12}\.mp4"
@@ -119,10 +137,16 @@ SCAN_LINE_MAX, SCAN_LINES_MAX, SCAN_QR_MAX, SCAN_QR_TEXT_MAX = 160, 8, 4, 120   
 SCAN_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9]{1,11}")
 SCAN_FRAMES_MAX = 10 ** 7
 TIMEOUTS = {"transcribe": 1800 + 120, "analyse": 900 + 60, "retakes": 300, "align-proposal": 300, "base": 300, "align": 300,
-            "check": 300, "render": 2400 + 300, "cover": 300, "still": 300, "verify": 300, "preview": 1200, "scan": 600 + 60}
+            "check": 300, "draft": 900 + 300 + 120, "render": 2400 + 300, "cover": 300, "still": 300, "verify": 300, "preview": 1200, "scan": 600 + 60}
+# `draft` 900 + 300 + 120 s: the renderer's own draft limit (900 s), plus the `draft-verify` job (300 s, as the render's own pattern 2400 + 300 adds for its verify), plus the container's start and the copy-out
+# of the file (120 s). Measured in the renderer's image at 8 cores on the real-size case: the draft took 230.9 s and the render 705.1 s (0.33), and 0.37 on the short case; the limit is about five times the
+# measured draft and a stuck draft still ends well before a render's.
 SERVICE_CODES = {"not_configured": "not_configured", "engine_failed": "engine_failed", "refused": "engine_refused", "not_found": "recording_missing",
                  "stale": "recording_missing", "taken": "recording_taken", "delivered": "recording_delivered", "unreadable": "recording_unreadable"}
 REVIEW_NEXT = "Edit the captions, then continue."
+DRAFT_REVIEW_NEXT = "Render it when the draft is right."
+DRAFT_ON_PAGE_LINE = "The draft can be seen on this computer's page; answer there, or press Render it."
+DRAFT_VERDICT_LINE = "Answer `continue` to render this draft, or change the captions or media to make a new one."
 ENGINE_NEXT = {"not_configured": "set up the transcriber and the renderer this project uses (media.renderer in docs/workbench/runtime.json: auto means ffmpeg, the one renderer (the name hyperframes is read as ffmpeg); the README files give the commands, run by you), or name the other renderer there and accept the file, then start the task again"}
 
 
@@ -801,6 +825,161 @@ def _check(ctx: steps.Context, state: dict) -> dict:
     return {"ok": True, "out_seconds": _num(done.get("out_seconds"))}
 
 
+def _edit_flags(store, rid: str, state: dict, pictures: dict, sounds: dict) -> list:
+    """The flags `render` and `draft` share: the edit list, the beats, the recording, the folder, the platform file (for the render's own document checks), the vocabulary, then each
+    approved picture a beat draws and each approved sound, by id, with the sha256 the approval recorded (the engine checks it at intake)."""
+    flags = ["--edl", _asked(store.path, rid, EDL), "--beats", _asked(store.path, rid, BEATS),
+             "--in", _asked(store.raw, rid), "--out", _asked(store.folder, rid),
+             "--platform-file", _asked(store.platform_path, _platform(state)),
+             "--vocabulary", _asked(store.reference, VOCABULARY)]
+    for slot, found in sorted(pictures.items()):
+        flags += ["--asset", f"{slot}={found['path']}", "--asset-sha256", f"{slot}={found['asset']['sha256']}"]
+    for name, found in sorted(sounds.items()):
+        flags += ["--audio", f"{name}={found['path']}", "--audio-sha256", f"{name}={found['item']['sha256']}"]
+    return flags
+
+
+# --- the draft (VQ-P11-2) -----------------------------------------------------------------------------------------------------
+
+
+def _file_sha(store, rid: str, name: str):
+    """The sha256 of a work file, or None when it is not there."""
+    return _asked(store.sha256, rid, name) if _exists(store, rid, name) else None
+
+
+def _now_files(store, rid: str) -> dict:
+    """The parts of a draft's inputs that a file of the recording's folder tells, as they are now (draft_set.FILE_KEYS)."""
+    return {"edl": _asked(store.sha256, rid, EDL), "beats": _asked(store.sha256, rid, BEATS), "stock_approval": _file_sha(store, rid, STOCK_APPROVED),
+            "audio_approval": _file_sha(store, rid, AUDIO_APPROVED), "transcript": _file_sha(store, rid, EDITED), "review": _file_sha(store, rid, REVIEW)}
+
+
+def _draft_inputs(store, rid: str, state: dict, pictures: dict, sounds: dict) -> dict:
+    """The inputs a draft is drawn from, as draft_set.inputs_doc holds them: the edit list and the beats as stored, the approved pictures and sounds handed over, the files that approve the media
+    set and the sounds, the edited transcript and the review, and the vocabulary and the platform file the draft is handed."""
+    now = _now_files(store, rid)
+    return draft_set.inputs_doc(now["edl"], now["beats"],
+                                [{"slot": slot, "sha256": found["asset"]["sha256"]} for slot, found in pictures.items()],
+                                [{"id": name, "sha256": found["item"]["sha256"]} for name, found in sounds.items()],
+                                now["stock_approval"], now["audio_approval"], now["transcript"], now["review"],
+                                _asked(store.reference_sha256, VOCABULARY), _asked(store.platform_sha256, _platform(state)))
+
+
+def _draft_record(store, rid: str):
+    """`draft.json` as the step wrote it, or a StepFailure `draft_missing` when it is not there or is not that."""
+    found = _optional_json(store, rid, DRAFT_JSON)
+    if not draft_set.check_record(found):
+        raise steps.StepFailure("draft_missing", "draft", "", DRAFT_DONE_NEXT)
+    return found
+
+
+def _draft_held(store, rid: str, inputs=None) -> dict:
+    """The record of the draft when the person's word holds: `draft-approved.json` approves this draft's sha256 and its inputs hash, the file is still the one that was drawn, and the files that
+    tell the inputs are what they were (with `inputs`, every part of them). `draft_missing` (no record, no file), `draft_not_approved` (no approval of this draft), `draft_changed` (an input or the file
+    changed). The check of the person's word on a draft; it reads a draft and never a render."""
+    record = _draft_record(store, rid)
+    if not _exists(store, rid, record["name"]) or _asked(store.sha256, rid, record["name"]) != record["sha256"]:
+        raise steps.StepFailure("draft_missing", "draft", "", DRAFT_DONE_NEXT)
+    if not draft_set.approval_matches(_optional_json(store, rid, DRAFT_APPROVED), record):
+        raise steps.StepFailure("draft_not_approved", "draft", "", DRAFT_NEXT)
+    if draft_set.changed_files(record, _now_files(store, rid)) or (inputs is not None and inputs != record["inputs"]):
+        raise steps.StepFailure("draft_changed", "draft", "", DRAFT_DONE_NEXT)
+    return record
+
+
+def _render_of_these_inputs(store, rid: str, inputs_sha: str) -> bool:
+    """Whether `render.json` names a render that is in the recording's folder, whole, and that was made under a draft with these inputs (its `draft_inputs_sha256`)."""
+    record = _optional_json(store, rid, RENDER_JSON)
+    if not isinstance(record, dict) or record.get("draft_inputs_sha256") != inputs_sha:
+        return False
+    name, digest = record.get("name"), record.get("sha256")
+    return isinstance(name, str) and bool(RENDER_NAME.fullmatch(name)) and isinstance(digest, str) and _exists(store, rid, name) and _asked(store.sha256, rid, name) == digest
+
+
+def _draft_due(state: dict) -> bool:
+    """The draft is made after `check` and before the review of it, once a cycle: not again after it was done or skipped (a redo prepares it again), and never once the render is done."""
+    return steps.step_status(state, "check") == "done" and steps.step_status(state, "draft") not in ("done", "skipped") and steps.step_status(state, "render") != "done"
+
+
+def _draft(ctx: steps.Context, state: dict) -> dict:
+    """A side step: the renderer's `draft` of the edit `render` will make. An engine that cannot draft (`draft_unsupported`) and any failure is `skipped` with its code, and the video goes on
+    as before (decision 4 of VQ-P11): the review shows the storyboard alone and the render starts with no wait."""
+    store, engine, rid = _handles(ctx)
+    pictures = _drawn_pictures(ctx, store, rid, "asset_not_approved")
+    review = _load_review(store, rid)
+    sounds = _audio_items(ctx, store, rid, review, state, "audio_not_approved")
+    flags = _edit_flags(store, rid, state, pictures, sounds)
+    try:
+        done = engine.call("renderer:video", "draft", flags, TIMEOUTS["draft"])
+    except steps.StepFailure:
+        raise
+    except Exception as e:      # the engine's own failure: a closed code (a refusal that names `draft_unsupported` keeps that word)
+        code = getattr(e, "code", "")
+        if code == "refused" and str(getattr(e, "reason", "")).split(" ")[0] == "draft_unsupported":
+            raise steps.StepFailure("draft_unsupported", "draft") from None
+        raise steps.StepFailure(SERVICE_CODES.get(code, "engine_failed"), "draft", "media") from None
+    done = done if isinstance(done, dict) else {}
+    name, digest = str(done.get("file") or ""), done.get("sha256")
+    if os.path.basename(str(done.get("path") or "")) != name:
+        raise steps.StepFailure("provider_output_invalid", "draft")
+    if not DRAFT_NAME.fullmatch(name) or not isinstance(digest, str) or not SHA256.fullmatch(digest) or name[6:18] != digest[:12]:      # never a render's name: a `render-` name is refused here
+        raise steps.StepFailure("provider_output_invalid", "draft")
+    if done.get("profile") != "draft" or done.get("verified") is not True or done.get("platform_checked") is not True:
+        raise steps.StepFailure("provider_output_invalid", "draft")
+    size = done.get("bytes")
+    output = done.get("output") if isinstance(done.get("output"), dict) else {}
+    seconds = _num(output.get("duration")) or _num(done.get("out_seconds"))
+    if type(size) is not int or size < 1 or seconds is None or seconds <= 0:
+        raise steps.StepFailure("provider_output_invalid", "draft")
+    _asked(store.path, rid, name)      # the file is in the recording's folder
+    if _asked(store.sha256, rid, name) != digest:
+        raise steps.StepFailure("draft_differs", "draft")
+    record = draft_set.make_record(name, digest, size, seconds, _draft_inputs(store, rid, state, pictures, sounds))
+    _asked(store.write, rid, DRAFT_JSON, _dump(record))
+    return {"name": name, "sha256": digest, "size": size, "inputs_sha256": record["inputs_sha256"]}
+
+
+def _draft_review_due(state: dict) -> bool:
+    """The person is asked about the draft only when one was made."""
+    return steps.step_status(state, "draft") == "done"
+
+
+def _draft_review_decision(ctx: steps.Context, state: dict) -> dict:
+    """The question "Look at the draft": fixed lines, never a word of the transcript."""
+    lines = ["A draft of the edit is ready: smaller and faster than the final video.",
+             "Watch it on this computer's page, or on your phone when this app may send videos.",
+             "If it is right, render it. To change something, change the captions: a new draft is made.",
+             DRAFT_REVIEW_NEXT]
+    store, _, rid = _handles(ctx)
+    return {"title": "Look at the draft", "body": "\n".join(lines), "payload": {"draft_sha256": _draft_record(store, rid)["sha256"], "inputs_sha256": _draft_record(store, rid)["inputs_sha256"]}}      # the question names the draft and the inputs its `continue` is the word for
+
+
+def _draft_ready(ctx: steps.Context, state: dict, found: dict):
+    """The check when the person answered `continue` at `draft-review`, from any channel: the answer is the person's word on the draft the question's payload names (its sha256 and its inputs
+    hash). When that draft is no longer the current record (a new one was made, the record or the file is gone) or an input changed since it was drawn, nothing is failed: BACK sends the video to
+    `remap`, which makes a new draft and asks again. Otherwise the approval is written, bound to that draft and inputs, as `video-draft-approve` writes it."""
+    store, _, rid = _handles(ctx)
+    record = _optional_json(store, rid, DRAFT_JSON)
+    if not draft_set.check_record(record) or not _exists(store, rid, record["name"]) or _asked(store.sha256, rid, record["name"]) != record["sha256"]:
+        return steps.BACK
+    if not store.draft_seen_by((found or {}).get("actor")):      # VQ-P11-2: the word counts only from someone who could see the draft: the terminal, the page on this computer, or a messaging sender who holds the preview
+        return steps.Ask(DRAFT_ON_PAGE_LINE)
+    named = (found or {}).get("payload") or {}
+    if named.get("draft_sha256") != record["sha256"] or named.get("inputs_sha256") != record["inputs_sha256"] or draft_set.changed_files(record, _now_files(store, rid)):
+        return steps.BACK
+    if not draft_set.approval_matches(_optional_json(store, rid, DRAFT_APPROVED), record):
+        _asked(store.write, rid, DRAFT_APPROVED, _dump(draft_set.make_approval(record, ctx.now(), ctx.task_id)))
+    _draft_held(store, rid)
+    return None
+
+
+def _forget_draft(store, rid: str) -> None:
+    """Delete the draft, its record and its approval once the final render exists (decision 1 of VQ-P11). A removal that fails leaves them to the store's retention, which removes a draft whose render exists."""
+    try:
+        store.remove(rid, [DRAFT_PATTERN, DRAFT_JSON, DRAFT_APPROVED])
+    except Exception:      # the render is made and recorded: a draft left behind is swept by media.purge
+        pass
+
+
 def _blocks_of(done: dict) -> list:
     """The blocks the renderer drew, as the delivery document holds them: a list of {id, sha256} sorted by id, at most BLOCKS_MAX."""
     found = done.get("blocks")
@@ -830,14 +1009,17 @@ def _render(ctx: steps.Context, state: dict) -> dict:
     pictures = _drawn_pictures(ctx, store, rid, "asset_not_approved")
     review = _load_review(store, rid)
     sounds = _audio_items(ctx, store, rid, review, state, "audio_not_approved")      # VQ-P5-2: the approval is checked again here, as a picture's is
-    flags = ["--edl", _asked(store.path, rid, EDL), "--beats", _asked(store.path, rid, BEATS),
-             "--in", _asked(store.raw, rid), "--out", _asked(store.folder, rid),
-             "--platform-file", _asked(store.platform_path, _platform(state)),
-             "--vocabulary", _asked(store.reference, VOCABULARY)]
-    for slot, found in sorted(pictures.items()):      # only an approved picture a beat draws is handed over, with the sha256 the set recorded (the engine checks it at intake)
-        flags += ["--asset", f"{slot}={found['path']}", "--asset-sha256", f"{slot}={found['asset']['sha256']}"]
-    for name, found in sorted(sounds.items()):      # each approved sound, by id, after the pictures, with the sha256 the approval recorded (the engine checks it at intake)
-        flags += ["--audio", f"{name}={found['path']}", "--audio-sha256", f"{name}={found['item']['sha256']}"]
+    flags = _edit_flags(store, rid, state, pictures, sounds)
+    held_inputs = None
+    if steps.step_status(state, "draft") == "done":      # VQ-P11: a draft was made for this edit, so the person's word on it is checked again here, with the inputs this call hands over; a draft that is gone or no longer the edit's sends the video back to `remap` (KIND.restarts)
+        inputs = _draft_inputs(store, rid, state, pictures, sounds)
+        held_inputs = draft_set.inputs_hash(inputs)
+        try:
+            _draft_held(store, rid, inputs)
+        except steps.StepFailure as failure:
+            if failure.code not in ("draft_missing", "draft_not_approved", "draft_changed") or not _render_of_these_inputs(store, rid, held_inputs):
+                raise      # the word is gone and no render of these inputs is there: back to `remap`
+            # a process died after the render and before its step was saved, and a pass of the retention took the draft: the render that is there was made from these inputs, so the edit is not redone
     done = _call(ctx, "renderer:video", "render", flags)
     name, digest = os.path.basename(str(done.get("path") or "")), done.get("sha256")
     if not RENDER_NAME.fullmatch(name) or not isinstance(digest, str) or not SHA256.fullmatch(digest) or name[7:19] != digest[:12]:
@@ -856,6 +1038,8 @@ def _render(ctx: steps.Context, state: dict) -> dict:
     blocks_sha = done.get("blocks_sha256")
     record = {"name": name, "sha256": digest, "size": size, "duration_ms": max(1, int(round(seconds * 1000))), "blocks": _blocks_of(done),
               "blocks_sha256": blocks_sha if isinstance(blocks_sha, str) and SHA256.fullmatch(blocks_sha) else None}
+    if held_inputs is not None:      # VQ-P11-2: the inputs of the draft the render was made under (a video with no draft keeps `render.json` as it was)
+        record["draft_inputs_sha256"] = held_inputs
     if pictures:      # what this render drew, kept with it: the delivery's assets and credits come from here, never from a set changed since
         found = _optional_json(store, rid, STOCK_SET) or {}
         credit_of = found.get("credit_of") if isinstance(found.get("credit_of"), dict) else {}
@@ -986,6 +1170,7 @@ def _effects_dropped(done: dict) -> list:
 def _cover(ctx: steps.Context, state: dict) -> dict:
     store, _, rid = _handles(ctx)
     render = _json(store, rid, RENDER_JSON)
+    _forget_draft(store, rid)      # VQ-P11: the final render exists and its step is saved (this step runs after it), so the draft, its record and the word on it are deleted; a process that died after the render and before its save finds the draft still there
     offset = _load_review(store, rid)["cover_offset_ms"]
     temporary = f"cover-{render['sha256'][:12]}.png"      # the engine writes here; the store then names the file by its own hash (the document's rule)
     _call(ctx, "renderer:video", "cover", ["--in", _asked(store.path, rid, render["name"]), "--offset-ms", str(offset),
@@ -1207,21 +1392,24 @@ def _cleaner(*names):
 
 
 CLEANUP = {"transcribe": (TRANSCRIPT,), "analyse": (ANALYSIS,), "still": (STILL_PATTERN,), "retakes": (PROPOSAL_EDL,),
+           "draft": (DRAFT_PATTERN, DRAFT_JSON, DRAFT_APPROVED),      # VQ-P11: a draft of an edit that starts over goes with it, with its record and the word on it
            "align-proposal": (PROPOSAL_BEATS, EDITED, REVIEW, AUDIO_APPROVED),      # new words start the review over (and the sounds' approval with it)
            "base": (EDL,), "align": (BEATS,), "render": (RENDER_PATTERN, RENDER_JSON), "cover": (COVER_PATTERN,), "verify": (VERIFY_JSON,),
            "preview": (PREVIEW_PATTERN,), "scan": (SCAN_JSON, SCAN_MEDIA)}
 
 EXECUTORS = {"take": _take, "transcribe": _transcribe, "analyse": _analyse, "still": _still, "retakes": _retakes, "align-proposal": _align_proposal,
-             "remap": _remap, "base": _base, "align": _align, "check": _check, "render": _render, "cover": _cover, "verify": _verify,
+             "remap": _remap, "base": _base, "align": _align, "check": _check, "draft": _draft, "render": _render, "cover": _cover, "verify": _verify,
              "preview": _preview, "scan": _scan, "document": _document}
 
 KIND = steps.register(steps.Kind(
     name="media",
     order=ORDER,
     executors=EXECUTORS,
-    stops=("review",),
-    decisions={"review": _review_decision},
-    side_steps={"still": _still_due, "preview": _preview_due, "scan": _scan_due},
+    stops=("review", "draft-review"),
+    decisions={"review": _review_decision, "draft-review": _draft_review_decision},
+    stop_rules={"draft-review": steps.StopRule(due=_draft_review_due, back=("remap", DRAFT_BACK), ready=_draft_ready, verdict_line=DRAFT_VERDICT_LINE)},
+    restarts={("render", "draft_missing"): "remap", ("render", "draft_changed"): "remap", ("render", "draft_not_approved"): "remap"},      # the person's word on a draft that is gone or no longer the edit's: a new draft, not a failure
+    side_steps={"still": _still_due, "draft": _draft_due, "preview": _preview_due, "scan": _scan_due},
     cleanup={name: _cleaner(*names) for name, names in CLEANUP.items()},
     gates={GATE_STEP: steps.Gate(word=deliver_document.WORD, open=_open, redo="remap")},
     footprint=lambda args: (),

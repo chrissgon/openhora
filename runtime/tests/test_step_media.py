@@ -24,8 +24,8 @@ FRESH = "0123456789abcdef"
 def test_the_kind_registers_in_vd10s_order_with_the_gate_redoing_remap_and_no_footprint_and_not_unattended():
     kind = steps.kind_of("media")
     assert kind.order == ("take", "transcribe", "analyse", "still", "retakes", "align-proposal", "review", "remap", "base", "align", "check",
-                          "render", "cover", "verify", "preview", "scan", "document", "deliver")
-    assert kind.stops == ("review",) and set(kind.side_steps) == {"still", "preview", "scan"} and kind.unattended is False and kind.effectful == ()
+                          "draft", "draft-review", "render", "cover", "verify", "preview", "scan", "document", "deliver")
+    assert kind.stops == ("review", "draft-review") and set(kind.side_steps) == {"still", "draft", "preview", "scan"} and kind.unattended is False and kind.effectful == ()
     assert kind.gates["deliver"].redo == "remap" and kind.gates["deliver"].word == "deliver" and kind.footprint({"media": FRESH, "post": POST}) == ()
 
 
@@ -128,8 +128,8 @@ def test_the_steps_after_the_review_call_the_engine_with_their_arguments_and_wri
     engine = world["engine"]
     folder = media.folder_of(world["data"], world["rid"])
     platform = os.path.join(os.path.dirname(ops_step_seams.__file__), "..", "shared", "references", "platforms", "instagram.json")
-    assert [c["verb"] for c in engine.calls][5:] == ["base", "align", "check", "render", "cover", "verify", "scan"]
-    base, align, check, render, cover, verify, _scan = engine.calls[5:]
+    assert [c["verb"] for c in engine.calls][5:] == ["base", "align", "check", "draft", "render", "cover", "verify", "scan"]
+    base, align, check, _draft, render, cover, verify, _scan = engine.calls[5:]      # VQ-P11-2: the fake engine cannot draft, so the draft is asked and skipped, and the rest is as it was
     assert base["args"][:8] == ["--transcript", os.path.join(folder, "transcript.edited.json"), "--analysis", os.path.join(folder, "analysis.json"),
                                 "--out", os.path.join(folder, "edl.json"), "--retakes", "propose"] and "--confirm" not in base["args"]
     assert flag(align["args"], "--edl") == os.path.join(folder, "edl.json") and flag(align["args"], "--out") == os.path.join(folder, "beats.json")

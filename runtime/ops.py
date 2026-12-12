@@ -1514,7 +1514,7 @@ from ops_mailbox import mail_archive, mail_draft, mail_mark, mail_move, mail_tra
 import ops_steps  # noqa: E402  (the step task's run and its brake; this file re-exports `run_step` below)
 from ops_steps import run_step  # noqa: E402,F401
 from ops_media import captions_edit, captions_read, media_in, media_list, video_download, video_new, video_run, video_still  # noqa: E402,F401  (V1b2: the media operations)
-from ops_media_preview import video_preview  # noqa: E402,F401  (V1d-2: the preview of a delivery for a messaging app; a helper, not an operation)
+from ops_media_preview import video_preview, video_draft_preview  # noqa: E402,F401  (V1d-2: the preview of a delivery for a messaging app; a helper, not an operation)
 from ops_media_catalogue import video_catalogue  # noqa: E402,F401  (V1b3: the catalogue of animations)
 from ops_media_storyboard import video_storyboard, video_storyboard_file  # noqa: E402,F401  (V5-1: the storyboard of a short-video post)
 from ops_media_watch import video_watch  # noqa: E402,F401  (V1c-3: watching a video before its delivery)
@@ -1523,6 +1523,7 @@ from ops_media_cloud import video_phone_fetch  # noqa: E402,F401  (V1d-3: a reco
 from ops_media_remove import media_remove  # noqa: E402,F401  (media-remove: one recording removed for good)
 from ops_media_stock import video_credits, video_media_approve, video_render_scan, video_media_fetch_picks, video_media_find, video_media_sheet_file  # noqa: E402,F401  (V9b-3a: the licensed pictures of a video)
 from ops_audio import audio_import, audio_list, audio_remove, video_audio_approve  # noqa: E402,F401  (VQ-P5-2: the person's own sounds and the approval of a video's sounds)
+from ops_draft import video_draft_approve  # noqa: E402,F401  (VQ-P11-2: the person's word on the draft of a video)
 from ops_media_websearch import video_media_approve_asset, video_media_websearch  # noqa: E402,F401  (V9b-3b: the pictures of a video found on the open web)
 from ops_media_scan_explain import video_media_scan_explain  # noqa: E402,F401  (P9-a3: the text found in a video's pictures, explained on request)
 from ops_references import reference_add, reference_list, reference_read, reference_remove, reference_video  # noqa: E402,F401  (V7b: the reference videos, terminal only)
