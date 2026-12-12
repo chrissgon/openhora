@@ -517,8 +517,7 @@ def test_f14_the_carousel_over_the_blurred_shot_and_the_card_over_the_sharp_one_
 def library_audio(lab, name, args):
     """A file of the sound library made by the host's own `audio-normalise` verb from a lavfi tone or noise: (path, sha256)."""
     src = lab.folder / ("%s-source.wav" % name)
-    done = subprocess.run([K.FFMPEG, "-y", "-v", "error", "-nostdin", *args, str(src)], capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr[-500:]
+    in_image(lab.common, ["-y", "-v", "error", "-nostdin", *args, "/out/%s-source.wav" % name], lab.folder)
     rc, out, err = host("ffmpeg", "audio-normalise", "--in", src, "--out", lab.folder / ("lib-" + name))
     assert rc == 0, err
     return out["path"], out["sha256"]
