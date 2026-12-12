@@ -378,10 +378,20 @@ export function createCaptionReview(env) {
       if (mine !== generation) return;
       const listed = await env.api.pending(project());
       const rows = Array.isArray(listed) ? listed : (listed && Array.isArray(listed.pending) ? listed.pending : []);
-      const row = rows.find((r) => r && r.task_id === task && r.kind === "question");
+      let row = null;
+      let asked = false;
+      for (const r of rows.filter((x) => x && x.task_id === task && x.kind === "question")) {      // the question of the draft that was approved, never the first open question
+        asked = true;
+        const whole = await env.api.pendingItem(project(), r.id);
+        if (mine !== generation) return;
+        if (whole && whole.payload && whole.payload.draft_sha256 === draftSha) {
+          row = r;
+          break;
+        }
+      }
       if (mine !== generation) return;
       if (!row) {
-        notice = NO_REVIEW;
+        notice = asked ? DRAFT_STALE_LINE : NO_REVIEW;      // no open question names this draft: nothing is answered, and the current draft is loaded below
       } else {
         await env.api.answer(project(), row.id, "continue");
         if (mine !== generation) return;

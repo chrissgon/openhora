@@ -195,3 +195,25 @@ def test_the_sentences_exist_in_both_languages_and_the_card_body_is_the_steps_ow
         assert "{size}" not in phrases.text("VID_DRAFT", {"language": tag}, size="2 MiB")
     step_media = st.load("step_media")
     assert phrases.text("BODY_VIDEO_DRAFT", {"language": "en"}).startswith("A draft of the edit is ready")
+
+
+def test_a_continue_from_a_sender_who_answers_but_holds_no_preview_is_not_the_word_and_the_stop_asks_again(world):
+    grant(world, policy=("read", "answer", "media-phone"))      # may answer, never saw the draft: the draft goes to a phone only under the grant of the preview
+    task = to_draft(world)
+    [item] = open_items(world, task)
+    ops.answer(world["path"], item["id"], "continue", channel="messaging", sender=SENDER)
+    out = run_task(world, task)
+    assert out["ok"] is True and out["stopped"] == "draft-review" and not world["engine"].of("render"), out
+    [again] = open_items(world, task)
+    assert again["id"] != item["id"] and again["body"].startswith("The draft can be seen on this computer's page; answer there, or press Render it.") and not work_file(world, "draft-approved.json").exists()
+    ops.answer(world["path"], again["id"], "continue", channel="terminal")
+    assert run_task(world, task)["stopped"] == "deliver"
+
+
+def test_a_continue_from_a_sender_who_holds_the_preview_is_the_word_and_the_render_starts(world):
+    grant(world)
+    task = to_draft(world)
+    [item] = open_items(world, task)
+    ops.answer(world["path"], item["id"], "continue", channel="messaging", sender=SENDER)
+    out = run_task(world, task)
+    assert out["ok"] is True and out["stopped"] == "deliver" and len(world["engine"].of("render")) == 1, out

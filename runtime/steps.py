@@ -193,6 +193,12 @@ class Gate:
 
 
 @dataclasses.dataclass(frozen=True)
+class Ask:
+    """What a StopRule `ready` answers when a `continue` is not the word on the stop: `line` leads the question that is asked again."""
+    line: str
+
+
+@dataclasses.dataclass(frozen=True)
 class StopRule:
     """What a stop of a kind does besides asking the person (VQ-P11). Every part is optional; a stop with no rule asks every time and goes on at `continue`.
 
@@ -200,9 +206,11 @@ class StopRule:
     back   (step, answer): an answer to the stop that is exactly `answer` (a code wrote it: an edit of the captions) prepares the task again from `step` and the run goes on from
            there; `step` is an earlier step that is not a stop or a side step
     verdict_line  the closing line of the stop's question in place of VERDICT_LINE (a stop whose `continue` means something the generic line does not say)
-    ready  function(ctx, state, found) -> None or BACK: called when the person answered `continue` (`found` is the answered decision, its payload names what the answer is about), before the
-           stop is recorded `done`; BACK sends the task to the rule's `back` step (the answer is about something that is no longer there), and a StepFailure it raises fails the stop, so the
-           answer passes nothing (the decision is handled, and a retry of the task asks again)
+    ready  function(ctx, state, found) -> None, BACK or Ask: called when the person answered `continue` (`found` is the answered decision: its payload names what the answer is about, its
+           `actor` says who answered), before the stop is recorded `done`; BACK sends the task to the rule's `back` step (the answer is about something that is no longer there; a rule with
+           no `back` that answers BACK is a programming error and raises), `Ask(line)` says the answer is not the word on this stop (it came from someone who could not see what it is about):
+           the stop asks again, with `line` before the question, and fails nothing; a StepFailure it raises fails the stop, so the answer passes nothing (the decision is handled, and a
+           retry of the task asks again)
     """
 
     due: Callable = None
@@ -276,7 +284,8 @@ def check_kind(kind: Kind) -> None:
 
 
 def _check_stop_rules(kind: Kind, order: tuple) -> None:
-    """The rules of the stops (VQ-P11): each names a stop of the kind, and a `back` names an earlier step that is neither a stop nor a side step."""
+    """The rules of the stops (VQ-P11): each names a stop of the kind, and a `back` names an earlier step that is neither a stop nor a side step. The `restarts` of a kind are checked
+    here too: each key is a step that runs an executor and a failure code, each target an earlier step that is neither a stop nor a side step."""
     for name, rule in kind.stop_rules.items():
         if name not in kind.stops or not isinstance(rule, StopRule):
             raise ValueError(f"step kind {kind.name}: a stop rule is for a stop, and is a StopRule: {name}")
@@ -284,6 +293,12 @@ def _check_stop_rules(kind: Kind, order: tuple) -> None:
             ok = isinstance(rule.back, tuple) and len(rule.back) == 2 and isinstance(rule.back[1], str) and rule.back[1].strip() and rule.back[0] in order[:order.index(name)]
             if not ok or rule.back[0] in kind.side_steps or rule.back[0] in kind.stops:
                 raise ValueError(f"step kind {kind.name}: the `back` of {name} is (an earlier step that is not a stop or a side step, the answer)")
+    for key, target in kind.restarts.items():
+        ok = isinstance(key, tuple) and len(key) == 2 and isinstance(key[0], str) and isinstance(key[1], str) and key[1] and key[0] in kind.executors and key[0] in order and key[0] not in kind.side_steps
+        if not ok:
+            raise ValueError(f"step kind {kind.name}: a `restarts` key is (a step of the kind that runs an executor, a failure code): {key!r}")
+        if target not in order[:order.index(key[0])] or target in kind.side_steps or target in kind.stops:
+            raise ValueError(f"step kind {kind.name}: the `restarts` target of {key[0]} is an earlier step that is not a stop or a side step: {target!r}")
 
 
 def _check_effects(kind: Kind, order: tuple) -> None:
@@ -552,19 +567,25 @@ def _stop_at(ctx: Context, kind: Kind, state: dict, name: str):
             return RESTART
         verdict = verdict_of(found.get("answer"))
         if verdict == CONTINUE:
-            if rule is not None and rule.ready is not None and _guarded(name, rule.ready, ctx, state, found) == BACK and rule.back is not None:
+            checked = _guarded(name, rule.ready, ctx, state, found) if rule is not None and rule.ready is not None else None
+            if isinstance(checked, str) and checked == BACK:
+                if rule.back is None:
+                    raise ValueError(f"step kind {kind.name}: the stop {name} answered BACK from `ready` and has no `back` step")      # a programming error, never a pass
                 prepare_again(ctx, kind, state, rule.back[0])
                 return RESTART
-            state["steps"][name] = {"status": "done", "at": ctx.now(), "result": {}}
-            state["decisions"].pop(name, None)
-            state["failure"] = None
-            ctx.save(state)
-            return None
-        if verdict == STOP_WORD:
+            if not isinstance(checked, Ask):
+                state["steps"][name] = {"status": "done", "at": ctx.now(), "result": {}}
+                state["decisions"].pop(name, None)
+                state["failure"] = None
+                ctx.save(state)
+                return None
+            lead = checked.line.strip() + "\n\n"      # the answer was not the word on this stop: it is asked again, with the line first
+        elif verdict == STOP_WORD:
             if name in kind.rejected:
                 _guarded(name, kind.rejected[name], ctx, state)
             raise StepFailure("rejected", name[:40], "", "retry the task to be asked again, or prepare the step again")
-        lead = NOT_A_VERDICT
+        else:
+            lead = NOT_A_VERDICT
     built = _guarded(name, kind.decisions[name], ctx, state)
     pending = {"kind": "question", "title": built["title"], "body": lead + built["body"] + "\n\n" + ((rule.verdict_line if rule is not None and rule.verdict_line else None) or VERDICT_LINE),
                "payload": {**(built.get("payload") or {}), "step": {"kind": kind.name, "step": name},

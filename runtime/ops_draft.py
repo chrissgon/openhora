@@ -86,15 +86,17 @@ def _void(ctx: dict, item: dict, rid: str) -> None:
         pass
 
 
-def _checked(ctx: dict, task_id):
-    """(task, state, rid, the open question, the record) of a video that waits at its draft, or a refusal."""
+def _checked(ctx: dict, task_id, void: bool = False):
+    """(task, state, rid, the open question, the record) of a video that waits at its draft, or a refusal. A record that is gone is `draft_missing`; only the approval (`void`) also answers the
+    question and removes the files, so that a read changes nothing."""
     task, rid, state = ops_media_stock._task(ctx, task_id)
     mode, item = ops_media_edit._where(ctx, task, state) if (task["state"] == "waiting" and steps.step_status(state, step_media.DRAFT_STEP) == "waiting") else (None, None)
     if mode != "draft":
         raise _fail("not_at_draft", NOT_AT_DRAFT)
     record = _record(ctx["cfg"]["data_dir"], rid)
     if record is None or _file_sha(ctx["cfg"]["data_dir"], rid, record["name"]) != record["sha256"]:
-        _void(ctx, item, rid)      # a draft that is gone is no dead end: the question is answered, and the next run of the video makes a new draft and asks again
+        if void:
+            _void(ctx, item, rid)      # a draft that is gone is no dead end: the question is answered, and the next run of the video makes a new draft and asks again
         raise _fail("draft_missing", "the draft is not there any more: run the video again to make a new one")
     return task, state, rid, item, record
 
@@ -118,11 +120,11 @@ def _approve(ctx: dict, task_id, task, rid: str, item: dict, record: dict, diges
 
 def video_draft_approve(project: str, task_id, hash=None, channel=None) -> dict:      # noqa: A002  (the flag is --hash)
     """The draft a new video waits at, for the person to look at and approve. Without `hash`: {"needed": True, "approved": whether this draft is approved, "draft": {...}, "inputs_sha256"}. With
-    `hash` equal to the draft's sha256: `draft-approved.json` is written and {"approved": True, "sha256", "name", "inputs_sha256"} is answered. `not_at_draft`, `draft_missing`, `stale_hash` and
+    `hash` equal to the draft's sha256: `draft-approved.json` is written and {"approved": True, "sha256", "name", "inputs_sha256"} is answered. `not_at_draft`, `draft_missing` (a read of it changes nothing; the approval answers the question), `stale_hash` and
     `draft_changed` (which voids the draft) are the refusals."""
     ctx = core.context(project)
     ops_media._channel(ctx, "video-draft-approve", channel)
-    task, state, rid, item, record = _checked(ctx, task_id)
+    task, state, rid, item, record = _checked(ctx, task_id, void=hash is not None)
     data_dir = ctx["cfg"]["data_dir"]
     if hash is None:
         try:

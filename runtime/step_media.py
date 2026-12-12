@@ -145,6 +145,7 @@ SERVICE_CODES = {"not_configured": "not_configured", "engine_failed": "engine_fa
                  "stale": "recording_missing", "taken": "recording_taken", "delivered": "recording_delivered", "unreadable": "recording_unreadable"}
 REVIEW_NEXT = "Edit the captions, then continue."
 DRAFT_REVIEW_NEXT = "Render it when the draft is right."
+DRAFT_ON_PAGE_LINE = "The draft can be seen on this computer's page; answer there, or press Render it."
 DRAFT_VERDICT_LINE = "Answer `continue` to render this draft, or change the captions or media to make a new one."
 ENGINE_NEXT = {"not_configured": "set up the transcriber and the renderer this project uses (media.renderer in docs/workbench/runtime.json: auto means ffmpeg, the one renderer (the name hyperframes is read as ffmpeg); the README files give the commands, run by you), or name the other renderer there and accept the file, then start the task again"}
 
@@ -951,6 +952,8 @@ def _draft_ready(ctx: steps.Context, state: dict, found: dict):
     record = _optional_json(store, rid, DRAFT_JSON)
     if not draft_set.check_record(record) or not _exists(store, rid, record["name"]) or _asked(store.sha256, rid, record["name"]) != record["sha256"]:
         return steps.BACK
+    if not store.draft_seen_by((found or {}).get("actor")):      # VQ-P11-2: the word counts only from someone who could see the draft: the terminal, the page on this computer, or a messaging sender who holds the preview
+        return steps.Ask(DRAFT_ON_PAGE_LINE)
     named = (found or {}).get("payload") or {}
     if named.get("draft_sha256") != record["sha256"] or named.get("inputs_sha256") != record["inputs_sha256"] or draft_set.changed_files(record, _now_files(store, rid)):
         return steps.BACK
@@ -1046,7 +1049,6 @@ def _render(ctx: steps.Context, state: dict) -> dict:
         record["advice"] = advice
     _asked(store.write, rid, RENDER_JSON, _dump(record))
     _asked(store.keep_sounds, ctx.task_id, rid, record.get("audio") or [])      # VQ-P5-2: the licence rows outlive the render's record, as the credits do
-    _forget_draft(store, rid)      # VQ-P11: the final render exists, so the draft, its record and the word on it are deleted
     result = {"sha256": digest, "size": size}
     if sounds:
         result["sounds"] = len(record["audio"])      # only a video with sound choices adds the key
@@ -1149,6 +1151,7 @@ def _effects_dropped(done: dict) -> list:
 def _cover(ctx: steps.Context, state: dict) -> dict:
     store, _, rid = _handles(ctx)
     render = _json(store, rid, RENDER_JSON)
+    _forget_draft(store, rid)      # VQ-P11: the final render exists and its step is saved (this step runs after it), so the draft, its record and the word on it are deleted; a process that died after the render and before its save finds the draft still there
     offset = _load_review(store, rid)["cover_offset_ms"]
     temporary = f"cover-{render['sha256'][:12]}.png"      # the engine writes here; the store then names the file by its own hash (the document's rule)
     _call(ctx, "renderer:video", "cover", ["--in", _asked(store.path, rid, render["name"]), "--offset-ms", str(offset),

@@ -120,7 +120,7 @@ def _context(ctx: dict, task: dict) -> steps.Context:
 
     def decisions():
         return [{"id": d["id"], "status": d["status"], "resolution": d.get("resolution"), "answer": d.get("answer"),
-                 "payload": d.get("payload") or {}} for d in core._stored(ctx, store.pending_list, "all", task_id)]
+                 "actor": d.get("actor"), "payload": d.get("payload") or {}} for d in core._stored(ctx, store.pending_list, "all", task_id)]
 
     return steps.Context(task_id=task_id, request_id=task["parent_id"], project=ctx["cfg"]["project"],
                          args=task.get("step_args") or {}, move=move, save=save, alive=alive, decisions=decisions, now=_now,

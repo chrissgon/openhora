@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import dataclasses
 import hashlib
 import os
 
@@ -325,6 +326,90 @@ def test_a_stop_answered_before_a_step_was_prepared_again_does_not_pass_the_stop
     task.answer(out["pending"])
     out, _ = run(kind, task, state=copy.deepcopy(task.saved))
     assert out["done"] is True and calls == ["fetch", "glance", "check", "build", "pack"]
+
+
+# --- the restarts, the stop rules' BACK and Ask, and their check (VQ-P11-2) ------------------------------------------------------------
+
+
+def answered_review(calls, task, kind):
+    """Run to the review, answer it `continue`, and return the state to run from."""
+    out, state = run(kind, task)
+    task.answer(out["pending"])
+    return copy.deepcopy(task.saved)
+
+
+def test_a_failure_a_kind_lists_as_a_restart_goes_back_to_the_earlier_step_is_no_failure_and_the_old_word_does_not_pass_the_new_cycle():
+    calls, task = [], FakeTask()
+    fails = {"build": steps.StepFailure("gone")}
+    kind = dataclasses.replace(demo_kind(calls, fails), restarts={("build", "gone"): "fetch"})
+    state = answered_review(calls, task, kind)
+    calls[:] = []
+    out, state = run(kind, task, state=state)
+    assert out["ok"] is True and out["stopped"] == "review" and task.state == "waiting" and state["failure"] is None, out      # not failed: asked again, from the earlier step
+    assert calls == ["build", "fetch", "glance", "check"] and out["pending"] == 2 and task.decisions_list[1]["payload"]["cycle"] == 1
+    fails.clear()
+    out, state = run(kind, task, state=copy.deepcopy(task.saved))      # the person has not answered the new question: it is still the stop
+    assert out["stopped"] == "review" and "build" not in calls[4:]
+    task.answer(out["pending"])
+    out, _ = run(kind, task, state=copy.deepcopy(task.saved))
+    assert out["done"] is True
+
+
+def test_a_failure_with_another_code_still_fails_the_task():
+    calls, task = [], FakeTask()
+    kind = dataclasses.replace(demo_kind(calls, {"build": steps.StepFailure("timeout")}), restarts={("build", "gone"): "fetch"})
+    out, _ = run(kind, task, state=answered_review(calls, task, kind))
+    assert out["ok"] is False and out["failed"] == "build" and out["code"] == "timeout"
+
+
+def test_a_ready_that_answers_back_sends_the_task_to_the_rules_back_step_and_asks_again():
+    calls, task = [], FakeTask()
+    rule = steps.StopRule(back=("fetch", "redo"), ready=lambda ctx, state, found: steps.BACK)
+    kind = dataclasses.replace(demo_kind(calls), stop_rules={"review": rule})
+    state = answered_review(calls, task, kind)
+    calls[:] = []
+    out, state = run(kind, task, state=state)
+    assert out["ok"] is True and out["stopped"] == "review" and calls == ["fetch", "glance", "check"] and state["failure"] is None and out["pending"] == 2
+    assert task.decisions_list[1]["payload"]["cycle"] == 1 and "build" not in calls
+
+
+def test_a_ready_that_answers_back_on_a_rule_with_no_back_is_a_programming_error_never_a_pass():
+    calls, task = [], FakeTask()
+    rule = steps.StopRule(ready=lambda ctx, state, found: steps.BACK)
+    kind = dataclasses.replace(demo_kind(calls), stop_rules={"review": rule})
+    steps.check_kind(kind)      # the kind is well formed: only the answer at run time is wrong
+    state = answered_review(calls, task, kind)
+    with pytest.raises(ValueError, match="no `back` step"):
+        run(kind, task, state=state)
+    assert "build" not in calls
+
+
+def test_a_ready_that_answers_ask_asks_again_with_its_line_first_and_fails_nothing():
+    calls, task = [], FakeTask()
+    rule = steps.StopRule(ready=lambda ctx, state, found: steps.Ask("Look at it on this computer."))
+    kind = dataclasses.replace(demo_kind(calls), stop_rules={"review": rule})
+    out, state = run(kind, task, state=answered_review(calls, task, kind))
+    assert out["ok"] is True and out["stopped"] == "review" and out["pending"] == 2 and "build" not in calls and state["failure"] is None
+    assert task.decisions_list[1]["body"].startswith("Look at it on this computer.\n\n3 items are ready.") and task.decisions_list[1]["payload"]["cycle"] == 0
+
+
+@pytest.mark.parametrize("restarts", [
+    {("review", "gone"): "fetch"},        # a stop is no executor step
+    {("glance", "gone"): "fetch"},        # a side step never fails the task
+    {("nothing", "gone"): "fetch"},       # not a step of the kind
+    {("build", ""): "fetch"},             # a code is a word
+    {("build", "gone"): "pack"},          # the target comes after the source
+    {("build", "gone"): "build"},         # and is not the source itself
+    {("build", "gone"): "review"},        # a stop is not a target
+    {("build", "gone"): "glance"},        # a side step is not a target
+    {("build", "gone"): "nowhere"},       # an unknown step is not a target
+    {"build": "fetch"},                   # the key is a pair
+])
+def test_check_kind_refuses_restarts_that_name_no_executor_step_or_no_earlier_step(restarts):
+    kind = dataclasses.replace(demo_kind([]), restarts=restarts)
+    with pytest.raises(ValueError):
+        steps.check_kind(kind)
+    steps.check_kind(dataclasses.replace(demo_kind([]), restarts={("build", "gone"): "check"}))
 
 
 # --- the verdict -------------------------------------------------------------------------------------------------------------------

@@ -34,20 +34,21 @@ def test_the_label_the_edit_modes_and_the_line_of_the_draft(tmp_path):
 DIALOG = r"""
 import { createHash } from "node:crypto";
 const sha = (text) => createHash("sha256").update(text).digest("hex");
-const state = { bytes: "the first draft", refuse: null };
+const state = { bytes: "the first draft", served: "", refuse: null, named: null };
 function makeDraft(options = {}) {
   const calls = [];
   const o = { host: "127.0.0.1", mode: "draft", ...options };
   const api = {
     captionsRead: async (p, t) => { calls.push(["read"]); return { task: t, media: "a1b2c3d4", mode: o.mode, still: null, draft: { name: "draft-0123456789ab.mp4", sha256: "0".repeat(64), size: 3145728, seconds: 8, approved: false }, view: VIEW() }; },
-    videoWatch: async () => { calls.push(["watch"]); return new Blob([state.bytes], { type: "video/mp4" }); },
+    videoWatch: async () => { calls.push(["watch"]); state.served = state.bytes; return new Blob([state.bytes], { type: "video/mp4" }); },
     videoDraftApprove: async (p, t, hash) => {
       calls.push(["approve", hash]);
       if (state.refuse) throw Object.assign(new Error(state.refuse), { name: "ApiError", status: 409, word: "refused" });
       return { approved: true, sha256: hash };
     },
     videoStill: async () => new Blob(["png"]), videoCatalogue: async () => ({ blocks: [] }),
-    pending: async () => ({ pending: [{ id: 41, kind: "question", task_id: 900 }] }),
+    pending: async () => ({ pending: [{ id: 40, kind: "question", task_id: 900 }, { id: 41, kind: "question", task_id: 900 }, { id: 43, kind: "effect", task_id: 900 }] }),
+    pendingItem: async (p, id) => ({ id, payload: { draft_sha256: id === 40 ? "f".repeat(64) : (state.named || sha(state.served)) } }),
     answer: async (p, id, text) => { calls.push(["answer", id, text]); return {}; },
     videoRun: async () => { calls.push(["run"]); return { job: "j1" }; },
     pollJob: async (id) => ({ id, state: "done", result: { started: true } }),
@@ -80,6 +81,17 @@ out.stale = { approves: b.calls.filter((c) => c[0] === "approve"), answered: b.c
   watches: b.calls.filter((c) => c[0] === "watch").length, open: b.el.open };
 out.second = sha("the second draft");
 
+// two questions are open and one names another draft: the one that names the approved draft is answered, never the first
+// (checked in the first scenario: its answer is 41, not 40)
+
+// the open question names another draft than the one on screen: nothing is answered and the current draft is loaded
+state.bytes = "the fourth draft"; state.named = "e".repeat(64);
+const c = makeDraft();
+await c.review.open(900, "draft"); await settle();
+click(btn(c.el, "Render it")); await settle();
+out.other = { approves: c.calls.filter((x) => x[0] === "approve").length, answered: c.calls.some((x) => x[0] === "answer" || x[0] === "run"), notice: textOf(c.el).includes("A newer draft was made"), watches: c.calls.filter((x) => x[0] === "watch").length };
+state.named = null;
+
 // over the local network: the notice, no draft API call and no button
 state.refuse = null;
 const lan = makeDraft({ host: "192.168.1.20" });
@@ -101,9 +113,11 @@ def test_the_dialog_at_the_draft_draws_the_label_the_video_and_render_it_and_app
     got = run_node(tmp_path, PRELUDE.replace("const out = {};\n", "") + DIALOG)
     assert got["drawn"] == {"video": True, "label": "draft: smaller and faster than the final video; changes are asked here", "text": True, "button": True, "continueButton": False, "watched": 1}
     assert got["render"][0] == ["approve", got["shown"]]
+    assert got["render"][1] == ["answer", 41, "continue"], "the question that names the approved draft is answered, not the first open one"
     assert [c[0] for c in got["render"]][:3] == ["approve", "answer", "run"], "approve the shown draft, then answer, then run"
     assert got["stale"]["approves"] == [["approve", got["second"]]], "the hash approved is the one of the bytes loaded, never one read again at the click"
     assert got["stale"]["answered"] is False and got["stale"]["notice"] is True and got["stale"]["watches"] == 2 and got["stale"]["open"] is True
+    assert got["other"] == {"approves": 1, "answered": False, "notice": True, "watches": 2}
     assert got["lan"] == {"notice": True, "calls": 0, "video": 0, "button": False}
     assert got["review"] == {"video": 0, "button": False, "watched": 0}
 

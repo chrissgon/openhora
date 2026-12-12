@@ -905,6 +905,13 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
     if row.get("channel_arg"):
         args["channel"] = "page"
     call = lambda: getattr(service.ops, row["call"])(project["path"], **args)  # noqa: E731
+    marker = getattr(service.ops, "ops_actor", None)
+    if lan and row["name"] == "answer" and marker is not None:      # VQ-P11-2: an answer given on the page opened over the local network is recorded as `page-lan`: a question about a draft takes the word only from someone who could see it
+        plain = call
+
+        def call():
+            with marker.on_lan():
+                return plain()
     if route["raw"]:  # the bytes of a file, answered with the media type the operation names, never as a page
         found = call()
         return 200, {**_headers(found["media_type"]), "Content-Security-Policy": CSP, "Referrer-Policy": "no-referrer",

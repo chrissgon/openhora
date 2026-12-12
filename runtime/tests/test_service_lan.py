@@ -636,3 +636,19 @@ def test_the_help_the_readmes_and_the_contract_state_the_option_the_risk_and_tha
     contract = read("contracts", "runtime.md")
     assert "private" in contract and "never the default" in contract and "unencrypted" in contract
     assert "there is no option for another address" not in contract
+
+
+def test_an_answer_given_over_the_local_network_is_recorded_as_the_page_over_the_network_and_one_on_this_computer_as_the_page(world):
+    """A question about a draft takes the word only from where the draft can be seen (runtime/step_media.py `_draft_ready`): the operations layer sees the channel `page` for both sockets,
+    so the service says which one it was (runtime/ops_actor.py `on_lan`)."""
+    actor = st.load("ops_actor")
+    world.svc.ops.ops_actor = actor
+    world.svc.lan_ip = LAN
+    world.svc.ops.answers["answer_proposing"] = lambda project, **kwargs: {"actor": actor.label({}, kwargs["channel"])}
+    path = f"/api/v1/projects/{world.projects[0]['id']}/pending/7/answer"
+    body = json.dumps({"text": "continue"}).encode("utf-8")
+    for host, on_lan, expected in ((f"{LAN}:{PORT}", True, "page-lan"), (f"127.0.0.1:{PORT}", False, "page")):
+        sent = headers(host, origin=f"http://{host}", method="POST")
+        sent["Content-Length"] = str(len(body))
+        status, _, payload = service.handle(world.svc, "POST", path, sent, body, lan=on_lan)
+        assert status == 200 and json.loads(payload)["actor"] == expected, (on_lan, status, payload)

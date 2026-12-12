@@ -837,6 +837,21 @@ class MediaStore:
         except media.MediaError as e:
             raise _media_error(e) from None
 
+    def draft_seen_by(self, actor) -> bool:
+        """Whether an answer by `actor` (the store's text: `terminal`, `page`, `page-lan`, `messaging:<platform>:<profile>:<id>`, ...) can be the person's word on a draft: only the terminal, the page
+        on this computer, and a messaging sender who holds the grant under which a draft goes to a phone (`messaging-preview`, checked now against the accepted configuration) saw the draft."""
+        if actor in ("terminal", "page"):
+            return True
+        parts = actor.split(":", 3) if isinstance(actor, str) else []
+        if len(parts) != 4 or parts[0] != "messaging" or not parts[1] or not parts[3]:
+            return False
+        import ops_media_consent      # inside the method: the consent module imports the operations layer
+        try:
+            ops_media_consent.require(self._ctx, ["messaging-preview"], channel="messaging", sender=f"{parts[1]}:{parts[3]}")
+        except core.OpsError:
+            return False
+        return True
+
     def reference_sha256(self, rel: str) -> str:
         """The sha256 of one of the repository's reference files the media kind may name (VQ-P11-2: an input of a draft)."""
         try:

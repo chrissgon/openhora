@@ -37,7 +37,7 @@ def refused(call, *args, **kwargs) -> str:
 
 def answer_and_run(world, task, word="continue"):
     [item] = open_items(world, task)
-    ops.answer(world["path"], item["id"], word)
+    ops.answer(world["path"], item["id"], word, channel="terminal")
     return run_task(world, task)
 
 
@@ -177,7 +177,7 @@ def test_a_continue_is_bound_to_the_draft_the_question_names_not_to_the_one_that
     other = dict(record, sha256=sha(TWO), name=draft_name(TWO))      # a newer draft replaced the one the question names
     work_file(world, "draft.json").write_text(json.dumps(other))
     work_file(world, draft_name(TWO)).write_bytes(TWO)
-    ops.answer(world["path"], item["id"], "continue")
+    ops.answer(world["path"], item["id"], "continue", channel="terminal")
     out = run_task(world, task)
     assert out["ok"] is True and out["stopped"] == "draft-review" and not world["engine"].of("render"), out      # not a failure: the video went back and a new draft is asked about
     assert not work_file(world, "draft-approved.json").exists() or json.loads(work_file(world, "draft-approved.json").read_text())["draft_sha256"] != sha(TWO)
@@ -399,3 +399,97 @@ def test_the_stores_names_and_the_removal_know_the_draft_kind(world):
     with pytest.raises(media.MediaError):
         media.read_work(world["data"], world["rid"], "draft-ZZZ.mp4")
     assert task
+
+
+# --- round 2 of the review (VQ-P11-2): who may give the word, the crash after the render, a read, the edit's order ---------------------------------------------
+
+
+ops_actor = st.load("ops_actor")
+
+
+@pytest.mark.parametrize("channel", ["terminal", "page"])
+def test_a_continue_from_the_terminal_or_the_page_on_this_computer_is_the_word_and_the_render_starts(world, channel):
+    task = to_draft(world)
+    [item] = open_items(world, task)
+    ops.answer(world["path"], item["id"], "continue", channel=channel)
+    out = run_task(world, task)
+    assert out["ok"] is True and out["stopped"] == "deliver" and len(world["engine"].of("render")) == 1, out
+
+
+@pytest.mark.parametrize("lan", [True, False])
+def test_a_continue_from_the_page_over_the_network_or_from_the_mcp_mode_is_not_the_word_and_the_stop_asks_again(world, lan):
+    task = to_draft(world)
+    [item] = open_items(world, task)
+    if lan:
+        with ops_actor.on_lan():
+            ops.answer(world["path"], item["id"], "continue", channel="page")
+    else:
+        ops.answer(world["path"], item["id"], "continue", channel="mcp")
+    out = run_task(world, task)
+    assert out["ok"] is True and out["stopped"] == "draft-review" and not world["engine"].of("render"), out      # asked again, never failed
+    [again] = open_items(world, task)
+    assert again["id"] != item["id"] and again["body"].startswith(step_media.DRAFT_ON_PAGE_LINE + "\n\n") and again["body"].endswith(step_media.DRAFT_VERDICT_LINE)
+    assert again["payload"]["draft_sha256"] == sha(ONE) and not work_file(world, "draft-approved.json").exists() and state_of(world, task)["failure"] is None
+    ops.answer(world["path"], again["id"], "continue", channel="terminal")      # the word from where the draft can be seen is the word
+    out = run_task(world, task)
+    assert out["ok"] is True and out["stopped"] == "deliver" and len(world["engine"].of("render")) == 1, out
+
+
+class Died(BaseException):
+    """The process is gone: nothing in the run catches it."""
+
+
+def test_a_crash_after_the_render_and_before_its_state_is_saved_does_not_redo_the_edit_nor_ask_again(world, monkeypatch):
+    task = to_draft(world)
+    [item] = open_items(world, task)
+    ops.answer(world["path"], item["id"], "continue", channel="terminal")
+    real = steps._execute
+
+    def dies_after_the_render(ctx, kind, state, name):
+        outcome = real(ctx, kind, state, name)
+        if name == "render":
+            raise Died("the machine went down before the render's step was saved")
+        return outcome
+    with monkeypatch.context() as patched:
+        patched.setattr(steps, "_execute", dies_after_the_render)
+        with pytest.raises(Died):
+            run_task(world, task)
+    folder = work_file(world, "x").parent
+    assert len(world["engine"].of("render")) == 1 and sorted(p.name for p in folder.glob("render-*.mp4")) != [] and work_file(world, "render.json").exists()
+    assert work_file(world, draft_name()).exists() and work_file(world, "draft.json").exists() and work_file(world, "draft-approved.json").exists(), "the draft stays until the render's step is saved"
+    ctx = ops_core.context(world["path"])
+    ctx["store"].task_fail_orphans(ctx["conn"], [task], [], "the process died")      # what the next start does for a task whose process is gone
+    out = run_task(world, task)      # the resume
+    assert out["ok"] is True and out["stopped"] == "deliver", out
+    assert len(world["engine"].of("draft")) == 1, "no second draft"      # the render itself ran again (the same file: it is named by its hash); the edit was not made over
+    assert [i["payload"]["step"]["step"] for i in open_items(world, task)] == ["deliver"], "no new question about a draft"
+    assert len(sorted(folder.glob("render-*.mp4"))) == 1 and json.loads(work_file(world, "render.json").read_text())["sha256"]
+    assert sorted(p.name for p in folder.glob("draft*")) == [], "the draft goes once the render's step is saved"
+
+
+def test_a_read_of_a_lost_record_answers_that_there_is_no_draft_and_changes_nothing(world):
+    task = to_draft(world)
+    work_file(world, "draft.json").unlink()
+    [item] = open_items(world, task)
+    before = sorted(p.name for p in work_file(world, "x").parent.iterdir())
+    assert "draft_missing" in refused(ops_draft.video_draft_approve, world["path"], task)
+    assert [i["id"] for i in open_items(world, task)] == [item["id"]], "the question stays open"
+    assert sorted(p.name for p in work_file(world, "x").parent.iterdir()) == before, "no file was removed"
+
+
+def test_the_edit_answers_the_question_of_the_draft_before_it_writes_a_word_of_the_captions(world, monkeypatch):
+    task = to_draft(world)
+    ctx = ops_core.context(world["path"])
+    seen = ops_media_edit.view(ctx, task)
+    names = ("transcript.edited.json", "review.json")
+    before = {n: work_file(world, n).read_bytes() if work_file(world, n).exists() else None for n in names}
+    waits = st.load("ops_waits")
+
+    def fails(*args, **kwargs):
+        raise RuntimeError("the answer could not be stored")
+    with monkeypatch.context() as patched:
+        patched.setattr(waits, "settled", fails)
+        with pytest.raises(RuntimeError):
+            ops_media_edit.edit(ctx, task, seen["view"]["revision"], [{"op": "edit", "index": seen["view"]["words"][1]["index"], "text": "Maple"}])
+    assert {n: work_file(world, n).read_bytes() if work_file(world, n).exists() else None for n in names} == before, "no caption file changed while the question was not answered"
+    assert work_file(world, draft_name()).exists(), "the draft stayed too"
