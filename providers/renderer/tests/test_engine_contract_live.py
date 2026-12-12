@@ -551,6 +551,32 @@ def test_f15_a_bed_under_the_voice_with_two_effects_is_one_sha256_at_four_and_at
     assert abs(lufs + 14) <= 1.0 and peak <= -1.0, (lufs, peak)
 
 
+@legs("F16", ("ffmpeg",))
+def test_f16_a_draft_is_540_by_960_at_the_renders_rate_and_frames_and_is_one_sha256_at_four_and_at_two_cpus(engine, lab):
+    """VQ-P11. The short case with sound drafted through the host at 4 and at 2 cpus: one sha256, named `draft-<sha12>.mp4`, mode 0400; the image's ffprobe reads 540x960 at the
+    render's frame rate and as many frames as the edit list says, h264 high yuv420p bt709 and AAC 48 kHz stereo; the same
+    case rendered has the same frame count; the draft is smaller than the render. Not run offline: it needs the image (Docker)."""
+    lab.need(engine)
+    rec, edl_file, beats, doc = lab.short()
+    runs = []
+    for tag, cpus, cpuset in (("a", 4, "0-3"), ("b", 2, "0-1")):
+        out_dir = lab.folder / ("out-f16-%s-%s" % (tag, engine))
+        rc, out, err = host(engine, "draft", "--edl", edl_file, "--beats", beats, "--in", rec, "--out", out_dir, "--vocabulary", K.VOCABULARY, "--cpus", cpus, "--cpuset", cpuset,
+                            "--jobs", 2, timeout=3600)
+        assert rc == 0, (out, err[-2000:])
+        runs.append(out)
+    assert runs[0]["sha256"] == runs[1]["sha256"], "the draft is not independent of the cpu count"
+    out = runs[0]
+    path = Path(out["path"])
+    assert path.name == "draft-%s.mp4" % out["sha256"][:12] and stat.S_IMODE(path.stat().st_mode) == 0o400 and out["profile"] == "draft" and out["verified"] is True
+    o = out["output"]
+    assert (o["width"], o["height"]) == (540, 960) and o["fps"] == doc["fps"] and int(o["frames"]) == doc["out_frames"]
+    assert (o["codec"], o["profile"], o["pix_fmt"], o["audio_codec"], o["audio_rate"], o["audio_channels"]) == ("h264", "High", "yuv420p", "aac", 48000, 2)
+    assert o["color"] == ["bt709", "bt709", "bt709", "tv"] and "cover" not in out
+    render = lab.f1(engine, "a")
+    assert int(render.out["output"]["frames"]) == int(o["frames"]) and out["bytes"] < render.out["bytes"]
+
+
 # ---------------------------------------------------------------- F13 the caption block a video chooses (P2a)
 
 @legs("F13", ("ffmpeg",))
