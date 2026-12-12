@@ -395,12 +395,12 @@ def set_page(world, groups):
     ops.accept_config(world["path"], ops.project_config.load(world["path"])["sha256"], widen=ops.config(world["path"])["widening_sha256"])
 
 
-def test_the_carousel_is_still_not_addable_for_its_several_pictures_until_p4e(tmp_path):
-    """P4d (spec 9.4): `oh:carousel` has six picture parameters, so `why_not` answers `slot` for it (P4e lifts that); a block with one picture parameter is still added."""
+def test_the_carousel_is_addable_with_its_several_pictures_since_p4e(tmp_path):
+    """P4d (spec 9.4) and P4e: `oh:carousel` has six picture parameters; since P4e `why_not` no longer answers `slot` for it, and a block with one picture parameter is still added."""
     found = animation.read_catalogue(plant(tmp_path))["blocks"]
     carousel = found["oh:carousel"]
     assert animation.asset_params(carousel) == ["asset", "asset2", "asset3", "asset4", "asset5", "asset6"]
-    assert animation.why_not(carousel, "ffmpeg", {"carousel": "oh:carousel"}) == "slot" and animation.why_not(carousel, "ffmpeg") == "slot"
+    assert animation.why_not(carousel, "ffmpeg", {"carousel": "oh:carousel"}) is None
     assert animation.why_not(found["oh:focus-card"], "ffmpeg", {"focus_card": "oh:focus-card"}) is None
     assert animation.why_not(found["oh:title-card"], "ffmpeg", {"title_card": "oh:title-card"}) is None
 
@@ -411,7 +411,7 @@ def test_video_catalogue_lists_for_the_terminal_and_the_page_and_refuses_the_res
     assert {b["name"] for b in shown["blocks"] if b["addable"]} == {"oh:keyword", "oh:list", "oh:number", "oh:quote", "hf:count-up", "hf:spring-pop", "hf:testimonial-card",
                                                                         "hf:text-shimmer", "hf:char-slam-explode", "hf:lt-mask-reveal",
                                                                         "oh:mark", "oh:sticker", "oh:nametag",
-                                                                        "oh:cutaway", "oh:screenshot", "oh:pip", "oh:split", "oh:keyword-slab", "oh:focus-card", "oh:title-card"}      # P2c: the keyword slab is one more choice for the keyword preset; the three review-only blocks of V9a-1 are addable at review; the picture layouts since V9b-3a; the default engine is ffmpeg since PF-b, which draws pip and split
+                                                                        "oh:cutaway", "oh:screenshot", "oh:pip", "oh:split", "oh:keyword-slab", "oh:focus-card", "oh:title-card", "oh:carousel"}      # P4e: the carousel's several pictures; P2c: the keyword slab is one more choice for the keyword preset; the three review-only blocks of V9a-1 are addable at review; the picture layouts since V9b-3a; the default engine is ffmpeg since PF-b, which draws pip and split
     assert ops_media_catalogue.video_catalogue(world["path"], "terminal") == shown and ops_media_catalogue.video_catalogue(world["path"], "page") == shown
     assert ops.video_catalogue(world["path"]) == shown
     for channel in ("mcp", "messaging", "other"):
@@ -495,7 +495,7 @@ def test_the_real_checker_accepts_a_declared_parameter_and_refuses_an_undeclared
 # V9b-3a. a layout with one picture parameter is added: its picture comes from the media set
 
 
-def test_a_layout_with_one_picture_parameter_is_addable_and_an_hf_block_or_a_block_with_two_is_not(tmp_path, monkeypatch):
+def test_a_layout_with_one_picture_parameter_is_addable_and_an_hf_block_is_not_and_a_block_with_two_is(tmp_path, monkeypatch):
     picture = {"type": ["image", "clip"], "required": True}
 
     def more(doc):
@@ -506,8 +506,8 @@ def test_a_layout_with_one_picture_parameter_is_addable_and_an_hf_block_or_a_blo
     found = animation.read_catalogue(root)["blocks"]
     presets = {"cutaway": "oh:cutaway"}
     assert animation.why_not(found["oh:cutaway"], "ffmpeg", presets) is None and animation.why_not(found["oh:screenshot"], "ffmpeg", presets) is None
-    assert animation.why_not(found["hf:frame"], "ffmpeg", presets) == "slot" and animation.why_not(found["oh:two"], "ffmpeg", presets) == "slot"
-    assert animation.why_not(found["oh:overlay-pic"], "ffmpeg", dict(presets, keyword="oh:keyword")) is None      # 7.3: only more than one picture parameter, or an hf: block, is `slot`
+    assert animation.why_not(found["hf:frame"], "ffmpeg", presets) == "slot" and animation.why_not(found["oh:two"], "ffmpeg", presets) is None      # P4e: an oh: block with several pictures is added
+    assert animation.why_not(found["oh:overlay-pic"], "ffmpeg", dict(presets, keyword="oh:keyword")) is None      # 7.3: an hf: block that takes a picture is `slot`
     assert animation.why_not(found["oh:cutaway"], "ffmpeg", {"keyword": "oh:keyword"}) == "engine"      # the engine does not draw the preset
     assert animation.why_not(found["oh:cutaway"], None, presets) == "not_configured" and animation.why_not(found["oh:cutaway"], "ffmpeg") is None
     assert animation.asset_params(found["oh:two"]) == ["asset", "second"] and animation.asset_params(found["oh:keyword"]) == []
@@ -524,6 +524,32 @@ def test_the_checker_shows_a_layout_a_placeholder_slot_stores_no_picture_and_ref
     assert len(fake.calls) == 1
     overlay = animate("oh:keyword", {"text": "x"}, "edits[0]")
     assert "asset_param" not in overlay
+
+
+def test_the_checker_shows_every_picture_parameter_a_slot_id_and_hands_back_the_ones_after_the_first(tmp_path, monkeypatch):
+    picture = {"type": ["image"]}
+    root = plant(tmp_path, lambda doc: doc["blocks"].append(entry("oh:many", kind="layout", preset="cutaway", params={"asset": dict(picture, required=True), "asset2": picture, "asset3": picture,
+                                                                                                                         "label": {"type": "text", "max": 40}})))
+    monkeypatch.setattr(seams.MediaStore, "root", lambda self: root)
+    monkeypatch.setattr(animation, "engine_name", lambda r, i=None: "ffmpeg")
+    fake = use(monkeypatch, Checking())
+    animate = animation.checker(ctx_of(tmp_path))
+    done = animate("oh:many", {"label": "Trip"}, "edits[0]")
+    assert fake.seen[0][1] == {"label": "Trip", "asset": "a1", "asset2": "a1-asset2", "asset3": "a1-asset3"}
+    assert done == {"block": "oh:many", "preset": "cutaway", "params": {"label": "Trip"}, "asset_param": "asset", "pic_kind": "layout", "more_params": ["asset2", "asset3"]}
+    for typed in ("asset", "asset2", "asset3"):
+        assert refusal(animate, "oh:many", {typed: "x"}, "edits[0]") == ("bad_params", "edits[0].params")
+    assert "more_params" not in animate("oh:cutaway", {"fit": "cover"}, "edits[0]")      # one picture: the result is as before (S2)
+    assert len(fake.calls) == 2
+
+
+def test_a_picture_parameter_whose_slot_id_would_not_fit_keeps_the_block_out_of_the_catalogue_addable_list(tmp_path):
+    long = "p" * (animation.MORE_PARAM_NAME_MAX + 1)
+    picture = {"type": ["image"]}
+    root = plant(tmp_path, lambda doc: doc["blocks"].append(entry("oh:long", kind="layout", preset="cutaway", params={"asset": dict(picture, required=True), long: picture})))
+    found = animation.read_catalogue(root)["blocks"]["oh:long"]
+    assert animation.why_not(found, "ffmpeg", {"cutaway": "oh:cutaway"}) == "slot"
+    assert len(f"a99-{'p' * animation.MORE_PARAM_NAME_MAX}") <= 32
 
 
 def test_the_asset_kinds_of_an_engine_come_from_the_catalogue_and_an_unknown_engine_draws_none(tmp_path, monkeypatch):
