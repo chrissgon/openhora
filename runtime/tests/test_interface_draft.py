@@ -125,3 +125,16 @@ def test_the_dialog_at_the_draft_draws_the_label_the_video_and_render_it_and_app
 def test_the_api_and_the_permissions_name_the_new_write_and_the_list_names_the_draft_state():
     assert '/videos/${enc(id)}/draft/approve' in source("api.js") and 'videoDraftApprove: "video-draft-approve"' in source("permissions.js")
     assert "Look at the draft" in source("views", "lobby-video-model.js") and "Look at the draft" in source("views", "lobby-videos.js")
+
+
+NOTICE = r"""
+import * as m from "@JS@/views/lobby-model.js";
+const busy = { status: 409, word: "busy", message: "the planning agent is answering another request of this project" };
+console.log(JSON.stringify({ job: m.noticeFor(busy, "job"), post: m.noticeFor(busy), wanted: m.BUSY_NOTICE, refused: m.noticeFor({ status: 409, word: "refused", message: "nothing was stored" }, "job") }));
+"""
+
+
+@needs_node
+def test_a_job_that_failed_as_busy_shows_the_busy_notice_as_the_409_of_the_post_does(tmp_path):
+    got = run_node(tmp_path, NOTICE)
+    assert got["job"] == got["wanted"] == got["post"] and got["refused"]["title"] == "The turn failed"

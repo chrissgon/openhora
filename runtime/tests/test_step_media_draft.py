@@ -594,3 +594,11 @@ def test_a_draft_that_is_gone_after_the_crash_with_an_input_changed_since_goes_b
     world["engine"].salt = b"two"
     out = run_task(world, task)
     assert out["ok"] is True and out["stopped"] == "draft-review" and len(world["engine"].of("draft")) == 2, out
+
+
+def test_a_line_from_the_page_over_the_network_refused_as_busy_ends_its_job_with_the_word_busy(world, monkeypatch):
+    ops_say = st.load("ops_say")
+    monkeypatch.setattr(ops_say, "route_busy", lambda ctx: True)
+    job = lan_say(world, "please make a plan for a launch video next week", True)
+    assert job["state"] == "failed" and job["error"]["error"] == "busy" and job["error"]["status"] == 409, job
+    assert not ops_say._queue_read(ops_core.context(world["path"]), peek=True)
