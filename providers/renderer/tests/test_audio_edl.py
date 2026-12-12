@@ -175,7 +175,7 @@ def test_check_beats_runs_the_beats_side_and_check_edl_the_whole_section():
 
 
 def test_the_defaults_in_the_data_file_are_checked_and_a_breach_names_its_key():
-    for path, value, field in ((("bed_gain_db",), 99, "audio.bed_gain_db"), (("duck", "ratio"), 99, "audio.duck.ratio"), (("duck", "key_gain_db"), 99, "audio.duck.key_gain_db"),
+    for path, value, field in ((("bed_gain_db",), 99, "audio.bed_gain_db"), (("duck", "ratio"), 99, "audio.duck.ratio"), 
                                (("duck",), {"depth_db": 6}, "audio.duck"), (("dropout", "ramp_seconds"), -1, "audio.dropout"),
                                (("loudness", "integrated_lufs"), 0, "audio.loudness.integrated_lufs"), (("loudness", "lra"), 0, "audio.loudness"),
                                (("loudness", "extra"), 1, "audio.loudness")):
@@ -311,3 +311,14 @@ def test_a_list_of_word_indices_makes_the_silences_and_close_ones_are_one_cut_at
 def test_the_loudness_is_the_edit_lists_over_the_data_files_default():
     out = resolve(synthetic_edl({"loudness": {"integrated_lufs": -16}}), beats_of())["audio"]["loudness"]
     assert out == dict(DATA["audio"]["loudness"], integrated_lufs=-16)
+
+
+def test_a_render_with_sound_checks_the_loudness_defaults_even_without_an_audio_section():
+    """VQ-P5 review, finding 10: the master reads `audio.loudness` for every render with sound, so the defaults are checked for every list with sound."""
+    broken = copy.deepcopy(DATA)
+    broken["audio"]["loudness"]["integrated_lufs"] = 0
+    edl, beats = synthetic_edl(), beats_of()
+    err = refused(_edl.resolve_timeline, edl, beats, VOCAB, broken)
+    assert (err.code, err.field) == ("bad_audio_config", "audio.loudness.integrated_lufs")
+    silent = synthetic_edl(has_audio=False)
+    assert "audio" not in _edl.resolve_timeline(silent, beats, VOCAB, broken)      # a recording with no sound reads no loudness

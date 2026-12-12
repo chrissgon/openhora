@@ -268,11 +268,13 @@ def verb_render(args) -> dict:
     asset_files = {slot_key(k): v for k, v in pairs(args.asset, "--asset").items()}
     asset_hashes = {slot_key(k): v for k, v in pairs(args.asset_sha256, "--asset-sha256").items()}
     audio_files, audio_hashes = pairs(args.audio, "--audio"), pairs(args.audio_sha256, "--audio-sha256")
-    for item, path in audio_files.items():      # a library file is the verb's own output: the item a library id, the file named audio-<sha12>.wav
-        if not AUDIO_ITEM.fullmatch(item) or not AUDIO_FILE.fullmatch(os.path.basename(path)):
+    for item, path in audio_files.items():      # a library file is the verb's own output: the item a library id, the file named audio-<sha12>.wav, the 12 hex the digest's start
+        named = AUDIO_FILE.fullmatch(os.path.basename(path))
+        if not AUDIO_ITEM.fullmatch(item) or named is None or (item in audio_hashes and not audio_hashes[item].startswith(named.group(1))):
             raise Refusal("bad_audio", item[:32])
-    if any(not AUDIO_ITEM.fullmatch(item) for item in audio_hashes):
-        raise Refusal("bad_audio", "audio-sha256")
+    for item in audio_hashes:                   # a digest with no file is a mistake, not something to ignore
+        if not AUDIO_ITEM.fullmatch(item) or item not in audio_files:
+            raise Refusal("bad_audio", "audio-sha256")
     if (args.cover_out is None) != (args.cover_offset_ms is None):
         raise Usage("--cover-out and --cover-offset-ms go together")
     if args.cpuset is not None:

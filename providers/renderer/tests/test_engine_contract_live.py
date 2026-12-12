@@ -544,7 +544,7 @@ def test_f15_a_bed_under_the_voice_with_two_effects_is_one_sha256_at_four_and_at
         pytest.fail("the mixed sound is not independent of the cpu count: %s" % json.dumps(C.mismatch_report(lab.runner(), listed), indent=1))
     drawn = runs[0].out["audio_drawn"]
     assert drawn == runs[1].out["audio_drawn"] and {r["id"] for r in drawn["sfx"]} >= {"s1", "cut-1"} and drawn["loudness"] == {"integrated_lufs": -14, "true_peak_db": -1}
-    assert set(runs[0].out["loudness_measured"]) == {"input_i", "input_tp"}
+    assert runs[0].out["loudness_measured"]["mode"] in ("linear", "limited") and {"input_i", "input_tp"} <= set(runs[0].out["loudness_measured"])
     folder = Path(runs[0].out["path"]).parent
     log = subprocess.run(["docker", "run", "--rm", "--network", "none", "--entrypoint", "ffmpeg", "-v", "%s:/out:ro" % folder, runs[0].out["image"]["id"], "-hide_banner", "-nostats",
                           "-i", "/out/" + Path(runs[0].out["path"]).name, "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True, timeout=600).stderr

@@ -476,6 +476,7 @@ def check_edl(edl, data: dict, vocab: dict, fonts: dict, platform=None) -> dict:
             raise Refusal("confirmed_drop_still_drawn", field)
     if "audio" in edl:
         check_audio(edl["audio"], edl, index_set)
+    if "audio" in edl or (edl.get("source") or {}).get("has_audio"):      # every render with sound reads the loudness defaults (the master), not only one with a section
         check_audio_config(data)
     scan_texts([("transcript", " ".join(w["text"] for w in words))])
     scan_texts(texts)
@@ -801,14 +802,12 @@ def check_audio_config(data: dict) -> None:
         if not _num(cfg.get(key)) or not -60 <= cfg[key] <= 12:
             raise bad(key)
     duck = cfg.get("duck")
-    if not isinstance(duck, dict) or set(duck) != AUDIO_DUCK_KEYS | {"key_gain_db"}:
+    if not isinstance(duck, dict) or set(duck) != AUDIO_DUCK_KEYS:
         raise bad("duck")
     for key in AUDIO_DUCK_KEYS:
         lo, hi = AUDIO_RANGES[key]
         if not _num(duck[key]) or not lo <= duck[key] <= hi:
             raise bad("duck." + key)
-    if not _num(duck["key_gain_db"]) or not -36 <= duck["key_gain_db"] <= 36:      # sidechaincompress's level_sc is 0.015 to 64
-        raise bad("duck.key_gain_db")
     drop = cfg.get("dropout")
     if not isinstance(drop, dict) or set(drop) != {"fade_out_seconds", "fade_in_seconds", "ramp_seconds"} \
             or not all(_num(v) and 0 <= v <= 60 for v in drop.values()):
@@ -1132,7 +1131,7 @@ def resolve_audio(edl: dict, beats: dict, entries: list, transitions: list, data
     first frame; a row whose beat the timeline dropped is not drawn and is in `dropped` as `sfx_beat_dropped`), by frame then id.
     dropouts: the bed's silences {start, end} in seconds of the output, flat from `fade_out_seconds` before to `fade_in_seconds` after the first word of each turn
     (`turns`: each change of a beat's `role` between consecutive kept beats that have one; or the listed word indices), cut at the video's ends, overlaps merged.
-    bed: {item, gain_db, duck {depth_db, threshold_db, ratio, attack_ms, release_ms, key_gain_db}} with the data file's defaults filled in, or None.
+    bed: {item, gain_db, duck {depth_db, threshold_db, ratio, attack_ms, release_ms}} with the data file's defaults filled in, or None.
     loudness: {integrated_lufs, true_peak_db, aac_margin_db, lra}."""
     audio, cfg = edl["audio"], data["audio"]
     fps, n = edl["fps"], edl["out_frames"]
@@ -1300,8 +1299,9 @@ def resolve_timeline(edl: dict, beats: dict, vocab: dict, data: dict) -> dict:
     if blurs:
         check_backdrop_config(data)
     mix = None
-    if "audio" in edl:      # the sound mix (VQ-P5): only a list with an `audio` section has the key, any other timeline is what it was
+    if "audio" in edl or (edl.get("source") or {}).get("has_audio"):
         check_audio_config(data)
+    if "audio" in edl:      # the sound mix (VQ-P5): only a list with an `audio` section has the key, any other timeline is what it was
         mix = resolve_audio(edl, beats, entries, transitions, data)
         transitions_dropped = transitions_dropped + mix["dropped"]
     for e in entries:

@@ -415,7 +415,7 @@ def test_the_audio_files_and_the_edit_lists_audio_section_must_agree_and_the_byt
 @needs_all
 def test_a_render_without_an_audio_section_is_still_mastered_and_reports_what_pass_b_read(short):
     result = short["result"]
-    assert "audio_drawn" not in result and set(result["loudness_measured"]) == {"input_i", "input_tp"}
+    assert "audio_drawn" not in result and result["loudness_measured"]["mode"] in ("linear", "limited") and {"input_i", "input_tp"} <= set(result["loudness_measured"])
     assert "mix" in result["seconds"] and "loudness" in result["seconds"]
 
 

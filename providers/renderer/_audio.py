@@ -1,8 +1,10 @@
 """The sound library's files (package VQ-P5): the one form the mix reads, and the `audio-normalise` verb that makes it.
 
 A library file reaches a render as `--audio ITEM=FILE --audio-sha256 ITEM=HEX` and must be what `audio-normalise` writes: `audio-<sha12>.wav`, a RIFF/WAVE file of
-PCM 16-bit, 48 kHz, stereo, at most 600 seconds, named by the first 12 hex characters of its own sha256. The render reads such a file as untrusted bytes (`read_library_wav`):
-the digest the caller gave must be the file's (`audio_hash`), the header must be exactly that form (`audio_type`), and the size and length are bounded (`audio_too_long`).
+PCM 16-bit, 48 kHz, stereo, at most 600 seconds, named by the first 12 hex characters of its own sha256. The form is one exact 44-byte header (RIFF, a 16-byte `fmt ` chunk,
+`data`, nothing else: `canonical_header`) followed by the samples, and the render reads the samples as RAW PCM (`raw_input`: the demuxer is forced and the header skipped),
+never through ffmpeg's WAV demuxer, which would probe the bytes for other formats. The render reads such a file as untrusted bytes (`read_library_wav`): the digest the caller gave
+must be the file's (`audio_hash`), the header must be exactly that form (`audio_type`), and the size and length are bounded (`audio_too_long`).
 
 `audio_normalise` (the verb, inside the common image; the host checks its answer again, `_host.verb_audio_normalise`) takes any one audio file a person brings (WAV, FLAC,
 Ogg, MP3, M4A): told from its first bytes and never from its name, read with that container's demuxer forced and the `file` protocol only, its first audio stream alone (no
@@ -26,6 +28,9 @@ AUDIO_FILE = re.compile(r"audio-([0-9a-f]{12})\.wav")      # the name of a norma
 AUDIO_NAME = "audio-%s.wav"
 MAX_SECONDS = 600                       # a library file is at most this long (the same figure as `_media.CLIP_MAX_SECONDS` is for a clip)
 SAMPLE_RATE = _media.SAMPLE_RATE
+MAX_SAMPLES = MAX_SECONDS * SAMPLE_RATE  # the one bound, in samples: every place that bounds a length compares samples with it (a file of exactly 600 s is the longest)
+PROBE_SLACK = 1.0                       # seconds: a container's own duration is an estimate, so the pre-check before decoding allows this much (the decoded length is the exact check)
+HEADER_SIZE = 44
 CHANNELS = 2
 BYTES_PER_SAMPLE = 2
 FRAME_BYTES = CHANNELS * BYTES_PER_SAMPLE
@@ -59,37 +64,28 @@ def container(head: bytes):
     return None
 
 
-def wav_facts(head: bytes, size: int):
-    """{format, channels, rate, bits, data_offset, data_bytes} of a RIFF/WAVE file whose first bytes are `head` and whose size is `size`, else None. Chunks are walked
-    from the first one; a chunk that runs past `head` before `data` is found, or past the file, makes it None."""
-    if len(head) < 12 or head[:4] != b"RIFF" or head[8:12] != b"WAVE":
-        return None
-    fmt, pos = None, 12
-    while pos + 8 <= len(head):
-        tag, length = head[pos:pos + 4], struct.unpack("<I", head[pos + 4:pos + 8])[0]
-        if tag == b"fmt ":
-            if length < 16 or pos + 8 + 16 > len(head):
-                return None
-            f, ch, rate, _brate, _align, bits = struct.unpack("<HHIIHH", head[pos + 8:pos + 24])
-            fmt = {"format": f, "channels": ch, "rate": rate, "bits": bits}
-        elif tag == b"data":
-            if fmt is None or pos + 8 + length > size:
-                return None
-            return dict(fmt, data_offset=pos + 8, data_bytes=length)
-        pos += 8 + length + (length & 1)
-    return None
+def canonical_header(data_bytes: int) -> bytes:
+    """The one header a library file has: RIFF, `fmt ` (16 bytes: PCM, stereo, 48 kHz, 16-bit) and `data`, 44 bytes in all, for `data_bytes` of samples."""
+    return (b"RIFF" + struct.pack("<I", 36 + data_bytes) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, CHANNELS, SAMPLE_RATE, SAMPLE_RATE * FRAME_BYTES, FRAME_BYTES, 8 * BYTES_PER_SAMPLE)
+            + b"data" + struct.pack("<I", data_bytes))
 
 
 def library_facts(head: bytes, size: int):
-    """The facts of a file in the library's form, or None when it is not (a RIFF/WAVE file of PCM 16-bit, 48 kHz, stereo, with nothing after its data and a whole number of
-    sample frames): {samples, seconds, data_offset}."""
-    f = wav_facts(head, size)
-    if f is None or (f["format"], f["channels"], f["rate"], f["bits"]) != (1, CHANNELS, SAMPLE_RATE, 8 * BYTES_PER_SAMPLE):
+    """The facts of a file in the library's form, or None when it is not: its first 44 bytes are exactly `canonical_header` for the file's own size (so one `fmt ` chunk, PCM
+    16-bit 48 kHz stereo, `data` at byte 36, no other chunk, nothing after the samples) and the samples are a whole number of sample frames and not empty. {samples, seconds, data_offset}."""
+    if size <= HEADER_SIZE or len(head) < HEADER_SIZE:
         return None
-    if f["data_bytes"] == 0 or f["data_bytes"] % FRAME_BYTES or f["data_offset"] + f["data_bytes"] != size:
+    data_bytes = size - HEADER_SIZE
+    if data_bytes % FRAME_BYTES or head[:HEADER_SIZE] != canonical_header(data_bytes):
         return None
-    samples = f["data_bytes"] // FRAME_BYTES
-    return {"samples": samples, "seconds": samples / float(SAMPLE_RATE), "data_offset": f["data_offset"]}
+    samples = data_bytes // FRAME_BYTES
+    return {"samples": samples, "seconds": samples / float(SAMPLE_RATE), "data_offset": HEADER_SIZE}
+
+
+def raw_input(path: str) -> list:
+    """The ffmpeg input options that read a library file's samples as raw PCM (never the WAV demuxer: it probes 16-bit stereo for IEC 61937 data and trusts any `fmt ` chunk):
+    the demuxer forced, the 44 header bytes skipped. Valid on ffmpeg 5.1."""
+    return ["-f", "s16le", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS), "-skip_initial_bytes", str(HEADER_SIZE), "-protocol_whitelist", "file", "-i", path]
 
 
 def read_library_wav(item: str, path: str, digest, max_bytes: int) -> dict:
@@ -111,7 +107,7 @@ def read_library_wav(item: str, path: str, digest, max_bytes: int) -> dict:
     facts = library_facts(data[:HEADER_BYTES], len(data))
     if facts is None:
         fail("audio_type", item)
-    if facts["seconds"] > MAX_SECONDS:
+    if facts["samples"] > MAX_SAMPLES:
         fail("audio_too_long", item)
     return {"path": os.path.abspath(path), "samples": facts["samples"], "seconds": facts["seconds"], "sha256": actual}
 
@@ -151,7 +147,7 @@ def normalise_argv(ffmpeg: str, demuxer: str, src: str, out: str) -> list:
             + ["-f", demuxer] + (["-enable_drefs", "0"] if demuxer == "mov" else []) + ["-t", "%d" % (MAX_SECONDS + 1), "-i", src]
             + ["-map", "0:a:0", "-vn", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
                "-af", "aresample=%d,aformat=sample_fmts=s16:sample_rates=%d:channel_layouts=stereo" % (SAMPLE_RATE, SAMPLE_RATE),
-               "-c:a", "pcm_s16le", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS), "-fflags", "+bitexact", "-flags:a", "+bitexact", "-f", "wav", out])
+               "-c:a", "pcm_s16le", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS), "-fflags", "+bitexact", "-flags:a", "+bitexact", "-rf64", "never", "-f", "wav", out])
 
 
 def audio_normalise(*, source: str, out_dir: str, ffmpeg: str, ffprobe: str, max_bytes: int) -> dict:
@@ -166,7 +162,7 @@ def audio_normalise(*, source: str, out_dir: str, ffmpeg: str, ffprobe: str, max
     facts = _media.probe_audio(ffprobe, source, demuxer, "audio")
     if facts["codec"] not in IN_CODECS:
         fail("audio_type", "audio")
-    if facts["seconds"] is not None and facts["seconds"] > MAX_SECONDS + 0.05:
+    if facts["seconds"] is not None and facts["seconds"] > MAX_SECONDS + PROBE_SLACK:
         fail("audio_too_long", "audio")
     out_dir = os.path.abspath(out_dir)
     os.makedirs(out_dir, mode=0o700, exist_ok=True)
@@ -184,7 +180,7 @@ def audio_normalise(*, source: str, out_dir: str, ffmpeg: str, ffprobe: str, max
         found = library_facts(data[:HEADER_BYTES], len(data))
         if found is None:
             fail("audio_corrupt", "audio")
-        if found["seconds"] > MAX_SECONDS + 0.05:
+        if found["samples"] > MAX_SAMPLES:
             fail("audio_too_long", "audio")
         digest = hashlib.sha256(data).hexdigest()
         name = AUDIO_NAME % digest[:12]

@@ -472,27 +472,46 @@ def verb_asset_sheet(args) -> dict:
                 "rows": rows, "replayed": replayed, "image": {"id": job.image["id"], "tag": job.image["tag"]}}
 
 
+def check_normalise_answer(result: dict, source_sha256: str) -> None:
+    """The `audio-normalise` answer (already through the closed schema), untrusted, before its file is fetched: the name is `audio-<12 hex>.wav` and the 12 hex are the start of
+    the file's sha256, which is 64 hex, and `source_sha256` is the hash the HOST made of the input it staged (the container's word about its input is not taken). Raises
+    `container_result_invalid`."""
+    bad = Refusal("container_result_invalid", "audio-normalise")
+    named = AUDIO_FILE.fullmatch(result.get("file") or "")
+    digest = result.get("sha256", "")
+    if named is None or not re.fullmatch(r"[0-9a-f]{64}", digest) or named.group(1) != digest[:12] or result.get("source_sha256") != source_sha256:
+        raise bad
+
+
+def check_normalise_file(result: dict, candidate: str) -> None:
+    """The file the container wrote, fetched and hashed (`Job.collect`), against its answer: exactly the library's form (`_audio.library_facts`: the one 44-byte header), at most
+    `_audio.MAX_SAMPLES` samples, as long and as big as the answer says. Raises `container_result_invalid`."""
+    import _audio
+    size = os.path.getsize(candidate)
+    facts = _audio.library_facts(_assets.head_bytes(candidate, _audio.HEADER_BYTES), size)
+    if facts is None or facts["samples"] > _audio.MAX_SAMPLES or abs(facts["seconds"] - result.get("seconds", -1)) > 0.001 or result.get("bytes") != size:
+        raise Refusal("container_result_invalid", "audio-normalise")
+
+
 def verb_audio_normalise(args) -> dict:
     """One audio file made into the library's form (`_audio.py`, in the common image): `--in` is staged (a reference store's file is refused before a container is asked for),
-    the container writes `audio-<sha12>.wav`. The host reads the answer as untrusted: the name must be the file's own hash (`AUDIO_FILE`), the file is hashed on the way out, its
-    header must be the library's form and as long as the answer says, and it gets its final name in `--out` only then (mode 0400, never over another file)."""
+    the container writes `audio-<sha12>.wav`. The host reads the answer as untrusted: the name must be the file's own hash (`check_normalise_answer`), the container's hash of its
+    input must be the host's own hash of the staged copy, the file is hashed on the way out, its header must be the library's form and as long as the answer says
+    (`check_normalise_file`), and it gets its final name in `--out` only then (mode 0400, never over another file)."""
     import _audio
     refuse_reference(args.input, "audio")
     data = load_data()
     cap, out_dir = data["limits"]["audio_input_max_bytes"], os.path.abspath(args.out)
-    bad = Refusal("container_result_invalid", "audio-normalise")
     with Job(args, 300, "audio-normalise") as job:
         job.max_entries = _audio.MAX_ENTRIES
-        result = job.run(["audio-normalise", "--in", job.stage("audio/source", args.input, cap), "--out", D.MOUNT_OUT], "audio-normalise")
-        named = AUDIO_FILE.fullmatch(result.get("file") or "")
-        digest = result.get("sha256", "")
-        if named is None or not re.fullmatch(r"[0-9a-f]{64}", digest) or named.group(1) != digest[:12] or not re.fullmatch(r"[0-9a-f]{64}", result.get("source_sha256", "")):
-            raise bad
+        staged = job.stage("audio/source", args.input, cap)
+        source_sha256 = _media.sha256_file(job.staged["audio/source"])      # the host's own hash of the bytes the container is given
+        result = job.run(["audio-normalise", "--in", staged, "--out", D.MOUNT_OUT], "audio-normalise")
+        check_normalise_answer(result, source_sha256)
+        digest = result["sha256"]
         candidate = os.path.join(job.root, "candidate.wav")
         job.collect(result["file"], candidate, max_bytes=data["limits"]["audio_max_bytes"], mode=0o400, expect_sha256=digest)
-        facts = _audio.library_facts(_assets.head_bytes(candidate, _audio.HEADER_BYTES), os.path.getsize(candidate))
-        if facts is None or facts["seconds"] > _audio.MAX_SECONDS + 0.05 or abs(facts["seconds"] - result.get("seconds", -1)) > 0.001 or result.get("bytes") != os.path.getsize(candidate):
-            raise bad
+        check_normalise_file(result, candidate)
         os.makedirs(out_dir, mode=0o700, exist_ok=True)
         final = os.path.join(out_dir, result["file"])
         outcome = D.copy_out(candidate, final, max_bytes=data["limits"]["audio_max_bytes"], mode=0o400, expect_sha256=digest, exclusive=True)

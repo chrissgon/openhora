@@ -15,6 +15,8 @@ import re
 import signal
 import struct
 import subprocess
+import threading
+import time
 
 from _text import Refusal
 
@@ -35,22 +37,55 @@ class ToolError(Refusal):
         self.tail = tail
 
 
-def run(argv, timeout: float, cwd=None):
-    """Run argv with no shell and no stdin, in its own session; kill the group past `timeout`. Returns (stdout, stderr)."""
+class Cancel:
+    """Lets one thread stop another's commands: `stop()` kills the process group of every command run with it and makes the next one refuse (`cancelled`)."""
+
+    def __init__(self):
+        self.stopped = threading.Event()
+        self.lock = threading.Lock()
+        self.procs = set()
+
+    def stop(self):
+        self.stopped.set()
+        with self.lock:
+            for proc in list(self.procs):
+                kill_group(proc)
+
+
+def kill_group(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def run(argv, timeout: float, cwd=None, cancel=None):
+    """Run argv with no shell and no stdin, in its own session; kill the group past `timeout`. Returns (stdout, stderr). With `cancel` (a `Cancel`), another thread can
+    stop the command: it is killed and the call raises `cancelled`; a command that starts after the stop is not started."""
+    if cancel is not None and cancel.stopped.is_set():
+        raise ToolError("cancelled", os.path.basename(str(argv[0])))
     try:
         proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, cwd=cwd,
                                 start_new_session=True)
     except OSError:
         raise ToolError("tool_not_runnable", os.path.basename(str(argv[0]))) from None
+    if cancel is not None:
+        with cancel.lock:
+            cancel.procs.add(proc)
+        if cancel.stopped.is_set():
+            kill_group(proc)
     try:
         out, err = proc.communicate(timeout=max(1.0, timeout))
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
+        kill_group(proc)
         proc.communicate()
         raise ToolError("time_limit", os.path.basename(str(argv[0]))) from None
+    finally:
+        if cancel is not None:
+            with cancel.lock:
+                cancel.procs.discard(proc)
+    if cancel is not None and cancel.stopped.is_set():
+        raise ToolError("cancelled", os.path.basename(str(argv[0])))
     if proc.returncode != 0:
         tail = " | ".join(err.decode("utf-8", "replace").strip().splitlines()[-6:])
         raise ToolError("tool_failed", os.path.basename(str(argv[0])), tail)
@@ -944,6 +979,14 @@ MIX_FORMAT = "pcm_f32le"             # the mix is written as 32-bit float WAV: a
 LOUDNORM_KEYS = ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
 LOUDNORM_TP_MIN = -9.0               # loudnorm's own range for the true-peak target is -9 to 0 dB
 PASS_SECONDS_MIN = 30                # the least time a pass of the mix is given, whatever is left of the render's
+LOUDNORM_GATE = -70.0                # loudnorm's absolute gate: a mix whose gated measure is at it has no sound to scale
+LINEAR_EPS = 0.05                    # dB: loudnorm's linear test is `input_tp + gain <= target`, and its numbers are rounded to two places
+VOICE_LEVEL_ASSUMED = -23.0          # LUFS: the voice's level where it is not measured (a dry run's argv, a voice with no sound)
+DETECTOR_OFFSET_DB = 1.24            # dB: the compressor's detector reads a tone this much above its loudness (measured on a tone at -33, -23 and -15 dBFS: the dip came out 0.93 dB deep with none)
+KEY_GAIN_MIN, KEY_GAIN_MAX = -40.0, 60.0      # dB: the duck's key gain is clamped (a voice far from any speaking level)
+LIMITER_ATTACK_MS, LIMITER_RELEASE_MS = 5.0, 50.0      # alimiter's fixed attack and release (ms)
+LIMITER_MARGIN_DB = 1.5              # the limiter's sample-peak ceiling is this far under the true-peak target (a true peak is above a sample peak)
+LIMITER_ROUNDS = 2                   # at most this many limited passes before the master is left to loudnorm as it is
 
 
 def samples_of(seconds: float) -> int:
@@ -960,15 +1003,9 @@ def _lin(db: float) -> float:
     return 10.0 ** (db / 20.0)
 
 
-def ducked_bed(bed: dict, ramp_seconds: float, dropouts: list, total: int, src: str, key: str, out: str) -> list:
-    """The bed's filters from the label `src` (a stream of `total` samples: the looped file, cut to the output's length) to `out`: its gain, then the silences of
-    `dropouts` ({start, end} in seconds, each a flat stretch of exact zero, a ramp of `ramp_seconds` on the sound on either side of it; the stream is cut with `atrim`
-    and joined again by `concat`, so no expression of time is in the graph), then the sidechain compressor keyed on `key` (the voice: the duck is set on the bed and
-    never on the voice, the registry's relation). The dip is `depth_db`: the compressor's `mix` is 1 - 10^(-depth/20), the dip it reaches while the voice is well over
-    the threshold, and the voice is raised by `key_gain_db` before the detector so that ordinary speech is."""
-    duck = bed["duck"]
-    g = ["%saformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo,volume=%gdB[bg]" % (src, SAMPLE_RATE, bed["gain_db"])]
-    cur = "[bg]"
+def bed_segments(dropouts: list, total: int) -> list:
+    """The bed's stretches in order as ("p", first, last) for sound that passes and ("s", first, last) for a flat silence, in samples of a stream of `total`: the silences are
+    the `dropouts` ({start, end} in seconds) clipped to the stream. No silence: an empty list (the whole stream passes)."""
     seq, pos = [], 0
     for row in dropouts:
         a, z = max(pos, min(total, samples_of(row["start"]))), min(total, samples_of(row["end"]))
@@ -978,11 +1015,46 @@ def ducked_bed(bed: dict, ramp_seconds: float, dropouts: list, total: int, src: 
             seq.append(("p", pos, a))
         seq.append(("s", a, z))
         pos = z
-    if seq:
-        if total > pos:
-            seq.append(("p", pos, total))
+    if seq and total > pos:
+        seq.append(("p", pos, total))
+    return seq
+
+
+def bed_is_silent(dropouts: list, total: int) -> bool:
+    """True when the silences cover the whole video, so no sound of the bed passes at all."""
+    seq = bed_segments(dropouts, total)
+    return bool(seq) and not any(kind == "p" for kind, _, _ in seq)
+
+
+def duck_key_gain(duck: dict, voice_lufs) -> float:
+    """The gain (dB) the voice is raised by before the compressor's detector so that the bed dips by `depth_db` while the voice speaks, whatever the voice's level (VQ-P5 review,
+    finding 4). The compressor takes `ratio` : 1 above `threshold_db`, so a reduction of `depth_db` needs the detector `depth / (1 - 1/ratio)` dB over the threshold: the gain is that,
+    plus the threshold, minus the voice's measured level (`voice_lufs`, loudnorm's integrated loudness of the voice alone; None, or a voice with no sound, assumes -23). A ratio of 1
+    cannot compress: 0."""
+    if duck["ratio"] <= 1.0001:
+        return 0.0
+    level = voice_lufs if isinstance(voice_lufs, (int, float)) and math.isfinite(voice_lufs) else VOICE_LEVEL_ASSUMED
+    return max(KEY_GAIN_MIN, min(KEY_GAIN_MAX, duck["depth_db"] / (1.0 - 1.0 / duck["ratio"]) + duck["threshold_db"] - level - DETECTOR_OFFSET_DB))
+
+
+def ducked_bed(bed: dict, ramp_seconds: float, dropouts: list, total: int, src, key: str, out: str, voice_lufs=None) -> list:
+    """The bed's filters from the label `src` (a stream of `total` samples: the looped file, cut to the output's length; None when the silences cover the whole video, and then the
+    bed is exact silence of `total` samples) to `out`: its gain, then the silences of `dropouts` ({start, end} in seconds, each a flat stretch of exact zero, a ramp of
+    `ramp_seconds` on the sound on either side of it; the stream is cut with `atrim` and joined again by `concat`, so no expression of time is in the graph), then the
+    sidechain compressor keyed on `key` (the voice: the duck is set on the bed and never on the voice, the registry's relation). The compressor is full wet and the voice is
+    raised by `duck_key_gain` before the detector, so the dip is `depth_db`."""
+    duck = bed["duck"]
+    g, cur = [], None
+    seq = bed_segments(dropouts, total)
+    passing = [x for x in seq if x[0] == "p"]
+    if src is None:
+        g.append("anullsrc=r=%d:cl=stereo,aformat=sample_fmts=fltp,atrim=end_sample=%d,asetpts=PTS-STARTPTS[bd]" % (SAMPLE_RATE, total))
+        cur = "[bd]"
+    else:
+        g.append("%saformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo,volume=%gdB[bg]" % (src, SAMPLE_RATE, bed["gain_db"]))
+        cur = "[bg]"
+    if seq and src is not None:
         ramp = samples_of(ramp_seconds)
-        passing = [x for x in seq if x[0] == "p"]
         g.append("[bg]asplit=%d%s" % (len(passing), "".join("[bp%d]" % i for i in range(len(passing)))))
         labels, pi = [], 0
         for n, (kind, a, z) in enumerate(seq):
@@ -1001,36 +1073,58 @@ def ducked_bed(bed: dict, ramp_seconds: float, dropouts: list, total: int, src: 
             labels.append(label)
         g.append("%sconcat=n=%d:v=0:a=1[bd]" % ("".join(labels), len(labels)))
         cur = "[bd]"
-    g.append("%svolume=%.6f[kk]" % (key, _lin(duck["key_gain_db"])))
-    g.append("%s[kk]sidechaincompress=level_in=1:threshold=%.9f:ratio=%g:attack=%g:release=%g:makeup=1:mix=%.9f%s"
-             % (cur, _lin(duck["threshold_db"]), duck["ratio"], duck["attack_ms"], duck["release_ms"], 1.0 - _lin(-duck["depth_db"]), out))
+    if duck["depth_db"] > 0:
+        g.append("%svolume=%.4fdB[kk]" % (key, duck_key_gain(duck, voice_lufs)))
+        g.append("%s[kk]sidechaincompress=level_in=1:threshold=%.9f:ratio=%g:attack=%g:release=%g:makeup=1:mix=1%s"
+                 % (cur, _lin(duck["threshold_db"]), duck["ratio"], duck["attack_ms"], duck["release_ms"], out))
+    else:                       # no dip asked: the bed goes on as it is (the caller made no copy of the voice for a key)
+        g.append("%sanull%s" % (cur, out))
     return g
 
 
 def mix_argv(ffmpeg: str, plan: dict, out_name: str = "mix.wav") -> list:
     """Pass A of the sound (VQ-P5): the whole audio mix of the render as one WAV (32-bit float, 48 kHz stereo), the length of the output. `plan["audio"]` holds
     `bed` (None, or {item, gain_db, duck}: the library's file looped and cut to the output's length, set under the voice by `ducked_bed`), `sfx` (rows {id, item,
-    frame, gain_db}), `files` ({item: {path, samples}}), `dropouts` ({start, end} in seconds) and `ramp_seconds`. The voice is the picture's graph's own
-    (`voice_graph`) and first in the sum; every other input is delayed to its sample (`adelay` in samples) and summed at unity with `amix` (`normalize=0`: nothing is
-    averaged). One thread everywhere and the bit-exact flags: the same argv gives the same bytes at any core count. No path is inside the filter graph."""
+    frame, gain_db}), `files` ({item: {path, samples}}), `dropouts` ({start, end} in seconds), `ramp_seconds`, `voice_lufs` (the voice's measured loudness, which sets the
+    duck: None before it is measured) and `master` (None, or {gain_db, limit_db}: a constant gain and a peak limiter at the end of the mix, for a mix the linear master could not
+    hold, `master_state`). The voice is the picture's graph's own (`voice_graph`) and first in the sum; every other input is delayed to its sample (`adelay` in samples) and summed
+    at unity with `amix` (`normalize=0`: nothing is averaged). A library file is read as RAW PCM (`_audio.raw_input`), the bed with `-stream_loop -1` (no copy of it in memory).
+    One thread everywhere and the bit-exact flags: the same argv gives the same bytes at any core count. No path is inside the filter graph."""
+    import _audio
     a = plan["audio"]
     total = sample_of_frame(plan["out_frames"], plan["fps"])
     inputs = ["-threads", str(AUDIO_THREADS), *RECORDING_IN, "-i", plan["src"]]
     bed, rows = a.get("bed"), a.get("sfx") or []
+    if bed and bed_is_silent(a.get("dropouts") or [], total):
+        bed_src = None          # the silences cover the whole video: the bed is silence and its file is not opened
+    else:
+        bed_src = bed["item"] if bed else None
     idx, nxt = {}, 1
-    for item in ([bed["item"]] if bed else []) + [r["item"] for r in rows]:
+    for item in ([bed_src] if bed_src else []) + [r["item"] for r in rows]:
         if item not in idx:
-            inputs += ["-f", "wav", "-protocol_whitelist", "file", "-i", a["files"][item]["path"]]
+            inputs += (["-stream_loop", "-1"] if item == bed_src else []) + _audio.raw_input(a["files"][item]["path"])
             idx[item] = nxt
             nxt += 1
     fmt = "aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo" % SAMPLE_RATE
     g = voice_graph(plan, "[vv]")
     mixed = []
+    duck_on = bool(bed and bed["duck"]["depth_db"] > 0)
     if bed:
-        g.append("[vv]asplit=2[vm][vk]")
-        mixed.append("[vm]")
-        g.append("[%d:a]%s,aloop=loop=-1:size=%d:start=0,atrim=end_sample=%d,asetpts=PTS-STARTPTS[bl]" % (idx[bed["item"]], fmt, a["files"][bed["item"]]["samples"], total))
-        g += ducked_bed(bed, a["ramp_seconds"], a.get("dropouts") or [], total, "[bl]", "[vk]", "[bdk]")
+        # The bed and the voice run a second past the video and the mix is cut at the video's end: the compressor and the mix meet the ends of their inputs past the cut, where
+        # ffmpeg's handling of the last frames is not the same from run to run (it was, in the last 2048 samples).
+        over = total + SAMPLE_RATE
+        if duck_on:
+            g.append("[vv]apad=pad_len=%d,asplit=2[vm][vk]" % SAMPLE_RATE)
+            mixed.append("[vm]")
+            key = "[vk]"
+        else:
+            g.append("[vv]apad=pad_len=%d[vm]" % SAMPLE_RATE)
+            mixed.append("[vm]")
+            key = "[nokey]"
+        loop = ("[%d:a]%s,atrim=end_sample=%d,asetpts=PTS-STARTPTS[bl]" % (idx[bed_src], fmt, over)) if bed_src else None
+        if loop:
+            g.append(loop)
+        g += ducked_bed(bed, a["ramp_seconds"], a.get("dropouts") or [], over, "[bl]" if bed_src else None, key, "[bdk]", a.get("voice_lufs"))
         mixed.append("[bdk]")
     elif rows:
         mixed.append("[vv]")
@@ -1047,17 +1141,30 @@ def mix_argv(ffmpeg: str, plan: dict, out_name: str = "mix.wav") -> list:
         delay = sample_of_frame(r["frame"], plan["fps"])
         g.append("%s%svolume=%gdB[sx%d]" % (head, ("adelay=delays=%dS:all=1," % delay) if delay else "", r["gain_db"], i))
         mixed.append("[sx%d]" % i)
+    master = a.get("master")
+    tail = ""
+    if master:      # a constant gain, then a peak limiter at a fixed ceiling (a fixed attack and release; `latency` keeps the mix on the frames)
+        tail = ",volume=%.4fdB,alimiter=limit=%.6f:attack=%g:release=%g:level=0:latency=1,aformat=sample_fmts=flt:sample_rates=%d:channel_layouts=stereo" % (
+            master["gain_db"], _lin(master["limit_db"]), LIMITER_ATTACK_MS, LIMITER_RELEASE_MS, SAMPLE_RATE)
     if len(mixed) > 1:
-        g.append("%samix=inputs=%d:duration=first:dropout_transition=0:normalize=0,aformat=sample_fmts=flt:sample_rates=%d:channel_layouts=stereo[mix]"
-                 % ("".join(mixed), len(mixed), SAMPLE_RATE))
+        g.append("%samix=inputs=%d:duration=longest:dropout_transition=0:normalize=0,atrim=end_sample=%d,aformat=sample_fmts=flt:sample_rates=%d:channel_layouts=stereo%s[mix]"
+                 % ("".join(mixed), len(mixed), total, SAMPLE_RATE, tail))
     else:
-        g.append("[vv]aformat=sample_fmts=flt:sample_rates=%d:channel_layouts=stereo[mix]" % SAMPLE_RATE)
+        g.append("[vv]aformat=sample_fmts=flt:sample_rates=%d:channel_layouts=stereo%s[mix]" % (SAMPLE_RATE, tail))
     graph = ";".join(g)
     if len(graph.encode()) > GRAPH_MAX_BYTES:
         raise Refusal("graph_too_long", "mix")
     return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-filter_threads", str(AUDIO_THREADS), "-filter_complex_threads", str(AUDIO_THREADS),
             *inputs, "-filter_complex", graph, "-map", "[mix]", "-c:a", MIX_FORMAT, "-ar", str(SAMPLE_RATE), "-ac", "2", "-map_metadata", "-1", "-map_chapters", "-1",
             "-fflags", "+bitexact", "-flags:a", "+bitexact", "-f", "wav", out_name]
+
+
+def voice_level_argv(ffmpeg: str, plan: dict) -> list:
+    """The voice alone (the picture's own cut, `voice_graph`) through loudnorm's first pass, its measurement printed as JSON on stderr, nothing written: what sets the duck's key
+    gain (`duck_key_gain`). One audio-only pass, one thread."""
+    g = voice_graph(plan, "[vv]") + ["[vv]loudnorm=I=-24:TP=-2:LRA=20:print_format=json[vl]"]
+    return [ffmpeg, "-hide_banner", "-nostats", "-nostdin", "-threads", str(AUDIO_THREADS), "-filter_threads", str(AUDIO_THREADS), "-filter_complex_threads", str(AUDIO_THREADS),
+            *RECORDING_IN, "-i", plan["src"], "-filter_complex", ";".join(g), "-map", "[vl]", "-f", "null", "-"]
 
 
 def loudnorm_target(loud: dict) -> tuple:
@@ -1067,40 +1174,115 @@ def loudnorm_target(loud: dict) -> tuple:
 
 
 def measure_argv(ffmpeg: str, path: str, loud: dict) -> list:
-    """Pass B: loudnorm's first pass over the mix, the measurement printed as JSON on stderr (`parse_loudnorm`), nothing written."""
+    """Pass B: loudnorm's first pass over the mix, the measurement printed as JSON on stderr (`parse_loudnorm`), nothing written. The mix is read as what it is (WAV, a file
+    this renderer just wrote)."""
     i, tp = loudnorm_target(loud)
     return [ffmpeg, "-hide_banner", "-nostats", "-nostdin", "-threads", str(AUDIO_THREADS), "-filter_threads", str(AUDIO_THREADS), "-f", "wav", "-protocol_whitelist", "file",
             "-i", path, "-vn", "-af", "loudnorm=I=%g:TP=%g:LRA=%g:print_format=json" % (i, tp, loud["lra"]), "-f", "null", "-"]
 
 
 def parse_loudnorm(stderr: str) -> dict:
-    """{input_i, input_tp, input_lra, input_thresh, target_offset} (floats) from loudnorm's JSON block in ffmpeg's stderr. A block that is missing, or a value that is
-    missing or not finite (a mix with no sound at all measures `-inf`), is `tool_failed`."""
+    """{input_i, input_tp, input_lra, input_thresh, target_offset (floats), silent (bool)} from loudnorm's JSON block in ffmpeg's stderr. A block or a value that is missing, or
+    a value that is not a number, is `tool_failed`. A mix with no sound at all measures `-inf` and a gate at -70: it is `silent` (its values may be infinite), and nothing
+    is scaled."""
     blocks = re.findall(r"\{[^{}]*\}", stderr, re.S)
     try:
         doc = json.loads(blocks[-1])
         out = {k: float(doc[k]) for k in LOUDNORM_KEYS}
     except (IndexError, ValueError, KeyError, TypeError):
         raise ToolError("tool_failed", "ffmpeg") from None
-    if not all(math.isfinite(v) for v in out.values()):
+    if any(math.isnan(v) for v in out.values()):
         raise ToolError("tool_failed", "ffmpeg")
+    out["silent"] = not (math.isfinite(out["input_i"]) and math.isfinite(out["input_tp"])) or out["input_thresh"] <= LOUDNORM_GATE
     return out
 
 
-def measure_loudness(ffmpeg: str, path: str, loud: dict, timeout: float) -> dict:
-    _, err = run(measure_argv(ffmpeg, path, loud), max(PASS_SECONDS_MIN, timeout))
+def measure_loudness(ffmpeg: str, path: str, loud: dict, timeout: float, cancel=None) -> dict:
+    _, err = run(measure_argv(ffmpeg, path, loud), max(PASS_SECONDS_MIN, timeout), cancel=cancel)
     return parse_loudnorm(err)
+
+
+def measure_voice(ffmpeg: str, plan: dict, timeout: float, cancel=None):
+    """The voice's integrated loudness (LUFS) for `duck_key_gain`, or None when the voice has no sound."""
+    _, err = run(voice_level_argv(ffmpeg, plan), max(PASS_SECONDS_MIN, timeout), cancel=cancel)
+    m = parse_loudnorm(err)
+    return None if m["silent"] else m["input_i"]
+
+
+def relaxed_lra(loud: dict, measured) -> float:
+    """loudnorm's LRA target, raised to the mix's own measured range when that is wider (at most 50, loudnorm's limit): the target only decides whether the master may be linear,
+    and a wide range is not a reason for a dynamic one."""
+    if not measured or measured.get("silent"):
+        return float(loud["lra"])
+    return float(min(50.0, max(float(loud["lra"]), math.ceil(measured["input_lra"]))))
+
+
+def master_state(measured, loud: dict) -> str:
+    """How loudnorm will treat `measured` with the asked loudness (`loudness_filters`): `silent` (no sound: nothing is scaled), `linear` (a constant gain: the true peak after
+    the gain, `input_tp + (I - input_i)`, stays at or under the target) or `dynamic` (it would not, and loudnorm falls back to its dynamic mode)."""
+    if measured["silent"]:
+        return "silent"
+    i, tp = loudnorm_target(loud)
+    return "linear" if measured["input_tp"] + (i - measured["input_i"]) <= tp + LINEAR_EPS else "dynamic"
+
+
+def limiter_settings(measured, loud: dict, applied_db: float = 0.0) -> dict:
+    """{gain_db, limit_db} of the next pass A for a mix the linear master could not hold: the gain that brings it to the target loudness (added to what was already applied) and a
+    sample-peak ceiling `LIMITER_MARGIN_DB` under the true-peak target (a true peak is above a sample peak by up to a few dB; the second measurement says whether it held)."""
+    i, tp = loudnorm_target(loud)
+    return {"gain_db": round(applied_db + (i - measured["input_i"]), 4), "limit_db": round(tp - LIMITER_MARGIN_DB, 4)}
 
 
 def loudness_filters(loud: dict, measured, src: str, out: str) -> list:
     """The master (VQ-P5): loudnorm in linear mode with the values pass B measured (without them, a dry run's argv, loudnorm measures for itself), then back to 48 kHz
-    stereo (loudnorm works at 192 kHz)."""
+    stereo (loudnorm works at 192 kHz). A silent mix (`measured["silent"]`) is not scaled: only the rate and the layout. The LRA target is the asked one or the mix's own range
+    (`relaxed_lra`), so that only the true peak can make loudnorm leave linear mode."""
+    tail = "aresample=%d,aformat=sample_rates=%d:channel_layouts=stereo" % (SAMPLE_RATE, SAMPLE_RATE)
+    if measured and measured.get("silent"):
+        return ["%s%s%s" % (src, tail, out)]
     i, tp = loudnorm_target(loud)
-    text = "loudnorm=linear=true:I=%g:TP=%g:LRA=%g" % (i, tp, loud["lra"])
+    text = "loudnorm=linear=true:I=%g:TP=%g:LRA=%g" % (i, tp, relaxed_lra(loud, measured))
     if measured:
         text += ":measured_I=%.2f:measured_TP=%.2f:measured_LRA=%.2f:measured_thresh=%.2f:offset=%.2f" % (
-            measured["input_i"], measured["input_tp"], measured["input_lra"], measured["input_thresh"], measured["target_offset"])
-    return ["%s%s,aresample=%d,aformat=sample_rates=%d:channel_layouts=stereo%s" % (src, text, SAMPLE_RATE, SAMPLE_RATE, out)]
+            measured["input_i"], measured["input_tp"], max(0.01, measured["input_lra"]), measured["input_thresh"], measured["target_offset"])      # loudnorm treats a range of exactly 0 as "not measured"
+    return ["%s%s,%s%s" % (src, text, tail, out)]
+
+
+def sound_passes(ffmpeg: str, plan: dict, work: str, timeout, cancel=None) -> dict:
+    """The sound's passes in the working folder (VQ-P5), the plan's `audio` updated as it goes: the voice's level (when a bed is ducked), pass A, pass B; and, when the first
+    measurement says the master would not be linear (`master_state`), up to `LIMITER_ROUNDS` more of pass A with a constant gain and a peak limiter (`limiter_settings`), each
+    measured again. `timeout()` is the seconds left of the render. Returns {measured (the measurement the master uses), first (the first one), mode: `linear`, `limited`,
+    `dynamic` (limited, and still not linear: loudnorm will fall back) or `silent`, limiter: {gain_db, limit_db} or None, seconds: {mix, loudness}}."""
+    a = plan["audio"]
+    loud = a["loudness"]
+    path = os.path.join(work, a["mix_file"])
+    took = {"mix": 0.0, "loudness": 0.0}
+
+    def timed(key, fn):
+        t0 = time.time()
+        out = fn()
+        took[key] += time.time() - t0
+        return out
+
+    a["master"] = None
+    if a.get("bed") and a["bed"]["duck"]["depth_db"] > 0:
+        a["voice_lufs"] = timed("loudness", lambda: measure_voice(ffmpeg, plan, timeout(), cancel))
+    timed("mix", lambda: run(mix_argv(ffmpeg, plan, path), max(PASS_SECONDS_MIN, timeout()), cwd=work, cancel=cancel))
+    measured = first = timed("loudness", lambda: measure_loudness(ffmpeg, path, loud, timeout(), cancel))
+    mode, limiter = master_state(measured, loud), None
+    rounds = 0
+    while mode == "dynamic" and rounds < LIMITER_ROUNDS:
+        rounds += 1
+        limiter = limiter_settings(measured, loud, limiter["gain_db"] if limiter else 0.0)
+        a["master"] = limiter
+        timed("mix", lambda: run(mix_argv(ffmpeg, plan, path), max(PASS_SECONDS_MIN, timeout()), cwd=work, cancel=cancel))
+        measured = timed("loudness", lambda: measure_loudness(ffmpeg, path, loud, timeout(), cancel))
+        mode = master_state(measured, loud)
+        if mode == "linear":
+            mode = "limited"
+    a["measured"] = measured
+    return {"measured": measured, "first": first, "mode": mode if mode != "dynamic" or not limiter else "dynamic", "limiter": limiter,
+            "seconds": {k: round(v, 2) for k, v in took.items()}}
 
 
 def compose_argv(ffmpeg: str, plan: dict) -> list:

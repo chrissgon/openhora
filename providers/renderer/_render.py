@@ -305,6 +305,8 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     limit = time_limit_for(data, out_seconds, time_limit)
     plan = compose_plan(data, edl, timeline, assets, platform, os.path.abspath(src), audio_files=audio_loaded)
     argv = _media.compose_argv(ffmpeg, plan)
+    if plan["has_audio"]:
+        _media.mix_argv(ffmpeg, plan)      # built once here, before anything is drawn, so that its refusals (graph_too_long, a file the plan lacks) come first and a dry run sees them
     outdir = os.path.abspath(os.path.dirname(out) if out.endswith(".mp4") else out)
     _, jobs_list = _frames.frame_jobs(timeline, edl["out_frames"])
     estimate = scratch_estimate(len(jobs_list), limits, plan["max_bytes"])
@@ -327,11 +329,11 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     os.chmod(work, 0o700)
     deadline = started + limit
     timings = {}
-    pool = ThreadPoolExecutor(max_workers=1)
+    pool, cancel = ThreadPoolExecutor(max_workers=1), _media.Cancel()
     sound = None
     try:
-        if plan["has_audio"]:      # the sound's two passes (one thread each) run while the frames are drawn: they depend on nothing the page makes
-            sound = pool.submit(sound_passes, ffmpeg, plan, work, deadline)
+        if plan["has_audio"]:      # the sound's passes (one thread each) run while the frames are drawn: they depend on nothing the page makes
+            sound = pool.submit(_media.sound_passes, ffmpeg, plan, work, lambda: max(1.0, deadline - time.time()), cancel)
         t0 = time.time()
         os.mkdir(os.path.join(work, "assets"), 0o700)
         for slot, a in assets.items():
@@ -350,11 +352,11 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
             t0 = time.time()
             advice = _advice.merge(advice, check_admitted_layer(data, edl, timeline, admitted, frames_dir, ffmpeg))
             timings["gates"] = round(time.time() - t0, 2)
-        measured = None
+        passes = None
         if sound is not None:
-            measured, timings["mix"], timings["loudness"] = sound.result()
-            plan["audio"]["measured"] = measured      # pass B's numbers go into the master: the argv is made again with them
-            argv = _media.compose_argv(ffmpeg, plan)
+            passes = sound.result()
+            timings.update(passes["seconds"])
+            argv = _media.compose_argv(ffmpeg, plan)      # the measurement (plan["audio"]["measured"]) goes into the master: the argv is made again with it
         t0 = time.time()
         _media.run(argv, deadline - time.time(), cwd=work)
         timings["compose"] = round(time.time() - t0, 2)
@@ -369,28 +371,31 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
         if cover_out is not None:
             cover = make_cover(ffmpeg, final, cover_out, cover_offset_ms or 0, verdict["facts"]["duration"])
     finally:
-        pool.shutdown(wait=True)      # a pass still running is over before its folder goes (each is bounded by the render's own deadline)
+        cancel.stop()      # a failure stops the sound's passes at once (their process groups are killed, a pass not yet started is not started), then the folder goes
+        pool.shutdown(wait=True)
         shutil.rmtree(work, ignore_errors=True)
     timings["total"] = round(time.time() - started, 2)
     summary.update({"dry_run": False, "path": final, "sha256": digest, "bytes": verdict["facts"]["bytes"], "replayed": replayed,
                     "output": verdict["facts"], "seconds": timings, "browser": ffacts.get("browser"), "browser_sandbox": ffacts.get("browser_sandbox"),
                     "frames_rendered": ffacts["frames_rendered"], "frames_reused": ffacts["frames_reused"], "cover": cover})
     summary.pop("ffmpeg_argv")
-    if measured:      # what pass B read of the mix, before the master: the sound's input loudness and true peak
-        summary["loudness_measured"] = {"input_i": measured["input_i"], "input_tp": measured["input_tp"]}
+    if passes:      # what pass B first read of the mix, and how the master was made (`_media.sound_passes`): linear, limited, dynamic or silent
+        summary["loudness_measured"] = loudness_summary(passes)
     if advice:       # only a render that went past a default has the key: any other answer is what it always was
         summary["advice"] = advice
     return summary
 
 
-def sound_passes(ffmpeg: str, plan: dict, work: str, deadline: float) -> tuple:
-    """Pass A, then pass B (`_media.mix_argv`, `_media.measure_loudness`), in the working folder: (the measurement, seconds of A, seconds of B). Each runs under what is left of the
-    render's own time."""
-    t0 = time.time()
-    _media.run(_media.mix_argv(ffmpeg, plan, plan["audio"]["mix_file"]), max(_media.PASS_SECONDS_MIN, deadline - time.time()), cwd=work)
-    t1 = time.time()
-    measured = _media.measure_loudness(ffmpeg, os.path.join(work, plan["audio"]["mix_file"]), plan["audio"]["loudness"], max(_media.PASS_SECONDS_MIN, deadline - time.time()))
-    return measured, round(t1 - t0, 2), round(time.time() - t1, 2)
+def loudness_summary(passes: dict) -> dict:
+    """`loudness_measured` for the render's answer: the first measurement of the mix (`input_i`, `input_tp`, omitted for a mix with no sound), the master's `mode` (`linear`,
+    `limited`: a constant gain and a peak limiter went into the mix first, `dynamic`: limited and still not linear, `silent`: nothing was scaled) and, when limited, the
+    limiter's settings."""
+    first, out = passes["first"], {"mode": passes["mode"]}
+    if not first["silent"]:
+        out.update(input_i=first["input_i"], input_tp=first["input_tp"])
+    if passes["limiter"]:
+        out["limiter"] = dict(passes["limiter"])
+    return out
 
 
 def _audio_summary(timeline: dict, fps) -> dict:

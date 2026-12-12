@@ -625,15 +625,20 @@ def test_the_hosts_render_takes_only_the_audio_verbs_own_file_names_and_stages_t
     good.write_bytes(b"RIFF" + b"\0" * 40)
     other = tmp_path / "tone.wav"
     other.write_bytes(b"RIFF" + b"\0" * 40)
+    digest = "0123456789ab" + "0" * 52
     for item, path in (("calm", other), ("Calm", good), ("x" * 33, good)):
         rc, out, err = dry_render(world, tmp_path, "--audio", "%s=%s" % (item, path))
         assert rc == 1 and err.startswith("refused: bad_audio"), (item, err)
-    rc, out, err = dry_render(world, tmp_path, "--audio-sha256", "Bad=" + "0" * 64)
+    rc, out, err = dry_render(world, tmp_path, "--audio", "calm=%s" % good, "--audio-sha256", "Calm=" + digest)
     assert rc == 1 and err.startswith("refused: bad_audio"), err
-    rc, out, err = dry_render(world, tmp_path, "--audio", "calm=%s" % good, "--audio-sha256", "calm=" + "0" * 64)
+    rc, out, err = dry_render(world, tmp_path, "--audio-sha256", "calm=" + digest)                    # a digest with no file is refused, not ignored
+    assert rc == 1 and err.startswith("refused: bad_audio audio-sha256"), err
+    rc, out, err = dry_render(world, tmp_path, "--audio", "calm=%s" % good, "--audio-sha256", "calm=" + "f" * 64)      # the 12 hex of the name are the digest's first 12
+    assert rc == 1 and err.startswith("refused: bad_audio calm"), err
+    rc, out, err = dry_render(world, tmp_path, "--audio", "calm=%s" % good, "--audio-sha256", "calm=" + digest)
     assert rc == 0, err
     words = out["command"]
-    assert any(w.startswith("calm=") and "/audio/calm" in w for w in words) and ("calm=" + "0" * 64) in words
+    assert any(w.startswith("calm=") and "/audio/calm" in w for w in words) and ("calm=" + digest) in words
     assert world.runs() == []                                         # a dry run starts no container
 
 
@@ -644,8 +649,10 @@ def test_the_renders_answer_keeps_the_audio_drawn_and_the_measured_loudness_and_
     schema = D.RESULT_SCHEMAS["render"]
     assert "audio_drawn" not in D.sanitise(base, schema) and "loudness_measured" not in D.sanitise(base, schema)
     drawn = {"sfx": [{"id": "cut-1", "event": "cut", "item": "whoosh", "frame": 150}], "dropouts": [[10, 25]], "loudness": {"integrated_lufs": -14, "true_peak_db": -1}}
-    kept = D.sanitise(dict(base, audio_drawn=drawn, loudness_measured={"input_i": -20.5, "input_tp": -3.0}), schema)
-    assert kept["audio_drawn"] == drawn and kept["loudness_measured"] == {"input_i": -20.5, "input_tp": -3.0}
+    measured = {"mode": "limited", "input_i": -20.5, "input_tp": -3.0, "limiter": {"gain_db": 4.4, "limit_db": -3.0}}
+    kept = D.sanitise(dict(base, audio_drawn=drawn, loudness_measured=measured), schema)
+    assert kept["audio_drawn"] == drawn and kept["loudness_measured"] == measured
+    assert D.sanitise(dict(base, loudness_measured={"mode": "silent"}), schema)["loudness_measured"] == {"mode": "silent"}      # a mix with no sound has no numbers
     for bad in (dict(drawn, sfx=[dict(drawn["sfx"][0], frame="150")]), dict(drawn, dropouts=[[1, 2, 3]]), dict(drawn, dropouts=[[1]] * 201), dict(drawn, sfx=[drawn["sfx"][0]] * 1001),
                 dict(drawn, loudness={"integrated_lufs": "-14", "true_peak_db": -1}), "x"):
         with pytest.raises(Refusal) as caught:
