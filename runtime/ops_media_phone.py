@@ -34,6 +34,7 @@ import media  # noqa: E402
 import media_phone_words as words  # noqa: E402
 import ops_actor  # noqa: E402
 import ops_core as core  # noqa: E402
+import ops_draft  # noqa: E402
 import ops_media_consent  # noqa: E402
 import ops_media  # noqa: E402
 import ops_media_edit  # noqa: E402
@@ -45,6 +46,7 @@ POSTS_DIR = ("docs", "marketing", "content")
 POSTS_MAX = 10                       # the posts offered in one list
 WORDS_TEXT_MAX = 3500                # the caption text sent in one message (a message holds 4096 characters on the first app; the rest is the sentence around it)
 REVIEW_STEP = {"kind": "media", "step": "review"}
+DRAFT_REVIEW_STEP = {"kind": "media", "step": "draft-review"}      # VQ-P11-2: the question "Look at the draft"
 NOT_OFFERED = "that post is not one of the posts offered"
 
 
@@ -166,7 +168,7 @@ def _is_video_decision(ctx: dict, item: dict) -> bool:
     payload = item.get("payload") or {}
     if item.get("kind") == "question":
         step = payload.get("step")
-        return isinstance(step, dict) and {k: step.get(k) for k in ("kind", "step")} == REVIEW_STEP
+        return isinstance(step, dict) and {k: step.get(k) for k in ("kind", "step")} in (REVIEW_STEP, DRAFT_REVIEW_STEP)
     if item.get("kind") == "effect":
         found = ops_step_effects.step_effect_of(ctx, item)
         step = payload.get("step")
@@ -187,7 +189,12 @@ def video_phone_reply(project: str, pending_id, text, channel=None, sender=None)
         return {"action": "not-video"}
     read = words.read(text)
     if read["kind"] == "continue":
-        return {"action": "continue", "task": item["task_id"]} if item["kind"] == "question" else {"action": "unknown"}
+        if item["kind"] != "question":
+            return {"action": "unknown"}
+        if (item.get("payload") or {}).get("step", {}).get("step") == "draft-review":      # VQ-P11-2: "continue" at the draft is the word "render it" for the draft this card names, by its hash
+            ops_draft.draft_approved_for_card(ctx, item)
+            return {"action": "continue", "task": item["task_id"], "draft": True}
+        return {"action": "continue", "task": item["task_id"]}
     if read["kind"] != "corrections":
         return {"action": "unknown"}
     task = item["task_id"]
@@ -199,7 +206,8 @@ def video_phone_reply(project: str, pending_id, text, channel=None, sender=None)
     except words.WordsError as e:
         return {"action": e.code, "wrong": e.wrong}
     done = ops_media_edit.edit(ctx, task, seen["view"]["revision"], edits, actor=sender)
-    return {"action": "edited", "task": task, "mode": done["mode"], "answered": done["answered"], "run": done["mode"] == "gate", **_caption_text(ctx, task, sender)}
+    return {"action": "edited", "task": task, "mode": done["mode"], "answered": done["answered"], "run": done["mode"] in ("gate", "draft"), "draft": done["mode"] == "draft",
+            **_caption_text(ctx, task, sender)}
 
 
 def video_phone_run(project: str, task_id, channel=None, sender=None) -> dict:
@@ -209,7 +217,7 @@ def video_phone_run(project: str, task_id, channel=None, sender=None) -> dict:
     out = ops_media.video_run(project, task_id)
     if out.get("stopped") == "review":
         out = {**out, **_caption_text(ctx, task_id, sender)}
-    return out
+    return {**out, "task": task_id}
 
 
 if __name__ == "__main__":

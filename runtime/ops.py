@@ -1514,7 +1514,7 @@ from ops_mailbox import mail_archive, mail_draft, mail_mark, mail_move, mail_tra
 import ops_steps  # noqa: E402  (the step task's run and its brake; this file re-exports `run_step` below)
 from ops_steps import run_step  # noqa: E402,F401
 from ops_media import captions_edit, captions_read, media_in, media_list, video_download, video_new, video_run, video_still  # noqa: E402,F401  (V1b2: the media operations)
-from ops_media_preview import video_preview  # noqa: E402,F401  (V1d-2: the preview of a delivery for a messaging app; a helper, not an operation)
+from ops_media_preview import video_preview, video_draft_preview  # noqa: E402,F401  (V1d-2: the preview of a delivery for a messaging app; a helper, not an operation)
 from ops_media_catalogue import video_catalogue  # noqa: E402,F401  (V1b3: the catalogue of animations)
 from ops_media_storyboard import video_storyboard, video_storyboard_file  # noqa: E402,F401  (V5-1: the storyboard of a short-video post)
 from ops_media_watch import video_watch  # noqa: E402,F401  (V1c-3: watching a video before its delivery)

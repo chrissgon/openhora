@@ -11,7 +11,8 @@
       "ops_draft"
     ],
     "operations_table.NOT_OPERATIONS": [
-      "draft_approved_for_card"
+      "draft_approved_for_card",
+      "video_draft_preview"
     ]
   }
 }
