@@ -883,6 +883,20 @@ def _shown_commands(service: Service, project: dict, result: dict) -> dict:
     return {**result, "commands": keep}
 
 
+def _lan_carried(service: Service, lan: bool, fn):
+    """`fn`, run as an act of the page opened over the local network when the request arrived on the LAN socket (VQ-P11-2): every call that arrives there is recorded as `page-lan` (runtime/ops_actor.py
+    `on_lan`), a typed line's answer included, because the operations layer sees the channel `page` for both sockets. The mark is set inside the returned function, so a job that runs it in its own
+    thread carries it too. Without --lan, or an operations object that has no such mark, `fn` is returned as it is."""
+    marker = getattr(service.ops, "ops_actor", None)
+    if not lan or marker is None:
+        return fn
+
+    def carried():
+        with marker.on_lan():
+            return fn()
+    return carried
+
+
 def _operation(service: Service, route: dict, params: dict, query: str, body: bytes, lan: bool = False) -> tuple:
     project = service.by_id.get(params.get("p"))
     if project is None:
@@ -900,18 +914,11 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
                 raise Usage(f"the query value {key!r} is longer than {route['query_max']} bytes")
     _policy_refusal(service, project, row, route, params, given, from_query, lan=lan)
     if route["upload"]:
-        return _upload(service, project, row, route, params, given)
+        return _lan_carried(service, lan, lambda: _upload(service, project, row, route, params, given))()
     args = arguments(row, route, params, given, from_query)
     if row.get("channel_arg"):
         args["channel"] = "page"
-    call = lambda: getattr(service.ops, row["call"])(project["path"], **args)  # noqa: E731
-    marker = getattr(service.ops, "ops_actor", None)
-    if lan and row["name"] == "answer" and marker is not None:      # VQ-P11-2: an answer given on the page opened over the local network is recorded as `page-lan`: a question about a draft takes the word only from someone who could see it
-        plain = call
-
-        def call():
-            with marker.on_lan():
-                return plain()
+    call = _lan_carried(service, lan, lambda: getattr(service.ops, row["call"])(project["path"], **args))
     if route["raw"]:  # the bytes of a file, answered with the media type the operation names, never as a page
         found = call()
         return 200, {**_headers(found["media_type"]), "Content-Security-Policy": CSP, "Referrer-Policy": "no-referrer",

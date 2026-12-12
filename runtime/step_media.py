@@ -886,6 +886,15 @@ def _draft_held(store, rid: str, inputs=None) -> dict:
     return record
 
 
+def _render_of_these_inputs(store, rid: str, inputs_sha: str) -> bool:
+    """Whether `render.json` names a render that is in the recording's folder, whole, and that was made under a draft with these inputs (its `draft_inputs_sha256`)."""
+    record = _optional_json(store, rid, RENDER_JSON)
+    if not isinstance(record, dict) or record.get("draft_inputs_sha256") != inputs_sha:
+        return False
+    name, digest = record.get("name"), record.get("sha256")
+    return isinstance(name, str) and bool(RENDER_NAME.fullmatch(name)) and isinstance(digest, str) and _exists(store, rid, name) and _asked(store.sha256, rid, name) == digest
+
+
 def _draft_due(state: dict) -> bool:
     """The draft is made after `check` and before the review of it, once a cycle: not again after it was done or skipped (a redo prepares it again), and never once the render is done."""
     return steps.step_status(state, "check") == "done" and steps.step_status(state, "draft") not in ("done", "skipped") and steps.step_status(state, "render") != "done"
@@ -1001,8 +1010,16 @@ def _render(ctx: steps.Context, state: dict) -> dict:
     review = _load_review(store, rid)
     sounds = _audio_items(ctx, store, rid, review, state, "audio_not_approved")      # VQ-P5-2: the approval is checked again here, as a picture's is
     flags = _edit_flags(store, rid, state, pictures, sounds)
+    held_inputs = None
     if steps.step_status(state, "draft") == "done":      # VQ-P11: a draft was made for this edit, so the person's word on it is checked again here, with the inputs this call hands over; a draft that is gone or no longer the edit's sends the video back to `remap` (KIND.restarts)
-        _draft_held(store, rid, _draft_inputs(store, rid, state, pictures, sounds))
+        inputs = _draft_inputs(store, rid, state, pictures, sounds)
+        held_inputs = draft_set.inputs_hash(inputs)
+        try:
+            _draft_held(store, rid, inputs)
+        except steps.StepFailure as failure:
+            if failure.code not in ("draft_missing", "draft_not_approved", "draft_changed") or not _render_of_these_inputs(store, rid, held_inputs):
+                raise      # the word is gone and no render of these inputs is there: back to `remap`
+            # a process died after the render and before its step was saved, and a pass of the retention took the draft: the render that is there was made from these inputs, so the edit is not redone
     done = _call(ctx, "renderer:video", "render", flags)
     name, digest = os.path.basename(str(done.get("path") or "")), done.get("sha256")
     if not RENDER_NAME.fullmatch(name) or not isinstance(digest, str) or not SHA256.fullmatch(digest) or name[7:19] != digest[:12]:
@@ -1021,6 +1038,8 @@ def _render(ctx: steps.Context, state: dict) -> dict:
     blocks_sha = done.get("blocks_sha256")
     record = {"name": name, "sha256": digest, "size": size, "duration_ms": max(1, int(round(seconds * 1000))), "blocks": _blocks_of(done),
               "blocks_sha256": blocks_sha if isinstance(blocks_sha, str) and SHA256.fullmatch(blocks_sha) else None}
+    if held_inputs is not None:      # VQ-P11-2: the inputs of the draft the render was made under (a video with no draft keeps `render.json` as it was)
+        record["draft_inputs_sha256"] = held_inputs
     if pictures:      # what this render drew, kept with it: the delivery's assets and credits come from here, never from a set changed since
         found = _optional_json(store, rid, STOCK_SET) or {}
         credit_of = found.get("credit_of") if isinstance(found.get("credit_of"), dict) else {}

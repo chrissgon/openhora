@@ -939,7 +939,7 @@ def _is_part(name: str) -> bool:
     return name.endswith(intake.PART_SUFFIX) and name.startswith((intake.PART_PREFIX, "."))
 
 
-def purge(data_dir: str, *, now: float, busy=lambda task_id: False) -> dict:
+def purge(data_dir: str, *, now: float, busy=lambda task_id: False, render_pending=lambda task_id: False) -> dict:
     """The retention of the store (decision 12), under the upload lock taken without waiting: an upload that is running skips the pass. For each
     recording `due` says what is owed; a recording whose task is running (`busy(task_id)`) is kept; `"all"` removes the folder, `"raw"` removes
     every entry but the record, `render.json`, `verify.json`, the renders and the covers, and records that the recording was purged. Then the
@@ -961,7 +961,7 @@ def purge(data_dir: str, *, now: float, busy=lambda task_id: False) -> dict:
             swept = 0
             for record in records(data_dir):
                 rid, what = record["id"], due(record, now)
-                if what != "all":
+                if what != "all" and not (record["task"] is not None and render_pending(record["task"])):      # a task whose render is made but not yet saved as done still needs the draft (the word on it) if it resumes
                     swept += _sweep_drafts(data_dir, rid)      # VQ-P11: a draft whose render exists goes whatever else is due (a folder that is removed whole needs none)
                 if not what:
                     continue

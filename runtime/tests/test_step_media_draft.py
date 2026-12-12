@@ -493,3 +493,104 @@ def test_the_edit_answers_the_question_of_the_draft_before_it_writes_a_word_of_t
             ops_media_edit.edit(ctx, task, seen["view"]["revision"], [{"op": "edit", "index": seen["view"]["words"][1]["index"], "text": "Maple"}])
     assert {n: work_file(world, n).read_bytes() if work_file(world, n).exists() else None for n in names} == before, "no caption file changed while the question was not answered"
     assert work_file(world, draft_name()).exists(), "the draft stayed too"
+
+
+# --- round 3 of the review: an answer typed on the page over the local network, and a pass of the retention after a crash ------------------------------------
+
+
+def lan_say(world, text, lan):
+    """One line through the service's `conversation` route, with the real operations layer: on the LAN socket (`lan`) or on the loopback one."""
+    service = st.load("service")
+    token, port, host = "t" * 40, 8123, ("192.168.1.20" if lan else "127.0.0.1")
+    path = world["path"]
+    svc = service.Service(ops, [{"id": service.project_id(path), "name": "p", "path": path}], token, port, lan_ip="192.168.1.20")
+    body = json.dumps({"text": text}).encode("utf-8")
+    sent = {"Host": f"{host}:{port}", "Origin": f"http://{host}:{port}", "Authorization": f"Bearer {token}", "Content-Type": "application/json", "Content-Length": str(len(body))}
+    status, _, payload = service.handle(svc, "POST", f"/api/v1/projects/{service.project_id(path)}/conversation", sent, body, lan=lan)
+    assert status == 202, payload      # a line is a job: it runs in its own thread, which is where the LAN mark must be carried
+    number, deadline = json.loads(payload)["job"], time.monotonic() + 30
+    while True:
+        status, _, payload = service.handle(svc, "GET", f"/api/v1/jobs/{number}", {"Host": f"127.0.0.1:{port}", "Authorization": f"Bearer {token}"}, b"")
+        job = json.loads(payload)
+        if job["state"] != "running" or time.monotonic() > deadline:
+            return job
+        time.sleep(0.05)
+
+
+@pytest.mark.parametrize("lan, rendered", [(True, False), (False, True)])
+def test_a_typed_answer_on_the_page_counts_as_the_word_on_the_draft_only_on_this_computer(world, lan, rendered):
+    task = to_draft(world)
+    [item] = open_items(world, task)
+    job = lan_say(world, f"/answer {item['id']} continue", lan)
+    assert job["state"] == "done", job
+    out = run_task(world, task)
+    assert out["ok"] is True and (out["stopped"] == "deliver") is rendered and (len(world["engine"].of("render")) == 1) is rendered, out
+    if not rendered:
+        assert out["stopped"] == "draft-review" and open_items(world, task)[0]["id"] != item["id"], "the stop asks again"
+        assert not work_file(world, "draft-approved.json").exists()
+
+
+def test_a_line_from_the_page_over_the_network_is_not_queued_so_it_cannot_be_done_later_as_a_line_with_no_origin(world, monkeypatch):
+    ops_say = st.load("ops_say")
+    task = to_draft(world)
+    monkeypatch.setattr(ops_say, "route_busy", lambda ctx: True)
+    with ops_actor.on_lan():
+        with pytest.raises(ops_core.OpsError):
+            ops.say(world["path"], "please make a plan for a launch video next week", channel="page")
+    ctx = ops_core.context(world["path"])
+    assert not ops_say._queue_read(ctx, peek=True)
+    ops.say(world["path"], "please make a plan for a launch video next week", channel="page")      # on this computer's page the line is queued as before
+    assert len(ops_say._queue_read(ctx, peek=True)) == 1
+
+
+def crash_after_the_render(world, monkeypatch):
+    """A video that was answered `continue`, whose render ran and whose process died before the render's step was saved; the task ended as the next start ends it. Returns (task, folder)."""
+    task = to_draft(world)
+    [item] = open_items(world, task)
+    ops.answer(world["path"], item["id"], "continue", channel="terminal")
+    real = steps._execute
+
+    def dies(ctx, kind, state, name):
+        outcome = real(ctx, kind, state, name)
+        if name == "render":
+            raise Died("the machine went down before the render's step was saved")
+        return outcome
+    with monkeypatch.context() as patched:
+        patched.setattr(steps, "_execute", dies)
+        with pytest.raises(Died):
+            run_task(world, task)
+    ctx = ops_core.context(world["path"])
+    ctx["store"].task_fail_orphans(ctx["conn"], [task], [], "the process died")
+    return task, work_file(world, "x").parent
+
+
+def test_a_pass_of_the_retention_between_the_crash_and_the_resume_spares_the_draft_of_a_render_not_yet_saved(world, monkeypatch):
+    upkeep = st.load("upkeep")
+    task, folder = crash_after_the_render(world, monkeypatch)
+    done = upkeep.sweep_media(ops_core.context(world["path"]), now=time.time())
+    assert work_file(world, draft_name()).exists() and work_file(world, "draft-approved.json").exists(), done
+    out = run_task(world, task)
+    assert out["ok"] is True and out["stopped"] == "deliver" and len(world["engine"].of("draft")) == 1, out
+    assert [i["payload"]["step"]["step"] for i in open_items(world, task)] == ["deliver"]
+    assert sorted(p.name for p in folder.glob("draft*")) == [], "the draft goes once the render's step is saved"
+    again = upkeep.sweep_media(ops_core.context(world["path"]), now=time.time())      # a task whose render is saved: nothing more to spare
+    assert again["stray"] == 0
+
+
+def test_a_draft_that_is_gone_after_the_crash_does_not_redo_the_edit_when_the_render_names_the_same_inputs(world, monkeypatch):
+    task, folder = crash_after_the_render(world, monkeypatch)
+    assert json.loads(work_file(world, "render.json").read_text())["draft_inputs_sha256"] == json.loads(work_file(world, "draft.json").read_text())["inputs_sha256"]
+    assert media._sweep_drafts(ops_core.context(world["path"])["cfg"]["data_dir"], folder.name) >= 3      # the retention's second hand, with no spare: the draft, its record and the word go
+    out = run_task(world, task)
+    assert out["ok"] is True and out["stopped"] == "deliver" and len(world["engine"].of("draft")) == 1, out
+    assert [i["payload"]["step"]["step"] for i in open_items(world, task)] == ["deliver"]
+
+
+def test_a_draft_that_is_gone_after_the_crash_with_an_input_changed_since_goes_back_to_the_start(world, monkeypatch):
+    task, folder = crash_after_the_render(world, monkeypatch)
+    media._sweep_drafts(ops_core.context(world["path"])["cfg"]["data_dir"], folder.name)
+    transcript = work_file(world, "transcript.edited.json")
+    transcript.write_text(transcript.read_text() + " ")      # the words moved: the render that is there is not this edit's
+    world["engine"].salt = b"two"
+    out = run_task(world, task)
+    assert out["ok"] is True and out["stopped"] == "draft-review" and len(world["engine"].of("draft")) == 2, out
