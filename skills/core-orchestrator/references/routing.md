@@ -7,11 +7,11 @@ Read these before you match a row:
 - If two areas fit, apply the boundary test: would a senior practitioner of area X know how to do this without expertise from area Y? If yes, X. AI *inside the product* is the `ai-` area; the workbench improving itself is `core-`.
 - "Improve our onboarding" fits product, design, engineering and marketing. It is `ambiguous`; ask what "onboarding" and "improve" mean here before routing.
 - A ticket is not automatically engineering. Read it (or ask for it) before routing; design and marketing tickets exist.
-- A request that names a product with no `docs/` artifacts and no state file: ask where the project lives before assuming it is the current directory. Ask for a path or a name only, never for a description of its customers, pricing, revenue or costs: the routed skill asks for those.
+- A request that names a product with no `docs/` artifacts and no state file: ask where the project lives before assuming it is the current directory. Ask for a path or a name only, never for a description of its business (customers, pricing, revenue, costs), not even as what a fallback would need after the yes: the routed skill asks for those.
 - Skill names are identifiers, not descriptions. If the table says `biz-business-model`, the route says `biz-business-model`, not a longer name that sounds more precise. A `(planned)` mark next to a name says the skill is not built, so its route is `pending`; the mark is not part of the name.
 - Three skills carry "security": a diff is `eng-code-review`, dependency alerts are `eng-security-review`, the workbench itself or a skill from outside is `core-security-audit`. Securing a repository before it is published is `ops-repo-baseline`.
 - Never start two flows for one request. A cross-area outcome goes to one cross-area flow, which invokes the others one level deep.
-- A request that ends in something being published and where the thing still has to be produced is a flow (`flow-social-post`), not the publishing capability; `mkt-publish` only takes a finished post. That flow is planned, not built: Stop rule 2 applies, and its fallback writes the post and publishes nothing.
+- A request that ends in something being published and where the thing still has to be produced is a flow (`flow-social-post`), not the publishing capability; `mkt-publish` only takes a finished post. That flow is planned, not built: Stop rule 2 applies, and its fallback writes the post and publishes nothing. No line of the reply, under Next or after it, says the post can then be scheduled or published (after a yes, once a publisher is connected); nothing follows the last question or the fallback line.
 
 ## Business (`biz-`)
 
