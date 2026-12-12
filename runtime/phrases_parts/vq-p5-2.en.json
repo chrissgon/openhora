@@ -5,6 +5,10 @@
     "CARD_VIDEO_AUDIO_LOUDNESS": "Loudness: {lufs} LUFS integrated, {peak} dBTP true peak",
     "VID_AUDIO_NOT_APPROVED": "Approve the sounds, or clear them, before you continue.",
     "VID_AUDIO_LINE_MUSIC": "Music: {id}, {source}, licence: {licence}, sha256 {sha}",
-    "VID_AUDIO_LINE_SFX": "Sound effect: {id}, {source}, licence: {licence}, sha256 {sha}"
+    "VID_AUDIO_LINE_SFX": "Sound effect: {id}, {source}, licence: {licence}, sha256 {sha}",
+    "CARD_VIDEO_LEFT_OUT_EFFECT_SFX_BEAT_DROPPED": "Left out of the video: {id}, effect, the scene it was placed on was left out",
+    "CARD_VIDEO_AUDIO_MEASURED_LINEAR": "Recording loudness: {lufs} LUFS, {peak} dBTP, brought to the target by a gain",
+    "CARD_VIDEO_AUDIO_MEASURED_LIMITED": "Recording loudness: {lufs} LUFS, {peak} dBTP, brought to the target and held by the limiter",
+    "CARD_VIDEO_AUDIO_MEASURED_SILENT": "Recording loudness: the recording's sound was silent, no gain was applied"
   }
 }

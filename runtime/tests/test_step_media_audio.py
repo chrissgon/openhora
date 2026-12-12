@@ -236,3 +236,38 @@ def test_the_loudness_setting_is_checked(world, monkeypatch):
 
 def test_the_align_proposal_cleanup_removes_the_approval():
     assert "audio-approved.json" in step_media.CLEANUP["align-proposal"] and "audio-approved.json" in media.WORK_NAMES
+
+
+def test_an_added_effect_on_a_dropped_beat_reaches_the_person_as_a_left_out_row():
+    got = step_media._effects_dropped({"effects_dropped": [{"id": "s1", "reason": "sfx_beat_dropped"}, {"id": "s99", "reason": "sfx_beat_dropped"}, {"id": "s100", "reason": "sfx_beat_dropped"},
+                                                          {"id": "s2", "reason": "because"}, {"id": "x1", "reason": "sfx_beat_dropped"}]})
+    assert got == [{"id": "s1", "reason": "sfx_beat_dropped"}, {"id": "s99", "reason": "sfx_beat_dropped"}]
+    left = step_media._left_out({}, {}, {}, got)
+    assert [(r["id"], r["kind"], r["reason"]) for r in left] == [("s1", "effect", "sfx_beat_dropped"), ("s99", "effect", "sfx_beat_dropped")]
+    dd = st.load("deliver_document")
+    assert "sfx_beat_dropped" in dd.left_out_reasons("effect") and dd.left_out_key(left[0]) == "CARD_VIDEO_LEFT_OUT_EFFECT_SFX_BEAT_DROPPED"
+    phrases = st.load("phrases")
+    assert phrases.text("CARD_VIDEO_LEFT_OUT_EFFECT_SFX_BEAT_DROPPED", None, id="s1") == "Left out of the video: s1, effect, " + dd.left_out_reasons("effect")["sfx_beat_dropped"]
+
+
+@pytest.mark.parametrize("mode", ["linear", "limited", "silent"])
+def test_the_measured_loudness_and_its_mode_are_kept_with_the_render(world, monkeypatch, mode):
+    v = video(world, monkeypatch)
+    world["engine"].audio_drawn = {"sfx": [], "dropouts": [], "loudness": {"integrated_lufs": -14, "true_peak_db": -1}}
+    base = world["engine"]._render
+    world["engine"]._render = lambda a: {**base(a), "loudness_measured": {"input_i": -23.4, "input_tp": -6.1, "mode": mode}}
+    approve(world, v["task"])
+    assert go_on(world, v["task"])["ok"] is True
+    assert json.loads(work_file(world, "render.json").read_text())["audio_drawn"]["measured"] == {"input_i": -23.4, "input_tp": -6.1, "mode": mode}
+
+
+@pytest.mark.parametrize("bad", [{"input_i": -23, "input_tp": -6}, {"input_i": -23, "input_tp": -6, "mode": "loud"}, {"input_i": float("nan"), "input_tp": -6, "mode": "linear"},
+                                 {"input_i": "x", "input_tp": -6, "mode": "linear"}, {"input_i": -23, "input_tp": -6, "mode": "linear", "extra": 1}, "linear"])
+def test_a_malformed_measured_loudness_is_provider_output_invalid(world, monkeypatch, bad):
+    v = video(world, monkeypatch)
+    world["engine"].audio_drawn = {"sfx": [], "dropouts": [], "loudness": {"integrated_lufs": -14, "true_peak_db": -1}}
+    base = world["engine"]._render
+    world["engine"]._render = lambda a: {**base(a), "loudness_measured": bad}
+    approve(world, v["task"])
+    out = go_on(world, v["task"])
+    assert out["ok"] is False and out["code"] == "provider_output_invalid"

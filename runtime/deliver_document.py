@@ -50,7 +50,8 @@ LEFT_OUT_BEAT_REASON_WORDS = {"overlap": "another scene starts at the same time"
                               "pip_no_room": "no room beside the face", "split_no_room": "no room beside the face"}
 LEFT_OUT_EFFECT_REASON_WORDS = {"punch_short": "the zoom is too short", "punch_capped": "the zoom would not get any closer than the shot already is",
                                 "grade_short": "the colour change is too short", "grade_overlap": "another colour change covers it",
-                                "transition_overlap": "another transition covers it", "transition_beat_dropped": "the scene it opened was left out"}
+                                "transition_overlap": "another transition covers it", "transition_beat_dropped": "the scene it opened was left out",
+                                "sfx_beat_dropped": "the scene it was placed on was left out"}
 # Video P0b: where an edit went past a default, as rows {code, value, default, count, ids?} of the renderer's closed codes (providers/renderer/_advice.py CODES; a test compares).
 # The container returns the code and the numbers and never the sentence: these are the English sentences (`{value}` and `{default}` formatted by `advice_number`, `{count}` an
 # integer), and each code is a phrase key `CARD_VIDEO_ADVICE_<CODE>` of runtime/phrases_parts/p0b.*.json (a test compares them), so a phone says it in the project's language.
@@ -199,7 +200,11 @@ AUDIO_ID = re.compile(r"[a-z0-9-]{1,32}")
 AUDIO_SOURCE = re.compile(r"[a-z][a-z0-9-]{0,31}")
 AUDIO_LICENCE_MAX = 120
 AUDIO_COUNT_MAX = 100000
-AUDIO_WORDS = {"counts": "Sound: {music} music, {effects} effects", "loudness": "Loudness: {lufs} LUFS integrated, {peak} dBTP true peak"}
+AUDIO_WORDS = {"counts": "Sound: {music} music, {effects} effects", "loudness": "Loudness: {lufs} LUFS integrated, {peak} dBTP true peak",
+               "measured_linear": "Recording loudness: {lufs} LUFS, {peak} dBTP, brought to the target by a gain",
+               "measured_limited": "Recording loudness: {lufs} LUFS, {peak} dBTP, brought to the target and held by the limiter",
+               "measured_silent": "Recording loudness: the recording's sound was silent, no gain was applied"}
+LOUDNESS_MODES = ("linear", "limited", "silent")
 
 
 def _loudness_text(x) -> str:
@@ -217,6 +222,10 @@ def audio_lines(doc: dict) -> list:
                                          "effects": str(drawn["sfx"] if drawn else sum(1 for r in rows if r["kind"] == "sfx"))}]]
     if drawn:
         lines.append(["CARD_VIDEO_AUDIO_LOUDNESS", {"lufs": _loudness_text(drawn["loudness"]["integrated_lufs"]), "peak": _loudness_text(drawn["loudness"]["true_peak_db"])}])
+        measured = drawn.get("measured")
+        if measured:
+            mode = measured["mode"]
+            lines.append(["CARD_VIDEO_AUDIO_MEASURED_" + mode.upper(), {} if mode == "silent" else {"lufs": _loudness_text(measured["input_i"]), "peak": _loudness_text(measured["input_tp"])}])
     return lines
 
 
@@ -250,12 +259,17 @@ def _check_audio(doc: dict) -> None:
             raise ValueError("audio.licence")
     if "audio_drawn" in doc:
         drawn = doc["audio_drawn"]
-        _keys(drawn, ("sfx", "dropouts", "loudness"), "audio_drawn")
+        _keys(drawn, ("sfx", "dropouts", "loudness") + (("measured",) if "measured" in drawn else ()), "audio_drawn")
         if any(type(drawn[k]) is not int or not 0 <= drawn[k] <= AUDIO_COUNT_MAX for k in ("sfx", "dropouts")):
             raise ValueError("audio_drawn.count")
         _keys(drawn["loudness"], ("integrated_lufs", "true_peak_db"), "audio_drawn.loudness")
         if any(type(v) not in (int, float) or v != v or abs(v) > 1000 for v in drawn["loudness"].values()):
             raise ValueError("audio_drawn.loudness")
+        if "measured" in drawn:
+            got = drawn["measured"]
+            _keys(got, ("input_i", "input_tp", "mode"), "audio_drawn.measured")
+            if got["mode"] not in LOUDNESS_MODES or any(type(got[k]) not in (int, float) or got[k] != got[k] or abs(got[k]) > 1000 for k in ("input_i", "input_tp")):
+                raise ValueError("audio_drawn.measured")
 
 
 ASSETS_MAX = 12

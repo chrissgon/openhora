@@ -106,3 +106,22 @@ def test_the_delivery_of_a_video_with_sounds_carries_the_rows_the_counts_and_no_
     for secret in ("my own track", "calm-loop", "whoosh", "recorded", document["audio"][0]["sha256"]):
         assert secret not in blob, secret
     assert gate["payload"]["effect"].get("audio") == 2
+
+
+@pytest.mark.parametrize("mode,line", [("linear", "Recording loudness: -23.4 LUFS, -6.1 dBTP, brought to the target by a gain"),
+                                       ("limited", "Recording loudness: -23.4 LUFS, -6.1 dBTP, brought to the target and held by the limiter"),
+                                       ("silent", "Recording loudness: the recording's sound was silent, no gain was applied")])
+def test_the_measured_loudness_is_said_with_its_mode_in_the_body_and_the_card(mode, line):
+    d = doc(audio=ROWS, audio_drawn=dict(DRAWN, measured={"input_i": -23.4, "input_tp": -6.1, "mode": mode}))
+    assert dd.check(copy.deepcopy(d))
+    assert line in dd.audio_sentences(d)
+    card, body = dd.card_lines(d, DIGEST), dd.body(d, DIGEST)
+    assert phrases.card_valid(card) and phrases.card_text(card) == body and line in body
+    assert ("-23.4" in body) == (mode != "silent")
+
+
+@pytest.mark.parametrize("measured", [{"input_i": -23, "input_tp": -6}, {"input_i": -23, "input_tp": -6, "mode": "loud"}, {"input_i": float("nan"), "input_tp": -6, "mode": "linear"},
+                                      {"input_i": -23, "input_tp": -6, "mode": "linear", "extra": 1}, "linear"])
+def test_a_malformed_measured_loudness_is_refused_by_the_check(measured):
+    with pytest.raises(ValueError):
+        doc(audio=ROWS, audio_drawn=dict(DRAWN, measured=measured))

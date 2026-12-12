@@ -90,6 +90,7 @@ AUDIO_NOT_APPROVED = "Approve the sounds, or clear them, before you continue."  
 AUDIO_WITHOUT_SOUND = "remove the music and the sound effects from the caption review, or start a new video from a recording that has sound"
 SFX_LOST_NEXT = "open the caption review again and place the sound effect again, or remove it"
 AUDIO_DRAWN_KEYS = {"sfx", "dropouts", "loudness"}      # = providers/renderer/_render.py `_audio_summary`
+LOUDNESS_MODES = ("linear", "limited", "silent")      # = providers/renderer `loudness_measured.mode`; silent: the recording's track was silent and no gain was applied
 AUDIO_EVENT_KINDS = ("cut", "card", "keyword", "transition", "word", "beat")      # the `event` of a drawn sound effect (= providers/renderer/_edl.py resolve_audio)
 STOCK_ASSET = "stock/asset-{sha12}.{ext}"      # `.mp4` for a clip, `.png` for a picture
 CLIP_TIMING = {"cutaway": {"tail": 0.2, "min_duration": 1.5, "max_duration": None}}      # = providers/renderer/renderer-presets.json presets.cutaway (a test compares)
@@ -293,7 +294,14 @@ def _audio_drawn(done: dict, handed: dict):
     loud = found["loudness"]
     if set(loud) != {"integrated_lufs", "true_peak_db"} or any(_num(loud[k]) is None or loud[k] - loud[k] != 0 for k in loud):
         raise bad
-    return {"sfx": len(found["sfx"]), "dropouts": len(found["dropouts"]), "loudness": {k: loud[k] for k in ("integrated_lufs", "true_peak_db")}, "items": sorted(used)}
+    out = {"sfx": len(found["sfx"]), "dropouts": len(found["dropouts"]), "loudness": {k: loud[k] for k in ("integrated_lufs", "true_peak_db")}, "items": sorted(used)}
+    measured = done.get("loudness_measured")      # what the renderer measured of the recording's track and how it brought it to the target
+    if measured is not None:
+        if not (isinstance(measured, dict) and set(measured) == {"input_i", "input_tp", "mode"} and measured["mode"] in LOUDNESS_MODES
+                and all(_num(measured[k]) is not None and measured[k] - measured[k] == 0 for k in ("input_i", "input_tp"))):
+            raise bad
+        out["measured"] = {"input_i": measured["input_i"], "input_tp": measured["input_tp"], "mode": measured["mode"]}
+    return out
 
 
 # --- the pictures of the media set (V9b-3a) ----------------------------------------------------------------------------------
@@ -867,7 +875,7 @@ def _render(ctx: steps.Context, state: dict) -> dict:
         heard = set(sounds) if drawn is None else set(drawn["items"]) | ({review["audio"]["bed"]["item"]} if (review["audio"].get("bed") or {}).get("item") else set())
         record["audio"] = [{k: sounds[name]["item"][k] for k in ("id", "kind", "sha256", "source", "licence")} for name in sorted(heard)]
         if drawn is not None:
-            record["audio_drawn"] = {k: drawn[k] for k in ("sfx", "dropouts", "loudness")}
+            record["audio_drawn"] = {k: drawn[k] for k in ("sfx", "dropouts", "loudness", "measured") if k in drawn}
     effects = _effects_dropped(done)
     left_out = _left_out(done, _json(store, rid, BEATS), handed, effects)      # V9b-3f: what the render left out, in one list for the delivery and the person
     if left_out:
@@ -960,13 +968,13 @@ def _advice(done: dict) -> list:
     return sorted(found, key=lambda r: r["code"])
 
 
-EFFECT_ID_OUT = re.compile(r"[pet][0-9]{1,2}")
-EFFECT_REASONS = ("punch_short", "punch_capped", "grade_short", "grade_overlap", "transition_overlap", "transition_beat_dropped")
+EFFECT_ID_OUT = re.compile(r"[pets][0-9]{1,2}")      # `p`unch, `e` grade, `t`ransition and (VQ-P5) `s`ound effect ids; the renderer's own
+EFFECT_REASONS = ("punch_short", "punch_capped", "grade_short", "grade_overlap", "transition_overlap", "transition_beat_dropped", "sfx_beat_dropped")
 BEAT_LEFT_OUT_REASONS = ("overlap", "under_picture", "pip_no_room", "split_no_room")      # the renderer's closed list for a beat it left out (V9b-3f)
 
 
 def _effects_dropped(done: dict) -> list:
-    """The render's `effects_dropped` as closed rows {id, reason} (an id of the shape `p3`, `e2` or `t4`, a reason of the renderer's closed list); anything else is left out."""
+    """The render's `effects_dropped` as closed rows {id, reason} (an id of the shape `p3`, `e2`, `t4` or `s1`, a reason of the renderer's closed list); anything else is left out."""
     rows = done.get("effects_dropped")
     found = []
     for row in rows if isinstance(rows, list) else []:
