@@ -21,7 +21,9 @@ other thing of that name: a SKILL.md a person runs in a tool). Its form:
       "depends_on": ["<key>", ...],   keys of tasks earlier in the list (so there is no cycle); [] or absent for none
       "milestone": true | false,      absent means false
       "sources": ["<source id>", ...],   optional: the sources the task receives (the flow pins the id, never a version)
-      "web": false},                  optional, only false: run a skill that requires the web without it
+      "web": false,                   optional, only false: run a skill that requires the web without it
+      "max_cost_usd": 0.5,            optional: the task's own spend limit in dollars (a number from 0.01 up to 1000)
+      "timeout_seconds": 600},        optional: the task's own time limit in seconds (a whole number from 1 up to 86400)
 
      {"key": "<name>",                a step task: code runs it, no model (runtime/steps.py, the engine's kinds)
       "step": "<kind>",               a kind of the engine's registry (the plan builder checks it, not this file)
@@ -88,9 +90,11 @@ ROOT = os.path.dirname(HERE)
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 TOP_KEYS = {"flow", "title", "params", "tasks", "by_level"}
 LEVELS = ("small", "standard", "large")   # the levels of a change, smallest first (skills/core-orchestrator/references/levels.md)
-SKILL_TASK_KEYS = {"key", "skill", "title", "text", "depends_on", "milestone", "sources", "web"}
+SKILL_TASK_KEYS = {"key", "skill", "title", "text", "depends_on", "milestone", "sources", "web", "max_cost_usd", "timeout_seconds"}
 STEP_TASK_KEYS = {"key", "step", "args", "title", "text", "depends_on", "milestone"}
 TASK_KEYS = SKILL_TASK_KEYS | STEP_TASK_KEYS
+MAX_COST_RANGE = (0.01, 1000)      # dollars: a skill task's own spend limit (the adapter is given it to the cent, so under a cent is no limit)
+MAX_TIMEOUT_RANGE = (1, 86400)     # seconds: a skill task's own time limit, a whole number
 PARAM_KEYS = {"description", "type", "default"}
 PARAM_NAME = re.compile(r"[a-z][a-z0-9_]{0,29}")
 PARAM_TYPES = ("text", "file")
@@ -285,6 +289,7 @@ def problems(data, name: str, root: str = ROOT, imported=()) -> list:
                 out.append(f"{where}: the skill {skill!r} is not under skills/")
             if "web" in task and task["web"] is not False:
                 out.append(f"{where}: \"web\" is only ever false (run a skill that requires the web without it)")
+            out += _limit_problems(task, where)
             if "sources" in task and _list(task["sources"], where, out, "sources"):
                 for ident in task["sources"]:
                     if not PLACEHOLDER.search(ident) and not SOURCE_ID.fullmatch(ident):
@@ -318,6 +323,22 @@ def problems(data, name: str, root: str = ROOT, imported=()) -> list:
     for name_, spec in declared.items():
         if name_ not in {t.split(".")[0] for t in used}:
             out.append(f"parameter {name_!r} is declared and no task uses it")
+    return out
+
+
+def _limit_problems(task: dict, where: str) -> list:
+    """What is wrong with the two limits of a skill task, `max_cost_usd` and `timeout_seconds`: each a number (a whole number for the
+    seconds, never a text and never true or false) inside its range, which is above zero."""
+    out = []
+    for key, (low, high), whole in (("max_cost_usd", MAX_COST_RANGE, False), ("timeout_seconds", MAX_TIMEOUT_RANGE, True)):
+        if key not in task:
+            continue
+        value = task[key]
+        kind = "a whole number of seconds" if whole else "a number of dollars"
+        if isinstance(value, bool) or not isinstance(value, int if whole else (int, float)):
+            out.append(f"{where}: \"{key}\" must be {kind}, not {json.dumps(value)[:40]}")
+        elif not low <= value <= high:
+            out.append(f"{where}: \"{key}\" must be {kind} from {low} to {high}, not {value}")
     return out
 
 
@@ -426,7 +447,8 @@ def dependency_problems(flow: dict, skills: dict) -> list:
 
 def normalise(data: dict, name: str, root: str = ROOT, where=None, imported=()) -> dict:
     """A flow file that passed problems(), in the loaded form: every task with its defaults. Skill task: {"key", "skill",
-    "title", "text", "depends_on", "milestone"} and, only when the file has them, "sources" and "web" (false). Step task:
+    "title", "text", "depends_on", "milestone"} and, only when the file has them, "sources", "web" (false), "max_cost_usd" and
+    "timeout_seconds". Step task:
     {"key", "step", "args", "title", "text", "depends_on", "milestone"}. Top level: {"flow", "title", "params", "tasks"}."""
     found = problems(data, name, root, imported)
     if found:
@@ -444,6 +466,9 @@ def normalise(data: dict, name: str, root: str = ROOT, where=None, imported=()) 
             one["sources"] = list(t["sources"])
         if t.get("web") is False:
             one["web"] = False
+        for limit in ("max_cost_usd", "timeout_seconds"):
+            if limit in t:
+                one[limit] = t[limit]
         tasks.append(one)
     params = {n: {"description": s["description"].strip(), "type": s.get("type", "text"),
                   **({"default": s["default"]} if s.get("default") is not None else {})}
@@ -518,11 +543,11 @@ def to_file(flow: dict) -> dict:
 
 def needs_plan(flow: dict) -> bool:
     """Whether a flow is started only through a plan the person approves by its hash: a project flow, a flow with a step, with
-    parameters, with a task that lists sources or says `web: false` (the plan carries them, and the plan card and the flow check read
+    parameters, with a task that lists sources, says `web: false` or carries a limit (the plan carries them, and the plan card and the flow check read
     them). (The request that names a workbench flow of skills and no parameter plans it and starts it, as it
     always did.)"""
     return flow.get("origin") == "project" or bool(flow.get("params")) or any(
-        "step" in t or t.get("sources") or "web" in t for t in flow["tasks"])
+        "step" in t or t.get("sources") or "web" in t or "max_cost_usd" in t or "timeout_seconds" in t for t in flow["tasks"])
 
 
 def file_params(flow: dict) -> list:

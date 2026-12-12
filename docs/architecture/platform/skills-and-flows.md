@@ -48,7 +48,7 @@ The flow files, one row each, with their tasks in order. A flow file is not a fl
 | `market-positioning` | Market and positioning | `market` (`biz-market-analysis`), `positioning` (`biz-icp-positioning`) |
 | `new-project` | A new project, from the idea to its backlog | `brief` (`core-clarify`), `spec` (`product-feature-spec`), `design` (`eng-architecture`), `backlog` (`product-backlog`) |
 | `new-video` | Make a short video from a recording, review its captions, and approve the exact render to deliver | `video` (step `media`) |
-| `publish-post` | Publish one drafted post now, after you approve its exact text | `publish` (step `publish-post`) |
+| `publish-post` | Schedule one drafted post for its slot, after you approve its exact text | `publish` (step `publish-post`) |
 | `send-email` | Send an e-mail from the project's outbox, after you approve it | `send` (step `send-email`) |
 | `short-video` | Script and caption of a short video post | `script` (`mkt-social-copy`) |
 | `website` | Website | `prd` (`product-prd`), `spec` (`product-feature-spec`), `flows` (`design-ux-flows`), `system` (`design-system`), `brief` (`design-brief`), `execute` (`design-execute`), `handoff` (`design-handoff`), `implement` (`eng-implement`) |
@@ -139,6 +139,8 @@ An arrow is "the owner's path is an input of". A dashed arrow is an `updates` en
 | `docs/engineering/plans/<task>.md` | eng-root-cause | eng-docs, eng-impact-analysis, eng-implement, eng-integration-tests, eng-refactor, eng-tradeoffs, eng-unit-tests, ops-ci-pipeline |
 | `docs/engineering/reviews/<change>.md` | eng-code-review | - |
 | `docs/engineering/security-reviews/<date>.md` | eng-security-review | - |
+| `docs/marketing/analytics-log.jsonl` | mkt-analytics | - |
+| `docs/marketing/analytics.md` | mkt-analytics | - |
 | `docs/marketing/calendar.md` | mkt-content-plan | mkt-publish, mkt-social-copy, mkt-vote-round |
 | `docs/marketing/content/<post>.md` | mkt-social-copy | mkt-vote-round |
 | `docs/marketing/engagement-inbox.md` | mkt-engage | - |
@@ -147,6 +149,8 @@ An arrow is "the owner's path is an input of". A dashed arrow is an `updates` en
 | `docs/marketing/messaging.lint.json` | mkt-messaging | - |
 | `docs/marketing/messaging.md` | mkt-messaging | - |
 | `docs/marketing/social-profiles.md` | mkt-social-profile | - |
+| `docs/marketing/trends.check.json` | mkt-trend-scan | - |
+| `docs/marketing/trends.md` | mkt-trend-scan | - |
 | `docs/product/backlog.lint-before.json` | product-backlog | - |
 | `docs/product/backlog.lint.json` | product-backlog | - |
 | `docs/product/backlog.md` | product-backlog | eng-implement |
@@ -165,7 +169,7 @@ An arrow is "the owner's path is an input of". A dashed arrow is an `updates` en
 | `docs/workbench/critiques/<topic>.md` | core-critique | - |
 | `docs/workbench/research/<topic>.check.json` | core-research | - |
 | `docs/workbench/research/<topic>.md` | core-research | - |
-| `docs/workbench/state.md` | core-project-init | biz-business-model, biz-gtm, biz-icp-positioning, biz-market-analysis, brand-guidelines, brand-identity, brand-name, brand-profile, brand-strategy, brand-voice, core-clarify, core-critique, core-orchestrator, core-research, design-brief, design-execute, design-handoff, design-system, design-ux-flows, eng-architecture, eng-codebase-map, eng-security-review, mkt-content-plan, mkt-engage, mkt-messaging, mkt-publish, mkt-social-profile, ops-branch-sync, ops-ci-pipeline, ops-pull-request, ops-repo-baseline, product-backlog, product-feature-spec, product-prd, product-roadmap |
+| `docs/workbench/state.md` | core-project-init | biz-business-model, biz-gtm, biz-icp-positioning, biz-market-analysis, brand-guidelines, brand-identity, brand-name, brand-profile, brand-strategy, brand-voice, core-clarify, core-critique, core-orchestrator, core-research, design-brief, design-execute, design-handoff, design-system, design-ux-flows, eng-architecture, eng-codebase-map, eng-security-review, mkt-analytics, mkt-content-plan, mkt-engage, mkt-messaging, mkt-publish, mkt-social-profile, ops-branch-sync, ops-ci-pipeline, ops-pull-request, ops-repo-baseline, product-backlog, product-feature-spec, product-prd, product-roadmap |
 <!-- /generated -->
 
 **The writing standard's stops and gates.** Every stop of a skill is a numbered rule of its `## Stop rules` section, above the procedure; a step or the "If missing" column of the inputs table says "Stop rule <n>" and never restates it. The headings the change classes read have one spelling: `## Purpose`, `## Inputs`, `## Stop rules`, `## Confirmation gate`, `## Procedure`, `## Quality criteria`, `## Output template`, `## Gotchas`. A gate is one of two kinds, and the rule says which:
