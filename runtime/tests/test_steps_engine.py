@@ -375,7 +375,7 @@ def test_a_decision_that_was_handled_never_passes_a_stop_a_second_time(world):
 
 
 def test_the_only_stop_a_kind_may_declare_is_review(world):
-    assert steps.STOPS == ("review",)
+    assert steps.STOPS == ("review", "draft-review")      # VQ-P11-2: the draft of a video is looked at before it renders
     kind, task, calls = world
     with pytest.raises(ValueError, match="one of review"):
         steps.register(steps.Kind(name="needs-approval", order=("a", "approval"), executors={"a": lambda c, s: {}}, stops=("approval",),

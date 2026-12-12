@@ -426,6 +426,8 @@ ROUTES = (
     _route("GET", "/projects/{p}/audio", "audio-list", take=()),
     _route("POST", "/projects/{p}/audio/{sound}/remove", "audio-remove", bind={"item_id": "sound"}, take=("confirm",)),
     _route("POST", "/projects/{p}/videos/{id}/audio/approve", "video-audio-approve", bind={"task_id": "id"}, take=("hash",)),
+    # VQ-P11-2: the person's word on the draft of a video ("render it"); loopback only (operations.LAN_REFUSED_OPS). The draft itself is served by the route `video-watch`.
+    _route("POST", "/projects/{p}/videos/{id}/draft/approve", "video-draft-approve", bind={"task_id": "id"}, take=("hash",)),
     # V9b-3b: the web search (a job: it runs a model) and the approval of one file found on the web; both loopback only (operations.LAN_REFUSED_OPS, limits L78 and L80).
     _route("POST", "/projects/{p}/videos/{id}/media/websearch", "video-media-websearch", bind={"task_id": "id"}, take=("confirm",)),
     _route("POST", "/projects/{p}/videos/{id}/media/approve-asset", "video-media-approve-asset", bind={"task_id": "id"}, take=("slot", "sha256", "confirm")),

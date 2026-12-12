@@ -16,7 +16,9 @@ of these hold:
     itself when it is at most deliver_document.PREVIEW_MAX_BYTES;
   - the preview's file, read from the store, still hashes to the hash the document recorded.
 
-It writes nothing, marks nothing (media.mark_delivered is never called) and sends nothing. It reads at most deliver_document.PREVIEW_MAX_BYTES (15 MiB) into memory. The approval stays a
+The same operation serves the draft (VQ-P11-2): while the video waits at the stop `draft-review` it answers the bytes of the draft that stop is for (`draft-<sha12>.mp4`, runtime/draft_set.py), after
+the same checks of the channel, the task's state and the file's hash against the record the step wrote. A draft is a file kind of its own and is served only here, to this computer's page, only while the
+video waits for its word on it; it is never the preview of a delivery and is never offered for a download. It writes nothing, marks nothing (media.mark_delivered is never called) and sends nothing. It reads at most deliver_document.PREVIEW_MAX_BYTES (15 MiB) into memory. The approval stays a
 decision of the hash of the exact render: this is for looking.
 
 Standard library only. Runs on Python 3.9.
@@ -24,6 +26,7 @@ Standard library only. Runs on Python 3.9.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import sys
 
@@ -31,19 +34,53 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import deliver_document  # noqa: E402
+import draft_set  # noqa: E402
 import effects  # noqa: E402
 import media  # noqa: E402
 import ops_actor  # noqa: E402
 import ops_core as core  # noqa: E402
 import ops_step_effects  # noqa: E402
 import ops_step_seams  # noqa: E402
+import step_media  # noqa: E402
+import steps  # noqa: E402
 
 CHANNEL = "page"
 KIND = "effect:" + deliver_document.WORD
 NOT_WAITING = "this video is not waiting for its delivery"
+NO_DRAFT = "the draft of this video cannot be read"
 TOO_LARGE = "this video is larger than a preview: download it after you approve the delivery"
 CHANGED = "the render changed after it was shown"
 PAGE_ONLY = "watching a video before its delivery is for this computer's own page only"
+DRAFT_MAX_BYTES = 64 * 1024 * 1024      # the most of a draft this reads into memory (the draft's own cap is the renderer's; a draft is small by design)
+
+
+def _open_draft(ctx: dict, task_id):
+    """The bytes of the draft of the media task `task_id`, when it waits at the stop `draft-review` and the file is the one the step recorded; None when it waits at no draft (the caller then
+    asks for the delivery). A draft the record or the file disagree with is a refusal."""
+    store = ctx["store"]
+    if isinstance(task_id, bool) or not isinstance(task_id, int):
+        return None
+    task = core._stored(ctx, store.task_get, task_id)
+    if task.get("state") != "waiting" or not store.is_step_task(task) or task.get("step_kind") != step_media.KIND.name:
+        return None
+    try:
+        state = steps.state_of(steps.kind_of(step_media.KIND.name), task.get("step_state"))
+    except steps.StepFailure:
+        return None
+    if steps.step_status(state, step_media.DRAFT_STEP) != "waiting":
+        return None
+    rid = (task.get("step_args") or {}).get("media")
+    data_dir = ctx["cfg"]["data_dir"]
+    try:
+        record = json.loads(media.read_work(data_dir, rid, draft_set.RECORD).decode("utf-8"))
+        if not draft_set.check_record(record) or record["size"] > DRAFT_MAX_BYTES:
+            raise core.OpsError(NO_DRAFT, 1)
+        data = media.read_work(data_dir, rid, record["name"], limit=record["size"])
+    except (media.MediaError, ValueError, UnicodeDecodeError, RecursionError) as e:
+        raise core.OpsError(str(e) if isinstance(e, media.MediaError) else NO_DRAFT, 1) from None
+    if hashlib.sha256(data).hexdigest() != record["sha256"]:
+        raise core.OpsError(CHANGED, 1)
+    return {"media_type": "video/mp4", "data": data}
 
 
 def _open_delivery(ctx: dict, task_id):
@@ -72,6 +109,9 @@ def video_watch(project: str, task_id, channel=None) -> dict:
         raise core.OpsError(PAGE_ONLY, 1)
     ctx = core.context(project)
     ops_actor.guard(ctx, "approve", channel, None, kind=KIND)
+    draft = _open_draft(ctx, task_id)      # VQ-P11-2: a video that waits at its draft is watched as that draft
+    if draft is not None:
+        return draft
     item, found = _open_delivery(ctx, task_id)
     task = found[0]
     cycle = (item.get("payload") or {}).get("cycle", 0)

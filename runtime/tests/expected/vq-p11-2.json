@@ -1,0 +1,17 @@
+{
+  "package": "vq-p11-2",
+  "add": {
+    "mcp.CHANNEL_ARG": [
+      "video-draft-approve"
+    ],
+    "interpreter_coverage.INTERNAL": [
+      "video-draft-approve"
+    ],
+    "operations_table.PUBLIC_MODULES": [
+      "ops_draft"
+    ],
+    "operations_table.NOT_OPERATIONS": [
+      "draft_approved_for_card"
+    ]
+  }
+}

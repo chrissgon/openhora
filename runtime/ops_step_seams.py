@@ -717,7 +717,7 @@ def renderer(root: str):
 
 MEDIA_ENGINE_CLASSES = {"transcriber:speech": ("transcribe",),
                         "renderer:video": ("analyse", "base", "align", "check", "render", "cover", "still", "preview", "verify",
-                                           "block-params", "storyboard", "asset-sheet", "scan", "audio-normalise")}     # block-params: the renderer's checker of a block's parameters, on the host, for "Add an animation" (V1b3, VD15); storyboard: a still per beat of a post's script, no recording (V5-1, VD14; runtime/ops_media_storyboard.py asks the ffmpeg engine only)
+                                           "block-params", "storyboard", "asset-sheet", "scan", "audio-normalise", "draft")}     # block-params: the renderer's checker of a block's parameters, on the host, for "Add an animation" (V1b3, VD15); storyboard: a still per beat of a post's script, no recording (V5-1, VD14; runtime/ops_media_storyboard.py asks the ffmpeg engine only)
 MEDIA_RENDERER_CLASS = "renderer:video"
 MEDIA_REFERENCES = ("shared/references/video-presets.json",)      # the workbench files a media step may name for the engine
 MEDIA_SETTINGS = ("transcriber_model", "language", "renderer", "loudness")                # the `media` settings of a project (the defaults are the kind's: runtime/step_media.py)
@@ -725,7 +725,7 @@ MEDIA_CHECKER_SKILL, MEDIA_CHECKER_SCRIPT = "mkt-social-copy", "check_script.py"
 PLATFORM_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 PLATFORM_FILE_MAX = 1024 * 1024
 REFUSAL_LINE = re.compile(r"refused: ([a-z_]{1,40}) ([A-Za-z0-9_.:\[\]-]{1,80})")   # the renderer's first line of a refusal (providers/renderer/ffmpeg.py main)
-REASON_VERBS = ("block-params", "audio-normalise")      # the verbs whose closed refusal is kept: `block-params` names a parameter the person typed, `audio-normalise` (VQ-P5-2) a code of its closed list (audio_type, audio_too_long, audio_unreadable, audio_corrupt) and the field `input`, never a value
+REASON_VERBS = ("block-params", "audio-normalise", "draft")      # the verbs whose closed refusal is kept: `block-params` names a parameter the person typed, `audio-normalise` (VQ-P5-2) a code of its closed list (audio_type, audio_too_long, audio_unreadable, audio_corrupt) and the field `input`, never a value, `draft` (VQ-P11) the code `draft_unsupported` of an engine that cannot draft
 
 
 def _media_error(e) -> "StepServiceError":
@@ -824,7 +824,7 @@ class MediaStore:
             raise _media_error(e) from None
 
     def remove(self, rid: str, names) -> int:
-        patterns = {p.pattern: p for p in (media.RENDER, media.COVER, media.STILL, media.PREVIEW)}
+        patterns = {p.pattern: p for p in (media.RENDER, media.COVER, media.STILL, media.PREVIEW, media.DRAFT)}
         items = [patterns.get(n, n) if isinstance(n, str) else n for n in names]      # a pattern string is compiled here; a name stays a name
         try:
             return media.remove_work(self._data, rid, items)
