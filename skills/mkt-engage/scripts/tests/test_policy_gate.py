@@ -209,3 +209,24 @@ def test_a_reply_logged_under_the_old_key_form_is_not_sent_again(proj):
     assert out["decision"] == "inbox" and "this comment was already answered" in out["reasons"]
     assert out["idempotency_key"] == reply_key("urn:li:comment:(urn:li:activity:1,2)")
     assert out["earlier_idempotency_key"] == "reply-2"
+
+
+def test_a_missing_policy_file_decides_inbox_with_the_keys(proj):
+    (proj / "reply.txt").write_text("Thanks, Sam.")
+    r = subprocess.run([sys.executable, str(GATE), "decide", "--policy", "docs/marketing/no-such-policy.md",
+                        "--comment-file", "comment.json", "--category", "thanks_or_praise", "--language", "EN",
+                        "--reply-file", "reply.txt"], capture_output=True, text=True, cwd=proj, timeout=60)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["decision"] == "inbox" and out["reasons"][0].startswith("no engagement policy")
+    assert out["idempotency_key"] == reply_key("urn:li:comment:(urn:li:activity:1,2)")
+    assert out["policy_hash"] is None and out["counts"] is None
+
+
+def test_a_missing_policy_file_still_checks_the_comment(proj):
+    (proj / "comment.json").write_text(json.dumps({"commenter": "Sam", "text": "hi", "post_id": "p"}))
+    (proj / "reply.txt").write_text("Thanks.")
+    r = subprocess.run([sys.executable, str(GATE), "decide", "--policy", "docs/marketing/no-such-policy.md",
+                        "--comment-file", "comment.json", "--category", "thanks_or_praise", "--language", "EN",
+                        "--reply-file", "reply.txt"], capture_output=True, text=True, cwd=proj, timeout=60)
+    assert r.returncode == 2 and "comment_id" in r.stderr

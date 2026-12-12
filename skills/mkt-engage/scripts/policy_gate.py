@@ -17,7 +17,9 @@ decide  Reads the ```engagement-policy JSON block of the policy, the standing ap
         {"decision": "auto" | "inbox", "reasons": [...], "idempotency_key", "earlier_idempotency_key", "counts",
         "reply_checks"}. idempotency_key is "reply-" and a hash of the whole comment identifier, which is opaque;
         earlier_idempotency_key is the form logs written before hold ("reply-" and the digits after the
-        identifier's last comma): a logged reply under either key counts as the comment answered.
+        identifier's last comma): a logged reply under either key counts as the comment answered. With no policy
+        file at --policy, the comment is still checked and the decision is "inbox" (reason "no engagement policy"),
+        with both keys, "policy_hash" and "counts" null: the one-off case of procedure B, never "auto".
         "auto" only when every rule holds: an active, unexpired standing approval bound to this exact
         policy file; the category is in auto_reply_categories; the language is allowed; the daily limit and
         the per-person-per-post limit are not reached; the comment and the reply pass the sensitive-topics
@@ -223,8 +225,10 @@ def earlier_reply_key(comment_id: str) -> str:
 
 def decide(a) -> int:
     policy_path = Path(a.policy)
-    policy = load_policy(policy_path)
-    phash = sha256(policy_path)
+    no_policy = not policy_path.exists()
+    if not no_policy:
+        policy = load_policy(policy_path)
+        phash = sha256(policy_path)
     try:
         comment = json.loads(Path(a.comment_file).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as e:
@@ -239,6 +243,13 @@ def decide(a) -> int:
     for key in ("commenter", "text"):
         if not comment.get(key):
             fail(f"comment needs {key}")
+    if no_policy:
+        out = {"decision": "inbox", "reasons": [f"no engagement policy: {policy_path} does not exist"],
+               "idempotency_key": reply_key(comment_id), "earlier_idempotency_key": earlier_reply_key(comment_id),
+               "policy_hash": None, "counts": None, "reply_checks": []}
+        json.dump(out, sys.stdout, ensure_ascii=False, indent=1)
+        print()
+        return 0
     now = parse_time(a.now) if a.now else datetime.now(timezone.utc).astimezone()
     reasons = []
 
