@@ -35,8 +35,10 @@ CHUNK = 64 * 1024
 CODES = ("host_refused", "address_refused", "redirect_refused", "status", "no_length", "too_large", "type_refused", "rate_limited", "network",
          "out_refused")
 SIGNATURES = {"image/png": lambda b: b.startswith(b"\x89PNG\r\n\x1a\n"), "image/jpeg": lambda b: b.startswith(b"\xff\xd8\xff"),
-              "video/mp4": lambda b: len(b) >= 12 and b[4:8] == b"ftyp"}      # a check of the first bytes against the declared type; nothing is decoded
-EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "video/mp4": "mp4"}
+              "video/mp4": lambda b: len(b) >= 12 and b[4:8] == b"ftyp",
+              "audio/mpeg": lambda b: b.startswith(b"ID3") or (len(b) >= 2 and b[0] == 0xFF and b[1] & 0xE0 == 0xE0),      # an ID3 tag, or the 11 bits of an MPEG frame sync
+              "audio/ogg": lambda b: b.startswith(b"OggS")}      # a check of the first bytes against the declared type; nothing is decoded
+EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "video/mp4": "mp4", "audio/mpeg": "mp3", "audio/ogg": "ogg"}
 NAT64 = ipaddress.ip_network("64:ff9b::/96")
 NAT64_LOCAL = ipaddress.ip_network("64:ff9b:1::/48")      # local-use NAT64 (RFC 8215): never a public host
 V4_COMPATIBLE = ipaddress.ip_network("::/96")              # IPv4-compatible IPv6 (deprecated): its low 32 bits are an IPv4 address
