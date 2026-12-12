@@ -427,7 +427,7 @@ def run_verb(*args, env=None, timeout=900):
     args = list(args)
     if "RENDERER_BLOCKS_DIR" not in e and "RENDERER_TEST" not in e:      # a test that sets RENDERER_TEST itself (even to "0") is not changed
         e.update(RENDERER_TEST="1", RENDERER_BLOCKS_DIR=oh_blocks())      # the offline tests draw with the oh: pages unless they bring their own folder
-        if args and args[0] in ("render", "storyboard") and "--blocks" not in args:
+        if args and args[0] in ("render", "draft", "storyboard") and "--blocks" not in args:
             args += ["--blocks", oh_blocks()]
     done = subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True, timeout=timeout, env=e)
     try:

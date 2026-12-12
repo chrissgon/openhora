@@ -194,7 +194,7 @@ def finish_render(args, job, result: dict, *, out_dir: str, byte_cap: int, out_s
     digest = result.get("sha256", "")
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise Refusal("container_result_invalid", "render")
-    name = "render-%s.mp4" % digest[:12]
+    name = _output.check_video_name(_output.video_name("render", digest), "render")      # a render's name is a `render-` one, never a draft's (VQ-P11)
     # The candidate leaves the container that made it only into a private file, hashed on the way, and is checked in a
     # fresh container before it is given its name: a render that fails its own platform's spec is never stored.
     candidate = os.path.join(job.root, "candidate.mp4")
@@ -203,10 +203,41 @@ def finish_render(args, job, result: dict, *, out_dir: str, byte_cap: int, out_s
         verdict = checker.run(["verify", "--in", checker.mount_recording(candidate), "--platform-file", checker.stage("platform.json", args.platform_file),
                                "--sha256", digest, "--expect-seconds", "%.3f" % out_seconds], "verify")
     final = os.path.join(out_dir, name)
+    _output.check_video_name(final, "render")
     os.makedirs(out_dir, mode=0o700, exist_ok=True)
     outcome = D.copy_out(candidate, final, max_bytes=byte_cap, mode=0o400, expect_sha256=digest, exclusive=True)
     result.update(path=final, bytes=verdict["output"]["bytes"], output=verdict["output"], replayed=(outcome == "replayed"), verified=True,
                   image={"id": job.image["id"], "tag": job.image["tag"]})
+    return result
+
+
+def finish_draft(args, job, result: dict, *, out_dir: str, byte_cap: int, out_frames: int, fps, has_audio: bool) -> dict:
+    """The tail of the draft verb (VQ-P11), the render's own shape with the draft profile in place of a platform's spec: take the candidate the drawing container named by its
+    sha256, check it in a fresh container (`draft-verify`, one ffprobe run: the profile's size, the render's frame rate and frame count, H.264 high yuv420p, bt709, AAC 48 kHz
+    stereo exactly when the recording has sound), read both answers as untrusted (the draft's own account must be the profile and the edit list, the checker's the file's),
+    copy it out as `draft-<sha12>.mp4`, 0400, never over another file, and add `path`, `file`, `bytes`, `output`, `replayed`, `verified` and `image`. A draft never has a render's name."""
+    bad = Refusal("container_result_invalid", "draft")
+    spec = _media.draft_settings(load_data())
+    digest = result.get("sha256", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest) or result.get("profile") != "draft" or result.get("out_frames") != out_frames:
+        raise bad
+    name = _output.check_video_name(_output.video_name("draft", digest), "draft")
+    candidate = os.path.join(job.root, "candidate.mp4")
+    job.collect(name, candidate, max_bytes=byte_cap, mode=0o400, expect_sha256=digest)
+    with Job(args, 300, "verify") as checker:
+        verdict = checker.run(["draft-verify", "--in", checker.mount_recording(candidate), "--sha256", digest, "--expect-frames", str(out_frames), "--expect-fps", "%s" % fps,
+                               "--audio", "yes" if has_audio else "no"], "draft-verify")
+    facts = verdict.get("output") or {}
+    for seen in (result.get("output") or {}, facts):      # the draft's own account and the checker's: the profile's size and the edit list's frames, whoever says it
+        if (seen.get("width"), seen.get("height")) != (spec["width"], spec["height"]) or seen.get("frames") != str(out_frames):
+            raise bad
+    if verdict.get("sha256") != digest or facts.get("bytes") != os.path.getsize(candidate) or result.get("bytes") != facts.get("bytes"):
+        raise bad
+    final = os.path.join(out_dir, name)
+    _output.check_video_name(final, "draft")
+    os.makedirs(out_dir, mode=0o700, exist_ok=True)
+    outcome = D.copy_out(candidate, final, max_bytes=byte_cap, mode=0o400, expect_sha256=digest, exclusive=True)
+    result.update(path=final, file=name, bytes=facts["bytes"], output=facts, replayed=(outcome == "replayed"), verified=True, image={"id": job.image["id"], "tag": job.image["tag"]})
     return result
 
 

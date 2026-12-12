@@ -9,6 +9,8 @@ only writable mount) and /scratch (memory-backed), with no network.
   align    --post FILE --transcript T --checker SCRIPT --vocabulary V --out BEATS ...   the beats, aligned
   check    --edl EDL --beats BEATS --vocabulary V [--platform-file F]        schema, bounds, hardening, credential shapes
   render   --edl EDL --beats BEATS --in VIDEO --out DIR --platform-file F --vocabulary V [--audio ITEM=FILE --audio-sha256 ITEM=HEX]...    the video
+  draft    --edl EDL --beats BEATS --in VIDEO --out DIR --vocabulary V [--audio ITEM=FILE --audio-sha256 ITEM=HEX]...   the same edit, smaller and cheaper (VQ-P11): draft-<sha12>.mp4, no platform file
+  draft-verify --in MP4 --sha256 H --expect-frames N --expect-fps F --audio yes|no   a finished draft against the draft profile
   storyboard (--post FILE --checker SCRIPT | --beat FILE) --vocabulary V --out DIR   a still per beat and a contact sheet, no recording
   verify   --in MP4 --platform-file F --sha256 H [--expect-seconds S]   a finished render against the platform's spec
   preview  --in MP4 --sha256 H --out FILE.mp4             a 720x1280 copy of a finished render, at most 15 MiB, one encoder thread
@@ -260,6 +262,8 @@ def browser_path(args) -> str:
 
 def verb_render(args) -> dict:
     import _render        # the drawing part: imported only by the verbs that draw (a test holds that the others never load it)
+    _output.refuse_draft_input(args.input, "in")        # a render never starts from a draft
+    _output.refuse_draft_input(args.edl, "edl")
     _output.read_platform(args.platform_file)           # inputs are checked before any tool is looked for
     ffmpeg, ffprobe = tools(args)
     browser = {"path": None} if args.dry_run else {"path": browser_path(args)}
@@ -275,6 +279,37 @@ def verb_render(args) -> dict:
                           ffprobe=ffprobe, browser=browser, jobs=args.jobs, dry_run=args.dry_run, time_limit=args.time_limit,
                           cover_out=args.cover_out, cover_offset_ms=args.cover_offset_ms, scratch=args.scratch,
                           blocks_dir=args.blocks, blocks_sha256=args.blocks_sha256, vendor=args.vendor, hf_registry=args.hf_registry)
+
+
+def verb_draft(args) -> dict:
+    """The draft (VQ-P11): `render`'s documents, checks, timeline, sound and answer at the profile of renderer-presets.json `draft`, with no platform file and no cover, written as `draft-<sha12>.mp4`."""
+    import _render
+    _output.refuse_draft_input(args.input, "in")
+    _output.refuse_draft_input(args.edl, "edl")
+    ffmpeg, ffprobe = tools(args)
+    browser = {"path": None} if args.dry_run else {"path": browser_path(args)}
+    asset_files = {slot_key(k): v for k, v in pairs(args.asset, "--asset").items()}
+    asset_hashes = {slot_key(k): v for k, v in pairs(args.asset_sha256, "--asset-sha256").items()}
+    audio_files, audio_hashes = pairs(args.audio, "--audio"), pairs(args.audio_sha256, "--audio-sha256")
+    if (args.vendor or args.hf_registry) and os.environ.get("RENDERER_TEST") != "1":
+        raise Usage("--vendor and --hf-registry are for the tests: the image's folders are the only ones a draft reads")
+    return _render.render(edl_path=args.edl, beats_path=args.beats, src=args.input, out=args.out, platform_path=None, profile="draft",
+                          vocabulary_path=args.vocabulary, asset_files=asset_files, asset_sha256s=asset_hashes, audio_files=audio_files, audio_sha256s=audio_hashes, ffmpeg=ffmpeg,
+                          ffprobe=ffprobe, browser=browser, jobs=args.jobs, dry_run=args.dry_run, time_limit=args.time_limit, scratch=args.scratch,
+                          blocks_dir=args.blocks, blocks_sha256=args.blocks_sha256, vendor=args.vendor, hf_registry=args.hf_registry)
+
+
+def verb_draft_verify(args) -> dict:
+    """Check a finished draft from outside the container that made it: its sha256 is the one the draft reported, and one ffprobe run finds it inside the draft profile (size, the
+    render's frame rate and frame count, H.264 high yuv420p, bt709 tags, AAC 48 kHz stereo exactly when the recording has sound). Refusals: `render_differs`, `draft_spec`."""
+    ffmpeg, ffprobe = tools(args)
+    if _media.sha256_file(args.input) != args.sha256:
+        raise Refusal("render_differs", "draft")
+    spec = _media.draft_settings(load_data())
+    verdict = _media.check_draft(ffprobe, args.input, spec, frames=args.expect_frames, fps=args.expect_fps, has_audio=args.audio == "yes")
+    if verdict["failures"]:
+        raise Refusal("draft_spec", ",".join(verdict["failures"]))
+    return {"ok": True, "sha256": args.sha256, "output": verdict["facts"]}
 
 
 def verb_storyboard(args) -> dict:
@@ -619,6 +654,32 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--blocks-sha256", help="the sha256 of the staged pins.json, computed by the host on its copy")
     sp.add_argument("--vendor", help="the folder of the runtime and GSAP of an admitted block (the image's; another folder only when RENDERER_TEST=1)")
     sp.add_argument("--hf-registry", help="the folder of the registry files of an admitted block (the image's; another folder only when RENDERER_TEST=1)")
+    sp = sub.add_parser("draft")
+    common(sp, browser=True)
+    sp.add_argument("--edl", required=True)
+    sp.add_argument("--beats", required=True)
+    sp.add_argument("--in", dest="input", required=True)
+    sp.add_argument("--out", required=True)
+    sp.add_argument("--vocabulary", required=True)
+    sp.add_argument("--asset", action="append", metavar="SLOT=FILE")
+    sp.add_argument("--asset-sha256", action="append", metavar="SLOT=HEX")
+    sp.add_argument("--audio", action="append", metavar="ITEM=FILE", help="a library file the edit list's `audio` section names, as audio-normalise wrote it")
+    sp.add_argument("--audio-sha256", action="append", metavar="ITEM=HEX")
+    sp.add_argument("--jobs", type=int, default=3)
+    sp.add_argument("--dry-run", action="store_true")
+    sp.add_argument("--time-limit", type=int)
+    sp.add_argument("--scratch", help="where the frames and work files go (memory-backed in the container)")
+    sp.add_argument("--blocks", default=_blocks.BLOCKS_DIR, help="the staged blocks folder (default: the one next to this file)")
+    sp.add_argument("--blocks-sha256", help="the sha256 of the staged pins.json, computed by the host on its copy")
+    sp.add_argument("--vendor", help="the folder of the runtime and GSAP of an admitted block (the image's; another folder only when RENDERER_TEST=1)")
+    sp.add_argument("--hf-registry", help="the folder of the registry files of an admitted block (the image's; another folder only when RENDERER_TEST=1)")
+    sp = sub.add_parser("draft-verify")
+    common(sp)
+    sp.add_argument("--in", dest="input", required=True)
+    sp.add_argument("--sha256", required=True)
+    sp.add_argument("--expect-frames", type=int, required=True)
+    sp.add_argument("--expect-fps", type=float, required=True)
+    sp.add_argument("--audio", required=True, choices=("yes", "no"))
     sp = sub.add_parser("admit-check")
     common(sp, browser=True)
     sp.add_argument("--entry", help="the candidate allowlist entry as JSON, with `samples` and `served_sha256`, no `determinism`")
@@ -680,7 +741,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 VERBS = {"verify": verb_verify, "selfcheck": verb_selfcheck, "analyse": verb_analyse, "base": verb_base, "align": verb_align, "check": verb_check_documents,
-         "render": verb_render, "storyboard": verb_storyboard, "cover": verb_cover, "still": verb_still,
+         "render": verb_render, "draft": verb_draft, "draft-verify": verb_draft_verify, "storyboard": verb_storyboard, "cover": verb_cover, "still": verb_still,
          "preview": verb_preview, "asset-sheet": verb_asset_sheet, "audio-normalise": verb_audio_normalise, "scan": verb_scan,
          "admit-check": verb_admit_check}
 

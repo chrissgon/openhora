@@ -60,7 +60,7 @@ def load_documents(edl_path, beats_path, platform_path, vocabulary_path, fonts_d
     limits = data["limits"]
     edl = read_json(edl_path, limits["json_max_bytes"])
     beats = read_json(beats_path, limits["json_max_bytes"])
-    platform = read_platform(platform_path)
+    platform = read_platform(platform_path) if platform_path is not None else None      # a draft has no platform (VQ-P11): None is what `check_documents` takes for "no platform on purpose"
     vocab = load_vocabulary(vocabulary_path)
     allow = _frames.font_allowlist(fonts_directory)
     return data, edl, beats, platform, vocab, allow
@@ -183,15 +183,15 @@ def admitted_ranges(data, timeline, admitted, out_frames) -> list:
     return rows
 
 
-def check_admitted_layer(data, edl, timeline, admitted, frames_dir, ffmpeg) -> list:
-    """The exact gates on every frame an admitted page drew. Returns the advice rows (`[]` for none)."""
+def check_admitted_layer(data, edl, timeline, admitted, frames_dir, ffmpeg, scale=1) -> list:
+    """The exact gates on every frame an admitted page drew. Returns the advice rows (`[]` for none). `scale`: the draft's device scale (the frames are that size, the lines are scaled by it)."""
     w, h = edl["size"]
     rows = admitted_ranges(data, timeline, admitted, edl["out_frames"])
     found = []
     for prefix in ("beat", "cap"):
         mine = [r for r in rows if r["prefix"] == prefix]
         if mine:
-            found = _advice.merge(found, _alpha_gate.check_layer(frames_dir, mine, w, h, ffmpeg, prefix))
+            found = _advice.merge(found, _alpha_gate.check_layer(frames_dir, mine, w, h, ffmpeg, prefix, *([scale] if scale != 1 else [])))
     return found
 
 
@@ -254,9 +254,20 @@ def clip_rows(data: dict, timeline: dict, assets: dict, colors=None) -> list:
 
 def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, asset_files, asset_sha256s, ffmpeg, ffprobe, browser,
            audio_files=None, audio_sha256s=None, jobs=3, dry_run=False, time_limit=None, cover_out=None, cover_offset_ms=None, blocks_dir=None, blocks_sha256=None, fonts_directory=None,
-           scratch=None, vendor=None, hf_registry=None, log=lambda m: None) -> dict:
+           scratch=None, vendor=None, hf_registry=None, log=lambda m: None, profile="render") -> dict:
+    """The render, or, with `profile="draft"` (VQ-P11), its draft: the same documents, checks, timeline, sound and answer, drawn at the `draft` block of renderer-presets.json (a smaller file, half-scale
+    overlay frames drawn on every other frame, a cheaper encode), written as `draft-<sha12>.mp4` after a check against the draft profile instead of a platform's spec. A draft takes no platform file,
+    cover or platform checks (there is no platform to check against); every other check of the render runs and refuses with the render's own code. The default is every byte of the render as it was."""
+    if profile not in ("render", "draft"):
+        raise ValueError("unknown profile")
+    draft = profile == "draft"
+    if not draft and platform_path is None:
+        raise Refusal("bad_platform", "platform")      # a render needs its platform file
+    if draft and (platform_path is not None or cover_out is not None):
+        raise Refusal("draft_takes_no_platform", "platform")      # a draft is checked against its own profile: it takes no platform file and no cover
     started = time.time()
     data, edl, beats, platform, vocab, allow = load_documents(edl_path, beats_path, platform_path, vocabulary_path, fonts_directory)
+    spec = _media.draft_settings(data) if draft else None
     docs = check_documents(data, edl, beats, platform, vocab, allow)
     limits = data["limits"]
     timeline = _edl.resolve_timeline(edl, beats, vocab, data)
@@ -302,8 +313,10 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     serve.update(admitted["serve"])
 
     out_seconds = edl["out_frames"] / edl["fps"]
-    limit = time_limit_for(data, out_seconds, time_limit)
-    plan = compose_plan(data, edl, timeline, assets, platform, os.path.abspath(src), audio_files=audio_loaded)
+    limit = time_limit_for(data, out_seconds, time_limit if time_limit is not None or not draft else spec["time_limit_seconds"])
+    plan = compose_plan(data, edl, timeline, assets, platform or {}, os.path.abspath(src), audio_files=audio_loaded)
+    if draft:
+        plan["draft"] = _media.draft_plan(spec)
     argv = _media.compose_argv(ffmpeg, plan)
     if plan["has_audio"]:
         _media.mix_argv(ffmpeg, plan)      # built once here, before anything is drawn, so that its refusals (graph_too_long, a file the plan lacks) come first and a dry run sees them
@@ -316,7 +329,7 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
                "beats_drawn": [{"id": e["id"], "preset": e["preset"], "block": e["block"], "start_frame": e["start_frame"], "end_frame": e["end_frame"]} for e in timeline["beats"]],
                "beats_dropped": timeline["dropped"], **({"assets_dropped": sorted(dropped_only)} if dropped_only else {}), **({"beats_dropped_reasons": timeline["dropped_reasons"]} if timeline.get("dropped_reasons") else {}), "effects_dropped": timeline["effects_dropped"], **_transition_summary(timeline), **_blur_summary(timeline), **_audio_summary(timeline, edl["fps"]), "unmatched_beats": beats["unmatched"], "mentions": docs["mentions"],
                "fonts": fonts_used, "blocks": {**tpl_hashes, **{n: p["served_sha256"] for n, p in admitted["proofs"].items()}}, "blocks_sha256": catalogue["sha256"],
-               "ffmpeg_argv": argv, "estimated_bytes": estimate, **({"hf_proofs": admitted["proofs"]} if admitted["proofs"] else {})}
+               "ffmpeg_argv": argv, "estimated_bytes": estimate, **({"hf_proofs": admitted["proofs"]} if admitted["proofs"] else {}), **({"profile": "draft"} if draft else {})}
     if advice:
         summary["advice"] = advice
     if dry_run:
@@ -345,12 +358,13 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
         layers, ffacts = _frames.draw_frames(
             data=data, edl=edl, timeline=timeline, serve=serve, theme_fonts_urls=font_urls, assets=assets, browser=browser["path"],
             jobs_n=max(1, min(jobs, 8)), frames_dir=frames_dir, workdir=work, time_limit=max(5, int(deadline - time.time())),
-            templates=templates, png_blank=blank_png, admitted=admitted if admitted["pages"] else None)
+            templates=templates, png_blank=blank_png, admitted=admitted if admitted["pages"] else None,
+            **({"scale": spec["device_scale"], "hold": spec["overlay_every"]} if draft else {}))
         timings["frames"] = round(time.time() - t0, 2)
         advice = _advice.merge(advice, ffacts.get("advice"))
         if admitted["pages"]:                      # the exact gates on every frame an admitted page drew, before anything is composed
             t0 = time.time()
-            advice = _advice.merge(advice, check_admitted_layer(data, edl, timeline, admitted, frames_dir, ffmpeg))
+            advice = _advice.merge(advice, check_admitted_layer(data, edl, timeline, admitted, frames_dir, ffmpeg, spec["device_scale"] if draft else 1))
             timings["gates"] = round(time.time() - t0, 2)
         passes = None
         if sound is not None:
@@ -361,11 +375,16 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
         _media.run(argv, deadline - time.time(), cwd=work)
         timings["compose"] = round(time.time() - t0, 2)
         part = os.path.join(work, "out.mp4")
-        verdict = _media.check_output(ffprobe, part, platform)
-        if verdict["failures"]:
-            raise Refusal("platform_spec", ",".join(verdict["failures"]))
+        if draft:      # the draft profile's own check, never a platform's spec
+            verdict = _media.check_draft(ffprobe, part, spec, frames=edl["out_frames"], fps=edl["fps"], has_audio=plan["has_audio"])
+            if verdict["failures"]:
+                raise Refusal("draft_spec", ",".join(verdict["failures"]))
+        else:
+            verdict = _media.check_output(ffprobe, part, platform)
+            if verdict["failures"]:
+                raise Refusal("platform_spec", ",".join(verdict["failures"]))
         digest = _media.sha256_file(part)
-        final = os.path.join(outdir, "render-%s.mp4" % digest[:12])
+        final = os.path.join(outdir, "%s-%s.mp4" % (profile, digest[:12]))
         replayed = write_once(part, final, digest)
         cover = None
         if cover_out is not None:
@@ -377,7 +396,9 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     timings["total"] = round(time.time() - started, 2)
     summary.update({"dry_run": False, "path": final, "sha256": digest, "bytes": verdict["facts"]["bytes"], "replayed": replayed,
                     "output": verdict["facts"], "seconds": timings, "browser": ffacts.get("browser"), "browser_sandbox": ffacts.get("browser_sandbox"),
-                    "frames_rendered": ffacts["frames_rendered"], "frames_reused": ffacts["frames_reused"], "cover": cover})
+                    "frames_rendered": ffacts["frames_rendered"], "frames_reused": ffacts["frames_reused"]})
+    if not draft:
+        summary["cover"] = cover
     summary.pop("ffmpeg_argv")
     if passes:      # what pass B first read of the mix, and how the master was made (`_media.sound_passes`): linear, limited, dynamic or silent
         summary["loudness_measured"] = loudness_summary(passes)

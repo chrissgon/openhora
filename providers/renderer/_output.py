@@ -5,6 +5,7 @@ No browser, no frames: the engine imports this file, and `_inner.py` runs `cover
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import struct
 import tempfile
@@ -14,6 +15,35 @@ import _edl
 import _media
 from _text import Refusal
 from _vocab import read_json
+
+
+# ---------------------------------------------------------------- the two kinds of finished video, kept apart by name (VQ-P11, principle 11)
+
+KIND_FILES = {"render": re.compile(r"render-([0-9a-f]{12})\.mp4"), "draft": re.compile(r"draft-([0-9a-f]{12})\.mp4")}
+
+
+def video_name(kind: str, digest: str) -> str:
+    """The stored name of a finished video of `kind` ("render" or "draft"): `<kind>-<first 12 hex of its sha256>.mp4`. A draft never has a render's name and a render never has a draft's:
+    the deliver step accepts a `render-` name only, so a draft cannot stand in for the render a person approved."""
+    if kind not in KIND_FILES or not re.fullmatch(r"[0-9a-f]{64}", digest or ""):
+        raise Refusal("container_result_invalid", kind[:20] if isinstance(kind, str) else "kind")
+    return "%s-%s.mp4" % (kind, digest[:12])
+
+
+def check_video_name(path, kind: str) -> str:
+    """`path`'s file name must be a stored video of exactly `kind`, or the copy-out of that kind refuses it (`container_result_invalid`, field `kind`): a `draft-` name never comes out
+    of `render` and a `render-` name never comes out of `draft`. Returns the name."""
+    name = os.path.basename(str(path))
+    if kind not in KIND_FILES or not KIND_FILES[kind].fullmatch(name):
+        raise Refusal("container_result_invalid", "kind")
+    return name
+
+
+def refuse_draft_input(path, field: str) -> None:
+    """A render does not read a draft: an edit list or a recording that is itself a `draft-<sha12>.mp4` file is refused (`draft_not_input`). A belt, not the guard: the guard is the name the
+    deliver step accepts; and a recording is matched to its edit list by sha256 as well."""
+    if KIND_FILES["draft"].fullmatch(os.path.basename(str(path))):
+        raise Refusal("draft_not_input", field)
 
 
 def read_platform(path) -> dict:

@@ -315,6 +315,77 @@ def byte_limit(platform: dict) -> int:
     return min(values) if values else 300_000_000
 
 
+# ---------------------------------------------------------------- the draft profile (VQ-P11)
+
+DRAFT_KEYS = ("width", "height", "device_scale", "overlay_every", "x264_preset", "crf", "audio_kbps", "time_limit_seconds")
+X264_PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast", "medium")      # the presets a draft may name: none slower than the render's own
+
+
+def draft_settings(data: dict) -> dict:
+    """The `draft` block of renderer-presets.json, checked: exactly its keys (and a `note`), a size that is the frame's times `device_scale` (so that a page captured
+    at that scale is the size the draft is made at), small positive integers, and an x264 preset no slower than the render's. A block that fails is `not_ready`,
+    named `draft:settings`; nothing is guessed."""
+    block = (data or {}).get("draft")
+    try:
+        assert isinstance(block, dict) and set(block) <= set(DRAFT_KEYS) | {"note"} and all(k in block for k in DRAFT_KEYS)
+        cfg = {k: block[k] for k in DRAFT_KEYS}
+        ints = [cfg[k] for k in ("width", "height", "overlay_every", "crf", "audio_kbps", "time_limit_seconds")]
+        assert all(isinstance(v, int) and not isinstance(v, bool) for v in ints)
+        assert isinstance(cfg["device_scale"], (int, float)) and not isinstance(cfg["device_scale"], bool) and 0 < float(cfg["device_scale"]) <= 1
+        frame = data["frame"]
+        assert cfg["width"] == round(frame["width"] * cfg["device_scale"]) and cfg["height"] == round(frame["height"] * cfg["device_scale"])
+        assert cfg["width"] % 2 == 0 and cfg["height"] % 2 == 0       # yuv420p
+        assert 1 <= cfg["overlay_every"] <= 4 and 0 <= cfg["crf"] <= 51 and 32 <= cfg["audio_kbps"] <= 320 and 30 <= cfg["time_limit_seconds"] <= 1800
+        assert cfg["x264_preset"] in X264_PRESETS
+    except (KeyError, AssertionError, TypeError, ValueError):
+        raise Refusal("not_ready", "draft:settings") from None
+    return cfg
+
+
+def draft_plan(cfg: dict) -> dict:
+    """The compose plan's `draft` key (`compose_argv`, `output_options`): the size the file is written at and the encode's numbers. The plan of a render has no such key."""
+    return {"size": [cfg["width"], cfg["height"]], "preset": cfg["x264_preset"], "crf": cfg["crf"], "audio_kbps": cfg["audio_kbps"]}
+
+
+def check_draft(ffprobe: str, path: str, cfg: dict, *, frames: int, fps, has_audio: bool, timeout: float = 60) -> dict:
+    """ffprobe a draft against the draft profile, never a platform's spec: the profile's size, the render's frame rate and frame count, H.264 high, yuv420p, bt709 limited
+    range tags, faststart, and AAC at 48 kHz stereo exactly when the recording has sound (no audio stream otherwise). Returns {facts, failures}, each failure a closed word;
+    nothing is raised for a failed check, the caller refuses the file."""
+    out, _ = run([ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", path], timeout)
+    info = json.loads(out)
+    video = [s for s in info["streams"] if s["codec_type"] == "video"]
+    audio = [s for s in info["streams"] if s["codec_type"] == "audio"]
+    if len(video) != 1 or len(audio) > 1 or len(video) + len(audio) != len(info["streams"]):
+        return {"facts": {}, "failures": ["streams"]}
+    v = video[0]
+    a = audio[0] if audio else None
+    width, height = int(v["width"]), int(v["height"])
+    fps_seen = _fps(v.get("avg_frame_rate"))
+    facts = {"container": info["format"]["format_name"], "codec": {"hevc": "h265"}.get(v["codec_name"], v["codec_name"]), "profile": v.get("profile"), "pix_fmt": v.get("pix_fmt"),
+             "width": width, "height": height, "fps": round(fps_seen, 3), "duration": round(float(info["format"]["duration"]), 3), "bytes": int(info["format"]["size"]),
+             "audio_codec": a["codec_name"] if a else None, "faststart": faststart(path), "frames": v.get("nb_frames"),
+             "color": [v.get("color_space"), v.get("color_primaries"), v.get("color_transfer"), v.get("color_range")],
+             "audio_rate": int(a["sample_rate"]) if a and str(a.get("sample_rate", "")).isdigit() else None, "audio_channels": int(a["channels"]) if a and "channels" in a else None}
+    failures = []
+    if "mp4" not in facts["container"] and "mov" not in facts["container"]:
+        failures.append("container")
+    if (width, height) != (cfg["width"], cfg["height"]):
+        failures.append("size")
+    if abs(fps_seen - float(fps)) > 0.01:
+        failures.append("fps")
+    if facts["frames"] != str(frames):
+        failures.append("frames")
+    if facts["codec"] != "h264" or facts["profile"] != "High" or facts["pix_fmt"] != "yuv420p":
+        failures.append("video_codec")
+    if facts["color"] != ["bt709", "bt709", "bt709", "tv"]:
+        failures.append("color_tags")
+    if has_audio != (a is not None) or (a is not None and (facts["audio_codec"] != "aac" or facts["audio_rate"] != SAMPLE_RATE or facts["audio_channels"] != 2)):
+        failures.append("audio")
+    if not facts["faststart"]:
+        failures.append("faststart")
+    return {"facts": facts, "failures": failures}
+
+
 # ---------------------------------------------------------------- the render's one ffmpeg command
 
 def asset_input(kind: str, path: str) -> list:
@@ -1304,6 +1375,8 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
     """
     fps, (w, h) = plan["fps"], plan["size"]
     has_audio = plan["has_audio"]
+    draft = plan.get("draft")      # the draft profile (VQ-P11): laid out at `size` as the render is, the overlay frames read at the draft's size, the file scaled once at the end; None for a render
+    down = "" if not draft else ",scale=%d:%d:flags=%s,format=yuv420p,%s" % (draft["size"][0], draft["size"][1], SWS, TAGS)
     inputs = ["-threads", str(THREADS), *RECORDING_IN, "-i", plan["src"]]    # the decoder's threads: speed only, a decoder is exact whatever the count
     idx, nxt = {}, 1
     for layer, prefix in (("beat", "beat"), ("caption", "cap")):
@@ -1363,7 +1436,7 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
     transitions = plan.get("transitions") or []
     blurs = plan.get("blurs") or []
     if not idx and not pips and not clips and not splits and not transitions and not blurs:
-        g.append("[cvt]%s[vout]" % TAGS)
+        g.append("[cvt]%s%s[vout]" % (TAGS, down))
     else:
         g.append("[cvt]scale=in_range=tv:in_color_matrix=bt709:out_range=pc:flags=%s,format=gbrp[base]" % SWS)
         cur = "base"
@@ -1406,10 +1479,13 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
                 more, cur = transition_stage(cur, transitions, fps, plan["out_frames"], plan["size"])
                 g += more
             if layer in idx:
-                g.append("[%d:v]format=gbrap[l_%s]" % (idx[layer], layer))
+                if draft:      # the page was captured at the draft's size: it is scaled up to the frame the graph is laid out in, so every position above is the render's
+                    g.append("[%d:v]format=gbrap,scale=%d:%d:flags=%s[l_%s]" % (idx[layer], w, h, SWS, layer))
+                else:
+                    g.append("[%d:v]format=gbrap[l_%s]" % (idx[layer], layer))
                 g.append("[%s][l_%s]overlay=0:0:format=gbrp[c_%s]" % (cur, layer, layer))
                 cur = "c_%s" % layer
-        g.append("[%s]scale=in_range=pc:out_range=tv:out_color_matrix=bt709:flags=%s,format=yuv420p,%s[vout]" % (cur, SWS, TAGS))
+        g.append("[%s]scale=in_range=pc:out_range=tv:out_color_matrix=bt709:flags=%s,format=yuv420p,%s%s[vout]" % (cur, SWS, TAGS, down))
 
     graph = ";".join(g)
     if len(graph.encode()) > GRAPH_MAX_BYTES:      # validity: refused here, before any frame is drawn, and not by the operating system
@@ -1432,12 +1508,13 @@ def output_options(plan: dict, threads: int = X264_THREADS, *, shortest: bool = 
     the streams). `plan` holds fps, out_frames, max_bytes and,
     optionally, has_audio (true by default). The output name is not included."""
     argv = []
+    draft = plan.get("draft")
     if plan.get("has_audio", True):
-        argv += ["-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+        argv += ["-c:a", "aac", "-b:a", "%dk" % draft["audio_kbps"] if draft else "160k", "-ar", "48000"]
     argv += ["-sws_flags", SWS, "-c:v", "libx264", "-threads", str(threads)]
     if x264_params:
         argv += ["-x264-params", x264_params]
-    argv += ["-preset", "medium", "-crf", "18", "-profile:v", "high", "-pix_fmt", "yuv420p",
+    argv += ["-preset", draft["preset"] if draft else "medium", "-crf", str(draft["crf"]) if draft else "18", "-profile:v", "high", "-pix_fmt", "yuv420p",
              "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
              "-r", str(plan["fps"]), "-fps_mode", "cfr", "-frames:v", str(plan["out_frames"])]
     if shortest:

@@ -96,9 +96,13 @@ def check_range(frames_dir: str, start: int, end: int, line_y, w: int, h: int, f
     return found
 
 
-def check_layer(frames_dir: str, ranges: list, w: int, h: int, ffmpeg: str = "ffmpeg", prefix: str = "beat") -> list:
-    """The gates on every range of one layer; returns their advice rows, merged. `ranges` rows are {start, end, line_y[, require_drawn, id]}: the line of a row is the render's real one for that range."""
+def check_layer(frames_dir: str, ranges: list, w: int, h: int, ffmpeg: str = "ffmpeg", prefix: str = "beat", scale=1) -> list:
+    """The gates on every range of one layer; returns their advice rows, merged. `ranges` rows are {start, end, line_y[, require_drawn, id]}: the line of a row is the render's real one for that range.
+    `scale` (the draft profile's, VQ-P11; 1 for a render): the frames were captured at that device scale, so a frame is that many times the frame's size `w` x `h` (`frame_not_rgba` otherwise)
+    and the line of a row, given at the frame's size, is scaled by it: the gate runs on the pixels that exist."""
     found = []
+    fw, fh = round(w * scale), round(h * scale)
     for row in ranges:
-        found = _advice.merge(found, check_range(frames_dir, row["start"], row["end"], row.get("line_y"), w, h, ffmpeg, prefix, row.get("require_drawn", True), row.get("id")))
+        line = row.get("line_y")
+        found = _advice.merge(found, check_range(frames_dir, row["start"], row["end"], None if line is None else line * scale, fw, fh, ffmpeg, prefix, row.get("require_drawn", True), row.get("id")))
     return found

@@ -600,5 +600,16 @@
   "window_frames": 3,
   "text_reads_max": 300,
   "qr_every": 3
+ },
+ "draft": {
+  "note": "VQ-P11, the draft verb: the same edit as the render, drawn smaller and cheaper so that a person can see it before the render is made. The recording is framed and composed at 1080x1920 as the render does and scaled once, at the end, to width x height; the overlay pages are laid out at 1080x1920 and captured at device_scale, and drawn on every overlay_every-th frame and held between (a held frame is a link to the drawn one before it). x264 at x264_preset and crf, one pass, AAC at audio_kbps. time_limit_seconds is a PLACEHOLDER until the supervisor's measurement (providers/renderer/README.md, 'The draft (VQ-P11)'): it is what a draft may take when the caller names no limit, never a measured figure.",
+  "width": 540,
+  "height": 960,
+  "device_scale": 0.5,
+  "overlay_every": 2,
+  "x264_preset": "veryfast",
+  "crf": 30,
+  "audio_kbps": 96,
+  "time_limit_seconds": 900
  }
 }

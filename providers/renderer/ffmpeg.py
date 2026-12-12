@@ -19,6 +19,9 @@ Verbs (every verb prints one JSON object on stdout; diagnostics on stderr, the f
 
   --check                  docker answering and local, the image built from this folder's definition and unchanged, and the tools
                            in it starting (versions printed). Exit 3 names what is missing and the command that fixes it.
+  draft --edl <f> --beats <f> --in <video> --out <dir> --vocabulary <f> [...]
+                           the render's inputs with no platform and no cover, drawn at the draft profile (540x960, held overlay frames,
+                           x264 veryfast); written as draft-<sha12>.mp4, never a render's name (VQ-P11).
   build (--dry-run | --confirmed) [--platform linux-arm64|linux64]
                            build the image. The one step that uses the network, at the person's word. Refuses while the browser's
                            archive has no pinned sha256 (run pin-browser first).
@@ -117,11 +120,12 @@ import _container as box  # noqa: E402
 import _docker as D  # noqa: E402
 import _frames  # noqa: E402
 import _media  # noqa: E402
+import _output  # noqa: E402
 import _render  # noqa: E402
 from _browser import NotConfigured  # noqa: E402
 from _host import AUDIO_FILE, AUDIO_ITEM  # noqa: E402
 from _host import (COMMON_HANDLERS, COVER_MAX_BYTES, CRASH_CODES, dropped_asset_slots, MAX_RECORDING_BYTES, MAX_SMALL_FILE, STILL_MAX_BYTES, Job, Usage,  # noqa: E402,F401
-                   add_common_parsers, add_limits, emit, finish_render, opt, stage_blocks, verb_align, verb_analyse, verb_base,
+                   add_common_parsers, add_limits, emit, finish_draft, finish_render, opt, stage_blocks, verb_align, verb_analyse, verb_base,
                    verb_check_documents, verb_cover, verb_still, verb_verify)
 from _host import verb_block_params as host_block_params  # noqa: E402
 from _text import Refusal  # noqa: E402
@@ -264,7 +268,9 @@ def verb_admit_port(args) -> dict:
             "per_sample": result.get("per_sample", [])}
 
 
-def verb_render(args) -> dict:
+def edit_inputs(args) -> tuple:
+    """(asset files, asset digests, audio files, audio digests) of a `render` or a `draft` call, read from its flags and checked: a library file is the verb's own output, the item a
+    library id, the file named audio-<sha12>.wav, the 12 hex the digest's start, and a digest with no file is a mistake."""
     asset_files = {slot_key(k): v for k, v in pairs(args.asset, "--asset").items()}
     asset_hashes = {slot_key(k): v for k, v in pairs(args.asset_sha256, "--asset-sha256").items()}
     audio_files, audio_hashes = pairs(args.audio, "--audio"), pairs(args.audio_sha256, "--audio-sha256")
@@ -275,13 +281,38 @@ def verb_render(args) -> dict:
     for item in audio_hashes:                   # a digest with no file is a mistake, not something to ignore
         if not AUDIO_ITEM.fullmatch(item) or item not in audio_files:
             raise Refusal("bad_audio", "audio-sha256")
-    if (args.cover_out is None) != (args.cover_offset_ms is None):
-        raise Usage("--cover-out and --cover-offset-ms go together")
+    return asset_files, asset_hashes, audio_files, audio_hashes
+
+
+def check_cpuset(args) -> None:
     if args.cpuset is not None:
         try:
             box.check_cpuset(args.cpuset)
         except box.ContainerError:
             raise Refusal("bad_cpuset", "cpuset") from None
+
+
+def stage_edit_files(job, inner: list, data: dict, asset_files: dict, asset_hashes: dict, audio_files: dict, audio_hashes: dict) -> None:
+    """Stage the pictures and the library files of a `render` or a `draft` into the job's read-only folder and add their flags to `inner`, in this order: assets, their digests, audio, theirs."""
+    for slot, path in sorted(asset_files.items()):
+        if not SLOT_ID.fullmatch(slot):
+            raise Refusal("bad_slot", slot[:32])
+        inner += ["--asset", "%s=%s" % (slot, job.stage("assets/" + slot, path, data["limits"]["asset_max_bytes"]))]
+    for slot, digest in sorted(asset_hashes.items()):
+        inner += ["--asset-sha256", "%s=%s" % (slot, digest)]
+    for item, path in sorted(audio_files.items()):
+        inner += ["--audio", "%s=%s" % (item, job.stage("audio/" + item, path, data["limits"]["audio_max_bytes"]))]
+    for item, digest in sorted(audio_hashes.items()):
+        inner += ["--audio-sha256", "%s=%s" % (item, digest)]
+
+
+def verb_render(args) -> dict:
+    asset_files, asset_hashes, audio_files, audio_hashes = edit_inputs(args)
+    _output.refuse_draft_input(args.input, "in")      # a render never starts from a draft (VQ-P11)
+    _output.refuse_draft_input(args.edl, "edl")
+    if (args.cover_out is None) != (args.cover_offset_ms is None):
+        raise Usage("--cover-out and --cover-offset-ms go together")
+    check_cpuset(args)
     out_dir = os.path.abspath(os.path.dirname(args.out) if args.out.endswith(".mp4") else args.out)
     data = load_data()
     try:
@@ -305,16 +336,7 @@ def verb_render(args) -> dict:
         registry = _hf_host.test_registry_dir()          # a live test's own registry folder over the image's, read-only; None outside test mode
         if registry:
             job.add_mount(registry, "/opt/renderer/hf-registry", "ro")
-        for slot, path in sorted(asset_files.items()):
-            if not SLOT_ID.fullmatch(slot):
-                raise Refusal("bad_slot", slot[:32])
-            inner += ["--asset", "%s=%s" % (slot, job.stage("assets/" + slot, path, data["limits"]["asset_max_bytes"]))]
-        for slot, digest in sorted(asset_hashes.items()):
-            inner += ["--asset-sha256", "%s=%s" % (slot, digest)]
-        for item, path in sorted(audio_files.items()):
-            inner += ["--audio", "%s=%s" % (item, job.stage("audio/" + item, path, data["limits"]["audio_max_bytes"]))]
-        for item, digest in sorted(audio_hashes.items()):
-            inner += ["--audio-sha256", "%s=%s" % (item, digest)]
+        stage_edit_files(job, inner, data, asset_files, asset_hashes, audio_files, audio_hashes)
         if args.cover_out:
             inner += ["--cover-out", D.MOUNT_OUT + "/cover.png", "--cover-offset-ms", str(args.cover_offset_ms)]
         if args.dry_run:
@@ -331,6 +353,50 @@ def verb_render(args) -> dict:
             job.collect("cover.png", args.cover_out, max_bytes=COVER_MAX_BYTES)
             result["cover"] = dict(result.get("cover") or {}, path=os.path.abspath(args.cover_out))
         return result
+
+
+def verb_draft(args) -> dict:
+    """The draft (VQ-P11): a fast, small picture of the edit the render will make, for a person to see before the render. The inputs of `render` and no platform file; the same
+    documents, checks, timeline, sound and answer, at the profile of renderer-presets.json `draft` (540x960, half-scale overlay frames on every other frame, a cheaper encode).
+    The finished file is checked in a fresh container against the draft profile and stored as `draft-<sha12>.mp4`, 0400, never rewritten: a different file kind from a render, in
+    name and in code, and never a stand-in for one. Another implementation of this class may refuse the verb as `draft_unsupported`."""
+    spec = _media.draft_settings(load_data())
+    asset_files, asset_hashes, audio_files, audio_hashes = edit_inputs(args)
+    _output.refuse_draft_input(args.input, "in")
+    _output.refuse_draft_input(args.edl, "edl")
+    check_cpuset(args)
+    out_dir = os.path.abspath(os.path.dirname(args.out) if args.out.endswith(".mp4") else args.out)
+    data = load_data()
+    try:
+        edl_doc = json.loads(_assets.read_regular(args.edl, data["limits"]["json_max_bytes"], "input_unreadable", "edl").decode("utf-8"))
+        out_frames, fps, has_audio = edl_doc["out_frames"], edl_doc["fps"], bool(edl_doc["source"]["has_audio"])
+        limit = _render.time_limit_for(data, out_frames / float(fps), args.time_limit if args.time_limit is not None else spec["time_limit_seconds"])
+        byte_cap = min(D.MAX_OUT_BYTES, _media.byte_limit({}))
+    except (Refusal, ValueError, KeyError, TypeError, AttributeError, ZeroDivisionError):
+        raise Refusal("edl_unreadable", "edl") from None
+    dropped = dropped_asset_slots(args, data, asset_files)
+    asset_files = {slot: path for slot, path in asset_files.items() if slot not in dropped}
+    asset_hashes = {slot: digest for slot, digest in asset_hashes.items() if slot not in dropped}
+    with Job(args, limit + 60, "draft") as job:
+        inner = ["draft", "--edl", job.stage("edl.json", args.edl), "--beats", job.stage("beats.json", args.beats),
+                 "--in", job.mount_recording(args.input), "--out", D.MOUNT_OUT, "--scratch", D.MOUNT_SCRATCH, "--vocabulary", job.stage("vocabulary.json", args.vocabulary),
+                 "--jobs", str(max(1, min(args.jobs, 2 * max(1, job.limits()[0])))), "--time-limit", str(limit)]
+        blocks_args = stage_blocks(job, _blocks.blocks_dir())
+        inner += blocks_args
+        registry = _hf_host.test_registry_dir()
+        if registry:
+            job.add_mount(registry, "/opt/renderer/hf-registry", "ro")
+        stage_edit_files(job, inner, data, asset_files, asset_hashes, audio_files, audio_hashes)
+        if args.dry_run:
+            name, timeout, argv = job.argv(inner)
+            return dict({"ok": True, "dry_run": True, "profile": "draft", "command": argv, "image": job.image, "time_limit_seconds": limit, "out_dir": out_dir},
+                        **({"assets_dropped": dropped} if dropped else {}))
+        result = job.run(inner, "draft")
+        if result.get("blocks_sha256") != blocks_args[-1]:
+            raise Refusal("container_result_invalid", "blocks")
+        if dropped:
+            result["assets_dropped"] = sorted(set(dropped) | set(result.get("assets_dropped") or []))
+        return finish_draft(args, job, result, out_dir=out_dir, byte_cap=byte_cap, out_frames=out_frames, fps=fps, has_audio=has_audio)
 
 
 STILL_NAME = re.compile(r"beat-[0-9]{1,2}\.png|sheet\.png")
@@ -462,6 +528,21 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--time-limit", type=int)
     sp.add_argument("--cover-out")
     sp.add_argument("--cover-offset-ms", type=int)
+    sp = sub.add_parser("draft")
+    add_limits(sp)
+    sp.add_argument("--edl", required=True)
+    sp.add_argument("--beats", required=True)
+    sp.add_argument("--in", dest="input", required=True)
+    sp.add_argument("--out", required=True)
+    sp.add_argument("--vocabulary", required=True)
+    sp.add_argument("--asset", action="append", metavar="SLOT=FILE")
+    sp.add_argument("--asset-sha256", action="append", metavar="SLOT=HEX")
+    sp.add_argument("--audio", action="append", metavar="ITEM=FILE", help="a library file the edit list's `audio` section names, as audio-normalise wrote it (audio-<sha12>.wav)")
+    sp.add_argument("--audio-sha256", action="append", metavar="ITEM=HEX", help="that file's sha256")
+    sp.add_argument("--jobs", type=int, default=3)
+    sp.add_argument("--cpuset", help="pin the containers to these cores, for example 0-3")
+    sp.add_argument("--dry-run", action="store_true")
+    sp.add_argument("--time-limit", type=int)
     sp = sub.add_parser("storyboard")
     add_limits(sp)
     sp.add_argument("--post")
@@ -477,7 +558,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 VERBS = {"build": verb_build, "pin-browser": verb_pin_browser, "reap": verb_reap, "pin-blocks": verb_pin_blocks,
-         "block-params": verb_block_params, "admit-block": verb_admit_block, "render": verb_render, "storyboard": verb_storyboard, **COMMON_HANDLERS}
+         "block-params": verb_block_params, "admit-block": verb_admit_block, "render": verb_render, "draft": verb_draft, "storyboard": verb_storyboard, **COMMON_HANDLERS}
 
 
 def main(argv=None) -> int:
