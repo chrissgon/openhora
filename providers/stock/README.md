@@ -109,7 +109,7 @@ Select the implementation with `STOCK_MEDIA_PROVIDER`, then `STOCK_PROVIDER`; th
 
 | Source | Tier | Key | Kinds | Notes |
 |---|---|---|---|---|
-| `pexels` | `library` (`pexels-license`) | `STOCK_PEXELS_API_KEY` | image, clip | optional; stays off while the library issues no keys |
+| `pexels` | `library` (`pexels-license`) | `STOCK_PEXELS_API_KEY` | image, clip | optional; stays off while the library issues no keys; since VQ-P5-3 STOP 1 a file URL with a query is refused unless `query_patterns` sets one, and its non-original renditions may carry `?auto=compress...`, so pick a rendition with no query or set a pattern |
 | `openverse` | `per-item` | none | image, music (sfx stays `source_not_ready`: its file host did not resolve from the maintainer's machine, 2026-12-12) | each item's own licence and version, mapped through the file's `licences` table; any pair not in the table is dropped; audio goes through `/v1/audio/` (effects by `source=freesound`, music by `category=music`; `duration` is in milliseconds); music files are Jamendo's, on `prod-1.storage.jamendo.com`, whose URL carries a query, allowed by `query_patterns.music` (below) |
 | `freesound` | `per-item` (`cc0-1.0` only) | `STOCK_FREESOUND_API_KEY` | sfx, music | its API is free for non-commercial use only: the source file's `warning` (it must equal `TERMS_WARNING` of `freesound.py`) is returned in every search answer; with a token only previews are served (`previews.preview-hq-ogg`); committed with nulls, filled at STOP 1 of #1170 |
 | `web` | `unverified` | none | image, clip | no search here: the search is a model's; this file only fetches a URL it wrote (below) |
@@ -139,7 +139,7 @@ What was read on 2026-11-11 (the public schema, version 50135c9, the terms of se
 
 **Query patterns (VQ-P5-3, STOP 1, approved 2026-12-12).** A source file may carry the optional key `query_patterns`: an object per kind (the keys of `path_patterns`), each `null` or a regular
 expression of at most 200 characters that compiles. A file or preview URL may carry a query only when its kind's entry is set and the query fullmatches it; with no entry set (or no key at all) every query is
-refused, as before. A fragment, user info and a port are always refused. The request sent is the checked URL, path and query, with nothing added, and the same check runs again at fetch on the URL of the item's own answer
+refused, as before. A fragment, user info and a port are always refused. The request sent is the checked URL (a URL with an empty path is sent with `/` as its path), path and query, with nothing added, and the same check runs again at fetch on the URL of the item's own answer
 (`host_refused`, no file request made). `openverse.json` sets `path_patterns.music` `^/$` and `query_patterns.music` `^trackid=[0-9]{1,10}&format=mp32$`. Adding `music` to its kinds makes every project that
 accepted Openverse for pictures accept it again once, because the widening group of a source that serves sounds ends in `+audio`.
 
