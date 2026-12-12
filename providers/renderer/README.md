@@ -503,7 +503,14 @@ No cover is made. A platform file, when the caller gives one, is used only by th
 
 **A draft is not a render.** The kinds are told apart by name in code (`render-<sha12>.mp4`, `draft-<sha12>.mp4`): each verb's copy-out refuses the other's prefix; `verify`, `preview` and `cover` take a `render-` file only (by the name given and the name it resolves to: `bad_render` / `kind`); and the container's `verify` fails a file that is not 1080x1920, so a renamed draft fails there. A render and `analyse` refuse a `draft-` input by name and real path (`draft_not_input`). A copy of a draft's bytes under another name is not looked for in the host (that would read every input); the size check, the kinds' names in the copy-outs and the deliver step's hash check are what hold.
 
-**The time limit.** `draft.time_limit_seconds` is `TODO-measure`: 900 is a placeholder, not a measured figure, until the supervisor measures it in the image. The host-only figures of this package are in the pull request, labelled host-only.
+**The time limit and the measurement.** `draft.time_limit_seconds` is 900, a measured figure: the runtime's render timeout (2700 s) times the draft/render ratio of the real-size case below (0.33). Conditions: 8 cores (cpuset 0-7), Mac Docker, the image built from commit 6d7b28d8, one run of each, measured on 2026-12-12. It is one run, not a band.
+
+| Case | Draft total (s) | Render total (s) | Ratio | Draft bytes | Render bytes |
+|------|-----------------|------------------|-------|-------------|--------------|
+| Short (412 frames) | 28.8 | 77.4 | 0.37 | 811,763 | 14,536,804 |
+| Real-size (4556 frames, about 152 s) | 230.9 | 705.1 | 0.33 | 8,540,863 | 157,649,712 |
+
+On the real-size case, draft against render by stage: frames 157.8 s against 306.3 s, gates 24.3 s against 86.0 s, compose 47.3 s against 310.4 s. The draft drew 2499 frames and reused 2425.
 
 ## The preview (`preview`, V3d)
 

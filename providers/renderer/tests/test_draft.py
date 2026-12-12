@@ -55,7 +55,7 @@ def test_the_draft_block_is_the_profile_the_brief_names_and_its_size_is_the_fram
     cfg = _media.draft_settings(DATA)
     assert cfg == {"width": 540, "height": 960, "device_scale": 0.5, "overlay_every": 2, "x264_preset": "veryfast", "crf": 30, "audio_kbps": 96, "time_limit_seconds": 900}
     assert (cfg["width"], cfg["height"]) == (DATA["frame"]["width"] // 2, DATA["frame"]["height"] // 2) and cfg["device_scale"] == 0.5
-    assert "note" in DATA["draft"] and "PLACEHOLDER" in DATA["draft"]["note"]      # the time limit is not a measured figure until the supervisor measures it
+    assert "note" in DATA["draft"] and "PLACEHOLDER" not in DATA["draft"]["note"] and DATA["draft"]["time_limit_seconds"] == 900      # a measured figure (README, "The time limit and the measurement")
 
 
 @pytest.mark.parametrize("bad", [{"width": 541}, {"height": 961}, {"width": True}, {"device_scale": 0}, {"device_scale": 1.5}, {"device_scale": 0.25, "width": 270, "height": 480}, {"device_scale": 0.6}, {"device_scale": 1}, {"width": 270, "height": 480}, {"width": 544, "height": 960}, {"device_scale": "0.5"}, {"overlay_every": 0}, {"overlay_every": 9},
