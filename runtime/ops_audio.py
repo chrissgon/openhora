@@ -22,11 +22,31 @@ computer, so no operation here has a consent word (runtime/ops_media_consent.py:
                   (`stale_hash`). A review that names no sound needs no approval (`needed` false). The step kind refuses to continue or to render a set that is not approved
                   (`audio_not_approved`), a file that changed (`audio_changed`) and sounds on a recording with no sound (`audio_without_sound`).
 
+Sounds found online (package VQ-P5-3b, decision `docs/decisions/2026-12-12-vq-p5-3-audio-sources.md`): `audio-find`, `audio-fetch`, `audio-keep` and `audio-listen-file`.
+
+  audio_find(project, kind, query, confirm=False, channel=None)
+                  without `confirm` it sends nothing and says which words go to which accepted sources that serve the kind, and every warning of those sources. With it each source is searched once (the
+                  sources at the same time), at most two candidates from each, merged round robin, at most six, each with a handle `c1` to `c6`; the find is kept in the library's folder as
+                  `.found-<sha12>.json` for a day. Refusals: `stock_off` (no source of this project serves the kind), `stock_not_accepted` (a source's widening item is not accepted yet).
+  audio_fetch(project, candidate, kind=None, confirm=False, channel=None)
+                  the candidate's source fetches the one file into a scratch folder of the library and the renderer's `audio-normalise` makes it the library's form, kept as the listen copy
+                  `.listen-<sha12>.wav` (0400, swept after a day). Without `confirm` nothing is sent.
+  audio_keep(project, candidate, kind=None, item_id=None, confirm=False, channel=None)
+                  moves the listen copy into the library as an item: `source` is the source's name, `licence` is written by code (`<licence id>, <source> item <item id>`), `author` and `credit` are
+                  what the source said and the credit line a CC BY licence asks for (null for CC0 and public domain), `source_sha256` is the hash of the downloaded file, so the same sound twice is
+                  `replayed`. Without `confirm` it says what would be stored.
+  audio_listen_file(project, file, channel=None)
+                  the page's player: the bytes of one listen copy (`<sha12>.wav`), never an item of the library.
+
+`audio-find`, `audio-fetch`, `audio-keep` and `audio-listen-file` are the terminal's and this computer's page's alone: the local network's socket may not call them. No source is named here: the sources are
+the implementations of the class `stock:media` that the project's `media.stock` lists and their data files, read as data (runtime/media_stock.py).
+
 `audio-import` and `audio-remove` change local files: the local network's socket may not call them (runtime/operations.py `LAN_REFUSED_OPS`), nor `video-audio-approve`; `audio-list` shows only
 ids, kinds, lengths and the person's own licence words and may cross it. Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import concurrent.futures
 import contextlib
 import json
 import os
@@ -39,6 +59,7 @@ if HERE not in sys.path:
 import audio_library  # noqa: E402
 import audio_set  # noqa: E402
 import media  # noqa: E402
+import media_stock  # noqa: E402
 import ops_core as core  # noqa: E402
 import ops_media  # noqa: E402
 import ops_media_edit  # noqa: E402
@@ -55,7 +76,17 @@ AUDIO_REFUSALS = {      # the renderer's closed codes for a file it cannot make 
 }
 UNFINISHED_NOT = ("done", "cancelled")      # a video in one of these states is over; any other may still be continued or retried
 SHA256 = re.compile(r"[0-9a-f]{64}")
+SEARCH_TIMEOUT, FETCH_TIMEOUT = 60, 300
+CHANNELS = (None, "terminal", "page")
+HANDLE = re.compile(r"c[1-6]")
+LISTEN_FILE = re.compile(r"[0-9a-f]{12}\.wav")
+FIND_PER_SOURCE, FIND_MAX = media_stock.PER_SOURCE, media_stock.PER_SLOT
+KEYS_SEARCH = {"ok", "source", "kind", "candidates", "dropped", "requests", "cached", "previews", "warning"}
+KEYS_CANDIDATE = {"item", "kind", "seconds", "author", "title", "licence", "page"}
+KEYS_FETCH = {"ok", "source", "item", "kind", "file", "bytes", "sha256", "licence", "author", "title", "page", "seconds", "requests"}
+FOUND_VERSION = 1
 IMPORT_WARNING = "nothing is stored until it is confirmed; the licence you write is shown when a video that uses this sound is approved and delivered"
+KEEP_WARNING = "nothing is stored until it is confirmed; a sound under a licence that asks for credit puts its credit in the delivery and the caption"
 REMOVE_WARNING = "this removes the sound from the library for good; a video already delivered keeps its own record of what it used"
 
 
@@ -76,6 +107,23 @@ def _engine_of(ctx: dict):
 
 def _row(item: dict) -> dict:
     return {k: item[k] for k in ("id", "kind", "seconds", "licence", "source", "added_at")}
+
+
+def _normalise(ctx: dict, path: str, folder: str, digest: str) -> dict:
+    """The renderer's `audio-normalise` of the file `path` into `folder`: its answer, checked (the renderer must have read the file whose sha256 is `digest`); OpsError for a file it cannot use."""
+    try:
+        done = _engine_of(ctx).call("renderer:video", "audio-normalise", ["--in", path, "--out", folder], NORMALISE_TIMEOUT)
+    except ops_step_seams.StepServiceError as e:
+        code = (e.reason or "").split(" ")[0]
+        if e.code == "refused" and code in AUDIO_REFUSALS:
+            raise _fail(code, AUDIO_REFUSALS[code]) from None
+        raise _fail("engine_refused" if e.code == "refused" else "not_configured" if e.code == "not_configured" else "engine_failed",
+                    "the renderer could not make this sound") from None
+    if not isinstance(done, dict) or done.get("ok") is not True:
+        raise _fail("engine_failed", "the renderer could not make this sound")
+    if isinstance(done.get("source_sha256"), str) and done["source_sha256"] != digest:
+        raise _fail("engine_failed", "the renderer read another file than the one named")
+    return done
 
 
 def audio_import(project: str, file, kind, licence, item_id=None, confirm=False, channel=None) -> dict:
@@ -112,18 +160,7 @@ def audio_import(project: str, file, kind, licence, item_id=None, confirm=False,
         return {"stored": True, "replayed": True, "item": _row(same)}
     try:
         with audio_library.scratch(data_dir) as folder:
-            try:
-                done = _engine_of(ctx).call("renderer:video", "audio-normalise", ["--in", path, "--out", folder], NORMALISE_TIMEOUT)
-            except ops_step_seams.StepServiceError as e:
-                code = (e.reason or "").split(" ")[0]
-                if e.code == "refused" and code in AUDIO_REFUSALS:
-                    raise _fail(code, AUDIO_REFUSALS[code]) from None
-                raise _fail("engine_refused" if e.code == "refused" else "not_configured" if e.code == "not_configured" else "engine_failed",
-                            "the renderer could not make this sound") from None
-            if not isinstance(done, dict) or done.get("ok") is not True:
-                raise _fail("engine_failed", "the renderer could not make this sound")
-            if isinstance(done.get("source_sha256"), str) and done["source_sha256"] != digest:
-                raise _fail("engine_failed", "the renderer read another file than the one named")
+            done = _normalise(ctx, path, folder, digest)
             made = audio_library.add(data_dir, scratch_path=folder, normalised=done, kind=kind, licence=licence, source_sha256=digest, item_id=item_id, name=os.path.basename(path))
     except audio_library.LibError as e:
         raise _lib(e) from None
@@ -237,8 +274,10 @@ def _approve(ctx: dict, task_id, rid: str, audio: dict, hash, mend) -> dict:    
     current = needed and audio_set.approval_matches(document, existing)
     licences = [{k: i[k] for k in ("id", "kind", "licence", "source")} for i in document["items"]]
     lines = _lines(document["items"], ctx["cfg"])
+    credits = [i["credit"] for i in document["items"] if i.get("credit")]      # VQ-P5-3b: the credit lines of the CC BY sounds the person is about to approve (this computer's page and the terminal)
+    extra = {"credits": credits} if credits else {}
     if hash is None:
-        return {"needed": needed, "approved": current, "set": document, "sha256": digest, "licences": licences, "lines": lines}
+        return {"needed": needed, "approved": current, "set": document, "sha256": digest, "licences": licences, "lines": lines, **extra}
     if not (isinstance(hash, str) and SHA256.fullmatch(hash)):
         raise core.OpsError("the hash is 64 lowercase hexadecimal characters", 2)
     if not needed:
@@ -251,7 +290,7 @@ def _approve(ctx: dict, task_id, rid: str, audio: dict, hash, mend) -> dict:    
         media.write_work(data_dir, rid, ops_media_edit.AUDIO_APPROVED, (json.dumps(record, sort_keys=True) + "\n").encode("utf-8"))
     except media.MediaError as e:
         raise ops_media._media_error(e) from None
-    return {"approved": True, "sha256": digest, "licences": licences, "lines": lines}
+    return {"approved": True, "sha256": digest, "licences": licences, "lines": lines, **extra}
 
 
 def _places(audio: dict) -> list:
@@ -262,6 +301,296 @@ def _places(audio: dict) -> list:
     out += [(v, "sfx") for v in (audio.get("sfx_by_event") or {}).values()]
     out += [(r["item"], "sfx") for r in audio.get("sfx") or []]
     return out
+
+
+# --- sounds found online (VQ-P5-3b) --------------------------------------------------------------------------------------------------------
+
+
+def _sources_for(ctx: dict):
+    """The sources of a call (the seam of runtime/ops_media_stock.py, the one a test replaces)."""
+    return ops_media_stock._sources_for(ctx)
+
+
+def _need_audio_sources(ctx: dict, kind: str) -> list:
+    """The licensed sources this project uses that serve the sound kind, accepted: `stock_off` when none serves it, `stock_not_accepted` when the person has not accepted one of them (the record of
+    `accept-config --widen` does not hold its item)."""
+    cfg = ctx["cfg"]
+    names = media_stock.audio_sources(cfg, kind)
+    if not names:
+        raise _fail("stock_off", "no source of this project serves this kind of sound: media.stock in docs/workbench/runtime.json lists the sources")
+    if ops_media_stock._unaccepted(ctx, names):
+        raise _fail("stock_not_accepted", phrases.text("VID_STOCK_NOT_ACCEPTED", cfg))
+    return names
+
+
+def _check_kind_and_query(kind, query) -> str:
+    try:
+        audio_library.check_kind(kind)
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    if not isinstance(query, str) or not media_stock.SEARCH.fullmatch(query.strip()):
+        raise core.OpsError("the search is words of ASCII letters, at most 60 characters", 2)
+    return query.strip()
+
+
+def _warnings(root: str, names) -> list:
+    """[{"source", "warning"}] for the sources among `names` whose data file carries a warning, in the order of `names`."""
+    out = []
+    for name in names:
+        found = media_stock.warning_of(root, name)
+        if found:
+            out.append({"source": name, "warning": found})
+    return out
+
+
+def _audio_candidate(source: str, kind: str, raw):
+    """(candidate, None) for a candidate a source answered, or (None, reason) with reason `shape`, `licence` or `floor`. The shape is closed; the licence must be in the accepted tuple and a
+    licence that asks for credit needs an author; the length must be inside the kind's floor. Text is cleaned and cut as the class cuts it."""
+    if not isinstance(raw, dict) or set(raw) != KEYS_CANDIDATE:
+        return None, "shape"
+    item, seconds = raw["item"], raw["seconds"]
+    if not (isinstance(item, str) and ops_media_stock.ITEM.fullmatch(item)) or raw["kind"] != kind or not ops_media_stock._number(seconds) or seconds <= 0:
+        return None, "shape"
+    licence, author = raw["licence"], ops_media_stock._text(raw["author"], ops_media_stock.TEXT)
+    if licence not in media_stock.LICENCES_ACCEPTED or (media_stock.needs_credit(licence) and not author):
+        return None, "licence"
+    low, high = media_stock.AUDIO_FLOOR[kind]
+    if not low <= seconds <= high:
+        return None, "floor"
+    page = raw["page"] if isinstance(raw["page"], str) and len(raw["page"]) <= ops_media_stock.PAGE and (not raw["page"] or ops_media_stock.URL.fullmatch(raw["page"])) else ""
+    return {"source": source, "item": item, "kind": kind, "licence": licence, "author": author, "title": ops_media_stock._text(raw["title"], ops_media_stock.TEXT), "page": page,
+            "seconds": round(float(seconds), 3)}, None
+
+
+def _shown(handle: str, c: dict) -> dict:
+    """A candidate as the answers show it: its handle, title, author, licence id, length and source. No file name, no URL but the library's own page."""
+    return {"candidate": handle, "source": c["source"], "item": c["item"], "kind": c["kind"], "title": c["title"], "author": c["author"], "licence": c["licence"], "seconds": c["seconds"], "page": c["page"]}
+
+
+def audio_find(project: str, kind, query, confirm=False, channel=None) -> dict:
+    """Search the sources of this project that serve the sound kind. Without `confirm` it sends nothing and answers {"confirmed": False, "kind", "query", "sources", "warnings", "message"}. With
+    it each source is searched once (at the same time): {"confirmed": True, "kind", "query", "found", "candidates": [{candidate: "c1".., source, item, kind, title, author, licence, seconds, page}],
+    "dropped", "warnings", "message"}, and the find is kept for a day (`.found-<sha12>.json`). core.OpsError for every refusal, with nothing kept."""
+    ctx = core.context(project)
+    ops_media._channel(ctx, "audio-find", channel)
+    if not (type(confirm) is bool or confirm is None):
+        raise core.OpsError("confirm is true or false", 2)
+    query = _check_kind_and_query(kind, query)
+    names = _need_audio_sources(ctx, kind)
+    root, cfg = ctx["root"], ctx["cfg"]
+    if not confirm:
+        return {"confirmed": False, "kind": kind, "query": query, "sources": names, "warnings": _warnings(cfg["workbench"], names),
+                "message": phrases.text("VID_AUDIO_FIND_PREVIEW", cfg, sources=", ".join(names), kind=kind, words=query)}
+    data_dir = cfg["data_dir"]
+    try:
+        folder = audio_library.root_of(data_dir)      # an audio search downloads nothing; the library's folder is the real, private folder the class asks for
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    sources = _sources_for(ctx)
+
+    def run_source(name: str):
+        try:
+            done = sources.call(name, "search", ["--kind", kind, "--query", query, "--count", str(FIND_PER_SOURCE), "--out", folder], SEARCH_TIMEOUT)
+        except ops_media_stock.Refused:
+            return None
+        rows = done.get("candidates") if done.get("ok") is True and set(done) <= KEYS_SEARCH and isinstance(done.get("candidates"), list) else None
+        return None if rows is None else rows[:FIND_PER_SOURCE]
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(names))) as pool:
+        jobs = [(name, pool.submit(run_source, name)) for name in names]
+        results = [(name, job.result()) for name, job in jobs]
+    dropped = {"shape": 0, "licence": 0, "floor": 0, "source": 0}
+    per_source, reached = [], []
+    for name, rows in results:      # the order of `names` is the order of media.stock: the merge's round robin
+        if rows is None:
+            dropped["source"] += 1
+            continue
+        reached.append(name)
+        kept = []
+        for raw in rows:
+            got, why = _audio_candidate(name, kind, raw)
+            if got is None:
+                dropped[why] += 1
+            else:
+                kept.append(got)
+        per_source.append(kept)
+    merged = media_stock.merge(per_source, FIND_MAX)
+    warnings = _warnings(cfg["workbench"], reached)
+    handled = [dict(c, handle=f"c{n + 1}") for n, c in enumerate(merged)]
+    doc = {"version": FOUND_VERSION, "kind": kind, "query": query, "at": audio_library.stamp(), "sources": reached, "warnings": {w["source"]: w["warning"] for w in warnings},
+           "candidates": handled}
+    try:
+        audio_library.write_found(data_dir, audio_library.found_name(kind, query), doc)
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    return {"confirmed": True, "kind": kind, "query": query, "found": len(handled), "candidates": [_shown(c["handle"], c) for c in handled], "dropped": dropped, "warnings": warnings,
+            "message": phrases.text("VID_AUDIO_FOUND", cfg, found=len(handled))}
+
+
+def _found_candidate(ctx: dict, handle, kind) -> tuple:
+    """(file name, document, candidate) of the handle `c1` to `c6` in the newest find (of `kind` when it is given): `no_find` when there is none, `no_candidate` when the find has no such handle."""
+    if not (isinstance(handle, str) and HANDLE.fullmatch(handle)):
+        raise core.OpsError("the candidate is c1 to c6", 2)
+    if kind is not None:
+        try:
+            audio_library.check_kind(kind)
+        except audio_library.LibError as e:
+            raise _lib(e) from None
+    try:
+        founds = audio_library.read_founds(ctx["cfg"]["data_dir"])
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    for name, doc, _ in founds:
+        if kind is not None and doc.get("kind") != kind:
+            continue
+        rows = doc.get("candidates") if doc.get("version") == FOUND_VERSION and isinstance(doc.get("candidates"), list) else []
+        for row in rows:
+            if isinstance(row, dict) and row.get("handle") == handle:
+                return name, doc, _checked_row(row)
+        raise _fail("no_candidate", f"the latest search for sounds holds no {handle}")
+    raise _fail("no_find", "search for sounds first (audio-find --confirm); a search is kept for a day")
+
+
+def _checked_row(row: dict) -> dict:
+    """A stored candidate checked again (the file is the library folder's, but it is read as untrusted): the closed shape of `_audio_candidate` and the keys the later steps need."""
+    got, why = _audio_candidate(str(row.get("source")), row.get("kind"), {k: row.get(k) for k in KEYS_CANDIDATE}) if row.get("kind") in audio_library.KINDS else (None, "shape")
+    if got is None or not (isinstance(row.get("source"), str) and audio_library.SOURCE.fullmatch(row["source"])):
+        raise _fail("no_find", "the kept search is damaged: search again")
+    out = dict(got, handle=row["handle"])
+    listen = row.get("listen")
+    if isinstance(listen, dict):
+        if not (set(listen) == {"sha256", "source_sha256", "seconds"} and isinstance(listen["sha256"], str) and audio_library.SHA256.fullmatch(listen["sha256"])
+                and isinstance(listen["source_sha256"], str) and audio_library.SHA256.fullmatch(listen["source_sha256"]) and audio_library._is_num(listen["seconds"])
+                and 0 < listen["seconds"] <= audio_library.SECONDS_MAX + 0.5):
+            raise _fail("no_find", "the kept search is damaged: search again")
+        out["listen"] = dict(listen)
+    return out
+
+
+def _still_accepted(ctx: dict, c: dict) -> None:
+    """The source of a candidate is still one this project uses for the kind, and its item is accepted: `source_off` and `stock_not_accepted` otherwise."""
+    if c["source"] not in media_stock.audio_sources(ctx["cfg"], c["kind"]):
+        raise _fail("source_off", "this candidate comes from a source this project no longer uses: search again")
+    if ops_media_stock._unaccepted(ctx, [c["source"]]):
+        raise _fail("stock_not_accepted", phrases.text("VID_STOCK_NOT_ACCEPTED", ctx["cfg"]))
+
+
+def audio_fetch(project: str, candidate, kind=None, confirm=False, channel=None) -> dict:
+    """Fetch the file of one candidate of the latest find and make the listen copy. Without `confirm`: {"fetched": False, "candidate", "source", "bytes_at_most", "warnings", "message"} and nothing is
+    sent. With it: {"fetched": True, "candidate", "listen": "<sha12>.wav", "seconds", "already": the id of the item the library already holds of this file or None, "warnings", "message"}.
+    The file is the one the source's own answer names (no URL passes here), downloaded under the class's caps, normalised by the renderer's container; the listen copy is not an item."""
+    ctx = core.context(project)
+    ops_media._channel(ctx, "audio-fetch", channel)
+    if not (type(confirm) is bool or confirm is None):
+        raise core.OpsError("confirm is true or false", 2)
+    name, doc, c = _found_candidate(ctx, candidate, kind)
+    _still_accepted(ctx, c)
+    cfg, data_dir = ctx["cfg"], ctx["cfg"]["data_dir"]
+    cap = media_stock.AUDIO_BYTES[c["kind"]]
+    warnings = _warnings(cfg["workbench"], [c["source"]])
+    if not confirm:
+        return {"fetched": False, "candidate": candidate, "source": c["source"], "kind": c["kind"], "bytes_at_most": cap, "warnings": warnings,
+                "message": phrases.text("VID_AUDIO_FETCH_PREVIEW", cfg, candidate=candidate, source=c["source"], mib=cap >> 20)}
+    sources = _sources_for(ctx)
+    try:
+        with audio_library.scratch(data_dir) as folder:
+            try:
+                got = sources.call(c["source"], "fetch", ["--kind", c["kind"], "--item", c["item"], "--out", folder, "--max-bytes", str(cap)], FETCH_TIMEOUT)
+            except ops_media_stock.Refused as e:
+                raise _fail("fetch_" + e.code, "a source could not give the file") from None
+            file_name, size, digest = got.get("file"), got.get("bytes"), got.get("sha256")
+            if got.get("ok") is not True or not set(got) <= KEYS_FETCH or not (isinstance(file_name, str) and media_stock.PROVIDER_FILE.fullmatch(file_name) and file_name.startswith("full-")):
+                raise _fail("fetch_failed", "a source's answer is not in the shape the library keeps")
+            if got.get("licence") not in media_stock.LICENCES_ACCEPTED or got.get("licence") != c["licence"] or got.get("item") != c["item"]:
+                raise _fail("licence_refused", "a fetched file is not under the licence the candidate had")
+            if type(size) is not int or not 0 < size <= cap or not (isinstance(digest, str) and audio_library.SHA256.fullmatch(digest)):
+                raise _fail("fetch_failed", "a source's answer is not in the shape the library keeps")
+            path = os.path.join(folder, file_name)
+            try:
+                info = os.lstat(path)
+                held = media.sha256_of(path)
+            except (OSError, media.MediaError):
+                raise _fail("fetch_failed", "the fetched file is not the one the source reported") from None
+            if not os.path.isfile(path) or os.path.islink(path) or info.st_size != size or held != digest:
+                raise _fail("fetch_failed", "the fetched file is not the one the source reported")
+            done = _normalise(ctx, path, folder, digest)
+            seconds = done.get("seconds")
+            audio_library.make_listen(data_dir, scratch_path=folder, normalised=done)
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    stored = dict(doc, candidates=[dict(row, listen={"sha256": done["sha256"], "source_sha256": digest, "seconds": round(float(seconds), 3)}) if isinstance(row, dict) and row.get("handle") == candidate
+                                   else row for row in doc["candidates"]])
+    try:
+        audio_library.write_found(data_dir, name, stored)
+        same = audio_library.find_source(data_dir, digest)
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    return {"fetched": True, "candidate": candidate, "kind": c["kind"], "listen": done["sha256"][:12] + ".wav", "seconds": round(float(seconds), 3), "already": same["id"] if same else None,
+            "warnings": warnings, "message": phrases.text("VID_AUDIO_FETCHED", cfg, candidate=candidate)}
+
+
+def _credit_of(c: dict):
+    """The credit line the candidate's licence asks for (built by code, as a picture's is), or None for CC0 and public domain."""
+    if not media_stock.needs_credit(c["licence"]):
+        return None
+    return media_stock.credit_line({"licence": c["licence"], "title": c["title"], "author": c["author"], "page": c["page"], "source": c["source"]})
+
+
+def audio_keep(project: str, candidate, kind=None, item_id=None, confirm=False, channel=None) -> dict:
+    """Keep the listen copy of one candidate in the project's audio library. Without `confirm`: {"stored": False, "preview": {id, kind, licence, source, author, credit, seconds, already}, "warnings"}
+    and nothing is written. With it: {"stored": True, "replayed": bool, "item": the row, "credit"}. The same downloaded file twice is the same item (`replayed`)."""
+    ctx = core.context(project)
+    ops_media._channel(ctx, "audio-keep", channel)
+    if not (type(confirm) is bool or confirm is None):
+        raise core.OpsError("confirm is true or false", 2)
+    name, doc, c = _found_candidate(ctx, candidate, kind)
+    _still_accepted(ctx, c)
+    listen = c.get("listen")
+    if listen is None:
+        raise _fail("not_fetched", f"fetch {candidate} first (audio-fetch --confirm) and listen to it")
+    cfg, data_dir = ctx["cfg"], ctx["cfg"]["data_dir"]
+    try:
+        if item_id is not None:
+            audio_library.check_id(item_id)
+        held = audio_library.items(data_dir)
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    same = next((i for i in held if i["source_sha256"] == listen["source_sha256"]), None)
+    if same is not None and same["kind"] != c["kind"]:
+        raise _fail("exists_other_kind", f"that file is already in the library as {same['id']}, of the other kind")
+    taken = {i["id"] for i in held}
+    if item_id is not None and item_id in taken and same is None:
+        raise _fail("usage", f"the id {item_id} is already in the library", 2)
+    chosen = same["id"] if same else (item_id or audio_library.derive_id(c["title"], taken, c["kind"]))
+    licence = f"{c['licence']}, {c['source']} item {c['item']}"
+    author, credit = c["author"] or None, _credit_of(c)
+    warnings = _warnings(cfg["workbench"], [c["source"]])
+    if not confirm:
+        return {"stored": False, "preview": {"id": chosen, "kind": c["kind"], "licence": licence, "source": c["source"], "author": author, "credit": credit, "seconds": listen["seconds"],
+                                            "already": same["id"] if same else None}, "warnings": warnings, "warning": KEEP_WARNING}
+    if same is not None:      # the same file again: it is the same item, and the listen copy is not asked for
+        return {"stored": True, "replayed": True, "item": _row(same), "credit": same["credit"]}
+    try:
+        with audio_library.scratch(data_dir) as folder:
+            normalised = dict(audio_library.restore_listen(data_dir, listen["sha256"], folder), seconds=listen["seconds"])
+            made = audio_library.add(data_dir, scratch_path=folder, normalised=normalised, kind=c["kind"], licence=licence, source_sha256=listen["source_sha256"], item_id=item_id,
+                                     name=c["title"], source=c["source"], author=author, credit=credit)
+        audio_library.drop_listen(data_dir, listen["sha256"])
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    return {"stored": True, "replayed": made["replayed"], "item": _row(made["item"]), "credit": made["item"]["credit"]}
+
+
+def audio_listen_file(project: str, file, channel=None) -> dict:
+    """One listen copy for the page's player: {"media_type": "audio/wav", "data": bytes}. Only `<sha12>.wav` of a copy `audio-fetch` made and that is not yet a day old; never an item of the library."""
+    ctx = core.context(project)
+    ops_media._channel(ctx, "audio-listen-file", channel)
+    if not (isinstance(file, str) and LISTEN_FILE.fullmatch(file)):
+        raise core.OpsError("the file is <12 hexadecimal characters>.wav", 2)
+    try:
+        return {"media_type": "audio/wav", "data": audio_library.read_listen(ctx["cfg"]["data_dir"], file[:12])}
+    except audio_library.LibError as e:
+        raise _lib(e) from None
 
 
 if __name__ == "__main__":

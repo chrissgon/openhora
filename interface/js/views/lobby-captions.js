@@ -13,7 +13,7 @@ import { hostOf, onLoopback, LAN_MEDIA } from "../cards/deliver.js";
 import {
   selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation,
   fieldsOf, paramsOf, WHY_TEXT, canEdit, RETAKE_REASONS, retakeState, wordsText,
-  audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, DRAFT_STALE_LINE, blobSha256, draftLine, audioSfxRemoveEdit, soundView, importLine,
+  audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, DRAFT_STALE_LINE, blobSha256, draftLine, audioSfxRemoveEdit, soundView, importLine, soundCandidateLine, soundWarnings,
   slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
 } from "./lobby-captions-model.js";
 
@@ -120,6 +120,10 @@ export function createCaptionReview(env) {
   let mediaFound = null;       // the answer of video-media-find with confirm: the candidates per slot
   let mediaFetched = null;     // the answer of video-media-fetch-picks
   let audioApproval = null;    // the answer of video-audio-approve: the set of sounds to read, or the approval
+  let soundTyped = { music: "", sfx: "" };      // the words typed for a search of each kind of sound
+  let soundFind = null;        // the answer of audio-find: the words that would go (confirmed false) or the candidates (confirmed true)
+  let soundStep = null;        // {candidate, fetch: the answer of audio-fetch, keep: the answer of audio-keep without confirm}
+  let soundUrl = null;         // the blob URL of the listen copy of the fetched sound
   let mediaApproval = null;    // the answer of video-media-approve without a hash: the set to read
   let webPreview = null;       // the answer of video-media-websearch without confirm: the words that would go to the model's web search
   let explainPreview = null;   // the answer of video-media-scan-explain without confirm: the text that would go to the model that explains it, and which model
@@ -183,6 +187,9 @@ export function createCaptionReview(env) {
     control = null;
     revokeStill();
     revokeSheets();
+    dropListen();
+    soundFind = null;
+    soundStep = null;
     busy = false;
   }
 
@@ -728,13 +735,103 @@ export function createCaptionReview(env) {
     });
   }
 
+  function dropListen() {
+    if (soundUrl) URL.revokeObjectURL(soundUrl);
+    soundUrl = null;
+  }
+
+  function findSound(kind, confirm) {
+    const words = soundTyped[kind].trim();
+    if (!words) return Promise.resolve();
+    return mediaStep(() => env.api.audioFind(project(), kind, words, confirm), true, async (result) => {
+      if (confirm) { dropListen(); soundStep = null; }
+      soundFind = result;
+      mediaLine = result.message || "";
+    });
+  }
+
+  function fetchSound(candidate, confirm) {
+    return mediaStep(() => env.api.audioFetch(project(), candidate, confirm), true, async (result, mine) => {
+      dropListen();
+      soundStep = { candidate, fetch: result, keep: null };
+      mediaLine = result.message || "";
+      if (confirm && result.listen && may("audio-listen-file")) {
+        const blob = await env.api.audioListenFile(project(), result.listen, { signal: control ? control.signal : undefined });
+        if (mine !== generation) return;
+        soundUrl = URL.createObjectURL(blob);
+      }
+    });
+  }
+
+  function keepSound(candidate, confirm) {
+    return mediaStep(() => env.api.audioKeep(project(), candidate, "", confirm), false, async (result) => {
+      if (confirm) {
+        dropListen();
+        soundStep = null;
+        soundFind = null;
+        mediaLine = result && result.replayed ? "That sound was already in the library." : "The sound is kept in the library.";
+        await read(true);
+      } else {
+        soundStep = Object.assign({}, soundStep, { keep: result });
+      }
+    });
+  }
+
+  /** The search of one kind of sound on the internet (VQ-P5-3b): words, a preview of what would be sent, the candidates with the warning of their source, Listen and Keep. */
+  function soundSearchParts(kind, label) {
+    const parts = [];
+    const input = h("input", { class: "wb-input wb-cr-field", type: "text", maxlength: "80", "aria-label": `Words to search ${label} online`, value: soundTyped[kind] });
+    input.disabled = busy;
+    input.addEventListener("input", () => { soundTyped[kind] = input.value; });
+    parts.push(h("label", { class: "wb-cr-label" }, `Find ${label} online`, input));
+    const actions = h("div", { class: "wb-cr-actions" }, button(`Find ${label}`, () => findSound(kind, false)));
+    if (soundFind && soundFind.confirmed === false && soundFind.kind === kind) actions.append(button("Send the words and search", () => findSound(kind, true)));
+    parts.push(actions);
+    if (soundFind && soundFind.kind === kind) {
+      if (soundFind.confirmed === false) parts.push(h("p", { class: "wb-cr-line wb-cr-media-words", text: soundFind.message || "" }));
+      for (const w of soundWarnings(soundFind.warnings)) parts.push(h("p", { class: "wb-cr-line wb-cr-warning", role: "note", text: w }));
+      const list = Array.isArray(soundFind.candidates) ? soundFind.candidates : [];
+      if (soundFind.confirmed === true && !list.length) parts.push(h("p", { class: "wb-cr-line", text: "Nothing usable was found for those words." }));
+      if (list.length) {
+        const ul = h("ul", { class: "wb-cr-list", "aria-label": `Sounds found for ${label}` });
+        for (const c of list) {
+          const li = h("li", { class: "wb-cr-item wb-cr-candidate" }, h("p", { class: "wb-cr-line", text: soundCandidateLine(c) }));
+          if (typeof c.page === "string" && c.page) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-page", text: `Page: ${c.page}` }));      // text, never a link
+          li.append(h("div", { class: "wb-cr-actions" }, button("Listen", () => fetchSound(c.candidate, false))));
+          if (soundStep && soundStep.candidate === c.candidate) {
+            const f = soundStep.fetch || {};
+            if (f.message) li.append(h("p", { class: "wb-steps-note wb-cr-note", text: f.message }));
+            for (const w of soundWarnings(f.warnings)) li.append(h("p", { class: "wb-cr-line wb-cr-warning", role: "note", text: w }));
+            if (f.fetched === false) li.append(h("div", { class: "wb-cr-actions" }, button("Download to listen", () => fetchSound(c.candidate, true))));
+            if (f.fetched === true) {
+              if (soundUrl) li.append(h("audio", { class: "wb-cr-audio", controls: "", src: soundUrl, "aria-label": `Listen to ${c.candidate}` }));
+              li.append(h("div", { class: "wb-cr-actions" }, button("Keep", () => keepSound(c.candidate, false))));
+            }
+            const k = soundStep.keep;
+            if (k && k.preview) {
+              li.append(h("p", { class: "wb-cr-line", text: `It would be kept as ${k.preview.id}, ${k.preview.licence}.` }));
+              if (k.preview.credit) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-credit", text: `Credit: ${k.preview.credit}` }));
+              if (typeof k.warning === "string" && k.warning) li.append(h("p", { class: "wb-cr-line wb-cr-warning", role: "note", text: k.warning }));
+              li.append(h("div", { class: "wb-cr-actions" }, button("Keep this sound", () => keepSound(c.candidate, true))));
+            }
+          }
+          ul.append(li);
+        }
+        parts.push(ul);
+      }
+    }
+    return parts;
+  }
+
   function soundSection(view) {
     if (!mediaMay("video-audio-approve")) return null;
     if (!loopback()) return section("Sound", h("p", { class: "wb-steps-note wb-cr-note", text: SOUND_LAN }));      // the choice and the approval of sounds are never taken over the local network: no picker is drawn
     const s = soundView(view.audio);
-    const parts = [h("p", { class: "wb-steps-note wb-cr-note", text: "Music and sound effects come from your own library; nothing leaves this computer." })];
+    const searchParts = () => (mediaMay("audio-find") ? [...soundSearchParts("music", "music"), ...soundSearchParts("sfx", "sound effects")] : []);
+    const parts = [h("p", { class: "wb-steps-note wb-cr-note", text: "Music and sound effects come from your own library. A search on the internet sends nothing until you confirm the words." })];
     if (!s.music.length && !s.effects.length) {
       parts.push(h("p", { class: "wb-cr-line", text: "Your audio library is empty." }), h("p", { class: "wb-steps-note wb-cr-note", text: importLine(data && data.audio_import) }));
+      parts.push(...searchParts());
       return section("Sound", ...parts);
     }
     parts.push(pickOf("Music under the speech", s.bed ? s.bed.item : "", s.music, (item) => sendEdit(audioBedEdit(item))));
@@ -745,6 +842,7 @@ export function createCaptionReview(env) {
         h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(audioSfxRemoveEdit(r.id)))));
     }
     const chosen = Boolean(s.bed) || s.events.some((e) => e.item) || s.sfx.length > 0;
+    parts.push(...searchParts());
     parts.push(h("div", { class: "wb-cr-actions" }, button("Read the sounds", readSounds, { disabled: !chosen })));
     if (audioApproval && audioApproval.needed) {
       parts.push(h("p", { class: "wb-cr-line", text: audioApproval.approved ? "These sounds are approved." : `These sounds have the hash ${audioApproval.sha256}.` }));

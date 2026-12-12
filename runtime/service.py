@@ -426,6 +426,11 @@ ROUTES = (
     _route("GET", "/projects/{p}/audio", "audio-list", take=()),
     _route("POST", "/projects/{p}/audio/{sound}/remove", "audio-remove", bind={"item_id": "sound"}, take=("confirm",)),
     _route("POST", "/projects/{p}/videos/{id}/audio/approve", "video-audio-approve", bind={"task_id": "id"}, take=("hash",)),
+    # VQ-P5-3b: sounds found online (a search and a fetch are jobs; every one is loopback only, operations.LAN_REFUSED_OPS).
+    _route("POST", "/projects/{p}/audio/find", "audio-find", take=("kind", "query", "confirm")),
+    _route("POST", "/projects/{p}/audio/fetch", "audio-fetch", take=("candidate", "kind", "confirm")),
+    _route("POST", "/projects/{p}/audio/keep", "audio-keep", take=("candidate", "kind", "item_id", "confirm")),
+    _route("GET", "/projects/{p}/audio/listen/{listen}", "audio-listen-file", bind={"file": "listen"}, take=(), raw=True),
     # VQ-P11-2: the person's word on the draft of a video ("render it"); loopback only (operations.LAN_REFUSED_OPS). The draft itself is served by the route `video-watch`.
     _route("POST", "/projects/{p}/videos/{id}/draft/approve", "video-draft-approve", bind={"task_id": "id"}, take=("hash",)),
     # V9b-3b: the web search (a job: it runs a model) and the approval of one file found on the web; both loopback only (operations.LAN_REFUSED_OPS, limits L78 and L80).
@@ -440,7 +445,7 @@ ROUTES = (
     _route("GET", "/jobs/{id}", own="job"),
 )
 PARTS = {"p": "[0-9a-f]{12}", "id": "[0-9]{1,9}", "key": "[0-9a-f]{16}", "name": "[A-Za-z0-9][A-Za-z0-9._-]{0,63}",
-         "sound": "[a-z0-9-]{1,32}"}      # `sound`: an item id of the audio library (runtime/audio_library.py ID, which a test compares)
+         "sound": "[a-z0-9-]{1,32}", "listen": "[0-9a-f]{12}\\.wav"}      # `sound`: an item id of the audio library (runtime/audio_library.py ID, which a test compares)
 COMPILED = tuple((re.compile(PREFIX + re.sub(r"\{(\w+)\}", lambda m: f"(?P<{m.group(1)}>{PARTS[m.group(1)]})", r["pattern"])), r)
                  for r in ROUTES)
 

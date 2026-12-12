@@ -9,7 +9,7 @@ document and of its hash and no copy has to be compared.
 
 The set document is `{"version": 1, "task", "audio", "items"}`: `audio` is the review's sound choices as they are (`review["audio"]`: the bed, the effects by event, the effects left out,
 the added effects), and `items` holds, for every library item the choices name, `{id, kind, sha256, licence, source}` sorted by id: what the file is (its hash), what kind of sound it is, and
-what the person said of its licence. The approval hash is the sha256 of the document's canonical JSON (keys sorted, no spaces, no escaping of non-ASCII characters): it moves when a choice, a
+what the person said of its licence (and `credit`, the credit line a CC BY sound from an online source asks for, only when it has one). The approval hash is the sha256 of the document's canonical JSON (keys sorted, no spaces, no escaping of non-ASCII characters): it moves when a choice, a
 file, a licence or a source moves. The approval itself, `audio-approved.json` of the recording, is `{hash, at, task, items}` and is written by the operation only.
 
 A review that names no sound (`has_choices` false) needs no approval and the step adds nothing to the edit list or to the render's arguments.
@@ -46,7 +46,16 @@ def names(audio) -> list:
 def set_document(task, audio: dict, items: dict) -> dict:
     """The document the person approves: `items` is {id: the library item (a dict with at least ITEM_KEYS)} for every name in `names(audio)`; an item the choices name and `items` lacks is a
     KeyError, which the caller turns into its own refusal first."""
-    return {"version": VERSION, "task": task, "audio": audio, "items": [{k: items[n][k] for k in ITEM_KEYS} for n in names(audio)]}
+    return {"version": VERSION, "task": task, "audio": audio, "items": [_row(items[n]) for n in names(audio)]}
+
+
+def _row(item: dict) -> dict:
+    """An item as the set document holds it: `ITEM_KEYS`, and `credit` only when the item has one (VQ-P5-3b, a CC BY sound from an online source), so the document, and the hash
+    the person approved, of a set of the person's own files and of CC0 sounds is what it was before."""
+    row = {k: item[k] for k in ITEM_KEYS}
+    if item.get("credit"):
+        row["credit"] = item["credit"]
+    return row
 
 
 def canonical(doc) -> bytes:

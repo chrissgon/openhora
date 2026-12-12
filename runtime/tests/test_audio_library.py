@@ -63,7 +63,7 @@ def test_an_import_stores_the_file_read_only_under_its_own_name_and_the_index_wh
     assert stat.S_IMODE(path.stat().st_mode) == 0o400 and path.read_bytes().startswith(b"RIFFnormalised")
     index = Path(lib.root_path(data)) / "library.json"
     assert stat.S_IMODE(index.stat().st_mode) == 0o600
-    assert json.loads(index.read_text()) == {"version": 1, "items": [item]}
+    assert json.loads(index.read_text()) == {"version": 2, "items": [item]}
     assert set(item) == lib.ITEM_KEYS and lib.get(data, "music") == item
     assert not [n for n in os.listdir(lib.root_path(data)) if n.startswith(".scratch-")], "the scratch folder is removed"
     assert lib.path_of(data, item) == str(path) and lib.sha256_of(data, item) == item["sha256"]
@@ -170,14 +170,17 @@ def test_a_damaged_index_or_a_swapped_file_is_found_and_never_read_as_good(data)
     item = put(data, b"keep")["item"]
     root = Path(lib.root_path(data))
     index = root / "library.json"
-    for damaged in ("not json", json.dumps({"version": 2, "items": []}), json.dumps({"version": 1, "items": [dict(item, id="Bad Id")]}),
-                    json.dumps({"version": 1, "items": [item, item]}), json.dumps({"version": 1, "items": [dict(item, file="audio-aaaaaaaaaaaa.wav")]}),
-                    json.dumps({"version": 1, "items": [dict(item, extra=1)]}), json.dumps({"version": 1, "items": [dict(item, licence="")]})):
+    for damaged in ("not json", json.dumps({"version": 1, "items": []}), json.dumps({"version": 3, "items": []}), json.dumps({"version": 2, "items": [dict(item, id="Bad Id")]}),
+                    json.dumps({"version": 2, "items": [item, item]}), json.dumps({"version": 2, "items": [dict(item, file="audio-aaaaaaaaaaaa.wav")]}),
+                    json.dumps({"version": 2, "items": [dict(item, extra=1)]}), json.dumps({"version": 2, "items": [dict(item, licence="")]}),
+                    json.dumps({"version": 2, "items": [{k: v for k, v in item.items() if k != "credit"}]}),      # VQ-P5-3b: an item of the old shape is damaged, never read as an old one
+                    json.dumps({"version": 2, "items": [dict(item, author="x" * 101)]}), json.dumps({"version": 2, "items": [dict(item, credit="x" * 601, author="a")]}),
+                    json.dumps({"version": 2, "items": [dict(item, credit="a credit with no author", author=None)]}), json.dumps({"version": 2, "items": [dict(item, author=7)]})):
         index.write_text(damaged)
         with pytest.raises(lib.LibError) as e:
             lib.items(data)
         assert e.value.code == "unreadable"
-    index.write_text(json.dumps({"version": 1, "items": [item]}))
+    index.write_text(json.dumps({"version": 2, "items": [item]}))
     file = root / item["file"]
     file.chmod(0o600)
     file.write_bytes(b"swapped")

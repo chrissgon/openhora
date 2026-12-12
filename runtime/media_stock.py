@@ -733,9 +733,14 @@ def remove_credits(data_dir: str, task: int, name: str = CREDITS_FOLDER) -> None
         os.close(fd)
 
 
-def sounds_record(task: int, recording: str, rows: list, now=None) -> dict:
-    """The record of the sounds a render drew: `rows` are the licence rows `{id, kind, sha256, source, licence}` as the render recorded them. Written beside the credits record and kept as long."""
-    return {"version": SET_VERSION, "task": task, "recording": recording, "approved_at": now_stamp(now), "delivered_at": None, "sounds": [dict(r) for r in rows]}
+def sounds_record(task: int, recording: str, rows: list, now=None, warnings=()) -> dict:
+    """The record of the sounds a render drew: `rows` are the licence rows `{id, kind, sha256, source, licence}` as the render recorded them, and `credit` (the credit line) for a sound whose licence
+    asks for one. Written beside the credits record and kept as long. `warnings` (VQ-P5-3b) are the `{source, text}` rows of the sources a sound came from that carry a warning; the key is there only
+    when there is one, so the record of a video with none is what it was."""
+    doc = {"version": SET_VERSION, "task": task, "recording": recording, "approved_at": now_stamp(now), "delivered_at": None, "sounds": [dict(r) for r in rows]}
+    if warnings:
+        doc["warnings"] = [dict(w) for w in warnings]
+    return doc
 
 
 def purge_credits(data_dir: str, *, now: float) -> int:
@@ -829,6 +834,41 @@ def accepted_licences(root: str, name: str) -> list:
         table = data.get("licences")
         found = sorted(set(table.values())) if isinstance(table, dict) else []
     return [x for x in found if x in LICENCES_ACCEPTED]
+
+
+AUDIO_KINDS = ("sfx", "music")      # = providers/stock/_stock.py AUDIO_KINDS (a test compares): the kinds that are sounds
+AUDIO_BYTES = {"sfx": 8 * MIB, "music": 32 * MIB}      # the most a sound's file may be, as the class caps it (providers/stock/_stock.py CAPS sfx_bytes and music_bytes: a test compares)
+AUDIO_FLOOR = {"sfx": (0.1, 30.0), "music": (20.0, 600.0)}      # the shortest and longest a candidate of a kind may be, in seconds (providers/stock/_stock.py FLOOR: a test compares)
+WARNING_MAX = 200      # = the source file's `warning` limit (providers/stock/_stock.py): one line of at most 200 printable characters
+
+
+def kinds_of(root: str, name: str) -> list:
+    """The kinds a source's data file says it serves (`kinds`), as listed there; [] when it cannot be read."""
+    found = (source_data(root, name) or {}).get("kinds")
+    return [k for k in found if isinstance(k, str)] if isinstance(found, list) else []
+
+
+def serves_audio(root: str, name: str) -> bool:
+    """True when the source's data file lists a sound kind: that source is an audio source (VQ-P5-3b: read as data, no source is named here)."""
+    return any(k in AUDIO_KINDS for k in kinds_of(root, name))
+
+
+def serves_pictures(root: str, name: str) -> bool:
+    """True when the source serves pictures or clips, or its file says nothing of kinds (a source that is audio only is not asked for a picture)."""
+    kinds = kinds_of(root, name)
+    return not kinds or any(k not in AUDIO_KINDS for k in kinds)
+
+
+def audio_sources(cfg: dict, kind: str) -> list:
+    """The licensed sources this project uses whose data file lists the sound kind `kind`, in the order of `media.stock`."""
+    root = cfg["workbench"]
+    return [n for n in licensed(root, sources_of(cfg)) if kind in kinds_of(root, n)]
+
+
+def warning_of(root: str, name: str):
+    """The one-line warning a source's data file carries (`warning`), or None: read as data, shown to the person as it is written."""
+    found = (source_data(root, name) or {}).get("warning")
+    return found if isinstance(found, str) and 1 <= len(found) <= WARNING_MAX and found.isprintable() else None
 
 
 def merge(per_source: list, limit: int = PER_SLOT) -> list:

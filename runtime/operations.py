@@ -1283,6 +1283,30 @@ OPERATIONS = (
      "channels": ("terminal", "page"), "model": False, "channel_arg": True,
      "help": "approve the sounds of a new video (--task <id>): without --hash it prints the music and sound effects chosen in the caption review, each one's licence and sha256, and the set's sha256; with --hash <sha256> of that set it approves exactly that set",
      "natural": {"class": "G", "since": 4, "order": 201, "privacy": "own", "cost": "none", "what": "approve the sounds of a new video", "about": "Approve the sounds of a new video.", "slots": {}}},
+    # VQ-P5-3b: sounds found online. Class G, kind internal: never served in words. Terminal and page; the local network's socket may call none of them (LAN_REFUSED_OPS).
+    {"name": "audio-find", "call": "audio_find",
+     "args": ({"name": "kind", "kind": "str", "required": True, "flag": "sound-kind", "label": "music or sfx"}, {"name": "query", "kind": "str", "required": True, "label": "words of ASCII letters, at most 60"},
+              {"name": "confirm", "kind": "flag"}),
+     "channels": ("terminal", "page"), "model": False, "job": True, "channel_arg": True,
+     "help": "search the sources this project uses for a sound (--sound-kind music|sfx --query <words>): without --confirm it sends nothing and says which words go to which sources and every warning of those sources; with --confirm each source is searched once and at most six candidates c1 to c6 come back",
+     "natural": {"class": "G", "since": 4, "order": 206, "privacy": "off-host", "cost": "none", "what": "find a sound online", "about": "Find a sound online.", "slots": {}}},
+    {"name": "audio-fetch", "call": "audio_fetch",
+     "args": ({"name": "candidate", "kind": "str", "required": True, "label": "c1 to c6"}, {"name": "kind", "kind": "str", "flag": "sound-kind", "label": "music or sfx, when the latest searches are of both"},
+              {"name": "confirm", "kind": "flag"}),
+     "channels": ("terminal", "page"), "model": False, "job": True, "channel_arg": True,
+     "help": "download the file of one candidate of the latest sound search (--candidate c1) and make a copy to listen to: without --confirm it sends nothing; with --confirm the source's file is fetched and the renderer makes the copy; nothing enters the audio library until audio-keep",
+     "natural": {"class": "G", "since": 4, "order": 207, "privacy": "off-host", "cost": "none", "what": "fetch a sound found online", "about": "Fetch a sound found online.", "slots": {}}},
+    {"name": "audio-keep", "call": "audio_keep",
+     "args": ({"name": "candidate", "kind": "str", "required": True, "label": "c1 to c6"}, {"name": "kind", "kind": "str", "flag": "sound-kind", "label": "music or sfx, when the latest searches are of both"},
+              {"name": "item_id", "kind": "str", "flag": "sound", "label": "the id to give it"}, {"name": "confirm", "kind": "flag"}),
+     "channels": ("terminal", "page"), "model": False, "channel_arg": True,
+     "help": "keep a fetched sound in the project's audio library (--candidate c1 [--sound <id>]): without --confirm it stores nothing and says what would be stored, with its licence and credit; with --confirm the library keeps it; the same file twice is the same sound",
+     "natural": {"class": "G", "since": 4, "order": 208, "privacy": "own", "cost": "none", "what": "keep a sound found online", "about": "Keep a sound found online.", "slots": {}}},
+    {"name": "audio-listen-file", "call": "audio_listen_file",
+     "args": ({"name": "file", "kind": "str", "required": True, "label": "<sha12>.wav"},),
+     "channels": ("page",), "model": False, "channel_arg": True,
+     "help": "one copy to listen to of a sound found online, for the page's player; never an item of the audio library",
+     "natural": {"class": "G", "since": 4, "order": 209, "privacy": "own", "cost": "none", "what": "play a sound found online", "about": "Play a sound found online.", "slots": {}}},
     # VQ-P11-2: the person's word on the draft of a new video ("render it"). Class G, kind internal: never served in words; terminal and page, never the local network's socket (LAN_REFUSED_OPS).
     {"name": "video-draft-approve", "call": "video_draft_approve",
      "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "hash", "kind": "str"}),
@@ -1416,7 +1440,7 @@ GROUPS = {
     # default policy and widened only with `accept-config --widen`, which prints the retention of the fallback routes. It needs `interpret` beside it (project_config), and does nothing until the
     # newest dated entry of runtime/interpreter_enable.json names a fallback route.
     "interpret-fallback": {"operations": ("say",), "kind": "interpret-fallback"},
-    "media": {"operations": ("media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve"), "kind": None},   # V1b2-2: a new video from the page; in no GRANTS list, in no default (the page keeps its ceiling)
+    "media": {"operations": ("media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-listen-file"), "kind": None},   # V1b2-2: a new video from the page; in no GRANTS list, in no default (the page keeps its ceiling)
     # V1d-1: a video from a messaging app (decision 14). In no default policy and in no GRANTS list: accept-config --widen turns it on.
     "media-phone": {"operations": ("video-phone-in", "video-phone-start", "video-phone-reply", "video-phone-run", "video-phone-fetch"), "kind": None},
 }
@@ -1445,7 +1469,7 @@ SENDERS_KEY = "senders"                            # POL-2: in the LOADED policy
 EFFECT_CHANNELS = ("terminal", "page")             # the channels an effect may be approved from (decision D8, extended)
 LAN_REFUSED_EFFECTS = ("deliver",)                 # VD18 kept by decision 14: an approval of these effect words that arrives on the LAN socket of --lan is refused (runtime/service.py)
 LAN_REFUSED = "this approval is not taken from the page opened over the local network: approve it on this computer's page or in the terminal"
-LAN_REFUSED_OPS = ("media-in", "video-download", "video-still", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-import", "audio-remove", "video-audio-approve", "video-draft-approve")    # VD18 (limit L68): recorded media and a rendered video cross the loopback socket only (runtime/service.py); V9b-3a (L75): a search that sends words off the computer, a fetch and the approval of the media set are never taken over the local network (the sheet's own PNGs may cross); V9b-3b (L78, L80): the web search and the approval of one file found on the web are the same
+LAN_REFUSED_OPS = ("media-in", "video-download", "video-still", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-import", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-listen-file")    # VD18 (limit L68): recorded media and a rendered video cross the loopback socket only (runtime/service.py); V9b-3a (L75): a search that sends words off the computer, a fetch and the approval of the media set are never taken over the local network (the sheet's own PNGs may cross); V9b-3b (L78, L80): the web search and the approval of one file found on the web are the same
 LAN_REFUSED_MEDIA = "a recording or a video is not sent over the local network: open this computer's own page (http://127.0.0.1) to upload or download it"
 INSTRUCTIONS_CHANNELS = ("terminal", "page")       # the channels that write the person's standing instructions BY DEFAULT (limit L40; a later package of channel policies makes it a grant): the rows instructions-set and instructions-add list exactly these (a literal each, as the table is read by ast.literal_eval; a test compares), and no policy widens a row's channels
 PROFILE_CHANNELS = ("terminal", "page")            # the channels that write an agent's profile BY DEFAULT (limit L40, AC1; as INSTRUCTIONS_CHANNELS: the rows profile-set, profile-accept and profile-reject list exactly these, a literal each, and a test compares)

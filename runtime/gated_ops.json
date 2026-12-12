@@ -83,5 +83,9 @@
  {"op": "audio-list", "kind": "internal", "group": "media", "why": "lists the sounds of the project's audio library (id, kind, length, the person's licence words); read in the terminal or on this computer's page, not served in words"},
  {"op": "audio-remove", "kind": "internal", "group": "media", "why": "removes one sound from the audio library for good, refused while an unfinished video's approved sounds name it; never served in words"},
  {"op": "video-audio-approve", "kind": "internal", "group": "media", "why": "shows the sounds of a new video and approves exactly the set whose hash the person typed; never served in words"},
- {"op": "video-draft-approve", "kind": "internal", "group": "media", "why": "shows the draft a new video waits at and approves exactly the draft whose hash the person typed, which lets the render start; never served in words"}
+ {"op": "video-draft-approve", "kind": "internal", "group": "media", "why": "shows the draft a new video waits at and approves exactly the draft whose hash the person typed, which lets the render start; never served in words"},
+ {"op": "audio-find", "kind": "internal", "group": "media", "why": "searches the sources a project uses for a sound, after the person's confirm of the exact words; the words leave this computer; never served in words"},
+ {"op": "audio-fetch", "kind": "internal", "group": "media", "why": "downloads the file of one candidate of a sound search and has the renderer's container make a copy to listen to; never served in words"},
+ {"op": "audio-keep", "kind": "internal", "group": "media", "why": "keeps a fetched sound in the project's audio library with its licence and credit; never served in words"},
+ {"op": "audio-listen-file", "kind": "internal", "group": "media", "why": "gives this computer's page the copy to listen to of a sound found online; never served in words"}
 ]}

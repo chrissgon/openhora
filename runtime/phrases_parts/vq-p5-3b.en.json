@@ -1,0 +1,11 @@
+{
+  "package": "vq-p5-3b",
+  "table": {
+    "VID_AUDIO_FIND_PREVIEW": "These words will be sent to {sources} to look for a sound ({kind}): {words}. Nothing is sent until you confirm.",
+    "VID_AUDIO_FOUND": "{found} sounds found; fetch one to listen to it, then keep it.",
+    "VID_AUDIO_FETCH_PREVIEW": "Candidate {candidate} will be downloaded from {source}, at most {mib} MiB, and made a listen copy. Nothing is kept in the audio library until you keep it.",
+    "VID_AUDIO_FETCHED": "The listen copy of {candidate} is ready. Listen to it, then keep it to put it in the audio library.",
+    "CARD_VIDEO_AUDIO_CREDITS": "{count} sounds need a credit; the credit text is on this computer's page (sha256 {sha})",
+    "CARD_VIDEO_AUDIO_WARNING": "Warning: {text}"
+  }
+}

@@ -382,6 +382,22 @@ export function soundView(audio) {
   };
 }
 
+/** The words of one sound a search found (VQ-P5-3b): the handle, the title, the author, the licence, the length and the source, as text. Everything comes from a source's answer, so each part is
+ *  read as a string or a number and drawn as text, never as a link. */
+export function soundCandidateLine(c) {
+  const k = c && typeof c === "object" ? c : {};
+  const text = (v) => (typeof v === "string" ? v : "");
+  const seconds = typeof k.seconds === "number" ? ` ${Math.round(k.seconds * 10) / 10} s,` : "";
+  const by = text(k.author) ? ` by ${text(k.author)},` : "";
+  return `${text(k.candidate)}: "${text(k.title)}"${by} ${text(k.licence)},${seconds} from ${text(k.source)}`;
+}
+
+/** The sentences a source asks to be shown with its sounds: one per source, each as text (the answer's `warnings` rows). */
+export function soundWarnings(warnings) {
+  return (Array.isArray(warnings) ? warnings : []).filter((w) => w && typeof w.warning === "string" && w.warning)
+    .map((w) => `${typeof w.source === "string" ? w.source : "source"}: ${w.warning}`);
+}
+
 /** What the page says when the library is empty: the terminal's `audio-import` takes a path on this computer, which the page never reads. The command is the service's (`audio_import` of the captions
  *  answer, with the project and the real flags), never built on the page; without one the page says where to look. */
 export function importLine(command) {

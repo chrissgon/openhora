@@ -456,6 +456,30 @@ def cache_get(source, key, seconds, environ=None, now=None):
         return None
 
 
+def holds_secret(value, secret) -> bool:
+    """True when the key `secret` is in the parsed answer `value`, as a dictionary key or as a string value, tested raw (a walk over the parsed answer: a key with a quote or a
+    backslash is escaped in `json.dumps` and a search of that text would miss it). A structure too deep to walk counts as holding it."""
+    if not secret:
+        return False
+    stack, steps = [value], 0
+    while stack:
+        item = stack.pop()
+        steps += 1
+        if steps > 1_000_000:
+            return True
+        if isinstance(item, str):
+            if secret in item:
+                return True
+        elif isinstance(item, dict):
+            for k, v in item.items():
+                if isinstance(k, str) and secret in k:
+                    return True
+                stack.append(v)
+        elif isinstance(item, (list, tuple)):
+            stack.extend(item)
+    return False
+
+
 def cache_put(source, key, answer, seconds, secret=None, environ=None, now=None) -> bool:
     """Keep an answer for `seconds` (0600 in a 0700 folder, atomically). Nothing is written when `seconds` is 0, or when the text holds the key."""
     if not seconds:
@@ -465,7 +489,7 @@ def cache_put(source, key, answer, seconds, secret=None, environ=None, now=None)
         data = text.encode("utf-8")
     except (ValueError, TypeError, RecursionError):
         return False
-    if (secret and secret in text) or len(data) > CACHE_MAX_BYTES:
+    if (secret and secret in text) or holds_secret(answer, secret) or len(data) > CACHE_MAX_BYTES:
         return False
     folder = _cache_dir(source, environ)
     try:
@@ -543,6 +567,13 @@ def _api(impl, src, path, params, cache_parts, environ):
     key = cache_key(impl.SOURCE, *cache_parts)
     hit = cache_get(impl.SOURCE, key, seconds, environ)
     if hit is not None:
+        if src["secret_in"] != "none":      # the key, when the resolver has it, is looked for in the cached answer too; when it has none the path is as it was
+            try:
+                held, _ = find_secret(src)
+            except Refusal:
+                held = ""
+            if holds_secret(hit, held):
+                raise Refusal("status", "the library's answer is not usable")
         return hit, 0, True
     secret, _ = find_secret(src)
     headers, extra = impl.auth(src, secret) if secret else ({}, {})
@@ -551,7 +582,7 @@ def _api(impl, src, path, params, cache_parts, environ):
         raise Refusal("source_not_ready", "the source file says the key goes in the %s and the implementation puts it elsewhere" % src["secret_in"], ["secret_in"])
     url = _url(src, path, dict(params, **extra))
     answer = _net.get_json(url, headers, CAPS["search_bytes"], allowed_hosts=[src["api"]["host"]], timeout=CAPS["search_seconds"])
-    if secret and secret in json.dumps(answer, ensure_ascii=False):      # a library that echoes the key in its answer: the whole answer is refused, so no candidate text or cache can carry it
+    if holds_secret(answer, secret):      # a library that echoes the key in its answer: the whole answer is refused, so no candidate text or cache can carry it (every key and string value is tested raw)
         raise Refusal("status", "the library's answer is not usable")
     cache_put(impl.SOURCE, key, answer, seconds, secret or None, environ)
     return answer, 1, False

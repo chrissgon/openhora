@@ -332,6 +332,11 @@ STOCK_MEANS = ("stock media from {name}: the search words of each video are sent
                "files stay on this computer and are deleted with the recording")
 
 
+AUDIO_MEANS = ("stock sounds from {name}: when you confirm a sound search, its words (a kind and a few words) are sent to {name}; only sounds under {licences}, read on {date}, are kept; "
+               "a sound under a licence that asks for credit puts its credit in the delivery and the caption; the sounds you keep stay on this computer, in the audio library, until you remove them")
+AUDIO_SUFFIX = "+audio"      # the group of a source that serves sounds ends in it, so a source accepted for pictures before it served sounds is a new item to accept again
+
+
 WEB_MEANS = ("web search: the search words of each video are sent to the web search of the model that runs it and to that model's provider; the pictures and clips found have no "
              "licence the workbench can check; each needs its own approval after a copyright warning; a published video that uses one can be taken down and can strike your account")
 
@@ -341,7 +346,9 @@ def stock_items(cfg: dict, secret: str = "") -> list:
     group `stock=<name>@<terms_read_on or "none">`, so a source that is added and a source whose terms were read again are new items. A licensed source's item says what is sent
     to it and what is kept (STOCK_MEANS); a source of the open-web tier (its data file says `unverified`) has the group `stock=<name>@none` and the text WEB_MEANS, the project form
     of the copyright warning. The licensed items come first, then the open-web one. They ride the record of the accounts and the references: `accept-config` stops, prints each
-    one's `means` and needs `--widen`, and a search is refused (`stock_not_accepted`) until the record holds them. Nothing is read unless the project has a `media` object."""
+    one's `means` and needs `--widen`, and a search is refused (`stock_not_accepted`) until the record holds them. Nothing is read unless the project has a `media` object. VQ-P5-3b: a source whose data file lists a sound kind has the group end in `+audio`
+    and its `means` adds AUDIO_MEANS (what a sound search sends and keeps); a source that serves pictures keeps STOCK_MEANS; a source file's `warning` is appended to the `means` as it is
+    written. The group changes, so a source accepted before it served sounds must be accepted again."""
     if not isinstance((cfg or {}).get("media"), dict) or not isinstance(cfg.get("workbench"), str):
         return []
     try:
@@ -354,8 +361,14 @@ def stock_items(cfg: dict, secret: str = "") -> list:
     for name in names:
         data = media_stock.source_data(cfg["workbench"], name) or {}
         date = data.get("terms_read_on") if isinstance(data.get("terms_read_on"), str) else None
-        group = f"{STOCK_GROUP}{name}@{date or 'none'}"
-        means = STOCK_MEANS.format(name=name, licences=", ".join(media_stock.accepted_licences(cfg["workbench"], name)) or "none", date=date or "no date")
+        sounds = media_stock.serves_audio(cfg["workbench"], name)
+        group = f"{STOCK_GROUP}{name}@{date or 'none'}{AUDIO_SUFFIX if sounds else ''}"
+        fill = {"name": name, "licences": ", ".join(media_stock.accepted_licences(cfg["workbench"], name)) or "none", "date": date or "no date"}
+        parts = ([STOCK_MEANS.format(**fill)] if media_stock.serves_pictures(cfg["workbench"], name) else []) + ([AUDIO_MEANS.format(**fill)] if sounds else [])
+        means = "; also ".join(parts)      # a source that serves pictures and sounds says both
+        warning = media_stock.warning_of(cfg["workbench"], name)
+        if warning:      # the source's own warning, appended as the source file writes it
+            means += " Warning: " + warning
         out.append({"place": "stock", "channel": "stock", "group": group, "means": means, "digest": _digest(group, secret)})
     for name in open_web:
         group = f"{STOCK_GROUP}{name}@none"

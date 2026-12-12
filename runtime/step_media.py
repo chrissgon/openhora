@@ -1056,7 +1056,12 @@ def _render(ctx: steps.Context, state: dict) -> dict:
     if sounds:      # what this render mixed, kept with it: the delivery's sound rows and licences come from here, never from a library changed since
         drawn = _audio_drawn(done, sounds)
         heard = set(sounds) if drawn is None else set(drawn["items"]) | ({review["audio"]["bed"]["item"]} if (review["audio"].get("bed") or {}).get("item") else set())
-        record["audio"] = [{k: sounds[name]["item"][k] for k in ("id", "kind", "sha256", "source", "licence")} for name in sorted(heard)]
+        record["audio"] = [{k: sounds[name]["item"][k] for k in ("id", "kind", "sha256", "source", "licence")} | ({"credit": sounds[name]["item"]["credit"]} if sounds[name]["item"].get("credit") else {})
+                           for name in sorted(heard)]      # VQ-P5-3b: `credit` only for a CC BY sound from an online source, so the record of a video of CC0 and own sounds is what it was
+        online = sorted({r["source"] for r in record["audio"] if r["source"] != "own"})
+        found = _asked(store.source_warnings, online) if online else {}      # the warning of a source a sound came from, as its data file says it now: kept with the render, once per source
+        if found:
+            record["audio_warnings"] = [{"source": name, "text": found[name]} for name in sorted(found)]
         if drawn is not None:
             record["audio_drawn"] = {k: drawn[k] for k in ("sfx", "dropouts", "loudness", "measured") if k in drawn}
     effects = _effects_dropped(done)
@@ -1067,7 +1072,7 @@ def _render(ctx: steps.Context, state: dict) -> dict:
     if advice:
         record["advice"] = advice
     _asked(store.write, rid, RENDER_JSON, _dump(record))
-    _asked(store.keep_sounds, ctx.task_id, rid, record.get("audio") or [])      # VQ-P5-2: the licence rows outlive the render's record, as the credits do
+    _asked(store.keep_sounds, ctx.task_id, rid, record.get("audio") or [], *([record["audio_warnings"]] if record.get("audio_warnings") else []))      # VQ-P5-2: the licence rows outlive the render's record, as the credits do
     result = {"sha256": digest, "size": size}
     if sounds:
         result["sounds"] = len(record["audio"])      # only a video with sound choices adds the key
@@ -1357,6 +1362,8 @@ def _document(ctx: steps.Context, state: dict) -> dict:
     else:
         preview = None
     assets, web, credits = [], [], []
+    sounds = [{k: r[k] for k in ("id", "kind", "sha256", "source", "licence")} for r in render.get("audio") or []]      # the document's rows are these five keys; a credit's text stays out of it
+    sound_credits = [r["credit"] for r in render.get("audio") or [] if isinstance(r.get("credit"), str)]
     for row in render.get("assets") or []:      # the pictures this render drew, as the render recorded them (a set changed since cannot reach the delivery)
         assets.append({k: row[k] for k in ("slot", "sha256", "source", "item", "licence")})
         if row["licence"] == STOCK_UNVERIFIED:
@@ -1367,7 +1374,9 @@ def _document(ctx: steps.Context, state: dict) -> dict:
                                  video={k: render[k] for k in ("name", "sha256", "size", "duration_ms")}, cover=held,
                                  verify_platform=verify["platform"], blocks=render.get("blocks") or [], preview=preview,
                                  assets=assets, web=web, left_out=render.get("left_out") or [], advice=render.get("advice") or [], scan=deliver_document.scan_summary(_scan_file(ctx, store, rid, render)),
-                                 audio=render.get("audio") or [], audio_drawn=render.get("audio_drawn"), audio_sha256=audio_set.rows_hash(render["audio"]) if render.get("audio") else None,
+                                 audio=sounds, audio_drawn=render.get("audio_drawn"), audio_sha256=audio_set.rows_hash(sounds) if sounds else None,
+                                 audio_credits={"count": len(sound_credits), "sha256": hashlib.sha256(json.dumps(sound_credits, ensure_ascii=False).encode("utf-8")).hexdigest()} if sound_credits else None,
+                                 audio_warnings=render.get("audio_warnings") or [],
                                  credits={"count": len(credits), "sha256": hashlib.sha256(json.dumps(credits, ensure_ascii=False).encode("utf-8")).hexdigest()} if credits else None)      # S4: the text stays out
     return {"effect_sha256": _asked(files.write, ctx.task_id, int(state.get("cycle", 0)), doc)}
 

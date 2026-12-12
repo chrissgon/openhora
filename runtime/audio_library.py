@@ -20,9 +20,11 @@ The index is `{"version": 1, "items": [{id, kind, sha256, file, seconds, licence
   * `sha256`  the sha256 of the normalised file (PCM 48 kHz stereo WAV, made by the renderer's container), and `file` is `audio-<sha12>.wav`
   * `seconds` the normalised file's length, at most 600
   * `licence` the person's own words, 1 to 120 printable characters; shown at the approval and at delivery
-  * `source`  `own` for a file the person gave (the only value this module's callers write today); the field stays open for a source the person enables later
+  * `source`  `own` for a file the person gave, else the name of the online source it was kept from (VQ-P5-3b); then `licence` is written by code: `<licence id>, <source> item <item id>`
   * `source_sha256` the sha256 of the file as the person gave it, so the same file imported twice is the same item (`replayed`), never a duplicate
   * `added_at` a UTC stamp
+  * `author`, `credit` (index version 2, VQ-P5-3b) what the source said of the author (at most 100 characters) and the credit line its licence asks for (CC BY: at most 600 characters), null for the person's own file;
+    `credit` is null for a CC0 or public-domain sound. There is no migration: an index of version 1 is damaged
 
 The same file imported twice (same `sha256` once normalised, or the same `source_sha256`) is the same item, whatever licence or id the second import names; the file of
 another kind is refused (`exists_other_kind`). A quota (LIBRARY_QUOTA_BYTES) refuses an import that would pass it (`library_full`). The module stores and nothing else:
@@ -66,7 +68,7 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 SOURCE = re.compile(r"[a-z][a-z0-9-]{0,31}")
 OWN = "own"
 KINDS = ("music", "sfx")
-VERSION = 1
+VERSION = 2      # VQ-P5-3b: the items gained `author` and `credit`; there is no legacy library, so an index of version 1 is damaged, never read as an old one
 LIBRARY_QUOTA_BYTES = 2 << 30      # the whole folder, as the references' quota (runtime/references.py QUOTA_BYTES)
 SOURCE_MAX_BYTES = 256 << 20      # the largest file an import reads
 SECONDS_MAX = 600.0      # = the renderer's audio-normalise limit (`audio_too_long` over 600 s)
@@ -78,7 +80,9 @@ JSON_LIMIT = 2 * 1024 * 1024
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 CODES = ("usage", "not_found", "exists_other_kind", "library_full", "busy", "no_space", "unreadable", "refused")
-ITEM_KEYS = {"id", "kind", "sha256", "file", "seconds", "licence", "source", "source_sha256", "added_at"}
+ITEM_KEYS = {"id", "kind", "sha256", "file", "seconds", "licence", "source", "source_sha256", "added_at", "author", "credit"}
+AUTHOR_MAX = 100      # = runtime/media_stock.py credit_line: an author is cut to this
+CREDIT_MAX = 600      # = runtime/media_stock.py CREDIT_MAX (a test compares)
 NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 DIRECTORY = getattr(os, "O_DIRECTORY", 0)
 
@@ -311,6 +315,11 @@ def _check_item(item) -> dict:
         bad()
     if not (isinstance(item["added_at"], str) and STAMP.fullmatch(item["added_at"])):
         bad()
+    for key, limit in (("author", AUTHOR_MAX), ("credit", CREDIT_MAX)):      # text a library wrote (or null): one printable line, capped
+        if not (item[key] is None or (isinstance(item[key], str) and 1 <= len(item[key]) <= limit and item[key].isprintable() and item[key] == item[key].strip())):
+            bad()
+    if item["credit"] is not None and item["author"] is None:
+        bad()      # a credit names its author
     return item
 
 
@@ -566,11 +575,13 @@ def _open_scratch(dfd: int, scratch_path: str) -> int:
     return sub
 
 
-def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licence: str, source_sha256: str, item_id=None, name: str = "", source: str = OWN, now=None) -> dict:
+def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licence: str, source_sha256: str, item_id=None, name: str = "", source: str = OWN, now=None,
+        author=None, credit=None) -> dict:
     """Store what the renderer's `audio-normalise` made in `scratch_path`: `normalised` is its answer (`file`, `sha256`, `seconds`; checked here, the file is hashed again).
     Returns {"item", "replayed": bool}. Under the library's lock: an item with the same sha256 (or the same `source_sha256`) is returned as it is, `replayed` true; the same file
     of another kind is `exists_other_kind`; a file that would pass the quota is `library_full`; an id that is already taken is `usage`. The file is moved into place (0400), then the
-    index is written."""
+    index is written. `author` and `credit` (VQ-P5-3b) are what a source's candidate said and the credit line its licence asks for: null for the person's own file and for a CC0 or
+    public-domain sound, which asks for no credit; the item is checked with them."""
     check_kind(kind)
     check_licence(licence)
     if not (isinstance(source, str) and SOURCE.fullmatch(source)) or not (isinstance(source_sha256, str) and SHA256.fullmatch(source_sha256)):
@@ -631,7 +642,7 @@ def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licenc
             finally:
                 os.close(sub)
             item = {"id": chosen, "kind": kind, "sha256": digest, "file": name_in, "seconds": round(float(seconds), 3), "licence": licence, "source": source,
-                    "source_sha256": source_sha256, "added_at": stamp(now)}
+                    "source_sha256": source_sha256, "added_at": stamp(now), "author": author, "credit": credit}
             _check_item(item)
             try:
                 _write_index(dfd, current + [item])
@@ -640,6 +651,250 @@ def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licenc
                     os.unlink(name_in, dir_fd=dfd)      # nothing refers to the file: it must not stay
                 raise
             return {"item": item, "replayed": False}
+    finally:
+        os.close(dfd)
+
+
+# --- what a search found and the listen copy (VQ-P5-3b) ----------------------------------------------------------------------------------------
+
+
+FOUND = re.compile(r"\.found-[0-9a-f]{12}\.json")
+LISTEN = re.compile(r"\.listen-[0-9a-f]{12}\.wav")
+TEMP_SECONDS = 86400      # a find and a listen copy are swept after a day: nothing here is the person's until `audio-keep`
+FOUND_LIMIT = 64 * 1024
+
+
+def found_name(kind: str, query: str) -> str:
+    """The file of a search: `.found-<sha12>.json`, sha12 the first 12 hexadecimal characters of the sha256 of the kind, a line break and the words."""
+    return ".found-%s.json" % hashlib.sha256(("%s\n%s" % (kind, query)).encode("utf-8")).hexdigest()[:12]
+
+
+def listen_name(digest: str) -> str:
+    """The listen copy of a normalised file: `.listen-<sha12>.wav`, sha12 the first 12 hexadecimal characters of the normalised file's sha256."""
+    if not (isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{12,64}", digest)):
+        raise LibError("the sound's hash is not valid", "usage")
+    return ".listen-%s.wav" % digest[:12]
+
+
+def _sweep_temp(dfd: int, now: float = None) -> int:
+    """Remove the finds and the listen copies older than TEMP_SECONDS; returns how many went."""
+    gone, limit = 0, (time.time() if now is None else now) - TEMP_SECONDS
+    try:
+        names = os.listdir(dfd)
+    except OSError:
+        return 0
+    for name in names:
+        if not (FOUND.fullmatch(name) or LISTEN.fullmatch(name)):
+            continue
+        try:
+            info = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+        except OSError:
+            continue
+        if info.st_mtime < limit and _remove_tree(dfd, name):
+            gone += 1
+    return gone
+
+
+def write_found(data_dir: str, name: str, doc: dict) -> None:
+    """Keep what a search found (a JSON document, 0600, written whole by a temporary file and `os.replace`) as `name` in the library's folder; the finds and listen copies older than a
+    day are swept first. `name` is `found_name(...)`."""
+    if not FOUND.fullmatch(name or ""):
+        raise LibError("that is not the name of a find", "usage")
+    data = json.dumps(doc, sort_keys=True, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    if len(data) > FOUND_LIMIT:
+        raise LibError("the find is too large to keep", "refused")
+    dfd = _open_root(data_dir, make=True)
+    try:
+        _sweep_temp(dfd)
+        temporary = f"{name}.part"
+        try:
+            fd = _open_in(dfd, temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+        except OSError:
+            raise LibError("the find cannot be kept", "unreadable") from None
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb", closefd=False) as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+        except OSError as e:
+            with contextlib.suppress(OSError):
+                os.unlink(temporary, dir_fd=dfd)
+            if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):
+                raise LibError("the disk is full", "no_space") from None
+            raise LibError("the find cannot be kept", "unreadable") from None
+        finally:
+            os.close(fd)
+        os.replace(temporary, name, src_dir_fd=dfd, dst_dir_fd=dfd)
+    finally:
+        os.close(dfd)
+
+
+def read_founds(data_dir: str, now: float = None) -> list:
+    """[(name, document, file time)] of the finds younger than a day, newest first, as stored (the caller checks each document): a file that is not a plain file of the right size or not JSON is
+    left out. [] when there is no library."""
+    try:
+        dfd = _open_root(data_dir)
+    except LibError as e:
+        if e.code == "not_found":
+            return []
+        raise
+    out, limit = [], (time.time() if now is None else now) - TEMP_SECONDS
+    try:
+        for name in os.listdir(dfd):
+            if not FOUND.fullmatch(name):
+                continue
+            try:
+                fd = _open_in(dfd, name, os.O_RDONLY)
+            except OSError:
+                continue
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode) or info.st_size > FOUND_LIMIT or info.st_mtime < limit:
+                    continue
+                with os.fdopen(fd, "rb", closefd=False) as f:
+                    doc = json.loads(f.read(FOUND_LIMIT + 1).decode("utf-8"))
+            except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+                continue
+            finally:
+                os.close(fd)
+            if isinstance(doc, dict):
+                out.append((name, doc, info.st_mtime))
+    finally:
+        os.close(dfd)
+    return sorted(out, key=lambda row: (row[2], row[0]), reverse=True)
+
+
+def make_listen(data_dir: str, *, scratch_path: str, normalised: dict) -> str:
+    """Keep the normalised file the renderer made in `scratch_path` as the listen copy `.listen-<sha12>.wav` (0400): checked as `add` checks it (the renderer's answer, a plain file with one link,
+    its hash), moved into the library's folder, never over another file's content (the same sound again is the same copy). Returns the copy's name. The copy is not an item: it counts in the quota
+    until it is swept (a day) or kept (`add_listen`)."""
+    name_in = normalised.get("file") if isinstance(normalised, dict) else None
+    digest, seconds = (normalised.get("sha256"), normalised.get("seconds")) if isinstance(normalised, dict) else (None, None)
+    if not (isinstance(name_in, str) and FILE.fullmatch(name_in) and isinstance(digest, str) and SHA256.fullmatch(digest) and name_in == f"audio-{digest[:12]}.wav"
+            and _is_num(seconds) and 0 < seconds <= SECONDS_MAX + 0.5):
+        raise LibError("the renderer's answer for the sound is not what was expected", "refused")
+    dfd = _open_root(data_dir, make=True)
+    try:
+        with _lock(dfd):
+            _sweep_temp(dfd)
+            sub = _open_scratch(dfd, scratch_path)
+            try:
+                try:
+                    fd = _open_in(sub, name_in, os.O_RDONLY)
+                except OSError:
+                    raise LibError("the renderer's normalised file is not there", "refused") from None
+                try:
+                    info = os.fstat(fd)
+                    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or _digest_fd(fd) != digest:
+                        raise LibError("the renderer's normalised file is not the one it named", "refused")
+                    size = info.st_size
+                finally:
+                    os.close(fd)
+                if usage(data_dir) + size > LIBRARY_QUOTA_BYTES:
+                    raise LibError("the audio library is full: remove a sound first", "library_full")
+                target = listen_name(digest)
+                with contextlib.suppress(OSError):
+                    os.chmod(name_in, 0o400, dir_fd=sub, follow_symlinks=False)
+                with contextlib.suppress(OSError):
+                    os.unlink(target, dir_fd=dfd)      # the same sound again replaces its copy (and renews its day)
+                try:
+                    os.rename(name_in, target, src_dir_fd=sub, dst_dir_fd=dfd)
+                except OSError as e:
+                    if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):
+                        raise LibError("the disk is full", "no_space") from None
+                    raise LibError("the listen copy cannot be kept", "unreadable") from None
+            finally:
+                os.close(sub)
+            return target
+    finally:
+        os.close(dfd)
+
+
+def listen_path(data_dir: str, digest: str) -> str:
+    """The absolute path of a listen copy, a plain file with one link opened without following a link (LibError not_found or unreadable)."""
+    name = listen_name(digest)
+    dfd = _open_root(data_dir)
+    try:
+        try:
+            info = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+        except FileNotFoundError:
+            raise LibError("the listen copy is gone: fetch the sound again", "not_found") from None
+        except OSError:
+            raise LibError("the listen copy cannot be read", "unreadable") from None
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise LibError("the listen copy is not a plain file", "unreadable")
+    finally:
+        os.close(dfd)
+    return os.path.join(root_path(data_dir), name)
+
+
+def read_listen(data_dir: str, digest: str, limit: int = 160 << 20) -> bytes:
+    """The bytes of a listen copy for the page's player (`digest` is the sound's sha256, or its first 12 characters), read through one descriptor and checked against it (LibError not_found, unreadable)."""
+    name = listen_name(digest)
+    dfd = _open_root(data_dir)
+    try:
+        try:
+            fd = _open_in(dfd, name, os.O_RDONLY)
+        except FileNotFoundError:
+            raise LibError("the listen copy is gone: fetch the sound again", "not_found") from None
+        except OSError:
+            raise LibError("the listen copy cannot be read", "unreadable") from None
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > limit:
+                raise LibError("the listen copy is not a plain file", "unreadable")
+            with os.fdopen(fd, "rb", closefd=False) as f:
+                data = f.read(limit + 1)
+        finally:
+            os.close(fd)
+    finally:
+        os.close(dfd)
+    if not hashlib.sha256(data).hexdigest().startswith(digest):
+        raise LibError("the listen copy is not the sound that was fetched", "unreadable")
+    return data
+
+
+def restore_listen(data_dir: str, digest: str, scratch_path: str) -> dict:
+    """Copy the listen copy of the sound whose normalised sha256 is `digest` into the scratch folder `scratch()` made, as `audio-<sha12>.wav` (the form `add` reads), after its hash has been
+    checked again. Returns `{"file", "sha256"}`, the part of the renderer's answer `add` needs besides `seconds`, which the caller has."""
+    data = read_listen(data_dir, digest)
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise LibError("the listen copy is not the sound that was fetched", "unreadable")
+    dfd = _open_root(data_dir)
+    try:
+        sub = _open_scratch(dfd, scratch_path)
+        try:
+            name = f"audio-{digest[:12]}.wav"
+            try:
+                fd = _open_in(sub, name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            except OSError:
+                raise LibError("the scratch folder cannot take the sound", "unreadable") from None
+            try:
+                with os.fdopen(fd, "wb", closefd=False) as f:
+                    f.write(data)
+                    f.flush()
+            except OSError as e:
+                if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):
+                    raise LibError("the disk is full", "no_space") from None
+                raise LibError("the scratch folder cannot take the sound", "unreadable") from None
+            finally:
+                os.close(fd)
+        finally:
+            os.close(sub)
+    finally:
+        os.close(dfd)
+    return {"file": name, "sha256": digest}
+
+
+def drop_listen(data_dir: str, digest: str) -> None:
+    """Remove a listen copy when it is there (a link is removed, never followed)."""
+    try:
+        dfd = _open_root(data_dir)
+    except LibError:
+        return
+    try:
+        _remove_tree(dfd, listen_name(digest))
     finally:
         os.close(dfd)
 
