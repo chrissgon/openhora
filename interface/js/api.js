@@ -550,6 +550,11 @@ export function videoAudioApprove(p, id, hash, { signal } = {}) {
   return send("POST", `/projects/${enc(p)}/videos/${enc(id)}/audio/approve`, { body: hash ? { hash } : {}, signal });
 }
 
+/** POST /projects/{p}/videos/{id}/draft/approve: {hash?}. Without hash: {needed, approved, draft: {name, sha256, size, seconds}, inputs_sha256}; with the draft's current hash, the word "render it" for that draft. */
+export function videoDraftApprove(p, id, hash, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/videos/${enc(id)}/draft/approve`, { body: hash ? { hash } : {}, signal });
+}
+
 /** GET /projects/{p}/commands: {commands: [{command, arguments, help}]}, the lines `/help` prints, in its order. */
 export function commands(p, options) {
   return send("GET", `/projects/${enc(p)}/commands`, options);

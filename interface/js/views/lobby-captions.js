@@ -13,7 +13,7 @@ import { hostOf, onLoopback, LAN_MEDIA } from "../cards/deliver.js";
 import {
   selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation,
   fieldsOf, paramsOf, WHY_TEXT, canEdit, RETAKE_REASONS, retakeState, wordsText,
-  audioBedEdit, audioEventEdit, audioSfxRemoveEdit, soundView, importLine,
+  audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, draftLine, audioSfxRemoveEdit, soundView, importLine,
   slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
 } from "./lobby-captions-model.js";
 
@@ -105,6 +105,9 @@ export function createCaptionReview(env) {
   let notice = "";             // a plain line ("The captions changed...")
   let failure = "";            // the sentence of a refusal, as it came
   let stillUrl = "";
+  let draftUrl = "";           // VQ-P11-2: the blob address of the draft the video waits at (this computer's own page only)
+  let draftLine_ = "";         // a plain line about the draft (why it is not shown)
+  let sawDraft = false;        // the video waited at its draft in this dialog, so an edit means a new draft is asked for
   let stillLine = "";
   let catalogue = null;        // the answer of video-catalogue, read once per open
   let catalogueOpen = false;
@@ -134,6 +137,30 @@ export function createCaptionReview(env) {
   const project = () => env.project;
   const editable = () => Boolean(data) && canEdit(modeNow()) && may("captions-edit");
 
+  function revokeDraft() {
+    if (draftUrl) URL.revokeObjectURL(draftUrl);
+    draftUrl = "";
+  }
+
+  async function loadDraft(mine) {
+    draftLine_ = "";
+    revokeDraft();
+    if (!data || modeNow() !== "draft" || !data.draft) return;
+    sawDraft = true;
+    if (!loopback()) {
+      draftLine_ = DRAFT_LAN;
+      return;
+    }
+    if (!may("video-watch")) return;
+    try {
+      const blob = await env.api.videoWatch(project(), task, { signal: control ? control.signal : undefined });
+      if (mine !== generation) return;
+      draftUrl = URL.createObjectURL(blob);
+    } catch (e) {
+      if (mine === generation) draftLine_ = failureText(e);
+    }
+  }
+
   function revokeStill() {
     if (stillUrl) URL.revokeObjectURL(stillUrl);
     stillUrl = "";
@@ -145,6 +172,7 @@ export function createCaptionReview(env) {
   }
 
   function cleanup() {
+    revokeDraft();
     generation += 1;
     if (control) control.abort();
     control = null;
@@ -220,6 +248,7 @@ export function createCaptionReview(env) {
       }
       revokeStill();
       await loadStill(mine);
+      await loadDraft(mine);
     } catch (e) {
       if (mine !== generation) return;
       data = null;
@@ -322,6 +351,61 @@ export function createCaptionReview(env) {
       return;
     }
     draw();
+  }
+
+  /** "Render it": the word on this draft (read its hash, approve exactly it), then the question's answer and the run. Each step is a call of its own, and the service decides each. */
+  async function renderIt() {
+    if (busy || modeNow() !== "draft" || !may("video-draft-approve") || !may("answer") || !may("video-run") || !loopback()) return;
+    const mine = generation;
+    busy = true;
+    failure = "";
+    notice = "";
+    draw();
+    let ok = false;
+    try {
+      const read = await env.api.videoDraftApprove(project(), task);
+      if (mine !== generation) return;
+      await env.api.videoDraftApprove(project(), task, read.draft.sha256);
+      if (mine !== generation) return;
+      const listed = await env.api.pending(project());
+      const rows = Array.isArray(listed) ? listed : (listed && Array.isArray(listed.pending) ? listed.pending : []);
+      const row = rows.find((r) => r && r.task_id === task && r.kind === "question");
+      if (mine !== generation) return;
+      if (!row) {
+        notice = NO_REVIEW;
+      } else {
+        await env.api.answer(project(), row.id, "continue");
+        if (mine !== generation) return;
+        const job = await runJob(() => env.api.videoRun(project(), task));
+        if (mine !== generation) return;
+        notice = resultText(job);
+        ok = resultOk(job);
+      }
+    } catch (e) {
+      if (mine !== generation) return;
+      failure = failureText(e);
+    }
+    busy = false;
+    if (env.refresh) await env.refresh();
+    if (mine !== generation) return;
+    if (ok) {
+      close();
+      return;
+    }
+    await read(true);
+  }
+
+  function draftSection() {
+    if (modeNow() !== "draft" || !data || !data.draft) return null;
+    const parts = [];
+    if (draftUrl) {
+      parts.push(h("video", { class: "wb-cr-draft", controls: "", playsinline: "", src: draftUrl, "aria-label": DRAFT_LABEL }),
+        h("p", { class: "wb-steps-note wb-cr-note wb-cr-draft-label", text: DRAFT_LABEL }));
+      const facts = draftLine(data.draft);
+      if (facts) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: facts }));
+    }
+    if (draftLine_) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: draftLine_ }));
+    return section("Draft", ...parts);
   }
 
   async function renderAgain() {
@@ -1014,6 +1098,13 @@ export function createCaptionReview(env) {
     if (mode === "review" && may("answer") && may("video-run")) {
       foot.append(button("Continue: render the video", continueVideo, { extra: "pui-solid pui-theme", busyLabel: true }));
     }
+    if (mode === "draft" && may("video-draft-approve") && may("answer") && may("video-run") && loopback()) {
+      foot.append(button("Render it", renderIt, { extra: "pui-solid pui-theme", busyLabel: true }));
+    }
+    if (sawDraft && edited && mode !== "draft") {
+      foot.append(h("p", { class: "wb-steps-note wb-cr-note", text: DRAFT_AGAIN_LINE }));
+      if (may("video-run")) foot.append(button("Make a new draft", renderAgain, { busyLabel: true }));
+    }
     if (mode === "gate" && edited) {
       foot.append(h("p", { class: "wb-steps-note wb-cr-note", text: GATE_LINE }));
       if (may("video-run")) foot.append(button("Render again", renderAgain, { busyLabel: true }));
@@ -1036,7 +1127,7 @@ export function createCaptionReview(env) {
       if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));
       if (failure) parts.push(h("p", { class: "notice pui-soft pui-error wb-notice-card", role: "alert", text: failure }));
       const still = stillSection();
-      for (const piece of [still, wordsSection(view), retakesSection(view), beatsSection(view), animationsSection(view), mediaSection(view), soundSection(view), fixedSection(view)]) if (piece) parts.push(piece);
+      for (const piece of [draftSection(), still, wordsSection(view), retakesSection(view), beatsSection(view), animationsSection(view), mediaSection(view), soundSection(view), fixedSection(view)]) if (piece) parts.push(piece);
     }
     if (!data) {
       if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));
@@ -1061,6 +1152,7 @@ export function createCaptionReview(env) {
       sel = null;
       fieldText = null;
       edited = false;
+      sawDraft = false;
       notice = "";
       failure = "";
       stillLine = "";

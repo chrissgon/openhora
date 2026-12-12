@@ -17,6 +17,7 @@ export const STATE_TEXT = Object.freeze({
   ready: "Ready to run.",
   running: "Working: transcribing, cutting or rendering.",
   review: "Waiting for you: check the captions.",
+  draft: "Waiting for you: look at the draft.",
   deliver: "Waiting for you: approve the delivery.",
   waiting: "Waiting for you.",
   done: "Delivered.",
@@ -41,7 +42,7 @@ export function stateOf(record, pendingRows) {
   if (row.task_state === "waiting") {
     const held = (Array.isArray(pendingRows) ? pendingRows : []).find((p) => p && p.task_id === row.task);
     if (held && held.kind === "effect") return "deliver";
-    if (held && held.kind === "question") return "review";
+    if (held && held.kind === "question") return held.title === "Look at the draft" ? "draft" : "review";
     return "waiting";
   }
   if (row.task_state === "done") return "finished";

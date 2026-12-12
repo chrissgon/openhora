@@ -181,7 +181,20 @@ export function wordsText(words, from, to) {
 
 /** True when the dialog may send an edit: only at the review or at the delivery card; a null mode is read-only. */
 export function canEdit(mode) {
-  return mode === "review" || mode === "gate";
+  return mode === "review" || mode === "gate" || mode === "draft";
+}
+
+// ---- the draft of the edit (package VQ-P11-2) -------------------------------------------------------------------------------------------------------------------------------
+export const DRAFT_LABEL = "draft: smaller and faster than the final video; changes are asked here";
+export const DRAFT_LAN = "The draft is watched and approved on this computer's own page (127.0.0.1) only.";
+export const DRAFT_AGAIN_LINE = "The captions changed: the old draft was deleted. Make a new draft to look at it again.";
+
+/** The line under the draft: its size and length, from the service's own numbers (only numbers are kept), or "" when the view holds no draft. */
+export function draftLine(draft) {
+  if (!draft || typeof draft !== "object") return "";
+  const seconds = typeof draft.seconds === "number" && draft.seconds > 0 ? `${Math.round(draft.seconds * 10) / 10} s` : "";
+  const size = typeof draft.size === "number" && draft.size > 0 ? `${(draft.size / 1048576).toFixed(1)} MiB` : "";
+  return [seconds, size].filter(Boolean).join(", ");
 }
 
 // ---- the media set (package V9b-3a): the words for a slot's pictures, the picks, and the layouts an animation can add -------------------------------------------------------------

@@ -117,7 +117,7 @@ import * as m from "@JS@/views/lobby-video-model.js";
 import * as d from "@JS@/cards/deliver.js";
 
 const out = {};
-const pend = [{ id: 50, kind: "question", task_id: 5 }, { id: 51, kind: "effect", task_id: 6 }, { id: 52, kind: "plan", task_id: 8 }];
+const pend = [{ id: 50, kind: "question", task_id: 5 }, { id: 51, kind: "effect", task_id: 6 }, { id: 52, kind: "plan", task_id: 8 }, { id: 53, kind: "question", task_id: 9, title: "Look at the draft" }];
 const rec = (extra) => ({ raw_kept: true, delivered_at: null, task: 1, task_state: "done", ...extra });
 out.states = {
   done: m.stateOf(rec({ delivered_at: "2026-10-01T09:30:00Z" }), pend),
@@ -127,6 +127,7 @@ out.states = {
   ready: m.stateOf(rec({ task_state: "ready" }), pend),
   running: m.stateOf(rec({ task_state: "running" }), pend),
   review: m.stateOf(rec({ task: 5, task_state: "waiting" }), pend),
+  draft: m.stateOf(rec({ task: 9, task_state: "waiting" }), pend),
   deliver: m.stateOf(rec({ task: 6, task_state: "waiting" }), pend),
   waiting: m.stateOf(rec({ task: 8, task_state: "waiting" }), pend),
   waitingNoRow: m.stateOf(rec({ task: 9, task_state: "waiting" }), []),
@@ -154,9 +155,9 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_the_model_names_each_state_the_posts_the_size_limit_and_the_loopback_hosts(tmp_path):
     got = run_node(tmp_path, MODEL)
-    assert got["states"] == {"done": "done", "doneAndRemoved": "done", "removed": "removed", "none": "none", "ready": "ready", "running": "running", "review": "review", "deliver": "deliver",
+    assert got["states"] == {"done": "done", "doneAndRemoved": "done", "removed": "removed", "none": "none", "ready": "ready", "running": "running", "review": "review", "draft": "draft", "deliver": "deliver",
                              "waiting": "waiting", "waitingNoRow": "waiting", "finished": "finished", "failed": "failed", "cancelled": "cancelled", "unknown": "unknown"}
-    assert sorted(got["texts"]) == sorted(["none", "ready", "running", "review", "deliver", "waiting", "done", "finished", "failed", "cancelled", "removed", "unknown"])
+    assert sorted(got["texts"]) == sorted(["none", "ready", "running", "review", "draft", "deliver", "waiting", "done", "finished", "failed", "cancelled", "removed", "unknown"])
     assert got["posts"] == ["docs/marketing/content/aster-2.md", "docs/marketing/content/launch-day.md"]
     assert got["postsOther"] == [[], [], []]
     assert got["problem"] == ["The file is empty.", None, None, "A recording is at most 1 GiB.", "The file is empty."]
