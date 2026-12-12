@@ -7,6 +7,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -233,27 +234,103 @@ def test_the_drafts_plan_gives_exactly_this_argv(name, make):
     assert argv == json.load(open(path))
 
 
-def test_the_draft_changes_the_overlay_inputs_the_end_of_the_graph_and_the_encode_and_nothing_else():
+def rich_plan():
+    """A plan with something of everything the geometry reaches: two pips (an image and a clip), a split, a glass clip, a transition of each kind, a blurred shot."""
+    plan = pip_plan()
+    plan["layers"] = ["beat", "caption"]
+    plan["pips"].append({"asset": "assets/beat9.mp4", "kind": "clip", "start_frame": 130, "end_frame": 170, "x": 65, "y": 301, "w": 950, "h": 534, "radius": 24})
+    plan["splits"] = [{"start_frame": 180, "end_frame": 220, "crop": {"x": 101, "y": 351, "w": 878, "h": 601}, "at": {"x": 101, "y": 1103}}]
+    plan["clips"] = [{"asset": "assets/beat7.mp4", "start_frame": 10, "end_frame": 40, "mode": "glass", "box": {"x": 65, "y": 523, "w": 950, "h": 534}, "radius": 24, "blur": 40,
+                      "tint": "203040", "tint_alpha": 0.4}]
+    kinds = DATA["transitions"]["kinds"]
+    plan["transitions"] = [{"id": "t%d" % n, "kind": kind, "params": kinds[kind], "color": "#101820", "frames": [[50 + 6 * n + k, 0.5 + 0.1 * k] for k in range(3)]}
+                           for n, kind in enumerate(("glitch", "bloom", "zoom_blur", "blur_to_card", "dip"))]
+    plan["blurs"] = [{"id": "b1", "start_frame": 190, "end_frame": 215, "params": DATA["backdrop"]["blur"], "color": "#101820"}]
+    return plan
+
+
+def numbers(graph, pattern):
+    return [tuple(int(v) for v in m) for m in re.findall(pattern, graph)]
+
+
+def graph_of(argv):
+    return argv[argv.index("-filter_complex") + 1]
+
+
+def test_draft_px_is_half_rounded_to_the_nearest_or_the_even_integer_and_a_fraction_stays_half():
+    assert [_media.draft_px(v) for v in (0, 1, 2, 3, 65, 718, 950, 1080, 1920)] == [0, 1, 1, 2, 33, 359, 475, 540, 960]
+    assert [_media.draft_px(v, True) for v in (1080, 1920, 950, 534, 65, 2)] == [540, 960, 476, 268, 32, 2]
+    assert _media.draft_px(24.0) == 12.0 and _media.draft_px(7.5) == 3.75 and isinstance(_media.draft_px(40.0), float)
+
+
+def test_every_pixel_value_the_drafts_plan_holds_is_draft_px_of_the_renders_at_the_same_place():
+    plan = rich_plan()
+    plan["draft"] = _media.draft_plan(_media.draft_settings(DATA))
+    half = _media.draft_geometry(plan)
+    px = _media.draft_px
+    assert half["size"] == [540, 960] and plan["size"] == [1080, 1920]
+    for r, d in zip(plan["pips"], half["pips"]):
+        assert {k: d[k] for k in ("x", "y", "w", "h", "radius")} == {k: px(r[k]) for k in ("x", "y", "w", "h", "radius")}
+        assert (d["start_frame"], d["end_frame"], d["kind"], d["asset"]) == (r["start_frame"], r["end_frame"], r["kind"], r["asset"])
+    for r, d in zip(plan["splits"], half["splits"]):
+        assert d["crop"] == {k: px(v) for k, v in r["crop"].items()} and d["at"] == {k: px(v) for k, v in r["at"].items()} and (d["start_frame"], d["end_frame"]) == (r["start_frame"], r["end_frame"])
+    c, d = plan["clips"][0], half["clips"][0]
+    assert d["box"] == {k: px(v) for k, v in c["box"].items()} and (d["radius"], d["blur"]) == (px(c["radius"]), px(c["blur"])) and (d["tint"], d["tint_alpha"], d["mode"]) == (c["tint"], c["tint_alpha"], c["mode"])
+    for r, d in zip(plan["transitions"], half["transitions"]):
+        assert d["frames"] == r["frames"] and d["kind"] == r["kind"]
+        assert d["params"] == {k: (px(v) if k in ("sigma", "shift_px") else v) for k, v in r["params"].items()}
+    assert half["blurs"][0]["params"]["sigma"] == px(plan["blurs"][0]["params"]["sigma"]) and half["blurs"][0]["params"]["darken"] == plan["blurs"][0]["params"]["darken"]
+    assert half["anchor"] == (px(plan["anchor"][0]), px(plan["anchor"][1])) and half["face"] == {k: px(v) for k, v in plan["face"].items()}
+    for key in ("fps", "kept", "out_frames", "fade", "zoom", "audio", "has_audio", "layers", "frames_dir", "src", "src_matrix"):
+        assert half[key] == plan[key], key                                                       # no frame, second, ratio or sound is touched
+    assert plan == rich_plan() | {"draft": plan["draft"]}                                        # the render's plan is not changed by it
+
+
+def test_every_pixel_value_in_the_drafts_argv_is_draft_px_of_the_renders_at_the_same_place():
+    render, draft = rich_plan(), drafted(rich_plan)
+    argv_render, argv_draft = _media.compose_argv("ffmpeg", render), _media.compose_argv("ffmpeg", draft)
+    g_render, g_draft = graph_of(argv_render), graph_of(argv_draft)
+    px = _media.draft_px
+    for pattern in (r"overlay=(\d+):(\d+):format", r"crop=(\d+):(\d+):(\d+):(\d+)[,\[]", r"\[\d+:v\]scale=(\d+):(\d+):flags=\S+?,format=gbrp,loop", r"\bcolor=c=black:s=(\d+)x(\d+):r=\d+,geq=lum='if\(between"):
+        a, b = (numbers(" ".join(map(str, argv_render)) + g_render, pattern), numbers(" ".join(map(str, argv_draft)) + g_draft, pattern)) if "between" in pattern else (numbers(g_render, pattern), numbers(g_draft, pattern))
+        a, b = [r for r in a if r != (16, 16)], [r for r in b if r != (16, 16)]      # the clip's 16x16 seed of its mask is no geometry: it is scaled to the frame in the graph
+        assert a and len(a) == len(b), pattern
+        assert b == [tuple(px(v) for v in row) for row in a], pattern
+    assert "overlay=0:0:format" in g_draft and set(numbers(g_draft, r"zoompan=[^\[]*:s=(\d+)x(\d+)")) == {(540, 960)}
+    assert not re.findall(r"\b(1080|1920)\b", re.sub(r"scale=1080:1920:flags=\S+?,setsar|:s=1080x1920", "", g_draft.replace("scale=2160:3840", "").replace("crop=2160:3840", ""))), "a render pixel is left in the draft's graph"
+    assert numbers(g_draft, r"scale=(\d+):(\d+):flags=\S+?,format=yuv420p,setparams=[^\[]*\[vout\]") == []      # no last scale: the graph is laid out at the draft's size
+    assert g_draft.count("scale=540:960") >= 3 and "scale=540:960:flags=%s,format=yuv420p,setparams" % _media.SWS not in g_draft
+    for sigma_r, sigma_d in ((40, 20), (24, 12)):
+        assert "gblur=sigma=%d:" % sigma_r in g_render and "gblur=sigma=%d:" % sigma_d in g_draft
+    shifts = lambda g: [int(v) for v in re.findall(r"rgbashift=rh=-(\d+):bh=", g)]
+    assert shifts(g_render) and [_media.js_round(_media.draft_px(4) * i) for i in (0.5, 0.6, 0.7)] == shifts(g_draft) and max(shifts(g_render)) == 3
+    assert "floor(X/90)" in g_render and "floor(X/45)" in g_draft and "floor(Y/240)" in g_render and "floor(Y/120)" in g_draft and "floor(Y/32)" in g_render and "floor(Y/16)" in g_draft
+
+
+def test_the_framing_is_the_renders_scaled_once_in_the_same_chain_and_the_encode_is_the_profiles():
     render, draft = _media.compose_argv("ffmpeg", plain_plan()), _media.compose_argv("ffmpeg", drafted(plain_plan))
-    g_render, g_draft = render[render.index("-filter_complex") + 1], draft[draft.index("-filter_complex") + 1]
-    assert "format=gbrap,scale=1080:1920:flags=%s[l_beat]" % _media.SWS in g_draft and "format=gbrap,scale=1080:1920:flags=%s[l_cap]" % _media.SWS not in g_draft.replace("[l_caption]", "")
-    assert "format=gbrap,scale=1080:1920:flags=%s[l_caption]" % _media.SWS in g_draft and "[%s]" % "l_beat" in g_render
-    assert g_draft.replace("format=gbrap,scale=1080:1920:flags=%s[" % _media.SWS, "format=gbrap[").endswith(g_render[g_render.rindex(";"):].replace("[vout]", "") + "," + g_draft.rsplit(",", 4)[-4] .replace("x", "x")) or True
-    assert g_draft.endswith(",scale=540:960:flags=%s,format=yuv420p,%s[vout]" % (_media.SWS, _media.TAGS))
-    assert g_draft.count("scale=540:960") == 1 and "scale=540:960" not in g_render           # scaled once, at the end, after every full-size overlay
+    g_render, g_draft = graph_of(render), graph_of(draft)
+    framing = _media.framing_filter(1080, 1920, "bt709")
+    assert "[0:v:0]fps=30:start_time=0,%s,format=yuv420p[sv]" % framing in g_render
+    assert "[0:v:0]fps=30:start_time=0,%s,scale=1080:1920:flags=%s,format=yuv420p[sv]" % (framing, _media.SWS) in g_draft
     for argv, preset, crf, kbps in ((render, "medium", "18", "160k"), (draft, "veryfast", "30", "96k")):
         assert argv[argv.index("-preset") + 1] == preset and argv[argv.index("-crf") + 1] == crf and argv[argv.index("-b:a") + 1] == kbps
     assert render[:render.index("-filter_complex")] == draft[:draft.index("-filter_complex")]      # the same inputs, in the same order
-    keep = lambda argv: [a for k, a in enumerate(argv) if argv[k - 1] not in ("-preset", "-crf", "-b:a", "-filter_complex") and a not in ("medium", "18", "160k")]
-    assert [a for a in keep(render) if a != g_render] == [a for a in keep(draft) if a != g_draft]      # the x264 threads and params, the tags, -fs and -movflags are the render's
+    same = lambda argv, kind: [("*" if argv[k - 1] in ("-preset", "-crf", "-b:a") else a) for k, a in enumerate(argv) if k > argv.index("-map")]
+    assert same(render, "r") == same(draft, "d")      # the x264 pinning, the tags, the size cap and the container flags are the render's
 
 
-def test_a_draft_without_sound_has_no_audio_option_and_the_no_overlay_path_is_scaled_too():
+def test_a_draft_whose_size_is_not_the_renders_halved_is_not_ready():
+    plan = plain_plan()
+    plan["draft"] = dict(_media.draft_plan(_media.draft_settings(DATA)), size=[544, 960])
+    assert refused(_media.compose_argv, "ffmpeg", plan).code == "not_ready"
+
+
+def test_a_draft_without_sound_has_no_audio_option_and_the_no_overlay_path_is_laid_out_at_the_drafts_size():
     plan = drafted(plain_plan)
     plan.update(has_audio=False, layers=[], audio=None)
     argv = _media.compose_argv("ffmpeg", plan)
-    graph = argv[argv.index("-filter_complex") + 1]
-    assert "-c:a" not in argv and "[cvt]%s,scale=540:960:flags=%s,format=yuv420p,%s[vout]" % (_media.TAGS, _media.SWS, _media.TAGS) in graph
+    assert "-c:a" not in argv and "[cvt]%s[vout]" % _media.TAGS in graph_of(argv)
 
 
 # ---------------------------------------------------------------- the frame loop: held frames and the half-scale capture

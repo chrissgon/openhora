@@ -552,20 +552,27 @@ def test_f15_a_bed_under_the_voice_with_two_effects_is_one_sha256_at_four_and_at
 
 
 @legs("F16", ("ffmpeg",))
-def test_f16_a_draft_is_540_by_960_at_the_renders_rate_and_frames_and_is_one_sha256_at_four_and_at_two_cpus(engine, lab):
-    """VQ-P11. The short case with sound drafted through the host at 4 and at 2 cpus: one sha256, named `draft-<sha12>.mp4`, mode 0400; the image's ffprobe reads 540x960 at the
+def test_f16_a_draft_is_540_by_960_at_the_renders_rate_and_frames_and_is_one_sha256_at_two_four_and_eight_cpus(engine, lab):
+    """VQ-P11. The short case with sound drafted through the host at 4 and at 2 cpus, and at 8 when the Docker daemon has 8 or more (otherwise only that comparison is skipped, with
+    its reason printed, never the leg): one sha256, named `draft-<sha12>.mp4`, mode 0400; the image's ffprobe reads 540x960 at the
     render's frame rate and as many frames as the edit list says, h264 high yuv420p bt709 and AAC 48 kHz stereo; the same
     case rendered has the same frame count; the draft is smaller than the render. Not run offline: it needs the image (Docker)."""
     lab.need(engine)
     rec, edl_file, beats, doc = lab.short()
     runs = []
-    for tag, cpus, cpuset in (("a", 4, "0-3"), ("b", 2, "0-1")):
+    cores = [("a", 4, "0-3"), ("b", 2, "0-1")]
+    count = docker_info("{{.NCPU}}")
+    if count.isdigit() and int(count) >= 8:
+        cores.append(("c", 8, "0-7"))
+    else:
+        print("F16: the 8-core run is skipped: the docker daemon has %s CPUs (it needs 8); the runs at 4 and 2 cores are compared" % (count or "an unknown number of"))
+    for tag, cpus, cpuset in cores:
         out_dir = lab.folder / ("out-f16-%s-%s" % (tag, engine))
         rc, out, err = host(engine, "draft", "--edl", edl_file, "--beats", beats, "--in", rec, "--out", out_dir, "--vocabulary", K.VOCABULARY, "--cpus", cpus, "--cpuset", cpuset,
                             "--jobs", 2, timeout=3600)
         assert rc == 0, (out, err[-2000:])
         runs.append(out)
-    assert runs[0]["sha256"] == runs[1]["sha256"], "the draft is not independent of the cpu count"
+    assert len({r["sha256"] for r in runs}) == 1, "the draft is not independent of the cpu count: %s" % [(c[1], r["sha256"][:12]) for c, r in zip(cores, runs)]
     out = runs[0]
     path = Path(out["path"])
     assert path.name == "draft-%s.mp4" % out["sha256"][:12] and stat.S_IMODE(path.stat().st_mode) == 0o400 and out["profile"] == "draft" and out["verified"] is True

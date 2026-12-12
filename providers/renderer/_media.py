@@ -342,8 +342,58 @@ def draft_settings(data: dict) -> dict:
     return cfg
 
 
+def draft_px(v, even: bool = False):
+    """The one function that turns a pixel value of the render (laid out at 1080x1920) into the draft's (laid out at 540x960): half the value. A whole number is rounded
+    to the nearest integer (halves go up), to an even integer when `even` (a filter that needs an even size); a fractional value (a blur's sigma, a fixed point) stays the
+    exact half. A duration, a frame, a ratio or a count is not a pixel value and never goes through here. No other place halves a pixel value."""
+    half = v / 2.0
+    if even:
+        return _even(half)
+    if isinstance(v, float):
+        return half
+    return js_round(half)
+
+
+def _px_box(row: dict, keys=("x", "y", "w", "h")) -> dict:
+    return dict(row, **{k: draft_px(row[k]) for k in keys if k in row})
+
+
+def draft_geometry(plan: dict) -> dict:
+    """The compose plan of a draft: `plan` (the render's, in the render's pixels) with every pixel value of the geometry the graph uses taken through `draft_px`, and the
+    size set to the draft's. Boxes and offsets of the pips, the splits' crops and positions, the clips' glass box, radius and blur, the transitions' and the blurred shot's
+    sigma and shift, the fixed point of the zoom and the face box. Everything else (frames, seconds, ratios, counts, the audio) is the render's as it is. The result is not
+    scaled again: it is a plan for a graph laid out at the draft's size."""
+    cfg = plan["draft"]
+    size = [draft_px(plan["size"][0], True), draft_px(plan["size"][1], True)]
+    if size != list(cfg["size"]):
+        raise Refusal("not_ready", "draft:settings")      # the profile's size is the render's, halved
+    out = dict(plan, size=size)
+    out["pips"] = [_px_box(p, ("x", "y", "w", "h", "radius")) for p in plan["pips"]]
+    out["splits"] = [dict(s, crop=_px_box(s["crop"]), at=_px_box(s["at"], ("x", "y"))) for s in plan.get("splits") or []]
+    if plan.get("clips"):
+        clips = []
+        for c in plan["clips"]:
+            c = dict(c)
+            if c.get("box"):
+                c["box"] = _px_box(c["box"])
+            for k in ("radius", "blur"):
+                if k in c:
+                    c[k] = draft_px(c[k])
+            clips.append(c)
+        out["clips"] = clips
+    move = lambda params: {k: (draft_px(v) if k in ("sigma", "shift_px") else v) for k, v in params.items()}
+    if plan.get("transitions"):
+        out["transitions"] = [dict(t, params=move(t["params"])) for t in plan["transitions"]]
+    if plan.get("blurs"):
+        out["blurs"] = [dict(b, params=move(b["params"])) for b in plan["blurs"]]
+    out["anchor"] = tuple(draft_px(float(v)) for v in plan["anchor"])
+    if plan.get("face"):
+        out["face"] = {k: draft_px(v) for k, v in plan["face"].items()}
+    return out
+
+
 def draft_plan(cfg: dict) -> dict:
-    """The compose plan's `draft` key (`compose_argv`, `output_options`): the size the file is written at and the encode's numbers. The plan of a render has no such key."""
+    """The compose plan's `draft` key (`compose_argv`, `output_options`): the size the whole graph is laid out and written at and the encode's numbers. The plan of a render has no such key."""
     return {"size": [cfg["width"], cfg["height"]], "preset": cfg["x264_preset"], "crf": cfg["crf"], "audio_kbps": cfg["audio_kbps"]}
 
 
@@ -839,13 +889,16 @@ def rounded_alpha(radius: int, gain: float = 1.0, ox: str = "W/2", oy: str = "H/
     return body if gain == 1.0 else "%s*%.2f" % (body, gain)
 
 
-def clip_filters(c: dict, src: int, i: int, fps, total: int) -> tuple:
+def clip_filters(c: dict, src: int, i: int, fps, total: int, draft: bool = False) -> tuple:
     """The filters of one clip cutaway: ([filter strings], the label of its stream). The stream is `total` frames of 1080x1920 gbrap, the clip's picture on the
     entry's frames `start_frame` to `end_frame` - 1 and transparent on every other frame (the pip's pattern: no `enable` expression, nothing to be a
     frame off). The clip is conformed to `fps`, plays from the entry's first frame and holds its last frame to the entry's end. The heavy work (the blur,
     the scale) is done on the entry's own frames only, before the stream is padded to the length of the output. `c` holds asset, start_frame, end_frame, mode
     ("cover" or "glass") and, for glass, box {x, y, w, h}, radius, blur, tint ("RRGGBB" or None) and tint_alpha."""
     fw, fh = GLASS_FRAME
+    shadow_dy, shadow_blur = SHADOW_DY, SHADOW_BLUR
+    if draft:      # `c` is already the draft's (`draft_geometry`); the fixed numbers of the look are halved by the same function
+        fw, fh, shadow_dy, shadow_blur = draft_px(fw, True), draft_px(fh, True), draft_px(shadow_dy), draft_px(shadow_blur)
     lo = max(0, c["start_frame"])
     hi = min(c["end_frame"], total) - 1
     n = hi - lo + 1
@@ -868,10 +921,10 @@ def clip_filters(c: dict, src: int, i: int, fps, total: int) -> tuple:
             g.append("color=c=0x%s%02X:s=%dx%d:r=%s,format=gbrap,trim=end_frame=%d,%s[gt%s]" % (c["tint"], alpha, fw, fh, fps, n, clock, k))
             g.append("[%s][gt%s]overlay=0:0:format=gbrp[gl%s]" % (top, k, k))
             top = "gl%s" % k
-        sx, sy = box["x"] + box["w"] / 2.0, box["y"] + SHADOW_DY + box["h"] / 2.0
+        sx, sy = box["x"] + box["w"] / 2.0, box["y"] + shadow_dy + box["h"] / 2.0
         shadow = rounded_alpha(r, SHADOW_ALPHA, "%g" % sx, "%g" % sy, "%g" % (box["w"] / 2.0), "%g" % (box["h"] / 2.0))
         g.append("color=c=black:s=%dx%d:r=1:d=1,geq=lum='%s':cb=128:cr=128,format=gray,gblur=sigma=%g:steps=%d,loop=loop=-1:size=1:start=0,fps=%s,trim=end_frame=%d,%s[sm%s]"
-                 % (fw, fh, shadow, SHADOW_BLUR / 2.0, GBLUR_STEPS, fps, n, clock, k))
+                 % (fw, fh, shadow, shadow_blur / 2.0, GBLUR_STEPS, fps, n, clock, k))
         g.append("color=c=black:s=%dx%d:r=%s,format=gbrp,trim=end_frame=%d,%s[sb%s]" % (fw, fh, fps, n, clock, k))
         g.append("[sb%s][sm%s]alphamerge[sh%s]" % (k, k, k))
         g.append("[%s][sh%s]overlay=0:0:format=gbrp[gd%s]" % (top, k, k))
@@ -904,18 +957,20 @@ def _even(x: float) -> int:
     return max(2, int(round(x / 2.0)) * 2)
 
 
-def glitch_expressions(s: int, i: float, folded: bool = True) -> tuple:
+def glitch_expressions(s: int, i: float, folded: bool = True, draft: bool = False) -> tuple:
     """The two `geq` filter texts of a glitch frame `s` (the output frame number) at intensity `i`: the channel shift and block displacement, then the
     scanline and posterize pass. `folded` writes the terms that hold only `s` or `i` as numbers; unfolded writes them as the arithmetic they are: the
-    same expression, so the two draw the same frame (a test holds that)."""
-    shift = int(js_round(37.8 * i))
-    hh = "mod(floor(X/90)*73856093+floor(Y/240)*19349663+%s,1000)" % (s * 83492791 if folded else "%d*83492791" % s)
+    same expression, so the two draw the same frame (a test holds that). `draft`: the pixel constants (the block sizes, the shift and the displacement) go through
+    `draft_px`, the draft's graph being laid out at half size."""
+    P = draft_px if draft else (lambda v: v)
+    shift = int(js_round(P(37.8) * i))
+    hh = "mod(floor(X/%s)*73856093+floor(Y/%s)*19349663+%s,1000)" % (_g(P(90)), _g(P(240)), s * 83492791 if folded else "%d*83492791" % s)
     if folded:
-        dx = "(mod(floor(Y/32)*7919+%d,997)/997-0.5)*%s+if(gt(%s,830),(mod(%s*7,1000)/1000-0.5)*%s,0)" % (s * 104729, _g(194.4 * i), hh, hh, _g(378 * i))
+        dx = "(mod(floor(Y/%s)*7919+%d,997)/997-0.5)*%s+if(gt(%s,830),(mod(%s*7,1000)/1000-0.5)*%s,0)" % (_g(P(32)), s * 104729, _g(P(194.4) * i), hh, hh, _g(P(378) * i))
         scan = "(1-%s*mod(Y,2))" % _g(0.05 * i)
         q = _g(256 / (256 - 124 * i))
     else:
-        dx = "(mod(floor(Y/32)*7919+%d*104729,997)/997-0.5)*(194.4*%s)+if(gt(%s,830),(mod(%s*7,1000)/1000-0.5)*(378*%s),0)" % (s, _g(i), hh, hh, _g(i))
+        dx = "(mod(floor(Y/%s)*7919+%d*104729,997)/997-0.5)*(%s*%s)+if(gt(%s,830),(mod(%s*7,1000)/1000-0.5)*(%s*%s),0)" % (_g(P(32)), s, _g(P(194.4)), _g(i), hh, hh, _g(P(378)), _g(i))
         scan = "(1-(0.05*%s)*mod(Y,2))" % _g(i)
         q = "(256/(256-124*%s))" % _g(i)
     first = "geq=r='r(clip(X+(%s)+%d,0,W-1),Y)':g='g(clip(X+(%s),0,W-1),Y)':b='b(clip(X+(%s)-%d,0,W-1),Y)'" % (dx, shift, dx, dx, shift)
@@ -923,7 +978,7 @@ def glitch_expressions(s: int, i: float, folded: bool = True) -> tuple:
     return first, second
 
 
-def transition_frame_filters(row: dict, frame: int, i: float, src: str, size: tuple) -> tuple:
+def transition_frame_filters(row: dict, frame: int, i: float, src: str, size: tuple, draft: bool = False) -> tuple:
     """([filter strings], the label of the result) for one frame of a transition: a stream of one frame (`src`, a label without brackets) is drawn with the
     kind's chain, every number a constant (no time expression), every label starting with `tr_`. `row` holds kind, params (the kind's numbers from the data
     file) and, for blur_to_card, color. The picture is planar RGB at full range (gbrp)."""
@@ -931,7 +986,7 @@ def transition_frame_filters(row: dict, frame: int, i: float, src: str, size: tu
     p, kind, f = row["params"], row["kind"], "%d" % frame
     out = "tr_f%s" % f
     if kind == "glitch":
-        first, second = glitch_expressions(frame, i)
+        first, second = glitch_expressions(frame, i, True, draft)
         return ["[%s]%s,%s[%s]" % (src, first, second, out)], out
     if kind == "dip":
         lut = "val*%s" % _g(1 - i)
@@ -963,12 +1018,12 @@ def transition_frame_filters(row: dict, frame: int, i: float, src: str, size: tu
     raise Refusal("bad_transition", kind)
 
 
-def transition_stage(cur: str, rows: list, fps, total: int, size: tuple) -> tuple:
+def transition_stage(cur: str, rows: list, fps, total: int, size: tuple, draft: bool = False) -> tuple:
     """([filter strings], the label) of the transitions, drawn on the composed picture `cur` (a label without brackets, planar RGB), under the captions.
     The picture is split in as many branches as there are segments, in output-frame order: a plain run is `trim`med as it is, each frame of a transition is
     its own one-frame segment drawn with the kind's chain (`transition_frame_filters`), and a `concat` joins them and retimes once on the frame grid
     (`settb`, then the frame number: the retime of R3-11). No frame is added or removed. `rows` are the plan's transitions (frames sorted, never overlapping);
-    every label the stage writes starts with `tr_`."""
+    every label the stage writes starts with `tr_`. `draft`: the plan is a draft's (`draft_geometry`), `size` its size, the glitch's pixel constants halved."""
     frames = sorted((f, i, r) for r in rows for f, i in r["frames"])
     segs, pos = [], 0
     for f, i, r in frames:
@@ -988,7 +1043,7 @@ def transition_stage(cur: str, rows: list, fps, total: int, size: tuple) -> tupl
             outs.append("[tr_p%d]" % k)
             continue
         g.append("%s[tr_t%d]" % (cut, k))
-        more, label = transition_frame_filters(r, a, i, "tr_t%d" % k, size)
+        more, label = transition_frame_filters(r, a, i, "tr_t%d" % k, size, draft)
         g += more
         outs.append("[%s]" % label)
     g.append("%sconcat=n=%d:v=1:a=0,settb=1/%s,setpts=N[tr_out]" % ("".join(outs), m, fps))
@@ -1373,10 +1428,16 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
     clip cutaways (a normalised clip filling the frame, or in the glass layout, on the entry's frames); the beat frames; the captions. Everything is composed in RGB (gbrp), the recording read as bt709 limited
     range and written back as bt709, tagged with setparams. No path is inside the filter graph.
     """
+    draft = plan.get("draft")      # the draft profile (VQ-P11): the whole graph is laid out at the draft's size; None for a render
+    prepare = None
+    if draft:
+        # The recording is framed as the render frames it (`framing_filter` at the render's size) and scaled once, in the same chain, to the draft's cut size (BASE times its
+        # output size); every pixel value of the geometry below is the render's through `draft_px` (`draft_geometry`), and the overlay frames, drawn at half scale, go in as they are.
+        rw, rh = plan["size"]
+        plan = draft_geometry(plan)
+        prepare = "fps=%s:start_time=0,%s,scale=%d:%d:flags=%s,format=yuv420p" % (plan["fps"], framing_filter(rw, rh, plan["src_matrix"]), plan["size"][0] * BASE, plan["size"][1] * BASE, SWS)
     fps, (w, h) = plan["fps"], plan["size"]
     has_audio = plan["has_audio"]
-    draft = plan.get("draft")      # the draft profile (VQ-P11): laid out at `size` as the render is, the overlay frames read at the draft's size, the file scaled once at the end; None for a render
-    down = "" if not draft else ",scale=%d:%d:flags=%s,format=yuv420p,%s" % (draft["size"][0], draft["size"][1], SWS, TAGS)
     inputs = ["-threads", str(THREADS), *RECORDING_IN, "-i", plan["src"]]    # the decoder's threads: speed only, a decoder is exact whatever the count
     idx, nxt = {}, 1
     for layer, prefix in (("beat", "beat"), ("caption", "cap")):
@@ -1424,7 +1485,7 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
         mix_in = nxt
         nxt += 1
 
-    g = base_graph(plan, audio=not has_audio)
+    g = base_graph(plan, audio=not has_audio, prepare=prepare)
     if sound:
         g += loudness_filters(sound["loudness"], sound.get("measured"), "[%d:a]" % mix_in, "[aout]")
     # The concat's output keeps the microsecond time base, and a retime that divides by it (`setpts=N/(fps*TB)`) truncates: a layer retimed
@@ -1436,7 +1497,7 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
     transitions = plan.get("transitions") or []
     blurs = plan.get("blurs") or []
     if not idx and not pips and not clips and not splits and not transitions and not blurs:
-        g.append("[cvt]%s%s[vout]" % (TAGS, down))
+        g.append("[cvt]%s[vout]" % TAGS)
     else:
         g.append("[cvt]scale=in_range=tv:in_color_matrix=bt709:out_range=pc:flags=%s,format=gbrp[base]" % SWS)
         cur = "base"
@@ -1470,22 +1531,19 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
             g.append("[%s][card%d]overlay=%d:%d:format=gbrp[ob%d]" % (cur, i, p["x"], p["y"], i))
             cur = "ob%d" % i
         for i, c in enumerate(clips):      # the clip cutaway is under the beat layer (its label chip) and over the speaker and any card
-            more, label = clip_filters(c, clip_in[i], i, fps, plan["out_frames"])
+            more, label = clip_filters(c, clip_in[i], i, fps, plan["out_frames"], bool(draft))
             g += more
             g.append("[%s][%s]overlay=0:0:format=gbrp[oc%d]" % (cur, label, i))
             cur = "oc%d" % i
         for layer in ("beat", "caption"):
             if layer == "caption" and transitions:      # the transitions are drawn on everything under the captions, which stay sharp over them
-                more, cur = transition_stage(cur, transitions, fps, plan["out_frames"], plan["size"])
+                more, cur = transition_stage(cur, transitions, fps, plan["out_frames"], plan["size"], bool(draft))
                 g += more
             if layer in idx:
-                if draft:      # the page was captured at the draft's size: it is scaled up to the frame the graph is laid out in, so every position above is the render's
-                    g.append("[%d:v]format=gbrap,scale=%d:%d:flags=%s[l_%s]" % (idx[layer], w, h, SWS, layer))
-                else:
-                    g.append("[%d:v]format=gbrap[l_%s]" % (idx[layer], layer))
+                g.append("[%d:v]format=gbrap[l_%s]" % (idx[layer], layer))      # a draft's page was captured at the draft's size: it goes in as it is
                 g.append("[%s][l_%s]overlay=0:0:format=gbrp[c_%s]" % (cur, layer, layer))
                 cur = "c_%s" % layer
-        g.append("[%s]scale=in_range=pc:out_range=tv:out_color_matrix=bt709:flags=%s,format=yuv420p,%s%s[vout]" % (cur, SWS, TAGS, down))
+        g.append("[%s]scale=in_range=pc:out_range=tv:out_color_matrix=bt709:flags=%s,format=yuv420p,%s[vout]" % (cur, SWS, TAGS))
 
     graph = ";".join(g)
     if len(graph.encode()) > GRAPH_MAX_BYTES:      # validity: refused here, before any frame is drawn, and not by the operating system
