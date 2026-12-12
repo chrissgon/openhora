@@ -31,22 +31,81 @@ def test_the_label_the_edit_modes_and_the_line_of_the_draft(tmp_path):
     assert got["line"] == ["8 s, 3.0 MiB", "", "", "12.3 s"]
 
 
-def test_the_dialog_draws_a_video_with_the_label_and_a_render_it_button_and_no_draft_over_the_network():
-    page = source("views", "lobby-captions.js")
-    section = page.split("function draftSection")[1].split("async function renderAgain")[0]
-    assert '"video"' in section and "DRAFT_LABEL" in section and "aria-label" in section
-    load = page.split("async function loadDraft")[1].split("function revokeStill")[0]
-    assert load.index("if (!loopback())") < load.index("env.api.videoWatch") and "DRAFT_LAN" in load, "the notice is drawn before anything of the draft is asked"
-    assert 'button("Render it", renderIt' in page
-    foot = page.split("function footer()")[1].split("function draw()")[0]
-    assert "loopback()" in foot.split('"Render it"')[0].rsplit("if (", 1)[1]
-    assert "textContent" not in section
+DIALOG = r"""
+import { createHash } from "node:crypto";
+const sha = (text) => createHash("sha256").update(text).digest("hex");
+const state = { bytes: "the first draft", refuse: null };
+function makeDraft(options = {}) {
+  const calls = [];
+  const o = { host: "127.0.0.1", mode: "draft", ...options };
+  const api = {
+    captionsRead: async (p, t) => { calls.push(["read"]); return { task: t, media: "a1b2c3d4", mode: o.mode, still: null, draft: { name: "draft-0123456789ab.mp4", sha256: "0".repeat(64), size: 3145728, seconds: 8, approved: false }, view: VIEW() }; },
+    videoWatch: async () => { calls.push(["watch"]); return new Blob([state.bytes], { type: "video/mp4" }); },
+    videoDraftApprove: async (p, t, hash) => {
+      calls.push(["approve", hash]);
+      if (state.refuse) throw Object.assign(new Error(state.refuse), { name: "ApiError", status: 409, word: "refused" });
+      return { approved: true, sha256: hash };
+    },
+    videoStill: async () => new Blob(["png"]), videoCatalogue: async () => ({ blocks: [] }),
+    pending: async () => ({ pending: [{ id: 41, kind: "question", task_id: 900 }] }),
+    answer: async (p, id, text) => { calls.push(["answer", id, text]); return {}; },
+    videoRun: async () => { calls.push(["run"]); return { job: "j1" }; },
+    pollJob: async (id) => ({ id, state: "done", result: { started: true } }),
+  };
+  const review = createCaptionReview({ api, project: "proj", entry: () => null, host: () => o.host, refresh: async () => {} });
+  return { review, calls, el: review.el };
+}
+const out = {};
+
+// the draft is waiting: the label, the video of the draft and the button
+const a = makeDraft();
+await a.review.open(900, "draft"); await settle();
+const video = tag(a.el, "video")[0];
+out.drawn = { video: Boolean(video), label: video && video.attrs["aria-label"], text: textOf(a.el).includes("draft: smaller and faster than the final video; changes are asked here"),
+  button: labels(a.el).includes("Render it"), continueButton: labels(a.el).includes("Continue"), watched: a.calls.filter((c) => c[0] === "watch").length };
+
+// Render it approves the hash of the bytes that are on screen, then answers and runs
+a.calls.length = 0;
+click(btn(a.el, "Render it")); await settle();
+out.render = a.calls.filter((c) => c[0] !== "read" && c[0] !== "watch");
+out.shown = sha("the first draft");
+
+// the draft changed between the load and the click: the service refuses the old hash, the page says so and loads the new draft
+state.bytes = "the second draft"; state.refuse = "stale_hash: that is not the draft this video waits at";
+const b = makeDraft();
+await b.review.open(900, "draft"); await settle();
+state.bytes = "the third draft";
+click(btn(b.el, "Render it")); await settle();
+out.stale = { approves: b.calls.filter((c) => c[0] === "approve"), answered: b.calls.some((c) => c[0] === "answer" || c[0] === "run"), notice: textOf(b.el).includes("A newer draft was made"),
+  watches: b.calls.filter((c) => c[0] === "watch").length, open: b.el.open };
+out.second = sha("the second draft");
+
+// over the local network: the notice, no draft API call and no button
+state.refuse = null;
+const lan = makeDraft({ host: "192.168.1.20" });
+await lan.review.open(900, "draft"); await settle();
+out.lan = { notice: textOf(lan.el).includes("watched and approved on this computer's own page"), calls: lan.calls.filter((c) => c[0] === "watch" || c[0] === "approve").length,
+  video: tag(lan.el, "video").length, button: labels(lan.el).includes("Render it") };
+
+// not at the draft: no draft section
+const review = makeDraft({ mode: "review" });
+await review.review.open(900, "review"); await settle();
+out.review = { video: tag(review.el, "video").length, button: labels(review.el).includes("Render it"), watched: review.calls.filter((c) => c[0] === "watch").length };
+console.log(JSON.stringify(out));
+"""
 
 
-def test_render_it_reads_then_approves_the_hash_it_read_then_answers_and_runs():
-    body = source("views", "lobby-captions.js").split("async function renderIt")[1].split("function draftSection")[0]
-    assert body.index("videoDraftApprove(project(), task)") < body.index("videoDraftApprove(project(), task, read.draft.sha256)") < body.index('"continue"') < body.index("videoRun")
-    assert 'modeNow() !== "draft"' in body and "loopback()" in body
+@needs_node
+def test_the_dialog_at_the_draft_draws_the_label_the_video_and_render_it_and_approves_the_hash_that_was_shown(tmp_path):
+    from test_interface_captions import PRELUDE
+    got = run_node(tmp_path, PRELUDE.replace("const out = {};\n", "") + DIALOG)
+    assert got["drawn"] == {"video": True, "label": "draft: smaller and faster than the final video; changes are asked here", "text": True, "button": True, "continueButton": False, "watched": 1}
+    assert got["render"][0] == ["approve", got["shown"]]
+    assert [c[0] for c in got["render"]][:3] == ["approve", "answer", "run"], "approve the shown draft, then answer, then run"
+    assert got["stale"]["approves"] == [["approve", got["second"]]], "the hash approved is the one of the bytes loaded, never one read again at the click"
+    assert got["stale"]["answered"] is False and got["stale"]["notice"] is True and got["stale"]["watches"] == 2 and got["stale"]["open"] is True
+    assert got["lan"] == {"notice": True, "calls": 0, "video": 0, "button": False}
+    assert got["review"] == {"video": 0, "button": False, "watched": 0}
 
 
 def test_the_api_and_the_permissions_name_the_new_write_and_the_list_names_the_draft_state():

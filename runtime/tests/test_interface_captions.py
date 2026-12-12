@@ -375,26 +375,26 @@ FOOTER = PRELUDE + r"""
 // Continue: answer, then run, then poll, in that order, then close and refresh
 const a = make({ allowed: null });
 await a.review.open(900, "review"); await settle();
-click(btn(a.el, "Continue: render the video")); await settle();
+click(btn(a.el, "Continue")); await settle();
 out.continue = { order: a.calls.filter((c) => ["answer", "run", "poll"].includes(c[0])), refreshed: a.refreshed.n, open: a.el.open };
 // with no open review decision nothing is sent
 const none = make({ pendings: [{ id: 5, kind: "effect", task_id: 900 }, { id: 6, kind: "question", task_id: 901 }] });
 await none.review.open(900, "review"); await settle();
-click(btn(none.el, "Continue: render the video")); await settle();
+click(btn(none.el, "Continue")); await settle();
 out.none = { sent: none.calls.filter((c) => ["answer", "run", "poll"].includes(c[0])), text: textOf(byClass(none.el, "wb-cr-notice")[0]), open: none.el.open, noReview: NO_REVIEW };
 // a run that did not start keeps the dialog open with the sentence, and the list is refreshed
 const held = make();
 held.o.runResult = { started: false, reason: "no post file" };
 await held.review.open(900, "review"); await settle();
-click(btn(held.el, "Continue: render the video")); await settle();
+click(btn(held.el, "Continue")); await settle();
 out.held = { open: held.el.open, text: textOf(byClass(held.el, "wb-cr-notice")[0]), refreshed: held.refreshed.n };
 // mode gate: after an edit, the line and Render again; before an edit neither
 const g = make({ mode: "gate" });
 await g.review.open(900, "gate"); await settle();
-out.gateBefore = { labels: labels(g.el).filter((l) => ["Continue: render the video", "Render again"].includes(l)), line: textOf(g.el).includes(GATE_LINE) };
+out.gateBefore = { labels: labels(g.el).filter((l) => ["Continue", "Render again"].includes(l)), line: textOf(g.el).includes(GATE_LINE) };
 click(word(g.el, "a")); await settle();
 click(btn(g.el, "Save the word")); await settle();
-out.gateAfter = { labels: labels(g.el).filter((l) => ["Continue: render the video", "Render again"].includes(l)), line: textOf(g.el).includes(GATE_LINE) };
+out.gateAfter = { labels: labels(g.el).filter((l) => ["Continue", "Render again"].includes(l)), line: textOf(g.el).includes(GATE_LINE) };
 click(btn(g.el, "Render again")); await settle();
 out.render = g.calls.filter((c) => ["run", "poll"].includes(c[0]));
 out.gateLine = GATE_LINE;
@@ -435,7 +435,7 @@ out.askAgain = ask.calls.filter((c) => c[0] === "edit").length;
 const askContinue = make({ allowed: ALL.slice() });
 await askContinue.review.open(900, "review"); await settle();
 askContinue.o.allowed = ALL.filter((x) => x !== "answer");
-click(btn(askContinue.el, "Continue: render the video")); await settle();
+click(btn(askContinue.el, "Continue")); await settle();
 out.askContinue = askContinue.calls.filter((c) => ["answer", "run"].includes(c[0])).length;
 console.log(JSON.stringify(out));
 """
@@ -454,7 +454,7 @@ def test_continue_answers_then_runs_the_gate_offers_render_again_and_a_null_mode
     assert got["readOnly"]["labels"] == ["Close"] and got["readOnly"]["line"] is True and got["readOnly"]["words"] == 9, "a read-only review draws no button but Close and its words are plain text"
     assert got["winsLabels"] == ["Close"], "the service's mode wins over the one the page asked for"
     assert not any(l in got["noEdit"] for l in ("Cut it", "Keep it", "Remove", "Add an animation", "Drop the overlay", "Save the word")), "no edit control without captions-edit"
-    assert "Continue: render the video" in got["noEdit"], "Continue needs answer and video-run, not captions-edit"
+    assert "Continue" in got["noEdit"], "Continue needs answer and video-run, not captions-edit"
     assert got["noAnswer"] == [] and got["noRunReview"] == []
     assert got["noRun"] == {"labels": [], "continues": []}
     assert got["editOnly"] is True

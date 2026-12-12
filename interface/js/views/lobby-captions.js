@@ -13,7 +13,7 @@ import { hostOf, onLoopback, LAN_MEDIA } from "../cards/deliver.js";
 import {
   selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation,
   fieldsOf, paramsOf, WHY_TEXT, canEdit, RETAKE_REASONS, retakeState, wordsText,
-  audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, draftLine, audioSfxRemoveEdit, soundView, importLine,
+  audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, DRAFT_STALE_LINE, blobSha256, draftLine, audioSfxRemoveEdit, soundView, importLine,
   slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
 } from "./lobby-captions-model.js";
 
@@ -106,6 +106,7 @@ export function createCaptionReview(env) {
   let failure = "";            // the sentence of a refusal, as it came
   let stillUrl = "";
   let draftUrl = "";           // VQ-P11-2: the blob address of the draft the video waits at (this computer's own page only)
+  let draftSha = "";           // the sha256 of the bytes on screen: what "Render it" approves, nothing else
   let draftLine_ = "";         // a plain line about the draft (why it is not shown)
   let sawDraft = false;        // the video waited at its draft in this dialog, so an edit means a new draft is asked for
   let stillLine = "";
@@ -140,6 +141,7 @@ export function createCaptionReview(env) {
   function revokeDraft() {
     if (draftUrl) URL.revokeObjectURL(draftUrl);
     draftUrl = "";
+    draftSha = "";
   }
 
   async function loadDraft(mine) {
@@ -155,6 +157,9 @@ export function createCaptionReview(env) {
     try {
       const blob = await env.api.videoWatch(project(), task, { signal: control ? control.signal : undefined });
       if (mine !== generation) return;
+      const sha = await blobSha256(blob);
+      if (mine !== generation) return;
+      draftSha = sha;
       draftUrl = URL.createObjectURL(blob);
     } catch (e) {
       if (mine === generation) draftLine_ = failureText(e);
@@ -363,9 +368,13 @@ export function createCaptionReview(env) {
     draw();
     let ok = false;
     try {
-      const read = await env.api.videoDraftApprove(project(), task);
-      if (mine !== generation) return;
-      await env.api.videoDraftApprove(project(), task, read.draft.sha256);
+      if (!draftSha) {      // the page could not tell which draft is on screen: it approves nothing
+        failure = "This page could not read the draft it shows, so it cannot approve it.";
+        busy = false;
+        draw();
+        return;
+      }
+      await env.api.videoDraftApprove(project(), task, draftSha);      // exactly the bytes that were shown, never a hash read again at the click
       if (mine !== generation) return;
       const listed = await env.api.pending(project());
       const rows = Array.isArray(listed) ? listed : (listed && Array.isArray(listed.pending) ? listed.pending : []);
@@ -384,6 +393,10 @@ export function createCaptionReview(env) {
     } catch (e) {
       if (mine !== generation) return;
       failure = failureText(e);
+      if (/stale_hash|draft_changed|draft_missing/.test(failure)) {      // a newer draft (or none) than the one on screen: say so and show what is there now
+        notice = DRAFT_STALE_LINE;
+        failure = "";
+      }
     }
     busy = false;
     if (env.refresh) await env.refresh();
@@ -1096,7 +1109,7 @@ export function createCaptionReview(env) {
     const mode = modeNow();
     const foot = h("div", { class: "wb-cr-footer" });
     if (mode === "review" && may("answer") && may("video-run")) {
-      foot.append(button("Continue: render the video", continueVideo, { extra: "pui-solid pui-theme", busyLabel: true }));
+      foot.append(button("Continue", continueVideo, { extra: "pui-solid pui-theme", busyLabel: true }));
     }
     if (mode === "draft" && may("video-draft-approve") && may("answer") && may("video-run") && loopback()) {
       foot.append(button("Render it", renderIt, { extra: "pui-solid pui-theme", busyLabel: true }));
