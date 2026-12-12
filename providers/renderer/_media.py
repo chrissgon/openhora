@@ -147,6 +147,30 @@ def probe(ffprobe: str, path: str, timeout: float = 60, *, video_codecs=VIDEO_CO
             "color_range": v.get("color_range"), "bytes": size, "audio_codec": audio[0]["codec_name"] if audio else None}
 
 
+def probe_audio(ffprobe: str, path: str, demuxer: str, field: str, timeout: float = 60) -> dict:
+    """{codec, rate, channels, seconds} of the first audio stream of a file read as `demuxer` (an audio-only probe: `probe` needs a video stream). Any picture stream (a cover)
+    is ignored and never mapped. A file with no audio stream, or that cannot be read, is `audio_type`; `seconds` is the container's own figure, or None when it gives none."""
+    argv = [ffprobe, "-v", "error", "-protocol_whitelist", "file", "-f", demuxer] + (["-enable_drefs", "0"] if demuxer == "mov" else []) + ["-show_streams", "-show_format", "-of", "json", path]
+    try:
+        out, _ = run(argv, timeout)
+        info = json.loads(out)
+        audio = [x for x in info["streams"] if x.get("codec_type") == "audio"]
+        a = audio[0]
+        rate, channels = int(a["sample_rate"]), int(a["channels"])
+    except (ToolError, ValueError, KeyError, TypeError, IndexError):
+        raise Refusal("audio_type", field) from None
+    seconds = None
+    for raw in ((info.get("format") or {}).get("duration"), a.get("duration")):
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value) and value >= 0:
+            seconds = round(value, 3)
+            break
+    return {"codec": a.get("codec_name"), "rate": rate, "channels": channels, "seconds": seconds}
+
+
 def silencedetect(ffmpeg: str, path: str, duration: float, noise_db: float = -35, min_seconds: float = 0.3,
                   timeout: float = 600) -> list:
     """Silence intervals [{start, end}] of the recording's audio; an interval still open at the end closes there."""
@@ -646,19 +670,37 @@ def base_graph(plan: dict, *, source: str = "[0:v:0]", prepare=None, base: int =
             g.append("%strim=start_frame=%d:end_frame=%d,setpts=PTS-STARTPTS,%s,setsar=1,format=yuv420p[v%d]" % (src_v[k], a, b, zf, k))
         cat_in.append("[v%d]" % k)
         if has_audio:
-            # a few milliseconds of fade at each end of a range, so that a cut never clicks; the length stays, so sound and
-            # picture stay in step
-            d = min(fade, (b - a) / fps / 2)
-            g.append("[0:a:0]aresample=async=1:first_pts=0,atrim=start=%.6f:end=%.6f,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=%.4f,afade=t=out:st=%.6f:d=%.4f[a%d]"
-                     % (a / fps, b / fps, d, (b - a) / fps - d, d, k))
+            g.append(voice_range(fps, fade, a, b, k))
             cat_in.append("[a%d]" % k)
     g.append("%sconcat=n=%d:v=1:a=%d[cv]%s" % ("".join(cat_in), n, 1 if has_audio else 0, "[ca]" if has_audio else ""))
-    if has_audio and plan.get("echoes"):      # an aside's echo, on the joined sound (`echo_filters`); a plan with none is what it always was
-        g += echo_filters(plan["echoes"], fps, "[ca]", "[ce]")
-        g.append("[ce]aformat=sample_rates=48000:channel_layouts=stereo[aout]")
-    elif has_audio:
-        g.append("[ca]aformat=sample_rates=48000:channel_layouts=stereo[aout]")
+    if has_audio:
+        g += voice_tail(plan, "[ca]", "[aout]")
     return g
+
+
+def voice_range(fps, fade: float, a: int, b: int, k: int) -> str:
+    """The filter that cuts kept range k (source frames a to b) out of the recording's sound, labelled `[a<k>]`: a few milliseconds of fade at each end, so that a cut
+    never clicks; the length stays, so sound and picture stay in step. One source of the voice's bytes: `base_graph` and `voice_graph` both use it."""
+    d = min(fade, (b - a) / fps / 2)
+    return ("[0:a:0]aresample=async=1:first_pts=0,atrim=start=%.6f:end=%.6f,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=%.4f,afade=t=out:st=%.6f:d=%.4f[a%d]"
+            % (a / fps, b / fps, d, (b - a) / fps - d, d, k))
+
+
+def voice_tail(plan: dict, src: str, out: str) -> list:
+    """What comes after the joined sound `src` in the voice's chain: an aside's echo (`echo_filters`; a plan with none is what it always was), then the sample format,
+    ending at the label `out`."""
+    if plan.get("echoes"):
+        return echo_filters(plan["echoes"], plan["fps"], src, "[ce]") + ["[ce]aformat=sample_rates=48000:channel_layouts=stereo%s" % out]
+    return ["%saformat=sample_rates=48000:channel_layouts=stereo%s" % (src, out)]
+
+
+def voice_graph(plan: dict, out: str) -> list:
+    """The voice alone as an audio-only graph (the first half of the sound mix, VQ-P5): the same per-range filters as the picture's graph makes (`voice_range`),
+    joined by an audio `concat` and ending, through `voice_tail`, at the label `out`. The recording is input 0."""
+    fps, fade, kept = plan["fps"], plan["fade"], plan["kept"]
+    g = [voice_range(fps, fade, a, b, k) for k, (a, b) in enumerate(kept)]
+    g.append("%sconcat=n=%d:v=0:a=1[ca]" % ("".join("[a%d]" % k for k in range(len(kept))), len(kept)))
+    return g + voice_tail(plan, "[ca]", out)
 
 
 # The glass layout of the cutaway page (`blocks/oh/cutaway/renderat.html`, `drawGlass`), drawn by the filter graph for a clip. The look values (blur, tint alpha,
@@ -894,6 +936,173 @@ def blur_stage(cur: str, rows: list, fps, total: int) -> tuple:
     return g, "bk_out"
 
 
+# ---------------------------------------------------------------- the sound mix (VQ-P5)
+
+SAMPLE_RATE = 48000                  # the rate of everything the mix touches: the library's files, the mix and the encode
+AUDIO_THREADS = 1                    # the audio passes: one thread each (decoder, filter graph), so the same bytes come out at any core count (C9)
+MIX_FORMAT = "pcm_f32le"             # the mix is written as 32-bit float WAV: a sum at unity can pass 0 dBFS, and an integer file would clip what the loudness pass has not yet scaled
+LOUDNORM_KEYS = ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+LOUDNORM_TP_MIN = -9.0               # loudnorm's own range for the true-peak target is -9 to 0 dB
+PASS_SECONDS_MIN = 30                # the least time a pass of the mix is given, whatever is left of the render's
+
+
+def samples_of(seconds: float) -> int:
+    """The sample a time falls on at SAMPLE_RATE."""
+    return int(round(seconds * SAMPLE_RATE))
+
+
+def sample_of_frame(frame: int, fps) -> int:
+    """The sample a frame of the output starts on."""
+    return int(round(frame * SAMPLE_RATE / float(fps)))
+
+
+def _lin(db: float) -> float:
+    return 10.0 ** (db / 20.0)
+
+
+def ducked_bed(bed: dict, ramp_seconds: float, dropouts: list, total: int, src: str, key: str, out: str) -> list:
+    """The bed's filters from the label `src` (a stream of `total` samples: the looped file, cut to the output's length) to `out`: its gain, then the silences of
+    `dropouts` ({start, end} in seconds, each a flat stretch of exact zero, a ramp of `ramp_seconds` on the sound on either side of it; the stream is cut with `atrim`
+    and joined again by `concat`, so no expression of time is in the graph), then the sidechain compressor keyed on `key` (the voice: the duck is set on the bed and
+    never on the voice, the registry's relation). The dip is `depth_db`: the compressor's `mix` is 1 - 10^(-depth/20), the dip it reaches while the voice is well over
+    the threshold, and the voice is raised by `key_gain_db` before the detector so that ordinary speech is."""
+    duck = bed["duck"]
+    g = ["%saformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo,volume=%gdB[bg]" % (src, SAMPLE_RATE, bed["gain_db"])]
+    cur = "[bg]"
+    seq, pos = [], 0
+    for row in dropouts:
+        a, z = max(pos, min(total, samples_of(row["start"]))), min(total, samples_of(row["end"]))
+        if z <= a:
+            continue
+        if a > pos:
+            seq.append(("p", pos, a))
+        seq.append(("s", a, z))
+        pos = z
+    if seq:
+        if total > pos:
+            seq.append(("p", pos, total))
+        ramp = samples_of(ramp_seconds)
+        passing = [x for x in seq if x[0] == "p"]
+        g.append("[bg]asplit=%d%s" % (len(passing), "".join("[bp%d]" % i for i in range(len(passing)))))
+        labels, pi = [], 0
+        for n, (kind, a, z) in enumerate(seq):
+            label = "[bq%d]" % n
+            if kind == "p":
+                r = min(ramp, (z - a) // 2)
+                fades = ""
+                if r and n > 0:             # after a silence: the sound ramps up
+                    fades += ",afade=t=in:st=0:d=%.8f" % (r / float(SAMPLE_RATE))
+                if r and n + 1 < len(seq):  # before a silence: the sound ramps down
+                    fades += ",afade=t=out:st=%.8f:d=%.8f" % ((z - a - r) / float(SAMPLE_RATE), r / float(SAMPLE_RATE))
+                g.append("[bp%d]atrim=start_sample=%d:end_sample=%d,asetpts=PTS-STARTPTS%s%s" % (pi, a, z, fades, label))
+                pi += 1
+            else:
+                g.append("anullsrc=r=%d:cl=stereo,aformat=sample_fmts=fltp,atrim=end_sample=%d,asetpts=PTS-STARTPTS%s" % (SAMPLE_RATE, z - a, label))
+            labels.append(label)
+        g.append("%sconcat=n=%d:v=0:a=1[bd]" % ("".join(labels), len(labels)))
+        cur = "[bd]"
+    g.append("%svolume=%.6f[kk]" % (key, _lin(duck["key_gain_db"])))
+    g.append("%s[kk]sidechaincompress=level_in=1:threshold=%.9f:ratio=%g:attack=%g:release=%g:makeup=1:mix=%.9f%s"
+             % (cur, _lin(duck["threshold_db"]), duck["ratio"], duck["attack_ms"], duck["release_ms"], 1.0 - _lin(-duck["depth_db"]), out))
+    return g
+
+
+def mix_argv(ffmpeg: str, plan: dict, out_name: str = "mix.wav") -> list:
+    """Pass A of the sound (VQ-P5): the whole audio mix of the render as one WAV (32-bit float, 48 kHz stereo), the length of the output. `plan["audio"]` holds
+    `bed` (None, or {item, gain_db, duck}: the library's file looped and cut to the output's length, set under the voice by `ducked_bed`), `sfx` (rows {id, item,
+    frame, gain_db}), `files` ({item: {path, samples}}), `dropouts` ({start, end} in seconds) and `ramp_seconds`. The voice is the picture's graph's own
+    (`voice_graph`) and first in the sum; every other input is delayed to its sample (`adelay` in samples) and summed at unity with `amix` (`normalize=0`: nothing is
+    averaged). One thread everywhere and the bit-exact flags: the same argv gives the same bytes at any core count. No path is inside the filter graph."""
+    a = plan["audio"]
+    total = sample_of_frame(plan["out_frames"], plan["fps"])
+    inputs = ["-threads", str(AUDIO_THREADS), *RECORDING_IN, "-i", plan["src"]]
+    bed, rows = a.get("bed"), a.get("sfx") or []
+    idx, nxt = {}, 1
+    for item in ([bed["item"]] if bed else []) + [r["item"] for r in rows]:
+        if item not in idx:
+            inputs += ["-f", "wav", "-protocol_whitelist", "file", "-i", a["files"][item]["path"]]
+            idx[item] = nxt
+            nxt += 1
+    fmt = "aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo" % SAMPLE_RATE
+    g = voice_graph(plan, "[vv]")
+    mixed = []
+    if bed:
+        g.append("[vv]asplit=2[vm][vk]")
+        mixed.append("[vm]")
+        g.append("[%d:a]%s,aloop=loop=-1:size=%d:start=0,atrim=end_sample=%d,asetpts=PTS-STARTPTS[bl]" % (idx[bed["item"]], fmt, a["files"][bed["item"]]["samples"], total))
+        g += ducked_bed(bed, a["ramp_seconds"], a.get("dropouts") or [], total, "[bl]", "[vk]", "[bdk]")
+        mixed.append("[bdk]")
+    elif rows:
+        mixed.append("[vv]")
+    uses = {}
+    for r in rows:
+        uses[r["item"]] = uses.get(r["item"], 0) + 1
+    for item, count in uses.items():
+        if count > 1:
+            g.append("[%d:a]%s,asplit=%d%s" % (idx[item], fmt, count, "".join("[x%d_%d]" % (idx[item], i) for i in range(count))))
+    seen = {}
+    for i, r in enumerate(rows):
+        n = seen[r["item"]] = seen.get(r["item"], -1) + 1
+        head = "[x%d_%d]" % (idx[r["item"]], n) if uses[r["item"]] > 1 else "[%d:a]%s," % (idx[r["item"]], fmt)
+        delay = sample_of_frame(r["frame"], plan["fps"])
+        g.append("%s%svolume=%gdB[sx%d]" % (head, ("adelay=delays=%dS:all=1," % delay) if delay else "", r["gain_db"], i))
+        mixed.append("[sx%d]" % i)
+    if len(mixed) > 1:
+        g.append("%samix=inputs=%d:duration=first:dropout_transition=0:normalize=0,aformat=sample_fmts=flt:sample_rates=%d:channel_layouts=stereo[mix]"
+                 % ("".join(mixed), len(mixed), SAMPLE_RATE))
+    else:
+        g.append("[vv]aformat=sample_fmts=flt:sample_rates=%d:channel_layouts=stereo[mix]" % SAMPLE_RATE)
+    graph = ";".join(g)
+    if len(graph.encode()) > GRAPH_MAX_BYTES:
+        raise Refusal("graph_too_long", "mix")
+    return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-filter_threads", str(AUDIO_THREADS), "-filter_complex_threads", str(AUDIO_THREADS),
+            *inputs, "-filter_complex", graph, "-map", "[mix]", "-c:a", MIX_FORMAT, "-ar", str(SAMPLE_RATE), "-ac", "2", "-map_metadata", "-1", "-map_chapters", "-1",
+            "-fflags", "+bitexact", "-flags:a", "+bitexact", "-f", "wav", out_name]
+
+
+def loudnorm_target(loud: dict) -> tuple:
+    """(integrated LUFS, true-peak dB) the master aims at: the asked values, the true peak `aac_margin_db` lower (AAC can overshoot what the filter leaves) and
+    never under loudnorm's own floor."""
+    return float(loud["integrated_lufs"]), max(LOUDNORM_TP_MIN, float(loud["true_peak_db"]) - float(loud["aac_margin_db"]))
+
+
+def measure_argv(ffmpeg: str, path: str, loud: dict) -> list:
+    """Pass B: loudnorm's first pass over the mix, the measurement printed as JSON on stderr (`parse_loudnorm`), nothing written."""
+    i, tp = loudnorm_target(loud)
+    return [ffmpeg, "-hide_banner", "-nostats", "-nostdin", "-threads", str(AUDIO_THREADS), "-filter_threads", str(AUDIO_THREADS), "-f", "wav", "-protocol_whitelist", "file",
+            "-i", path, "-vn", "-af", "loudnorm=I=%g:TP=%g:LRA=%g:print_format=json" % (i, tp, loud["lra"]), "-f", "null", "-"]
+
+
+def parse_loudnorm(stderr: str) -> dict:
+    """{input_i, input_tp, input_lra, input_thresh, target_offset} (floats) from loudnorm's JSON block in ffmpeg's stderr. A block that is missing, or a value that is
+    missing or not finite (a mix with no sound at all measures `-inf`), is `tool_failed`."""
+    blocks = re.findall(r"\{[^{}]*\}", stderr, re.S)
+    try:
+        doc = json.loads(blocks[-1])
+        out = {k: float(doc[k]) for k in LOUDNORM_KEYS}
+    except (IndexError, ValueError, KeyError, TypeError):
+        raise ToolError("tool_failed", "ffmpeg") from None
+    if not all(math.isfinite(v) for v in out.values()):
+        raise ToolError("tool_failed", "ffmpeg")
+    return out
+
+
+def measure_loudness(ffmpeg: str, path: str, loud: dict, timeout: float) -> dict:
+    _, err = run(measure_argv(ffmpeg, path, loud), max(PASS_SECONDS_MIN, timeout))
+    return parse_loudnorm(err)
+
+
+def loudness_filters(loud: dict, measured, src: str, out: str) -> list:
+    """The master (VQ-P5): loudnorm in linear mode with the values pass B measured (without them, a dry run's argv, loudnorm measures for itself), then back to 48 kHz
+    stereo (loudnorm works at 192 kHz)."""
+    i, tp = loudnorm_target(loud)
+    text = "loudnorm=linear=true:I=%g:TP=%g:LRA=%g" % (i, tp, loud["lra"])
+    if measured:
+        text += ":measured_I=%.2f:measured_TP=%.2f:measured_LRA=%.2f:measured_thresh=%.2f:offset=%.2f" % (
+            measured["input_i"], measured["input_tp"], measured["input_lra"], measured["input_thresh"], measured["target_offset"])
+    return ["%s%s,aresample=%d,aformat=sample_rates=%d:channel_layouts=stereo%s" % (src, text, SAMPLE_RATE, SAMPLE_RATE, out)]
+
+
 def compose_argv(ffmpeg: str, plan: dict) -> list:
     """The whole render as one ffmpeg command, built as a list. `plan` holds:
 
@@ -901,7 +1110,9 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
       source frame grid at `fps`, layers (a subset of ["beat", "caption"]), frames_dir (relative to the working folder),
       pips [{asset, kind, start_frame, end_frame, x, y, w, h, radius}], splits [{start_frame, end_frame, crop {x, y, w, h}, at {x, y}}] (optional),
       out_frames, max_bytes, out_name (relative), and, only when a clip
-      cutaway is drawn, clips [{asset, start_frame, end_frame, mode, ...}] (`clip_filters`).
+      cutaway is drawn, clips [{asset, start_frame, end_frame, mode, ...}] (`clip_filters`). A plan with sound (`has_audio`) also holds
+      `audio` {mix_file, loudness, measured}: the sound is not cut from the recording here but read from the WAV that pass A wrote (`mix_argv`), and
+      mastered by loudnorm in linear mode with what pass B measured (`measure_loudness`; None in a dry run).
 
     The picture, from the bottom: the cut recording (the speaker, full frame, as without a pip); for each pip layout the asset (an image,
     or a clip when `kind` is "clip") scaled to its card box and masked to a rounded rectangle, over the speaker on the beat's frames; for each split
@@ -952,8 +1163,15 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
         inputs += clip_input("mov", "h264") + ["-i", c["asset"]]
         clip_in.append(nxt)
         nxt += 1
+    sound = plan["audio"] if has_audio else None
+    if sound:      # the mix pass A wrote (a WAV, read as one, from a file only)
+        inputs += ["-f", "wav", "-protocol_whitelist", "file", "-i", sound["mix_file"]]
+        mix_in = nxt
+        nxt += 1
 
-    g = base_graph(plan)
+    g = base_graph(plan, audio=not has_audio)
+    if sound:
+        g += loudness_filters(sound["loudness"], sound.get("measured"), "[%d:a]" % mix_in, "[aout]")
     # The concat's output keeps the microsecond time base, and a retime that divides by it (`setpts=N/(fps*TB)`) truncates: a layer retimed
     # on its own then lands a frame off at an edge whose number is not divisible by three at 30 fps. The picture is retimed once, here,
     # on the frame grid (`settb`, then the frame number), before it splits into the plain path and the crop path, and every layer is

@@ -616,3 +616,48 @@ def test_the_renders_answer_keeps_blurs_drawn_through_sanitise_and_refuses_a_mal
         with pytest.raises(Refusal) as caught:
             D.sanitise(dict(base, blurs_drawn=bad), D.RESULT_SCHEMAS["render"])
         assert caught.value.code == "container_result_invalid"
+
+
+# ---------------------------------------------------------------- the sound mix's host side (VQ-P5)
+
+def test_the_hosts_render_takes_only_the_audio_verbs_own_file_names_and_stages_them(world, tmp_path):
+    good = tmp_path / "audio-0123456789ab.wav"
+    good.write_bytes(b"RIFF" + b"\0" * 40)
+    other = tmp_path / "tone.wav"
+    other.write_bytes(b"RIFF" + b"\0" * 40)
+    for item, path in (("calm", other), ("Calm", good), ("x" * 33, good)):
+        rc, out, err = dry_render(world, tmp_path, "--audio", "%s=%s" % (item, path))
+        assert rc == 1 and err.startswith("refused: bad_audio"), (item, err)
+    rc, out, err = dry_render(world, tmp_path, "--audio-sha256", "Bad=" + "0" * 64)
+    assert rc == 1 and err.startswith("refused: bad_audio"), err
+    rc, out, err = dry_render(world, tmp_path, "--audio", "calm=%s" % good, "--audio-sha256", "calm=" + "0" * 64)
+    assert rc == 0, err
+    words = out["command"]
+    assert any(w.startswith("calm=") and "/audio/calm" in w for w in words) and ("calm=" + "0" * 64) in words
+    assert world.runs() == []                                         # a dry run starts no container
+
+
+def test_the_renders_answer_keeps_the_audio_drawn_and_the_measured_loudness_and_refuses_a_malformed_one():
+    base = {"ok": True, "dry_run": True, "out_seconds": 4.0, "out_frames": 120, "frame_jobs": 3, "jobs": 3, "time_limit_seconds": 60, "layers": ["beat"],
+            "beats_drawn": [], "beats_dropped": [], "effects_dropped": [], "unmatched_beats": [], "mentions": [], "fonts": {}, "blocks": {}, "blocks_sha256": "0" * 64,
+            "estimated_bytes": 1000}
+    schema = D.RESULT_SCHEMAS["render"]
+    assert "audio_drawn" not in D.sanitise(base, schema) and "loudness_measured" not in D.sanitise(base, schema)
+    drawn = {"sfx": [{"id": "cut-1", "event": "cut", "item": "whoosh", "frame": 150}], "dropouts": [[10, 25]], "loudness": {"integrated_lufs": -14, "true_peak_db": -1}}
+    kept = D.sanitise(dict(base, audio_drawn=drawn, loudness_measured={"input_i": -20.5, "input_tp": -3.0}), schema)
+    assert kept["audio_drawn"] == drawn and kept["loudness_measured"] == {"input_i": -20.5, "input_tp": -3.0}
+    for bad in (dict(drawn, sfx=[dict(drawn["sfx"][0], frame="150")]), dict(drawn, dropouts=[[1, 2, 3]]), dict(drawn, dropouts=[[1]] * 201), dict(drawn, sfx=[drawn["sfx"][0]] * 1001),
+                dict(drawn, loudness={"integrated_lufs": "-14", "true_peak_db": -1}), "x"):
+        with pytest.raises(Refusal) as caught:
+            D.sanitise(dict(base, audio_drawn=bad), schema)
+        assert caught.value.code == "container_result_invalid"
+    dropped = [{"id": "s%d" % k, "reason": "sfx_beat_dropped"} for k in range(1, 100)] + [{"id": "b%d" % k, "reason": "x"} for k in range(297)]
+    assert len(D.sanitise(dict(base, effects_dropped=dropped), schema)["effects_dropped"]) == 396      # 297 of the earlier kinds and 99 sound effects
+
+
+def test_the_audio_normalise_answer_is_closed_and_the_verb_is_a_common_one():
+    schema = D.RESULT_SCHEMAS["audio-normalise"]
+    answer = {"ok": True, "file": "audio-0123456789ab.wav", "sha256": "0" * 64, "source_sha256": "1" * 64, "seconds": 1.5, "bytes": 288044}
+    assert D.sanitise(dict(answer, extra="x"), schema) == answer
+    with pytest.raises(Refusal):
+        D.sanitise(dict(answer, seconds="1.5"), schema)

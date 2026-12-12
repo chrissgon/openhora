@@ -20,8 +20,11 @@ needs_ffmpeg = pytest.mark.skipif(not K.HAVE_FFMPEG, reason=K.SKIP_MEDIA)
 INSTAGRAM = json.loads(K.INSTAGRAM.read_text())
 
 
+MIX = {"mix_file": "mix.wav", "loudness": {"integrated_lufs": -14, "true_peak_db": -1, "aac_margin_db": 0.5, "lra": 11}, "measured": {"input_i": -22.4, "input_tp": -3.1, "input_lra": 5.2, "input_thresh": -33.0, "target_offset": 0.4}}      # the sound of a plan with sound: the WAV pass A wrote, the master's target and what pass B measured
+
+
 def plain_plan():
-    return {"src": "/in/recording", "fps": 30, "size": [1080, 1920], "has_audio": True, "src_matrix": "bt709", "kept": [[25, 94], [121, 226], [249, 306]],
+    return {"audio": MIX, "src": "/in/recording", "fps": 30, "size": [1080, 1920], "has_audio": True, "src_matrix": "bt709", "kept": [[25, 94], [121, 226], [249, 306]],
             "layers": ["beat", "caption"], "frames_dir": "frames", "pips": [], "pip_size": 380, "out_frames": 231, "max_bytes": 300000000,
             "out_name": "out.mp4", "zoom": {"mode": "alternate", "factor": 1.1, "push_in": 0.02, "anchor_y": 0.25}, "face": FACE, "anchor": (540.0, 760.0), "fade": 0.015}
 

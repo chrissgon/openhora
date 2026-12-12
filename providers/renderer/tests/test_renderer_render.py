@@ -321,12 +321,16 @@ def test_an_audio_stream_that_starts_late_stays_in_step_with_the_picture_and_the
 
 
 def test_the_graph_starts_both_streams_at_zero_before_it_cuts():
-    graph = _media.compose_argv("ffmpeg", {"src": "/in/recording", "fps": 30, "size": [1080, 1920], "has_audio": True, "src_matrix": "bt709", "kept": [[10, 70]],
+    plan = {"src": "/in/recording", "fps": 30, "size": [1080, 1920], "has_audio": True, "src_matrix": "bt709", "kept": [[10, 70]],
                                            "layers": [], "frames_dir": "frames", "pips": [], "pip_size": 380, "out_frames": 60, "max_bytes": 1000,
                                            "out_name": "o.mp4", "zoom": {"mode": "none", "factor": 1.1, "push_in": 0.0, "anchor_y": 0.25}, "anchor": (540.0, 760.0),
-                                           "face": {"cx": 540, "cy": 900, "w": 600, "h": 560}, "fade": 0.015})
+                                           "face": {"cx": 540, "cy": 900, "w": 600, "h": 560}, "fade": 0.015,
+            "audio": {"mix_file": "mix.wav", "loudness": {"integrated_lufs": -14, "true_peak_db": -1, "aac_margin_db": 0.5, "lra": 11}, "measured": None}}
+    graph = _media.compose_argv("ffmpeg", plan)
     graph = graph[graph.index("-filter_complex") + 1]
-    assert "fps=30:start_time=0" in graph and "aresample=async=1:first_pts=0,atrim=" in graph
+    assert "fps=30:start_time=0" in graph
+    sound = _media.mix_argv("ffmpeg", plan)      # the sound starts at zero in the mix pass, before it cuts
+    assert "aresample=async=1:first_pts=0,atrim=" in sound[sound.index("-filter_complex") + 1]
 
 
 @needs_all
@@ -368,3 +372,63 @@ def test_a_beat_that_names_a_block_the_engine_cannot_draw_is_refused_before_any_
     assert out["beats_drawn"][0]["block"] == "oh:keyword" and not (tmp_path / "never").exists()
     rc, out, err = render_with("oh:keyword", "--blocks-sha256", "0" * 64)
     assert rc == 1 and err.startswith("refused: blocks_changed"), err
+
+
+# ---------------------------------------------------------------- the sound mix (VQ-P5)
+
+def library_file(tmp_path, name, seconds=2):
+    """A file in the library's form made by the verb the host runs (a tone, so it carries sound)."""
+    import _audio
+    src = tmp_path / (name + ".wav")
+    subprocess.run([K.FFMPEG, "-y", "-v", "error", "-nostdin", "-f", "lavfi", "-i", "anoisesrc=c=pink:r=44100:a=0.3:d=%d:seed=3" % seconds, str(src)], check=True, capture_output=True)
+    made = _audio.audio_normalise(source=str(src), out_dir=str(tmp_path / "lib"), ffmpeg=K.FFMPEG, ffprobe=K.FFPROBE, max_bytes=1 << 28)
+    return str(tmp_path / "lib" / made["file"]), made["sha256"]
+
+
+def with_audio(short, tmp_path, audio):
+    doc = json.loads(Path(short["edl"]).read_text())
+    doc["audio"] = audio
+    path = tmp_path / "edl-audio.json"
+    path.write_text(json.dumps(doc))
+    return dict(short, edl=str(path))
+
+
+@needs_all
+def test_the_audio_files_and_the_edit_lists_audio_section_must_agree_and_the_bytes_are_checked(short, tmp_path):
+    files = with_audio(short, tmp_path, {"bed": {"item": "calm"}})
+    bed, digest = library_file(tmp_path, "calm")
+    base = lambda out, *more: K.render_args(files, tmp_path / out, *more, slots=short["slots"])
+    rc, out, err = K.run_verb(*base("o1"))
+    assert rc == 1 and err.startswith("refused: audio_missing calm")
+    rc, out, err = K.run_verb(*base("o2", "--audio", "calm=%s" % bed, "--audio", "extra=%s" % bed))
+    assert rc == 1 and err.startswith("refused: audio_unused extra")
+    rc, out, err = K.run_verb(*base("o3", "--audio", "calm=%s" % bed, "--audio-sha256", "calm=" + "0" * 64))
+    assert rc == 1 and err.startswith("refused: audio_hash calm")
+    rc, out, err = K.run_verb(*base("o4", "--audio", "calm=%s" % bed))
+    assert rc == 1 and err.startswith("refused: audio_hash calm")                  # a file with no digest is refused too
+    plain = tmp_path / "audio-0123456789ab.wav"
+    plain.write_bytes(b"RIFF" + b"\0" * 64)
+    rc, out, err = K.run_verb(*base("o5", "--audio", "calm=%s" % plain, "--audio-sha256", "calm=" + hashlib.sha256(plain.read_bytes()).hexdigest()))
+    assert rc == 1 and err.startswith("refused: audio_type calm")
+
+
+@needs_all
+def test_a_render_without_an_audio_section_is_still_mastered_and_reports_what_pass_b_read(short):
+    result = short["result"]
+    assert "audio_drawn" not in result and set(result["loudness_measured"]) == {"input_i", "input_tp"}
+    assert "mix" in result["seconds"] and "loudness" in result["seconds"]
+
+
+@needs_all
+def test_a_bed_and_effects_are_mixed_in_and_the_answer_names_each_effect_and_silence(short, tmp_path):
+    audio = {"bed": {"item": "calm", "dropouts": "turns"}, "sfx_by_event": {"cut": "ding"}, "sfx": [{"id": "s1", "item": "ding", "word": 2}], "loudness": {"integrated_lufs": -16}}
+    files = with_audio(short, tmp_path, audio)
+    calm, calm_hash = library_file(tmp_path, "calm", 3)
+    ding, ding_hash = library_file(tmp_path, "ding", 1)
+    rc, result, err = K.run_verb(*K.render_args(files, tmp_path / "out", "--audio", "calm=%s" % calm, "--audio", "ding=%s" % ding, "--audio-sha256", "calm=" + calm_hash,
+                                                "--audio-sha256", "ding=" + ding_hash, slots=short["slots"]))
+    assert rc == 0, err
+    drawn = result["audio_drawn"]
+    assert drawn["loudness"] == {"integrated_lufs": -16, "true_peak_db": -1} and any(r["id"] == "s1" and r["event"] == "word" and r["item"] == "ding" for r in drawn["sfx"])
+    assert all(len(d) == 2 and d[0] < d[1] for d in drawn["dropouts"])
+    assert result["output"]["duration"] == pytest.approx(short["result"]["output"]["duration"], abs=0.1)
