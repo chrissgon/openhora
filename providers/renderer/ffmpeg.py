@@ -48,8 +48,11 @@ Verbs (every verb prints one JSON object on stdout; diagnostics on stderr, the f
         allowlist entry (or hf-runtime/staged/<id>.json, with --stage or when the name is taken). Without --confirmed it prints the plan only.
         With --port, one of our own tier-B ports (blocks/hf/<name>/gsap.html) is measured the same way and its determinism record is written into its
         block.json, then the blocks are pinned again: no registry row, no NOTICE entry, no download. A port is drawn by the ffmpeg engine only with that record.
+  audio-normalise --in FILE --out DIR
+        One audio file (WAV, FLAC, Ogg, MP3 or M4A, told from its first bytes) as the sound library's form, for a render's `--audio`: DIR/audio-<sha12>.wav, PCM 16-bit, 48 kHz,
+        stereo, at most 600 s, mode 0400, named by its own bytes. Prints the file, its path, sha256, seconds, the input's sha256 and whether it was already there.
   render --edl EDL --beats BEATS --in VIDEO --out DIR --platform-file F --vocabulary V [--asset SLOT=FILE]...
-         [--asset-sha256 SLOT=HEX]... [--jobs 3] [--cpuset 0-3] [--dry-run] [--time-limit S] [--cover-out PNG --cover-offset-ms N]
+         [--asset-sha256 SLOT=HEX]... [--audio ITEM=FILE]... [--audio-sha256 ITEM=HEX]... [--jobs 3] [--cpuset 0-3] [--dry-run] [--time-limit S] [--cover-out PNG --cover-offset-ms N]
         Writes DIR/render-<sha12>.mp4 (mode 0400, never rewritten) and prints its sha256, bytes and seconds. `--out` may name a path
         ending in .mp4: its folder is used, the file name is always content-addressed. --dry-run prints the exact docker command.
   storyboard (--post FILE --checker SCRIPT | --beat FILE) --vocabulary V --out DIR [--face-box X,Y,W,H] [--color TOKEN=#RRGGBB]... [--font ROLE=ID[:WEIGHT]]...
@@ -116,6 +119,7 @@ import _frames  # noqa: E402
 import _media  # noqa: E402
 import _render  # noqa: E402
 from _browser import NotConfigured  # noqa: E402
+from _host import AUDIO_FILE, AUDIO_ITEM  # noqa: E402
 from _host import (COMMON_HANDLERS, COVER_MAX_BYTES, CRASH_CODES, dropped_asset_slots, MAX_RECORDING_BYTES, MAX_SMALL_FILE, STILL_MAX_BYTES, Job, Usage,  # noqa: E402,F401
                    add_common_parsers, add_limits, emit, finish_render, opt, stage_blocks, verb_align, verb_analyse, verb_base,
                    verb_check_documents, verb_cover, verb_still, verb_verify)
@@ -263,6 +267,14 @@ def verb_admit_port(args) -> dict:
 def verb_render(args) -> dict:
     asset_files = {slot_key(k): v for k, v in pairs(args.asset, "--asset").items()}
     asset_hashes = {slot_key(k): v for k, v in pairs(args.asset_sha256, "--asset-sha256").items()}
+    audio_files, audio_hashes = pairs(args.audio, "--audio"), pairs(args.audio_sha256, "--audio-sha256")
+    for item, path in audio_files.items():      # a library file is the verb's own output: the item a library id, the file named audio-<sha12>.wav, the 12 hex the digest's start
+        named = AUDIO_FILE.fullmatch(os.path.basename(path))
+        if not AUDIO_ITEM.fullmatch(item) or named is None or (item in audio_hashes and not audio_hashes[item].startswith(named.group(1))):
+            raise Refusal("bad_audio", item[:32])
+    for item in audio_hashes:                   # a digest with no file is a mistake, not something to ignore
+        if not AUDIO_ITEM.fullmatch(item) or item not in audio_files:
+            raise Refusal("bad_audio", "audio-sha256")
     if (args.cover_out is None) != (args.cover_offset_ms is None):
         raise Usage("--cover-out and --cover-offset-ms go together")
     if args.cpuset is not None:
@@ -299,6 +311,10 @@ def verb_render(args) -> dict:
             inner += ["--asset", "%s=%s" % (slot, job.stage("assets/" + slot, path, data["limits"]["asset_max_bytes"]))]
         for slot, digest in sorted(asset_hashes.items()):
             inner += ["--asset-sha256", "%s=%s" % (slot, digest)]
+        for item, path in sorted(audio_files.items()):
+            inner += ["--audio", "%s=%s" % (item, job.stage("audio/" + item, path, data["limits"]["audio_max_bytes"]))]
+        for item, digest in sorted(audio_hashes.items()):
+            inner += ["--audio-sha256", "%s=%s" % (item, digest)]
         if args.cover_out:
             inner += ["--cover-out", D.MOUNT_OUT + "/cover.png", "--cover-offset-ms", str(args.cover_offset_ms)]
         if args.dry_run:
@@ -438,6 +454,8 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--vocabulary", required=True)
     sp.add_argument("--asset", action="append", metavar="SLOT=FILE")
     sp.add_argument("--asset-sha256", action="append", metavar="SLOT=HEX")
+    sp.add_argument("--audio", action="append", metavar="ITEM=FILE", help="a library file the edit list's `audio` section names, as audio-normalise wrote it (audio-<sha12>.wav)")
+    sp.add_argument("--audio-sha256", action="append", metavar="ITEM=HEX", help="that file's sha256")
     sp.add_argument("--jobs", type=int, default=3)
     sp.add_argument("--cpuset", help="pin the containers to these cores, for example 0-3")
     sp.add_argument("--dry-run", action="store_true")

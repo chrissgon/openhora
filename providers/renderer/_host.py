@@ -40,6 +40,8 @@ ASSET_SHEET_MAX_TILES = 36              # the most pictures one `asset-sheet` ca
 ASSET_SHEET_COLUMNS = 6                 # a tile's column is 1 to this
 ASSET_SHEET_MAX_BYTES = 32 * 1024 * 1024         # the largest contact sheet the host keeps
 ASSET_FILE = re.compile(r"asset-([0-9a-f]{12})\.(png|mp4)")
+AUDIO_FILE = re.compile(r"audio-([0-9a-f]{12})\.wav")      # a normalised library file (`_audio.AUDIO_FILE`, which the image holds)
+AUDIO_ITEM = re.compile(r"[a-z0-9-]{1,32}")                   # a library id, as the edit list's `audio` section names it
 SCAN_MAX_ASSETS = 6                      # the most pictures and clips one `scan` call takes (= `_scan.MAX_ASSETS`, which the image holds, and runtime/media_stock.py MAX_FULL)
 SCAN_TIMEOUT = 600                       # the scan container's deadline (validity: the inner budget is 480 s); a scan that times out fails alone, never a normalisation
 SCAN_LANG = "eng+por+spa"                # the languages Tesseract reads: English, Portuguese and Spanish (the maintainer's answer P9-2, 2026-11-26); their data is in the image
@@ -470,6 +472,53 @@ def verb_asset_sheet(args) -> dict:
                 "rows": rows, "replayed": replayed, "image": {"id": job.image["id"], "tag": job.image["tag"]}}
 
 
+def check_normalise_answer(result: dict, source_sha256: str) -> None:
+    """The `audio-normalise` answer (already through the closed schema), untrusted, before its file is fetched: the name is `audio-<12 hex>.wav` and the 12 hex are the start of
+    the file's sha256, which is 64 hex, and `source_sha256` is the hash the HOST made of the input it staged (the container's word about its input is not taken). Raises
+    `container_result_invalid`."""
+    bad = Refusal("container_result_invalid", "audio-normalise")
+    named = AUDIO_FILE.fullmatch(result.get("file") or "")
+    digest = result.get("sha256", "")
+    if named is None or not re.fullmatch(r"[0-9a-f]{64}", digest) or named.group(1) != digest[:12] or result.get("source_sha256") != source_sha256:
+        raise bad
+
+
+def check_normalise_file(result: dict, candidate: str) -> None:
+    """The file the container wrote, fetched and hashed (`Job.collect`), against its answer: exactly the library's form (`_audio.library_facts`: the one 44-byte header), at most
+    `_audio.MAX_SAMPLES` samples, as long and as big as the answer says. Raises `container_result_invalid`."""
+    import _audio
+    size = os.path.getsize(candidate)
+    facts = _audio.library_facts(_assets.head_bytes(candidate, _audio.HEADER_BYTES), size)
+    if facts is None or facts["samples"] > _audio.MAX_SAMPLES or abs(facts["seconds"] - result.get("seconds", -1)) > 0.001 or result.get("bytes") != size:
+        raise Refusal("container_result_invalid", "audio-normalise")
+
+
+def verb_audio_normalise(args) -> dict:
+    """One audio file made into the library's form (`_audio.py`, in the common image): `--in` is staged (a reference store's file is refused before a container is asked for),
+    the container writes `audio-<sha12>.wav`. The host reads the answer as untrusted: the name must be the file's own hash (`check_normalise_answer`), the container's hash of its
+    input must be the host's own hash of the staged copy, the file is hashed on the way out, its header must be the library's form and as long as the answer says
+    (`check_normalise_file`), and it gets its final name in `--out` only then (mode 0400, never over another file)."""
+    import _audio
+    refuse_reference(args.input, "audio")
+    data = load_data()
+    cap, out_dir = data["limits"]["audio_input_max_bytes"], os.path.abspath(args.out)
+    with Job(args, 300, "audio-normalise") as job:
+        job.max_entries = _audio.MAX_ENTRIES
+        staged = job.stage("audio/source", args.input, cap)
+        source_sha256 = _media.sha256_file(job.staged["audio/source"])      # the host's own hash of the bytes the container is given
+        result = job.run(["audio-normalise", "--in", staged, "--out", D.MOUNT_OUT], "audio-normalise")
+        check_normalise_answer(result, source_sha256)
+        digest = result["sha256"]
+        candidate = os.path.join(job.root, "candidate.wav")
+        job.collect(result["file"], candidate, max_bytes=data["limits"]["audio_max_bytes"], mode=0o400, expect_sha256=digest)
+        check_normalise_file(result, candidate)
+        os.makedirs(out_dir, mode=0o700, exist_ok=True)
+        final = os.path.join(out_dir, result["file"])
+        outcome = D.copy_out(candidate, final, max_bytes=data["limits"]["audio_max_bytes"], mode=0o400, expect_sha256=digest, exclusive=True)
+        return {"ok": True, "file": result["file"], "path": final, "sha256": digest, "seconds": result["seconds"], "source_sha256": result["source_sha256"],
+                "replayed": outcome == "replayed", "image": {"id": job.image["id"], "tag": job.image["tag"]}}
+
+
 def check_scan_answer(result: dict, files: dict, kinds: dict) -> list:
     """The assets of a `scan` answer (already through the closed schema) checked again, the answer being untrusted: the set of slots is the one asked, each file is the staged
     name, the kind is the file's own, the counts are consistent, every code, kind, scheme and host is in its closed form. Returns the rows sorted by slot, or raises
@@ -632,7 +681,7 @@ def verb_scan(args) -> dict:
 
 
 COMMON_HANDLERS = {"analyse": verb_analyse, "base": verb_base, "align": verb_align, "check": verb_check_documents, "cover": verb_cover,
-                   "still": verb_still, "preview": verb_preview, "verify": verb_verify, "asset-sheet": verb_asset_sheet, "scan": verb_scan}
+                   "still": verb_still, "preview": verb_preview, "verify": verb_verify, "asset-sheet": verb_asset_sheet, "audio-normalise": verb_audio_normalise, "scan": verb_scan}
 COMMON_VERBS = tuple(COMMON_HANDLERS)
 
 
@@ -751,6 +800,10 @@ def add_common_parsers(sub) -> None:
     sp.add_argument("--mode", required=True, choices=("preview", "full"), help="preview: check and tile small pictures and clips; full: normalise the picked ones too")
     sp.add_argument("--fps", type=int, default=_media.CLIP_FPS_DEFAULT, help="the constant frame rate a clip is written at in full mode, 24 to 60 (default 30)")
     sp.add_argument("--out", required=True, help="the folder that gets sheet.png and, in full mode, asset-<sha12>.png")
+    sp = sub.add_parser("audio-normalise")
+    add_limits(sp)
+    sp.add_argument("--in", dest="input", required=True, help="one audio file (WAV, FLAC, Ogg, MP3 or M4A; told from its first bytes, never its name; at most 600 s)")
+    sp.add_argument("--out", required=True, help="the folder that gets audio-<sha12>.wav")
     sp = sub.add_parser("scan")
     add_limits(sp)
     sp.add_argument("--asset", action="append", metavar="SLOT=FILE", help="a normalised picture or clip as asset-sheet --mode full wrote it, asset-<sha12>.png or .mp4 (at most 6)")

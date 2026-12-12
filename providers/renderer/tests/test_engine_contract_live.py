@@ -91,14 +91,14 @@ def code_of(out, err: str):
     return m.group(1) if m else None
 
 
-def in_image(image, args, folder, mode="rw", entrypoint="ffmpeg", timeout=1800):
-    """One command of the image's own tools, with no network, on a folder mounted at /out. Returns its stdout."""
+def in_image(image, args, folder, mode="rw", entrypoint="ffmpeg", timeout=1800, stream="stdout"):
+    """One command of the image's own tools, with no network, on a folder mounted at /out. Returns its stdout, or its stderr with stream="stderr"."""
     argv = ["docker", "run", "--rm", "--network", "none", "--entrypoint", entrypoint, "-v", "%s:/out:%s" % (folder, mode)]
     if sys.platform.startswith("linux"):
         argv += ["--user", "%d:%d" % (os.getuid(), os.getgid())]
     done = subprocess.run([*argv, image["id"], *args], capture_output=True, text=True, timeout=timeout)
     assert done.returncode == 0, done.stderr[-2000:]
-    return done.stdout
+    return done.stderr if stream == "stderr" else done.stdout
 
 
 def docker_info(fmt: str) -> str:
@@ -214,7 +214,7 @@ class Lab:
             return d / "edl.json", d / "beats.json", json.loads((d / "edl.json").read_text())
         return self.cached(("docs", name), make)
 
-    def render(self, engine, tag, recording, edl, beats, cpus=4, cpuset="0-3", blocks=None, memory=False, timeout=3600, passed_ok=True, assets=None, extra_env=None):
+    def render(self, engine, tag, recording, edl, beats, cpus=4, cpuset="0-3", blocks=None, memory=False, timeout=3600, passed_ok=True, assets=None, extra_env=None, audio=None):
         """One render through the engine's host, the way a person runs it. `blocks` is a test blocks folder (RENDERER_TEST=1); the
         committed blocks otherwise. `memory` samples the containers and counts OOM kills. Leaves nothing: the run is checked clean before it returns."""
         self.need(engine)
@@ -228,6 +228,8 @@ class Lab:
         args += ["--jobs", 2]
         for slot, picture in sorted((assets or {}).items()):
             args += ["--asset", "%s=%s" % (slot, picture)]
+        for item, (path, digest) in sorted((audio or {}).items()):          # the sound library's files, as `audio-normalise` wrote them
+            args += ["--audio", "%s=%s" % (item, path), "--audio-sha256", "%s=%s" % (item, digest)]
         figures, started = None, time.monotonic()
         if memory:
             with C.Sampler() as sampler:
@@ -508,6 +510,45 @@ def test_f14_the_carousel_over_the_blurred_shot_and_the_card_over_the_sharp_one_
     assert len(got) == doc["out_frames"] and inside and blurred <= inside
     assert [f for f in range(len(got)) if f not in inside and got[f] != want[f]] == []
     assert any(got[f] != want[f] for f in blurred)          # the speaker's shot is blurred over the carousel's span
+
+
+# ---------------------------------------------------------------- F15 the sound mix: a bed ducked under the voice, two effects, the loudness (VQ-P5, C3, C9)
+
+def library_audio(lab, name, args):
+    """A file of the sound library made by the host's own `audio-normalise` verb from a lavfi tone or noise: (path, sha256)."""
+    src = lab.folder / ("%s-source.wav" % name)
+    in_image(lab.common, ["-y", "-v", "error", "-nostdin", *args, "/out/%s-source.wav" % name], lab.folder)
+    rc, out, err = host("ffmpeg", "audio-normalise", "--in", src, "--out", lab.folder / ("lib-" + name))
+    assert rc == 0, err
+    return out["path"], out["sha256"]
+
+
+@legs("F15", ("ffmpeg",))
+def test_f15_a_bed_under_the_voice_with_two_effects_is_one_sha256_at_four_and_at_two_cpus_and_the_master_is_at_the_asked_loudness(engine, lab):
+    """VQ-P5, C3, C9. The short case with an `audio` section (a pink-noise bed that ducks under the voice, a default effect at each cut and an effect on a word), rendered at 4 and
+    at 2 cpus: one sha256. The image's ebur128 reads the master at -14 LUFS (+-1) and a true peak of -1 dBTP or lower, and the answer names the effects and the loudness asked."""
+    lab.need(engine)
+    rec, edl_file, beats, doc = lab.short()
+    bed = library_audio(lab, "bed", ["-f", "lavfi", "-i", "anoisesrc=c=pink:r=44100:a=0.3:d=4:seed=11"])
+    ding = library_audio(lab, "ding", ["-f", "lavfi", "-i", "sine=f=880:d=0.4:r=44100"])
+    edl = dict(doc, audio={"bed": {"item": "bed"}, "sfx_by_event": {"cut": "ding"}, "sfx": [{"id": "s1", "item": "ding", "word": 2}]})
+    audio_edl = K.write_json(lab.folder / "edl-f15.json", edl)
+    audio = {"bed": bed, "ding": ding}
+    runs = [lab.render(engine, "f15-a-" + engine, rec, audio_edl, beats, 4, "0-3", audio=audio),
+            lab.render(engine, "f15-b-" + engine, rec, audio_edl, beats, 2, "0-1", audio=audio)]
+    for run in runs:
+        assert run.rc == 0, (run.out, run.err[-2000:])
+    if runs[0].out["sha256"] != runs[1].out["sha256"]:
+        listed = [("cpus %s" % s, r.out_dir, Path(r.out["path"]).name, r.out["sha256"]) for s, r in zip(("4", "2"), runs)]
+        pytest.fail("the mixed sound is not independent of the cpu count: %s" % json.dumps(C.mismatch_report(lab.runner(), listed), indent=1))
+    drawn = runs[0].out["audio_drawn"]
+    assert drawn == runs[1].out["audio_drawn"] and {r["id"] for r in drawn["sfx"]} >= {"s1", "cut-1"} and drawn["loudness"] == {"integrated_lufs": -14, "true_peak_db": -1}
+    assert runs[0].out["loudness_measured"]["mode"] in ("linear", "limited") and {"input_i", "input_tp"} <= set(runs[0].out["loudness_measured"])
+    folder = Path(runs[0].out["path"]).parent
+    log = in_image(runs[0].out["image"], ["-hide_banner", "-nostats", "-i", "/out/" + Path(runs[0].out["path"]).name, "-af", "ebur128=peak=true", "-f", "null", "-"], folder, mode="ro", timeout=600, stream="stderr")
+    summary = log[log.rindex("Summary:"):]
+    lufs, peak = float(re.search(r"I:\s+(-?[0-9.]+) LUFS", summary).group(1)), float(re.search(r"Peak:\s+(-?[0-9.]+) dBFS", summary).group(1))
+    assert abs(lufs + 14) <= 1.0 and peak <= -1.0, (lufs, peak)
 
 
 # ---------------------------------------------------------------- F13 the caption block a video chooses (P2a)

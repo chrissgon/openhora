@@ -6,9 +6,11 @@
      (V9b-5a, a normalised MP4 from `asset-sheet`, told from a picture by its first bytes) is checked and probed, never served to a page;
   3. the HTML presets are drawn frame by frame on the output timeline by the pinned browser over the DevTools pipe (a clip cutaway's page draws
      only its label);
-  4. one ffmpeg command cuts the recording and composes everything (a clip cutaway included, under the beat layer): H.264 + AAC, 1080x1920,
-     faststart, bt709 tagged, capped by `-fs`;
-  5. ffprobe checks the file against the platform's video spec; it is written as render-<sha12>.mp4, O_EXCL, mode 0400.
+  4. a recording with sound first has its sound made (VQ-P5): pass A writes the whole mix (the voice cut as the picture is, and, when the edit list has an
+     `audio` section, the bed ducked under it and the effects at their frames) as `mix.wav`, pass B measures it with loudnorm; both run while the frames are drawn;
+  5. one ffmpeg command cuts the recording and composes everything (a clip cutaway included, under the beat layer): H.264 + AAC (the master: loudnorm in linear mode
+     over `mix.wav`, -14 LUFS and -1 dBTP unless the project says otherwise), 1080x1920, faststart, bt709 tagged, capped by `-fs`;
+  6. ffprobe checks the file against the platform's video spec; it is written as render-<sha12>.mp4, O_EXCL, mode 0400.
 
 A render that goes past its time limit is stopped (the browser's process group and ffmpeg's are killed). Standard library.
 """
@@ -22,10 +24,12 @@ import struct
 import tempfile
 import time
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 import _advice
 import _alpha_gate
 import _assets
+import _audio
 import _blocks
 import _cdp
 import _edl
@@ -82,7 +86,19 @@ def font_urls_of(data, edl, font_serve) -> dict:
     return urls
 
 
-def compose_plan(data, edl, timeline, assets, platform, src, frames_rel="frames") -> dict:
+def audio_plan(data, timeline, files) -> dict:
+    """The compose plan's `audio` key (`_media.mix_argv`, `_media.compose_argv`) for a recording with sound: the mix file's name in the working folder, the master's
+    loudness (the edit list's, else the data file's default) and, when the timeline has an `audio` section, its bed, effect rows, silences and the library's files
+    (`files`, as `_audio.load_files` returns them: {item: {path, samples, ...}}). `measured` is None until pass B has run."""
+    mix = timeline.get("audio")
+    plan = {"mix_file": "mix.wav", "loudness": dict(mix["loudness"]) if mix else dict(data["audio"]["loudness"]), "measured": None}
+    if mix:
+        plan.update(bed=mix["bed"], sfx=mix["sfx"], dropouts=mix["dropouts"], ramp_seconds=data["audio"]["dropout"]["ramp_seconds"],
+                    files={item: {"path": f["path"], "samples": f["samples"]} for item, f in (files or {}).items()})
+    return plan
+
+
+def compose_plan(data, edl, timeline, assets, platform, src, frames_rel="frames", audio_files=None) -> dict:
     _layout.pip_cards(data, timeline, assets)      # a pip with no room is taken out of the timeline here, before any frame is drawn
     _layout.split_layouts(data, timeline)      # after the pips (pip_cards resets every caption's band); a split with no caption room is taken out here
     pips = []
@@ -118,6 +134,8 @@ def compose_plan(data, edl, timeline, assets, platform, src, frames_rel="frames"
         plan["blurs"] = [dict(r, params=data["backdrop"]["blur"], color=edl["theme"]["colors"]["bg"]) for r in timeline["blurs"]]
     if timeline.get("echoes") and plan["has_audio"]:
         plan["echoes"] = timeline["echoes"]          # an aside's echo, on the joined sound: the plan of a render with none has no such key
+    if plan["has_audio"]:
+        plan["audio"] = audio_plan(data, timeline, audio_files)      # every render with sound is mixed and mastered (decision 4 of VQ-P5); a recording with none has no such key
     return plan
 
 
@@ -235,7 +253,7 @@ def clip_rows(data: dict, timeline: dict, assets: dict, colors=None) -> list:
 
 
 def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, asset_files, asset_sha256s, ffmpeg, ffprobe, browser,
-           jobs=3, dry_run=False, time_limit=None, cover_out=None, cover_offset_ms=None, blocks_dir=None, blocks_sha256=None, fonts_directory=None,
+           audio_files=None, audio_sha256s=None, jobs=3, dry_run=False, time_limit=None, cover_out=None, cover_offset_ms=None, blocks_dir=None, blocks_sha256=None, fonts_directory=None,
            scratch=None, vendor=None, hf_registry=None, log=lambda m: None) -> dict:
     started = time.time()
     data, edl, beats, platform, vocab, allow = load_documents(edl_path, beats_path, platform_path, vocabulary_path, fonts_directory)
@@ -260,6 +278,9 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     assets = _frames.load_assets(picture_files, asset_sha256s, limits)
     assets.update(load_clips(clip_files, asset_sha256s, limits, ffmpeg, ffprobe))
 
+    # the sound library: every item the edit list's `audio` section names has a file, every file is named, each is the library's form and the digest the caller gave
+    audio_loaded = _audio.load_files(edl.get("audio"), audio_files or {}, audio_sha256s or {}, limits["audio_max_bytes"])
+
     catalogue = _blocks.load_catalogue(blocks_dir or _blocks.BLOCKS_DIR, blocks_sha256)
     block_advice = []
     templates, names = _blocks.templates_for(catalogue, ENGINE, timeline, vocab, with_caption=bool(timeline["captions"]), advice=block_advice,
@@ -282,8 +303,10 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
 
     out_seconds = edl["out_frames"] / edl["fps"]
     limit = time_limit_for(data, out_seconds, time_limit)
-    plan = compose_plan(data, edl, timeline, assets, platform, os.path.abspath(src))
+    plan = compose_plan(data, edl, timeline, assets, platform, os.path.abspath(src), audio_files=audio_loaded)
     argv = _media.compose_argv(ffmpeg, plan)
+    if plan["has_audio"]:
+        _media.mix_argv(ffmpeg, plan)      # built once here, before anything is drawn, so that its refusals (graph_too_long, a file the plan lacks) come first and a dry run sees them
     outdir = os.path.abspath(os.path.dirname(out) if out.endswith(".mp4") else out)
     _, jobs_list = _frames.frame_jobs(timeline, edl["out_frames"])
     estimate = scratch_estimate(len(jobs_list), limits, plan["max_bytes"])
@@ -291,7 +314,7 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     summary = {"ok": True, "dry_run": bool(dry_run), "out_dir": outdir, "out_seconds": round(out_seconds, 3), "out_frames": edl["out_frames"],
                "frame_jobs": len(jobs_list), "jobs": jobs, "time_limit_seconds": limit, "layers": plan["layers"],
                "beats_drawn": [{"id": e["id"], "preset": e["preset"], "block": e["block"], "start_frame": e["start_frame"], "end_frame": e["end_frame"]} for e in timeline["beats"]],
-               "beats_dropped": timeline["dropped"], **({"assets_dropped": sorted(dropped_only)} if dropped_only else {}), **({"beats_dropped_reasons": timeline["dropped_reasons"]} if timeline.get("dropped_reasons") else {}), "effects_dropped": timeline["effects_dropped"], **_transition_summary(timeline), **_blur_summary(timeline), "unmatched_beats": beats["unmatched"], "mentions": docs["mentions"],
+               "beats_dropped": timeline["dropped"], **({"assets_dropped": sorted(dropped_only)} if dropped_only else {}), **({"beats_dropped_reasons": timeline["dropped_reasons"]} if timeline.get("dropped_reasons") else {}), "effects_dropped": timeline["effects_dropped"], **_transition_summary(timeline), **_blur_summary(timeline), **_audio_summary(timeline, edl["fps"]), "unmatched_beats": beats["unmatched"], "mentions": docs["mentions"],
                "fonts": fonts_used, "blocks": {**tpl_hashes, **{n: p["served_sha256"] for n, p in admitted["proofs"].items()}}, "blocks_sha256": catalogue["sha256"],
                "ffmpeg_argv": argv, "estimated_bytes": estimate, **({"hf_proofs": admitted["proofs"]} if admitted["proofs"] else {})}
     if advice:
@@ -306,7 +329,11 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     os.chmod(work, 0o700)
     deadline = started + limit
     timings = {}
+    pool, cancel = ThreadPoolExecutor(max_workers=1), _media.Cancel()
+    sound = None
     try:
+        if plan["has_audio"]:      # the sound's passes (one thread each) run while the frames are drawn: they depend on nothing the page makes
+            sound = pool.submit(_media.sound_passes, ffmpeg, plan, work, lambda: max(1.0, deadline - time.time()), cancel)
         t0 = time.time()
         os.mkdir(os.path.join(work, "assets"), 0o700)
         for slot, a in assets.items():
@@ -325,6 +352,11 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
             t0 = time.time()
             advice = _advice.merge(advice, check_admitted_layer(data, edl, timeline, admitted, frames_dir, ffmpeg))
             timings["gates"] = round(time.time() - t0, 2)
+        passes = None
+        if sound is not None:
+            passes = sound.result()
+            timings.update(passes["seconds"])
+            argv = _media.compose_argv(ffmpeg, plan)      # the measurement (plan["audio"]["measured"]) goes into the master: the argv is made again with it
         t0 = time.time()
         _media.run(argv, deadline - time.time(), cwd=work)
         timings["compose"] = round(time.time() - t0, 2)
@@ -339,15 +371,42 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
         if cover_out is not None:
             cover = make_cover(ffmpeg, final, cover_out, cover_offset_ms or 0, verdict["facts"]["duration"])
     finally:
+        cancel.stop()      # a failure stops the sound's passes at once (their process groups are killed, a pass not yet started is not started), then the folder goes
+        pool.shutdown(wait=True)
         shutil.rmtree(work, ignore_errors=True)
     timings["total"] = round(time.time() - started, 2)
     summary.update({"dry_run": False, "path": final, "sha256": digest, "bytes": verdict["facts"]["bytes"], "replayed": replayed,
                     "output": verdict["facts"], "seconds": timings, "browser": ffacts.get("browser"), "browser_sandbox": ffacts.get("browser_sandbox"),
                     "frames_rendered": ffacts["frames_rendered"], "frames_reused": ffacts["frames_reused"], "cover": cover})
     summary.pop("ffmpeg_argv")
+    if passes:      # what pass B first read of the mix, and how the master was made (`_media.sound_passes`): linear, limited, dynamic or silent
+        summary["loudness_measured"] = loudness_summary(passes)
     if advice:       # only a render that went past a default has the key: any other answer is what it always was
         summary["advice"] = advice
     return summary
+
+
+def loudness_summary(passes: dict) -> dict:
+    """`loudness_measured` for the render's answer: the first measurement of the mix (`input_i`, `input_tp`, omitted for a mix with no sound), the master's `mode` (`linear`,
+    `limited`: a constant gain and a peak limiter went into the mix first, `dynamic`: limited and still not linear, `silent`: nothing was scaled) and, when limited, the
+    limiter's settings."""
+    first, out = passes["first"], {"mode": passes["mode"]}
+    if not first["silent"]:
+        out.update(input_i=first["input_i"], input_tp=first["input_tp"])
+    if passes["limiter"]:
+        out["limiter"] = dict(passes["limiter"])
+    return out
+
+
+def _audio_summary(timeline: dict, fps) -> dict:
+    """`audio_drawn` for the render's answer (VQ-P5): each effect with its event and frame, each silence of the bed as frames, and the loudness asked; only a render whose
+    edit list has an `audio` section has the key (any other answer is what it always was)."""
+    mix = timeline.get("audio")
+    if not mix:
+        return {}
+    return {"audio_drawn": {"sfx": [{"id": r["id"], "event": r["event"], "item": r["item"], "frame": r["frame"]} for r in mix["sfx"]],
+                            "dropouts": [[int(round(d["start"] * fps)), int(round(d["end"] * fps))] for d in mix["dropouts"]],
+                            "loudness": {"integrated_lufs": mix["loudness"]["integrated_lufs"], "true_peak_db": mix["loudness"]["true_peak_db"]}}}
 
 
 def _blur_summary(timeline: dict) -> dict:

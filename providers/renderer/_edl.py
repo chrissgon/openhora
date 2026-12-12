@@ -30,7 +30,8 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 MENTION = re.compile(r"(?<![\w@])@[\w.]{1,30}")
 EDL_KEYS = {"schema_version", "fps", "size", "source", "kept", "out_frames", "words", "captions", "theme", "normalisation", "face_box", "zoom",
-            "proposals"}
+            "proposals", "audio"}
+EDL_REQUIRED = EDL_KEYS - {"audio"}      # `audio` (the sound mix, VQ-P5) is the one optional key: a list written before it has none
 PROPOSAL_REQUIRED = {"id", "kind", "word_from", "word_to", "keep_from", "seconds", "confirmed"}
 PROPOSAL_KEYS = PROPOSAL_REQUIRED | {"default", "reason"}      # `default` and `reason` are optional: a list written before them reads as `keep`
 RETAKE_MODES = ("auto", "propose")
@@ -56,6 +57,19 @@ TRANSITION_KINDS = FFMPEG_TRANSITIONS + PAGE_TRANSITIONS
 TRANSITION_ID = re.compile(r"t[1-9][0-9]?")
 TRANSITIONS_MAX = 99            # validity: a closed document, the id format t1-t99 (runtime/step_media.py)
 BACKDROPS = ("blur", "none")      # the `backdrop` choice of a layout (P4b; the carousel, P4d, is the one preset that declares it: the picture card and the title card draw over the sharp shot since 2026-11-28): `blur` is drawn by ffmpeg at [base]; `none` leaves the sharp shot. A solid colour was removed on 2026-11-28 (the maintainer: only the blur and no background)
+AUDIO_KEYS = {"bed", "sfx_by_event", "sfx", "sfx_off", "loudness"}      # the edit list's `audio` section (VQ-P5), every key optional
+AUDIO_BED_KEYS = {"item", "gain_db", "duck", "dropouts"}
+AUDIO_DUCK_KEYS = {"depth_db", "threshold_db", "ratio", "attack_ms", "release_ms"}
+AUDIO_SFX_KEYS = {"id", "item", "word", "beat", "gain_db"}
+AUDIO_LOUDNESS_KEYS = {"integrated_lufs", "true_peak_db"}
+SFX_EVENTS = ("cut", "card", "keyword", "transition")      # the event kinds that may have a default effect
+AUDIO_ITEM = re.compile(r"[a-z0-9-]{1,32}")                 # a library id: the file's name in the container's job folder
+SFX_ID = re.compile(r"s[1-9][0-9]?")
+SFX_OFF_ID = re.compile(r"cut-[1-9][0-9]{0,4}|(card|keyword)-[a-z0-9][a-z0-9_-]{0,31}|transition-t[1-9][0-9]?")      # the default rows' ids (`resolve_audio`)
+SFX_MAX = 99                    # validity: a closed document, the id format s1-s99
+DROPOUTS_MAX = 99               # validity: a list of word indices, one bounded filter segment each
+AUDIO_RANGES = {"gain_db": (-60, 12), "depth_db": (0, 40), "threshold_db": (-60, 0), "ratio": (1, 20), "attack_ms": (0.01, 2000), "release_ms": (0.01, 9000),
+                "integrated_lufs": (-30, -5), "true_peak_db": (-9, 0)}      # validity: ffmpeg's own ranges (sidechaincompress, loudnorm) and the HyperFrames gain ceiling
 ENTRY_REQUIRED = {"id", "beat", "preset", "params", "word_from", "word_to", "score"}
 ENTRY_KEYS = ENTRY_REQUIRED | {"role", "emphasis", "block"}      # the beat's role and emphasis from the script, and the block that draws it, all optional
 SCRIPT_KEYS = {"title", "loop"}
@@ -342,7 +356,7 @@ def check_edl(edl, data: dict, vocab: dict, fonts: dict, platform=None) -> dict:
     little room; raises Refusal."""
     advice = []
     limits, frame = data["limits"], data["frame"]
-    closed(edl, EDL_KEYS, "edl")
+    closed(edl, EDL_KEYS, "edl", EDL_REQUIRED)
     if edl["schema_version"] == 1:
         raise Refusal("edl_schema_outdated", "edl")      # a version 1 list has no zoom.anchor_y: make it again with `base`
     if edl["schema_version"] != EDL_SCHEMA_VERSION:
@@ -460,6 +474,10 @@ def check_edl(edl, data: dict, vocab: dict, fonts: dict, platform=None) -> dict:
         live_in = [i for i in range(p["word_from"], p["word_to"] + 1) if i in index_set]
         if p["confirmed"] and live_in:
             raise Refusal("confirmed_drop_still_drawn", field)
+    if "audio" in edl:
+        check_audio(edl["audio"], edl, index_set)
+    if "audio" in edl or (edl.get("source") or {}).get("has_audio"):      # every render with sound reads the loudness defaults (the master), not only one with a section
+        check_audio_config(data)
     scan_texts([("transcript", " ".join(w["text"] for w in words))])
     scan_texts(texts)
     return dict({"texts": texts, "mentions": mentions_of(texts), "indices": index_set}, **({"advice": _advice.rows(advice)} if advice else {}))
@@ -560,6 +578,8 @@ def check_beats(beats, edl, vocab: dict) -> dict:
     check_effects(beats.get("effects", []), index_set)
     if "transitions" in beats:
         check_transitions(beats["transitions"], index_set, {e["id"]: e["preset"] for e in beats["overlays"] + beats["layouts"]})
+    if edl.get("audio"):
+        check_audio_beats(edl["audio"], edl, beats, vocab)
     # the script checker's rules of an effect preset (`aside`), held again here: at most one in a video, and never with a punch on its beat
     effect_beats = [e["beat"] for e in beats["overlays"] if vocab["presets"][e["preset"]]["kind"] == "effect"]
     asides = [e["id"] for e in beats["overlays"] if e["beat"] in effect_beats]
@@ -664,6 +684,143 @@ def check_transition_config(data: dict) -> None:
                 raise bad("sigma")
             if not _num(row.get("darken")) or not 0 <= row["darken"] * top <= 1:
                 raise bad("darken")
+
+
+# ---------------------------------------------------------------- the sound mix (VQ-P5)
+
+def _audio_number(v, key: str, field: str) -> None:
+    lo, hi = AUDIO_RANGES[key]
+    if not _num(v) or not lo <= v <= hi:
+        raise Refusal("bad_audio", field)
+
+
+def _audio_item(v, field: str) -> None:
+    if not isinstance(v, str) or not AUDIO_ITEM.fullmatch(v):
+        raise Refusal("bad_audio", field)
+
+
+def check_audio(audio, edl: dict, index_set: set) -> None:
+    """The edit list's `audio` section: a closed object whose every key is optional (`bed`, `sfx_by_event`, `sfx`, `sfx_off`, `loudness`), validity only (no count,
+    length or density cap but the id format's 99 rows). A recording with no sound refuses it as `audio_without_sound`. Every other breach is `bad_audio` naming the
+    field. What needs the beats file (a `beat` anchor, the default rows `sfx_off` names) is `check_audio_beats`."""
+    field = "edl.audio"
+    if not edl["source"]["has_audio"]:
+        raise Refusal("audio_without_sound", field)
+    closed(audio, AUDIO_KEYS, field, set())
+    if "bed" in audio:
+        bed = audio["bed"]
+        closed(bed, AUDIO_BED_KEYS, field + ".bed", {"item"})
+        _audio_item(bed["item"], field + ".bed.item")
+        if "gain_db" in bed:
+            _audio_number(bed["gain_db"], "gain_db", field + ".bed.gain_db")
+        if "duck" in bed:
+            closed(bed["duck"], AUDIO_DUCK_KEYS, field + ".bed.duck", set())
+            for key, v in bed["duck"].items():
+                _audio_number(v, key, "%s.bed.duck.%s" % (field, key))
+        if "dropouts" in bed:
+            d = bed["dropouts"]
+            if d != "turns":
+                if not isinstance(d, list) or len(d) > DROPOUTS_MAX or len(set(d)) != len(d) or not all(_int(i) and i in index_set for i in d):
+                    raise Refusal("bad_audio", field + ".bed.dropouts")
+    if "sfx_by_event" in audio:
+        events = audio["sfx_by_event"]
+        closed(events, set(SFX_EVENTS), field + ".sfx_by_event", set())
+        for key, item in events.items():
+            if item is not None:
+                _audio_item(item, "%s.sfx_by_event.%s" % (field, key))
+    rows = audio.get("sfx", [])
+    if not isinstance(rows, list) or len(rows) > SFX_MAX:
+        raise Refusal("bad_audio", field + ".sfx")
+    seen = set()
+    for k, row in enumerate(rows):
+        f = "%s.sfx[%d]" % (field, k)
+        closed(row, AUDIO_SFX_KEYS, f, {"id", "item"})
+        if not isinstance(row["id"], str) or not SFX_ID.fullmatch(row["id"]) or row["id"] in seen:
+            raise Refusal("bad_audio", f + ".id")
+        seen.add(row["id"])
+        _audio_item(row["item"], f + ".item")
+        if ("word" in row) == ("beat" in row):
+            raise Refusal("bad_audio", f)
+        if "word" in row and (not _int(row["word"]) or row["word"] not in index_set):
+            raise Refusal("bad_audio", f + ".word")
+        if "beat" in row and not isinstance(row["beat"], str):
+            raise Refusal("bad_audio", f + ".beat")
+        if "gain_db" in row:
+            _audio_number(row["gain_db"], "gain_db", f + ".gain_db")
+    off = audio.get("sfx_off", [])
+    if not isinstance(off, list) or len(off) > SFX_MAX or len(set(map(str, off))) != len(off) \
+            or not all(isinstance(i, str) and SFX_OFF_ID.fullmatch(i) for i in off):
+        raise Refusal("bad_audio", field + ".sfx_off")
+    if "loudness" in audio:
+        closed(audio["loudness"], AUDIO_LOUDNESS_KEYS, field + ".loudness", set())
+        for key, v in audio["loudness"].items():
+            _audio_number(v, key, "%s.loudness.%s" % (field, key))
+
+
+def default_row_ids(edl: dict, beats: dict, vocab: dict) -> set:
+    """The ids of the default effect rows the edit list and the beats could make: `cut-<k>` for each join k, `card-<id>` for each overlay beat that is not a
+    keyword, `keyword-<id>` for each keyword beat, `transition-<id>` for each transition row, each only when `sfx_by_event` has an item for its event."""
+    events = (edl.get("audio") or {}).get("sfx_by_event") or {}
+    names = set()
+    if events.get("cut"):
+        names |= {"cut-%d" % k for k in range(1, len(edl["kept"]))}
+    for e in beats["overlays"]:
+        if vocab["presets"][e["preset"]]["kind"] == "overlay":
+            event = "keyword" if e["preset"] == "keyword" else "card"
+            if events.get(event):
+                names.add("%s-%s" % (event, e["id"]))
+    if events.get("transition"):
+        names |= {"transition-%s" % t["id"] for t in beats.get("transitions") or []}
+    return names
+
+
+def check_audio_beats(audio: dict, edl: dict, beats: dict, vocab: dict) -> None:
+    """The parts of the `audio` section that name something of the beats file: an effect's `beat` is the id of an overlay or layout entry, and each id of `sfx_off`
+    is a default row that the edit list and the beats could make (`default_row_ids`). A breach is `bad_audio` naming the field. A beat or a row that the timeline
+    then drops is not a refusal: its effect is not drawn and is reported."""
+    ids = {e["id"] for e in beats["overlays"] + beats["layouts"]}
+    for k, row in enumerate(audio.get("sfx", [])):
+        if "beat" in row and row["beat"] not in ids:
+            raise Refusal("bad_audio", "edl.audio.sfx[%d].beat" % k)
+    known = default_row_ids(edl, beats, vocab)
+    for k, i in enumerate(audio.get("sfx_off", [])):
+        if i not in known:
+            raise Refusal("bad_audio", "edl.audio.sfx_off[%d]" % k)
+
+
+def check_audio_config(data: dict) -> None:
+    """The defaults of `audio` in the data file: only what a filter needs (validity). A breach is `bad_audio_config` naming `audio.<key>`. Nothing here limits how many
+    effects a video has, how loud its bed is or where an effect lands."""
+    cfg = data.get("audio") if isinstance(data, dict) else None
+    if not isinstance(cfg, dict):
+        raise Refusal("bad_audio_config", "audio")
+
+    def bad(key):
+        return Refusal("bad_audio_config", "audio.%s" % key)
+
+    for key in ("bed_gain_db", "sfx_gain_db"):
+        if not _num(cfg.get(key)) or not -60 <= cfg[key] <= 12:
+            raise bad(key)
+    duck = cfg.get("duck")
+    if not isinstance(duck, dict) or set(duck) != AUDIO_DUCK_KEYS:
+        raise bad("duck")
+    for key in AUDIO_DUCK_KEYS:
+        lo, hi = AUDIO_RANGES[key]
+        if not _num(duck[key]) or not lo <= duck[key] <= hi:
+            raise bad("duck." + key)
+    drop = cfg.get("dropout")
+    if not isinstance(drop, dict) or set(drop) != {"fade_out_seconds", "fade_in_seconds", "ramp_seconds"} \
+            or not all(_num(v) and 0 <= v <= 60 for v in drop.values()):
+        raise bad("dropout")
+    loud = cfg.get("loudness")
+    if not isinstance(loud, dict) or set(loud) != {"integrated_lufs", "true_peak_db", "aac_margin_db", "lra"}:
+        raise bad("loudness")
+    for key in ("integrated_lufs", "true_peak_db"):
+        lo, hi = AUDIO_RANGES[key]
+        if not _num(loud[key]) or not lo <= loud[key] <= hi:
+            raise bad("loudness." + key)
+    if not _num(loud["aac_margin_db"]) or not 0 <= loud["aac_margin_db"] <= 6 or not _num(loud["lra"]) or not 1 <= loud["lra"] <= 50:
+        raise bad("loudness")
 
 
 def check_backdrop_config(data: dict) -> None:
@@ -911,7 +1068,8 @@ def resolve_transitions(edl: dict, beats: dict, entries: list, data: dict) -> tu
         if not frames:
             dropped.append({"id": t["id"], "reason": "transition_overlap"})
             continue
-        spans.append({"id": t["id"], "kind": t["kind"], "start_frame": frames[0][0], "end_frame": frames[-1][0] + 1, "frames": frames, "anchor": anchor, "beat": t.get("beat")})
+        spans.append({"id": t["id"], "kind": t["kind"], "start_frame": frames[0][0], "end_frame": frames[-1][0] + 1, "frames": frames, "anchor": anchor, "beat": t.get("beat"),
+                      "j": j})
     spans.sort(key=lambda r: (r["start_frame"], r["end_frame"], int(r["id"][1:])))
     kept, until = [], 0
     for r in spans:
@@ -920,6 +1078,9 @@ def resolve_transitions(edl: dict, beats: dict, entries: list, data: dict) -> tu
             continue
         until = r["end_frame"]
         beat = r.pop("beat")
+        j = r.pop("j")
+        if "audio" in edl:      # the frame an effect lands on (VQ-P5): only a list with an `audio` section has the key, any other timeline is what it was
+            r["anchor_frame"] = j
         if beat is not None and by_id[beat]["preset"] == "cutaway":
             by_id[beat]["transition"] = "cut"
         if r["kind"] == "blur_to_card":
@@ -927,7 +1088,10 @@ def resolve_transitions(edl: dict, beats: dict, entries: list, data: dict) -> tu
         kept.append(r)
     for t, entry in pages:
         entry["transition"] = t["kind"]
-        kept.append({"id": t["id"], "kind": t["kind"], "start_frame": entry["start_frame"], "end_frame": entry["start_frame"], "frames": [], "anchor": "beat"})
+        row = {"id": t["id"], "kind": t["kind"], "start_frame": entry["start_frame"], "end_frame": entry["start_frame"], "frames": [], "anchor": "beat"}
+        if "audio" in edl:
+            row["anchor_frame"] = entry["start_frame"]
+        kept.append(row)
     kept.sort(key=lambda r: (r["start_frame"], r["end_frame"], int(r["id"][1:])))
     return kept, dropped
 
@@ -955,6 +1119,80 @@ def resolve_asides(edl: dict, entries: list, vocab: dict, data: dict) -> tuple:
             echoes.append({"id": e["id"], "start_frame": e["start_frame"], "end_frame": e["end_frame"], "in_gain": row["in_gain"], "out_gain": row["out_gain"],
                            "delays": list(row["delays"]), "decays": list(row["decays"])})
     return grades, echoes
+
+
+def resolve_audio(edl: dict, beats: dict, entries: list, transitions: list, data: dict) -> dict:
+    """The sound mix on the OUTPUT timeline (VQ-P5): {bed, sfx, dropouts, loudness, dropped}. `entries` are the timeline's kept beats and `transitions` its
+    drawn rows (each with `anchor_frame`, which `resolve_transitions` writes when the list has an `audio` section).
+
+    sfx: one row {id, event, item, frame, gain_db} for each default row (an event that has an item in `sfx_by_event`: `cut-<k>` at the first frame of kept range
+    k >= 1, `card-<beat id>` at each kept overlay beat's first frame unless it is a keyword, `keyword-<beat id>` at each kept keyword beat's, `transition-<id>`
+    at each drawn transition's anchor frame), less the ids of `sfx_off`, plus the rows of `sfx` (a `word`: the frame its start falls on; a `beat`: that beat's
+    first frame; a row whose beat the timeline dropped is not drawn and is in `dropped` as `sfx_beat_dropped`), by frame then id.
+    dropouts: the bed's silences {start, end} in seconds of the output, flat from `fade_out_seconds` before to `fade_in_seconds` after the first word of each turn
+    (`turns`: each change of a beat's `role` between consecutive kept beats that have one; or the listed word indices), cut at the video's ends, overlaps merged.
+    bed: {item, gain_db, duck {depth_db, threshold_db, ratio, attack_ms, release_ms}} with the data file's defaults filled in, or None.
+    loudness: {integrated_lufs, true_peak_db, aac_margin_db, lra}."""
+    audio, cfg = edl["audio"], data["audio"]
+    fps, n = edl["fps"], edl["out_frames"]
+    by_index = {w["index"]: w for w in edl["words"]}
+    table = range_table(edl)
+    events = audio.get("sfx_by_event") or {}
+    rows = []
+
+    def add(ident, event, item, frame, gain):
+        rows.append({"id": ident, "event": event, "item": item, "frame": min(max(0, frame), n - 1), "gain_db": gain})
+
+    if events.get("cut"):
+        for k in range(1, len(table)):
+            add("cut-%d" % k, "cut", events["cut"], table[k][0], cfg["sfx_gain_db"])
+    for e in entries:
+        if e.get("kind") != "overlay":
+            continue
+        event = "keyword" if e["preset"] == "keyword" else "card"
+        if events.get(event):
+            add("%s-%s" % (event, e["id"]), event, events[event], e["start_frame"], cfg["sfx_gain_db"])
+    if events.get("transition"):
+        for t in transitions:
+            add("transition-%s" % t["id"], "transition", events["transition"], t.get("anchor_frame", t["start_frame"]), cfg["sfx_gain_db"])
+    off = set(audio.get("sfx_off", []))
+    rows = [r for r in rows if r["id"] not in off]
+    kept_by_id = {e["id"]: e for e in entries}
+    dropped = []
+    for row in audio.get("sfx", []):
+        gain = row.get("gain_db", cfg["sfx_gain_db"])
+        if "word" in row:
+            add(row["id"], "word", row["item"], _frame_at(by_index[row["word"]]["start"], fps, n), gain)
+        elif row["beat"] in kept_by_id:
+            add(row["id"], "beat", row["item"], kept_by_id[row["beat"]]["start_frame"], gain)
+        else:
+            dropped.append({"id": row["id"], "reason": "sfx_beat_dropped"})
+    rows.sort(key=lambda r: (r["frame"], r["id"]))
+    bed, dropouts = None, []
+    if audio.get("bed"):
+        b = audio["bed"]
+        bed = {"item": b["item"], "gain_db": b.get("gain_db", cfg["bed_gain_db"]), "duck": dict(cfg["duck"], **(b.get("duck") or {}))}
+        spec = b.get("dropouts", "turns")
+        if spec == "turns":
+            starts, previous = [], None
+            for e in entries:
+                if not e.get("role"):
+                    continue
+                if previous is not None and e["role"] != previous:
+                    starts.append(by_index[e["word_from"]]["start"])
+                previous = e["role"]
+        else:
+            starts = [by_index[i]["start"] for i in spec]
+        total = n / float(fps)
+        windows = sorted((max(0.0, t - cfg["dropout"]["fade_out_seconds"]), min(total, t + cfg["dropout"]["fade_in_seconds"])) for t in starts)
+        for a, z in windows:
+            if z <= a:
+                continue
+            if dropouts and a <= dropouts[-1]["end"] + 2 * cfg["dropout"]["ramp_seconds"]:      # two silences whose ramps would touch are one
+                dropouts[-1]["end"] = max(dropouts[-1]["end"], z)
+            else:
+                dropouts.append({"start": a, "end": z})
+    return {"bed": bed, "sfx": rows, "dropouts": dropouts, "loudness": dict(cfg["loudness"], **(audio.get("loudness") or {})), "dropped": dropped}
 
 
 def range_effects(edl: dict, timeline: dict) -> dict:
@@ -1060,6 +1298,12 @@ def resolve_timeline(edl: dict, beats: dict, vocab: dict, data: dict) -> dict:
     blurs = resolve_blurs(entries, vocab)
     if blurs:
         check_backdrop_config(data)
+    mix = None
+    if "audio" in edl or (edl.get("source") or {}).get("has_audio"):
+        check_audio_config(data)
+    if "audio" in edl:      # the sound mix (VQ-P5): only a list with an `audio` section has the key, any other timeline is what it was
+        mix = resolve_audio(edl, beats, entries, transitions, data)
+        transitions_dropped = transitions_dropped + mix["dropped"]
     for e in entries:
         e["face"] = span_face(edl, data, e["start_frame"], e["end_frame"], punches)
     cap = data["caption"]
@@ -1084,6 +1328,8 @@ def resolve_timeline(edl: dict, beats: dict, vocab: dict, data: dict) -> dict:
         out["transitions"] = transitions
     if blurs:        # only a timeline with a blurred span has the key (P4b): any other is what it always was (S2)
         out["blurs"] = blurs
+    if mix is not None:
+        out["audio"] = mix
     if advice:       # only a timeline with a choice past a default has the key: any other is what it always was
         out["advice"] = _advice.rows(advice)
     if dropped:      # every id of `dropped` has one reason row (V9b-3f); the layout passes add theirs (`pip_no_room`, `split_no_room`)

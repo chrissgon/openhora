@@ -233,6 +233,80 @@
             }
           }
         },
+        "audio": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The sound mix (VQ-P5). Optional; refused `audio_without_sound` on a recording with no sound. Absent: the voice alone, at the loudness the presets set. Every number is a validity bound, not a taste cap; an absent key takes renderer-presets.json's `audio` default.",
+          "properties": {
+            "bed": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["item"],
+              "description": "A music bed under the speech, looped or cut to the length of the video, ducked by the voice (a sidechain set on the bed, never on the voice), silenced at the turns `dropouts` names.",
+              "properties": {
+                "item": {"type": "string", "pattern": "^[a-z0-9-]{1,32}$", "description": "A library item: the id of a normalised audio file handed to the render with --audio ITEM=FILE."},
+                "gain_db": {"type": "number", "minimum": -60, "maximum": 12},
+                "duck": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "depth_db": {"type": "number", "minimum": 0, "maximum": 40},
+                    "threshold_db": {"type": "number", "minimum": -60, "maximum": 0},
+                    "ratio": {"type": "number", "minimum": 1, "maximum": 20},
+                    "attack_ms": {"type": "number", "minimum": 0.01, "maximum": 2000},
+                    "release_ms": {"type": "number", "minimum": 0.01, "maximum": 9000}
+                  }
+                },
+                "dropouts": {
+                  "description": "\"turns\": at each change of the script's `role` between kept beats; a list of word indices: silent around those words; []: none.",
+                  "oneOf": [{"enum": ["turns"]}, {"type": "array", "maxItems": 99, "items": {"type": "integer"}}]
+                }
+              }
+            },
+            "sfx_by_event": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The default effect of each event kind, or null for none: `cut` (the first frame of each kept range after the first), `card` (each kept overlay beat that is not a keyword), `keyword` (each kept keyword beat), `transition` (each drawn transition's anchor frame).",
+              "properties": {
+                "cut": {"oneOf": [{"type": "string", "pattern": "^[a-z0-9-]{1,32}$", "description": "A library item: the id of a normalised audio file handed to the render with --audio ITEM=FILE."}, {"type": "null"}]},
+                "card": {"oneOf": [{"type": "string", "pattern": "^[a-z0-9-]{1,32}$", "description": "A library item: the id of a normalised audio file handed to the render with --audio ITEM=FILE."}, {"type": "null"}]},
+                "keyword": {"oneOf": [{"type": "string", "pattern": "^[a-z0-9-]{1,32}$", "description": "A library item: the id of a normalised audio file handed to the render with --audio ITEM=FILE."}, {"type": "null"}]},
+                "transition": {"oneOf": [{"type": "string", "pattern": "^[a-z0-9-]{1,32}$", "description": "A library item: the id of a normalised audio file handed to the render with --audio ITEM=FILE."}, {"type": "null"}]}
+              }
+            },
+            "sfx": {
+              "type": "array",
+              "maxItems": 99,
+              "description": "Effects beside the defaults: exactly one anchor, a `word` (an index of the edit list's words: its first frame) or a `beat` (an overlay or layout entry id of the beats file: its first frame).",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "item"],
+                "properties": {
+                  "id": {"type": "string", "pattern": "^s[1-9][0-9]?$"},
+                  "item": {"type": "string", "pattern": "^[a-z0-9-]{1,32}$", "description": "A library item: the id of a normalised audio file handed to the render with --audio ITEM=FILE."},
+                  "word": {"type": "integer"},
+                  "beat": {"type": "string"},
+                  "gain_db": {"type": "number", "minimum": -60, "maximum": 12}
+                }
+              }
+            },
+            "sfx_off": {
+              "type": "array",
+              "maxItems": 99,
+              "description": "Ids of default rows to leave out: `cut-<k>`, `card-<beat id>`, `keyword-<beat id>`, `transition-<transition id>`.",
+              "items": {"type": "string"}
+            },
+            "loudness": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "integrated_lufs": {"type": "number", "minimum": -30, "maximum": -5},
+                "true_peak_db": {"type": "number", "minimum": -9, "maximum": 0}
+              }
+            }
+          }
+        },
         "proposals": {
           "type": "array",
           "description": "Retakes found by rule, as proposals. A confirmed one has been cut in this list: its words are not in `words`. `default` is what the rule says (cut or keep) and `reason` why; a list written before them reads as keep.",

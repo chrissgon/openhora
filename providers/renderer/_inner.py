@@ -8,11 +8,12 @@ only writable mount) and /scratch (memory-backed), with no network.
   base     --transcript T --analysis A --out EDL ...           the code-generated base edit list
   align    --post FILE --transcript T --checker SCRIPT --vocabulary V --out BEATS ...   the beats, aligned
   check    --edl EDL --beats BEATS --vocabulary V [--platform-file F]        schema, bounds, hardening, credential shapes
-  render   --edl EDL --beats BEATS --in VIDEO --out DIR --platform-file F --vocabulary V ...    the video
+  render   --edl EDL --beats BEATS --in VIDEO --out DIR --platform-file F --vocabulary V [--audio ITEM=FILE --audio-sha256 ITEM=HEX]...    the video
   storyboard (--post FILE --checker SCRIPT | --beat FILE) --vocabulary V --out DIR   a still per beat and a contact sheet, no recording
   verify   --in MP4 --platform-file F --sha256 H [--expect-seconds S]   a finished render against the platform's spec
   preview  --in MP4 --sha256 H --out FILE.mp4             a 720x1280 copy of a finished render, at most 15 MiB, one encoder thread
   cover    --in MP4 --offset-ms N --out PNG                  one frame of a render
+  audio-normalise --in FILE --out DIR       one audio file (WAV, FLAC, Ogg, MP3, M4A) as the library's form: audio-<sha12>.wav, PCM 16-bit 48 kHz stereo, at most 600 s (VQ-P5)
   asset-sheet --asset ROW:COL=FILE ... --mode preview|full [--fps N] --out DIR   the pictures and clips to pick from, checked and tiled; in full mode normalised too
   scan     --asset SLOT=FILE ... --size SLOT=WxH ... [--lang eng+por+spa]   the text and the QR codes in the normalised pictures and clips of a media set (a warning, never a refusal)
   scan     --render MP4 --sha256 H --declared FILE [--lang eng+por+spa]     the same in a finished render, what the edit draws taken away (VQ-P9b; a warning, never a refusal)
@@ -45,6 +46,7 @@ import _advice  # noqa: E402
 import _align  # noqa: E402
 import _asset_sheet  # noqa: E402
 import _assets  # noqa: E402
+import _audio  # noqa: E402
 import _blocks  # noqa: E402
 import _edl  # noqa: E402
 import _media  # noqa: E402
@@ -58,6 +60,7 @@ EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_NOT_CONFIGURED = 0, 1, 2, 3
 REQUIRED_ENCODERS = ("libx264", "aac", "png")
 REQUIRED_FILTERS = ("overlay", "alphamerge", "geq", "setparams", "concat", "trim", "atrim", "split", "scale", "crop", "fps",
                     "silencedetect", "aformat", "asplit", "aecho", "volume", "amix",
+                    "sidechaincompress", "loudnorm", "adelay", "apad", "aloop", "ebur128", "aresample", "afade",      # the sound mix (VQ-P5): the bed's duck, the master, the effects' delays, the loop
                     "lutrgb", "gblur", "blend", "mix", "rgbashift",
                     "colorchannelmixer")      # asides' echo (the four before); the transitions' chains (the five before the last); the blurred shot's colour matrix (the last, P4b)
 
@@ -262,12 +265,13 @@ def verb_render(args) -> dict:
     browser = {"path": None} if args.dry_run else {"path": browser_path(args)}
     asset_files = {slot_key(k): v for k, v in pairs(args.asset, "--asset").items()}
     asset_hashes = {slot_key(k): v for k, v in pairs(args.asset_sha256, "--asset-sha256").items()}
+    audio_files, audio_hashes = pairs(args.audio, "--audio"), pairs(args.audio_sha256, "--audio-sha256")
     if (args.cover_out is None) != (args.cover_offset_ms is None):
         raise Usage("--cover-out and --cover-offset-ms go together")
     if (args.vendor or args.hf_registry) and os.environ.get("RENDERER_TEST") != "1":
         raise Usage("--vendor and --hf-registry are for the tests: the image's folders are the only ones a render reads")
     return _render.render(edl_path=args.edl, beats_path=args.beats, src=args.input, out=args.out, platform_path=args.platform_file,
-                          vocabulary_path=args.vocabulary, asset_files=asset_files, asset_sha256s=asset_hashes, ffmpeg=ffmpeg,
+                          vocabulary_path=args.vocabulary, asset_files=asset_files, asset_sha256s=asset_hashes, audio_files=audio_files, audio_sha256s=audio_hashes, ffmpeg=ffmpeg,
                           ffprobe=ffprobe, browser=browser, jobs=args.jobs, dry_run=args.dry_run, time_limit=args.time_limit,
                           cover_out=args.cover_out, cover_offset_ms=args.cover_offset_ms, scratch=args.scratch,
                           blocks_dir=args.blocks, blocks_sha256=args.blocks_sha256, vendor=args.vendor, hf_registry=args.hf_registry)
@@ -334,6 +338,12 @@ def verb_asset_sheet(args) -> dict:
     `asset-<sha12>.png` (`_asset_sheet`). The host checks the answer again."""
     ffmpeg, ffprobe = tools(args)
     return _asset_sheet.asset_sheet(items=pairs(args.asset, "--asset"), mode=args.mode, out_dir=args.out, ffmpeg=ffmpeg, ffprobe=ffprobe, fps=args.fps)
+
+
+def verb_audio_normalise(args) -> dict:
+    """The audio file `--in` checked and written into `--out` as `audio-<sha12>.wav` (`_audio.audio_normalise`). The host checks the answer again."""
+    ffmpeg, ffprobe = tools(args)
+    return _audio.audio_normalise(source=args.input, out_dir=args.out, ffmpeg=ffmpeg, ffprobe=ffprobe, max_bytes=load_data()["limits"]["audio_input_max_bytes"])
 
 
 def verb_cover(args) -> dict:
@@ -597,6 +607,8 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--vocabulary", required=True)
     sp.add_argument("--asset", action="append", metavar="SLOT=FILE")
     sp.add_argument("--asset-sha256", action="append", metavar="SLOT=HEX")
+    sp.add_argument("--audio", action="append", metavar="ITEM=FILE", help="a library file the edit list's `audio` section names, as audio-normalise wrote it")
+    sp.add_argument("--audio-sha256", action="append", metavar="ITEM=HEX")
     sp.add_argument("--jobs", type=int, default=3)
     sp.add_argument("--dry-run", action="store_true")
     sp.add_argument("--time-limit", type=int)
@@ -650,6 +662,10 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--mode", required=True, choices=("preview", "full"))
     sp.add_argument("--fps", default=str(_media.CLIP_FPS_DEFAULT), help="the constant frame rate a clip is written at in full mode, 24 to 60")
     sp.add_argument("--out", required=True, help="the folder that gets sheet.png and, in full mode, asset-<sha12>.png (or .mp4 for a clip)")
+    sp = sub.add_parser("audio-normalise")
+    common(sp)
+    sp.add_argument("--in", dest="input", required=True, help="one audio file (WAV, FLAC, Ogg, MP3 or M4A, told from its first bytes)")
+    sp.add_argument("--out", required=True, help="the folder that gets audio-<sha12>.wav")
     sp = sub.add_parser("cover")
     common(sp)
     sp.add_argument("--in", dest="input", required=True)
@@ -665,7 +681,7 @@ def parser() -> argparse.ArgumentParser:
 
 VERBS = {"verify": verb_verify, "selfcheck": verb_selfcheck, "analyse": verb_analyse, "base": verb_base, "align": verb_align, "check": verb_check_documents,
          "render": verb_render, "storyboard": verb_storyboard, "cover": verb_cover, "still": verb_still,
-         "preview": verb_preview, "asset-sheet": verb_asset_sheet, "scan": verb_scan,
+         "preview": verb_preview, "asset-sheet": verb_asset_sheet, "audio-normalise": verb_audio_normalise, "scan": verb_scan,
          "admit-check": verb_admit_check}
 
 
