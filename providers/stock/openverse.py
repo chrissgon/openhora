@@ -55,10 +55,10 @@ def _int(value):
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def _clean_url(value):
+def _clean_url(value, allow_query=False):
     """The URL as given when it is a plain https URL, else None (the class's `clean_url`): a None URL is dropped by the class as `host` (search) or refused as
     `host_refused` (fetch)."""
-    return _stock.clean_url(value)
+    return _stock.clean_url(value, allow_query)
 
 
 def licence_key(item) -> "str | None":
@@ -109,7 +109,7 @@ def _seconds(value):
 
 def _audio(src, kind, item):
     return {"item": _id(item.get("id")), "seconds": _seconds(item.get("duration")), "author": item.get("creator"), "title": item.get("title"),
-            "page": item.get("foreign_landing_url"), "file_url": _clean_url(item.get(src["rendition"][kind])), "licence": _stock.map_licence(src["licences"], licence_key(item))}
+            "page": item.get("foreign_landing_url"), "file_url": _clean_url(item.get(src["rendition"][kind]), allow_query=True), "licence": _stock.map_licence(src["licences"], licence_key(item))}
 
 
 def _image(src, item):

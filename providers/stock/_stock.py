@@ -79,7 +79,9 @@ EXIT = {"source_not_ready": 3, "terms_stale": 3, "no_key": 3, "query_refused": 2
 
 SOURCE_KEYS = ("source", "licence_tier", "licence", "licences", "licence_url", "terms_read_on", "secret", "secret_in", "api", "media_hosts",
                "redirect_hosts", "path_patterns", "rendition", "cache_seconds", "credit_line", "kinds")
-OPTIONAL_KEYS = ("warning",)      # a source file may carry `warning`: one line of at most 200 printable characters, or null (VQ-P5-3a); a file without the key reads as null
+OPTIONAL_KEYS = ("warning", "query_patterns")      # a source file may carry `warning`: one line of at most 200 printable characters, or null (VQ-P5-3a); a file without the key reads as null.
+# `query_patterns` (VQ-P5-3 STOP 1): an object per kind (the keys of `path_patterns`), each null or a regular expression of at most MAX_PATTERN characters; a file URL of that kind may
+# carry a query only when its entry is set and the query fullmatches it; a file without the key, or an entry that is null, refuses every query, as before.
 WARNING_MAX = 200
 OPEN_KEYS = ("source", "licence_tier", "secret_in", "kinds", "terms_read_on")      # the whole source file of an open-web source (sources/web.json)
 API_KEYS = ("host", "search_image", "search_clip", "item_image", "item_clip")
@@ -142,7 +144,8 @@ def read_source(path, today, implementation=None, secret_name=None, warning=None
     _check_licences(data)
     _check_terms(data, today)
     patterns = {k: re.compile(data["path_patterns"][k]) for k in KIND_KEYS + AUDIO_KIND_KEYS if data["path_patterns"].get(k)}
-    return dict(data, _patterns=patterns)
+    queries = {k: re.compile(v) for k, v in (data.get("query_patterns") or {}).items() if v}
+    return dict(data, _patterns=patterns, _queries=queries)
 
 
 def _read_open(data, implementation) -> dict:
@@ -228,6 +231,14 @@ def _missing(d, implementation, secret_name=None, warning=None) -> list:
                 bad = not (isinstance(value, str) and 0 < len(value) <= MAX_PATTERN and _compiles(value))
             if bad:
                 out.append("%s.%s" % (name, key))
+    queries = d.get("query_patterns")
+    if queries is not None:
+        if not isinstance(queries, dict) or not set(queries) <= set(KIND_KEYS + AUDIO_KIND_KEYS):
+            out.append("query_patterns")
+        else:
+            for key, value in queries.items():
+                if value is not None and not (isinstance(value, str) and 0 < len(value) <= MAX_PATTERN and _compiles(value)):
+                    out.append("query_patterns." + key)
     seconds = d["cache_seconds"]
     if not (isinstance(seconds, int) and not isinstance(seconds, bool) and 0 <= seconds <= CACHE_MAX_SECONDS):
         out.append("cache_seconds")
@@ -306,9 +317,11 @@ def clean_text(value, limit) -> str:
     return text[:limit]
 
 
-def clean_url(value):
+def clean_url(value, allow_query=False):
     """The URL as given when it is a plain https URL (no query, no fragment, no user info, no port, a host name), else None. The class matches a path pattern on the path
-    alone, so an implementation calls this on every file or preview URL it takes from an answer: a query or a fragment is where a URL stops being the one the pattern checked."""
+    alone, so an implementation calls this on every file or preview URL it takes from an answer: a query or a fragment is where a URL stops being the one the pattern checked.
+    With `allow_query` (a file URL of a kind whose source file may set `query_patterns`) a non-empty query passes this check and the class then checks it against the
+    pattern (`url_allowed`); a fragment, user info and a port are still refused."""
     if not isinstance(value, str):
         return None
     try:
@@ -316,9 +329,31 @@ def clean_url(value):
         port = parts.port
     except ValueError:
         return None
-    if parts.scheme != "https" or parts.query or parts.fragment or "@" in parts.netloc or port is not None or not parts.hostname or "?" in value or "#" in value:
+    if parts.scheme != "https" or parts.fragment or "@" in parts.netloc or port is not None or not parts.hostname or "#" in value:
+        return None
+    if allow_query:
+        if "?" in value and not parts.query:
+            return None
+    elif parts.query or "?" in value:
         return None
     return value
+
+
+def url_allowed(src, url, key) -> bool:
+    """Whether a file or preview URL of kind `key` passes the source file: an https URL on a media host, no fragment, a path that fullmatches `path_patterns[key]`, and a
+    query only when `query_patterns[key]` is set and the query fullmatches it (no entry set: any query is refused). Nothing is added to the URL that is then requested."""
+    try:
+        _, _, path = _net.split_url(url, src["media_hosts"])
+        parts = urllib.parse.urlsplit(url)
+    except (_net.NetError, ValueError):
+        return False
+    pattern = src["_patterns"].get(key)
+    if pattern is None or not pattern.fullmatch(path) or "#" in url or parts.fragment:
+        return False
+    if "?" not in url:
+        return True
+    query = src.get("_queries", {}).get(key)
+    return query is not None and bool(parts.query) and all(32 < ord(ch) < 127 for ch in url) and bool(query.fullmatch(parts.query))
 
 
 def clean_page(value) -> str:
@@ -372,13 +407,8 @@ def candidate(raw, src, kind, impl, allow_unverified):
         if seconds < FLOOR["clip_min_seconds"] or not raw.get("file_url"):
             return None, "too_small"
         seconds = round(float(seconds), 3)
-    patterns = src["_patterns"]
     for url, key in ((raw.get("preview_url"), "preview"), (raw.get("file_url"), kind)):
-        try:
-            host, _, path = _net.split_url(url, src["media_hosts"])
-        except _net.NetError:
-            return None, "host"
-        if not patterns[key].fullmatch(path):
+        if not url_allowed(src, url, key):
             return None, "host"
     return {"item": item, "kind": kind, "width": width, "height": height, "seconds": seconds, "author": author,
             "title": clean_text(raw.get("title"), CAPS["text"]), "licence": licence, "page": clean_page(raw.get("page")),
@@ -401,12 +431,7 @@ def _audio(raw, src, kind, item, licence, author):
         return None, "too_long"
     if seconds < low:
         return None, "too_small"
-    try:
-        _, _, path = _net.split_url(raw.get("file_url"), src["media_hosts"])
-    except _net.NetError:
-        return None, "host"
-    pattern = src["_patterns"].get(kind)
-    if pattern is None or not pattern.fullmatch(path):
+    if not url_allowed(src, raw.get("file_url"), kind):
         return None, "host"
     return {"item": item, "kind": kind, "seconds": seconds, "author": author, "title": clean_text(raw.get("title"), CAPS["text"]),
             "licence": licence, "page": clean_page(raw.get("page"))}, None

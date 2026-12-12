@@ -39,15 +39,17 @@ def query_of(request):
     return urllib.parse.parse_qs(urllib.parse.urlsplit("https://x" + request["target"]).query)
 
 
-def test_the_committed_file_keeps_the_pictures_ready_and_the_audio_fields_null(tmp_path, monkeypatch):
+def test_the_committed_file_serves_pictures_and_music_and_keeps_the_effects_not_ready(tmp_path, monkeypatch):
     data = json.loads(COMMITTED.read_text(encoding="utf-8"))
-    assert data["kinds"] == ["image"] and list(data) == list(_stock.SOURCE_KEYS)
-    assert all(data["api"][k] is None for k in _stock.AUDIO_API_KEYS) and all(data["path_patterns"][k] is None and data["rendition"][k] is None for k in _stock.AUDIO_KIND_KEYS)
-    assert set(_stock.read_source(str(COMMITTED), "2026-11-11", "openverse", None)["_patterns"]) == {"preview", "image"}       # the pictures still load
+    assert data["kinds"] == ["image", "music"] and set(data) == set(_stock.SOURCE_KEYS) | {"query_patterns"}
+    assert data["api"]["search_sfx"] is None and data["api"]["item_sfx"] is None and data["path_patterns"]["sfx"] is None and data["rendition"]["sfx"] is None
+    assert data["api"]["search_music"] == "/v1/audio/" and data["api"]["item_music"] == "/v1/audio/{item}/" and data["rendition"]["music"] == "url"
+    assert "prod-1.storage.jamendo.com" in data["media_hosts"] and data["path_patterns"]["music"] == "^/$"
+    src = _stock.read_source(str(COMMITTED), "2026-11-11", "openverse", None)
+    assert set(src["_patterns"]) == {"preview", "image", "music"} and set(src["_queries"]) == {"music"}
 
 
-@pytest.mark.parametrize("verb", [("search", "--kind", "sfx", "--query", "soft click"), ("search", "--kind", "music", "--query", "calm piano"),
-                                  ("fetch", "--kind", "sfx", "--item", "abc", "--max-bytes", "9999"), ("fetch", "--kind", "music", "--item", "abc", "--max-bytes", "9999")])
+@pytest.mark.parametrize("verb", [("search", "--kind", "sfx", "--query", "soft click"), ("fetch", "--kind", "sfx", "--item", "abc", "--max-bytes", "9999")])
 def test_with_the_committed_file_an_audio_verb_is_source_not_ready_and_sends_nothing(tmp_path, monkeypatch, verb):
     r = make(tmp_path, monkeypatch)
     monkeypatch.setitem(_stock.SEAMS, "sources", None)
@@ -60,7 +62,7 @@ def test_with_the_committed_file_a_picture_search_still_works(tmp_path, monkeypa
     r = make(tmp_path, monkeypatch)
     monkeypatch.setitem(_stock.SEAMS, "sources", None)
     code, got = r.run("--check", source_file=str(COMMITTED), today="2026-11-11")
-    assert code == 0 and got["kinds"] == ["image"]
+    assert code == 0 and got["kinds"] == ["image", "music"]
     code, got = r.run("search", "--kind", "clip", "--query", "waves", "--out", r.out, source_file=str(COMMITTED), today="2026-11-11")
     assert code == 2 and got["code"] == "query_refused"           # a clip is not an audio slot: the old refusal stays
 

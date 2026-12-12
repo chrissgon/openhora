@@ -67,20 +67,20 @@ def test_the_implementation_declares_the_class_and_its_verbs():
 
 def test_the_committed_source_file_holds_the_approved_values_and_is_ready(tmp_path, monkeypatch):
     committed = json.loads(COMMITTED.read_text(encoding="utf-8"))
-    assert list(committed) == list(_stock.SOURCE_KEYS)
-    assert (committed["source"], committed["licence_tier"], committed["secret_in"], committed["kinds"]) == ("openverse", "per-item", "none", ["image"])
+    assert set(committed) == set(_stock.SOURCE_KEYS) | {"query_patterns"}      # the optional key of VQ-P5-3 STOP 1: the music file URL's query
+    assert (committed["source"], committed["licence_tier"], committed["secret_in"], committed["kinds"]) == ("openverse", "per-item", "none", ["image", "music"])
     assert committed["licence"] is None and committed["secret"] is None
     assert committed["licences"] == {"cc0 1.0": "cc0-1.0", "pdm 1.0": "pdm-1.0", "by 4.0": "cc-by-4.0", "by 3.0": "cc-by-3.0", "by 2.5": "cc-by-2.5",
                                      "by 2.0": "cc-by-2.0"}
     assert committed["licence_url"] == "https://docs.openverse.org/terms_of_service.html" and committed["terms_read_on"] == "2026-11-11"
     # the audio fields (VQ-P5-3a) are null until the maintainer fills them: the picture fields are compared here, the audio ones in test_stock_openverse_audio.py
     assert {k: v for k, v in committed["api"].items() if k not in _stock.AUDIO_API_KEYS} == {"host": "api.openverse.org", "search_image": "/v1/images/", "search_clip": None, "item_image": "/v1/images/{item}/", "item_clip": None}
-    assert committed["media_hosts"] == ["api.openverse.org", "live.staticflickr.com", "upload.wikimedia.org"] and committed["redirect_hosts"] == []
+    assert committed["media_hosts"] == ["api.openverse.org", "live.staticflickr.com", "upload.wikimedia.org", "prod-1.storage.jamendo.com"] and committed["redirect_hosts"] == []
     assert committed["path_patterns"]["preview"] == "^/v1/images/[0-9a-f-]{36}/thumb/$" and committed["path_patterns"]["clip"] is None
     assert {k: v for k, v in committed["rendition"].items() if k not in _stock.AUDIO_KIND_KEYS} == {"preview": "thumbnail", "image": "url", "clip": None}
     assert committed["cache_seconds"] == 86400 and committed["credit_line"] == "{title} by {author}, {licence}, via Openverse"
     ready = _stock.read_source(str(COMMITTED), COMMITTED_TODAY, "openverse", None)       # no refusal: the file is ready
-    assert set(ready["_patterns"]) == {"preview", "image"}
+    assert set(ready["_patterns"]) == {"preview", "image", "music"}
     r = make(tmp_path, monkeypatch)
     monkeypatch.setitem(_stock.SEAMS, "sources", None)               # the real rule: providers/stock/sources/openverse.json
     code, got = r.run("--check", source_file=str(COMMITTED), today=COMMITTED_TODAY)
@@ -273,7 +273,7 @@ def test_other_path_shapes_do_not_match(path):
 def test_the_pattern_is_checked_on_the_files_host_and_path(tmp_path, monkeypatch):
     """The committed hosts and pattern, with the fake network: a listed host with an unknown path shape is dropped, and so is an unlisted host with a Flickr path."""
     src = json.loads(COMMITTED.read_text(encoding="utf-8"))
-    r = Run(tmp_path, monkeypatch, source(**dict(src, terms_read_on="2026-11-01", api=dict(src["api"], host=API), media_hosts=[API, IMG, "upload.wikimedia.example"],
+    r = Run(tmp_path, monkeypatch, source(**dict(src, kinds=["image"], terms_read_on="2026-11-01", query_patterns=None, api=dict(src["api"], host=API), media_hosts=[API, IMG, "upload.wikimedia.example"],
                                                  path_patterns={"preview": r"/t/[0-9a-f-]+\.jpg", "image": src["path_patterns"]["image"], "clip": None})),
             impl=openverse, resolver=kit.FakeResolver({}))
 

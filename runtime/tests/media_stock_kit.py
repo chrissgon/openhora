@@ -213,7 +213,8 @@ def copy_stock_providers(tree: Path, extra=None) -> None:
     for name in ("_stock.py", "_net.py", "web.py"):
         shutil.copy(REPO / "providers" / "stock" / name, target / name)
     shutil.copy(REPO / "providers" / "stock" / "sources" / "web.json", target / "sources" / "web.json")
-    sources = {"shelf": dict(per_item_template(), source="shelf")}
+    template = per_item_template()
+    sources = {"shelf": dict(template, source="shelf", kinds=[k for k in template["kinds"] if k in ("image", "clip")])}      # `shelf` is a picture source: the shipped file may serve sounds too
     sources.update(extra or {})
     for name, data in sources.items():
         (target / f"{name}.py").write_text(f'SERVES = "stock:media"\nSOURCE = "{name}"\n', encoding="utf-8")
