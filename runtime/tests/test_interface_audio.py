@@ -23,6 +23,13 @@ out.events = m.AUDIO_EVENTS;
 out.line = m.importLine("python3 /ck/runtime/cli.py audio-import --project /work/shop --file <path> --sound-kind <music-or-sfx> --licence <words> --confirm");
 out.fallback = m.importLine(undefined);
 out.fallback2 = m.importLine(42);
+out.cand = m.soundCandidateLine({ candidate: "c1", title: "Soft rain", author: "A. Writer", licence: "CC BY 4.0", seconds: 31.26, source: "libsrc", page: "https://x.example/p" });
+out.candBare = m.soundCandidateLine({ candidate: "c2", title: "Pop", licence: "CC0", source: "libsrc" });
+out.candBad = m.soundCandidateLine(null);
+out.warns = m.soundWarnings([{ source: "libsrc", warning: "Check the licence." }, { source: "x" }, null, { warning: "No source." }]);
+out.warnsNone = m.soundWarnings(undefined);
+out.refusals = m.soundRefusals([{ source: "libsrc", code: "not_ready" }, { source: "other", code: "weird" }, { source: 3, code: "failed" }, null]);
+out.refusalsNone = m.soundRefusals(undefined);
 console.log(JSON.stringify(out));
 """
 
@@ -40,6 +47,10 @@ def test_the_edits_are_the_closed_objects_and_the_view_keeps_only_what_it_can_dr
     assert view["music"] == [{"id": "calm-loop", "seconds": 30, "licence": "my own track"}] and [i["id"] for i in view["effects"]] == ["pop"]
     assert got["events"] == ["cut", "card", "keyword", "transition"]
     assert got["line"].endswith("python3 /ck/runtime/cli.py audio-import --project /work/shop --file <path> --sound-kind <music-or-sfx> --licence <words> --confirm"), "the service's command, as it is"
+    assert got["cand"] == 'c1: "Soft rain" by A. Writer, CC BY 4.0, 31.3 s, from libsrc' and got["candBare"] == 'c2: "Pop" CC0, from libsrc'
+    assert got["candBad"] == ': "" , from ' and "http" not in got["cand"], "the page address is a line of its own, never part of the sentence"
+    assert got["warns"] == ["libsrc: Check the licence.", "source: No source."] and got["warnsNone"] == []
+    assert got["refusals"] == ["libsrc: not set up yet (no key, or its terms are not read)", "other: did not answer"] and got["refusalsNone"] == []
     assert got["fallback"] == got["fallback2"] == "Add a sound in the terminal with the audio-import command." and "cli.py" not in got["fallback"]
     model = (INTERFACE / "js" / "views" / "lobby-captions-model.js").read_text(encoding="utf-8")
     assert "cli.py" not in model and "--project" not in model, "a command is the service's, never built on the page"
@@ -58,3 +69,18 @@ def test_the_sound_section_draws_a_notice_and_no_picker_over_the_local_network()
     section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
     assert section.index("if (!loopback())") < section.index("soundView(view.audio)") < section.index("pickOf("), "the notice is drawn before anything is built from the library"
     assert "SOUND_LAN" in section
+
+
+def test_the_page_finds_listens_and_keeps_through_the_routes_of_the_service_on_the_local_page_only():
+    api = (INTERFACE / "js" / "api.js").read_text(encoding="utf-8")
+    permissions = (INTERFACE / "js" / "permissions.js").read_text(encoding="utf-8")
+    for route in ("/audio/find`", "/audio/fetch`", "/audio/keep`", "/audio/listen/${enc(file)}`"):
+        assert route in api, route
+    assert 'audioFind: "audio-find"' in permissions and 'audioFetch: "audio-fetch"' in permissions and 'audioKeep: "audio-keep"' in permissions
+    section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
+    assert section.index("if (!loopback())") < section.index("searchParts"), "the search is drawn only after the notice for the local network"
+    assert 'mediaMay("audio-find")' in section and "textContent" not in section and "innerHTML" not in section
+    page = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8")
+    search = page.split("function soundSearchParts")[1].split("function soundSection")[0]
+    assert "Send the words and search" in search and '"Listen"' in search and '"Keep"' in search and "href" not in search, "words are previewed before they are sent; a page address is text, never a link"
+    assert "URL.revokeObjectURL" in page.split("function dropListen")[1].split("}")[0]

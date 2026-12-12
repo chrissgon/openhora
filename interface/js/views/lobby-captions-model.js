@@ -382,6 +382,29 @@ export function soundView(audio) {
   };
 }
 
+/** The words of one sound a search found (VQ-P5-3b): the handle, the title, the author, the licence, the length and the source, as text. Everything comes from a source's answer, so each part is
+ *  read as a string or a number and drawn as text, never as a link. */
+export function soundCandidateLine(c) {
+  const k = c && typeof c === "object" ? c : {};
+  const text = (v) => (typeof v === "string" ? v : "");
+  const seconds = typeof k.seconds === "number" ? ` ${Math.round(k.seconds * 10) / 10} s,` : "";
+  const by = text(k.author) ? ` by ${text(k.author)},` : "";
+  return `${text(k.candidate)}: "${text(k.title)}"${by} ${text(k.licence)},${seconds} from ${text(k.source)}`;
+}
+
+/** The sentences a source asks to be shown with its sounds: one per source, each as text (the answer's `warnings` rows). */
+export function soundWarnings(warnings) {
+  return (Array.isArray(warnings) ? warnings : []).filter((w) => w && typeof w.warning === "string" && w.warning)
+    .map((w) => `${typeof w.source === "string" ? w.source : "source"}: ${w.warning}`);
+}
+
+/** The words for a source that refused a search (the answer's `refused` rows: the source's name and one closed code). `not_ready` is a source whose key or terms are not set up. */
+const REFUSAL_WORDS = { not_ready: "not set up yet (no key, or its terms are not read)", timeout: "took too long to answer", usage: "refused these words", failed: "did not answer" };
+export function soundRefusals(refused) {
+  return (Array.isArray(refused) ? refused : []).filter((r) => r && typeof r.source === "string" && typeof r.code === "string")
+    .map((r) => `${r.source}: ${REFUSAL_WORDS[r.code] || "did not answer"}`);
+}
+
 /** What the page says when the library is empty: the terminal's `audio-import` takes a path on this computer, which the page never reads. The command is the service's (`audio_import` of the captions
  *  answer, with the project and the real flags), never built on the page; without one the page says where to look. */
 export function importLine(command) {

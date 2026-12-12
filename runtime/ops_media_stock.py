@@ -388,7 +388,7 @@ def _need_sources(ctx: dict) -> list:
     """The licensed sources this project uses, accepted: `stock_off` when it uses none, `stock_not_accepted` when the person has not accepted them yet (the widening
     record of `accept-config --widen` does not hold their items). The item of the open web is another source's: a missing one never blocks a licensed find (V9b-3b)."""
     cfg = ctx["cfg"]
-    names = media_stock.licensed(cfg["workbench"], media_stock.sources_of(cfg))
+    names = [n for n in media_stock.licensed(cfg["workbench"], media_stock.sources_of(cfg)) if media_stock.serves_pictures(cfg["workbench"], n)]      # a source that serves sounds only is not a picture source (VQ-P5-3b)
     if not names:
         raise _fail("stock_off", "this project uses no licensed stock source: media.stock in docs/workbench/runtime.json lists them")
     if _unaccepted(ctx, names):
@@ -974,11 +974,13 @@ def video_credits(project: str, task_id, channel=None) -> dict:
         raise _fail("no_credits", "no media set was approved for this task, or its credits record was removed after a year")
     found = found or {}
     provided = [phrases.text("VID_STOCK_PROVIDED", ctx["cfg"], source=p["source"], link=p.get("link") or "-") for p in found.get("providers") or [] if isinstance(p, dict)]
-    return {"task": found.get("task", task_id), "assets": found.get("assets") or [], "credits": found.get("credits") or [], "web": found.get("web") or [], "provided": provided,
+    sound_credits = [r["credit"] for r in (heard or {}).get("sounds") or [] if isinstance(r, dict) and isinstance(r.get("credit"), str) and r["credit"]]      # VQ-P5-3b: a CC BY sound's credit line, after the pictures'
+    warned = [{"source": w["source"], "warning": w["text"]} for w in (heard or {}).get("warnings") or [] if isinstance(w, dict) and isinstance(w.get("source"), str) and isinstance(w.get("text"), str)]
+    return {"task": found.get("task", task_id), "assets": found.get("assets") or [], "credits": (found.get("credits") or []) + sound_credits, "web": found.get("web") or [], "provided": provided,
             "sounds": [phrases.text("VID_AUDIO_LINE_MUSIC" if r["kind"] == "music" else "VID_AUDIO_LINE_SFX", ctx["cfg"], id=r["id"], source=r["source"], licence=r["licence"], sha=r["sha256"][:12])
                        for r in sounds],      # one line per sound the video drew, the person's own words on the licence: the delivery's line names their sha256 (audio_set.rows_hash)
             "sounds_sha256": audio_set.rows_hash([{k: r[k] for k in ("id", "kind", "sha256", "source", "licence")} for r in sounds]) if sounds else None,
-            "text_from_the_library": True}      # S4: the credit lines, the titles, the authors and the page addresses are written by the libraries and the web: shown here, on this computer
+            "text_from_the_library": True, **({"sound_warnings": warned} if warned else {})}      # S4: the credit lines, the titles, the authors and the page addresses are written by the libraries and the web: shown here, on this computer
 
 
 def video_render_scan(project: str, task_id, channel=None) -> dict:

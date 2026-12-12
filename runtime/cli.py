@@ -34,6 +34,9 @@ Usage:
   python3 runtime/cli.py audio-list --project <dir>
   python3 runtime/cli.py audio-remove --project <dir> --sound <id> [--confirm]
   python3 runtime/cli.py video-audio-approve --project <dir> --task <id> [--hash <sha256>]
+  python3 runtime/cli.py audio-find --project <dir> --sound-kind music|sfx --query <words> [--confirm]
+  python3 runtime/cli.py audio-fetch --project <dir> --find <id> --candidate <c1..c6> [--confirm]
+  python3 runtime/cli.py audio-keep --project <dir> --find <id> --candidate <c1..c6> [--sound <id>] [--confirm]
   python3 runtime/cli.py video-draft-approve --project <dir> --task <id> [--hash <sha256>]
   python3 runtime/cli.py video-media-websearch --project <dir> --task <id> [--confirm]
   python3 runtime/cli.py video-media-approve-asset --project <dir> --task <id> --slot <id> --sha256 <sha256> [--confirm-digits <12 hex digits>]
@@ -252,6 +255,12 @@ video-audio-approve prints the sounds chosen in the caption review of a new vide
           sha256> it approves exactly that set. A sound changed afterwards voids it, and the video cannot continue while its sounds are not approved.
 video-draft-approve prints the draft a new video waits at (--task <id>): its name, size, length and sha256; with --hash <the draft's sha256> it approves exactly that draft ("render it"), after which the
           render starts when you answer continue. A change to the captions or the media voids the draft and a new one is made. It is not the delivery's approval: the finished render is approved by its own hash.
+audio-find searches the sources the project uses (media.stock in docs/workbench/runtime.json, accepted with accept-config --widen) for a sound (--sound-kind music or sfx, --query words of ASCII letters, at most 60 characters). Without --confirm it sends nothing and prints which words go to which sources and every warning of those sources; with --confirm each source is searched once and at most
+          six candidates c1 to c6 come back, with the title, author, licence, length and source. Only sounds under CC0, public domain or CC BY are kept; a CC BY sound needs its credit in the caption.
+audio-fetch downloads the file of one candidate of a search (--find <the id the search printed> --candidate c1) and the renderer's container makes a copy to listen to; without --confirm it sends nothing. Nothing enters the
+          audio library yet; the copy is removed after a day.
+audio-keep keeps a fetched sound in the audio library (--find <id> --candidate c1, --sound <id> to name it); without --confirm it stores nothing and prints what would be stored (its licence, author and credit).
+          The same downloaded file twice is the same sound.
 video-credits prints the credits record of the media set approved for a new video (--task <id>); it is kept a year after the approval.
 video-media-websearch searches the open web for pictures for the slots of a new video that waits at the caption review (--task <id>), when the project's media.stock lists the
           open-web source and its item was accepted with accept-config --widen. Without --confirm it sends nothing and prints the words that would be sent to the web search of the model

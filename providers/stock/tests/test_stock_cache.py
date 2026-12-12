@@ -115,3 +115,39 @@ def test_a_cached_item_answer_is_used_by_fetch(tmp_path, monkeypatch):
     r.net.add(kit.IMG, "/p/1001/original.jpg", kit.image_response())
     assert r.fetch("image", "1001")[0] == 0 and r.fetch("image", "1001")[0] == 0
     assert len(r.net.api_requests()) == 1 and r.net.count(kit.IMG) == 2
+
+
+ODD_KEY = 'ab"cd\\ef-12345'        # a quote and a backslash: escaped by json.dumps, so a search of the dumped text misses it
+EARLIER_KEY = "earlier" + "-key-12345"      # a fake key, made in two pieces for the secret scan
+
+
+def test_the_key_is_looked_for_raw_in_every_key_and_value_of_a_parsed_answer():
+    assert _stock.holds_secret({"a": [{"b": "x " + ODD_KEY + " y"}]}, ODD_KEY) is True
+    assert _stock.holds_secret({ODD_KEY: 1}, ODD_KEY) is True
+    assert _stock.holds_secret([["deep", {"k": ("t", ODD_KEY)}]], ODD_KEY) is True
+    assert ODD_KEY not in json.dumps({"a": ODD_KEY}), "the premise: the dumped text escapes the key"
+    assert _stock.holds_secret({"a": "plain", "b": [1, 2.5, None, True]}, ODD_KEY) is False
+    assert _stock.holds_secret({"a": ODD_KEY}, "") is False and _stock.holds_secret({"a": ODD_KEY}, None) is False
+
+
+def test_an_answer_that_holds_a_key_with_a_quote_or_a_backslash_is_refused_and_never_cached(tmp_path, monkeypatch):
+    r = Run(tmp_path, monkeypatch, cached_source(3600), resolver=kit.FakeResolver({"STOCK_PEXELS_API_KEY": ODD_KEY}))
+    r.serve_search_image([photo(1001, author="Echo " + ODD_KEY)])
+    code, got = r.search()
+    assert code == 1 and got["code"] == "status" and "candidates" not in got
+    assert ODD_KEY not in r.stdout + r.stderr and not Path(r.state, "stock").exists()
+    assert ODD_KEY not in r.everything()
+
+
+def test_a_cached_answer_that_holds_the_key_is_refused_when_the_key_is_at_hand(tmp_path, monkeypatch):
+    later = "later" + ODD_KEY
+    r = Run(tmp_path, monkeypatch, cached_source(3600), resolver=kit.FakeResolver({"STOCK_PEXELS_API_KEY": EARLIER_KEY}))
+    r.serve_search_image([photo(1001, author="Echo " + later)])
+    code, first = r.search()
+    assert code == 0 and first["cached"] is False
+    r.resolver.values["STOCK_PEXELS_API_KEY"] = later      # the key rotated to a value the earlier answer already holds
+    code, got = r.search()
+    assert code == 1 and got["code"] == "status" and "candidates" not in got and later not in r.stdout + r.stderr
+    r.resolver.values.clear()      # no key at hand: the cached answer is served as it was, nothing is looked for
+    code, again = r.search()
+    assert code == 0 and again["cached"] is True

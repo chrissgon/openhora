@@ -63,7 +63,7 @@ def test_an_import_stores_the_file_read_only_under_its_own_name_and_the_index_wh
     assert stat.S_IMODE(path.stat().st_mode) == 0o400 and path.read_bytes().startswith(b"RIFFnormalised")
     index = Path(lib.root_path(data)) / "library.json"
     assert stat.S_IMODE(index.stat().st_mode) == 0o600
-    assert json.loads(index.read_text()) == {"version": 1, "items": [item]}
+    assert json.loads(index.read_text()) == {"version": 2, "items": [item]}
     assert set(item) == lib.ITEM_KEYS and lib.get(data, "music") == item
     assert not [n for n in os.listdir(lib.root_path(data)) if n.startswith(".scratch-")], "the scratch folder is removed"
     assert lib.path_of(data, item) == str(path) and lib.sha256_of(data, item) == item["sha256"]
@@ -170,14 +170,17 @@ def test_a_damaged_index_or_a_swapped_file_is_found_and_never_read_as_good(data)
     item = put(data, b"keep")["item"]
     root = Path(lib.root_path(data))
     index = root / "library.json"
-    for damaged in ("not json", json.dumps({"version": 2, "items": []}), json.dumps({"version": 1, "items": [dict(item, id="Bad Id")]}),
-                    json.dumps({"version": 1, "items": [item, item]}), json.dumps({"version": 1, "items": [dict(item, file="audio-aaaaaaaaaaaa.wav")]}),
-                    json.dumps({"version": 1, "items": [dict(item, extra=1)]}), json.dumps({"version": 1, "items": [dict(item, licence="")]})):
+    for damaged in ("not json", json.dumps({"version": 1, "items": []}), json.dumps({"version": 3, "items": []}), json.dumps({"version": 2, "items": [dict(item, id="Bad Id")]}),
+                    json.dumps({"version": 2, "items": [item, item]}), json.dumps({"version": 2, "items": [dict(item, file="audio-aaaaaaaaaaaa.wav")]}),
+                    json.dumps({"version": 2, "items": [dict(item, extra=1)]}), json.dumps({"version": 2, "items": [dict(item, licence="")]}),
+                    json.dumps({"version": 2, "items": [{k: v for k, v in item.items() if k != "credit"}]}),      # VQ-P5-3b: an item of the old shape is damaged, never read as an old one
+                    json.dumps({"version": 2, "items": [dict(item, author="x" * 101)]}), json.dumps({"version": 2, "items": [dict(item, credit="x" * 601, author="a")]}),
+                    json.dumps({"version": 2, "items": [dict(item, credit="a credit with no author", author=None)]}), json.dumps({"version": 2, "items": [dict(item, author=7)]})):
         index.write_text(damaged)
         with pytest.raises(lib.LibError) as e:
             lib.items(data)
         assert e.value.code == "unreadable"
-    index.write_text(json.dumps({"version": 1, "items": [item]}))
+    index.write_text(json.dumps({"version": 2, "items": [item]}))
     file = root / item["file"]
     file.chmod(0o600)
     file.write_bytes(b"swapped")
@@ -299,3 +302,33 @@ def test_a_scratch_folder_swapped_for_a_link_or_another_folder_before_add_is_ref
         assert e.value.code == "refused"
     with pytest.raises(lib.LibError):
         lib.add(data, scratch_path=os.path.join(lib.root_path(data), ".scratch-aaaaaaaaaaaa"), normalised=made, kind="music", licence="mine", source_sha256=sha(b"x"))
+
+
+def test_an_item_the_index_would_refuse_is_checked_before_the_file_is_renamed_into_the_library(data):
+    """An author over the cap is refused by `add` with nothing left in the library (VQ-P5-3b)."""
+    import os as _os
+    before = sorted(_os.listdir(lib.root_path(data))) if Path(lib.root_path(data)).exists() else []
+    with pytest.raises(lib.LibError):
+        put(data, b"too long", author="A" * (lib.AUTHOR_MAX + 1))
+    after = sorted(_os.listdir(lib.root_path(data))) if Path(lib.root_path(data)).exists() else []
+    assert [n for n in after if n.startswith("audio-")] == [] and [n for n in after if n not in before and n.startswith("audio-")] == []
+    assert lib.items(data) == []
+
+
+def test_a_listen_copy_older_than_a_day_is_refused_and_removed(data):
+    import hashlib as _h
+    import os as _os
+    import time as _t
+    name = ".listen-" + _h.sha256(b"x").hexdigest()[:12] + ".wav"
+    root = Path(lib.root_path(data))
+    root.mkdir(parents=True, exist_ok=True)
+    wav = b"RIFF" + b"x" * 40
+    digest = _h.sha256(wav).hexdigest()
+    path = root / (".listen-" + digest[:12] + ".wav")
+    path.write_bytes(wav)
+    assert lib.read_listen(data, digest) == wav
+    old = _t.time() - lib.TEMP_SECONDS - 60
+    _os.utime(path, (old, old))
+    with pytest.raises(lib.LibError) as e:
+        lib.read_listen(data, digest)
+    assert e.value.code == "not_found" and not path.exists()

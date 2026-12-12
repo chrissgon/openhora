@@ -780,12 +780,22 @@ class MediaStore:
         except audio_library.LibError as e:
             raise StepServiceError("not_found" if e.code == "not_found" else "unreadable") from None
 
-    def keep_sounds(self, task: int, rid: str, rows: list) -> None:
+    def source_warnings(self, names) -> dict:
+        """{source: warning} for the sources among `names` whose data file carries a warning (VQ-P5-3b: a sound drawn from such a source puts the warning in the delivery, once per source). Read
+        as data from the workbench the project's configuration names, else the checkout this store runs from; a source with none, or one that cannot be read, is left out."""
+        out, root = {}, self._cfg.get("workbench") or self.root()      # the project's own workbench root, the one the find read the source's file from
+        for name in names:
+            found = media_stock.warning_of(root, name) if isinstance(name, str) else None
+            if found:
+                out[name] = found
+        return out
+
+    def keep_sounds(self, task: int, rid: str, rows: list, warnings=()) -> None:
         """The licence rows of the sounds a render drew, kept as long as the credits record (a year; the render's own record lasts as long as the recording): this computer's page reads them
         (`video-credits`). With no rows the earlier record of the task goes."""
         try:
             if rows:
-                media_stock.write_credits(self._data, task, media_stock.sounds_record(task, rid, rows), media_stock.SOUNDS_FOLDER)
+                media_stock.write_credits(self._data, task, media_stock.sounds_record(task, rid, rows, warnings=warnings), media_stock.SOUNDS_FOLDER)
             else:
                 media_stock.remove_credits(self._data, task, media_stock.SOUNDS_FOLDER)
         except media_stock.StockError:

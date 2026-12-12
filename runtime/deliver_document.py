@@ -29,6 +29,10 @@ nothing). The body and the card say the counts, the target loudness, the loudnes
 the credits), and never an id or a licence: the person's own words stay on this computer's page, where `video-credits` gives them (`sounds`, one line per sound drawn, kept as long as the credits
 record, a year, and not only as long as the render's own record), and the interface draws them as text; a messaging card never has them, because a messaging card is the body's English lines and a card that is not the body is hidden.
 
+Two more keys, beside `audio` and only when they hold something (VQ-P5-3b, so a video whose sounds are the person's own or CC0 keeps the document and the hash it had): `audio_credits`
+(`{count, sha256}`: how many sounds need a credit, from a CC BY licence, and the sha256 of the list of lines; the text is never in the document, as for a picture) and `audio_warnings` (one
+`{source, text}` per source a sound came from whose data file carries a warning, sorted by source: the warning's own sentence, which the body and the card carry once per source).
+
 `check` refuses any other key or type and never echoes content: its `ValueError` names a field. `on_cards` is decision 14: a messaging card may
 approve a delivery only when the preview it carries was made from this render. With no preview it is always False.
 
@@ -41,7 +45,7 @@ import re
 WORD = "deliver"
 VERSION = 1
 KEYS = ("blocks", "cover", "effect", "platform", "post", "preview", "recording", "task", "verify", "version", "video")
-OPTIONAL_KEYS = ("advice", "assets", "audio", "audio_drawn", "audio_sha256", "credits", "left_out", "scan", "web")      # V9b-3a: present only when the video uses pictures from the media set; `left_out` (V9b-3f) only when the render left something out; `advice` (video P0b) only when an edit went past a default
+OPTIONAL_KEYS = ("advice", "assets", "audio", "audio_credits", "audio_drawn", "audio_sha256", "audio_warnings", "credits", "left_out", "scan", "web")      # V9b-3a: present only when the video uses pictures from the media set; `left_out` (V9b-3f) only when the render left something out; `advice` (video P0b) only when an edit went past a default
 LEFT_OUT_MAX = 396      # = captions.EFFECTS_MAX + captions.TRANSITIONS_MAX + 2 × captions.BEATS_CEILING (a test compares)
 LEFT_OUT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 # V9b-3f: what the render left out of the video, as closed words. A row is {id, kind, reason}; the words below are the English body's, and each pair is a phrase key
@@ -200,6 +204,7 @@ AUDIO_KINDS = ("music", "sfx")
 AUDIO_ID = re.compile(r"[a-z0-9-]{1,32}")
 AUDIO_SOURCE = re.compile(r"[a-z][a-z0-9-]{0,31}")
 AUDIO_LICENCE_MAX = 120
+AUDIO_WARNING_MAX = 200      # = runtime/media_stock.py WARNING_MAX (a test compares)
 AUDIO_COUNT_MAX = 100000
 AUDIO_MODES = ("linear", "limited", "dynamic", "silent")      # = audio_set.LOUDNESS_MODES (a test compares); this module imports nothing of the repository
 
@@ -229,7 +234,8 @@ AUDIO_WORDS = {"counts": "Sound: {music} music, {effects} effects", "loudness": 
                "measured_limited": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the master applied a constant gain and a peak limiter",
                "measured_dynamic": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the level could not be held with a constant gain",
                "measured_silent": "Mix measured before the master: silent, no gain was applied",
-               "licences": "{count} sounds; their licences are on this computer's page (sha256 {sha})"}
+               "licences": "{count} sounds; their licences are on this computer's page (sha256 {sha})",
+               "credits": "{count} sounds need a credit; the credit text is on this computer's page (sha256 {sha})", "warning": "Warning: {text}"}
 
 
 def _loudness_text(x) -> str:
@@ -252,6 +258,9 @@ def audio_lines(doc: dict) -> list:
             mode = measured["mode"]
             lines.append(["CARD_VIDEO_AUDIO_MEASURED_" + mode.upper(), {} if mode == "silent" else {"lufs": _loudness_text(measured["input_i"]), "peak": _loudness_text(measured["input_tp"])}])
     lines.append(["CARD_VIDEO_AUDIO_LICENCES", {"count": str(len(rows)), "sha": doc["audio_sha256"]}])      # the lines themselves are on this computer's page alone, like the credits'
+    if doc.get("audio_credits"):      # VQ-P5-3b: how many sounds need a credit and the sha256 of their lines; the text is never here, as for a picture
+        lines.append(["CARD_VIDEO_AUDIO_CREDITS", {"count": str(doc["audio_credits"]["count"]), "sha": doc["audio_credits"]["sha256"]}])
+    lines.extend(["CARD_VIDEO_AUDIO_WARNING", {"text": w["text"]}] for w in doc.get("audio_warnings") or [])      # the warning of a source a sound came from, once per source
     return lines
 
 
@@ -263,7 +272,7 @@ def audio_sentences(doc: dict) -> list:
 def _check_audio(doc: dict) -> None:
     """`audio` and `audio_drawn`, present only when they hold something, `audio_drawn` only beside `audio`."""
     if "audio" not in doc:
-        if "audio_drawn" in doc or "audio_sha256" in doc:
+        if "audio_drawn" in doc or "audio_sha256" in doc or "audio_credits" in doc or "audio_warnings" in doc:
             raise ValueError("audio_drawn")
         return
     rows = doc["audio"]
@@ -285,6 +294,22 @@ def _check_audio(doc: dict) -> None:
             raise ValueError("audio.source")
         if not (isinstance(row["licence"], str) and 1 <= len(row["licence"]) <= AUDIO_LICENCE_MAX and row["licence"] == row["licence"].strip() and row["licence"].isprintable()):
             raise ValueError("audio.licence")
+    if "audio_credits" in doc:      # VQ-P5-3b: the count of credit lines of the sounds and the sha256 of the list (the text is never in the document)
+        found = doc["audio_credits"]
+        if not (isinstance(found, dict) and set(found) == {"count", "sha256"} and type(found["count"]) is int and 1 <= found["count"] <= len(rows) and _sha(found["sha256"])):
+            raise ValueError("audio_credits")
+    if "audio_warnings" in doc:      # VQ-P5-3b: one warning per source a sound came from, as that source's data file wrote it, sorted by source
+        found, seen = doc["audio_warnings"], {r["source"] for r in rows}
+        if not isinstance(found, list) or not found or len(found) > len(seen):
+            raise ValueError("audio_warnings")
+        previous = None
+        for w in found:
+            _keys(w, ("source", "text"), "audio_warnings")
+            if not (isinstance(w["source"], str) and w["source"] in seen) or (previous is not None and w["source"] <= previous):
+                raise ValueError("audio_warnings.source")
+            previous = w["source"]
+            if not (isinstance(w["text"], str) and 1 <= len(w["text"]) <= AUDIO_WARNING_MAX and w["text"] == w["text"].strip() and w["text"].isprintable()):
+                raise ValueError("audio_warnings.text")
     if "audio_drawn" in doc:
         drawn = doc["audio_drawn"]
         _keys(drawn, ("sfx", "dropouts", "loudness") + (("measured",) if "measured" in drawn else ()), "audio_drawn")
@@ -539,7 +564,7 @@ def _check_assets(doc: dict) -> None:
             raise ValueError("credits")
 
 
-def build(*, task, recording, platform, post, video, cover, verify_platform, blocks=(), preview=None, assets=(), web=(), credits=None, left_out=(), advice=(), scan=None, audio=(), audio_drawn=None, audio_sha256=None) -> dict:
+def build(*, task, recording, platform, post, video, cover, verify_platform, blocks=(), preview=None, assets=(), web=(), credits=None, left_out=(), advice=(), scan=None, audio=(), audio_drawn=None, audio_sha256=None, audio_credits=None, audio_warnings=()) -> dict:
     """The document, already passed through `check`. `video` is `{name, sha256, size, duration_ms}`, `cover` is `{name, sha256, size}` or
     None, `blocks` a sequence of `{id, sha256}` and `preview` None or `{sha256, size, from_sha256}`. `assets`, `web` and `credits` (V9b-3a) are added as keys only
     when they hold something: `assets` `{slot, sha256, source, item, licence}`, `web` `{slot, sha256, page_host, page_sha256}`, `credits` `{count, sha256}`: the number of credit lines and the sha256 of the list (the text is never in the document)."""
@@ -557,6 +582,10 @@ def build(*, task, recording, platform, post, video, cover, verify_platform, blo
     if audio:      # VQ-P5-2: the sounds the render mixed; a video with none keeps the document and the hash it had
         doc["audio"] = [dict(r) if isinstance(r, dict) else r for r in audio]
         doc["audio_sha256"] = audio_sha256
+        if audio_credits:      # VQ-P5-3b: only a video that draws a CC BY sound from an online source; every other video keeps the document and the hash it had
+            doc["audio_credits"] = dict(audio_credits)
+        if audio_warnings:
+            doc["audio_warnings"] = [dict(w) if isinstance(w, dict) else w for w in audio_warnings]
         if audio_drawn:
             doc["audio_drawn"] = {k: (dict(v) if isinstance(v, dict) else v) for k, v in audio_drawn.items()} if isinstance(audio_drawn, dict) else audio_drawn
     if left_out:      # V9b-3f: `{id, kind, reason}` rows of what the render left out; a video that left nothing out keeps the document and the hash it had
