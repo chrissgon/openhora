@@ -44,6 +44,7 @@ import media_stock  # noqa: E402
 import ops_core as core  # noqa: E402
 import ops_step_effects  # noqa: E402
 import ops_step_seams  # noqa: E402
+import ops_steps  # noqa: E402
 import ops_waits  # noqa: E402
 import step_media  # noqa: E402
 import steps  # noqa: E402
@@ -168,7 +169,6 @@ def reopen(ctx: dict, task: dict, state: dict) -> None:
     failure = state.get("failure")
     if not isinstance(failure, dict) or failure.get("step") == "remap":
         return
-    import ops_steps      # lazily: ops_steps reads the operations, which read this module
     with core._write_lock(ctx["cfg"], wait=None):
         fresh = core._stored(ctx, ctx["store"].task_get, task["id"])
         try:
@@ -303,8 +303,7 @@ def view(ctx: dict, task_id: int) -> dict:
         mode = _where(ctx, task, state)[0]
     except core.OpsError:
         mode = None
-    import operations      # lazily, as `reopen` does
-    command = operations.command_line("audio-import", ctx["cfg"]["project"], checkout=core.ROOT, uv=False, file="<path of the sound file>", kind="<music or sfx>", licence="<your own words>", confirm=True)
+    command = core._command("audio-import", ctx["cfg"]["project"], uv=False, file="<path of the sound file>", kind="<music or sfx>", licence="<your own words>", confirm=True)
     return {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown, "audio_import": command}      # the terminal's way to put a sound in the library, spelled by the service
 
 

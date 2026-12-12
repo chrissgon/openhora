@@ -513,6 +513,7 @@ def scratch(data_dir: str):
         try:
             os.mkdir(name, 0o700, dir_fd=dfd)
             made = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+            held = os.open(name, os.O_RDONLY | DIRECTORY | NOFOLLOW, dir_fd=dfd)      # kept open until the block ends: while it is open the folder's inode cannot be given to another folder
         except OSError:
             raise LibError("the audio library's scratch folder cannot be made", "unreadable") from None
         path = os.path.join(root_path(data_dir), name)
@@ -522,6 +523,7 @@ def scratch(data_dir: str):
         finally:
             _MADE.pop(path, None)
             _remove_tree(dfd, name)
+            os.close(held)
     finally:
         os.close(dfd)
 
