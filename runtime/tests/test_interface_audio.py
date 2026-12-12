@@ -28,6 +28,8 @@ out.candBare = m.soundCandidateLine({ candidate: "c2", title: "Pop", licence: "C
 out.candBad = m.soundCandidateLine(null);
 out.warns = m.soundWarnings([{ source: "libsrc", warning: "Check the licence." }, { source: "x" }, null, { warning: "No source." }]);
 out.warnsNone = m.soundWarnings(undefined);
+out.refusals = m.soundRefusals([{ source: "libsrc", code: "not_ready" }, { source: "other", code: "weird" }, { source: 3, code: "failed" }, null]);
+out.refusalsNone = m.soundRefusals(undefined);
 console.log(JSON.stringify(out));
 """
 
@@ -48,6 +50,7 @@ def test_the_edits_are_the_closed_objects_and_the_view_keeps_only_what_it_can_dr
     assert got["cand"] == 'c1: "Soft rain" by A. Writer, CC BY 4.0, 31.3 s, from libsrc' and got["candBare"] == 'c2: "Pop" CC0, from libsrc'
     assert got["candBad"] == ': "" , from ' and "http" not in got["cand"], "the page address is a line of its own, never part of the sentence"
     assert got["warns"] == ["libsrc: Check the licence.", "source: No source."] and got["warnsNone"] == []
+    assert got["refusals"] == ["libsrc: not set up yet (no key, or its terms are not read)", "other: did not answer"] and got["refusalsNone"] == []
     assert got["fallback"] == got["fallback2"] == "Add a sound in the terminal with the audio-import command." and "cli.py" not in got["fallback"]
     model = (INTERFACE / "js" / "views" / "lobby-captions-model.js").read_text(encoding="utf-8")
     assert "cli.py" not in model and "--project" not in model, "a command is the service's, never built on the page"

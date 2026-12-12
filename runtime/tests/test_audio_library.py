@@ -302,3 +302,33 @@ def test_a_scratch_folder_swapped_for_a_link_or_another_folder_before_add_is_ref
         assert e.value.code == "refused"
     with pytest.raises(lib.LibError):
         lib.add(data, scratch_path=os.path.join(lib.root_path(data), ".scratch-aaaaaaaaaaaa"), normalised=made, kind="music", licence="mine", source_sha256=sha(b"x"))
+
+
+def test_an_item_the_index_would_refuse_is_checked_before_the_file_is_renamed_into_the_library(data):
+    """An author over the cap is refused by `add` with nothing left in the library (VQ-P5-3b)."""
+    import os as _os
+    before = sorted(_os.listdir(lib.root_path(data))) if Path(lib.root_path(data)).exists() else []
+    with pytest.raises(lib.LibError):
+        put(data, b"too long", author="A" * (lib.AUTHOR_MAX + 1))
+    after = sorted(_os.listdir(lib.root_path(data))) if Path(lib.root_path(data)).exists() else []
+    assert [n for n in after if n.startswith("audio-")] == [] and [n for n in after if n not in before and n.startswith("audio-")] == []
+    assert lib.items(data) == []
+
+
+def test_a_listen_copy_older_than_a_day_is_refused_and_removed(data):
+    import hashlib as _h
+    import os as _os
+    import time as _t
+    name = ".listen-" + _h.sha256(b"x").hexdigest()[:12] + ".wav"
+    root = Path(lib.root_path(data))
+    root.mkdir(parents=True, exist_ok=True)
+    wav = b"RIFF" + b"x" * 40
+    digest = _h.sha256(wav).hexdigest()
+    path = root / (".listen-" + digest[:12] + ".wav")
+    path.write_bytes(wav)
+    assert lib.read_listen(data, digest) == wav
+    old = _t.time() - lib.TEMP_SECONDS - 60
+    _os.utime(path, (old, old))
+    with pytest.raises(lib.LibError) as e:
+        lib.read_listen(data, digest)
+    assert e.value.code == "not_found" and not path.exists()

@@ -546,19 +546,19 @@ export function audioRemove(p, id, confirm, { signal } = {}) {
 }
 
 /** POST /projects/{p}/audio/find (job): {kind: "music"|"sfx", query, confirm}. Without `confirm` the words and the sources a search would use, nothing sent; with it the sources are searched and the job's
- *  result is {candidates: [{candidate, source, item, kind, title, author, licence, seconds, page}], warnings: [{source, warning}], message}. This computer's own page only. */
+ *  result is {find, refused: [{source, code}], candidates: [{candidate, source, item, kind, title, author, licence, seconds, page}], warnings: [{source, warning}], message}. This computer's own page only. */
 export function audioFind(p, kind, query, confirm, { signal } = {}) {
   return send("POST", `/projects/${enc(p)}/audio/find`, { body: { kind, query, confirm: Boolean(confirm) }, signal });
 }
 
-/** POST /projects/{p}/audio/fetch (job): {candidate, kind?, confirm}. Without `confirm` the source and the most bytes a fetch would take; with it the file is fetched and a listen copy made: {fetched, listen: "<sha12>.wav", seconds, already, warnings}. */
-export function audioFetch(p, candidate, confirm, { signal } = {}) {
-  return send("POST", `/projects/${enc(p)}/audio/fetch`, { body: { candidate, confirm: Boolean(confirm) }, signal });
+/** POST /projects/{p}/audio/fetch (job): {find, candidate, confirm}, `find` the id the search answered. Without `confirm` the source and the most bytes a fetch would take; with it the file is fetched and a listen copy made: {fetched, listen: "<sha12>.wav", seconds, already, warnings}. */
+export function audioFetch(p, find, candidate, confirm, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/audio/fetch`, { body: { find, candidate, confirm: Boolean(confirm) }, signal });
 }
 
-/** POST /projects/{p}/audio/keep: {candidate, item_id?, confirm}. Without `confirm` what would be stored (id, licence, author, credit, warning); with it the sound is kept in the library: {stored, replayed, item, credit}. */
-export function audioKeep(p, candidate, itemId, confirm, { signal } = {}) {
-  const body = { candidate, confirm: Boolean(confirm) };
+/** POST /projects/{p}/audio/keep: {find, candidate, item_id?, confirm}. Without `confirm` what would be stored (id, licence, author, credit, warning); with it the sound is kept in the library: {stored, replayed, item, credit}. */
+export function audioKeep(p, find, candidate, itemId, confirm, { signal } = {}) {
+  const body = { find, candidate, confirm: Boolean(confirm) };
   if (itemId) body.item_id = itemId;
   return send("POST", `/projects/${enc(p)}/audio/keep`, { body, signal });
 }

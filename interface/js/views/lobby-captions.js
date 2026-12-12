@@ -13,7 +13,7 @@ import { hostOf, onLoopback, LAN_MEDIA } from "../cards/deliver.js";
 import {
   selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation,
   fieldsOf, paramsOf, WHY_TEXT, canEdit, RETAKE_REASONS, retakeState, wordsText,
-  audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, DRAFT_STALE_LINE, blobSha256, draftLine, audioSfxRemoveEdit, soundView, importLine, soundCandidateLine, soundWarnings,
+  audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, DRAFT_STALE_LINE, blobSha256, draftLine, audioSfxRemoveEdit, soundView, importLine, soundCandidateLine, soundWarnings, soundRefusals,
   slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
 } from "./lobby-captions-model.js";
 
@@ -751,7 +751,7 @@ export function createCaptionReview(env) {
   }
 
   function fetchSound(candidate, confirm) {
-    return mediaStep(() => env.api.audioFetch(project(), candidate, confirm), true, async (result, mine) => {
+    return mediaStep(() => env.api.audioFetch(project(), soundFind.find, candidate, confirm), true, async (result, mine) => {
       dropListen();
       soundStep = { candidate, fetch: result, keep: null };
       mediaLine = result.message || "";
@@ -764,7 +764,7 @@ export function createCaptionReview(env) {
   }
 
   function keepSound(candidate, confirm) {
-    return mediaStep(() => env.api.audioKeep(project(), candidate, "", confirm), false, async (result) => {
+    return mediaStep(() => env.api.audioKeep(project(), soundFind.find, candidate, "", confirm), false, async (result) => {
       if (confirm) {
         dropListen();
         soundStep = null;
@@ -790,6 +790,7 @@ export function createCaptionReview(env) {
     if (soundFind && soundFind.kind === kind) {
       if (soundFind.confirmed === false) parts.push(h("p", { class: "wb-cr-line wb-cr-media-words", text: soundFind.message || "" }));
       for (const w of soundWarnings(soundFind.warnings)) parts.push(h("p", { class: "wb-cr-line wb-cr-warning", role: "note", text: w }));
+      for (const line of soundRefusals(soundFind.refused)) parts.push(h("p", { class: "wb-cr-line wb-cr-problem", role: "note", text: line }));      // a source that did not answer, in words
       const list = Array.isArray(soundFind.candidates) ? soundFind.candidates : [];
       if (soundFind.confirmed === true && !list.length) parts.push(h("p", { class: "wb-cr-line", text: "Nothing usable was found for those words." }));
       if (list.length) {

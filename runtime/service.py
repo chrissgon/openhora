@@ -428,8 +428,8 @@ ROUTES = (
     _route("POST", "/projects/{p}/videos/{id}/audio/approve", "video-audio-approve", bind={"task_id": "id"}, take=("hash",)),
     # VQ-P5-3b: sounds found online (a search and a fetch are jobs; every one is loopback only, operations.LAN_REFUSED_OPS).
     _route("POST", "/projects/{p}/audio/find", "audio-find", take=("kind", "query", "confirm")),
-    _route("POST", "/projects/{p}/audio/fetch", "audio-fetch", take=("candidate", "kind", "confirm")),
-    _route("POST", "/projects/{p}/audio/keep", "audio-keep", take=("candidate", "kind", "item_id", "confirm")),
+    _route("POST", "/projects/{p}/audio/fetch", "audio-fetch", take=("find", "candidate", "confirm")),
+    _route("POST", "/projects/{p}/audio/keep", "audio-keep", take=("find", "candidate", "item_id", "confirm")),
     _route("GET", "/projects/{p}/audio/listen/{listen}", "audio-listen-file", bind={"file": "listen"}, take=(), raw=True),
     # VQ-P11-2: the person's word on the draft of a video ("render it"); loopback only (operations.LAN_REFUSED_OPS). The draft itself is served by the route `video-watch`.
     _route("POST", "/projects/{p}/videos/{id}/draft/approve", "video-draft-approve", bind={"task_id": "id"}, take=("hash",)),

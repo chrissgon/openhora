@@ -398,6 +398,13 @@ export function soundWarnings(warnings) {
     .map((w) => `${typeof w.source === "string" ? w.source : "source"}: ${w.warning}`);
 }
 
+/** The words for a source that refused a search (the answer's `refused` rows: the source's name and one closed code). `not_ready` is a source whose key or terms are not set up. */
+const REFUSAL_WORDS = { not_ready: "not set up yet (no key, or its terms are not read)", timeout: "took too long to answer", usage: "refused these words", failed: "did not answer" };
+export function soundRefusals(refused) {
+  return (Array.isArray(refused) ? refused : []).filter((r) => r && typeof r.source === "string" && typeof r.code === "string")
+    .map((r) => `${r.source}: ${REFUSAL_WORDS[r.code] || "did not answer"}`);
+}
+
 /** What the page says when the library is empty: the terminal's `audio-import` takes a path on this computer, which the page never reads. The command is the service's (`audio_import` of the captions
  *  answer, with the project and the real flags), never built on the page; without one the page says where to look. */
 export function importLine(command) {

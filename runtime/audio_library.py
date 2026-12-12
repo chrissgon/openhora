@@ -608,6 +608,10 @@ def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licenc
             if item_id is not None and item_id in taken:
                 raise LibError(f"the id {item_id} is already in the library", "usage")
             chosen = item_id if item_id is not None else derive_id(name, taken, kind)
+            item = {"id": chosen, "kind": kind, "sha256": digest, "file": name_in, "seconds": round(float(seconds), 3), "licence": licence, "source": source,
+                    "source_sha256": source_sha256, "added_at": stamp(now), "author": author, "credit": credit}
+            _check_item(item)
+            # the item is checked before the file is renamed into the library: a refusal leaves nothing behind
             sub = _open_scratch(dfd, scratch_path)
             try:
                 try:
@@ -641,9 +645,6 @@ def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licenc
                     raise LibError("the sound cannot be stored", "unreadable") from None
             finally:
                 os.close(sub)
-            item = {"id": chosen, "kind": kind, "sha256": digest, "file": name_in, "seconds": round(float(seconds), 3), "licence": licence, "source": source,
-                    "source_sha256": source_sha256, "added_at": stamp(now), "author": author, "credit": credit}
-            _check_item(item)
             try:
                 _write_index(dfd, current + [item])
             except LibError:
@@ -664,9 +665,16 @@ TEMP_SECONDS = 86400      # a find and a listen copy are swept after a day: noth
 FOUND_LIMIT = 64 * 1024
 
 
-def found_name(kind: str, query: str) -> str:
-    """The file of a search: `.found-<sha12>.json`, sha12 the first 12 hexadecimal characters of the sha256 of the kind, a line break and the words."""
-    return ".found-%s.json" % hashlib.sha256(("%s\n%s" % (kind, query)).encode("utf-8")).hexdigest()[:12]
+def found_name(kind: str, query: str, nonce: str = "") -> str:
+    """The file of a search: `.found-<sha12>.json`, sha12 the first 12 hexadecimal characters of the sha256 of the kind, a line break, the words and, when given, a line break and the `nonce`
+    that makes one run of the search its own find (the id the person's later calls name)."""
+    text = "%s\n%s" % (kind, query) + ("\n" + nonce if nonce else "")
+    return ".found-%s.json" % hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
+def found_id(name: str) -> str:
+    """The `<sha12>` of a find's file name."""
+    return name[len(".found-"):-len(".json")]
 
 
 def listen_name(digest: str) -> str:
@@ -695,37 +703,76 @@ def _sweep_temp(dfd: int, now: float = None) -> int:
     return gone
 
 
+def _write_found_at(dfd: int, name: str, data: bytes) -> None:
+    """The find's bytes, written whole by a temporary file and `os.replace` through the open library folder."""
+    _sweep_temp(dfd)
+    temporary = f"{name}.part"
+    try:
+        fd = _open_in(dfd, temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+    except OSError:
+        raise LibError("the find cannot be kept", "unreadable") from None
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb", closefd=False) as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError as e:
+        with contextlib.suppress(OSError):
+            os.unlink(temporary, dir_fd=dfd)
+        if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):
+            raise LibError("the disk is full", "no_space") from None
+        raise LibError("the find cannot be kept", "unreadable") from None
+    finally:
+        os.close(fd)
+    os.replace(temporary, name, src_dir_fd=dfd, dst_dir_fd=dfd)
+
+
+def _found_bytes(doc: dict) -> bytes:
+    data = json.dumps(doc, sort_keys=True, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    if len(data) > FOUND_LIMIT:
+        raise LibError("the find is too large to keep", "refused")
+    return data
+
+
 def write_found(data_dir: str, name: str, doc: dict) -> None:
     """Keep what a search found (a JSON document, 0600, written whole by a temporary file and `os.replace`) as `name` in the library's folder; the finds and listen copies older than a
     day are swept first. `name` is `found_name(...)`."""
     if not FOUND.fullmatch(name or ""):
         raise LibError("that is not the name of a find", "usage")
-    data = json.dumps(doc, sort_keys=True, ensure_ascii=False, allow_nan=False).encode("utf-8")
-    if len(data) > FOUND_LIMIT:
-        raise LibError("the find is too large to keep", "refused")
+    data = _found_bytes(doc)
     dfd = _open_root(data_dir, make=True)
     try:
-        _sweep_temp(dfd)
-        temporary = f"{name}.part"
-        try:
-            fd = _open_in(dfd, temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
-        except OSError:
-            raise LibError("the find cannot be kept", "unreadable") from None
-        try:
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "wb", closefd=False) as f:
-                f.write(data)
-                f.flush()
-                os.fsync(f.fileno())
-        except OSError as e:
-            with contextlib.suppress(OSError):
-                os.unlink(temporary, dir_fd=dfd)
-            if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):
-                raise LibError("the disk is full", "no_space") from None
-            raise LibError("the find cannot be kept", "unreadable") from None
-        finally:
-            os.close(fd)
-        os.replace(temporary, name, src_dir_fd=dfd, dst_dir_fd=dfd)
+        with _lock(dfd):
+            _write_found_at(dfd, name, data)
+    finally:
+        os.close(dfd)
+
+
+def set_listen(data_dir: str, name: str, handle: str, listen: dict) -> None:
+    """Record `listen` on the candidate `handle` of the find `name`, as one step under the library's lock: the find is read again inside the lock, so two fetches at the same time keep both
+    records. A find that is gone or has no such handle is `not_found`."""
+    if not FOUND.fullmatch(name or ""):
+        raise LibError("that is not the name of a find", "usage")
+    dfd = _open_root(data_dir, make=True)
+    try:
+        with _lock(dfd):
+            try:
+                fd = _open_in(dfd, name, os.O_RDONLY)
+            except OSError:
+                raise LibError("the search is gone: search again", "not_found") from None
+            try:
+                with os.fdopen(fd, "rb", closefd=False) as f:
+                    doc = json.loads(f.read(FOUND_LIMIT + 1).decode("utf-8"))
+            except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+                raise LibError("the search is gone: search again", "not_found") from None
+            finally:
+                os.close(fd)
+            rows = doc.get("candidates") if isinstance(doc, dict) and isinstance(doc.get("candidates"), list) else []
+            if not any(isinstance(r, dict) and r.get("handle") == handle for r in rows):
+                raise LibError("the search holds no such candidate", "not_found")
+            doc["candidates"] = [dict(r, listen=listen) if isinstance(r, dict) and r.get("handle") == handle else r for r in rows]
+            _write_found_at(dfd, name, _found_bytes(doc))
     finally:
         os.close(dfd)
 
@@ -829,7 +876,7 @@ def listen_path(data_dir: str, digest: str) -> str:
     return os.path.join(root_path(data_dir), name)
 
 
-def read_listen(data_dir: str, digest: str, limit: int = 160 << 20) -> bytes:
+def read_listen(data_dir: str, digest: str, limit: int = 160 << 20, now: float = None) -> bytes:
     """The bytes of a listen copy for the page's player (`digest` is the sound's sha256, or its first 12 characters), read through one descriptor and checked against it (LibError not_found, unreadable)."""
     name = listen_name(digest)
     dfd = _open_root(data_dir)
@@ -844,10 +891,16 @@ def read_listen(data_dir: str, digest: str, limit: int = 160 << 20) -> bytes:
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > limit:
                 raise LibError("the listen copy is not a plain file", "unreadable")
+            if info.st_mtime < (time.time() if now is None else now) - TEMP_SECONDS:      # a listen copy lives a day: an older one is removed and is gone
+                os.close(fd)
+                fd = None
+                _remove_tree(dfd, name)
+                raise LibError("the listen copy is gone: fetch the sound again", "not_found")
             with os.fdopen(fd, "rb", closefd=False) as f:
                 data = f.read(limit + 1)
         finally:
-            os.close(fd)
+            if fd is not None:
+                os.close(fd)
     finally:
         os.close(dfd)
     if not hashlib.sha256(data).hexdigest().startswith(digest):
