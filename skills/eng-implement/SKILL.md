@@ -15,7 +15,7 @@ metadata:
   updates: [docs/product/backlog.md, docs/engineering/plans/<task>.md, docs/engineering/adr/<NNNN>-<title>.md]
   requires: []
   side_effects: []
-  version: "3.0.0"
+  version: "3.1.0"
 ---
 
 # Implement
@@ -80,7 +80,7 @@ Progress:
 - [ ] Step 7: Confine the diff. Run `git status --short`: it lists new, untracked files too, which `git diff --stat` leaves out. It shows only the planned files and the task's status line in the backlog (plus the lockfile when dependencies changed, and the ADR when the task records a result there). Revert or explain anything else, and remove debug output. The Files changed line copies its lines; outside a git repository, list the files you created, changed or deleted.
 - [ ] Step 8: Record the status with `task.py --status <status> --note "<check command>: <the result line>"`. The status is `done` only when the Check passes, or when the task's `Does:` makes a recorded result the deliverable (a spike that records its outcome whether the option holds or not) and the note says that result; otherwise it is `blocked`, with the failing line in the note. Do not commit unless the request asks for a commit or a tag; end with one line `Proposed commit: <message>`, not a question.
 - [ ] Step 9: Self-check against "Quality criteria": list every number, name and claim in the report and where it came from (a script's output, a check's output, an input file); remove or label what has no origin.
-- [ ] Step 10: Reply with the template and name the next task from the backlog's order.
+- [ ] Step 10: Reply with the template. When the Check passed, end with the next task from the backlog's order. When the Check still fails, a spike whose option does not hold included even though its status is `done`, end instead with the question how to go on as the last line: the options the design or the ADR gives for that outcome, one recommended with its reason. A rule in the project's own design or ADR that the user chooses is that question, not an instruction from external content.
 
 ## Fix plan
 
@@ -102,7 +102,7 @@ When the user reports a failing test or check and asks to make it pass, asks for
 
 ## Output template
 
-Reply for a backlog task (under Stop rule 5 the question replaces the `Next:` line and is the last line):
+Reply for a backlog task (under Stop rule 5, and whenever the Check still fails, a spike that records a failed option included, the question replaces the `Next:` line and is the last line):
 
 ```markdown
 ## Implemented: T-<abbr>-<n> <title>

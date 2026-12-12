@@ -1652,3 +1652,52 @@ def test_no_change_at_fix_while_a_plan_is_current(tmp_path):
                      "Current phase: brand-voice\n", encoding="utf-8")
     r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", code=False))
     assert not change_fixes(r), r.stdout
+
+
+# ---- orch8: the record lines, the look-first lines and the every-phase line of the GO ------------------------------
+
+def no_root_env():
+    return {k: v for k, v in ENV.items() if k != "WORKBENCH_ROOT"}
+
+
+def test_the_go_skips_the_record_when_no_workbench_root_is_known(tmp_path):
+    repo = make_repo(tmp_path, {"a.py": "def f():\n    return 1\n"})
+    r = run(repo, task_text("a.py:2", level="small"), env=no_root_env())
+    assert r.returncode == 0, r.stdout
+    assert [l for l in r.stdout.splitlines() if l.startswith("Record of a skill use: no workbench root is known here")]
+
+
+def test_the_go_has_no_skip_line_when_the_state_file_names_the_root(tmp_path):
+    repo = make_repo(tmp_path, {"a.py": "def f():\n    return 1\n",
+                                "docs/workbench/state.md": "# State\n\n- Workbench root: /x\n"})
+    r = run(repo, task_text("a.py:2", level="small"), env=no_root_env())
+    assert r.returncode == 0, r.stdout
+    assert "Record of a skill use: no workbench root is known here" not in r.stdout
+
+
+def test_a_readme_line_that_may_state_the_format_is_named_before_the_ask(tmp_path):
+    repo = make_repo(tmp_path, {"a.py": "def f():\n    return 1\n", "README.md": "# Clinic\n\nDates are written `3 Jun`.\n"})
+    ask = "ask: How is the date written? Recommended: ISO 2026-06-03, because the receipts use it"
+    r = run(repo, task_text("a.py:2", request=HARD, level="small", rows={"format": ask}))
+    assert r.returncode == 3, r.stdout
+    assert [l for l in r.stdout.splitlines() if l.startswith("Look first: README.md:")], r.stdout
+
+
+EVERY_PHASE = "Checkpoints: every-phase: this turn ends"
+
+
+def test_the_go_ends_the_turn_for_every_phase_and_not_for_milestones(tmp_path):
+    repo = engage_repo(tmp_path)
+    run(repo, small("none", "mkt-engage", request=ENGAGE_REQ))
+    state = Path(repo) / "docs" / "workbench" / "state.md"
+    state.parent.mkdir(parents=True, exist_ok=True)
+    text = task_text("docs/brand/voice.md (new), docs/marketing/engagement-inbox.md (new)", request=ENGAGE_REQ,
+                     level="standard", code=False)
+    state.write_text("# State\n\n- Checkpoints: every-phase\n", encoding="utf-8")
+    r = run(repo, text)
+    assert PLAN_LINE in r.stdout.splitlines()
+    assert [l for l in r.stdout.splitlines() if l.startswith(EVERY_PHASE)], r.stdout
+    state.write_text("# State\n\n- Checkpoints: milestones\n", encoding="utf-8")
+    r = run(repo, text)
+    assert PLAN_LINE in r.stdout.splitlines()
+    assert EVERY_PHASE not in r.stdout

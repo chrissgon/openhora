@@ -329,9 +329,29 @@ def cited_document(root, task, row, payload, is_hard):
     return fix
 
 
+def stated_lines(root, task, row, noun):
+    """`Look first:` lines for an ask on the format row (asking.md 1): each line of the root README or of a .md or .txt
+    file under docs/ that git tracks and Change at does not list, that names the noun (or its plural) and shows a
+    format. At most three; none outside a git work tree."""
+    if not in_work_tree(root):
+        return []
+    changed = {e["path"] for e in task["change_at"] if e.get("path")}
+    out = []
+    paths = run_git(root, "ls-files", "-z").stdout.split("\0")
+    for path in sorted(p for p in paths if p and person_document(p) and p not in changed):
+        for i, text in enumerate(read_lines(root, path) or [], 1):
+            if (whole_word(noun, text) or whole_word(noun + "s", text)) and shows_format(text):
+                out.append(f'Look first: {path}:{i} may state the {row}: "{text.strip()[:200]}". When it does, write '
+                           f'the row as {row}: from {path}:{i}: "<the words that show it>" instead of ask:, run '
+                           "gate.py again, and do not ask it.")
+                if len(out) == 3:
+                    return out
+    return out
+
+
 def check_decisions(task, log, root=None):
     """{fix: [lines], ask: [(question, recommended, reason)], accepted: [(row, answer)]}. No printing."""
-    fix, ask, accepted = [], [], []
+    fix, ask, accepted, look = [], [], [], []
     request = task["request"]
     answers = task["answers"]
     pool = norm_text("\n".join([request] + answers))
@@ -380,7 +400,9 @@ def check_decisions(task, log, root=None):
                            "as accepted: <the recommended answer>")
             else:
                 ask.append(payload)
-    return {"fix": fix, "ask": ask, "accepted": accepted}
+                if is_hard and root is not None:
+                    look += stated_lines(root, task, row, hard)
+    return {"fix": fix, "ask": ask, "accepted": accepted, "look": look[:3]}
 
 
 def run_git(root, *args):
@@ -639,7 +661,7 @@ def run(root, task, log, covered):
                                                                                       u["line"])],
             "tests": [u for u in found["uses"] if u["test"]] + [p for p in found["places"] if p["test"]],
             "common": found["common"], "read": read_notes(task["request"]), "fix_change_at": fix_change_at,
-            "fix_place": fix_place, "fix_decisions": dec["fix"], "questions": dec["ask"],
+            "fix_place": fix_place, "fix_decisions": dec["fix"], "questions": dec["ask"], "look": dec["look"],
             "accepted": dec["accepted"], "context": context}
 
 
