@@ -8,12 +8,13 @@
   "secret": null,
   "secret_in": "none",
   "api": {"host": "api.openverse.org", "search_image": "/v1/images/", "search_clip": null, "item_image": "/v1/images/{item}/", "item_clip": null,
-          "search_sfx": null, "search_music": null, "item_sfx": null, "item_music": null},
-  "media_hosts": ["api.openverse.org", "live.staticflickr.com", "upload.wikimedia.org"],
+          "search_sfx": null, "search_music": "/v1/audio/", "item_sfx": null, "item_music": "/v1/audio/{item}/"},
+  "media_hosts": ["api.openverse.org", "live.staticflickr.com", "upload.wikimedia.org", "prod-1.storage.jamendo.com"],
   "redirect_hosts": [],
-  "path_patterns": {"preview": "^/v1/images/[0-9a-f-]{36}/thumb/$", "image": "^(/[0-9]+/[0-9]+_[0-9a-f]+(_[a-z])?\\.(jpg|jpeg|png)|/wikipedia/commons/[0-9a-f]/[0-9a-f]{2}/(?!.*\\.\\.)[A-Za-z0-9_.%()-]+\\.(jpg|jpeg|png|JPG|JPEG|PNG))$", "clip": null, "sfx": null, "music": null},
-  "rendition": {"preview": "thumbnail", "image": "url", "clip": null, "sfx": null, "music": null},
+  "path_patterns": {"preview": "^/v1/images/[0-9a-f-]{36}/thumb/$", "image": "^(/[0-9]+/[0-9]+_[0-9a-f]+(_[a-z])?\\.(jpg|jpeg|png)|/wikipedia/commons/[0-9a-f]/[0-9a-f]{2}/(?!.*\\.\\.)[A-Za-z0-9_.%()-]+\\.(jpg|jpeg|png|JPG|JPEG|PNG))$", "clip": null, "sfx": null, "music": "^/$"},
+  "query_patterns": {"preview": null, "image": null, "clip": null, "sfx": null, "music": "^trackid=[0-9]{1,10}&format=mp32$"},
+  "rendition": {"preview": "thumbnail", "image": "url", "clip": null, "sfx": null, "music": "url"},
   "cache_seconds": 86400,
   "credit_line": "{title} by {author}, {licence}, via Openverse",
-  "kinds": ["image"]
+  "kinds": ["image", "music"]
 }
