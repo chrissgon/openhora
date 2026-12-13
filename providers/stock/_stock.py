@@ -19,6 +19,7 @@ import argparse
 import concurrent.futures
 import datetime
 import hashlib
+import html
 import importlib.util
 import json
 import math
@@ -310,10 +311,11 @@ def check_query(query) -> str:
 
 
 def clean_text(value, limit) -> str:
-    """Third-party text kept as data: printable characters only, white space collapsed, at most `limit` characters; "" when it is not text."""
+    """Third-party text kept as data: HTML entities decoded once, then printable characters only, white space collapsed, at most `limit` characters; "" when it is not text.
+    Decoding comes first so that a character an entity produces (&#10;, &#x202e;) is filtered like any other, and a doubled entity (&amp;amp;) is decoded once only."""
     if not isinstance(value, str):
         return ""
-    text = " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())
+    text = " ".join("".join(ch if ch.isprintable() else " " for ch in html.unescape(value)).split())
     return text[:limit]
 
 
