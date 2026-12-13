@@ -69,12 +69,14 @@ def test_the_copy_holds_numbers_and_closed_words_only(refs):
 def test_a_free_text_in_a_kept_field_is_dropped_not_copied(refs):
     rid = made(refs)
     facts = references.read_json(refs["data"], rid, references.FACTS)
-    facts["source"]["upload_date"] = "Aster Lane"
-    facts["captions_on_screen"]["size"] = "unknown"
+    # The store's check now refuses a free text in a closed field (upload_date, a method), so the text is planted where the schema allows free text of up to
+    # 40 characters, which the store keeps and the export must still drop.
+    facts["captions_on_screen"]["size"] = "Aster Lane"
+    facts["captions_on_screen"]["case"] = "Aster Lane"
     references.put_facts(refs["data"], rid, json.dumps(facts).encode())
     ops_references.reference_export(refs["path"], rid, "own")
     raw = copy_of(refs, rid).read_text()
-    assert "Aster Lane" not in raw and "upload_date" not in json.loads(raw)["source"] and "size" not in json.loads(raw)["captions_on_screen"]
+    assert "Aster Lane" not in raw and not {"size", "case"} & set(json.loads(raw)["captions_on_screen"])
 
 
 def test_the_frames_measured_palette_is_copied_as_closed_colour_words(refs):

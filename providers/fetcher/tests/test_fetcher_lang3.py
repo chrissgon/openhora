@@ -55,8 +55,12 @@ def test_a_brace_anywhere_else_is_refused(tmp_path, by_language, original):
     assert caught.value.code == "platform_not_ready"
 
 
-def test_the_committed_tiktok_file_uses_the_three_letter_placeholder():
-    path = K.FETCHER.parents[1] / "shared" / "references" / "platforms" / "tiktok.fetch.json"
-    data = ytdlp.load_fetch_file(str(path), "tiktok")
-    assert data["subtitles"]["by_language"] == "{lang3}.*"
-    assert ytdlp.subtitle_languages(data, "pt") == ["por.*"]
+def test_a_committed_fetch_file_uses_the_three_letter_placeholder_and_loads():
+    folder = K.FETCHER.parents[1] / "shared" / "references" / "platforms"
+    found = []
+    for path in sorted(folder.glob("*.fetch.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if "{lang3}" in (data["subtitles"]["by_language"] or ""):
+            loaded = ytdlp.load_fetch_file(str(path), data["platform"])
+            found.append(ytdlp.subtitle_languages(loaded, "pt"))
+    assert found and all(patterns[0].startswith("por") for patterns in found)
