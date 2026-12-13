@@ -1,0 +1,22 @@
+## 2026-12-13: The sound guide, roles in the library, the pre-filled review and the starter set's fetch (VQ-P5-4a)
+
+**What it builds on.** Package VQ-P5-3 (sounds found online, `docs/decisions/2026-12-12-vq-p5-3-audio-sources.md`) and the style the maintainer approved on 2026-12-12 (listening sample A: a bed ducked about 6 dB under the voice, a whoosh on each card, a ding on each keyword). The maintainer decided D1 to D4 on 2026-12-13 (chrissgon/openhora#1172).
+
+**Decisions.**
+
+| # | Decision |
+|---|----------|
+| D1 | The review of every new video comes pre-filled from the sound guide when the library holds the sounds the guide names. The person can change or remove each choice, and the approval of the set by hash is unchanged. |
+| D2 | The starter set is CC0 only (`cc0-1.0`, plus `pdm-1.0`, which also asks for no credit). No starter sound ever puts a credit in a caption. If listening finds no good CC0 bed, the set ships effects only. |
+| D3 | The VQ-P8 director treats the guide as a default. It may depart from a choice with a written reason. The person still approves the set by hash. |
+| D4 | The starter set's sounds are chosen by listening, in VQ-P5-4b, after this package. This package ships the mechanism with an empty starter list. |
+
+**What was built.**
+
+- **The guide.** `shared/references/video-sound.json` (data, closed and versioned, checked on read by `runtime/sound_guide.py`: a file that does not match is refused with `guide_invalid`, never guessed) and `video-sound.md` (prose for an agent). Three roles (`bed`, `whoosh`, `ding`), the defaults, and an empty `starter` list.
+- **The library.** Index version 3: an item gains `description` (one printable line, at most 60 characters, or null, never interpreted) and `role` (a role of the guide of the item's kind, or null; at most one item holds a role; setting it clears it on the item that held it, in the same index write under the lock). Version 2 is damaged, as version 1 is: there is no migration. `audio-role` sets or clears a role (preview first); `audio-keep` and `audio-import` take an optional `--role`, `audio-import` an optional `--description`; `audio-list` shows both fields.
+- **The pre-fill (D1).** `audio_set.prefill(guide, items)` is pure. It runs once, in the step kind `media` (`runtime/step_media.py`, the decision of the stop "Check the captions"), when the video first waits at the caption review and no `review.json` exists: the review is stored with its `audio` filled. That is the one place a new review is first written; the reads (`captions-read`, the approval) find it on disk. A review that exists is never filled again, so a choice the person removed is never put back. Nothing is filled for a recording with no sound, for a library that holds no role of the guide, or for a checkout with no guide. The set is not approved by this: it is shown by `video-audio-approve` and approved by its hash, so every new video with pre-filled sounds waits for one sounds approval before it continues. That is the consequence of D1.
+- **The hint.** When the guide has a non-empty `starter` and the library holds none of its roles, `captions-read` carries one line (`audio_starter`) naming the command that fetches the set. No state is kept; with an empty list there is no hint.
+- **The starter fetch.** `audio-starter [--confirm]`. Without `--confirm` it sends nothing and lists each entry, whether the library holds it (by `source_sha256`) and the sources that would be contacted. With it, each entry not held is fetched through the same code path as `audio-fetch` (the class `stock:media`, its caps, its signature and licence checks): the source must be one the project uses and accepted (`stock_off` otherwise), the file's sha256 must be the pinned one (`changed`), the licence the pinned one (`licence_changed`); the renderer normalises it and the library keeps it with no author and no credit, the entry's description and role. A role another sound holds stays with that sound. One entry's failure never stops the others. A local-network socket may not call it.
+
+**Alternatives rejected.** Writing the pre-fill in `captions.new_review()` (it stays pure, with no library read). Filling at every read (the fill would move when the library moves and the approval would chase it). Keeping a flag for the hint (the library and the guide already say whether it applies). A second downloader for the starter set (one path, `_download`, serves both fetches).

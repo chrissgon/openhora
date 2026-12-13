@@ -77,6 +77,7 @@ def test_the_page_finds_listens_and_keeps_through_the_routes_of_the_service_on_t
     for route in ("/audio/find`", "/audio/fetch`", "/audio/keep`", "/audio/listen/${enc(file)}`"):
         assert route in api, route
     assert 'audioFind: "audio-find"' in permissions and 'audioFetch: "audio-fetch"' in permissions and 'audioKeep: "audio-keep"' in permissions
+    assert "/audio/${enc(id)}/role`" in api and "/audio/starter`" in api and 'audioRole: "audio-role"' in permissions and 'audioStarter: "audio-starter"' in permissions      # VQ-P5-4a
     section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
     assert section.index("if (!loopback())") < section.index("searchParts"), "the search is drawn only after the notice for the local network"
     assert 'mediaMay("audio-find")' in section and "textContent" not in section and "innerHTML" not in section

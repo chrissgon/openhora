@@ -1269,14 +1269,15 @@ OPERATIONS = (
     {"name": "audio-import", "call": "audio_import",
      "args": ({"name": "file", "kind": "str", "required": True, "label": "path of a sound file on this computer"}, {"name": "kind", "kind": "str", "required": True, "flag": "sound-kind", "label": "music or sfx"},
               {"name": "licence", "kind": "str", "required": True, "label": "your own words on the licence, 1 to 120 characters"}, {"name": "item_id", "kind": "str", "flag": "sound", "label": "the id to give it"},
-              {"name": "confirm", "kind": "flag"}),
+              {"name": "confirm", "kind": "flag"}, {"name": "description", "kind": "str", "label": "your own words on what it sounds like, at most 60 characters"},
+              {"name": "role", "kind": "str", "label": "a role of the sound guide (bed, whoosh, ding)"}),
      "channels": ("terminal",), "model": False, "channel_arg": True,
-     "help": "add one of your own sound files to the project's audio library, outside the project (--file <path> --sound-kind music|sfx --licence <your words>): without --confirm it stores nothing and says what would be stored; with --confirm the renderer makes it a 48 kHz stereo WAV of at most 600 seconds and the library keeps it",
+     "help": "add one of your own sound files to the project's audio library, outside the project (--file <path> --sound-kind music|sfx --licence <your words> [--description <words>] [--role <name>]): without --confirm it stores nothing and says what would be stored; with --confirm the renderer makes it a 48 kHz stereo WAV of at most 600 seconds and the library keeps it",
      "natural": {"class": "G", "since": 4, "order": 198, "privacy": "own", "cost": "none", "what": "add a sound file to the audio library", "about": "Add a sound file to the audio library.", "slots": {}}},
     {"name": "audio-list", "call": "audio_list",
      "args": (),
      "channels": ("terminal", "page"), "model": False, "channel_arg": True,
-     "help": "the sounds of the project's audio library, oldest first: id, kind, length, the licence you wrote and where it came from",
+     "help": "the sounds of the project's audio library, oldest first: id, kind, length, the licence you wrote, where it came from, its description and its role",
      "natural": {"class": "G", "since": 4, "order": 199, "privacy": "own", "cost": "none", "what": "list the sounds of the audio library", "about": "List the sounds of the audio library.", "slots": {}}},
     {"name": "audio-remove", "call": "audio_remove",
      "args": ({"name": "item_id", "kind": "str", "required": True, "flag": "sound", "label": "the sound's id"}, {"name": "confirm", "kind": "flag"}),
@@ -1303,10 +1304,24 @@ OPERATIONS = (
      "natural": {"class": "G", "since": 4, "order": 207, "privacy": "off-host", "cost": "none", "what": "fetch a sound found online", "about": "Fetch a sound found online.", "slots": {}}},
     {"name": "audio-keep", "call": "audio_keep",
      "args": ({"name": "find", "kind": "str", "required": True, "label": "the id of the search"}, {"name": "candidate", "kind": "str", "required": True, "label": "c1 to c6"},
-              {"name": "item_id", "kind": "str", "flag": "sound", "label": "the id to give it"}, {"name": "confirm", "kind": "flag"}),
+              {"name": "item_id", "kind": "str", "flag": "sound", "label": "the id to give it"}, {"name": "confirm", "kind": "flag"},
+              {"name": "role", "kind": "str", "label": "a role of the sound guide (bed, whoosh, ding)"}),
      "channels": ("terminal", "page"), "model": False, "channel_arg": True,
-     "help": "keep a fetched sound in the project's audio library (--find <id> --candidate c1 [--sound <id>]): without --confirm it stores nothing and says what would be stored, with its licence and credit; with --confirm the library keeps it; the same file twice is the same sound",
+     "help": "keep a fetched sound in the project's audio library (--find <id> --candidate c1 [--sound <id>] [--role <name>]): without --confirm it stores nothing and says what would be stored, with its licence and credit; with --confirm the library keeps it; the same file twice is the same sound",
      "natural": {"class": "G", "since": 4, "order": 208, "privacy": "own", "cost": "none", "what": "keep a sound found online", "about": "Keep a sound found online.", "slots": {}}},
+    # VQ-P5-4a: the sound guide. `audio-role` gives a sound of the library a role of the guide (terminal and page; changes a local file, so never the local network's socket); `audio-starter` fetches the guide's
+    # starter set of CC0 sounds (a job; the words and the files go through the sources the project accepted, so never the local network's socket).
+    {"name": "audio-role", "call": "audio_role",
+     "args": ({"name": "item_id", "kind": "str", "required": True, "flag": "sound", "label": "the sound's id"}, {"name": "role", "kind": "str", "label": "a role of the sound guide (bed, whoosh, ding)"},
+              {"name": "clear", "kind": "flag"}, {"name": "confirm", "kind": "flag"}),
+     "channels": ("terminal", "page"), "model": False, "channel_arg": True,
+     "help": "give a sound of the audio library a role of the sound guide, which pre-fills the sounds of every new video (--sound <id> --role <name>, or --clear to take its role away): without --confirm it changes nothing and says which sound loses the role; a role is held by one sound",
+     "natural": {"class": "G", "since": 4, "order": 211, "privacy": "own", "cost": "none", "what": "give a sound a role", "about": "Give a sound of the audio library a role.", "slots": {}}},
+    {"name": "audio-starter", "call": "audio_starter",
+     "args": ({"name": "confirm", "kind": "flag"},),
+     "channels": ("terminal", "page"), "model": False, "job": True, "channel_arg": True,
+     "help": "fetch the starter set of sounds of the sound guide, all free to use with no credit: without --confirm it sends nothing and lists each sound, its licence and the sources that would be contacted; with --confirm each sound the library does not hold is downloaded, checked against the one that was chosen and kept with its role",
+     "natural": {"class": "G", "since": 4, "order": 212, "privacy": "off-host", "cost": "none", "what": "fetch the starter sounds", "about": "Fetch the starter set of sounds.", "slots": {}}},
     {"name": "audio-listen-file", "call": "audio_listen_file",
      "args": ({"name": "file", "kind": "str", "required": True, "label": "<sha12>.wav"},),
      "channels": ("page",), "model": False, "channel_arg": True,
@@ -1445,7 +1460,7 @@ GROUPS = {
     # default policy and widened only with `accept-config --widen`, which prints the retention of the fallback routes. It needs `interpret` beside it (project_config), and does nothing until the
     # newest dated entry of runtime/interpreter_enable.json names a fallback route.
     "interpret-fallback": {"operations": ("say",), "kind": "interpret-fallback"},
-    "media": {"operations": ("media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-listen-file"), "kind": None},   # V1b2-2: a new video from the page; in no GRANTS list, in no default (the page keeps its ceiling)
+    "media": {"operations": ("media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file"), "kind": None},   # V1b2-2: a new video from the page; in no GRANTS list, in no default (the page keeps its ceiling)
     # V1d-1: a video from a messaging app (decision 14). In no default policy and in no GRANTS list: accept-config --widen turns it on.
     "media-phone": {"operations": ("video-phone-in", "video-phone-start", "video-phone-reply", "video-phone-run", "video-phone-fetch"), "kind": None},
 }
@@ -1474,7 +1489,7 @@ SENDERS_KEY = "senders"                            # POL-2: in the LOADED policy
 EFFECT_CHANNELS = ("terminal", "page")             # the channels an effect may be approved from (decision D8, extended)
 LAN_REFUSED_EFFECTS = ("deliver",)                 # VD18 kept by decision 14: an approval of these effect words that arrives on the LAN socket of --lan is refused (runtime/service.py)
 LAN_REFUSED = "this approval is not taken from the page opened over the local network: approve it on this computer's page or in the terminal"
-LAN_REFUSED_OPS = ("media-in", "video-download", "video-still", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-import", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-listen-file")    # VD18 (limit L68): recorded media and a rendered video cross the loopback socket only (runtime/service.py); V9b-3a (L75): a search that sends words off the computer, a fetch and the approval of the media set are never taken over the local network (the sheet's own PNGs may cross); V9b-3b (L78, L80): the web search and the approval of one file found on the web are the same
+LAN_REFUSED_OPS = ("media-in", "video-download", "video-still", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-import", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file")    # VQ-P5-4a: the role of a sound and the starter set are never taken over the local network; VD18 (limit L68): recorded media and a rendered video cross the loopback socket only (runtime/service.py); V9b-3a (L75): a search that sends words off the computer, a fetch and the approval of the media set are never taken over the local network (the sheet's own PNGs may cross); V9b-3b (L78, L80): the web search and the approval of one file found on the web are the same
 LAN_REFUSED_MEDIA = "a recording or a video is not sent over the local network: open this computer's own page (http://127.0.0.1) to upload or download it"
 INSTRUCTIONS_CHANNELS = ("terminal", "page")       # the channels that write the person's standing instructions BY DEFAULT (limit L40; a later package of channel policies makes it a grant): the rows instructions-set and instructions-add list exactly these (a literal each, as the table is read by ast.literal_eval; a test compares), and no policy widens a row's channels
 PROFILE_CHANNELS = ("terminal", "page")            # the channels that write an agent's profile BY DEFAULT (limit L40, AC1; as INSTRUCTIONS_CHANNELS: the rows profile-set, profile-accept and profile-reject list exactly these, a literal each, and a test compares)

@@ -13,7 +13,7 @@ name is the first 12 hexadecimal characters of the file's own sha256), the one i
 under the lock `.library.lock`) and, while an import runs, a scratch folder `.scratch-<12 hex>/` (mode 0700) that the renderer's `audio-normalise` writes into and that is
 removed when the import ends. Every path is opened with O_NOFOLLOW and through the descriptor of its folder.
 
-The index is `{"version": 1, "items": [{id, kind, sha256, file, seconds, licence, source, source_sha256, added_at}]}`:
+The index is `{"version": 3, "items": [{id, kind, sha256, file, seconds, licence, source, source_sha256, added_at, author, credit, description, role}]}`:
 
   * `id`      `[a-z0-9-]{1,32}`, unique; derived from the file's name (folded to ASCII, cut, `-2`, `-3`... on a clash) or given by the person
   * `kind`    `music` (a bed) or `sfx` (a sound effect)
@@ -24,7 +24,11 @@ The index is `{"version": 1, "items": [{id, kind, sha256, file, seconds, licence
   * `source_sha256` the sha256 of the file as the person gave it, so the same file imported twice is the same item (`replayed`), never a duplicate
   * `added_at` a UTC stamp
   * `author`, `credit` (index version 2, VQ-P5-3b) what the source said of the author (at most 100 characters) and the credit line its licence asks for (CC BY: at most 600 characters), null for the person's own file;
-    `credit` is null for a CC0 or public-domain sound. There is no migration: an index of version 1 is damaged
+    `credit` is null for a CC0 or public-domain sound
+  * `description`, `role` (index version 3, VQ-P5-4a) `description` is one printable line of at most 60 characters or null (the cleaned title of a sound kept from a source, the person's own
+    words for an import, the pinned description of a starter sound); it is text a source or a person wrote and is never interpreted. `role` is a role name of the sound guide
+    (`shared/references/video-sound.json`) or null; at most one item holds a given role, and setting a role on an item clears it on the item that held it, in the same index write.
+    The library checks the form of a role; that it exists in the guide and has the item's kind is the operation's check (runtime/ops_audio.py). There is no migration: an index of version 1 or 2 is damaged
 
 The same file imported twice (same `sha256` once normalised, or the same `source_sha256`) is the same item, whatever licence or id the second import names; the file of
 another kind is refused (`exists_other_kind`). A quota (LIBRARY_QUOTA_BYTES) refuses an import that would pass it (`library_full`). The module stores and nothing else:
@@ -68,7 +72,7 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 SOURCE = re.compile(r"[a-z][a-z0-9-]{0,31}")
 OWN = "own"
 KINDS = ("music", "sfx")
-VERSION = 2      # VQ-P5-3b: the items gained `author` and `credit`; there is no legacy library, so an index of version 1 is damaged, never read as an old one
+VERSION = 3      # VQ-P5-4a: the items gained `description` and `role` (VQ-P5-3b added `author` and `credit`); there is no legacy library, so an index of version 1 or 2 is damaged, never read as an old one
 LIBRARY_QUOTA_BYTES = 2 << 30      # the whole folder, as the references' quota (runtime/references.py QUOTA_BYTES)
 SOURCE_MAX_BYTES = 256 << 20      # the largest file an import reads
 SECONDS_MAX = 600.0      # = the renderer's audio-normalise limit (`audio_too_long` over 600 s)
@@ -80,7 +84,9 @@ JSON_LIMIT = 2 * 1024 * 1024
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 CODES = ("usage", "not_found", "exists_other_kind", "library_full", "busy", "no_space", "unreadable", "refused")
-ITEM_KEYS = {"id", "kind", "sha256", "file", "seconds", "licence", "source", "source_sha256", "added_at", "author", "credit"}
+ITEM_KEYS = {"id", "kind", "sha256", "file", "seconds", "licence", "source", "source_sha256", "added_at", "author", "credit", "description", "role"}
+DESCRIPTION_MAX = 60
+ROLE = re.compile(r"[a-z][a-z0-9-]{0,23}")      # = runtime/sound_guide.py ROLE (a test compares)
 AUTHOR_MAX = 100      # = runtime/media_stock.py credit_line: an author is cut to this
 CREDIT_MAX = 600      # = runtime/media_stock.py CREDIT_MAX (a test compares)
 NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
@@ -150,6 +156,31 @@ def check_licence(value) -> str:
     """The licence the person states, as given: 1 to 120 printable characters, no space at either end."""
     if not isinstance(value, str) or not 1 <= len(value) <= LICENCE_MAX or value != value.strip() or not value.isprintable():
         raise LibError(f"the licence is your own words: 1 to {LICENCE_MAX} printable characters", "usage")
+    return value
+
+
+def check_description(value):
+    """The description a person states, as given: None, or one printable line of 1 to DESCRIPTION_MAX characters with no space at either end (LibError usage). It is data and is never interpreted."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or not 1 <= len(value) <= DESCRIPTION_MAX or value != value.strip() or not value.isprintable():
+        raise LibError(f"the description is your own words: 1 to {DESCRIPTION_MAX} printable characters on one line", "usage")
+    return value
+
+
+def clean_description(text):
+    """A description made of a text a source wrote (a title): its characters that are not printable become spaces, every run of spaces is one space, the result is cut to DESCRIPTION_MAX
+    and stripped; None when nothing is left."""
+    flat = "".join(c if c.isprintable() else " " for c in str(text or ""))
+    return " ".join(flat.split())[:DESCRIPTION_MAX].strip() or None
+
+
+def check_role(value):
+    """The form of a role name, or LibError (usage): None, or `[a-z][a-z0-9-]{0,23}`. Whether the sound guide has the role and the kind it asks for is the caller's check."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or not ROLE.fullmatch(value):
+        raise LibError("a role is 1 to 24 characters: lowercase letters, digits and hyphens, starting with a letter", "usage")
     return value
 
 
@@ -320,6 +351,11 @@ def _check_item(item) -> dict:
             bad()
     if item["credit"] is not None and item["author"] is None:
         bad()      # a credit names its author
+    try:      # VQ-P5-4a: text a source or a person wrote (or null), and a role's form
+        check_description(item["description"])
+        check_role(item["role"])
+    except LibError:
+        bad()
     return item
 
 
@@ -345,12 +381,13 @@ def _read_index(dfd: int) -> list:
     if not isinstance(doc, dict) or set(doc) != {"version", "items"} or doc["version"] != VERSION or type(doc["version"]) is not int or not isinstance(doc["items"], list) \
             or len(doc["items"]) > ITEMS_MAX:
         raise LibError("the audio library's index is damaged", "unreadable")
-    seen = set()
+    seen, roles = set(), set()
     for item in doc["items"]:
         _check_item(item)
-        if item["id"] in seen:
+        if item["id"] in seen or (item["role"] is not None and item["role"] in roles):      # an id, and a role, is held by one item
             raise LibError("the audio library's index is damaged", "unreadable")
         seen.add(item["id"])
+        roles.add(item["role"])
     return doc["items"]
 
 
@@ -576,14 +613,17 @@ def _open_scratch(dfd: int, scratch_path: str) -> int:
 
 
 def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licence: str, source_sha256: str, item_id=None, name: str = "", source: str = OWN, now=None,
-        author=None, credit=None) -> dict:
+        author=None, credit=None, description=None, role=None, role_if_free=False) -> dict:
     """Store what the renderer's `audio-normalise` made in `scratch_path`: `normalised` is its answer (`file`, `sha256`, `seconds`; checked here, the file is hashed again).
     Returns {"item", "replayed": bool}. Under the library's lock: an item with the same sha256 (or the same `source_sha256`) is returned as it is, `replayed` true; the same file
     of another kind is `exists_other_kind`; a file that would pass the quota is `library_full`; an id that is already taken is `usage`. The file is moved into place (0400), then the
     index is written. `author` and `credit` (VQ-P5-3b) are what a source's candidate said and the credit line its licence asks for: null for the person's own file and for a CC0 or
-    public-domain sound, which asks for no credit; the item is checked with them."""
+    public-domain sound, which asks for no credit; the item is checked with them. `description` and `role` (VQ-P5-4a) are checked in form; a role another item holds moves to this one, in the
+    same index write (the other item keeps everything else); with `role_if_free` it does not: a role another item holds stays with that item and the new item is kept with no role. The role of an item that is replayed is not touched: `set_role` is the call for that."""
     check_kind(kind)
     check_licence(licence)
+    check_description(description)
+    check_role(role)
     if not (isinstance(source, str) and SOURCE.fullmatch(source)) or not (isinstance(source_sha256, str) and SHA256.fullmatch(source_sha256)):
         raise LibError("the source is not valid", "usage")
     if item_id is not None:
@@ -607,9 +647,11 @@ def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licenc
             taken = {i["id"] for i in current}
             if item_id is not None and item_id in taken:
                 raise LibError(f"the id {item_id} is already in the library", "usage")
+            if role_if_free and any(i["role"] == role for i in current):
+                role = None
             chosen = item_id if item_id is not None else derive_id(name, taken, kind)
             item = {"id": chosen, "kind": kind, "sha256": digest, "file": name_in, "seconds": round(float(seconds), 3), "licence": licence, "source": source,
-                    "source_sha256": source_sha256, "added_at": stamp(now), "author": author, "credit": credit}
+                    "source_sha256": source_sha256, "added_at": stamp(now), "author": author, "credit": credit, "description": description, "role": role}
             _check_item(item)
             # the item is checked before the file is renamed into the library: a refusal leaves nothing behind
             sub = _open_scratch(dfd, scratch_path)
@@ -646,7 +688,7 @@ def add(data_dir: str, *, scratch_path: str, normalised: dict, kind: str, licenc
             finally:
                 os.close(sub)
             try:
-                _write_index(dfd, current + [item])
+                _write_index(dfd, [dict(i, role=None) if role is not None and i["role"] == role else i for i in current] + [item])
             except LibError:
                 with contextlib.suppress(OSError):
                     os.unlink(name_in, dir_fd=dfd)      # nothing refers to the file: it must not stay
@@ -987,9 +1029,33 @@ def remove(data_dir: str, item_id, guard=None) -> dict:
         os.close(dfd)
 
 
+def set_role(data_dir: str, item_id, role, guard=None) -> dict:
+    """Give the item the role `role`, or clear its role when `role` is None, as one index write under the library's lock: the item that held the role loses it in the same write.
+    Returns {"item": the item as it is now, "cleared": the id of the item that lost the role, or None}. LibError (not_found) for an id that is not there. `guard(item)`, when given, is called
+    under the lock before anything is changed and may raise (the caller checks the role against the sound guide and the item's kind)."""
+    check_id(item_id)
+    check_role(role)
+    dfd = _open_root(data_dir)
+    try:
+        with _lock(dfd):
+            current = _read_index(dfd)
+            found = next((i for i in current if i["id"] == item_id), None)
+            if found is None:
+                raise LibError("there is no such sound in the library", "not_found")
+            if guard is not None:
+                guard(found)
+            lost = next((i["id"] for i in current if role is not None and i["role"] == role and i["id"] != item_id), None)
+            changed = [dict(i, role=role) if i["id"] == item_id else dict(i, role=None) if i["id"] == lost else i for i in current]
+            if changed != current:
+                _write_index(dfd, changed)
+            return {"item": next(i for i in changed if i["id"] == item_id), "cleared": lost}
+    finally:
+        os.close(dfd)
+
+
 def listing(data_dir: str) -> list:
-    """The items as a page and the terminal show them: id, kind, seconds, licence, source, added_at. No file name, no hash of the person's source, no file content."""
-    return [{k: i[k] for k in ("id", "kind", "seconds", "licence", "source", "added_at")} for i in items(data_dir)]
+    """The items as a page and the terminal show them: id, kind, seconds, licence, source, added_at, description, role. No file name, no hash of the person's source, no file content."""
+    return [{k: i[k] for k in ("id", "kind", "seconds", "licence", "source", "added_at", "description", "role")} for i in items(data_dir)]
 
 
 if __name__ == "__main__":

@@ -71,7 +71,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-import audio_set  # noqa: E402  (pure: the sounds' set document and its hash)
+import audio_set  # noqa: E402  (pure: the sounds' set document and its hash, and the pre-fill from the sound guide)
 import captions  # noqa: E402
 import deliver_document  # noqa: E402
 import draft_set  # noqa: E402  (pure: the draft's record, its inputs and the approval of it)
@@ -539,12 +539,37 @@ def _review_decision(ctx: steps.Context, state: dict) -> dict:
     beats = _json(store, rid, PROPOSAL_BEATS)
     still = (state["steps"].get("still") or {}).get("result") or {}
     cut = sum(1 for p in _json(store, rid, PROPOSAL_EDL).get("proposals") or [] if p.get("default") == "cut")
+    note = _prefill_sounds(store, rid, state)
     lines = [f"{state['steps']['transcribe']['result']['words']} words were transcribed.",
              f"{_below_threshold(beats)} beats are below the match threshold.",
              "A still was made for the face box." if STILL_NAME.fullmatch(str(still.get("name") or "")) else "No still was made for the face box.",
-             f"{cut} repeated take{'' if cut == 1 else 's'} will be cut by rule; open the captions to keep one.",
-             REVIEW_NEXT]
+             f"{cut} repeated take{'' if cut == 1 else 's'} will be cut by rule; open the captions to keep one."] + ([note] if note else []) + [REVIEW_NEXT]
     return {"title": "Check the captions", "body": "\n".join(lines)}
+
+
+PREFILLED_LINE = "The sounds were filled in from the sound guide: look at them and change what you like before you approve them."
+GUIDE_UNUSABLE_LINE = "The sound guide could not be read, so no sounds were filled in."
+
+
+def _prefill_sounds(store, rid: str, state: dict):
+    """The one place a new video's review is first written with sounds in it (VQ-P5-4a, decision D1): when the video first waits at the caption review and no `review.json` exists, the review's
+    `audio` is filled from the sound guide and the library (audio_set.prefill) and the review is stored. A review that exists is never filled again, so a choice the person removed is never put
+    back. Nothing is filled for a recording with no sound, for a library that holds no role of the guide, or when the checkout has no guide. Returns the line the question shows (the fill was made,
+    or the guide could not be read), else None. The set is not approved by this: the person approves it by its hash before the video continues."""
+    if _exists(store, rid, REVIEW) or ((state["steps"].get("analyse") or {}).get("result") or {}).get("has_audio") is not True:
+        return None
+    try:
+        guide = store.sound_guide()
+    except Exception as e:      # the service's own closed code: a checkout with no guide fills nothing and says nothing; a guide that does not match says so
+        return None if getattr(e, "code", "") == "not_found" else GUIDE_UNUSABLE_LINE
+    try:
+        audio = audio_set.prefill(guide, store.audio_listing())
+    except Exception:      # a library that cannot be read fills nothing; the approval of the sounds meets the same error where it matters
+        return None
+    if not audio:
+        return None
+    _asked(store.write, rid, REVIEW, _dump(captions.check_review(dict(captions.new_review(), audio=audio))))
+    return PREFILLED_LINE
 
 
 def _load_review(store, rid: str) -> dict:

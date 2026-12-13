@@ -87,6 +87,7 @@ import item_refs  # noqa: E402
 import media  # noqa: E402
 import operations  # noqa: E402
 import audio_library  # noqa: E402
+import sound_guide  # noqa: E402
 import media_stock  # noqa: E402
 import files_document  # noqa: E402
 import mail_address  # noqa: E402
@@ -765,6 +766,20 @@ class MediaStore:
         if any(i not in held for i in ids):
             raise StepServiceError("not_found")
         return {i: dict(held[i]) for i in ids}
+
+    def audio_listing(self) -> list:
+        """Every item of the library (runtime/audio_library.py), for the pre-fill of a new review's sounds (VQ-P5-4a): a read; `unreadable` for a damaged index. Nothing is written."""
+        try:
+            return [dict(i) for i in audio_library.items(self._data)]
+        except audio_library.LibError:
+            raise StepServiceError("unreadable") from None
+
+    def sound_guide(self) -> dict:
+        """The checked sound guide of the workbench the project names (runtime/sound_guide.py): `not_found` when the checkout has none, `unreadable` when it does not match. A read."""
+        try:
+            return sound_guide.load(self._cfg.get("workbench") or self.root())
+        except sound_guide.GuideError as e:
+            raise StepServiceError("not_found" if e.code == "guide_missing" else "unreadable") from None
 
     def audio_path(self, item: dict) -> str:
         """The path of a library item's file, for the render's `--audio` flag (a plain file opened without following a link)."""

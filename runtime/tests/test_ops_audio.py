@@ -59,7 +59,7 @@ def test_the_list_gives_the_items_in_order_with_no_path_and_no_hash(audio):
     add_item(audio, "sfx", "pop", "a pop I recorded", hertz=880.0)
     listed = ops_audio.audio_list(audio["path"])
     assert [i["id"] for i in listed["items"]] == ["calm-loop", "pop"]
-    assert set(listed["items"][0]) == {"id", "kind", "seconds", "licence", "source", "added_at"}
+    assert set(listed["items"][0]) == {"id", "kind", "seconds", "licence", "source", "added_at", "description", "role"}
     assert listed["bytes"] > 0 and listed["quota"] == audio_library.LIBRARY_QUOTA_BYTES
     assert ops_audio.audio_list(audio["path"], channel="terminal") == listed
 
@@ -201,7 +201,7 @@ def test_the_captions_answer_carries_the_terminals_real_import_command_with_the_
     for flag in ("--file <path of the sound file>", "--sound-kind <music or sfx>", "--licence <your own words>", "--confirm"):
         assert flag in command, flag
     row = operations.by_name("audio-import")
-    assert {"--" + operations.flag_of(a) for a in row["args"] if a["name"] != "item_id"} <= set(command.replace("<", " <").split()), "every required flag is a real flag of the row"
+    assert {"--" + operations.flag_of(a) for a in row["args"] if a["name"] not in ("item_id", "description", "role")} <= set(command.replace("<", " <").split()), "every required flag is a real flag of the row"
 
 
 def test_a_missing_or_a_linked_library_at_the_approval_is_a_refusal_with_the_librarys_code_not_a_traceback(audio, monkeypatch):

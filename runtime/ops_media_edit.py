@@ -47,6 +47,8 @@ import ops_step_effects  # noqa: E402
 import ops_step_seams  # noqa: E402
 import ops_steps  # noqa: E402
 import ops_waits  # noqa: E402
+import phrases  # noqa: E402
+import sound_guide  # noqa: E402
 import step_media  # noqa: E402
 import steps  # noqa: E402
 import theme  # noqa: E402
@@ -130,6 +132,19 @@ def _audio_kinds(cfg: dict) -> dict:
         return {i["id"]: i["kind"] for i in audio_library.items(cfg["data_dir"])}
     except audio_library.LibError:
         return {}
+
+
+def _starter_hint(ctx: dict):
+    """The one line that says `audio-starter` fetches the starter set (VQ-P5-4a), or None: only when the sound guide has a starter set and the library holds none of its roles. Nothing is kept for it and
+    a guide that cannot be read says nothing."""
+    cfg = ctx["cfg"]
+    try:
+        starter = sound_guide.load(cfg["workbench"])["starter"]
+    except sound_guide.GuideError:
+        return None
+    if not starter or {i["role"] for i in _audio_listing(cfg)} & {e["role"] for e in starter}:
+        return None
+    return phrases.text("VID_AUDIO_STARTER_HINT", cfg, command=core._command("audio-starter", cfg["project"], uv=False))
 
 
 def _audio_listing(cfg: dict) -> list:
@@ -345,7 +360,11 @@ def view(ctx: dict, task_id: int) -> dict:
         mode = None
     drawn = _draft_of(media_store, rid, state, mode)
     command = core._command("audio-import", ctx["cfg"]["project"], uv=False, file="<path of the sound file>", kind="<music or sfx>", licence="<your own words>", confirm=True)
-    return {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown, "audio_import": command, "draft": drawn}      # the terminal's way to put a sound in the library, spelled by the service
+    found = {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown, "audio_import": command, "draft": drawn}
+    hint = _starter_hint(ctx)
+    if hint:      # VQ-P5-4a: the starter set is there to fetch; no key at all when there is nothing to say
+        found["audio_starter"] = hint
+    return found      # the terminal's way to put a sound in the library, spelled by the service
 
 
 if __name__ == "__main__":
