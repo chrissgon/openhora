@@ -79,6 +79,9 @@ An input that no skill owns is listed here, or the validator reports it. `Provid
 | `docs/workbench/instructions.md` | user |
 | `docs/workbench/agents/<agent>.md` | user |
 | `docs/workbench/policies/<policy>.json` | user |
+| `.workbench-local/video/facts/` | user |
+
+`.workbench-local/video/facts/` is written by the runtime's `reference-export` (the numbers of a reference video's facts, one `<id>.json` each, never a text or a link) and removed with its reference; no skill owns it.
 
 ## Owning skills
 

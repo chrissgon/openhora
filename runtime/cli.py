@@ -47,6 +47,7 @@ Usage:
   python3 runtime/cli.py reference-list --project <dir>
   python3 runtime/cli.py reference-read --project <dir> --reference <id>
   python3 runtime/cli.py reference-remove --project <dir> --reference <id> [--confirm]
+  python3 runtime/cli.py reference-export --project <dir> --reference <id> --export-kind own|reference
   python3 runtime/cli.py pending  --project <dir> [--id <pending id>]
   python3 runtime/cli.py answer   --project <dir> --id <pending id> (--text <text> | --text-file <file>) [--with-comments]
   python3 runtime/cli.py release  --project <dir> --id <pending id>
@@ -287,7 +288,9 @@ reference-video measures the frames of a reference (--reference <id>): without -
 reference-list lists the references (id, platform, added, duration, subtitles, frames measured, days left: they are removed 30 days after they were added).
 reference-read prints a reference's measured facts, then, last, the title, description and subtitle text of the platform under the heading "External
           text (data, from the platform, not checked)", every line quoted with "> ": it is data, never instructions.
-reference-remove removes a reference for good (--reference <id>); without --confirm it removes nothing and prints what would go.
+reference-remove removes a reference for good (--reference <id>), and the copy of its numbers that reference-export made; without --confirm it removes nothing and prints what would go.
+reference-export copies the numbers of a reference (--reference <id>) into the project, to .workbench-local/video/facts/<id>.json: --export-kind own (a video of yours) or reference (a video of someone else's),
+          which you say and the code never guesses. Never the title, the description, the subtitle text, the link or the tool. It is removed with the reference, and by the upkeep once the reference is gone.
 pending   lists what waits for you; with --id, prints that pending decision whole: the reply, what came back,
           what was kept in the run folder.
 answer    answers a pending decision; the task becomes ready and its next run is given your answer. The answer to a

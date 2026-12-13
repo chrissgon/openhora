@@ -87,5 +87,6 @@
  {"op": "audio-find", "kind": "internal", "group": "media", "why": "searches the sources a project uses for a sound, after the person's confirm of the exact words; the words leave this computer; never served in words"},
  {"op": "audio-fetch", "kind": "internal", "group": "media", "why": "downloads the file of one candidate of a sound search and has the renderer's container make a copy to listen to; never served in words"},
  {"op": "audio-keep", "kind": "internal", "group": "media", "why": "keeps a fetched sound in the project's audio library with its licence and credit; never served in words"},
- {"op": "audio-listen-file", "kind": "internal", "group": "media", "why": "gives this computer's page the copy to listen to of a sound found online; never served in words"}
+ {"op": "audio-listen-file", "kind": "internal", "group": "media", "why": "gives this computer's page the copy to listen to of a sound found online; never served in words"},
+ {"op": "reference-export", "kind": "internal", "group": null, "why": "copies the numbers of a reference video's facts into the project's own folder, at the person's request; never served in words"}
 ]}
