@@ -174,3 +174,53 @@ def test_the_tokens_table_of_the_reference_matches_the_json():
     keys = [t["key"] for t in agg.load_tokens(ref / "tokens.json")["tokens"]]
     rows = [line.split("|")[1].strip() for line in (ref / "tokens.md").read_text(encoding="utf-8").splitlines() if line.startswith("| ") and "---" not in line][1:]
     assert [r.strip("`") for r in rows] == keys
+
+
+def test_a_lower_side_of_zeros_is_compared_through_the_smallest_positive_value():
+    assert agg.find_split([("a", 0.0), ("b", 0.0), ("c", 0.02), ("d", 0.05)]) is None
+    assert agg.find_split([("a", 0), ("b", 0), ("c", 1), ("d", 1), ("e", 1)]) is None
+    assert agg.find_split([("a", 0.0), ("b", 0.0), ("c", 0.04), ("d", 0.6), ("e", 0.05)]) is None
+    s = agg.find_split(list(zip("abcdefgh", CUT_RATES)))
+    assert s["lower"] == list("abcd") and s["upper"] == list("efgh")
+
+
+def test_a_chosen_group_of_two_videos_gives_every_token_unknown(tmp_path):
+    eight(tmp_path)
+    out = agg.aggregate(tmp_path, only=[vid(1), vid(2)])
+    assert out["files"] == {"own": 0, "reference": 2} and all(t["status"] == "unknown" and t["value"] is None for t in out["tokens"].values())
+
+
+def test_a_file_with_a_float_version_a_negative_or_a_share_above_one_is_skipped(tmp_path):
+    for i in range(3):
+        write(tmp_path, vid(i + 1), "reference")
+    write(tmp_path, vid(20), "reference", cuts_pm=-1.0)
+    write(tmp_path, vid(21), "reference", hard=20, count=10)
+    write(tmp_path, vid(22), "reference", schema_version=1.0)
+    out = agg.aggregate(tmp_path)
+    reasons = {s["file"]: s["reason"] for s in out["skipped"]}
+    assert reasons[vid(20) + ".json"] == "cuts.per_minute is negative"
+    assert reasons[vid(21) + ".json"].startswith("transitions.hard is above its total")
+    assert reasons[vid(22) + ".json"] == "schema_version is not 1"
+    assert out["files"]["reference"] == 3
+
+
+def test_the_allowed_strings_equal_the_exports_closed_words():
+    import ast
+    source = Path(__file__).resolve().parents[4] / "runtime" / "ops_references.py"
+    if not source.exists():
+        pytest.skip("the runtime is not beside this skill")
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    env, keep = {}, None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name == "KEEP_STRINGS":
+                class Fill(ast.NodeTransformer):
+                    def visit_Name(self, name):
+                        return ast.copy_location(ast.Constant(env[name.id]), name)
+                keep = ast.literal_eval(ast.fix_missing_locations(Fill().visit(node.value)))
+            elif name in ("_ASPECT", "_MEASURE_METHOD"):
+                env[name] = ast.literal_eval(node.value)
+    assert keep is not None
+    mine = {k: v for k, v in agg.ALLOWED.items() if k not in ("kind", "exported_at")}
+    assert mine == keep

@@ -43,6 +43,7 @@ Read these before you match a row:
 |--------|-------|
 | Purpose, personality, positioning of the brand | brand-strategy |
 | Logo direction, color, typography, imagery, brand tokens | brand-identity |
+| How my videos should look, a video style, copy the style of videos I like, cut rate, captions and hook from references | brand-video-identity |
 | How the brand speaks; tone; messaging pillars | brand-voice |
 | The brand book that compiles it all | brand-guidelines |
 | Find or check a name, a handle or a domain: is it free, who else uses it, is it the same everywhere | brand-name |

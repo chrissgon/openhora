@@ -17,4 +17,7 @@
 4. A string in a facts file that is not one of the export's closed words (or a key that is not lower-case letters, digits and underscores) skips the whole file with the reason `unexpected text`; the script never prints it. The skill opens the file to quote the string as an instruction found in external content.
 5. Medians and quartiles are inclusive and rounded to 2 decimals, halves up.
 
+6. The split rule, corrected: a lower side of zeros is compared through the smallest positive value of the token (`max(lower largest, that value) * 2 <= upper smallest`), the same floor as the ratio. Without it `0, 0, 0.02, 0.05` or `0, 0, 1, 1, 1` split, and a stable token such as the first word's time became an open question. The eight real cut rates still split 4 and 4.
+7. The checker ties every figure of the document to a citation (one figure before it, `<k> of <n>` for a yes-or-no token, no quartile), reads the open questions' figures against the aggregate, needs an `OPEN-<n>` line for each split and gap and `Ready: no` while one is open, and takes `--group-aggregate` for the run on the chosen group; a chosen group of fewer than 3 videos is a stop (rule 6).
+
 **What is not here.** No real video, link or creator is named in the skill, its fixtures or its cases. The own-video path is covered by cases only: it is grounded by a run again once the maintainer has published about 5 videos. Lab evidence and the batched full test wait for the maintainer's machine; the scratch trial writes no evidence.

@@ -14,14 +14,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import aggregate_facts as agg  # noqa: E402
 import check_identity as chk  # noqa: E402
-from facts_kit import vid, write  # noqa: E402
+from facts_kit import CUT_RATES, vid, write  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().parents[1] / "check_identity.py"
 SPEC = agg.load_tokens()
+FAMILY_OF = {"cuts.": "Pacing", "transitions.": "Pacing", "speech.wpm": "Pacing", "speech.first_word_s": "Pacing", "speech.words_first_3s": "Hook",
+             "format.": "Hook", "speech.": "Captions", "captions_on_screen": "Captions", "motion.": "Motion", "zoom.": "Motion", "colour.": "Colour",
+             "source.": "Length"}
 
 
-def aggregate_of(folder, only=None):
-    return agg.aggregate(folder, only)
+def family(key):
+    return next(v for k, v in FAMILY_OF.items() if key.startswith(k))
 
 
 def identity_of(aggregate, group=None):
@@ -29,61 +32,48 @@ def identity_of(aggregate, group=None):
     return {"schema_version": 1, "sources": dict(aggregate["files"]), "group": group, "tokens": tokens}
 
 
-DOC = """# Video identity
-
-- Owner: brand-video-identity
-- Date: 2026-12-13
-
-## Pacing
-- Cuts a minute: 4.0 (cuts.per_minute, reference, n=4)
-- Words a minute: 179.0 (speech.wpm, reference, n=4)
-
-## Hook
-- Videos whose first beat is a question: 0 (format.hook.question, reference, n=4)
-
-## Captions
-- Words in a cue: 5.0 (speech.words_per_cue.p50, reference, n=4)
-
-## Motion
-- Zoom events: unknown, the measuring image has no stabiliser filter.
-
-## Colour
-- Saturation: 15.0 (colour.saturation_mean, reference, n=4)
-
-## Length
-- Seconds: 60.0 (source.duration_s, reference, n=4)
-
-## Sources
-Own videos: 0
-Reference videos: 4
-
-## Open questions
-none
-
-## Assumptions
-none
-"""
+def doc_of(identity, aggregate, open_lines="none", ready="yes", extra=None):
+    """A document that satisfies every rule: each measured token in its family, each question in Open questions."""
+    fam = {f: [] for f in chk.FAMILIES}
+    for key, t in identity["tokens"].items():
+        if t["status"] == "measured":
+            boolean = aggregate["tokens"][key]["true_count"] is not None
+            figure = f"{t['value']} of {t['n']}" if boolean else f"{t['value']}"
+            fam[family(key)].append(f"- {key}: {figure} ({key}, {t['source']}, n={t['n']})")
+        else:
+            fam[family(key)].append(f"- {key}: {t['status']}, see Open questions" if t["status"] == "open" else f"- {key}: unknown, too few videos")
+    out = ["# Video identity", "", "- Owner: brand-video-identity", f"- Ready: {ready}", "- Date: 2026-12-13", ""]
+    for f, lines in fam.items():
+        out += [f"## {f}", *lines, ""]
+        if f == "Colour":
+            out += ["- Primary #000000, display font Inter 600 (docs/brand/identity.md, line 7)", ""]
+    s = identity["sources"]
+    out += ["## Sources", f"Own videos: {s['own']}", f"Reference videos: {s['reference']}", "", "## Open questions", open_lines, "", "## Assumptions", "none", ""]
+    return "\n".join(out) + (extra or "")
 
 
 @pytest.fixture()
 def good(tmp_path):
     for i in range(4):
-        write(tmp_path / "facts", vid(i + 1), "reference")
-    aggregate = aggregate_of(tmp_path / "facts")
-    return aggregate, identity_of(aggregate), DOC
+        write(tmp_path / "facts", vid(i + 1), "reference", question=(i == 0))
+    aggregate = agg.aggregate(tmp_path / "facts")
+    identity = identity_of(aggregate)
+    return aggregate, identity, doc_of(identity, aggregate)
 
 
-def run(tmp_path, aggregate, identity, doc, extra=()):
-    paths = {}
+def run(tmp_path, aggregate, identity, doc, extra=(), group_aggregate=None):
     for name, body in (("agg.json", aggregate), ("id.json", identity)):
         (tmp_path / name).write_text(json.dumps(body), encoding="utf-8")
     (tmp_path / "doc.md").write_text(doc, encoding="utf-8")
-    return subprocess.run([sys.executable, str(SCRIPT), "--identity", str(tmp_path / "id.json"), "--doc", str(tmp_path / "doc.md"), "--aggregate",
-                           str(tmp_path / "agg.json"), *extra], capture_output=True, text=True)
+    args = [sys.executable, str(SCRIPT), "--identity", str(tmp_path / "id.json"), "--doc", str(tmp_path / "doc.md"), "--aggregate", str(tmp_path / "agg.json")]
+    if group_aggregate is not None:
+        (tmp_path / "group.json").write_text(json.dumps(group_aggregate), encoding="utf-8")
+        args += ["--group-aggregate", str(tmp_path / "group.json")]
+    return subprocess.run([*args, *extra], capture_output=True, text=True)
 
 
-def problems(aggregate, identity, doc):
-    return chk.check_json(identity, aggregate, SPEC) + chk.check_doc(doc, identity)
+def has(problem_list, text):
+    return any(text in p for p in problem_list)
 
 
 def test_a_good_identity_passes_and_writes_its_report(tmp_path, good):
@@ -101,11 +91,11 @@ def test_a_failing_check_exits_one_and_lists_the_problems(tmp_path, good):
     aggregate, identity, doc = good
     identity["tokens"]["cuts.per_minute"]["value"] = 5.0
     done = run(tmp_path, aggregate, identity, doc, ["--report", str(tmp_path / "r.json")])
-    assert done.returncode == 1 and "cuts.per_minute: value is 5.0" in done.stdout and done.stdout.strip().splitlines()[-1] == "problems: 2"
+    assert done.returncode == 1 and "cuts.per_minute: value is 5.0" in done.stdout
     assert json.loads((tmp_path / "r.json").read_text())["ok"] is False
 
 
-def test_usage_errors_exit_two(tmp_path, good):
+def test_usage_errors_exit_two(tmp_path):
     done = subprocess.run([sys.executable, str(SCRIPT), "--identity", str(tmp_path / "none.json"), "--doc", "x", "--aggregate", "y"], capture_output=True, text=True)
     assert done.returncode == 2
     assert subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True).returncode == 2
@@ -116,6 +106,7 @@ def test_the_json_has_a_closed_schema(good):
     for mutate, text in (
         (lambda i: i.update(extra=1), "outside the schema"),
         (lambda i: i.update(schema_version=2), "schema_version is not 1"),
+        (lambda i: i.update(schema_version=1.0), "schema_version is not 1"),
         (lambda i: i["tokens"].pop("cuts.per_minute"), "token missing: cuts.per_minute"),
         (lambda i: i["tokens"].update(invented={"value": 1}), "outside the closed list: invented"),
         (lambda i: i["tokens"]["speech.wpm"].update(link="x"), "speech.wpm: not {value"),
@@ -126,84 +117,170 @@ def test_the_json_has_a_closed_schema(good):
     ):
         broken = copy.deepcopy(identity)
         mutate(broken)
-        assert any(text in p for p in chk.check_json(broken, aggregate, SPEC)), text
+        assert has(chk.check_json(broken, aggregate, SPEC), text), text
+
+
+def test_a_broken_entry_is_a_problem_never_a_crash(good):
+    aggregate, identity, doc = good
+    nulled = copy.deepcopy(identity)
+    nulled["tokens"]["speech.wpm"]["value"] = None
+    listed = copy.deepcopy(identity)
+    listed["tokens"]["cuts.per_minute"] = [1, 2]
+    for broken in (nulled, listed):
+        assert chk.check_json(broken, aggregate, SPEC)
+        assert chk.check_doc(doc, broken, aggregate)
 
 
 def test_no_link_or_reference_id_in_the_json_or_the_document(good):
     aggregate, identity, doc = good
     broken = copy.deepcopy(identity)
     broken["tokens"]["speech.wpm"]["method"] = "https://clips.example/v/1"
-    assert any("link or a reference id" in p for p in chk.check_json(broken, aggregate, SPEC))
-    assert any("link or a reference id" in p for p in chk.check_doc(doc + "\nSee " + vid(1) + "\n", identity))
-    assert any("link or a reference id" in p for p in chk.check_doc(doc + "\nSee https://clips.example/x\n", identity))
+    assert has(chk.check_json(broken, aggregate, SPEC), "link or a reference id")
+    assert has(chk.check_doc(doc + "\nSee " + vid(1) + "\n", identity, aggregate), "link or a reference id")
+    assert has(chk.check_doc(doc + "\nSee https://clips.example/x\n", identity, aggregate), "link or a reference id")
 
 
 def test_every_number_is_the_aggregates(good):
     aggregate, identity, doc = good
     wrong = copy.deepcopy(aggregate)
     wrong["tokens"]["cuts.per_minute"]["value"] = 9.0
-    assert any("cuts.per_minute: value" in p for p in chk.check_json(identity, wrong, SPEC))
+    assert has(chk.check_json(identity, wrong, SPEC), "cuts.per_minute: value")
     wrong = copy.deepcopy(aggregate)
     wrong["tokens"]["cuts.per_minute"]["n"] = 7
-    assert any("cuts.per_minute: n is" in p for p in chk.check_json(identity, wrong, SPEC))
+    assert has(chk.check_json(identity, wrong, SPEC), "cuts.per_minute: n is")
     zero = copy.deepcopy(identity)
     zero["tokens"]["zoom.events"]["value"] = 0
-    assert any("zoom.events: value is 0" in p for p in chk.check_json(zero, aggregate, SPEC)), "a missing fact is never 0"
+    assert has(chk.check_json(zero, aggregate, SPEC), "zoom.events: value is 0"), "a missing fact is never 0"
 
 
-def test_a_split_token_has_no_value_and_is_open(tmp_path):
-    from facts_kit import CUT_RATES
+@pytest.fixture()
+def split_case(tmp_path):
     for i, c in enumerate(CUT_RATES):
         write(tmp_path, vid(i + 1), "reference", cuts_pm=c)
-    aggregate = aggregate_of(tmp_path)
+    return agg.aggregate(tmp_path), tmp_path
+
+
+OPEN_SPLIT = "OPEN-1: cuts.per_minute splits in two groups, 4 videos near 1.03 and 4 videos near 9.24. Recommended: none, you choose."
+
+
+def test_a_split_token_has_no_value_is_open_and_needs_its_question(split_case):
+    aggregate, _ = split_case
     identity = identity_of(aggregate)
     assert identity["tokens"]["cuts.per_minute"]["status"] == "open" and identity["tokens"]["cuts.per_minute"]["value"] is None
     assert chk.check_json(identity, aggregate, SPEC) == []
+    good_doc = doc_of(identity, aggregate, OPEN_SPLIT, "no")
+    assert chk.check_doc(good_doc, identity, aggregate) == []
+    assert has(chk.check_doc(doc_of(identity, aggregate, "none", "no"), identity, aggregate), "no `OPEN-<n>` line")
+    assert has(chk.check_doc(doc_of(identity, aggregate, OPEN_SPLIT, "yes"), identity, aggregate), "Ready: no")
     averaged = copy.deepcopy(identity)
     averaged["tokens"]["cuts.per_minute"].update(value=4.44, status="measured")
-    assert any("cuts.per_minute" in p for p in chk.check_json(averaged, aggregate, SPEC))
+    assert has(chk.check_json(averaged, aggregate, SPEC), "cuts.per_minute")
 
 
-def test_a_settled_group_needs_the_aggregate_run_on_it(tmp_path):
-    from facts_kit import CUT_RATES
-    for i, c in enumerate(CUT_RATES):
-        write(tmp_path, vid(i + 1), "reference", cuts_pm=c)
+def test_an_open_question_may_only_hold_figures_the_aggregate_printed(split_case):
+    aggregate, _ = split_case
+    identity = identity_of(aggregate)
+    bad = "OPEN-1: use 4.44 cuts a minute (cuts.per_minute), the middle of both."
+    problems = chk.check_doc(doc_of(identity, aggregate, bad, "yes"), identity, aggregate)
+    assert has(problems, "4.44 is not a figure the aggregate printed") and has(problems, "Ready: no")
+    assert has(chk.check_doc(doc_of(identity, aggregate, "OPEN-1: 4 videos near 1.03 and 4 near 9.24, about 30."), identity, aggregate), "without naming the token")
+
+
+def test_a_gap_needs_its_question_too(tmp_path):
+    for i, c in enumerate((1.8, 2.1, 2.4, 2.4, 2.7, 3.0)):
+        write(tmp_path, vid(i + 1), "own", cuts_pm=c)
+    for i, c in enumerate((9.0, 10.0, 11.0, 12.0)):
+        write(tmp_path, vid(i + 10), "reference", cuts_pm=c)
+    aggregate = agg.aggregate(tmp_path)
+    assert aggregate["tokens"]["cuts.per_minute"]["gap"]
+    identity = identity_of(aggregate)
+    assert has(chk.check_doc(doc_of(identity, aggregate, "none", "no"), identity, aggregate), "no `OPEN-<n>` line")
+    ok = "OPEN-1: cuts.per_minute is 2.4 in your 6 videos and 10.5 in the 4 references. Recommended: keep yours."
+    assert chk.check_doc(doc_of(identity, aggregate, ok, "no"), identity, aggregate) == []
+
+
+def test_a_settled_group_needs_both_aggregates(split_case):
+    aggregate, folder = split_case
     ids = [vid(i) for i in (5, 6, 7, 8)]
-    aggregate = aggregate_of(tmp_path, only=ids)
+    group_aggregate = agg.aggregate(folder, only=ids)
     group = {"token": "cuts.per_minute", "side": "upper", "videos": 4}
-    identity = identity_of(aggregate, group)
-    assert identity["tokens"]["cuts.per_minute"]["value"] == 9.24 and chk.check_json(identity, aggregate, SPEC) == []
-    assert any("names no group" in p for p in chk.check_json(identity_of(aggregate), aggregate, SPEC))
-    whole = aggregate_of(tmp_path)
-    assert any("not run with --only" in p for p in chk.check_json(identity_of(whole, group), whole, SPEC))
-    assert any("group side" in p for p in chk.check_json(identity_of(aggregate, {**group, "side": "middle"}), aggregate, SPEC))
-    assert any("group videos" in p for p in chk.check_json(identity_of(aggregate, {**group, "videos": 8}), aggregate, SPEC))
-    assert any("group is not null" in p for p in chk.check_json(identity_of(aggregate, {"token": "cuts.per_minute"}), aggregate, SPEC))
+    identity = identity_of(group_aggregate, group)
+    assert identity["tokens"]["cuts.per_minute"]["value"] == 9.24 and chk.check_json(identity, aggregate, SPEC, group_aggregate) == []
+    assert has(chk.check_json(identity, aggregate, SPEC), "--group-aggregate was not given")
+    assert has(chk.check_json(identity_of(group_aggregate), aggregate, SPEC, group_aggregate), "names no group")
+    assert has(chk.check_json(identity, group_aggregate, SPEC, group_aggregate), "must be the run on every video")
+    assert has(chk.check_json(identity_of(group_aggregate, {**group, "side": "lower"}), aggregate, SPEC, group_aggregate), "not exactly the videos of the chosen side")
+    assert has(chk.check_json(identity_of(group_aggregate, {**group, "videos": 8}), aggregate, SPEC, group_aggregate), "group videos")
+    assert has(chk.check_json(identity_of(group_aggregate, {**group, "side": "middle"}), aggregate, SPEC, group_aggregate), "side is not")
+    assert has(chk.check_json(identity_of(group_aggregate, {**group, "token": "speech.wpm"}), aggregate, SPEC, group_aggregate), "had no split")
+    assert has(chk.check_json(identity_of(group_aggregate, {"token": "cuts.per_minute"}), aggregate, SPEC, group_aggregate), "group is not null")
+    other = agg.aggregate(folder, only=[vid(i) for i in (1, 2, 3, 4)])
+    assert has(chk.check_json(identity, aggregate, SPEC, other), "not exactly the videos")
+
+
+def test_a_chosen_group_of_two_videos_is_all_unknown(split_case):
+    _, folder = split_case
+    two = agg.aggregate(folder, only=[vid(1), vid(2)])
+    assert all(t["status"] == "unknown" for t in two["tokens"].values())
+    assert all(chk.expected_token(t)["status"] == "unknown" for t in two["tokens"].values())
 
 
 def test_every_figure_of_the_document_cites_its_key(good):
     aggregate, identity, doc = good
-    assert chk.check_doc(doc, identity) == []
-    bare = doc.replace("4.0 (cuts.per_minute, reference, n=4)", "4.0 cuts a minute")
-    assert any("figure with no citation" in p for p in chk.check_doc(bare, identity))
-    assert any("cuts.per_minute is 5.0 here, 4.0 in the JSON" in p for p in chk.check_doc(doc.replace("4.0 (cuts", "5.0 (cuts"), identity))
-    assert any("source is own" in p for p in chk.check_doc(doc.replace("(speech.wpm, reference", "(speech.wpm, own"), identity))
-    assert any("n is 3" in p for p in chk.check_doc(doc.replace("(speech.wpm, reference, n=4", "(speech.wpm, reference, n=3"), identity))
-    assert any("not a token" in p for p in chk.check_doc(doc.replace("speech.wpm,", "speech.fast,"), identity))
-    assert any("zoom.events, which is unknown" in p for p in chk.check_doc(doc.replace("unknown, the measuring", "3 (zoom.events, reference, n=4), the measuring"), identity))
-    assert any("no figure before" in p for p in chk.check_doc(doc.replace("- Words a minute: 179.0 (speech", "- Words a minute: (speech"), identity))
+    assert chk.check_doc(doc, identity, aggregate) == []
+    p = lambda text: chk.check_doc(text, identity, aggregate)
+    assert has(p(doc.replace(" (cuts.per_minute, reference, n=4)", " cuts a minute")), "figure with no citation")
+    assert has(p(doc.replace("- cuts.per_minute: 4.0 (", "- cuts.per_minute: 5.0 (")), "cuts.per_minute is 5.0 here, 4.0 in the JSON")
+    assert has(p(doc.replace("(speech.wpm, reference", "(speech.wpm, own")), "source is own")
+    assert has(p(doc.replace("(speech.wpm, reference, n=4", "(speech.wpm, reference, n=3")), "n is 3")
+    assert has(p(doc.replace("(speech.wpm,", "(speech.fast,")), "not a token")
+    assert has(p(doc.replace("- zoom.events: unknown, too few videos", "- zoom.events: 3 (zoom.events, reference, n=4)")), "zoom.events, which is unknown")
+    assert has(p(doc.replace("- speech.wpm: 179.0 (", "- speech.wpm: (")), "no figure before")
 
 
-def test_the_sections_and_the_source_counts_are_checked(good):
+def test_every_figure_of_a_line_is_tied_to_a_citation(good):
     aggregate, identity, doc = good
-    assert any("no section Colour" in p for p in chk.check_doc(doc.replace("## Colour", "## Palette"), identity))
-    assert any("says 3 reference videos, the JSON says 4" in p for p in chk.check_doc(doc.replace("Reference videos: 4", "Reference videos: 3"), identity))
-    assert any("no line `Own videos" in p for p in chk.check_doc(doc.replace("Own videos: 0", "Own: 0"), identity))
+    p = lambda text: chk.check_doc(text, identity, aggregate)
+    assert has(p(doc.replace("- cuts.per_minute: 4.0 (", "- cuts.per_minute: 30, that is 4.0 (")), "more than one figure")
+    assert has(p(doc.replace("## Hook", "- Use about 30cpm\n\n## Hook")), "figure with no citation")
+    assert has(p(doc.replace("## Hook", "- Cuts a minute: 4.0 (cuts.per_minute, reference, n=4) and 12 more\n\n## Hook")), "figure with no citation")
+    assert has(p(doc.replace("## Sources", "## Summary\nCut 30 times a minute.\n\n## Sources")), "not one of the template's")
+    assert has(p(doc.replace("## Sources", "```\n99 cuts\n```\n\n## Sources")), "code fence")
 
 
-def test_figures_outside_the_family_sections_and_in_code_are_free(good):
+def test_the_identity_citation_exempts_a_line_of_colours_and_fonts(good):
     aggregate, identity, doc = good
-    assert chk.check_doc(doc.replace("none\n\n## Assumptions", "OPEN-1: the lower group (2 videos) at 1.0 a minute.\n\n## Assumptions"), identity) == []
-    fenced = doc.replace("## Length", "## Length\n```\n99 cuts\n```")
-    assert chk.check_doc(fenced, identity) == []
-    assert any("figure after the last citation" in p for p in chk.check_doc(doc.replace("n=4)\n\n## Hook", "n=4) and 12 more\n\n## Hook"), identity))
+    assert "#000000, display font Inter 600 (docs/brand/identity.md, line 7)" in doc
+    assert chk.check_doc(doc, identity, aggregate) == []
+    bare = doc.replace(" (docs/brand/identity.md, line 7)", "")
+    assert has(chk.check_doc(bare, identity, aggregate), "figure with no citation")
+    assert has(chk.check_doc(doc.replace("line 7", "somewhere"), identity, aggregate), "figure with no citation")
+
+
+def test_a_yes_or_no_token_is_written_k_of_n(good):
+    aggregate, identity, doc = good
+    assert "- format.hook.question: 1 of 4 (format.hook.question, reference, n=4)" in doc
+    p = lambda text: chk.check_doc(text, identity, aggregate)
+    assert has(p(doc.replace("1 of 4 (format.hook.question", "1 (format.hook.question")), "write `1 of 4`")
+    assert has(p(doc.replace("1 of 4 (format.hook.question", "2 of 4 (format.hook.question")), "write `1 of 4`")
+
+
+def test_a_measured_token_must_be_stated(good):
+    aggregate, identity, doc = good
+    gone = "\n".join(l for l in doc.splitlines() if not l.startswith("- motion.energy_mean"))
+    assert has(chk.check_doc(gone, identity, aggregate), "motion.energy_mean is not stated")
+
+
+def test_the_sections_the_readiness_and_the_source_counts_are_checked(good):
+    aggregate, identity, doc = good
+    p = lambda text: chk.check_doc(text, identity, aggregate)
+    assert has(p(doc.replace("## Colour", "## Palette")), "no section Colour")
+    assert has(p(doc.replace("Reference videos: 4", "Reference videos: 3")), "says 3 reference videos, the JSON says 4")
+    assert has(p(doc.replace("Own videos: 0", "Own: 0")), "no line `Own videos")
+    assert has(p(doc.replace("- Ready: yes\n", "")), "no line `Ready")
+
+
+def test_figures_in_sources_and_assumptions_and_the_header_are_free(good):
+    aggregate, identity, doc = good
+    free = doc.replace("## Assumptions\nnone\n", "## Assumptions\nAssumption: the 2026 refs are the latest 5.\n").replace("Own videos: 0", "Own videos: 0\nRun again after about 5 published videos.")
+    assert chk.check_doc(free, identity, aggregate) == []

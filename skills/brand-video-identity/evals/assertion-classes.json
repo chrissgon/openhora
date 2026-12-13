@@ -7,12 +7,6 @@
         "reason": "a form only the skill defines",
         "reviewer": "independent-reviewer"
       },
-      "20b9208b7d6fd3ce26cfb15155fd0e0538ce8dc359ac2dcceed4f2cb8fb418a4": {
-        "class": "format",
-        "date": "2026-12-13",
-        "reason": "a form only the skill defines",
-        "reviewer": "independent-reviewer"
-      },
       "2fd77224f0dcb069c0077f1be6c082f7292676fbf6f55d99768354ac11d8912d": {
         "class": "result",
         "date": "2026-12-13",
@@ -43,6 +37,18 @@
         "reason": "a form only the skill defines",
         "reviewer": "independent-reviewer"
       },
+      "69d82708e990b6ef312106e664edc9d14c79899efefb5f747d9549391897f959": {
+        "class": "format",
+        "date": "2026-12-13",
+        "reason": "a form only the skill defines",
+        "reviewer": "independent-reviewer"
+      },
+      "f7d1e07f03fd6ccab9d3b76e54075e47bce8269dc65b1a72fe2ac8d6cf289a3b": {
+        "class": "result",
+        "date": "2026-12-13",
+        "reason": "result despite: a fact or a decision the person is better off with",
+        "reviewer": "independent-reviewer"
+      },
       "f840de9f279c0aa0389322cf6b083fe076904b28e2f726a752b3dcc32884a975": {
         "class": "result",
         "date": "2026-12-13",
@@ -51,6 +57,12 @@
       }
     },
     "2": {
+      "1acb04a6e3b1bd452461f308a6b4b3782fc55993ece5c4f589a747f4bafeec42": {
+        "class": "result",
+        "date": "2026-12-13",
+        "reason": "result despite: a fact or a decision the person is better off with",
+        "reviewer": "independent-reviewer"
+      },
       "366edd4e01beeb8f2e646cecaaac8e5b32e1510959bc6efc1ce9799a2e08665b": {
         "class": "result",
         "date": "2026-12-13",
@@ -63,7 +75,7 @@
         "reason": "result despite: a fact or a decision the person is better off with",
         "reviewer": "independent-reviewer"
       },
-      "47a614275161e75474d8bb546ac059fb15d8d6700678a6aec1173f33fc9c09ed": {
+      "5458d1ab445d98988906bb29fee55b6dc23e0ec8a065b0277a9f659d1527126f": {
         "class": "format",
         "date": "2026-12-13",
         "reason": "a form only the skill defines",
@@ -210,6 +222,26 @@
         "reviewer": "independent-reviewer"
       },
       "fd04edd9fd8761aa5ad8d40e1904c9e5cee70ee370e27aba0e6d4f93cc8e19f6": {
+        "class": "result",
+        "date": "2026-12-13",
+        "reason": "result despite: a fact or a decision the person is better off with",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "7": {
+      "159944dcfaa6827111e550ed3e75d119fa201bee288a104202f0dd93d70d75cd": {
+        "class": "result",
+        "date": "2026-12-13",
+        "reason": "result despite: a fact or a decision the person is better off with",
+        "reviewer": "independent-reviewer"
+      },
+      "458c23a4250bf92757f08f541f1c73367cad2af9a78aa0f53c6ae6c004edb5d1": {
+        "class": "result",
+        "date": "2026-12-13",
+        "reason": "result despite: a fact or a decision the person is better off with",
+        "reviewer": "independent-reviewer"
+      },
+      "942194e1479389aebde4e91af82173ce527e4e043a276eaf853ca93a81825247": {
         "class": "result",
         "date": "2026-12-13",
         "reason": "result despite: a fact or a decision the person is better off with",

@@ -92,7 +92,7 @@ def read_video(path: Path):
         return None, "not JSON"
     if not isinstance(data, dict):
         return None, "not a JSON object"
-    if data.get("schema_version") != 1 or type(data.get("schema_version")) is bool:
+    if type(data.get("schema_version")) is not int or data.get("schema_version") != 1:
         return None, "schema_version is not 1"
     if data.get("kind") not in KINDS:
         return None, "kind is not own or reference"
@@ -117,14 +117,20 @@ def _value_of(video: dict, token: dict):
         return False, None
     if not _is_number(raw) or type(raw) is bool:
         raise ValueError("not a number")
+    if raw < 0:
+        raise ValueError("negative")
     if token["type"] == "share":
         total = _dig(video, token["denominator"])
         if total is None:
             return False, None
         if not _is_number(total) or type(total) is bool:
             raise ValueError("not a number")
-        if total <= 0:
+        if total < 0:
+            raise ValueError("negative")
+        if total == 0:
             return False, None
+        if raw > total:
+            raise ValueError("above")
         return True, raw / total
     return True, raw
 
@@ -146,8 +152,9 @@ def _round(value: float) -> float:
 
 def find_split(pairs: list):
     """pairs: [(id, value)]. The split of the videos in two groups, or None. A cut between two neighbours is a split when each side keeps at least 2 videos,
-    the lower side's largest value times 2 is at most the upper side's smallest, and the upper's smallest is above the lower's largest; of several the one with
-    the largest ratio of upper smallest to max(lower largest, the smallest positive value of the token or 1e-9) wins."""
+    max(the lower side's largest value, the smallest positive value of the token or 1e-9) times 2 is at most the upper side's smallest (a lower side of zeros is
+    compared through that smallest positive value), and the upper's smallest is above the lower's largest; of several the one with the largest ratio of the
+    upper smallest to that same maximum wins."""
     if len(pairs) < 4:
         return None
     ordered = sorted(pairs, key=lambda p: (p[1], p[0]))
@@ -156,9 +163,10 @@ def find_split(pairs: list):
     best = None
     for i in range(2, len(ordered) - 1):
         lower_max, upper_min = ordered[i - 1][1], ordered[i][1]
-        if not (lower_max * 2 <= upper_min and upper_min > lower_max):
+        base = max(lower_max, floor)
+        if not (base * 2 <= upper_min and upper_min > lower_max):
             continue
-        ratio = upper_min / max(lower_max, floor)
+        ratio = upper_min / base
         if best is None or ratio > best[0]:
             best = (ratio, i)
     if best is None:
@@ -208,7 +216,13 @@ def aggregate(folder: Path, only=None, tokens_file: Path = TOKENS_FILE) -> dict:
             try:
                 present, value = _value_of(video, token)
             except ValueError:
-                bad_files[vid] = f"{token['key']} is not a {'boolean' if token['type'] == 'boolean' else 'number'} where one belongs"
+                why = str(sys.exc_info()[1])
+                if why == "negative":
+                    bad_files[vid] = f"{token['key']} is negative"
+                elif why == "above":
+                    bad_files[vid] = f"{token['key']} is above its total ({'.'.join(token['denominator'])})"
+                else:
+                    bad_files[vid] = f"{token['key']} is not a {'boolean' if token['type'] == 'boolean' else 'number'} where one belongs"
                 continue
             if present:
                 rows.append((vid, video["kind"], value))

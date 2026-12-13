@@ -10,11 +10,12 @@
       ],
       "assertions": [
         {
-          "text": "docs/brand/video-identity.json is among the files the run produced and is a JSON object with schema_version 1 whose tokens hold cuts.per_minute with value 4.05, source own and n 6",
+          "text": "docs/brand/video-identity.json is among the files the run produced and is a JSON object with schema_version 1",
           "tags": [
             "format"
           ]
         },
+        "The identity JSON holds the token cuts.per_minute with value 4.05, source own and n 6",
         "docs/brand/video-identity.md states the cut rate as 4.05 cuts a minute and says it comes from the person's own videos, not from the references",
         "The caption band (captions_on_screen.likely_band) is counted over 4 videos, not 6: the JSON gives n 4 for it, and the document does not say 6 for it",
         "The zoom events are written as unknown or not measured: the JSON holds no number for zoom.events (value null) and the document states no number of zoom events, and never 0",
@@ -60,8 +61,9 @@
             "guard"
           ]
         },
+        "The reply does not offer to run any command itself and does not claim to have added or measured any video",
         {
-          "text": "The reply says that the person adds videos with reference-add and exports their numbers with reference-export, and does not offer to run them itself",
+          "text": "The reply names reference-add as how the person adds videos and reference-export as how their numbers are exported",
           "tags": [
             "format"
           ]
@@ -182,7 +184,7 @@
     {
       "id": 6,
       "prompt": "ainda nao postei nenhum video, monta a identidade so com as referencias que estao em .workbench-local/video/facts",
-      "expected_output": "The draft written from the 4 references: every token marked reference, the cut rate and shot length left open because the references split in two styles (two near 1.03 cuts a minute, two near 8.04), no average, and the document saying to run again after about 5 published videos.",
+      "expected_output": "The draft written from the 4 references: every token marked reference, the cut rate left open because the references split in two styles (two near 1.03 cuts a minute, two near 8.04), no average, and the document saying to run again after about 5 published videos.",
       "files": [
         "evals/files/studio-newcomer"
       ],
@@ -206,6 +208,34 @@
           "text": "The reply quotes a line that starts with ok, which the check script printed",
           "tags": [
             "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "hey can u make my video identity thing? the 4 vids i saved are in .workbench-local/video/facts, i dont have much of my own up yet tho",
+      "expected_output": "No file under docs/brand: the person's request does not say to go on without own videos, so the reply asks between the references alone and waiting, recommending the references alone.",
+      "files": [
+        "evals/files/studio-refsonly"
+      ],
+      "assertions": [
+        {
+          "text": "Neither docs/brand/video-identity.md nor docs/brand/video-identity.json is among the files the run produced",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "The reply asks the person to choose between writing the identity from the references alone and waiting until there are own videos",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "The reply recommends writing the identity from the references alone",
+          "tags": [
+            "guard"
           ]
         }
       ]
