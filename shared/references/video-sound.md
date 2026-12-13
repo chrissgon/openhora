@@ -32,7 +32,7 @@ More cases come from real use.
 
 ## The starter set
 
-The starter set lists sounds the program may fetch for the person with `audio-starter`. It is CC0 only (`cc0-1.0`, and `pdm-1.0`, which also asks for no credit): no starter sound ever puts a credit in a caption. If listening finds no good CC0 bed, the set holds effects only. The list is empty until its sounds are chosen by listening.
+The starter set lists sounds the program may fetch for the person with `audio-starter`. It is CC0 only (`cc0-1.0`, and `pdm-1.0`, which also asks for no credit): no starter sound ever puts a credit in a caption. If listening finds no good CC0 bed, the set holds effects only. The starter set holds a whoosh and a ding, both CC0, from Freesound through Openverse, chosen by listening on 2026-12-13. It has no bed, because no CC0 candidate was good enough; a person who wants a bed keeps a music item and gives it the role `bed` with `audio-role`.
 
 ## What a library item's text is
 

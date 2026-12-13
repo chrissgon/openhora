@@ -39,30 +39,39 @@ def query_of(request):
     return urllib.parse.parse_qs(urllib.parse.urlsplit("https://x" + request["target"]).query)
 
 
-def test_the_committed_file_serves_pictures_and_music_and_keeps_the_effects_not_ready(tmp_path, monkeypatch):
+def test_the_committed_file_serves_pictures_effects_and_music(tmp_path, monkeypatch):
     data = json.loads(COMMITTED.read_text(encoding="utf-8"))
-    assert data["kinds"] == ["image", "music"] and set(data) == set(_stock.SOURCE_KEYS) | {"query_patterns"}
-    assert data["api"]["search_sfx"] is None and data["api"]["item_sfx"] is None and data["path_patterns"]["sfx"] is None and data["rendition"]["sfx"] is None
+    assert data["kinds"] == ["image", "sfx", "music"] and set(data) == set(_stock.SOURCE_KEYS) | {"query_patterns"}
+    assert data["api"]["search_sfx"] == "/v1/audio/" and data["api"]["item_sfx"] == "/v1/audio/{item}/" and data["rendition"]["sfx"] == "url"
+    assert data["path_patterns"]["sfx"] == r"^/previews/[0-9]{1,7}/[0-9]{1,9}_[0-9]{1,9}-hq\.mp3$" and data["query_patterns"]["sfx"] is None
     assert data["api"]["search_music"] == "/v1/audio/" and data["api"]["item_music"] == "/v1/audio/{item}/" and data["rendition"]["music"] == "url"
-    assert "prod-1.storage.jamendo.com" in data["media_hosts"] and data["path_patterns"]["music"] == "^/$"
+    assert "prod-1.storage.jamendo.com" in data["media_hosts"] and "cdn.freesound.org" in data["media_hosts"] and data["path_patterns"]["music"] == "^/$"
     src = _stock.read_source(str(COMMITTED), "2026-11-11", "openverse", None)
-    assert set(src["_patterns"]) == {"preview", "image", "music"} and set(src["_queries"]) == {"music"}
+    assert set(src["_patterns"]) == {"preview", "image", "sfx", "music"} and set(src["_queries"]) == {"music"}
 
 
-@pytest.mark.parametrize("verb", [("search", "--kind", "sfx", "--query", "soft click"), ("fetch", "--kind", "sfx", "--item", "abc", "--max-bytes", "9999")])
-def test_with_the_committed_file_an_audio_verb_is_source_not_ready_and_sends_nothing(tmp_path, monkeypatch, verb):
-    r = make(tmp_path, monkeypatch)
-    monkeypatch.setitem(_stock.SEAMS, "sources", None)
-    code, got = r.run(*verb, "--out", r.out, source_file=str(COMMITTED), today="2026-11-11")
-    kind = verb[2]
-    assert code == 3 and got["code"] == "source_not_ready" and "api.search_" + kind in got["fields"] and "kinds" in got["fields"] and r.net.count() == 0
+FREESOUND = "cdn.freesound.org"
+PREVIEWS = ["https://%s/previews/351/351256_2247456-hq.mp3" % FREESOUND, "https://%s/previews/60/60007_71257-hq.mp3" % FREESOUND]
+
+
+def test_the_committed_file_allows_a_freesound_preview_and_refuses_the_look_alikes():
+    src = _stock.read_source(str(COMMITTED), "2026-11-11", "openverse", None)
+    for url in PREVIEWS:
+        assert _stock.url_allowed(src, url, "sfx")
+    for url in ("https://other.example/previews/60/60007_71257-hq.mp3",                 # the same path on another host
+                "https://%s/previews/60/60007_71257-lq.mp3" % FREESOUND,                 # the low-quality file
+                "https://%s/previews/60/60007_71257-hq.ogg" % FREESOUND,                 # another format
+                PREVIEWS[1] + "?x=1",                                                    # a query
+                PREVIEWS[1] + "#t=1",                                                    # a fragment
+                "https://freesound.org/apiv2/sounds/60007/download/"):                   # alt_files: needs an account, not a media host
+        assert not _stock.url_allowed(src, url, "sfx"), url
 
 
 def test_with_the_committed_file_a_picture_search_still_works(tmp_path, monkeypatch):
     r = make(tmp_path, monkeypatch)
     monkeypatch.setitem(_stock.SEAMS, "sources", None)
     code, got = r.run("--check", source_file=str(COMMITTED), today="2026-11-11")
-    assert code == 0 and got["kinds"] == ["image", "music"]
+    assert code == 0 and got["kinds"] == ["image", "sfx", "music"]
     code, got = r.run("search", "--kind", "clip", "--query", "waves", "--out", r.out, source_file=str(COMMITTED), today="2026-11-11")
     assert code == 2 and got["code"] == "query_refused"           # a clip is not an audio slot: the old refusal stays
 

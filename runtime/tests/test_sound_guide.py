@@ -56,7 +56,8 @@ def role_of(world, item_id, role) -> dict:
 
 
 def test_the_shipped_guide_passes_its_own_check_and_matches_the_code_it_stands_beside():
-    assert sound_guide.check(copy.deepcopy(GUIDE)) == GUIDE and GUIDE["starter"] == []      # D4: the starter list is chosen by listening, in VQ-P5-4b
+    assert sound_guide.check(copy.deepcopy(GUIDE)) == GUIDE and [(e["role"], e["kind"], e["licence"]) for e in GUIDE["starter"]] == [("whoosh", "sfx", "cc0-1.0"), ("ding", "sfx", "cc0-1.0")]      # chosen by listening on 2026-12-13 (VQ-P5-4b): no bed (D2)
+    assert all(GUIDE["roles"][e["role"]]["kind"] == "sfx" for e in GUIDE["starter"])
     assert set(GUIDE["defaults"]["events"]) == set(captions.AUDIO_EVENTS) and sound_guide.EVENTS == captions.AUDIO_EVENTS
     assert sound_guide.ROLE.pattern == audio_library.ROLE.pattern and sound_guide.ITEM.pattern == ops_media_stock.ITEM.pattern and sound_guide.SOURCE.pattern == audio_library.SOURCE.pattern
     assert GUIDE["defaults"] == {"bed": "bed", "events": {"cut": None, "card": "whoosh", "keyword": "ding", "transition": None}}
@@ -366,6 +367,7 @@ def test_prefill_writes_through_the_stores_one_write_and_only_once():
 def test_the_hint_is_there_only_with_a_starter_set_and_no_held_role(lib):
     task = to_review(lib)
     ctx = ops_core.context(lib["path"])
+    put_guide(lib, guide_with(starter=[]))
     assert "audio_starter" not in ops_media_edit.view(ctx, task)      # an empty starter list: nothing to say
     put_guide(lib, guide_with(starter=[entry()]))
     line = ops_media_edit.view(ctx, task)["audio_starter"]
@@ -411,7 +413,7 @@ def starter_guide(start, **change) -> dict:
 
 
 def test_an_empty_starter_list_says_there_is_no_starter_set_and_sends_nothing(start):
-    put_guide(start, GUIDE)
+    put_guide(start, guide_with(starter=[]))
     for confirm in (False, True):
         got = ops_audio.audio_starter(start["path"], confirm=confirm)
         assert got["entries"] == [] and "no starter set" in got["message"].lower() and got["sources"] == []
@@ -440,6 +442,16 @@ def test_the_fetch_keeps_each_entry_as_a_cc0_sound_with_its_description_and_role
     assert [f["flags"][f["flags"].index("--item") + 1] for f in fetches] == ["swish", "chime", "drift"]      # in the guide's order
     assert fetches[0]["flags"][fetches[0]["flags"].index("--max-bytes") + 1] == str(st.load("media_stock").AUDIO_BYTES["sfx"])
     assert audio_set.prefill(sound_guide.load(start["tree"]), list(items.values())) == {"bed": {"item": items["bed"]["id"]}, "sfx_by_event": {"card": swish["id"], "keyword": items["ding"]["id"]}}
+
+
+def test_the_shipped_shape_of_two_effects_and_no_bed_keeps_both_with_no_author_and_no_credit(start):
+    rows = [entry(item="swish", role="whoosh", description="Short swipe whoosh, a quick air sweep", source_sha256=pinned(start, "swish", "sfx")),
+            entry(item="chime", role="ding", description="Short bright chime, like a correct answer", source_sha256=pinned(start, "chime", "sfx"))]
+    put_guide(start, guide_with(starter=rows))
+    done = ops_audio.audio_starter(start["path"], confirm=True)
+    assert [e["status"] for e in done["entries"]] == ["kept", "kept"] and done["kept"] == 2
+    items = audio_library.items(start["data"])
+    assert sorted(i["role"] for i in items) == ["ding", "whoosh"] and all(i["author"] is None and i["credit"] is None and i["kind"] == "sfx" for i in items)
 
 
 def test_a_held_entry_is_skipped_and_nothing_is_sent_for_it(start):
