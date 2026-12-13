@@ -4,6 +4,7 @@
     "VID_AUDIO_STARTER_NONE": "Ainda não há um conjunto inicial de sons.",
     "VID_AUDIO_STARTER_PREVIEW": "{count} sons iniciais serão baixados de {sources}. São livres para usar e sem crédito. Nada é enviado antes de você confirmar.",
     "VID_AUDIO_STARTER_DONE": "{kept} de {total} sons iniciais foram para a biblioteca de sons.",
-    "VID_AUDIO_STARTER_HINT": "O conjunto inicial de sons ainda não está na biblioteca de sons: rode isto para buscá-lo: {command}"
+    "VID_AUDIO_STARTER_HINT": "O conjunto inicial de sons ainda não está na biblioteca de sons: rode isto para buscá-lo: {command}",
+    "VID_AUDIO_STARTER_ALL_HELD": "Todos os sons iniciais já estão na biblioteca de sons."
   }
 }

@@ -94,6 +94,12 @@ def test_a_guide_that_does_not_match_is_refused_with_one_closed_code():
     sound_guide.check(guide_with(starter=[entry(licence="pdm-1.0")]))                                 # public domain also asks for no credit
 
 
+def test_a_starter_file_listed_twice_is_refused():
+    bad(guide_with(starter=[entry(), entry(role="ding", item="chime")]))      # the same sha256 twice
+    bad(guide_with(starter=[entry(), entry(role="ding", source_sha256="cd" * 32)]))      # the same source and item twice
+    sound_guide.check(guide_with(starter=[entry(), entry(role="ding", item="chime", source_sha256="cd" * 32)]))
+
+
 def test_a_missing_or_unreadable_guide_is_a_closed_refusal(tmp_path):
     with pytest.raises(sound_guide.GuideError) as e:
         sound_guide.load(tmp_path)
@@ -305,6 +311,23 @@ class Missing(Exception):
     code = "not_found"
 
 
+def test_a_review_that_appears_between_the_check_and_the_write_is_never_overwritten(lib):
+    with_roles(lib)
+    store = ops_media_edit.ops_step_seams.MediaStore(ops_core.context(lib["path"]))
+    task = to_review(lib)      # filled once
+    edit(lib, task, [{"op": "audio_bed", "item": None}])
+    before = work_file(lib, "review.json").read_bytes()
+    assert media.create_work(lib["data"], lib["rid"], "review.json", b"{}") is None      # the exclusive create finds the file and changes nothing
+    real = step_media._exists
+    step_media._exists = lambda *a: False      # the check said "absent" and a captions-edit had landed since
+    try:
+        assert step_media._prefill_sounds(store, lib["rid"], {"steps": {"analyse": {"result": {"has_audio": True}}}}) is None
+    finally:
+        step_media._exists = real
+    assert work_file(lib, "review.json").read_bytes() == before
+    assert not [n for n in os.listdir(work_file(lib, "review.json").parent) if n.endswith(".new")]
+
+
 def test_prefill_writes_through_the_stores_one_write_and_only_once():
     class Store:
         def __init__(self, exists):
@@ -316,8 +339,9 @@ def test_prefill_writes_through_the_stores_one_write_and_only_once():
         def audio_listing(self):
             return [item("calm-loop", "music", "bed")]
 
-        def write(self, rid, name, data):
+        def write_new(self, rid, name, data):
             self.written.append((rid, name, json.loads(data)))
+            return "sha"
 
         def read(self, rid, name, limit=None):
             raise AssertionError("not read")
@@ -468,6 +492,37 @@ def test_a_changed_file_or_a_changed_licence_is_refused_and_nothing_is_kept(star
     assert [e["status"] for e in got["entries"]] == ["changed", "licence_changed", "kept"]      # one failure never stops the others
     assert [i["role"] for i in audio_library.items(start["data"])] == ["bed"]      # only the third entry is kept
     assert all(not n.startswith(".scratch-") for n in os.listdir(audio_library.root_path(start["data"])))
+
+
+def test_a_library_error_after_a_keep_is_that_entrys_failure_and_never_ends_the_call(start, monkeypatch):
+    starter_guide(start)
+    add_item(start, "sfx", "my-whoosh", hertz=444.0)
+    role_of(start, "my-whoosh", "whoosh")      # the first entry's role is the person's, so the holder is looked up after its keep
+
+    def damaged(*args):
+        raise audio_library.LibError("damaged", "unreadable")
+    monkeypatch.setattr(ops_audio, "_holder", damaged)
+    got = ops_audio.audio_starter(start["path"], confirm=True)
+    assert [e["status"] for e in got["entries"]] == ["failed", "kept", "kept"] and got["kept"] == 2
+
+
+def test_the_role_kind_is_checked_again_under_the_lock(lib, monkeypatch):
+    add_item(lib, "sfx", "pop", hertz=880.0)
+    seen = []
+    real = audio_library.set_role
+    monkeypatch.setattr(audio_library, "set_role", lambda d, i, r, guard=None: (seen.append(guard), real(d, i, r, guard=guard))[1])
+    role_of(lib, "pop", "whoosh")
+    assert seen[0] is not None
+    music = {"id": "x", "kind": "music"}
+    with pytest.raises(ops_core.OpsError):
+        seen[0](music)
+
+
+def test_when_every_starter_sound_is_held_the_preview_says_so_and_not_zero_from_nothing(start):
+    starter_guide(start)
+    ops_audio.audio_starter(start["path"], confirm=True)
+    seen = ops_audio.audio_starter(start["path"])
+    assert "already" in seen["message"] and "0 " not in seen["message"] and seen["sources"] == []
 
 
 def test_the_refusals_of_a_source_are_closed_codes_and_do_not_stop_the_others(start):

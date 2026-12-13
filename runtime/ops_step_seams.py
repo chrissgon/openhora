@@ -849,6 +849,13 @@ class MediaStore:
         except media.MediaError as e:
             raise _media_error(e) from None
 
+    def write_new(self, rid: str, name: str, data: bytes):
+        """Write a work file only when it is not there (an exclusive create): the sha256, or None when it already existed and nothing was changed."""
+        try:
+            return media.create_work(self._data, rid, name, data)
+        except media.MediaError as e:
+            raise _media_error(e) from None
+
     def remove(self, rid: str, names) -> int:
         patterns = {p.pattern: p for p in (media.RENDER, media.COVER, media.STILL, media.PREVIEW, media.DRAFT)}
         items = [patterns.get(n, n) if isinstance(n, str) else n for n in names]      # a pattern string is compiled here; a name stays a name

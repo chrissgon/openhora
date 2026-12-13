@@ -71,6 +71,13 @@ def test_the_sound_section_draws_a_notice_and_no_picker_over_the_local_network()
     assert "SOUND_LAN" in section
 
 
+def test_the_page_draws_the_starter_hint_as_one_text_line_beside_the_import_line():
+    section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
+    line = next(l for l in section.splitlines() if "data.audio_starter" in l)
+    assert 'h("p"' in line and "text: data.audio_starter" in line and "innerHTML" not in line and "html:" not in line
+    assert section.index("data.audio_starter") < section.index("data.audio_import"), "drawn for an empty library and for one that holds sounds"
+
+
 def test_the_page_finds_listens_and_keeps_through_the_routes_of_the_service_on_the_local_page_only():
     api = (INTERFACE / "js" / "api.js").read_text(encoding="utf-8")
     permissions = (INTERFACE / "js" / "permissions.js").read_text(encoding="utf-8")

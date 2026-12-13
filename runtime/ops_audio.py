@@ -12,7 +12,7 @@ computer, so no operation here has a consent word (runtime/ops_media_consent.py:
                   is read but the file's bytes for a hash and nothing is written. With `confirm`: the renderer's `audio-normalise` makes the file the library's form (PCM 48 kHz stereo WAV, at most
                   600 s) in a scratch folder of the library, and the file is moved into place and the index written. The same file twice is the same item (`replayed`). `licence` is your own words
                   (1 to 120 printable characters) and is shown at the approval and at delivery.
-  audio_list(project, channel=None)       the items: id, kind, seconds, licence, source, added_at; no file content, no path, no hash of your file.
+  audio_list(project, channel=None)       the items: id, kind, seconds, licence, source, added_at, description, role; no file content, no path, no hash of your file.
   audio_remove(project, item_id, confirm=False, channel=None)
                   without `confirm` it removes nothing and says what would go; refused `audio_in_use` while a video that has not ended has an approval of its sounds that names the item. A delivered
                   video keeps its own record of what it mixed: removing an item never touches a stored render.
@@ -304,10 +304,13 @@ def audio_role(project: str, item_id, role=None, clear=False, confirm=False, cha
     except audio_library.LibError as e:
         raise _lib(e) from None
     wanted = _check_role(ctx, role, found["kind"])
+
+    def guard(locked_item):      # the role-kind check again on the item as read under the library's lock
+        _check_role(ctx, role, locked_item["kind"])
     if not confirm:
         return {"changed": False, "id": item_id, "role": wanted, "was": found["role"], "takes_role_from": _holder(held, wanted, item_id), "warning": ROLE_WARNING}
     try:
-        done = audio_library.set_role(data_dir, item_id, wanted)
+        done = audio_library.set_role(data_dir, item_id, wanted, guard=guard)
     except audio_library.LibError as e:
         raise _lib(e) from None
     return {"changed": True, "item": _row(done["item"]), "cleared": done["cleared"]}
@@ -713,8 +716,12 @@ def _starter_one(ctx: dict, sources, entry: dict) -> dict:
         if code == "licence_changed":
             return {"status": "licence_changed"}
         return {"status": STARTER_CODES.get(code.replace("fetch_", "", 1), "failed")}
-    item = made["item"]
-    return {"status": "held" if made["replayed"] else "kept", "id": item["id"], "role": item["role"], "role_kept_by": None if item["role"] == entry["role"] or made["replayed"] else _holder(audio_library.items(data_dir), entry["role"], item["id"])}
+    try:
+        item = made["item"]
+        kept_by = None if item["role"] == entry["role"] or made["replayed"] else _holder(audio_library.items(data_dir), entry["role"], item["id"])
+    except audio_library.LibError:
+        return {"status": "failed"}      # a library that cannot be read after the keep: reported on this entry, never the whole call
+    return {"status": "held" if made["replayed"] else "kept", "id": item["id"], "role": item["role"], "role_kept_by": kept_by}
 
 
 def audio_starter(project: str, confirm=False, channel=None) -> dict:
@@ -740,6 +747,9 @@ def audio_starter(project: str, confirm=False, channel=None) -> dict:
     for e in todo:
         if e["source"] not in names:
             names.append(e["source"])
+    if not todo:
+        return {"confirmed": bool(confirm), "entries": [dict(e, status="held") for e in entries] if confirm else entries, "sources": [], "warnings": [], **({"kept": 0} if confirm else {}),
+                "message": phrases.text("VID_AUDIO_STARTER_ALL_HELD", cfg)}
     if not confirm:
         return {"confirmed": False, "entries": entries, "sources": names, "warnings": _warnings(cfg["workbench"], names),
                 "message": phrases.text("VID_AUDIO_STARTER_PREVIEW", cfg, count=len(todo), sources=", ".join(names) or "-")}

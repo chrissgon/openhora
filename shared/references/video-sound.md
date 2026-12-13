@@ -16,6 +16,8 @@ The style the maintainer approved on 2026-12-12 (listening sample A) is: a bed, 
 
 When the library holds a sound for a role, the review of every new video comes with that sound already chosen. The person can change or remove each choice, and the set is still approved by its hash before the video continues.
 
+If the alignment proposal is prepared again (new words), the review starts over, so it is pre-filled again, along with the loss of the other caption edits that this already causes.
+
 ## The defaults are a starting point
 
 You may depart from a default with a written reason, for example a different sound for a card. The person still approves the set by hash. A role you do not use is not an error.

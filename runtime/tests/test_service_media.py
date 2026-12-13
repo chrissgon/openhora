@@ -460,10 +460,11 @@ def media_calls_named(world, name):
 
 
 def test_the_import_command_of_the_captions_answer_reaches_the_loopback_page_and_never_the_lan_page(stand):
-    stand.fake.answers["captions_read"] = {"task": 7, "media": "m", "mode": "review", "still": None, "view": {}, "audio_import": "python3 /home/me/cli.py audio-import --project /home/me/p"}
+    stand.fake.answers["captions_read"] = {"task": 7, "media": "m", "mode": "review", "still": None, "view": {}, "audio_import": "python3 /home/me/cli.py audio-import --project /home/me/p",
+                                              "audio_starter": "python3 /home/me/cli.py audio-starter --project /home/me/p"}
     status, _, payload = service.handle(stand.svc, "GET", url(stand, "/videos/7/captions"), headers_of(0, None, method="GET"), b"")
-    assert status == 200 and json.loads(payload)["audio_import"].startswith("python3 /home/me/")
+    assert status == 200 and json.loads(payload)["audio_import"].startswith("python3 /home/me/") and json.loads(payload)["audio_starter"].startswith("python3 /home/me/")
     use_lan(stand)
     status, _, payload = service.handle(stand.svc, "GET", url(stand, "/videos/7/captions"), headers_of(0, None, lan=True, method="GET"), b"", lan=True)
     got = json.loads(payload)
-    assert status == 200 and "audio_import" not in got and got["task"] == 7 and "/home/me" not in payload.decode("utf-8")
+    assert status == 200 and "audio_import" not in got and "audio_starter" not in got and got["task"] == 7 and "/home/me" not in payload.decode("utf-8")

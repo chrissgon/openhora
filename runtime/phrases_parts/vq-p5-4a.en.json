@@ -4,6 +4,7 @@
     "VID_AUDIO_STARTER_NONE": "There is no starter set of sounds yet.",
     "VID_AUDIO_STARTER_PREVIEW": "{count} starter sounds will be downloaded from {sources}. They are free to use with no credit. Nothing is sent until you confirm.",
     "VID_AUDIO_STARTER_DONE": "{kept} of {total} starter sounds were added to the audio library.",
-    "VID_AUDIO_STARTER_HINT": "The starter set of sounds is not in the audio library yet: run this to fetch it: {command}"
+    "VID_AUDIO_STARTER_HINT": "The starter set of sounds is not in the audio library yet: run this to fetch it: {command}",
+    "VID_AUDIO_STARTER_ALL_HELD": "Every starter sound is already in the audio library."
   }
 }

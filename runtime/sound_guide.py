@@ -47,7 +47,7 @@ def _words(value) -> bool:
 
 def check(doc) -> dict:
     """The guide, or GuideError: the keys are closed at every level, the roles are at most ROLES_MAX, `defaults` names roles of the right kind (the bed a music role, an event a sfx
-    role, or null), and `starter` has at most STARTER_MAX entries with a CC0 or public-domain licence, a role that exists with the entry's kind, and at most one entry per role."""
+    role, or null), and `starter` has at most STARTER_MAX entries with a CC0 or public-domain licence, a role that exists with the entry's kind, at most one entry per role, and no file (its sha256, or its source and item) twice."""
     def bad(why):
         raise GuideError("the sound guide is not valid: " + why)
     if not isinstance(doc, dict) or set(doc) != {"version", "note", "roles", "defaults", "starter"}:
@@ -71,7 +71,7 @@ def check(doc) -> dict:
     starter = doc["starter"]
     if not isinstance(starter, list) or len(starter) > STARTER_MAX:
         bad("starter")
-    seen = set()
+    seen, shas, items = set(), set(), set()
     for row in starter:
         if not isinstance(row, dict) or set(row) != STARTER_KEYS:
             bad("a starter entry")
@@ -82,6 +82,10 @@ def check(doc) -> dict:
         if not (isinstance(row["role"], str) and roles.get(row["role"], {}).get("kind") == row["kind"]) or row["role"] in seen:
             bad("a starter entry's role")
         seen.add(row["role"])
+        if row["source_sha256"] in shas or (row["source"], row["item"]) in items:
+            bad("a starter file is listed twice")
+        shas.add(row["source_sha256"])
+        items.add((row["source"], row["item"]))
     return doc
 
 

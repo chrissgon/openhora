@@ -568,8 +568,8 @@ def _prefill_sounds(store, rid: str, state: dict):
         return None
     if not audio:
         return None
-    _asked(store.write, rid, REVIEW, _dump(captions.check_review(dict(captions.new_review(), audio=audio))))
-    return PREFILLED_LINE
+    made = _asked(store.write_new, rid, REVIEW, _dump(captions.check_review(dict(captions.new_review(), audio=audio))))      # create-if-absent: a review that appeared since the check is left alone
+    return PREFILLED_LINE if made is not None else None
 
 
 def _load_review(store, rid: str) -> dict:
