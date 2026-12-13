@@ -830,6 +830,7 @@ export function createCaptionReview(env) {
     const s = soundView(view.audio);
     const searchParts = () => (mediaMay("audio-find") ? [...soundSearchParts("music", "music"), ...soundSearchParts("sfx", "sound effects")] : []);
     const parts = [h("p", { class: "wb-steps-note wb-cr-note", text: "Music and sound effects come from your own library. A search on the internet sends nothing until you confirm the words." })];
+    if (data && data.audio_starter) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: data.audio_starter }));      // the one line that names the command that fetches the starter sounds (text, never HTML)
     if (!s.music.length && !s.effects.length) {
       parts.push(h("p", { class: "wb-cr-line", text: "Your audio library is empty." }), h("p", { class: "wb-steps-note wb-cr-note", text: importLine(data && data.audio_import) }));
       parts.push(...searchParts());

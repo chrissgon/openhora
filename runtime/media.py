@@ -562,6 +562,48 @@ def write_work(data_dir: str, rid: str, name: str, data: bytes) -> str:
     return hashlib.sha256(bytes(data)).hexdigest()
 
 
+def create_work(data_dir: str, rid: str, name: str, data: bytes):
+    """Write a work file only when it is not there (create-if-absent, VQ-P5-4a): the bytes go to a temporary file and are linked to `name` with `os.link`, which fails when `name` exists, so a file that
+    appeared meanwhile is never overwritten. Returns the sha256 of the bytes, or None when the file was already there (nothing is changed)."""
+    if not isinstance(name, str) or name not in WORK_NAMES:
+        raise MediaError("that is not the name of a file a step writes", "usage")
+    if not isinstance(data, (bytes, bytearray)):
+        raise MediaError("a work file is written from bytes", "usage")
+    dfd = _open_folder(data_dir, rid)
+    temporary = f".{name}.new"
+    made = False
+    try:
+        try:
+            fd = _open_in(dfd, temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+        except OSError:
+            raise MediaError("that file cannot be written", "unreadable") from None
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb", closefd=False) as f:
+                f.write(bytes(data))
+                f.flush()
+                os.fsync(f.fileno())
+            try:
+                os.link(temporary, name, src_dir_fd=dfd, dst_dir_fd=dfd, follow_symlinks=False)
+                made = True
+            except FileExistsError:
+                made = False
+        except OSError as e:
+            if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):
+                raise MediaError("the disk is full", "no_space") from None
+            raise MediaError("that file cannot be written", "unreadable") from None
+        finally:
+            os.close(fd)
+            with contextlib.suppress(OSError):
+                os.unlink(temporary, dir_fd=dfd)
+    finally:
+        os.close(dfd)
+    if not made:
+        return None
+    update(data_dir, rid, lambda record: None)
+    return hashlib.sha256(bytes(data)).hexdigest()
+
+
 def remove_work(data_dir: str, rid: str, names) -> int:
     """Remove the work files that match `names`: strings from WORK_NAMES or compiled patterns (RENDER, COVER, STILL, PREVIEW, DRAFT). Never the record and
     never the recording. Returns the number removed."""

@@ -1,0 +1,16 @@
+{
+  "package": "vq-p5-4a",
+  "add": {
+    "mcp.CHANNEL_ARG": [
+      "audio-role",
+      "audio-starter"
+    ],
+    "interpreter_coverage.INTERNAL": [
+      "audio-role",
+      "audio-starter"
+    ],
+    "registry_rows.OFF_HOST": [
+      "audio-starter"
+    ]
+  }
+}

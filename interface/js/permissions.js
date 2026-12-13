@@ -50,6 +50,8 @@ export const OPS = Object.freeze({
   audioFind: "audio-find",
   audioFetch: "audio-fetch",
   audioKeep: "audio-keep",
+  audioRole: "audio-role",
+  audioStarter: "audio-starter",
   videoAudioApprove: "video-audio-approve",
   videoDraftApprove: "video-draft-approve",
   verdict: "verdict",

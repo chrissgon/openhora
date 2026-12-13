@@ -365,19 +365,19 @@ def test_p9_a3_the_explanation_of_the_text_found_is_refused_on_the_lan_socket_an
 
 def test_the_constants_of_the_media_routes():
     assert service.MEDIA_UPLOAD_BYTES == media.MEDIA_MAX_BYTES
-    assert operations.LAN_REFUSED_OPS == ("media-in", "video-download", "video-still", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-import", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-listen-file")
+    assert operations.LAN_REFUSED_OPS == ("media-in", "video-download", "video-still", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-import", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file")
     group = operations.GROUPS["media"]
-    assert len(group["operations"]) == 30 and group["kind"] is None
+    assert len(group["operations"]) == 32 and group["kind"] is None
     assert {op for _, _, op in MEDIA_ROUTES} | {"video-catalogue", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch",
                                                 "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan",
-                                                "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-listen-file"} == set(group["operations"])
+                                                "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file"} == set(group["operations"])
     for channel, listed in operations.GRANTS.items():
         assert "media" not in listed, channel
     assert operations.PAGE_ONLY_GROUPS == ("approve-effects",) and "media" not in operations.DEFAULT_POLICY.get("messaging", ())
     assert "local network" in operations.GROUP_TEXT["media"]
     for name in operations.GROUPS["media"]["operations"]:
         assert operations.by_name(name)["channels"] == (("page",) if name in ("video-watch", "video-storyboard-file", "video-media-sheet-file", "audio-listen-file") else ("terminal", "page"))
-        assert bool(operations.by_name(name).get("job")) is (name in ("video-new", "video-run", "video-storyboard", "video-media-find", "video-media-fetch-picks", "video-media-websearch", "video-media-scan-explain", "audio-find", "audio-fetch"))
+        assert bool(operations.by_name(name).get("job")) is (name in ("video-new", "video-run", "video-storyboard", "video-media-find", "video-media-fetch-picks", "video-media-websearch", "video-media-scan-explain", "audio-find", "audio-fetch", "audio-starter"))
 
 
 # 10. end to end, with the real operations
@@ -460,10 +460,11 @@ def media_calls_named(world, name):
 
 
 def test_the_import_command_of_the_captions_answer_reaches_the_loopback_page_and_never_the_lan_page(stand):
-    stand.fake.answers["captions_read"] = {"task": 7, "media": "m", "mode": "review", "still": None, "view": {}, "audio_import": "python3 /home/me/cli.py audio-import --project /home/me/p"}
+    stand.fake.answers["captions_read"] = {"task": 7, "media": "m", "mode": "review", "still": None, "view": {}, "audio_import": "python3 /home/me/cli.py audio-import --project /home/me/p",
+                                              "audio_starter": "python3 /home/me/cli.py audio-starter --project /home/me/p"}
     status, _, payload = service.handle(stand.svc, "GET", url(stand, "/videos/7/captions"), headers_of(0, None, method="GET"), b"")
-    assert status == 200 and json.loads(payload)["audio_import"].startswith("python3 /home/me/")
+    assert status == 200 and json.loads(payload)["audio_import"].startswith("python3 /home/me/") and json.loads(payload)["audio_starter"].startswith("python3 /home/me/")
     use_lan(stand)
     status, _, payload = service.handle(stand.svc, "GET", url(stand, "/videos/7/captions"), headers_of(0, None, lan=True, method="GET"), b"", lan=True)
     got = json.loads(payload)
-    assert status == 200 and "audio_import" not in got and got["task"] == 7 and "/home/me" not in payload.decode("utf-8")
+    assert status == 200 and "audio_import" not in got and "audio_starter" not in got and got["task"] == 7 and "/home/me" not in payload.decode("utf-8")

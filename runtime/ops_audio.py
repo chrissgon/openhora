@@ -12,7 +12,7 @@ computer, so no operation here has a consent word (runtime/ops_media_consent.py:
                   is read but the file's bytes for a hash and nothing is written. With `confirm`: the renderer's `audio-normalise` makes the file the library's form (PCM 48 kHz stereo WAV, at most
                   600 s) in a scratch folder of the library, and the file is moved into place and the index written. The same file twice is the same item (`replayed`). `licence` is your own words
                   (1 to 120 printable characters) and is shown at the approval and at delivery.
-  audio_list(project, channel=None)       the items: id, kind, seconds, licence, source, added_at; no file content, no path, no hash of your file.
+  audio_list(project, channel=None)       the items: id, kind, seconds, licence, source, added_at, description, role; no file content, no path, no hash of your file.
   audio_remove(project, item_id, confirm=False, channel=None)
                   without `confirm` it removes nothing and says what would go; refused `audio_in_use` while a video that has not ended has an approval of its sounds that names the item. A delivered
                   video keeps its own record of what it mixed: removing an item never touches a stored render.
@@ -41,7 +41,19 @@ Sounds found online (package VQ-P5-3b, decision `docs/decisions/2026-12-12-vq-p5
 `audio-find`, `audio-fetch`, `audio-keep` and `audio-listen-file` are the terminal's and this computer's page's alone: the local network's socket may not call them. No source is named here: the sources are
 the implementations of the class `stock:media` that the project's `media.stock` lists and their data files, read as data (runtime/media_stock.py).
 
-`audio-import` and `audio-remove` change local files: the local network's socket may not call them (runtime/operations.py `LAN_REFUSED_OPS`), nor `video-audio-approve`; `audio-list` shows only
+The sound guide (package VQ-P5-4a, decision `docs/decisions/2026-12-13-vq-p5-4-sound-guide.md`; `shared/references/video-sound.json`, read by runtime/sound_guide.py): a library item has a `description` and a `role`.
+
+  audio_role(project, item_id, role=None, clear=False, confirm=False, channel=None)
+                  without `confirm` it changes nothing and says what would change, and which item loses the role; with it the role is set (the item that held it loses it, in the same write) or cleared. A role the guide
+                  does not have is refused `unknown_role`, a role of the other kind `role_kind`.
+  audio_starter(project, confirm=False, channel=None)
+                  the guide's starter set of CC0 sounds. Without `confirm` it sends nothing and lists each entry (role, kind, description, licence, source, held or not) and the sources that would be contacted. With it
+                  each entry the library does not hold is fetched through the same path as `audio-fetch` (the class `stock:media`, its caps, its signature and licence checks), its sha256 and licence must be the pinned ones
+                  (`changed`, `licence_changed`), the renderer normalises it and the library keeps it, with the entry's description and role, no author and no credit (CC0 asks for none). A role another sound holds stays
+                  with that sound. One entry's refusal never stops the others.
+  `audio-keep` and `audio-import` take an optional `role` (and `audio-import` an optional `description`); `audio-list` shows both fields.
+
+`audio-import`, `audio-remove`, `audio-role` and `audio-starter` change local files or send nothing but through the class: the local network's socket may not call them (runtime/operations.py `LAN_REFUSED_OPS`), nor `video-audio-approve`; `audio-list` shows only
 ids, kinds, lengths and the person's own licence words and may cross it. Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
@@ -67,6 +79,7 @@ import ops_media_edit  # noqa: E402
 import ops_media_stock  # noqa: E402
 import ops_step_seams  # noqa: E402
 import phrases  # noqa: E402
+import sound_guide  # noqa: E402
 
 NORMALISE_TIMEOUT = 360      # the renderer's container ends at 300 s (providers/renderer/_host.py verb_audio_normalise), the host waits a minute more
 AUDIO_REFUSALS = {      # the renderer's closed codes for a file it cannot make a sound of (providers/renderer/_host.py), and what to tell the person
@@ -108,7 +121,31 @@ def _engine_of(ctx: dict):
 
 
 def _row(item: dict) -> dict:
-    return {k: item[k] for k in ("id", "kind", "seconds", "licence", "source", "added_at")}
+    return {k: item[k] for k in ("id", "kind", "seconds", "licence", "source", "added_at", "description", "role")}
+
+
+def _guide(ctx: dict) -> dict:
+    """The sound guide of the workbench checkout the project names, checked: `guide_missing` or `guide_invalid` (OpsError) when it cannot be used. Nothing is guessed."""
+    try:
+        return sound_guide.load(ctx["cfg"]["workbench"])
+    except sound_guide.GuideError as e:
+        raise _fail(e.code, str(e)) from None
+
+
+def _check_role(ctx: dict, role, kind: str):
+    """The role as the guide has it for a sound of `kind`, or None for no role. `unknown_role` when the guide has no such role, `role_kind` when it is a role of the other kind; usage for a form that is not a role."""
+    try:
+        audio_library.check_role(role)
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    if role is None:
+        return None
+    wanted = sound_guide.role_kind(_guide(ctx), role)
+    if wanted is None:
+        raise _fail("unknown_role", f"the sound guide has no role {role}")
+    if wanted != kind:
+        raise _fail("role_kind", f"the role {role} is for a {'music bed' if wanted == 'music' else 'sound effect'}, and this sound is not")
+    return role
 
 
 def _normalise(ctx: dict, path: str, folder: str, digest: str) -> dict:
@@ -128,10 +165,10 @@ def _normalise(ctx: dict, path: str, folder: str, digest: str) -> dict:
     return done
 
 
-def audio_import(project: str, file, kind, licence, item_id=None, confirm=False, channel=None) -> dict:
+def audio_import(project: str, file, kind, licence, item_id=None, confirm=False, channel=None, description=None, role=None) -> dict:
     """Import one of your own sound files into the project's audio library. Without `confirm`: {"stored": False, "preview": {...}, "warning"} and nothing is written. With `confirm`:
     {"stored": True, "replayed": bool, "item": the row}. core.OpsError for a file that cannot be used, a kind, a licence or an id that is not valid, a full library, or an engine
-    that cannot make the sound."""
+    that cannot make the sound. `description` (your own words, at most 60 characters) and `role` (a role of the sound guide for this kind) are optional; a role another sound holds moves to this one."""
     ctx = core.context(project)
     ops_media._channel(ctx, "audio-import", channel)
     if not (type(confirm) is bool or confirm is None):
@@ -140,6 +177,7 @@ def audio_import(project: str, file, kind, licence, item_id=None, confirm=False,
     try:
         audio_library.check_kind(kind)
         audio_library.check_licence(licence)
+        audio_library.check_description(description)
         if item_id is not None:
             audio_library.check_id(item_id)
         path = os.path.abspath(file) if isinstance(file, str) and file else file
@@ -153,20 +191,37 @@ def audio_import(project: str, file, kind, licence, item_id=None, confirm=False,
     taken = {i["id"] for i in held}
     if item_id is not None and item_id in taken and same is None:
         raise _fail("usage", f"the id {item_id} is already in the library", 2)
+    role = _check_role(ctx, role, kind)
     chosen = same["id"] if same else (item_id or audio_library.derive_id(os.path.basename(path), taken, kind))
     if not confirm:
         return {"stored": False, "warning": IMPORT_WARNING,
                 "preview": {"id": chosen, "kind": kind, "licence": licence, "source": audio_library.OWN, "file": os.path.basename(path), "bytes": size,
-                            "already": same["id"] if same else None}}
+                            "already": same["id"] if same else None, "description": description, "role": role, "takes_role_from": _holder(held, role, chosen)}}
     if same is not None:      # the same file again: it is the same item, and the renderer is not asked
-        return {"stored": True, "replayed": True, "item": _row(same)}
+        return {"stored": True, "replayed": True, "item": _with_role(data_dir, same, role)}
     try:
         with audio_library.scratch(data_dir) as folder:
             done = _normalise(ctx, path, folder, digest)
-            made = audio_library.add(data_dir, scratch_path=folder, normalised=done, kind=kind, licence=licence, source_sha256=digest, item_id=item_id, name=os.path.basename(path))
+            made = audio_library.add(data_dir, scratch_path=folder, normalised=done, kind=kind, licence=licence, source_sha256=digest, item_id=item_id, name=os.path.basename(path),
+                                     description=description, role=role)
     except audio_library.LibError as e:
         raise _lib(e) from None
-    return {"stored": True, "replayed": made["replayed"], "item": _row(made["item"])}
+    return {"stored": True, "replayed": made["replayed"], "item": _with_role(data_dir, made["item"], role if made["replayed"] else None)}
+
+
+def _holder(held: list, role, mine=None):
+    """The id of the item that holds `role` now and is not `mine` (it loses the role when `mine` takes it), or None."""
+    return next((i["id"] for i in held if role is not None and i["role"] == role and i["id"] != mine), None)
+
+
+def _with_role(data_dir: str, item: dict, role) -> dict:
+    """The row of an item that already was in the library, after the role asked for (when one was) is set on it: the same file again is the same item, and the person's word on its role holds."""
+    if role is None or item["role"] == role:
+        return _row(item)
+    try:
+        return _row(audio_library.set_role(data_dir, item["id"], role)["item"])
+    except audio_library.LibError as e:
+        raise _lib(e) from None
 
 
 def audio_list(project: str, channel=None) -> dict:
@@ -226,6 +281,39 @@ def audio_remove(project: str, item_id, confirm=False, channel=None) -> dict:
     except audio_library.LibError as e:
         raise _lib(e) from None
     return {"id": item_id, "removed": True}
+
+
+ROLE_WARNING = "nothing changes until it is confirmed; a sound that holds this role now loses it"
+
+
+def audio_role(project: str, item_id, role=None, clear=False, confirm=False, channel=None) -> dict:
+    """Give a sound of the library a role of the sound guide, or take its role away (`clear`): exactly one of `role` and `clear`. Without `confirm`: {"changed": False, "id", "role": the role it would
+    have, "was": the role it has, "takes_role_from": the id of the sound that would lose the role or None, "warning"} and nothing is written. With it: {"changed": True, "item": the row, "cleared": the id of
+    the sound that lost the role or None}, the two changes in one write. `unknown_role` and `role_kind` for a role the guide does not have or one of the other kind."""
+    ctx = core.context(project)
+    ops_media._channel(ctx, "audio-role", channel)
+    for flag in (confirm, clear):
+        if not (type(flag) is bool or flag is None):
+            raise core.OpsError("confirm and clear are true or false", 2)
+    if bool(clear) == (role is not None):
+        raise core.OpsError("give either --role <name> or --clear", 2)
+    data_dir = ctx["cfg"]["data_dir"]
+    try:
+        found = audio_library.get(data_dir, item_id)
+        held = audio_library.items(data_dir)
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    wanted = _check_role(ctx, role, found["kind"])
+
+    def guard(locked_item):      # the role-kind check again on the item as read under the library's lock
+        _check_role(ctx, role, locked_item["kind"])
+    if not confirm:
+        return {"changed": False, "id": item_id, "role": wanted, "was": found["role"], "takes_role_from": _holder(held, wanted, item_id), "warning": ROLE_WARNING}
+    try:
+        done = audio_library.set_role(data_dir, item_id, wanted, guard=guard)
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    return {"changed": True, "item": _row(done["item"]), "cleared": done["cleared"]}
 
 
 def _lines(items: list, cfg) -> list:
@@ -481,6 +569,31 @@ def _still_accepted(ctx: dict, c: dict) -> None:
         raise _fail("stock_not_accepted", phrases.text("VID_STOCK_NOT_ACCEPTED", ctx["cfg"]))
 
 
+def _download(sources, source: str, kind: str, item: str, licence: str, folder: str, cap: int, timeout: int, licence_code: str = "licence_refused") -> tuple:
+    """(path, sha256) of the file the source `source` fetched for the item `item` into `folder`, through the class `stock:media` (the one downloader of sounds: `audio-fetch` and `audio-starter` both call it).
+    The answer must be in the closed shape, under the licence `licence` (else `licence_code`), within `cap` bytes, and the file on disk must be the one the source reported. OpsError for each refusal."""
+    try:
+        got = sources.call(source, "fetch", ["--kind", kind, "--item", item, "--out", folder, "--max-bytes", str(cap)], timeout)
+    except ops_media_stock.Refused as e:
+        raise _fail("fetch_" + e.code, "a source could not give the file") from None
+    file_name, size, digest = got.get("file"), got.get("bytes"), got.get("sha256")
+    if got.get("ok") is not True or not set(got) <= KEYS_FETCH or not (isinstance(file_name, str) and media_stock.PROVIDER_FILE.fullmatch(file_name) and file_name.startswith("full-")):
+        raise _fail("fetch_failed", "a source's answer is not in the shape the library keeps")
+    if got.get("licence") not in media_stock.LICENCES_ACCEPTED or got.get("licence") != licence or got.get("item") != item:
+        raise _fail(licence_code, "a fetched file is not under the licence the candidate had")
+    if type(size) is not int or not 0 < size <= cap or not (isinstance(digest, str) and audio_library.SHA256.fullmatch(digest)):
+        raise _fail("fetch_failed", "a source's answer is not in the shape the library keeps")
+    path = os.path.join(folder, file_name)
+    try:
+        info = os.lstat(path)
+        held = media.sha256_of(path)
+    except (OSError, media.MediaError):
+        raise _fail("fetch_failed", "the fetched file is not the one the source reported") from None
+    if not os.path.isfile(path) or os.path.islink(path) or info.st_size != size or held != digest:
+        raise _fail("fetch_failed", "the fetched file is not the one the source reported")
+    return path, digest
+
+
 def audio_fetch(project: str, find, candidate, confirm=False, channel=None) -> dict:
     """Fetch the file of one candidate of the find `find` (the id `audio-find` answered) and make the listen copy. Without `confirm`: {"fetched": False, "candidate", "source", "bytes_at_most", "warnings", "message"} and nothing is
     sent. With it: {"fetched": True, "candidate", "listen": "<sha12>.wav", "seconds", "already": the id of the item the library already holds of this file or None, "warnings", "message"}.
@@ -500,25 +613,7 @@ def audio_fetch(project: str, find, candidate, confirm=False, channel=None) -> d
     sources = _sources_for(ctx)
     try:
         with audio_library.scratch(data_dir) as folder:
-            try:
-                got = sources.call(c["source"], "fetch", ["--kind", c["kind"], "--item", c["item"], "--out", folder, "--max-bytes", str(cap)], FETCH_TIMEOUT)
-            except ops_media_stock.Refused as e:
-                raise _fail("fetch_" + e.code, "a source could not give the file") from None
-            file_name, size, digest = got.get("file"), got.get("bytes"), got.get("sha256")
-            if got.get("ok") is not True or not set(got) <= KEYS_FETCH or not (isinstance(file_name, str) and media_stock.PROVIDER_FILE.fullmatch(file_name) and file_name.startswith("full-")):
-                raise _fail("fetch_failed", "a source's answer is not in the shape the library keeps")
-            if got.get("licence") not in media_stock.LICENCES_ACCEPTED or got.get("licence") != c["licence"] or got.get("item") != c["item"]:
-                raise _fail("licence_refused", "a fetched file is not under the licence the candidate had")
-            if type(size) is not int or not 0 < size <= cap or not (isinstance(digest, str) and audio_library.SHA256.fullmatch(digest)):
-                raise _fail("fetch_failed", "a source's answer is not in the shape the library keeps")
-            path = os.path.join(folder, file_name)
-            try:
-                info = os.lstat(path)
-                held = media.sha256_of(path)
-            except (OSError, media.MediaError):
-                raise _fail("fetch_failed", "the fetched file is not the one the source reported") from None
-            if not os.path.isfile(path) or os.path.islink(path) or info.st_size != size or held != digest:
-                raise _fail("fetch_failed", "the fetched file is not the one the source reported")
+            path, digest = _download(sources, c["source"], c["kind"], c["item"], c["licence"], folder, cap, FETCH_TIMEOUT)
             done = _normalise(ctx, path, folder, digest)
             seconds = done.get("seconds")
             audio_library.make_listen(data_dir, scratch_path=folder, normalised=done)
@@ -540,9 +635,10 @@ def _credit_of(c: dict):
     return media_stock.credit_line({"licence": c["licence"], "title": c["title"], "author": c["author"], "page": c["page"], "source": c["source"]})
 
 
-def audio_keep(project: str, find, candidate, item_id=None, confirm=False, channel=None) -> dict:
+def audio_keep(project: str, find, candidate, item_id=None, confirm=False, channel=None, role=None) -> dict:
     """Keep the listen copy of one candidate in the project's audio library. Without `confirm`: {"stored": False, "preview": {id, kind, licence, source, author, credit, seconds, already}, "warnings"}
-    and nothing is written. With it: {"stored": True, "replayed": bool, "item": the row, "credit"}. The same downloaded file twice is the same item (`replayed`)."""
+    and nothing is written. With it: {"stored": True, "replayed": bool, "item": the row, "credit"}. The same downloaded file twice is the same item (`replayed`). The item's `description` is the
+    cleaned title; `role` (optional) is a role of the sound guide for the kind, and a sound that holds it loses it."""
     ctx = core.context(project)
     ops_media._channel(ctx, "audio-keep", channel)
     if not (type(confirm) is bool or confirm is None):
@@ -565,24 +661,109 @@ def audio_keep(project: str, find, candidate, item_id=None, confirm=False, chann
     taken = {i["id"] for i in held}
     if item_id is not None and item_id in taken and same is None:
         raise _fail("usage", f"the id {item_id} is already in the library", 2)
+    role = _check_role(ctx, role, c["kind"])
     chosen = same["id"] if same else (item_id or audio_library.derive_id(c["title"], taken, c["kind"]))
+    description = audio_library.clean_description(c["title"])
     licence = f"{c['licence']}, {c['source']} item {c['item']}"
     author, credit = c["author"] or None, _credit_of(c)
     warnings = _warnings(cfg["workbench"], [c["source"]])
     if not confirm:
         return {"stored": False, "preview": {"id": chosen, "kind": c["kind"], "licence": licence, "source": c["source"], "author": author, "credit": credit, "seconds": listen["seconds"],
-                                            "already": same["id"] if same else None}, "warnings": warnings, "warning": KEEP_WARNING}
+                                            "already": same["id"] if same else None, "description": description, "role": role, "takes_role_from": _holder(held, role, chosen)},
+                "warnings": warnings, "warning": KEEP_WARNING}
     if same is not None:      # the same file again: it is the same item, and the listen copy is not asked for
-        return {"stored": True, "replayed": True, "item": _row(same), "credit": same["credit"]}
+        return {"stored": True, "replayed": True, "item": _with_role(data_dir, same, role), "credit": same["credit"]}
     try:
         with audio_library.scratch(data_dir) as folder:
             normalised = dict(audio_library.restore_listen(data_dir, listen["sha256"], folder), seconds=listen["seconds"])
             made = audio_library.add(data_dir, scratch_path=folder, normalised=normalised, kind=c["kind"], licence=licence, source_sha256=listen["source_sha256"], item_id=item_id,
-                                     name=c["title"], source=c["source"], author=author, credit=credit)
+                                     name=c["title"], source=c["source"], author=author, credit=credit, description=description, role=role)
         audio_library.drop_listen(data_dir, listen["sha256"])
     except audio_library.LibError as e:
         raise _lib(e) from None
-    return {"stored": True, "replayed": made["replayed"], "item": _row(made["item"]), "credit": made["item"]["credit"]}
+    return {"stored": True, "replayed": made["replayed"], "item": _with_role(data_dir, made["item"], role if made["replayed"] else None), "credit": made["item"]["credit"]}
+
+
+STARTER_CODES = {"not_ready": "not_ready", "timeout": "timeout"}
+
+
+def _starter_view(entry: dict, held: dict) -> dict:
+    """An entry of the guide's starter set as the answers show it: the role, kind, description, licence and source, and whether the library holds the file already (the item's id, or None)."""
+    mine = held.get(entry["source_sha256"])
+    return {**{k: entry[k] for k in ("role", "kind", "description", "licence", "source")}, "held": mine["id"] if mine else None}
+
+
+def _starter_one(ctx: dict, sources, entry: dict) -> dict:
+    """Fetch and keep one starter entry the library does not hold: {"status": "kept", "id", "role": the role the item holds, "role_kept_by": the id of the sound that kept the role, or None} or {"status": a closed
+    refusal code}. Every refusal of the one entry is a code here and never stops the others."""
+    cfg, data_dir = ctx["cfg"], ctx["cfg"]["data_dir"]
+    kind, source = entry["kind"], entry["source"]
+    if source not in media_stock.audio_sources(cfg, kind) or ops_media_stock._unaccepted(ctx, [source]):
+        return {"status": "stock_off"}      # a source this project does not use for the kind, or has not accepted: nothing is sent for it
+    cap = media_stock.AUDIO_BYTES[kind]
+    try:
+        with audio_library.scratch(data_dir) as folder:
+            path, digest = _download(sources, source, kind, entry["item"], entry["licence"], folder, cap, FETCH_TIMEOUT, "licence_changed")
+            if digest != entry["source_sha256"]:
+                return {"status": "changed"}      # the file the source serves is not the one that was listened to: nothing is kept
+            done = _normalise(ctx, path, folder, digest)
+            made = audio_library.add(data_dir, scratch_path=folder, normalised=done, kind=kind, licence=f"{entry['licence']}, {source} item {entry['item']}", source_sha256=digest,
+                                     name=entry["description"], source=source, description=entry["description"], role=entry["role"], role_if_free=True)
+    except audio_library.LibError as e:
+        return {"status": "library_full" if e.code == "library_full" else "failed"}
+    except core.OpsError as e:
+        code = str(e).split(":")[0]
+        if code == "licence_changed":
+            return {"status": "licence_changed"}
+        return {"status": STARTER_CODES.get(code.replace("fetch_", "", 1), "failed")}
+    try:
+        item = made["item"]
+        kept_by = None if item["role"] == entry["role"] or made["replayed"] else _holder(audio_library.items(data_dir), entry["role"], item["id"])
+    except audio_library.LibError:
+        return {"status": "failed"}      # a library that cannot be read after the keep: reported on this entry, never the whole call
+    return {"status": "held" if made["replayed"] else "kept", "id": item["id"], "role": item["role"], "role_kept_by": kept_by}
+
+
+def audio_starter(project: str, confirm=False, channel=None) -> dict:
+    """The starter set of the sound guide (CC0 and public-domain sounds only). Without `confirm` it sends nothing: {"confirmed": False, "entries": [{role, kind, description, licence, source, held}], "sources",
+    "warnings", "message"}; an empty list says there is no starter set yet. With it each entry the library does not hold is fetched in order and kept: {"confirmed": True, "entries": [{role, kind, description,
+    licence, source, held, status, id?, role_kept_by?}], "kept", "message"}; `status` is `kept`, `held` or `stock_off`, `changed`, `licence_changed`, `not_ready`, `timeout`, `failed`, `library_full`. A guide
+    that is not valid is `guide_invalid` and nothing is sent. A role another sound holds stays with that sound."""
+    ctx = core.context(project)
+    ops_media._channel(ctx, "audio-starter", channel)
+    if not (type(confirm) is bool or confirm is None):
+        raise core.OpsError("confirm is true or false", 2)
+    guide = _guide(ctx)
+    cfg, data_dir = ctx["cfg"], ctx["cfg"]["data_dir"]
+    try:
+        held = {i["source_sha256"]: i for i in audio_library.items(data_dir)}
+    except audio_library.LibError as e:
+        raise _lib(e) from None
+    entries = [_starter_view(e, held) for e in guide["starter"]]
+    if not entries:
+        return {"confirmed": bool(confirm), "entries": [], "sources": [], "warnings": [], "message": phrases.text("VID_AUDIO_STARTER_NONE", cfg)}
+    todo = [e for e in guide["starter"] if e["source_sha256"] not in held]
+    names = []
+    for e in todo:
+        if e["source"] not in names:
+            names.append(e["source"])
+    if not todo:
+        return {"confirmed": bool(confirm), "entries": [dict(e, status="held") for e in entries] if confirm else entries, "sources": [], "warnings": [], **({"kept": 0} if confirm else {}),
+                "message": phrases.text("VID_AUDIO_STARTER_ALL_HELD", cfg)}
+    if not confirm:
+        return {"confirmed": False, "entries": entries, "sources": names, "warnings": _warnings(cfg["workbench"], names),
+                "message": phrases.text("VID_AUDIO_STARTER_PREVIEW", cfg, count=len(todo), sources=", ".join(names) or "-")}
+    sources = _sources_for(ctx)
+    results = {}
+    for e in todo:
+        results[e["source_sha256"]] = _starter_one(ctx, sources, e)
+    out = []
+    for e, shown in zip(guide["starter"], entries):
+        got = results.get(e["source_sha256"])
+        out.append(dict(shown, status="held") if got is None else dict(shown, **got))
+    kept = sum(1 for r in out if r["status"] == "kept")
+    return {"confirmed": True, "entries": out, "kept": kept, "warnings": _warnings(cfg["workbench"], names),
+            "message": phrases.text("VID_AUDIO_STARTER_DONE", cfg, kept=kept, total=len(out))}
 
 
 def audio_listen_file(project: str, file, channel=None) -> dict:

@@ -71,12 +71,20 @@ def test_the_sound_section_draws_a_notice_and_no_picker_over_the_local_network()
     assert "SOUND_LAN" in section
 
 
+def test_the_page_draws_the_starter_hint_as_one_text_line_beside_the_import_line():
+    section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
+    line = next(l for l in section.splitlines() if "data.audio_starter" in l)
+    assert 'h("p"' in line and "text: data.audio_starter" in line and "innerHTML" not in line and "html:" not in line
+    assert section.index("data.audio_starter") < section.index("data.audio_import"), "drawn for an empty library and for one that holds sounds"
+
+
 def test_the_page_finds_listens_and_keeps_through_the_routes_of_the_service_on_the_local_page_only():
     api = (INTERFACE / "js" / "api.js").read_text(encoding="utf-8")
     permissions = (INTERFACE / "js" / "permissions.js").read_text(encoding="utf-8")
     for route in ("/audio/find`", "/audio/fetch`", "/audio/keep`", "/audio/listen/${enc(file)}`"):
         assert route in api, route
     assert 'audioFind: "audio-find"' in permissions and 'audioFetch: "audio-fetch"' in permissions and 'audioKeep: "audio-keep"' in permissions
+    assert "/audio/${enc(id)}/role`" in api and "/audio/starter`" in api and 'audioRole: "audio-role"' in permissions and 'audioStarter: "audio-starter"' in permissions      # VQ-P5-4a
     section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
     assert section.index("if (!loopback())") < section.index("searchParts"), "the search is drawn only after the notice for the local network"
     assert 'mediaMay("audio-find")' in section and "textContent" not in section and "innerHTML" not in section

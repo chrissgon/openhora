@@ -142,7 +142,7 @@ def test_a_licence_that_does_not_allow_reuse_a_missing_credit_and_a_length_outsi
 def test_a_search_a_fetch_and_a_keep_take_no_url_no_path_and_no_file(found):
     for name in ("audio-find", "audio-fetch", "audio-keep"):
         row = operations.by_name(name)
-        assert {a["name"] for a in row["args"]} <= {"kind", "query", "find", "candidate", "item_id", "confirm"}, name
+        assert {a["name"] for a in row["args"]} <= {"kind", "query", "find", "candidate", "item_id", "confirm", "role"}, name
         assert row["channels"] == ("terminal", "page") and name in operations.LAN_REFUSED_OPS
     assert "audio-listen-file" in operations.LAN_REFUSED_OPS and operations.by_name("audio-listen-file")["channels"] == ("page",)
     for bad in ("calm piano!", "", "x" * 61, "http://tune.example/a", "c:\\sounds"):

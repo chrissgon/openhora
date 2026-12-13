@@ -429,7 +429,9 @@ ROUTES = (
     # VQ-P5-3b: sounds found online (a search and a fetch are jobs; every one is loopback only, operations.LAN_REFUSED_OPS).
     _route("POST", "/projects/{p}/audio/find", "audio-find", take=("kind", "query", "confirm")),
     _route("POST", "/projects/{p}/audio/fetch", "audio-fetch", take=("find", "candidate", "confirm")),
-    _route("POST", "/projects/{p}/audio/keep", "audio-keep", take=("find", "candidate", "item_id", "confirm")),
+    _route("POST", "/projects/{p}/audio/keep", "audio-keep", take=("find", "candidate", "item_id", "confirm", "role")),
+    _route("POST", "/projects/{p}/audio/{sound}/role", "audio-role", bind={"item_id": "sound"}, take=("role", "clear", "confirm")),
+    _route("POST", "/projects/{p}/audio/starter", "audio-starter", take=("confirm",)),
     _route("GET", "/projects/{p}/audio/listen/{listen}", "audio-listen-file", bind={"file": "listen"}, take=(), raw=True),
     # VQ-P11-2: the person's word on the draft of a video ("render it"); loopback only (operations.LAN_REFUSED_OPS). The draft itself is served by the route `video-watch`.
     _route("POST", "/projects/{p}/videos/{id}/draft/approve", "video-draft-approve", bind={"task_id": "id"}, take=("hash",)),
@@ -948,7 +950,7 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
         return _json(200, _shown_commands(service, project, call()))
     answer = call()
     if lan and row["name"] == "captions-read" and isinstance(answer, dict):      # a command with this computer's paths is for the loopback page alone
-        answer = {k: v for k, v in answer.items() if k != "audio_import"}
+        answer = {k: v for k, v in answer.items() if k not in ("audio_import", "audio_starter")}
     return _json(200, answer)
 
 

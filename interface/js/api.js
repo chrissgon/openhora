@@ -535,7 +535,7 @@ export function videoRenderScan(p, id, { signal } = {}) {
   return send("GET", `/projects/${enc(p)}/videos/${enc(id)}/render-scan`, { signal });
 }
 
-/** GET /projects/{p}/audio: {items: [{id, kind, seconds, licence, source, added_at}], bytes, quota}, the project's audio library (no file, no path). */
+/** GET /projects/{p}/audio: {items: [{id, kind, seconds, licence, source, added_at, description, role}], bytes, quota}, the project's audio library (no file, no path). */
 export function audioList(p, { signal } = {}) {
   return send("GET", `/projects/${enc(p)}/audio`, { signal });
 }
@@ -556,11 +556,25 @@ export function audioFetch(p, find, candidate, confirm, { signal } = {}) {
   return send("POST", `/projects/${enc(p)}/audio/fetch`, { body: { find, candidate, confirm: Boolean(confirm) }, signal });
 }
 
-/** POST /projects/{p}/audio/keep: {find, candidate, item_id?, confirm}. Without `confirm` what would be stored (id, licence, author, credit, warning); with it the sound is kept in the library: {stored, replayed, item, credit}. */
-export function audioKeep(p, find, candidate, itemId, confirm, { signal } = {}) {
+/** POST /projects/{p}/audio/keep: {find, candidate, item_id?, role?, confirm}. Without `confirm` what would be stored (id, licence, author, credit, description, role, takes_role_from, warning); with it the sound is kept in the library: {stored, replayed, item, credit}. */
+export function audioKeep(p, find, candidate, itemId, confirm, { role, signal } = {}) {
   const body = { find, candidate, confirm: Boolean(confirm) };
   if (itemId) body.item_id = itemId;
+  if (role) body.role = role;
   return send("POST", `/projects/${enc(p)}/audio/keep`, { body, signal });
+}
+
+/** POST /projects/{p}/audio/{id}/role: {role} gives a sound of the library a role of the sound guide, {clear: true} takes its role away. Without `confirm` it changes nothing and says which sound would lose the role: {changed, id, role, was, takes_role_from}; with it {changed, item, cleared}. This computer's own page only. */
+export function audioRole(p, id, { role, clear, confirm, signal } = {}) {
+  const body = { confirm: confirm === true };
+  if (clear === true) body.clear = true;
+  else body.role = role;
+  return send("POST", `/projects/${enc(p)}/audio/${enc(id)}/role`, { body, signal });
+}
+
+/** POST /projects/{p}/audio/starter (job): {confirm}. Without `confirm` the starter sounds of the sound guide and the sources that would be contacted, nothing sent; with it each sound the library does not hold is fetched and kept: {entries: [{role, kind, description, licence, source, held, status}], kept}. This computer's own page only. */
+export function audioStarter(p, confirm, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/audio/starter`, { body: { confirm: Boolean(confirm) }, signal });
 }
 
 /** GET /projects/{p}/audio/listen/{file}: the listen copy of a fetched sound (`<sha12>.wav`), as a Blob to play before it is kept (this computer's own page only). */

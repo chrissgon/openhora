@@ -30,13 +30,15 @@ Usage:
   python3 runtime/cli.py video-media-approve --project <dir> --task <id> [--hash <sha256>]
   python3 runtime/cli.py video-credits --project <dir> --task <id>
   python3 runtime/cli.py video-render-scan --project <dir> --task <id>
-  python3 runtime/cli.py audio-import --project <dir> --file <path> --sound-kind music|sfx --licence <your words> [--sound <id>] [--confirm]
+  python3 runtime/cli.py audio-import --project <dir> --file <path> --sound-kind music|sfx --licence <your words> [--sound <id>] [--description <words>] [--role <name>] [--confirm]
   python3 runtime/cli.py audio-list --project <dir>
   python3 runtime/cli.py audio-remove --project <dir> --sound <id> [--confirm]
   python3 runtime/cli.py video-audio-approve --project <dir> --task <id> [--hash <sha256>]
   python3 runtime/cli.py audio-find --project <dir> --sound-kind music|sfx --query <words> [--confirm]
   python3 runtime/cli.py audio-fetch --project <dir> --find <id> --candidate <c1..c6> [--confirm]
-  python3 runtime/cli.py audio-keep --project <dir> --find <id> --candidate <c1..c6> [--sound <id>] [--confirm]
+  python3 runtime/cli.py audio-keep --project <dir> --find <id> --candidate <c1..c6> [--sound <id>] [--role <name>] [--confirm]
+  python3 runtime/cli.py audio-role --project <dir> --sound <id> (--role <name> | --clear) [--confirm]
+  python3 runtime/cli.py audio-starter --project <dir> [--confirm]
   python3 runtime/cli.py video-draft-approve --project <dir> --task <id> [--hash <sha256>]
   python3 runtime/cli.py video-media-websearch --project <dir> --task <id> [--confirm]
   python3 runtime/cli.py video-media-approve-asset --project <dir> --task <id> --slot <id> --sha256 <sha256> [--confirm-digits <12 hex digits>]
@@ -249,8 +251,9 @@ video-media-approve prints the media set of a new video (--task <id>): each pict
 video-render-scan prints what the scan of the finished render of a new video read that the edit did not draw (--task <id>), as text read by the computer and not checked.
 audio-import adds one of your own sound files (--file) to the project's audio library, kept outside the project and outside git (--sound-kind music for a bed under the speech, sfx for an
           effect; --licence is your own words, 1 to 120 characters, shown when a video that uses the sound is approved and delivered). Without --confirm it stores nothing and prints
-          what would be stored; with --confirm the renderer makes the file a 48 kHz stereo WAV of at most 600 seconds. The same file again is the same sound.
-audio-list prints the sounds of the audio library: id, kind, length, licence and source.
+          what would be stored; with --confirm the renderer makes the file a 48 kHz stereo WAV of at most 600 seconds. The same file again is the same sound. --description is your own words on it (at most 60
+          characters) and --role puts it in a role of the sound guide (bed, whoosh, ding), which pre-fills the sounds of every new video.
+audio-list prints the sounds of the audio library: id, kind, length, licence, source, description and role.
 audio-remove removes one sound for good (--sound); without --confirm it removes nothing. It is refused while a video that has not ended has approved sounds that name it.
 video-audio-approve prints the sounds chosen in the caption review of a new video (--task <id>): each one's kind, licence and sha256 and the set's sha256; with --hash <the set's
           sha256> it approves exactly that set. A sound changed afterwards voids it, and the video cannot continue while its sounds are not approved.
@@ -261,7 +264,12 @@ audio-find searches the sources the project uses (media.stock in docs/workbench/
 audio-fetch downloads the file of one candidate of a search (--find <the id the search printed> --candidate c1) and the renderer's container makes a copy to listen to; without --confirm it sends nothing. Nothing enters the
           audio library yet; the copy is removed after a day.
 audio-keep keeps a fetched sound in the audio library (--find <id> --candidate c1, --sound <id> to name it); without --confirm it stores nothing and prints what would be stored (its licence, author and credit).
-          The same downloaded file twice is the same sound.
+          The same downloaded file twice is the same sound. --role puts it in a role of the sound guide.
+audio-role gives a sound of the library (--sound) a role of the sound guide (--role bed, whoosh or ding; --clear takes it away). A role is held by one sound, so the sound that holds it loses it; without
+          --confirm nothing changes and the sound that would lose the role is named.
+audio-starter fetches the starter set of the sound guide: free sounds, no credit. Without --confirm it sends nothing and lists each sound, its licence and the sources that would be contacted; with
+          --confirm each sound the library does not hold is downloaded from a source this project accepted, checked against the one that was chosen, and kept with its role. A role you already gave
+          to another sound stays with it.
 video-credits prints the credits record of the media set approved for a new video (--task <id>); it is kept a year after the approval.
 video-media-websearch searches the open web for pictures for the slots of a new video that waits at the caption review (--task <id>), when the project's media.stock lists the
           open-web source and its item was accepted with accept-config --widen. Without --confirm it sends nothing and prints the words that would be sent to the web search of the model

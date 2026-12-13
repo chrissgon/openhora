@@ -1,0 +1,14 @@
+{
+ "version": 1,
+ "note": "The sound guide of a new video: the roles a library sound may hold, the style the maintainer approved by default (a bed under the speech, a whoosh on each card, a ding on each keyword) and the starter set of CC0 sounds. Read by the runtime to pre-fill the sounds of a video's review and by the director; the prose for an agent is video-sound.md.",
+ "roles": {
+  "bed": {"kind": "music", "words": "calm, steady, no vocals"},
+  "whoosh": {"kind": "sfx", "words": "soft, short air sweep"},
+  "ding": {"kind": "sfx", "words": "light bell or chime, short"}
+ },
+ "defaults": {
+  "bed": "bed",
+  "events": {"cut": null, "card": "whoosh", "keyword": "ding", "transition": null}
+ },
+ "starter": []
+}

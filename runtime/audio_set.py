@@ -12,6 +12,8 @@ the added effects), and `items` holds, for every library item the choices name, 
 what the person said of its licence (and `credit`, the credit line a CC BY sound from an online source asks for, only when it has one). The approval hash is the sha256 of the document's canonical JSON (keys sorted, no spaces, no escaping of non-ASCII characters): it moves when a choice, a
 file, a licence or a source moves. The approval itself, `audio-approved.json` of the recording, is `{hash, at, task, items}` and is written by the operation only.
 
+`prefill` (VQ-P5-4a) is the one function that fills a new review's `audio` from the sound guide; the set document and its hash are unchanged by it (an item's `description` and `role` are not in the set document).
+
 A review that names no sound (`has_choices` false) needs no approval and the step adds nothing to the edit list or to the render's arguments.
 
 Standard library only. Runs on Python 3.9.
@@ -41,6 +43,24 @@ def names(audio) -> list:
         found.update(v for v in (audio.get("sfx_by_event") or {}).values() if isinstance(v, str))
         found.update(r["item"] for r in audio.get("sfx") or [])
     return sorted(found)
+
+
+def prefill(guide: dict, items) -> dict:
+    """The `audio` of a new video's review, filled from the sound guide (`guide`, checked by runtime/sound_guide.py) and the library's items (a list of dicts with `id`, `kind` and `role`)
+    (package VQ-P5-4a, decision D1): `bed` is `{"item": id}` when the guide's default bed role is held by a music item, `sfx_by_event[event]` is the id of the sfx item that holds the
+    event's default role. Nothing held is nothing filled: `{}`. Pure; it reads no file and decides nothing the person has not yet seen, since the set is approved by its hash."""
+    held = {}
+    for item in items:
+        if isinstance(item, dict) and isinstance(item.get("role"), str):
+            held[(item["role"], item.get("kind"))] = item["id"]
+    out = {}
+    role = guide["defaults"]["bed"]
+    if role is not None and (role, "music") in held:
+        out["bed"] = {"item": held[(role, "music")]}
+    events = {event: held[(role, "sfx")] for event, role in guide["defaults"]["events"].items() if role is not None and (role, "sfx") in held}
+    if events:
+        out["sfx_by_event"] = events
+    return out
 
 
 def set_document(task, audio: dict, items: dict) -> dict:
