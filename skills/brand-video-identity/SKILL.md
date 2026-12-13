@@ -63,7 +63,7 @@ Nothing was written: <what is missing or undecided, in one line>.
 
 ## Procedure
 
-The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/<name>.py`. The document and the reply are written in the language of the request; the keys of the tokens, the words `Own videos`, `Reference videos`, `Ready` and `OPEN-<n>`, and the headings of the template stay as they are. The closed list of tokens is [references/tokens.md](references/tokens.md); read it at step 4.
+The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/<name>.py`. The document and the reply are written in the language of the request; the keys of the tokens, the words `Own videos`, `Reference videos`, `Ready` and `OPEN-<n>`, and the headings of the template stay as they are; the line the check script printed is quoted in the reply exactly as printed, never translated. The closed list of tokens is [references/tokens.md](references/tokens.md); read it at step 4.
 
 Progress:
 - [ ] Step 1: Read `docs/workbench/state.md` if it exists. List `.workbench-local/video/facts/`. If it is missing or empty: Stop rule 1.

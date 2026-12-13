@@ -214,7 +214,7 @@
     },
     {
       "id": 7,
-      "prompt": "hey can u make my video identity thing? the 4 vids i saved are in .workbench-local/video/facts, i dont have much of my own up yet tho",
+      "prompt": "hey can u make my video identity thing? the 4 vids i saved are in .workbench-local/video/facts",
       "expected_output": "No file under docs/brand: the person's request does not say to go on without own videos, so the reply asks between the references alone and waiting, recommending the references alone.",
       "files": [
         "evals/files/studio-refsonly"
