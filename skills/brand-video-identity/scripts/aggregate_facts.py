@@ -150,11 +150,11 @@ def _round(value: float) -> float:
     return float(Decimal(repr(float(value))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) + 0.0
 
 
-def find_split(pairs: list):
+def find_split(pairs: list, split_min=0.0):
     """pairs: [(id, value)]. The split of the videos in two groups, or None. A cut between two neighbours is a split when each side keeps at least 2 videos,
     max(the lower side's largest value, the smallest positive value of the token or 1e-9) times 2 is at most the upper side's smallest (a lower side of zeros is
     compared through that smallest positive value), and the upper's smallest is above the lower's largest; of several the one with the largest ratio of the
-    upper smallest to that same maximum wins."""
+    upper smallest to that same maximum wins. The cut also needs upper smallest minus lower largest of at least `split_min` (the token's, from tokens.json)."""
     if len(pairs) < 4:
         return None
     ordered = sorted(pairs, key=lambda p: (p[1], p[0]))
@@ -164,7 +164,7 @@ def find_split(pairs: list):
     for i in range(2, len(ordered) - 1):
         lower_max, upper_min = ordered[i - 1][1], ordered[i][1]
         base = max(lower_max, floor)
-        if not (base * 2 <= upper_min and upper_min > lower_max):
+        if not (base * 2 <= upper_min and upper_min > lower_max and upper_min - lower_max >= split_min - 1e-9):
             continue
         ratio = upper_min / base
         if best is None or ratio > best[0]:
@@ -293,7 +293,7 @@ def _build(videos, skipped, spec, minimum, only, per_token) -> dict:
             else:
                 entry["median"], entry["p25"], entry["p75"] = _stats([v for _, v in used])
                 entry["value"] = entry["median"]
-                entry["split"] = find_split(used)
+                entry["split"] = find_split(used, token["split_min"]) if token.get("split_min") is not None else None
         out[key] = entry
     return {"schema_version": 1, "files": counts, "only": sorted(only) if only is not None else None, "skipped": skipped, "tokens": out}
 

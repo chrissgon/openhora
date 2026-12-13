@@ -172,8 +172,10 @@ def test_the_command_line(tmp_path):
 def test_the_tokens_table_of_the_reference_matches_the_json():
     ref = Path(__file__).resolve().parents[2] / "references"
     keys = [t["key"] for t in agg.load_tokens(ref / "tokens.json")["tokens"]]
-    rows = [line.split("|")[1].strip() for line in (ref / "tokens.md").read_text(encoding="utf-8").splitlines() if line.startswith("| ") and "---" not in line][1:]
-    assert [r.strip("`") for r in rows] == keys
+    table = [line.split("|") for line in (ref / "tokens.md").read_text(encoding="utf-8").splitlines() if line.startswith("| ") and "---" not in line][1:]
+    assert [r[1].strip().strip("`") for r in table] == keys
+    mins = [t["split_min"] for t in agg.load_tokens(ref / "tokens.json")["tokens"]]
+    assert [None if r[-2].strip() == "never" else float(r[-2]) for r in table] == [None if m is None else float(m) for m in mins]
 
 
 def test_a_lower_side_of_zeros_is_compared_through_the_smallest_positive_value():
@@ -224,3 +226,37 @@ def test_the_allowed_strings_equal_the_exports_closed_words():
     assert keep is not None
     mine = {k: v for k, v in agg.ALLOWED.items() if k not in ("kind", "exported_at")}
     assert mine == keep
+
+
+def _column(tmp_path, key_values, field_path_setter):
+    for i, v in enumerate(key_values):
+        write(tmp_path, vid(i + 1), "reference", **field_path_setter(v))
+    return agg.aggregate(tmp_path)["tokens"]
+
+
+def test_the_real_noisy_tokens_do_not_split_and_the_real_splits_stay(tmp_path):
+    first = _column(tmp_path / "a", [0, 0, 0, 0, 0, 0.04, 0.08, 0.6], lambda v: {"speech__first_word_s": float(v)})
+    assert first["speech.first_word_s"]["split"] is None, "0.6 - 0.08 is under 1 second"
+    hook = _column(tmp_path / "b", [3, 8, 8.4, 10.6, 11.4, 17.3, 39.3, 64.4], lambda v: {"format__hook__end_s": float(v)})
+    assert hook["format.hook.end_s"]["split"] is None, "split_min is null: never"
+    cuts = _column(tmp_path / "c", CUT_RATES, lambda v: {"cuts__per_minute": v})
+    assert len(cuts["cuts.per_minute"]["split"]["lower"]) == 4
+    shots = _column(tmp_path / "d", [1.87, 3.4, 3.9, 4.87, 5.33, 7, 118.2, 166.98], lambda v: {"cuts__shot_seconds": {"mean": v, "p50": v, "min": 1.0, "max": 200.0}})
+    s = shots["cuts.shot_seconds.p50"]["split"]
+    assert len(s["lower"]) == 6 and len(s["upper"]) == 2
+
+
+def test_a_difference_just_under_split_min_does_not_split(tmp_path):
+    under = _column(tmp_path / "u", [0.0, 0.0, 2.9, 2.9], lambda v: {"cuts__per_minute": v})
+    assert under["cuts.per_minute"]["split"] is None, "2.9 - 0.0 is under 3"
+    at = _column(tmp_path / "v", [0.0, 0.0, 3.0, 3.0], lambda v: {"cuts__per_minute": v})
+    assert at["cuts.per_minute"]["split"] is None, "the floor: a zero lower side is compared through 3.0, and 6 > 3"
+    wide = _column(tmp_path / "w", [1.0, 1.0, 4.0, 4.0], lambda v: {"cuts__per_minute": v})
+    assert wide["cuts.per_minute"]["split"] is not None
+    close = _column(tmp_path / "x", [1.0, 1.0, 3.9, 3.9], lambda v: {"cuts__per_minute": v})
+    assert close["cuts.per_minute"]["split"] is None, "3.9 - 1.0 is 2.9, under 3"
+
+
+def test_find_split_takes_the_minimum_difference():
+    pairs = [("a", 1.0), ("b", 1.5), ("c", 4.0), ("d", 5.0)]
+    assert agg.find_split(pairs, 2.5) is not None and agg.find_split(pairs, 2.6) is None
