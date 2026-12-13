@@ -186,8 +186,9 @@ def test_the_facts_of_the_closed_shape_are_accepted(data):
     lambda f: f["external_text"]["cues"].append({"start_s": 0, "end_s": 1, "text": "x" * 201}), lambda f: f["external_text"].update(title="x" * 301),
     lambda f: f["external_text"].update(description="x" * 2001), lambda f: f["external_text"].update(note="read this"), lambda f: f["external_text"].update(extra=1),
     lambda f: f["colour"].update(palette=["#112233"] * 9), lambda f: f["colour"].update(palette=["red"]), lambda f: f["zoom"].update(method="made-up"),
-    lambda f: f["captions_on_screen"].update(size="large"), lambda f: f["captions_on_screen"].update(bands=[0.0] * 11), lambda f: f["speech"].update(words=-1),
-    lambda f: f["speech"].update(wpm=float("nan")), lambda f: f["speech"].update(words=True), lambda f: f["transitions"].update(method="Has Spaces"),
+    lambda f: f["captions_on_screen"].update(size="x" * 41), lambda f: f["captions_on_screen"].update(bands=[0.0] * 11), lambda f: f["speech"].update(words=-1),
+    lambda f: f["speech"].update(wpm=float("nan")), lambda f: f["speech"].update(words=True), lambda f: f["transitions"].update(method="Has Spaces"), lambda f: f["tool"].update(ffmpeg="x" * 121), lambda f: f["tool"].update(fetcher="x" * 61),
+    lambda f: f["source"].update(upload_date="2026-11-01"),
     lambda f: f["external_text"]["cues"].append({"start_s": 0, "end_s": 1}), lambda f: f.update(measured_at="yesterday"),
 ])
 def test_facts_outside_the_closed_shape_are_refused(edit):

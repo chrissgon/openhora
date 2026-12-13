@@ -686,12 +686,13 @@ def _int(value, nullable=True) -> bool:
     return (value is None and nullable) or (_is_int(value) and value >= 0)
 
 
+def _count(value) -> bool:
+    """A count the source reports: the schema says `number` (a float is allowed), never negative here."""
+    return value is None or (is_num(value) and value >= 0)
+
+
 def _bool(value) -> bool:
     return value is None or type(value) is bool
-
-
-def _label(value) -> bool:
-    return isinstance(value, str) and re.fullmatch(r"[a-z0-9:_.-]{1,48}", value) is not None
 
 
 def _shape(value, keys: dict) -> bool:
@@ -724,13 +725,14 @@ def check_facts(facts, rid: str, platform: str) -> dict:
         "platform": lambda v: v == platform,
         "measured_at": lambda v: _epoch(v) is not None,
         "tool": lambda v: _shape(v, {"measure": lambda x: isinstance(x, str) and re.fullmatch(r"[0-9a-f]{12}", x) is not None,
-                                     "ffmpeg": lambda x: x is None or _text(64)(x), "fetcher": lambda x: x is None or _text(64)(x)}),
-        "source": lambda v: _shape(v, {"duration_s": lambda x: _num(x, False) and x >= 0, "width": _int, "height": _int, "fps": _num,
+                                     "ffmpeg": lambda x: x is None or _text(120)(x), "fetcher": lambda x: x is None or _text(60)(x)}),
+        "source": lambda v: _shape(v, {"duration_s": lambda x: x is None or (_num(x, False) and x >= 0), "width": _int, "height": _int, "fps": _num,
                                        "aspect": _enum("9:16", "4:5", "1:1", "16:9", "other"),
-                                       "upload_date": lambda x: x is None or _text(16)(x), "views": _int, "likes": _int, "comments": _int,
+                                       "upload_date": lambda x: x is None or (isinstance(x, str) and re.fullmatch(r"[0-9]{8}", x) is not None),
+                                       "views": _count, "likes": _count, "comments": _count,
                                        "subtitles": _enum("manual", "auto", "none"), "frames_measured": lambda x: type(x) is bool}),
         "speech": lambda v: _shape(v, {"method": _enum("subtitles", "unknown"), "words": _int, "wpm": _num, "cues": _int,
-                                       "words_per_cue": lambda x: _shape(x, {"mean": _num, "p50": _num, "max": _int}),
+                                       "words_per_cue": lambda x: _shape(x, {"mean": _num, "p50": _num, "max": _num}),
                                        "cue_seconds": _stats("mean", "p50"), "first_word_s": _num, "words_first_3s": _int, "speech_ends_s": _num}),
         "format": lambda v: _shape(v, {"method": _enum("subtitles", "unknown"),
                                        "pauses": lambda x: _many(x, 300, lambda p: _shape(p, {"at_s": _num, "length_s": _num})),
@@ -740,15 +742,15 @@ def check_facts(facts, rid: str, platform: str) -> dict:
         "cuts": lambda v: _shape(v, {"method": _enum("ffmpeg:scdet", "not_fetched"), "threshold": _num, "count": _int, "per_minute": _num,
                                      "first_cut_s": _num, "first_3s": _int, "shot_seconds": _stats("mean", "p50", "min", "max"),
                                      "times_s": lambda x: _many(x, 600, _num)}),
-        "transitions": lambda v: _shape(v, {"method": _label, "hard": _int, "soft": _int, "fade_black": _int}),
-        "motion": lambda v: _shape(v, {"method": _label, "energy_mean": _num, "energy_p90": _num, "series_1s": lambda x: _many(x, 300, _num)}),
-        "zoom": lambda v: _shape(v, {"method": _enum("ffmpeg:vidstabdetect", "unknown"), "events": _int, "scale_max": _num}),
-        "colour": lambda v: _shape(v, {"method": _label, "luma_mean": _num, "saturation_mean": _num,
-                                       "palette": lambda x: _many(x, 8, lambda c: isinstance(c, str) and re.fullmatch(r"#?[0-9a-fA-F]{6}", c) is not None)}),
-        "captions_on_screen": lambda v: _shape(v, {"method": _enum("heuristic:edge-band", "unknown"),
+        "transitions": lambda v: _shape(v, {"method": _enum("heuristic:scdet-profile", "not_fetched"), "hard": _int, "soft": _int, "fade_black": _int}),
+        "motion": lambda v: _shape(v, {"method": _enum("ffmpeg:tblend", "not_fetched"), "energy_mean": _num, "energy_p90": _num, "series_1s": lambda x: _many(x, 300, _num)}),
+        "zoom": lambda v: _shape(v, {"method": _enum("ffmpeg:vidstabdetect", "unknown", "not_fetched"), "events": _int, "scale_max": _num}),
+        "colour": lambda v: _shape(v, {"method": _enum("ffmpeg:signalstats", "not_fetched"), "luma_mean": _num, "saturation_mean": _num,
+                                       "palette": lambda x: _many(x, 8, lambda c: isinstance(c, str) and re.fullmatch(r"#[0-9a-f]{6}", c) is not None)}),
+        "captions_on_screen": lambda v: _shape(v, {"method": _enum("heuristic:edge-band", "unknown", "not_fetched"),
                                                    "bands": lambda x: _many(x, 10, _num), "likely_band": _int,
-                                                   "size": lambda x: x in (None, "unknown"), "case": lambda x: x in (None, "unknown"),
-                                                   "words": lambda x: x in (None, "unknown")}),
+                                                   "size": lambda x: x is None or _text(40)(x), "case": lambda x: x is None or _text(40)(x),
+                                                   "words": _int}),
         "external_text": lambda v: _shape(v, {"note": lambda x: x == EXTERNAL_NOTE, "title": _text(300), "description": _text(2000),
                                               "cues": lambda x: _many(x, 600, lambda c: _shape(c, {"start_s": _num, "end_s": _num, "text": _text(200)}))}),
     }

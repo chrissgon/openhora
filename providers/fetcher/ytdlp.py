@@ -92,6 +92,10 @@ REFERENCE_ID = re.compile(r"[0-9a-f]{16}")
 HOST = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
 EXTRACTOR = re.compile(r"[A-Za-z0-9_]{1,40}")
 LANG_PATTERN = re.compile(r"[A-Za-z0-9_.*{}-]{1,60}")
+INNER_LANG_PATTERN = re.compile(r"[A-Za-z0-9_.*-]{1,40}")     # what _fetcher_inner.py accepts for one subtitle pattern (it holds no brace)
+# ISO 639-2/T codes by primary language subtag, for a platform that names its subtitle tracks with three letters (`{lang3}`).
+LANG3 = {"pt": "por", "en": "eng", "es": "spa", "fr": "fra", "de": "deu", "it": "ita", "nl": "nld", "ru": "rus", "ja": "jpn", "ko": "kor", "zh": "zho",
+         "ar": "ara", "hi": "hin", "tr": "tur", "pl": "pol", "id": "ind"}
 VIDEO_FILE = re.compile(r"video\.(mp4|webm|mov)")
 SUBTITLE_FILE = re.compile(r"subs\.[a-z]{2,3}\.vtt")
 CLOSED_CODES = ("fetch_failed", "time_limit", "too_large", "measure_failed", "too_long")
@@ -577,6 +581,13 @@ def load_fetch_file(path, platform):
     for value in (subs["by_language"], subs["original"]):
         if value is not None and not (isinstance(value, str) and LANG_PATTERN.fullmatch(value) and not value.startswith("-")):
             raise bad
+    if subs["original"] is not None and ("{" in subs["original"] or "}" in subs["original"]):
+        raise bad       # the original-track pattern is never filled in: a brace there is a mistake
+    if subs["by_language"] is not None:
+        # A placeholder is allowed exactly where it is replaced; the worst replaced string must pass the inner script's own pattern.
+        rest = subs["by_language"].replace("{lang3}", "xxx").replace("{lang}", "xxx")
+        if "{" in rest or "}" in rest or not INNER_LANG_PATTERN.fullmatch(rest):
+            raise bad
     if not data["fetch_hosts"] and not data["fetch_suffixes"]:
         raise bad     # a proxy that lists nothing could only refuse: no container is started for it
     return data
@@ -605,11 +616,18 @@ def check_link(url, fetch):
 
 def subtitle_languages(fetch, language):
     """The list of subtitle patterns to ask for: the platform's per-language pattern for `language` and its original-track pattern;
-    with `auto`, the original-track pattern alone. Both patterns null: no subtitle."""
+    with `auto`, the original-track pattern alone. Both patterns null: no subtitle. `{lang}` is the language tag as given; `{lang3}` is its
+    ISO 639-2/T code from `LANG3`, and a language not in that table gives no per-language pattern (the original-track pattern still applies)."""
     subs = fetch["subtitles"]
     out = []
-    if language != "auto" and subs["by_language"]:
-        out.append(subs["by_language"].replace("{lang}", language))
+    pattern = subs["by_language"]
+    if language != "auto" and pattern:
+        if "{lang3}" in pattern:
+            code = LANG3.get(language) or (language if language in LANG3.values() else None)
+            if code:
+                out.append(pattern.replace("{lang3}", code).replace("{lang}", language))
+        else:
+            out.append(pattern.replace("{lang}", language))
     if subs["original"]:
         out.append(subs["original"])
     return out
