@@ -104,6 +104,7 @@ Read these before you match a row:
 | What we say and to whom; messaging framework | mkt-messaging |
 | Plan a launch | mkt-launch-plan (planned) |
 | Content calendar | mkt-content-plan |
+| What is rising in the person's field this fortnight, from the open web, vetted against the strategy (nothing posted, no calendar) | mkt-trend-scan |
 | Write a social post (text only, nothing published) | mkt-social-copy |
 | Review or rewrite a social profile, network by network (bio, name, link, pinned, cover; nothing is changed on the profile) | mkt-social-profile |
 | A script and a caption for a short video post (a Reel, a TikTok, a Short): the text only, nothing recorded, edited or published | flow-short-video |

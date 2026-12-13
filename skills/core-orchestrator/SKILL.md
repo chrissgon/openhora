@@ -17,7 +17,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "6.4.0"
+  version: "6.5.0"
 ---
 
 # Orchestrator

@@ -99,6 +99,11 @@ def check_media(media: dict) -> None:
         assert kind["extensions"] and all(e.startswith(".") for e in kind["extensions"])
         assert all(bytes.fromhex(m) for m in kind["magic_hex"])
         assert is_int(kind.get("magic_offset", 0)) and kind.get("magic_offset", 0) >= 0, "the byte the signature sits at"
+        if "max_bytes" in kind:
+            assert is_int(kind["max_bytes"]) and 0 < kind["max_bytes"] <= media["max_bytes"], "a type's own limit is stricter"
+    if "post_image" in media:
+        size = media["post_image"]
+        assert set(size) == {"width", "height"} and all(is_int(v) and v > 0 for v in size.values())
 
 
 def check_options(options: dict) -> None:
@@ -121,7 +126,7 @@ def check_options(options: dict) -> None:
             assert option["decided_by"] == "maintainer" and re.fullmatch(r"\d{4}-\d{2}-\d{2}", option["decided_on"]), name
 
 
-def check_video(video: dict, media: dict) -> None:
+def check_video(video: dict, media: dict, formats: list) -> None:
     assert set(video) == VIDEO_KEYS
     assert video["containers"] and all(re.fullmatch(r"[a-z0-9]+", c) for c in video["containers"])
     assert video["codecs"] and all(re.fullmatch(r"[a-z0-9]+", c) for c in video["codecs"])
@@ -138,7 +143,12 @@ def check_video(video: dict, media: dict) -> None:
     assert video["faststart"] is None or isinstance(video["faststart"], bool)
     assert media["max_bytes"] == video["max_bytes"], "the file a video post carries is bounded once"
     kinds = {kind["name"] for kind in media["types"]}
-    assert set(video["containers"]) == kinds, "the containers the video block names are the types the media block tells apart"
+    assert set(video["containers"]) <= kinds, "the containers the video block names are types the media block tells apart"
+    images = [kind for kind in media["types"] if kind["name"] not in video["containers"]]
+    if images:
+        assert set(formats) & {"static", "carousel"} and "post_image" in media, \
+            "a video platform lists image types only for an image format, with the size of a post image"
+        assert all("max_bytes" in kind for kind in images), "an image type carries its own limit beside the video's"
 
 
 def check_limits(limits: dict) -> None:
@@ -170,7 +180,15 @@ def check_caption_post(d: dict) -> None:
     shape, post = shape_of(d), d["post"]
     assert set(d) - {"profile"} == BASE_KEYS | TEXT_KEYS | {"limits"} | ({"video"} if shape == VIDEO else set())
     assert all(d[key] is None for key in TEXT_KEYS), "comments, replies and notification mail are those of a text post"
-    assert post["first_comment"] is None and post["url"] is None
+    assert post["first_comment"] is None
+    if post["url"] is not None:
+        url = post["url"]
+        assert set(url) == {"scheme", "hosts", "path_pattern", "allows_query", "allows_fragment", "template"}
+        assert url["scheme"] == "https" and url["hosts"] and set(url["hosts"]) <= set(d["hosts"])
+        assert url["path_pattern"].startswith("^") and url["path_pattern"].endswith("$")
+        re.compile(url["path_pattern"])
+        assert isinstance(url["allows_query"], bool) and isinstance(url["allows_fragment"], bool)
+        assert url["template"] is None or "{post_id}" in url["template"]
     assert post["requires_text"] is None or isinstance(post["requires_text"], bool)
     assert isinstance(post["scheduling"], bool)
     assert is_int(post["max_characters"]) and post["max_characters"] > 0
@@ -185,7 +203,7 @@ def check_caption_post(d: dict) -> None:
     check_media(d["media"])
     check_limits(d["limits"])
     if shape == VIDEO:
-        check_video(d["video"], d["media"])
+        check_video(d["video"], d["media"], post["formats"])
 
 
 def check_profile(name: str, profile: dict) -> None:
@@ -584,7 +602,7 @@ def test_the_instagram_file_says_what_the_plan_found():
     assert video["aspect"]["recommended"] == "9:16" and video["faststart"] is True
     assert d["limits"]["approximate"] is False
     assert d["limits"]["posts_per_24h"] == [100, 50], "the page states both and does not reconcile them: neither is chosen"
-    assert d["post"]["scheduling"] is False and d["post"]["url"] is None and d["post"]["first_comment"] is None
+    assert d["post"]["scheduling"] is False and d["post"]["first_comment"] is None
     options = d["post"]["options"]
     assert set(options) == {"media_type", "share_to_feed", "thumb_offset"}
     assert options["media_type"]["default"] == "REELS"
@@ -595,6 +613,33 @@ def test_the_instagram_file_says_what_the_plan_found():
     assert "The maintainer's choice (2026-10-13): `true`" in text and "workbench's choice, `true`" not in text
     mp4 = next(k for k in d["media"]["types"] if k["name"] == "mp4")
     assert mp4["magic_hex"] == ["66747970"] and mp4["magic_offset"] == 4
+
+
+def test_the_instagram_static_format_has_its_image_limits_and_the_post_address():
+    """PB30: the image of a static post and the address a person gives back, each value from a platform page."""
+    d, text = data("instagram"), read("shared/references/platforms/instagram.md")
+    media = d["media"]
+    jpg = next(k for k in media["types"] if k["name"] == "jpg")
+    assert jpg == {"name": "jpg", "extensions": [".jpg", ".jpeg"], "magic_hex": ["ffd8ff"], "max_bytes": 8_000_000}, \
+        "JPEG only; 8 MB read as 10^6 bytes, the stricter reading"
+    assert {k["name"] for k in media["types"]} == {"mp4", "mov", "jpg"}
+    assert media["max_bytes"] == d["video"]["max_bytes"] == 300_000_000, "the video's limit is unchanged"
+    assert media["post_image"] == {"width": 1080, "height": 1350}
+    static = section(text, "## Format: static")
+    assert "1080 x 1350" in static and has_number(static, jpg["max_bytes"])
+    for line in static.splitlines():
+        if line.startswith("- ") and re.search(r"\d", line):
+            assert re.search(r"\[IG-[^\]]+\]", line) or "not checked" in line, f"a value with no source: {line}"
+    assert "Safe areas" in static and "not checked" in static.split("Safe areas", 1)[1].split("\n", 1)[0]
+    assert "by hand: `static`" in section(text, "## Post shape")
+    assert "not yet produced or published: `carousel`." in section(text, "## Post shape")
+    url = d["post"]["url"]
+    assert (url["scheme"], url["hosts"], url["allows_query"], url["allows_fragment"], url["template"]) \
+        == ("https", ["www.instagram.com"], False, False, None), "no template: a shortcode is not the API's identifier"
+    for path in ("/p/Xy7_abc-12/", "/p/Xy7abc", "/reel/Ab12Cd34/"):
+        assert re.match(url["path_pattern"], path), path
+    for path in ("/p/", "/p/a/b/", "/tv/Ab12/", "/someone/", "/reel/Ab12/?x=1", "/stories/x/1/"):
+        assert not re.match(url["path_pattern"], path), path
 
 
 def test_the_tiktok_file_says_what_the_plan_found_and_has_no_default_privacy():
