@@ -327,8 +327,8 @@ def reference_items(cfg: dict, secret: str = "") -> list:
 
 
 STOCK_GROUP = "stock="
-STOCK_MEANS = ("stock media from {name}: the search words of each video are sent to {name}; only pictures and clips under {licences}, read on {date}, are kept; a licence that "
-               "asks for credit puts the credit in the delivery and the caption; the people, brands and claims a picture shows are yours to check before you approve it; the "
+STOCK_MEANS = ("stock media from {name}: the search words of each video are sent to {name}; only {kept} under {licences}, read on {date}, are kept; a licence that "
+               "asks for credit puts the credit in the delivery and the caption; the people, brands and claims {shows} shows are yours to check before you approve it; the "
                "files stay on this computer and are deleted with the recording")
 
 
@@ -364,6 +364,7 @@ def stock_items(cfg: dict, secret: str = "") -> list:
         sounds = media_stock.serves_audio(cfg["workbench"], name)
         group = f"{STOCK_GROUP}{name}@{date or 'none'}{AUDIO_SUFFIX if sounds else ''}"
         fill = {"name": name, "licences": ", ".join(media_stock.accepted_licences(cfg["workbench"], name)) or "none", "date": date or "no date"}
+        fill["kept"], fill["shows"] = media_stock.picture_phrase(cfg["workbench"], name)
         parts = ([STOCK_MEANS.format(**fill)] if media_stock.serves_pictures(cfg["workbench"], name) else []) + ([AUDIO_MEANS.format(**fill)] if sounds else [])
         means = "; also ".join(parts)      # a source that serves pictures and sounds says both
         warning = media_stock.warning_of(cfg["workbench"], name)

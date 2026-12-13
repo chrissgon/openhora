@@ -19,6 +19,7 @@ import argparse
 import concurrent.futures
 import datetime
 import hashlib
+import html
 import importlib.util
 import json
 import math
@@ -309,11 +310,16 @@ def check_query(query) -> str:
     return query
 
 
+_ENTITY = re.compile(r"&(#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
+
+
 def clean_text(value, limit) -> str:
-    """Third-party text kept as data: printable characters only, white space collapsed, at most `limit` characters; "" when it is not text."""
+    """Third-party text kept as data: HTML entities that end with a semicolon decoded once, then printable characters only, white space collapsed, at most `limit` characters; "" when it is not text.
+    Decoding comes first so that a character an entity produces (&#10;, &#x202e;) is filtered like any other, and a doubled entity (&amp;amp;) is decoded once only."""
     if not isinstance(value, str):
         return ""
-    text = " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())
+    decoded = _ENTITY.sub(lambda m: html.unescape(m.group(0)), value)      # only an entity that ends with a semicolon: a bare "&notes" is a literal ampersand in a plain JSON answer
+    text = " ".join("".join(ch if ch.isprintable() and ch != "\ufffd" else " " for ch in decoded).split())      # U+FFFD (what a bad numeric entity decodes to) never reaches a credit
     return text[:limit]
 
 

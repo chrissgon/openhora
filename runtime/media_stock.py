@@ -859,6 +859,18 @@ def serves_pictures(root: str, name: str) -> bool:
     return not kinds or any(k not in AUDIO_KINDS for k in kinds)
 
 
+def picture_phrase(root: str, name: str) -> tuple:
+    """(what a source keeps, what the person checks) for the acceptance text: ("pictures", "a picture"), ("clips", "a picture or clip") or ("pictures and clips", "a picture or clip"),
+    from the picture kinds its data file lists; a file that lists none of them (or no kinds) is read as both."""
+    kinds = kinds_of(root, name)
+    image, clip = "image" in kinds, "clip" in kinds
+    if image and not clip:
+        return "pictures", "a picture"
+    if clip and not image:
+        return "clips", "a picture or clip"
+    return "pictures and clips", "a picture or clip"
+
+
 def audio_sources(cfg: dict, kind: str) -> list:
     """The licensed sources this project uses whose data file lists the sound kind `kind`, in the order of `media.stock`."""
     root = cfg["workbench"]

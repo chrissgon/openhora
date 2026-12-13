@@ -45,3 +45,32 @@ def _error(call):
     except ops_core.OpsError as e:
         return e
     raise AssertionError("no refusal")
+
+
+def _means_for(world, monkeypatch, kinds):
+    to_found(world, monkeypatch, stock=["kindly"], extra={"kindly": {**per_item_template(), "source": "kindly", "kinds": kinds}}, accept=True)
+    return policy_widening.stock_items(st.load("project_config").load(world["path"]), "k")[0]["means"]
+
+
+def test_a_source_of_pictures_and_music_says_pictures_and_no_clips(world, monkeypatch):
+    use_engine(world, monkeypatch)
+    means = _means_for(world, monkeypatch, ["image", "music"])
+    assert "only pictures under" in means and "clips" not in means and "a picture shows" in means and "a picture or clip" not in means
+
+
+def test_a_source_of_pictures_and_clips_says_both(world, monkeypatch):
+    use_engine(world, monkeypatch)
+    means = _means_for(world, monkeypatch, ["image", "clip"])
+    assert "only pictures and clips under" in means and "a picture or clip shows" in means
+
+
+def test_a_source_of_clips_says_clips_and_a_picture_or_clip(world, monkeypatch):
+    use_engine(world, monkeypatch)
+    means = _means_for(world, monkeypatch, ["clip"])
+    assert "only clips under" in means and "pictures" not in means and "a picture or clip shows" in means
+
+
+def test_a_sounds_only_source_has_no_picture_sentence(world, monkeypatch):
+    use_engine(world, monkeypatch)
+    means = _means_for(world, monkeypatch, ["sfx", "music"])
+    assert "picture" not in means and "stock sounds from kindly" in means
