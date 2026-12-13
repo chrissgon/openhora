@@ -63,7 +63,6 @@
  {"op": "reference-list", "kind": "internal", "group": null, "why": "lists the reference videos with their ages; read in the terminal, not served in words"},
  {"op": "reference-read", "kind": "internal", "group": null, "why": "prints a reference's measured facts and its third-party text as data; read in the terminal, not served in words"},
  {"op": "reference-remove", "kind": "internal", "group": null, "why": "removes one reference video's files for good, at the person's confirmed request; never served in words"},
- {"op": "reference-export", "kind": "internal", "group": null, "why": "copies the numbers of a reference video's facts into the project's own folder, at the person's request; never served in words"},
  {"op": "video-storyboard", "kind": "internal", "group": "media", "why": "the storyboard of a short-video post, drawn on demand by the page or the terminal; starts a container, no model; not served in words"},
  {"op": "video-storyboard-file", "kind": "internal", "group": "media", "why": "one picture of a drawn storyboard, read by the page; not served in words"},
  {"op": "video-media-find", "kind": "internal", "group": "media", "why": "searches the licensed picture libraries of a project for the slots of a new video, after the person's confirm of the exact words; the words leave this computer; never served in words"},
@@ -88,5 +87,6 @@
  {"op": "audio-find", "kind": "internal", "group": "media", "why": "searches the sources a project uses for a sound, after the person's confirm of the exact words; the words leave this computer; never served in words"},
  {"op": "audio-fetch", "kind": "internal", "group": "media", "why": "downloads the file of one candidate of a sound search and has the renderer's container make a copy to listen to; never served in words"},
  {"op": "audio-keep", "kind": "internal", "group": "media", "why": "keeps a fetched sound in the project's audio library with its licence and credit; never served in words"},
- {"op": "audio-listen-file", "kind": "internal", "group": "media", "why": "gives this computer's page the copy to listen to of a sound found online; never served in words"}
+ {"op": "audio-listen-file", "kind": "internal", "group": "media", "why": "gives this computer's page the copy to listen to of a sound found online; never served in words"},
+ {"op": "reference-export", "kind": "internal", "group": null, "why": "copies the numbers of a reference video's facts into the project's own folder, at the person's request; never served in words"}
 ]}
