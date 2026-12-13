@@ -3,8 +3,8 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""The operations of the reference videos (package V7b, decision 15): `reference-add`, `reference-video`, `reference-list`, `reference-read` and
-`reference-remove`. Terminal only. A reference is looked at and measured, never used: nothing here serves or copies a reference's bytes, and the whole video
+"""The operations of the reference videos (package V7b, decision 15): `reference-add`, `reference-video`, `reference-list`, `reference-read`,
+`reference-remove` and `reference-export`. Terminal only. A reference is looked at and measured, never used: nothing here serves or copies a reference's bytes, and the whole video
 is deleted right after `measure`, in a `finally`, whatever `measure` returned (limit L73).
 
   reference_add(project, link, channel=None)              refused unless `media.references` is "on" (accepted with `accept-config --widen`: the terms are shown
@@ -16,7 +16,11 @@ is deleted right after `measure`, in a `finally`, whatever `measure` returned (l
                                                           {"reference", "cuts", "shot_seconds_mean", "video_deleted": True}
   reference_list(project, channel=None)                   id, platform, added, duration, subtitles, frames measured, days left
   reference_read(project, reference, channel=None)        the measured facts, then the third-party text under its own heading (section 4.5 of the V7 spec)
-  reference_remove(project, reference, confirm=False, channel=None)   the `media-remove` pattern: a preview, then the folder removed for good
+  reference_remove(project, reference, confirm=False, channel=None)   the `media-remove` pattern: a preview, then the folder removed for good; the copy
+                                                          of `reference-export` goes with it (VQ-P7a-1)
+  reference_export(project, reference, kind, channel=None)   copies the numbers of a reference's facts (never a text, a link or a tool) into
+                                                          `<project>/.workbench-local/video/facts/<id>.json`; `kind` is "own" or "reference", asked and never guessed;
+                                                          answers {"reference", "kind", "path", "fields"} (VQ-P7a-1)
 
 The fetch and the measure are the provider `fetcher:video`'s (providers/fetcher/, started through providers/resolve.py, never by path), in containers: nothing
 third-party is parsed on the host. The provider's answer is checked against closed shapes before anything is kept, and `facts.json` against the closed shape
@@ -32,6 +36,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import stat
@@ -372,25 +377,232 @@ def reference_read(project: str, reference, channel=None) -> dict:
             "facts": measured, "external_text": {"heading": HEADING, "lines": _external_lines(facts["external_text"])}}
 
 
+# --- reference-export (VQ-P7a-1) ------------------------------------------------------------------------------------------------------
+
+EXPORT_FOLDER = (".workbench-local", "video", "facts")     # under the project's folder, git-ignored by the project's own rules
+EXPORT_NAME = re.compile(r"[0-9a-f]{16}\.json")
+EXPORT_KINDS = ("own", "reference")
+EXPORT_BLOCKS = ("source", "speech", "format", "cuts", "transitions", "motion", "zoom", "colour", "captions_on_screen")
+EXPORT_SCHEMA = 1
+WARNING_STRAY = ("the reference itself is gone; this removes only the copy of its numbers kept in the project, and nothing is removed until it is "
+                 "confirmed")
+SCHEMA_FILE = ("providers", "fetcher", "facts.schema.json")
+_ASPECT = ["9:16", "4:5", "1:1", "16:9", "other"]
+_MEASURE_METHOD = ["subtitles", "unknown"]
+# What each string field of providers/fetcher/facts.schema.json is for the export. Written once by hand after reading the schema: a string is copied only
+# when its path is a KEEP entry and its value is one of the closed words (or the closed pattern) of that entry; a path that is a DROP entry, or none, is
+# never copied. `_unclassified_strings(schema)` walks the schema and names every string field this table does not classify, or classifies differently from
+# the schema; a test runs it, so a string field added to the schema stops the build until a person classifies it here. A path ends in `[]` for a list's items.
+KEEP_STRINGS = {
+    "reference": {"pattern": "^[0-9a-f]{16}$"},
+    "platform": {"pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+    "measured_at": {"pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "source.aspect": {"enum": _ASPECT},
+    "source.upload_date": {"pattern": "^[0-9]{8}$"},
+    "source.subtitles": {"enum": ["manual", "auto", "none"]},
+    "speech.method": {"enum": _MEASURE_METHOD},
+    "format.method": {"enum": _MEASURE_METHOD},
+    "cuts.method": {"enum": ["ffmpeg:scdet", "not_fetched"]},
+    "transitions.method": {"enum": ["heuristic:scdet-profile", "not_fetched"]},
+    "motion.method": {"enum": ["ffmpeg:tblend", "not_fetched"]},
+    "zoom.method": {"enum": ["ffmpeg:vidstabdetect", "unknown", "not_fetched"]},
+    "colour.method": {"enum": ["ffmpeg:signalstats", "not_fetched"]},
+    "colour.palette[]": {"pattern": "^#[0-9a-f]{6}$"},
+    "captions_on_screen.method": {"enum": ["heuristic:edge-band", "unknown", "not_fetched"]},
+}
+# Dropped: the tool's versions (the export is about the video, not the tool), every word of the platform (title, description, subtitle cues, the note on them)
+# and the two captions fields that the schema leaves as free text (up to 40 characters): `captions_on_screen.size` and `captions_on_screen.case`.
+DROP_STRINGS = ("tool.measure", "tool.ffmpeg", "tool.fetcher", "external_text.note", "external_text.title", "external_text.description",
+                "external_text.cues[].text", "captions_on_screen.size", "captions_on_screen.case")
+
+
+def _is_number(value) -> bool:
+    return type(value) in (int, float)
+
+
+def _string_leaves(node: dict, path: str, out: dict) -> None:
+    """Every string field of a (sub)schema: {path: its closed words or pattern, or {} when it has none}."""
+    if "enum" in node and any(isinstance(x, str) for x in node["enum"]):
+        out[path] = {"enum": list(node["enum"])}
+        return
+    kinds = node.get("type")
+    kinds = [kinds] if isinstance(kinds, str) else (kinds or [])
+    if "string" in kinds:
+        out[path] = {"pattern": node["pattern"]} if "pattern" in node else {}
+    for key, sub in (node.get("properties") or {}).items():
+        _string_leaves(sub, f"{path}.{key}" if path else key, out)
+    if isinstance(node.get("items"), dict):
+        _string_leaves(node["items"], path + "[]", out)
+
+
+def _unclassified_strings(schema: dict) -> list:
+    """The string fields of the facts schema that KEEP_STRINGS and DROP_STRINGS do not settle, as lines: `<path>: not classified` for a new string field,
+    `<path>: the schema changed its closed words` for a kept one whose enum or pattern is no longer the one in KEEP_STRINGS, `<path>: not in the schema`
+    for a classified path the schema no longer has. Empty when the table covers the schema."""
+    found = {}
+    _string_leaves(schema, "", found)
+    lines = []
+    for path, rule in sorted(found.items()):
+        if path in DROP_STRINGS:
+            continue
+        if path not in KEEP_STRINGS:
+            lines.append(f"{path}: not classified")
+        elif rule != KEEP_STRINGS[path]:
+            lines.append(f"{path}: the schema changed its closed words")
+    for path in sorted(set(KEEP_STRINGS) | set(DROP_STRINGS)):
+        if path not in found:
+            lines.append(f"{path}: not in the schema")
+    return lines
+
+
+def _string_ok(path: str, value: str) -> bool:
+    rule = KEEP_STRINGS.get(path)
+    if rule is None:
+        return False
+    if "enum" in rule:
+        return value in rule["enum"]
+    return re.search(rule["pattern"], value) is not None
+
+
+_DROPPED = object()
+
+
+def _copy_fact(value, path: str, counted: list):
+    """The value with only what the export keeps: numbers, booleans, null, lists and objects of those, and the strings KEEP_STRINGS allows. `_DROPPED` for
+    a string it does not keep. `counted` gets one item per number copied."""
+    if value is None or type(value) is bool:
+        return value
+    if _is_number(value):
+        counted.append(1)
+        return value
+    if isinstance(value, str):
+        return value if _string_ok(path, value) else _DROPPED
+    if isinstance(value, list):
+        items = [_copy_fact(item, path + "[]", counted) for item in value]
+        return [item for item in items if item is not _DROPPED]
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if (f"{path}.{key}" if path else key) in DROP_STRINGS:
+                continue
+            copied = _copy_fact(item, f"{path}.{key}" if path else key, counted)
+            if copied is not _DROPPED:
+                out[key] = copied
+        return out
+    return _DROPPED
+
+
+def _export_dir(ctx: dict) -> str:
+    return os.path.join(ctx["cfg"]["project"], *EXPORT_FOLDER)
+
+
+def _export_path(ctx: dict, rid: str) -> str:
+    return os.path.join(_export_dir(ctx), rid + ".json")
+
+
+def _export_exists(ctx: dict, rid: str) -> bool:
+    try:
+        return stat.S_ISREG(os.lstat(_export_path(ctx, rid)).st_mode)
+    except OSError:
+        return False
+
+
+def _remove_export(ctx: dict, rid: str) -> bool:
+    """Remove the copy of a reference's numbers; True when there was one."""
+    try:
+        os.unlink(_export_path(ctx, rid))
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError:
+        raise core.OpsError("the copy of the reference's numbers cannot be removed now", 1) from None
+
+
+def _make_export_dir(ctx: dict) -> str:
+    path = ctx["cfg"]["project"]
+    for part in EXPORT_FOLDER:
+        path = os.path.join(path, part)
+        if os.path.islink(path):
+            raise core.OpsError("a folder on the way to the export is a symbolic link, and nothing was written", 1)
+        os.makedirs(path, mode=0o700, exist_ok=True)
+    return path
+
+
+def reference_export(project: str, reference, kind, channel=None) -> dict:
+    """Copy the numbers of a reference's facts into the project: `<project>/.workbench-local/video/facts/<id>.json` ({"schema_version", "reference", "kind",
+    "platform", "measured_at", "exported_at", and the blocks of EXPORT_BLOCKS}). `kind` is "own" (the person's own video) or "reference" (someone else's), said by
+    the person and never guessed. Only numbers, booleans, null and closed words are copied (KEEP_STRINGS): never the title, the description, the subtitle text,
+    the tool or the link. Exporting again overwrites the copy. Answers {"reference", "kind", "path", "fields"} (`fields` counts the numbers copied)."""
+    ctx = core.context(project)
+    _channel(ctx, "reference-export", channel)
+    if kind not in EXPORT_KINDS:
+        raise core.OpsError("kind is \"own\" (a video of yours) or \"reference\" (a video of someone else's); say which", 2)
+    data_dir = ctx["cfg"]["data_dir"]
+    try:
+        record = references.load(data_dir, references.check_id(reference))
+    except references.RefError as e:
+        raise _ref_error(e) from None
+    facts = _facts_of(data_dir, record)
+    if facts is None:
+        raise core.OpsError("this reference has no measured facts to export", 1)
+    counted = []
+    body = {"schema_version": EXPORT_SCHEMA, "reference": _copy_fact(record["id"], "reference", counted),
+            "kind": kind, "platform": _copy_fact(facts["platform"], "platform", counted),
+            "measured_at": _copy_fact(facts["measured_at"], "measured_at", counted), "exported_at": references.stamp()}
+    for name in EXPORT_BLOCKS:
+        body[name] = _copy_fact(facts[name], name, counted)
+    if any(body[k] is _DROPPED for k in ("reference", "platform", "measured_at")):
+        raise core.OpsError("the reference's facts are not in the closed shape the export keeps", 1)
+    folder = _make_export_dir(ctx)
+    final = os.path.join(folder, record["id"] + ".json")
+    temporary = os.path.join(folder, f".{record['id']}.json.{os.getpid()}.new")
+    data = (json.dumps(body, indent=1, sort_keys=False) + "\n").encode("utf-8")
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(temporary, final)
+    except OSError:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise core.OpsError("the export cannot be written now", 1) from None
+    return {"reference": record["id"], "kind": kind, "path": "/".join(EXPORT_FOLDER + (record["id"] + ".json",)), "fields": len(counted)}
+
+
 def reference_remove(project: str, reference, confirm=False, channel=None) -> dict:
     """Remove one reference for good. Without confirm it removes nothing and says what would go: {"reference", "removed": False, "bytes", "files",
-    "created_at", "warning"}. With it: {"reference", "removed": True, "bytes", "files", "left"}. core.OpsError when the reference is unknown or a fetch is working on it."""
+    "created_at", "warning", "export"} (`export`: whether a copy made by `reference-export` would go too). With it: {"reference", "removed": True, "bytes",
+    "files", "left", "export_removed"}; the copy goes after the store's removal succeeded. A copy whose reference is already gone (a stray) is removed the same
+    way, with no store files (bytes and files 0). core.OpsError when the reference is unknown and has no copy, or a fetch is working on it."""
     ctx = core.context(project)
     _channel(ctx, "reference-remove", channel)
     if not (type(confirm) is bool or confirm is None):
         raise core.OpsError("confirm is true or false", 2)
     data_dir = ctx["cfg"]["data_dir"]
     try:
-        record = references.load(data_dir, references.check_id(reference))
+        rid = references.check_id(reference)
+        try:
+            record = references.load(data_dir, rid)
+        except references.RefError as e:
+            if e.code != "not_found" or not _export_exists(ctx, rid):
+                raise
+            record = None
+        if record is None:
+            if not confirm:
+                return {"reference": rid, "removed": False, "bytes": 0, "files": 0, "created_at": None, "warning": WARNING_STRAY, "export": True}
+            return {"reference": rid, "removed": True, "bytes": 0, "files": 0, "left": False, "export_removed": _remove_export(ctx, rid)}
         if not confirm:
             measured = references.footprint(data_dir, record["id"])
             return {"reference": record["id"], "removed": False, "bytes": measured["bytes"], "files": measured["files"],
-                    "created_at": record["created_at"], "warning": WARNING_REMOVE}
+                    "created_at": record["created_at"], "warning": WARNING_REMOVE, "export": _export_exists(ctx, record["id"])}
         with references.operation(data_dir, record["id"]):
             done = references.remove(data_dir, record["id"])
     except references.RefError as e:
         raise _ref_error(e) from None
-    return {"reference": record["id"], "removed": True, "bytes": done["bytes"], "files": done["files"], "left": done["left"]}
+    return {"reference": record["id"], "removed": True, "bytes": done["bytes"], "files": done["files"], "left": done["left"],
+            "export_removed": _remove_export(ctx, record["id"])}
 
 
 if __name__ == "__main__":

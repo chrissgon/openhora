@@ -1207,6 +1207,11 @@ OPERATIONS = (
      "channels": ("terminal",), "model": False, "channel_arg": True,
      "help": "remove a reference for good, with its details, its subtitles and its facts (--reference <id>); without --confirm it removes nothing and says what would go",
      "natural": {"class": "G", "since": 4, "order": 181, "privacy": "own", "cost": "none", "what": "remove a reference video", "about": "Remove a reference video.", "slots": {}}},
+    {"name": "reference-export", "call": "reference_export",
+     "args": ({"name": "reference", "kind": "str", "required": True, "flag": "reference"}, {"name": "kind", "kind": "str", "required": True, "flag": "export-kind"}),
+     "channels": ("terminal",), "model": False, "channel_arg": True,
+     "help": "copy the numbers of a reference into the project (--reference <id> --export-kind own|reference): never its title, text or link; written to .workbench-local/video/facts/<id>.json, and removed with the reference",
+     "natural": {"class": "G", "since": 4, "order": 210, "privacy": "own", "cost": "none", "what": "copy a reference video's numbers into the project", "about": "Copy a reference video's numbers into the project.", "slots": {}}},
     # V9b-3a: the licensed pictures of a video (the media set the person approves). Class G, kind internal, like every media operation: never served in words. Terminal and page; the
     # local network's socket may not search, fetch or approve (LAN_REFUSED_OPS), only read the PNGs the container made. Messaging and the MCP mode have no row.
     {"name": "video-media-find", "call": "video_media_find",

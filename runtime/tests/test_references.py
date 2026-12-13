@@ -264,7 +264,7 @@ def test_limit_74_reference_files_are_deleted_after_30_days(refs):
     rid = add_one(refs)["reference"]
     created = references._epoch(references.load(refs["data"], rid)["created_at"])
     ctx = ops_core.context(refs["path"])
-    assert upkeep.run(ctx, now=created + 29 * DAY, force=True, tool=None)["references"] == {"removed": [], "kept": [], "stray": 0, "skipped": []}
+    assert upkeep.run(ctx, now=created + 29 * DAY, force=True, tool=None)["references"] == {"removed": [], "kept": [], "stray": 0, "skipped": [], "exports_removed": 0}
     assert Path(references.folder_of(refs["data"], rid)).is_dir() and references.read_json(refs["data"], rid, references.FACTS)
     out = upkeep.run(ctx, now=created + 30 * DAY, force=True, tool=None)
     assert out["references"]["removed"] == [{"reference": rid, "what": "all"}]
@@ -297,7 +297,7 @@ def test_a_folder_with_no_record_goes_after_a_day_and_a_damaged_one_after_thirty
 
 
 def test_a_project_with_no_reference_has_nothing_to_sweep(refs):
-    assert upkeep.sweep_references(ops_core.context(refs["path"]), now=time.time()) == {"removed": [], "kept": [], "stray": 0, "skipped": []}
+    assert upkeep.sweep_references(ops_core.context(refs["path"]), now=time.time()) == {"removed": [], "kept": [], "stray": 0, "skipped": [], "exports_removed": 0}
     assert references.purge(str(Path(refs["tmp"]) / "nowhere"), now=time.time()) == {"removed": [], "kept": [], "stray": 0, "skipped": []}
 
 

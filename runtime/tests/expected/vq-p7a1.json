@@ -1,0 +1,11 @@
+{
+  "package": "vq-p7a1",
+  "add": {
+    "mcp.CHANNEL_ARG": [
+      "reference-export"
+    ],
+    "interpreter_coverage.INTERNAL": [
+      "reference-export"
+    ]
+  }
+}

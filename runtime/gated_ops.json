@@ -63,6 +63,7 @@
  {"op": "reference-list", "kind": "internal", "group": null, "why": "lists the reference videos with their ages; read in the terminal, not served in words"},
  {"op": "reference-read", "kind": "internal", "group": null, "why": "prints a reference's measured facts and its third-party text as data; read in the terminal, not served in words"},
  {"op": "reference-remove", "kind": "internal", "group": null, "why": "removes one reference video's files for good, at the person's confirmed request; never served in words"},
+ {"op": "reference-export", "kind": "internal", "group": null, "why": "copies the numbers of a reference video's facts into the project's own folder, at the person's request; never served in words"},
  {"op": "video-storyboard", "kind": "internal", "group": "media", "why": "the storyboard of a short-video post, drawn on demand by the page or the terminal; starts a container, no model; not served in words"},
  {"op": "video-storyboard-file", "kind": "internal", "group": "media", "why": "one picture of a drawn storyboard, read by the page; not served in words"},
  {"op": "video-media-find", "kind": "internal", "group": "media", "why": "searches the licensed picture libraries of a project for the slots of a new video, after the person's confirm of the exact words; the words leave this computer; never served in words"},

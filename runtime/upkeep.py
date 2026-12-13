@@ -36,7 +36,8 @@ What it does, once an hour at most (UPKEEP_EVERY_SECONDS; `<data_dir>/upkeep.jso
      task's lock is held by a live process is kept.
   3c. The reference store (decision 15). `<data_dir>/references/<id>/` holds a reference video's details, subtitles and measured facts: removed 30 days after the
      reference was added; a `video.*` file or a `.fetch-*` folder older than an hour (a crash between a fetch and the video's deletion) and a folder with no record
-     after a day go too (`references.purge`).
+     after a day go too (`references.purge`). Then the copies of the facts that `reference-export` made in `<project>/.workbench-local/video/facts/`: a copy whose
+     reference is gone from the store is removed, and so is a file there with no copy's name older than a day; the part reports them as `exports_removed`.
   3d. A storyboard folder `<data_dir>/media/storyboards/<key>/` (V5-1: the stills of a post's script, no
      recording and no transcript) is removed 30 days after its last use (its modification time, touched by each replay), in the same part as 3b.
   4. Orphan containers, by runtime/orphans.py, in its conservative mode only: a run container that has ended, a key proxy whose run
@@ -467,8 +468,42 @@ def sweep_storyboards(data_dir: str, *, now: float) -> list:
 
 def sweep_references(ctx: dict, *, now: float) -> dict:
     """The retention of the reference store (runtime/references.py `purge`): a reference 30 days after it was added, a `video.*` or a `.fetch-*` folder older than an
-    hour, a folder with no record after a day."""
-    return references.purge(ctx["cfg"]["data_dir"], now=now)
+    hour, a folder with no record after a day. Then the copies `reference-export` made in the project: one whose reference is no longer in the store goes, and
+    a file there that is not a copy's name goes after a day. `exports_removed` counts them."""
+    out = references.purge(ctx["cfg"]["data_dir"], now=now)
+    out["exports_removed"] = _sweep_exports(ctx, now=now)
+    return out
+
+
+EXPORT_COPY = re.compile(r"[0-9a-f]{16}\.json")
+
+
+def _sweep_exports(ctx: dict, *, now: float) -> int:
+    """Remove, under `<project>/.workbench-local/video/facts/`, each `<16 hex>.json` whose id is not a reference of the store and each other file older than a
+    day (a crash's temporary file). Files only, by their own name, never through a symbolic link; a folder is left alone."""
+    folder = os.path.join(ctx["cfg"]["project"], ".workbench-local", "video", "facts")
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return 0
+    live = {r["id"] for r in references.records(ctx["cfg"]["data_dir"])}
+    removed = 0
+    for name in sorted(names):
+        path = os.path.join(folder, name)
+        try:
+            info = os.lstat(path)
+            if stat.S_ISDIR(info.st_mode):
+                continue
+            if EXPORT_COPY.fullmatch(name):
+                if name[:-5] in live:
+                    continue
+            elif now - info.st_mtime < DAY:
+                continue
+            os.unlink(path)
+            removed += 1
+        except OSError:
+            continue
+    return removed
 
 
 # --- 4. the whole pass -------------------------------------------------------------------------------------------------------
