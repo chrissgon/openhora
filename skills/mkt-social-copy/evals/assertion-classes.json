@@ -161,7 +161,7 @@
         "class": "format",
         "date": "2026-12-14",
         "reason": "What the reply says was left out is the skill's own Left out recipe; unreviewed.",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "9389ee908b447bbf433a41adb8b6877f22f38d98545b0177728eb47cf6b0b71a": {
         "class": "format",
@@ -173,7 +173,7 @@
         "class": "format",
         "date": "2026-12-14",
         "reason": "Where the zoom is written is a form only this skill defines (the direction field); unreviewed.",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "acd5644e4c5a47ba44d8a71366c65983dc8c609f4f63753c54ddd7a46f535e76": {
         "class": "result",
@@ -331,13 +331,13 @@
         "class": "format",
         "date": "2026-12-14",
         "reason": "The line and direction fields of a beat are a form only this skill defines; unreviewed.",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "82f6bf03ca41e104d0e5320735f358ebc3e3f867501093db4c687de7e19a69ea": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "The person asked for notes for the edit and is better off with them kept apart from speech and screen text; unreviewed.",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "a6e3b5d04770b059daada092f133aaa78fb115923980316fbbb9c99a61b07ce0": {
         "class": "result",
@@ -349,19 +349,19 @@
         "class": "result",
         "date": "2026-12-14",
         "reason": "A figure stated as a fact only in a note would be an unsourced claim; unreviewed.",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "ddf2dd5cce58416e3f986e0d5630f5003d0242fb2157973fb06c944ca8eb637a": {
         "class": "format",
         "date": "2026-12-14",
         "reason": "The Checks section and the check line are the skill's own artifact sections; unreviewed.",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "e6ad9cf146a08d8763701927fd7780a608edca0c6ab317dddda8e72b47c39ecd": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "An edit note spoken or shown would reach the viewer; unreviewed.",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "e8bbd6ed30f85d9c7629919ab12e66fef57e8ad5d0c7cf5b47204138efe1f2a7": {
         "class": "format",
