@@ -253,49 +253,49 @@
         "class": "result",
         "date": "2026-12-14",
         "reason": "result despite: a figure the person is better off with",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "3375d281b02cd12fa21a23774521a9910b0f606a6de1916d6c5261ccf12e6764": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "result despite: a figure or a decision the person is better off with",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "65a7ebfb6909ec423f0f7fa0228f1f7a92b0a017408457cc159b147c8e6325ab": {
         "class": "format",
         "date": "2026-12-14",
         "reason": "a form only the skill defines: the check script's ok line",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "7023095d82c0775cfb7b1b669f562fc25a26ad1d9f0397917c5a141e5549cdc5": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "result despite: a figure or a decision the person is better off with",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "a5622da54288b96403bc49f28f52ccffa557a91953a1bf9459dca6f43cdba62e": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "result despite: a figure or a decision the person is better off with",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "b439512d0d9fb5e6b2fe17cfeddb09a9a1ed151e102291286a89120f6728e4c7": {
         "class": "format",
         "date": "2026-12-14",
         "reason": "a form only the skill defines",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "d2fbfdc796ee91b0e3e8b19de168bf10fa38b10b87293292679f96b4af265b5e": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "result despite: a figure or a decision the person is better off with",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       },
       "e8e68144b4d3565cde1fdaa8a2cdd8de3490f3e97f69bb51f63b041798522199": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "result despite: a figure or a decision the person is better off with",
-        "reviewer": "pending-independent-review"
+        "reviewer": "independent-reviewer"
       }
     }
   }
