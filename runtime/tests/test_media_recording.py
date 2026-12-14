@@ -54,8 +54,9 @@ def consent(world, words=("transcript", "intonation")):
 
 
 @pytest.fixture
-def prepared(tmp_path):
-    return tmp_path / "prepared"
+def prepared(world):
+    """The one place `bind` writes: `<data_dir>/prepared/contained-<n>`."""
+    return Path(world["data"]) / "prepared" / "contained-1"
 
 
 # 1. the consent call comes first
@@ -164,6 +165,24 @@ def test_a_link_in_prepared_dir_is_never_written_through(world, prepared, tmp_pa
     with pytest.raises(ops_core.OpsError) as refused:
         ops_media_recording.bind(ctx_of(world), world["rid"], str(prepared))
     assert str(refused.value).startswith("recording_not_written:") and list(outside.rglob("*")) == []
+
+
+def test_bind_writes_only_into_a_prepared_contained_folder_of_the_data_folder(world, tmp_path):
+    """The net covers `<data_dir>/prepared/contained-*`; every other place is refused with nothing read or written."""
+    consent(world)
+    store(world, **{"transcript_json": WORDS, "prosody_json": TONE})
+    data = Path(world["data"])
+    link_target = tmp_path / "elsewhere"
+    link_target.mkdir()
+    (data / "prepared").mkdir(exist_ok=True)
+    (data / "prepared" / "contained-7").symlink_to(link_target)      # a link to a place outside: its real path is outside
+    for bad in (data / "prepared" / "17", data / "prepared" / "contained-1" / "deeper", tmp_path / "elsewhere-prepared" / "contained-1", data / "contained-1", data / "prepared", data / "prepared" / "contained-7",
+                tmp_path / "prepared" / "contained-1"):
+        with pytest.raises(ops_core.OpsError) as refused:
+            ops_media_recording.bind(ctx_of(world), world["rid"], str(bad))
+        assert str(refused.value).startswith("recording_not_written:"), bad
+        assert not bad.exists() or [x for x in bad.rglob("*") if x.is_file()] == [], bad
+    assert list(link_target.rglob("*")) == []
 
 
 def test_a_bad_recording_id_is_refused_with_nothing_copied(world, prepared):
@@ -669,6 +688,22 @@ def test_a_prepared_folder_of_a_contained_run_older_than_a_day_is_removed_and_a_
     assert sorted(result["prepared_removed"]) == ["prepared/contained-10", "prepared/contained-3", "prepared/contained-9"]
     assert not old.exists() and not plain.exists() and not plain_file.exists() and young.exists() and other.exists(), "`prepared/<run id>` is not this rule's"
     assert "prepared_removed" not in upkeep.sweep_runs(ctx, now=now, days=30)
+
+
+def test_a_prepared_folder_that_could_not_be_removed_is_reported_as_a_problem(tmp_path, monkeypatch):
+    now = time.time()
+    ctx = fake_ctx(tmp_path)
+    data = Path(ctx["cfg"]["data_dir"])
+    stuck, fine = data / "prepared" / "contained-1", data / "prepared" / "contained-2"
+    for folder in (stuck, fine):
+        (folder / RECORDING).mkdir(parents=True)
+        reage(folder, 3, now)
+    real = upkeep.remove_in
+    monkeypatch.setattr(upkeep, "remove_in", lambda fd, name: False if name == "contained-1" else real(fd, name))
+    result = upkeep.sweep_runs(ctx, now=now, days=30)
+    assert result["prepared_problems"] == ["prepared/contained-1"] and result["prepared_removed"] == ["prepared/contained-2"] and stuck.exists() and not fine.exists()
+    monkeypatch.undo()
+    assert "prepared_problems" not in upkeep.sweep_runs(ctx, now=now, days=30) and not stuck.exists()
 
 
 def test_the_prepared_sweep_never_follows_a_link(tmp_path):

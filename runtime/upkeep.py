@@ -90,7 +90,7 @@ FINISHED = ("done", "cancelled")           # the states of a task that cannot ru
 CONTAINERS_ENV = "OPENHORA_UPKEEP_CONTAINERS"   # `off`: the sweep of orphan containers is skipped
 DAY = 86400.0
 STORYBOARD_FOLDERS, STORYBOARD_DAYS = ("media", "storyboards"), 30       # a drawn storyboard (V5-1) is kept 30 days from its last use
-RECORDING_COPY_DAYS = 1      # VQ-P8b: a contained run's copy of a recording's transcript and intonation (path_rule.RECORDING_DIR) outlives its run by a day at most: the caller removes it when the run ends, this is the crash's net, so a copy never outlives the media store's own 7-day rule by more than a day
+RECORDING_COPY_DAYS = 1      # VQ-P8b: the age, from its marker, at which the net clears a marked contained run's `cwd` (a recording's transcript and intonation, and the run's git objects). The caller removes it when the run ends; this is the net for a crash, run at the dispatcher's round (at most hourly), so "a day" is the first round after a day
 PREPARED_DIR, PREPARED_PREFIX, PREPARED_DAYS = "prepared", "contained-", 1      # VQ-P8b: `<data_dir>/prepared/contained-<n>/` holds the files written for one contained run (`ops_media_recording.bind` writes a recording's words there); its caller removes it in a `finally`, and a folder a crash left goes after a day: it is written only by the runtime, on the host, and never read by a run, so a day is far longer than any run
 ATTEMPT_FOLDER = re.compile(r"(?:failed|early-end|paused|before-resume)-[0-9]+")      # what the lab sets aside beside <run>/cwd (evals/execution.py KEPT_PREFIXES)
 STORYBOARD_KEY = re.compile(r"[0-9a-f]{16}")
@@ -384,7 +384,7 @@ def _sweep_base(ctx, data_fd, base: str, store_rows: bool, now: float, days: int
 
 def _sweep_prepared(data_fd: int, now: float, dry_run: bool, out: dict) -> None:
     """Remove the folders `<data_dir>/prepared/contained-*` that nothing touched for PREPARED_DAYS (a crash left them: the caller removes its own in a `finally`). Opened from the data folder's descriptor
-    with O_NOFOLLOW, a link is neither entered nor followed (it is unlinked, as `remove_in` does); the folders of the other runs (`prepared/<run id>/`) are not this rule's. Listed in `out["prepared_removed"]`."""
+    with O_NOFOLLOW, a link is neither entered nor followed (it is unlinked, as `remove_in` does); the folders of the other runs (`prepared/<run id>/`) are not this rule's. Listed in `out["prepared_removed"]`; one that could not be removed completely in `out["prepared_problems"]`."""
     try:
         before = os.stat(PREPARED_DIR, dir_fd=data_fd, follow_symlinks=False)
         base_fd = _open_dir(data_fd, PREPARED_DIR, before)
@@ -406,6 +406,8 @@ def _sweep_prepared(data_fd: int, now: float, dry_run: bool, out: dict) -> None:
                 continue
             if dry_run or remove_in(base_fd, name):
                 out.setdefault("prepared_removed", []).append(os.path.join(PREPARED_DIR, name))
+            else:
+                out.setdefault("prepared_problems", []).append(os.path.join(PREPARED_DIR, name))
     finally:
         os.close(base_fd)
 

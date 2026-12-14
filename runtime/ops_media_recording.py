@@ -20,6 +20,8 @@ The caller owns `prepared_dir` and the run's folder `dest`: it reads the run's a
 `unbind` removes the whole `cwd` of the run (its git objects hold the files too). `ops_contained.execute(..., recording=pairs)` marks the run folder, so that the upkeep removes what a crash left after a
 day (`upkeep.RECORDING_COPY_DAYS`), and checks after the copy-in that the run got the bytes that were scanned. Only `outputs/stream.jsonl` stays, for `run_retention_days`.
 
+`prepared_dir` must be `<data_dir>/prepared/contained-<n>` (its real path), the one place the upkeep's crash net covers: any other is refused with `recording_not_written` before anything is read or written.
+
 Errors are `core.OpsError` (code 1) whose message starts with a closed code: `recording_transcript_missing`, `recording_prosody_missing`, `recording_unreadable`, `recording_not_written`.
 Standard library only. Runs on Python 3.9.
 """
@@ -62,6 +64,10 @@ def bind(ctx: dict, rid: str, prepared_dir: str) -> list:
     """Hand the recording's transcript and intonation to a run: [(source, rel)] for the two files written under `prepared_dir`; see the module's docstring."""
     ops_media_consent.require(ctx, ["transcript", "intonation"])
     data_dir = ctx["cfg"]["data_dir"]
+    real = os.path.realpath(prepared_dir)
+    if os.path.dirname(real) != os.path.realpath(os.path.join(data_dir, "prepared")) or not os.path.basename(real).startswith(upkeep.PREPARED_PREFIX):
+        # the upkeep's net covers `<data_dir>/prepared/contained-*` and nothing else, so the words are written nowhere else
+        raise _fail("recording_not_written", "the prepared folder is not <data_dir>/prepared/contained-<n>")
     transcript = _read(data_dir, rid, TRANSCRIPT_NAMES, "recording_transcript_missing")
     prosody = _read(data_dir, rid, (PROSODY_NAME,), "recording_prosody_missing")
     pairs = []
