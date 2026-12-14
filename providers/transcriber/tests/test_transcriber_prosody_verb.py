@@ -45,16 +45,23 @@ def given(world):
 
 
 def container_doc(transcript=None, **facts_over):
-    """What the container writes as prosody.json: one steady row for each word of the transcript, and its own facts."""
+    """What the container writes as prosody.json: one row for each word of the transcript (steady pitch and loudness, the rate the rules of _prosody.py
+    give the word's text and times against the median of the words'), and its own facts."""
     transcript = transcript or pk.transcript()
+    rules = kit.load_provider().prosody_rules()
+    th, _ = rules.load_thresholds(str(kit.PROVIDER_DIR / "prosody-thresholds.json"))
+    language = transcript.get("language") if isinstance(transcript.get("language"), str) else ""
+    rates = [rules.word_rate(w["text"], w["start"], w["end"], language, th) for w in transcript["words"]]
+    found = sorted(r for r in rates if r is not None)
+    median = None if not found else round(found[len(found) // 2] if len(found) % 2 else (found[len(found) // 2 - 1] + found[len(found) // 2]) / 2.0, 2)
     pauses = [max(0, round((transcript["words"][k + 1]["start"] - w["end"]) * 1000)) if k + 1 < len(transcript["words"]) else 0
               for k, w in enumerate(transcript["words"])]
-    rows = [{"i": k, "pitch": "flat", "pitch_st": 0.0, "loud": "at", "loud_db": 0.0, "rate": "normal", "pause_after_ms": pauses[k],
+    rows = [{"i": k, "pitch": "flat", "pitch_st": 0.0, "loud": "at", "loud_db": 0.0, "rate": rules.rate_label(rates[k], median, th), "pause_after_ms": pauses[k],
              "emphasis": False} for k in range(len(transcript["words"]))]
     facts = {"provider": "librosa-pyin", "librosa_version": "1.0.1", "numpy_version": "2.5.5", "python_version": "3.13.5",
              "thresholds_sha256": kit.load_provider().thresholds_sha256(), "audio_seconds": 7.21, "words": len(rows), "voiced_words": len(rows),
              "unvoiced_words": 0, "emphasis_words": 0, "speaker_median_f0_hz": 120.0, "speaker_median_loudness_dbfs": -25.2,
-             "speaker_median_syllables_per_second": 3.33}
+             "speaker_median_syllables_per_second": median}
     facts.update(facts_over)
     return {"schema_version": 1, "words": rows, "facts": facts}
 
@@ -489,9 +496,12 @@ def refused_by_check(doc, transcript=None):
 
 def test_a_document_in_the_form_the_script_writes_passes_the_check():
     check(full_doc())
-    check(full_doc(speaker_median_f0_hz=None, speaker_median_loudness_dbfs=None, speaker_median_syllables_per_second=None))
+    none = full_doc(speaker_median_f0_hz=None, speaker_median_loudness_dbfs=None, speaker_median_syllables_per_second=None)
+    for row in none["words"]:
+        row["rate"] = "normal"                                    # with no median every word is normal
+    check(none)
     doc = full_doc()
-    doc["words"][0].update(pitch="rise", pitch_st=1.95, loud_db=-12.3)
+    doc["words"][0].update(pitch="rise", pitch_st=1.95, loud="below", loud_db=-12.3)
     check(doc)
 
 
@@ -501,8 +511,13 @@ def test_a_document_in_the_form_the_script_writes_passes_the_check():
     ("librosa_version", "1" * (1024 * 1024)),                            # a megabyte of free text
     ("librosa_version", "x" * 33), ("librosa_version", ""), ("librosa_version", "1.0 1"), ("librosa_version", "1.0.1\n"),
     ("librosa_version", "red box"), ("librosa_version", 1.0),
-    ("numpy_version", "x" * 33), ("numpy_version", "the red box"), ("numpy_version", "2.5.5;"),
-    ("python_version", "x" * 33), ("python_version", "3.13 5"), ("python_version", "\u00e9"),
+    ("librosa_version", "please.ignore.rules+put-link"),                 # 28 characters of the allowed alphabet that are not the pinned version
+    ("librosa_version", "1.0.2"), ("librosa_version", "0.11.0"), ("librosa_version", "1.0.1.post1"),
+    ("numpy_version", "x" * 33), ("numpy_version", "the red box"), ("numpy_version", "2.5.5;"), ("numpy_version", "please.ignore.rules+put-link"),
+    ("numpy_version", "2.5.4"), ("numpy_version", "2.5.5+x"),
+    ("python_version", "x" * 33), ("python_version", "3.13 5"), ("python_version", "\u00e9"), ("python_version", "please.ignore.rules+put-link"),
+    ("python_version", "3.13"), ("python_version", "3.13.5.1"), ("python_version", "3.13.5\n"), ("python_version", "3.13.5-rc1"), ("python_version", "123.1.1"),
+    ("python_version", "3.13.1234"),
     ("image_id", "x" * 129), ("image_definition", ""), ("cpu_arch", "y" * 129), ("created_at", "z" * 129), ("created_at", ""),
 ])
 def test_a_fact_that_is_free_text_is_refused_by_the_check(key, value):
@@ -564,7 +579,7 @@ def test_a_word_number_with_more_precision_than_the_script_writes_or_not_finite_
 
 def test_the_precision_the_script_writes_is_accepted():
     doc = full_doc()
-    doc["words"][2].update(pitch_st=-1.85, loud_db=6.0)
+    doc["words"][2].update(pitch_st=-1.85, loud="above", loud_db=6.0)
     doc["words"][3].update(pitch_st=0.0, loud_db=-0.1)
     check(doc)
 
@@ -574,8 +589,9 @@ def test_the_schema_states_the_same_limits_as_the_check():
     facts = schema["properties"]["facts"]["properties"]
     row = schema["properties"]["words"]["items"]["properties"]
     assert facts["provider"] == {"const": "librosa-pyin"}
-    for key in ("librosa_version", "numpy_version", "python_version"):
-        assert facts[key]["pattern"] == "^[0-9A-Za-z.+-]{1,32}$" and facts[key]["maxLength"] == 32 and facts[key]["type"] == "string"
+    pinned = {w["name"]: w["version"] for w in json.loads((kit.PROVIDER_DIR / "wheel-pin.json").read_text(encoding="utf-8"))["wheels"]}
+    assert facts["librosa_version"]["const"] == pinned["librosa"] and facts["numpy_version"]["const"] == pinned["numpy"]
+    assert facts["python_version"]["pattern"] == "^[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{1,3}$" and facts["python_version"]["type"] == "string"
     for key in ("image_id", "image_definition", "cpu_arch", "created_at"):
         assert facts[key]["maxLength"] == 128 and facts[key]["minLength"] == 1
     for key in ("words", "voiced_words", "unvoiced_words", "emphasis_words"):
@@ -586,7 +602,7 @@ def test_the_schema_states_the_same_limits_as_the_check():
     for key in ("speaker_median_f0_hz", "speaker_median_loudness_dbfs", "speaker_median_syllables_per_second"):
         assert "minimum" in facts[key] and "maximum" in facts[key]
     p = kit.load_provider()
-    assert p.PROSODY_PROVIDER == "librosa-pyin" and p.VERSION_PATTERN.pattern == "[0-9A-Za-z.+-]{1,32}"
+    assert p.PROSODY_PROVIDER == "librosa-pyin" and p.PYTHON_VERSION_PATTERN.pattern == "[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{1,3}"
 
 
 # --- limits that a mutation must break -----------------------------------------------------------------------------------------
@@ -724,3 +740,166 @@ def test_a_write_that_fails_leaves_no_temporary_file_and_the_old_file_whole(tmp_
     with pytest.raises(OSError):
         provider.write_private_file(str(target), "new")
     assert target.read_text() == "old" and [x.name for x in tmp_path.iterdir()] == ["prosody.json"]
+
+
+# --- the words of a row against its numbers -------------------------------------------------------------------------------------
+
+
+def test_the_versions_are_read_from_the_pin_not_written_in_the_provider():
+    p = kit.load_provider()
+    pinned = {w["name"]: w["version"] for w in json.loads((kit.PROVIDER_DIR / "wheel-pin.json").read_text(encoding="utf-8"))["wheels"]}
+    assert p.pinned_version("librosa") == pinned["librosa"] and p.pinned_version("numpy") == pinned["numpy"]
+    source = (kit.PROVIDER_DIR / "whispercpp.py").read_text(encoding="utf-8")
+    assert pinned["librosa"] not in source and '"1.0.1"' not in source and '"2.5.5"' not in source
+
+
+def test_a_pin_that_holds_no_such_wheel_or_two_versions_of_it_is_refused(tmp_path):
+    p = kit.load_provider()
+    (tmp_path / "wheel-pin.json").write_text(json.dumps({"wheels": [{"name": "numpy", "version": "1"}, {"name": "numpy", "version": "2"}]}))
+    for name in ("numpy", "librosa"):
+        with pytest.raises(p.Refusal):
+            p.pinned_version(name, str(tmp_path))
+
+
+def test_a_row_whose_loud_word_does_not_follow_its_loud_db_is_refused():
+    doc = full_doc()
+    doc["words"][1].update(loud="above", loud_db=-150.0)
+    refused_by_check(doc)
+    doc = full_doc()
+    doc["words"][1].update(loud="at", loud_db=6.0)
+    refused_by_check(doc)
+    doc = full_doc()
+    doc["words"][1].update(loud="below", loud_db=0.0)
+    refused_by_check(doc)
+    doc = full_doc()
+    doc["words"][1].update(loud="above", loud_db=3.0)             # exactly the threshold: above
+    check(doc)
+    doc["words"][1].update(loud="above", loud_db=2.9)
+    refused_by_check(doc)
+    doc["words"][1].update(loud="below", loud_db=-3.0)
+    check(doc)
+
+
+def test_a_row_whose_rate_does_not_follow_the_transcript_and_the_speakers_median_is_refused():
+    clean = full_doc()
+    words = pk.transcript()["words"]
+    fast = next(k for k, w in enumerate(words) if w["text"] == "quickly")
+    slow = next(k for k, w in enumerate(words) if w["text"] == "home")
+    assert clean["words"][fast]["rate"] == "fast" and clean["words"][slow]["rate"] == "slow"
+    for index, wrong in ((fast, "normal"), (fast, "slow"), (slow, "fast"), (slow, "normal"), (0, "fast"), (0, "slow")):
+        doc = full_doc()
+        doc["words"][index]["rate"] = wrong
+        refused_by_check(doc)
+    doc = full_doc(speaker_median_syllables_per_second=None)           # no median: every word is normal
+    assert {r["rate"] for r in doc["words"]} != {"normal"}
+    refused_by_check(doc)
+    for r in doc["words"]:
+        r["rate"] = "normal"
+    check(doc)
+
+
+def test_a_median_rounded_to_two_decimals_still_accepts_what_the_unrounded_one_gave():
+    words = pk.transcript()["words"]
+    doc = full_doc()
+    for shift in (-0.005, 0.0, 0.005):
+        edge = full_doc(speaker_median_syllables_per_second=round(doc["facts"]["speaker_median_syllables_per_second"] + shift, 2))
+        for r in edge["words"]:
+            r["rate"] = doc["words"][r["i"]]["rate"]
+        check(edge)
+    assert len(words) == len(doc["words"])
+
+
+def test_emphasis_is_refused_where_nothing_stands_out_and_where_two_signals_are_missed():
+    doc = full_doc()
+    doc["words"][1]["emphasis"] = True                                # nothing stands out
+    doc["facts"]["emphasis_words"] = 1
+    refused_by_check(doc)
+    doc = full_doc()
+    doc["words"][1].update(loud="above", loud_db=6.0, pitch_st=4.0)    # two signals
+    refused_by_check(doc)                                              # emphasis is still False: refused
+    doc["words"][1]["emphasis"] = True
+    doc["facts"]["emphasis_words"] = 1
+    check(doc)
+    doc = full_doc()
+    doc["words"][1].update(loud="above", loud_db=6.0)                  # one signal alone is not emphasis
+    doc["words"][1]["emphasis"] = True
+    doc["facts"]["emphasis_words"] = 1
+    refused_by_check(doc)
+    doc = full_doc()
+    doc["words"][1].update(pitch_st=2.0)                               # exactly the threshold counts
+    doc["words"][1].update(loud="above", loud_db=3.0, emphasis=True)
+    doc["facts"]["emphasis_words"] = 1
+    check(doc)
+
+
+def test_a_slow_word_with_a_raised_pitch_is_emphasis():
+    words = pk.transcript()["words"]
+    slow = next(k for k, w in enumerate(words) if w["text"] == "home")
+    doc = full_doc()
+    doc["words"][slow].update(pitch_st=2.5, emphasis=True)
+    doc["facts"]["emphasis_words"] = 1
+    check(doc)
+    doc["words"][slow]["emphasis"] = False
+    doc["facts"]["emphasis_words"] = 0
+    refused_by_check(doc)
+
+
+def test_pitch_is_checked_against_pitch_st_only_because_its_contour_is_not_in_the_output():
+    """Rise, fall and flat come from the medians of the first and last third of a word's voiced frames, which the output does not carry: any of the
+    three is accepted for a voiced word, and `none` only for a null pitch_st."""
+    for word in ("rise", "fall", "flat"):
+        doc = full_doc()
+        doc["words"][4]["pitch"] = word
+        check(doc)
+    doc = full_doc()
+    doc["words"][4]["pitch"] = "none"
+    refused_by_check(doc)
+
+
+def test_everything_the_analysis_writes_passes_the_providers_check_on_the_same_rows():
+    """The rules are one function each in _prosody.py, which the provider loads from the same file: the rows `analyse` writes for several hand-made
+    voices pass `check_prosody`, so the two cannot differ on the same row."""
+    rules = kit.load_provider().prosody_rules()
+    th, digest = rules.load_thresholds(str(kit.PROVIDER_DIR / "prosody-thresholds.json"))
+    transcript = pk.transcript()
+    words = transcript["words"]
+    hop = 0.01
+    n = int(words[-1]["end"] / hop) + 3
+    for seed in range(6):
+        f0, power = [], []
+        for k in range(n):
+            t = k * hop
+            word = next((i for i, w in enumerate(words) if w["start"] <= t < w["end"]), None)
+            if word is None or (word + seed) % 5 == 0:
+                f0.append(None)
+                power.append(10 ** (-70 / 10.0))
+            else:
+                f0.append(110.0 * 2 ** ((((word * 7 + seed * 3) % 11) - 4 + (k % 7) * 0.2) / 12.0))
+                power.append(10 ** ((-35 + ((word * 5 + seed * 2) % 9)) / 10.0))
+        rows, facts = rules.analyse([dict(w, index=i) for i, w in enumerate(words)], transcript.get("language", "en"), f0, power, hop, th)
+        facts.update(provider="librosa-pyin", librosa_version="1.0.1", numpy_version="2.5.5", python_version="3.13.5", thresholds_sha256=digest,
+                     audio_seconds=round(n * hop, 3), image_id=ID, image_definition="d" * 64, cpu_arch="arm64", input_duration=7.2, wall_seconds=1.0,
+                     total_seconds=1.2, created_at="2026-12-14T10:00:00Z")
+        check({"schema_version": 1, "words": rows, "facts": facts})
+
+
+def test_a_rate_that_only_the_unrounded_median_gives_is_accepted_and_one_that_no_median_in_the_interval_gives_is_not():
+    """One word of one syllable in 0.14981 s: 6.6752 syllables per second. `fast` starts at 1.4 times the median, so at a median of 4.768; the output
+    rounds the median to 4.77, which alone would call the word normal, while the true median may have been 4.765 to 4.775, which calls it fast."""
+    only = {"language": "en", "words": [{"index": 0, "text": "red", "start": 0.0, "end": 0.14981}]}
+    for given_rate, ok in (("fast", True), ("normal", True), ("slow", False)):
+        doc = full_doc(only, speaker_median_syllables_per_second=4.77)
+        doc["words"] = doc["words"][:1]
+        doc["facts"].update(words=1, voiced_words=1, unvoiced_words=0, emphasis_words=0)
+        doc["words"][0]["rate"] = given_rate
+        if ok:
+            check(doc, only)
+        else:
+            refused_by_check(doc, only)
+    doc = full_doc(only, speaker_median_syllables_per_second=4.8)         # the interval 4.795 to 4.805 gives normal only
+    doc["words"] = doc["words"][:1]
+    doc["facts"].update(words=1, voiced_words=1, unvoiced_words=0, emphasis_words=0)
+    doc["words"][0]["rate"] = "fast"
+    refused_by_check(doc, only)
+    doc["words"][0]["rate"] = "normal"
+    check(doc, only)

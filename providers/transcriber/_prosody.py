@@ -207,6 +207,33 @@ def contour(voiced, hop, speaker_hz, th):
     return "flat", move
 
 
+def loud_label(loud_db, th):
+    """`above`, `at` or `below`: the word's loudness against the speaker's median, at the threshold or more away. The provider (whispercpp.py) calls
+    this too, to check a row of the output against its own numbers."""
+    return "above" if loud_db >= th["loud_delta_db"] else "below" if loud_db <= -th["loud_delta_db"] else "at"
+
+
+def word_rate(text, start, end, language, th):
+    """Syllables per second of one word, or None for a word too short to say anything or with no syllable."""
+    duration = end - start
+    syllables = count_syllables(text, language)
+    return syllables / duration if duration >= th["min_rate_word_s"] and syllables > 0 else None
+
+
+def rate_label(rate, speaker_rate, th):
+    """`fast`, `normal` or `slow`: the word's rate against the speaker's median (normal when either is missing)."""
+    if rate is None or not speaker_rate:
+        return "normal"
+    ratio = rate / speaker_rate
+    return "fast" if ratio >= th["rate_fast_ratio"] else "slow" if ratio <= th["rate_slow_ratio"] else "normal"
+
+
+def is_emphasis(pitch_st, loud, rate, th):
+    """True when at least `emphasis_min_signals` of: the pitch is `emphasis_pitch_st` or more above the median, the loudness is above, the rate is slow."""
+    signals = (pitch_st is not None and pitch_st >= th["emphasis_pitch_st"]) + (loud == "above") + (rate == "slow")
+    return signals >= th["emphasis_min_signals"]
+
+
 def analyse(words, language, f0, power, hop, th):
     """The per-word measurements. `words` is [{"index", "text", "start", "end"}] in order (seconds); `f0` is the fundamental frequency of
     each frame in Hz, None where the frame is unvoiced; `power` is the mean power of each frame; both are indexed by frame, the frame k
@@ -232,9 +259,7 @@ def analyse(words, language, f0, power, hop, th):
 
     rates = []
     for w in words:
-        duration = w["end"] - w["start"]
-        syllables = count_syllables(w["text"], language)
-        rates.append(syllables / duration if duration >= th["min_rate_word_s"] and syllables > 0 else None)
+        rates.append(word_rate(w["text"], w["start"], w["end"], language, th))
     speaker_rate = median([r for r in rates if r is not None])
 
     rows, counts = [], {"voiced_words": 0, "unvoiced_words": 0, "emphasis_words": 0}
@@ -248,14 +273,10 @@ def analyse(words, language, f0, power, hop, th):
             pitch, pitch_st = "none", None
             counts["unvoiced_words"] += 1
         loud_db = round(loud_abs[k] - speaker_loud, 1)
-        loud = "above" if loud_db >= th["loud_delta_db"] else "below" if loud_db <= -th["loud_delta_db"] else "at"
-        rate = "normal"
-        if rates[k] is not None and speaker_rate:
-            ratio = rates[k] / speaker_rate
-            rate = "fast" if ratio >= th["rate_fast_ratio"] else "slow" if ratio <= th["rate_slow_ratio"] else "normal"
+        loud = loud_label(loud_db, th)
+        rate = rate_label(rates[k], speaker_rate, th)
         gap = round((words[k + 1]["start"] - w["end"]) * 1000) if k + 1 < len(words) else 0
-        signals = (pitch_st is not None and pitch_st >= th["emphasis_pitch_st"]) + (loud == "above") + (rate == "slow")
-        emphasis = signals >= th["emphasis_min_signals"]
+        emphasis = is_emphasis(pitch_st, loud, rate, th)
         counts["emphasis_words"] += emphasis
         rows.append({"i": w["index"], "pitch": pitch, "pitch_st": pitch_st, "loud": loud, "loud_db": loud_db, "rate": rate,
                      "pause_after_ms": max(0, gap), "emphasis": emphasis})

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "prosody.json",
-  "description": "How each word of a transcript was spoken, measured by code (librosa's pyin for pitch, frame power for loudness, syllables counted from the text for rate): one row for each word of the transcript, in its order, keyed by the word's index. Written by providers/transcriber/whispercpp.py (the verb prosody, the class transcriber:speech) from a recording and the transcript of the same recording. No audio sample and no word text is in it. Loudness and pitch are relative to the speaker's own median over the recording, never absolute. The thresholds that turn the measurements into words are in prosody-thresholds.json; the sha256 of that file is in facts. Every number is a finite JSON number (NaN and Infinity are not JSON), written at the precision it is given here (pitch_st and the f0 median to 2 decimals, loud_db and the loudness median to 1), so that no free precision carries anything else. The checks that a schema cannot say (the rows are the transcript's words in order, pause_after_ms equals the gap in the transcript, the counts equal the rows) are in check_prosody.",
+  "description": "How each word of a transcript was spoken, measured by code (librosa's pyin for pitch, frame power for loudness, syllables counted from the text for rate): one row for each word of the transcript, in its order, keyed by the word's index. Written by providers/transcriber/whispercpp.py (the verb prosody, the class transcriber:speech) from a recording and the transcript of the same recording. No audio sample and no word text is in it. Loudness and pitch are relative to the speaker's own median over the recording, never absolute. The thresholds that turn the measurements into words are in prosody-thresholds.json; the sha256 of that file is in facts. Every number is a finite JSON number (NaN and Infinity are not JSON), written at the precision it is given here (pitch_st and the f0 median to 2 decimals, loud_db and the loudness median to 1), so that no free precision carries anything else. The words of each row are recomputed from its numbers by the rules of _prosody.py: loud from loud_db, rate from the transcript and the speaker's median, emphasis from the row's own signals (pitch is checked only against pitch_st: its rise, fall or flat comes from data that is not in the output). The checks that a schema cannot say (the rows are the transcript's words in order, pause_after_ms equals the gap in the transcript, the counts equal the rows) are in check_prosody.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "words", "facts"],
@@ -31,9 +31,9 @@
       "required": ["provider", "librosa_version", "numpy_version", "python_version", "thresholds_sha256", "audio_seconds", "words", "voiced_words", "unvoiced_words", "emphasis_words", "speaker_median_f0_hz", "speaker_median_loudness_dbfs", "speaker_median_syllables_per_second", "image_id", "image_definition", "cpu_arch", "input_duration", "wall_seconds", "total_seconds", "created_at"],
       "properties": {
         "provider": {"const": "librosa-pyin"},
-        "librosa_version": {"type": "string", "pattern": "^[0-9A-Za-z.+-]{1,32}$", "maxLength": 32},
-        "numpy_version": {"type": "string", "pattern": "^[0-9A-Za-z.+-]{1,32}$", "maxLength": 32},
-        "python_version": {"type": "string", "pattern": "^[0-9A-Za-z.+-]{1,32}$", "maxLength": 32},
+        "librosa_version": {"const": "1.0.1", "description": "The version wheel-pin.json pins; check_prosody reads it from that file."},
+        "numpy_version": {"const": "2.5.5", "description": "The version wheel-pin.json pins; check_prosody reads it from that file."},
+        "python_version": {"type": "string", "pattern": "^[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{1,3}$", "maxLength": 9},
         "thresholds_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The sha256 of prosody-thresholds.json that the run used."},
         "audio_seconds": {"type": "number", "minimum": 0, "exclusiveMaximum": 1000000, "multipleOf": 0.001},
         "words": {"type": "integer", "minimum": 0},

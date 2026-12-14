@@ -82,6 +82,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import math
@@ -1076,6 +1077,9 @@ LOUDS = ("above", "at", "below")
 RATES = ("fast", "normal", "slow")
 PROSODY_PROVIDER = "librosa-pyin"
 VERSION_PATTERN = re.compile(r"[0-9A-Za-z.+-]{1,32}")
+PYTHON_VERSION_PATTERN = re.compile(r"[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,3}")
+PIN_FILE = "wheel-pin.json"
+_prosody_module = None
 PROSODY_WORD_KEYS = ("i", "pitch", "pitch_st", "loud", "loud_db", "rate", "pause_after_ms", "emphasis")
 PROSODY_DOCUMENT_KEYS = {"schema_version", "words", "facts"}
 # What the container writes into facts (_prosody.py) and what the provider adds (prosody.schema.json names both).
@@ -1098,6 +1102,27 @@ def pauses_of(transcript):
     """The pause after each word, in ms, from the transcript alone: the gap to the next word's start, never negative, 0 for the last."""
     words = transcript["words"]
     return [max(0, round((words[k + 1]["start"] - w["end"]) * 1000)) if k + 1 < len(words) else 0 for k, w in enumerate(words)]
+
+
+def prosody_rules():
+    """The module `_prosody.py` of this folder (the program the container runs), loaded from its file: its labelling rules are the ones the provider
+    checks the output against. It imports numpy and librosa only inside the functions that measure audio, so loading it needs neither."""
+    global _prosody_module
+    if _prosody_module is None:
+        spec = importlib.util.spec_from_file_location("openhora_transcriber_prosody_rules", os.path.join(HERE, "_prosody.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _prosody_module = module
+    return _prosody_module
+
+
+def pinned_version(name, folder=HERE):
+    """The version of the wheel `name` that wheel-pin.json pins (the same for both architectures), read from the file, never written here."""
+    with open(os.path.join(folder, PIN_FILE), encoding="utf-8") as f:
+        versions = {w["version"] for w in json.load(f)["wheels"] if w["name"] == name}
+    if len(versions) != 1:
+        raise Refusal("failed", f"{PIN_FILE} does not pin exactly one version of {name}")
+    return versions.pop()
 
 
 def check_prosody(doc, transcript, thresholds_hash):
@@ -1134,8 +1159,9 @@ def check_prosody(doc, transcript, thresholds_hash):
          and facts["emphasis_words"] == emphasis, "the facts' counts equal the rows")
     need(facts["thresholds_sha256"] == thresholds_hash, "the thresholds the container used are this folder's")
     need(facts["provider"] == PROSODY_PROVIDER, "fact provider")
-    for key in ("librosa_version", "numpy_version", "python_version"):
-        need(isinstance(facts[key], str) and VERSION_PATTERN.fullmatch(facts[key]) is not None, f"fact {key}")
+    for key, wheel in (("librosa_version", "librosa"), ("numpy_version", "numpy")):
+        need(isinstance(facts[key], str) and facts[key] == pinned_version(wheel), f"fact {key} is the version the pin names")
+    need(isinstance(facts["python_version"], str) and PYTHON_VERSION_PATTERN.fullmatch(facts["python_version"]) is not None, "fact python_version")
     for key in ("image_id", "image_definition", "cpu_arch", "created_at"):
         need(isinstance(facts[key], str) and 0 < len(facts[key]) <= 128, f"fact {key}")
     need(decimals(facts["audio_seconds"], 3) and 0 <= facts["audio_seconds"] < 10 ** 6, "fact audio_seconds")
@@ -1144,6 +1170,26 @@ def check_prosody(doc, transcript, thresholds_hash):
     for key, places, low, high in (("speaker_median_f0_hz", 2, 0, 20000), ("speaker_median_loudness_dbfs", 1, -200, 200),
                                    ("speaker_median_syllables_per_second", 2, 0, 1000)):
         need(facts[key] is None or (decimals(facts[key], places) and low <= facts[key] <= high), f"fact {key}")
+    recompute_labels(rows, facts, transcript, need)
+
+
+def recompute_labels(rows, facts, transcript, need):
+    """The words of each row, recomputed from its own numbers and the thresholds file by the rules of _prosody.py (the same functions the container
+    ran), so that a row cannot say `above` for a loudness of -150 dB or `emphasis` where nothing stands out. Three of the four are exact: `loud`
+    (from loud_db), `rate` (from the transcript's text and times and the speaker's median in the facts; that median is rounded to 2 decimals in the
+    output, so a rate is accepted when it is what the median gives anywhere in its rounding interval) and `emphasis` (from the row's pitch_st, loud
+    and rate). `pitch` is not recomputed beyond its agreement with pitch_st: rise, fall and flat come from the medians of the first and the last
+    third of the word's voiced frames, which are not in the output (pitch_st is the median of the whole word)."""
+    rules = prosody_rules()
+    th, _ = rules.load_thresholds(os.path.join(HERE, THRESHOLDS_FILE))
+    language = transcript.get("language") if isinstance(transcript.get("language"), str) else ""
+    median_rate = facts["speaker_median_syllables_per_second"]
+    spread = [median_rate] if median_rate is None else [median_rate - 0.005, median_rate + 0.005]
+    for k, (row, word) in enumerate(zip(rows, transcript["words"])):
+        need(row["loud"] == rules.loud_label(row["loud_db"], th), f"row {k} loud is what loud_db gives")
+        rate = rules.word_rate(word["text"], word["start"], word["end"], language, th)
+        need(row["rate"] in {rules.rate_label(rate, m, th) for m in spread}, f"row {k} rate is what the transcript and the speaker's median give")
+        need(row["emphasis"] == rules.is_emphasis(row["pitch_st"], row["loud"], row["rate"], th), f"row {k} emphasis is what its signals give")
 
 
 def write_private_file(path, blob):
