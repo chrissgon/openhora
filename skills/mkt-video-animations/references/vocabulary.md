@@ -65,7 +65,7 @@ Positions: bottom, center.
 
 ## Transitions (the `transition` edit)
 
-Kinds: glitch, bloom, zoom_blur, blur_to_card, dip, slide, zoom. Kinds drawn on the join itself: glitch, bloom, zoom_blur, blur_to_card, dip (anchored by `word` or `beat`). Kinds that only a beat can carry: slide, zoom (anchored by `beat`).
+Kinds: glitch, bloom, zoom_blur, blur_to_card, dip, slide, zoom. Kinds drawn on the join itself: glitch, bloom, zoom_blur, blur_to_card, dip (anchored by `word` or `beat`). Kinds that only a beat can carry: slide, zoom (anchored by `beat`, and only a beat whose preset is `cutaway`: a script beat of that preset, or an `animation` of a block of that preset placed earlier in the list).
 
 ## Effects (the `effect` edit: `kind`, `word_from`, `word_to`)
 

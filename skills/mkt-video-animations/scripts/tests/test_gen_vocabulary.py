@@ -8,7 +8,8 @@ SKILL = Path(__file__).resolve().parents[2]
 ROOT = SKILL.parents[1]
 SCRIPT = SKILL / "scripts" / "gen_vocabulary.py"
 SOURCES = ["--catalogue", str(ROOT / "providers/renderer/blocks/catalogue.json"), "--presets", str(ROOT / "shared/references/video-presets.json"),
-           "--renderer-presets", str(ROOT / "providers/renderer/renderer-presets.json"), "--captions", str(ROOT / "runtime/captions.py")]
+           "--renderer-presets", str(ROOT / "providers/renderer/renderer-presets.json"), "--captions", str(ROOT / "runtime/captions.py"),
+           "--edl", str(ROOT / "providers/renderer/_edl.py")]
 
 
 def run(out_dir, *extra):

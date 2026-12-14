@@ -738,6 +738,15 @@
    3,
    80
   ],
+  "show_refused_categories": [
+   "Cc",
+   "Cf",
+   "Cn",
+   "Co",
+   "Cs",
+   "Zl",
+   "Zp"
+  ],
   "slots_max": 6
  },
  "ops": {
@@ -873,6 +882,7 @@
    "glitch": 1,
    "zoom_blur": 1
   },
+  "page_beat_preset": "cutaway",
   "page_kinds": [
    "slide",
    "zoom"

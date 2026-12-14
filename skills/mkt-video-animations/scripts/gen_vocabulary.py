@@ -7,13 +7,15 @@ given by flag: this script never looks for them.
 
 Usage:
   python3 gen_vocabulary.py --catalogue <catalogue.json> --presets <video-presets.json> \\
-      --renderer-presets <renderer-presets.json> --captions <captions.py> --out-dir <folder>
+      --renderer-presets <renderer-presets.json> --captions <captions.py> --edl <_edl.py> --out-dir <folder>
   python3 gen_vocabulary.py ... --out-dir <folder> --check
 
   --catalogue          the renderer's block catalogue (each block's id, kind, parameters and `use_when`)
   --presets            the closed vocabulary of the script's animations (icons, palette, limits)
   --renderer-presets   the renderer's defaults (transitions, effects, zoom, punch, audio, caption)
   --captions           the review's module: read as text (never imported) for its closed lists, `OPS` first
+  --edl                the renderer's edit-list module: read as text (never imported) for the page transitions and the one
+                       preset of a beat that may carry them (the rule of `check_transitions`)
   --out-dir            where the two files are written, or, with --check, where they are compared
   --check              write nothing; exit 1 when a committed file differs from what would be written
 
@@ -36,7 +38,7 @@ DROPPED_KEYS = {"animation": {"id", "remove"}, "effect": {"id", "remove"}, "tran
                 "caption": {"clear"}, "zoom": {"clear"}, "font": {"clear"}}
 CAPTION_LISTS = ("OPS", "WORD_OPS", "TRANSITION_KINDS", "PAGE_TRANSITIONS", "EFFECT_KINDS", "GRADE_KINDS", "OVERLAY_GRADES", "AUDIO_EVENTS",
                  "AUDIO_DROPOUTS", "AUDIO_GAIN", "ZOOM_MODES", "ZOOM_MAX", "FONT_ROLES", "CAPTION_POSITIONS", "SHOW", "SEARCH_WORDS",
-                 "STOCK_SLOTS_MAX", "SFX_MAX", "ANIMATIONS_MAX", "ANIMATION_BEAT_BASE")
+                 "STOCK_SLOTS_MAX", "SFX_MAX", "ANIMATIONS_MAX", "ANIMATION_BEAT_BASE", "REFUSED_CATEGORIES")
 SLOT_TYPES = ("image", "clip")
 
 
@@ -80,7 +82,35 @@ def read_captions(path: str) -> dict:
     return found
 
 
-def build(catalogue: dict, presets: dict, renderer: dict, captions: dict) -> dict:
+def read_edl(path: str) -> dict:
+    """From the renderer's `_edl.py`, read as text: PAGE_TRANSITIONS, and the preset a beat must have to carry a page transition (the one string that
+    `check_transitions` compares an entry's preset with). Nothing is imported or run."""
+    try:
+        tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ValueError) as e:
+        raise SourceError("unreadable: _edl") from e
+    pages, func = None, None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "PAGE_TRANSITIONS":
+            pages = list(ast.literal_eval(node.value))
+        if isinstance(node, ast.FunctionDef) and node.name == "check_transitions":
+            func = node
+    if pages is None or func is None:
+        raise SourceError("missing in _edl: PAGE_TRANSITIONS or check_transitions")
+    found = set()
+    for node in ast.walk(func):
+        if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], ast.NotEq):
+            sides = [node.left, node.comparators[0]]
+            texts = [s.value for s in sides if isinstance(s, ast.Constant) and isinstance(s.value, str)]
+            names = {n.id for s in sides for n in ast.walk(s) if isinstance(n, ast.Name)}
+            if len(texts) == 1 and "presets" in names:
+                found.add(texts[0])
+    if len(found) != 1:
+        raise SourceError("_edl: the preset of a page transition's beat was not found")
+    return {"page_kinds": pages, "page_beat_preset": found.pop()}
+
+
+def build(catalogue: dict, presets: dict, renderer: dict, captions: dict, edl: dict) -> dict:
     blocks = {}
     for item in catalogue["blocks"]:
         params = {}
@@ -97,6 +127,8 @@ def build(catalogue: dict, presets: dict, renderer: dict, captions: dict) -> dic
     script_only = sorted(n for n in blocks if n not in addable and n not in caption_blocks)
     ops = {op: sorted((captions["OPS"][op] - DROPPED_KEYS.get(op, set())) | {"why"}) for op in ALLOWED_OPS}
     refused = sorted(set(captions["OPS"]) - set(ALLOWED_OPS))
+    if sorted(edl["page_kinds"]) != sorted(captions["PAGE_TRANSITIONS"]):
+        raise SourceError("the page transitions of captions and _edl differ")
     tr, ef, zm, pn, au = renderer["transitions"], renderer["effects"], renderer["zoom"], renderer["punch"], renderer["audio"]
     return {
         "schema_version": 1,
@@ -104,8 +136,8 @@ def build(catalogue: dict, presets: dict, renderer: dict, captions: dict) -> dic
         "icons": presets["icons"], "palette": presets["palette"],
         "limits": {"show": list(captions["SHOW"]), "search_words": captions["SEARCH_WORDS"], "slots_max": captions["STOCK_SLOTS_MAX"],
                    "animations_max": captions["ANIMATIONS_MAX"], "sfx_max": captions["SFX_MAX"], "animation_beat_base": captions["ANIMATION_BEAT_BASE"],
-                   "params_bytes_max": 8192},
-        "transitions": {"kinds": list(captions["TRANSITION_KINDS"]), "page_kinds": list(captions["PAGE_TRANSITIONS"]),
+                   "params_bytes_max": 8192, "show_refused_categories": sorted(captions["REFUSED_CATEGORIES"])},
+        "transitions": {"kinds": list(captions["TRANSITION_KINDS"]), "page_kinds": list(edl["page_kinds"]), "page_beat_preset": edl["page_beat_preset"],
                         "lead": {k: v["lead"] for k, v in tr["kinds"].items()}},
         "effects": {"kinds": list(captions["EFFECT_KINDS"]), "grade_kinds": list(captions["GRADE_KINDS"]), "overlay_grades": list(captions["OVERLAY_GRADES"]),
                     "grade_min_seconds": ef["grade_min_seconds"], "punch_factor": pn["factor"], "punch_min_seconds": pn["min_seconds"]},
@@ -168,7 +200,7 @@ def render_md(v: dict) -> str:
     t, e, z, a, f = v["transitions"], v["effects"], v["zoom"], v["audio"], v["fonts"]
     out += ["", "## Transitions (the `transition` edit)", "",
             f"Kinds: {', '.join(t['kinds'])}. Kinds drawn on the join itself: {', '.join(k for k in t['kinds'] if k not in t['page_kinds'])} (anchored by `word` or `beat`). "
-            f"Kinds that only a beat can carry: {', '.join(t['page_kinds'])} (anchored by `beat`).", "",
+            f"Kinds that only a beat can carry: {', '.join(t['page_kinds'])} (anchored by `beat`, and only a beat whose preset is `{t['page_beat_preset']}`: a script beat of that preset, or an `animation` of a block of that preset placed earlier in the list).", "",
             "## Effects (the `effect` edit: `kind`, `word_from`, `word_to`)", "",
             f"Kinds: {', '.join(e['kinds'])}. `punch` is a punch-in of the speaker's own shot (factor {e['punch_factor']}, at least {e['punch_min_seconds']} s); "
             f"{', '.join(e['grade_kinds'])} change the look of the shot (at least {e['grade_min_seconds']} s). Colour-layer grades ({', '.join(e['overlay_grades'])}) never overlap.", "",
@@ -194,12 +226,12 @@ def render_json(v: dict) -> str:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Generate the director's vocabulary files from their sources.")
-    for flag in ("catalogue", "presets", "renderer-presets", "captions", "out-dir"):
+    for flag in ("catalogue", "presets", "renderer-presets", "captions", "edl", "out-dir"):
         p.add_argument("--" + flag, required=True)
     p.add_argument("--check", action="store_true")
     a = p.parse_args(argv)
     try:
-        v = build(read_json(a.catalogue), read_json(a.presets), read_json(a.renderer_presets), read_captions(a.captions))
+        v = build(read_json(a.catalogue), read_json(a.presets), read_json(a.renderer_presets), read_captions(a.captions), read_edl(a.edl))
     except (SourceError, KeyError, TypeError, ValueError) as e:
         print(f"cannot read the sources: {type(e).__name__} {e}", file=sys.stderr)
         return 2

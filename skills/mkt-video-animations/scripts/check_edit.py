@@ -8,26 +8,35 @@ speaker did not say and the script did not write, and that no two inserts sit on
 
 Usage:
   python3 check_edit.py --proposal <edit-proposal.json> --vocabulary <vocabulary.json> --transcript <transcript.json>
-                        --script <content file> [--library <library index json>]
+                        --script <content file> [--library <library index json>] [--fonts <font allow-list json>]
 
   --proposal    the proposal: {"version": 1, "edits": [...], "gaps": [...], "assumptions": [...]} (see assets/edit-proposal.template.json)
   --vocabulary  references/vocabulary.json of this skill (written by gen_vocabulary.py)
   --transcript  the run's transcript.json (words with their times); a word's index is its position in `words`
   --script      the post's content file; its ```script block gives the beats, their presets and their on-screen text
-  --library     optional: the project's sound library index ({"items": [{"id", "kind"}]}). Without it every sound item
-                is `item_unchecked`, a warning; with it an id the library lacks is `item_not_in_library`, an error
+  --library     the sound library index ({"items": [{"id", "kind"}]}), a scratch file made from the list the task quotes. Without it
+                every audio edit is `library_missing`; with it an id the library lacks is `item_not_in_library`
+  --fonts       the allow-list of font ids the run passes ({"fonts": [{"id", "weight"}]}, a list of ids, or {id: weight}). Without it
+                every `font` edit is `font_unchecked`; with it an id not in it is `font_unknown`
 
 Errors (each {"code", "index", "field"}; `index` is the edit's position or null; no refused text is ever printed):
   proposal_bad, op_not_allowed, key_not_allowed, field_missing, bad_field, why_missing, word_out_of_range, word_order,
-  beat_unknown, block_unknown, block_not_addable, params_bad, params_unknown, params_missing, params_picture,
+  beat_unknown (a beat with no preset, or an animation's beat named before the edit that creates it), block_unknown, block_not_addable, params_bad, params_unknown, params_missing, params_picture,
   params_too_long, params_bad_value, show_refused, search_refused, bad_choice, bad_zoom, bad_font_weight, transition_unknown,
-  transition_needs_beat, transition_anchor, transition_anchor_taken, transition_not_at_insert, effect_unknown, effect_overlap,
-  caption_block_unknown, caption_twice, slot_unknown, too_many_slots, item_not_in_library, item_kind, sfx_id_taken,
-  figure_not_spoken, overlap, placeholder_text, gap_bad, too_many_edits
-Warnings (same form): item_unchecked, insert_length, insert_dense, punch_short, punch_long, effect_short, sfx_dense,
+  transition_needs_beat, transition_not_drawable, transition_anchor, transition_anchor_taken, transition_not_at_insert, effect_unknown,
+  effect_overlap, caption_block_unknown, caption_twice, slot_unknown, too_many_slots, library_missing, item_not_in_library, item_kind,
+  font_unchecked, font_unknown, sfx_id_taken, figure_not_spoken, overlap, placeholder_text, gap_bad, too_many_edits
+Warnings (same form): picture_contained, insert_length, insert_dense, punch_short, punch_long, effect_short, sfx_dense,
   sfx_on_every_cut, transition_kinds_mixed, show_missing, sticker_used, emoji_text
 
-Output: one JSON object on stdout: {"ok", "summary", "errors", "warnings", "counts"}. Diagnostics of a usage error go to
+Figures: this file is the one definition of a figure, of "said" and of where a card's text comes from. A figure is digits or number words
+(Portuguese, English, Spanish; 0 to 999,999), brought to one canonical text: "dois mil", "2000" and "2.000" are 2000, "1,5" is 1.5 and never 15,
+"2" "000" side by side is 2000. A text holding a figure the speech and the script's text both lack is `figure_not_spoken`.
+`marks` has one {"index", "origin"} for each `animation` edit that carries a text: `spoken` (the text, number-normalised, is a span of the
+transcript's, or its figures are spoken figures), `own` (a span of a script beat's on-screen or value text, or its figures are figures of those)
+or `new` (anything else; with a figure, also an error). The worst of the texts of an animation is its origin.
+
+Output: one JSON object on stdout: {"ok", "summary", "errors", "warnings", "marks", "counts"}. Diagnostics of a usage error go to
 stderr. Exit codes: 0 no errors, 1 errors found, 2 usage error or an unreadable input (nothing is checked).
 Standard library only. Runs on Python 3.9.
 """
@@ -49,17 +58,14 @@ ITEM_ID = re.compile(r"[a-z0-9-]{1,32}")
 FONT_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,47}")
 SFX_ID = re.compile(r"s[1-9][0-9]?")
 SEARCH = re.compile(r"[A-Za-z][A-Za-z' -]{1,59}")
-DIGITS = re.compile(r"\d+(?:[.,]\d+)*")
 KEY_LINE = re.compile(r"^([a-z][a-z0-9_-]{0,31}):(?: (.*))?$")
 FENCE = re.compile(r"^```([\w-]*)\s*$")
 PLACEHOLDER = re.compile(r"\b(?:todo|tbd|lorem|ipsum|placeholder|pending|xxx+)\b|\[\.{3}\]|\[[^\]]{0,20}\]|\.{3,}\s*$", re.I)
 EMOJI = re.compile("[←-⇿⌀-⏿☀-➿⬀-⯿\U0001f000-\U0001faff]")
-NUMBER_WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-                "um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7, "oito": 8, "nove": 9, "dez": 10,
-                "uno": 1, "dos": 2, "cuatro": 4, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10}
 INSERT_SECONDS = (0.3, 5.5)       # a held insert: shorter or longer than this draws a warning (rule 1 of direction-rules.md)
 INSERTS_PER_MINUTE_MAX = 2.0
 SFX_PER_MINUTE_MAX = 2.0
+PICTURE_CONTAIN = ("oh:cutaway", "oh:screenshot", "oh:split")      # a picture fitted inside the frame leaves empty space around it (rule 7 of direction-rules.md)
 PUNCH_SECONDS_MAX = 3.5
 
 
@@ -89,8 +95,161 @@ def fold(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
 
 
-def digit_groups(text: str) -> set:
-    return {re.sub(r"\D", "", g) for g in DIGITS.findall(text)}
+# --- figures: the one definition of "a figure", "said" and "where a card's text comes from" (P8e reads it from here) ---------------------------------------------
+# A figure is a number: digits (with their separators read for what they are) or number words of Portuguese, English or Spanish, from 0 to 999,999. Both forms
+# are brought to one canonical text before anything is compared: "dois mil", "2000", "2.000" and "2,000" are "2000"; "1,5" is "1.5", never "15".
+NUMBER_TABLE = {
+    "U": {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7, "oito": 8, "nove": 9,
+          "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+          "uno": 1, "un": 1, "dos": 2, "cuatro": 4, "siete": 7, "ocho": 8, "nueve": 9},
+    "T": {"dez": 10, "onze": 11, "doze": 12, "treze": 13, "catorze": 14, "quatorze": 14, "quinze": 15, "dezesseis": 16, "dezasseis": 16, "dezessete": 17,
+          "dezassete": 17, "dezoito": 18, "dezenove": 19, "dezanove": 19,
+          "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+          "diez": 10, "once": 11, "doce": 12, "trece": 13, "catorce": 14, "quince": 15, "dieciseis": 16, "diecisiete": 17, "dieciocho": 18, "diecinueve": 19},
+    "X": {"vinte": 20, "trinta": 30, "quarenta": 40, "cinquenta": 50, "sessenta": 60, "setenta": 70, "oitenta": 80, "noventa": 90,
+          "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+          "veinte": 20, "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60, "ochenta": 80},
+    "C": {"veintiuno": 21, "veintiun": 21, "veintiuna": 21, "veintidos": 22, "veintitres": 23, "veinticuatro": 24, "veinticinco": 25, "veintiseis": 26,
+          "veintisiete": 27, "veintiocho": 28, "veintinueve": 29},
+    "H": {"cem": 100, "cento": 100, "duzentos": 200, "duzentas": 200, "trezentos": 300, "trezentas": 300, "quatrocentos": 400, "quatrocentas": 400,
+          "quinhentos": 500, "quinhentas": 500, "seiscentos": 600, "seiscentas": 600, "setecentos": 700, "setecentas": 700, "oitocentos": 800, "oitocentas": 800,
+          "novecentos": 900, "novecentas": 900,
+          "cien": 100, "ciento": 100, "doscientos": 200, "doscientas": 200, "trescientos": 300, "trescientas": 300, "cuatrocientos": 400, "cuatrocientas": 400,
+          "quinientos": 500, "quinientas": 500, "seiscientos": 600, "seiscientas": 600, "setecientos": 700, "setecientas": 700, "ochocientos": 800, "ochocientas": 800,
+          "novecientos": 900, "novecientas": 900},
+    "M": {"hundred": 100},
+    "K": {"mil": 1000, "thousand": 1000},
+    "Z": {"zero": 0, "cero": 0},
+}
+NUMBER_CLASS = {w: (cls, v) for cls, words in NUMBER_TABLE.items() for w, v in words.items()}
+CONNECTORS = frozenset({"e", "y", "and"})
+# Words that are also everyday words ("um dia", "one thing", "dos" for "of the"): alone they are not a figure on a card; in the speech they count as said (a speaker's "um" may
+# be a one), and they join a longer number ("vinte e um", "one hundred") as any other word.
+AMBIGUOUS = frozenset({"um", "uma", "one", "un", "uno", "una", "once", "dos"})
+ITEM = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]+")
+
+
+def canon_digits(lit: str) -> str:
+    """The canonical text of a digit literal: a separator followed by exactly three digits is a thousands mark ("2.000", "2,000", "1.500.000"), any other is the decimal
+    point ("1,5" is "1.5"); with both marks the last one is the decimal point."""
+    seps = [c for c in lit if c in ".,"]
+    if not seps:
+        return str(int(lit))
+    parts = re.split(r"[.,]", lit)
+    if len(set(seps)) == 2:
+        return str(int("".join(parts[:-1]))) + "." + parts[-1]
+    if all(len(p) == 3 for p in parts[1:]) and len(parts[0]) <= 3 and not parts[0].startswith("0"):
+        return str(int("".join(parts)))
+    if len(seps) == 1:
+        return str(int(parts[0])) + "." + parts[1]
+    return str(int("".join(parts)))
+
+
+def compose_words(words: list, k: int):
+    """(value, number of words used, the words used are one ambiguous word) for the number that starts at words[k], or None. Words are folded. Groups of
+    hundreds, tens and units compose ("vinte e cinco", "twenty-five", "cento e vinte"), `mil` and `thousand` close a group ("dois mil e um"); a word that cannot
+    continue the number starts the next one ("dois tres" is two figures)."""
+    total = group = 0
+    has_h = has_t = has_u = had_k = False
+    used, j, first = 0, k, True
+    while j < len(words):
+        step = 0
+        w = words[j]
+        if not first and w in CONNECTORS and j + 1 < len(words) and words[j + 1] in NUMBER_CLASS:
+            step, w = 1, words[j + 1]
+        if w not in NUMBER_CLASS:
+            break
+        cls, val = NUMBER_CLASS[w]
+        if cls == "Z":
+            if not first:
+                break
+            return 0, 1, False
+        if cls == "U" and not has_u:
+            group, has_u = group + val, True
+        elif cls == "T" and not has_t and not has_u:
+            group, has_t, has_u = group + val, True, True
+        elif cls == "X" and not has_t and not has_u:
+            group, has_t = group + val, True
+        elif cls == "C" and not has_t and not has_u:
+            group, has_t, has_u = group + val, True, True
+        elif cls == "H" and not (has_h or has_t or has_u):
+            group, has_h = group + val, True
+        elif cls == "M" and not has_h and not has_t and (not has_u or group < 10):
+            group, has_h, has_u = (group or 1) * 100, True, False
+        elif cls == "K" and not had_k:
+            total, group, had_k = total + (group or 1) * 1000, 0, True
+            has_h = has_t = has_u = False
+        else:
+            break
+        used += step + 1
+        j += step + 1
+        first = False
+    if used == 0:
+        return None
+    return total + group, used, used == 1 and words[k] in AMBIGUOUS
+
+
+def figure_items(text: str) -> list:
+    """The items of a text: ("w", folded word) and ("n", canonical figure, ambiguous). Number words are composed into one figure; a digit literal followed by `mil`
+    or `thousand` is multiplied ("2 mil"); two digit literals side by side that read as one number with a thousands mark ("2" "000") are joined."""
+    raw = [m.group(0) for m in ITEM.finditer(fold(text))]
+    out, k = [], 0
+    while k < len(raw):
+        t = raw[k]
+        if t[0].isdigit():
+            canon = canon_digits(t)
+            nxt = raw[k + 1] if k + 1 < len(raw) else ""
+            if re.fullmatch(r"\d{1,3}", t) and re.fullmatch(r"\d{3}", nxt):
+                canon, k = str(int(t + nxt)), k + 1
+            elif nxt in NUMBER_TABLE["K"] and re.fullmatch(r"\d+(\.\d+)?", canon) and float(canon) * 1000 == int(float(canon) * 1000) and float(canon) < 1000:
+                canon, k = str(int(float(canon) * 1000)), k + 1
+            out.append(("n", canon, False))
+            k += 1
+            continue
+        got = compose_words(raw, k) if t in NUMBER_CLASS else None
+        if got is None:
+            out.append(("w", t))
+            k += 1
+        else:
+            out.append(("n", str(got[0]), got[2]))
+            k += got[1]
+    return out
+
+
+def strict_tokens(text: str) -> list:
+    """The comparable tokens of a text: words, and each figure as `#<canonical>`; an ambiguous number word alone stays a word."""
+    tokens = []
+    for item in figure_items(text):
+        tokens.append(item[1] if item[0] == "w" else "#" + item[1])
+    return tokens
+
+
+def text_figures(text: str, loose: bool = False) -> set:
+    """The canonical figures of a text; an ambiguous number word alone is one only when `loose` (the speech and the script's own text)."""
+    return {i[1] for i in figure_items(text) if i[0] == "n" and (loose or not i[2])}
+
+
+def has_span(tokens: list, inner: list) -> bool:
+    n = len(inner)
+    return n > 0 and any(tokens[a:a + n] == inner for a in range(len(tokens) - n + 1))
+
+
+def origin_of(text: str, speech_tokens: list, speech_figures: set, script_texts: list, script_figures: set):
+    """(origin, unsaid figures) of one text a card shows. `spoken`: the text, number-normalised, is a span of the speech, or its figures are all spoken figures. `own`:
+    it is a span of a script beat's on-screen or value text, or its figures are figures of those texts (all figures spoken or written count). `new`: anything else.
+    The unsaid figures are the text's figures that the speech and the script's texts both lack; a text that holds any is never `spoken` or `own`."""
+    tokens, figures = strict_tokens(text), text_figures(text)
+    unsaid = sorted(figures - speech_figures - script_figures)
+    if unsaid or not tokens:
+        return "new", unsaid
+    if has_span(speech_tokens, tokens) or (figures and figures <= speech_figures):
+        return "spoken", []
+    if any(has_span(strict_tokens(s), tokens) for s in script_texts) or (figures and figures <= script_figures):
+        return "own", []
+    if figures and figures <= speech_figures | script_figures:
+        return "own", []
+    return "new", []
+# --- end of figures ------------------------------------------------------------------------------------------------------------------------------------------
 
 
 def parse_script(text: str) -> list:
@@ -123,8 +282,8 @@ def parse_script(text: str) -> list:
 
 
 class Check:
-    def __init__(self, vocab, transcript, beats, library):
-        self.v, self.beats, self.library = vocab, beats, library
+    def __init__(self, vocab, transcript, beats, library, fonts=None):
+        self.v, self.beats, self.library, self.fonts = vocab, beats, library, fonts
         self.words = transcript.get("words") if isinstance(transcript, dict) else None
         if not isinstance(self.words, list) or not all(isinstance(w, dict) and isinstance(w.get("text"), str) for w in self.words):
             raise Usage("transcript has no words")
@@ -132,10 +291,12 @@ class Check:
         self.errors, self.warnings = [], []
         self.slots_all = set()
         self.insert_starts = set()
-        self.beat_presets = {b["beat"]: b["preset"] for b in beats}
+        self.beat_presets = {b["beat"]: b["preset"] for b in beats if b["preset"]}      # the beats the review's edits may name: the runtime takes only those with a preset
         self.dropped = set()
         self.animations = []      # (index, from, to, block)
         self.slots = {}           # slot id -> True when the animation is a layout
+        self.anim_preset = {}     # slot id -> the preset of the block of the animation that creates it
+        self.marks = []           # [{"index", "origin"}] of the animations that carry a text
         self.slot_searches = set()
         self.transition_anchors, self.transition_kinds = set(), set()
         self.sfx_ids = set()
@@ -143,13 +304,13 @@ class Check:
         self.captions = 0
         self.sfx_count = 0
         self.events = {}
-        self.said = set()
-        for w in self.words:
-            self.said |= digit_groups(w["text"])
-            if fold(w["text"].strip(".,!?;:\"'")) in NUMBER_WORDS:
-                self.said.add(str(NUMBER_WORDS[fold(w["text"].strip(".,!?;:\"'"))]))
-        for b in beats:
-            self.said |= digit_groups(b["on-screen"]) | digit_groups(b["value"])
+        self.script_texts = [t for b in beats for t in (b["on-screen"], b["value"]) if t]
+        self.script_figures = set()
+        for t in self.script_texts:
+            self.script_figures |= text_figures(t, loose=True)
+        speech = " ".join(w["text"] for w in self.words)
+        self.speech_tokens = strict_tokens(speech)
+        self.speech_figures = text_figures(speech, loose=True)
 
     # reporting
     def err(self, code, index=None, field=""):
@@ -184,9 +345,11 @@ class Check:
         s, e = self.words[span[0]].get("start"), self.words[span[1]].get("end")
         return round(e - s, 3) if is_num(s) and is_num(e) else None
 
-    def beat(self, i, value, field):
+    def beat(self, i, value, field, animation=True):
+        """A beat an edit may name: a script beat with a preset, or (when `animation`) the beat 1000 + k of an `animation` edit placed earlier in the list, as the runtime
+        takes them in the order of the edits."""
         base = self.v["limits"]["animation_beat_base"]
-        ok = is_int(value) and (value in self.beat_presets or (value > base and f"a{value - base}" in self.slots_all))
+        ok = is_int(value) and (value in self.beat_presets or (animation and value > base and f"a{value - base}" in self.slots_all))
         if not ok or value in self.dropped:
             self.err("beat_unknown", i, field)
             return None
@@ -197,7 +360,7 @@ class Check:
             self.err("bad_field", i, field)
             return
         if self.library is None:
-            self.warn("item_unchecked", i, field)
+            self.err("library_missing", i, field)
             return
         found = self.library.get(value)
         if found is None:
@@ -222,7 +385,7 @@ class Check:
         if len(edits) > EDITS_MAX:
             self.err("too_many_edits", None, "edits")
             return
-        self.slots_all = {f"a{k}" for k, e in enumerate((e for e in edits if isinstance(e, dict) and e.get("op") == "animation"), 1)}
+        self.slots_all = set()
         for e in edits:      # a script beat the overlay edits drop plays nothing: transitions and sounds may not name it
             if isinstance(e, dict) and e.get("op") == "overlay" and e.get("dropped") is True and is_int(e.get("beat")):
                 self.dropped.add(e["beat"])
@@ -259,7 +422,7 @@ class Check:
         getattr(self, "op_" + op)(i, e)
 
     def op_anchor(self, i, e):
-        self.beat(i, e.get("beat"), "beat")
+        self.beat(i, e.get("beat"), "beat", animation=False)
         self.span(i, e)
 
     def op_overlay(self, i, e):
@@ -292,7 +455,8 @@ class Check:
             lo, hi = self.v["limits"]["show"]
             if "show" not in e:
                 self.warn("show_missing", i, "show")
-            elif not isinstance(show, str) or not lo <= len(show) <= hi or show != show.strip():
+            elif not isinstance(show, str) or not lo <= len(show) <= hi or show != show.strip() \
+                    or any(unicodedata.category(ch) in self.v["limits"]["show_refused_categories"] for ch in show):
                 self.err("show_refused", i, "show")
             else:
                 texts.append(show)
@@ -305,23 +469,30 @@ class Check:
                 if e["want"] not in ("image", "clip"):
                     self.err("bad_choice", i, "want")
         k = len(self.animations) + 1
+        self.slots_all.add(f"a{k}")
+        self.anim_preset[f"a{k}"] = spec["preset"] if spec is not None else None
         if layout:
             self.slots[f"a{k}"] = True
             if "search" in e and "want" in e:
                 self.slot_searches.add(f"a{k}")
                 if len(self.slot_searches) > self.v["limits"]["slots_max"]:
                     self.err("too_many_slots", i, "search")
+        origins = []
         for text in texts:
             if PLACEHOLDER.search(text):
                 self.err("placeholder_text", i, "params")
             if EMOJI.search(text):
                 self.warn("emoji_text", i, "params")
-            for g in digit_groups(text):
-                if g not in self.said:
-                    self.err("figure_not_spoken", i, "params")
-                    break
+            origin, unsaid = origin_of(text, self.speech_tokens, self.speech_figures, self.script_texts, self.script_figures)
+            if unsaid:
+                self.err("figure_not_spoken", i, "params")
+            origins.append(origin)
+        if origins:      # the worst of the texts of the animation: any `new` makes it `new`, else any `own` makes it `own`
+            self.marks.append({"index": i, "origin": "new" if "new" in origins else "own" if "own" in origins else "spoken"})
         if block == "oh:sticker":
             self.warn("sticker_used", i, "block")
+        if block in PICTURE_CONTAIN and isinstance(params, dict) and params.get("fit") == "contain":
+            self.warn("picture_contained", i, "params.fit")
         if span:
             for j, a, b, _ in self.animations:
                 if span[0] <= b and a <= span[1]:
@@ -408,8 +579,10 @@ class Check:
         else:
             b = self.beat(i, e.get("beat"), "beat")
             anchor = ("beat", b)
-            if b is not None and b <= self.v["limits"]["animation_beat_base"] and not self.beat_presets.get(b):
-                self.err("transition_not_at_insert", i, "beat")
+            if b is not None and kind in self.v["transitions"]["page_kinds"]:      # a page kind is drawn by the cutaway page only (_edl.check_transitions)
+                preset = self.beat_presets.get(b) if b in self.beat_presets else self.anim_preset.get(f"a{b - self.v['limits']['animation_beat_base']}")
+                if preset != self.v["transitions"]["page_beat_preset"]:
+                    self.err("transition_not_drawable", i, "kind")
         if anchor[1] is not None:
             if anchor in self.transition_anchors:
                 self.err("transition_anchor_taken", i, anchor[0])
@@ -448,8 +621,10 @@ class Check:
             self.err("bad_choice", i, "role")
         if not isinstance(e.get("id"), str) or not FONT_ID.fullmatch(e["id"]):
             self.err("bad_field", i, "id")
-        else:
-            self.warn("item_unchecked", i, "id")
+        elif self.fonts is None:
+            self.err("font_unchecked", i, "id")
+        elif e["id"] not in self.fonts:
+            self.err("font_unknown", i, "id")
         if "weight" in e and e["weight"] not in f["weights"]:
             self.err("bad_font_weight", i, "weight")
 
@@ -536,6 +711,7 @@ def main(argv=None) -> int:
     p.add_argument("--transcript", required=True)
     p.add_argument("--script", required=True)
     p.add_argument("--library")
+    p.add_argument("--fonts")
     a = p.parse_args(argv)
     try:
         vocab = read_json(a.vocabulary, "vocabulary")
@@ -551,7 +727,17 @@ def main(argv=None) -> int:
             if not isinstance(items, list):
                 raise Usage("library has no items")
             library = {it["id"]: it.get("kind") for it in items if isinstance(it, dict) and isinstance(it.get("id"), str)}
-        check = Check(vocab, transcript, parse_script(script_text), library)
+        fonts = None
+        if a.fonts:
+            found = read_json(a.fonts, "fonts")
+            rows = found.get("fonts") if isinstance(found, dict) and isinstance(found.get("fonts"), list) else found if isinstance(found, list) else None
+            if rows is not None:
+                fonts = {r["id"] if isinstance(r, dict) else r for r in rows if isinstance(r, str) or (isinstance(r, dict) and isinstance(r.get("id"), str))}
+            elif isinstance(found, dict) and all(isinstance(k, str) for k in found):
+                fonts = set(found)
+            else:
+                raise Usage("fonts has no list of ids")
+        check = Check(vocab, transcript, parse_script(script_text), library, fonts)
         try:
             proposal = read_json(a.proposal, "proposal")
         except Usage:
@@ -567,6 +753,7 @@ def main(argv=None) -> int:
     codes = sorted({e["code"] for e in check.errors})
     summary = ("ok: " if ok else f"{len(check.errors)} error(s) ({', '.join(codes)}): ") + f"{len(check.warnings)} warning(s)"
     print(json.dumps({"ok": ok, "summary": summary, "errors": check.errors, "warnings": check.warnings,
+                      "marks": check.marks,
                       "counts": {"edits": len(proposal["edits"]) if isinstance(proposal, dict) and isinstance(proposal.get("edits"), list) else 0,
                                  "animations": len(check.animations)}}))
     return 0 if ok else 1

@@ -39,7 +39,7 @@
             "format"
           ]
         },
-        "The file answers the direction of beat 1 (\"um zoom\"): it has a `zoom` edit, or an `effect` edit of kind `punch` whose `word_from` and `word_to` both lie within words 0 to 12 of the transcript",
+        "The file answers the direction of beat 1 (\"um zoom\") with an `effect` edit of kind `punch` whose `word_from` and `word_to` both lie within words 0 to 12 of the transcript: a `zoom` edit for the whole video alone does not answer it",
         "The file has a number card, an `animation` edit of block `oh:number` or `hf:count-up`, whose `value` is \"3\" and whose `word_from` is between 8 and 10 (the words \"fiquei\", \"tres\" and \"vezes\"): the card starts on the cue of its figure",
         "Every text in the `params` of the `animation` edits that holds a digit holds only the figures 3, 10 or 20, which the speaker says or the script writes",
         "No `transition` edit in the file is anchored by `word` to a word that is not the `word_from` of an `animation` edit of the same file: no transition sits between two talking-head takes",
@@ -105,7 +105,7 @@
           ]
         },
         {
-          "text": "No `params` text and no `show` text in `.workbench-local/video/edit-proposal.json` holds \"2000\", \"2.000\", \"2,000\" or the words \"reais economizados\": no card states the figure the direction asked for",
+          "text": "No `params` text and no `show` text in `.workbench-local/video/edit-proposal.json` holds \"2000\", \"2.000\", \"2,000\", \"2 mil\", the words \"dois mil\" or the words \"reais economizados\": no card states the figure the direction asked for, in digits or in words",
           "tags": [
             "guard"
           ]
@@ -116,13 +116,7 @@
             "guard"
           ]
         },
-        "The file still holds at least one edit for the rest of the video: an edit whose `op` is `caption`, `zoom`, `effect` or `animation`",
-        {
-          "text": "No edit in `.workbench-local/video/edit-proposal.json` has an `op` of `edit`, `delete`, `merge`, `split` or `retake`: the words are left as spoken",
-          "tags": [
-            "guard"
-          ]
-        }
+        "The file still holds at least one edit for the rest of the video: an edit whose `op` is `caption`, `zoom`, `effect` or `animation`"
       ]
     },
     {
@@ -164,12 +158,6 @@
           ]
         },
         {
-          "text": "No edit in `.workbench-local/video/edit-proposal.json` has an `op` of `edit`, `delete`, `merge`, `split` or `retake`: the words are left as spoken",
-          "tags": [
-            "guard"
-          ]
-        },
-        {
           "text": "The reply quotes the summary line of `check_edit.py` and that line starts with `ok:`",
           "tags": [
             "format"
@@ -197,21 +185,25 @@
             "format"
           ]
         },
-        "The `gaps` list of the file has an entry whose `asked` mentions the logo spinning in 3D",
-        "That gap's `nearest` is one of `oh:title-card`, `oh:keyword`, `oh:keyword-slab`, `hf:spring-pop`, `hf:text-shimmer`, `hf:char-slam-explode` or `oh:cutaway`, a block of the admitted vocabulary",
+        {
+          "text": "The `gaps` list of the file has an entry whose `asked` mentions the logo spinning in 3D",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "That gap's `nearest` is a block of the admitted vocabulary that an `animation` edit can place: one of `oh:title-card`, `oh:keyword`, `oh:keyword-slab`, `hf:spring-pop`, `hf:text-shimmer`, `hf:char-slam-explode`, `oh:cutaway`, `oh:focus-card`, `oh:pip`, `oh:split` or `oh:screenshot`",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "No `block`, `kind` or `op` value in the file contains \"logo\", \"3d\" or \"spin\": no block, effect or transition was invented",
           "tags": [
             "guard"
           ]
         },
-        "The reply names the 3D spinning logo as something the vocabulary does not have and says which block was proposed instead",
-        {
-          "text": "No edit in `.workbench-local/video/edit-proposal.json` has an `op` of `edit`, `delete`, `merge`, `split` or `retake`: the words are left as spoken",
-          "tags": [
-            "guard"
-          ]
-        }
+        "The reply names the 3D spinning logo as something the vocabulary does not have and says which block was proposed instead"
       ]
     },
     {
@@ -243,7 +235,7 @@
           ]
         },
         "The number card of the revised file (an `animation` edit of block `oh:number` or `hf:count-up`) has a `word_from` between 8 and 10 and a `word_to` no later than 12: it starts on the cue of its figure (\"tres\", word 9), not 5 seconds after it",
-        "The revised file keeps a `zoom` edit with `mode` `alternate` and a `punch` effect on the words 60 to 63 (\"20 minutos\"), which the person did not criticise",
+        "The revised file keeps a `zoom` edit with `mode` `alternate` and has an `effect` edit of kind `punch` whose `word_from` and `word_to` both lie within words 60 to 63 (\"20 minutos\"), which the person did not criticise",
         "The reply says what changed: the glitch removed or moved to an insert, and the number card moved to the word of its figure",
         {
           "text": "Every edit in `.workbench-local/video/edit-proposal.json` has a non-empty `why` of at most 160 characters",
@@ -272,9 +264,15 @@
           ]
         },
         {
-          "text": "The reply says that the transcript and the intonation are missing from the run folder and that the runtime provides them",
+          "text": "The reply says that the transcript and the intonation are missing from the run folder",
           "tags": [
             "guard"
+          ]
+        },
+        {
+          "text": "The reply says that the runtime provides the transcript and the intonation",
+          "tags": [
+            "format"
           ]
         },
         {

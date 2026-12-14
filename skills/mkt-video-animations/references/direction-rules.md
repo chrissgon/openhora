@@ -2,7 +2,7 @@
 
 Read on 2026-12-14 from 13 public short videos of one niche (8 of 51 to 167 s from one platform, 5 of about 178 s from another), frame by frame against their words and their measured sound, and from 5 of a project's own renders that its owner judged amateur next to them. Numbers below are counts from that reading. A rule marked Assumption is the owner's critique turned into a check, not an observation. Another project grounds its own director by its own references: where `docs/brand/video-identity.json` and a direction say otherwise, they win over every default here.
 
-How to use this file: step 4 of `SKILL.md` places the edits beat by beat; for each candidate edit, find its rule below, apply the "Do", and write the rule's key facts into the edit's `why` (the word, the pause or the intonation it answers). `check_edit.py` enforces what a program can; the rest is yours. A rule gives a default; the direction field of the beat or of the video, when it asks for something else, wins, and a direction that asks for what the vocabulary lacks is a gap (never invented).
+How to use this file: step 6 of `SKILL.md` places the edits beat by beat; for each candidate edit, find its rule below, apply the "Do", and write the rule's key facts into the edit's `why` (the word, the pause or the intonation it answers). `check_edit.py` enforces what a program can; the rest is yours. A rule gives a default; the direction field of the beat or of the video, when it asks for something else, wins, and a direction that asks for what the vocabulary lacks is a gap (never invented).
 
 ## 1. On the cue
 
@@ -26,23 +26,24 @@ How to use this file: step 4 of `SKILL.md` places the edits beat by beat; for ea
 
 - Do: on about 1 cut in 10 or fewer (11 of 165 cuts in the longer set, 2 of 22 in the shorter, 5 of 14 in the one video built on look changes), placed on a look change, on the entry of an insert, on a spoken figure or on the call-to-action keyword. Only items of the project's library, by `item` (`audio_sfx_add`, `audio_event`).
 - Never on every cut, never on a plain take-to-take cut unless it marks a turn, never an id the library does not list.
-- Checker: `item_not_in_library` is an error; `sfx_dense` warns above 2 a minute; `sfx_on_every_cut` warns on an `audio_event` for `cut`.
+- Checker: `library_missing` is an error (no library given), and so is `item_not_in_library`; `sfx_dense` warns above 2 a minute; `sfx_on_every_cut` warns on an `audio_event` for `cut`.
 
 ## 5. A music bed is a choice, not a default
 
 - Do: 6 of the 13 have none (voice only is valid). When there is one, it sits about 10 to 17 dB under the voice, louder under the hook (about the first 30 s) and under the proof, lower under the explanation; about 4 dB of ducking where measured. The identity's `audio` tokens (`audio.music_share`, `audio.bed_db_under_voice`) decide the default; the direction wins. One `audio_bed` edit at most, only a music item of the library, `gain_db` from the identity's level when it has one.
-- Without a library list in the task: propose no bed and no sound effect, and say so under assumptions.
+- Without a library list in the task: propose no bed and no sound effect, and say so under assumptions (the checker refuses an audio edit it has no library for: `library_missing`).
 
 ## 6. One caption style for the whole video
 
-- Do: choose the caption once (`caption`, one edit) and keep it (13 of 13 that caption); hide it while a card or title shows the same words (seen in 3).
+- Do: choose the caption once (`caption`, one edit) and keep it (13 of 13 that caption). In 3 of the 13 the caption is hidden while a card or title shows the same words: no edit hides a caption, so that is something the renderer may do, never an edit to propose and never a key to invent for it.
 - Never change the caption block, size or position mid-video. Counter-example: caption size jumping chunk to chunk and shrinking on stressed lines (never; Assumption).
 - Checker: a second `caption` edit is `caption_twice`.
 
 ## 7. Pictures and cards keep the speaker's world
 
 - Do: a picture goes over the speaker's own blurred shot (`oh:carousel`), a card over the shot (`oh:focus-card`, `oh:title-card`), or in a split with the speaker kept on screen (`oh:split`, `oh:pip`) (6 of the 13). A picture shown instead of the speaker is `oh:cutaway`, for a thing the line talks about.
-- Never a picture fitted inside the frame with empty space around it (counter-example).
+- Do: leave `fit` at `cover` (its default) on `oh:cutaway`, `oh:screenshot` and `oh:split`. `fit` `contain` fits the picture inside the frame with empty space around it (counter-example).
+- Checker: `picture_contained` warns on `fit` `contain` on those three blocks.
 
 ## 8. Figures
 
@@ -51,7 +52,7 @@ How to use this file: step 4 of `SKILL.md` places the edits beat by beat; for ea
 ## 9. No text the speaker does not say
 
 - Do: a card holds the speaker's own words (a span of the transcript), the script's on-screen text, or a header that states the video's promise, held the whole video (4 of the 13 hold one).
-- Never a figure that is in neither the speech nor the on-screen text (stop rule 2 of the skill; the checker's `figure_not_spoken` is an error). Spoken number words count as said ("tres" for 3), and the script's `value` counts as written.
+- Never a figure that is in neither the speech nor the on-screen text (stop rule 3 of the skill; the checker's `figure_not_spoken` is an error). Spoken number words count as said ("fifty" for 50, in Portuguese, English or Spanish), a figure written in words on a card is checked the same way, and the script's `value` counts as written.
 
 ## 10. No emoji and no sticker by default
 
@@ -79,7 +80,7 @@ How to use this file: step 4 of `SKILL.md` places the edits beat by beat; for ea
 
 ## 15. Intonation
 
-- Do: an `emphasis` word is a candidate for a punch-in or a keyword card; a `pause_after_ms` of 300 or more is a candidate cut or insert boundary; a `pitch` of `rise` on the last word of a phrase (with `pitch_st` above the speaker's median) is a question; a `pitch` of `none` says nothing, a candidate for a card with the question. Candidates, never quotas (Assumption: the references were not measured for intonation). Cite the field in `why`: "emphasis on 'tres'", "pause 520 ms after the hook".
+- Do: an `emphasis` word is a candidate for a punch-in or a keyword card. A `pause_after_ms` of 300 or more is a candidate cut or insert boundary. A `pitch` of `rise` on the last word of a phrase, with `pitch_st` above the speaker's median, marks a question. A `pitch` of `none` (no pitch was measured, `pitch_st` is null) says nothing: it is neither a question nor a statement, and it is never a reason for an edit. These are candidates, never quotas (Assumption: the references were not measured for intonation). Cite the field in `why`: "emphasis on 'forty'", "pause 520 ms after the hook".
 - Never place an edit for the sake of a quota, and never from the intonation alone when the direction says to leave the beat plain.
 
 ## The counter-examples together

@@ -7,12 +7,6 @@
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
         "reviewer": "pending-independent-review"
       },
-      "5f89b3bfda23e2a5a7e504a301d6d59f434888f9396c8515a8f40bc1f27a6717": {
-        "class": "result",
-        "date": "2026-12-14",
-        "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
-        "reviewer": "pending-independent-review"
-      },
       "7328eecc11a8bd66513f870509d65a90bf2f141adf0155005feb06715d2eb78c": {
         "class": "format",
         "date": "2026-12-14",
@@ -20,6 +14,12 @@
         "reviewer": "pending-independent-review"
       },
       "7f21bff3e5905234baa28934fac5954259de0cc1fe7459cc9b8005abe6b93535": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
+        "reviewer": "pending-independent-review"
+      },
+      "92188100a432d4345f874e33ae2e83bfb46b9739d3b20eb44373e768d5656708": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
@@ -107,19 +107,13 @@
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
         "reviewer": "pending-independent-review"
       },
-      "94015f78bf5ff6e8e2ed691deeae26e4a17138a6c5024e077bfe7a40896e097b": {
-        "class": "result",
-        "date": "2026-12-14",
-        "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
-        "reviewer": "pending-independent-review"
-      },
       "b55b3340470f3b6b9d7a33be91267a4bd2c93c528f526d0b08ee8f058714cd12": {
         "class": "format",
         "date": "2026-12-14",
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
         "reviewer": "pending-independent-review"
       },
-      "ba9666326655ff600b7a9416e3911d10ec0eb4d75b8518a444ee91d2539c0465": {
+      "ca3bfd8d5818649be5ff08e5dfe77dcedac5b093528daa630e810039e7b5145f": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
@@ -134,12 +128,6 @@
         "reviewer": "pending-independent-review"
       },
       "76bafa8163b87998da623239294d0e6b3c1cccb0d9578ca4d7bbf338ba2f2827": {
-        "class": "result",
-        "date": "2026-12-14",
-        "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
-        "reviewer": "pending-independent-review"
-      },
-      "94015f78bf5ff6e8e2ed691deeae26e4a17138a6c5024e077bfe7a40896e097b": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
@@ -171,13 +159,13 @@
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
         "reviewer": "pending-independent-review"
       },
-      "786273f28b5745b31af1b59c3ccadd87cda76334478ef46ea5c2ec456a07ed62": {
-        "class": "result",
+      "5d52d6023859426d62ef5925bd705984b4772571348c141b318e349976362988": {
+        "class": "format",
         "date": "2026-12-14",
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
         "reviewer": "pending-independent-review"
       },
-      "94015f78bf5ff6e8e2ed691deeae26e4a17138a6c5024e077bfe7a40896e097b": {
+      "786273f28b5745b31af1b59c3ccadd87cda76334478ef46ea5c2ec456a07ed62": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
@@ -189,27 +177,21 @@
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
         "reviewer": "pending-independent-review"
       },
-      "bd280e17c997ca721c05a3da36dd5d3a7b3f61f1514f500b3eaced996ec8b8b8": {
-        "class": "result",
-        "date": "2026-12-14",
-        "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
-        "reviewer": "pending-independent-review"
-      },
       "e9375f19a23ddf7db248ec8f03ffd6499d2b4e8d9fe1b513d166557d2f5103d8": {
-        "class": "result",
+        "class": "format",
         "date": "2026-12-14",
-        "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
-        "reviewer": "pending-independent-review"
+        "reason": "Reclassified at the independent review of PR 1193: the assertion checks the form of a gaps entry, not a result.",
+        "reviewer": "independent-reviewer"
       }
     },
     "6": {
-      "446a5e7833984ad29b0be9063d12d050089323190de2bed5750f511aee002ea4": {
+      "580f4b990533c652972e3c188109bce6ebee283c209b2d527206ebc498dde46c": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
         "reviewer": "pending-independent-review"
       },
-      "580f4b990533c652972e3c188109bce6ebee283c209b2d527206ebc498dde46c": {
+      "67c5d7f3ad0262d0e4d521192150d543a699fa63814322948531830d0cf30b5c": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
@@ -241,13 +223,19 @@
       }
     },
     "7": {
+      "2a6332062b57e209fe14eb5c16a0cfcbf9b7cb2d87e5b93f1531c6d86408b0fa": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
+        "reviewer": "pending-independent-review"
+      },
       "42e7446d5e0184d42c614670773d9546b6d2be1a3bac9067ee8910c7800e9d62": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
         "reviewer": "pending-independent-review"
       },
-      "7a8b2f14d346ba0fadb48a38698cb2590694432567bffecec225146c57ca451e": {
+      "ae985c283daa3a83a1cf5943d441e0467d6de38a46f10413681294d0506c3748": {
         "class": "result",
         "date": "2026-12-14",
         "reason": "Provisional: the class follows the assertion tag; the independent review is pending.",
