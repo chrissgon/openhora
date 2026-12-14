@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-import audio_kit
+import fetcher_audio_kit as audio_kit
 import fetcher_kit as K
 import _measure as M
 import ytdlp

@@ -1,6 +1,6 @@
 # speech-public-domain.mp3
 
-A 14.6 second mono speech clip, used only by the audio tests (`providers/fetcher/tests/audio_kit.py`) as the voice of a synthetic mix.
+A 14.6 second mono speech clip, used only by the audio tests (`providers/fetcher/tests/fetcher_audio_kit.py`) as the voice of a synthetic mix.
 
 - Recording: "Zimmermann Telegram", read by Nicholi Volta for LibriVox (a short non-fiction collection), a text of 1917 by Arthur Zimmermann.
 - Source file: https://upload.wikimedia.org/wikipedia/commons/0/0d/Librivox_-_Zimmermann_Telegram.mp3 (1,397,776 bytes, sha256 `a2aac78bbf7dc49eca5ff51f80a20d9220fde88a3b52f4c8830982ccfb689745`).
