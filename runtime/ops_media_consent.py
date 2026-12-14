@@ -44,12 +44,21 @@ SENDERS = (("ops_media_phone", "_caption_text", "messaging-captions"),
            ("ops_media_preview", "video_draft_preview", "messaging-preview"),
            ("ops_media_phone", "_preview_held", "messaging-preview"),
            ("ops_media_scan_explain", "_render_consent", "render-ocr"),
-           ("ops_media_recording", "bind", "transcript"))      # every call of require in runtime/ (module, enclosing function, first purpose), kept equal by a test
+           ("ops_media_recording", "bind", "transcript"),
+           ("ops_media_direct", "video_direct", "transcript"),
+           ("ops_media_stock", "video_media_find", "transcript"),
+           ("ops_media_websearch", "video_media_websearch", "transcript"))      # every call of require in runtime/ (module, enclosing function, first purpose), kept equal by a test
 CHANNEL = "messaging"
 
 
 def _fail(text: str) -> "core.OpsError":
     return core.OpsError("media_consent_missing: " + text, 1)
+
+
+def model_words_missing(ctx: dict, words) -> list:
+    """The words of `words` (model words) the consent does not hold now: the one read `require` makes, so that a page deciding whether to offer a button reads the very same consent. A read."""
+    record = core._stored(ctx, ctx["store"].cursor_get, policy_widening.ACCOUNTS)
+    return policy_widening.consent_missing(record, ctx["cfg"], list(words), ops_config._digest_key(ctx))
 
 
 def require(ctx: dict, purposes, *, channel=None, sender=None) -> None:
@@ -58,8 +67,7 @@ def require(ctx: dict, purposes, *, channel=None, sender=None) -> None:
         raise ValueError("purposes must be a non-empty list of words of MODEL_WORDS or MESSAGING_WORDS")
     model = [w for w in purposes if w in MODEL_WORDS]
     if model:
-        record = core._stored(ctx, ctx["store"].cursor_get, policy_widening.ACCOUNTS)
-        missing = policy_widening.consent_missing(record, ctx["cfg"], model, ops_config._digest_key(ctx))
+        missing = model_words_missing(ctx, model)
         if missing:
             raise _fail(f"the recording's {', '.join(missing)} may not leave this computer: media.consent in docs/workbench/runtime.json does not list it, "
                         "or its terms were not accepted; run config to read them, then accept-config --widen")

@@ -126,7 +126,7 @@ function make(options = {}) {
   const o = { mode: "review", still: null, host: "127.0.0.1", pendings: [{ id: 41, kind: "question", task_id: 900 }], view: VIEW(), ...options };
   let revision = o.view.revision;
   const api = {
-    captionsRead: async (p, t) => { calls.push(["read", p, t]); return { task: t, media: "a1b2c3d4", mode: o.mode, still: o.still, view: { ...structuredClone(o.view), revision } }; },
+    captionsRead: async (p, t) => { calls.push(["read", p, t]); return { task: t, media: "a1b2c3d4", mode: o.mode, still: o.still, view: { ...structuredClone(o.view), revision }, ...(o.director ? { director: structuredClone(o.director) } : {}) }; },
     captionsEdit: async (p, t, rev, edits) => {
       calls.push(["edit", p, t, rev, edits]);
       if (o.refuse) throw Object.assign(new Error(o.refuse), { name: "ApiError", status: 409, word: "refused" });
@@ -139,13 +139,14 @@ function make(options = {}) {
     answer: async (p, id, text) => { calls.push(["answer", p, id, text]); return {}; },
     videoRun: async (p, t) => { calls.push(["run", p, t]); return { job: "j1" }; },
     pollJob: async (id) => { calls.push(["poll", id]); return { id, state: "done", result: o.runResult || { started: true } }; },
+    videoDirect: async (p, t, revise) => { calls.push(["direct", p, t, revise]); return { job: "jd" }; },
   };
   const refreshed = { n: 0 };
   const review = createCaptionReview({ api, project: "proj", entry: () => (o.allowed ? { permissions: { allowed: o.allowed } } : null), host: () => o.host,
     refresh: async () => { refreshed.n += 1; } });
   return { review, calls, refreshed, el: review.el, o };
 }
-const ALL = ["captions-read", "captions-edit", "video-catalogue", "video-still", "video-run", "answer"];
+const ALL = ["captions-read", "captions-edit", "video-catalogue", "video-still", "video-run", "answer", "video-direct"];
 const out = {};
 """
 
@@ -369,6 +370,62 @@ def test_add_an_animation_shows_the_catalogue_as_text_and_sends_one_animation_ed
     assert got["closedAfter"] == {"form": 0, "catalogue": 0}
     assert got["catalogueCallsAfter"] == 1 and got["catalogueCallsAgain"] == 1, "the catalogue is read once per open"
     assert got["full"] == {"text": True, "uses": False}
+
+
+DIRECTOR = PRELUDE + r"""
+const HOSTILE = '<img src=x onerror="window.pwned=1">';
+const director = { available: true, button: "Propose the edit", revise_button: "Ask for changes", model: null, revisable: false, supervised_note: null,
+  sent: "Pressing this sends m-test, and that model's company, the words of your recording.", mark_labels: { spoken: "said in the video", own: "from your script", new: "new text" }, items: {}, not_applied: [] };
+const r = make({ director });
+await r.review.open(900, "review"); await settle();
+out.offered = { button: labels(r.el).includes("Propose the edit"), sent: textOf(byClass(r.el, "wb-cr-director-sent")[0]), revise: labels(r.el).includes("Ask for changes"), marks: byClass(r.el, "wb-cr-director-mark").length };
+click(btn(r.el, "Propose the edit")); await settle();
+out.pressed = r.calls.filter((c) => c[0] === "direct" || c[0] === "poll");
+// after a proposal: a mark and a reason beside the card the director made, as text; what was not applied; the note; the revision field
+const after = make({ director: { ...director, revisable: true, supervised_note: "This proposal comes from a skill that has no proven result yet. Read it with care.",
+  items: { a1: { mark: "spoken", why: HOSTILE } }, not_applied: [{ op: "animation", code: "figure_not_spoken", field: "params.text" }] } });
+await after.review.open(900, "review"); await settle();
+out.after = { mark: byClass(after.el, "wb-cr-director-mark").map(textOf), why: byClass(after.el, "wb-cr-director-why").map(textOf), left: byClass(after.el, "wb-cr-director-left").map(textOf),
+  note: byClass(after.el, "wb-cr-director-note").map(textOf), imgs: tag(after.el, "img").length, revise: labels(after.el).includes("Ask for changes"), field: tag(after.el, "input").filter((n) => n.attrs.class === "wb-cr-director-field").length };
+const field = tag(after.el, "input").find((n) => n.attrs.class === "wb-cr-director-field");
+type(field, "  make the card earlier  "); click(btn(after.el, "Ask for changes")); await settle();
+out.revision = after.calls.filter((c) => c[0] === "direct");
+// not offered: the service says no, a gate, no policy, the local network
+const no = make({ director: { ...director, available: false } });
+await no.review.open(900, "review"); await settle();
+const gate = make({ mode: "gate", director });
+await gate.review.open(900, "gate"); await settle();
+const policy = make({ director, allowed: ALL.filter((x) => x !== "video-direct") });
+await policy.review.open(900, "review"); await settle();
+const lan = make({ director, host: "192.168.0.7" });
+await lan.review.open(900, "review"); await settle();
+out.hidden = [no, gate, policy, lan].map((x) => labels(x.el).includes("Propose the edit"));
+console.log(JSON.stringify(out));
+"""
+
+
+def test_the_dialog_offers_the_directors_button_with_its_sentence_and_draws_marks_and_reasons_as_text(tmp_path):
+    got = run_node(tmp_path, DIRECTOR)
+    assert got["offered"] == {"button": True, "sent": "Pressing this sends m-test, and that model's company, the words of your recording.", "revise": False, "marks": 0}
+    assert got["pressed"] == [["direct", "proj", 900, ""], ["poll", "jd"]]
+    a = got["after"]
+    assert a["mark"] == ["said in the video"] and a["why"] == ['<img src=x onerror="window.pwned=1">'] and a["imgs"] == 0, "a reason is text, never markup"
+    assert a["left"] == ["animation: figure_not_spoken params.text"] and a["note"] == ["This proposal comes from a skill that has no proven result yet. Read it with care."]
+    assert a["revise"] is True and a["field"] == 1
+    assert got["revision"] == [["direct", "proj", 900, "make the card earlier"]]
+    assert got["hidden"] == [False, False, False, False], "not offered when the service says no, at a gate, without the policy or on the local network"
+
+
+def test_the_directors_view_keeps_only_strings_and_names_each_mark_with_the_services_label(tmp_path):
+    got = run_node(tmp_path, r"""
+import { directorView } from "@JS@/views/lobby-captions-model.js";
+const out = { none: directorView(null), bad: directorView({ available: "yes", items: { a1: 5, a2: { mark: "unknown", why: 7 } }, not_applied: [null, { op: 3 }, { op: "effect", code: "c" }] }),
+  good: directorView({ available: true, revisable: true, items: { a1: { mark: "own", why: "r" } }, mark_labels: { own: "from your script" } }) };
+console.log(JSON.stringify(out));
+""")
+    assert got["none"]["available"] is False and got["none"]["button"] == "Propose the edit" and got["none"]["items"] == {} and got["none"]["notApplied"] == []
+    assert got["bad"]["available"] is False and got["bad"]["items"] == {"a2": {"mark": "", "why": ""}} and got["bad"]["notApplied"] == ["effect: c"]
+    assert got["good"]["items"] == {"a1": {"mark": "from your script", "why": "r"}} and got["good"]["revisable"] is True
 
 
 FOOTER = PRELUDE + r"""

@@ -514,6 +514,12 @@ export function videoMediaScanExplain(p, id, confirm, { signal } = {}) {
   return send("POST", `/projects/${enc(p)}/videos/${enc(id)}/media/scan-explain`, { body: { confirm: Boolean(confirm) }, signal });
 }
 
+/** POST /projects/{p}/videos/{id}/direct (job): a model proposes the edit of the video from its recording (the words and their intonation), the script and the identity, and what passes the checks is put into the caption
+ *  review as one new revision. With `revise` (the person's own words) it revises its last proposal. The job's result is the answer: how many edits were applied and which were not. */
+export function videoDirect(p, id, revise, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/videos/${enc(id)}/direct`, { body: typeof revise === "string" && revise ? { revise } : {}, signal });
+}
+
 /** POST /projects/{p}/videos/{id}/media/approve-asset: the approval of one file found on the web. Without `confirm` the copyright warning, the host, the page and the claim; with `confirm` (the first 12 hex
  *  digits of `sha256`) the file is approved for this video. */
 export function videoMediaApproveAsset(p, id, slot, sha256, confirm, { signal } = {}) {

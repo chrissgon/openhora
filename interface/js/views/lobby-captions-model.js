@@ -320,6 +320,25 @@ export function explainView(explained) {
   return { available: Boolean(explained.available), button: text(explained.button), by: text(explained.by), slots };
 }
 
+/** The director's part of the caption review (VQ-P8e), from the `director` of the review's read: whether the button "Propose the edit" is offered, its label and the sentence that says what it sends, to which model and
+ *  at most how much, whether a revision may be asked for, the note that the skill is not proven, for each row the director created that is still there its mark (as the label the service gave) and its reason, and the
+ *  edits that could not be applied (the op, a closed code and a field). Only strings are kept; every value is drawn as text, never as markup. An empty director when there is none. */
+export function directorView(director) {
+  const d = director && typeof director === "object" ? director : {};
+  const text = (v) => (typeof v === "string" ? v : "");
+  const labels = d.mark_labels && typeof d.mark_labels === "object" ? d.mark_labels : {};
+  const items = {};
+  for (const [id, row] of Object.entries(d.items && typeof d.items === "object" ? d.items : {})) {
+    if (!row || typeof row !== "object") continue;
+    const mark = typeof row.mark === "string" && typeof labels[row.mark] === "string" ? labels[row.mark] : "";
+    items[id] = { mark, why: text(row.why) };
+  }
+  const left = (Array.isArray(d.not_applied) ? d.not_applied : []).filter((n) => n && typeof n.op === "string")
+    .map((n) => `${n.op}: ${text(n.code)}${n.field ? " " + text(n.field) : ""}`);
+  return { available: d.available === true, button: text(d.button) || "Propose the edit", sent: text(d.sent), revisable: d.revisable === true, reviseButton: text(d.revise_button) || "Ask for changes",
+    note: text(d.supervised_note), items, notApplied: left };
+}
+
 /** What would be sent to the model that explains the text found (P9-a3), from `video-media-scan-explain` without `confirm`: the sentence that says what goes to whom, the label of the button that sends it, the lines
  *  that would be sent for each slot (the exact strings, drawn as quotations), the slots left out with their sentence, and the note that the skill is not proven. Only strings are kept; null when there is none. */
 export function explainPreviewView(preview) {

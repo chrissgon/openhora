@@ -149,6 +149,7 @@ ATT_WAITING_LINE: arquivo #42 Ana Lima: /add 42 ou /discard 42
 A_MESSAGING_APP: um aplicativo de mensagens
 BIDI_LEFT_OUT: Uma linha com controles de direção de texto foi retirada.
 BODY_NOT_NAMED: O agente de planejamento não indicou um fluxo nem uma skill para o pedido move the review
+BODY_VIDEO_DRAFT: Um rascunho da edição está pronto: menor e mais rápido que o vídeo final.\nAssista na página deste computador, ou no celular quando este aplicativo puder enviar vídeos.\nSe estiver certo, renderize. Para mudar algo, mude as legendas: um novo rascunho é feito.\nRenderize quando o rascunho estiver certo.\n\nResponda `continue` para renderizar este rascunho, ou mude as legendas ou a mídia para fazer um novo.
 BODY_VIDEO_REVIEW_NO_STILL: move, review palavras foram transcritas.\n<beats> trechos estão abaixo do limite de correspondência.\nNenhuma imagem foi feita para a caixa do rosto.\n<cut> tomadas repetidas serão cortadas pela regra; abra as legendas para manter uma.\nEdite as legendas e depois continue.\n\nResponda `continue` para seguir, ou `stop` para encerrar esta etapa. Qualquer outra resposta não é um veredito: a pergunta será feita de novo.
 BODY_VIDEO_REVIEW_NO_STILL_ONE: move, review palavras foram transcritas.\n<beats> trechos estão abaixo do limite de correspondência.\nNenhuma imagem foi feita para a caixa do rosto.\n1 tomada repetida será cortada pela regra; abra as legendas para manter uma.\nEdite as legendas e depois continue.\n\nResponda `continue` para seguir, ou `stop` para encerrar esta etapa. Qualquer outra resposta não é um veredito: a pergunta será feita de novo.
 BODY_VIDEO_REVIEW_STILL: move, review palavras foram transcritas.\n<beats> trechos estão abaixo do limite de correspondência.\nUma imagem foi feita para a caixa do rosto.\n<cut> tomadas repetidas serão cortadas pela regra; abra as legendas para manter uma.\nEdite as legendas e depois continue.\n\nResponda `continue` para seguir, ou `stop` para encerrar esta etapa. Qualquer outra resposta não é um veredito: a pergunta será feita de novo.
@@ -301,6 +302,15 @@ CARD_VIDEO_ADVICE_PUNCH_SHORT: Conselho: um zoom de impacto dura yes s, menos qu
 CARD_VIDEO_ADVICE_SPLIT_BAND_OVER_FACE: Conselho: uma divisão de tela deixa yes px de faixa de legenda livre do rosto, menos que os <default> px de costume, e as legendas passam por cima.
 CARD_VIDEO_ADVICE_TEXT_OVER_DEFAULT: Conselho: um texto tem yes caracteres, mais que os <default> para os quais a animação foi feita; ele pode ser cortado ou encolher.
 CARD_VIDEO_ASSET: Imagem: <slot>, notes.example, <licence>, sha256 0123456789abcdef
+CARD_VIDEO_AUDIO_COUNTS: Som: <music> música, <effects> efeitos
+CARD_VIDEO_AUDIO_CREDITS: 3 sons precisam de crédito; o texto do crédito está na página deste computador (sha256 0123456789abcdef)
+CARD_VIDEO_AUDIO_LICENCES: 3 sons; as licenças deles estão na página deste computador (sha256 0123456789abcdef)
+CARD_VIDEO_AUDIO_LOUDNESS: Volume alvo: <lufs> LUFS, <peak> dBTP
+CARD_VIDEO_AUDIO_MEASURED_DYNAMIC: Mixagem medida antes da masterização: <lufs> LUFS, <peak> dBTP; o volume não pôde ser mantido com um ganho constante
+CARD_VIDEO_AUDIO_MEASURED_LIMITED: Mixagem medida antes da masterização: <lufs> LUFS, <peak> dBTP; a masterização aplicou um ganho constante e um limitador de pico
+CARD_VIDEO_AUDIO_MEASURED_LINEAR: Mixagem medida antes da masterização: <lufs> LUFS, <peak> dBTP; a masterização aplicou um ganho constante
+CARD_VIDEO_AUDIO_MEASURED_SILENT: Mixagem medida antes da masterização: silenciosa, nenhum ganho foi aplicado
+CARD_VIDEO_AUDIO_WARNING: Aviso: see you soon
 CARD_VIDEO_BLOCK: Bloco de animação: 42 0123456789abcdef
 CARD_VIDEO_CLOSING: Aprovar marca este arquivo exato como disponível para baixar. Nada é publicado.
 CARD_VIDEO_COVER: Capa: Ana Lima, sha256 0123456789abcdef
@@ -311,6 +321,7 @@ CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_OVERLAP: Ficou fora do vídeo: 42, efeito, outr
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_SHORT: Ficou fora do vídeo: 42, efeito, a mudança de cor é curta demais
 CARD_VIDEO_LEFT_OUT_EFFECT_PUNCH_CAPPED: Ficou fora do vídeo: 42, efeito, o zoom não aproximaria mais do que a cena já está
 CARD_VIDEO_LEFT_OUT_EFFECT_PUNCH_SHORT: Ficou fora do vídeo: 42, efeito, o zoom é curto demais
+CARD_VIDEO_LEFT_OUT_EFFECT_SFX_BEAT_DROPPED: Ficou fora do vídeo: 42, efeito, a cena em que foi colocado ficou fora do vídeo
 CARD_VIDEO_LEFT_OUT_EFFECT_TRANSITION_BEAT_DROPPED: Ficou fora do vídeo: 42, efeito, a cena que ela abria ficou fora do vídeo
 CARD_VIDEO_LEFT_OUT_EFFECT_TRANSITION_OVERLAP: Ficou fora do vídeo: 42, efeito, outra transição cobre esse trecho
 CARD_VIDEO_LEFT_OUT_PICTURE_OVERLAP: Ficou fora do vídeo: 42, imagem, outra cena começa ao mesmo tempo
@@ -327,6 +338,12 @@ CARD_VIDEO_NO_PREVIEW: sem prévia
 CARD_VIDEO_PLATFORM: Plataforma: social-x
 CARD_VIDEO_POST: Publicação: <post>
 CARD_VIDEO_PREVIEW: prévia 0123456789abcdef, feita de <origin>
+CARD_VIDEO_RENDER_SCAN_FOUND: Lidos pelo computador no vídeo, sem terem sido desenhados pela edição: <texts> linhas de texto e <qr> códigos QR. Abra a entrega para ver.
+CARD_VIDEO_RENDER_SCAN_KINDS: Códigos QR por tipo: links <link>, ações <action>, texto see you soon, ilegíveis <unreadable>.
+CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_IMAGE_NOT_BUILT: O vídeo não foi verificado quanto a texto e códigos QR que a edição não desenhou: o leitor não está configurado neste computador.
+CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_FAILED: O vídeo não foi verificado quanto a texto e códigos QR que a edição não desenhou: a leitura falhou.
+CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_TIMEOUT: O vídeo não foi verificado quanto a texto e códigos QR que a edição não desenhou: a leitura demorou demais.
+CARD_VIDEO_RENDER_SCAN_PARTIAL: A leitura do vídeo parou antes do fim.
 CARD_VIDEO_SCAN_CLEAN: <slot>: nenhum texto ou código QR encontrado.
 CARD_VIDEO_SCAN_FAILED: Estas imagens não foram verificadas em busca de texto ou códigos QR (the file is too large). Você ainda pode aprová-las.
 CARD_VIDEO_SCAN_HEADING: Verificamos neste computador se há texto ou códigos QR:
@@ -1073,6 +1090,7 @@ TITLE_ROUTE_UNRECOGNISED: A rota não foi reconhecida
 TITLE_TODO_ADD: Tarefas: adicionar uma tarefa
 TITLE_TODO_DONE: Tarefas: concluir uma tarefa
 TITLE_VIDEO_DELIVER: Entregar o vídeo
+TITLE_VIDEO_DRAFT: Veja o rascunho
 TITLE_VIDEO_MAKE: Fazer o vídeo
 TITLE_VIDEO_REVIEW: Revise as legendas
 TODO_API_OFF: Não consigo ler o Google Tasks: a API do Google Tasks não está ativada no projeto do Google Cloud que a plataforma usa.
@@ -1156,13 +1174,54 @@ USAGE_FORGET: Uso: /forget <n>
 USAGE_REJECT: Uso: /reject <id> [note]
 USAGE_RELEASE: Uso: /release <id>
 VID_AMBIGUOUS: "<wrong>" aparece mais de uma vez nas legendas. Acrescente uma palavra antes ou depois.
+VID_AUDIO_FETCHED: A cópia para ouvir de <candidate> está pronta. Ouça e depois guarde para pôr na biblioteca de sons.
+VID_AUDIO_FETCH_PREVIEW: A opção <candidate> será baixada de notes.example, no máximo <mib> MiB, e virará uma cópia para ouvir. Nada vai para a biblioteca de sons até você guardar.
+VID_AUDIO_FIND_PREVIEW: Estas palavras serão enviadas para <sources> para procurar um som (plan): move, review. Nada é enviado antes de você confirmar.
+VID_AUDIO_FOUND: <found> sons encontrados; busque um para ouvir e depois guarde.
+VID_AUDIO_LINE_MUSIC: Música: 42, notes.example, licença: <licence>, sha256 0123456789abcdef
+VID_AUDIO_LINE_SFX: Efeito sonoro: 42, notes.example, licença: <licence>, sha256 0123456789abcdef
+VID_AUDIO_NOT_APPROVED: Aprove os sons, ou limpe a escolha, antes de continuar.
+VID_AUDIO_STARTER_ALL_HELD: Todos os sons iniciais já estão na biblioteca de sons.
+VID_AUDIO_STARTER_DONE: <kept> de 4 sons iniciais foram para a biblioteca de sons.
+VID_AUDIO_STARTER_HINT: O conjunto inicial de sons ainda não está na biblioteca de sons: rode isto para buscá-lo: /pending
+VID_AUDIO_STARTER_NONE: Ainda não há um conjunto inicial de sons.
+VID_AUDIO_STARTER_PREVIEW: 3 sons iniciais serão baixados de <sources>. São livres para usar e sem crédito. Nada é enviado antes de você confirmar.
 VID_CLOUD_FAILED: Não foi possível buscar o arquivo desse link.
 VID_CLOUD_FETCHING: Buscando o arquivo no Google Drive.
 VID_CLOUD_NOT_SHARED: O link não entregou o arquivo. Compartilhe como "qualquer pessoa com o link", ou conecte a conta Google, e mande o link de novo.
 VID_CLOUD_NO_LENGTH: O Google Drive não informou o tamanho do arquivo, então ele não foi buscado. Envie pela página aberta neste computador.
 VID_CLOUD_TOO_LARGE: Esse arquivo é maior do que o armazenamento de mídia aceita (1 GiB, ou o espaço que resta).
 VID_CUT: O resto das legendas está na página.
+VID_DIRECT_BUTTON: Propor a edição
+VID_DIRECT_CANCELLED: Cancelado; nada foi aplicado.
+VID_DIRECT_CODE_CONFLICT: A revisão mudou enquanto a proposta entrava; nada foi aplicado. Aperte o botão de novo.
+VID_DIRECT_CODE_CREDENTIAL_IN_PROPOSAL: A proposta parece conter uma senha ou uma chave; nada foi aplicado.
+VID_DIRECT_CODE_CREDENTIAL_IN_REVISE: Suas palavras parecem conter uma senha ou uma chave; não foram enviadas.
+VID_DIRECT_CODE_INVALID: A resposta do diretor não era uma proposta que o verificador conseguisse ler; nada foi aplicado.
+VID_DIRECT_CODE_NOTHING_TO_REVISE: Ainda não há proposta do diretor para revisar.
+VID_DIRECT_CODE_NOT_AT_REVIEW: O diretor só trabalha enquanto o vídeo espera na revisão das legendas.
+VID_DIRECT_CODE_NO_INTONATION: A entonação desta gravação não pôde ser calculada neste computador, então o diretor não pode começar.
+VID_DIRECT_CODE_RECORD_LOST: As edições foram aplicadas, mas as marcas e os motivos do diretor não puderam ser salvos; a revisão guarda as edições e não mostra marca para elas. Recarregue a revisão.
+VID_DIRECT_CODE_REVISE_BAD: Suas palavras para a revisão são um parágrafo de 1 a 1000 caracteres, sem caractere de controle.
+VID_DIRECT_CODE_REVISE_CONFLICT: O que o diretor colocou antes não pode ser retirado como está; nada foi aplicado.
+VID_DIRECT_CODE_REVISE_TWICE: Dê suas palavras para a revisão uma só vez: no texto ou em um arquivo.
+VID_DIRECT_CODE_SKILL_MISSING: A skill de direção de vídeo não está nesta cópia.
+VID_DIRECT_CODE_SKILL_UNFIT: A skill de direção de vídeo desta cópia não é a que esta versão executa.
+VID_DIRECT_DONE: A proposta do diretor está na revisão: 3 mudanças que você pode editar ou remover aqui. Nada é aprovado por você.
+VID_DIRECT_ENVIRONMENT_OFF: O ambiente em que o diretor roda está desligado; nada foi aplicado.
+VID_DIRECT_FAILED: O diretor não terminou; nada foi aplicado.
+VID_DIRECT_MARK_NEW: texto novo
+VID_DIRECT_MARK_OWN: do seu roteiro
+VID_DIRECT_MARK_SPOKEN: dito no vídeo
+VID_DIRECT_NOT_APPLIED: 3 mudanças propostas não foram aplicadas; cada uma diz por quê.
+VID_DIRECT_REVISE_BUTTON: Pedir mudanças
+VID_DIRECT_SENT: Ao apertar, model-x e a empresa desse modelo recebem as palavras da sua gravação e quando cada uma foi dita, a entonação delas como palavras e números fechados, o roteiro do post, quatro números da identidade do seu vídeo e os ids e as descrições da sua biblioteca de sons e das suas fontes. Nunca uma imagem, um quadro ou qualquer áudio. Roda até 3 vezes, no máximo 15 minutos e <usd> dólares no total. Nada é aplicado até aparecer nesta revisão, onde você pode mudar ou remover.
+VID_DIRECT_SUPERVISED: Esta proposta vem de uma skill que ainda não tem resultado comprovado. Leia com cuidado.
+VID_DRAFT: O rascunho do vídeo (3.5 KiB), menor e mais rápido que o final. Responda `continue` para renderizar, ou envie correções como `palavra -> palavra`.
+VID_DRAFT_ON_PAGE: O rascunho está na página deste computador.
 VID_EDITED: Alterado. As legendas agora estão assim:\n\nmove, review
+VID_EDITED_DRAFT: Alterado. Um novo rascunho será feito e enviado a você.
+VID_EDITED_DRAFT_PAGE: Alterado. Um novo rascunho será feito; ele estará na página deste computador.
 VID_EDITED_GATE: Alterado. O vídeo será renderizado de novo e enviado para uma nova aprovação.
 VID_FETCHING: Recebendo a gravação.
 VID_HOW: Responda continuar quando as legendas estiverem certas, ou corrija com uma linha por correção: errado -> certo.
@@ -1192,6 +1251,12 @@ VID_SCAN_EXPLAIN_LEFT_OUT: <slot>: o texto não foi enviado, porque a imagem nã
 VID_SCAN_EXPLAIN_NOTHING: Não há texto ou código QR encontrado que possa ser explicado.
 VID_SCAN_EXPLAIN_PREVIEW: O texto encontrado nas imagens listadas aqui será enviado para model-x, o modelo que o explica, e para a empresa desse modelo. Nada mais é enviado: nenhuma imagem, nenhum quadro, nenhuma palavra de busca e nada da sua gravação.
 VID_SCAN_EXPLAIN_SUPERVISED: Esta explicação vem de uma habilidade que ainda não tem resultado comprovado. Leia com cuidado.
+VID_SCAN_RENDER_QR_ACTION: Código QR que inicia uma ação (<scheme>), em 13:00
+VID_SCAN_RENDER_QR_LINK: Código QR com um link para <host>, em 13:00
+VID_SCAN_RENDER_QR_LINK_NO_HOST: Código QR com um link, em 13:00
+VID_SCAN_RENDER_QR_TEXT: Código QR que contém um código de texto, em 13:00
+VID_SCAN_RENDER_QR_UNREADABLE: Foi encontrado um código QR que não pôde ser lido.
+VID_SCAN_RENDER_TEXT: Texto lido pelo computador, não verificado: "one line of text" em 13:00
 VID_STOCK_ASSET_SMALL: Esta imagem é pequena demais para aparecer bem; escolha outra.
 VID_STOCK_ASSET_UNUSABLE: Este arquivo não pode ser usado; escolha outro.
 VID_STOCK_CLIP_BLOCK: Só um corte para imagem pode mostrar um vídeo, e outro bloco desenha este espaço. Escolha uma imagem para este espaço.

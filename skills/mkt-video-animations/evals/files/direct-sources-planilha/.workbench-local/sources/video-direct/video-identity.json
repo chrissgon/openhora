@@ -1,0 +1,21 @@
+{
+ "schema_version": 1,
+ "tokens": {
+  "audio.bed_db_under_voice": {
+   "status": "measured",
+   "value": -15.0
+  },
+  "audio.music_share": {
+   "status": "measured",
+   "value": 0.5
+  },
+  "audio.sfx_per_minute": {
+   "status": "measured",
+   "value": 1.2
+  },
+  "cuts.per_minute": {
+   "status": "measured",
+   "value": 8.5
+  }
+ }
+}

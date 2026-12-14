@@ -92,6 +92,13 @@ class FakeEngine:
         self._write(flag(a, "--out"), transcript())
         return {"ok": True}
 
+    def _prosody(self, a):
+        """`prosody --in FILE --transcript FILE --out FILE` (VQ-P8e): one row for each word of the raw transcript, in the provider's shape."""
+        n = len(json.loads(Path(flag(a, "--transcript")).read_text(encoding="utf-8"))["words"])
+        rows = [{"i": i, "pitch": "mid", "pitch_st": 0.0, "loud": "mid", "loud_db": -20.0 - i, "rate": "mid", "pause_after_ms": 100, "emphasis": i == 1} for i in range(n)]
+        self._write(flag(a, "--out"), {"schema": 1, "words": rows, "facts": {"words": n, "voiced_words": n, "unvoiced_words": 0, "emphasis_words": 1}})
+        return {"ok": True, "words": n}
+
     def _analyse(self, a):
         self._write(flag(a, "--out"), {"facts": {"duration": 8.0}, "silences": []})
         return {"ok": True, "duration": 8.0, "silences": 0, "has_audio": self.has_audio}

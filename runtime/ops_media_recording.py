@@ -9,7 +9,7 @@
 (`path_rule.RECORDING_PATHS`) and nowhere else:
 
   - `.workbench-local/video/recording/transcript.json`, the edited transcript (`transcript.edited.json`) when the recording has one, else `transcript.json`: the words with their times;
-  - `.workbench-local/video/recording/prosody.json`, the intonation: closed words and numbers computed by code (VQ-P8a's verb, written by VQ-P8e's step).
+  - `.workbench-local/video/recording/prosody.json`, the intonation: closed words and numbers computed by code (VQ-P8a's verb, written by VQ-P8e's `prosody` step); when the transcript handed over is the edited one, its rows are rebuilt for the edited words (`captions.prosody_current`), so that an index means the same word in both files.
 
 Its first statement is `ops_media_consent.require(ctx, ["transcript", "intonation"])`: a missing word raises `media_consent_missing` before anything is read or written. Both files are read
 through `media.read_work` (the store's closed names, opened without following a link, one link, at most `media.JSON_LIMIT` bytes) before the first byte is written, so a missing or unreadable
@@ -22,17 +22,19 @@ day (`upkeep.RECORDING_COPY_DAYS`), and checks after the copy-in that the run go
 
 `prepared_dir` must be `<data_dir>/prepared/contained-<n>` (its real path), the one place the upkeep's crash net covers: any other is refused with `recording_not_written` before anything is read or written.
 
-Errors are `core.OpsError` (code 1) whose message starts with a closed code: `recording_transcript_missing`, `recording_prosody_missing`, `recording_unreadable`, `recording_not_written`.
+Errors are `core.OpsError` (code 1) whose message starts with a closed code: `recording_transcript_missing`, `recording_prosody_missing`, `recording_unreadable` (also for an intonation that cannot be matched to the edited words), `recording_not_written`.
 Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import captions  # noqa: E402
 import media  # noqa: E402
 import ops_core as core  # noqa: E402
 import ops_media_consent  # noqa: E402
@@ -48,16 +50,21 @@ def _fail(code: str, text: str) -> "core.OpsError":
     return core.OpsError(f"{code}: {text}", 1)
 
 
-def _read(data_dir: str, rid: str, names, missing: str) -> bytes:
-    """The bytes of the first of `names` the recording has; `missing` is the closed code when none is there."""
+def _read_named(data_dir: str, rid: str, names, missing: str) -> tuple:
+    """(name, bytes) of the first of `names` the recording has; `missing` is the closed code when none is there."""
     for name in names:
         try:
-            return media.read_work(data_dir, rid, name)
+            return name, media.read_work(data_dir, rid, name)
         except media.MediaError as e:
             if e.code == "not_found":
                 continue
             raise _fail("recording_unreadable", f"the recording's {name} cannot be read ({e.code})") from None
     raise _fail(missing, "the recording has no such file yet")
+
+
+def _read(data_dir: str, rid: str, names, missing: str) -> bytes:
+    """The bytes of the first of `names` the recording has; `missing` is the closed code when none is there."""
+    return _read_named(data_dir, rid, names, missing)[1]
 
 
 def bind(ctx: dict, rid: str, prepared_dir: str) -> list:
@@ -68,8 +75,10 @@ def bind(ctx: dict, rid: str, prepared_dir: str) -> list:
     if os.path.dirname(real) != os.path.realpath(os.path.join(data_dir, "prepared")) or not os.path.basename(real).startswith(upkeep.PREPARED_PREFIX):
         # the upkeep's net covers `<data_dir>/prepared/contained-*` and nothing else, so the words are written nowhere else
         raise _fail("recording_not_written", "the prepared folder is not <data_dir>/prepared/contained-<n>")
-    transcript = _read(data_dir, rid, TRANSCRIPT_NAMES, "recording_transcript_missing")
+    which, transcript = _read_named(data_dir, rid, TRANSCRIPT_NAMES, "recording_transcript_missing")
     prosody = _read(data_dir, rid, (PROSODY_NAME,), "recording_prosody_missing")
+    if which == TRANSCRIPT_NAMES[0]:      # the edited words are numbered again: so are the rows of their intonation
+        prosody = _prosody_for(transcript, prosody)
     pairs = []
     try:
         for rel, data in ((RUN_TRANSCRIPT, transcript), (RUN_PROSODY, prosody)):
@@ -78,6 +87,17 @@ def bind(ctx: dict, rid: str, prepared_dir: str) -> list:
         unbind(prepared_dir)
         raise _fail("recording_not_written", "the copy for the run cannot be written") from None
     return pairs
+
+
+def _prosody_for(transcript: bytes, prosody: bytes) -> bytes:
+    """The intonation file for the EDITED transcript. `prosody.json` has one row for each word of the RAW transcript, keyed by its raw index; the edited words are numbered again (a merge, a split and a
+    delete move them), so the rows are rebuilt for them (`captions.prosody_current`: a merged word takes its loudest origin word's row, the parts of a split word share one, the pauses are computed
+    again from the edited times) and the run reads the same index in both files. With no edited transcript `bind` hands the file over as it is and never calls this."""
+    try:
+        rebuilt = captions.prosody_current(json.loads(prosody.decode("utf-8")), captions.check_edited(json.loads(transcript.decode("utf-8"))))
+    except (captions.CaptionError, ValueError, UnicodeDecodeError, RecursionError):
+        raise _fail("recording_unreadable", "the recording's intonation cannot be matched to its edited words") from None
+    return (json.dumps(rebuilt, ensure_ascii=False, indent=1, sort_keys=False) + "\n").encode("utf-8")
 
 
 def _write(prepared_dir: str, rel: str, data: bytes) -> str:

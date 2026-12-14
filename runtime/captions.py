@@ -504,6 +504,32 @@ def origin_span(words: list, c_from: int, c_to: int) -> tuple:
     return min(w["origin"][0] for w in chosen), max(w["origin"][1] for w in chosen)
 
 
+def prosody_current(prosody: dict, edited: dict) -> dict:
+    """The intonation (`prosody.json`, one row for each word of transcript.json, keyed by its raw index `i`) for the words of the EDITED transcript, one row for each, keyed by its current index.
+    A word that stands for one raw word takes that word's row; a merged word (origin [a, b]) takes the row of its loudest origin word (`loud_db`, the first on a tie) with `emphasis` true when any of
+    them had it; the parts of a split word share the row of their origin word. `pause_after_ms` is computed again from the edited times as the provider computes it: the next word's start minus this
+    word's end, in milliseconds, 0 for the last word, never negative. The counts of `facts` follow the rows; everything else in `facts` stays. A CaptionError `prosody_unreadable` when a row the
+    words stand for is missing or the document is not the provider's shape."""
+    bad = CaptionError("prosody_unreadable", "prosody")
+    try:
+        by_index = {row["i"]: row for row in prosody["words"]}
+        words = edited["words"]
+        rows = []
+        for k, w in enumerate(words):
+            first, last = w["origin"]
+            origin = [by_index[i] for i in range(first, last + 1)]
+            chosen = max(origin, key=lambda r: r["loud_db"])      # max keeps the first of equal values
+            pause = max(0, round((words[k + 1]["start"] - w["end"]) * 1000)) if k + 1 < len(words) else 0
+            rows.append(dict(chosen, i=k, emphasis=any(r["emphasis"] for r in origin), pause_after_ms=pause))
+        facts = dict(prosody.get("facts") or {})
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise bad from None
+    if not isinstance(prosody.get("facts"), dict):
+        raise bad
+    facts.update(words=len(rows), voiced_words=sum(r["pitch"] != "none" for r in rows), unvoiced_words=sum(r["pitch"] == "none" for r in rows), emphasis_words=sum(bool(r["emphasis"]) for r in rows))
+    return dict(prosody, words=rows, facts=facts)
+
+
 # --- the edits -----------------------------------------------------------------------------------------------------------
 
 

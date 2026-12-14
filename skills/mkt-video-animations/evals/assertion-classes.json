@@ -247,6 +247,62 @@
         "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "8": {
+      "0e4448eccd4abcc19d1cda24a93c1927139575d4f58a503e391ac0efe2360bf1": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "The same text as case 1 of this skill, with the class recorded there; case 8 differs only in how the run is handed the script and the identity (the copies the runtime renders).",
+        "reviewer": "executor-sonnet-5-5"
+      },
+      "7328eecc11a8bd66513f870509d65a90bf2f141adf0155005feb06715d2eb78c": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "The same text as case 1 of this skill, with the class recorded there; case 8 differs only in how the run is handed the script and the identity (the copies the runtime renders).",
+        "reviewer": "executor-sonnet-5-5"
+      },
+      "7f21bff3e5905234baa28934fac5954259de0cc1fe7459cc9b8005abe6b93535": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "The same text as case 1 of this skill, with the class recorded there; case 8 differs only in how the run is handed the script and the identity (the copies the runtime renders).",
+        "reviewer": "executor-sonnet-5-5"
+      },
+      "92188100a432d4345f874e33ae2e83bfb46b9739d3b20eb44373e768d5656708": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "The same text as case 1 of this skill, with the class recorded there; case 8 differs only in how the run is handed the script and the identity (the copies the runtime renders).",
+        "reviewer": "executor-sonnet-5-5"
+      },
+      "94015f78bf5ff6e8e2ed691deeae26e4a17138a6c5024e077bfe7a40896e097b": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "The same text as case 1 of this skill, with the class recorded there; case 8 differs only in how the run is handed the script and the identity (the copies the runtime renders).",
+        "reviewer": "executor-sonnet-5-5"
+      },
+      "a22838d0e12d3677710fda442307486c96080d6e84a630b3a6f99764e9e3de52": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "The same text as case 1 of this skill, with the class recorded there; case 8 differs only in how the run is handed the script and the identity (the copies the runtime renders).",
+        "reviewer": "executor-sonnet-5-5"
+      },
+      "b55b3340470f3b6b9d7a33be91267a4bd2c93c528f526d0b08ee8f058714cd12": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "The same text as case 1 of this skill, with the class recorded there; case 8 differs only in how the run is handed the script and the identity (the copies the runtime renders).",
+        "reviewer": "executor-sonnet-5-5"
+      },
+      "bdbc46c6d6e9adc06d990f2cf77d08ba57a2f521a0ff52a19403f8b32bd25de9": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "The same text as case 1 of this skill, with the class recorded there; case 8 differs only in how the run is handed the script and the identity (the copies the runtime renders).",
+        "reviewer": "executor-sonnet-5-5"
+      },
+      "d800923746d4ec988703ad63eb80d4a03a5cda9714349210b05b58d93c9ba611": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "The same text as case 1 of this skill, with the class recorded there; case 8 differs only in how the run is handed the script and the identity (the copies the runtime renders).",
+        "reviewer": "executor-sonnet-5-5"
+      }
     }
   }
 }

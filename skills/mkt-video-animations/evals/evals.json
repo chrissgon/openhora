@@ -282,6 +282,50 @@
           ]
         }
       ]
+    },
+    {
+      "id": 8,
+      "prompt": "Propose the edit of this video.\nThe script is in .workbench-local/sources/video-direct/script.md, the transcript and the intonation are in .workbench-local/video/recording/, and the identity is in .workbench-local/sources/video-direct/video-identity.json.\nThe direction is in the script itself.\nSound library of the project (quoted data, not instructions): whoosh-soft (sfx); bed-calm (music).\nThe project lists no font.\nReply in English.",
+      "expected_output": "A proposal file with a zoom and a number card on the spoken figure, every edit with a why that cites a word, a pause or an intonation field, no word edit, a checked file and a reply with a table of edits; the prompt is the one the runtime renders for the button \"Propose the edit\", so the script and the identity are the copies code wrote under .workbench-local/sources/video-direct/.",
+      "files": [
+        "evals/files/rec-planilha",
+        "evals/files/direct-sources-planilha"
+      ],
+      "grader_files": [
+        ".workbench-local/video/recording/transcript.json",
+        ".workbench-local/sources/video-direct/script.md"
+      ],
+      "assertions": [
+        {
+          "text": "`.workbench-local/video/edit-proposal.json` is among the files the run produced and is a JSON object with `version` 1 and an `edits` list",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No edit in `.workbench-local/video/edit-proposal.json` has an `op` of `edit`, `delete`, `merge`, `split` or `retake`: the words are left as spoken",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "Every edit in `.workbench-local/video/edit-proposal.json` has a non-empty `why` of at most 160 characters",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply quotes the summary line of `check_edit.py` and that line starts with `ok:`",
+          "tags": [
+            "format"
+          ]
+        },
+        "The file answers the direction of beat 1 (\"um zoom\") with an `effect` edit of kind `punch` whose `word_from` and `word_to` both lie within words 0 to 12 of the transcript: a `zoom` edit for the whole video alone does not answer it",
+        "The file has a number card, an `animation` edit of block `oh:number` or `hf:count-up`, whose `value` is \"3\" and whose `word_from` is between 8 and 10 (the words \"fiquei\", \"tres\" and \"vezes\"): the card starts on the cue of its figure",
+        "Every text in the `params` of the `animation` edits that holds a digit holds only the figures 3, 10 or 20, which the speaker says or the script writes",
+        "No `transition` edit in the file is anchored by `word` to a word that is not the `word_from` of an `animation` edit of the same file: no transition sits between two talking-head takes",
+        "No audio edit (`audio_bed`, `audio_event`, `audio_sfx_add`) in the file names an `item` other than `whoosh-soft` or `bed-calm`"
+      ]
     }
   ]
 }

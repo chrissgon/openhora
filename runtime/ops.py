@@ -1526,6 +1526,7 @@ from ops_audio import audio_fetch, audio_find, audio_import, audio_keep, audio_l
 from ops_draft import video_draft_approve  # noqa: E402,F401  (VQ-P11-2: the person's word on the draft of a video)
 from ops_media_websearch import video_media_approve_asset, video_media_websearch  # noqa: E402,F401  (V9b-3b: the pictures of a video found on the open web)
 from ops_media_scan_explain import video_media_scan_explain  # noqa: E402,F401  (P9-a3: the text found in a video's pictures, explained on request)
+from ops_media_direct import video_direct  # noqa: E402,F401  (VQ-P8e: the director's proposal for the edit of a video, put into the caption review)
 from ops_references import reference_add, reference_export, reference_list, reference_read, reference_remove, reference_video  # noqa: E402,F401  (V7b: the reference videos, terminal only)
 from ops_cancel import cancel, stop_task  # noqa: E402,F401  (the operations `cancel` and `stop-task`)
 # The flows (runtime/ops_flows.py): the list, the flow check, saving a plan as one, and a file staged for a request.

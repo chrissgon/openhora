@@ -717,7 +717,7 @@ def renderer(root: str):
 
 # --- package V1b1: the media store and the media engine ---------------------------------------------------------------------------------------------
 
-MEDIA_ENGINE_CLASSES = {"transcriber:speech": ("transcribe",),
+MEDIA_ENGINE_CLASSES = {"transcriber:speech": ("transcribe", "prosody"),
                         "renderer:video": ("analyse", "base", "align", "check", "render", "cover", "still", "preview", "verify",
                                            "block-params", "storyboard", "asset-sheet", "scan", "audio-normalise", "draft")}     # block-params: the renderer's checker of a block's parameters, on the host, for "Add an animation" (V1b3, VD15); storyboard: a still per beat of a post's script, no recording (V5-1, VD14; runtime/ops_media_storyboard.py asks the ffmpeg engine only)
 MEDIA_RENDERER_CLASS = "renderer:video"

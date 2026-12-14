@@ -90,5 +90,6 @@
  {"op": "audio-listen-file", "kind": "internal", "group": "media", "why": "gives this computer's page the copy to listen to of a sound found online; never served in words"},
  {"op": "reference-export", "kind": "internal", "group": null, "why": "copies the numbers of a reference video's facts into the project's own folder, at the person's request; never served in words"},
  {"op": "audio-role", "kind": "internal", "group": "media", "why": "gives a sound of the audio library a role of the sound guide, or takes it away, after the person's confirm; never served in words"},
- {"op": "audio-starter", "kind": "internal", "group": "media", "why": "downloads the sound guide's starter sounds (free to use, no credit) from the sources the project accepted, after the person's confirm; never served in words"}
+ {"op": "audio-starter", "kind": "internal", "group": "media", "why": "downloads the sound guide's starter sounds (free to use, no credit) from the sources the project accepted, after the person's confirm; never served in words"},
+ {"op": "video-direct", "kind": "internal", "group": "media", "why": "runs a model on the words and the intonation of a new video's recording, its script and the identity's four figures, after the person pressed the button, only when the project's consent lists transcript and intonation; what the model proposes is checked by code and written into the caption review as one change the person edits or removes, never approved for them; never served in words"}
 ]}
