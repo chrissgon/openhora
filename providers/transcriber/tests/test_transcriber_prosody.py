@@ -71,6 +71,29 @@ def test_syllables_are_counted_from_the_text(text, language, expected):
     assert P.count_syllables(text, language) == expected
 
 
+@pytest.mark.parametrize("text,expected", [("dias", 2), ("ruas", 2), ("rios", 2), ("Marias", 3), ("juiz", 2), ("raiz", 2), ("Raul", 2), ("dia", 2), ("rua", 2), ("Maria", 3),
+                                           ("águas", 2), ("quase", 2), ("mais", 1), ("pais", 1), ("azul", 2), ("homem", 2), ("bem", 1), ("jovens", 2), ("quais", 1), ("quiz", 1), ("luz", 1)])  # validate: allow english-only -- the Portuguese syllable rule needs these letters
+def test_a_final_i_or_u_before_a_vowel_is_a_syllable_also_before_a_trailing_s_m_or_n(text, expected):
+    assert P.count_syllables(text, "pt") == expected
+
+
+@pytest.mark.parametrize("decomposed,composed,expected", [("na\u0303o", "n\u00e3o", 1), ("ac\u0327a\u0303o", "a\u00e7\u00e3o", 2), ("a\u0301gua", "\u00e1gua", 2),
+                                                          ("voce\u0302", "voc\u00ea", 2), ("ma\u0303e", "m\u00e3e", 1)])
+def test_the_text_is_normalised_before_it_is_counted(decomposed, composed, expected):
+    assert decomposed != composed
+    assert P.count_syllables(decomposed, "pt") == P.count_syllables(composed, "pt") == expected
+
+
+def test_the_build_self_check_runs_pyin_and_rms_with_the_values_of_the_thresholds_file():
+    import inspect
+    source = inspect.getsource(P.selfcheck)
+    assert "load_thresholds" in source and "librosa.feature.rms(" in source and "librosa.pyin(" in source
+    for key in ("fmin_hz", "fmax_hz", "frame_length", "hop_length"):
+        assert 'th["%s"]' % key in source, key
+    assert not any(literal in source for literal in ("65.0", "500.0", "1024", "160"))        # no value of the file is written again here
+    assert P.selfcheck.__defaults__ == (None,)
+
+
 def test_a_language_other_than_english_is_counted_by_the_romance_rule():
     assert P.count_syllables("casa", "es") == P.count_syllables("casa", "pt") == 2
     assert P.count_syllables("table", "pt") != P.count_syllables("table", "en") or P.count_syllables("table", "pt") == 2

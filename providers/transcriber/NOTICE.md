@@ -5,17 +5,18 @@ The workbench distributes none of them: none is in this repository, and the imag
 never published. The image carries this file at `/usr/share/doc/openhora/NOTICE.md` and the pin at `/opt/openhora/wheel-pin.json`. The licences were read on
 2026-12-14 from each wheel's own metadata and its `.dist-info`. The verb never sends anything off the computer: it runs in a container with no network.
 
-## The two libraries under the LGPL, and what they bundle
+## The libraries under the LGPL, and what they bundle
 
-Both are used unmodified, as shared libraries inside the wheels they come in, and the wheels are unpacked as they are. Nothing of them is changed, relinked or
+Libsndfile and libsoxr, and the libquadmath of the scipy x86_64 wheel, are used unmodified, as shared libraries inside the wheels they come in, and the wheels are unpacked as they are. Nothing of them is changed, relinked or
 compiled by the workbench. The person who builds the image holds the wheels' files (the pin names each by size and sha256) and may replace any of them: the
 libraries are separate files in the image's Python site folder, so the LGPL's right to relink is kept.
 
 | Library | Version | Where it is | Licence | Source |
 |---------|---------|-------------|---------|--------|
 | libsndfile | 1.2.2 (read from `soundfile.__libsndfile_version__`) | inside the wheel `soundfile` 0.14.0, as `_soundfile_data/libsndfile_<arch>.so`; the wheel's `_soundfile_data/COPYING` is the LGPL-2.1 text (sha256 `ad01ea5cd2755f6048383c8d54c88459cd6fcb17757c5c8892f8c5ea060f6140`) | LGPL-2.1 | https://github.com/libsndfile/libsndfile |
-| libmp3lame | inside libsndfile (see the wheel's `licensing/license_notes.md`) | the same shared library | LGPL-2.0-or-later | https://sourceforge.net/p/lame/svn/HEAD/tree/ |
-| libmpg123 | inside libsndfile (same notes) | the same shared library | LGPL-2.1 | https://www.mpg123.de/trunk/ |
+| libmp3lame | 3.100 (the string `LAME3.100` in `_soundfile_data/libsndfile_<arch>.so`, read from the wheel's file, both architectures; the wheel's `licensing/license_notes.md` names the licence and source) | the same shared library | LGPL-2.0-or-later | https://sourceforge.net/p/lame/svn/HEAD/tree/ |
+| libmpg123 | 1.32.3 (the version string in the libmpg123 code of `_soundfile_data/libsndfile_<arch>.so`, next to its own messages, read from the wheel's file, both architectures; the same notes) | the same shared library | LGPL-2.1 | https://www.mpg123.de/trunk/ |
+| libquadmath | 8.5.0 for `scipy.libs/libquadmath-2284e583.so.0.0.0` (the name of its debug file inside the library reads `8.5.0-28.el8_10.alma.1`); `scipy.libs/libquadmath-96973f99-934c22de.so.0.0.0` carries no version string, so no version is stated for it | inside the scipy wheel for x86_64 only (`scipy.libs/libquadmath*.so`; the arm64 wheel and both numpy wheels do not hold it); the wheel's `scipy-1.18.1.dist-info/LICENSE.txt` names it and gives the licence text | LGPL-2.1-or-later | https://gcc.gnu.org/git/?p=gcc.git;a=tree;f=libquadmath |
 | libsoxr (the SoX Resampler Library) | 0.1.3-28-g88eeb1a (read from `soxr.__libsoxr_version__`) | inside the wheel `soxr` 1.2.0 (the abi3 wheel built for CPython 3.12 and newer), as `soxr/soxr_ext.abi3.so`; the wheel's `soxr-1.2.0.dist-info/licenses/COPYING.LGPL` is the LGPL-2.1 text (sha256 `20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95`) | LGPL-2.1-or-later | https://github.com/dofuuz/python-soxr (the wheel's source, with libsoxr) and https://sourceforge.net/p/soxr/code/ |
 
 libsndfile's other bundled libraries (libFLAC, libogg, libopus, libvorbis) are BSD-3-Clause; the wheel's `licensing/license_notes.md` lists each one's copyright and source.

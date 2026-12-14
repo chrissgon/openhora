@@ -173,6 +173,21 @@ def test_a_member_outside_the_names_the_pin_gives_is_refused(tmp_path, monkeypat
     assert nothing_written(tmp_path) and not (tmp_path / "evil.py").exists()
 
 
+@pytest.mark.parametrize("name", ["/etc/evil.py", "/%s/__init__.py" % NAME, "%s\\evil.py" % NAME, "%s/evil\0.py" % NAME, "%s/../evil.py" % NAME, ""])
+def test_a_member_name_that_is_absolute_has_a_backslash_a_nul_or_a_dotdot_is_refused_whatever_the_top_names_say(name):
+    """The check of the name does not rest on the check of the top name: a pin that listed an empty or odd top name must still not let these through."""
+    info = zipfile.ZipInfo("x")
+    info.filename = name                                                    # ZipInfo would cut a NUL at construction; the attribute is what the script reads
+    odd = entry(b"x", top=["", NAME, name.split("/", 1)[0], name])
+    with pytest.raises(SystemExit) as caught:
+        W.check_members(info, odd)
+    assert caught.value.code == 1
+
+
+def test_a_member_under_a_listed_name_passes_the_name_check():
+    W.check_members(zipfile.ZipInfo("%s/__init__.py" % NAME), entry(b"x"))
+
+
 def test_the_top_names_of_the_pin_are_exact_names_not_patterns(tmp_path, monkeypatch):
     files = {"%s/__init__.py" % NAME: b"a = 1\n", "single_module.py": b"b = 2\n", "data_folder/x.txt": b"c\n"}
     data = make_wheel(files)

@@ -84,6 +84,7 @@ import argparse
 import hashlib
 import json
 import os
+import math
 import re
 import shutil
 import stat
@@ -752,6 +753,16 @@ def number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def finite(value):
+    """A real number that is not NaN or an infinity (json.loads reads both of those words)."""
+    return number(value) and math.isfinite(value)
+
+
+def whole(value):
+    """A real integer: not a bool, not a float that happens to be whole."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 JOINING_DASHES = set("-\u2013\u2014\u2026.")
 NOTE_MAX_WORDS = 6
 
@@ -1063,6 +1074,8 @@ def cmd_transcribe(args):
 PITCHES = ("rise", "fall", "flat", "none")
 LOUDS = ("above", "at", "below")
 RATES = ("fast", "normal", "slow")
+PROSODY_PROVIDER = "librosa-pyin"
+VERSION_PATTERN = re.compile(r"[0-9A-Za-z.+-]{1,32}")
 PROSODY_WORD_KEYS = ("i", "pitch", "pitch_st", "loud", "loud_db", "rate", "pause_after_ms", "emphasis")
 PROSODY_DOCUMENT_KEYS = {"schema_version", "words", "facts"}
 # What the container writes into facts (_prosody.py) and what the provider adds (prosody.schema.json names both).
@@ -1094,7 +1107,10 @@ def check_prosody(doc, transcript, thresholds_hash):
         if not ok:
             raise Refusal("failed", f"the prosody is not valid: {what}")
 
-    need(isinstance(doc, dict) and doc.get("schema_version") == PROSODY_SCHEMA_VERSION, "schema_version")
+    def decimals(value, places):
+        return finite(value) and round(value, places) == value
+
+    need(isinstance(doc, dict) and whole(doc.get("schema_version")) and doc.get("schema_version") == PROSODY_SCHEMA_VERSION, "schema_version")
     need(set(doc) == PROSODY_DOCUMENT_KEYS, "the top-level keys")
     rows, facts = doc.get("words"), doc.get("facts")
     need(isinstance(rows, list) and len(rows) == len(transcript["words"]), "one row for each word of the transcript")
@@ -1102,26 +1118,32 @@ def check_prosody(doc, transcript, thresholds_hash):
     voiced = emphasis = 0
     for k, row in enumerate(rows):
         need(isinstance(row, dict) and tuple(row) == PROSODY_WORD_KEYS, f"row {k} has its keys, in order")
-        need(row["i"] == k and not isinstance(row["i"], bool), f"row {k} has the index {k}")
+        need(whole(row["i"]) and row["i"] == k, f"row {k} has the index {k}")
         need(row["pitch"] in PITCHES and row["loud"] in LOUDS and row["rate"] in RATES, f"row {k} words")
         need((row["pitch"] == "none") == (row["pitch_st"] is None), f"row {k} pitch and pitch_st agree")
-        need(row["pitch_st"] is None or (number(row["pitch_st"]) and -60 <= row["pitch_st"] <= 60), f"row {k} pitch_st")
-        need(number(row["loud_db"]) and -200 <= row["loud_db"] <= 200, f"row {k} loud_db")
-        need(isinstance(row["pause_after_ms"], int) and not isinstance(row["pause_after_ms"], bool) and row["pause_after_ms"] == pauses[k],
+        need(row["pitch_st"] is None or (decimals(row["pitch_st"], 2) and -60 <= row["pitch_st"] <= 60), f"row {k} pitch_st")
+        need(decimals(row["loud_db"], 1) and -200 <= row["loud_db"] <= 200, f"row {k} loud_db")
+        need(whole(row["pause_after_ms"]) and row["pause_after_ms"] == pauses[k],
              f"row {k} pause_after_ms equals the transcript's gap")
         need(isinstance(row["emphasis"], bool), f"row {k} emphasis")
         voiced += row["pitch"] != "none"
         emphasis += row["emphasis"]
     need(isinstance(facts, dict) and set(facts) == set(PROSODY_CONTAINER_FACTS) | set(PROSODY_HOST_FACTS), "the facts' keys")
+    need(all(whole(facts[key]) for key in ("words", "voiced_words", "unvoiced_words", "emphasis_words")), "the facts' counts are integers")
     need(facts["words"] == len(rows) and facts["voiced_words"] == voiced and facts["unvoiced_words"] == len(rows) - voiced
          and facts["emphasis_words"] == emphasis, "the facts' counts equal the rows")
     need(facts["thresholds_sha256"] == thresholds_hash, "the thresholds the container used are this folder's")
-    for key in ("provider", "librosa_version", "numpy_version", "python_version", "image_id", "image_definition", "cpu_arch", "created_at"):
-        need(isinstance(facts[key], str) and facts[key], f"fact {key}")
-    for key in ("audio_seconds", "input_duration", "wall_seconds", "total_seconds"):
-        need(number(facts[key]) and 0 <= facts[key] < 10 ** 6, f"fact {key}")
-    for key in ("speaker_median_f0_hz", "speaker_median_loudness_dbfs", "speaker_median_syllables_per_second"):
-        need(facts[key] is None or number(facts[key]), f"fact {key}")
+    need(facts["provider"] == PROSODY_PROVIDER, "fact provider")
+    for key in ("librosa_version", "numpy_version", "python_version"):
+        need(isinstance(facts[key], str) and VERSION_PATTERN.fullmatch(facts[key]) is not None, f"fact {key}")
+    for key in ("image_id", "image_definition", "cpu_arch", "created_at"):
+        need(isinstance(facts[key], str) and 0 < len(facts[key]) <= 128, f"fact {key}")
+    need(decimals(facts["audio_seconds"], 3) and 0 <= facts["audio_seconds"] < 10 ** 6, "fact audio_seconds")
+    for key in ("input_duration", "wall_seconds", "total_seconds"):
+        need(finite(facts[key]) and 0 <= facts[key] < 10 ** 6, f"fact {key}")
+    for key, places, low, high in (("speaker_median_f0_hz", 2, 0, 20000), ("speaker_median_loudness_dbfs", 1, -200, 200),
+                                   ("speaker_median_syllables_per_second", 2, 0, 1000)):
+        need(facts[key] is None or (decimals(facts[key], places) and low <= facts[key] <= high), f"fact {key}")
 
 
 def write_private_file(path, blob):

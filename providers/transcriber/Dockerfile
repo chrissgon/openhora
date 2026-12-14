@@ -3,8 +3,9 @@
 #
 # What is pinned, and how:
 #   - the base image, by the digest of its multi-architecture index, with the dated tag it came from kept in the
-#     comment (the tag is not the pin: the digest is). Both lines were read from the registry's metadata on 2026-10-13,
-#     nothing was pulled to read them;
+#     comment (the tag is not the pin: the digest is). It is Debian trixie (librosa 1.0.1 needs Python 3.12 or newer);
+#     the digest is what `docker pull debian:trixie-20261005-slim` reported on 2026-12-14, and the snapshot named
+#     below was checked to hold trixie, trixie-updates and trixie-security the same day;
 #   - the package index, by a dated snapshot of the Debian archive (the same build tomorrow installs the same
 #     versions; apt checks the archive's signature, so plain http is enough before the certificates are installed);
 #   - whisper.cpp, by release tag AND commit: the build stops when the tag now points at another commit;

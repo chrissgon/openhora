@@ -83,16 +83,21 @@ def test_the_verb_is_listed_where_the_tables_read_it(provider):
 
 
 def test_the_exact_docker_command(provider):
-    argv = provider.prosody_container_argv("openhora-whisper-x", ID, "/data/in.mp4", "/data/work2/transcript.json", "/data/work", max_seconds=300,
-                                           memory_mb=2048, cpus=2, run_seconds=585, deadline=1_800_000_000, platform="linux")
-    mounts = [argv[i + 1] for i, a in enumerate(argv) if a == "-v"]
-    assert mounts == ["/data/in.mp4:/in/input:ro", "/data/work2/transcript.json:/in/transcript.json:ro", "/data/work:/out:rw"]
-    assert argv[-4:] == [ID, "prosody", "300", "585"] and option(argv, "--network") == "none" and "--read-only" in argv
-    assert option(argv, "--memory") == option(argv, "--memory-swap") == "2048m" and option(argv, "--cpus") == "2"
-    assert option(argv, "--cap-drop") == "ALL" and option(argv, "--security-opt") == "no-new-privileges" and option(argv, "--pull") == "never"
-    for forbidden in ("-e", "--env", "--env-file", "--privileged", "--network=host", "-p", "--publish", "--volumes-from", "--device", "--cap-add"):
-        assert forbidden not in argv
-    assert not [m for m in mounts if "model" in m]                          # no model: nothing of whisper is mounted
+    args = dict(max_seconds=300, memory_mb=2048, cpus=2, run_seconds=585, deadline=1_800_000_000)
+    expected = [
+        "docker", "run", "--rm", "--init", "--pull", "never", "--name", "openhora-whisper-x",
+        "--label", "org.openhora.transcriber=1", "--label", "org.openhora.transcriber.deadline=1800000000",
+        "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--pids-limit", "256", "--memory", "2048m", "--memory-swap", "2048m", "--cpus", "2",
+        "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m",
+        "--tmpfs", "/scratch:rw,noexec,nosuid,nodev,size=256m,mode=1777"]
+    mounts = ["-v", "/data/in.mp4:/in/input:ro", "-v", "/data/work2/transcript.json:/in/transcript.json:ro", "-v", "/data/work:/out:rw"]
+    tail = [ID, "prosody", "300", "585"]
+    darwin = provider.prosody_container_argv("openhora-whisper-x", ID, "/data/in.mp4", "/data/work2/transcript.json", "/data/work", platform="darwin", **args)
+    assert darwin == expected + mounts + tail
+    linux = provider.prosody_container_argv("openhora-whisper-x", ID, "/data/in.mp4", "/data/work2/transcript.json", "/data/work", platform="linux", **args)
+    assert linux == expected + ["--user", f"{os.getuid()}:{os.getgid()}"] + mounts + tail
+    assert [linux[i + 1] for i, a in enumerate(linux) if a == "-v"][1].startswith("/data/work2/transcript.json:") and not [m for m in linux if "model" in m]
 
 
 def test_the_transcribe_command_is_the_same_as_before(provider):
@@ -188,11 +193,26 @@ def test_a_transcript_that_is_not_one_is_refused_before_docker(given, capsys, ed
     assert prosody(given) == 2 and reason in capsys.readouterr().err and given.fake.calls() == []
 
 
-def test_a_transcript_with_a_word_out_of_order_is_refused(given, capsys):
+def test_a_transcript_with_a_word_that_starts_after_it_ends_is_refused(given, capsys):
     doc = pk.transcript()
     doc["words"][2]["start"], doc["words"][2]["end"] = 3.0, 2.0
     given.transcript.write_text(json.dumps(doc))
-    assert prosody(given) == 2 and "not a transcript of this provider" in capsys.readouterr().err
+    assert prosody(given) == 2 and "not a transcript of this provider" in capsys.readouterr().err and given.fake.calls() == []
+
+
+def test_words_that_overlap_or_come_out_of_order_are_accepted_and_their_pauses_are_clamped_to_zero(given, provider, capsys):
+    built(given)
+    doc = pk.transcript()
+    words = doc["words"]
+    words[3]["start"], words[3]["end"] = words[2]["start"] - 0.2, words[2]["start"] + 0.1        # word 3 starts before word 2 ends, and before it starts
+    words[1]["end"] = words[2]["start"] + 0.5                                                    # word 1 ends after word 2 starts
+    given.transcript.write_text(json.dumps(doc))
+    assert provider.pauses_of(doc)[1] == 0 and provider.pauses_of(doc)[2] == 0 and all(p >= 0 for p in provider.pauses_of(doc))
+    will_write(given, container_doc(doc))
+    assert prosody(given) == 0
+    written = json.loads(given.prosody_out.read_text(encoding="utf-8"))
+    assert [r["pause_after_ms"] for r in written["words"]] == provider.pauses_of(doc) and written["words"][1]["pause_after_ms"] == 0 \
+        and written["words"][2]["pause_after_ms"] == 0
 
 
 def test_a_transcript_that_is_a_link_or_too_large_is_refused(given, capsys):
@@ -440,3 +460,267 @@ def test_the_notice_names_each_lgpl_library_its_version_its_licence_and_its_sour
     pinned = {w["name"]: w["version"] for w in json.loads((kit.PROVIDER_DIR / "wheel-pin.json").read_text(encoding="utf-8"))["wheels"]}
     for name, version in pinned.items():
         assert version in text, (name, version)          # every pinned wheel's version is named in the notice
+
+
+
+# --- the checks of the output, one value at a time ----------------------------------------------------------------------------
+
+
+def full_doc(transcript=None, **facts_over):
+    """A prosody document as `check_prosody` sees it after the provider added its host facts."""
+    doc = container_doc(transcript)
+    doc["facts"].update(image_id=ID, image_definition="d" * 64, cpu_arch="arm64", input_duration=7.2, wall_seconds=1.5, total_seconds=1.9,
+                        created_at="2026-12-14T10:00:00Z")
+    doc["facts"].update(facts_over)
+    return doc
+
+
+def check(doc, transcript=None):
+    p = kit.load_provider()
+    p.check_prosody(doc, transcript or pk.transcript(), p.thresholds_sha256())
+
+
+def refused_by_check(doc, transcript=None):
+    p = kit.load_provider()
+    with pytest.raises(p.Refusal) as caught:
+        p.check_prosody(doc, transcript or pk.transcript(), p.thresholds_sha256())
+    assert "the prosody is not valid" in str(caught.value)
+
+
+def test_a_document_in_the_form_the_script_writes_passes_the_check():
+    check(full_doc())
+    check(full_doc(speaker_median_f0_hz=None, speaker_median_loudness_dbfs=None, speaker_median_syllables_per_second=None))
+    doc = full_doc()
+    doc["words"][0].update(pitch="rise", pitch_st=1.95, loud_db=-12.3)
+    check(doc)
+
+
+@pytest.mark.parametrize("key,value", [
+    ("provider", "red box please"),                                      # the transcript's words: free text in a fixed field
+    ("provider", "librosa-pyin "), ("provider", "librosa-pyin\n"), ("provider", ""), ("provider", None), ("provider", 1),
+    ("librosa_version", "1" * (1024 * 1024)),                            # a megabyte of free text
+    ("librosa_version", "x" * 33), ("librosa_version", ""), ("librosa_version", "1.0 1"), ("librosa_version", "1.0.1\n"),
+    ("librosa_version", "red box"), ("librosa_version", 1.0),
+    ("numpy_version", "x" * 33), ("numpy_version", "the red box"), ("numpy_version", "2.5.5;"),
+    ("python_version", "x" * 33), ("python_version", "3.13 5"), ("python_version", "\u00e9"),
+    ("image_id", "x" * 129), ("image_definition", ""), ("cpu_arch", "y" * 129), ("created_at", "z" * 129), ("created_at", ""),
+])
+def test_a_fact_that_is_free_text_is_refused_by_the_check(key, value):
+    refused_by_check(full_doc(**{key: value}))
+
+
+@pytest.mark.parametrize("key", ["words", "voiced_words", "unvoiced_words", "emphasis_words"])
+@pytest.mark.parametrize("make", [lambda n: True if n == 1 else float(n), lambda n: float(n), lambda n: str(n)])
+def test_a_count_that_is_not_a_real_integer_is_refused_by_the_check(key, make):
+    good = full_doc()
+    n = good["facts"][key]
+    refused_by_check(full_doc(**{key: make(n)}))
+
+
+def test_true_as_a_count_is_refused_where_the_count_is_one():
+    transcript = pk.transcript()
+    only = {"words": transcript["words"][:1], "language": transcript.get("language", "en")}
+    doc = full_doc(only)
+    doc["words"] = doc["words"][:1]
+    doc["facts"].update(words=1, voiced_words=1, unvoiced_words=0, emphasis_words=0)
+    check(doc, only)                                                       # real integers pass
+    doc["facts"]["words"] = True                                           # True == 1 in Python and is still not a count
+    refused_by_check(doc, only)
+
+
+@pytest.mark.parametrize("edit", [
+    lambda d: d["words"][1].update(i=1.0),
+    lambda d: d["words"][0].update(i=False),
+    lambda d: d["words"][0].update(pause_after_ms=float(d["words"][0]["pause_after_ms"])),
+    lambda d: d.update(schema_version=True),
+    lambda d: d.update(schema_version=1.0),
+])
+def test_an_index_a_pause_or_a_version_that_is_a_float_or_a_bool_is_refused(edit):
+    doc = full_doc()
+    edit(doc)
+    refused_by_check(doc)
+
+
+@pytest.mark.parametrize("key", ["speaker_median_f0_hz", "speaker_median_loudness_dbfs", "speaker_median_syllables_per_second"])
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf"), True, "120", 1e9, -1e9])
+def test_a_speaker_median_that_is_not_a_finite_number_in_range_is_refused_by_the_check(key, value):
+    refused_by_check(full_doc(**{key: value}))
+
+
+@pytest.mark.parametrize("key,value", [("speaker_median_f0_hz", 120.123), ("speaker_median_loudness_dbfs", -25.25), ("speaker_median_syllables_per_second", 3.333),
+                                       ("audio_seconds", 7.2105), ("audio_seconds", float("nan")), ("input_duration", float("inf")), ("wall_seconds", float("nan")),
+                                       ("total_seconds", float("-inf"))])
+def test_a_fact_with_more_precision_than_the_script_writes_or_not_finite_is_refused(key, value):
+    refused_by_check(full_doc(**{key: value}))
+
+
+@pytest.mark.parametrize("field,value", [("pitch_st", 1.234), ("pitch_st", float("nan")), ("pitch_st", float("inf")), ("loud_db", 1.25), ("loud_db", float("nan")),
+                                         ("loud_db", float("-inf")), ("loud_db", 2.00001), ("pitch_st", 0.001)])
+def test_a_word_number_with_more_precision_than_the_script_writes_or_not_finite_is_refused(field, value):
+    doc = full_doc()
+    doc["words"][2][field] = value
+    refused_by_check(doc)
+
+
+def test_the_precision_the_script_writes_is_accepted():
+    doc = full_doc()
+    doc["words"][2].update(pitch_st=-1.85, loud_db=6.0)
+    doc["words"][3].update(pitch_st=0.0, loud_db=-0.1)
+    check(doc)
+
+
+def test_the_schema_states_the_same_limits_as_the_check():
+    schema = json.loads((kit.PROVIDER_DIR / "prosody.schema.json").read_text(encoding="utf-8"))
+    facts = schema["properties"]["facts"]["properties"]
+    row = schema["properties"]["words"]["items"]["properties"]
+    assert facts["provider"] == {"const": "librosa-pyin"}
+    for key in ("librosa_version", "numpy_version", "python_version"):
+        assert facts[key]["pattern"] == "^[0-9A-Za-z.+-]{1,32}$" and facts[key]["maxLength"] == 32 and facts[key]["type"] == "string"
+    for key in ("image_id", "image_definition", "cpu_arch", "created_at"):
+        assert facts[key]["maxLength"] == 128 and facts[key]["minLength"] == 1
+    for key in ("words", "voiced_words", "unvoiced_words", "emphasis_words"):
+        assert facts[key]["type"] == "integer" and facts[key]["minimum"] == 0
+    assert row["i"]["type"] == "integer" and row["pause_after_ms"]["type"] == "integer" and schema["properties"]["schema_version"] == {"const": 1}
+    assert row["pitch_st"]["multipleOf"] == 0.01 and row["loud_db"]["multipleOf"] == 0.1
+    assert facts["speaker_median_f0_hz"]["multipleOf"] == 0.01 and facts["speaker_median_loudness_dbfs"]["multipleOf"] == 0.1
+    for key in ("speaker_median_f0_hz", "speaker_median_loudness_dbfs", "speaker_median_syllables_per_second"):
+        assert "minimum" in facts[key] and "maximum" in facts[key]
+    p = kit.load_provider()
+    assert p.PROSODY_PROVIDER == "librosa-pyin" and p.VERSION_PATTERN.pattern == "[0-9A-Za-z.+-]{1,32}"
+
+
+# --- limits that a mutation must break -----------------------------------------------------------------------------------------
+
+
+def run_with_extra_output(given, monkeypatch, extra):
+    """A run whose container also leaves `extra` ({name: content or ("link", target)}) in /out next to prosody.json."""
+    built(given)
+    p = given.provider
+
+    def fake_run(argv, name, timeout):
+        out = {a.split(":")[1]: a.split(":")[0] for a in (argv[i + 1] for i, x in enumerate(argv) if x == "-v")}["/out"]
+        for name_, content in (("prosody.json", json.dumps(container_doc())), ("input_duration.txt", "7.2\n")):
+            with open(os.path.join(out, name_), "w") as f:
+                f.write(content)
+        for name_, content in extra.items():
+            if isinstance(content, tuple):
+                os.symlink(content[1], os.path.join(out, name_))
+            else:
+                with open(os.path.join(out, name_), "w") as f:
+                    f.write(content)
+        return 0, "", False
+    monkeypatch.setattr(p, "run_container", fake_run)
+
+
+@pytest.mark.parametrize("extra", [
+    {"notes.txt": "x", "a": "x", "b": "x", "c": "x", "d": "x", "e": "x", "f": "x"},          # more than 8 entries with the two files
+    {"link": ("link", "/etc/passwd")},                                                       # a link
+])
+def test_an_output_folder_with_more_than_the_two_files_or_a_link_is_refused_and_nothing_is_written(given, monkeypatch, capsys, extra):
+    run_with_extra_output(given, monkeypatch, extra)
+    assert prosody(given) == 1 and not given.prosody_out.exists() and os.listdir(given.state / "transcriber" / "work") == []
+    assert capsys.readouterr().err.strip() != ""
+
+
+def test_the_check_of_the_output_folder_is_called_on_the_work_folder(given, monkeypatch):
+    run_with_extra_output(given, monkeypatch, {})
+    p = given.provider
+    seen = []
+    real = p.check_out_folder
+    monkeypatch.setattr(p, "check_out_folder", lambda folder, *a, **k: (seen.append(folder), real(folder, *a, **k))[1])
+    assert prosody(given) == 0 and len(seen) == 1 and os.path.basename(seen[0]).startswith(p.WORK_PREFIX)
+
+
+def test_a_prosody_file_over_the_cap_is_refused_and_nothing_is_written(given, monkeypatch, capsys):
+    built(given)
+    will_write(given, container_doc())
+    monkeypatch.setattr(given.provider, "MAX_PROSODY_BYTES", 100)
+    assert prosody(given) == 1 and "larger than" in capsys.readouterr().err and not given.prosody_out.exists()
+    assert os.listdir(given.state / "transcriber" / "work") == []
+    monkeypatch.setattr(given.provider, "MAX_PROSODY_BYTES", 16 * 1024 * 1024)
+    assert prosody(given) == 0 and given.prosody_out.exists()
+
+
+def flags_of_opens(monkeypatch, provider):
+    """Every os.open of the provider's module that names a path: {path: (flags, mode)}."""
+    seen = {}
+    real = os.open
+
+    def spy(path, flags, mode=0o777, *a, **k):
+        seen[str(path)] = (flags, mode)
+        return real(path, flags, mode, *a, **k)
+    monkeypatch.setattr(provider.os, "open", spy)
+    return seen
+
+
+def test_the_transcript_copy_is_made_exclusively_without_following_a_link_and_is_readable_by_another_user(given, monkeypatch):
+    built(given)
+    p = given.provider
+    opened = flags_of_opens(monkeypatch, p)
+    seen = {}
+
+    def fake_run(argv, name, timeout):
+        mounts = {a.split(":")[1]: a.split(":")[0] for a in (argv[i + 1] for i, x in enumerate(argv) if x == "-v")}
+        seen["mode"] = stat.S_IMODE(os.stat(mounts["/in/transcript.json"]).st_mode)
+        seen["folder"] = stat.S_IMODE(os.stat(os.path.dirname(mounts["/in/transcript.json"])).st_mode)
+        seen["copy"] = mounts["/in/transcript.json"]
+        for name_, content in (("prosody.json", json.dumps(container_doc())), ("input_duration.txt", "7.2\n")):
+            with open(os.path.join(mounts["/out"], name_), "w") as f:
+                f.write(content)
+        return 0, "", False
+    monkeypatch.setattr(p, "run_container", fake_run)
+    assert prosody(given) == 0
+    flags, mode = opened[seen["copy"]]
+    assert flags & os.O_EXCL and flags & os.O_NOFOLLOW and flags & os.O_CREAT and flags & os.O_WRONLY and mode == 0o644
+    assert seen["mode"] == 0o644 and seen["folder"] == 0o755
+
+
+def test_the_output_file_is_written_through_a_temporary_file_made_exclusively_and_renamed(tmp_path, monkeypatch, provider):
+    opened = flags_of_opens(monkeypatch, provider)
+    target = tmp_path / "prosody.json"
+    target.write_text("old")
+    provider.write_private_file(str(target), "new\n")
+    assert target.read_text() == "new\n" and stat.S_IMODE(target.stat().st_mode) == 0o600 and [x.name for x in tmp_path.iterdir()] == ["prosody.json"]
+    (tmp_name,) = [k for k in opened if k.startswith(str(target) + ".")]
+    flags, mode = opened[tmp_name]
+    assert tmp_name.endswith(".tmp") and flags & os.O_EXCL and flags & os.O_NOFOLLOW and flags & os.O_CREAT and mode == 0o600
+
+
+def test_a_temporary_file_that_already_exists_or_is_a_link_is_never_written_through(tmp_path, monkeypatch, provider):
+    class Fixed:
+        hex = "abcdef0123456789"
+    monkeypatch.setattr(provider.uuid, "uuid4", lambda: Fixed)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep")
+    (tmp_path / "prosody.json.abcdef01.tmp").symlink_to(victim)
+    with pytest.raises(OSError):
+        provider.write_private_file(str(tmp_path / "prosody.json"), "overwritten")
+    assert victim.read_text() == "keep" and not (tmp_path / "prosody.json").exists()
+
+
+def test_a_write_that_fails_leaves_no_temporary_file_and_the_old_file_whole(tmp_path, monkeypatch, provider):
+    target = tmp_path / "prosody.json"
+    target.write_text("old")
+
+    def boom(src, dst):
+        raise OSError("disk")
+    monkeypatch.setattr(provider.os, "replace", boom)
+    with pytest.raises(OSError):
+        provider.write_private_file(str(target), "new")
+    assert target.read_text() == "old" and [x.name for x in tmp_path.iterdir()] == ["prosody.json"]
+    monkeypatch.undo()
+
+    class Unwritable:
+        def write(self, _):
+            raise OSError("full")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    real = provider.os.fdopen
+    monkeypatch.setattr(provider.os, "fdopen", lambda fd, *a, **k: (real(fd, *a, **k).close(), Unwritable())[1])
+    with pytest.raises(OSError):
+        provider.write_private_file(str(target), "new")
+    assert target.read_text() == "old" and [x.name for x in tmp_path.iterdir()] == ["prosody.json"]

@@ -35,6 +35,7 @@ import math
 import os
 import re
 import sys
+import unicodedata
 import wave
 
 SCHEMA_VERSION = 1
@@ -99,7 +100,8 @@ def romance_syllables(word):
     """Syllables of one alphabetic run by the Portuguese rule, which the other Latin-script languages are counted by as well: a run of
     vowel letters is one syllable, plus one for each hiatus inside it (two of a, e, o side by side, or an accented i or u after another
     vowel), plus one for an unaccented i or u before a, e, o at the end of the word (dia, rua, Maria), unless the u follows q or g
-    (água, quase)."""
+    (água, quase). The word may end in s, m or n after that vowel group (dias, ruas, rios, Marias), and an i or u that ends a two-vowel group
+    before a final z or l is a syllable of its own (juiz, raiz, Raul)."""
     count, i = 0, 0
     while i < len(word):
         if word[i] not in VOWELS:
@@ -116,10 +118,14 @@ def romance_syllables(word):
                 continue
             if (group[k - 1] in STRONG and group[k] in STRONG) or (group[k] in "íú" and group[k - 1] in VOWELS):
                 count += 1
-        if j == len(word) and len(group) >= 2:
+        tail = word[j:]
+        if tail in ("", "s", "m", "n") and len(group) >= 2:
             first, second = group[-2], group[-1]
             if first in "iu" and second in "aeo" and not (first == "u" and i + len(group) - 2 > 0 and word[i + len(group) - 3] in "qg"):
                 count += 1
+        elif tail in ("z", "l") and len(group) == 2 and group[0] in "aeou" and group[1] in "iu" and group[0] != group[1] \
+                and not (group[0] == "u" and i > 0 and word[i - 1] in "qg"):
+            count += 1
         i = j
     return count
 
@@ -150,7 +156,7 @@ def count_syllables(text, language):
     (written for Portuguese). A run of digits counts one syllable per digit (an approximation: numbers are read in many ways). A text
     with no letter and no digit counts 0."""
     total = 0
-    for kind, run in runs(text):
+    for kind, run in runs(unicodedata.normalize("NFC", text)):
         if kind == "d":
             total += len(run)
         elif language == "en":
@@ -324,17 +330,24 @@ def run(audio, transcript, out, thresholds):
     os.replace(tmp, out)
 
 
-def selfcheck():
-    """The build's check: librosa imports and pyin tracks one second of a generated 220 Hz tone to within a semitone."""
+def selfcheck(thresholds=None):
+    """The build's check, with the values of the thresholds file (the same call `measure_audio` makes): librosa imports, pyin tracks one second of
+    a generated 220 Hz tone to within a semitone, and feature.rms gives one finite, positive value for each frame."""
     import numpy as np
     import librosa
 
+    th, _ = load_thresholds(thresholds or os.path.join(os.path.dirname(os.path.abspath(__file__)), "prosody-thresholds.json"))
+    hop, frame = int(th["hop_length"]), int(th["frame_length"])
     t = np.arange(SAMPLE_RATE) / SAMPLE_RATE
     y = (0.5 * np.sin(2 * np.pi * 220.0 * t) + 0.25 * np.sin(2 * np.pi * 440.0 * t)).astype(np.float32)
-    f0, _, _ = librosa.pyin(y, fmin=65.0, fmax=500.0, sr=SAMPLE_RATE, frame_length=1024, hop_length=160, fill_na=np.nan)
+    f0, _, _ = librosa.pyin(y, fmin=float(th["fmin_hz"]), fmax=float(th["fmax_hz"]), sr=SAMPLE_RATE, frame_length=frame, hop_length=hop,
+                            fill_na=np.nan)
     found = f0[np.isfinite(f0)]
     if len(found) < 20 or abs(12 * math.log2(float(np.median(found)) / 220.0)) > 1.0:
         raise Refusal("selfcheck_pyin_failed")
+    rms = librosa.feature.rms(y=y, frame_length=frame, hop_length=hop, center=True)[0]
+    if len(rms) < SAMPLE_RATE // hop or not bool(np.all(np.isfinite(rms))) or not bool(np.all(rms > 0)):
+        raise Refusal("selfcheck_rms_failed")
     print(json.dumps({"librosa": librosa.__version__, "numpy": np.__version__, "python": "%d.%d.%d" % sys.version_info[:3],
                       "pyin_median_hz": round(float(np.median(found)), 2)}))
 
@@ -349,7 +362,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     try:
         if args.selfcheck:
-            selfcheck()
+            selfcheck(args.thresholds)
         elif args.audio and args.transcript and args.out and args.thresholds:
             run(args.audio, args.transcript, args.out, args.thresholds)
         else:
