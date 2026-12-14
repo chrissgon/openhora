@@ -80,11 +80,12 @@ def test_a_good_identity_passes_and_writes_its_report(tmp_path, good):
     aggregate, identity, doc = good
     done = run(tmp_path, aggregate, identity, doc, ["--report", str(tmp_path / "out" / "report.json")])
     assert done.returncode == 0, done.stdout
-    last = done.stdout.strip().splitlines()[-1]
-    assert last.startswith("ok:")
+    printed = json.loads(done.stdout)
+    assert printed["ok"] is True and printed["summary"].startswith("ok:") and printed["errors"] == []
+    last = printed["summary"]
     report = json.loads((tmp_path / "out" / "report.json").read_text())
     assert report["ok"] is True and report["summary"] == last and report["errors"] == [] and report["script"] == "check_identity.py"
-    assert set(report) == {"script", "date", "arguments", "ok", "summary", "errors", "counts"} and "report" not in report["arguments"]
+    assert set(report) == {"script", "date", "arguments", "ok", "summary", "errors", "counts"} and "--report" not in report["arguments"] and set(report["arguments"]) == {"--identity", "--doc", "--aggregate"}
 
 
 def test_a_failing_check_exits_one_and_lists_the_problems(tmp_path, good):
