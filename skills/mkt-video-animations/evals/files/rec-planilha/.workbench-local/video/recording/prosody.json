@@ -3,10 +3,10 @@
  "words": [
   {
    "i": 0,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.0,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -14,9 +14,9 @@
   {
    "i": 1,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.79,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.3,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -24,9 +24,9 @@
   {
    "i": 2,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.37,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.0,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -34,19 +34,19 @@
   {
    "i": 3,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.76,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 1.0,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 4,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.1,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -54,9 +54,9 @@
   {
    "i": 5,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.22,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.5,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -64,19 +64,19 @@
   {
    "i": 6,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.87,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 1.8,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 7,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -0.4,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -84,9 +84,9 @@
   {
    "i": 8,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.51,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 1.2,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -94,9 +94,9 @@
   {
    "i": 9,
    "pitch": "rise",
-   "pitch_st": 3.4,
+   "pitch_st": 3.11,
    "loud": "above",
-   "loud_db": 4.1,
+   "loud_db": 6.0,
    "rate": "slow",
    "pause_after_ms": 40,
    "emphasis": true
@@ -104,9 +104,9 @@
   {
    "i": 10,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.64,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -2.3,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -114,19 +114,19 @@
   {
    "i": 11,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.97,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "loud_db": 1.3,
+   "rate": "slow",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 12,
    "pitch": "fall",
-   "pitch_st": -2.6,
+   "pitch_st": -1.53,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.8,
    "rate": "normal",
    "pause_after_ms": 500,
    "emphasis": false
@@ -134,9 +134,9 @@
   {
    "i": 13,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.18,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.6,
    "rate": "normal",
    "pause_after_ms": 220,
    "emphasis": false
@@ -144,19 +144,19 @@
   {
    "i": 14,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.13,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 1.1,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 15,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -2.5,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -164,49 +164,49 @@
   {
    "i": 16,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.88,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "loud_db": -1.7,
+   "rate": "fast",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 17,
-   "pitch": "flat",
-   "pitch_st": 0.0,
-   "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "pitch": "rise",
+   "pitch_st": 3.37,
+   "loud": "above",
+   "loud_db": 3.8,
+   "rate": "slow",
    "pause_after_ms": 40,
-   "emphasis": false
+   "emphasis": true
   },
   {
    "i": 18,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.12,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.5,
    "rate": "normal",
    "pause_after_ms": 220,
    "emphasis": false
   },
   {
    "i": 19,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 1.9,
    "rate": "normal",
    "pause_after_ms": 220,
    "emphasis": false
   },
   {
    "i": 20,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.6,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -214,9 +214,9 @@
   {
    "i": 21,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.31,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -0.7,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -224,9 +224,9 @@
   {
    "i": 22,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -1.19,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 1.6,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -234,19 +234,19 @@
   {
    "i": 23,
    "pitch": "rise",
-   "pitch_st": 3.4,
+   "pitch_st": 2.91,
    "loud": "above",
-   "loud_db": 4.1,
-   "rate": "slow",
+   "loud_db": 4.0,
+   "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": true
   },
   {
    "i": 24,
    "pitch": "fall",
-   "pitch_st": -2.6,
+   "pitch_st": -2.04,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -2.0,
    "rate": "normal",
    "pause_after_ms": 450,
    "emphasis": false
@@ -254,9 +254,9 @@
   {
    "i": 25,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.92,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 2.1,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -264,19 +264,19 @@
   {
    "i": 26,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.25,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -2.4,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 27,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -0.2,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -284,9 +284,9 @@
   {
    "i": 28,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.09,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.0,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -294,19 +294,19 @@
   {
    "i": 29,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.39,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 2.4,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 30,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.2,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -314,9 +314,9 @@
   {
    "i": 31,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.73,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 1.6,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -324,19 +324,19 @@
   {
    "i": 32,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.77,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -2.3,
    "rate": "normal",
    "pause_after_ms": 220,
    "emphasis": false
   },
   {
    "i": 33,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.8,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -344,19 +344,19 @@
   {
    "i": 34,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.74,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "loud_db": -0.6,
+   "rate": "fast",
    "pause_after_ms": 220,
    "emphasis": false
   },
   {
    "i": 35,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.3,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -364,17 +364,17 @@
   {
    "i": 36,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -1.0,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 2.2,
    "rate": "normal",
    "pause_after_ms": 220,
    "emphasis": false
   },
   {
    "i": 37,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
    "loud_db": 0.0,
    "rate": "normal",
@@ -384,19 +384,19 @@
   {
    "i": 38,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.27,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "loud_db": -1.9,
+   "rate": "fast",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 39,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.8,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -404,9 +404,9 @@
   {
    "i": 40,
    "pitch": "fall",
-   "pitch_st": -2.6,
+   "pitch_st": -2.04,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.9,
    "rate": "normal",
    "pause_after_ms": 500,
    "emphasis": false
@@ -414,19 +414,19 @@
   {
    "i": 41,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -1.09,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "loud_db": 0.7,
+   "rate": "fast",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 42,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.1,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -434,19 +434,19 @@
   {
    "i": 43,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.17,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "loud_db": -1.5,
+   "rate": "slow",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 44,
    "pitch": "fall",
-   "pitch_st": -2.6,
+   "pitch_st": -1.88,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.1,
    "rate": "normal",
    "pause_after_ms": 950,
    "emphasis": false
@@ -454,19 +454,19 @@
   {
    "i": 45,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.48,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "loud_db": 2.3,
+   "rate": "fast",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 46,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -0.4,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -474,19 +474,19 @@
   {
    "i": 47,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.54,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "loud_db": 1.5,
+   "rate": "slow",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 48,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.96,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -0.7,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -494,39 +494,39 @@
   {
    "i": 49,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.57,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 1.1,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 50,
-   "pitch": "rise",
-   "pitch_st": 3.4,
-   "loud": "above",
-   "loud_db": 4.1,
-   "rate": "slow",
+   "pitch": "none",
+   "pitch_st": null,
+   "loud": "at",
+   "loud_db": 0.6,
+   "rate": "normal",
    "pause_after_ms": 220,
-   "emphasis": true
+   "emphasis": false
   },
   {
    "i": 51,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.22,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "loud_db": -0.7,
+   "rate": "slow",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 52,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.06,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 2.3,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -534,19 +534,19 @@
   {
    "i": 53,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.97,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "loud_db": 2.3,
+   "rate": "slow",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 54,
    "pitch": "fall",
-   "pitch_st": -2.6,
+   "pitch_st": -1.81,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.3,
    "rate": "normal",
    "pause_after_ms": 550,
    "emphasis": false
@@ -554,19 +554,19 @@
   {
    "i": 55,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.5,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "loud_db": -0.9,
+   "rate": "fast",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 56,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.1,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -574,19 +574,19 @@
   {
    "i": 57,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.12,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -0.2,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 58,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 1.1,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -594,19 +594,19 @@
   {
    "i": 59,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.95,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.1,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 60,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.5,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -614,19 +614,19 @@
   {
    "i": 61,
    "pitch": "rise",
-   "pitch_st": 3.4,
+   "pitch_st": 2.86,
    "loud": "above",
-   "loud_db": 4.1,
-   "rate": "slow",
+   "loud_db": 3.4,
+   "rate": "fast",
    "pause_after_ms": 40,
    "emphasis": true
   },
   {
    "i": 62,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.96,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -0.4,
    "rate": "normal",
    "pause_after_ms": 220,
    "emphasis": false
@@ -634,19 +634,19 @@
   {
    "i": 63,
    "pitch": "fall",
-   "pitch_st": -2.6,
+   "pitch_st": -1.64,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 2.2,
    "rate": "normal",
    "pause_after_ms": 500,
    "emphasis": false
   },
   {
    "i": 64,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.5,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -654,9 +654,9 @@
   {
    "i": 65,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.03,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.0,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -664,9 +664,9 @@
   {
    "i": 66,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.33,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 2.4,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -674,9 +674,9 @@
   {
    "i": 67,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.81,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -2.5,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -684,9 +684,9 @@
   {
    "i": 68,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.95,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 0.5,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -694,9 +694,9 @@
   {
    "i": 69,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.0,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.2,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -704,19 +704,19 @@
   {
    "i": 70,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.28,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
+   "loud_db": -2.0,
+   "rate": "slow",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 71,
    "pitch": "fall",
-   "pitch_st": -2.6,
+   "pitch_st": -2.15,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -2.0,
    "rate": "normal",
    "pause_after_ms": 500,
    "emphasis": false
@@ -724,9 +724,9 @@
   {
    "i": 72,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.17,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 1.0,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -734,9 +734,9 @@
   {
    "i": 73,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": -0.57,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -0.6,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -744,29 +744,29 @@
   {
    "i": 74,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.02,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 1.6,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 75,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -2.2,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
   },
   {
    "i": 76,
-   "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch": "none",
+   "pitch_st": null,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -0.1,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -774,9 +774,9 @@
   {
    "i": 77,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 1.13,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": 1.0,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -784,9 +784,9 @@
   {
    "i": 78,
    "pitch": "flat",
-   "pitch_st": 0.0,
+   "pitch_st": 0.64,
    "loud": "at",
-   "loud_db": 0.0,
+   "loud_db": -1.0,
    "rate": "normal",
    "pause_after_ms": 40,
    "emphasis": false
@@ -794,12 +794,34 @@
   {
    "i": 79,
    "pitch": "fall",
-   "pitch_st": -2.6,
+   "pitch_st": -2.01,
    "loud": "at",
-   "loud_db": 0.0,
-   "rate": "normal",
-   "pause_after_ms": 100,
+   "loud_db": -1.6,
+   "rate": "slow",
+   "pause_after_ms": 0,
    "emphasis": false
   }
- ]
+ ],
+ "facts": {
+  "provider": "librosa-pyin",
+  "librosa_version": "1.0.1",
+  "numpy_version": "2.5.5",
+  "python_version": "3.13.5",
+  "thresholds_sha256": "2486fb601a841c6d9990d342cf1a04f4b5df6888886eb932c6e3907396ff30e1",
+  "audio_seconds": 39.566,
+  "words": 80,
+  "voiced_words": 59,
+  "unvoiced_words": 21,
+  "emphasis_words": 4,
+  "speaker_median_f0_hz": 118.4,
+  "speaker_median_loudness_dbfs": -31.2,
+  "speaker_median_syllables_per_second": 4.44,
+  "image_id": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "image_definition": "providers/transcriber/Dockerfile",
+  "cpu_arch": "arm64",
+  "input_duration": 39.566,
+  "wall_seconds": 3.1,
+  "total_seconds": 3.6,
+  "created_at": "2028-03-04T10:00:00Z"
+ }
 }

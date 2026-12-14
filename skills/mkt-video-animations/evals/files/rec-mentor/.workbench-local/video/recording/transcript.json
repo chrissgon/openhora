@@ -397,10 +397,29 @@
   }
  ],
  "facts": {
-  "provider": "transcriber",
+  "provider": "whispercpp",
+  "whisper_cpp_tag": "v1.8.2",
+  "whisper_cpp_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "image_id": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "cpu_arch": "arm64",
+  "cpu_flags": "-DGGML_NATIVE=OFF",
   "model": {
-   "name": "fixture"
+   "name": "small",
+   "file": "ggml-small.bin",
+   "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
   },
-  "words_without_timing": 0
+  "timestamps": "word",
+  "flags": [
+   "-ml",
+   "1"
+  ],
+  "language_requested": "pt",
+  "language_detected": "pt",
+  "segment_unit": "sentence",
+  "input_duration": 23.506,
+  "wall_seconds": 6.4,
+  "words_without_timing": 0,
+  "clamped_words": 0,
+  "dropped_annotations": 0
  }
 }

@@ -79,7 +79,7 @@ How to use this file: step 4 of `SKILL.md` places the edits beat by beat; for ea
 
 ## 15. Intonation
 
-- Do: an `emphasis` word is a candidate for a punch-in or a keyword card; a `pause_after_ms` of 300 or more is a candidate cut or insert boundary; a rising `pitch` at a phrase end is a question, a candidate for a card with the question. Candidates, never quotas (Assumption: the references were not measured for intonation). Cite the field in `why`: "emphasis on 'tres'", "pause 520 ms after the hook".
+- Do: an `emphasis` word is a candidate for a punch-in or a keyword card; a `pause_after_ms` of 300 or more is a candidate cut or insert boundary; a `pitch` of `rise` on the last word of a phrase (with `pitch_st` above the speaker's median) is a question; a `pitch` of `none` says nothing, a candidate for a card with the question. Candidates, never quotas (Assumption: the references were not measured for intonation). Cite the field in `why`: "emphasis on 'tres'", "pause 520 ms after the hook".
 - Never place an edit for the sake of a quota, and never from the intonation alone when the direction says to leave the beat plain.
 
 ## The counter-examples together

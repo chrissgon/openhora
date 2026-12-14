@@ -32,7 +32,7 @@ Builds the whole edit of one recorded short video as a list of the review's clos
 | Artifact | Required | If missing |
 |----------|----------|------------|
 | `.workbench-local/video/recording/transcript.json` (the words with their times; a word's index is its position in `words`) | yes | Stop rule 1 |
-| `.workbench-local/video/recording/prosody.json` (per word `i`: `pitch`, `pitch_st`, `loud`, `loud_db`, `rate`, `pause_after_ms`, `emphasis`) | yes | Stop rule 1 |
+| `.workbench-local/video/recording/prosody.json` (`schema_version` 1, `words` with one row for each transcript word, keyed by its index `i`: `pitch` (`rise`, `fall`, `flat` or `none`), `pitch_st` (semitones against the speaker's median, null when `pitch` is `none`), `loud` and `loud_db` (against the speaker's median), `rate`, `pause_after_ms`, `emphasis`; and `facts`) | yes | Stop rule 1 |
 | The post's file, `docs/marketing/content/<post>.md`, with its ```script block (per beat: the spoken `line`, an optional `direction`, an optional `on-screen`) | yes | Stop rule 2 |
 | `docs/brand/video-identity.json` (the project's measured defaults: cut rate, sound) | no | Use the defaults of `references/direction-rules.md` and list that under Assumptions |
 | The task's list of sound-library items (`id`, `kind` `music` or `sfx`, optional `description` and `role`), and the person's words for a revision, with the current proposal | no | No list: propose no bed and no sound effect |
