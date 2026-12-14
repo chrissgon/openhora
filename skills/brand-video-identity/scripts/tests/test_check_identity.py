@@ -261,8 +261,49 @@ def test_a_yes_or_no_token_is_written_k_of_n(good):
     aggregate, identity, doc = good
     assert "- format.hook.question: 1 of 4 (format.hook.question, reference, n=4)" in doc
     p = lambda text: chk.check_doc(text, identity, aggregate)
-    assert has(p(doc.replace("1 of 4 (format.hook.question", "1 (format.hook.question")), "write `1 of 4`")
-    assert has(p(doc.replace("1 of 4 (format.hook.question", "2 of 4 (format.hook.question")), "write `1 of 4`")
+    assert has(p(doc.replace("1 of 4 (format.hook.question", "1 (format.hook.question")), 'with "of" in the document\'s language')
+    assert has(p(doc.replace("1 of 4 (format.hook.question", "2 of 4 (format.hook.question")), "`1` and `4`")
+
+
+def test_the_yes_or_no_form_takes_the_language_of_the_request(good):
+    aggregate, identity, doc = good
+    p = lambda text: chk.check_doc(text, identity, aggregate)
+    base = "1 of 4 (format.hook.question"
+    for ok in ("1 de 4 (format.hook.question", "1 de 4 videos (format.hook.question", "1 de 4 vídeos (format.hook.question", "1/4 (format.hook.question",
+               "1 / 4 videos (format.hook.question", "1 sur 4 (format.hook.question"):
+        assert p(doc.replace(base, ok)) == [], ok
+    for bad in ("1 de 5 (format.hook.question", "2 de 4 (format.hook.question", "one of four (format.hook.question", "1 de 4 videos now (format.hook.question",
+                "1 abcdefg 4 (format.hook.question", "1 de 4 vid3os (format.hook.question"):
+        assert has(p(doc.replace(base, bad)), "format.hook.question is a yes-or-no token"), bad
+
+
+def test_the_reason_of_an_unknown_line_may_hold_three_and_the_tokens_own_n(good):
+    aggregate, identity, doc = good
+    aggregate = copy.deepcopy(aggregate)
+    aggregate["tokens"]["zoom.events"]["n"] = 2
+    line = "- zoom.events: unknown, too few videos"
+    assert line in doc
+    p = lambda text: chk.check_doc(text, identity, aggregate)
+    for ok in ("- zoom.events: unknown, fewer than three videos carry it", "- zoom.events: unknown, fewer than 3 videos carry it (2 do)",
+               "- zoom.events: unknown, fewer than 3 videos carry it, only 2 have it"):
+        assert p(doc.replace(line, ok)) == [], ok
+    for bad in ("- zoom.events: unknown, fewer than 4.2 videos carry it", "- zoom.events: unknown, fewer than 3 videos carry it, only 5 have it",
+                "- unknown token: fewer than 3 videos carry it", "- cuts.per_minute: unknown, fewer than 3 videos carry it"):
+        assert has(p(doc.replace(line, bad)), "figure with no citation"), bad
+
+
+def test_the_identity_citation_takes_a_line_or_a_range_of_lines(good):
+    aggregate, identity, doc = good
+    p = lambda text: chk.check_doc(text, identity, aggregate)
+    cited = "- Primary #000000, display font Inter 600 (docs/brand/identity.md, line 7)"
+    assert cited in doc
+    assert p(doc.replace("line 7)", "lines 22 to 24)")) == []
+    assert p(doc.replace("line 7)", "line 22)")) == []
+    for bad in ("lines 22 24)", "lines 22-24)", "line 22 to 24)", "lines 22 to)", "lines to 24)"):
+        assert p(doc.replace("line 7)", bad)), bad
+    assert has(p(doc.replace(" (docs/brand/identity.md, line 7)", "")), "figure with no citation")
+    # Today's behaviour, kept: a line of hex codes alone, with no citation, holds no figure for the check to refuse.
+    assert p(doc.replace(cited, "- Primary #1F6F5C and accent #E0A526")) == []
 
 
 def test_a_measured_token_must_be_stated(good):
