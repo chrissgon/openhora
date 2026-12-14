@@ -1,7 +1,7 @@
 {
  "version": 2,
  "vocabulary": "video-presets",
- "note": "The closed vocabulary of the animations a short video's script may ask for, and of the script's own structure (version 2 adds the `script` section: roles, header, thresholds, language data). Renderer-neutral: no template, timing or drawing rule is here. A preset's kind is overlay (drawn over the speaker), layout (changes what fills the frame) or effect (changes how the speaker's own shot looks and sounds; at most one beat per video, never with a punch). The prose is video-presets.md.",
+ "note": "The closed vocabulary of the animations a short video's script may ask for, and of the script's own structure (version 2 adds the `script` section: roles, header, thresholds, language data). Renderer-neutral: no template, timing or drawing rule is here. A preset's kind is overlay (drawn over the speaker), layout (changes what fills the frame) or effect (changes how the speaker's own shot looks and sounds). The prose is video-presets.md.",
  "types": {
   "text": {"bounds": ["max", "max_items", "pattern"], "note": "plain text; max_items above 1 means that many texts separated by ' | '"},
   "icon": {"bounds": ["values"], "note": "one name of the list `icons`"},
@@ -38,9 +38,6 @@
    "cta_words_max": 20,
    "payoff_after_share": 0.5,
    "visual_gap_seconds": 6,
-   "punch_gap_seconds": 10,
-   "punch_gap_beats": 3,
-   "preset_share_max": 0.5,
    "list_items": [2, 4],
    "calm_words_per_preset": 20, "quote_words_min": 3,
    "target_seconds": [60, 90],

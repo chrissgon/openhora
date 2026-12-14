@@ -69,6 +69,34 @@ def test_a_version_1_post_is_read_as_before_with_no_header_and_no_role():
     assert A.read_beats(K.POST, VOCAB) == rows
 
 
+def with_directions(post):
+    """The same post with a `direction` in the header, in a beat with a preset and in a beat without one."""
+    post = post.replace("hook_type: story\n", "hook_type: story\ndirection: calm, no fuss, soft look\n", 1)
+    post = post.replace("beat: 1\n", "beat: 1\ndirection: slow start, hold on the speaker\n", 1)
+    return post.replace("beat: 3\n", "beat: 3\ndirection: quick push in on the first word\n", 1)
+
+
+def test_a_direction_is_dropped_before_anything_reads_the_row():
+    """mkt-social-copy 6.0.0: a `direction` is the person's words to the director. The renderer reads the same header and the same rows
+    with it as without it, in the header, on a beat with a preset and on a beat without one; its text never reaches a row."""
+    plain = v2_post()
+    marked = with_directions(plain)
+    assert marked != plain and marked.count("direction:") == 3
+    assert A.read_script(marked, VOCAB) == A.read_script(plain, VOCAB)
+    assert "calm, no fuss" not in json.dumps(A.read_script(marked, VOCAB))
+
+
+def test_a_direction_changes_nothing_of_the_edit_list_or_the_beats_file():
+    plain, marked = v2_post(), with_directions(v2_post())
+    assert build(marked) == build(plain)
+    assert "direction" not in json.dumps(build(marked))
+
+
+def test_a_direction_in_a_version_1_post_without_roles_is_dropped_too():
+    post = K.POST.replace("beat: 2\n", "beat: 2\ndirection: a calm beat\n", 1)
+    assert A.read_script(post, VOCAB) == A.read_script(K.POST, VOCAB)
+
+
 @pytest.mark.parametrize("old, new, code", [
     ("role: setup", "role: intro", "bad_role"),
     ("role: setup", "role: Setup", "bad_role"),

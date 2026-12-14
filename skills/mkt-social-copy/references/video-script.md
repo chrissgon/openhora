@@ -4,7 +4,7 @@ Read at step 4 of `SKILL.md`, after `../../shared/references/video-presets.md` (
 
 ## Syntax
 
-One `key: value` per line, a key in lowercase, one space after the colon, beats separated by a blank line, `beat:` numbered 1, 2, 3 and so on. A video script opens with a **header** (below), then the beats. The beat keys are `beat`, `line`, `role`, `emphasis`, `on-screen`, `preset` and the parameters of the chosen preset. The main text parameter of the preset is the beat's `on-screen` line and is never written under its own name as well; `check_script.py` refuses a parameter the preset does not declare, a main parameter written twice and any field that carries a time.
+One `key: value` per line, a key in lowercase, one space after the colon, beats separated by a blank line, `beat:` numbered 1, 2, 3 and so on. A video script opens with a **header** (below), then the beats. The beat keys are `beat`, `line`, `role`, `emphasis`, `on-screen`, `direction`, `preset` and the parameters of the chosen preset. The main text parameter of the preset is the beat's `on-screen` line and is never written under its own name as well; `check_script.py` refuses a parameter the preset does not declare, a main parameter written twice and any field that carries a time.
 
 The header, at the top of the block, before `beat: 1`: one line each, each key at most once, in any order.
 
@@ -17,7 +17,19 @@ loop: no
 pattern: list
 ```
 
-`hook_type` (one of contrarian, mistake, result, curiosity, number, question, story) and `title` are always written for a `reel` or `video`. `cta_kind` (save, send, comment, follow-up-video) is written because the script has a `cta` beat; `send_to` (at most 40 characters) only when `cta_kind` is `send`. `loop` (yes or no) and `pattern` (list, myth, story, problem-solution, before-after, steps) are optional: write them only when the script is built that way. A carousel or static post has no header.
+`hook_type` (one of contrarian, mistake, result, curiosity, number, question, story) and `title` are always written for a `reel` or `video`. `cta_kind` (save, send, comment, follow-up-video) is written because the script has a `cta` beat; `send_to` (at most 40 characters) only when `cta_kind` is `send`. `loop` (yes or no) and `pattern` (list, myth, story, problem-solution, before-after, steps) are optional: write them only when the script is built that way. `direction` (at most 300 characters) is optional too: the person's words for the whole video, such as "calm, no fuss". A carousel or static post has no header.
+
+## The three fields of a beat
+
+A beat of a video script holds three different things, each in its own field, so that nothing the person says, nothing the viewer reads and nothing the person asks of the edit is mixed with another:
+
+| Field | Holds | Who reads it |
+|-------|-------|--------------|
+| `line` | the speech: the exact words the person says, and the only words spoken | the person (as a teleprompter), the transcript alignment |
+| `on-screen` | the text the viewer reads on the screen: the person's exact words, the main parameter of the beat's preset, written only with a preset | the renderer, which draws it |
+| `direction` | what the person asks of the edit for this beat: free words for the director ("slow, let it breathe", "a quick push in here", "show the notebook"), optional, in the person's own voice | the director of the edit, and no one else |
+
+A direction is never spoken and never shown: it is the person's words to the director, and no program draws it, aligns it or counts it. Write one only when the person gave one (in the request, the calendar slot or the material) or asked for some ("add some directions for the edit"); a script nobody asked directions for has none. When the person asks you to add them, write them yourself as proposals: what to show, the pace, the feel of the beat, drawn from the material and the voice guide, in short plain words, on at least two beats and never on every beat by habit, and list under Assumptions `Assumption: the directions are proposals, not the person's words`. A figure, a name or a claim belongs in `line` or `on-screen`, never only in a direction: a direction that holds a number the person never says or shows is a number nobody will see. A direction that repeats the beat's `line` is refused (`direction_repeats_line`): the speech goes in `line`. A time is refused in a direction as in every field.
 
 Every beat of a video script also carries `role:` (hook, setup, point, proof, turn, payoff or cta), and `emphasis: punch` only where a punch-in is wanted (otherwise leave `emphasis` out). Beat 1 is the `hook`; the `cta` is the last beat.
 
@@ -48,7 +60,7 @@ fit: cover
 
 ## The block's template
 
-A `reel` or `video` script, header first, as a filled-in example in fictional words: replace every line with your own, keep the shape. The header lines `hook_type`, `title` and `cta_kind` are always written; `send_to` only when `cta_kind` is `send`; `loop`, `pattern` and `emphasis` only when the script is built that way (here `loop: no`, `pattern: problem-solution` and one `emphasis: punch`). The example passes `check_script.py`: a `number` hook carries a digit, the title uses words of the hook line, the `payoff` is beat 4 of 5 and the `cta` is the last beat.
+A `reel` or `video` script, header first, as a filled-in example in fictional words: replace every line with your own, keep the shape. The header lines `hook_type`, `title` and `cta_kind` are always written; `send_to` only when `cta_kind` is `send`; `loop`, `pattern`, `emphasis` and `direction` only when the script is built that way or the person gave one (here `loop: no`, `pattern: problem-solution`, one `emphasis: punch` and three `direction` lines, one for the video and two for beats). The example passes `check_script.py`: a `number` hook carries a digit, the title uses words of the hook line, the `payoff` is beat 4 of 5 and the `cta` is the last beat.
 
 ```script
 hook_type: number
@@ -57,16 +69,19 @@ cta_kind: send
 send_to: a friend who wants to save
 loop: no
 pattern: problem-solution
+direction: calm and plain, no fuss
 
 beat: 1
 role: hook
 line: 3 habits cut my spending by 340 euros in one month.
 on-screen: Habits cut spending
+direction: start fast, hold on my face
 preset: keyword
 
 beat: 2
 role: point
 line: First, name every euro on the first of the month so each one has a job.
+direction: show the budget sheet and let it breathe
 preset: cutaway
 asset: a screenshot of the monthly budget sheet
 fit: cover
@@ -88,9 +103,9 @@ role: cta
 line: Send this to a friend who wants to spend with intention.
 ```
 
-The choices behind each line: `hook_type` is one of contrarian, mistake, result, curiosity, number, question, story; `cta_kind` one of save, send, comment, follow-up-video; `role` one of hook, setup, point, proof, turn, payoff, cta; `preset` one of the vocabulary's; a beat with no animation has only its `role` and its `line`.
+The choices behind each line: `hook_type` is one of contrarian, mistake, result, curiosity, number, question, story; `cta_kind` one of save, send, comment, follow-up-video; `role` one of hook, setup, point, proof, turn, payoff, cta; `preset` one of the vocabulary's; a beat with no animation has only its `role`, its `line` and, when the person gave one, its `direction`.
 
-A `carousel` or `static` script has no header, no role and no emphasis: each beat holds `beat` and the `line` the image carries, and nothing else.
+A `carousel` or `static` script has no header, no role, no emphasis and no direction: each beat holds `beat` and the `line` the image carries, and nothing else.
 
 ## Video formats (`reel`, `video`)
 
@@ -121,14 +136,14 @@ The checker reads a **closed predicate**: a count, a digit token (a run that sta
 | 3 Open a loop, close it late | a `payoff` beat exists, comes after more than half of the beats that come before the `cta`, and holds a word of the title that is not a stop word | the payoff answers the hook, not merely repeats it |
 | 4 One idea per beat | a line over 30 words is refused; a line under 8 words warns, except a `turn` | one idea per beat |
 | 5 A visual event at least every 6 s | a warning when a run of beats with no preset and no `emphasis: punch` holds more than 15 words | events fall where the idea changes |
-| 6 Vary presets | no preset on more than half of the beats; a `list` has 2 to 4 items; a `number` beat's `value` is a digit token of its own `line` and of the material | each preset serves its idea |
+| 6 Each preset serves its idea | a `list` has 2 to 4 items; a `number` beat's `value` is a digit token of its own `line` and of the material | each preset serves its idea, and the picture is not one preset over and over |
 | 7 Match the pattern to the roles | when `pattern` is written, the roles (or presets) its row needs are present | the `turn` really states the truth |
 | 8 End on one CTA | exactly one `cta` beat, the last, of at most 20 words; `cta_kind` written; `send_to` written for `send` | the line before it is the payoff, not a recap; the ask is specific |
 | 9 The register leaves room | with `--register calm`: at most one preset per 20 words, no `emphasis: punch` on a `turn` or a `payoff`, and a quoted span of 3 words or more is a `quote` beat with its `author` | the script fits the voice file |
 | 10 No invented facts | every digit token of a spoken line is a digit token of the material | every name and every quoted verse exists in the material, or is left out (a number or a name the material lacks is Stop rule 4, not a rule of this table) |
 | 11 Length | a warning, never a refusal, when the spoken words are outside 150 to 225 (300 is the most) | the length fits the content |
 
-Also checked: `emphasis: punch` at most once in any three beats and at least 25 words (10 seconds) between two; with `loop: yes` the video ends where it begins, with no end card: a last line with a goodbye word of the language list draws a warning, never a refusal.
+Also checked: with `loop: yes` the video ends where it begins, with no end card: a last line with a goodbye word of the language list draws a warning, never a refusal.
 
 ## What to pass to the checker
 
@@ -144,7 +159,7 @@ A warning is read, never ignored: fix it when you can, and list what stayed in t
 - The on-screen text goes in `on-screen` and nowhere else. It is the few words worth reading, not a second copy of the spoken line. On the hook beat, the on-screen text, when there is one, repeats 2 to 5 words of the hook line.
 - A `number` beat is only for a number on step 3's list, with the value written as the material gives it and the unit in the label, and with that figure written in the beat's own `line` as digits.
 - A layout preset (`cutaway`, `pip`, `split`) only when the user or the material says the person has something to show. Its `asset` is a description in words of what to show, never a file name, a path or a link.
-- Vary the presets: not every beat is a `keyword`. Leave optional parameters (`icon`, `color`) out unless the voice or the strategy asks for them.
+- Let the presets differ where the ideas differ: not every beat needs a `keyword`. Leave optional parameters (`icon`, `color`) out unless the voice or the strategy asks for them.
 
 ## The aside: a candid beat
 
@@ -172,7 +187,7 @@ on-screen: not my finest hour
 preset: aside
 ```
 
-The checker refuses a second `aside` in one video (`effect_repeated`), an `aside` with `emphasis: punch` on the same beat (`effect_with_punch`: the aside is the unedited look, a punch-in is an edit), and an `aside` beside a layout (`effect_with_layout`: the speaker must be on screen, and a beat holds one preset anyway). It takes any role, and it counts as a visual event for rule 5, as any preset does.
+The checker refuses an `aside` beside a layout (`effect_with_layout`: the speaker must be on screen, and a beat holds one preset anyway). It takes any role, and it counts as a visual event for rule 5, as any preset does. How many asides a video holds, and whether a punch-in shares its beat, is the director's judgement, not a rule of the script.
 
 ## What the vocabulary does not offer
 
