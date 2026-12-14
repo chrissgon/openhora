@@ -45,6 +45,9 @@ DROPPED_DIRS = (".git", "node_modules", "__pycache__", ".pytest_cache", ".venv")
 LOCAL_DIR = ".workbench-local/"
 DROP_DIR = ".workbench-local/drop"  # the file drop (runtime/drop.py): staged for every run, so never brought back
 SOURCES_DIR = ".workbench-local/sources"  # the copies of the sources a task receives (runtime/sources.py task_copies): staged, so never brought back
+RECORDING_DIR = ".workbench-local/video/recording"  # the recording's transcript and intonation (runtime/ops_media_recording.py): written by the runtime into a contained run's copy only, never into the project, so never brought back
+RECORDING_MARKER = "before-resume-recording-bound"      # in a bound run's folder (ops_contained.execute): it starts with a name the lab leaves in place when it sets an attempt aside (the lab's KEPT_PREFIXES, reached through lab.py) and is no attempt folder
+RECORDING_PATHS = (RECORDING_DIR + "/transcript.json", RECORDING_DIR + "/prosody.json")      # the closed run paths
 DOCS_DIR = "docs/"
 DOCUMENT_SUFFIXES = (".md",)
 

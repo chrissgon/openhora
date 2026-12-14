@@ -69,7 +69,7 @@ The vocabulary is closed. A new name is added to this table in the pull request 
 
 ## Slots no built skill writes
 
-An input that no skill owns is listed here, or the validator reports it. `Provided by` is `user` (a person writes it, or it exists before the workbench) or `planned: <skill>` (a skill that is not built yet). A row leaves when a built skill owns its path.
+An input that no skill owns is listed here, or the validator reports it. `Provided by` is `user` (a person writes it, or it exists before the workbench), `runtime` (the runtime writes it into a contained run's work copy) or `planned: <skill>` (a skill that is not built yet). A row leaves when a built skill owns its path.
 
 | Path | Provided by |
 |------|-------------|
@@ -80,8 +80,12 @@ An input that no skill owns is listed here, or the validator reports it. `Provid
 | `docs/workbench/agents/<agent>.md` | user |
 | `docs/workbench/policies/<policy>.json` | user |
 | `.workbench-local/video/facts/` | user |
+| `.workbench-local/video/recording/transcript.json` | runtime |
+| `.workbench-local/video/recording/prosody.json` | runtime |
 
 `.workbench-local/video/facts/` is written by the runtime's `reference-export` (the numbers of a reference video's facts, one `<id>.json` each, never a text or a link) and removed with its reference; no skill owns it.
+
+The two files of `.workbench-local/video/recording/` (a recording's transcript and its intonation) are written by the runtime into a contained run's work copy only, never into the project, and removed when the run ends: the run's whole `cwd` goes (its git repository holds the files too), by the caller, and by the upkeep after a day for a marked run that crashed (and the prepared folder `<data_dir>/prepared/contained-<n>/` where it is written first). The lab's temporary root (`$TMPDIR/eval-*/case`) after a SIGKILL or a power loss is cleared only by the operating system. What stays is the run's `outputs/stream.jsonl`, the log of what the model read, for `run_retention_days`. No skill owns them.
 
 ## Owning skills
 

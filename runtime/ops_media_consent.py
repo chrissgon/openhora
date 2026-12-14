@@ -18,7 +18,8 @@
 
 Any other purpose, an empty list included, is a ValueError, a programming error never shown to a person: there is no word for audio or for a frame of a recording (D2).
 It writes nothing, logs nothing and holds no caption word. SENDERS is the list of the calls of `require` in runtime/ (a test reads the modules and keeps it equal). The
-transcriber is local (VD5): a hosted one would need a word of its own.
+transcriber is local (VD5): a hosted one would need a word of its own. The words `transcript` and `intonation` are asked together by `ops_media_recording.bind` (VQ-P8b), the one function that hands a recording's
+words and intonation to a contained run, so a model reads them only when both are consented (VD17 as amended by VQ-P8: `docs/decisions/2026-12-14-vq-p8f-vd17-amended.md`); no audio and no frame is a word, and none is sent.
 
 Standard library only. Runs on Python 3.9.
 """
@@ -42,7 +43,8 @@ SENDERS = (("ops_media_phone", "_caption_text", "messaging-captions"),
            ("ops_media_preview", "video_preview", "messaging-preview"),
            ("ops_media_preview", "video_draft_preview", "messaging-preview"),
            ("ops_media_phone", "_preview_held", "messaging-preview"),
-           ("ops_media_scan_explain", "_render_consent", "render-ocr"))      # every call of require in runtime/ (module, enclosing function, first purpose), kept equal by a test
+           ("ops_media_scan_explain", "_render_consent", "render-ocr"),
+           ("ops_media_recording", "bind", "transcript"))      # every call of require in runtime/ (module, enclosing function, first purpose), kept equal by a test
 CHANNEL = "messaging"
 
 

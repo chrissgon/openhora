@@ -161,8 +161,9 @@ Package P6 (decision VD17): what of a recording may reach a model or a hosted se
 - **The check.** `ops_media_consent.require(ctx, purposes, channel=None, sender=None)` is the one function every sender calls before it sends, and it refuses with `media_consent_missing` otherwise. Today it
   guards two senders, both toward a messaging app: the caption words (`messaging-captions`: only a sender whose profile holds `media-phone`, decision D10, whose shown text says the captions pass through the app's
   servers) and the preview of a delivery (`messaging-preview`: only a sender whose profile covers the approval of the delivery, the grant `approve-effect-deliver`, whose shown text says the preview passes through
-  the messaging provider's servers). The transcriber is local, so no transcript reaches a model today; P7 (`published-frames`), P8 (`transcript`, `intonation`) and P9-b's explaining skill (`render-ocr`) call
-  `require` when they land. A hosted transcriber would need a word of its own.
+  the messaging provider's servers). The transcriber is local. A transcript and its intonation reach a model only through `ops_media_recording.bind` (VQ-P8b), whose first statement is `require(ctx, ["transcript", "intonation"])`: both words, or nothing is
+  read (decision `docs/decisions/2026-12-14-vq-p8f-vd17-amended.md`, VD17 as amended); it copies the edited transcript and `prosody.json` into a contained run's work copy at two closed paths, only for a skill that declares them, and the
+  caller removes the run's whole `cwd`, its git repository included, when the run ends (the upkeep after a day for a marked run), and only the run's `outputs/stream.jsonl` stays, for `run_retention_days`. P7 (`published-frames`) and P9-b's explaining skill (`render-ocr`, which calls it) are the other model words. A hosted transcriber would need a word of its own.
 - **Where code cannot enforce it.** A new sender that never calls `require` is caught by the test of `SENDERS` only when it calls it somewhere, and otherwise by review.
 
 ## Scan before approval (P9-a)
