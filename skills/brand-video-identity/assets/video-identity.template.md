@@ -7,6 +7,7 @@
 - Date: <YYYY-MM-DD, from `date +%F`>
 
 A figure is the median of the videos named in its citation. Every figure is followed by `(<key>, <source>, n=<n>)`: the key of `references/tokens.md`, where it comes from (`own` or `reference`) and how many videos carry it. One figure before each citation, no quartile, no digit in a label. A figure in this document is never an estimate: it was printed by the aggregate script. Every token with status `measured` is stated once, in its family.
+<after a group of a split was chosen: one line, with no digit, naming the token of the split and the side chosen, in the language of the request>
 
 ## Pacing
 - Cuts a minute: <value> (cuts.per_minute, <source>, n=<n>)
@@ -17,14 +18,14 @@ A figure is the median of the videos named in its citation. Every figure is foll
 - Share of cuts that fade to black: <value> (transitions.fade_black, <source>, n=<n>)
 - Words a minute: <value> (speech.wpm, <source>, n=<n>)
 - First word at second: <value> (speech.first_word_s, <source>, n=<n>)
-<for a token with status `unknown` or `open`: one line with its key and the word `unknown` or `open`, and why (fewer than 3 videos carry it, the method could not measure it, or the videos split in two groups: see Open questions). No figure.>
+<for a token with status `unknown` or `open`: one line with its key and the word `unknown` or `open`, and why (fewer than three videos carry it, written in words, the method could not measure it, or the videos split in two groups: see Open questions). No figure, except `3` or the token's `n` on an `unknown` line.>
 
 ## Hook
 - Words spoken at the start: <value> (speech.words_first_3s, <source>, n=<n>)
 - First beat ends at second: <value> (format.hook.end_s, <source>, n=<n>)
 - Words in the first beat: <value> (format.hook.words, <source>, n=<n>)
-- Videos whose first beat is a question: <k> of <n> (format.hook.question, <source>, n=<n>)
-- Videos whose first beat holds a digit: <k> of <n> (format.hook.digit, <source>, n=<n>)
+- Videos whose first beat is a question: <k> <of, in the language of the request> <n> (format.hook.question, <source>, n=<n>)
+- Videos whose first beat holds a digit: <k> <of, in the language of the request> <n> (format.hook.digit, <source>, n=<n>)
 <the end of the hook is noisy; say so in one line>
 
 ## Captions
@@ -40,7 +41,7 @@ A figure is the median of the videos named in its citation. Every figure is foll
 ## Colour
 - Average brightness, 0 to 255: <value> (colour.luma_mean, <source>, n=<n>)
 - Average saturation, 0 to 255: <value> (colour.saturation_mean, <source>, n=<n>)
-<colours and fonts of the brand: when docs/brand/identity.md exists, one line `- <hex codes and font names, copied> (docs/brand/identity.md, line <number>)`; otherwise one line: left to the theme>
+<colours and fonts of the brand: when docs/brand/identity.md exists, one line for the colours `- <hex codes, copied> (docs/brand/identity.md, line <a>)` or `(docs/brand/identity.md, lines <a> to <b>)`, and one line for the fonts in the same form, each naming every line its codes or names were copied from; the base set only, and under Assumptions the set left out; otherwise one line: left to the theme>
 
 ## Length
 - Seconds: <value> (source.duration_s, <source>, n=<n>)
@@ -52,7 +53,7 @@ Reference videos: <count>
 <with no own video: "No own video yet: every token is marked reference; run this skill again after about 5 published videos.">
 
 ## Open questions
-<one single line for each split token and each own-against-reference gap: `OPEN-<n>: <the token's key> ...` with the question, the two groups or the two medians with their counts (only figures the aggregate printed for that token), its options and a recommended answer with no figure; `none` when there are none>
+<one single line for each split token and each own-against-reference gap: `OPEN-<n>: <the token's key> ...` with the question, the two groups or the two medians with their counts (only figures the aggregate printed for that token), its options and a recommended answer with no figure; `none` when there are none; a question the person answered and step 7 settled is removed, and the readiness line then says `Ready: yes`>
 
 ## Assumptions
 <one line per assumption, each starting `Assumption:`; `none` when every fact has a source>

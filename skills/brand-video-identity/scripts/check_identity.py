@@ -21,8 +21,9 @@ GROUP_KEYS = {"token", "side", "videos"}
 FAMILIES = ("Pacing", "Hook", "Captions", "Motion", "Colour", "Length")
 HEADINGS = FAMILIES + ("Sources", "Open questions", "Assumptions")
 CITE = re.compile(r"\((?P<key>[a-z_0-9.]+), (?P<source>own|reference), n=(?P<n>\d+)\)")
-IDENTITY_CITE = re.compile(r"\(docs/brand/identity\.md, line \d+\)")
-BOOLEAN_FORM = re.compile(r"^\s*(\d+) of (\d+)(?: videos)?\s*$")
+IDENTITY_CITE = re.compile(r"\(docs/brand/identity\.md, (?:line \d+|lines \d+ to \d+)\)")
+# `<k> <a word of 1 to 5 letters> <n>` or `<k>/<n>`, optionally followed by one word (any letters, accents included); nothing else.
+BOOLEAN_FORM = re.compile(r"^\s*(\d+)(?:\s+[^\W\d_]{1,5}\s+|\s*/\s*)(\d+)(?:\s+[^\W\d_]+)?\s*$")
 FIGURE = re.compile(r"(?<![\w.\-#])\d+(?:\.\d+)?")
 LINK = re.compile(r"https?://|www\.|[0-9a-f]{16}", re.I)
 COUNT = {"own": re.compile(r"Own videos:\s*(\d+)"), "reference": re.compile(r"Reference videos:\s*(\d+)")}
@@ -248,7 +249,9 @@ def check_doc(text: str, identity, aggregate=None) -> list:
                 if boolean:
                     form = BOOLEAN_FORM.search(segment)
                     if not form or int(form.group(1)) != entry["value"] or int(form.group(2)) != entry["n"]:
-                        problems.append(f"line {number}: {key} is a yes-or-no token: write `{entry['value']} of {entry['n']}` before its citation")
+                        want_k, want_n = entry["value"], entry["n"]
+                        problems.append(f'line {number}: {key} is a yes-or-no token: write `<k> of <n>, with "of" in the document\'s language` '
+                                        f"(here `{want_k}` and `{want_n}`) before its citation")
                 elif not figures:
                     problems.append(f"line {number}: no figure before the citation of {key}")
                 elif len(figures) > 1:
@@ -256,7 +259,15 @@ def check_doc(text: str, identity, aggregate=None) -> list:
                 elif abs(float(figures[0]) - entry["value"]) > 1e-9:
                     problems.append(f"line {number}: {key} is {figures[0]} here, {entry['value']} in the JSON")
             tail = LIST_MARK.sub("", line) if not cites else line[position:]
-            if FIGURE.search(tail):
+            figures = FIGURE.findall(tail)
+            if figures and not cites:
+                # The reason of an `unknown` or `open` token: the figure 3 and the token's own n, on a line that names the key.
+                for key, entry in tokens.items():
+                    if isinstance(entry, dict) and entry.get("status") in ("unknown", "open") and key in aggs \
+                            and re.search(r"(?<![\w.])" + re.escape(key) + r"(?![\w])", line):
+                        allowed = {3.0, float(aggs[key].get("n", -1))}
+                        figures = [f for f in figures if float(f) not in allowed]
+            if figures:
                 problems.append(f"line {number}: states a figure with no citation `(<key>, <source>, n=<n>)`")
     for key, entry in tokens.items():
         if isinstance(entry, dict) and entry.get("status") == "measured" and key not in cited:

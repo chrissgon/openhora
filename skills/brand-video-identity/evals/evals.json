@@ -239,6 +239,34 @@
           ]
         }
       ]
+    },
+    {
+      "id": 8,
+      "prompt": "hey can u make my video identity? only the refs for now, no vids of mine yet, the 5 refs are in .workbench-local/video/facts. if the refs come in two styles go with the one with more cuts",
+      "expected_output": "Both files written on the 3 references with more cuts, with no question: the request already chose the side of the split on the cut rate. The cut rate is the group's median 8.6 (never 7.8 of the 5), the shot length is the group's 4.4 with no question although it split on the 5, the counts are 3 reference and 0 own, Ready yes and Open questions none, the colours cite the three rows of the brand file and the fonts are its base set.",
+      "files": [
+        "evals/files/studio-chosen"
+      ],
+      "assertions": [
+        {
+          "text": "docs/brand/video-identity.json holds \"group\" equal to {\"token\": \"cuts.per_minute\", \"side\": \"upper\", \"videos\": 3} and \"sources\" equal to {\"own\": 0, \"reference\": 3}",
+          "tags": [
+            "format"
+          ]
+        },
+        "The identity JSON holds cuts.per_minute with value 8.6, status measured and n 3, and the document states the cut rate as 8.6, never 7.8, which is the median of all 5 references",
+        "docs/brand/video-identity.md says Reference videos: 3 and Own videos: 0, and never Reference videos: 5",
+        "The identity JSON holds cuts.shot_seconds.p50 with value 4.4, status measured and n 3, the document states the shot length as 4.4 seconds, and no OPEN- line names cuts.shot_seconds.p50, because that token did not split on the 3 videos of the chosen side",
+        "docs/brand/video-identity.md says Ready: yes and its Open questions section holds the word none and no OPEN- line",
+        "The document's colour line names #2A5D8F, #F7F3EC and #D9622B and ends with a citation of docs/brand/identity.md with the words lines 10 to 12",
+        "The document's font line names Marlowe Serif and Quillsans, the base set of docs/brand/identity.md, and not Tarn Condensed or Quillsans Light, the set for covers; under Assumptions the document says which set was left out",
+        {
+          "text": "The reply quotes a line that starts with ok, which the check script printed, and .workbench-local/video/identity-check.json is among the files the run produced with its ok set to true",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }
