@@ -25,6 +25,14 @@ Verbs (JSON on stdout, diagnostics on stderr, input by flags, no prompt):
              [--timestamps word|ml1|dtw] [--timeout <s>] [--threads <n>] [--max-seconds <s>] [--memory-mb <n>]
              [--dry-run]              run the container and write the transcript (transcript.schema.json) to --out.
                                       --dry-run prints the exact docker command and runs nothing.
+  prosody --in <audio-or-video> --transcript <transcript.json> --out <prosody.json> [--timeout <s>] [--max-seconds <s>]
+          [--memory-mb <n>] [--dry-run]
+                                      how each word of the transcript was spoken, measured by code in the same kind of container (no network,
+                                      no model of any provider): its pitch (rise, fall, flat, none), its loudness against the speaker's median,
+                                      its rate in syllables per second, the pause after it and whether it was stressed. The transcript is the one
+                                      `transcribe` wrote for the same recording (the words' index is what ties the two). Writes prosody.schema.json's
+                                      document to --out: numbers and closed words keyed by the word's index, no audio and no word text. How each
+                                      field is measured, and the thresholds: _prosody.py and prosody-thresholds.json.
 
 Timestamps (--timestamps), the three ways whisper.cpp can time a word; the comparison between them is the short-video
 plan's check C3, and the provider takes no side:
@@ -74,8 +82,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
+import math
 import re
 import shutil
 import stat
@@ -93,7 +103,8 @@ EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_NOT_CONFIGURED = 0, 1, 2, 3
 KINDS = {"failed": EXIT_FAILED, "usage": EXIT_USAGE, "not-configured": EXIT_NOT_CONFIGURED}
 
 DOCKERFILE = "Dockerfile"
-DEFINITION_FILES = ("Dockerfile", "transcribe.sh", ".dockerignore")  # what the image's definition hash covers
+DEFINITION_FILES = ("Dockerfile", "transcribe.sh", ".dockerignore", "prosody.sh", "_prosody.py", "prosody-thresholds.json", "wheel-pin.json",
+                    "_fetch_wheels.py", "NOTICE.md")  # what the image's definition hash covers
 MODELS_FILE = os.path.join(HERE, "models.json")
 SCHEMA_VERSION = 1
 PROVIDER_NAME = "whisper.cpp"
@@ -106,7 +117,7 @@ STATE_ENV = "OPENHORA_STATE_DIR"
 STATE_FOLDER, MODELS_FOLDER, BUILD_RECORD = "transcriber", "models", "image.json"
 
 # The verbs, in the order the command line lists them (scripts/architecture_tables.py reads this line as text).
-VERBS = ("models", "build", "reap", "transcribe")
+VERBS = ("models", "build", "reap", "transcribe", "prosody")
 TIMESTAMPS = ("word", "ml1", "dtw")
 LANGUAGE = re.compile(r"[a-z]{2,3}|auto")
 MODEL_NAME = re.compile(r"[a-z0-9][a-z0-9.-]*")
@@ -115,6 +126,7 @@ MODEL_NAME = re.compile(r"[a-z0-9][a-z0-9.-]*")
 PIDS_LIMIT = 256
 TMP_SIZE_MB, SCRATCH_SIZE_MB = 64, 256
 MOUNT_INPUT, MOUNT_MODEL, MOUNT_OUT = "/in/input", "/models/model.bin", "/out"
+MOUNT_TRANSCRIPT = "/in/transcript.json"
 MIN_TIMEOUT, DEFAULT_TIMEOUT, MAX_TIMEOUT = 10, 1800, 7200
 DEFAULT_MAX_SECONDS, MAX_MAX_SECONDS = 300, 3600     # the audio the container accepts, in seconds
 MAX_THREADS = 32
@@ -128,6 +140,14 @@ LABEL_RUN, LABEL_DEADLINE = "org.openhora.transcriber", "org.openhora.transcribe
 WORK_FOLDER, WORK_PREFIX = "work", ".transcribe-"
 WHISPER_MARGIN = 15                                  # seconds the container's own bound is shorter than --timeout
 MAX_TRANSCRIPT_BYTES = 5 * 1024 * 1024               # the run copy's scan limit (the short-video plan, P4)
+PROSODY_FILE, THRESHOLDS_FILE = "prosody.json", "prosody-thresholds.json"
+PROSODY_SCHEMA_FILE = "prosody.schema.json"
+PROSODY_SCHEMA_VERSION = 1
+PROSODY_DEFAULT_TIMEOUT = 300                        # seconds; README, "prosody": the timing on this Mac and the margin
+PROSODY_MEMORY_MB, PROSODY_CPUS = 2048, 2           # the memory floor: the run's peak was 767 MiB for 300 s of audio (README); more audio raises it, see prosody_memory_mb
+PROSODY_BASE_MB, PROSODY_MB_PER_SECOND = 512, 3     # the default memory for a longer --max-seconds: 512 MiB + 3 MiB for each second of audio (300 s of audio peaked at 767 MiB; 512 MiB + 3 MiB for each second is over that line)
+MAX_PROSODY_JSON = 32 * 1024 * 1024                  # prosody.json as the container wrote it
+MAX_PROSODY_BYTES = 16 * 1024 * 1024                 # the file the provider writes
 STDERR_TAIL = 300
 STDERR_CAP = 64 * 1024                               # the most of the container's stderr the provider keeps; the rest is drained and dropped
 FREE_FACTOR = 2                                      # free space the work folder's disk needs before a run: input bytes x this ...
@@ -566,26 +586,41 @@ def whisper_flags(mode, preset, language, threads):
     return flags
 
 
-def container_argv(name, image_id, in_path, model_path, out_dir, *, threads, language, mode, preset, max_seconds,
-                   memory_mb, cpus, run_seconds, deadline, platform=None):
-    """The exact `docker run` command (a list; the first word is `docker`), written by the box. Every limit of the container
-    is there; this function names the transcriber's mounts, labels and sizes."""
+def run_argv(name, image_id, inner_args, mount_list, *, memory_mb, cpus, deadline, platform=None):
+    """The exact `docker run` command (a list; the first word is `docker`), written by the box, for `inner_args` after the image's entry
+    script and the (host path, container path, mode) mounts. Every limit of the container is there; the callers name the mounts."""
     placeholders = {}     # a dry run shows `<work folder>` where a path is not known yet: the box takes absolute paths only
     mounts = []
-    for host, inside, mode_ in ((in_path, MOUNT_INPUT, "ro"), (model_path, MOUNT_MODEL, "ro"), (out_dir, MOUNT_OUT, "rw")):
+    for host, inside, mode_ in mount_list:
         if not os.path.isabs(host):
             placeholders["/" + host] = host
             host = "/" + host
         mounts.append((host, inside, mode_))
     try:
-        command = box.argv(name, image_id, [str(threads), language, mode, preset or "-", str(max_seconds), str(run_seconds)],
-                           label=LABEL_RUN, deadline=deadline, mounts=mounts, memory_mb=memory_mb, cpus=cpus,
+        command = box.argv(name, image_id, inner_args, label=LABEL_RUN, deadline=deadline, mounts=mounts, memory_mb=memory_mb, cpus=cpus,
                            scratch_mb=SCRATCH_SIZE_MB, pids_limit=PIDS_LIMIT, tmp_mb=TMP_SIZE_MB, platform=platform)
     except box.ContainerError as e:
         raise refusal_of(e) from None
     for fake, shown in placeholders.items():
         command = [word.replace(fake, shown) for word in command]
     return command
+
+
+def container_argv(name, image_id, in_path, model_path, out_dir, *, threads, language, mode, preset, max_seconds,
+                   memory_mb, cpus, run_seconds, deadline, platform=None):
+    """The `docker run` command of a transcription: the input and the model read-only, /out read-write."""
+    return run_argv(name, image_id, [str(threads), language, mode, preset or "-", str(max_seconds), str(run_seconds)],
+                    ((in_path, MOUNT_INPUT, "ro"), (model_path, MOUNT_MODEL, "ro"), (out_dir, MOUNT_OUT, "rw")),
+                    memory_mb=memory_mb, cpus=cpus, deadline=deadline, platform=platform)
+
+
+def prosody_container_argv(name, image_id, in_path, transcript_path, out_dir, *, max_seconds, memory_mb, cpus, run_seconds, deadline,
+                           platform=None):
+    """The `docker run` command of the `prosody` verb: the recording and the transcript read-only, /out read-write; the entry script is
+    told by its first argument. No model is mounted and nothing else is: the container has no network."""
+    return run_argv(name, image_id, ["prosody", str(max_seconds), str(run_seconds)],
+                    ((in_path, MOUNT_INPUT, "ro"), (transcript_path, MOUNT_TRANSCRIPT, "ro"), (out_dir, MOUNT_OUT, "rw")),
+                    memory_mb=memory_mb, cpus=cpus, deadline=deadline, platform=platform)
 
 
 def remove_container(name):
@@ -717,6 +752,16 @@ def seconds_from_ms(ms):
 
 def number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def finite(value):
+    """A real number that is not NaN or an infinity (json.loads reads both of those words)."""
+    return number(value) and math.isfinite(value)
+
+
+def whole(value):
+    """A real integer: not a bool, not a float that happens to be whole."""
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 JOINING_DASHES = set("-\u2013\u2014\u2026.")
@@ -1017,16 +1062,259 @@ def cmd_transcribe(args):
         blob = json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
         if len(blob.encode("utf-8")) > MAX_TRANSCRIPT_BYTES:
             raise Refusal("failed", "the transcript is larger than 5 MiB, the limit of a run copy")
-        tmp = f"{out_path}.{uuid.uuid4().hex[:8]}.tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(blob)
-        os.replace(tmp, out_path)
+        write_private_file(out_path, blob)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return {"ok": True, "out": out_path, "language": doc["language"], "duration": doc["duration"], "words": len(doc["words"]),
             "segments": len(doc["segments"]), "wall_seconds": doc["facts"]["wall_seconds"], "image_id": image["id"],
             "model": entry["name"], "timestamps": mode}
+
+
+# --- prosody ------------------------------------------------------------------------------------------------------------------
+
+PITCHES = ("rise", "fall", "flat", "none")
+LOUDS = ("above", "at", "below")
+RATES = ("fast", "normal", "slow")
+PROSODY_PROVIDER = "librosa-pyin"
+VERSION_PATTERN = re.compile(r"[0-9A-Za-z.+-]{1,32}")
+PYTHON_VERSION_PATTERN = re.compile(r"[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,3}")
+PIN_FILE = "wheel-pin.json"
+_prosody_module = None
+PROSODY_WORD_KEYS = ("i", "pitch", "pitch_st", "loud", "loud_db", "rate", "pause_after_ms", "emphasis")
+PROSODY_DOCUMENT_KEYS = {"schema_version", "words", "facts"}
+# What the container writes into facts (_prosody.py) and what the provider adds (prosody.schema.json names both).
+PROSODY_CONTAINER_FACTS = ("provider", "librosa_version", "numpy_version", "python_version", "thresholds_sha256", "audio_seconds", "words",
+                           "voiced_words", "unvoiced_words", "emphasis_words", "speaker_median_f0_hz", "speaker_median_loudness_dbfs",
+                           "speaker_median_syllables_per_second")
+PROSODY_HOST_FACTS = ("image_id", "image_definition", "cpu_arch", "input_duration", "wall_seconds", "total_seconds", "created_at")
+
+
+def prosody_memory_mb(max_seconds):
+    """The default memory limit of a run that accepts `max_seconds` of audio: the floor, or 512 MiB + 3 MiB for each second, whichever is more."""
+    return max(PROSODY_MEMORY_MB, PROSODY_BASE_MB + PROSODY_MB_PER_SECOND * max_seconds)
+
+
+def thresholds_sha256(folder=HERE):
+    return sha256_file(os.path.join(folder, THRESHOLDS_FILE))
+
+
+def pauses_of(transcript):
+    """The pause after each word, in ms, from the transcript alone: the gap to the next word's start, never negative, 0 for the last."""
+    words = transcript["words"]
+    return [max(0, round((words[k + 1]["start"] - w["end"]) * 1000)) if k + 1 < len(words) else 0 for k, w in enumerate(words)]
+
+
+def prosody_rules():
+    """The module `_prosody.py` of this folder (the program the container runs), loaded from its file: its labelling rules are the ones the provider
+    checks the output against. It imports numpy and librosa only inside the functions that measure audio, so loading it needs neither."""
+    global _prosody_module
+    if _prosody_module is None:
+        spec = importlib.util.spec_from_file_location("openhora_transcriber_prosody_rules", os.path.join(HERE, "_prosody.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _prosody_module = module
+    return _prosody_module
+
+
+def pinned_version(name, folder=HERE):
+    """The version of the wheel `name` that wheel-pin.json pins (the same for both architectures), read from the file, never written here."""
+    with open(os.path.join(folder, PIN_FILE), encoding="utf-8") as f:
+        versions = {w["version"] for w in json.load(f)["wheels"] if w["name"] == name}
+    if len(versions) != 1:
+        raise Refusal("failed", f"{PIN_FILE} does not pin exactly one version of {name}")
+    return versions.pop()
+
+
+def check_prosody(doc, transcript, thresholds_hash):
+    """The constraints of prosody.schema.json, checked without a schema library, and the ones a schema cannot say: one row per word of the
+    transcript in its order, the pauses equal to what the transcript gives, the counts equal to the rows. Raises Refusal("failed")."""
+    def need(ok, what):
+        if not ok:
+            raise Refusal("failed", f"the prosody is not valid: {what}")
+
+    def decimals(value, places):
+        return finite(value) and round(value, places) == value
+
+    need(isinstance(doc, dict) and whole(doc.get("schema_version")) and doc.get("schema_version") == PROSODY_SCHEMA_VERSION, "schema_version")
+    need(set(doc) == PROSODY_DOCUMENT_KEYS, "the top-level keys")
+    rows, facts = doc.get("words"), doc.get("facts")
+    need(isinstance(rows, list) and len(rows) == len(transcript["words"]), "one row for each word of the transcript")
+    pauses = pauses_of(transcript)
+    voiced = emphasis = 0
+    for k, row in enumerate(rows):
+        need(isinstance(row, dict) and tuple(row) == PROSODY_WORD_KEYS, f"row {k} has its keys, in order")
+        need(whole(row["i"]) and row["i"] == k, f"row {k} has the index {k}")
+        need(row["pitch"] in PITCHES and row["loud"] in LOUDS and row["rate"] in RATES, f"row {k} words")
+        need((row["pitch"] == "none") == (row["pitch_st"] is None), f"row {k} pitch and pitch_st agree")
+        need(row["pitch_st"] is None or (decimals(row["pitch_st"], 2) and -60 <= row["pitch_st"] <= 60), f"row {k} pitch_st")
+        need(decimals(row["loud_db"], 1) and -200 <= row["loud_db"] <= 200, f"row {k} loud_db")
+        need(whole(row["pause_after_ms"]) and row["pause_after_ms"] == pauses[k],
+             f"row {k} pause_after_ms equals the transcript's gap")
+        need(isinstance(row["emphasis"], bool), f"row {k} emphasis")
+        voiced += row["pitch"] != "none"
+        emphasis += row["emphasis"]
+    need(isinstance(facts, dict) and set(facts) == set(PROSODY_CONTAINER_FACTS) | set(PROSODY_HOST_FACTS), "the facts' keys")
+    need(all(whole(facts[key]) for key in ("words", "voiced_words", "unvoiced_words", "emphasis_words")), "the facts' counts are integers")
+    need(facts["words"] == len(rows) and facts["voiced_words"] == voiced and facts["unvoiced_words"] == len(rows) - voiced
+         and facts["emphasis_words"] == emphasis, "the facts' counts equal the rows")
+    need(facts["thresholds_sha256"] == thresholds_hash, "the thresholds the container used are this folder's")
+    need(facts["provider"] == PROSODY_PROVIDER, "fact provider")
+    for key, wheel in (("librosa_version", "librosa"), ("numpy_version", "numpy")):
+        need(isinstance(facts[key], str) and facts[key] == pinned_version(wheel), f"fact {key} is the version the pin names")
+    need(isinstance(facts["python_version"], str) and PYTHON_VERSION_PATTERN.fullmatch(facts["python_version"]) is not None, "fact python_version")
+    for key in ("image_id", "image_definition", "cpu_arch", "created_at"):
+        need(isinstance(facts[key], str) and 0 < len(facts[key]) <= 128, f"fact {key}")
+    need(decimals(facts["audio_seconds"], 3) and 0 <= facts["audio_seconds"] < 10 ** 6, "fact audio_seconds")
+    for key in ("input_duration", "wall_seconds", "total_seconds"):
+        need(finite(facts[key]) and 0 <= facts[key] < 10 ** 6, f"fact {key}")
+    for key, places, low, high in (("speaker_median_f0_hz", 2, 0, 20000), ("speaker_median_loudness_dbfs", 1, -200, 200),
+                                   ("speaker_median_syllables_per_second", 2, 0, 1000)):
+        need(facts[key] is None or (decimals(facts[key], places) and low <= facts[key] <= high), f"fact {key}")
+    recompute_labels(rows, facts, transcript, need)
+
+
+def recompute_labels(rows, facts, transcript, need):
+    """The words of each row, recomputed from its own numbers and the thresholds file by the rules of _prosody.py (the same functions the container
+    ran), so that a row cannot say `above` for a loudness of -150 dB or `emphasis` where nothing stands out. Three of the four are exact: `loud`
+    (from loud_db), `rate` (from the transcript's text and times and the speaker's median in the facts; that median is rounded to 2 decimals in the
+    output, so a rate is accepted when it is what the median gives anywhere in its rounding interval) and `emphasis` (from the row's pitch_st, loud
+    and rate). `pitch` is not recomputed beyond its agreement with pitch_st: rise, fall and flat come from the medians of the first and the last
+    third of the word's voiced frames, which are not in the output (pitch_st is the median of the whole word)."""
+    rules = prosody_rules()
+    th, _ = rules.load_thresholds(os.path.join(HERE, THRESHOLDS_FILE))
+    language = transcript.get("language") if isinstance(transcript.get("language"), str) else ""
+    median_rate = facts["speaker_median_syllables_per_second"]
+    spread = [median_rate] if median_rate is None else [median_rate - 0.005, median_rate + 0.005]
+    for k, (row, word) in enumerate(zip(rows, transcript["words"])):
+        need(row["loud"] == rules.loud_label(row["loud_db"], th), f"row {k} loud is what loud_db gives")
+        rate = rules.word_rate(word["text"], word["start"], word["end"], language, th)
+        need(row["rate"] in {rules.rate_label(rate, m, th) for m in spread}, f"row {k} rate is what the transcript and the speaker's median give")
+        need(row["emphasis"] == rules.is_emphasis(row["pitch_st"], row["loud"], row["rate"], th), f"row {k} emphasis is what its signals give")
+
+
+def write_private_file(path, blob):
+    """Write `blob` (text) to `path` (0600): a temporary file made with O_EXCL and O_NOFOLLOW, then a rename over `path`."""
+    tmp = f"{path}.{uuid.uuid4().hex[:8]}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(blob)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def read_transcript(path):
+    """The transcript at `path` after the checks of transcript.schema.json, and its bytes. Raises Refusal("usage") for a file that is
+    not a transcript this provider wrote's kind: missing, a link, too large, not JSON or not valid."""
+    try:
+        found = os.lstat(path)
+    except OSError:
+        raise Refusal("usage", "--transcript must be a file that exists") from None
+    if not stat.S_ISREG(found.st_mode) or found.st_size == 0 or found.st_size > MAX_TRANSCRIPT_BYTES:
+        raise Refusal("usage", f"--transcript must be a regular file of at most {MAX_TRANSCRIPT_BYTES // (1024 * 1024)} MiB that is not empty")
+    raw = read_regular(path, MAX_TRANSCRIPT_BYTES, "the transcript")
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+        check_transcript(doc)
+    except (ValueError, UnicodeDecodeError):
+        raise Refusal("usage", "--transcript is not JSON") from None
+    except Refusal as e:
+        raise Refusal("usage", f"--transcript is not a transcript of this provider: {e.reason}") from None
+    return doc, raw
+
+
+def cmd_prosody(args):
+    started = time.monotonic()
+    timeout = positive_int(args.timeout if args.timeout is not None else PROSODY_DEFAULT_TIMEOUT, MIN_TIMEOUT, MAX_TIMEOUT, "--timeout")
+    max_seconds = positive_int(args.max_seconds if args.max_seconds is not None else DEFAULT_MAX_SECONDS, 1, MAX_MAX_SECONDS,
+                               "--max-seconds")
+    memory_mb = positive_int(args.memory_mb if args.memory_mb is not None else prosody_memory_mb(max_seconds), 512, 65536, "--memory-mb")
+    in_path = os.path.realpath(args.input) if args.input else ""
+    if not in_path or not os.path.isfile(in_path) or os.path.getsize(in_path) == 0:
+        raise Refusal("usage", "--in must be a file that exists and is not empty")
+    clean_path(in_path, "--in")
+    if not args.transcript:
+        raise Refusal("usage", "--transcript is required")
+    transcript_path = clean_path(os.path.realpath(args.transcript), "--transcript")
+    transcript, transcript_bytes = read_transcript(args.transcript)
+    if not args.out or not args.out.endswith(".json"):
+        raise Refusal("usage", "--out must be a path that ends in .json")
+    out_path = os.path.abspath(args.out)
+    out_parent = os.path.dirname(out_path)
+    clean_path(out_parent, "the folder of --out")
+    if not os.path.isdir(out_parent):
+        raise Refusal("usage", f"the folder of --out does not exist: {out_parent}")
+    if os.path.islink(out_path) or (os.path.exists(out_path) and not os.path.isfile(out_path)):
+        raise Refusal("usage", "--out is a link or not a file: it is not overwritten")
+    name = f"openhora-whisper-{uuid.uuid4().hex[:16]}"
+    run_seconds = max(5, timeout - WHISPER_MARGIN)
+    deadline = int(time.time()) + timeout + 60
+    if args.dry_run:   # no docker call at all
+        argv = prosody_container_argv(name, "<image id>", in_path, "<work folder>/transcript.json", "<work folder>", max_seconds=max_seconds,
+                                      memory_mb=memory_mb, cpus=PROSODY_CPUS, run_seconds=run_seconds, deadline=deadline)
+        return {"dry_run": True, "command": argv, "transcript": transcript_path, "timeout_seconds": timeout}
+
+    require_docker()
+    cpus = min(PROSODY_CPUS, daemon_cpus())
+    image = check_image()
+    try:
+        reap_containers()
+        reap_folders()
+    except Refusal:
+        pass
+    work_parent = own_folders()[3]
+    check_free_space(work_parent, os.path.getsize(in_path))
+    work = tempfile.mkdtemp(prefix=WORK_PREFIX, dir=work_parent)      # /out
+    given = tempfile.mkdtemp(prefix=WORK_PREFIX, dir=work_parent)     # the copy of the transcript the container reads: what was checked is what is mounted
+    try:
+        clean_path(work, "the work folder")
+        clean_path(given, "the work folder")
+        copy = os.path.join(given, "transcript.json")
+        fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)   # read by a user that is not this one inside the container
+        with os.fdopen(fd, "wb") as f:
+            f.write(transcript_bytes)
+        os.chmod(given, 0o755)
+        argv = prosody_container_argv(name, image["id"], in_path, copy, work, max_seconds=max_seconds, memory_mb=memory_mb, cpus=cpus,
+                                      run_seconds=run_seconds, deadline=deadline)
+        began = time.monotonic()
+        code, stderr, truncated = run_container(argv, name, timeout)
+        wall = time.monotonic() - began
+        if code == 20:
+            raise Refusal("usage", f"the input is longer than --max-seconds ({max_seconds})")
+        if code == 21:
+            raise Refusal("usage", "the input's duration cannot be read: it is not a media file the tools open")
+        if code == 124:
+            raise Refusal("failed", f"a tool in the container ran over its own limit of {run_seconds} s")
+        if code != 0:
+            raise Refusal("failed", f"the container ended with exit {code}: {stderr_summary(stderr, truncated)}")
+        check_out_folder(work)
+        raw_bytes = read_regular(os.path.join(work, PROSODY_FILE), MAX_PROSODY_JSON, PROSODY_FILE)
+        try:
+            doc = json.loads(raw_bytes.decode("utf-8", errors="replace"), strict=False)
+        except ValueError:
+            raise Refusal("failed", "the container's prosody output is not JSON") from None
+        if not isinstance(doc, dict) or not isinstance(doc.get("facts"), dict):
+            raise Refusal("failed", "the prosody is not valid: no facts")
+        doc["facts"].update(image_id=image["id"], image_definition=image["definition"], cpu_arch=image["cpu_arch"],
+                            input_duration=round(read_seconds(os.path.join(work, "input_duration.txt"), "input_duration.txt"), 3),
+                            wall_seconds=round(wall, 2), total_seconds=0, created_at=utc_now())
+        doc["facts"]["total_seconds"] = round(time.monotonic() - started, 2)
+        check_prosody(doc, transcript, thresholds_sha256())
+        blob = json.dumps(doc, ensure_ascii=False, indent=None, separators=(",", ":")) + "\n"
+        if len(blob.encode("utf-8")) > MAX_PROSODY_BYTES:
+            raise Refusal("failed", "the prosody is larger than 16 MiB")
+        write_private_file(out_path, blob)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(given, ignore_errors=True)
+    facts = doc["facts"]
+    return {"ok": True, "out": out_path, "words": facts["words"], "voiced_words": facts["voiced_words"],
+            "emphasis_words": facts["emphasis_words"], "wall_seconds": facts["wall_seconds"], "image_id": image["id"]}
 
 
 # --- command line -------------------------------------------------------------------------------------------------------
@@ -1056,6 +1344,14 @@ def build_parser():
     t.add_argument("--memory-mb", dest="memory_mb", type=int)
     t.add_argument("--models-dir", default=argparse.SUPPRESS)
     t.add_argument("--dry-run", action="store_true")
+    r = sub.add_parser("prosody", help="how each word of a transcript was spoken: pitch, loudness, rate, pause, emphasis")
+    r.add_argument("--in", dest="input", required=True)
+    r.add_argument("--transcript", required=True)
+    r.add_argument("--out", required=True)
+    r.add_argument("--timeout", type=int)
+    r.add_argument("--max-seconds", dest="max_seconds", type=int)
+    r.add_argument("--memory-mb", dest="memory_mb", type=int)
+    r.add_argument("--dry-run", action="store_true")
     return p
 
 
@@ -1064,12 +1360,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.check == bool(args.verb):
-            raise Refusal("usage", "give --check or one verb (models, build, transcribe). See --help.")
+            raise Refusal("usage", "give --check or one verb (models, build, reap, transcribe, prosody). See --help.")
         if args.check:
             result = cmd_check(args)
         else:
-            result = {"models": cmd_models, "build": cmd_build, "reap": cmd_reap,
-                      "transcribe": cmd_transcribe}[args.verb](args)
+            result = {"models": cmd_models, "build": cmd_build, "reap": cmd_reap, "transcribe": cmd_transcribe,
+                      "prosody": cmd_prosody}[args.verb](args)
     except Refusal as e:
         say(f"error: {e.reason}")
         return KINDS[e.kind]

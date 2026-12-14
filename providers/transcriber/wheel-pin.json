@@ -1,0 +1,429 @@
+{
+ "note": "Wheels unpacked into the transcriber image by _fetch_wheels.py, never by pip (the same shape as providers/renderer/wheel-pin.json, with a `top` list per wheel: the exact top-level names the wheel holds besides its dist-info, its `.libs` and its `.data`, read from the real wheel). Read from PyPI's JSON API on 2026-12-14 by the executor of VQ-P8a, each file downloaded once into a folder of its own and its size and sha256 checked against the JSON. The set is the import closure of `import librosa` and `librosa.pyin` on CPython 3.13 (Debian trixie's python3), found by importing in the built image. Each is the newest release with a CPython 3.13 manylinux wheel (or a pure wheel) for both architectures, except joblib: 1.6.0 needs cloudpickle, a wheel outside the accepted list, so 1.5.3 is pinned. scikit-learn, threadpoolctl and audioread are not pinned: librosa 1.0.1 imports none of them for `import librosa`, `pyin` and `feature.rms`, and the build's self-check would stop the build if that changed.",
+ "source": "PyPI's JSON API, https://pypi.org/pypi/<name>/<version>/json: each file's url, size and digests.sha256; requires_dist",
+ "read_on": "2026-12-14",
+ "download_hosts": [
+  "files.pythonhosted.org"
+ ],
+ "redirect_hosts": [],
+ "wheels": [
+  {
+   "name": "numpy",
+   "version": "2.5.5",
+   "arch": "amd64",
+   "filename": "numpy-2.5.5-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+   "url": "https://files.pythonhosted.org/packages/40/d6/68dd5a83914bbcaf32b3165993f7955979916708cb0156d1e28231e18803/numpy-2.5.5-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+   "size": 15713899,
+   "sha256": "824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4",
+   "top": [
+    "numpy"
+   ]
+  },
+  {
+   "name": "numpy",
+   "version": "2.5.5",
+   "arch": "arm64",
+   "filename": "numpy-2.5.5-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+   "url": "https://files.pythonhosted.org/packages/57/06/de83b859944409bb9058bc6110581a3d7fc1f54d6df1222744911d7f6b19/numpy-2.5.5-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+   "size": 15278148,
+   "sha256": "ae2b8285d0b4eed24739c3ca9ec0fa424a0247489c01e1d5fe2815a599e11d33",
+   "top": [
+    "numpy"
+   ]
+  },
+  {
+   "name": "scipy",
+   "version": "1.18.1",
+   "arch": "amd64",
+   "filename": "scipy-1.18.1-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+   "url": "https://files.pythonhosted.org/packages/41/48/6450ed9243315322bbc19ac57b9b70d66a20bf1d38d124c96bc4bf6af9ea/scipy-1.18.1-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+   "size": 35312578,
+   "sha256": "fdaf5ea890a6183d0565f51a61799d67081bd5b1cf03c5f4b3fd3732108625c9",
+   "top": [
+    "scipy"
+   ]
+  },
+  {
+   "name": "scipy",
+   "version": "1.18.1",
+   "arch": "arm64",
+   "filename": "scipy-1.18.1-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+   "url": "https://files.pythonhosted.org/packages/e6/5f/4634e9d35c68496e4e34cb6946eafab044458e6cedab42b40b6588e475b6/scipy-1.18.1-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+   "size": 33998146,
+   "sha256": "d416b16cccfd70fbf62400e84d0bb2f4e6af519a45557f1692c749b37f14b315",
+   "top": [
+    "scipy"
+   ]
+  },
+  {
+   "name": "joblib",
+   "version": "1.5.3",
+   "arch": "amd64",
+   "filename": "joblib-1.5.3-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/7b/91/984aca2ec129e2757d1e4e3c81c3fcda9d0f85b74670a094cc443d9ee949/joblib-1.5.3-py3-none-any.whl",
+   "size": 309071,
+   "sha256": "5fc3c5039fc5ca8c0276333a188bbd59d6b7ab37fe6632daa76bc7f9ec18e713",
+   "top": [
+    "joblib"
+   ]
+  },
+  {
+   "name": "joblib",
+   "version": "1.5.3",
+   "arch": "arm64",
+   "filename": "joblib-1.5.3-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/7b/91/984aca2ec129e2757d1e4e3c81c3fcda9d0f85b74670a094cc443d9ee949/joblib-1.5.3-py3-none-any.whl",
+   "size": 309071,
+   "sha256": "5fc3c5039fc5ca8c0276333a188bbd59d6b7ab37fe6632daa76bc7f9ec18e713",
+   "top": [
+    "joblib"
+   ]
+  },
+  {
+   "name": "llvmlite",
+   "version": "0.50.0",
+   "arch": "amd64",
+   "filename": "llvmlite-0.50.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+   "url": "https://files.pythonhosted.org/packages/ed/c2/5e9d0773f1589397a3ea3dcfa4bbee36e2855ad938d738dd6ff9f505a59b/llvmlite-0.50.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+   "size": 59696589,
+   "sha256": "425845f415a06dc50db08db033c6b568e0d85c4937e932c605a4d49e1514b2da",
+   "top": [
+    "llvmlite"
+   ]
+  },
+  {
+   "name": "llvmlite",
+   "version": "0.50.0",
+   "arch": "arm64",
+   "filename": "llvmlite-0.50.0-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+   "url": "https://files.pythonhosted.org/packages/21/3e/d5dbbc80bd87c3530bae1127cefce56b36434cc8a7fbbac281309e2af435/llvmlite-0.50.0-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+   "size": 58344486,
+   "sha256": "7dde9836d144c446a303b57b2dd906c35308411eb07f1279c1db581d3d774048",
+   "top": [
+    "llvmlite"
+   ]
+  },
+  {
+   "name": "numba",
+   "version": "0.68.1",
+   "arch": "amd64",
+   "filename": "numba-0.68.1-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+   "url": "https://files.pythonhosted.org/packages/3a/69/21a7b7abc7327044be15b4f9258a10901ae339bb1d9fe354d662f16d466e/numba-0.68.1-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+   "size": 3850592,
+   "sha256": "4d1b544f37fc237d16698a4266bb3d5b3c40ec8aa4c925a191ff09ec6d115310",
+   "top": [
+    "numba",
+    "numba-0.68.1.data"
+   ]
+  },
+  {
+   "name": "numba",
+   "version": "0.68.1",
+   "arch": "arm64",
+   "filename": "numba-0.68.1-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+   "url": "https://files.pythonhosted.org/packages/34/ab/e33d11d6e13c017a7278291ed33281006f199ca489aa8f9c378a6f3bf310/numba-0.68.1-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+   "size": 3562884,
+   "sha256": "a4bdbff6ac4ea52a647c758e78403489a1b01a7ee9c2977c92f931c10802c078",
+   "top": [
+    "numba",
+    "numba-0.68.1.data"
+   ]
+  },
+  {
+   "name": "packaging",
+   "version": "26.4",
+   "arch": "amd64",
+   "filename": "packaging-26.4-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl",
+   "size": 140049,
+   "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+   "top": [
+    "packaging"
+   ]
+  },
+  {
+   "name": "packaging",
+   "version": "26.4",
+   "arch": "arm64",
+   "filename": "packaging-26.4-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl",
+   "size": 140049,
+   "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+   "top": [
+    "packaging"
+   ]
+  },
+  {
+   "name": "platformdirs",
+   "version": "4.15.0",
+   "arch": "amd64",
+   "filename": "platformdirs-4.15.0-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/f0/ac/48ca9fabb8b2c527c317c8cf5676b9e4fafac53b46608d88f7a09639003c/platformdirs-4.15.0-py3-none-any.whl",
+   "size": 94926,
+   "sha256": "163c3011ee2daaa9d328c98cbab692058fc4e2e1a87493ce6297cb799624cfd7",
+   "top": [
+    "platformdirs"
+   ]
+  },
+  {
+   "name": "platformdirs",
+   "version": "4.15.0",
+   "arch": "arm64",
+   "filename": "platformdirs-4.15.0-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/f0/ac/48ca9fabb8b2c527c317c8cf5676b9e4fafac53b46608d88f7a09639003c/platformdirs-4.15.0-py3-none-any.whl",
+   "size": 94926,
+   "sha256": "163c3011ee2daaa9d328c98cbab692058fc4e2e1a87493ce6297cb799624cfd7",
+   "top": [
+    "platformdirs"
+   ]
+  },
+  {
+   "name": "pooch",
+   "version": "1.9.0",
+   "arch": "amd64",
+   "filename": "pooch-1.9.0-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/2a/2d/d4bf65e47cea8ff2c794a600c4fd1273a7902f268757c531e0ee9f18aa58/pooch-1.9.0-py3-none-any.whl",
+   "size": 67175,
+   "sha256": "f265597baa9f760d25ceb29d0beb8186c243d6607b0f60b83ecf14078dbc703b",
+   "top": [
+    "pooch"
+   ]
+  },
+  {
+   "name": "pooch",
+   "version": "1.9.0",
+   "arch": "arm64",
+   "filename": "pooch-1.9.0-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/2a/2d/d4bf65e47cea8ff2c794a600c4fd1273a7902f268757c531e0ee9f18aa58/pooch-1.9.0-py3-none-any.whl",
+   "size": 67175,
+   "sha256": "f265597baa9f760d25ceb29d0beb8186c243d6607b0f60b83ecf14078dbc703b",
+   "top": [
+    "pooch"
+   ]
+  },
+  {
+   "name": "lazy_loader",
+   "version": "0.6",
+   "arch": "amd64",
+   "filename": "lazy_loader-0.6-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/23/93/4e45e37f26c820216704b36b8e67cc55c490a7abd287a78a26a2c0e21386/lazy_loader-0.6-py3-none-any.whl",
+   "size": 8791,
+   "sha256": "77253be3391b06124a0e16105bd663b6c54470af1a9ca8e1cf026f38d58ed056",
+   "top": [
+    "lazy_loader"
+   ]
+  },
+  {
+   "name": "lazy_loader",
+   "version": "0.6",
+   "arch": "arm64",
+   "filename": "lazy_loader-0.6-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/23/93/4e45e37f26c820216704b36b8e67cc55c490a7abd287a78a26a2c0e21386/lazy_loader-0.6-py3-none-any.whl",
+   "size": 8791,
+   "sha256": "77253be3391b06124a0e16105bd663b6c54470af1a9ca8e1cf026f38d58ed056",
+   "top": [
+    "lazy_loader"
+   ]
+  },
+  {
+   "name": "decorator",
+   "version": "5.3.2",
+   "arch": "amd64",
+   "filename": "decorator-5.3.2-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/c0/bb/03ad4489fe19a410fe0065bbfb5424d28455eac9115e9cee7a56b6b1ec37/decorator-5.3.2-py3-none-any.whl",
+   "size": 11830,
+   "sha256": "d3fb2a434ac31e231d14175ecbda823d83f26b7e45270cd7cd4d0350264b79e2",
+   "top": [
+    "decorator"
+   ]
+  },
+  {
+   "name": "decorator",
+   "version": "5.3.2",
+   "arch": "arm64",
+   "filename": "decorator-5.3.2-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/c0/bb/03ad4489fe19a410fe0065bbfb5424d28455eac9115e9cee7a56b6b1ec37/decorator-5.3.2-py3-none-any.whl",
+   "size": 11830,
+   "sha256": "d3fb2a434ac31e231d14175ecbda823d83f26b7e45270cd7cd4d0350264b79e2",
+   "top": [
+    "decorator"
+   ]
+  },
+  {
+   "name": "msgpack",
+   "version": "1.2.4",
+   "arch": "amd64",
+   "filename": "msgpack-1.2.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+   "url": "https://files.pythonhosted.org/packages/c9/94/562e0733593a780c70b0b18994f30c205149f7f9f4efbe3e9b00b88612c5/msgpack-1.2.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+   "size": 469262,
+   "sha256": "7fabd415c41e62006c6641fcdf5b3e866f581c4e11c58328c0d0f69584b9577d",
+   "top": [
+    "msgpack"
+   ]
+  },
+  {
+   "name": "msgpack",
+   "version": "1.2.4",
+   "arch": "arm64",
+   "filename": "msgpack-1.2.4-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+   "url": "https://files.pythonhosted.org/packages/6c/10/cd55a69fec29df26884b178dc4b1803442ec82abf929604aac619881917a/msgpack-1.2.4-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+   "size": 455798,
+   "sha256": "e9c5ba0f053a7e98f013f083c9d1b2dffb26cad8c897c533d8286e44ed24c669",
+   "top": [
+    "msgpack"
+   ]
+  },
+  {
+   "name": "pycparser",
+   "version": "3.12",
+   "arch": "amd64",
+   "filename": "pycparser-3.12-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl",
+   "size": 62600,
+   "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+   "top": [
+    "pycparser"
+   ]
+  },
+  {
+   "name": "pycparser",
+   "version": "3.12",
+   "arch": "arm64",
+   "filename": "pycparser-3.12-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl",
+   "size": 62600,
+   "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+   "top": [
+    "pycparser"
+   ]
+  },
+  {
+   "name": "cffi",
+   "version": "2.1.1",
+   "arch": "amd64",
+   "filename": "cffi-2.1.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+   "url": "https://files.pythonhosted.org/packages/95/95/86342356ff5953b3fb06f7ef7c5bee212d45e770abc7218d451b9148313c/cffi-2.1.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+   "size": 221824,
+   "sha256": "a931079504ecc49efed7744c476a5c343a92fabf66dec2db95edb1b2fdc770e2",
+   "top": [
+    "_cffi_backend.cpython-313-x86_64-linux-gnu.so",
+    "cffi"
+   ]
+  },
+  {
+   "name": "cffi",
+   "version": "2.1.1",
+   "arch": "arm64",
+   "filename": "cffi-2.1.1-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+   "url": "https://files.pythonhosted.org/packages/37/6f/3b5ce4c3b2192d250f04908f2bfd91ef34552ec8f7716a5d4abdb8d67bb2/cffi-2.1.1-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+   "size": 222369,
+   "sha256": "f16c709686a78c727bbbf059f92b0bf41c6fc60deec706d2dc19f529175a6125",
+   "top": [
+    "_cffi_backend.cpython-313-aarch64-linux-gnu.so",
+    "cffi"
+   ]
+  },
+  {
+   "name": "typing_extensions",
+   "version": "4.16.0",
+   "arch": "amd64",
+   "filename": "typing_extensions-4.16.0-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+   "size": 45571,
+   "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+   "top": [
+    "typing_extensions.py"
+   ]
+  },
+  {
+   "name": "typing_extensions",
+   "version": "4.16.0",
+   "arch": "arm64",
+   "filename": "typing_extensions-4.16.0-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+   "size": 45571,
+   "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+   "top": [
+    "typing_extensions.py"
+   ]
+  },
+  {
+   "name": "soundfile",
+   "version": "0.14.0",
+   "arch": "amd64",
+   "filename": "soundfile-0.14.0-py2.py3-none-manylinux_2_28_x86_64.whl",
+   "url": "https://files.pythonhosted.org/packages/7b/a2/70fd4432b924684c372df8b0a45708c36c057ef3596c9eb53e0a806b980b/soundfile-0.14.0-py2.py3-none-manylinux_2_28_x86_64.whl",
+   "size": 1315963,
+   "sha256": "1e38bac1853412871318e82a1ba69a8be677619b56025bbfcccdb41b6cafe82d",
+   "top": [
+    "_soundfile.py",
+    "_soundfile_data",
+    "licensing",
+    "soundfile.py"
+   ]
+  },
+  {
+   "name": "soundfile",
+   "version": "0.14.0",
+   "arch": "arm64",
+   "filename": "soundfile-0.14.0-py2.py3-none-manylinux_2_28_aarch64.whl",
+   "url": "https://files.pythonhosted.org/packages/4a/f8/fc39fad6f879633461d27394cd1ddaf1f769ffa0597dca35872f51b16461/soundfile-0.14.0-py2.py3-none-manylinux_2_28_aarch64.whl",
+   "size": 1238050,
+   "sha256": "e85724a90bc99a6e8062c0b4ddf725f53b2a3b70afd4da875e9d2cfc4e92f377",
+   "top": [
+    "_soundfile.py",
+    "_soundfile_data",
+    "licensing",
+    "soundfile.py"
+   ]
+  },
+  {
+   "name": "soxr",
+   "version": "1.2.0",
+   "arch": "amd64",
+   "filename": "soxr-1.2.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+   "url": "https://files.pythonhosted.org/packages/b9/3a/4de87092847c673cb3b23c3cfb490a701e74f60949f9dd9e9aae2ee11796/soxr-1.2.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+   "size": 254541,
+   "sha256": "51ac141ec3da8a540d6c2117d35e64f17d42f16f97961b7e82334504dbfaf2fb",
+   "top": [
+    "soxr"
+   ]
+  },
+  {
+   "name": "soxr",
+   "version": "1.2.0",
+   "arch": "arm64",
+   "filename": "soxr-1.2.0-cp312-abi3-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl",
+   "url": "https://files.pythonhosted.org/packages/f0/f1/1ea7f44e091aa862567f3edfb1d9824560e9f203e1e52465fcc0465b99b3/soxr-1.2.0-cp312-abi3-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl",
+   "size": 220889,
+   "sha256": "299ed264506711bd5d032eb287257f8e1dbd288d6abe9da459e6dd67280eed68",
+   "top": [
+    "soxr"
+   ]
+  },
+  {
+   "name": "librosa",
+   "version": "1.0.1",
+   "arch": "amd64",
+   "filename": "librosa-1.0.1-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/4c/f6/947283574368245414b3143f329c3c15c298b2ffe185eb08febf0188a49f/librosa-1.0.1-py3-none-any.whl",
+   "size": 301475,
+   "sha256": "bc26f947ca08307c5ff116b219560372aa340213d7f3cc2cf1f3f02b4e251147",
+   "top": [
+    "librosa"
+   ]
+  },
+  {
+   "name": "librosa",
+   "version": "1.0.1",
+   "arch": "arm64",
+   "filename": "librosa-1.0.1-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/4c/f6/947283574368245414b3143f329c3c15c298b2ffe185eb08febf0188a49f/librosa-1.0.1-py3-none-any.whl",
+   "size": 301475,
+   "sha256": "bc26f947ca08307c5ff116b219560372aa340213d7f3cc2cf1f3f02b4e251147",
+   "top": [
+    "librosa"
+   ]
+  }
+ ]
+}
