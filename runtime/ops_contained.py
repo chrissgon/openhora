@@ -86,9 +86,10 @@ def routed(ctx: dict, skill: str) -> tuple:
 
 
 def execute(ctx: dict, skill: str, meta: dict, keys, routing: dict, prompt: str, *, platforms=(), timeout=None, dest: str,
-            prepared_dir: str, max_cost, sourced=(), around=None, open_web: bool = False) -> dict:
+            prepared_dir: str, max_cost, sourced=(), around=None, open_web: bool = False, recording=()) -> dict:
     """The one run both callers make: the copy that holds the artifacts the skill declares (and, for `ask`, `sourced`: the copies of
-    the sources code selected, [(path, relative path)] already written under `prepared_dir`), then one attempt in the facade's session,
+    the sources code selected, [(path, relative path)] already written under `prepared_dir`; `recording`, the pairs of `ops_media_recording.bind`: a recording's transcript and
+    intonation at their two closed run paths, in the copy only when the skill declares them in its inputs, VQ-P8b), then one attempt in the facade's session,
     never on the open network, within `timeout` seconds, in the claimed folder `dest`. Returns lab.run_skill's result. The caller
     owns `prepared_dir` and removes it (`ask` still reads the copies after the run). `around` is a context manager that is entered inside
     the lab's session (`ask` gives the watcher that ends the run when its request is cancelled). `open_web` (slice R2-F1, the web research of
@@ -102,7 +103,7 @@ def execute(ctx: dict, skill: str, meta: dict, keys, routing: dict, prompt: str,
         try:
             # web=True here is the copy's form, "the artifacts the skill declares" (L3); the run itself is web=False below.
             entered = workcopy.entering(cfg["project"], meta, web=True, cfg=cfg, settings_names=lab.settings_names(),
-                                        prepared_dir=prepared_dir, sourced=sourced)
+                                        prepared_dir=prepared_dir, sourced=sourced, recording=recording)
         except workcopy.CopyError as e:
             raise core.OpsError(f"the copy could not be built: {e}", 1) from None
     try:

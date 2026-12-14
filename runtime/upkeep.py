@@ -38,6 +38,10 @@ What it does, once an hour at most (UPKEEP_EVERY_SECONDS; `<data_dir>/upkeep.jso
      reference was added; a `video.*` file or a `.fetch-*` folder older than an hour (a crash between a fetch and the video's deletion) and a folder with no record
      after a day go too (`references.purge`). Then the copies of the facts that `reference-export` made in `<project>/.workbench-local/video/facts/`: a copy whose
      reference is gone from the store is removed, and so is a file there with no copy's name older than a day; the part reports them as `exports_removed`.
+  3e. A recording's words in a contained run (VQ-P8b). `.workbench-local/video/recording/` in a `contained-runs/<n>/` folder (its `cwd`, an earlier attempt's folder, the folder itself) is the
+     copy of a recording's transcript and intonation that `ops_media_recording.bind` handed to a run; the caller removes it when the run ends (`unbind`), and a pass removes it from any such
+     folder not touched for RECORDING_COPY_DAYS (1), whatever `run_retention_days` says, the run folder itself staying (the pass reports `recording_copies` in the part `runs`). What is not caught:
+     the run's stream log, `outputs/stream.jsonl` (what the model read), stays with the run folder for `run_retention_days`; the caller removes the whole folder when it can.
   3d. A storyboard folder `<data_dir>/media/storyboards/<key>/` (V5-1: the stills of a post's script, no
      recording and no transcript) is removed 30 days after its last use (its modification time, touched by each replay), in the same part as 3b.
   4. Orphan containers, by runtime/orphans.py, in its conservative mode only: a run container that has ended, a key proxy whose run
@@ -71,6 +75,7 @@ import lab  # noqa: E402  (the same folder: the lab facade's container tool)
 import media  # noqa: E402  (the same folder: the store of the recordings and its retention)
 import media_stock  # noqa: E402  (the same folder: the credits records of the media sets, kept a year)
 import orphans  # noqa: E402  (the same folder: the sweep of orphan containers)
+import path_rule  # noqa: E402  (the same folder: the closed path of a recording's copy in a run)
 import references  # noqa: E402  (the same folder: the store of the reference videos and its retention)
 import sources  # noqa: E402  (the same folder: the sources folder, its lease and its lock)
 
@@ -82,6 +87,8 @@ FINISHED = ("done", "cancelled")           # the states of a task that cannot ru
 CONTAINERS_ENV = "OPENHORA_UPKEEP_CONTAINERS"   # `off`: the sweep of orphan containers is skipped
 DAY = 86400.0
 STORYBOARD_FOLDERS, STORYBOARD_DAYS = ("media", "storyboards"), 30       # a drawn storyboard (V5-1) is kept 30 days from its last use
+RECORDING_COPY_DAYS = 1      # VQ-P8b: a contained run's copy of a recording's transcript and intonation (path_rule.RECORDING_DIR) outlives its run by a day at most: the caller removes it when the run ends, this is the crash's net, so a copy never outlives the media store's own 7-day rule by more than a day
+ATTEMPT_FOLDER = re.compile(r"(?:failed|early-end|paused|before-resume)-[0-9]+")      # what the lab sets aside beside <run>/cwd (evals/execution.py KEPT_PREFIXES)
 STORYBOARD_KEY = re.compile(r"[0-9a-f]{16}")
 
 
@@ -138,6 +145,71 @@ def remove_in(parent_fd: int, name: str) -> bool:
         return True
     except OSError:
         return False
+
+
+def _remove_copy_below(base_fd: int, dry_run: bool = False):
+    """(removed, clean): `.workbench-local/video/recording` below the folder `base_fd`, each level opened without following a link; a link in its place is unlinked, never entered."""
+    fd = os.dup(base_fd)
+    try:
+        for part in path_rule.RECORDING_DIR.split("/")[:-1]:
+            try:
+                nxt = _open_dir(fd, part)
+            except OSError:
+                return 0, True      # not there, or not a folder: nothing of ours
+            os.close(fd)
+            fd = nxt
+        leaf = path_rule.RECORDING_DIR.rsplit("/", 1)[1]
+        try:
+            os.stat(leaf, dir_fd=fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return 0, True
+        except OSError:
+            return 0, False
+        if dry_run:
+            return 1, True
+        done = remove_in(fd, leaf)
+        return (1, True) if done else (0, False)
+    finally:
+        os.close(fd)
+
+
+def remove_recording_copies(folder: str, dry_run: bool = False):
+    """Remove the copies of a recording's transcript and intonation (`path_rule.RECORDING_DIR`) from one contained run's folder: its `cwd`, the folders the lab set aside
+    for an earlier attempt (and their `cwd`) and the folder itself. Never follows a link (the folder, and each level below it, is opened with O_NOFOLLOW and a link at the leaf is unlinked,
+    not entered). Safe on a folder without a copy, on one that does not exist and when called twice. Returns (how many were removed, True when nothing is left); with `dry_run`, how many there are and nothing is removed."""
+    try:
+        top = os.open(folder, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
+    except OSError:
+        return 0, True      # no folder: no copy
+    removed, clean = 0, True
+    try:
+        bases = [(top, False)]
+        opened = []
+        try:
+            for name in sorted(os.listdir(top)):
+                if name == "cwd" or ATTEMPT_FOLDER.fullmatch(name):
+                    try:
+                        sub = _open_dir(top, name)
+                    except OSError:
+                        continue
+                    opened.append(sub)
+                    bases.append((sub, False))
+                    if name != "cwd":
+                        try:
+                            inner = _open_dir(sub, "cwd")
+                        except OSError:
+                            continue
+                        opened.append(inner)
+                        bases.append((inner, False))
+            for fd, _ in bases:
+                n, ok = _remove_copy_below(fd, dry_run)
+                removed, clean = removed + n, clean and ok
+        finally:
+            for fd in opened:
+                os.close(fd)
+    finally:
+        os.close(top)
+    return removed, clean
 
 
 def newest_mtime(parent_fd: int, name: str, info) -> float:
@@ -219,7 +291,12 @@ def _sweep_base(ctx, data_fd, base: str, store_rows: bool, now: float, days: int
                 continue
             if not stat.S_ISDIR(info.st_mode):
                 continue   # a link or a stray file is not a run folder, and is not followed
-            if now - newest_mtime(base_fd, name, info) < days * DAY:
+            newest = newest_mtime(base_fd, name, info)
+            if not store_rows and now - newest >= RECORDING_COPY_DAYS * DAY:
+                # a contained run's copy of a recording's words (VQ-P8b): its caller removes it at the end of the run, this is the net for a crash
+                if remove_recording_copies(path, dry_run)[0]:
+                    out.setdefault("recording_copies", []).append(path)
+            if now - newest < days * DAY:
                 continue
             why = _live(ctx, name, open_runs) if store_rows else None
             if why is None and not store_rows and name == newest_number:

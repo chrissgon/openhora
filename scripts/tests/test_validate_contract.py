@@ -127,8 +127,19 @@ def test_rule_3_a_slot_row_is_stale_once_a_skill_owns_it_or_its_planned_skill_is
     assert [m for _, m in found(report, "contract-inputs")] == [
         "[contract-inputs] slot docs/business/idea.md: biz-idea owns it now: remove the row",
         "[contract-inputs] slot docs/a.md: biz-market is built: remove the row and declare the path in its outputs",
-        "[contract-inputs] slot docs/b.md: \"Provided by\" is 'someone'; it is user or planned: <skill>"]
+        "[contract-inputs] slot docs/b.md: \"Provided by\" is 'someone'; it is user, runtime or planned: <skill>"]
     assert {w for w, _ in found(report, "contract-inputs")} == {"contracts/project-layout.md"}
+
+
+def test_rule_3_a_slot_row_may_be_provided_by_the_runtime_and_nothing_else_unknown_is_accepted(tmp_path):
+    """VQ-P8b: `runtime` is a third value, next to `user` and `planned: <skill>`; any other word, a near spelling included, is still flagged."""
+    layout = LAYOUT.replace("| `docs/workbench/runtime.json` | user |",
+                            "| `docs/workbench/runtime.json` | user |\n| `docs/r.md` | runtime |\n| `docs/p.md` | planned: biz-later |\n"
+                            "| `docs/q.md` | the runtime |\n| `docs/s.md` | Runtime |")
+    report = check(tree(tmp_path, layout), [skill("biz-market")])
+    assert [m for _, m in found(report, "contract-inputs")] == [
+        "[contract-inputs] slot docs/q.md: \"Provided by\" is 'the runtime'; it is user, runtime or planned: <skill>",
+        "[contract-inputs] slot docs/s.md: \"Provided by\" is 'Runtime'; it is user, runtime or planned: <skill>"]
 
 
 def test_rule_3_reads_the_contracts_owner_table_for_a_tree_with_no_other_skill(tmp_path):

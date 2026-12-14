@@ -62,7 +62,8 @@ ABANDONED_DAYS = 30                           # decision 12: an undelivered reco
 STRAY_DAYS = 1                                # a temporary upload file, or a folder with no record
 WORK_NAMES = frozenset({"transcript.json", "analysis.json", "transcript.edited.json", "review.json", "proposal.edl.json",
                         "proposal.beats.json", "edl.json", "beats.json", "render.json", "verify.json", "render-scan.json", "render-media-scan.json", "audio-approved.json",
-                        "draft.json", "draft-approved.json"})
+                        "draft.json", "draft-approved.json",
+                        "prosody.json"})      # VQ-P8e writes prosody.json (the intonation, closed words and numbers); VQ-P8b only names it: it goes with the raw files at RAW_DAYS, like the transcript
 RENDER = re.compile(r"render-[0-9a-f]{12}\.mp4")
 COVER = re.compile(r"cover-[0-9a-f]{12}\.png")
 STILL = re.compile(r"still-[0-9a-f]{12}\.png")

@@ -52,6 +52,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import stat
 import subprocess
 import sys
 
@@ -281,7 +282,7 @@ def scan(data: bytes) -> str | None:
 
 
 def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, prepared_dir: str,
-             handed=(), sourced=()) -> dict:
+             handed=(), sourced=(), recording=()) -> dict:
     """What one run sees of the project. Returns {"files": [(source, rel)], "base": {rel: sha256}, "left_out":
     [{"path", "reason"}], "kind": "artifacts" or "general", "agents_md": None, "whole" or "section", "tracked":
     [the relative paths of the files the project's git tracks that entered]}.
@@ -293,7 +294,10 @@ def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, 
     [(source, rel)] of the copies of the sources the task's plan chose (runtime/sources.py task_copies): files already
     written to prepared_dir, at paths under .workbench-local/sources/; they are scanned again here and enter whatever the
     task's skill declares, and nothing else of the sources folder enters (limit L26). A copy that fails the scan or cannot be
-    read raises CopyError: the task stops, it does not run without the source its plan chose."""
+    read raises CopyError: the task stops, it does not run without the source its plan chose. recording is [(source, rel)] of the two files
+    `ops_media_recording.bind` wrote to prepared_dir (a recording's transcript and intonation, VQ-P8b): each rel must be one of path_rule.RECORDING_PATHS (else
+    CopyError), the file is read without following a link (CopyError for a link or a file that is not regular), scanned like a source (CopyError when it fails), and it enters
+    only when the skill declares that path in its inputs; a skill that declares neither gets nothing. Nothing of the project enters at those paths, whatever the project holds there."""
     project = os.path.realpath(project)
     declared = list(dict.fromkeys(meta["inputs"] + meta["outputs"] + meta["updates"]))
     settings_names = set(settings_names)
@@ -316,7 +320,8 @@ def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, 
                 candidates.append(rel)  # listed with its reason, so that the person sees it was kept out
         candidates += _walk(project, path_rule.LOCAL_DIR.rstrip("/"))
     drop, taken = path_rule.DROP_DIR + "/", path_rule.SOURCES_DIR + "/"
-    candidates = [rel for rel in candidates if not rel.startswith(drop) and not rel.startswith(taken)]
+    kept_out = path_rule.RECORDING_DIR + "/"      # the recording's copy is the runtime's own: a file of the project at these paths never enters (VQ-P8b)
+    candidates = [rel for rel in candidates if not rel.startswith(drop) and not rel.startswith(taken) and not rel.startswith(kept_out)]
     for source, rel in handed:
         if not rel.startswith(drop):
             raise CopyError(f"{rel} is not a path of the file drop")
@@ -373,6 +378,27 @@ def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, 
             raise CopyError(f"the copy of a source, {rel}, {reason}: the task does not start; import a clean version of the source")
         files.append((source, rel))
         base[rel] = _sha256(source)
+    for source, rel in recording:
+        if rel not in path_rule.RECORDING_PATHS:
+            raise CopyError(f"{rel} is not a path of a recording's copy")
+        if not skill_meta.matches(meta["inputs"], rel):
+            continue      # the skill does not declare it: it gets nothing
+        try:
+            fd = os.open(source, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        except OSError as e:
+            raise CopyError(f"the copy of a recording's words, {rel}, cannot be read: {e.strerror}") from None
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise CopyError(f"the copy of a recording's words, {rel}, is not a regular file")
+            with os.fdopen(fd, "rb", closefd=False) as f:
+                data = f.read(SCAN_MAX + 1)
+        finally:
+            os.close(fd)
+        reason = scan(data)
+        if reason:
+            raise CopyError(f"the copy of a recording's words, {rel}, {reason}: the run does not start")
+        files.append((source, rel))
+        base[rel] = hashlib.sha256(data).hexdigest()
     agents_md = None
     source = os.path.join(project, AGENTS_MD)
     if AGENTS_MD in declared and os.path.lexists(source):
