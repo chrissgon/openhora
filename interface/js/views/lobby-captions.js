@@ -14,7 +14,7 @@ import {
   selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation,
   fieldsOf, paramsOf, WHY_TEXT, canEdit, RETAKE_REASONS, retakeState, wordsText,
   audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, DRAFT_STALE_LINE, blobSha256, draftLine, audioSfxRemoveEdit, soundView, importLine, soundCandidateLine, soundWarnings, soundRefusals,
-  slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
+  slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, directorView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
 } from "./lobby-captions-model.js";
 
 export const TITLE = "Check the captions";
@@ -129,6 +129,7 @@ export function createCaptionReview(env) {
   let explainPreview = null;   // the answer of video-media-scan-explain without confirm: the text that would go to the model that explains it, and which model
   let ownInfo = {};            // slot -> the answer of video-media-approve-asset without confirm: the warning, the host, the page and the claim of a file found on the web
   let mediaLine = "";          // a plain line about the media set
+  let reviseText = "";         // the person's words for a revision of the director's last proposal (VQ-P8e)
   let mediaProblem = "";       // the sentence for search words the page can tell are wrong
   let sheetUrls = {};          // the name of a picture the renderer made -> its blob URL
   let wordsTyped = {};         // slot -> {search, want} as typed
@@ -1065,6 +1066,9 @@ export function createCaptionReview(env) {
       for (const a of view.animations) {
         const text = `${a.block} over words ${a.word_from} to ${a.word_to}${a.lost ? ", lost" : ""}${a.overlaps_beat ? overlapOf(view, a) : ""}`;
         const li = h("li", { class: "wb-cr-item" }, h("p", { class: "wb-cr-line", text }));
+        const made = director().items[a.id];      // VQ-P8e: a card the director proposed shows where its text comes from and why, as plain text
+        if (made && made.mark) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-mark", text: made.mark }));
+        if (made && made.why) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-why", text: made.why }));
         if (editable()) li.append(h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(removeAnimation(a.id)))));
         list.append(li);
       }
@@ -1072,8 +1076,42 @@ export function createCaptionReview(env) {
     } else {
       parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: "No animation yet." }));
     }
+    parts.push(...directorParts());
     if (editable()) parts.push(addSection(view));
     return section("Animations", ...parts);
+  }
+
+  function director() {
+    return directorView(data && data.director);
+  }
+
+  /** The director's proposal (VQ-P8e): the button, said with what it sends and to whom; after a proposal, what could not be applied, the note that the skill is not proven, and a field for the person's words with
+   *  "Ask for changes". Only at the review, only when the service offers it and the page may call it. */
+  function directorParts() {
+    const view = director();
+    const out = [];
+    if (view.note) out.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-note", text: view.note }));
+    for (const line of view.notApplied) out.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-left", text: line }));
+    if (!(editable() && modeNow() === "review" && loopback() && view.available && may("video-direct"))) return out;
+    out.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-sent", text: view.sent }));
+    out.push(h("div", { class: "wb-cr-actions" }, button(view.button, () => proposeEdit(""))));
+    if (view.revisable) {
+      const field = h("input", { class: "wb-cr-director-field", type: "text", maxlength: "1000", "aria-label": "What to change" });
+      field.value = reviseText;
+      field.addEventListener("input", () => { reviseText = field.value; });
+      out.push(h("div", { class: "wb-cr-actions" }, field, button(view.reviseButton, () => proposeEdit(reviseText.trim()))));
+    }
+    return out;
+  }
+
+  /** Ask the director for the edit (or, with the person's words, for a revision of its last proposal): a job; its result says how many edits were applied, and the review is read again. */
+  function proposeEdit(words) {
+    return mediaStep(() => env.api.videoDirect(project(), task, words), true, async (result) => {
+      reviseText = "";
+      notice = result && typeof result.message === "string" ? result.message : "";
+      busy = false;
+      await read(true);
+    });
   }
 
   function addSection(view) {
