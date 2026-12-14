@@ -127,7 +127,7 @@ A platform whose public videos a person may give as references has one more file
 
 Everything but `link.hosts` is null or empty until a live run observes it and a person approves the values: the fetcher refuses a platform whose `extractors` or `link.path_pattern` is null or empty. A value is never written from general knowledge.
 
-Fetch files filled so far: `youtube.fetch.json` (Shorts links, values observed in a live run on 2026-11-10 and approved). `tiktok.fetch.json` (values observed in a live run on 2026-11-10 and approved; subtitles by three-letter language code, `{lang3}.*`, read in a live run on 2026-12-13). `instagram.fetch.json` carries only `link.hosts` and is not ready.
+Fetch files filled so far: `youtube.fetch.json` (Shorts links, values observed in a live run on 2026-11-10 and approved). `tiktok.fetch.json` (values observed in a live run on 2026-11-10 and approved; subtitles by three-letter language code, `{lang3}.*`, read in a live run on 2026-12-13). `instagram.fetch.json` (values observed in a live run on 2026-12-14 and approved: posts and reels, no subtitle track, the CDN under `.fna.fbcdn.net`).
 
 ## What stays in a provider
 
