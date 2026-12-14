@@ -66,6 +66,21 @@ def make_mix(path, duck_db, bed_db=BED_DB, beeps=False, voice=VOICE):
     return total
 
 
+def make_stems(voice_path, bed_path, duck_db, leak_db, bed_db=BED_DB, voice=VOICE):
+    """Two wav files for a separation that leaks: the voice stem (the voice with the bed in it at `leak_db`, the music a real separator leaves in the voice) and the bed
+    stem (the three tones at `bed_db`, `duck_db` lower while the voice speaks), both LEAD seconds longer at each end, as make_mix builds them. Returns the length in seconds."""
+    length = voice_seconds(voice)
+    total = length + 2 * LEAD
+    spans = "+".join("between(t,%.3f,%.3f)" % (a + LEAD, b + LEAD) for a, b in speech_intervals(voice))
+    tones = "".join("sine=f=%s:r=48000:d=%.3f[s%d];" % (f, total, i) for i, f in enumerate(("110", "440", "659.25")))
+    graph = ("[0:a]aresample=48000,aformat=channel_layouts=mono,adelay=%d,apad=whole_dur=%.3f[v];" % (int(LEAD * 1000), total) + tones +
+             "[s0][s1][s2]amix=inputs=3:normalize=0,volume=%gdB,volume=%gdB:enable='%s':eval=frame,asplit[b][l];" % (bed_db, -duck_db, spans) +
+             "[l]volume=%gdB[leak];[v][leak]amix=inputs=2:normalize=0:duration=longest[voice]" % leak_db)
+    run(["-i", str(voice), "-filter_complex", graph, "-map", "[voice]", "-t", "%.3f" % total, "-ar", "48000", "-ac", "1", str(voice_path),
+         "-map", "[b]", "-t", "%.3f" % total, "-ar", "48000", "-ac", "1", str(bed_path)])
+    return total
+
+
 def make_timing_video(path, seconds, voice=VOICE):
     """A `seconds`-long 720x1280 video at 30 frames per second (a test pattern) with the voice looped over a tone and pink noise: the size of what the
     fetcher keeps, for the measure's timing."""

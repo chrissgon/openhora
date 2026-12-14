@@ -142,6 +142,31 @@ def test_the_per_minute_figure_uses_the_length_of_the_series():
     assert M.audio_figures(voice, bed)["sfx_per_minute"] == 4.0        # 2 events in 30 s
 
 
+@pytest.mark.skipif(not audio_kit.have_ffmpeg(), reason="no ffmpeg on this machine")
+def test_a_voice_with_music_leaking_into_it_still_has_pauses_and_gives_the_ducking(tmp_path):
+    """The real failure: a separated voice that carries the music at about -42 LUFS between phrases never falls under the absolute gate (-50), so every frame read as speech
+    and the three bed figures were null. The stems are built by ffmpeg from the public-domain voice; the series are read from them with the measure's own reader."""
+    voice_wav, bed_wav = tmp_path / "voice.wav", tmp_path / "bed.wav"
+    audio_kit.make_stems(voice_wav, bed_wav, duck_db=6.0, leak_db=-20.0)
+    voice = M.momentary(["-i", str(voice_wav), "-af", "ebur128"], str(tmp_path), 120)
+    bed = M.momentary(["-i", str(bed_wav), "-af", "ebur128"], str(tmp_path), 120)
+    pauses = voice[5:35]      # the bed alone with the leak: the 4 s lead (the first frames are the meter's start-up)
+    assert min(pauses) > M.VOICE_GATE_LUFS, "the leak keeps the voice above the absolute gate, as on the real videos"
+    figures = M.audio_figures(voice, bed)
+    assert figures["ducking_db"] is not None and abs(figures["ducking_db"] - 6.0) <= 1.5, figures
+    assert figures["bed_db_in_pauses"] > figures["bed_db_under_voice"]
+
+
+def test_the_gate_follows_the_speakers_own_level():
+    voice = [-20.0] * 100 + [-35.0] * 60                   # speech at -20; a leaked pause at -35, far above the absolute gate
+    bed = [-44.0] * 100 + [-38.0] * 60
+    figures = M.audio_figures(voice, bed)
+    assert (figures["bed_db_under_voice"], figures["bed_db_in_pauses"], figures["ducking_db"]) == (-44.0, -38.0, 6.0)
+    quiet = M.audio_figures([-20.0] * 100 + [-28.0] * 60, [-44.0] * 100 + [-38.0] * 60)      # 8 dB under: still speech, so no pause
+    assert quiet["bed_db_in_pauses"] is None and quiet["ducking_db"] is None
+    assert M.audio_figures([-60.0] * 100, [-30.0] * 100)["bed_db_under_voice"] is None, "no frame at the absolute gate: no speech"
+
+
 # --- the log reader --------------------------------------------------------------------------------------------------------------------------
 
 LOG = """[Parsed_ebur128_0 @ 0xaaaac4b2a2b0] t: 0.0999792  TARGET:-23 LUFS    M:-120.7 S:-120.7     I: -70.0 LUFS       LRA:   0.0 LU
