@@ -92,12 +92,13 @@ def test_an_aside_mid_video_with_a_label_and_the_default_echo_passes():
     assert out["beats"][3]["preset"] == "aside" and out["beats"][3]["on_screen"] == "not my finest hour"
 
 
-def test_a_second_aside_in_the_same_video_is_refused():
+def test_a_second_aside_in_the_same_video_is_the_directors_to_judge_not_the_checkers():
+    """The count of effects is a taste cap, and it left the checker with 6.0.0 (decision 2026-11-24, rows 24-26)."""
     block = edit("line: Which, to be fair, took me way too long to figure out.\n",
                  "line: Which, to be fair, took me way too long to figure out.\npreset: aside\n")
     out = run(block)
-    assert not out["ok"] and (4, "preset", "effect_repeated") in codes(out)
-    assert not any(p["beat"] == 1 and p["code"] == "effect_repeated" for p in out["problems"])   # the first one stands
+    assert out["ok"], out["problems"]
+    assert not any(p["code"] == "effect_repeated" for p in out["problems"] + out["warnings"])
 
 
 def test_beat_only_checks_one_beat_and_does_not_count_asides():
@@ -139,10 +140,11 @@ def test_a_label_over_40_characters_is_refused():
     assert (1, "on-screen", "text_too_long") in codes(out)
 
 
-def test_an_aside_with_a_punch_on_the_same_beat_is_refused_in_every_mode():
+def test_an_aside_with_a_punch_on_the_same_beat_is_no_longer_refused():
+    """A taste cap that left the checker with 6.0.0: the aside's look and a punch-in are the person's and the director's to combine."""
     block = edit("preset: aside\necho: strong\n", "preset: aside\nemphasis: punch\n")
-    assert (1, "emphasis", "effect_with_punch") in codes(run(block))
-    assert (1, "emphasis", "effect_with_punch") in codes(run(block, beat_only=True))
+    for out in (run(block), run(block, beat_only=True)):
+        assert not any(p["code"] == "effect_with_punch" for p in out["problems"] + out["warnings"]), out["problems"]
 
 
 def test_a_punch_on_another_beat_is_fine():
@@ -165,13 +167,13 @@ def test_an_aside_counts_as_a_visual_event_for_rule_5():
     assert not any(w["code"] == "visual_gap" for w in out["warnings"]), out["warnings"]
 
 
-def test_a_legacy_script_with_two_asides_is_still_refused():
+def test_a_legacy_script_with_two_asides_is_no_longer_refused():
     legacy = "\n\n".join(chunk for chunk in BEATS.split("\n\n"))
     legacy = "\n".join(ln for ln in legacy.splitlines() if not ln.startswith("role:"))
     legacy = edit("line: Which, to be fair, took me way too long to figure out.\n",
                   "line: Which, to be fair, took me way too long to figure out.\npreset: aside\n", legacy)
     out = run(legacy)
-    assert out["mode"] == "legacy" and (4, "preset", "effect_repeated") in codes(out)
+    assert out["mode"] == "legacy" and not any(p["code"] == "effect_repeated" for p in out["problems"]), out["problems"]
 
 
 def test_an_aside_is_not_allowed_in_an_image_format():

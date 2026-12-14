@@ -182,7 +182,7 @@ def test_a_split_beat_is_a_visual_event_for_rule_5():
     assert not has(out, 4, "line", "visual_gap", "warnings") and not has(out, 5, "line", "visual_gap", "warnings")
 
 
-def test_split_beats_count_toward_the_preset_share():
+def test_split_beats_are_not_capped_by_a_preset_share_any_more():
     ins = "preset: split\nasset: a photo of the budget notebook\n"
     block = GOOD.replace("role: setup\n", "role: setup\n" + ins, 1)
     block = block.replace("role: point\nline: Second", "role: point\n" + ins + "line: Second", 1)
@@ -191,7 +191,7 @@ def test_split_beats_count_toward_the_preset_share():
     block = block.replace("role: cta\n", "role: cta\n" + ins, 1)
     assert block.count("preset: split") == 5
     out = run(block, figures=MATERIAL)
-    assert has(out, None, "preset", "preset_overused")
+    assert not has(out, None, "preset", "preset_overused") and not has(out, None, "preset", "preset_overused", "warnings")   # taste cap, left with 6.0.0
 
 
 CALM_SCRIPT = HEADER + """

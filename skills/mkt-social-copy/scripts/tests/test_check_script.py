@@ -79,6 +79,18 @@ def codes(out):
     return sorted((p["beat"], p["field"], p["code"]) for p in out["problems"])
 
 
+def ceiling_of_the_renderer():
+    """The number the renderer holds in providers/renderer/_edl.py, read as the renderer defines it (not copied into this test)."""
+    import re
+    text = (REPO / "providers" / "renderer" / "_edl.py").read_text(encoding="utf-8")
+    return int(re.search(r"^BEATS_CEILING\s*=\s*(\d+)", text, re.M).group(1))
+
+
+def test_the_vocabulary_ceiling_equals_the_renderers_constant_and_the_default_is_the_renderers_default():
+    limits = json.loads(PRESETS.read_text(encoding="utf-8"))["limits"]
+    assert limits["beats_ceiling"] == ceiling_of_the_renderer() == 99 and limits["beats_max"] == 12
+
+
 def test_help_exits_0_and_names_the_flags():
     r = subprocess.run([sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and "--presets" in r.stdout and "--content" in r.stdout
@@ -284,7 +296,15 @@ def test_beat_structure(run):
 def test_the_number_of_beats_and_the_length_of_a_line_are_bounded(run):
     many = "".join(f"beat: {i}\nline: Point {i}.\n\n" for i in range(1, 14))
     r, out = run(many)
+    assert (None, "beat", "too_many_beats") not in codes(out)            # 13 beats: past the default (12), well inside the ceiling
+    assert {"beat": None, "field": "beat", "code": "beats_over_default"} in out["warnings"]
+    ceiling = json.loads(PRESETS.read_text(encoding="utf-8"))["limits"]["beats_ceiling"]
+    over = "".join(f"beat: {i}\nline: Point {i}.\n\n" for i in range(1, ceiling + 2))
+    r, out = run(over)
     assert (None, "beat", "too_many_beats") in codes(out)
+    exact = "".join(f"beat: {i}\nline: Point {i}.\n\n" for i in range(1, ceiling + 1))
+    r, out = run(exact)
+    assert (None, "beat", "too_many_beats") not in codes(out)
     r, out = run("beat: 1\nline: " + "w" * 241 + "\n")
     assert (1, "line", "text_too_long") in codes(out)
 
