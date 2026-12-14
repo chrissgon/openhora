@@ -74,7 +74,7 @@ How to use this file: step 6 of `SKILL.md` places the edits beat by beat; for ea
 
 ## 14. Density
 
-- Do: inserts 0.3 to 2 per minute in an explanatory video; cuts 2 to 17 per minute; the zero-edit end (one header, no cuts) exists (2 of the 13) and is right for a ritual or a direct warning. The default comes from the identity's tokens (`cuts.per_minute`, `audio.sfx_per_minute`); the direction wins over both ("calm, no frills" is a few edits, however busy the identity).
+- Do: inserts 0.3 to 2 per minute in an explanatory video; cuts 2 to 17 per minute; the zero-edit end (one header, no cuts) exists (2 of the 13) and is right for a ritual or a direct warning. The default comes from the identity's tokens (`cuts.per_minute`, `audio.sfx_per_minute`); the direction wins over both ("keep it bare" is a few edits, however busy the identity).
 - Note: the measured cut rates undercount punch-ins (a known gap of the measure), so read the identity's cut rate as a floor, not a target.
 - Checker: `insert_dense` warns above 2 inserts a minute.
 

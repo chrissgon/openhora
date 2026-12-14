@@ -7,6 +7,7 @@ import copy
 import importlib.util
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -29,13 +30,27 @@ check_edit = load("director_check_edit_under_parity", SKILL / "scripts" / "check
 captions = load("director_captions_under_parity", ROOT / "runtime" / "captions.py")
 
 
+RENDERER = ROOT / "providers" / "renderer"
+_RENDERER = {}
+
+
+def renderer():
+    """The renderer's own modules, loaded by path: `_edl` (the transitions), `_blocks` (the parameters of a block) and `_vocab` (the presets they are checked against)."""
+    if not _RENDERER:
+        sys.path.insert(0, str(RENDERER))
+        try:
+            for name in ("_edl", "_blocks", "_vocab"):
+                _RENDERER[name] = load(name, RENDERER / f"{name}.py")
+            _RENDERER["catalogue"] = _RENDERER["_blocks"].load_catalogue()
+            _RENDERER["vocab"] = _RENDERER["_vocab"].load_vocabulary(str(ROOT / "shared" / "references" / "video-presets.json"))
+        finally:
+            sys.path.remove(str(RENDERER))
+    return _RENDERER
+
+
 @pytest.fixture(scope="module")
 def edl():
-    sys.path.insert(0, str(ROOT / "providers" / "renderer"))
-    try:
-        return load("_edl", ROOT / "providers" / "renderer" / "_edl.py")
-    finally:
-        sys.path.remove(str(ROOT / "providers" / "renderer"))
+    return renderer()["_edl"]
 
 
 POST = """# Post: parity
@@ -78,15 +93,29 @@ def recording(name):
 
 
 def stub_animate(block, params, where):
-    """What `runtime/media_animation.py` returns for an admitted block: the catalogue's preset, and a layout's picture parameters."""
-    spec = VOCAB["blocks"].get(block)
-    if spec is None or block not in VOCAB["addable"]:
+    """`runtime/media_animation.py`'s checker with the renderer's own `_blocks.check_params` (the `block-params` verb) behind it: the catalogue's declaration of the block,
+    the presets of `shared/references/video-presets.json`, a picture parameter never typed and shown to the renderer as a slot id, a text brought to NFC and stripped, and a value
+    the renderer would clean refused. A refusal of the renderer is a CaptionError with its code."""
+    r = renderer()
+    entry = r["catalogue"]["blocks"].get(block)
+    if entry is None or block not in VOCAB["addable"]:
         raise captions.CaptionError("unknown_block", f"{where}.block")
-    found = {"block": block, "preset": spec["preset"], "params": params}
-    if spec["picture_params"]:
-        found["asset_param"], found["pic_kind"] = spec["picture_params"][0], spec["kind"]
-        if spec["picture_params"][1:]:
-            found["more_params"] = list(spec["picture_params"][1:])
+    pictures = [n for n, spec in entry["params"].items() if spec["type"] in ("image", "clip") or (isinstance(spec["type"], list) and set(spec["type"]) <= {"image", "clip"})]
+    if not isinstance(params, dict) or any(n in params for n in pictures):
+        raise captions.CaptionError("bad_params", f"{where}.params")
+    cleaned = {k: (unicodedata.normalize("NFC", v).strip() if isinstance(v, str) and (entry["params"].get(k) or {}).get("type") == "text" else v) for k, v in params.items()}
+    shown = dict(cleaned, **{n: "a1" for n in pictures})
+    try:
+        clean = r["_blocks"].check_params(entry, shown, r["vocab"], "params")
+    except Exception as e:      # the renderer's Refusal: its code is what the runtime would report
+        raise captions.CaptionError(getattr(e, "code", "block_check_failed"), f"{where}.params") from None
+    if clean != shown:
+        raise captions.CaptionError("text_not_clean", f"{where}.params")
+    found = {"block": block, "preset": entry["preset"], "params": cleaned}
+    if pictures:
+        found["asset_param"], found["pic_kind"] = pictures[0], entry["kind"]
+        if pictures[1:]:
+            found["more_params"] = list(pictures[1:])
     return found
 
 
@@ -180,6 +209,10 @@ def crafted():
         ("e: show with a format character", edit_list(dict(cutaway(3, 5), show="the\u200bsheet")), {}, "captions"),
         ("e: show with a control character", edit_list(dict(cutaway(3, 5), show="the\x07sheet")), {}, "captions"),
         ("e: show with a line separator", edit_list(dict(cutaway(3, 5), show="the\u2028sheet")), {}, "captions"),
+        ("g: a zero-width space in a label", edit_list(dict(number(3, 5), params={"value": "3", "label": "mais\u200b rapido"})), {}, "captions"),
+        ("g: a tab in a text", edit_list(dict(keyword(3, 4), params={"text": "a\tb"})), {}, "captions"),
+        ("g: a newline in a label", edit_list(dict(number(3, 5), params={"value": "3", "label": "mais\nrapido"})), {}, "captions"),
+        ("g: a bidi control in a text", edit_list(dict(keyword(3, 4), params={"text": "ab\u202ecd"})), {}, "captions"),
         ("f: a bed with no library", edit_list({"op": "audio_bed", "item": "bed-calm", "why": "x"}), {"library": False}, "captions"),
         ("f: a sound with no library", edit_list({"op": "audio_sfx_add", "id": "s1", "item": "whoosh-soft", "word": 3, "why": "x"}), {"library": False}, "captions"),
         ("f: an event with no library", edit_list({"op": "audio_event", "event": "card", "item": "whoosh-soft", "why": "x"}), {"library": False}, "captions"),
@@ -222,6 +255,24 @@ def single_edits():
     for item, kind in (("whoosh-soft", "sfx"), ("bed-calm", "music"), ("nope", "sfx")):
         out += [edit_list({"op": "audio_bed", "item": item, "why": "x"}), edit_list({"op": "audio_event", "event": "card", "item": item, "why": "x"}),
                 edit_list({"op": "audio_sfx_add", "id": "s1", "item": item, "word": 3, "why": "x"})]
+    def block(name, params, frm=3, to=4):
+        return edit_list({"op": "animation", "block": name, "params": params, "word_from": frm, "word_to": to, "why": "x"})
+    for label in ("mais rapido", "a\ue000b", "a\u200bb", "a\tb", "a\nb", "a\u00a0b", "", " ", "x" * 40, "x" * 41, "caf\u00e9"):
+        out.append(block("oh:number", {"value": "3", "label": label}))
+    for value in ("3", "abc", "3x", "1.5", "1,5", "", "1234567890", "12345678901", "\u0663"):
+        out.append(block("oh:number", {"value": value, "label": "x"}))
+    for items in ("a | b", "a | b | c | d", "a | b | c | d | e", "a |  | b", "x" * 30, "x" * 31, "a | " + "y" * 31):
+        out.append(block("oh:list", {"items": items}))
+    for color in ("bg", "accent", "chartreuse", "#ff0000", ""):
+        out.append(block("oh:keyword", {"text": "ok", "color": color}))
+    for icon in ("check", "star", "made-up", ""):
+        out.append(block("oh:keyword", {"text": "ok", "icon": icon}))
+    out += [block("oh:keyword", {}), block("oh:keyword", {"text": "ok", "extra": "x"}), block("oh:keyword", {"text": 3}), block("oh:keyword", {"text": "x" * 25}),
+            block("oh:sticker", {"glyph": "check"}), block("oh:sticker", {"glyph": "nope"}), block("oh:sticker", {"glyph": "check", "side": "up"}), block("oh:title-card", {"text": "ok", "style": "slam"}),
+            block("oh:title-card", {"text": "ok", "style": "wild"}), block("oh:nametag", {"name": "Ana", "role": "x" * 41}), block("oh:quote", {"text": "ok", "author": "a\u2028b"}),
+            block("oh:mark", {"text": "ok", "mark": "circle"}), block("oh:mark", {"text": "ok", "mark": "sparkle"}), block("hf:count-up", {"value": "3", "label": "ok"}),
+            edit_list(dict(cutaway(3, 5), params={"fit": "contain"})), edit_list(dict(cutaway(3, 5), params={"fit": "stretch"})), edit_list(dict(cutaway(3, 5), params={"label": "a\u200bb"})),
+            edit_list(dict(cutaway(3, 5), params={"asset": "x.png"}))]
     out += [edit_list(zoom(), dict(zoom(), mode="none")), edit_list(caption(), caption()), edit_list({"op": "zoom", "factor": 9, "push_in": 0.5, "why": "x"}),
             edit_list({"op": "effect", "kind": "punch", "word_from": 3, "word_to": 6, "why": "x"}), edit_list({"op": "effect", "kind": "flash", "word_from": 3, "word_to": 6, "why": "x"},
                                                                                                                {"op": "effect", "kind": "tint", "word_from": 5, "word_to": 8, "why": "x"}),

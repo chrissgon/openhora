@@ -136,7 +136,7 @@ def build(catalogue: dict, presets: dict, renderer: dict, captions: dict, edl: d
         "icons": presets["icons"], "palette": presets["palette"],
         "limits": {"show": list(captions["SHOW"]), "search_words": captions["SEARCH_WORDS"], "slots_max": captions["STOCK_SLOTS_MAX"],
                    "animations_max": captions["ANIMATIONS_MAX"], "sfx_max": captions["SFX_MAX"], "animation_beat_base": captions["ANIMATION_BEAT_BASE"],
-                   "params_bytes_max": 8192, "show_refused_categories": sorted(captions["REFUSED_CATEGORIES"])},
+                   "params_bytes_max": 8192, "refused_categories": sorted(captions["REFUSED_CATEGORIES"])},
         "transitions": {"kinds": list(captions["TRANSITION_KINDS"]), "page_kinds": list(edl["page_kinds"]), "page_beat_preset": edl["page_beat_preset"],
                         "lead": {k: v["lead"] for k, v in tr["kinds"].items()}},
         "effects": {"kinds": list(captions["EFFECT_KINDS"]), "grade_kinds": list(captions["GRADE_KINDS"]), "overlay_grades": list(captions["OVERLAY_GRADES"]),

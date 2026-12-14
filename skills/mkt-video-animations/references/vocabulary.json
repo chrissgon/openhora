@@ -732,13 +732,7 @@
   "animation_beat_base": 1000,
   "animations_max": 99,
   "params_bytes_max": 8192,
-  "search_words": 6,
-  "sfx_max": 99,
-  "show": [
-   3,
-   80
-  ],
-  "show_refused_categories": [
+  "refused_categories": [
    "Cc",
    "Cf",
    "Cn",
@@ -746,6 +740,12 @@
    "Cs",
    "Zl",
    "Zp"
+  ],
+  "search_words": 6,
+  "sfx_max": 99,
+  "show": [
+   3,
+   80
   ],
   "slots_max": 6
  },

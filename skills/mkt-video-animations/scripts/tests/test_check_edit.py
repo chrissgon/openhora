@@ -375,7 +375,7 @@ def test_the_fonts_file_may_be_a_list_or_a_mapping(tmp_path):
 
 def test_show_refuses_what_the_runtime_refuses(tmp_path):
     """`captions.check_show`: a control, format, separator, surrogate, private-use or unassigned character; the categories come from the vocabulary."""
-    cats = json.loads(VOCAB.read_text(encoding="utf-8"))["limits"]["show_refused_categories"]
+    cats = json.loads(VOCAB.read_text(encoding="utf-8"))["limits"]["refused_categories"]
     assert {"Cc", "Cf", "Zl", "Zp", "Cs", "Co", "Cn"} == set(cats)
     for bad in ("the \u202esheet", "the\u200bsheet", "the\x07sheet", "the\u2028sheet", "the \ue000 sheet", "the\u0378sheet"):
         rc, out, _ = check(tmp_path, edit_list(dict(CUTAWAY, show=bad)))
@@ -422,7 +422,7 @@ def test_a_word_that_cannot_continue_a_number_starts_the_next():
 
 def test_digit_separators_keep_their_meaning():
     assert said("2.000") == {"2000"} and said("2,000") == {"2000"} and said("1.500.000") == {"1500000"} and said("2 000") == {"2000"}
-    assert said("1,5") == {"1.5"} and said("1,5") != said("15") and said("0,500") == {"0.500"} and said("1.234,56") == {"1234.56"}
+    assert said("1,5") == {"1.5"} and said("1,5") != said("15") and said("0,500") == {"0.5"} and said("1.234,56") == {"1234.56"}
     assert said("2 mil") == {"2000"} and said("1,5 mil") == {"1500"}
     assert said("3x") == {"3"} and said("R$ 20") == {"20"} and said("20%") == {"20"}
 
@@ -499,3 +499,52 @@ def test_the_slot_limit_holds_for_searches_given_on_an_animation(tmp_path):
     # the count is shared with the `slot_search` edit, and an animation with no search does not count
     rc, out, _ = check(tmp_path, edit_list(*[searched(k) for k in range(6)], dict(CUTAWAY, word_from=20, word_to=20), {"op": "slot_search", "slot": "a7", "search": "a sheet", "want": "image", "why": "x"}))
     assert "too_many_slots" in codes(out)
+
+
+def test_figures_of_a_million_or_more():
+    cases = {"3 milhoes": "3000000", "tres milhoes": "3000000", "um milhao": "1000000", "one million": "1000000", "two billion": "2000000000", "dois bilhoes": "2000000000",
+             "tres millones": "3000000", "mil millones": "1000000000", "1,5 milhao": "1500000", "1.5 million": "1500000", "R$ 3 mi": "3000000", "3k": "3000", "3 K": "3000",
+             "3M": "3000000", "2B": "2000000000", "4 bi": "4000000000", "2 mil": "2000", "tres e meio": "3.5", "three and a half": "3.5", "tres y medio": "3.5",
+             "3 milhoes e meio": "3500000", "1,500": "1500", "1,5": "1.5"}
+    for text, figure in cases.items():
+        assert said(text) == {figure}, (text, said(text))
+    assert said("3 milhoes") != {"3"} and "3" not in said("3 milhoes")      # a multiplier makes another figure, never the bare one
+    assert said("3 m de altura") == {"3"} and said("a b") == set()      # `m` and `b` in lower case are not multipliers
+
+
+def test_a_card_of_a_million_is_checked_against_the_speech(tmp_path):
+    for words, text in ((["tres", "dicas", "fim"], "3 milhoes"), (["cafe", "fim"], "um milhao"), (["cafe", "fim"], "one million"), (["tres", "dicas"], "R$ 3 mi"),
+                        (["tres", "dicas"], "3k"), (["um", "milhao", "fim"], "dois milhoes")):
+        rc, out, _ = check(tmp_path, edit_list({"op": "animation", "block": "oh:keyword", "params": {"text": text}, "word_from": 0, "word_to": 1, "why": "x"}), transcript_doc=tdoc(words))
+        assert "figure_not_spoken" in codes(out), (words, text)
+    for words, value in ((["um", "milhao", "fim"], "1000000"), (["um", "milhao", "fim"], "1.000.000"), (["tres", "milhoes"], "3000000"), (["1,5", "milhao"], "1500000")):
+        rc, out, _ = check(tmp_path, edit_list(card(value)), transcript_doc=tdoc(words + ["fim"]))
+        assert "figure_not_spoken" not in codes(out), (words, value)
+    rc, out, _ = check(tmp_path, edit_list({"op": "animation", "block": "oh:keyword", "params": {"text": "3 milhoes"}, "word_from": 0, "word_to": 1, "why": "x"}),
+                       transcript_doc=tdoc(["tres", "milhoes", "fim"]))
+    assert rc == 0 and out["marks"] == [{"index": 0, "origin": "spoken"}]
+
+
+def test_a_text_parameter_refuses_control_and_format_characters(tmp_path):
+    """The renderer's `clean_text`: any control or format character in a text parameter is `forbidden_character`, a zero-width space, a tab and a newline included."""
+    for bad in ("mais\u200b rapido", "mais\trapido", "mais\nrapido", "mais\u202erapido", "mais\u2028rapido"):
+        rc, out, _ = check(tmp_path, edit_list(dict(NUMBER, params={"value": "3", "label": bad})))
+        assert [e["code"] for e in out["errors"]] == ["forbidden_character"] and out["errors"][0]["field"] == "params.label", repr(bad)
+    rc, out, _ = check(tmp_path, edit_list({"op": "animation", "block": "oh:keyword", "params": {"text": "ok\tok"}, "word_from": 9, "word_to": 10, "why": "x"}))
+    assert [e["code"] for e in out["errors"]] == ["forbidden_character"]
+    rc, out, _ = check(tmp_path, edit_list({"op": "animation", "block": "oh:list", "params": {"items": "a\u200b | b"}, "word_from": 9, "word_to": 10, "why": "x"}))
+    assert "forbidden_character" in codes(out)
+    rc, out, _ = check(tmp_path, edit_list(dict(NUMBER, params={"value": "3", "label": "mais rapido"})))
+    assert rc == 0
+
+
+def test_a_list_parameter_refuses_an_empty_or_padded_item(tmp_path):
+    for items in ("a |  | b", "a |  b", "a  | b"):
+        rc, out, _ = check(tmp_path, edit_list({"op": "animation", "block": "oh:list", "params": {"items": items}, "word_from": 9, "word_to": 10, "why": "x"}))
+        assert "params_bad_value" in codes(out), items
+
+
+def test_help_says_the_marks_are_for_display_and_the_refusal_is_per_text():
+    done = subprocess.run([sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True)
+    text = " ".join(done.stdout.split())
+    assert done.returncode == 0 and "for display only" in text and "`figure_not_spoken`, which works per text" in text

@@ -25,7 +25,7 @@ Errors (each {"code", "index", "field"}; `index` is the edit's position or null;
   params_too_long, params_bad_value, show_refused, search_refused, bad_choice, bad_zoom, bad_font_weight, transition_unknown,
   transition_needs_beat, transition_not_drawable, transition_anchor, transition_anchor_taken, transition_not_at_insert, effect_unknown,
   effect_overlap, caption_block_unknown, caption_twice, slot_unknown, too_many_slots, library_missing, item_not_in_library, item_kind,
-  font_unchecked, font_unknown, sfx_id_taken, figure_not_spoken, overlap, placeholder_text, gap_bad, too_many_edits
+  font_unchecked, font_unknown, sfx_id_taken, figure_not_spoken, forbidden_character (a control or format character in any text parameter), overlap, placeholder_text, gap_bad, too_many_edits
 Warnings (same form): picture_contained, insert_length, insert_dense, punch_short, punch_long, effect_short, sfx_dense,
   sfx_on_every_cut, transition_kinds_mixed, show_missing, sticker_used, emoji_text
 
@@ -35,6 +35,9 @@ Figures: this file is the one definition of a figure, of "said" and of where a c
 `marks` has one {"index", "origin"} for each `animation` edit that carries a text: `spoken` (the text, number-normalised, is a span of the
 transcript's, or its figures are spoken figures), `own` (a span of a script beat's on-screen or value text, or its figures are figures of those)
 or `new` (anything else; with a figure, also an error). The worst of the texts of an animation is its origin.
+The marks are for display only: they say where a card's text comes from and decide nothing. The refusal is `figure_not_spoken`, which works per text: each text of an
+animation (every `params` text, every item of a list, `show`) is checked on its own against the speech and the script, whatever the animation's mark says; a `spoken`
+mark is never a permission for a figure. Multipliers make another figure ("3 milhoes", "one million", "R$ 3 mi", "3k" are never 3), "tres e meio" is 3.5.
 
 Output: one JSON object on stdout: {"ok", "summary", "errors", "warnings", "marks", "counts"}. Diagnostics of a usage error go to
 stderr. Exit codes: 0 no errors, 1 errors found, 2 usage error or an unreadable input (nothing is checked).
@@ -47,6 +50,7 @@ import json
 import re
 import sys
 import unicodedata
+from decimal import Decimal
 from pathlib import Path
 
 WHY_MAX = 160
@@ -125,13 +129,20 @@ NUMBER_CLASS = {w: (cls, v) for cls, words in NUMBER_TABLE.items() for w, v in w
 CONNECTORS = frozenset({"e", "y", "and"})
 # Words that are also everyday words ("um dia", "one thing", "dos" for "of the"): alone they are not a figure on a card; in the speech they count as said (a speaker's "um" may
 # be a one), and they join a longer number ("vinte e um", "one hundred") as any other word.
+# Multipliers of a figure (folded words): "3 milhoes", "one million", "dois bilhoes", "mil millones" (a thousand millions: `mil` composes first), and the abbreviations that follow
+# a digit literal. "e meio", "and a half" and "y medio" add a half.
+MULTIPLIERS = {"milhao": 10 ** 6, "milhoes": 10 ** 6, "bilhao": 10 ** 9, "bilhoes": 10 ** 9, "million": 10 ** 6, "millions": 10 ** 6, "billion": 10 ** 9, "billions": 10 ** 9,
+               "millon": 10 ** 6, "millones": 10 ** 6}
+ABBREVIATIONS = {"k": 1000, "mi": 10 ** 6, "bi": 10 ** 9}
+HALVES = (("e", "meio"), ("e", "meia"), ("and", "a", "half"), ("y", "medio"), ("y", "media"))
 AMBIGUOUS = frozenset({"um", "uma", "one", "un", "uno", "una", "once", "dos"})
 ITEM = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]+")
 
 
 def canon_digits(lit: str) -> str:
     """The canonical text of a digit literal: a separator followed by exactly three digits is a thousands mark ("2.000", "2,000", "1.500.000"), any other is the decimal
-    point ("1,5" is "1.5"); with both marks the last one is the decimal point."""
+    point ("1,5" is "1.5"); with both marks the last one is the decimal point. A Portuguese reader may take "1,500" for one and a half, an English reader for fifteen
+    hundred: it is read as 1500, as the transcriber writes thousands; "1,5" and "1,50" are decimals."""
     seps = [c for c in lit if c in ".,"]
     if not seps:
         return str(int(lit))
@@ -189,30 +200,79 @@ def compose_words(words: list, k: int):
     return total + group, used, used == 1 and words[k] in AMBIGUOUS
 
 
+def plain(text: str) -> str:
+    """The text without accents, case kept (the abbreviations `M` and `B` are told from `m` and `b` by their case)."""
+    return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
+
+
+def plain_number(d: Decimal) -> str:
+    return str(int(d)) if d == d.to_integral_value() else format(d.normalize(), "f")
+
+
+def multiplier_after(low: list, raw: list, k: int, digits: bool):
+    """(factor, tokens used) of a multiplier word at low[k], or (1, 0). After a digit literal also `mil`/`thousand` and the abbreviations `k`, `mi`, `bi`, and
+    `M` and `B` in capitals ("R$ 3 mi", "3k", "3M"); after number words only the words ("tres milhoes"). A multiplier makes another figure: "3 milhoes" is 3000000, never 3."""
+    if k >= len(low):
+        return Decimal(1), 0
+    w = low[k]
+    if w in MULTIPLIERS:
+        return Decimal(MULTIPLIERS[w]), 1
+    if digits:
+        if w in ABBREVIATIONS or (raw[k] in ("M", "B") and w in ("m", "b")):
+            return Decimal(ABBREVIATIONS.get(w, 10 ** 6 if w == "m" else 10 ** 9)), 1
+    return Decimal(1), 0
+
+
+def half_after(low: list, k: int):
+    """Tokens used by "e meio", "and a half" or "y medio" at low[k], else 0."""
+    for pattern in HALVES:
+        if low[k:k + len(pattern)] == list(pattern):
+            return len(pattern)
+    return 0
+
+
 def figure_items(text: str) -> list:
-    """The items of a text: ("w", folded word) and ("n", canonical figure, ambiguous). Number words are composed into one figure; a digit literal followed by `mil`
-    or `thousand` is multiplied ("2 mil"); two digit literals side by side that read as one number with a thousands mark ("2" "000") are joined."""
-    raw = [m.group(0) for m in ITEM.finditer(fold(text))]
+    """The items of a text: ("w", folded word) and ("n", canonical figure, ambiguous). Number words are composed into one figure, with no upper limit once a
+    multiplier word follows ("tres milhoes"); a digit literal may be followed by `mil`, a multiplier word or an abbreviation ("2 mil", "1,5 milhao", "3k"); "e meio" adds a half
+    ("tres e meio" is 3.5); two digit literals side by side that read as one number with a thousands mark ("2" "000") are joined."""
+    raw = [m.group(0) for m in ITEM.finditer(plain(text))]
+    low = [t.lower() for t in raw]
     out, k = [], 0
     while k < len(raw):
-        t = raw[k]
+        t = low[k]
         if t[0].isdigit():
-            canon = canon_digits(t)
-            nxt = raw[k + 1] if k + 1 < len(raw) else ""
+            canon, used = canon_digits(t), 1
+            nxt = low[k + 1] if k + 1 < len(raw) else ""
             if re.fullmatch(r"\d{1,3}", t) and re.fullmatch(r"\d{3}", nxt):
-                canon, k = str(int(t + nxt)), k + 1
-            elif nxt in NUMBER_TABLE["K"] and re.fullmatch(r"\d+(\.\d+)?", canon) and float(canon) * 1000 == int(float(canon) * 1000) and float(canon) < 1000:
-                canon, k = str(int(float(canon) * 1000)), k + 1
-            out.append(("n", canon, False))
-            k += 1
+                canon, used = str(int(t + nxt)), 2
+            value = Decimal(canon)
+            factor, more = multiplier_after(low, raw, k + used, True)
+            if more == 0 and nxt in NUMBER_TABLE["K"] and value < 1000 and used == 1:      # "2 mil", "1,5 mil"
+                factor, more = Decimal(1000), 1
+            used += more
+            half = half_after(low, k + used)
+            value = value * factor + (Decimal("0.5") * (factor if more and factor >= 10 ** 6 else 1) if half else 0)
+            used += half
+            out.append(("n", plain_number(value), False))
+            k += used
             continue
-        got = compose_words(raw, k) if t in NUMBER_CLASS else None
+        got = compose_words(low, k) if t in NUMBER_CLASS else None
         if got is None:
             out.append(("w", t))
             k += 1
+            continue
+        value, used, ambiguous = Decimal(got[0]), got[1], got[2]
+        factor, more = multiplier_after(low, raw, k + used, False)
+        if more:
+            used, ambiguous = used + more, False
+        half = half_after(low, k + used)
+        if half:
+            value = value * factor + Decimal("0.5") * (factor if more and factor >= 10 ** 6 else 1)
+            used, ambiguous = used + half, False
         else:
-            out.append(("n", str(got[0]), got[2]))
-            k += got[1]
+            value = value * factor
+        out.append(("n", plain_number(value), ambiguous))
+        k += used
     return out
 
 
@@ -456,7 +516,7 @@ class Check:
             if "show" not in e:
                 self.warn("show_missing", i, "show")
             elif not isinstance(show, str) or not lo <= len(show) <= hi or show != show.strip() \
-                    or any(unicodedata.category(ch) in self.v["limits"]["show_refused_categories"] for ch in show):
+                    or any(unicodedata.category(ch) in self.v["limits"]["refused_categories"] for ch in show):
                 self.err("show_refused", i, "show")
             else:
                 texts.append(show)
@@ -523,9 +583,14 @@ class Check:
                 if not isinstance(value, str) or not value.strip():
                     self.err("params_bad_value", i, field)
                     continue
+                if any(unicodedata.category(ch) in self.v["limits"]["refused_categories"] for ch in unicodedata.normalize("NFC", value)):
+                    self.err("forbidden_character", i, field)      # the renderer's `clean_text`: a control, format, separator, surrogate, private-use or unassigned character
+                    continue
                 items = value.split(" | ") if ps.get("max_items", 1) > 1 else [value]
                 if len(items) > ps.get("max_items", 1) or any(len(t) > ps.get("max", 10 ** 6) for t in items):
                     self.err("params_too_long", i, field)
+                if len(items) > 1 and any(not t.strip() or t != t.strip() for t in items):      # the renderer cleans each item of a list: an empty or padded one is refused
+                    self.err("params_bad_value", i, field)
                 if "pattern" in ps and not all(re.fullmatch(ps["pattern"], t) for t in items):
                     self.err("params_bad_value", i, field)
                 texts.extend(items)
@@ -705,7 +770,10 @@ class Check:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="Check the director's edit proposal offline.")
+    p = argparse.ArgumentParser(description="Check the director's edit proposal offline.", formatter_class=argparse.RawDescriptionHelpFormatter,
+                                epilog="Output: {ok, summary, errors, warnings, marks, counts}. `marks` ([{index, origin}]: spoken, own or new, for each animation that carries a text) is for "
+                                       "display only; the refusal is `figure_not_spoken`, which works per text (every params text, list item and `show` is checked on its own against the "
+                                       "speech and the script). Exit 0 no errors, 1 errors found, 2 usage error.")
     p.add_argument("--proposal", required=True)
     p.add_argument("--vocabulary", required=True)
     p.add_argument("--transcript", required=True)
