@@ -12,7 +12,7 @@
  },
  "icons": ["check", "star", "bolt", "arrow-up", "heart", "flag", "clock", "coin"],
  "palette": ["bg", "text", "muted", "accent", "chip_fill", "chip_text", "chip_border"],
- "limits": {"beats_max": 12, "line_max": 240, "slot_description_min": 3, "slot_description_max": 80},
+ "limits": {"beats_max": 12, "beats_ceiling": 99, "line_max": 240, "slot_description_min": 3, "slot_description_max": 80},
  "always_on": ["caption"],
  "script": {
   "note": "What a script means, not what it looks like. Roles and the header are choices or short text, never a time. Every number is a default tuned on real scripts, not a rule of nature; a rate measured on real recordings may recalibrate speech_rate_words_per_second, by a version change of this file. A word is a whitespace-separated token with at least one letter or digit. The patterns `story`, `problem-solution` and `steps` were approved by the maintainer on 2026-10-14. Language data (the pt-BR entries are written with \\u escapes so that this file needs no english-only allowance): openers (a hook that starts with one draws a warning, never a refusal), negations, number_words (read by the caption styles, not by the checker), stop_words, goodbyes (a loop that ends with one draws a warning); a language without data skips the predicates that read it.",

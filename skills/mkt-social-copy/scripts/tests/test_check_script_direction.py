@@ -114,13 +114,28 @@ def test_a_direction_of_300_characters_passes():
     assert run(edit("beat: 2\nrole: setup\n", "beat: 2\nrole: setup\ndirection: " + "x" * 300 + "\n"))["ok"]
 
 
-def test_a_direction_that_repeats_the_beats_line_is_refused_whole_or_in_part():
+def with_direction(text):
+    return run(edit("beat: 2\nrole: setup\n", "beat: 2\nrole: setup\ndirection: " + text + "\n"))
+
+
+def test_a_direction_that_is_a_copy_of_the_beats_line_is_refused():
     line = "I tracked every euro I spent for thirty days in a plain notebook."
-    for text in (line, line.upper(), "say this: " + line + " then pause", "I tracked every euro I spent"):
-        out = run(edit("beat: 2\nrole: setup\n", "beat: 2\nrole: setup\ndirection: " + text + "\n"))
-        assert (2, "direction", "direction_repeats_line") in codes(out), text
-    ok = run(edit("beat: 2\nrole: setup\n", "beat: 2\nrole: setup\ndirection: a slow push in, then a pause on the notebook\n"))
-    assert ok["ok"], ok["problems"]
+    for text in (line, line.upper(), "say this: " + line, line + " (slow)"):
+        assert (2, "direction", "direction_repeats_line") in codes(with_direction(text)), text
+
+
+def test_a_direction_that_only_quotes_words_to_pin_a_moment_passes():
+    line = "I tracked every euro I spent for thirty days in a plain notebook."
+    for text in ("zoom when I say " + line, "open the dashboard", "push in on tracked every euro",
+                 "a slow push in, then a pause on the notebook", "I tracked every euro I spent"):
+        out = with_direction(text)
+        assert out["ok"], (text, out["problems"])
+
+
+def test_a_short_line_is_never_matched_inside_a_direction():
+    block = edit("line: I tracked every euro I spent for thirty days in a plain notebook.", "line: Hold on.")
+    out = run(edit("beat: 2\nrole: setup\n", "beat: 2\nrole: setup\ndirection: hold on here\n", block))
+    assert not any(p["code"] == "direction_repeats_line" for p in out["problems"])
 
 
 def test_a_direction_on_a_beat_with_an_empty_line_is_still_refused_for_the_line():
@@ -144,6 +159,13 @@ def test_an_image_format_refuses_a_direction_in_a_beat_and_in_the_header():
     assert (None, "header", "header_in_image_format") in codes(out)
 
 
+def test_beat_only_hardens_the_header_direction_like_a_beats():
+    for text, code in (("x" * 301, "text_too_long"), ("", "empty_text"), ("zoom in at 0:08", "time_value"), ("cafe\u0301", "not_nfc")):
+        out = run("direction: " + text + "\n\nbeat: 1\nline: Habits cut my spending.\n", beat_only=True)
+        assert (None, "direction", code) in codes(out), (text, out["problems"])
+    assert run("direction: calm\n\nbeat: 1\nline: Habits cut my spending.\n", beat_only=True)["ok"]
+
+
 def test_beat_only_accepts_a_direction():
     out = run("beat: 1\nline: Habits cut my spending.\ndirection: a quick push in\n", beat_only=True)
     assert out["ok"], out["problems"]
@@ -158,6 +180,17 @@ def test_the_command_line_prints_direction_as_a_boolean(tmp_path):
     out = json.loads(done.stdout)
     assert out["beats"][1]["direction"] is True and out["header_direction"] is False
     assert "slow" not in done.stdout
+
+
+def test_a_vocabulary_with_a_parameter_named_like_a_beat_key_is_refused(tmp_path):
+    for key in ("direction", "line", "role", "emphasis", "on-screen", "preset", "beat"):
+        vocab = json.loads(PRESETS.read_text(encoding="utf-8"))
+        vocab["presets"]["keyword"]["params"][key] = {"type": "text", "max": 10}
+        path = tmp_path / ("v-%s.json" % key)
+        path.write_text(json.dumps(vocab), encoding="utf-8")
+        with pytest.raises(ValueError):
+            cs.load_vocabulary(str(path))
+    cs.load_vocabulary(str(PRESETS))
 
 
 def test_the_removed_caps_are_gone_from_the_checker_and_the_data_file():

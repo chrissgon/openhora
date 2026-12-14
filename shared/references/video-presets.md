@@ -30,7 +30,7 @@ The texts of a parameter with several items are written on one line, separated b
 
 A parameter of type `image or clip` takes either: the description says which ("a screenshot", "a short screen recording").
 
-A script has at most 12 beats and a spoken line of at most 240 characters.
+A script usually has at most 12 beats (a default: a longer script draws a warning from the checker and is refused only past the ceiling of 99, `limits.beats_ceiling`) and a spoken line of at most 240 characters.
 
 ## The presets
 

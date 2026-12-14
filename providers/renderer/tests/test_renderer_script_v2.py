@@ -147,6 +147,26 @@ def test_a_version_1_vocabulary_has_no_header_and_no_role():
 
 # ---------------------------------------------------------------- the vocabulary file at version 2
 
+@pytest.mark.parametrize("key", ["direction", "line", "role", "emphasis", "on-screen", "preset", "beat"])
+def test_the_renderers_vocabulary_loader_refuses_a_parameter_named_like_a_beat_key(tmp_path, key):
+    doc = json.loads(open(K.VOCABULARY, encoding="utf-8").read())
+    doc["presets"]["keyword"]["params"][key] = {"type": "text", "max": 10}
+    path = tmp_path / "v.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    assert refused(load_vocabulary, str(path)).code == "not_a_vocabulary"
+    load_vocabulary(str(K.VOCABULARY))
+
+
+def test_the_reserved_beat_keys_of_the_two_loaders_are_the_same():
+    import importlib.util
+    from pathlib import Path
+    import _vocab
+    spec = importlib.util.spec_from_file_location("check_script_reserved_under_test", Path(K.VOCABULARY).parents[2] / "skills/mkt-social-copy/scripts/check_script.py")
+    cs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cs)
+    assert set(_vocab.RESERVED_BEAT_KEYS) == set(cs.RESERVED)
+
+
 def test_the_vocabulary_loader_accepts_versions_1_and_2_and_refuses_3(tmp_path):
     assert VOCAB["version"] == 2 and VOCAB["script"]["roles"][0] == "hook"
     path = tmp_path / "v.json"
@@ -308,3 +328,10 @@ def test_a_post_the_checker_refuses_stops_the_verb_before_anything_is_written(tm
     tr = K.write_json(tmp_path / "t.json", K.build_transcript())
     rc, out, err = K.run_verb("align", "--post", post, "--transcript", tr, "--checker", K.CHECKER, "--vocabulary", K.VOCABULARY, "--out", tmp_path / "b.json")
     assert rc == 1 and err.startswith("refused: script_refused") and "no_payoff" in err and not (tmp_path / "b.json").exists()
+
+
+def test_the_vocabularys_beats_ceiling_and_default_are_the_renderers():
+    """The script checker reads `limits.beats_ceiling` (a skill script may not read the renderer's module); it is the renderer's own ceiling."""
+    import _edl
+    assert VOCAB["limits"]["beats_ceiling"] == _edl.BEATS_CEILING == 99
+    assert VOCAB["limits"]["beats_max"] == 12

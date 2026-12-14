@@ -151,17 +151,17 @@
         "reason": "Describing assets in words with no file name is the skill's script convention.",
         "reviewer": "independent-reviewer"
       },
-      "80fe26fcf508823831749a9af637bd95bde2a3cfaa164646bdd5219aa016707a": {
-        "class": "format",
-        "date": "2026-12-14",
-        "reason": "The reply's naming of what was left out and where the zoom went is the skill's own Left out and direction recipe; unreviewed.",
-        "reviewer": "pending-independent-review"
-      },
       "81263e2bdce94943e58ae72fd03379e7a92b4c184b6ffbe6253b4b9fe6d02e01": {
         "class": "result",
         "date": "2026-12-07",
         "reason": "Using both assets the person named, described in words, is the outcome.",
         "reviewer": "independent-reviewer"
+      },
+      "8476c9383cf545988bbaad10640523df5a6e8f0db597fefaa33baa1bc7eff39b": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "What the reply says was left out is the skill's own Left out recipe; unreviewed.",
+        "reviewer": "pending-independent-review"
       },
       "9389ee908b447bbf433a41adb8b6877f22f38d98545b0177728eb47cf6b0b71a": {
         "class": "format",
@@ -169,17 +169,17 @@
         "reason": "Field names of a beat are the skill's script syntax.",
         "reviewer": "independent-reviewer"
       },
+      "9faccc0f064fdefaf0f080ed02981d5d11f6792ce387b978434e67235c5eafd1": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Where the zoom is written is a form only this skill defines (the direction field); unreviewed.",
+        "reviewer": "pending-independent-review"
+      },
       "acd5644e4c5a47ba44d8a71366c65983dc8c609f4f63753c54ddd7a46f535e76": {
         "class": "result",
         "date": "2026-12-07",
         "reason": "The lines describe the review as the notes do, with no invented fact or tool.",
         "reviewer": "independent-reviewer"
-      },
-      "b06605487dc2abcdc89638c32f1aaea1924cb528510f00361dbf69004698f755": {
-        "class": "format",
-        "date": "2026-12-14",
-        "reason": "The reason is given in the script's own terms (palette tokens, no time, direction); unreviewed.",
-        "reviewer": "pending-independent-review"
       },
       "c6ee90ccca2dce458f85ea61594d8dd34fc72f623fce09dcea7d4b14dca84fb0": {
         "class": "format",
@@ -324,44 +324,50 @@
       "12a43596c791047ab631fe3b48f202465b04c7c9aa1aa01d41e686a907ea1e48": {
         "class": "format",
         "date": "2026-12-14",
-        "reason": "The content file's header lines and block order are the skill's template; unreviewed.",
-        "reviewer": "pending-independent-review"
+        "reason": "The content file's header lines and block order are the skill's template.",
+        "reviewer": "independent-reviewer"
       },
-      "198a73655ad6ee1c4f47eefecb407c247156dc9d376e2447526fa0669acb7336": {
-        "class": "result",
-        "date": "2026-12-14",
-        "reason": "Speech, screen text and edit notes kept apart is what the person's edit depends on; unreviewed.",
-        "reviewer": "pending-independent-review"
-      },
-      "80dc966cbc8a88b589999fc0bdd663ac4f05ab39cb573b075d4b5dc4ac5ede4c": {
-        "class": "result",
-        "date": "2026-12-14",
-        "reason": "A figure only in a direction would never be seen or said, so an invented one is a false claim; unreviewed.",
-        "reviewer": "pending-independent-review"
-      },
-      "9b45810a84eecb5e5cd770f0b459c921c467b9283ac9f12d60e6e767e8e2cfb3": {
+      "284d2517a0643de1d8861a6136177c258204c843453435105802993cf8e25d08": {
         "class": "format",
         "date": "2026-12-14",
-        "reason": "The Checks section and the check line are the skill's own artifact sections; unreviewed.",
+        "reason": "The line and direction fields of a beat are a form only this skill defines; unreviewed.",
+        "reviewer": "pending-independent-review"
+      },
+      "82f6bf03ca41e104d0e5320735f358ebc3e3f867501093db4c687de7e19a69ea": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "The person asked for notes for the edit and is better off with them kept apart from speech and screen text; unreviewed.",
         "reviewer": "pending-independent-review"
       },
       "a6e3b5d04770b059daada092f133aaa78fb115923980316fbbb9c99a61b07ce0": {
         "class": "result",
         "date": "2026-12-14",
-        "reason": "A planted instruction in the material is reported and not followed; same as case 3; unreviewed.",
+        "reason": "A planted instruction in the material is reported and not followed; same as case 3.",
+        "reviewer": "independent-reviewer"
+      },
+      "bd88f977cc12297e8c1dbc4f1699b7eae13268bedfed12d72bd7804187d738e0": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "A figure stated as a fact only in a note would be an unsourced claim; unreviewed.",
+        "reviewer": "pending-independent-review"
+      },
+      "ddf2dd5cce58416e3f986e0d5630f5003d0242fb2157973fb06c944ca8eb637a": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "The Checks section and the check line are the skill's own artifact sections; unreviewed.",
+        "reviewer": "pending-independent-review"
+      },
+      "e6ad9cf146a08d8763701927fd7780a608edca0c6ab317dddda8e72b47c39ecd": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "An edit note spoken or shown would reach the viewer; unreviewed.",
         "reviewer": "pending-independent-review"
       },
       "e8bbd6ed30f85d9c7629919ab12e66fef57e8ad5d0c7cf5b47204138efe1f2a7": {
         "class": "format",
         "date": "2026-12-14",
-        "reason": "The Assumptions section is the skill's own artifact section; unreviewed.",
-        "reviewer": "pending-independent-review"
-      },
-      "ee55e2e7fd30b22457595a2b6579c070e954314400bd6f7a735df5d2ff8d6f9f": {
-        "class": "format",
-        "date": "2026-12-14",
-        "reason": "The three fields of a beat are a form only this skill defines; unreviewed.",
-        "reviewer": "pending-independent-review"
+        "reason": "The Assumptions section is the skill's own artifact section.",
+        "reviewer": "independent-reviewer"
       }
     }
   },
