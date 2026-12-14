@@ -1,0 +1,30 @@
+{
+  "package": "vq-p8e",
+  "table": {
+    "VID_DIRECT_BUTTON": "Propor a edição",
+    "VID_DIRECT_REVISE_BUTTON": "Pedir mudanças",
+    "VID_DIRECT_SENT": "Ao apertar, {model} e a empresa desse modelo recebem as palavras da sua gravação e quando cada uma foi dita, a entonação delas como palavras e números fechados, o roteiro do post, quatro números da identidade do seu vídeo e os ids e as descrições da sua biblioteca de sons e das suas fontes. Nunca uma imagem, um quadro ou qualquer áudio. Roda até {runs} vezes, no máximo {minutes} minutos e {usd} dólares no total. Nada é aplicado até aparecer nesta revisão, onde você pode mudar ou remover.",
+    "VID_DIRECT_DONE": "A proposta do diretor está na revisão: {count} mudanças que você pode editar ou remover aqui. Nada é aprovado por você.",
+    "VID_DIRECT_NOT_APPLIED": "{count} mudanças propostas não foram aplicadas; cada uma diz por quê.",
+    "VID_DIRECT_FAILED": "O diretor não terminou; nada foi aplicado.",
+    "VID_DIRECT_CANCELLED": "Cancelado; nada foi aplicado.",
+    "VID_DIRECT_SUPERVISED": "Esta proposta vem de uma skill que ainda não tem resultado comprovado. Leia com cuidado.",
+    "VID_DIRECT_MARK_SPOKEN": "dito no vídeo",
+    "VID_DIRECT_MARK_OWN": "do seu roteiro",
+    "VID_DIRECT_MARK_NEW": "texto novo",
+    "VID_DIRECT_CODE_REVISE_TWICE": "Dê suas palavras para a revisão uma só vez: no texto ou em um arquivo.",
+    "VID_DIRECT_CODE_REVISE_BAD": "Suas palavras para a revisão são um parágrafo de 1 a 1000 caracteres, sem caractere de controle.",
+    "VID_DIRECT_CODE_CREDENTIAL_IN_REVISE": "Suas palavras parecem conter uma senha ou uma chave; não foram enviadas.",
+    "VID_DIRECT_CODE_NOT_AT_REVIEW": "O diretor só trabalha enquanto o vídeo espera na revisão das legendas.",
+    "VID_DIRECT_CODE_NOTHING_TO_REVISE": "Ainda não há proposta do diretor para revisar.",
+    "VID_DIRECT_CODE_SKILL_MISSING": "A skill de direção de vídeo não está nesta cópia.",
+    "VID_DIRECT_CODE_SKILL_UNFIT": "A skill de direção de vídeo desta cópia não é a que esta versão executa.",
+    "VID_DIRECT_CODE_INVALID": "A resposta do diretor não era uma proposta que o verificador conseguisse ler; nada foi aplicado.",
+    "VID_DIRECT_CODE_CONFLICT": "A revisão mudou enquanto a proposta entrava; nada foi aplicado. Aperte o botão de novo.",
+    "VID_DIRECT_CODE_REVISE_CONFLICT": "O que o diretor colocou antes não pode ser retirado como está; nada foi aplicado.",
+    "VID_DIRECT_CODE_CREDENTIAL_IN_PROPOSAL": "A proposta parece conter uma senha ou uma chave; nada foi aplicado.",
+    "VID_DIRECT_CODE_NO_INTONATION": "A entonação desta gravação não pôde ser calculada neste computador, então o diretor não pode começar.",
+    "VID_DIRECT_ENVIRONMENT_OFF": "O ambiente em que o diretor roda está desligado; nada foi aplicado."
+  },
+  "same_as_english": []
+}

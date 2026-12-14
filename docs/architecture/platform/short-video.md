@@ -308,6 +308,8 @@ Updated on 2026-11-07 by V3a-2.
 
 2026-11-27: P9-a3, the text a scan found is explained by a model only when the person presses "Explain the text found" (`docs/decisions/2026-11-27-p9a3-media-explain.md`), limit L83
 
+2026-12-14: VQ-P8e, `video-direct`: the director skill proposes the edit at the caption review on the person's press of "Propose the edit" (`docs/decisions/2026-12-14-vq-p8e-director-op.md`), limit L86; the `prosody` side step computes the intonation after `transcribe`
+
 2026-11-26: P1b, `captions-edit` places and removes transitions (`transition` op, `transitions_current`, `transition_lost`), and the review marks the words that open a shot (`docs/decisions/2026-11-26-p1a-transitions.md`)
 
 2026-11-27: P2a, `captions-edit` chooses the caption block and its position, the zoom and a font per role for one video (`caption`, `zoom`, `font` ops, `--caption-block`, `edl.captions.block`; `docs/decisions/2026-11-27-p2a-video-choices.md`, draft)

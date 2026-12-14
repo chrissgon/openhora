@@ -232,9 +232,33 @@ def _where(ctx: dict, task: dict, state: dict):
     raise core.OpsError(WAITING_ONLY, 1)
 
 
-def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None) -> dict:
+ALL_MODES = ("review", "draft", "gate")
+
+
+def read_state(media_store, rid: str) -> tuple:
+    """(edited transcript, review) of the recording as they stand now: the stored files (or the start of each), the review reconciled with the words. `captions.CaptionError` when one cannot be read."""
+    transcript = _json(media_store, rid, TRANSCRIPT)
+    read_edited = captions.check_edited(_json(media_store, rid, EDITED, default=captions.start_edited(transcript)))
+    return read_edited, captions.reconcile(read_edited, captions.check_review(_json(media_store, rid, REVIEW, default=captions.new_review())))
+
+
+def edit_kwargs(ctx: dict, media_store, rid: str) -> dict:
+    """The keyword arguments `captions.apply_edits` takes besides the documents, the edits and the revision, as the project and the checkout give them (the retakes and beats of the proposal, the
+    renderer's limits, the checkers of an added animation and of the caption blocks, the candidates of the media set, the fonts and the sound library). ONE function for the person's edit (`edit`)
+    and for the director's proposal (runtime/ops_media_direct.py), so that the two can never be checked by different rules. A `captions.CaptionError` is raised as it is; `core.OpsError` for a file
+    that cannot be read."""
+    cfg = ctx["cfg"]
+    proposal_edl, proposal_beats = _json(media_store, rid, PROPOSAL_EDL), _json(media_store, rid, PROPOSAL_BEATS)
+    return dict(proposals=captions.retake_ranges(proposal_edl), beats={r["beat"] for r in proposal_beats.get("report") or [] if r.get("preset")},
+                slots={s["slot"] for s in proposal_beats.get("slots") or []}, limits=_limits(media_store.root()),
+                animate=media_animation.checker(ctx), stock=_candidates(cfg["data_dir"], rid),
+                caption_blocks=media_animation.caption_blocks(ctx), zoom_defaults=_zoom_defaults(media_store.root()), font_ids=_font_ids(media_store.root()), audio_items=_audio_kinds(cfg))
+
+
+def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None, modes=ALL_MODES) -> dict:
     """Apply `edits` (the closed objects of runtime/captions.py, in the numbering of the revision the person read) to the captions of the video of `task_id`.
-    Returns {"task", "mode", "applied": counts, "answered": the decision's id or None}. core.OpsError for every refusal, with nothing written."""
+    Returns {"task", "mode", "applied": counts, "answered": the decision's id or None}. core.OpsError for every refusal, with nothing written. `modes` are the places the edit may answer: a caller
+    that must never answer a draft or a delivery decision (the director's proposal, runtime/ops_media_direct.py) gives `("review",)`, and any other place is refused `not_at_review` before anything is read."""
     store, cfg = ctx["store"], ctx["cfg"]
     task = core._stored(ctx, store.task_get, task_id)
     if not store.is_step_task(task) or task.get("step_kind") != KIND:
@@ -244,6 +268,8 @@ def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None) -> 
     except steps.StepFailure:
         raise core.OpsError("the state of this task cannot be read", 1) from None
     mode, item = _where(ctx, task, state)
+    if mode not in modes:
+        raise core.OpsError("not_at_review: this edit is taken only while the video waits at the caption review", 1)
     with contextlib.ExitStack() as held:
         if mode == "gate":
             held.enter_context(ops_step_effects.resolution_guard(ctx, item))
@@ -251,17 +277,9 @@ def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None) -> 
         rid = (task.get("step_args") or {}).get("media")
         if not isinstance(rid, str):
             raise core.OpsError("this task names no recording", 1)
-        transcript = _json(media_store, rid, TRANSCRIPT)
         try:
-            read_edited = captions.check_edited(_json(media_store, rid, EDITED, default=captions.start_edited(transcript)))
-            read_review = captions.reconcile(read_edited, captions.check_review(_json(media_store, rid, REVIEW, default=captions.new_review())))
-            proposal_edl, proposal_beats = _json(media_store, rid, PROPOSAL_EDL), _json(media_store, rid, PROPOSAL_BEATS)
-            edited, review, counts = captions.apply_edits(
-                read_edited, read_review, edits, revision=revision, proposals=captions.retake_ranges(proposal_edl),
-                beats={r["beat"] for r in proposal_beats.get("report") or [] if r.get("preset")},
-                slots={s["slot"] for s in proposal_beats.get("slots") or []}, limits=_limits(media_store.root()),
-                animate=media_animation.checker(ctx), stock=_candidates(cfg["data_dir"], rid),
-                caption_blocks=media_animation.caption_blocks(ctx), zoom_defaults=_zoom_defaults(media_store.root()), font_ids=_font_ids(media_store.root()), audio_items=_audio_kinds(cfg))
+            read_edited, read_review = read_state(media_store, rid)
+            edited, review, counts = captions.apply_edits(read_edited, read_review, edits, revision=revision, **edit_kwargs(ctx, media_store, rid))
         except captions.CaptionError as e:
             raise core.OpsError(f"refused: {e.code} {e.field}".strip(), 1) from None
         if _content(edited, review) == _content(read_edited, read_review):
@@ -361,6 +379,8 @@ def view(ctx: dict, task_id: int) -> dict:
     drawn = _draft_of(media_store, rid, state, mode)
     command = core._command("audio-import", ctx["cfg"]["project"], uv=False, file="<path of the sound file>", kind="<music or sfx>", licence="<your own words>", confirm=True)
     found = {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown, "audio_import": command, "draft": drawn}
+    import ops_media_direct      # inside the function: ops_media_direct imports this module, so a module-level import would be circular
+    found["director"] = ops_media_direct.view_part(ctx, media_store, rid, mode, read_review)      # VQ-P8e: the button, the last proposal's marks and reasons (a read)
     hint = _starter_hint(ctx)
     if hint:      # VQ-P5-4a: the starter set is there to fetch; no key at all when there is nothing to say
         found["audio_starter"] = hint

@@ -30,8 +30,16 @@ ops_media_consent = st.load("ops_media_consent")
 RECORDING = ".workbench-local/video/recording"
 TRANSCRIPT, PROSODY = f"{RECORDING}/transcript.json", f"{RECORDING}/prosody.json"
 WORDS = {"words": [{"w": "hello", "t0": 0.0, "t1": 0.4}]}
-EDITED = {"words": [{"w": "hello", "t0": 0.0, "t1": 0.4}, {"w": "there", "t0": 0.5, "t1": 0.9}]}
-TONE = {"schema": 1, "emphasis": [{"t0": 0.0, "t1": 0.4, "word": "up"}]}
+def _row(i, loud=-20.0, emphasis=False):
+    return {"i": i, "pitch": "mid", "pitch_st": 0.0, "loud": "mid", "loud_db": loud, "rate": "mid", "pause_after_ms": 0, "emphasis": emphasis}
+
+
+def _word(index, text, start, end, origin):
+    return {"index": index, "text": text, "start": start, "end": end, "origin": origin, "edited": False}
+
+
+EDITED = {"schema_version": 1, "words": [_word(0, "hello", 0.0, 0.4, [0, 0]), _word(1, "there", 0.5, 0.9, [1, 1])], "segments": []}
+TONE = {"schema": 1, "words": [_row(0), _row(1)], "facts": {"words": 2, "voiced_words": 2, "unvoiced_words": 0, "emphasis_words": 0}}
 
 
 def dump(value) -> bytes:
@@ -125,6 +133,26 @@ def test_the_edited_transcript_is_the_one_handed_over_when_there_is_one(world, p
     store(world, **{"transcript_json": WORDS, "transcript_edited_json": EDITED, "prosody_json": TONE})
     ops_media_recording.bind(ctx_of(world), world["rid"], str(prepared))
     assert json.loads((prepared / TRANSCRIPT).read_text()) == EDITED
+    handed = json.loads((prepared / PROSODY).read_text())      # VQ-P8e: the intonation is numbered like the edited words
+    assert [r["i"] for r in handed["words"]] == [0, 1] and handed["words"][0]["pause_after_ms"] == 100
+
+
+def test_a_merged_edited_word_gets_its_loudest_origin_row_and_the_pause_is_computed_again(world, prepared):
+    consent(world)
+    merged = {"schema_version": 1, "segments": [], "words": [_word(0, "helloGood", 0.0, 0.9, [0, 1]), _word(1, "end", 1.0, 1.2, [2, 2])]}
+    tone = {"schema": 1, "words": [_row(0, -30.0), _row(1, -10.0, True), _row(2, -25.0)], "facts": {"words": 3}}
+    store(world, **{"transcript_json": WORDS, "transcript_edited_json": merged, "prosody_json": tone})
+    ops_media_recording.bind(ctx_of(world), world["rid"], str(prepared))
+    rows = json.loads((prepared / PROSODY).read_text())["words"]
+    assert [r["i"] for r in rows] == [0, 1] and rows[0]["loud_db"] == -10.0 and rows[0]["emphasis"] is True and rows[0]["pause_after_ms"] == 100 and rows[1]["pause_after_ms"] == 0
+
+
+def test_an_edited_transcript_the_intonation_cannot_match_is_refused_and_nothing_is_copied(world, prepared):
+    consent(world)
+    store(world, **{"transcript_json": WORDS, "transcript_edited_json": EDITED, "prosody_json": {"schema": 1, "words": [_row(0)], "facts": {}}})
+    with pytest.raises(ops_core.OpsError) as refused:
+        ops_media_recording.bind(ctx_of(world), world["rid"], str(prepared))
+    assert str(refused.value).startswith("recording_unreadable:") and not prepared.exists()
 
 
 def test_the_names_the_binding_reads_are_a_closed_tuple_of_the_stores_names():

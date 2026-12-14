@@ -44,7 +44,10 @@ SENDERS = (("ops_media_phone", "_caption_text", "messaging-captions"),
            ("ops_media_preview", "video_draft_preview", "messaging-preview"),
            ("ops_media_phone", "_preview_held", "messaging-preview"),
            ("ops_media_scan_explain", "_render_consent", "render-ocr"),
-           ("ops_media_recording", "bind", "transcript"))      # every call of require in runtime/ (module, enclosing function, first purpose), kept equal by a test
+           ("ops_media_recording", "bind", "transcript"),
+           ("ops_media_direct", "video_direct", "transcript"),
+           ("ops_media_stock", "video_media_find", "transcript"),
+           ("ops_media_websearch", "video_media_websearch", "transcript"))      # every call of require in runtime/ (module, enclosing function, first purpose), kept equal by a test
 CHANNEL = "messaging"
 
 

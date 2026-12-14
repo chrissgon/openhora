@@ -103,7 +103,7 @@ def test_an_engine_that_cannot_draft_skips_the_draft_and_the_render_calls_and_re
     assert state["steps"]["draft"] == {"status": "skipped", "at": state["steps"]["draft"]["at"], "result": {"code": "draft_unsupported", "field": "draft"}}
     assert state["steps"]["draft-review"]["status"] == "done" and state["steps"]["draft-review"]["result"] == {"waived": True}
     engine, folder = world["engine"], media.folder_of(world["data"], world["rid"])
-    assert [c["verb"] for c in engine.calls if c["verb"] != "draft"][5:] == ["base", "align", "check", "render", "cover", "verify", "scan"]
+    assert [c["verb"] for c in engine.calls if c["verb"] != "draft"][6:] == ["base", "align", "check", "render", "cover", "verify", "scan"]
     [render] = engine.of("render")
     assert render["args"] == ["--edl", os.path.join(folder, "edl.json"), "--beats", os.path.join(folder, "beats.json"), "--in", os.path.join(folder, "raw.mp4"), "--out", folder,
                               "--platform-file", flag(render["args"], "--platform-file"), "--vocabulary", flag(render["args"], "--vocabulary")]

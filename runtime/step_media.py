@@ -8,6 +8,9 @@
   take            reads the post (its `- Network:` line gives the platform, which must have a video entry, and it must hold a script) and binds the recording
                   to this task
   transcribe      the transcriber's `transcribe` verb on the recording (dtw timestamps)
+  prosody         a side step (VQ-P8e, the maintainer's answer to STOP-4: always, on this computer): the transcriber's `prosody` verb on the recording and its raw transcript, `prosody.json`, the
+                  intonation as closed words and numbers; nothing leaves the computer, so no consent word is asked for computing it (the consent only decides whether a model reads it,
+                  runtime/ops_media_recording.py); a failure is `skipped` and `video-direct` then says the intonation could not be computed
   analyse         the renderer's `analyse` verb
   still           a side step: one frame of the recording for the review's face box, while the review is not passed
   retakes         the renderer's `base` on the transcript: the retakes found by rule, a proposal
@@ -82,7 +85,7 @@ import workcopy  # noqa: E402
 
 KEYS = ("media", "post")
 GATE_STEP = "deliver"
-ORDER = ("take", "transcribe", "analyse", "still", "retakes", "align-proposal", "review", "remap", "base", "align", "check",
+ORDER = ("take", "transcribe", "prosody", "analyse", "still", "retakes", "align-proposal", "review", "remap", "base", "align", "check",
          "draft", "draft-review", "render", "cover", "verify", "preview", "scan", "document", GATE_STEP)
 DEFAULT_TRANSCRIBER_MODEL = "small"      # the model a project that names none transcribes with: a name pinned in providers/transcriber/models.json (the maintainer's word is pending)
 DEFAULT_LANGUAGE = "pt"                  # whisper's code for pt-BR; the project's `media.language` when set (OPEN-8)
@@ -128,6 +131,7 @@ STILL_BEFORE_SPEECH_MS = 300
 STILL_EDGE_MS = 100
 VOCABULARY = "shared/references/video-presets.json"
 TRANSCRIPT, ANALYSIS, EDITED, REVIEW = "transcript.json", "analysis.json", "transcript.edited.json", "review.json"
+PROSODY, DIRECT = "prosody.json", "direct.json"      # VQ-P8e: the intonation of the recording (= media.WORK_NAMES) and the record of the director's last proposal (runtime/ops_media_direct.py)
 PROPOSAL_EDL, PROPOSAL_BEATS, EDL, BEATS = "proposal.edl.json", "proposal.beats.json", "edl.json", "beats.json"
 RENDER_JSON, VERIFY_JSON = "render.json", "verify.json"
 SCAN_JSON, SCAN_MEDIA = "render-scan.json", "render-media-scan.json"      # VQ-P9b-2: what the scan of the finished render read (the contract P9b-3 reads), and the lines P9-a read in the pictures, handed to it as declared
@@ -136,7 +140,7 @@ SCAN_CODES = ("text_found", "qr_link", "qr_action", "qr_text", "qr_unreadable", 
 SCAN_LINE_MAX, SCAN_LINES_MAX, SCAN_QR_MAX, SCAN_QR_TEXT_MAX = 160, 8, 4, 120      # = _scan.LINE_MAX, the answer's 8 lines, _scan.QR_MAX, _scan.QR_TEXT_MAX
 SCAN_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9]{1,11}")
 SCAN_FRAMES_MAX = 10 ** 7
-TIMEOUTS = {"transcribe": 1800 + 120, "analyse": 900 + 60, "retakes": 300, "align-proposal": 300, "base": 300, "align": 300,
+TIMEOUTS = {"transcribe": 1800 + 120, "prosody": 300 + 60, "analyse": 900 + 60, "retakes": 300, "align-proposal": 300, "base": 300, "align": 300,
             "check": 300, "draft": 900 + 300 + 120, "render": 2400 + 300, "cover": 300, "still": 300, "verify": 300, "preview": 1200, "scan": 600 + 60}
 # `draft` 900 + 300 + 120 s: the renderer's own draft limit (900 s), plus the `draft-verify` job (300 s, as the render's own pattern 2400 + 300 adds for its verify), plus the container's start and the copy-out
 # of the file (120 s). Measured in the renderer's image at 8 cores on the real-size case: the draft took 230.9 s and the render 705.1 s (0.33), and 0.37 on the short case; the limit is about five times the
@@ -452,6 +456,21 @@ def _transcribe(ctx: steps.Context, state: dict) -> dict:
     doc = _json(store, rid, TRANSCRIPT)
     if not isinstance(doc, dict) or not isinstance(doc.get("words"), list) or not doc["words"]:
         raise steps.StepFailure("transcript_invalid", "transcript")
+    return {"words": len(doc["words"])}
+
+
+def _prosody_due(state: dict) -> bool:
+    return steps.step_status(state, "transcribe") == "done" and steps.step_status(state, "review") != "done"
+
+
+def _prosody(ctx: steps.Context, state: dict) -> dict:
+    """The intonation of the recording, computed on this computer from the RAW transcript (the provider checks one row for each raw word, keyed by the index). Answers the number of rows only."""
+    store, _, rid = _handles(ctx)
+    raw, transcript = _asked(store.raw, rid), _asked(store.path, rid, TRANSCRIPT)
+    _call(ctx, "transcriber:speech", "prosody", ["--in", raw, "--transcript", transcript, "--out", _asked(store.path, rid, PROSODY, False), "--timeout", "300", "--max-seconds", "300"])
+    doc = _json(store, rid, PROSODY)
+    if not isinstance(doc, dict) or not isinstance(doc.get("words"), list) or not doc["words"]:
+        raise steps.StepFailure("prosody_invalid", "prosody")
     return {"words": len(doc["words"])}
 
 
@@ -1425,13 +1444,13 @@ def _cleaner(*names):
     return clean
 
 
-CLEANUP = {"transcribe": (TRANSCRIPT,), "analyse": (ANALYSIS,), "still": (STILL_PATTERN,), "retakes": (PROPOSAL_EDL,),
+CLEANUP = {"transcribe": (TRANSCRIPT, PROSODY), "prosody": (PROSODY,), "analyse": (ANALYSIS,), "still": (STILL_PATTERN,), "retakes": (PROPOSAL_EDL,),
            "draft": (DRAFT_PATTERN, DRAFT_JSON, DRAFT_APPROVED),      # VQ-P11: a draft of an edit that starts over goes with it, with its record and the word on it
-           "align-proposal": (PROPOSAL_BEATS, EDITED, REVIEW, AUDIO_APPROVED),      # new words start the review over (and the sounds' approval with it)
+           "align-proposal": (PROPOSAL_BEATS, EDITED, REVIEW, AUDIO_APPROVED, DIRECT),      # new words start the review over (and the sounds' approval and the director's record with it)
            "base": (EDL,), "align": (BEATS,), "render": (RENDER_PATTERN, RENDER_JSON), "cover": (COVER_PATTERN,), "verify": (VERIFY_JSON,),
            "preview": (PREVIEW_PATTERN,), "scan": (SCAN_JSON, SCAN_MEDIA)}
 
-EXECUTORS = {"take": _take, "transcribe": _transcribe, "analyse": _analyse, "still": _still, "retakes": _retakes, "align-proposal": _align_proposal,
+EXECUTORS = {"take": _take, "transcribe": _transcribe, "prosody": _prosody, "analyse": _analyse, "still": _still, "retakes": _retakes, "align-proposal": _align_proposal,
              "remap": _remap, "base": _base, "align": _align, "check": _check, "draft": _draft, "render": _render, "cover": _cover, "verify": _verify,
              "preview": _preview, "scan": _scan, "document": _document}
 
@@ -1443,7 +1462,7 @@ KIND = steps.register(steps.Kind(
     decisions={"review": _review_decision, "draft-review": _draft_review_decision},
     stop_rules={"draft-review": steps.StopRule(due=_draft_review_due, back=("remap", DRAFT_BACK), ready=_draft_ready, verdict_line=DRAFT_VERDICT_LINE)},
     restarts={("render", "draft_missing"): "remap", ("render", "draft_changed"): "remap", ("render", "draft_not_approved"): "remap"},      # the person's word on a draft that is gone or no longer the edit's: a new draft, not a failure
-    side_steps={"still": _still_due, "draft": _draft_due, "preview": _preview_due, "scan": _scan_due},
+    side_steps={"still": _still_due, "prosody": _prosody_due, "draft": _draft_due, "preview": _preview_due, "scan": _scan_due},
     cleanup={name: _cleaner(*names) for name, names in CLEANUP.items()},
     gates={GATE_STEP: steps.Gate(word=deliver_document.WORD, open=_open, redo="remap")},
     footprint=lambda args: (),

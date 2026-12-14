@@ -23,9 +23,9 @@ FRESH = "0123456789abcdef"
 
 def test_the_kind_registers_in_vd10s_order_with_the_gate_redoing_remap_and_no_footprint_and_not_unattended():
     kind = steps.kind_of("media")
-    assert kind.order == ("take", "transcribe", "analyse", "still", "retakes", "align-proposal", "review", "remap", "base", "align", "check",
+    assert kind.order == ("take", "transcribe", "prosody", "analyse", "still", "retakes", "align-proposal", "review", "remap", "base", "align", "check",
                           "draft", "draft-review", "render", "cover", "verify", "preview", "scan", "document", "deliver")
-    assert kind.stops == ("review", "draft-review") and set(kind.side_steps) == {"still", "draft", "preview", "scan"} and kind.unattended is False and kind.effectful == ()
+    assert kind.stops == ("review", "draft-review") and set(kind.side_steps) == {"still", "prosody", "draft", "preview", "scan"} and kind.unattended is False and kind.effectful == ()
     assert kind.gates["deliver"].redo == "remap" and kind.gates["deliver"].word == "deliver" and kind.footprint({"media": FRESH, "post": POST}) == ()
 
 
@@ -56,7 +56,7 @@ def test_the_default_model_is_a_name_pinned_with_a_sha256_in_the_transcribers_ta
 
 def test_a_full_run_stops_at_the_review_and_after_continue_at_the_deliver_gate_with_the_hash_of_the_written_document(world):
     task = to_review(world)
-    assert [c["verb"] for c in world["engine"].calls] == ["transcribe", "analyse", "still", "base", "align"]
+    assert [c["verb"] for c in world["engine"].calls] == ["transcribe", "prosody", "analyse", "still", "base", "align"]
     [review] = open_items(world, task)
     assert review["kind"] == "question" and review["title"] == "Check the captions" and "words were transcribed" in review["body"]
     assert "Edit the captions, then continue." in review["body"] and "Aster" not in review["body"]
@@ -128,8 +128,8 @@ def test_the_steps_after_the_review_call_the_engine_with_their_arguments_and_wri
     engine = world["engine"]
     folder = media.folder_of(world["data"], world["rid"])
     platform = os.path.join(os.path.dirname(ops_step_seams.__file__), "..", "shared", "references", "platforms", "instagram.json")
-    assert [c["verb"] for c in engine.calls][5:] == ["base", "align", "check", "draft", "render", "cover", "verify", "scan"]
-    base, align, check, _draft, render, cover, verify, _scan = engine.calls[5:]      # VQ-P11-2: the fake engine cannot draft, so the draft is asked and skipped, and the rest is as it was
+    assert [c["verb"] for c in engine.calls][6:] == ["base", "align", "check", "draft", "render", "cover", "verify", "scan"]
+    base, align, check, _draft, render, cover, verify, _scan = engine.calls[6:]      # VQ-P11-2: the fake engine cannot draft, so the draft is asked and skipped, and the rest is as it was
     assert base["args"][:8] == ["--transcript", os.path.join(folder, "transcript.edited.json"), "--analysis", os.path.join(folder, "analysis.json"),
                                 "--out", os.path.join(folder, "edl.json"), "--retakes", "propose"] and "--confirm" not in base["args"]
     assert flag(align["args"], "--edl") == os.path.join(folder, "edl.json") and flag(align["args"], "--out") == os.path.join(folder, "beats.json")

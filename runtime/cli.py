@@ -43,6 +43,7 @@ Usage:
   python3 runtime/cli.py video-media-websearch --project <dir> --task <id> [--confirm]
   python3 runtime/cli.py video-media-approve-asset --project <dir> --task <id> --slot <id> --sha256 <sha256> [--confirm-digits <12 hex digits>]
   python3 runtime/cli.py video-media-scan-explain --project <dir> --task <id> [--confirm] [--render]
+  python3 runtime/cli.py video-direct --project <dir> --task <id> [--revise <your words> | --revise-file <path>]
   python3 runtime/cli.py media-remove --project <dir> --media <id> [--confirm]
   python3 runtime/cli.py reference-add --project <dir> --link <url>
   python3 runtime/cli.py reference-video --project <dir> --reference <id> [--confirm]
@@ -283,6 +284,10 @@ video-media-scan-explain explains the text and QR codes the scan found in the pi
           sends nothing and prints the text that would be sent and the model that would receive it (and that model's company); with --confirm that model runs (it costs model money) and its
           explanation is kept next to the scan, as text that nobody checked. Only text read from pictures found on stock libraries and the web is sent; a picture, a frame, the search words and
           anything of the recording never are. With --render it explains the text read from the finished render instead, only when media.consent lists render-ocr.
+video-direct asks the director for the edit of a new video that waits at the caption review (--task <id>). It costs model money: up to 4 runs, each at most 15 minutes and 1.00 USD. It runs only when
+          media.consent lists transcript and intonation (accepted). The model gets the words of the recording and when each was said, their intonation as closed words and numbers, the script, four figures
+          of the video identity, the sound library's ids and descriptions and the font list; never a picture, a frame or any audio. What it proposes is checked by code and written into the caption review
+          as one change that you can edit or remove; nothing is approved for you. With --revise <your words> (or --revise-file <path>) it revises its own last proposal.
 media-remove removes a recording from the media store for good (--media <id>, from media-list): the recording, its transcript,
           its work files, its still and its delivered video. Without --confirm it removes nothing and prints what would go (its
           size, its files, the tasks that named it); with --confirm it removes it. It is refused while a task that has not ended

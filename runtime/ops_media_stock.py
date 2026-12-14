@@ -45,6 +45,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import captions  # noqa: E402
 import deliver_document  # noqa: E402
+import direct_record  # noqa: E402
 import media  # noqa: E402
 import media_animation  # noqa: E402
 import audio_set  # noqa: E402
@@ -52,6 +53,7 @@ import media_stock  # noqa: E402
 import operations  # noqa: E402
 import ops_config  # noqa: E402
 import ops_core as core  # noqa: E402
+import ops_media_consent  # noqa: E402
 import ops_media_edit  # noqa: E402
 import ops_step_seams  # noqa: E402
 import phrases  # noqa: E402
@@ -354,6 +356,16 @@ def _task(ctx: dict, task_id):
     return task, rid, state
 
 
+def _director_words(store, rid: str, slots) -> bool:
+    """Whether a send of `slots` carries search words the director's last proposal set (runtime/direct_record.py): words a model wrote from the recording. A record that is not there or not the form
+    the director writes is none. A read."""
+    try:
+        record = direct_record.check_record(json.loads(store.read(rid, step_media.DIRECT).decode("utf-8")))
+    except (ops_step_seams.StepServiceError, ValueError, UnicodeDecodeError, RecursionError):
+        return False
+    return direct_record.owns_search(record, slots)
+
+
 def _at_review(ctx: dict, task: dict, state: dict) -> None:
     """The media set is chosen while the video waits at the caption review, or after the media set stopped a Continue (`ops_media_edit.stock_repair`): a refusal otherwise."""
     if ops_media_edit.stock_repair(task, state):      # a check only: the writes below call `ops_media_edit.reopen` once they have passed theirs
@@ -542,6 +554,8 @@ def video_media_find(project: str, task_id, confirm=False, channel=None) -> dict
         raise _fail("no_slots", "no slot has search words and the choice stock: give a slot its words (slot_search) and choose stock for it")
     if len(slots) > media_stock.MAX_SLOTS:
         raise _fail("too_many_slots", f"at most {media_stock.MAX_SLOTS} slots take a picture from the media set")
+    if _director_words(store, rid, slots):      # VQ-P8e: words a model wrote from the recording go to a library only with the consent for the transcript (decision P6)
+        ops_media_consent.require(ctx, ["transcript"])
     root = ctx["root"]
     serving = {s["slot"]: [n for n in names if s["want"] in ((media_stock.source_data(root, n) or {}).get("kinds") or [])] for s in slots}
     calls = sum(len(v) for v in serving.values())
