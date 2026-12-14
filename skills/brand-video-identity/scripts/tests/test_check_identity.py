@@ -19,7 +19,7 @@ from facts_kit import CUT_RATES, vid, write  # noqa: E402
 SCRIPT = Path(__file__).resolve().parents[1] / "check_identity.py"
 SPEC = agg.load_tokens()
 FAMILY_OF = {"cuts.": "Pacing", "transitions.": "Pacing", "speech.wpm": "Pacing", "speech.first_word_s": "Pacing", "speech.words_first_3s": "Hook",
-             "format.": "Hook", "speech.": "Captions", "captions_on_screen": "Captions", "motion.": "Motion", "zoom.": "Motion", "colour.": "Colour",
+             "format.": "Hook", "speech.": "Captions", "captions_on_screen": "Captions", "motion.": "Motion", "zoom.": "Motion", "colour.": "Colour", "audio.": "Sound",
              "source.": "Length"}
 
 
@@ -325,3 +325,23 @@ def test_figures_in_sources_and_assumptions_and_the_header_are_free(good):
     aggregate, identity, doc = good
     free = doc.replace("## Assumptions\nnone\n", "## Assumptions\nAssumption: the 2026 refs are the latest 5.\n").replace("Own videos: 0", "Own videos: 0\nRun again after about 5 published videos.")
     assert chk.check_doc(free, identity, aggregate) == []
+
+
+def test_a_negative_level_is_a_figure_and_a_wrong_sign_is_caught(tmp_path):
+    for i in range(4):
+        write(tmp_path / "facts", vid(i + 1), "reference", audio__bed_db_under_voice=-31.5)
+    aggregate = agg.aggregate(tmp_path / "facts")
+    identity = identity_of(aggregate)
+    assert identity["tokens"]["audio.bed_db_under_voice"]["value"] == -31.5
+    doc = doc_of(identity, aggregate)
+    assert "-31.5 (audio.bed_db_under_voice, reference, n=4)" in doc
+    assert chk.check_json(identity, aggregate, SPEC) == [] and chk.check_doc(doc, identity, aggregate) == []
+    wrong = doc.replace("-31.5 (audio.bed_db_under_voice", "31.5 (audio.bed_db_under_voice")
+    assert has(chk.check_doc(wrong, identity, aggregate), "audio.bed_db_under_voice is 31.5 here, -31.5 in the JSON")
+
+
+def test_the_sound_section_is_required_and_sits_in_the_template():
+    assert "Sound" in chk.FAMILIES and chk.FAMILIES.index("Sound") == chk.FAMILIES.index("Colour") + 1
+    template = (Path(__file__).resolve().parents[2] / "assets" / "video-identity.template.md").read_text(encoding="utf-8")
+    assert "## Sound" in template and all(t["key"] in template for t in SPEC["tokens"] if t["key"].startswith("audio."))
+    assert template.index("## Colour") < template.index("## Sound") < template.index("## Length")

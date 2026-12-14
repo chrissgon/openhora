@@ -11,7 +11,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Video identity
@@ -117,4 +117,5 @@ A closing question, when there is one, is the last line.
 - The caption band is a heuristic and some videos have none; the zoom is often `unknown` because the measuring image has no stabiliser filter. A missing fact is `unknown`, never 0.
 - The subtitle cues are the platform's own caption track, not the captions burned into the picture. The cue figures suggest a caption size; they do not describe what is drawn.
 - A platform may give subtitles only for a language it was asked for; a video with no subtitles carries no speech facts, and the token is `unknown` if fewer than 3 videos have them.
+- The sound tokens measure the background left after a 2023 model removes the voice: music and effects come out together, a strong beat can count as an effect, a duck deeper than about 8 dB reads shallower, and a bed quieter than -45 LUFS is not heard. They are signed: a level is negative in LUFS, and a ducking below 0 is real. A video with no sound has them `unknown`.
 - A person with no published video gets an identity that describes the references, not the person; the document says so and says when to run again.

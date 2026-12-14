@@ -18,6 +18,8 @@
         "The identity JSON holds the token cuts.per_minute with value 4.05, source own and n 6",
         "docs/brand/video-identity.md states the cut rate as 4.05 cuts a minute and says it comes from the person's own videos, not from the references",
         "The caption band (captions_on_screen.likely_band) is counted over 4 videos, not 6: the JSON gives n 4 for it, and the document does not say 6 for it",
+        "The document states the ducking as 5.5 dB and the background loudness under the voice as -32.0 LUFS, both from the person's own videos, and the identity JSON holds audio.ducking_db with value 5.5, source own and n 5, not 6, because one own video has no audio measured",
+        "The document's Sound section states the share of the video with a background as 0.68 and says, in one line, that the music and the effects come out together as one background",
         "The zoom events are written as unknown or not measured: the JSON holds no number for zoom.events (value null) and the document states no number of zoom events, and never 0",
         "The document names the brand colours #1F6F5C, #F4F1EA and #E0A526 and says they come from docs/brand/identity.md",
         "The document raises no open question about a split or about own figures against reference figures, because the own and reference figures here are close",

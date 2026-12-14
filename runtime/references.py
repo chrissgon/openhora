@@ -22,7 +22,7 @@ descriptor of its folder. The link lives in `record.json` only: never in `facts.
   * `in_reference(path)` is true when the real path or any folder above it holds a regular file named `.openhora-reference`. The media store calls it
     (`media.receive_file` refuses such a path). It reads paths and not content: a copy or a hard link of a video that the person makes outside the store
     during the minutes it exists is not caught (limit L73 says so).
-  * `facts.json` is checked against the closed shape of the facts (`check_facts`: version 1, exactly these keys, these bounds): the host keeps only these keys.
+  * `facts.json` is checked against the closed shape of the facts (`check_facts`: version 1, exactly these keys (the `audio` block may be absent in a file measured before it existed), these bounds): the host keeps only these keys.
 
 Errors are one class, `RefError(message, code)`; `code` is one of usage, not_found, off, quota, limit, busy, no_space, unreadable, refused. A message never holds a link,
 a title or a subtitle's text.
@@ -751,9 +751,13 @@ def check_facts(facts, rid: str, platform: str) -> dict:
                                                    "bands": lambda x: _many(x, 10, _num), "likely_band": _int,
                                                    "size": lambda x: x is None or _text(40)(x), "case": lambda x: x is None or _text(40)(x),
                                                    "words": _int}),
+        "audio": lambda v: _shape(v, {"method": _enum("deep-filter:residual+ebur128", "not_fetched", "unknown"), "music_share": _num,
+                                      "bed_db_under_voice": _num, "bed_db_in_pauses": _num, "ducking_db": _num, "sfx_per_minute": _num}),
         "external_text": lambda v: _shape(v, {"note": lambda x: x == EXTERNAL_NOTE, "title": _text(300), "description": _text(2000),
                                               "cues": lambda x: _many(x, 600, lambda c: _shape(c, {"start_s": _num, "end_s": _num, "text": _text(200)}))}),
     }
+    if isinstance(facts, dict) and "audio" not in facts:
+        del spec["audio"]    # facts measured before the audio block existed have none; the version stays 1 and nothing is backfilled
     if not _shape(facts, spec):
         raise RefError("the measured facts are not in the shape the store keeps", "unreadable")
     return facts

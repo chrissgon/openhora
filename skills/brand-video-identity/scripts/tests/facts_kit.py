@@ -22,6 +22,8 @@ def facts(vid: str, kind: str, cuts_pm=4.0, wpm=179.0, hard=10, soft=0, fade=0, 
         "zoom": {"method": "unknown", "events": None, "scale_max": None},
         "colour": {"method": "ffmpeg:signalstats", "luma_mean": 120.0, "saturation_mean": 15.0, "palette": ["#112233"]},
         "captions_on_screen": {"method": "heuristic:edge-band", "bands": [], "likely_band": band, "words": None},
+        "audio": {"method": "deep-filter:residual+ebur128", "music_share": 0.9, "bed_db_under_voice": -31.5, "bed_db_in_pauses": -25.0, "ducking_db": 6.5,
+                  "sfx_per_minute": 4.0},
     }
     for path, value in over.items():
         node = body

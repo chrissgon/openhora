@@ -130,6 +130,21 @@ def test_the_upload_date_pattern_and_the_palette_pattern_agree():
         assert not accepted(facts)
 
 
+def test_the_audio_block_may_be_absent_in_a_file_measured_before_it_existed_and_only_then():
+    facts = base()
+    del facts["audio"]
+    assert accepted(facts) and "audio" not in SCHEMA["required"], "the version stays 1: an older file is still read"
+    facts["audio"] = None
+    assert not accepted(facts)
+    facts = base()
+    facts["audio"]["ducking_db"] = "6"
+    assert not accepted(facts)
+    facts = base()
+    facts["audio"]["extra"] = 1
+    assert not accepted(facts)
+    assert set(SCHEMA["properties"]["audio"]["required"]) == set(base()["audio"])
+
+
 # The facts the way `_measure.py` writes them.
 
 

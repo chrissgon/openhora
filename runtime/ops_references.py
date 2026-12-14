@@ -382,7 +382,7 @@ def reference_read(project: str, reference, channel=None) -> dict:
 EXPORT_FOLDER = (".workbench-local", "video", "facts")     # under the project's folder, git-ignored by the project's own rules
 EXPORT_NAME = re.compile(r"[0-9a-f]{16}\.json")
 EXPORT_KINDS = ("own", "reference")
-EXPORT_BLOCKS = ("source", "speech", "format", "cuts", "transitions", "motion", "zoom", "colour", "captions_on_screen")
+EXPORT_BLOCKS = ("source", "speech", "format", "cuts", "transitions", "motion", "zoom", "colour", "captions_on_screen", "audio")
 EXPORT_SCHEMA = 1
 WARNING_STRAY = ("the reference itself is gone; this removes only the copy of its numbers kept in the project, and nothing is removed until it is "
                  "confirmed")
@@ -409,6 +409,7 @@ KEEP_STRINGS = {
     "colour.method": {"enum": ["ffmpeg:signalstats", "not_fetched"]},
     "colour.palette[]": {"pattern": "^#[0-9a-f]{6}$"},
     "captions_on_screen.method": {"enum": ["heuristic:edge-band", "unknown", "not_fetched"]},
+    "audio.method": {"enum": ["deep-filter:residual+ebur128", "not_fetched", "unknown"]},
 }
 # Dropped: the tool's versions (the export is about the video, not the tool), every word of the platform (title, description, subtitle cues, the note on them)
 # and the two captions fields that the schema leaves as free text (up to 40 characters): `captions_on_screen.size` and `captions_on_screen.case`.
@@ -550,7 +551,8 @@ def reference_export(project: str, reference, kind, channel=None) -> dict:
             "kind": kind, "platform": _copy_fact(facts["platform"], "platform", counted),
             "measured_at": _copy_fact(facts["measured_at"], "measured_at", counted), "exported_at": references.stamp()}
     for name in EXPORT_BLOCKS:
-        body[name] = _copy_fact(facts[name], name, counted)
+        if name in facts:      # facts measured before the audio block existed have none: the copy has none either, and nothing is made up
+            body[name] = _copy_fact(facts[name], name, counted)
     if any(body[k] is _DROPPED for k in ("reference", "platform", "measured_at")):
         raise core.OpsError("the reference's facts are not in the closed shape the export keeps", 1)
     folder = _make_export_dir(ctx)
