@@ -21,6 +21,7 @@
     "VID_DIRECT_CODE_SKILL_UNFIT": "The video director skill in this checkout is not the one this version runs.",
     "VID_DIRECT_CODE_INVALID": "The director's answer was not a proposal the checker could read; nothing was applied.",
     "VID_DIRECT_CODE_CONFLICT": "The review changed while the proposal was being put in; nothing was applied. Press the button again.",
+    "VID_DIRECT_CODE_RECORD_LOST": "The edits were applied, but the director's marks and reasons could not be saved; the review holds the edits and shows no mark for them. Reload the review.",
     "VID_DIRECT_CODE_REVISE_CONFLICT": "What the director put in earlier cannot be taken out as it stands; nothing was applied.",
     "VID_DIRECT_CODE_CREDENTIAL_IN_PROPOSAL": "The proposal looks like it holds a password or a key; nothing was applied.",
     "VID_DIRECT_CODE_NO_INTONATION": "The intonation of this recording could not be computed on this computer, so the director cannot start.",

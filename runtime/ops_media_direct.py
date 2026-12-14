@@ -54,7 +54,6 @@ import media  # noqa: E402
 import ops_cancel  # noqa: E402
 import ops_contained  # noqa: E402
 import ops_core as core  # noqa: E402
-import ops_config  # noqa: E402
 import ops_media_consent  # noqa: E402
 import ops_media_edit  # noqa: E402
 import ops_media_recording  # noqa: E402
@@ -64,7 +63,6 @@ import ops_runs  # noqa: E402
 import ops_step_seams  # noqa: E402
 import path_rule  # noqa: E402
 import phrases  # noqa: E402
-import policy_widening  # noqa: E402
 import skill_meta  # noqa: E402
 import step_media  # noqa: E402
 import theme  # noqa: E402
@@ -90,12 +88,12 @@ IDENTITY_KEYS = ("cuts.per_minute", "audio.music_share", "audio.bed_db_under_voi
 FEEDBACK_MAX = 40      # the refusals a retry's feedback line lists
 LANGUAGES = {"en": "English", "pt-BR": "Brazilian Portuguese"}      # the language the director replies in; a tag with no entry gets English
 CODES = ("revise_twice", "revise_bad", "credential_in_revise", "not_at_review", "nothing_to_revise", "direct_skill_missing", "direct_skill_unfit", "direct_failed", "direct_cancelled",
-         "direct_invalid", "direct_conflict", "direct_revise_conflict", "credential_in_proposal", "recording_prosody_missing")      # the closed codes of this operation's own refusals
+         "direct_invalid", "direct_conflict", "direct_revise_conflict", "credential_in_proposal", "recording_prosody_missing", "direct_record_lost")      # the closed codes of this operation's own refusals
 PHRASE_FIELDS = frozenset({"model", "count", "runs", "minutes", "usd"})      # S4: the only fields a sentence of this operation is built from; a word of the recording, the script or the person is never one
 PHRASE_KEYS = ("VID_DIRECT_BUTTON", "VID_DIRECT_REVISE_BUTTON", "VID_DIRECT_SENT", "VID_DIRECT_DONE", "VID_DIRECT_NOT_APPLIED", "VID_DIRECT_FAILED", "VID_DIRECT_CANCELLED", "VID_DIRECT_SUPERVISED",
                "VID_DIRECT_MARK_SPOKEN", "VID_DIRECT_MARK_OWN", "VID_DIRECT_MARK_NEW", "VID_DIRECT_CODE_REVISE_TWICE", "VID_DIRECT_CODE_REVISE_BAD", "VID_DIRECT_CODE_CREDENTIAL_IN_REVISE",
                "VID_DIRECT_CODE_NOT_AT_REVIEW", "VID_DIRECT_CODE_NOTHING_TO_REVISE", "VID_DIRECT_CODE_SKILL_MISSING", "VID_DIRECT_CODE_SKILL_UNFIT", "VID_DIRECT_CODE_INVALID",
-               "VID_DIRECT_CODE_CONFLICT", "VID_DIRECT_CODE_REVISE_CONFLICT", "VID_DIRECT_CODE_CREDENTIAL_IN_PROPOSAL", "VID_DIRECT_CODE_NO_INTONATION", "VID_DIRECT_ENVIRONMENT_OFF")
+               "VID_DIRECT_CODE_CONFLICT", "VID_DIRECT_CODE_RECORD_LOST", "VID_DIRECT_CODE_REVISE_CONFLICT", "VID_DIRECT_CODE_CREDENTIAL_IN_PROPOSAL", "VID_DIRECT_CODE_NO_INTONATION", "VID_DIRECT_ENVIRONMENT_OFF")
 NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 SLOT_FILES = ("script.md", "video-identity.json", "current-proposal.json", "last-proposal.json")      # the names a run may be handed under SOURCES
 
@@ -144,8 +142,7 @@ def _scope() -> dict:
 def available(ctx: dict) -> bool:
     """Whether the review may offer the button: the consent holds both words and the skill is in the checkout and fit. A read; nothing is written."""
     try:
-        record = core._stored(ctx, ctx["store"].cursor_get, policy_widening.ACCOUNTS)      # the same read `require` makes; the send itself calls `require`, this only decides whether to show the button
-        if policy_widening.consent_missing(record, ctx["cfg"], ["transcript", "intonation"], ops_config._digest_key(ctx)):
+        if ops_media_consent.model_words_missing(ctx, ["transcript", "intonation"]):      # the very read `require` makes; the send itself calls `require`, this only decides whether to show the button
             return False
         _scope()
     except core.OpsError:
@@ -401,14 +398,19 @@ def _one_run(ctx: dict, rid: str, routing: dict, meta: dict, keys, identity: dic
         counts, timing = result["counts"], result["timing"]
         if result["status"] != "ok":
             return failed(result["failure"]["kind"], f"the run failed ({result['failure']['kind']})", counts, result["image_digest"], result.get("reported"))
-        number_of = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None      # noqa: E731
-        every = ops_runs._reported_usage(lab.reported_usage(dest), routing)
-        data = ops_media_websearch._read_file(result["cwd"], ANSWER, ANSWER_MAX)
-        check, credential = None, data is not None and bool(workcopy.scan(data))
-        if data is not None and not credential:      # an answer that looks like a credential is never checked, kept or handed to another run
-            check = _check_with_script(_write_check_files(prepared_dir, bound, world, data), os.path.join(prepared_dir, *SOURCES.split("/"), "script.md"))
-        cost = every.get("cost_usd", number_of("cost_usd", (int, float)) if routing["billing"] == "metered" else None)
-        tokens = every.get("tokens", number_of("total_tokens", int))
+        try:
+            number_of = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None      # noqa: E731
+            every = ops_runs._reported_usage(lab.reported_usage(dest), routing)
+            data = ops_media_websearch._read_file(result["cwd"], ANSWER, ANSWER_MAX)
+            check, credential = None, data is not None and bool(workcopy.scan(data))
+            if data is not None and not credential:      # an answer that looks like a credential is never checked, kept or handed to another run
+                check = _check_with_script(_write_check_files(prepared_dir, bound, world, data), os.path.join(prepared_dir, *SOURCES.split("/"), "script.md"))
+            cost = every.get("cost_usd", number_of("cost_usd", (int, float)) if routing["billing"] == "metered" else None)
+            tokens = every.get("tokens", number_of("total_tokens", int))
+        except Exception as e:      # the run row never stays `running` here either; the error is recorded by its type only
+            print(f"video direction: internal error {type(e).__name__}", file=sys.stderr)
+            failed("internal", f"internal error {type(e).__name__}")
+            raise _fail("direct_failed", phrases.text("VID_DIRECT_FAILED", cfg)) from None
         finish(status="ok", attempts=counts["attempts"], cost_usd=cost, tokens=tokens, duration_ms=number_of("duration_ms", int), skill_loaded=ops_runs._skill_loaded(timing, SKILL),
                image_digest=result["image_digest"], redactions=ops_runs._count(counts.get("redactions")))
         return {"status": "ok", "answer": data if check is not None else None, "check": check, "bound": bound, "cost": cost, "tokens": tokens, "credential": credential}
@@ -435,7 +437,7 @@ def _candidates(answer: dict, check: dict, words: list):
     edits = answer["edits"] if isinstance(answer, dict) and isinstance(answer.get("edits"), list) else []
     numbers = direct_record.animation_numbers(edits)
     refused = [{"index": e.get("index"), "op": (edits[e["index"]].get("op") if isinstance(e.get("index"), int) and 0 <= e["index"] < len(edits) and isinstance(edits[e["index"]], dict) else None),
-                "code": e.get("code"), "field": e.get("field")} for e in check["errors"] if isinstance(e, dict)]
+                "code": e.get("code"), "field": direct_record.refusal_field(e.get("code"), e.get("field"))} for e in check["errors"] if isinstance(e, dict)]
     bad = {r["index"] for r in refused if isinstance(r["index"], int)}
     out = []
     for index, edit in enumerate(edits):
@@ -519,9 +521,10 @@ def view_part(ctx: dict, media_store, rid: str, mode, review: dict) -> dict:
             "supervised_note": phrases.text("VID_DIRECT_SUPERVISED", cfg) if supervised else None, **shown}
 
 
-def _apply(ctx: dict, task_id: int, rid: str, media_store, kept: dict, record):
+def _apply(ctx: dict, task_id: int, rid: str, media_store, kept: dict, record, hold):
     """Classify and write: one call of `ops_media_edit.edit` for the removals of a revision and every accepted edit; a `stale_revision` (the person saved meanwhile) classifies again once. Returns
-    (classification, from_check, the number of edits accepted, the review as it stands after the call, or None when nothing was written)."""
+    (classification, from_check, the number of edits accepted, the review as it stands after the call, or None when nothing was written). `hold(found)` is called before each write of the review:
+    it stores the search words the director is about to set, so that the consent gate of a send holds even when what follows the write fails."""
     for attempt in (1, 2):
         found, from_check, removing, review = _classify(ctx, media_store, rid, kept, record)
         batch = list(removing) + [a["edit"] for a in found["accepted"]]
@@ -529,6 +532,7 @@ def _apply(ctx: dict, task_id: int, rid: str, media_store, kept: dict, record):
             return found, from_check, 0, None
         if workcopy.scan(json.dumps(batch, ensure_ascii=False).encode("utf-8")):
             raise _fail("credential_in_proposal", phrases.text("VID_DIRECT_CODE_CREDENTIAL_IN_PROPOSAL", ctx["cfg"]))
+        hold(found)
         try:
             ops_media_edit.edit(ctx, task_id, review["revision"], batch, actor="director", modes=("review",))
         except core.OpsError as e:
@@ -615,7 +619,24 @@ def video_direct(project: str, task_id, revise=None, revise_file=None, channel=N
             raise _fail("credential_in_proposal", phrases.text("VID_DIRECT_CODE_CREDENTIAL_IN_PROPOSAL", cfg))
         if kept is None:
             raise _fail("direct_invalid" if any_answer else "direct_failed", phrases.text("VID_DIRECT_CODE_INVALID" if any_answer else "VID_DIRECT_FAILED", cfg))
-        found, from_check, applied, after = _apply(ctx, task_id, rid, media_store, kept, record)
+        previous = record if record is not None else read_record(media_store, rid)      # what the last press left (any press, a revision or not): the searches it set outlive this one
+
+        def write_record(doc: dict) -> None:
+            media_store.write(rid, step_media.DIRECT, (json.dumps(doc, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
+
+        def hold(found: dict) -> None:
+            """Before the review is written: the record keeps the searches the director set before and the ones this write sets (read from the review the write will produce), so the consent
+            gate of a send holds whatever fails after the write. Nothing is applied yet when this fails."""
+            searches = direct_record.searches_of(previous, found["accepted"], found["review"])
+            if searches == ((previous or {}).get("searches") or {}):
+                return
+            doc = dict(previous, searches=searches) if previous is not None else direct_record.make_record(routing["model"], identity["version"], identity["content_sha256"], made, routing["autonomy"], [], searches)
+            try:
+                write_record(doc)
+            except ops_step_seams.StepServiceError:
+                raise _fail("direct_failed", phrases.text("VID_DIRECT_FAILED", cfg)) from None
+
+        found, from_check, applied, after = _apply(ctx, task_id, rid, media_store, kept, record, hold)
         answer_edits = json.loads(kept["answer"].decode("utf-8"))["edits"]
         marks = {m["index"]: m["origin"] for m in kept["check"]["marks"] if isinstance(m, dict) and isinstance(m.get("index"), int)}
         not_applied = sorted(found["refused"] + from_check, key=lambda r: (r["index"] is None, r["index"] if isinstance(r["index"], int) else 0))
@@ -633,11 +654,12 @@ def video_direct(project: str, task_id, revise=None, revise_file=None, channel=N
                     why = answer_edits[r["index"]].get("why") if r["index"] < len(answer_edits) and isinstance(answer_edits[r["index"]], dict) else None
                     items.append(direct_record.refused_item(r, {"op": r["op"]}, marks.get(r["index"]), why))
             items.sort(key=lambda i: i["index"])
-            doc = direct_record.make_record(routing["model"], identity["version"], identity["content_sha256"], made, routing["autonomy"], items)
+            doc = direct_record.make_record(routing["model"], identity["version"], identity["content_sha256"], made, routing["autonomy"], items,
+                                            direct_record.searches_of(previous, found["accepted"], after))
             try:
-                media_store.write(rid, step_media.DIRECT, (json.dumps(doc, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
+                write_record(doc)
             except ops_step_seams.StepServiceError:
-                raise _fail("direct_failed", phrases.text("VID_DIRECT_FAILED", cfg)) from None
+                raise _fail("direct_record_lost", phrases.text("VID_DIRECT_CODE_RECORD_LOST", cfg)) from None      # the edits ARE applied; the searches were stored before the write (`hold`)
     known = [c for c in spent if isinstance(c, (int, float))]
     message = phrases.text("VID_DIRECT_DONE", cfg, count=applied) + (" " + phrases.text("VID_DIRECT_NOT_APPLIED", cfg, count=len(not_applied)) if not_applied else "")
     return {"task": task_id, "runs": made, "applied": applied, "not_applied": [{"index": r["index"], "op": r["op"], "code": direct_record.closed(r["code"], direct_record.CODE),

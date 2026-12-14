@@ -1201,6 +1201,7 @@ VID_DIRECT_CODE_INVALID: A resposta do diretor não era uma proposta que o verif
 VID_DIRECT_CODE_NOTHING_TO_REVISE: Ainda não há proposta do diretor para revisar.
 VID_DIRECT_CODE_NOT_AT_REVIEW: O diretor só trabalha enquanto o vídeo espera na revisão das legendas.
 VID_DIRECT_CODE_NO_INTONATION: A entonação desta gravação não pôde ser calculada neste computador, então o diretor não pode começar.
+VID_DIRECT_CODE_RECORD_LOST: As edições foram aplicadas, mas as marcas e os motivos do diretor não puderam ser salvos; a revisão guarda as edições e não mostra marca para elas. Recarregue a revisão.
 VID_DIRECT_CODE_REVISE_BAD: Suas palavras para a revisão são um parágrafo de 1 a 1000 caracteres, sem caractere de controle.
 VID_DIRECT_CODE_REVISE_CONFLICT: O que o diretor colocou antes não pode ser retirado como está; nada foi aplicado.
 VID_DIRECT_CODE_REVISE_TWICE: Dê suas palavras para a revisão uma só vez: no texto ou em um arquivo.

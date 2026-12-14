@@ -21,6 +21,7 @@
     "VID_DIRECT_CODE_SKILL_UNFIT": "A skill de direção de vídeo desta cópia não é a que esta versão executa.",
     "VID_DIRECT_CODE_INVALID": "A resposta do diretor não era uma proposta que o verificador conseguisse ler; nada foi aplicado.",
     "VID_DIRECT_CODE_CONFLICT": "A revisão mudou enquanto a proposta entrava; nada foi aplicado. Aperte o botão de novo.",
+    "VID_DIRECT_CODE_RECORD_LOST": "As edições foram aplicadas, mas as marcas e os motivos do diretor não puderam ser salvos; a revisão guarda as edições e não mostra marca para elas. Recarregue a revisão.",
     "VID_DIRECT_CODE_REVISE_CONFLICT": "O que o diretor colocou antes não pode ser retirado como está; nada foi aplicado.",
     "VID_DIRECT_CODE_CREDENTIAL_IN_PROPOSAL": "A proposta parece conter uma senha ou uma chave; nada foi aplicado.",
     "VID_DIRECT_CODE_NO_INTONATION": "A entonação desta gravação não pôde ser calculada neste computador, então o diretor não pode começar.",

@@ -268,7 +268,7 @@ def classify(edited: dict, review: dict, candidates: list, kwargs: dict, removin
             try:
                 work_e2, work_r2, _ = captions.apply_edits(work_e, work_r, [current], revision=work_r["revision"], **kwargs)
             except captions.CaptionError as e:
-                raise Refused(e.code, EDIT_FIELD.sub(f"edits[{index}]", e.field)) from None
+                raise Refused(e.code, refusal_field(e.code, EDIT_FIELD.sub(f"edits[{index}]", e.field))) from None
         except Refused as e:
             refused.append({"index": index, "op": op, "code": e.code, "field": e.field})
             continue
@@ -285,8 +285,29 @@ def classify(edited: dict, review: dict, candidates: list, kwargs: dict, removin
 # --- the record -------------------------------------------------------------------------------------------------------------------------------------
 
 
-def make_record(model: str, skill_version: str, skill_sha256: str, runs: int, autonomy: str, items: list) -> dict:
-    return {"schema_version": VERSION, "model": model, "skill_version": skill_version, "skill_sha256": skill_sha256, "runs": runs, "autonomy": autonomy, "items": items}
+def make_record(model: str, skill_version: str, skill_sha256: str, runs: int, autonomy: str, items: list, searches=None) -> dict:
+    """`searches` is {slot: search words} of every picture search the director ever set that the review still holds as it set it (`searches_of`); it outlives the presses that follow."""
+    return {"schema_version": VERSION, "model": model, "skill_version": skill_version, "skill_sha256": skill_sha256, "runs": runs, "autonomy": autonomy, "items": items,
+            "searches": dict(searches or {})}
+
+
+def searches_of(previous, accepted: list, review: dict) -> dict:
+    """The picture searches the director set that are still what it set, in `review`: those of the previous record that the review still holds word for word, and those of `accepted` (the edits
+    a press applies; `review` is the review after them). The words of a slot the person changed, or that is gone, are the person's now (or nothing) and leave the map."""
+    found = dict((previous or {}).get("searches") or {})
+    for a in accepted:
+        edit = a["edit"]
+        if a["op"] == "slot_search" and isinstance(edit.get("slot"), str) and isinstance(edit.get("search"), str):
+            found[edit["slot"]] = edit["search"]
+        elif a["op"] == "animation" and a.get("created") and isinstance(edit.get("search"), str):
+            found[a["created"]] = edit["search"]
+    held = review["slot_searches"]
+    return {slot: words for slot, words in found.items() if isinstance((held.get(slot) or {}).get("search"), str) and held[slot]["search"] == words}
+
+
+def refusal_field(code, field):
+    """The field a refusal reports: the key a model wrote is never kept or fed back (`key_not_allowed` names it), so it is the closed word `key`; any other field is a path of the edit."""
+    return "key" if code == "key_not_allowed" else field
 
 
 def item_of(accepted: dict, review: dict, mark, why) -> dict:
@@ -304,9 +325,11 @@ def refused_item(refusal: dict, edit, mark, why) -> dict:
 def check_record(doc):
     """The record as stored, or None when it is not the form this module writes (a record is never trusted: it is a file of the recording's folder)."""
     try:
-        if not (isinstance(doc, dict) and doc.get("schema_version") == VERSION and set(doc) == {"schema_version", "model", "skill_version", "skill_sha256", "runs", "autonomy", "items"}
+        if not (isinstance(doc, dict) and doc.get("schema_version") == VERSION and set(doc) == {"schema_version", "model", "skill_version", "skill_sha256", "runs", "autonomy", "items", "searches"}
                 and isinstance(doc["model"], str) and isinstance(doc["skill_version"], str) and isinstance(doc["skill_sha256"], str) and type(doc["runs"]) is int
-                and isinstance(doc["autonomy"], str) and isinstance(doc["items"], list) and len(doc["items"]) <= captions.MAX_EDITS):
+                and isinstance(doc["autonomy"], str) and isinstance(doc["items"], list) and len(doc["items"]) <= captions.MAX_EDITS
+                and isinstance(doc["searches"], dict) and len(doc["searches"]) <= captions.STOCK_SLOTS_MAX
+                and all(isinstance(k, str) and isinstance(v, str) for k, v in doc["searches"].items())):
             return None
         for item in doc["items"]:
             if not (isinstance(item, dict) and set(item) == {"index", "op", "edit", "created", "mark", "why", "applied", "code", "field", "state_sha256"}
@@ -369,18 +392,11 @@ def _renumber(edit: dict, by_id: dict) -> dict:
 
 
 def owns_search(record, slots) -> bool:
-    """Whether any of `slots` ([{"slot", "search", ...}], the slots a send names) carries the very search words the director's last proposal set for that slot (a `slot_search` edit, or an `animation`
-    edit's own `search`). Those words come from a model that read the recording, so sending them is a send of recording-derived words and asks for the consent (decision P6)."""
-    set_by = {}
-    for item in (record or {}).get("items") or []:
-        if not item.get("applied"):
-            continue
-        edit = item["edit"]
-        if item["op"] == "slot_search" and isinstance(edit.get("slot"), str) and isinstance(edit.get("search"), str):
-            set_by[edit["slot"]] = edit["search"]
-        elif item["op"] == "animation" and item.get("created") and isinstance(edit.get("search"), str):
-            set_by[item["created"]] = edit["search"]
-    return any(isinstance(s, dict) and set_by.get(s.get("slot")) == s.get("search") and s.get("search") is not None for s in slots or [])
+    """Whether any of `slots` ([{"slot", "search", ...}], the slots a send names) carries the very search words the director set for that slot, in this press or an earlier one (the record's
+    `searches`, kept across presses while the review holds them). Those words come from a model that read the recording, so sending them is a send of recording-derived words and asks for the
+    consent (decision P6)."""
+    set_by = (record or {}).get("searches") or {}
+    return any(isinstance(s, dict) and s.get("search") is not None and set_by.get(s.get("slot")) == s.get("search") for s in slots or [])
 
 
 def view_items(record, review: dict) -> dict:

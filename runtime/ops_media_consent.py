@@ -55,14 +55,19 @@ def _fail(text: str) -> "core.OpsError":
     return core.OpsError("media_consent_missing: " + text, 1)
 
 
+def model_words_missing(ctx: dict, words) -> list:
+    """The words of `words` (model words) the consent does not hold now: the one read `require` makes, so that a page deciding whether to offer a button reads the very same consent. A read."""
+    record = core._stored(ctx, ctx["store"].cursor_get, policy_widening.ACCOUNTS)
+    return policy_widening.consent_missing(record, ctx["cfg"], list(words), ops_config._digest_key(ctx))
+
+
 def require(ctx: dict, purposes, *, channel=None, sender=None) -> None:
     """Refuse (core.OpsError `media_consent_missing`) unless every purpose in `purposes` is consented; see the module's docstring."""
     if not isinstance(purposes, (list, tuple)) or not purposes or not all(isinstance(w, str) and w in MODEL_WORDS + MESSAGING_WORDS for w in purposes):
         raise ValueError("purposes must be a non-empty list of words of MODEL_WORDS or MESSAGING_WORDS")
     model = [w for w in purposes if w in MODEL_WORDS]
     if model:
-        record = core._stored(ctx, ctx["store"].cursor_get, policy_widening.ACCOUNTS)
-        missing = policy_widening.consent_missing(record, ctx["cfg"], model, ops_config._digest_key(ctx))
+        missing = model_words_missing(ctx, model)
         if missing:
             raise _fail(f"the recording's {', '.join(missing)} may not leave this computer: media.consent in docs/workbench/runtime.json does not list it, "
                         "or its terms were not accepted; run config to read them, then accept-config --widen")

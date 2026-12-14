@@ -1201,6 +1201,7 @@ VID_DIRECT_CODE_INVALID: The director's answer was not a proposal the checker co
 VID_DIRECT_CODE_NOTHING_TO_REVISE: There is no proposal of the director to revise yet.
 VID_DIRECT_CODE_NOT_AT_REVIEW: The director works only while the video waits at the caption review.
 VID_DIRECT_CODE_NO_INTONATION: The intonation of this recording could not be computed on this computer, so the director cannot start.
+VID_DIRECT_CODE_RECORD_LOST: The edits were applied, but the director's marks and reasons could not be saved; the review holds the edits and shows no mark for them. Reload the review.
 VID_DIRECT_CODE_REVISE_BAD: Your words for the revision are one paragraph of 1 to 1000 characters, with no control character.
 VID_DIRECT_CODE_REVISE_CONFLICT: What the director put in earlier cannot be taken out as it stands; nothing was applied.
 VID_DIRECT_CODE_REVISE_TWICE: Give your words for the revision once: either in the text or in a file.
