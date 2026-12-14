@@ -1,6 +1,6 @@
 # The tokens of the video identity
 
-The closed list is `tokens.json` in this folder; both scripts read it, and a test keeps this table equal to it. A token is `measured` when at least 3 videos of its source carry it, otherwise `unknown`. A video that lacks a fact (its block's method is `not_fetched` or `unknown`, or the value is null) does not carry it; a missing fact is never 0. A value is the median of the videos of the token's source, to two decimals. For a yes-or-no token the value is the number of videos where it is true, out of `n`. The knob column names the file and the key a token informs; the identity only suggests, never sets it. "informative" means the director reads it and no knob exists.
+The closed list is `tokens.json` in this folder; both scripts read it, and a test keeps this table equal to it. A token is `measured` when at least 3 videos of its source carry it, otherwise `unknown`. A video that lacks a fact (its block's method is `not_fetched` or `unknown`, or the value is null) does not carry it; a missing fact is never 0. A value is the median of the videos of the token's source, to two decimals. For a yes-or-no token the value is the number of videos where it is true, out of `n`. The knob column names the file and the key a token informs; the identity only suggests, never sets it. "informative" means the director reads it and no knob exists. The audio tokens come from the background left after a model removes the voice; they are signed where a level or a ducking can be negative (`signed` in `tokens.json`), and a heavy mix limits them: see the limits line of the Sound section.
 
 | Key | Meaning | Unit | Method | Knob | Split min |
 |-----|---------|------|--------|------|-----------|
@@ -24,6 +24,11 @@ The closed list is `tokens.json` in this folder; both scripts read it, and a tes
 | colour.saturation_mean | Average colour saturation of the picture. | 0 to 255 | ffmpeg:signalstats | informative | 10 |
 | zoom.events | How many zoom events were found; often unknown when the measuring image has no stabiliser filter. | events | ffmpeg:vidstabdetect | informative | 2 |
 | captions_on_screen.likely_band | The band of the frame where burned-in captions most likely sit (a heuristic). | band 0 to 9 | heuristic:edge-band | `providers/renderer/renderer-presets.json` `caption.positions` (a suggestion) | never |
+| audio.music_share | The share of the video where a background (music or ambience, the voice taken out) is heard above the bed gate of -45 LUFS. | share of the video | deep-filter:residual+ebur128 | whether a bed is proposed: `shared/references/video-sound.json` `defaults.bed` (a suggestion) | 0.3 |
+| audio.bed_db_under_voice | How loud the background is while the voice speaks (median of its momentary loudness). | LUFS | deep-filter:residual+ebur128 | informative | never |
+| audio.bed_db_in_pauses | How loud the background is in the pauses of the voice (median of its momentary loudness). | LUFS | deep-filter:residual+ebur128 | informative | never |
+| audio.ducking_db | How much quieter the background is under the voice than in its pauses; under-reports a duck deeper than about 8 dB. | dB | deep-filter:residual+ebur128 | `providers/renderer/renderer-presets.json` `audio.duck.depth_db` (a suggestion) | never |
+| audio.sfx_per_minute | How many short loud background events a minute (a hit or a whoosh; a strong musical beat can count as one). | events a minute | deep-filter:residual+ebur128 | how many sound events get an effect: `shared/references/video-sound.json` `defaults.events` (a suggestion) | 3 |
 | source.duration_s | The length of the video. | seconds | metadata | `shared/references/video-presets.json` `script.limits.target_seconds` | 30 |
 
 ## Splits

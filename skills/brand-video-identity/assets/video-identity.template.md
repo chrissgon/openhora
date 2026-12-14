@@ -43,6 +43,14 @@ A figure is the median of the videos named in its citation. Every figure is foll
 - Average saturation, 0 to 255: <value> (colour.saturation_mean, <source>, n=<n>)
 <colours and fonts of the brand: when docs/brand/identity.md exists, one line for the colours `- <hex codes, copied> (docs/brand/identity.md, line <a>)` or `(docs/brand/identity.md, lines <a> to <b>)`, and one line for the fonts in the same form, each naming every line its codes or names were copied from; the base set only, and under Assumptions the set left out; otherwise one line: left to the theme>
 
+## Sound
+- Share of the video with a background (music or ambience): <value> (audio.music_share, <source>, n=<n>)
+- Background loudness under the voice, in LUFS: <value> (audio.bed_db_under_voice, <source>, n=<n>)
+- Background loudness in the pauses, in LUFS: <value> (audio.bed_db_in_pauses, <source>, n=<n>)
+- Ducking in dB, the background under the voice against the pauses: <value> (audio.ducking_db, <source>, n=<n>)
+- Effects a minute: <value> (audio.sfx_per_minute, <source>, n=<n>)
+<one line of limits: the music and the effects come out together as one background; a strong beat can count as an effect; a deep duck reads shallower than it is; the voice model is old>
+
 ## Length
 - Seconds: <value> (source.duration_s, <source>, n=<n>)
 

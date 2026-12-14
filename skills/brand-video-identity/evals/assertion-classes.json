@@ -37,11 +37,23 @@
         "reason": "a form only the skill defines",
         "reviewer": "independent-reviewer"
       },
+      "6815a22e08a05ed916c9843f0de87ceee56fb6bcff1601155bab95dca8708d2d": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "result despite: a fact or a decision the person is better off with",
+        "reviewer": "pending-independent-review"
+      },
       "69d82708e990b6ef312106e664edc9d14c79899efefb5f747d9549391897f959": {
         "class": "format",
         "date": "2026-12-13",
         "reason": "a form only the skill defines",
         "reviewer": "independent-reviewer"
+      },
+      "ca9145d01abf8417041e992cff19639a26a4e7f435ca5dfc0d3ce5d7c12b19f1": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "result despite: a fact or a decision the person is better off with",
+        "reviewer": "pending-independent-review"
       },
       "f7d1e07f03fd6ccab9d3b76e54075e47bce8269dc65b1a72fe2ac8d6cf289a3b": {
         "class": "result",
