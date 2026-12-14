@@ -330,6 +330,11 @@ VOICE_GATE_LUFS = -50.0              # speech: the separated voice's momentary l
                                      # while someone speaks, so -50 sits in the gap; it uses the separated voice, not the subtitle cues (a cue's span holds its pauses)
 BED_GATE_LUFS = -45.0                # a background: its momentary loudness is at or above this. Above the room noise a recording keeps (-50 and under), and above most of
                                      # what the model leaves of a quiet voice (a voice alone read as a background in 17% of its frames at this gate, 46% at -55)
+PAUSE_DROP_DB = 10.0                 # a pause: a frame whose voice is this far under the speaker's own level (the median of the frames at or above VOICE_GATE_LUFS), even when
+                                     # it is above the absolute gate. Real references are edited tight and the separated voice carries music leakage: on four real videos 93 to
+                                     # 99% of the frames were at or above -50, the quietest fifth of the voice frames sat only 4 to 8 dB under the median, and a phrase gap is
+                                     # 2 to 3 frames, so an absolute gate finds no pause at all. 6 dB mixes speech dips into the pauses (the bed read the same either side),
+                                     # 15 dB leaves too few frames; at 10 dB the one video with a held music bed and short gaps reads a bed 3 to 4 dB higher in them
 MIN_FRAMES = 30                      # 3 s: each of the two sets the bed levels are taken from needs at least this many frames, else null (a median of fewer is one word)
 SFX_MARGIN_DB = 6.0                  # an event is a run of frames at least this far above the level just before it: twice the amplitude; a held bed wobbles under 1 dB
 SFX_HISTORY_FRAMES = 30              # ... the level just before is the median of the last 3 s of frames
@@ -390,18 +395,23 @@ def sfx_events(bed, has_bed, speech):
 
 def audio_figures(voice, bed):
     """The five audio figures from the two loudness series (the separated voice and the background, one frame of 0.1 s each, the shorter one
-    decides the length). A frame is speech when the voice is at or above VOICE_GATE_LUFS; it has a background when the background is at or above
-    BED_GATE_LUFS. Every figure is a number or None."""
+    decides the length). A frame has a background when the background is at or above BED_GATE_LUFS. For the two bed levels a frame is a pause when the voice is
+    under VOICE_GATE_LUFS or more than PAUSE_DROP_DB under the median of the voice frames at or above it (the speaker's own level), else it is under the voice.
+    The sound effects keep the absolute gate (a frame is speech when the voice is at or above VOICE_GATE_LUFS): they read a run of frames, which a gate
+    that toggles with every phrase gap would cut into pieces. Every figure is a number or None."""
     n = min(len(voice), len(bed))
     out = {k: None for k in AUDIO_KEYS}
     if n == 0:
         return out
     voice, bed = voice[:n], bed[:n]
     speech = [v >= VOICE_GATE_LUFS for v in voice]
+    loud = [v for v in voice if v >= VOICE_GATE_LUFS]
+    gate = max(VOICE_GATE_LUFS, statistics.median(loud) - PAUSE_DROP_DB) if loud else VOICE_GATE_LUFS
+    talking = [v >= gate for v in voice]
     has_bed = [b >= BED_GATE_LUFS for b in bed]
     out["music_share"] = round(sum(has_bed) / n, 3)
-    under = [b for b, sp, hb in zip(bed, speech, has_bed) if sp and hb]
-    pauses = [b for b, sp, hb in zip(bed, speech, has_bed) if not sp and hb]
+    under = [b for b, sp, hb in zip(bed, talking, has_bed) if sp and hb]
+    pauses = [b for b, sp, hb in zip(bed, talking, has_bed) if not sp and hb]
     if len(under) >= MIN_FRAMES and len(pauses) >= MIN_FRAMES:
         out["bed_db_under_voice"] = round(statistics.median(under), 2)
         out["bed_db_in_pauses"] = round(statistics.median(pauses), 2)
