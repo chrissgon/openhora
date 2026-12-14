@@ -1,2 +1,8 @@
 *
 !transcribe.sh
+!prosody.sh
+!_prosody.py
+!prosody-thresholds.json
+!wheel-pin.json
+!_fetch_wheels.py
+!NOTICE.md
