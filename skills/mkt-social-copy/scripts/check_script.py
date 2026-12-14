@@ -359,8 +359,7 @@ def check(block: str, vocab: dict, fmt=None, max_items=None, register="neutral",
     images = fmt in IMAGE_FORMATS
     if not beats:
         problems.append({"beat": None, "field": "beat", "code": "no_beats"})
-    ceiling = limits.get("beats_ceiling")          # the validity ceiling, a closed document's ids (the renderer's BEATS_CEILING; a test compares)
-    if ceiling is not None and len(beats) > ceiling:
+    if len(beats) > limits["beats_ceiling"]:          # the validity ceiling, a closed document's ids (the renderer's BEATS_CEILING; a test compares)
         problems.append({"beat": None, "field": "beat", "code": "too_many_beats"})
     elif len(beats) > limits["beats_max"]:
         warnings.append({"beat": None, "field": "beat", "code": "beats_over_default"})
@@ -708,6 +707,7 @@ def load_vocabulary(path: str) -> dict:
         assert vocab["version"] in (1, 2) and isinstance(vocab["presets"], dict)
         for key in ("icons", "palette", "limits"):
             assert key in vocab
+        assert isinstance(vocab["limits"]["beats_ceiling"], int) and not isinstance(vocab["limits"]["beats_ceiling"], bool)   # required: no silent absence of the cap
         for name, preset in vocab["presets"].items():
             assert preset["main"] in preset["params"], name
             assert not set(preset["params"]) & RESERVED, name      # a parameter named like a beat key could never be written apart from it

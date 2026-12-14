@@ -193,6 +193,19 @@ def test_a_vocabulary_with_a_parameter_named_like_a_beat_key_is_refused(tmp_path
     cs.load_vocabulary(str(PRESETS))
 
 
+def test_a_vocabulary_without_the_beats_ceiling_is_refused_not_left_uncapped(tmp_path):
+    for bad in ("missing", "text", True):
+        vocab = json.loads(PRESETS.read_text(encoding="utf-8"))
+        if bad == "missing":
+            del vocab["limits"]["beats_ceiling"]
+        else:
+            vocab["limits"]["beats_ceiling"] = "99" if bad == "text" else bad
+        path = tmp_path / "v.json"
+        path.write_text(json.dumps(vocab), encoding="utf-8")
+        with pytest.raises(ValueError):
+            cs.load_vocabulary(str(path))
+
+
 def test_the_removed_caps_are_gone_from_the_checker_and_the_data_file():
     source = SCRIPT.read_text(encoding="utf-8")
     for name in ("punch_too_dense", "punch_too_close", "preset_overused", "effect_repeated", "effect_with_punch"):
