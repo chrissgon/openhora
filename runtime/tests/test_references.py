@@ -220,6 +220,8 @@ def test_limit_73_the_video_is_deleted_after_measure_and_a_reference_path_is_ref
         ops_references.reference_video(refs["path"], rid, confirm=True)
     assert refs["fake"].video_at_measure == [False, True, True], "the second measure saw the video too, and it was deleted after it failed"
     assert not references.has_video(refs["data"], rid)
+    # the voice and the background the measure separates live only in the measure's own temporary folder: after a measure that failed the store holds no audio file
+    assert [p for p in Path(references.folder_of(refs["data"], rid)).rglob("*") if p.suffix.lower() in (".wav", ".flac", ".mp3", ".m4a", ".aac", ".ogg", ".opus")] == []
     # the media store refuses a path in the store, and the renderer's own check reads the same marker
     folder = Path(references.folder_of(refs["data"], rid))
     (folder / "video.mp4").write_bytes(mp4_head() + b"\0" * 64)

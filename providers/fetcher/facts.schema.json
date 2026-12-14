@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "facts of one reference (version 1)",
- "note": "The host keeps only these keys (providers/fetcher/ytdlp.py reads facts.json through this schema and refuses any other key). A fact not measured is null and its method says why.",
+ "note": "The host keeps only these keys (providers/fetcher/ytdlp.py reads facts.json through this schema and refuses any other key). A fact not measured is null and its method says why. The audio block is optional when a file is read (facts measured before it existed have none) and always written by the measure.",
  "type": "object",
  "properties": {
   "version": {
@@ -713,6 +713,57 @@
     "title",
     "description",
     "cues"
+   ],
+   "additionalProperties": false
+  },
+  "audio": {
+   "type": "object",
+   "properties": {
+    "method": {
+     "enum": [
+      "deep-filter:residual+ebur128",
+      "not_fetched",
+      "unknown"
+     ]
+    },
+    "music_share": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "bed_db_under_voice": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "bed_db_in_pauses": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "ducking_db": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "sfx_per_minute": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "method",
+    "music_share",
+    "bed_db_under_voice",
+    "bed_db_in_pauses",
+    "ducking_db",
+    "sfx_per_minute"
    ],
    "additionalProperties": false
   }
