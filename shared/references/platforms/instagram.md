@@ -85,6 +85,15 @@ Every fact carries the tag of its source in square brackets; the sources, with t
 
 - Not checked: what a professional account can read of its own numbers or comments through the API, and what a person can see only on their own pages.
 
+## What a fetch of a public post showed
+
+A live run on 2026-12-14 of the fetcher, with no account and no cookie, on 5 public post links (all of the form `/p/<shortcode>/`, vertical 1080 by 1920 videos of 177 to 179 s): the `meta` stage ended ok on 5 of 5, the `video` stage ended ok on 5 of 5, and `measure` ended ok on 5 of 5. No login was asked for and no rate limit was met.
+
+- The extractor needs the platform's web host for the post (the details and the page), plus a video CDN whose name changes with the data centre (`instagram.<site>.fna.fbcdn.net`). The `meta` stage reached only the web host (3 tunnels, 0 refused). The first `video` run with the web host alone ended `network` (6 tunnels refused, all to one CDN name), so the one suffix `.fna.fbcdn.net` was added; with it, 0 refused on 5 of 5.
+- The posts carried no subtitle track (`subtitles: none` on 5 of 5), and the extractor has no subtitle code: `subtitles` stays null, and speech facts (words, beats) are null.
+- The `meta` stage gives no duration for a post (null on 5 of 5); the file's own length is read after the download, which is why a `video` fetch is still bounded.
+- The extractor's own address pattern takes any non-empty shortcode and treats a shortcode longer than 28 characters beyond the base as a private post; the fetch file bounds a shortcode at 5 to 39 characters and accepts `/p/` and `/reel/`, with or without the trailing slash. A `/tv/` link, a story, a profile and the `instagr.am` short link are refused by the pattern and the host list. Not verified: a `/reel/` link live (all 5 links were `/p/`), a private or age-gated post, and a post with a carousel of several videos.
+
 ## Sources
 
 - [IG-publishing] Instagram Platform, Content Publishing: https://developers.facebook.com/docs/instagram-platform/content-publishing (read 2026-10-13)

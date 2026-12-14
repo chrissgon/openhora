@@ -13,6 +13,11 @@ previous cue's text replaces it" (the merged cue starts where the first cue of t
 whitespace-separated token with at least one letter or digit; words per minute is words over the video's duration; a pause is a gap of
 at least PAUSE_SECONDS between two cues; a beat is the span between pauses; the hook ends at the first pause that starts at 1 s or
 later, else at 3 s; "in the first 3 s" counts a cue in full when it starts before 3 s.
+
+Audio (only when the video file is there): the voice is separated from the video's sound by the image's pinned `deep-filter` (DeepFilterNet3, a
+speech-enhancement model: it keeps the voice and removes everything else); the background is the original minus that voice, sample by sample;
+ffmpeg's `ebur128` reads the momentary loudness (400 ms window, a value every 100 ms) of the voice and of the background; the numbers come from those
+two series (see "audio" below). The audio files are written only inside a temporary folder of this script's own, which goes whatever happened.
 """
 from __future__ import annotations
 
@@ -21,6 +26,7 @@ import html
 import json
 import os
 import re
+import statistics
 import subprocess
 import time
 
@@ -311,6 +317,148 @@ def frame_blocks(video, duration):
                 "zoom": {"method": "unknown", "events": None, "scale_max": None}}
 
 
+# --- audio: the background left once the voice is taken out -----------------------------------------------------------------------------
+
+SEPARATOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deep-filter")
+SEPARATOR_METHOD = "deep-filter:residual+ebur128"
+AUDIO_RATE = 48000                   # the model's own rate: it would resample anything else, so the extraction is made at it
+SEPARATE_SECONDS = 150               # the separation's own deadline (10 times its 14.5 s for a 300 s video on an arm64 Mac, half of the container's 300 s): past it the
+                                     # block is `unknown` and the rest of the facts are still written
+LOUDNESS_STEP = 0.1                  # ebur128's momentary value is written every 100 ms: a frame of the series is 0.1 s
+# The constants below were chosen from the synthetic mixes of the tests (a public-domain voice at about -27 LUFS over three tones) and are the decision entry's to explain:
+VOICE_GATE_LUFS = -50.0              # speech: the separated voice's momentary loudness is at or above this. The voice file is -80 or lower between phrases and -20 to -40
+                                     # while someone speaks, so -50 sits in the gap; it uses the separated voice, not the subtitle cues (a cue's span holds its pauses)
+BED_GATE_LUFS = -45.0                # a background: its momentary loudness is at or above this. Above the room noise a recording keeps (-50 and under), and above most of
+                                     # what the model leaves of a quiet voice (a voice alone read as a background in 17% of its frames at this gate, 46% at -55)
+PAUSE_DROP_DB = 10.0                 # a pause: a frame whose voice is this far under the speaker's own level (the median of the frames at or above VOICE_GATE_LUFS), even when
+                                     # it is above the absolute gate. Real references are edited tight and the separated voice carries music leakage: on four real videos 93 to
+                                     # 99% of the frames were at or above -50, the quietest fifth of the voice frames sat only 4 to 8 dB under the median, and a phrase gap is
+                                     # 2 to 3 frames, so an absolute gate finds no pause at all. 6 dB mixes speech dips into the pauses (the bed read the same either side),
+                                     # 15 dB leaves too few frames; at 10 dB the one video with a held music bed and short gaps reads a bed 3 to 4 dB higher in them
+MIN_FRAMES = 30                      # 3 s: each of the two sets the bed levels are taken from needs at least this many frames, else null (a median of fewer is one word)
+SFX_MARGIN_DB = 6.0                  # an event is a run of frames at least this far above the level just before it: twice the amplitude; a held bed wobbles under 1 dB
+SFX_HISTORY_FRAMES = 30              # ... the level just before is the median of the last 3 s of frames
+SFX_MIN_HISTORY = 10                 # ... of which at least 1 s must exist (the first second of a video has no event)
+SFX_MAX_FRAMES = 15                  # a run longer than 1.5 s is a change of the music, not a short event (a 400 ms window makes even a click last 0.4 s)
+SILENCE_FLOOR = -120.0               # what ebur128 writes for no signal (-inf is read as this)
+EBUR_LINE = re.compile(r"\bt:\s*([0-9.]+)\s.*?\bM:\s*(-?[0-9.]+|-?inf|nan)")
+AUDIO_KEYS = ("music_share", "bed_db_under_voice", "bed_db_in_pauses", "ducking_db", "sfx_per_minute")
+
+
+def audio_block_of(method, figures=None):
+    figures = figures or {}
+    return dict({"method": method}, **{k: figures.get(k) for k in AUDIO_KEYS})
+
+
+def loudness_series(stderr_text):
+    """The momentary loudness of an ebur128 run, in LUFS, one number per frame of 0.1 s in the order of the log (-inf and nan read as the floor)."""
+    series = []
+    for line in stderr_text.splitlines():
+        found = EBUR_LINE.search(line)
+        if found:
+            word = found.group(2)
+            try:
+                value = float(word)
+            except ValueError:
+                value = SILENCE_FLOOR
+            series.append(max(value, SILENCE_FLOOR) if value == value else SILENCE_FLOOR)
+    return series
+
+
+def sfx_events(bed, has_bed, speech):
+    """How many short loud events the background series holds: a run of frames that have a background and sit at least SFX_MARGIN_DB above the level
+    just before it, no longer than SFX_MAX_FRAMES; each run counts once. The level before a frame is the median of the last SFX_HISTORY_FRAMES frames
+    with a background and no voice, and, for a frame with voice, the higher of that and the median of the last SFX_HISTORY_FRAMES frames with voice;
+    each needs at least SFX_MIN_HISTORY frames to count. So a bed that comes back up in a short pause after it was ducked for speech is not an event,
+    while an effect under the speech has to be louder than the bed's open level. The frames of a run too long to be an event (a louder section of the
+    music) join the history; those of an event do not."""
+    seen = {True: [], False: []}
+    count, i = 0, 0
+    while i < len(bed):
+        kind = speech[i]
+        levels = [statistics.median(h) for h in (seen[kind][-SFX_HISTORY_FRAMES:], seen[False][-SFX_HISTORY_FRAMES:]) if len(h) >= SFX_MIN_HISTORY]
+        if has_bed[i] and levels and bed[i] >= max(levels) + SFX_MARGIN_DB:
+            ref, j = max(levels), i
+            while j < len(bed) and has_bed[j] and speech[j] == kind and bed[j] >= ref + SFX_MARGIN_DB:
+                j += 1
+            if j - i <= SFX_MAX_FRAMES:
+                count += 1
+            else:
+                seen[kind].extend(bed[i:j])
+            i = j
+        else:
+            if has_bed[i]:
+                seen[kind].append(bed[i])
+            i += 1
+    return count
+
+
+def audio_figures(voice, bed):
+    """The five audio figures from the two loudness series (the separated voice and the background, one frame of 0.1 s each, the shorter one
+    decides the length). A frame has a background when the background is at or above BED_GATE_LUFS. For the two bed levels a frame is a pause when the voice is
+    under VOICE_GATE_LUFS or more than PAUSE_DROP_DB under the median of the voice frames at or above it (the speaker's own level), else it is under the voice.
+    The sound effects keep the absolute gate (a frame is speech when the voice is at or above VOICE_GATE_LUFS): they read a run of frames, which a gate
+    that toggles with every phrase gap would cut into pieces. Every figure is a number or None."""
+    n = min(len(voice), len(bed))
+    out = {k: None for k in AUDIO_KEYS}
+    if n == 0:
+        return out
+    voice, bed = voice[:n], bed[:n]
+    speech = [v >= VOICE_GATE_LUFS for v in voice]
+    loud = [v for v in voice if v >= VOICE_GATE_LUFS]
+    gate = max(VOICE_GATE_LUFS, statistics.median(loud) - PAUSE_DROP_DB) if loud else VOICE_GATE_LUFS
+    talking = [v >= gate for v in voice]
+    has_bed = [b >= BED_GATE_LUFS for b in bed]
+    out["music_share"] = round(sum(has_bed) / n, 3)
+    under = [b for b, sp, hb in zip(bed, talking, has_bed) if sp and hb]
+    pauses = [b for b, sp, hb in zip(bed, talking, has_bed) if not sp and hb]
+    if len(under) >= MIN_FRAMES and len(pauses) >= MIN_FRAMES:
+        out["bed_db_under_voice"] = round(statistics.median(under), 2)
+        out["bed_db_in_pauses"] = round(statistics.median(pauses), 2)
+        out["ducking_db"] = round(out["bed_db_in_pauses"] - out["bed_db_under_voice"], 2)
+    out["sfx_per_minute"] = round(sfx_events(bed, has_bed, speech) / (n * LOUDNESS_STEP / 60), 2)
+    return out
+
+
+def momentary(args, scratch, timeout):
+    """The momentary-loudness series of an ffmpeg run whose filter graph ends in ebur128 (its log is the only output that is read)."""
+    done = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-nostdin"] + args + ["-f", "null", "-"], cwd=scratch, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=timeout)
+    if done.returncode != 0:
+        raise RuntimeError("ffmpeg_failed")
+    return loudness_series(done.stderr.decode("utf-8", "replace"))
+
+
+def audio_facts(video, tmp_parent=None, separator=SEPARATOR):
+    """The `audio` block of a video file. Every audio file (the extracted sound and the separated voice) lives in a temporary folder made under
+    `tmp_parent` and removed when this returns, whatever happened; the background is never written, it is read from ffmpeg's mix of the two. A
+    separation that is missing, fails or runs past SEPARATE_SECONDS, a video with no sound, or a series with no frame gives method `unknown` and nothing
+    else: the other facts are not affected."""
+    import tempfile
+    try:
+        with tempfile.TemporaryDirectory(prefix="audio-", dir=tmp_parent) as scratch:
+            wav = os.path.join(scratch, "original.wav")
+            run_ffmpeg(["-i", video, "-vn", "-map", "0:a:0", "-ac", "1", "-ar", str(AUDIO_RATE), "-c:a", "pcm_s16le", wav], scratch)
+            folder = os.path.join(scratch, "voice")
+            os.mkdir(folder)
+            done = subprocess.run([separator, "-D", "-o", folder, wav], cwd=scratch, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, timeout=SEPARATE_SECONDS)
+            voice_wav = os.path.join(folder, "original.wav")
+            if done.returncode != 0 or not os.path.isfile(voice_wav):
+                return audio_block_of("unknown")
+            voice = momentary(["-i", voice_wav, "-af", "ebur128"], scratch, FFMPEG_STEP_SECONDS)
+            # original minus voice: the voice file (already delay compensated by `deep-filter -D`, so sample-aligned with the original) is inverted
+            # with volume=-1 and added with amix at weight 1 each and no normalisation, which is a sample-by-sample subtraction; the mix is as long
+            # as the original. (amix's own weights cannot subtract: this ffmpeg reads a negative weight as its absolute value, so "1 -1" adds.)
+            bed = momentary(["-i", wav, "-i", voice_wav, "-filter_complex",
+                             "[1:a]volume=-1[inv];[0:a][inv]amix=inputs=2:normalize=0:duration=first,ebur128"], scratch, FFMPEG_STEP_SECONDS)
+    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired):
+        return audio_block_of("unknown")
+    if not voice or not bed:
+        return audio_block_of("unknown")
+    return audio_block_of(SEPARATOR_METHOD, audio_figures(voice, bed))
+
+
 def no_frame_blocks():
     return {"cuts": {"method": "not_fetched", "threshold": None, "count": None, "per_minute": None, "first_cut_s": None, "first_3s": None,
                      "shot_seconds": {"mean": None, "p50": None, "min": None, "max": None}, "times_s": []},
@@ -318,7 +466,8 @@ def no_frame_blocks():
             "motion": {"method": "not_fetched", "energy_mean": None, "energy_p90": None, "series_1s": []},
             "zoom": {"method": "not_fetched", "events": None, "scale_max": None},
             "colour": {"method": "not_fetched", "luma_mean": None, "saturation_mean": None, "palette": []},
-            "captions_on_screen": {"method": "not_fetched", "bands": [], "likely_band": None, "size": None, "case": None, "words": None}}
+            "captions_on_screen": {"method": "not_fetched", "bands": [], "likely_band": None, "size": None, "case": None, "words": None},
+            "audio": audio_block_of("not_fetched")}
 
 
 # --- the facts ----------------------------------------------------------------------------------------------------------------------
@@ -345,19 +494,20 @@ def subtitle_cues(folder):
     return []
 
 
-def build_facts(folder, reference, platform, versions=None, now=None):
+def build_facts(folder, reference, platform, versions=None, now=None, audio_dir=None):
     """The facts of the reference whose files are in `folder` (read only). The frame facts come from the video file when there is one;
-    with none, the earlier facts.json's frame facts are kept when it had measured them (a video is deleted after its measure)."""
+    with none, the earlier facts.json's frame facts and audio block are kept when it had measured them (a video is deleted after its measure). `audio_dir`
+    is the folder the audio's temporary folder is made in (the container's tmpfs)."""
     info = read_json(os.path.join(folder, "info.json")) or {}
     cues = subtitle_cues(folder)
     video = next((os.path.join(folder, n) for n in VIDEO_NAMES if os.path.isfile(os.path.join(folder, n))), None)
     earlier = read_json(os.path.join(folder, "facts.json")) or {}
     duration = number_or_none(info.get("duration"))
     if video:
-        blocks, measured = frame_blocks(video, duration), True
+        blocks, measured = dict(frame_blocks(video, duration), audio=audio_facts(video, audio_dir)), True
         source_duration = duration or probe_duration(video)
     elif isinstance(earlier.get("source"), dict) and earlier["source"].get("frames_measured") is True:
-        blocks, measured, source_duration = {k: earlier[k] for k in no_frame_blocks() if k in earlier}, True, duration
+        blocks, measured, source_duration = dict(no_frame_blocks(), **{k: earlier[k] for k in no_frame_blocks() if k in earlier}), True, duration
     else:
         blocks, measured, source_duration = no_frame_blocks(), False, duration
     info = dict(info, duration=source_duration)

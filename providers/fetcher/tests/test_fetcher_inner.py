@@ -318,3 +318,35 @@ def test_selfcheck_needs_the_pinned_version_and_one_target_of_curl_cffi(tmp_path
     for version, targets in (("9.9.8", "chrome (curl_cffi)"), ("9.9.9", ""), ("9.9.9", "chrome (unavailable curl_cffi)"), ("Traceback", "chrome (curl_cffi)")):
         code, out = selfcheck(tmp_path, monkeypatch, version, targets)
         assert code == 1 and out["ok"] is False, (version, targets)
+
+
+# --- the self check of the voice separator ----------------------------------------------------------------------------------------------------
+
+
+def separator_selfcheck(tmp_path, monkeypatch, said, pinned="0.5.6"):
+    pin = tmp_path / "separator-pin.json"
+    pin.write_text(json.dumps({"tool": "deep-filter", "version": pinned}))
+    result = tmp_path / "versions.json"
+
+    def fake(*argv):
+        return said if argv[0] == "deep-filter-binary" else "x"
+    monkeypatch.setattr(_fetcher_inner, "command_line", fake)
+    monkeypatch.setattr(_fetcher_inner, "TOOL", "tool")
+    monkeypatch.setattr(_fetcher_inner, "SEPARATOR", "deep-filter-binary")
+    code = _fetcher_inner.main(["--result", str(result), "selfcheck", "--expect-separator", str(pin)])
+    return code, json.loads(result.read_text())
+
+
+def test_selfcheck_needs_the_separator_to_say_the_pinned_version(tmp_path, monkeypatch):
+    code, out = separator_selfcheck(tmp_path, monkeypatch, "deep_filter 0.5.6")
+    assert code == 0 and out["ok"] is True and out["deep_filter"] == "0.5.6"
+    for said in ("deep_filter 0.5.5", "deep_filter 0.5.6.1", "", "0.5.6 extra", "error: not found"):
+        code, out = separator_selfcheck(tmp_path, monkeypatch, said)
+        assert code == 1 and out["ok"] is False, said
+    code, out = separator_selfcheck(tmp_path, monkeypatch, "deep_filter 0.5.6", pinned=None)
+    assert code == 1 and out["ok"] is False
+
+
+def test_the_version_word_is_the_last_word_of_the_first_line():
+    assert _fetcher_inner.separator_version("deep_filter 0.5.6") == "0.5.6" and _fetcher_inner.separator_version("  x 10.20.30  ") == "10.20.30"
+    assert _fetcher_inner.separator_version("") is None and _fetcher_inner.separator_version(None) is None and _fetcher_inner.separator_version("a b") is None

@@ -38,6 +38,7 @@ ALLOWED = {
     "zoom.method": {"enum": ["ffmpeg:vidstabdetect", "unknown", "not_fetched"]},
     "colour.method": {"enum": ["ffmpeg:signalstats", "not_fetched"]},
     "colour.palette[]": {"pattern": r"^#[0-9a-f]{6}$"},
+    "audio.method": {"enum": ["deep-filter:residual+ebur128", "not_fetched", "unknown"]},
     "captions_on_screen.method": {"enum": ["heuristic:edge-band", "unknown", "not_fetched"]},
 }
 KEY = re.compile(r"^[a-z0-9_]+$")
@@ -117,7 +118,7 @@ def _value_of(video: dict, token: dict):
         return False, None
     if not _is_number(raw) or type(raw) is bool:
         raise ValueError("not a number")
-    if raw < 0:
+    if raw < 0 and not token.get("signed"):
         raise ValueError("negative")
     if token["type"] == "share":
         total = _dig(video, token["denominator"])

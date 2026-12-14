@@ -114,6 +114,10 @@ PROXY_MARGIN = 1.10
 PROXY_PORT = 8888
 PROXY_LIMITS = {"memory_mb": 128, "cpus": 1, "pids": 64, "scratch_mb": 16, "tmp_mb": 16}
 FETCH_LIMITS = {"memory_mb": 512, "cpus": 2, "pids": 128, "scratch_mb": 256, "tmp_mb": 64}
+# The measure's limits were checked against the voice separation (VQ-P7c) and left as they were: on an arm64 Mac the whole measure of a 300 s video (the longest kept)
+# took 60 s, of which the audio facts took 14.5 s, and of a 60 s video 16 s, so `timeout` (300 s) holds a 5-fold margin; the separation ran in 256 MB of memory
+# (`memory_mb` 1024 holds 4 times that); its two audio files of a 300 s video are 58 MB in `scratch_mb` (256), where the measure makes its audio temporary folder,
+# and nothing audio goes to `tmp_mb` (64), which the frame steps use. The separation's own deadline (`SEPARATE_SECONDS` in _measure.py) is 150 s.
 MEASURE_LIMITS = {"memory_mb": 1024, "cpus": 2, "pids": 128, "scratch_mb": 256, "tmp_mb": 64, "timeout": 300, "input_bytes": 200 * MIB}
 MIN_TIMEOUT = 10
 BUILD_TIMEOUT = 3600
@@ -200,17 +204,23 @@ def require_docker():
 
 
 def require_pin():
-    """The effective pin, filled, and the wheel pin, filled and valid. Refused before any docker call: `pin_not_filled` for a null field of
-    either, `pin_refused` for a filled wheel pin that fails its check."""
+    """The effective pin, filled, and the wheel pin and the separator pin, filled and valid. Refused before any docker call: `pin_not_filled` for a
+    null field of any, `pin_refused` for a filled wheel or separator pin that fails its check."""
     pin = _fetcher_image.effective_pin(FOLDER)
     missing = _fetcher_image.pin_missing(pin)
     wheels = _fetcher_image.wheel_pin(FOLDER)
     wheel_missing = _fetcher_image.wheel_pin_missing(wheels)
-    if missing or wheel_missing:
-        raise Refusal("not-configured", "pin_not_filled", "a pin is not filled (%s): see providers/fetcher/README.md" % ", ".join(missing + wheel_missing))
+    separator = _fetcher_image.separator_pin(FOLDER)
+    separator_missing = _fetcher_image.separator_pin_missing(separator)
+    if missing or wheel_missing or separator_missing:
+        raise Refusal("not-configured", "pin_not_filled", "a pin is not filled (%s): see providers/fetcher/README.md"
+                      % ", ".join(missing + wheel_missing + ["separator." + m for m in separator_missing]))
     problem = _fetcher_image.wheel_pin_problem(wheels)
     if problem:
         raise Refusal("usage", "pin_refused", "the wheel pin is not valid: %s" % problem)
+    problem = _fetcher_image.separator_pin_problem(separator)
+    if problem:
+        raise Refusal("usage", "pin_refused", "the separator pin is not valid: %s" % problem)
     return pin
 
 
@@ -259,7 +269,11 @@ def cmd_pin_show(args):
     missing = _fetcher_image.pin_missing(pin)
     wheels = _fetcher_image.wheel_pin(FOLDER)
     wheel_missing = _fetcher_image.wheel_pin_missing(wheels)
+    separator = _fetcher_image.separator_pin(FOLDER)
+    separator_missing = _fetcher_image.separator_pin_missing(separator)
     return {"ok": True, "pin": pin, "filled": not missing, "missing": missing,
+            "separator": {"filled": not separator_missing, "missing": separator_missing, "version": separator.get("version"),
+                          "problem": "" if separator_missing else _fetcher_image.separator_pin_problem(separator)},
             "source": "committed" if pin == _fetcher_image.committed_pin(FOLDER) else "local-raise",
             "wheels": {"filled": not wheel_missing, "missing": wheel_missing, "problem": "" if wheel_missing else _fetcher_image.wheel_pin_problem(wheels)}}
 

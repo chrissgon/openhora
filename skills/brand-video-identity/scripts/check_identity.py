@@ -18,13 +18,14 @@ TOKENS_FILE = Path(__file__).resolve().parent.parent / "references" / "tokens.js
 TOP_KEYS = {"schema_version", "sources", "group", "tokens"}
 TOKEN_KEYS = {"value", "source", "n", "method", "status"}
 GROUP_KEYS = {"token", "side", "videos"}
-FAMILIES = ("Pacing", "Hook", "Captions", "Motion", "Colour", "Length")
+FAMILIES = ("Pacing", "Hook", "Captions", "Motion", "Colour", "Sound", "Length")
 HEADINGS = FAMILIES + ("Sources", "Open questions", "Assumptions")
 CITE = re.compile(r"\((?P<key>[a-z_0-9.]+), (?P<source>own|reference), n=(?P<n>\d+)\)")
 IDENTITY_CITE = re.compile(r"\(docs/brand/identity\.md, (?:line \d+|lines \d+ to \d+)\)")
 # `<k> <a word of 1 to 5 letters> <n>` or `<k>/<n>`, optionally followed by one word (any letters, accents included); nothing else.
 BOOLEAN_FORM = re.compile(r"^\s*(\d+)(?:\s+[^\W\d_]{1,5}\s+|\s*/\s*)(\d+)(?:\s+[^\W\d_]+)?\s*$")
-FIGURE = re.compile(r"(?<![\w.\-#])\d+(?:\.\d+)?")
+# A figure may be negative (a level in LUFS): a minus sign counts when it stands after a space, a colon or a bracket, never inside a date or a range.
+FIGURE = re.compile(r"(?:(?<![\w.\-#])|(?<=[\s(:]))-?\d+(?:\.\d+)?")
 LINK = re.compile(r"https?://|www\.|[0-9a-f]{16}", re.I)
 COUNT = {"own": re.compile(r"Own videos:\s*(\d+)"), "reference": re.compile(r"Reference videos:\s*(\d+)")}
 LIST_MARK = re.compile(r"^\s*(?:[-*]\s+|\d+\.\s+)")

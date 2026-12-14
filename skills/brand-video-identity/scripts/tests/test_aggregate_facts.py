@@ -147,7 +147,7 @@ def test_an_unknown_key_with_text_in_it_is_unexpected_text(tmp_path):
 def test_an_empty_folder_gives_every_token_unknown(tmp_path):
     out = agg.aggregate(tmp_path)
     assert out["files"] == {"own": 0, "reference": 0} and all(t["status"] == "unknown" for t in out["tokens"].values())
-    assert len(out["tokens"]) == 21
+    assert len(out["tokens"]) == 26
 
 
 def test_the_split_rule_on_small_sets():
@@ -260,3 +260,35 @@ def test_a_difference_just_under_split_min_does_not_split(tmp_path):
 def test_find_split_takes_the_minimum_difference():
     pairs = [("a", 1.0), ("b", 1.5), ("c", 4.0), ("d", 5.0)]
     assert agg.find_split(pairs, 2.5) is not None and agg.find_split(pairs, 2.6) is None
+
+
+def test_only_the_signed_tokens_accept_a_negative_value(tmp_path):
+    spec = {t["key"]: t for t in agg.load_tokens()["tokens"]}
+    assert {k for k, t in spec.items() if t.get("signed")} == {"audio.bed_db_under_voice", "audio.bed_db_in_pauses", "audio.ducking_db"}
+    for i in range(3):
+        write(tmp_path / "ok", vid(i + 1), "reference", audio__bed_db_under_voice=-30.0 - i, audio__ducking_db=-1.5)
+    out = agg.aggregate(tmp_path / "ok")
+    assert out["tokens"]["audio.bed_db_under_voice"]["value"] == -31.0 and out["tokens"]["audio.ducking_db"]["value"] == -1.5
+    assert out["skipped"] == [] and all(s is None for s in [out["tokens"][k]["split"] for k in spec if spec[k].get("signed")])
+    for i in range(3):
+        write(tmp_path / "bad", vid(i + 1), "reference")
+    write(tmp_path / "bad", vid(9), "reference", audio__sfx_per_minute=-2.0)
+    assert agg.aggregate(tmp_path / "bad")["skipped"][0]["reason"] == "audio.sfx_per_minute is negative"
+
+
+def test_a_video_with_no_audio_block_or_no_measure_has_no_sound_tokens(tmp_path):
+    for i in range(3):
+        write(tmp_path, vid(i + 1), "reference", audio__method="not_fetched")
+    out = agg.aggregate(tmp_path)["tokens"]
+    assert all(out[k]["status"] == "unknown" for k in out if k.startswith("audio.")) and out["cuts.per_minute"]["status"] == "measured"
+    body = json.loads((tmp_path / (vid(1) + ".json")).read_text())
+    del body["audio"]
+    (tmp_path / (vid(1) + ".json")).write_text(json.dumps(body))
+    assert agg.aggregate(tmp_path)["skipped"] == []
+
+
+def test_the_sound_tokens_that_may_split_split_and_the_level_tokens_never(tmp_path):
+    shares = _column(tmp_path / "m", [0.0, 0.05, 0.9, 0.95], lambda v: {"audio__music_share": v})
+    assert shares["audio.music_share"]["split"] is not None
+    levels = _column(tmp_path / "l", [-60.0, -58.0, -20.0, -18.0], lambda v: {"audio__bed_db_under_voice": v})
+    assert levels["audio.bed_db_under_voice"]["split"] is None

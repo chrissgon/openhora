@@ -19,6 +19,7 @@ IMAGE_REPOSITORY = "openhora-fetcher"
 MANIFEST = "image-manifest.json"
 PIN_FILE = "tool-pin.json"
 WHEEL_PIN = "wheel-pin.json"   # the wheels unpacked into the image by _fetch_tool.py wheels (never by pip)
+SEPARATOR_PIN = "separator-pin.json"   # the voice separator (deep-filter) downloaded into the image by _fetch_tool.py separator
 LOCAL_PIN = "pin.json"      # the person's own raise, under <state>/fetcher/
 STATE_ENV, STATE_FOLDER = "OPENHORA_STATE_DIR", "fetcher"
 VERSION = re.compile(r"[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]{1,8})?")
@@ -238,6 +239,57 @@ def wheel_pin_problem(pin: dict) -> str:
     for name, found in arches.items():
         if sorted(found) not in (["any"], ["amd64", "arm64"]):
             return "a package is not one pure wheel or one wheel for each of amd64 and arm64"
+    return ""
+
+
+SEPARATOR_ARCHES = ("amd64", "arm64")
+SEPARATOR_VERSION = re.compile(r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}")
+SEPARATOR_ENTRY = ("asset", "url", "size", "sha256")
+
+
+def separator_pin(folder: str = HERE) -> dict:
+    with open(os.path.join(folder, SEPARATOR_PIN), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def separator_pin_missing(pin: dict) -> list:
+    """The names of what is not filled in the separator pin (null, an empty string and 0 count as missing; every Docker arch needs an entry)."""
+    if not isinstance(pin, dict):
+        return ["separator"]
+    missing = [key for key in ("tool", "version", "read_on", "redirect_hosts") if pin.get(key) in (None, "", 0, [])]
+    assets = pin.get("assets") if isinstance(pin.get("assets"), dict) else {}
+    for arch in SEPARATOR_ARCHES:
+        entry = assets.get(arch)
+        for key in SEPARATOR_ENTRY:
+            if not isinstance(entry, dict) or entry.get(key) in (None, "", 0):
+                missing.append("assets.%s.%s" % (arch, key))
+    return missing
+
+
+def separator_pin_problem(pin: dict) -> str:
+    """Why a filled separator pin is not valid, or an empty string: one https address per arch, on the release of the pinned version, ending in the
+    asset's name; a size in range; a sha256; plain lower-case redirect hosts. Names no value."""
+    if not isinstance(pin, dict) or not isinstance(pin.get("version"), str) or not SEPARATOR_VERSION.fullmatch(pin["version"]):
+        return "the version is not of the allowed shape"
+    hosts = pin.get("redirect_hosts")
+    if not isinstance(hosts, list) or not all(isinstance(h, str) and WHEEL_HOST.fullmatch(h) for h in hosts):
+        return "a redirect host is not a plain lower-case name"
+    assets = pin.get("assets")
+    if not isinstance(assets, dict) or set(assets) != set(SEPARATOR_ARCHES):
+        return "the assets are not exactly one entry for each of amd64 and arm64"
+    for arch, entry in assets.items():
+        if not isinstance(entry, dict) or set(entry) != set(SEPARATOR_ENTRY):
+            return "an asset entry has not exactly its fields"
+        url, name = entry["url"], entry["asset"]
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", name) or pin["version"] not in name:
+            return "an asset name is not of the allowed shape or does not carry the version"
+        if (not isinstance(url, str) or not url.startswith("https://github.com/") or not url.endswith("/%s/%s" % ("v" + pin["version"], name))
+                or any(ord(c) < 33 or ord(c) > 126 for c in url)):
+            return "an address is not https on the release of the pinned version, ending in its asset name"
+        if not isinstance(entry["size"], int) or isinstance(entry["size"], bool) or not 0 < entry["size"] <= MAX_ASSET_BYTES:
+            return "a size is not a number in range"
+        if not isinstance(entry["sha256"], str) or not SHA256.fullmatch(entry["sha256"]):
+            return "a sha256 is malformed"
     return ""
 
 

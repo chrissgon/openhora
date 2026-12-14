@@ -57,7 +57,9 @@ def test_the_copy_holds_numbers_and_closed_words_only(refs):
     body = json.loads(raw)
     assert "external_text" not in body and "tool" not in body and "link" not in raw.decode().lower() and "clips.example" not in raw.decode()
     assert set(body) == {"schema_version", "reference", "kind", "platform", "measured_at", "exported_at", "source", "speech", "format", "cuts", "transitions",
-                         "motion", "zoom", "colour", "captions_on_screen"}
+                         "motion", "zoom", "colour", "captions_on_screen", "audio"}
+    assert body["audio"] == {"method": "not_fetched", "music_share": None, "bed_db_under_voice": None, "bed_db_in_pauses": None, "ducking_db": None,
+                             "sfx_per_minute": None}
     assert body["schema_version"] == 1 and body["reference"] == rid and body["platform"] == "clipsite" and body["measured_at"] == "2026-11-10T10:00:00Z"
     assert body["source"]["aspect"] == "9:16" and body["source"]["upload_date"] == "20261101" and body["speech"]["wpm"] == 125.7
     assert body["format"]["hook"] == {"end_s": 3.0, "words": 7, "question": True, "digit": False} and body["format"]["beats"][0]["words"] == 30
@@ -77,6 +79,33 @@ def test_a_free_text_in_a_kept_field_is_dropped_not_copied(refs):
     ops_references.reference_export(refs["path"], rid, "own")
     raw = copy_of(refs, rid).read_text()
     assert "Aster Lane" not in raw and not {"size", "case"} & set(json.loads(raw)["captions_on_screen"])
+
+
+def test_the_measured_audio_block_is_copied_with_its_closed_method_word(refs):
+    rid = made(refs)
+    ops_references.reference_video(refs["path"], rid, confirm=True)
+    ops_references.reference_export(refs["path"], rid, "own")
+    assert json.loads(copy_of(refs, rid).read_text())["audio"] == {"method": "deep-filter:residual+ebur128", "music_share": 0.8, "bed_db_under_voice": -31.0,
+                                                                  "bed_db_in_pauses": -24.5, "ducking_db": 6.5, "sfx_per_minute": 2.5}
+
+
+def test_facts_measured_before_the_audio_block_existed_are_exported_without_one(refs):
+    rid = made(refs)
+    facts = references.read_json(refs["data"], rid, references.FACTS)
+    del facts["audio"]
+    references.put_facts(refs["data"], rid, json.dumps(facts).encode())
+    ops_references.reference_export(refs["path"], rid, "own")
+    body = json.loads(copy_of(refs, rid).read_text())
+    assert "audio" not in body and body["source"]["aspect"] == "9:16", "nothing is made up for the missing block"
+
+
+def test_a_word_outside_the_audio_method_enum_is_dropped_not_copied(refs):
+    rid = made(refs)
+    facts = references.read_json(refs["data"], rid, references.FACTS)
+    facts["audio"]["method"] = "unknown"
+    references.put_facts(refs["data"], rid, json.dumps(facts).encode())
+    ops_references.reference_export(refs["path"], rid, "own")
+    assert json.loads(copy_of(refs, rid).read_text())["audio"]["method"] == "unknown"
 
 
 def test_the_frames_measured_palette_is_copied_as_closed_colour_words(refs):
