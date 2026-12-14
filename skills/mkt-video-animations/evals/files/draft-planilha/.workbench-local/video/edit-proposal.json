@@ -1,0 +1,36 @@
+{
+ "version": 1,
+ "edits": [
+  {
+   "op": "zoom",
+   "mode": "alternate",
+   "why": "talking head all the way: framing carries the rhythm"
+  },
+  {
+   "op": "animation",
+   "block": "oh:number",
+   "params": {
+    "value": "3",
+    "label": "mais rapido"
+   },
+   "word_from": 20,
+   "word_to": 24,
+   "why": "the figure of the hook, shown with its label"
+  },
+  {
+   "op": "transition",
+   "kind": "glitch",
+   "word": 33,
+   "why": "a join between two takes, to mark the list"
+  },
+  {
+   "op": "effect",
+   "kind": "punch",
+   "word_from": 61,
+   "word_to": 63,
+   "why": "20 minutos is stressed (emphasis true)"
+  }
+ ],
+ "gaps": [],
+ "assumptions": []
+}

@@ -1,0 +1,357 @@
+{
+ "schema_version": 1,
+ "language": "pt",
+ "duration": 21.324,
+ "words": [
+  {
+   "index": 0,
+   "text": "Se",
+   "start": 0.0,
+   "end": 0.276,
+   "segment": 0
+  },
+  {
+   "index": 1,
+   "text": "voce",
+   "start": 0.316,
+   "end": 0.708,
+   "segment": 0
+  },
+  {
+   "index": 2,
+   "text": "guarda",
+   "start": 0.748,
+   "end": 1.256,
+   "segment": 0
+  },
+  {
+   "index": 3,
+   "text": "tudo",
+   "start": 1.296,
+   "end": 1.688,
+   "segment": 0
+  },
+  {
+   "index": 4,
+   "text": "na",
+   "start": 1.728,
+   "end": 2.004,
+   "segment": 0
+  },
+  {
+   "index": 5,
+   "text": "cabeca,",
+   "start": 2.044,
+   "end": 2.552,
+   "segment": 0
+  },
+  {
+   "index": 6,
+   "text": "uma",
+   "start": 2.772,
+   "end": 3.106,
+   "segment": 0
+  },
+  {
+   "index": 7,
+   "text": "hora",
+   "start": 3.146,
+   "end": 3.538,
+   "segment": 0
+  },
+  {
+   "index": 8,
+   "text": "alguma",
+   "start": 3.578,
+   "end": 4.086,
+   "segment": 0
+  },
+  {
+   "index": 9,
+   "text": "coisa",
+   "start": 4.126,
+   "end": 4.576,
+   "segment": 0
+  },
+  {
+   "index": 10,
+   "text": "escapa.",
+   "start": 4.616,
+   "end": 5.124,
+   "segment": 0
+  },
+  {
+   "index": 11,
+   "text": "Eu",
+   "start": 5.624,
+   "end": 5.9,
+   "segment": 1
+  },
+  {
+   "index": 12,
+   "text": "comecei",
+   "start": 5.94,
+   "end": 6.506,
+   "segment": 1
+  },
+  {
+   "index": 13,
+   "text": "a",
+   "start": 6.546,
+   "end": 6.764,
+   "segment": 1
+  },
+  {
+   "index": 14,
+   "text": "anotar",
+   "start": 6.804,
+   "end": 7.312,
+   "segment": 1
+  },
+  {
+   "index": 15,
+   "text": "o",
+   "start": 7.352,
+   "end": 7.57,
+   "segment": 1
+  },
+  {
+   "index": 16,
+   "text": "que",
+   "start": 7.61,
+   "end": 7.944,
+   "segment": 1
+  },
+  {
+   "index": 17,
+   "text": "fica",
+   "start": 7.984,
+   "end": 8.376,
+   "segment": 1
+  },
+  {
+   "index": 18,
+   "text": "pendente",
+   "start": 8.416,
+   "end": 9.04,
+   "segment": 1
+  },
+  {
+   "index": 19,
+   "text": "no",
+   "start": 9.08,
+   "end": 9.356,
+   "segment": 1
+  },
+  {
+   "index": 20,
+   "text": "fim",
+   "start": 9.396,
+   "end": 9.73,
+   "segment": 1
+  },
+  {
+   "index": 21,
+   "text": "do",
+   "start": 9.77,
+   "end": 10.046,
+   "segment": 1
+  },
+  {
+   "index": 22,
+   "text": "dia,",
+   "start": 10.086,
+   "end": 10.42,
+   "segment": 1
+  },
+  {
+   "index": 23,
+   "text": "ne.",
+   "start": 10.64,
+   "end": 10.916,
+   "segment": 1
+  },
+  {
+   "index": 24,
+   "text": "Uma",
+   "start": 11.366,
+   "end": 11.7,
+   "segment": 2
+  },
+  {
+   "index": 25,
+   "text": "linha",
+   "start": 11.74,
+   "end": 12.19,
+   "segment": 2
+  },
+  {
+   "index": 26,
+   "text": "por",
+   "start": 12.23,
+   "end": 12.564,
+   "segment": 2
+  },
+  {
+   "index": 27,
+   "text": "tarefa,",
+   "start": 12.604,
+   "end": 13.112,
+   "segment": 2
+  },
+  {
+   "index": 28,
+   "text": "sem",
+   "start": 13.332,
+   "end": 13.666,
+   "segment": 2
+  },
+  {
+   "index": 29,
+   "text": "enfeite.",
+   "start": 13.706,
+   "end": 14.272,
+   "segment": 2
+  },
+  {
+   "index": 30,
+   "text": "No",
+   "start": 14.772,
+   "end": 15.048,
+   "segment": 3
+  },
+  {
+   "index": 31,
+   "text": "dia",
+   "start": 15.088,
+   "end": 15.422,
+   "segment": 3
+  },
+  {
+   "index": 32,
+   "text": "seguinte",
+   "start": 15.462,
+   "end": 16.086,
+   "segment": 3
+  },
+  {
+   "index": 33,
+   "text": "eu",
+   "start": 16.126,
+   "end": 16.402,
+   "segment": 3
+  },
+  {
+   "index": 34,
+   "text": "ja",
+   "start": 16.442,
+   "end": 16.718,
+   "segment": 3
+  },
+  {
+   "index": 35,
+   "text": "sei",
+   "start": 16.758,
+   "end": 17.092,
+   "segment": 3
+  },
+  {
+   "index": 36,
+   "text": "por",
+   "start": 17.132,
+   "end": 17.466,
+   "segment": 3
+  },
+  {
+   "index": 37,
+   "text": "onde",
+   "start": 17.506,
+   "end": 17.898,
+   "segment": 3
+  },
+  {
+   "index": 38,
+   "text": "comecar.",
+   "start": 17.938,
+   "end": 18.504,
+   "segment": 3
+  },
+  {
+   "index": 39,
+   "text": "Quer",
+   "start": 19.004,
+   "end": 19.396,
+   "segment": 4
+  },
+  {
+   "index": 40,
+   "text": "testar",
+   "start": 19.436,
+   "end": 19.944,
+   "segment": 4
+  },
+  {
+   "index": 41,
+   "text": "amanha",
+   "start": 19.984,
+   "end": 20.492,
+   "segment": 4
+  },
+  {
+   "index": 42,
+   "text": "cedo?",
+   "start": 20.532,
+   "end": 20.924,
+   "segment": 4
+  }
+ ],
+ "segments": [
+  {
+   "index": 0,
+   "start": 0.0,
+   "end": 5.124,
+   "text": "Se voce guarda tudo na cabeca, uma hora alguma coisa escapa.",
+   "first_word": 0,
+   "last_word": 10
+  },
+  {
+   "index": 1,
+   "start": 5.624,
+   "end": 10.916,
+   "text": "Eu comecei a anotar o que fica pendente no fim do dia, ne.",
+   "first_word": 11,
+   "last_word": 23
+  },
+  {
+   "index": 2,
+   "start": 11.366,
+   "end": 14.272,
+   "text": "Uma linha por tarefa, sem enfeite.",
+   "first_word": 24,
+   "last_word": 29
+  },
+  {
+   "index": 3,
+   "start": 14.772,
+   "end": 18.504,
+   "text": "No dia seguinte eu ja sei por onde comecar.",
+   "first_word": 30,
+   "last_word": 38
+  },
+  {
+   "index": 4,
+   "start": 19.004,
+   "end": 20.924,
+   "text": "Quer testar amanha cedo?",
+   "first_word": 39,
+   "last_word": 42
+  }
+ ],
+ "facts": {
+  "provider": "transcriber",
+  "model": {
+   "name": "fixture"
+  },
+  "words_without_timing": 0
+ }
+}
