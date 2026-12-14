@@ -558,8 +558,10 @@ def test_the_net_never_follows_a_link_in_place_of_a_run_folder_or_of_a_cwd(tmp_p
 # 5b. ops_contained.execute: the marker, and the bytes that were scanned
 
 
-def fake_lab(monkeypatch, ran, swap=None):
-    """A stand-in for the lab session and run: copies the files into a temporary case folder as `lab._copy_in` does (after `swap`, if any, changed a source), and calls `prepare` as the lab's `after_base` does."""
+def fake_lab(monkeypatch, ran, swap=None, fail_after=None):
+    """A stand-in for the lab session and run, that does what the lab does to the run folder: copies the files into a case folder (after `swap`, if any, changed a source), makes the repository
+    `isolate_git` makes (a real `git init`, add, commit), calls `prepare` as the lab's `after_base` does, and, whatever happens next, leaves the case with its `.git` in `<dest>/cwd` as `return_run` does,
+    before it raises (`fail_after` is the LabError a container failure raises after the copy-in)."""
     import contextlib
     ops_contained = st.load("ops_contained")
     ops_runs = st.load("ops_runs")
@@ -569,16 +571,22 @@ def fake_lab(monkeypatch, ran, swap=None):
     def run_skill(skill, prompt, files, dest, *, prepare=None, **kw):
         if swap:
             swap()
-        case = Path(dest).parent / "case"
+        case = Path(dest) / "cwd"
         for source, rel in files:
             (case / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, case / rel)
+        case.mkdir(parents=True, exist_ok=True)
+        git(case, "init", "-q")
+        git(case, "add", "-A")
+        git(case, "commit", "-q", "--allow-empty", "-m", "fixture")
         if prepare is not None:
             try:
                 prepare(str(case), str(case.parent))
             except Exception as e:
                 raise lab.LabError("copy", f"the copy could not be prepared: {type(e).__name__}: {e}") from None
-        ran.append(listing(case))
+        if fail_after:
+            raise lab.LabError("container", fail_after)
+        ran.append(sorted(rel for _s, rel in files))
         return {"status": "ok"}
     monkeypatch.setattr(ops_contained.lab, "run_skill", run_skill)
     return ops_contained
@@ -606,16 +614,133 @@ def test_a_bound_run_is_marked_once_with_mode_0600_before_it_runs_and_an_unbound
     assert path_rule.RECORDING_MARKER.startswith(("early-end-", "failed-", "paused-", "before-resume-")) and not upkeep.ATTEMPT_FOLDER.fullmatch(path_rule.RECORDING_MARKER)
 
 
-def test_a_file_swapped_between_the_scan_and_the_copy_in_refuses_the_run(world, prepared, tmp_path, monkeypatch):
+def test_a_run_that_fails_after_the_copy_in_keeps_its_marker_because_its_case_and_git_objects_are_in_the_run_folder(world, prepared, tmp_path, monkeypatch):
+    """R2-1: `return_run` has moved the case, `.git` included, to `<dest>/cwd` before the lab raises; unmarking then would hide the folder from the net for good."""
     pairs = bound(world, prepared)
-    ran = []
-    ops_contained = fake_lab(monkeypatch, ran, swap=lambda: (prepared / TRANSCRIPT).write_bytes(dump({"words": ["swapped after the scan"]})))
+    for label, kwargs in (("swap", {"swap": lambda: (prepared / TRANSCRIPT).write_bytes(dump({"words": ["swapped after the scan"]}))}), ("container", {"fail_after": "the container failed"})):
+        ran = []
+        ops_contained = fake_lab(monkeypatch, ran, **kwargs)
+        ctx = fake_ctx(tmp_path / label)
+        dest = Path(ctx["cfg"]["data_dir"]) / "contained-runs" / "1"
+        dest.mkdir(parents=True)
+        with pytest.raises(ops_core.OpsError) as refused:
+            execute(ops_contained, world, prepared, pairs, dest)
+        assert ran == [], label
+        if label == "swap":
+            assert "was scanned" in str(refused.value)
+        assert (dest / "cwd" / ".git").exists() and (dest / path_rule.RECORDING_MARKER).exists(), label
+        now = time.time()
+        reage(dest, 2, now)      # the net finds it, because the marker is still there
+        result = upkeep.sweep_runs(ctx, now=now, days=30)
+        assert [Path(x).name for x in result["recording_copies"]] == ["1"] and not (dest / "cwd").exists() and (dest / path_rule.RECORDING_MARKER).exists(), label
+
+
+def test_a_run_that_made_nothing_loses_its_marker_and_the_empty_folder_goes(world, prepared, tmp_path, monkeypatch):
+    """The only case where the marker is taken away: the folder holds nothing but the marker, because the copy was refused before any run."""
+    pairs = bound(world, prepared)
+    ops_contained = st.load("ops_contained")
+    (prepared / TRANSCRIPT).write_bytes(dump({"words": [{"w": "AKIA" + "Q" * 16}]}))      # fails the scan: no run is made
     dest = tmp_path / "runs" / "1"
     dest.mkdir(parents=True)
-    with pytest.raises(ops_core.OpsError) as refused:
+    with pytest.raises(ops_core.OpsError):
         execute(ops_contained, world, prepared, pairs, dest)
-    assert "was scanned" in str(refused.value) and ran == []
-    assert not (dest / path_rule.RECORDING_MARKER).exists(), "no run was made: the marker goes with the empty folder"
+    assert not dest.exists() or os.listdir(dest) == []
+
+
+# 5c. what a crash leaves outside the run folder, and the age a model cannot move
+
+
+def test_a_prepared_folder_of_a_contained_run_older_than_a_day_is_removed_and_a_younger_one_is_not(tmp_path):
+    now = time.time()
+    ctx = fake_ctx(tmp_path)
+    data = Path(ctx["cfg"]["data_dir"])
+    old, young, other, plain = (data / "prepared" / n for n in ("contained-3", "contained-4", "17", "contained-9"))
+    for folder, days in ((old, 2), (young, 0.2), (other, 5), (plain, 5)):
+        (folder / RECORDING).mkdir(parents=True)
+        (folder / TRANSCRIPT).write_text(PLANTED_WORD)
+        reage(folder, days, now)
+    plain_file = data / "prepared" / "contained-10"      # a stray file of that name goes by its own age too
+    plain_file.write_text("x")
+    os.utime(plain_file, (now - 3 * DAY, now - 3 * DAY))
+    assert upkeep.PREPARED_DAYS == 1
+    dry = upkeep.sweep_runs(ctx, now=now, days=30, dry_run=True)
+    assert sorted(dry["prepared_removed"]) == ["prepared/contained-10", "prepared/contained-3", "prepared/contained-9"] and old.exists()
+    result = upkeep.sweep_runs(ctx, now=now, days=30)
+    assert sorted(result["prepared_removed"]) == ["prepared/contained-10", "prepared/contained-3", "prepared/contained-9"]
+    assert not old.exists() and not plain.exists() and not plain_file.exists() and young.exists() and other.exists(), "`prepared/<run id>` is not this rule's"
+    assert "prepared_removed" not in upkeep.sweep_runs(ctx, now=now, days=30)
+
+
+def test_the_prepared_sweep_never_follows_a_link(tmp_path):
+    now = time.time()
+    ctx = fake_ctx(tmp_path)
+    data = Path(ctx["cfg"]["data_dir"])
+    outside = tmp_path / "outside"
+    (outside / "inner").mkdir(parents=True)
+    (outside / "inner" / "keep.txt").write_text("x")
+    (data / "prepared").mkdir()
+    (data / "prepared" / "contained-1").symlink_to(outside)
+    os.utime(data / "prepared" / "contained-1", (now - 3 * DAY, now - 3 * DAY), follow_symlinks=False)
+    upkeep.sweep_runs(ctx, now=now, days=30)
+    assert (outside / "inner" / "keep.txt").exists() and not (data / "prepared" / "contained-1").is_symlink()
+    linked = tmp_path / "data2"
+    linked.mkdir()
+    (linked / "prepared").symlink_to(outside)      # the folder `prepared` itself a link: not entered
+    other = fake_ctx(tmp_path / "second")
+    shutil.rmtree(other["cfg"]["data_dir"])
+    os.symlink(linked, other["cfg"]["data_dir"])
+    upkeep.sweep_runs(other, now=now, days=30)
+    assert (outside / "inner" / "keep.txt").exists()
+
+
+def test_a_marked_run_whose_cwd_a_model_set_ten_years_ahead_is_cleared_once_the_marker_is_a_day_old(tmp_path):
+    now = time.time()
+    ctx = fake_ctx(tmp_path)
+    base = Path(ctx["cfg"]["data_dir"]) / "contained-runs"
+    run = make_bound_run(base, "1", 2, now, attempts=("failed-1",))
+    make_bound_run(base, "2", 2, now, attempts=())      # the highest number
+    future = now + 10 * 365 * DAY
+    for item in (run / "cwd", run / "failed-1" / "cwd", run / "failed-1", run / "cwd" / "docs"):      # what `touch -d 2036-01-01 .` does, and a rename keeps
+        os.utime(item, (future, future), follow_symlinks=False)
+    young = run / path_rule.RECORDING_MARKER
+    os.utime(young, (now - 0.5 * DAY, now - 0.5 * DAY))
+    os.utime(run / "cwd", (future, future), follow_symlinks=False)
+    os.utime(run / path_rule.RECORDING_MARKER, (now - 0.5 * DAY, now - 0.5 * DAY))
+    mid = upkeep.sweep_runs(ctx, now=now, days=30)
+    assert [Path(p).name for p in mid.get("recording_copies", [])] == ["2"] and (run / "cwd" / ".git").exists(), "a marker younger than a day: not yet"
+    os.utime(young, (now - 1.5 * DAY, now - 1.5 * DAY))
+    result = upkeep.sweep_runs(ctx, now=now, days=30)
+    assert [Path(p).name for p in result["recording_copies"]] == ["1"] and leaks(run) == []
+
+
+def test_an_unmarked_run_whose_cwd_is_set_ahead_is_still_removed_by_the_thirty_day_retention(tmp_path):
+    now = time.time()
+    ctx = fake_ctx(tmp_path)
+    base = Path(ctx["cfg"]["data_dir"]) / "contained-runs"
+    runs = [make_bound_run(base, str(n), 40, now, marked=False, attempts=()) for n in (1, 2, 3)]
+    future = now + 10 * 365 * DAY
+    os.utime(runs[0] / "cwd", (future, future), follow_symlinks=False)
+    result = upkeep.sweep_runs(ctx, now=now, days=30)
+    assert not runs[0].exists() and not runs[1].exists() and runs[2].exists(), "the highest number stays; the others go although the first one's cwd says 2036"
+    assert len(result["removed"]) == 2
+
+
+def test_newest_mtime_ignores_a_time_years_ahead_and_reads_a_drift_as_now(tmp_path):
+    now = time.time()
+    folder = tmp_path / "f"
+    (folder / "sub").mkdir(parents=True)
+    old = now - 40 * DAY
+    for p in (folder / "sub", folder):
+        os.utime(p, (old, old), follow_symlinks=False)
+    future = now + 5 * 365 * DAY
+    os.utime(folder / "sub", (future, future), follow_symlinks=False)
+    fd = os.open(tmp_path, os.O_RDONLY)
+    try:
+        assert upkeep.newest_mtime(fd, "f", os.stat(folder), now) == pytest.approx(old, abs=1), "a time years ahead counts for nothing"
+        os.utime(folder / "sub", (old, old), follow_symlinks=False)
+        assert upkeep.newest_mtime(fd, "f", os.stat(folder), now) == pytest.approx(old, abs=1)
+    finally:
+        os.close(fd)
 
 
 # 6. the store's retention

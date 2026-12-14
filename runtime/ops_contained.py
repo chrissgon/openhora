@@ -86,10 +86,12 @@ def _mark_recording(dest: str):
 
 
 def _unmark(path) -> None:
-    """Take the marker away when no run was made (the folder claimed for the run is then empty and goes)."""
+    """Take the marker away only when no run left anything: the folder holds nothing but the marker (it then goes with the folder). A run that failed after the copy-in has already had its case, `.git`
+    included, moved to `<dest>/cwd`; the marker stays with it, so that the upkeep's net still clears that folder."""
     if path:
         with contextlib.suppress(OSError):
-            os.unlink(path)
+            if os.listdir(os.path.dirname(path)) == [os.path.basename(path)]:
+                os.unlink(path)
 
 
 def _verify_recording(entered: dict):

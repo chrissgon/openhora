@@ -42,9 +42,10 @@ What it does, once an hour at most (UPKEEP_EVERY_SECONDS; `<data_dir>/upkeep.jso
      recording and no transcript) is removed 30 days after its last use (its modification time, touched by each replay), in the same part as 3b.
   3e. A recording's words in a contained run (VQ-P8b). A run bound to a recording (`ops_media_recording.bind`) has the marker `path_rule.RECORDING_MARKER` in its folder `contained-runs/<n>/`; the files it
      was given are in its `cwd`, and, because the lab gives every attempt its own git repository, in that repository's objects too. The caller removes the run's `cwd` whole when the run ends (`unbind`), and a pass
-     removes the `cwd` of the run folder and of each earlier attempt's folder (`failed-<n>`, `early-end-<n>`, `paused-<n>`, `before-resume-<n>`) from any marked folder not touched for RECORDING_COPY_DAYS (1),
-     whatever `run_retention_days` says; `outputs/`, the prompt and the marker stay, and the part `runs` reports `recording_copies` (and `recording_problems` for a folder it could not clear). What is not
-     caught: the run's stream log, `outputs/stream.jsonl` (what the model read), stays with the run folder for `run_retention_days`; the caller removes the whole folder when it can.
+     removes the `cwd` of the run folder and of each earlier attempt's folder (`failed-<n>`, `early-end-<n>`, `paused-<n>`, `before-resume-<n>`) from any marked folder whose marker is older than RECORDING_COPY_DAYS (1),
+     whatever `run_retention_days` says; `outputs/`, the prompt and the marker stay, and the part `runs` reports `recording_copies` (and `recording_problems` for a folder it could not clear). A folder `<data_dir>/prepared/contained-<n>/` (where `bind` writes the two files before a run) untouched for PREPARED_DAYS (1) is removed in the same pass (`prepared_removed`). The age of a marked run is the marker's, not
+     the folder's, which a model in the run can set ahead; and a time in the future is read as now in `newest_mtime`. What is not
+     caught: the lab's temporary root (`$TMPDIR/eval-*/case`, which holds the case and its `.git` while a run is in progress: a SIGKILL or a power loss leaves it for the OS's temp cleaning), and the run's stream log, `outputs/stream.jsonl` (what the model read), which stays with the run folder for `run_retention_days`; the caller removes the whole folder when it can.
   4. Orphan containers, by runtime/orphans.py, in its conservative mode only: a run container that has ended, a key proxy whose run
      container is gone, a network nothing of its run is on, past 30 minutes. A running run container is never removed by a pass; the
      explicit command `python3 runtime/upkeep.py containers --include-running` is the one way, for a stuck one older than 6 hours.
@@ -90,6 +91,7 @@ CONTAINERS_ENV = "OPENHORA_UPKEEP_CONTAINERS"   # `off`: the sweep of orphan con
 DAY = 86400.0
 STORYBOARD_FOLDERS, STORYBOARD_DAYS = ("media", "storyboards"), 30       # a drawn storyboard (V5-1) is kept 30 days from its last use
 RECORDING_COPY_DAYS = 1      # VQ-P8b: a contained run's copy of a recording's transcript and intonation (path_rule.RECORDING_DIR) outlives its run by a day at most: the caller removes it when the run ends, this is the crash's net, so a copy never outlives the media store's own 7-day rule by more than a day
+PREPARED_DIR, PREPARED_PREFIX, PREPARED_DAYS = "prepared", "contained-", 1      # VQ-P8b: `<data_dir>/prepared/contained-<n>/` holds the files written for one contained run (`ops_media_recording.bind` writes a recording's words there); its caller removes it in a `finally`, and a folder a crash left goes after a day: it is written only by the runtime, on the host, and never read by a run, so a day is far longer than any run
 ATTEMPT_FOLDER = re.compile(r"(?:failed|early-end|paused|before-resume)-[0-9]+")      # what the lab sets aside beside <run>/cwd (evals/execution.py KEPT_PREFIXES)
 STORYBOARD_KEY = re.compile(r"[0-9a-f]{16}")
 
@@ -248,23 +250,35 @@ def remove_recording_copies(folder: str, dry_run: bool = False, whole: bool = Tr
         os.close(pfd)
 
 
-def recording_marked(parent_fd: int, name: str) -> bool:
-    """True when the run folder `name` holds the marker `ops_contained.execute` wrote for a run that was bound to a recording (a regular file, not a link)."""
+def recording_marked(parent_fd: int, name: str):
+    """The modification time of the marker `ops_contained.execute` wrote in the run folder `name` for a run bound to a recording (read with lstat: a regular file, not a link), or None when it has none."""
     try:
         sub = _open_dir(parent_fd, name)
     except Exception:
-        return False
+        return None
     try:
-        return stat.S_ISREG(os.stat(path_rule.RECORDING_MARKER, dir_fd=sub, follow_symlinks=False).st_mode)
+        info = os.stat(path_rule.RECORDING_MARKER, dir_fd=sub, follow_symlinks=False)
+        return info.st_mtime if stat.S_ISREG(info.st_mode) else None
     except OSError:
-        return False
+        return None
     finally:
         os.close(sub)
 
 
-def newest_mtime(parent_fd: int, name: str, info) -> float:
-    """The newest modification time of a folder and of its entries (not deeper): a run writes its outputs there."""
-    newest = info.st_mtime
+FUTURE_SKEW_SECONDS = 3600      # a time this far ahead of the clock is a clock's drift and counts as now; one further ahead is not a time a run's files can have
+
+
+def _stamp_of(value: float, now: float) -> float:
+    """A modification time as the retention reads it: one in the future beyond FUTURE_SKEW_SECONDS counts for nothing (0.0)."""
+    return 0.0 if value > now + FUTURE_SKEW_SECONDS else min(value, now)
+
+
+def newest_mtime(parent_fd: int, name: str, info, now=None) -> float:
+    """The newest modification time of a folder and of its entries (not deeper): a run writes its outputs there. A time in the future (beyond FUTURE_SKEW_SECONDS of `now`, default the clock) is ignored: a
+    model in a run can set any time on the files of its case (`touch -d 2036-01-01 .`) and a rename keeps it, so reading it as the newest would hold the run's retention off for good, and reading it as
+    `now` would hold it off at every pass."""
+    now = time.time() if now is None else now
+    newest = _stamp_of(info.st_mtime, now)
     try:
         sub = _open_dir(parent_fd, name, info)
     except OSError:
@@ -272,7 +286,7 @@ def newest_mtime(parent_fd: int, name: str, info) -> float:
     try:
         for child in os.listdir(sub):
             try:
-                newest = max(newest, os.stat(child, dir_fd=sub, follow_symlinks=False).st_mtime)
+                newest = max(newest, _stamp_of(os.stat(child, dir_fd=sub, follow_symlinks=False).st_mtime, now))
             except OSError:
                 continue
     finally:
@@ -317,6 +331,7 @@ def sweep_runs(ctx: dict, *, now: float, days: int, dry_run: bool = False) -> di
     try:
         for base, numbered in ((RUNS_DIR, True), (CONTAINED_DIR, False)):
             _sweep_base(ctx, base_fd, base, numbered, now, days, dry_run, out)
+        _sweep_prepared(base_fd, now, dry_run, out)
     finally:
         os.close(base_fd)
     return out
@@ -341,8 +356,9 @@ def _sweep_base(ctx, data_fd, base: str, store_rows: bool, now: float, days: int
                 continue
             if not stat.S_ISDIR(info.st_mode):
                 continue   # a link or a stray file is not a run folder, and is not followed
-            newest = newest_mtime(base_fd, name, info)
-            if not store_rows and now - newest >= RECORDING_COPY_DAYS * DAY and recording_marked(base_fd, name):
+            newest = newest_mtime(base_fd, name, info, now)
+            marked = recording_marked(base_fd, name) if not store_rows else None      # the age of a marked run is the marker's: the runtime wrote it where the model never reaches, and never rewrites it
+            if marked is not None and now - marked >= RECORDING_COPY_DAYS * DAY:
                 # a run bound to a recording (VQ-P8b): its caller removes the run's `cwd` when the run ends; this is the net for a crash. `outputs/` and the marker stay.
                 removed, clean = remove_recording_copies_in(base_fd, name, info, dry_run)
                 if removed:
@@ -362,6 +378,34 @@ def _sweep_base(ctx, data_fd, base: str, store_rows: bool, now: float, days: int
                 out["removed"].append(path)
             else:
                 out["kept"].append({"path": path, "why": "it could not be removed completely"})
+    finally:
+        os.close(base_fd)
+
+
+def _sweep_prepared(data_fd: int, now: float, dry_run: bool, out: dict) -> None:
+    """Remove the folders `<data_dir>/prepared/contained-*` that nothing touched for PREPARED_DAYS (a crash left them: the caller removes its own in a `finally`). Opened from the data folder's descriptor
+    with O_NOFOLLOW, a link is neither entered nor followed (it is unlinked, as `remove_in` does); the folders of the other runs (`prepared/<run id>/`) are not this rule's. Listed in `out["prepared_removed"]`."""
+    try:
+        before = os.stat(PREPARED_DIR, dir_fd=data_fd, follow_symlinks=False)
+        base_fd = _open_dir(data_fd, PREPARED_DIR, before)
+    except OSError:
+        return
+    try:
+        for name in sorted(os.listdir(base_fd)):
+            if not name.startswith(PREPARED_PREFIX):
+                continue
+            try:
+                info = os.stat(name, dir_fd=base_fd, follow_symlinks=False)
+            except OSError:
+                continue
+            if stat.S_ISDIR(info.st_mode):
+                newest = newest_mtime(base_fd, name, info, now)
+            else:
+                newest = min(info.st_mtime, now)
+            if now - newest < PREPARED_DAYS * DAY:
+                continue
+            if dry_run or remove_in(base_fd, name):
+                out.setdefault("prepared_removed", []).append(os.path.join(PREPARED_DIR, name))
     finally:
         os.close(base_fd)
 
@@ -534,7 +578,7 @@ def _sweep_attachment_folder(data_fd: int, name: str, keep: set, now: float, dry
                 info = os.stat(entry, dir_fd=folder_fd, follow_symlinks=False)
             except OSError:
                 continue
-            newest = newest_mtime(folder_fd, entry, info) if stat.S_ISDIR(info.st_mode) else info.st_mtime
+            newest = newest_mtime(folder_fd, entry, info, now) if stat.S_ISDIR(info.st_mode) else info.st_mtime
             if now - newest < attachments.INCOMING_KEPT_SECONDS:
                 continue
             if dry_run or remove_in(folder_fd, entry):
