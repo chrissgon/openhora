@@ -3,7 +3,7 @@
 
 `--identity <json>` `--doc <md>` `--aggregate <json>` (the saved output of aggregate_facts.py on every video) and, once the person chose a group of a split,
 `--group-aggregate <json>` (the output of the same script run with --only on that group). Exit 0 when everything holds, 1 with the problems listed one a line
-on stdout, 2 on a usage error. No model, no network; standard library only. The closed token list is `../references/tokens.json`.
+on stdout (with --report, one JSON line with ok, summary and errors instead), 2 on a usage error. No model, no network; standard library only. The closed token list is `../references/tokens.json`.
 """
 from __future__ import annotations
 
@@ -307,17 +307,19 @@ def main(argv=None) -> int:
     ok = not problems
     cites = len(CITE.findall(doc))
     summary = f"ok: the identity JSON and document match the aggregate ({len(spec['tokens'])} tokens, {cites} citations)" if ok else f"problems: {len(problems)}"
-    for line in problems:
-        print(line)
-    print(summary)
+    if not args.report:
+        for line in problems:
+            print(line)
+        print(summary)
     if args.report:
-        arguments = {"identity": args.identity, "doc": args.doc, "aggregate": args.aggregate}
+        arguments = {"--identity": args.identity, "--doc": args.doc, "--aggregate": args.aggregate}
         if args.group_aggregate:
-            arguments["group-aggregate"] = args.group_aggregate
+            arguments["--group-aggregate"] = args.group_aggregate
         report = {"script": "check_identity.py", "date": time.strftime("%Y-%m-%d"), "arguments": arguments, "ok": ok, "summary": summary, "errors": problems,
                   "counts": {"tokens": len(spec["tokens"]), "citations": cites, "problems": len(problems)}}
         Path(args.report).parent.mkdir(parents=True, exist_ok=True)
         Path(args.report).write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+        print(json.dumps({"ok": ok, "summary": summary, "errors": problems, "report": args.report}, ensure_ascii=False))
     return 0 if ok else 1
 
 

@@ -1,4 +1,8 @@
 {
+  "skills/brand-video-identity/scripts/check_identity.py": {
+    "args": ["--identity", "identity.json", "--doc", "identity.md", "--aggregate", "aggregate.json"],
+    "files": {"identity.json": "{}\n", "identity.md": "# Identity\n", "aggregate.json": "{}\n"}
+  },
   "skills/core-research/scripts/check_brief.py": {
     "args": ["--file", "brief.md", "--today", "2026-10-02"],
     "files": {"brief.md": "# Research: x\n\n- Status: limited\n- Search capability: none\n"}
