@@ -321,6 +321,8 @@ def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, 
         candidates += _walk(project, path_rule.LOCAL_DIR.rstrip("/"))
     drop, taken = path_rule.DROP_DIR + "/", path_rule.SOURCES_DIR + "/"
     kept_out = path_rule.RECORDING_DIR + "/"      # the recording's copy is the runtime's own: a file of the project at these paths never enters (VQ-P8b)
+    for rel in sorted({r for r in candidates if r.startswith(kept_out)}):
+        left_out.append({"path": rel, "reason": "the recording's words enter a run only from the runtime (ops_media_recording.bind), never from the project"})
     candidates = [rel for rel in candidates if not rel.startswith(drop) and not rel.startswith(taken) and not rel.startswith(kept_out)]
     for source, rel in handed:
         if not rel.startswith(drop):
@@ -378,18 +380,22 @@ def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, 
             raise CopyError(f"the copy of a source, {rel}, {reason}: the task does not start; import a clean version of the source")
         files.append((source, rel))
         base[rel] = _sha256(source)
+    prepared_real = os.path.realpath(prepared_dir)
     for source, rel in recording:
         if rel not in path_rule.RECORDING_PATHS:
             raise CopyError(f"{rel} is not a path of a recording's copy")
-        if not skill_meta.matches(meta["inputs"], rel):
-            continue      # the skill does not declare it: it gets nothing
+        if os.path.realpath(source) != os.path.join(prepared_real, *rel.split("/")):
+            raise CopyError(f"the copy of a recording's words, {rel}, is not the file the binding wrote in the prepared folder")
+        if rel not in meta["inputs"]:
+            continue      # the skill does not declare that exact path (a glob or a folder does not count): it gets nothing
         try:
             fd = os.open(source, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
         except OSError as e:
             raise CopyError(f"the copy of a recording's words, {rel}, cannot be read: {e.strerror}") from None
         try:
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
-                raise CopyError(f"the copy of a recording's words, {rel}, is not a regular file")
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise CopyError(f"the copy of a recording's words, {rel}, is not a regular file of one link")
             with os.fdopen(fd, "rb", closefd=False) as f:
                 data = f.read(SCAN_MAX + 1)
         finally:
@@ -398,7 +404,7 @@ def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, 
         if reason:
             raise CopyError(f"the copy of a recording's words, {rel}, {reason}: the run does not start")
         files.append((source, rel))
-        base[rel] = hashlib.sha256(data).hexdigest()
+        base[rel] = hashlib.sha256(data).hexdigest()      # the run is checked against this hash after the copy-in (ops_contained.execute)
     agents_md = None
     source = os.path.join(project, AGENTS_MD)
     if AGENTS_MD in declared and os.path.lexists(source):
@@ -536,7 +542,7 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
     the return direction: the folder is the runtime's, even when it sits inside the project)."""
     project = os.path.realpath(project)
     cwd, changes = result["cwd"], result["changes"]
-    facts = {"staged": list(result["staged"]) + [path_rule.DROP_DIR, path_rule.SOURCES_DIR], "bound": list(bound),
+    facts = {"staged": list(result["staged"]) + [path_rule.DROP_DIR, path_rule.SOURCES_DIR, path_rule.RECORDING_DIR], "bound": list(bound),
              "versioned": list(versioned)}
     returned, kept, state_report = [], [], None
     tracked = set(tracked)

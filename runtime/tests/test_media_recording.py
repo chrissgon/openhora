@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
+import subprocess
 import time
 from pathlib import Path
 
@@ -72,14 +74,16 @@ def test_without_the_consent_words_nothing_is_read_or_written(world, prepared, m
         assert reads == [] and not prepared.exists(), words
 
 
-def test_a_consent_that_was_listed_and_not_accepted_refuses_too(world, prepared):
-    """The word is in runtime.json but the person did not accept its terms (no `--widen`): the configuration is not the accepted one, so the run is refused before anything is read."""
+def test_a_consent_that_was_listed_and_not_accepted_refuses_too(world, prepared, monkeypatch):
+    """The word is in runtime.json but the person did not accept the configuration (and so its terms): the refusal is `NotAccepted`, before anything is read or copied."""
     store(world, **{"transcript_json": WORDS, "prosody_json": TONE})
+    reads = []
+    real = media.read_work
+    monkeypatch.setattr(media, "read_work", lambda *a, **k: reads.append(a) or real(*a, **k))
     set_consent(world, ["transcript", "intonation"], accept=False)
-    with pytest.raises(Exception) as refused:
+    with pytest.raises(ops_core.NotAccepted):
         ops_media_recording.bind(ctx_of(world), world["rid"], str(prepared))
-    assert "media_consent_missing" in str(refused.value) or "accept" in str(refused.value)
-    assert not prepared.exists()
+    assert reads == [] and not prepared.exists()
 
 
 def test_the_first_statement_of_bind_is_the_consent_call_with_both_words():
@@ -173,33 +177,143 @@ def test_a_bad_recording_id_is_refused_with_nothing_copied(world, prepared):
 # 3. unbind, and the caller's pattern
 
 
-def test_unbind_removes_the_copy_in_every_place_a_run_leaves_it_and_is_safe_twice(tmp_path):
-    run = tmp_path / "run"
-    for where in ("", "cwd", "failed-1", "failed-1/cwd", "early-end-2/cwd", "paused-3", "outputs"):
-        folder = run / where / RECORDING
-        folder.mkdir(parents=True)
-        (folder / "transcript.json").write_text("{}")
-    (run / "prompt.md").write_text("keep")
+PLANTED_WORD = "ZEBRA-QUARTZ-WORD"
+GIT_ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.test", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.test", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+
+
+def git(folder, *args) -> str:
+    done = subprocess.run(["git", "-c", "commit.gpgsign=false", *args], cwd=folder, env=GIT_ENV, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def make_case(case: Path, words=PLANTED_WORD) -> None:
+    """A run's case folder as the lab leaves it: the files of the copy, and the repository `lab.isolate_git` made (git init, add -A, commit) so that the files are in its objects."""
+    (case / RECORDING).mkdir(parents=True)
+    (case / TRANSCRIPT).write_text(json.dumps({"words": [{"w": words}]}))
+    (case / PROSODY).write_text(json.dumps(TONE))
+    (case / "docs").mkdir()
+    (case / "docs" / "note.md").write_text("note")
+    git(case, "init", "-q")
+    git(case, "add", "-A")
+    git(case, "commit", "-q", "--allow-empty", "-m", "fixture")
+    (case / "copy-of-the-words.txt").write_text(words)      # what a model may do: copy them elsewhere in cwd
+
+
+def make_bound_run(base: Path, name: str, days: float = 0, now=None, marked=True, attempts=("failed-1", "early-end-2", "paused-3", "before-resume-4")) -> Path:
+    """A run folder as `return_run` leaves it: cwd (with .git), outputs and prompt, and a folder per attempt set aside, each with the same; the marker when `marked`."""
+    folder = base / name
+    for where in ("", *attempts):
+        part = folder / where if where else folder
+        make_case(part / "cwd")
+        (part / "outputs").mkdir(exist_ok=True)
+        (part / "outputs" / "response.md").write_text("answer")
+        (part / "prompt.md").write_text("prompt")
+    (folder / "outputs" / "stream.jsonl").write_text("{}")
+    if marked:
+        (folder / path_rule.RECORDING_MARKER).write_text("")
+    if days:
+        reage(folder, days, now)
+    return folder
+
+
+def reage(folder: Path, days: float, now=None) -> None:
+    """Make the folder and what is in it `days` old again, after a test changed it (a change makes a folder recent: the upkeep reads modification times)."""
+    stamp = (now or time.time()) - days * DAY
+    for item in [*folder.rglob("*"), folder]:
+        os.utime(item, (stamp, stamp), follow_symlinks=False)
+
+
+def leaks(folder: Path) -> list:
+    """What of the run still holds the words outside `outputs/`: a file whose bytes name them, a `.git` folder (its objects are compressed, so any repository is a leak), or a path that still has the recording's folder."""
+    found = []
+    for item in sorted(Path(folder).rglob("*")):
+        rel = item.relative_to(folder)
+        if rel.parts and rel.parts[0] == "outputs" or (len(rel.parts) > 1 and rel.parts[1] == "outputs"):
+            continue
+        if item.name == ".git" or RECORDING in str(rel).replace(os.sep, "/") or (item.is_file() and not item.is_symlink() and PLANTED_WORD.encode() in item.read_bytes()):
+            found.append(str(rel))
+    return found
+
+
+def test_the_fixture_shows_the_leak_it_is_about_the_words_are_in_the_runs_git_objects(tmp_path):
+    run = make_bound_run(tmp_path, "1", attempts=())
+    assert PLANTED_WORD in git(run / "cwd", "show", f"HEAD:{TRANSCRIPT}"), "the premise: after the files are deleted the repository still prints them"
+    (run / "cwd" / TRANSCRIPT).unlink()
+    assert PLANTED_WORD in git(run / "cwd", "show", f"HEAD:{TRANSCRIPT}")
+    assert leaks(run)
+
+
+def test_unbind_removes_the_whole_cwd_of_the_run_and_of_every_attempt_git_objects_included_and_keeps_the_outputs(tmp_path):
+    run = make_bound_run(tmp_path, "1")
+    assert leaks(run)
     assert ops_media_recording.unbind(str(run)) is True
-    left = listing(run)
-    assert left == [f"outputs/{RECORDING}/transcript.json", "prompt.md"], "only the run's own names are swept; `outputs` is not one of them"
-    assert ops_media_recording.unbind(str(run)) is True and ops_media_recording.unbind(str(tmp_path / "none")) is True
+    assert leaks(run) == [], "no `.git`, no file with the words, outside outputs/"
+    assert not (run / "cwd").exists() and not any((run / a / "cwd").exists() for a in ("failed-1", "early-end-2", "paused-3", "before-resume-4"))
+    assert (run / "outputs" / "stream.jsonl").exists() and (run / "outputs" / "response.md").exists() and (run / "prompt.md").exists() and (run / path_rule.RECORDING_MARKER).exists()
+    assert (run / "failed-1" / "outputs" / "response.md").exists()
+    assert ops_media_recording.unbind(str(run)) is True and ops_media_recording.unbind(str(tmp_path / "none")) is True      # twice, and a folder that is not there
     empty = tmp_path / "empty"
     empty.mkdir()
     assert ops_media_recording.unbind(str(empty)) is True
 
 
-def test_unbind_does_not_follow_a_link_and_unlinks_a_link_in_the_place_of_the_folder(tmp_path):
+def test_unbind_also_clears_a_recording_folder_that_is_in_the_run_folder_itself(tmp_path):
+    run = tmp_path / "run"
+    (run / RECORDING).mkdir(parents=True)
+    (run / TRANSCRIPT).write_text(PLANTED_WORD)
+    assert ops_media_recording.unbind(str(run)) is True and not (run / RECORDING).exists()
+
+
+def test_unbind_does_not_follow_a_link_whether_at_cwd_or_at_the_recording_folder(tmp_path):
     run, outside = tmp_path / "run", tmp_path / "outside"
-    (run / "cwd" / ".workbench-local" / "video").mkdir(parents=True)
-    outside.mkdir()
-    (outside / "keep.txt").write_text("x")
-    (run / "cwd" / ".workbench-local" / "video" / "recording").symlink_to(outside)
+    run.mkdir()
+    (outside / "cwd-target").mkdir(parents=True)
+    (outside / "cwd-target" / "keep.txt").write_text("x")
+    (run / "cwd").symlink_to(outside / "cwd-target")
+    (run / ".workbench-local" / "video").mkdir(parents=True)
+    (run / ".workbench-local" / "video" / "recording").symlink_to(outside / "cwd-target")
+    (run / "failed-1").mkdir()
+    (run / "failed-1" / "cwd").symlink_to(outside / "cwd-target")
     assert ops_media_recording.unbind(str(run)) is True
-    assert (outside / "keep.txt").exists() and not (run / "cwd" / RECORDING).is_symlink()
-    (run / "cwd" / ".workbench-local" / "video").rename(run / "cwd" / ".workbench-local" / "moved")
-    (run / "cwd" / ".workbench-local" / "video").symlink_to(outside)      # a link at a middle level: not entered
-    assert ops_media_recording.unbind(str(run)) is True and (outside / "keep.txt").exists()
+    assert (outside / "cwd-target" / "keep.txt").exists(), "a link is unlinked, never entered"
+    assert not (run / "cwd").exists() and not (run / "failed-1" / "cwd").exists() and not (run / ".workbench-local" / "video" / "recording").exists()
+    moved = run / ".workbench-local"
+    (moved / "video").rename(moved / "kept")
+    (moved / "video").symlink_to(outside / "cwd-target")      # a link at a middle level: not entered
+    assert ops_media_recording.unbind(str(run)) is True and (outside / "cwd-target" / "keep.txt").exists()
+
+
+def test_a_folder_that_cannot_be_opened_is_not_reported_clean(tmp_path):
+    """S3: only a missing level, a level that is not a folder and a link mean "nothing of ours"; a level that cannot be opened is a failure, and unbind says so."""
+    run = tmp_path / "run"
+    (run / ".workbench-local" / "video").mkdir(parents=True)
+    os.chmod(run / ".workbench-local", 0o000)
+    try:
+        assert ops_media_recording.unbind(str(run)) is False
+        assert upkeep.remove_recording_copies(str(run)) == (0, False)
+    finally:
+        os.chmod(run / ".workbench-local", 0o700)
+    assert ops_media_recording.unbind(str(run)) is True
+    (run / ".workbench-local").rename(run / "old")
+    (run / ".workbench-local").write_text("a file, not a folder")      # ENOTDIR: nothing of ours
+    assert ops_media_recording.unbind(str(run)) is True
+
+
+def test_the_net_reports_a_folder_it_could_not_clear(tmp_path):
+    now = time.time()
+    ctx = fake_ctx(tmp_path)
+    base = Path(ctx["cfg"]["data_dir"]) / "contained-runs"
+    run = make_bound_run(base, "1", 2, now, attempts=())
+    make_bound_run(base, "2", 2, now, attempts=())      # the highest number stays whatever its age
+    (run / ".workbench-local").mkdir()
+    reage(run, 2, now)
+    os.chmod(run / ".workbench-local", 0o000)
+    try:
+        result = upkeep.sweep_runs(ctx, now=now, days=30)
+    finally:
+        os.chmod(run / ".workbench-local", 0o700)
+    assert [Path(p).name for p in result["recording_problems"]] == ["1"]
 
 
 def test_the_callers_pattern_leaves_neither_the_prepared_folder_nor_the_copy_even_when_the_run_fails(world, prepared, tmp_path):
@@ -295,6 +409,81 @@ def test_a_file_of_the_project_at_the_recording_paths_never_enters_a_run(world, 
     assert not any(rel.startswith(RECORDING) for _s, rel in entered["files"])
 
 
+def test_a_pair_whose_source_is_not_the_file_bind_wrote_is_refused(world, prepared, tmp_path):
+    """S1: the pair is tied to the prepared folder: a source elsewhere, a link to a file elsewhere and a file with a second link are all refused, even when the skill declares the path."""
+    pairs = bound(world, prepared)
+    elsewhere = tmp_path / "elsewhere.json"
+    elsewhere.write_bytes(dump(WORDS))
+    with pytest.raises(workcopy.CopyError):
+        entering(world, prepared, [(str(elsewhere), TRANSCRIPT)], [TRANSCRIPT])
+    other = tmp_path / "other-prepared"
+    shutil.copytree(prepared, other)
+    with pytest.raises(workcopy.CopyError):
+        entering(world, prepared, [(str(other / TRANSCRIPT), TRANSCRIPT)], [TRANSCRIPT])
+    os.link(prepared / PROSODY, tmp_path / "second-name")
+    with pytest.raises(workcopy.CopyError) as refused:
+        entering(world, prepared, pairs, [TRANSCRIPT, PROSODY])
+    assert "one link" in str(refused.value)
+
+
+def test_a_skill_that_declares_a_folder_or_a_glob_gets_nothing_only_the_exact_path_counts(world, prepared):
+    pairs = bound(world, prepared)
+    for declared in ([".workbench-local/"], [".workbench-local/video/"], [RECORDING], [f"{RECORDING}/*.json"], [".workbench-local/**"]):
+        entered = entering(world, prepared, pairs, declared)
+        assert not [rel for _s, rel in entered["files"] if rel.startswith(RECORDING)], declared
+
+
+def test_a_file_of_the_project_at_the_recording_paths_is_listed_as_left_out_with_a_reason(world, prepared):
+    project = Path(ctx_of(world)["cfg"]["project"])
+    (project / RECORDING).mkdir(parents=True)
+    (project / TRANSCRIPT).write_text('{"words": ["planted"]}')
+    entered = entering(world, prepared, [], [TRANSCRIPT, PROSODY])
+    [item] = [i for i in entered["left_out"] if i["path"] == TRANSCRIPT]
+    assert "runtime" in item["reason"] and "never from the project" in item["reason"]
+
+
+def test_what_a_run_writes_at_the_recording_paths_never_comes_back_to_the_project(world, tmp_path):
+    cfg = ctx_of(world)["cfg"]
+    project = Path(cfg["project"])
+    changes = {"created": [TRANSCRIPT, PROSODY, "docs/business/out.md"], "modified": [], "deleted": [], "unchanged": []}
+    cwd = tmp_path / "cwd"
+    for rel in (TRANSCRIPT, PROSODY, "docs/business/out.md"):
+        (cwd / rel).parent.mkdir(parents=True, exist_ok=True)
+        (cwd / rel).write_text("x")
+    result = {"cwd": str(cwd), "changes": changes, "staged": []}
+    returned, kept, _ = workcopy.returning(str(project), result, {}, None, "x", cfg=cfg)
+    assert TRANSCRIPT not in [r["path"] for r in returned] and PROSODY not in [r["path"] for r in returned]
+    assert not (project / TRANSCRIPT).exists() and not (project / PROSODY).exists()
+
+
+def test_every_recording_argument_passed_in_the_runtime_comes_from_bind(world):
+    """S1, static: a call with `recording=<name>` is allowed only when the name is assigned from `ops_media_recording.bind(...)` in the same function, or is the parameter of the one function that passes it on
+    (`ops_contained.execute` to `workcopy.entering`); the check is run on the real modules, and on planted sources that must fail."""
+    import ast
+
+    def bad(text: str, module: str) -> list:
+        found = []
+        for fn in ast.walk(ast.parse(text)):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            params = {a.arg for a in fn.args.args + fn.args.kwonlyargs}
+            binds = {t.id for node in ast.walk(fn) if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and ast.unparse(node.value.func) == "ops_media_recording.bind"
+                     for t in node.targets if isinstance(t, ast.Name)}
+            for node in ast.walk(fn):
+                if isinstance(node, ast.Call) and ast.unparse(node.func).rsplit(".", 1)[-1] in ("entering", "execute"):      # the two callees that take a recording's pairs
+                    for kw in node.keywords:
+                        if kw.arg == "recording" and not (isinstance(kw.value, ast.Tuple) and not kw.value.elts) and not (isinstance(kw.value, ast.Name) and (kw.value.id in binds or (kw.value.id in params and (module, fn.name) in PASS_ON))):
+                            found.append((module, fn.name, ast.unparse(kw.value)))
+        return found
+    PASS_ON = {("ops_contained", "execute")}
+    for path in sorted(st.RUNTIME.glob("*.py")):
+        assert bad(path.read_text(encoding="utf-8"), path.stem) == [], path.name
+    assert bad("def f(ctx):\n    pairs = [('a', 'b')]\n    workcopy.entering(recording=pairs)\n", "m") == [("m", "f", "pairs")], "a list made by hand is not from bind"
+    assert bad("def f(ctx):\n    pairs = other.bind(ctx)\n    workcopy.entering(recording=pairs)\n", "m") != []
+    assert bad("def f(ctx):\n    pairs = ops_media_recording.bind(ctx, 'r', 'p')\n    workcopy.entering(recording=pairs)\n", "m") == []
+    assert bad("def f(recording):\n    workcopy.entering(recording=recording)\n", "m") != [], "a parameter is allowed only in the one function that passes it on"
+
+
 def test_execute_passes_the_pairs_to_the_copy(world, prepared, monkeypatch):
     """ops_contained.execute hands `recording` to workcopy.entering and nothing else of it."""
     ops_contained = st.load("ops_contained")
@@ -312,63 +501,121 @@ def test_execute_passes_the_pairs_to_the_copy(world, prepared, monkeypatch):
 # 5. the net for a crash
 
 
-def old_run(base: Path, name: str, days: float, now: float) -> Path:
-    folder = base / name
-    (folder / "cwd" / RECORDING).mkdir(parents=True)
-    (folder / "cwd" / RECORDING / "transcript.json").write_text("{}")
-    (folder / "cwd" / "docs").mkdir()
-    (folder / "cwd" / "docs" / "note.md").write_text("n")
-    (folder / "outputs").mkdir()
-    (folder / "outputs" / "stream.jsonl").write_text("{}")
-    for p in [*folder.rglob("*"), folder]:
-        os.utime(p, (now - days * DAY, now - days * DAY), follow_symlinks=False)
-    return folder
-
-
-def test_the_upkeep_removes_the_copy_from_a_contained_run_older_than_a_day_and_keeps_the_run_folder(tmp_path):
+def test_the_upkeep_clears_the_cwd_of_every_attempt_of_a_marked_run_older_than_a_day_and_keeps_outputs_and_the_marker(tmp_path):
     now = time.time()
     ctx = fake_ctx(tmp_path)
     base = Path(ctx["cfg"]["data_dir"]) / "contained-runs"
-    stale, fresh, newest = old_run(base, "1", 2, now), old_run(base, "2", 0.2, now), old_run(base, "3", 2, now)
-    assert upkeep.RECORDING_COPY_DAYS == 1
+    stale, fresh, newest = make_bound_run(base, "1", 2, now), make_bound_run(base, "2", 0.2, now), make_bound_run(base, "3", 2, now)
+    assert upkeep.RECORDING_COPY_DAYS == 1 and leaks(stale)
     result = upkeep.sweep_runs(ctx, now=now, days=30)
     assert sorted(Path(p).name for p in result["recording_copies"]) == ["1", "3"]
-    for folder in (stale, newest):
-        assert not (folder / "cwd" / RECORDING).exists() and (folder / "cwd" / "docs" / "note.md").exists() and (folder / "outputs" / "stream.jsonl").exists()
-    assert (fresh / "cwd" / RECORDING / "transcript.json").exists()
-    assert result["removed"] == [] and not any("recording_copies" in k for k in result["kept"])
-    again = upkeep.sweep_runs(ctx, now=now, days=30)
-    assert "recording_copies" not in again
+    for run in (stale, newest):
+        assert leaks(run) == [], "after the net no blob and no file of the run holds the words, outside outputs/"
+        assert (run / "outputs" / "stream.jsonl").exists() and (run / "failed-1" / "outputs" / "response.md").exists() and (run / path_rule.RECORDING_MARKER).exists()
+    assert leaks(fresh) and (fresh / "cwd" / ".git").exists()
+    assert result["removed"] == [] and "recording_problems" not in result
+    assert "recording_copies" not in upkeep.sweep_runs(ctx, now=now, days=30)
+
+
+def test_the_net_clears_only_a_marked_run(tmp_path):
+    now = time.time()
+    ctx = fake_ctx(tmp_path)
+    base = Path(ctx["cfg"]["data_dir"]) / "contained-runs"
+    plain, last = make_bound_run(base, "1", 2, now, marked=False), make_bound_run(base, "2", 2, now, marked=False)
+    result = upkeep.sweep_runs(ctx, now=now, days=30)
+    assert "recording_copies" not in result and (plain / "cwd" / ".git").exists() and (last / "cwd" / ".git").exists()
 
 
 def test_the_net_goes_before_the_runs_own_retention_and_a_dry_run_removes_nothing(tmp_path):
     now = time.time()
     ctx = fake_ctx(tmp_path)
     base = Path(ctx["cfg"]["data_dir"]) / "contained-runs"
-    run = old_run(base, "1", 2, now)
-    keep_number = old_run(base, "2", 2, now)
+    run = make_bound_run(base, "1", 2, now, attempts=("failed-1",))
+    keep_number = make_bound_run(base, "2", 2, now, attempts=())
     result = upkeep.sweep_runs(ctx, now=now, days=30, dry_run=True)
-    assert len(result["recording_copies"]) == 2 and (run / "cwd" / RECORDING).exists()
-    result = upkeep.sweep_runs(ctx, now=now, days=1)      # a retention of a day: the older run goes whole, after its copy
-    assert not run.exists() and keep_number.exists() and not (keep_number / "cwd" / RECORDING).exists()
+    assert len(result["recording_copies"]) == 2 and (run / "cwd" / ".git").exists() and (run / "failed-1" / "cwd").exists()
+    upkeep.sweep_runs(ctx, now=now, days=1)      # a retention of a day: the older run goes whole, after its copy
+    assert not run.exists() and keep_number.exists() and leaks(keep_number) == []
 
 
-def test_the_net_does_not_touch_the_task_runs_folder_and_never_follows_a_link(tmp_path):
+def test_the_net_never_follows_a_link_in_place_of_a_run_folder_or_of_a_cwd(tmp_path):
     now = time.time()
     ctx = fake_ctx(tmp_path)
-    data = Path(ctx["cfg"]["data_dir"])
     outside = tmp_path / "outside"
-    (outside / RECORDING).mkdir(parents=True)
-    (outside / RECORDING / "transcript.json").write_text("x")
-    base = data / "contained-runs"
+    (outside / "cwd").mkdir(parents=True)
+    (outside / "cwd" / "keep.txt").write_text("x")
+    base = Path(ctx["cfg"]["data_dir"]) / "contained-runs"
     base.mkdir()
     (base / "7").symlink_to(outside)      # a link in place of a run folder
-    run = old_run(base, "8", 2, now)
-    (run / "cwd" / ".workbench-local" / "video" / "recording").rename(run / "cwd" / ".workbench-local" / "video" / "moved")
-    (run / "cwd" / ".workbench-local" / "video" / "recording").symlink_to(outside / RECORDING)
+    run = make_bound_run(base, "8", 2, now, attempts=("failed-1",))
+    shutil.rmtree(run / "failed-1" / "cwd")
+    (run / "failed-1" / "cwd").symlink_to(outside / "cwd")
+    reage(run, 2, now)
     upkeep.sweep_runs(ctx, now=now, days=30)
-    assert (outside / RECORDING / "transcript.json").exists()
-    assert not (run / "cwd" / RECORDING).exists() and (run / "cwd" / ".workbench-local" / "video" / "moved" / "transcript.json").exists()
+    assert (outside / "cwd" / "keep.txt").exists() and not (run / "cwd").exists() and not (run / "failed-1" / "cwd").exists()
+
+
+# 5b. ops_contained.execute: the marker, and the bytes that were scanned
+
+
+def fake_lab(monkeypatch, ran, swap=None):
+    """A stand-in for the lab session and run: copies the files into a temporary case folder as `lab._copy_in` does (after `swap`, if any, changed a source), and calls `prepare` as the lab's `after_base` does."""
+    import contextlib
+    ops_contained = st.load("ops_contained")
+    ops_runs = st.load("ops_runs")
+    monkeypatch.setattr(ops_contained.lab, "session", contextlib.nullcontext)
+    monkeypatch.setattr(ops_runs, "_key_in_environment", lambda routing, keys: contextlib.nullcontext())
+
+    def run_skill(skill, prompt, files, dest, *, prepare=None, **kw):
+        if swap:
+            swap()
+        case = Path(dest).parent / "case"
+        for source, rel in files:
+            (case / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, case / rel)
+        if prepare is not None:
+            try:
+                prepare(str(case), str(case.parent))
+            except Exception as e:
+                raise lab.LabError("copy", f"the copy could not be prepared: {type(e).__name__}: {e}") from None
+        ran.append(listing(case))
+        return {"status": "ok"}
+    monkeypatch.setattr(ops_contained.lab, "run_skill", run_skill)
+    return ops_contained
+
+
+def execute(ops_contained, world, prepared, pairs, dest, inputs=(TRANSCRIPT, PROSODY)):
+    return ops_contained.execute(ctx_of(world), "x", meta(inputs), [], {"model": "m"}, "p", dest=str(dest), prepared_dir=str(prepared), max_cost=None, recording=pairs)
+
+
+def test_a_bound_run_is_marked_once_with_mode_0600_before_it_runs_and_an_unbound_one_is_not(world, prepared, tmp_path, monkeypatch):
+    ran = []
+    ops_contained = fake_lab(monkeypatch, ran)
+    pairs = bound(world, prepared)
+    dest = tmp_path / "runs" / "1"
+    dest.mkdir(parents=True)
+    execute(ops_contained, world, prepared, pairs, dest)
+    marker = dest / path_rule.RECORDING_MARKER
+    assert stat.S_IMODE(marker.stat().st_mode) == 0o600 and ran == [[PROSODY, TRANSCRIPT]]
+    execute(ops_contained, world, prepared, pairs, dest)      # once: a second call neither fails nor changes it
+    other = tmp_path / "runs" / "2"
+    other.mkdir()
+    execute(ops_contained, world, prepared, [], other)
+    assert not (other / path_rule.RECORDING_MARKER).exists()
+    # the marker's name is one the lab leaves where it is when it sets an attempt aside, and is no attempt folder
+    assert path_rule.RECORDING_MARKER.startswith(("early-end-", "failed-", "paused-", "before-resume-")) and not upkeep.ATTEMPT_FOLDER.fullmatch(path_rule.RECORDING_MARKER)
+
+
+def test_a_file_swapped_between_the_scan_and_the_copy_in_refuses_the_run(world, prepared, tmp_path, monkeypatch):
+    pairs = bound(world, prepared)
+    ran = []
+    ops_contained = fake_lab(monkeypatch, ran, swap=lambda: (prepared / TRANSCRIPT).write_bytes(dump({"words": ["swapped after the scan"]})))
+    dest = tmp_path / "runs" / "1"
+    dest.mkdir(parents=True)
+    with pytest.raises(ops_core.OpsError) as refused:
+        execute(ops_contained, world, prepared, pairs, dest)
+    assert "was scanned" in str(refused.value) and ran == []
+    assert not (dest / path_rule.RECORDING_MARKER).exists(), "no run was made: the marker goes with the empty folder"
 
 
 # 6. the store's retention

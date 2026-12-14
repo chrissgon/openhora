@@ -16,8 +16,9 @@ through `media.read_work` (the store's closed names, opened without following a 
 file leaves nothing in `prepared_dir`. The names are a closed tuple: never the recording, a still, a render or any other file of the recording's folder, so no sound and no picture is
 reachable from here (D2, VD3).
 
-The caller owns `prepared_dir` and the run's folder `dest`: it removes `prepared_dir` and calls `unbind(dest)` in a `finally` (the pattern of `ops_media_scan_explain.py`); the upkeep removes what a
-crash left after a day (`upkeep.RECORDING_COPY_DAYS`).
+The caller owns `prepared_dir` and the run's folder `dest`: it reads the run's answer, then removes `prepared_dir` and calls `unbind(dest)` in a `finally` (the pattern of `ops_media_scan_explain.py`);
+`unbind` removes the whole `cwd` of the run (its git objects hold the files too). `ops_contained.execute(..., recording=pairs)` marks the run folder, so that the upkeep removes what a crash left after a
+day (`upkeep.RECORDING_COPY_DAYS`), and checks after the copy-in that the run got the bytes that were scanned. Only `outputs/stream.jsonl` stays, for `run_retention_days`.
 
 Errors are `core.OpsError` (code 1) whose message starts with a closed code: `recording_transcript_missing`, `recording_prosody_missing`, `recording_unreadable`, `recording_not_written`.
 Standard library only. Runs on Python 3.9.
@@ -103,8 +104,11 @@ def _write(prepared_dir: str, rel: str, data: bytes) -> str:
 
 
 def unbind(dest: str) -> bool:
-    """Remove `.workbench-local/video/recording/` from a run's folder (its `cwd`, the folders of earlier attempts and the folder itself: `upkeep.remove_recording_copies`). Safe to call twice and on a folder
-    that has none or does not exist. True when nothing of it is left."""
+    """Remove the recording's words from a finished run: the WHOLE `cwd` of the run folder `dest` and of each earlier attempt's folder (`failed-<n>`, `early-end-<n>`, `paused-<n>`, `before-resume-<n>`), `.git`
+    included, because the lab gives every attempt its own git repository and the files are in its objects (`git show HEAD:.workbench-local/video/recording/transcript.json` would print them), and a
+    model in the run may have copied them elsewhere in `cwd`. `outputs/`, the prompt and the marker stay. The CALLER READS THE RUN'S ANSWER BEFORE calling it: nothing of `cwd` is there afterwards.
+    Never follows a link; safe to call twice and on a folder that has none or does not exist. True when nothing of it is left; False when something could not be removed (a folder that cannot be opened,
+    for one), and then the upkeep's net tries again after a day (`upkeep.RECORDING_COPY_DAYS`). What stays is `outputs/stream.jsonl`, the log of what the model read, for `run_retention_days`."""
     return upkeep.remove_recording_copies(dest)[1]
 
 

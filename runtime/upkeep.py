@@ -38,12 +38,13 @@ What it does, once an hour at most (UPKEEP_EVERY_SECONDS; `<data_dir>/upkeep.jso
      reference was added; a `video.*` file or a `.fetch-*` folder older than an hour (a crash between a fetch and the video's deletion) and a folder with no record
      after a day go too (`references.purge`). Then the copies of the facts that `reference-export` made in `<project>/.workbench-local/video/facts/`: a copy whose
      reference is gone from the store is removed, and so is a file there with no copy's name older than a day; the part reports them as `exports_removed`.
-  3e. A recording's words in a contained run (VQ-P8b). `.workbench-local/video/recording/` in a `contained-runs/<n>/` folder (its `cwd`, an earlier attempt's folder, the folder itself) is the
-     copy of a recording's transcript and intonation that `ops_media_recording.bind` handed to a run; the caller removes it when the run ends (`unbind`), and a pass removes it from any such
-     folder not touched for RECORDING_COPY_DAYS (1), whatever `run_retention_days` says, the run folder itself staying (the pass reports `recording_copies` in the part `runs`). What is not caught:
-     the run's stream log, `outputs/stream.jsonl` (what the model read), stays with the run folder for `run_retention_days`; the caller removes the whole folder when it can.
   3d. A storyboard folder `<data_dir>/media/storyboards/<key>/` (V5-1: the stills of a post's script, no
      recording and no transcript) is removed 30 days after its last use (its modification time, touched by each replay), in the same part as 3b.
+  3e. A recording's words in a contained run (VQ-P8b). A run bound to a recording (`ops_media_recording.bind`) has the marker `path_rule.RECORDING_MARKER` in its folder `contained-runs/<n>/`; the files it
+     was given are in its `cwd`, and, because the lab gives every attempt its own git repository, in that repository's objects too. The caller removes the run's `cwd` whole when the run ends (`unbind`), and a pass
+     removes the `cwd` of the run folder and of each earlier attempt's folder (`failed-<n>`, `early-end-<n>`, `paused-<n>`, `before-resume-<n>`) from any marked folder not touched for RECORDING_COPY_DAYS (1),
+     whatever `run_retention_days` says; `outputs/`, the prompt and the marker stay, and the part `runs` reports `recording_copies` (and `recording_problems` for a folder it could not clear). What is not
+     caught: the run's stream log, `outputs/stream.jsonl` (what the model read), stays with the run folder for `run_retention_days`; the caller removes the whole folder when it can.
   4. Orphan containers, by runtime/orphans.py, in its conservative mode only: a run container that has ended, a key proxy whose run
      container is gone, a network nothing of its run is on, past 30 minutes. A running run container is never removed by a pass; the
      explicit command `python3 runtime/upkeep.py containers --include-running` is the one way, for a stuck one older than 6 hours.
@@ -60,6 +61,7 @@ Standard library only. Runs on Python 3.9: python3 runtime/upkeep.py --help
 from __future__ import annotations
 
 import datetime
+import errno
 import fcntl
 import json
 import os
@@ -147,15 +149,21 @@ def remove_in(parent_fd: int, name: str) -> bool:
         return False
 
 
+NOTHING_THERE = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)      # the only errors that mean "nothing of ours here": a folder that is missing, not a folder, or a link
+
+
 def _remove_copy_below(base_fd: int, dry_run: bool = False):
-    """(removed, clean): `.workbench-local/video/recording` below the folder `base_fd`, each level opened without following a link; a link in its place is unlinked, never entered."""
+    """(removed, clean): `.workbench-local/video/recording` below the folder `base_fd`, each level opened without following a link; a link in its place is unlinked, never entered.
+    Only a level that is missing, is not a folder or is a link means "nothing of ours"; any other error (a folder that cannot be opened) is not clean."""
     fd = os.dup(base_fd)
     try:
         for part in path_rule.RECORDING_DIR.split("/")[:-1]:
             try:
                 nxt = _open_dir(fd, part)
-            except OSError:
-                return 0, True      # not there, or not a folder: nothing of ours
+            except OSError as e:
+                return (0, True) if e.errno in NOTHING_THERE else (0, False)
+            except Exception:
+                return 0, False      # "not the folder that was looked at"
             os.close(fd)
             fd = nxt
         leaf = path_rule.RECORDING_DIR.rsplit("/", 1)[1]
@@ -167,49 +175,91 @@ def _remove_copy_below(base_fd: int, dry_run: bool = False):
             return 0, False
         if dry_run:
             return 1, True
-        done = remove_in(fd, leaf)
-        return (1, True) if done else (0, False)
+        return (1, True) if remove_in(fd, leaf) else (0, False)
     finally:
         os.close(fd)
 
 
-def remove_recording_copies(folder: str, dry_run: bool = False):
-    """Remove the copies of a recording's transcript and intonation (`path_rule.RECORDING_DIR`) from one contained run's folder: its `cwd`, the folders the lab set aside
-    for an earlier attempt (and their `cwd`) and the folder itself. Never follows a link (the folder, and each level below it, is opened with O_NOFOLLOW and a link at the leaf is unlinked,
-    not entered). Safe on a folder without a copy, on one that does not exist and when called twice. Returns (how many were removed, True when nothing is left); with `dry_run`, how many there are and nothing is removed."""
-    try:
-        top = os.open(folder, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
-    except OSError:
-        return 0, True      # no folder: no copy
-    removed, clean = 0, True
-    try:
-        bases = [(top, False)]
-        opened = []
+def _clear_part(fd: int, dry_run: bool, whole: bool):
+    """(removed, clean) for one folder of a run (the run folder or the folder of an earlier attempt): the recording's folder below it, and, with `whole`, its `cwd` whole (`.git` included)."""
+    removed, clean = _remove_copy_below(fd, dry_run)
+    if whole:
         try:
-            for name in sorted(os.listdir(top)):
-                if name == "cwd" or ATTEMPT_FOLDER.fullmatch(name):
-                    try:
-                        sub = _open_dir(top, name)
-                    except OSError:
-                        continue
-                    opened.append(sub)
-                    bases.append((sub, False))
-                    if name != "cwd":
-                        try:
-                            inner = _open_dir(sub, "cwd")
-                        except OSError:
-                            continue
-                        opened.append(inner)
-                        bases.append((inner, False))
-            for fd, _ in bases:
-                n, ok = _remove_copy_below(fd, dry_run)
-                removed, clean = removed + n, clean and ok
-        finally:
-            for fd in opened:
-                os.close(fd)
-    finally:
-        os.close(top)
+            os.stat("cwd", dir_fd=fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            clean = False
+        else:
+            if dry_run:
+                removed += 1
+            elif remove_in(fd, "cwd"):
+                removed += 1
+            else:
+                clean = False
     return removed, clean
+
+
+def remove_recording_copies_in(parent_fd: int, name: str, info=None, dry_run: bool = False, whole: bool = True):
+    """Remove what a bound run holds of a recording's words from the run folder `name` of `parent_fd` (opened from the descriptor, never by path; `info`, the lstat taken before, is checked): its `cwd`
+    whole (the run's own git objects hold the files, so the folder goes and not only the files), and the same in each folder of an earlier attempt (`failed-<n>`, `early-end-<n>`, `paused-<n>`,
+    `before-resume-<n>`). `outputs/`, the prompt and the marker stay. Never follows a link. Returns (how many were removed, True when nothing is left); with `dry_run`, how many there are."""
+    try:
+        top = _open_dir(parent_fd, name, info)
+    except OSError as e:
+        return (0, True) if e.errno in NOTHING_THERE else (0, False)
+    except Exception:
+        return 0, False
+    removed, clean, opened = 0, True, [top]
+    try:
+        names = sorted(n for n in os.listdir(top) if ATTEMPT_FOLDER.fullmatch(n))
+        parts = [top]
+        for attempt in names:
+            try:
+                sub = _open_dir(top, attempt)
+            except OSError as e:
+                if e.errno not in NOTHING_THERE:
+                    clean = False
+                continue
+            except Exception:
+                clean = False
+                continue
+            opened.append(sub)
+            parts.append(sub)
+        for fd in parts:
+            n, ok = _clear_part(fd, dry_run, whole)
+            removed, clean = removed + n, clean and ok
+    finally:
+        for fd in opened:
+            os.close(fd)
+    return removed, clean
+
+
+def remove_recording_copies(folder: str, dry_run: bool = False, whole: bool = True):
+    """`remove_recording_copies_in` for a folder named by its path: the parent is opened without following a link, then the folder from it. Safe on a folder that does not exist (nothing to remove) and when called twice."""
+    parent, name = os.path.split(os.path.abspath(folder))
+    try:
+        pfd = os.open(parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    except OSError as e:
+        return (0, True) if e.errno in NOTHING_THERE else (0, False)
+    try:
+        return remove_recording_copies_in(pfd, name, None, dry_run, whole)
+    finally:
+        os.close(pfd)
+
+
+def recording_marked(parent_fd: int, name: str) -> bool:
+    """True when the run folder `name` holds the marker `ops_contained.execute` wrote for a run that was bound to a recording (a regular file, not a link)."""
+    try:
+        sub = _open_dir(parent_fd, name)
+    except Exception:
+        return False
+    try:
+        return stat.S_ISREG(os.stat(path_rule.RECORDING_MARKER, dir_fd=sub, follow_symlinks=False).st_mode)
+    except OSError:
+        return False
+    finally:
+        os.close(sub)
 
 
 def newest_mtime(parent_fd: int, name: str, info) -> float:
@@ -292,10 +342,13 @@ def _sweep_base(ctx, data_fd, base: str, store_rows: bool, now: float, days: int
             if not stat.S_ISDIR(info.st_mode):
                 continue   # a link or a stray file is not a run folder, and is not followed
             newest = newest_mtime(base_fd, name, info)
-            if not store_rows and now - newest >= RECORDING_COPY_DAYS * DAY:
-                # a contained run's copy of a recording's words (VQ-P8b): its caller removes it at the end of the run, this is the net for a crash
-                if remove_recording_copies(path, dry_run)[0]:
+            if not store_rows and now - newest >= RECORDING_COPY_DAYS * DAY and recording_marked(base_fd, name):
+                # a run bound to a recording (VQ-P8b): its caller removes the run's `cwd` when the run ends; this is the net for a crash. `outputs/` and the marker stay.
+                removed, clean = remove_recording_copies_in(base_fd, name, info, dry_run)
+                if removed:
                     out.setdefault("recording_copies", []).append(path)
+                if not clean:
+                    out.setdefault("recording_problems", []).append(path)
             if now - newest < days * DAY:
                 continue
             why = _live(ctx, name, open_runs) if store_rows else None

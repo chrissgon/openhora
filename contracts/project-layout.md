@@ -85,7 +85,7 @@ An input that no skill owns is listed here, or the validator reports it. `Provid
 
 `.workbench-local/video/facts/` is written by the runtime's `reference-export` (the numbers of a reference video's facts, one `<id>.json` each, never a text or a link) and removed with its reference; no skill owns it.
 
-The two files of `.workbench-local/video/recording/` (a recording's transcript and its intonation) are written by the runtime into a contained run's work copy only, never into the project, and removed when the run ends; no skill owns them.
+The two files of `.workbench-local/video/recording/` (a recording's transcript and its intonation) are written by the runtime into a contained run's work copy only, never into the project, and removed when the run ends: the run's whole `cwd` goes (its git repository holds the files too), by the caller, and by the upkeep after a day for a marked run that crashed. What stays is the run's `outputs/stream.jsonl`, the log of what the model read, for `run_retention_days`. No skill owns them.
 
 ## Owning skills
 

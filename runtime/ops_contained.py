@@ -14,6 +14,7 @@ Standard library only. Runs on Python 3.9.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -26,6 +27,7 @@ import ops_models
 import ops_runs
 import lab
 import manifest
+import path_rule
 import plan
 import skill_meta
 import workcopy
@@ -70,6 +72,43 @@ def _contained_folder(cfg: dict) -> tuple:
         return n, folder
 
 
+def _mark_recording(dest: str):
+    """Write the marker of a run bound to a recording's words into the run folder `dest`, once, mode 0600 (VQ-P8b): the upkeep's net clears only marked folders. Returns its path."""
+    path = os.path.join(dest, path_rule.RECORDING_MARKER)
+    os.makedirs(dest, mode=0o700, exist_ok=True)
+    try:
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600))
+    except FileExistsError:
+        pass
+    except OSError as e:
+        raise core.OpsError(f"the run cannot be marked: {e.strerror}", 1) from None
+    return path
+
+
+def _unmark(path) -> None:
+    """Take the marker away when no run was made (the folder claimed for the run is then empty and goes)."""
+    if path:
+        with contextlib.suppress(OSError):
+            os.unlink(path)
+
+
+def _verify_recording(entered: dict):
+    """The `prepare` hook of the lab for a run bound to a recording: after the copy-in, each recording file in the copy must hold the very bytes `workcopy.entering` scanned (`entered["base"]`); a file
+    swapped between the scan and the copy-in refuses the run (LabError `copy`, which the lab raises for any exception here), and the case folder it was copied into is a temporary one that goes."""
+    def check(copy_dir, root):
+        for _source, rel in entered["files"]:
+            if rel in path_rule.RECORDING_PATHS:
+                try:
+                    fd = os.open(os.path.join(copy_dir, *rel.split("/")), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+                    with os.fdopen(fd, "rb") as f:
+                        found = hashlib.sha256(f.read(workcopy.SCAN_MAX + 1)).hexdigest()
+                except OSError:
+                    found = None
+                if found != entered["base"][rel]:
+                    raise RuntimeError(f"the copy of a recording's words, {rel}, is not the file that was scanned")
+    return check
+
+
 def routed(ctx: dict, skill: str) -> tuple:
     """(meta, keys, routing) of a contained run of the skill: the model and the adapter come from the choice (ops_models.route: the
     project's default_model, else `auto`, with the keys as run_next passes them), never from what a caller asks. OpsError when the
@@ -97,6 +136,7 @@ def execute(ctx: dict, skill: str, meta: dict, keys, routing: dict, prompt: str,
     copy (a run that can reach the whole web sees none of the project's: not the state file, not an earlier brief); the caller has checked that the
     routed pair was measured with the web (routing["web"]). A LabError is OpsError 3 with its reason and the empty folder claimed for the run goes."""
     cfg = ctx["cfg"]
+    marker = _mark_recording(dest) if recording else None
     if open_web:
         entered = {"files": []}      # nothing of the project enters a run on the open network (R2-F1)
     else:
@@ -105,12 +145,15 @@ def execute(ctx: dict, skill: str, meta: dict, keys, routing: dict, prompt: str,
             entered = workcopy.entering(cfg["project"], meta, web=True, cfg=cfg, settings_names=lab.settings_names(),
                                         prepared_dir=prepared_dir, sourced=sourced, recording=recording)
         except workcopy.CopyError as e:
+            _unmark(marker)
             raise core.OpsError(f"the copy could not be built: {e}", 1) from None
+    prepare = _verify_recording(entered) if recording else None
     try:
         with core._LAB_GUARD, lab.session(), ops_runs._key_in_environment(routing, keys), around or contextlib.nullcontext():  # the lab's process-wide session: one at a time
             return lab.run_skill(skill, prompt, entered["files"], dest, web=bool(open_web), model=routing["model"],
-                                 timeout=timeout, retries=0, platforms=list(platforms or ()), max_cost=max_cost)
+                                 timeout=timeout, retries=0, platforms=list(platforms or ()), max_cost=max_cost, prepare=prepare)
     except lab.LabError as e:
+        _unmark(marker)
         with contextlib.suppress(OSError):
             os.rmdir(dest)  # no run was made: the folder claimed for it is empty, and goes
         refused = core.OpsError(f"{e.kind}: {e.reason}", 3)
