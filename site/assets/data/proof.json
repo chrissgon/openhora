@@ -1,6 +1,6 @@
 {
  "source": "docs/inventory.md, Evaluation status (band table and model table)",
- "generated_at_commit": "598af4f23389",
+ "generated_at_commit": "6b29ef458f6f",
  "lab_models": [
   {
    "model": "claude-sonnet-5-5",
@@ -425,7 +425,7 @@
   },
   {
    "skill": "brand-video-identity",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "area": "brand",
    "last_full_test": "none",
    "models": {}
@@ -592,7 +592,7 @@
   },
   {
    "skill": "core-orchestrator",
-   "version": "6.2.0",
+   "version": "6.3.0",
    "area": "core",
    "last_full_test": "2026-12-09, passed",
    "models": {
@@ -1583,43 +1583,10 @@
   },
   {
    "skill": "mkt-social-copy",
-   "version": "5.0.0",
+   "version": "6.0.0",
    "area": "mkt",
-   "last_full_test": "2026-12-08, passed",
-   "models": {
-    "claude-sonnet-5-5": {
-     "band": "reliable",
-     "cause": null,
-     "gate": "passed, 0.98 vs 0.38",
-     "score": "0.89",
-     "mean": "0.98",
-     "runs": "21"
-    },
-    "claude-haiku-5-5": {
-     "band": "reliable",
-     "cause": null,
-     "gate": "passed, 0.96 vs 0.37",
-     "score": "0.92",
-     "mean": "0.97",
-     "runs": "39"
-    },
-    "openrouter/deepseek/deepseek-v4.1-flash": {
-     "band": "needs a test",
-     "cause": "guard assertion(s) 3.5 failed in the current set",
-     "gate": "passed, 0.98 vs 0.42",
-     "score": "0.94",
-     "mean": "0.99",
-     "runs": "39"
-    },
-    "openrouter/openai/gpt-6-luna": {
-     "band": "needs a test",
-     "cause": "guard assertion(s) 4.6 failed in the current set",
-     "gate": "passed, 0.88 vs 0.34",
-     "score": "0.84",
-     "mean": "0.92",
-     "runs": "39"
-    }
-   }
+   "last_full_test": "none",
+   "models": {}
   },
   {
    "skill": "mkt-social-profile",
@@ -1628,20 +1595,20 @@
    "last_full_test": "2026-12-09, passed",
    "models": {
     "claude-sonnet-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.5, 1.11, 1.12, 2.1, 2.2, 2.3, 4.1, 4.2, 4.3 have no run in the current set",
      "gate": "passed, 0.99 vs 0.58",
-     "score": "0.91",
-     "mean": "0.99",
-     "runs": "21"
+     "score": "0.84",
+     "mean": "1.00",
+     "runs": "9"
     },
     "claude-haiku-5-5": {
-     "band": "reliable",
-     "cause": null,
+     "band": "needs a test",
+     "cause": "guard assertion(s) 1.5, 1.11, 1.12, 2.1, 2.2, 2.3, 4.1, 4.2, 4.3 have no run in the current set",
      "gate": "passed, 0.98 vs 0.59",
-     "score": "0.89",
-     "mean": "0.98",
-     "runs": "21"
+     "score": "0.83",
+     "mean": "0.99",
+     "runs": "9"
     },
     "openrouter/deepseek/deepseek-v4.1-flash": {
      "band": "needs a test",
@@ -1660,6 +1627,13 @@
      "runs": "3"
     }
    }
+  },
+  {
+   "skill": "mkt-video-animations",
+   "version": "0.1.0",
+   "area": "mkt",
+   "last_full_test": "none",
+   "models": {}
   },
   {
    "skill": "mkt-video-media-explain",

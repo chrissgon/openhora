@@ -1,0 +1,87 @@
+{
+ "schema_version": 1,
+ "sources": {
+  "own": 0,
+  "reference": 5
+ },
+ "group": null,
+ "tokens": {
+  "speech.wpm": {
+   "value": 168.0,
+   "source": "reference",
+   "n": 5,
+   "method": "subtitles",
+   "status": "measured"
+  },
+  "speech.words_per_cue.p50": {
+   "value": 3.0,
+   "source": "reference",
+   "n": 5,
+   "method": "subtitles",
+   "status": "measured"
+  },
+  "format.hook.end_s": {
+   "value": 4.5,
+   "source": "reference",
+   "n": 5,
+   "method": "subtitles",
+   "status": "measured"
+  },
+  "cuts.per_minute": {
+   "value": 16.0,
+   "source": "reference",
+   "n": 5,
+   "method": "ffmpeg:scdet",
+   "status": "measured"
+  },
+  "cuts.shot_seconds.p50": {
+   "value": 3.75,
+   "source": "reference",
+   "n": 5,
+   "method": "ffmpeg:scdet",
+   "status": "measured"
+  },
+  "transitions.hard": {
+   "value": 0.96,
+   "source": "reference",
+   "n": 5,
+   "method": "heuristic:scdet-profile",
+   "status": "measured"
+  },
+  "zoom.events": {
+   "value": null,
+   "source": null,
+   "n": 1,
+   "method": null,
+   "status": "unknown"
+  },
+  "audio.music_share": {
+   "value": 0.8,
+   "source": "reference",
+   "n": 5,
+   "method": "deep-filter:residual+ebur128",
+   "status": "measured"
+  },
+  "audio.bed_db_under_voice": {
+   "value": -12.0,
+   "source": "reference",
+   "n": 5,
+   "method": "deep-filter:residual+ebur128",
+   "status": "measured"
+  },
+  "audio.sfx_per_minute": {
+   "value": 2.4,
+   "source": "reference",
+   "n": 5,
+   "method": "deep-filter:residual+ebur128",
+   "status": "measured"
+  },
+  "source.duration_s": {
+   "value": 58.0,
+   "source": "reference",
+   "n": 5,
+   "method": "ffprobe",
+   "status": "measured"
+  }
+ }
+}

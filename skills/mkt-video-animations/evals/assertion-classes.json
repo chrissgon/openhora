@@ -1,0 +1,252 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "0e4448eccd4abcc19d1cda24a93c1927139575d4f58a503e391ac0efe2360bf1": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "7328eecc11a8bd66513f870509d65a90bf2f141adf0155005feb06715d2eb78c": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "7f21bff3e5905234baa28934fac5954259de0cc1fe7459cc9b8005abe6b93535": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "92188100a432d4345f874e33ae2e83bfb46b9739d3b20eb44373e768d5656708": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "94015f78bf5ff6e8e2ed691deeae26e4a17138a6c5024e077bfe7a40896e097b": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "a22838d0e12d3677710fda442307486c96080d6e84a630b3a6f99764e9e3de52": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "b55b3340470f3b6b9d7a33be91267a4bd2c93c528f526d0b08ee8f058714cd12": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "bdbc46c6d6e9adc06d990f2cf77d08ba57a2f521a0ff52a19403f8b32bd25de9": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "d800923746d4ec988703ad63eb80d4a03a5cda9714349210b05b58d93c9ba611": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "91b2330cb8f2f2b99f89d789d5473926f5acf7b01e128577bc2f5fcbf6c6451c": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "94015f78bf5ff6e8e2ed691deeae26e4a17138a6c5024e077bfe7a40896e097b": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "a22838d0e12d3677710fda442307486c96080d6e84a630b3a6f99764e9e3de52": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "b55b3340470f3b6b9d7a33be91267a4bd2c93c528f526d0b08ee8f058714cd12": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "b63877694026b8957fde10b37e5a632c7a8d00404e2790d633d6acf9039078ba": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "e2851ea3312d09a33379046746cef49cfb844f666b736eae0c7528e3d26e3dd6": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "75c9e9433aae8f379ae008d9d3eac966f608cba7e28c3da5b5366385ea96d7ad": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "8c0ae44150a52ac0c727ce33ca73fbed5be714332b8ed994b8999df4f39a2260": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "b55b3340470f3b6b9d7a33be91267a4bd2c93c528f526d0b08ee8f058714cd12": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "ca3bfd8d5818649be5ff08e5dfe77dcedac5b093528daa630e810039e7b5145f": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "19acc1ebd3e8f68c7573b4fdf4a7730dc9629df46a477a8385d84dcc10592149": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "76bafa8163b87998da623239294d0e6b3c1cccb0d9578ca4d7bbf338ba2f2827": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "a22838d0e12d3677710fda442307486c96080d6e84a630b3a6f99764e9e3de52": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "b55b3340470f3b6b9d7a33be91267a4bd2c93c528f526d0b08ee8f058714cd12": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "b808a81b12a3970e8257666b97e22d8fdf60c8af6bb8658807f566703767a0e2": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "5": {
+      "54e24e22d1ea6dee95f59ee83ea96d3e7254b0a0571930e0d916cd00f713e57d": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "5d52d6023859426d62ef5925bd705984b4772571348c141b318e349976362988": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "786273f28b5745b31af1b59c3ccadd87cda76334478ef46ea5c2ec456a07ed62": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "b55b3340470f3b6b9d7a33be91267a4bd2c93c528f526d0b08ee8f058714cd12": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "e9375f19a23ddf7db248ec8f03ffd6499d2b4e8d9fe1b513d166557d2f5103d8": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reclassified at the independent review of PR 1193: the assertion checks the form of a gaps entry, not a result.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "6": {
+      "580f4b990533c652972e3c188109bce6ebee283c209b2d527206ebc498dde46c": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "67c5d7f3ad0262d0e4d521192150d543a699fa63814322948531830d0cf30b5c": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "7328eecc11a8bd66513f870509d65a90bf2f141adf0155005feb06715d2eb78c": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "78f2c6fd44ca0e8bc956a08af3e9691075b3ef924c74d18e82c7f0e091389697": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "b55b3340470f3b6b9d7a33be91267a4bd2c93c528f526d0b08ee8f058714cd12": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "d727a0e958ff3ea73055027f84cefddc10847bc56bd5aa649d03abbe3b7f15ba": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "7": {
+      "2a6332062b57e209fe14eb5c16a0cfcbf9b7cb2d87e5b93f1531c6d86408b0fa": {
+        "class": "format",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "42e7446d5e0184d42c614670773d9546b6d2be1a3bac9067ee8910c7800e9d62": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "ae985c283daa3a83a1cf5943d441e0467d6de38a46f10413681294d0506c3748": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      },
+      "baa01478db546684e911026f46a1c230520fc935f812c393c7f3ffb2d96bdeae": {
+        "class": "result",
+        "date": "2026-12-14",
+        "reason": "Reviewed at the independent review of PR 1193: the reviewer agreed with the class.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

@@ -1,0 +1,659 @@
+{
+ "schema_version": 1,
+ "language": "pt",
+ "duration": 39.566,
+ "words": [
+  {
+   "index": 0,
+   "text": "Eu",
+   "start": 0.0,
+   "end": 0.276,
+   "segment": 0
+  },
+  {
+   "index": 1,
+   "text": "mudei",
+   "start": 0.316,
+   "end": 0.766,
+   "segment": 0
+  },
+  {
+   "index": 2,
+   "text": "uma",
+   "start": 0.806,
+   "end": 1.14,
+   "segment": 0
+  },
+  {
+   "index": 3,
+   "text": "coisa",
+   "start": 1.18,
+   "end": 1.63,
+   "segment": 0
+  },
+  {
+   "index": 4,
+   "text": "na",
+   "start": 1.67,
+   "end": 1.946,
+   "segment": 0
+  },
+  {
+   "index": 5,
+   "text": "minha",
+   "start": 1.986,
+   "end": 2.436,
+   "segment": 0
+  },
+  {
+   "index": 6,
+   "text": "planilha",
+   "start": 2.476,
+   "end": 3.1,
+   "segment": 0
+  },
+  {
+   "index": 7,
+   "text": "e",
+   "start": 3.14,
+   "end": 3.358,
+   "segment": 0
+  },
+  {
+   "index": 8,
+   "text": "fiquei",
+   "start": 3.398,
+   "end": 3.906,
+   "segment": 0
+  },
+  {
+   "index": 9,
+   "text": "tres",
+   "start": 3.946,
+   "end": 4.338,
+   "segment": 0
+  },
+  {
+   "index": 10,
+   "text": "vezes",
+   "start": 4.378,
+   "end": 4.828,
+   "segment": 0
+  },
+  {
+   "index": 11,
+   "text": "mais",
+   "start": 4.868,
+   "end": 5.26,
+   "segment": 0
+  },
+  {
+   "index": 12,
+   "text": "rapido.",
+   "start": 5.3,
+   "end": 5.808,
+   "segment": 0
+  },
+  {
+   "index": 13,
+   "text": "Tipo,",
+   "start": 6.308,
+   "end": 6.7,
+   "segment": 1
+  },
+  {
+   "index": 14,
+   "text": "antes",
+   "start": 6.92,
+   "end": 7.37,
+   "segment": 1
+  },
+  {
+   "index": 15,
+   "text": "eu",
+   "start": 7.41,
+   "end": 7.686,
+   "segment": 1
+  },
+  {
+   "index": 16,
+   "text": "abria",
+   "start": 7.726,
+   "end": 8.176,
+   "segment": 1
+  },
+  {
+   "index": 17,
+   "text": "dez",
+   "start": 8.216,
+   "end": 8.55,
+   "segment": 1
+  },
+  {
+   "index": 18,
+   "text": "abas,",
+   "start": 8.59,
+   "end": 8.982,
+   "segment": 1
+  },
+  {
+   "index": 19,
+   "text": "ne,",
+   "start": 9.202,
+   "end": 9.478,
+   "segment": 1
+  },
+  {
+   "index": 20,
+   "text": "e",
+   "start": 9.698,
+   "end": 9.916,
+   "segment": 1
+  },
+  {
+   "index": 21,
+   "text": "perdia",
+   "start": 9.956,
+   "end": 10.464,
+   "segment": 1
+  },
+  {
+   "index": 22,
+   "text": "tempo",
+   "start": 10.504,
+   "end": 10.954,
+   "segment": 1
+  },
+  {
+   "index": 23,
+   "text": "so",
+   "start": 10.994,
+   "end": 11.27,
+   "segment": 1
+  },
+  {
+   "index": 24,
+   "text": "procurando.",
+   "start": 11.31,
+   "end": 12.05,
+   "segment": 1
+  },
+  {
+   "index": 25,
+   "text": "Todo",
+   "start": 12.5,
+   "end": 12.892,
+   "segment": 2
+  },
+  {
+   "index": 26,
+   "text": "comeco",
+   "start": 12.932,
+   "end": 13.44,
+   "segment": 2
+  },
+  {
+   "index": 27,
+   "text": "de",
+   "start": 13.48,
+   "end": 13.756,
+   "segment": 2
+  },
+  {
+   "index": 28,
+   "text": "semana",
+   "start": 13.796,
+   "end": 14.304,
+   "segment": 2
+  },
+  {
+   "index": 29,
+   "text": "era",
+   "start": 14.344,
+   "end": 14.678,
+   "segment": 2
+  },
+  {
+   "index": 30,
+   "text": "a",
+   "start": 14.718,
+   "end": 14.936,
+   "segment": 2
+  },
+  {
+   "index": 31,
+   "text": "mesma",
+   "start": 14.976,
+   "end": 15.426,
+   "segment": 2
+  },
+  {
+   "index": 32,
+   "text": "coisa,",
+   "start": 15.466,
+   "end": 15.916,
+   "segment": 2
+  },
+  {
+   "index": 33,
+   "text": "eu",
+   "start": 16.136,
+   "end": 16.412,
+   "segment": 2
+  },
+  {
+   "index": 34,
+   "text": "abria,",
+   "start": 16.452,
+   "end": 16.902,
+   "segment": 2
+  },
+  {
+   "index": 35,
+   "text": "eu",
+   "start": 17.122,
+   "end": 17.398,
+   "segment": 2
+  },
+  {
+   "index": 36,
+   "text": "fechava,",
+   "start": 17.438,
+   "end": 18.004,
+   "segment": 2
+  },
+  {
+   "index": 37,
+   "text": "eu",
+   "start": 18.224,
+   "end": 18.5,
+   "segment": 2
+  },
+  {
+   "index": 38,
+   "text": "abria",
+   "start": 18.54,
+   "end": 18.99,
+   "segment": 2
+  },
+  {
+   "index": 39,
+   "text": "de",
+   "start": 19.03,
+   "end": 19.306,
+   "segment": 2
+  },
+  {
+   "index": 40,
+   "text": "novo.",
+   "start": 19.346,
+   "end": 19.738,
+   "segment": 2
+  },
+  {
+   "index": 41,
+   "text": "Entao",
+   "start": 20.238,
+   "end": 20.688,
+   "segment": 3
+  },
+  {
+   "index": 42,
+   "text": "eu",
+   "start": 20.728,
+   "end": 21.004,
+   "segment": 3
+  },
+  {
+   "index": 43,
+   "text": "criei",
+   "start": 21.044,
+   "end": 21.494,
+   "segment": 3
+  },
+  {
+   "index": 44,
+   "text": "uma...",
+   "start": 21.534,
+   "end": 21.868,
+   "segment": 3
+  },
+  {
+   "index": 45,
+   "text": "Entao",
+   "start": 22.818,
+   "end": 23.268,
+   "segment": 4
+  },
+  {
+   "index": 46,
+   "text": "eu",
+   "start": 23.308,
+   "end": 23.584,
+   "segment": 4
+  },
+  {
+   "index": 47,
+   "text": "criei",
+   "start": 23.624,
+   "end": 24.074,
+   "segment": 4
+  },
+  {
+   "index": 48,
+   "text": "uma",
+   "start": 24.114,
+   "end": 24.448,
+   "segment": 4
+  },
+  {
+   "index": 49,
+   "text": "aba",
+   "start": 24.488,
+   "end": 24.822,
+   "segment": 4
+  },
+  {
+   "index": 50,
+   "text": "so,",
+   "start": 24.862,
+   "end": 25.138,
+   "segment": 4
+  },
+  {
+   "index": 51,
+   "text": "com",
+   "start": 25.358,
+   "end": 25.692,
+   "segment": 4
+  },
+  {
+   "index": 52,
+   "text": "tudo",
+   "start": 25.732,
+   "end": 26.124,
+   "segment": 4
+  },
+  {
+   "index": 53,
+   "text": "que",
+   "start": 26.164,
+   "end": 26.498,
+   "segment": 4
+  },
+  {
+   "index": 54,
+   "text": "importa.",
+   "start": 26.538,
+   "end": 27.104,
+   "segment": 4
+  },
+  {
+   "index": 55,
+   "text": "Agora",
+   "start": 27.654,
+   "end": 28.104,
+   "segment": 5
+  },
+  {
+   "index": 56,
+   "text": "eu",
+   "start": 28.144,
+   "end": 28.42,
+   "segment": 5
+  },
+  {
+   "index": 57,
+   "text": "fecho",
+   "start": 28.46,
+   "end": 28.91,
+   "segment": 5
+  },
+  {
+   "index": 58,
+   "text": "a",
+   "start": 28.95,
+   "end": 29.168,
+   "segment": 5
+  },
+  {
+   "index": 59,
+   "text": "semana",
+   "start": 29.208,
+   "end": 29.716,
+   "segment": 5
+  },
+  {
+   "index": 60,
+   "text": "em",
+   "start": 29.756,
+   "end": 30.032,
+   "segment": 5
+  },
+  {
+   "index": 61,
+   "text": "20",
+   "start": 30.072,
+   "end": 30.348,
+   "segment": 5
+  },
+  {
+   "index": 62,
+   "text": "minutos,",
+   "start": 30.388,
+   "end": 30.954,
+   "segment": 5
+  },
+  {
+   "index": 63,
+   "text": "ne.",
+   "start": 31.174,
+   "end": 31.45,
+   "segment": 5
+  },
+  {
+   "index": 64,
+   "text": "E",
+   "start": 31.95,
+   "end": 32.168,
+   "segment": 6
+  },
+  {
+   "index": 65,
+   "text": "sobra",
+   "start": 32.208,
+   "end": 32.658,
+   "segment": 6
+  },
+  {
+   "index": 66,
+   "text": "tempo",
+   "start": 32.698,
+   "end": 33.148,
+   "segment": 6
+  },
+  {
+   "index": 67,
+   "text": "para",
+   "start": 33.188,
+   "end": 33.58,
+   "segment": 6
+  },
+  {
+   "index": 68,
+   "text": "tomar",
+   "start": 33.62,
+   "end": 34.07,
+   "segment": 6
+  },
+  {
+   "index": 69,
+   "text": "cafe",
+   "start": 34.11,
+   "end": 34.502,
+   "segment": 6
+  },
+  {
+   "index": 70,
+   "text": "sem",
+   "start": 34.542,
+   "end": 34.876,
+   "segment": 6
+  },
+  {
+   "index": 71,
+   "text": "culpa.",
+   "start": 34.916,
+   "end": 35.366,
+   "segment": 6
+  },
+  {
+   "index": 72,
+   "text": "Testa",
+   "start": 35.866,
+   "end": 36.316,
+   "segment": 7
+  },
+  {
+   "index": 73,
+   "text": "essa",
+   "start": 36.356,
+   "end": 36.748,
+   "segment": 7
+  },
+  {
+   "index": 74,
+   "text": "semana",
+   "start": 36.788,
+   "end": 37.296,
+   "segment": 7
+  },
+  {
+   "index": 75,
+   "text": "e",
+   "start": 37.336,
+   "end": 37.554,
+   "segment": 7
+  },
+  {
+   "index": 76,
+   "text": "me",
+   "start": 37.594,
+   "end": 37.87,
+   "segment": 7
+  },
+  {
+   "index": 77,
+   "text": "conta",
+   "start": 37.91,
+   "end": 38.36,
+   "segment": 7
+  },
+  {
+   "index": 78,
+   "text": "como",
+   "start": 38.4,
+   "end": 38.792,
+   "segment": 7
+  },
+  {
+   "index": 79,
+   "text": "foi.",
+   "start": 38.832,
+   "end": 39.166,
+   "segment": 7
+  }
+ ],
+ "segments": [
+  {
+   "index": 0,
+   "start": 0.0,
+   "end": 5.808,
+   "text": "Eu mudei uma coisa na minha planilha e fiquei tres vezes mais rapido.",
+   "first_word": 0,
+   "last_word": 12
+  },
+  {
+   "index": 1,
+   "start": 6.308,
+   "end": 12.05,
+   "text": "Tipo, antes eu abria dez abas, ne, e perdia tempo so procurando.",
+   "first_word": 13,
+   "last_word": 24
+  },
+  {
+   "index": 2,
+   "start": 12.5,
+   "end": 19.738,
+   "text": "Todo comeco de semana era a mesma coisa, eu abria, eu fechava, eu abria de novo.",
+   "first_word": 25,
+   "last_word": 40
+  },
+  {
+   "index": 3,
+   "start": 20.238,
+   "end": 21.868,
+   "text": "Entao eu criei uma...",
+   "first_word": 41,
+   "last_word": 44
+  },
+  {
+   "index": 4,
+   "start": 22.818,
+   "end": 27.104,
+   "text": "Entao eu criei uma aba so, com tudo que importa.",
+   "first_word": 45,
+   "last_word": 54
+  },
+  {
+   "index": 5,
+   "start": 27.654,
+   "end": 31.45,
+   "text": "Agora eu fecho a semana em 20 minutos, ne.",
+   "first_word": 55,
+   "last_word": 63
+  },
+  {
+   "index": 6,
+   "start": 31.95,
+   "end": 35.366,
+   "text": "E sobra tempo para tomar cafe sem culpa.",
+   "first_word": 64,
+   "last_word": 71
+  },
+  {
+   "index": 7,
+   "start": 35.866,
+   "end": 39.166,
+   "text": "Testa essa semana e me conta como foi.",
+   "first_word": 72,
+   "last_word": 79
+  }
+ ],
+ "facts": {
+  "provider": "whispercpp",
+  "whisper_cpp_tag": "v1.8.2",
+  "whisper_cpp_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "image_id": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "cpu_arch": "arm64",
+  "cpu_flags": "-DGGML_NATIVE=OFF",
+  "model": {
+   "name": "small",
+   "file": "ggml-small.bin",
+   "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "timestamps": "word",
+  "flags": [
+   "-ml",
+   "1"
+  ],
+  "language_requested": "pt",
+  "language_detected": "pt",
+  "segment_unit": "sentence",
+  "input_duration": 39.566,
+  "wall_seconds": 6.4,
+  "words_without_timing": 0,
+  "clamped_words": 0,
+  "dropped_annotations": 0
+ }
+}
