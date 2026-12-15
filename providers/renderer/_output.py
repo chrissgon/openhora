@@ -105,10 +105,11 @@ def png_size(path: str):
     return struct.unpack(">II", head[16:24])
 
 
-def make_still(ffmpeg: str, recording: str, out: str, at_ms: int, facts: dict, size: tuple) -> dict:
+def make_still(ffmpeg: str, recording: str, out: str, at_ms: int, facts: dict, size: tuple, look=None, cfg=None) -> dict:
     """One PNG frame of the recording at `at_ms`, framed as the render frames it into `size` (0600, written through a temporary name).
     `facts` are the recording's probe facts: the offset must lie inside the recording and the colour matrix is read from them the way
-    `base` reads it for the edit list."""
+    `base` reads it for the edit list. With `look` (the id of a look of `cfg`, the presets' `lut_grades`, VQ-P10a) the frame goes through the look as the render draws it, the
+    vignette mask included at the frame's size; the answer then holds `look` and `lut_files` ({name: sha256} of what was written for it into the temporary folder)."""
     if not isinstance(at_ms, int) or isinstance(at_ms, bool) or at_ms < 0 or at_ms / 1000.0 >= facts["duration"]:
         raise Refusal("bad_still_offset", "at-ms")
     matrix = "auto" if facts.get("color_space") not in (None, "unknown", "bt709") else "bt709"
@@ -116,7 +117,14 @@ def make_still(ffmpeg: str, recording: str, out: str, at_ms: int, facts: dict, s
     os.makedirs(folder, mode=0o700, exist_ok=True)
     work = tempfile.mkdtemp(prefix=".still-", dir=folder)
     try:
-        _media.run(_media.still_argv(ffmpeg, os.path.abspath(recording), at_ms / 1000.0, size, matrix, "still.png"), 120, cwd=work)
+        files, cube, mask = None, None, None
+        if look is not None:
+            import _lut_grade
+            vignette = cfg["looks"][look].get("vignette")
+            files = _lut_grade.write_files(work, cfg, [look], tuple(size), [look] if vignette else [])
+            cube = _lut_grade.cube_name(look)
+            mask = _lut_grade.mask_name(look, size[0], size[1]) if vignette else None
+        _media.run(_media.still_argv(ffmpeg, os.path.abspath(recording), at_ms / 1000.0, size, matrix, "still.png", cube=cube, mask=mask), 120, cwd=work)
         part = os.path.join(work, "still.png")
         if not os.path.isfile(part) or os.path.getsize(part) == 0 or png_size(part) != tuple(size):
             raise Refusal("still_failed", "still")
@@ -124,7 +132,10 @@ def make_still(ffmpeg: str, recording: str, out: str, at_ms: int, facts: dict, s
         os.replace(part, out)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    return {"at_ms": at_ms, "sha256": _media.sha256_file(out), "width": size[0], "height": size[1], "bytes": os.path.getsize(out)}
+    result = {"at_ms": at_ms, "sha256": _media.sha256_file(out), "width": size[0], "height": size[1], "bytes": os.path.getsize(out)}
+    if look is not None:
+        result.update(look=look, lut_files=files)
+    return result
 
 
 def time_limit_for(data: dict, out_seconds: float, requested=None) -> int:

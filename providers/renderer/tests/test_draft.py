@@ -278,6 +278,17 @@ def rich_plan():
     return plan
 
 
+def test_the_rich_plan_gives_exactly_this_argv_frozen_before_the_looks():
+    """VQ-P10a part 0: pips, a clip, a split, every transition and a blur, with no draft key."""
+    argv = _media.compose_argv("/usr/bin/ffmpeg", rich_plan())
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden", "compose-rich.json")
+    if os.environ.get("UPDATE_GOLDEN") == "1":
+        with open(path, "w") as fh:
+            json.dump(argv, fh, indent=1)
+            fh.write("\n")
+    assert argv == json.load(open(path))
+
+
 def numbers(graph, pattern):
     return [tuple(int(v) for v in m) for m in re.findall(pattern, graph)]
 

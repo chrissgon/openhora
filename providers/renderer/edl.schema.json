@@ -233,6 +233,15 @@
             }
           }
         },
+        "lut_grade": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["look"],
+          "description": "The video's look (VQ-P10a). Optional. `look` is the id of a look of renderer-presets.json's `lut_grades.looks`; the speaker's shot is graded with it on every frame that no `beats.lut_grades` row covers, under the colour effects.",
+          "properties": {
+            "look": {"type": "string"}
+          }
+        },
         "audio": {
           "type": "object",
           "additionalProperties": false,
@@ -435,6 +444,10 @@
               },
               "description": {
                 "type": "string"
+              },
+              "lut_follow": {
+                "type": "boolean",
+                "description": "Whether the picture or clip of the slot is graded with the look of its beat (VQ-P10a). Absent is false."
               }
             }
           },
@@ -526,6 +539,22 @@
             "properties": {
               "id": {"type": "string", "pattern": "^e[1-9][0-9]?$"},
               "kind": {"enum": ["punch", "flash", "dip", "mono", "tint"]},
+              "word_from": {"type": "integer"},
+              "word_to": {"type": "integer"}
+            }
+          }
+        },
+        "lut_grades": {
+          "type": "array",
+          "description": "The looks of the speaker's shot over word ranges (VQ-P10a). Optional; at most 99 (a closed document), no two over the same word. `look` is the id of a look of renderer-presets.json's `lut_grades.looks`. A span never starts inside a word: it moves forward to the first frame that is not inside one.",
+          "maxItems": 99,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "look", "word_from", "word_to"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^g[1-9][0-9]?$"},
+              "look": {"type": "string"},
               "word_from": {"type": "integer"},
               "word_to": {"type": "integer"}
             }

@@ -13,6 +13,7 @@ import pytest
 import renderer_kit as K
 import _media
 from _text import Refusal
+from _vocab import load_data
 
 GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden")
 FACE = {"cx": 540, "cy": 900, "w": 600, "h": 560}
@@ -46,6 +47,47 @@ def test_a_resolved_plan_gives_exactly_this_argv(name, make):
             json.dump(argv, fh, indent=1)
             fh.write("\n")
     assert argv == json.load(open(path))
+
+
+def effects_plan(audio=False):
+    """VQ-P10a part 0: three kept ranges (69, 105 and 57 frames) with a colour effect of each kind, in the shape `_edl.range_effects` returns; mono and tint share frames."""
+    plan = plain_plan()
+    plan["has_audio"] = audio
+    plan["effects"] = {
+        0: {"first": 0, "frames": 69, "punches": [], "grades": [{"kind": "mono", "a": 5, "b": 25, "alphas": None, "alpha": None, "color": None},
+                                                                {"kind": "tint", "a": 10, "b": 20, "alphas": None, "alpha": 0.35, "color": "#203040"}]},
+        1: {"first": 69, "frames": 105, "punches": [(10, 40, 1.2)], "grades": [{"kind": "flash", "a": 3, "b": 6, "alphas": [0.85, 0.6, 0.3], "alpha": None, "color": None}]},
+        2: {"first": 174, "frames": 57, "punches": [], "grades": [{"kind": "dip", "a": 54, "b": 57, "alphas": [0.3, 0.6, 0.9], "alpha": None, "color": None}]}}
+    return plan
+
+
+def effects_audio_plan():
+    return effects_plan(audio=True)
+
+
+def effects_draft_plan():
+    plan = effects_plan()
+    plan["draft"] = _media.draft_plan(_media.draft_settings(load_data()))
+    return plan
+
+
+def golden_check(name, argv):
+    path = os.path.join(GOLDEN, name + ".json")
+    if os.environ.get("UPDATE_GOLDEN") == "1":
+        with open(path, "w") as fh:
+            json.dump(argv, fh, indent=1)
+            fh.write("\n")
+    assert argv == json.load(open(path))
+
+
+@pytest.mark.parametrize("name, make", [("compose-effects", effects_plan), ("compose-effects-audio", effects_audio_plan), ("compose-draft-effects", effects_draft_plan)])
+def test_a_plan_with_effects_gives_exactly_this_argv_frozen_before_the_looks(name, make):
+    """VQ-P10a part 0: frozen on the code before the looks, so that a look in `base_graph` provably leaves every range it does not touch byte for byte."""
+    golden_check(name, _media.compose_argv("/usr/bin/ffmpeg", make()))
+
+
+def test_the_still_argv_is_this_one_before_the_looks():
+    golden_check("still-plain", _media.still_argv("/usr/bin/ffmpeg", "/in/recording", 1.5, (1080, 1920), "bt709", "still.png"))
 
 
 def test_the_encoder_thread_count_is_pinned_so_the_bytes_do_not_depend_on_the_machine():

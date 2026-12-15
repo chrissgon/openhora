@@ -33,6 +33,7 @@ CODES = {
     "punch_short": ("min", "s"),
     "pip_card_over_face": ("min", "px"),
     "split_band_over_face": ("min", "px"),
+    "lut_picture_profile": ("max", "pictures"),
 }
 
 

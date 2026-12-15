@@ -19,6 +19,7 @@ import _redact
 from _align import norm_tokens, token_sim
 from _retakes import KINDS as RETAKE_KINDS, REASONS as RETAKE_REASONS, detect_retakes
 import _layout
+import _lut_grade
 from _layout import zones  # noqa: F401  (moved: `_edl.zones` is still the name callers and tests use)
 from _text import Refusal, clean_text
 from _timeline import (build_words, caption_chunks, check_transcript, retime_misplaced, kept_ranges, normalise_words, find_phantoms, out_frames_of)
@@ -30,15 +31,15 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 MENTION = re.compile(r"(?<![\w@])@[\w.]{1,30}")
 EDL_KEYS = {"schema_version", "fps", "size", "source", "kept", "out_frames", "words", "captions", "theme", "normalisation", "face_box", "zoom",
-            "proposals", "audio"}
-EDL_REQUIRED = EDL_KEYS - {"audio"}      # `audio` (the sound mix, VQ-P5) is the one optional key: a list written before it has none
+            "proposals", "audio", "lut_grade"}
+EDL_REQUIRED = EDL_KEYS - {"audio", "lut_grade"}      # `audio` (the sound mix, VQ-P5) and `lut_grade` (the video's look, VQ-P10a) are the optional keys: a list written before them has none
 PROPOSAL_REQUIRED = {"id", "kind", "word_from", "word_to", "keep_from", "seconds", "confirmed"}
 PROPOSAL_KEYS = PROPOSAL_REQUIRED | {"default", "reason"}      # `default` and `reason` are optional: a list written before them reads as `keep`
 RETAKE_MODES = ("auto", "propose")
 SOURCE_KEYS = {"sha256", "duration", "width", "height", "has_audio", "color_matrix"}
 BUCKET_KINDS = {"overlays": ("overlay", "effect"), "layouts": ("layout",)}      # an effect beat (`aside`) sits with the overlays: it keeps the speaker on screen
 BEATS_REQUIRED = {"schema_version", "threshold", "overlays", "layouts", "slots", "report", "unmatched", "fallbacks"}
-BEATS_KEYS = BEATS_REQUIRED | {"script", "punches", "effects", "transitions"}      # `script`, `punches`, `effects` and `transitions` are optional: a beats file without them stays valid, schema_version 1
+BEATS_KEYS = BEATS_REQUIRED | {"script", "punches", "effects", "transitions", "lut_grades"}      # `script`, `punches`, `effects`, `transitions` and `lut_grades` are optional: a beats file without them stays valid, schema_version 1
 PUNCH_KEYS = {"beat", "word_from", "word_to", "score"}               # a script punch: the beat's number and the words it was aligned to
 EFFECT_KEYS = {"id", "kind", "word_from", "word_to"}                 # a review effect (V9a-3)
 EFFECT_KINDS = ("punch", "flash", "dip", "mono", "tint")
@@ -73,7 +74,12 @@ AUDIO_RANGES = {"gain_db": (-60, 12), "depth_db": (0, 40), "threshold_db": (-60,
 ENTRY_REQUIRED = {"id", "beat", "preset", "params", "word_from", "word_to", "score"}
 ENTRY_KEYS = ENTRY_REQUIRED | {"role", "emphasis", "block"}      # the beat's role and emphasis from the script, and the block that draws it, all optional
 SCRIPT_KEYS = {"title", "loop"}
-SLOT_KEYS = {"slot", "beat", "param", "type", "description"}
+SLOT_KEYS = {"slot", "beat", "param", "type", "description", "lut_follow"}      # `lut_follow` (VQ-P10a): whether the picture or clip of the slot follows the look; absent is false
+SLOT_REQUIRED = SLOT_KEYS - {"lut_follow"}
+LUT_GRADE_KEYS = {"id", "look", "word_from", "word_to"}                 # a span of a look over words (VQ-P10a)
+LUT_GRADE_ID = re.compile(r"g[1-9][0-9]?")
+LUT_GRADES_MAX = 99             # validity: a closed document, the id format g1-g99
+LUT_ADJUST_RANGE = {"exposure": (-2, 2)}      # validity: the registry's normaliser's ranges; every other key of an `adjust` is -1 to 1
 NORMALISATION_KEYS = {"words", "dropped_words", "dropped_segments", "zero_length_words", "spread_runs", "estimated_words", "clamped_starts", "retimed_words", "unplaced_words",
                       "phantom_words"}
 
@@ -476,6 +482,11 @@ def check_edl(edl, data: dict, vocab: dict, fonts: dict, platform=None) -> dict:
             raise Refusal("confirmed_drop_still_drawn", field)
     if "audio" in edl:
         check_audio(edl["audio"], edl, index_set)
+    if "lut_grade" in edl:      # the video's look (VQ-P10a): a closed row naming a look of the presets
+        closed(edl["lut_grade"], {"look"}, "edl.lut_grade")
+        check_lut_grade_config(data)
+        if not isinstance(edl["lut_grade"]["look"], str) or edl["lut_grade"]["look"] not in data["lut_grades"]["looks"]:
+            raise Refusal("bad_lut_grade", "edl.lut_grade.look")
     if "audio" in edl or (edl.get("source") or {}).get("has_audio"):      # every render with sound reads the loudness defaults (the master), not only one with a section
         check_audio_config(data)
     scan_texts([("transcript", " ".join(w["text"] for w in words))])
@@ -558,7 +569,9 @@ def check_beats(beats, edl, vocab: dict) -> dict:
         raise Refusal("not_list", "beats.slots")
     slot_seen = set()
     for k, s in enumerate(beats["slots"]):
-        closed(s, SLOT_KEYS, "beats.slots[%d]" % k)
+        closed(s, SLOT_KEYS, "beats.slots[%d]" % k, SLOT_REQUIRED)
+        if "lut_follow" in s and not isinstance(s["lut_follow"], bool):
+            raise Refusal("bad_lut_follow", "beats.slots[%d].lut_follow" % k)
         if not isinstance(s["slot"], str) or not ID.fullmatch(s["slot"]) or s["slot"] in slot_seen:
             raise Refusal("bad_slot", "beats.slots[%d]" % k)
         slot_seen.add(s["slot"])
@@ -576,6 +589,7 @@ def check_beats(beats, edl, vocab: dict) -> dict:
         texts.extend(check_script_object(beats["script"], vocab))
     check_punches(beats.get("punches", []), index_set, vocab, advice)
     check_effects(beats.get("effects", []), index_set)
+    check_lut_grades(beats.get("lut_grades", []), index_set)
     if "transitions" in beats:
         check_transitions(beats["transitions"], index_set, {e["id"]: e["preset"] for e in beats["overlays"] + beats["layouts"]})
     if edl.get("audio"):
@@ -643,6 +657,83 @@ def check_effects(effects, index_set: set) -> None:
                                                    and g["word_from"] <= e["word_to"] for g in grades):
                 raise Refusal("effect_overlap", field)
             grades.append(e)
+
+
+def check_lut_grade_config(data: dict) -> None:
+    """The looks of the presets' `lut_grades` (VQ-P10a): only what the cube and the mask need (validity), the ranges of the registry's normaliser, which clamps where we
+    refuse. A breach is `bad_lut_grade_config` naming `lut_grades.<path>`. Nothing here limits how many spans a video has, or where, or which look."""
+    cfg = data.get("lut_grades") if isinstance(data, dict) else None
+
+    def bad(path):
+        return Refusal("bad_lut_grade_config", "lut_grades." + path if path else "lut_grades")
+
+    def number(v, lo, hi):
+        return _num(v) and lo <= v <= hi
+
+    if not isinstance(cfg, dict):
+        raise bad("")
+    if not _int(cfg.get("lut_size")) or not 2 <= cfg["lut_size"] <= 256:
+        raise bad("lut_size")
+    picture = cfg.get("picture")
+    if not isinstance(picture, dict) or set(picture) != {"seconds_max", "bytes_max"}:
+        raise bad("picture")
+    for key, top in (("seconds_max", 600), ("bytes_max", 1073741824)):
+        if not _int(picture[key]) or not 1 <= picture[key] <= top:
+            raise bad("picture." + key)
+    looks = cfg.get("looks")
+    if not isinstance(looks, dict) or not looks:
+        raise bad("looks")
+    for name, row in looks.items():
+        path = "looks.%s" % name
+        if not isinstance(name, str) or not _lut_grade.NAME.fullmatch(name):
+            raise bad("looks")
+        if not isinstance(row, dict) or set(row) not in ({"adjust", "intensity"}, {"adjust", "intensity", "vignette"}):
+            raise bad(path)
+        adjust = row["adjust"]
+        if not isinstance(adjust, dict) or set(adjust) != set(_lut_grade.KEYS):
+            raise bad(path + ".adjust")
+        for key in _lut_grade.KEYS:
+            lo, hi = LUT_ADJUST_RANGE.get(key, (-1, 1))
+            if not number(adjust[key], lo, hi):
+                raise bad("%s.adjust.%s" % (path, key))
+        if not number(row["intensity"], 0, 1):
+            raise bad(path + ".intensity")
+        if "vignette" in row:
+            vg = row["vignette"]
+            if not isinstance(vg, dict) or set(vg) != {"amount", "feather", "midpoint"}:
+                raise bad(path + ".vignette")
+            for key in ("amount", "feather", "midpoint"):
+                if not number(vg[key], 0, 1):
+                    raise bad("%s.vignette.%s" % (path, key))
+
+
+def check_lut_grades(rows, index_set: set) -> None:
+    """The looks over words in beats.json (VQ-P10a): at most LUT_GRADES_MAX closed rows of an id (`g1` to `g99`, once), a look of the presets and a word range;
+    two rows whose word ranges intersect are `lut_grade_overlap` (the later row is named): a frame has one look."""
+    if not isinstance(rows, list):
+        raise Refusal("not_list", "beats.lut_grades")
+    if len(rows) > LUT_GRADES_MAX:
+        raise Refusal("too_many_lut_grades", "beats.lut_grades")
+    if not rows:
+        return
+    looks = None
+    seen = set()
+    for k, r in enumerate(rows):
+        field = "beats.lut_grades[%d]" % k
+        closed(r, LUT_GRADE_KEYS, field)
+        if not isinstance(r["id"], str) or not LUT_GRADE_ID.fullmatch(r["id"]) or r["id"] in seen:
+            raise Refusal("bad_id", field)
+        seen.add(r["id"])
+        _word_span(r, index_set, field)
+        if looks is None:
+            data = load_data()
+            check_lut_grade_config(data)
+            looks = data["lut_grades"]["looks"]
+        if not isinstance(r["look"], str) or r["look"] not in looks:
+            raise Refusal("bad_lut_grade", field + ".look")
+    for k, r in enumerate(rows):
+        if any(r["word_from"] <= o["word_to"] and o["word_from"] <= r["word_to"] for o in rows[:k]):
+            raise Refusal("lut_grade_overlap", "beats.lut_grades[%d]" % k)
 
 
 def check_transition_config(data: dict) -> None:
@@ -1010,6 +1101,84 @@ def resolve_grades(edl: dict, beats: dict, data: dict) -> tuple:
     return kept, dropped
 
 
+def resolve_lut_grades(edl: dict, beats: dict, data: dict) -> tuple:
+    """(rows, dropped): the looks of the speaker's shot as frame spans of the OUTPUT timeline (VQ-P10a). A row: {id, look, start_frame, end_frame}; the rows are sorted,
+    never overlap and lie inside [0, out_frames). The video's look (`edl.lut_grade`) fills every frame outside the spans, one row with the id `video` for each gap.
+
+    A span (`beats.lut_grades`) starts on the frame its first word starts on, or on the cut when that word opens a kept range k >= 1, and never inside a word: it moves forward
+    to the first frame that is not inside one (as a transition does), rather than being refused. It ends on the last frame of its last word, at least one frame after its start.
+    When a span starts before the one before it ends, that one ends where this one starts, and a span left with no frame is dropped (`lut_grade_overlap`)."""
+    fps, n = edl["fps"], edl["out_frames"]
+    words = edl["words"]
+    by_index = {w["index"]: w for w in words}
+    table = range_table(edl)
+    opens = {}
+    for w in words:
+        opens.setdefault(_range_of(table, _frame_at(w["start"], fps, n)), w["index"])
+    spans, dropped = [], []
+    for r in sorted(beats.get("lut_grades") or [], key=lambda x: int(x["id"][1:])):
+        wf, wt = by_index[r["word_from"]], by_index[r["word_to"]]
+        k = _range_of(table, _frame_at(wf["start"], fps, n))
+        if k >= 1 and opens.get(k) == r["word_from"]:
+            j = table[k][0]
+        else:
+            j = _frame_at(wf["start"], fps, n)
+        while j < n - 1 and _inside_word(words, j, fps):
+            j += 1
+        spans.append({"id": r["id"], "look": r["look"], "start_frame": j, "end_frame": min(n, max(j + 1, int(round(wt["end"] * fps))))})
+    spans.sort(key=lambda r: (r["start_frame"], int(r["id"][1:])))
+    rows = []
+    for r in spans:
+        if rows and rows[-1]["end_frame"] > r["start_frame"]:
+            rows[-1]["end_frame"] = r["start_frame"]
+            if rows[-1]["end_frame"] <= rows[-1]["start_frame"]:
+                dropped.append({"id": rows.pop()["id"], "reason": "lut_grade_overlap"})
+        rows.append(r)
+    video = (edl.get("lut_grade") or {}).get("look")
+    if video is None:
+        return rows, dropped
+    out, at = [], 0
+    for r in rows:
+        if r["start_frame"] > at:
+            out.append({"id": "video", "look": video, "start_frame": at, "end_frame": r["start_frame"]})
+        out.append(r)
+        at = r["end_frame"]
+    if at < n:
+        out.append({"id": "video", "look": video, "start_frame": at, "end_frame": n})
+    return out, dropped
+
+
+def followed_slots(beats: dict) -> set:
+    """The ids of the slots whose row says `lut_follow: true`: their picture or clip is graded with the look of its beat (VQ-P10a)."""
+    return {s["slot"] for s in beats.get("slots") or [] if s.get("lut_follow") is True}
+
+
+def cutaway_looks(timeline: dict, followed: set, vocab: dict) -> dict:
+    """{slot: {look, entry, start_frame, end_frame}} for each followed slot a kept entry draws (every picture or clip parameter of it, VQ-P10a): the look is the
+    entry's majority look, the one most of the entry's frames carry, the look that comes first in the entry on a tie. An entry with no graded frame gives no row.
+    A slot that two entries use takes the earlier entry's. One look for a picture or a clip, because it is one file."""
+    rows = timeline.get("lut_grades") or []
+    out = {}
+    if not rows or not followed:
+        return out
+    for e in timeline["beats"]:
+        names = [n for n in slot_params(vocab, e["preset"]) if n in e["params"] and e["params"][n] in followed]
+        if not names:
+            continue
+        count, first = {}, {}
+        for r in rows:
+            lo, hi = max(r["start_frame"], e["start_frame"]), min(r["end_frame"], e["end_frame"])
+            if hi > lo:
+                count[r["look"]] = count.get(r["look"], 0) + hi - lo
+                first.setdefault(r["look"], lo)
+        if not count:
+            continue
+        look = min(count, key=lambda x: (-count[x], first[x]))
+        for n in names:
+            out.setdefault(e["params"][n], {"look": look, "entry": e["id"], "start_frame": e["start_frame"], "end_frame": e["end_frame"]})
+    return out
+
+
 def _inside_word(words: list, frame: int, fps: int) -> bool:
     """Whether output frame `frame` is inside a word: the half frame at each edge keeps the frame a word starts or ends on out of it (a frame exactly half a frame
     from an edge is outside: the nanosecond of slack is so that the float arithmetic of a time never decides it)."""
@@ -1298,6 +1467,10 @@ def resolve_timeline(edl: dict, beats: dict, vocab: dict, data: dict) -> dict:
     blurs = resolve_blurs(entries, vocab)
     if blurs:
         check_backdrop_config(data)
+    lut_rows, lut_dropped = [], []
+    if "lut_grade" in edl or beats.get("lut_grades"):      # the looks (VQ-P10a): only a list with a look has the key, any other timeline is what it was
+        check_lut_grade_config(data)
+        lut_rows, lut_dropped = resolve_lut_grades(edl, beats, data)
     mix = None
     if "audio" in edl or (edl.get("source") or {}).get("has_audio"):
         check_audio_config(data)
@@ -1323,11 +1496,13 @@ def resolve_timeline(edl: dict, beats: dict, vocab: dict, data: dict) -> dict:
             continue
         captions.append({"word_from": a, "word_to": b, "start_frame": sf, "end_frame": ef, "face": span_face(edl, data, sf, ef, punches)})
     out = {"captions": captions, "beats": entries, "dropped": dropped, "punches": punches, "grades": grades, "echoes": echoes,
-           "effects_dropped": sorted(punches_dropped + grades_dropped + transitions_dropped, key=lambda r: r["id"])}
+           "effects_dropped": sorted(punches_dropped + grades_dropped + transitions_dropped + lut_dropped, key=lambda r: r["id"])}
     if transitions:  # only a timeline with a transition has the key: any other is what it always was (S2)
         out["transitions"] = transitions
     if blurs:        # only a timeline with a blurred span has the key (P4b): any other is what it always was (S2)
         out["blurs"] = blurs
+    if lut_rows:     # only a timeline with a look has the key (VQ-P10a)
+        out["lut_grades"] = lut_rows
     if mix is not None:
         out["audio"] = mix
     if advice:       # only a timeline with a choice past a default has the key: any other is what it always was

@@ -18,6 +18,7 @@ import subprocess
 import threading
 import time
 
+import _lut_grade
 from _text import Refusal
 
 RECORDING_IN = ["-f", "mov", "-enable_drefs", "0", "-protocol_whitelist", "file"]   # no external data reference, no protocol but file
@@ -803,15 +804,101 @@ def echo_filters(echoes, fps, src: str, out: str) -> list:
     return g
 
 
-def base_graph(plan: dict, *, source: str = "[0:v:0]", prepare=None, base: int = BASE, audio: bool = True, zoom_linear: bool = False, first_index: int = 0) -> list:
+def look_segments(plan: dict) -> list:
+    """One list for each kept range of the segments (x, y, look) of the looks (VQ-P10a), in the RANGE's own frame index and covering [0, b - a): `look` is None on a plain
+    run, adjacent segments of one look are merged, and a range that no row of `plan["lut_grades"]` touches has the one segment (0, length, None). The rows are the
+    timeline's (`_edl.resolve_lut_grades`): frames of the OUTPUT timeline, so the position of range k is the sum of the lengths of the ranges before it."""
+    rows, out, pos = plan.get("lut_grades") or [], [], 0
+    for a, b in plan["kept"]:
+        length = b - a
+        segs, at = [], 0
+        for r in rows:
+            lo, hi = max(r["start_frame"], pos) - pos, min(r["end_frame"], pos + length) - pos
+            if hi <= lo:
+                continue
+            if lo > at:
+                segs.append([at, lo, None])
+            if segs and segs[-1][2] == r["look"] and segs[-1][1] == lo:
+                segs[-1][1] = hi
+            else:
+                segs.append([lo, hi, r["look"]])
+            at = hi
+        if at < length:
+            segs.append([at, length, None])
+        out.append([tuple(x) for x in segs] if segs else [(0, length, None)])
+        pos += length
+    return out
+
+
+def lut_file_filter(name: str) -> str:
+    """The filter that draws a cube (VQ-P10a): `name` is the file's name in the work folder the compose runs in, built by code (`_lut_grade.cube_name`) and checked here
+    against the one pattern a graph may carry, so that nothing else reaches the graph."""
+    if not isinstance(name, str) or not _lut_grade.CUBE_FILE.fullmatch(name):
+        raise ValueError("cube name")
+    return "lut3d=file=%s:interp=tetrahedral" % name
+
+
+def lut_filter(look: str) -> str:
+    """The filter that draws a look's cube, by the look's id."""
+    return lut_file_filter(_lut_grade.cube_name(look))
+
+
+def graded_range(k: int, head: str, zf: str, segs: list, grades: str, fps, mask_tap) -> list:
+    """The lines of kept range k when a look touches it (VQ-P10a). `head` is the range's trim of the source, `zf` its zoom, `grades` the colour effects' filters of the
+    range with a comma after each (they come AFTER the look, so a flash stays white and a mono stays grey under any look). The look is applied on segments, never with
+    `enable`: `TO_RGB` and `FROM_RGB` are scales, which take no `enable`, and a round trip through RGB is not the identity on 8 bits, so a frame outside the rows must never
+    pass through them. `mask_tap(look)` is the label of the look's vignette mask, or None for a look with none."""
+    g, base = [], "%s,%s,setsar=1" % (head, zf)
+    length = segs[-1][1]
+
+    def mask(look, x, y, j):
+        tap = mask_tap(look) if mask_tap else None
+        if tap is None:
+            return None
+        g.append("[%s]loop=loop=-1:size=1:start=0,fps=%s,trim=end_frame=%d,setpts=N/(%s*TB)[lm%d_%d]" % (tap, fps, y - x, fps, k, j))
+        return "[lm%d_%d]" % (k, j)
+
+    if len(segs) == 1:
+        look = segs[0][2]
+        m = mask(look, 0, length, 0)
+        if m is None:
+            return ["%s,%s,%s,%s,%sformat=yuv420p[v%d]" % (base, TO_RGB, lut_filter(look), FROM_RGB, grades, k)]
+        g.insert(0, "%s,%s,%s[lg%d_0]" % (base, TO_RGB, lut_filter(look), k))
+        g.append("[lg%d_0]%sblend=all_mode=multiply,%s,%sformat=yuv420p[v%d]" % (k, m, FROM_RGB, grades, k))
+        return g
+    g.append("%s,split=%d%s" % (base, len(segs), "".join("[lr%d_%d]" % (k, j) for j in range(len(segs)))))
+    for j, (x, y, look) in enumerate(segs):
+        cut = "[lr%d_%d]trim=start_frame=%d:end_frame=%d,setpts=PTS-STARTPTS" % (k, j, x, y)
+        if look is None:
+            g.append("%s,format=yuv420p[lo%d_%d]" % (cut, k, j))
+            continue
+        before = len(g)
+        m = mask(look, x, y, j)
+        line = ["%s,%s,%s" % (cut, TO_RGB, lut_filter(look))]
+        if m is None:
+            g.append("%s,%s[lo%d_%d]" % (line[0], FROM_RGB, k, j))
+        else:
+            g.insert(before, "%s[lg%d_%d]" % (line[0], k, j))
+            g.append("[lg%d_%d]%sblend=all_mode=multiply,%s[lo%d_%d]" % (k, j, m, FROM_RGB, k, j))
+    g.append("%sconcat=n=%d:v=1:a=0,settb=1/%s,setpts=N,%sformat=yuv420p[v%d]" % ("".join("[lo%d_%d]" % (k, j) for j in range(len(segs))), len(segs), fps, grades, k))
+    return g
+
+
+def base_graph(plan: dict, *, source: str = "[0:v:0]", prepare=None, base: int = BASE, audio: bool = True, zoom_linear: bool = False, first_index: int = 0, mask_tap=None) -> list:
     """The filter strings of the cut and zoomed picture, with no layer and no pip: the source cut into the kept ranges, each zoomed about
     the face as the plan says, joined by `concat` into `[cv]` (and, when the plan has audio and `audio` is true, `[aout]`). The render
     (`compose_argv`) builds the picture from this one function. `plan` holds fps, size [w, h], kept, zoom, anchor, fade and
     has_audio, and src_matrix unless `prepare` is given. `source` is the label of the video input; `prepare` the filters from it to `[sv]`
     (by default the recording's framing at `base` times the output size); `base` the factor the picture is cut at, which `zoom_filter`
     needs to know. `zoom_linear` zooms with `zoom_filter_linear` (bilinear, exact positions, on a picture at the output size, so `base` is 1) instead of
-    `zoom_filter`: the reference of the pixel check zooms the 1080x1920 proxy this way, as a browser zooms a video layer."""
+    `zoom_filter`: the reference of the pixel check zooms the 1080x1920 proxy this way, as a browser zooms a video layer.
+
+    The looks (VQ-P10a): a plan with `lut_grades` rows draws each look on its frames inside the range's line, after the zoom and before the colour effects (`graded_range`);
+    a range that no row touches keeps the two lines below byte for byte. `mask_tap(look)` hands out the label of a look's vignette mask (None: the look has none)."""
     fps, (w, h) = plan["fps"], plan["size"]
+    if plan.get("lut_grades") and first_index != 0:
+        raise ValueError("a plan that holds a part of the kept list never carries looks")
+    segments = look_segments(plan) if plan.get("lut_grades") else None
     kept, has_audio = plan["kept"], plan["has_audio"] and audio
     n = len(kept)
     if prepare is None:
@@ -832,7 +919,9 @@ def base_graph(plan: dict, *, source: str = "[0:v:0]", prepare=None, base: int =
         zf = (zoom_filter_linear(z0, z1, b - a, plan["anchor"], w, h, punches) if zoom_linear
               else zoom_filter(z0, z1, b - a, plan["anchor"], w, h, fps, base, punches))
         grades = "".join("%s," % f for f in grade_filters(fx.get("grades") or []))
-        if grades:      # a grade comes after the zoom, before the format the range is joined in
+        if segments is not None and any(sg[2] is not None for sg in segments[k]):      # a look touches this range (VQ-P10a)
+            g += graded_range(k, "%strim=start_frame=%d:end_frame=%d,setpts=PTS-STARTPTS" % (src_v[k], a, b), zf, segments[k], grades, fps, mask_tap)
+        elif grades:      # a grade comes after the zoom, before the format the range is joined in
             g.append("%strim=start_frame=%d:end_frame=%d,setpts=PTS-STARTPTS,%s,setsar=1,%sformat=yuv420p[v%d]" % (src_v[k], a, b, zf, grades, k))
         else:
             g.append("%strim=start_frame=%d:end_frame=%d,setpts=PTS-STARTPTS,%s,setsar=1,format=yuv420p[v%d]" % (src_v[k], a, b, zf, k))
@@ -901,6 +990,26 @@ def rounded_alpha(radius: int, gain: float = 1.0, ox: str = "W/2", oy: str = "H/
     return body if gain == 1.0 else "%s*%.2f" % (body, gain)
 
 
+ORIENTATION_FILTERS = {2: "hflip", 3: "hflip,vflip", 4: "vflip", 5: "transpose=0", 6: "transpose=1", 7: "transpose=3", 8: "transpose=2"}      # EXIF orientation 2 to 8, baked (VQ-P10a)
+
+
+def picture_grade_argv(ffmpeg: str, src: str, kind: str, cube: str, out: str, alpha: bool = False, orientation: int = 1) -> list:
+    """The pass that grades one picture of a followed cutaway (VQ-P10a): `src` (a path relative to the work folder, `lut_src/<slot>.<kind>`) read through its forced demuxer
+    (`asset_input`), turned upright by its EXIF orientation, converted to planar RGB (a JPEG as full-range BT.601, which JFIF is), drawn through the cube `cube` (a name
+    built by code, checked by `lut_file_filter`) and written as one PNG, `out`, with no metadata. A picture with an alpha channel keeps it exactly: lut3d leaves the
+    alpha plane alone. `src` must carry no EXIF orientation of its own (the pass writes it with
+    `_assets.jpeg_upright_copy`): ffmpeg 6 and later turn a picture by its orientation themselves, and the filters here already did. The browser's colour management is not done (ffmpeg 5.1 has none): the values are graded as sRGB."""
+    if kind not in ("png", "jpg") or not isinstance(orientation, int) or isinstance(orientation, bool) or not 1 <= orientation <= 8:
+        raise ValueError("picture")
+    chain = []
+    if orientation in ORIENTATION_FILTERS:
+        chain.append(ORIENTATION_FILTERS[orientation])
+    chain.append("scale=flags=%s%s" % (SWS, ":in_range=pc:in_color_matrix=bt601" if kind == "jpg" else ""))
+    chain += ["format=gbrap" if alpha else "format=gbrp", lut_file_filter(cube), "format=rgba" if alpha else "format=rgb24"]
+    return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1", *asset_input(kind, src), "-map", "0:v:0", "-vf", ",".join(chain),
+            "-frames:v", "1", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-f", "image2", "-c:v", "png", out]
+
+
 def clip_filters(c: dict, src: int, i: int, fps, total: int, draft: bool = False) -> tuple:
     """The filters of one clip cutaway: ([filter strings], the label of its stream). The stream is `total` frames of 1080x1920 gbrap, the clip's picture on the
     entry's frames `start_frame` to `end_frame` - 1 and transparent on every other frame (the pip's pattern: no `enable` expression, nothing to be a
@@ -920,6 +1029,7 @@ def clip_filters(c: dict, src: int, i: int, fps, total: int, draft: bool = False
     rgb = "in_range=tv:in_color_matrix=bt709:out_range=pc:flags=%s" % SWS
     head = "[%d:v:0]fps=%s:start_time=0,tpad=stop=-1:stop_mode=clone,trim=end_frame=%d,%s" % (src, fps, n, clock)
     k = "%d" % i
+    cube = "," + lut_file_filter(c["cube"]) if c.get("cube") else ""      # a clip that follows a look (VQ-P10a): the cube is the last filter of its picture, before it is padded and masked
     g = []
     if c["mode"] == "glass":
         box, r, blur = c["box"], c["radius"], c["blur"]
@@ -944,9 +1054,9 @@ def clip_filters(c: dict, src: int, i: int, fps, total: int, draft: bool = False
         g.append("color=c=black:s=%dx%d:r=1:d=1,geq=lum='%s':cb=128:cr=128,format=gray,loop=loop=-1:size=1:start=0,fps=%s,trim=end_frame=%d,%s[fm%s]"
                  % (box["w"], box["h"], rounded_alpha(r), fps, n, clock, k))
         g.append("[fs%s][fm%s]alphamerge[fc%s]" % (k, k, k))
-        g.append("[gd%s][fc%s]overlay=%d:%d:format=gbrp[lay%s]" % (k, k, box["x"], box["y"], k))
+        g.append("[gd%s][fc%s]overlay=%d:%d:format=gbrp%s[lay%s]" % (k, k, box["x"], box["y"], cube, k))
     else:
-        g.append("%s,scale=%d:%d:force_original_aspect_ratio=increase:%s,format=gbrp,crop=%d:%d,setsar=1[lay%s]" % (head, fw, fh, rgb, fw, fh, k))
+        g.append("%s,scale=%d:%d:force_original_aspect_ratio=increase:%s,format=gbrp,crop=%d:%d,setsar=1%s[lay%s]" % (head, fw, fh, rgb, fw, fh, cube, k))
     g.append("[lay%s]tpad=start=%d:start_mode=clone:stop=-1:stop_mode=clone,trim=end_frame=%d,%s,format=gbrp[ca%s]" % (k, lo, total, clock, k))
     g.append("color=c=black:s=16x16:r=%s,geq=lum='if(between(N,%d,%d),255,0)':cb=128:cr=128,format=gray,trim=end_frame=%d,%s,scale=%d:%d:flags=%s[cm%s]"
              % (fps, lo, hi, total, clock, fw, fh, SWS, k))
@@ -1438,7 +1548,8 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
     or a clip when `kind` is "clip") scaled to its card box and masked to a rounded rectangle, over the speaker on the beat's frames; for each split
     layout a crop of that picture, laid into the speaker's half on the beat's frames (under the pips); the
     clip cutaways (a normalised clip filling the frame, or in the glass layout, on the entry's frames); the beat frames; the captions. Everything is composed in RGB (gbrp), the recording read as bt709 limited
-    range and written back as bt709, tagged with setparams. No path is inside the filter graph.
+    range and written back as bt709, tagged with setparams. No path is inside the filter graph, except the code-built name of a look's cube in the work folder
+    (VQ-P10a: `lut_<id>.cube`; a plan with `lut_grades` rows also holds `lut_masked`, the looks whose vignette mask `lut_<id>_<w>x<h>.png` is read as an input).
     """
     draft = plan.get("draft")      # the draft profile (VQ-P11): the whole graph is laid out at the draft's size; None for a render
     if draft:
@@ -1488,13 +1599,31 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
         inputs += clip_input("mov", "h264") + ["-i", c["asset"]]
         clip_in.append(nxt)
         nxt += 1
+    uses = {}      # the looks (VQ-P10a): one input for each look whose vignette mask is drawn, and how many graded segments take it
+    if plan.get("lut_grades"):
+        masked = set(plan.get("lut_masked") or ())
+        for per_range in look_segments(plan):
+            for _x, _y, look in per_range:
+                if look in masked:
+                    uses[look] = uses.get(look, 0) + 1
+    lut_mask_in = {}
+    for look in sorted(uses):      # after the clips and before the sound: a plan without looks has none of these, so every input index of today stays
+        inputs += asset_input("png", _lut_grade.mask_name(look, w, h))
+        lut_mask_in[look] = nxt
+        nxt += 1
     sound = plan["audio"] if has_audio else None
     if sound:      # the mix pass A wrote (a WAV, read as one, from a file only)
         inputs += ["-f", "wav", "-protocol_whitelist", "file", "-i", sound["mix_file"]]
         mix_in = nxt
         nxt += 1
 
-    g = base_graph(plan, audio=not has_audio)
+    taps = {look: iter(range(uses[look])) for look in uses}
+    index = {look: j for j, look in enumerate(sorted(uses))}
+    mask_tap = (lambda look: "lt%d_%d" % (index[look], next(taps[look])) if look in taps else None) if uses else None
+    g = base_graph(plan, audio=not has_audio, mask_tap=mask_tap)
+    for look in sorted(uses):      # each mask is one picture read once and split into the uses of its look
+        n_uses = uses[look]
+        g.append("[%d:v]format=gbrp%s" % (lut_mask_in[look], ",split=%d%s" % (n_uses, "".join("[lt%d_%d]" % (index[look], u) for u in range(n_uses))) if n_uses > 1 else "[lt%d_0]" % index[look]))
     if sound:
         g += loudness_filters(sound["loudness"], sound.get("measured"), "[%d:a]" % mix_in, "[aout]")
     # The concat's output keeps the microsecond time base, and a retime that divides by it (`setpts=N/(fps*TB)`) truncates: a layer retimed
@@ -1631,13 +1760,22 @@ def cover_argv(ffmpeg: str, src: str, offset_seconds: float, out_name: str) -> l
             "-i", src, "-frames:v", "1", "-f", "image2", "-c:v", "png", out_name]
 
 
-def still_argv(ffmpeg: str, src: str, at_seconds: float, size: tuple, src_matrix: str, out_name: str) -> list:
+def still_argv(ffmpeg: str, src: str, at_seconds: float, size: tuple, src_matrix: str, out_name: str, cube=None, mask=None) -> list:
     """One frame of a recording at `at_seconds`, framed as the render frames it (framing_filter, then the plain scale of an unzoomed
     range down to the output size) and converted to RGB the way the render converts for its overlays, written as a PNG with no
-    metadata. The same input rules as every read of a recording (RECORDING_IN)."""
+    metadata. The same input rules as every read of a recording (RECORDING_IN). With `cube` (the name of a look's cube in the working folder, VQ-P10a) the frame goes through the
+    look as the render draws it: the chain ends `...,format=gbrp,<lut3d>,format=rgb24`; with `mask` too (the name of the look's vignette PNG at the frame's size) the mask is
+    read through its forced demuxer and multiplied after the cube (`-filter_complex`). Without either, the argv is the one it always was."""
     w, h = size
     graph = "%s,format=yuv420p,scale=%d:%d:flags=%s,scale=in_range=tv:in_color_matrix=bt709:out_range=pc:flags=%s,format=rgb24" % (
         framing_filter(w, h, src_matrix), w, h, SWS, SWS)
-    return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", "%.3f" % at_seconds, *RECORDING_IN, "-i", src,
-            "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", graph, "-frames:v", "1", "-map_metadata", "-1", "-fflags", "+bitexact",
-            "-flags:v", "+bitexact", "-f", "image2", "-c:v", "png", out_name]
+    tail = ["-frames:v", "1", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-f", "image2", "-c:v", "png", out_name]
+    if cube is None:
+        return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", "%.3f" % at_seconds, *RECORDING_IN, "-i", src,
+                "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", graph, *tail]
+    graph = "%s,format=gbrp,%s" % (graph[:-len(",format=rgb24")], lut_file_filter(cube))
+    head = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", "%.3f" % at_seconds, *RECORDING_IN, "-i", src]
+    if mask is None:
+        return head + ["-map", "0:v:0", "-an", "-sn", "-dn", "-vf", graph + ",format=rgb24", *tail]
+    return head + [*asset_input("png", mask), "-an", "-sn", "-dn", "-filter_complex", "[0:v:0]%s[g];[1:v]format=gbrp[m];[g][m]blend=all_mode=multiply,format=rgb24[o]" % graph,
+                   "-map", "[o]", *tail]
