@@ -477,6 +477,16 @@ export function videoChecklist(p, { signal } = {}) {
   return send("GET", `/projects/${enc(p)}/video-checklist`, { signal });
 }
 
+/** POST /projects/{p}/videos/{id}/look-stills (job): draws the caption review's looks on the video's still, and each cutaway's picture graded by its look; the job's result is {task, drawn, replayed, looks, slots}. */
+export function videoLookStills(p, id, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/videos/${enc(id)}/look-stills`, { body: {}, signal });
+}
+
+/** GET /projects/{p}/videos/{id}/look-stills/{name}: one look still (`still-<sha12>.png`) that the video's record lists, as a Blob (image/png). */
+export function videoLookStillFile(p, id, name, { signal } = {}) {
+  return send("GET", `/projects/${enc(p)}/videos/${enc(id)}/look-stills/${enc(name)}`, { raw: true, signal });
+}
+
 /** POST /projects/{p}/video-storyboard (job): draws the storyboard of a post under docs/marketing/content/; the job's result is {key, sheet, beats: [{beat, preset, file, drawn_block, video_block}], engine, advisory}. */
 export function videoStoryboard(p, post, { signal } = {}) {
   return send("POST", `/projects/${enc(p)}/video-storyboard`, { body: { post }, signal });

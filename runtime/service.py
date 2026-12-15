@@ -410,6 +410,8 @@ ROUTES = (
     _route("POST", "/projects/{p}/videos/{id}/captions", "captions-edit", bind={"task_id": "id"}, take=("revision", "edits")),
     _route("GET", "/projects/{p}/videos/{id}/download", "video-download", bind={"task_id": "id"}, take=(), hidden=("out",), download=True),
     _route("GET", "/projects/{p}/videos/{id}/still", "video-still", bind={"task_id": "id"}, take=(), hidden=("out",), raw=True),
+    _route("POST", "/projects/{p}/videos/{id}/look-stills", "video-look-stills", bind={"task_id": "id"}, take=()),      # a job: it starts containers, so it is not a GET
+    _route("GET", "/projects/{p}/videos/{id}/look-stills/{name}", "video-look-still-file", bind={"task_id": "id", "name": "name"}, take=(), raw=True),
     # V1b3: the catalogue of animations (VD15); our data, it crosses the LAN socket too (VD18; not in operations.LAN_REFUSED_OPS).
     _route("GET", "/projects/{p}/video-catalogue", "video-catalogue", take=()),
     # VQ-P10c: the recording checklist; our own text, it crosses the LAN socket too (not in operations.LAN_REFUSED_OPS).

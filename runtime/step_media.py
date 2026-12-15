@@ -106,6 +106,7 @@ DRAFT_DONE_NEXT = "the draft no longer matches the edit: open the caption review
 STILL_PATTERN, RENDER_PATTERN, COVER_PATTERN = r"still-[0-9a-f]{12}\.png", r"render-[0-9a-f]{12}\.mp4", r"cover-[0-9a-f]{12}\.png"
 PREVIEW_PATTERN = r"preview-[0-9a-f]{12}\.mp4"
 STOCK_SET, STOCK_APPROVED = "stock/set.json", "stock/approved.json"
+LOOK_STILLS = "look-stills.json"      # VQ-P10b: the record of the look stills (= media.WORK_NAMES; runtime/ops_media_looks.py writes it); a new face still voids it with the stills
 AUDIO_APPROVED = "audio-approved.json"      # VQ-P5-2: the approval of the sounds (= media.WORK_NAMES)
 AUDIO_NOT_APPROVED = "Approve the sounds, or clear them, before you continue."      # = the English of the phrase VID_AUDIO_NOT_APPROVED (a test compares)
 AUDIO_WITHOUT_SOUND = "remove the music and the sound effects from the caption review, or start a new video from a recording that has sound"
@@ -1459,7 +1460,7 @@ def _cleaner(*names):
     return clean
 
 
-CLEANUP = {"transcribe": (TRANSCRIPT, PROSODY), "prosody": (PROSODY,), "analyse": (ANALYSIS,), "still": (STILL_PATTERN,), "retakes": (PROPOSAL_EDL,),
+CLEANUP = {"transcribe": (TRANSCRIPT, PROSODY), "prosody": (PROSODY,), "analyse": (ANALYSIS,), "still": (STILL_PATTERN, LOOK_STILLS), "retakes": (PROPOSAL_EDL,),
            "draft": (DRAFT_PATTERN, DRAFT_JSON, DRAFT_APPROVED),      # VQ-P11: a draft of an edit that starts over goes with it, with its record and the word on it
            "align-proposal": (PROPOSAL_BEATS, EDITED, REVIEW, AUDIO_APPROVED, DIRECT),      # new words start the review over (and the sounds' approval and the director's record with it)
            "base": (EDL,), "align": (BEATS,), "render": (RENDER_PATTERN, RENDER_JSON), "cover": (COVER_PATTERN,), "verify": (VERIFY_JSON,),
