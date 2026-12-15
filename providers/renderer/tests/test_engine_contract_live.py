@@ -594,7 +594,7 @@ def test_f17_the_looks_are_one_sha256_at_four_and_at_two_cpus_name_their_spans_a
     assert span.rc == 0, (span.out, span.err[-2000:])
     inside = {f for r in span.out["lut_grades_drawn"] if r["id"] == "g1" for f in range(r["start_frame"], r["end_frame"])}
     assert inside and [r["id"] for r in span.out["lut_grades_drawn"] if "slot" not in r] == ["g1"]
-    drawn_on = {f for r in span.out["beats_drawn"] + span.out.get("transitions_drawn", []) for f in range(r["start_frame"], r["end_frame"])}      # the frames a beat or a transition is drawn on hide the band
+    drawn_on = {f for r in span.out["beats_drawn"] + span.out.get("transitions_drawn", []) for f in range(r["start_frame"], r["end_frame"] + 1)}      # (a transition names its last frame, so one frame more is left out than is needed) the frames a beat or a transition is drawn on hide the band
     assert drawn_on, "the span render draws the cutaway: its frames are in the answer"
     hidden = inside | drawn_on
     assert C.unzoomed_ranges(doc) == list(range(len(doc["kept"])))      # a zoomed range scales the band: the frames could not be read exactly
