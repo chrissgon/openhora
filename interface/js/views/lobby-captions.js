@@ -719,7 +719,6 @@ export function createCaptionReview(env) {
   function slotBox(view, s) {
     const typed = wordsTyped[s.slot] || { search: s.search, want: s.want };
     const box = h("li", { class: "wb-cr-item wb-cr-media-slot" }, h("p", { class: "wb-cr-line", text: `Slot ${s.slot}${s.description ? `: ${s.description}` : ""}` }));
-    box.append(...slotLookParts(view, s));
     const words = h("input", { class: "pui-input wb-field-input wb-cr-field", type: "text", maxlength: "60", "aria-label": `Search words for ${s.slot}` });
     words.value = typed.search;
     const want = h("select", { class: "wb-select wb-cr-field", "aria-label": `Kind for ${s.slot}` }, ...WANT_KINDS.map((k) => h("option", { value: k }, k)));
@@ -758,6 +757,7 @@ export function createCaptionReview(env) {
       }
       box.append(ul);
     }
+    box.append(...slotLookParts(view, s));      // after the search and the candidates, so what a person types first stays first
     return box;
   }
 
