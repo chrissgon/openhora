@@ -376,9 +376,10 @@ def _stock_set(task_id, store, rid: str, code: str) -> tuple:
     return found, approved
 
 
-def _stock_one(task_id, config, store, rid: str, found: dict, approved: dict, slot: str, pick: str, code: str) -> dict:
+def _stock_one(task_id, config, store, rid: str, found: dict, approved: dict, slot: str, pick: str, code: str, check_bytes: bool = True) -> dict:
     """{"asset", "path"} of one pick, or StepFailure: the pick is an asset of the set fetched for this task, its licence is in STOCK_LICENCES or is `unverified` with its own approval
-    (this task, this sha256, a source the project still uses), and the file hashes to the set's sha256 again. The one check a render and the look stills both make."""
+    (this task, this sha256, a source the project still uses), and the file hashes to the set's sha256 again. The one check a render and the look stills both make. With `check_bytes` False
+    (the review view, which only names what a press would draw) no file is read or hashed, and "path" is None."""
     refuse = lambda field: steps.StepFailure(code, field, "", STOCK_NOT_APPROVED)      # noqa: E731
     own = approved.get("unverified") if isinstance(approved.get("unverified"), dict) else {}
     asset = next((a for a in found.get("assets") or [] if isinstance(a, dict) and a.get("slot") == slot), None)
@@ -391,6 +392,8 @@ def _stock_one(task_id, config, store, rid: str, found: dict, approved: dict, sl
     elif asset.get("licence") not in STOCK_LICENCES:
         raise refuse(slot)
     name = STOCK_ASSET.format(sha12=asset["sha256"][:12], ext="mp4" if asset.get("kind") == "clip" else "png")
+    if not check_bytes:
+        return {"asset": asset, "path": None}
     try:
         same = _asked(store.sha256, rid, name) == asset["sha256"]
     except steps.StepFailure:
@@ -400,10 +403,11 @@ def _stock_one(task_id, config, store, rid: str, found: dict, approved: dict, sl
     return {"asset": asset, "path": _asked(store.path, rid, name)}
 
 
-def stock_pick(task_id, config, store, rid: str, slot: str, pick: str, code: str = "asset_not_approved") -> dict:
-    """The checks of `_stock_assets` for one slot (the caption review's look stills draw only a picture the render would be given): {"asset", "path"} or StepFailure."""
+def stock_pick(task_id, config, store, rid: str, slot: str, pick: str, code: str = "asset_not_approved", check_bytes: bool = True) -> dict:
+    """The checks of `_stock_assets` for one slot (the caption review's look stills draw only a picture the render would be given): {"asset", "path"} or StepFailure. `check_bytes` False skips
+    the hashing of the file (the render path never does)."""
     found, approved = _stock_set(task_id, store, rid, code)
-    return _stock_one(task_id, config, store, rid, found, approved, slot, pick, code)
+    return _stock_one(task_id, config, store, rid, found, approved, slot, pick, code, check_bytes)
 
 
 def _stock_assets(ctx: steps.Context, store, rid: str, review: dict, code: str) -> dict:

@@ -120,7 +120,7 @@ def test_a_picture_longer_than_the_frame_is_scaled_to_it_by_the_renders_scaler_t
     cfg = json.loads((K.REPO / "providers" / "renderer" / "renderer-presets.json").read_text())["lut_grades"]
     _lut_grade.write_files(str(work), cfg, ["cool-teal"], (1920, 1080), [])
     _media.run(_media.picture_grade_argv(K.FFMPEG, "lut_src/pic.png", "png", _lut_grade.cube_name("cool-teal"), "graded.png"), 60, cwd=str(work))
-    assert mean_diff(raw(work / "graded.png"), raw(out)) < 0.5      # the same scale and the same cube (the work folder's own re-encode is lossless)
+    assert raw(work / "graded.png") == raw(out)      # the same scale at the fitted size and the same cube, byte for byte (the work folder's own re-encode is lossless)
 
 
 @needs_media
@@ -140,6 +140,11 @@ def test_the_first_frame_of_a_clip_is_graded_by_the_renders_clip_chain_byte_for_
     subprocess.run([K.FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1", *_media.clip_input("mov", "h264"), "-i", str(src), "-map", "0:v:0", "-frames:v", "1",
                     "-vf", chain, "-fflags", "+bitexact", "-flags:v", "+bitexact", "-f", "image2", "-c:v", "png", "render.png"], check=True, timeout=60, cwd=str(work))
     assert raw(work / "render.png") == raw(out)
+    # tied to the render's own chain: the clip cutaway's filters hold the conversion this test uses, built from the same constants
+    conversion = "in_range=tv:in_color_matrix=bt709:out_range=pc:flags=%s,format=gbrp" % _media.SWS      # the scale's colour options and the planar conversion, as the still's `scale=...,format=gbrp` has them
+    cover = {"asset": 1, "start_frame": 0, "end_frame": 30, "mode": "cover", "cube": _lut_grade.cube_name("bleach-bypass")}
+    graph, _ = _media.clip_filters(cover, 0, 0, 30, 30)
+    assert conversion in ",".join(graph), "the render's clip chain no longer converts as the still does: change both together"
 
 
 @needs_media
@@ -200,6 +205,17 @@ def run_with(world, folder: Path, graded: bytes, claimed_sha=None, src_png=None,
     src = folder / "asset.png"
     src.write_bytes(src_png or png_header())
     return world.host("grade-picture", "--in", src, "--look", "cool-teal", "--sha256", sha(src), "--out", folder / "out")
+
+
+def test_a_clips_still_is_held_to_the_fitted_long_side_too(world, tmp_path):
+    """The host cannot read a clip's size; the container's answer is held to the frame's long side (`fit_size`), as a picture's is."""
+    mp4 = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 40
+    good = png_header(3840, 2160) + b"x" * 40
+    rc, out, err = run_with(world, tmp_path / "big", good, src_png=mp4, width=3840, height=2160)
+    assert rc == 1 and err.startswith("refused: container_result_invalid grade-picture") and not (tmp_path / "big" / "out").exists(), err
+    fitted = png_header(1920, 1080) + b"x" * 40
+    rc, out, err = run_with(world, tmp_path / "ok", fitted, src_png=mp4, width=1920, height=1080)
+    assert rc == 0, err
 
 
 def test_a_container_that_claims_another_hash_look_size_or_byte_count_is_refused_and_nothing_is_stored(world, tmp_path):
@@ -266,22 +282,34 @@ def test_an_input_whose_bytes_are_not_the_hash_it_is_given_is_refused_and_no_con
     assert world.host("grade-picture", "--in", src, "--look", "cool-teal", "--out", tmp_path / "o")[0] == 2      # --sha256 is required
 
 
-def test_the_input_is_read_once_the_hash_is_of_the_staged_copy(world, tmp_path, monkeypatch):
-    """No second read of the source path: after the stage, the source can change and the answer is about the staged bytes."""
+SPY = """import os, sys
+_real = os.open
+_watch = os.environ.get("WB_SPY_PATH")
+def _spy(path, *a, **k):
+    if _watch and str(path) == _watch:
+        with _real(os.environ["WB_SPY_LOG"], os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600) as fd:
+            pass
+    return _real(path, *a, **k)
+os.open = _spy
+"""
+
+
+def test_the_input_is_read_once_and_the_hash_is_of_the_staged_copy(world, tmp_path):
+    """The host subprocess opens the source path once (the stage) and never again: a spy on `os.open`, installed by a `sitecustomize` in the subprocess, counts the opens of that path."""
     src = tmp_path / "asset.png"
     src.write_bytes(png_header())
-    first = sha(src)
-    opened = []
-    real = os.open
-
-    def spy(path, *a, **k):
-        if str(path) == str(src):
-            opened.append(path)
-        return real(path, *a, **k)
-    monkeypatch.setattr(os, "open", spy)
-    run_with(world, tmp_path / "r", png_header() + b"x" * 40, src_png=None)
-    monkeypatch.setattr(os, "open", real)
-    assert first and len([p for p in opened]) <= 1
+    spy_dir, log = tmp_path / "spy", tmp_path / "opens.log"
+    spy_dir.mkdir()
+    (spy_dir / "sitecustomize.py").write_text(SPY.replace('with _real(os.environ["WB_SPY_LOG"], os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600) as fd:\n            pass',
+                                                         'fd = _real(os.environ["WB_SPY_LOG"], os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600); os.write(fd, b"x"); os.close(fd)'))
+    good = png_header() + b"x" * 40
+    world.cfg.update(run="files", files={"result.json": {"kind": "text", "text": json.dumps({"ok": True, "look": "cool-teal", "sha256": hashlib.sha256(good).hexdigest(), "width": 96, "height": 160, "bytes": len(good)})},
+                                          "graded.png": {"kind": "bytes", "hex": good.hex()}})
+    world.save()
+    env = {"PYTHONPATH": str(spy_dir) + os.pathsep + world.env().get("PYTHONPATH", ""), "WB_SPY_PATH": str(src), "WB_SPY_LOG": str(log)}
+    rc, out, err = world.host("grade-picture", "--in", src, "--look", "cool-teal", "--sha256", sha(src), "--out", tmp_path / "out", env=env)
+    assert rc == 0, err
+    assert log.exists() and log.read_bytes() == b"x", "the source path is opened exactly once, by the stage"
 
 
 @pytest.mark.parametrize("key", ["look", "sha256", "width", "height", "bytes"])
@@ -294,7 +322,7 @@ def test_an_answer_with_a_key_missing_is_refused_in_closed_form_and_nothing_is_s
     src = tmp_path / "asset.png"
     src.write_bytes(png_header())
     rc, out, err = world.host("grade-picture", "--in", src, "--look", "cool-teal", "--sha256", sha(src), "--out", tmp_path / "out")
-    assert rc == 1 and "Traceback" not in err and err.startswith(("refused: container_result_invalid grade-picture", "refused: container_failed")), err
+    assert rc == 1 and "Traceback" not in err and err.startswith("refused: container_result_invalid grade-picture"), err
     assert not (tmp_path / "out").exists()
 
 

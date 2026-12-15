@@ -74,7 +74,7 @@ def make_slot(board, monkeypatch, slot="beat7", sha256=None, look="cool-teal"):
     (folder / "stock").mkdir(exist_ok=True)
     (folder / name).write_bytes(PNG + b"picture")
     monkeypatch.setattr(looks, "_wanted", lambda ctx, store, task_id, rid: ([(slot, name, digest, look)], {}))
-    monkeypatch.setattr(looks, "_asset_files", lambda ctx, store, task_id, rid, picks: ({slot: (name, digest)}, {}))
+    monkeypatch.setattr(looks, "_asset_files", lambda ctx, store, task_id, rid, picks, check_bytes=True: ({slot: (name, digest)}, {}))
     return slot, name, digest
 
 
@@ -88,7 +88,7 @@ def record(board):
 
 def test_each_look_is_drawn_on_the_face_still_and_the_record_names_them_under_the_face_and_the_presets(board):
     done = draw(board)
-    assert done == {"task": board["task"], "drawn": 3, "replayed": 0, "looks": 3, "slots": 0, "skipped": {}}
+    assert done == {"task": board["task"], "drawn": 3, "replayed": 0, "looks": 3, "slots": 0, "skipped": []}
     calls = board["painter"].of("still")
     assert len(calls) == 3 and sorted(flag(c["args"], "--look") for c in calls) == sorted(IDS)
     assert all(flag(c["args"], "--at-ms") == "1500" and flag(c["args"], "--out") == media.folder_of(board["data"], board["rid"]) and c["cls"] == "renderer:video" for c in calls)
@@ -103,7 +103,7 @@ def test_each_look_is_drawn_on_the_face_still_and_the_record_names_them_under_th
 def test_a_second_call_replays_and_draws_nothing_and_a_missing_file_is_drawn_again(board):
     draw(board)
     before = len(board["painter"].calls)
-    assert draw(board) == {"task": board["task"], "drawn": 0, "replayed": 3, "looks": 3, "slots": 0, "skipped": {}} and len(board["painter"].calls) == before
+    assert draw(board) == {"task": board["task"], "drawn": 0, "replayed": 3, "looks": 3, "slots": 0, "skipped": []} and len(board["painter"].calls) == before
     gone = record(board)["looks"]["mono-clean"]
     os.remove(Path(media.folder_of(board["data"], board["rid"])) / gone)
     assert draw(board)["drawn"] == 1 and board["painter"].of("still")[-1]["args"].count("mono-clean") == 1
@@ -200,7 +200,7 @@ def test_the_view_names_the_stills_once_they_are_drawn_and_a_slot_only_while_its
     rows = {"slots": [{"slot": slot, "look": "cool-teal", "pick": "pexels:1"}]}
     assert looks.view_part(ctx, store, board["rid"], state, rows, board["task"])["slots"] == {slot: held["slots"][slot]["name"]}
     assert looks.view_part(ctx, store, board["rid"], state, {"slots": [{"slot": slot, "look": "mono-clean", "pick": "pexels:1"}]}, board["task"])["slots"] == {}
-    monkeypatch.setattr(looks, "_asset_files", lambda ctx, store, task_id, rid, picks: ({slot: (name, sha(b"another"))}, {}))
+    monkeypatch.setattr(looks, "_asset_files", lambda ctx, store, task_id, rid, picks, check_bytes=True: ({slot: (name, sha(b"another"))}, {}))
     assert looks.view_part(ctx, store, board["rid"], state, rows, board["task"])["slots"] == {}
 
 
@@ -272,7 +272,7 @@ def stock(board, slot, *, pick="pexels:item-1", licence="pexels-license", approv
     owner = board["task"] if task is None else task
     source, item = pick.split(":")
     found = {"version": 1, "phase": "fetched", "task": int(owner), "assets": [{"slot": slot, "source": source, "item": item, "sha256": digest, "licence": licence, "kind": "image"}], "credits": []}
-    media.write_work(board["data"], board["rid"], "stock/set.json", json.dumps(found).encode()) if False else (folder / "stock" / "set.json").write_text(json.dumps(found))
+    (folder / "stock" / "set.json").write_text(json.dumps(found))
     if approved:
         (folder / "stock" / "approved.json").write_text(json.dumps({"task": int(owner), "hash": sm.stock_hash(found), "sources": [source], "unverified": unverified or {}}))
     return {slot: pick}, digest
@@ -310,7 +310,7 @@ def test_a_slot_that_fails_the_checks_draws_no_grade_call(board, monkeypatch):
     picks, digest = stock(board, "beat7", approved=False)
     monkeypatch.setattr(ops_media_edit, "view", lambda ctx, task: {"view": {"slots": [{"slot": "beat7", "look": "cool-teal", "pick": "pexels:item-1"}]}})
     done = draw(board)
-    assert board["painter"].of("grade-picture") == [] and done["slots"] == 0 and "beat7" in done["skipped"]
+    assert board["painter"].of("grade-picture") == [] and done["slots"] == 0 and [k["slot"] for k in done["skipped"]] == ["beat7"] and "Approve the media set" in done["skipped"][0]["message"]
 
 
 def test_one_of_eleven_failing_keeps_the_ten_and_the_next_press_draws_only_that_one(board, monkeypatch):
@@ -356,3 +356,20 @@ def test_a_second_press_of_the_same_task_is_refused_while_the_first_draws(board,
     finally:
         os.close(held)
     assert draw(board)["drawn"] == 3      # released: the next press goes through
+
+
+def test_the_view_hashes_no_file_and_a_press_hashes_each_picked_file_once(board, monkeypatch):
+    draw(board)      # the record of the face's looks, so the view has something to name
+    picks, digest = stock(board, "beat7")
+    hashed = []
+    real = ops_step_seams.MediaStore.sha256
+    monkeypatch.setattr(ops_step_seams.MediaStore, "sha256", lambda self, rid, name: hashed.append(name) or real(self, rid, name))
+    ctx = ops_core.context(board["path"])
+    store = ops_step_seams.MediaStore(ctx)
+    state = looks.ops_media._video_task(ctx, board["task"])[2]
+    rows = {"slots": [{"slot": s, "look": "cool-teal", "pick": p} for s, p in picks.items()]}
+    assert looks.view_part(ctx, store, board["rid"], state, rows, board["task"]) is not None
+    assert hashed == [], "the review view reads the pick, the approval and the licence, and hashes no file"
+    files, why = looks._asset_files(ctx, store, board["task"], board["rid"], picks)
+    assert sorted(files) == ["beat7"] and why == {}
+    assert hashed == [f"stock/asset-{digest[:12]}.png"], "a press hashes each picked file once"

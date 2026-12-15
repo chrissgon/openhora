@@ -119,10 +119,10 @@ def _present(store, rid: str, name: str) -> bool:
     return True
 
 
-def _asset_files(ctx: dict, store, task_id, rid: str, picks: dict) -> tuple:
+def _asset_files(ctx: dict, store, task_id, rid: str, picks: dict, check_bytes: bool = True) -> tuple:
     """({slot: (asset file name in the stock folder, its sha256)}, {slot: why not}) of the pictures and clips the render would be given for the review's `picks` ({slot: "source:item"}).
     A slot gets a still only when the render's own checks pass for it (`step_media.stock_pick`, the one function `_stock_assets` is made of): the pick is the set's, the set's approval holds
-    its hash, the licence is allowed or is `unverified` with its own approval, and the file still hashes to the set's sha256. A slot that fails them has the reason the render's refusal gives."""
+    its hash, the licence is allowed or is `unverified` with its own approval, and (with `check_bytes`, a press; not the review view, which hashes no file) the file still hashes to the set's sha256. A slot that fails them has the reason the render's refusal gives."""
     files, why = {}, {}
     try:
         number = int(task_id)
@@ -130,7 +130,7 @@ def _asset_files(ctx: dict, store, task_id, rid: str, picks: dict) -> tuple:
         return files, why
     for slot, pick in sorted(picks.items()):
         try:
-            found = step_media.stock_pick(number, ctx["cfg"], store, rid, slot, pick)
+            found = step_media.stock_pick(number, ctx["cfg"], store, rid, slot, pick, check_bytes=check_bytes)
         except steps.StepFailure as e:
             why[slot] = e.next or step_media.STOCK_NOT_APPROVED
             continue
@@ -182,7 +182,7 @@ def _one_press(ctx: dict, task_id):
 
 def video_look_stills(project: str, task_id, channel=None) -> dict:
     """Draw the look stills of the video of `task_id`, or replay them. Returns {"task", "drawn": the number of files made now, "replayed": the number already there, "looks",
-    "slots", "skipped": {slot: why no still}}. core.OpsError: the channel may not call it, the task is not a new video, no face still was made, the recording was removed, the renderer is not
+    "slots", "skipped": [{"slot", "message"}: why a cutaway has no still, the shape of the media step's own `skipped`]}. core.OpsError: the channel may not call it, the task is not a new video, no face still was made, the recording was removed, the renderer is not
     configured or refused or failed, or another press of this task is still drawing. A call that fails for some stills keeps the ones that were drawn (the record is written with them) and
     then raises, so the next press draws only the rest. Nothing is written but the files and, last, the record."""
     ctx = core.context(project)
@@ -250,7 +250,7 @@ def _draw(ctx: dict, task_id, rid: str, state: dict) -> dict:
     if failed:
         raise _fail("%s (%d of %d stills were drawn and kept: press again to draw the rest)" % (failed[0], len(done) - len(failed), len(done)))
     made = len(done)
-    return {"task": task_id, "drawn": made, "replayed": len(ids) + len(wanted) - made, "looks": len(looks), "slots": len(slots), "skipped": skipped}
+    return {"task": task_id, "drawn": made, "replayed": len(ids) + len(wanted) - made, "looks": len(looks), "slots": len(slots), "skipped": [{"slot": k, "message": v} for k, v in sorted(skipped.items())]}
 
 
 def view_part(ctx: dict, store, rid: str, state: dict, shown: dict, task_id=None):
@@ -267,7 +267,7 @@ def view_part(ctx: dict, store, rid: str, state: dict, shown: dict, task_id=None
     if held is None:
         return None
     rows = [r for r in shown.get("slots") or [] if isinstance(r.get("pick"), str) and isinstance(r.get("slot"), str)]
-    files, _ = _asset_files(ctx, store, task_id, rid, {r["slot"]: r["pick"] for r in rows})
+    files, _ = _asset_files(ctx, store, task_id, rid, {r["slot"]: r["pick"] for r in rows}, check_bytes=False)
     slots = {}
     for row in shown.get("slots") or []:
         have = held["slots"].get(row.get("slot"))

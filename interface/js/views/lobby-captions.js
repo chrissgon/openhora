@@ -134,6 +134,7 @@ export function createCaptionReview(env) {
   let sheetUrls = {};          // the name of a picture the renderer made -> its blob URL
   let lookUrls = {};           // VQ-P10b: the name of a look still -> its blob URL (this computer's own page only)
   let lookLine = "";           // a plain line about the look stills (why they are not shown)
+  let lookSkipped = [];        // the cutaways the last press drew no still for, [{slot, message}]: the shape of the media step's own `skipped`
   let wordsTyped = {};         // slot -> {search, want} as typed
   let layoutExtra = { show: "", search: "", want: "image" };      // the extra fields of a layout the person adds
   let generation = 0;          // changes at every open and close: an answer of an earlier one is dropped
@@ -216,7 +217,8 @@ export function createCaptionReview(env) {
 
   /** Draw the looks on the still of the recording and on the cutaways' pictures (a job; it starts containers), then read the review again so that the stills are listed and shown. */
   function showLooks() {
-    return mediaStep(() => env.api.videoLookStills(project(), task), true, async () => {
+    return mediaStep(() => env.api.videoLookStills(project(), task), true, async (result) => {
+      lookSkipped = result && Array.isArray(result.skipped) ? result.skipped : [];
       busy = false;
       await read(true);
     });
@@ -1190,6 +1192,7 @@ export function createCaptionReview(env) {
     if (!loopback()) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: LAN_MEDIA }));      // the stills are frames of the recording: this computer's own page only
     else if (editable() && may("video-look-stills") && data.still !== null && data.still !== undefined) parts.push(h("div", { class: "wb-cr-actions" }, button("Show the looks on my frame", showLooks)));
     if (lookLine && loopback()) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: lookLine }));
+    if (loopback()) for (const k of lookSkipped) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: `Slot ${k.slot}: ${k.message}` }));
     return section("Look", ...parts);
   }
 

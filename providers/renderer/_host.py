@@ -433,7 +433,9 @@ def verb_grade_picture(args) -> dict:
     file's own, it is a PNG that is not animated, its size is the answer's, within `asset_max_side` and the size the input fits to (for a PNG), and it is at most the `still` cap; then it is
     stored as `still-<sha12>.png`, 0400, never rewritten (the same bytes are a replay).
 
-    Time: the host's job limit is 120 s, and the inner passes are held under it (30 s to take a clip's frame, 20 s to fit, 30 s to grade, `_output`), so the job's limit is the binding one."""
+    Time: each inner pass is bound by its own limit (30 s to take a clip's frame, 20 s to fit, 30 s to grade, `_output`), and the job's 120 s bounds the whole.
+
+    The input checks run inside the job, after the stage: the stage is the one read of the source (it needs the job's folder), and the hash and the kind are decided on that copy, so doing them before the job would read the source twice."""
     look = args.look
     if not isinstance(look, str) or not _lut_grade.NAME.fullmatch(look):
         raise Usage("--look is the id of a look: lowercase letters, digits and hyphens")
@@ -474,8 +476,8 @@ def verb_grade_picture(args) -> dict:
         for number in (width, height, result.get("bytes")):
             if not isinstance(number, int) or isinstance(number, bool):
                 raise bad      # an answer with a key missing or of another type is refused in closed form
-        if not (1 <= width <= side and 1 <= height <= side) or (expected is not None and (width, height) != expected):
-            raise bad
+        if not (1 <= width <= side and 1 <= height <= side) or (expected is not None and (width, height) != expected) or _output.fit_size(width, height) != (width, height):
+            raise bad      # a PNG is graded at its fitted size; a clip's frame (whose size only the container knows) must be within the frame's long side too
         candidate = os.path.join(job.root, "candidate.png")
         job.collect("graded.png", candidate, max_bytes=picture_max, mode=0o400, expect_sha256=digest)
         if result["bytes"] != os.path.getsize(candidate) or _output.png_size(candidate) != (width, height):

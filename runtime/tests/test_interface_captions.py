@@ -726,7 +726,7 @@ def test_the_looks_section_draws_eleven_names_and_sends_one_closed_edit_per_clic
     assert got["names"] == ["Cool teal", "Warm daylight", "Mono clean", "Deep contrast", "Soft film", "Night blue", "Sun fade", "Clear steel", "Dusk rose", "Pale green", "Ink black"]
     assert got["video"] == "Whole video: no look" and got["noSelection"] == [["Whole video", False], ["Selected words", True]] and got["buttons"] == []
     assert got["aria"] == ["Whole video: Cool teal", "Selected words: Cool teal"] and got["hint"] == ["Select the words first, to put a look on them."] and got["hintAfter"] == 0
-    assert got["removeNames"] == ["Remove g1"] or got["removeNames"] == ["Remove Warm daylight"]
+    assert got["removeNames"] == ["Remove Warm daylight"]
     assert got["afterSelect"] == [["Whole video", False], ["Selected words", False]]
     assert got["sent"] == [[4, {"op": "grade", "look": "look-2"}], [5, {"op": "grade", "look": "look-3", "word_from": 1, "word_to": 2}]]
     assert got["set"]["video"] == "Whole video: Deep contrast" and got["set"]["clear"] is True
@@ -742,10 +742,11 @@ const NAME = (c) => `still-${c.repeat(12)}.png`;
 const drawn = { face: NAME("f"), looks: Object.fromEntries(AVAILABLE.map((a, i) => [a.id, `still-${(i + 10).toString(16).repeat(12).slice(0, 12)}.png`])), slots: { beat7: NAME("9") } };
 const slotRow = (extra = {}) => ({ slot: "beat7", beat: 7, param: "asset", type: "image", description: "a shop front", file: null, choice: null, search: null, want: null, pick: null, follow: false, look: "look-1", ...extra });
 // on this computer: the button draws, the review is read again and each listed still is loaded once as a picture
-const r = make({ still: "still-ffffffffffff.png", view: withLooks(looksOf(), { slots: [slotRow()] }), drawn });
+const r = make({ still: "still-ffffffffffff.png", view: withLooks(looksOf(), { slots: [slotRow()] }), drawn, runResult: { task: 900, drawn: 12, skipped: [{ slot: "beat8", message: "Approve the media set again." }] } });
 await r.review.open(900, "review"); await settle();
 out.before = { button: looksButtons(r.el).includes("Show the looks on my frame"), pictures: byClass(looksSec(r.el), "wb-cr-look-still").length, fileCalls: r.calls.filter((c) => c[0] === "look-file").length };
 click(btn(looksSec(r.el), "Show the looks on my frame")); await settle();
+out.skippedNotes = tag(looksSec(r.el), "p").map(textOf).filter((t) => t.startsWith("Slot "));
 out.after = { calls: r.calls.filter((c) => c[0] === "looks" || c[0] === "poll").map((c) => c[0]), fileCalls: r.calls.filter((c) => c[0] === "look-file").map((c) => c[3]).sort(),
   pictures: byClass(looksSec(r.el), "wb-cr-look-still").length, alt: tag(byClass(looksSec(r.el), "wb-cr-look")[0], "img").map((i) => i.attrs.alt), slotPicture: byClass(r.el, "wb-cr-slot-still").length };
 // a second read does not load a picture twice
@@ -773,6 +774,7 @@ def test_the_looks_stills_are_drawn_on_this_computer_only_and_loaded_once_each(t
     assert got["before"] == {"button": True, "pictures": 0, "fileCalls": 0}
     assert got["after"]["calls"] == ["looks", "poll"] and len(got["after"]["fileCalls"]) == 12 and len(set(got["after"]["fileCalls"])) == 12, "eleven looks and the cutaway's picture, each once"
     assert got["after"]["pictures"] == 11 and got["after"]["slotPicture"] == 1 and got["after"]["alt"] == ["The still of the recording with the look Cool teal"]
+    assert got["skippedNotes"] == ["Slot beat8: Approve the media set again."], "the cutaways with no still are named in the media step's own shape"
     assert got["reread"] == 12, "a picture already loaded is not loaded again"
     assert got["lan"] == {"line": True, "button": False, "fileCalls": 0}
     assert got["policy"] is False
