@@ -317,6 +317,12 @@ def kit_docs(tmp_path_factory):
     return K.hf_documents(tmp_path_factory.mktemp("lutpics"))
 
 
+def header_jpeg(w=16, h=32) -> bytes:
+    """A JPEG that is only its headers (a start marker, JFIF, a baseline frame header of w x h, a scan header, an end marker): what the intake reads, nothing that decodes; no tool makes it."""
+    sof = b"\xff\xc0" + struct.pack(">H", 17) + b"\x08" + struct.pack(">HH", h, w) + b"\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01"
+    return b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + sof + b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00" + b"\xff\xd9"
+
+
 def dry(kit_docs, tmp_path, monkeypatch, follow=(True, True), look=True, jpeg=None, **over):
     data, edl, beats, vocab = kit_docs
     edl, beats = copy.deepcopy(edl), copy.deepcopy(beats)
@@ -331,7 +337,7 @@ def dry(kit_docs, tmp_path, monkeypatch, follow=(True, True), look=True, jpeg=No
     (tmp_path / "edl.json").write_text(json.dumps(edl))
     (tmp_path / "beats.json").write_text(json.dumps(beats))
     (tmp_path / "s1.png").write_bytes(rgb_png(8, 8, lambda x, y: (30, 120, 200)))
-    (tmp_path / "s2.jpg").write_bytes(jpeg or make_jpeg(tmp_path, "s2src.jpg", 16, 32) if K.HAVE_FFMPEG else FAKE_JPEG)
+    (tmp_path / "s2.jpg").write_bytes(jpeg or header_jpeg())
     monkeypatch.setattr(_render, "check_recording", lambda *a, **k: {})
     args = dict(edl_path=str(tmp_path / "edl.json"), beats_path=str(tmp_path / "beats.json"), src="unused.mp4", out=str(tmp_path / "out"), platform_path=str(K.INSTAGRAM),
                 vocabulary_path=str(K.VOCABULARY), asset_files={"s1": str(tmp_path / "s1.png"), "s2": str(tmp_path / "s2.jpg")}, asset_sha256s={}, ffmpeg="ffmpeg", ffprobe="ffprobe",
@@ -513,9 +519,8 @@ def test_a_dropped_beats_picture_loses_its_profile_advice_row_and_a_row_of_two_s
     assert advice == []
 
 
-@needs_media
 def test_a_dry_run_whose_followed_pip_is_taken_out_by_the_layouts_grades_and_lists_nothing_of_it(kit_docs, tmp_path, monkeypatch):
-    jpeg = make_jpeg(tmp_path, "src.jpg", 16, 32)
+    jpeg = header_jpeg()
     icc = jpeg[:2] + b"\xff\xe2" + struct.pack(">H", 2 + 14 + 20) + b"ICC_PROFILE\x00\x01\x01" + b"\x00" * 20 + jpeg[2:]
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
