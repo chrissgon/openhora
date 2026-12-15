@@ -254,6 +254,7 @@ export function createCaptionReview(env) {
   function button(label, onClick, options = {}) {
     const b = h("button", { class: `pui-btn pui-surface pui-outline wb-small-button wb-cr-button${options.extra ? ` ${options.extra}` : ""}`, type: "button", text: label });
     b.disabled = Boolean(options.disabled) || (busy && !options.always);
+    if (options.name) b.setAttribute("aria-label", options.name);      // the name a screen reader says, when the visible label alone does not say what it is for
     if (busy && options.busyLabel) b.setAttribute("aria-busy", "true");
     b.addEventListener("click", onClick);
     if (options.key) refs.set(options.key, b);
@@ -1165,12 +1166,13 @@ export function createCaptionReview(env) {
       if (file && lookUrls[file]) li.append(h("img", { class: "wb-cr-still wb-cr-look-still", src: lookUrls[file], alt: `The still of the recording with the look ${a.name}` }));
       if (editable()) {
         li.append(h("div", { class: "wb-cr-actions" },
-          button("Whole video", () => sendEdit(gradeEdit(a.id))),
-          button("Selected words", () => sendEdit(gradeSpanEdit(a.id, sel)), { disabled: !sel })));
+          button("Whole video", () => sendEdit(gradeEdit(a.id)), { name: `Whole video: ${a.name}` }),
+          button("Selected words", () => sendEdit(gradeSpanEdit(a.id, sel)), { disabled: !sel, name: `Selected words: ${a.name}` })));
       }
       ul.append(li);
     }
     parts.push(ul);
+    if (editable() && !sel) parts.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-look-hint", text: "Select the words first, to put a look on them." }));      // why "Selected words" is disabled
     if (editable() && looks.video) parts.push(h("div", { class: "wb-cr-actions" }, button("No look", () => sendEdit(clearGradeEdit()))));
     if (looks.spans.length) {
       const list = h("ul", { class: "wb-cr-list", "aria-label": "Looks over words" });
@@ -1180,7 +1182,7 @@ export function createCaptionReview(env) {
         const made = director().items[span.id];
         if (made && made.mark) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-mark", text: made.mark }));
         if (made && made.why) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-why", text: made.why }));
-        if (editable()) li.append(h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(removeGradeEdit(span.id)))));
+        if (editable()) li.append(h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(removeGradeEdit(span.id)), { name: `Remove ${span.name}` })));
         list.append(li);
       }
       parts.push(list);

@@ -353,14 +353,57 @@ def _optional_json(store, rid: str, name: str):
         raise
 
 
-def _sources_now(ctx: steps.Context, approved: dict) -> list:
+def _sources_of(config, approved: dict) -> list:
     """The sources the project uses now: `media.stock` when its configuration names it, else the ones the approval was given under (the default list is a property of the
     checkout, which only grows)."""
-    found = (ctx.services.get("config") or {}).get("media")
+    found = (config or {}).get("media")
     if not isinstance(found, dict):      # a project with no `media` object uses no stock source
         return []
     listed = found.get("stock")
     return list(listed) if isinstance(listed, list) else [n for n in approved.get("sources") or [] if isinstance(n, str)]
+
+
+def _sources_now(ctx: steps.Context, approved: dict) -> list:
+    return _sources_of(ctx.services.get("config"), approved)
+
+
+def _stock_set(task_id, store, rid: str, code: str) -> tuple:
+    """(the fetched set, its approval) of this task, or StepFailure(code): the set was fetched for this task and the approval holds its current hash."""
+    found, approved = _optional_json(store, rid, STOCK_SET), _optional_json(store, rid, STOCK_APPROVED)
+    if not isinstance(found, dict) or not isinstance(approved, dict) or found.get("phase") != "fetched" or found.get("task") != task_id \
+            or approved.get("task") != task_id or approved.get("hash") != stock_hash(found):
+        raise steps.StepFailure(code, "stock", "", STOCK_NOT_APPROVED)
+    return found, approved
+
+
+def _stock_one(task_id, config, store, rid: str, found: dict, approved: dict, slot: str, pick: str, code: str) -> dict:
+    """{"asset", "path"} of one pick, or StepFailure: the pick is an asset of the set fetched for this task, its licence is in STOCK_LICENCES or is `unverified` with its own approval
+    (this task, this sha256, a source the project still uses), and the file hashes to the set's sha256 again. The one check a render and the look stills both make."""
+    refuse = lambda field: steps.StepFailure(code, field, "", STOCK_NOT_APPROVED)      # noqa: E731
+    own = approved.get("unverified") if isinstance(approved.get("unverified"), dict) else {}
+    asset = next((a for a in found.get("assets") or [] if isinstance(a, dict) and a.get("slot") == slot), None)
+    if asset is None or "%s:%s" % (asset.get("source"), asset.get("item")) != pick or not isinstance(asset.get("sha256"), str) or not SHA256.fullmatch(asset["sha256"]):
+        raise refuse(slot)
+    if asset.get("licence") == STOCK_UNVERIFIED:
+        given = own.get(slot)
+        if not (isinstance(given, dict) and given.get("sha256") == asset["sha256"] and given.get("task") == task_id) or asset.get("source") not in _sources_of(config, approved):
+            raise refuse(slot)
+    elif asset.get("licence") not in STOCK_LICENCES:
+        raise refuse(slot)
+    name = STOCK_ASSET.format(sha12=asset["sha256"][:12], ext="mp4" if asset.get("kind") == "clip" else "png")
+    try:
+        same = _asked(store.sha256, rid, name) == asset["sha256"]
+    except steps.StepFailure:
+        same = False
+    if not same:
+        raise steps.StepFailure("asset_changed", slot, "", "fetch the pictures again and approve the media set again")
+    return {"asset": asset, "path": _asked(store.path, rid, name)}
+
+
+def stock_pick(task_id, config, store, rid: str, slot: str, pick: str, code: str = "asset_not_approved") -> dict:
+    """The checks of `_stock_assets` for one slot (the caption review's look stills draw only a picture the render would be given): {"asset", "path"} or StepFailure."""
+    found, approved = _stock_set(task_id, store, rid, code)
+    return _stock_one(task_id, config, store, rid, found, approved, slot, pick, code)
 
 
 def _stock_assets(ctx: steps.Context, store, rid: str, review: dict, code: str) -> dict:
@@ -371,33 +414,9 @@ def _stock_assets(ctx: steps.Context, store, rid: str, review: dict, code: str) 
     picks = review.get("slot_assets") or {}
     if not picks:
         return {}
-    found, approved = _optional_json(store, rid, STOCK_SET), _optional_json(store, rid, STOCK_APPROVED)
-    refuse = lambda field: steps.StepFailure(code, field, "", STOCK_NOT_APPROVED)      # noqa: E731
-    if not isinstance(found, dict) or not isinstance(approved, dict) or found.get("phase") != "fetched" or found.get("task") != ctx.task_id \
-            or approved.get("task") != ctx.task_id or approved.get("hash") != stock_hash(found):
-        raise refuse("stock")
-    sources = _sources_now(ctx, approved)
-    own = approved.get("unverified") if isinstance(approved.get("unverified"), dict) else {}
-    out = {}
-    for slot, pick in sorted(picks.items()):
-        asset = next((a for a in found.get("assets") or [] if isinstance(a, dict) and a.get("slot") == slot), None)
-        if asset is None or "%s:%s" % (asset.get("source"), asset.get("item")) != pick or not isinstance(asset.get("sha256"), str) or not SHA256.fullmatch(asset["sha256"]):
-            raise refuse(slot)
-        if asset.get("licence") == STOCK_UNVERIFIED:
-            given = own.get(slot)
-            if not (isinstance(given, dict) and given.get("sha256") == asset["sha256"] and given.get("task") == ctx.task_id) or asset.get("source") not in sources:
-                raise refuse(slot)
-        elif asset.get("licence") not in STOCK_LICENCES:
-            raise refuse(slot)
-        name = STOCK_ASSET.format(sha12=asset["sha256"][:12], ext="mp4" if asset.get("kind") == "clip" else "png")
-        try:
-            same = _asked(store.sha256, rid, name) == asset["sha256"]
-        except steps.StepFailure:
-            same = False
-        if not same:
-            raise steps.StepFailure("asset_changed", slot, "", "fetch the pictures again and approve the media set again")
-        out[slot] = {"asset": asset, "path": _asked(store.path, rid, name)}
-    return out
+    found, approved = _stock_set(ctx.task_id, store, rid, code)
+    config = ctx.services.get("config")
+    return {slot: _stock_one(ctx.task_id, config, store, rid, found, approved, slot, pick, code) for slot, pick in sorted(picks.items())}
 
 
 def _used_slots(beats: dict) -> set:

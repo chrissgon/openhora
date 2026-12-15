@@ -685,9 +685,12 @@ out.names = byClass(sec, "wb-cr-look").map((li) => textOf(byClass(li, "wb-cr-lin
 out.video = textOf(byClass(sec, "wb-cr-look-video")[0]);
 out.noSelection = byClass(sec, "wb-cr-look").map((li) => tag(li, "button").map((b) => [textOf(b), Boolean(b.disabled)]))[0];
 out.buttons = looksButtons(r.el).filter((l) => !["Whole video", "Selected words"].includes(l));
+out.aria = tag(byClass(sec, "wb-cr-look")[0], "button").map((b) => b.attrs["aria-label"]);
+out.hint = byClass(sec, "wb-cr-look-hint").map(textOf);
 // one edit per click
 click(btn(byClass(looksSec(r.el), "wb-cr-look")[1], "Whole video")); await settle();
 click(word(r.el, "Lane")); click(btn(r.el, "One more word")); await settle();
+out.hintAfter = byClass(looksSec(r.el), "wb-cr-look-hint").length;
 out.afterSelect = tag(byClass(looksSec(r.el), "wb-cr-look")[2], "button").map((b) => [textOf(b), Boolean(b.disabled)]);
 click(btn(byClass(looksSec(r.el), "wb-cr-look")[2], "Selected words")); await settle();
 out.sent = r.calls.filter((c) => c[0] === "edit").map((c) => { if (c[4].length !== 1) throw new Error("one edit per call"); return [c[3], c[4][0]]; });
@@ -699,6 +702,7 @@ await set.review.open(900, "review"); await settle();
 const s2 = looksSec(set.el);
 out.set = { video: textOf(byClass(s2, "wb-cr-look-video")[0]), clear: looksButtons(set.el).includes("No look"), spans: byClass(s2, "wb-cr-look-span").map((li) => textOf(byClass(li, "wb-cr-line")[0])),
   mark: byClass(byClass(s2, "wb-cr-look-span")[0], "wb-cr-director-mark").map(textOf), why: byClass(byClass(s2, "wb-cr-look-span")[0], "wb-cr-director-why").map(textOf) };
+out.removeNames = tag(byClass(s2, "wb-cr-look-span")[0], "button").map((b) => b.attrs["aria-label"]);
 click(btn(s2, "No look")); await settle();
 click(btn(byClass(looksSec(set.el), "wb-cr-look-span")[0], "Remove")); await settle();
 click(btn(byClass(looksSec(set.el), "wb-cr-look-span")[1], "Remove")); await settle();
@@ -721,6 +725,8 @@ def test_the_looks_section_draws_eleven_names_and_sends_one_closed_edit_per_clic
     got = run_node(tmp_path, SECTION_LOOKS)
     assert got["names"] == ["Cool teal", "Warm daylight", "Mono clean", "Deep contrast", "Soft film", "Night blue", "Sun fade", "Clear steel", "Dusk rose", "Pale green", "Ink black"]
     assert got["video"] == "Whole video: no look" and got["noSelection"] == [["Whole video", False], ["Selected words", True]] and got["buttons"] == []
+    assert got["aria"] == ["Whole video: Cool teal", "Selected words: Cool teal"] and got["hint"] == ["Select the words first, to put a look on them."] and got["hintAfter"] == 0
+    assert got["removeNames"] == ["Remove g1"] or got["removeNames"] == ["Remove Warm daylight"]
     assert got["afterSelect"] == [["Whole video", False], ["Selected words", False]]
     assert got["sent"] == [[4, {"op": "grade", "look": "look-2"}], [5, {"op": "grade", "look": "look-3", "word_from": 1, "word_to": 2}]]
     assert got["set"]["video"] == "Whole video: Deep contrast" and got["set"]["clear"] is True
@@ -804,3 +810,4 @@ def test_a_cutaway_has_a_follow_the_look_switch_that_sends_true_and_then_false_a
     assert got["on"] == {"checked": True}
     assert got["sent"] == [[{"op": "slot_grade", "slot": "beat7", "follow": True}], [{"op": "slot_grade", "slot": "beat7", "follow": False}]]
     assert got["bare"] == "No look on these words"
+

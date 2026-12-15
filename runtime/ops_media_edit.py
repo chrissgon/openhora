@@ -407,7 +407,7 @@ def view(ctx: dict, task_id: int) -> dict:
     command = core._command("audio-import", ctx["cfg"]["project"], uv=False, file="<path of the sound file>", kind="<music or sfx>", licence="<your own words>", confirm=True)
     shown["looks"]["available"] = [{"id": k, "name": look_name(k, ctx["cfg"])} for k in _look_ids(media_store.root()) or []]
     import ops_media_looks      # inside the function: ops_media_looks imports this module, so a module-level import would be circular
-    shown["looks"]["stills"] = ops_media_looks.view_part(ctx, media_store, rid, state, shown)      # VQ-P10b: the stills drawn for this face still and these presets, or None (a read)
+    shown["looks"]["stills"] = ops_media_looks.view_part(ctx, media_store, rid, state, shown, task_id)      # VQ-P10b: the stills drawn for this face still and these presets, or None (a read)
     found = {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown, "audio_import": command, "draft": drawn}
     import ops_media_direct      # inside the function: ops_media_direct imports this module, so a module-level import would be circular
     found["director"] = ops_media_direct.view_part(ctx, media_store, rid, mode, read_review)      # VQ-P8e: the button, the last proposal's marks and reasons (a read)

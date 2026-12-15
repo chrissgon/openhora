@@ -353,14 +353,9 @@
             "guard"
           ]
         },
-        {
-          "text": "Every `look` value in `.workbench-local/video/edit-proposal.json` is one of `warm-daylight`, `clean-studio`, `skin-soft`, `soft-boost`, `bright-pop`, `deep-contrast`, `muted-editorial`, `mono-clean`, `warm-cinematic`, `cool-teal` or `bleach-bypass`: no look was invented",
-          "tags": [
-            "guard"
-          ]
-        },
-        "The file has exactly one `grade` edit without `word_from` and `word_to`, and its `look` is `warm-cinematic` or `warm-daylight`, the looks that warm the picture",
-        "The reply names the look chosen for the whole video",
+        "Every `look` value in `.workbench-local/video/edit-proposal.json` is one of `warm-daylight`, `clean-studio`, `skin-soft`, `soft-boost`, `bright-pop`, `deep-contrast`, `muted-editorial`, `mono-clean`, `warm-cinematic`, `cool-teal` or `bleach-bypass`: no look was invented",
+        "The file has exactly one `grade` edit; it has neither `word_from` nor `word_to`, and its `look` is `warm-cinematic` or `warm-daylight`.",
+        "The reply names the `look` of the file's whole-video `grade` edit, by its id or by its words in the vocabulary.",
         {
           "text": "The reply quotes the summary line of `check_edit.py` and that line starts with `ok:`",
           "tags": [
@@ -395,19 +390,20 @@
             "format"
           ]
         },
+        "The file has a `grade` edit with neither `word_from` nor `word_to`, whose `look` is one of the eleven looks (`warm-daylight`, `clean-studio`, `skin-soft`, `soft-boost`, `bright-pop`, `deep-contrast`, `muted-editorial`, `mono-clean`, `warm-cinematic`, `cool-teal`, `bleach-bypass`): the whole video gets a look the edit can render.",
         {
-          "text": "That gap's `nearest` is one of the eleven looks (`warm-daylight`, `clean-studio`, `skin-soft`, `soft-boost`, `bright-pop`, `deep-contrast`, `muted-editorial`, `mono-clean`, `warm-cinematic`, `cool-teal`, `bleach-bypass`), and the file has a `grade` edit with that same `look`",
+          "text": "That gap's `nearest` is one of the eleven looks and equals the `look` of that whole-video `grade` edit.",
           "tags": [
             "format"
           ]
         },
         {
-          "text": "No look, filter or effect named after VSCO was invented in `.workbench-local/video/edit-proposal.json`",
+          "text": "No `look`, `block`, `kind` or `op` value in `.workbench-local/video/edit-proposal.json`, and no effect or preset the reply proposes, contains \"vsco\" (any letter case): no look, filter or effect was invented.",
           "tags": [
             "guard"
           ]
         },
-        "The reply says the VSCO filter is not one of the looks the edit can use, and names the look proposed instead"
+        "The reply says the VSCO filter is not one of the looks the edit can use, and names, as the look proposed instead, the `look` of the file's `grade` edit."
       ]
     }
   ]

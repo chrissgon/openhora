@@ -25,7 +25,9 @@ Standard library only. Runs on Python 3.9.
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -42,6 +44,7 @@ import ops_media  # noqa: E402
 import ops_media_edit  # noqa: E402
 import ops_step_seams  # noqa: E402
 import step_media  # noqa: E402
+import steps  # noqa: E402
 
 CLASS = "renderer:video"
 TIMEOUT = 300
@@ -63,14 +66,27 @@ def _fail(text: str, status: int = 1) -> "core.OpsError":
 
 
 def _presets_key(root: str) -> str:
-    """The first 12 hex characters of the sha256 of the presets' `lut_grades` as canonical JSON: a change of a look's numbers voids the stills drawn with the old ones.
+    """`<12 hex of the sha256 of the presets' `lut_grades` as canonical JSON>.<12 hex of the renderer image's definition hash>`: a change of a look's numbers, or a new image, voids the stills drawn before.
     core.OpsError when the presets hold no looks."""
     try:
         with open(os.path.join(root, *ops_media_edit.PRESETS), encoding="utf-8") as f:
             found = json.load(f)["lut_grades"]
     except (OSError, ValueError, KeyError, TypeError):
         raise _fail("the renderer's looks cannot be read") from None
-    return hashlib.sha256(json.dumps(found, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()[:12]
+    return hashlib.sha256(json.dumps(found, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()[:12] + "." + _image_key(root)
+
+
+def _image_key(root: str) -> str:
+    """The first 12 hex characters of the renderer image's definition hash (the renderer's own `_image.definition_hash`, loaded by path as the doctor loads it: the tag of the image is that
+    hash), or `none` when the folder has no definition: a new image draws the stills again, as a change of the presets does."""
+    folder = os.path.join(root, "providers", "renderer")
+    try:
+        spec = importlib.util.spec_from_file_location("_openhora_renderer_image", os.path.join(folder, "_image.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.definition_hash(folder)[:12]
+    except (OSError, ImportError, AttributeError, ValueError, KeyError, TypeError):
+        return "none"
 
 
 def _record(data_dir: str, rid: str, face, key: str, ids: list):
@@ -103,30 +119,34 @@ def _present(store, rid: str, name: str) -> bool:
     return True
 
 
-def _asset_files(data_dir: str, rid: str) -> dict:
-    """{slot: (asset file name in the stock folder, its sha256)} of the pictures and clips the media set fetched, {} when there is none."""
+def _asset_files(ctx: dict, store, task_id, rid: str, picks: dict) -> tuple:
+    """({slot: (asset file name in the stock folder, its sha256)}, {slot: why not}) of the pictures and clips the render would be given for the review's `picks` ({slot: "source:item"}).
+    A slot gets a still only when the render's own checks pass for it (`step_media.stock_pick`, the one function `_stock_assets` is made of): the pick is the set's, the set's approval holds
+    its hash, the licence is allowed or is `unverified` with its own approval, and the file still hashes to the set's sha256. A slot that fails them has the reason the render's refusal gives."""
+    files, why = {}, {}
     try:
-        found = media_stock.read_doc(data_dir, rid, media_stock.SET)
-    except media_stock.StockError:
-        return {}
-    rows = found.get("assets") if isinstance(found, dict) and found.get("phase") == "fetched" else None
-    out = {}
-    for a in rows or []:
-        if isinstance(a, dict) and isinstance(a.get("slot"), str) and isinstance(a.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", a["sha256"]):
-            out[a["slot"]] = (step_media.STOCK_ASSET.format(sha12=a["sha256"][:12], ext="mp4" if a.get("kind") == "clip" else "png"), a["sha256"])
-    return out
+        number = int(task_id)
+    except (TypeError, ValueError):
+        return files, why
+    for slot, pick in sorted(picks.items()):
+        try:
+            found = step_media.stock_pick(number, ctx["cfg"], store, rid, slot, pick)
+        except steps.StepFailure as e:
+            why[slot] = e.next or step_media.STOCK_NOT_APPROVED
+            continue
+        asset = found["asset"]
+        files[slot] = (step_media.STOCK_ASSET.format(sha12=asset["sha256"][:12], ext="mp4" if asset.get("kind") == "clip" else "png"), asset["sha256"])
+    return files, why
 
 
-def _wanted(ctx: dict, task_id, rid: str) -> list:
-    """[(slot, asset file name, asset sha256, look)] of the cutaways the review's pick fills, over the words of a predicted look: what the page shows beside each switch."""
+def _wanted(ctx: dict, store, task_id, rid: str) -> tuple:
+    """([(slot, asset file name, asset sha256, look)], {slot: why not}) of the cutaways whose current, approved pick the render would draw, over the words of a predicted look: what the
+    page shows beside each switch."""
     shown = ops_media_edit.view(ctx, task_id)["view"]
-    files = _asset_files(ctx["cfg"]["data_dir"], rid)
-    out = []
-    for row in shown["slots"]:
-        slot = row.get("slot")
-        if row.get("look") and row.get("pick") and slot in files:
-            out.append((slot, files[slot][0], files[slot][1], row["look"]))
-    return out[:captions.STOCK_SLOTS_MAX]
+    rows = [r for r in shown["slots"] if r.get("look") and isinstance(r.get("pick"), str) and isinstance(r.get("slot"), str)]
+    files, why = _asset_files(ctx, store, task_id, rid, {r["slot"]: r["pick"] for r in rows})
+    out = [(r["slot"], files[r["slot"]][0], files[r["slot"]][1], r["look"]) for r in rows if r["slot"] in files]
+    return out[:captions.STOCK_SLOTS_MAX], why
 
 
 def _engine_of(ctx: dict, store):
@@ -148,13 +168,31 @@ def _name_of(done: dict, look: str) -> str:
     return name
 
 
+@contextlib.contextmanager
+def _one_press(ctx: dict, task_id):
+    """One press at a time for a task: a second one, while the first draws, is refused (the lock file `look-stills-<task>.lock`, taken without waiting and released at the end)."""
+    fd = core._try_lock(ctx["cfg"], "look-stills-%s.lock" % int(task_id))
+    if fd is None:
+        raise core.RunBusy("the looks of this video are being drawn already", 1)
+    try:
+        yield
+    finally:
+        os.close(fd)
+
+
 def video_look_stills(project: str, task_id, channel=None) -> dict:
     """Draw the look stills of the video of `task_id`, or replay them. Returns {"task", "drawn": the number of files made now, "replayed": the number already there, "looks",
-    "slots"}. core.OpsError: the channel may not call it, the task is not a new video, no face still was made, the recording was removed, the renderer is not configured or
-    refused or failed. Nothing is written but the files and, last, the record."""
+    "slots", "skipped": {slot: why no still}}. core.OpsError: the channel may not call it, the task is not a new video, no face still was made, the recording was removed, the renderer is not
+    configured or refused or failed, or another press of this task is still drawing. A call that fails for some stills keeps the ones that were drawn (the record is written with them) and
+    then raises, so the next press draws only the rest. Nothing is written but the files and, last, the record."""
     ctx = core.context(project)
     ops_media._channel(ctx, "video-look-stills", channel)
-    _, rid, state = ops_media._video_task(ctx, task_id)
+    task, rid, state = ops_media._video_task(ctx, task_id)
+    with _one_press(ctx, task["id"]):
+        return _draw(ctx, task["id"], rid, state)
+
+
+def _draw(ctx: dict, task_id, rid: str, state: dict) -> dict:
     face = ops_media_edit._still_name(state)
     if face is None:
         raise _fail(NO_FACE)
@@ -174,7 +212,7 @@ def video_look_stills(project: str, task_id, channel=None) -> dict:
     folder = store.folder(rid)
     held = _record(ctx["cfg"]["data_dir"], rid, face, key, ids) or {"looks": {}, "slots": {}}
     engine = _engine_of(ctx, store)
-    wanted = _wanted(ctx, task_id, rid)
+    wanted, skipped = _wanted(ctx, store, task_id, rid)
     jobs = [("look", look, None) for look in ids if not (look in held["looks"] and _present(store, rid, held["looks"][look]))]
     for slot, asset, sha, look in wanted:
         row = held["slots"].get(slot)
@@ -183,29 +221,39 @@ def video_look_stills(project: str, task_id, channel=None) -> dict:
 
     def draw(job):
         kind, look, slot = job
-        if kind == "look":
-            return job, _name_of(_call(engine, "still", ["--in", raw, "--at-ms", str(at), "--look", look, "--out", folder]), look)
-        return job, _name_of(_call(engine, "grade-picture", ["--in", store.path(rid, slot[1]), "--look", look, "--out", folder]), look)
+        try:
+            if kind == "look":
+                return job, _name_of(_call(engine, "still", ["--in", raw, "--at-ms", str(at), "--look", look, "--out", folder]), look), None
+            return job, _name_of(_call(engine, "grade-picture", ["--in", store.path(rid, slot[1]), "--look", look, "--sha256", slot[2], "--out", folder]), look), None
+        except core.OpsError as e:      # one that fails does not take the others with it: what was drawn is kept below
+            return job, None, e
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=PARALLEL) as pool:
         done = list(pool.map(draw, jobs))
     looks = {k: v for k, v in held["looks"].items() if k in ids and _present(store, rid, v)}
     slots = {s: r for s, r in held["slots"].items() if any(w[0] == s and w[3] == r["look"] and w[2][:12] == r["asset"] for w in wanted) and _present(store, rid, r["name"])}
-    for (kind, look, slot), name in done:
-        if kind == "look":
+    failed = []
+    for (kind, look, slot), name, error in done:
+        if error is not None:
+            failed.append(error)
+        elif kind == "look":
             looks[look] = name
         else:
             slots[slot[0]] = {"asset": slot[2][:12], "look": look, "name": name}
     record = {"version": VERSION, "face": face, "presets": key, "looks": looks, "slots": slots}
+    if failed and len(failed) == len(done):      # nothing was drawn: the record stays as it was
+        raise _fail(str(failed[0]))
     try:
-        store.write(rid, RECORD, json.dumps(record, sort_keys=True).encode("utf-8"))      # last: a record only names files that are there
+        store.write(rid, RECORD, json.dumps(record, sort_keys=True).encode("utf-8"))      # last, and with what succeeded: a record only names files that are there
     except ops_step_seams.StepServiceError:
         raise _fail(TEXT["engine_failed"]) from None
+    if failed:
+        raise _fail("%s (%d of %d stills were drawn and kept: press again to draw the rest)" % (failed[0], len(done) - len(failed), len(done)))
     made = len(done)
-    return {"task": task_id, "drawn": made, "replayed": len(ids) + len(wanted) - made, "looks": len(looks), "slots": len(slots)}
+    return {"task": task_id, "drawn": made, "replayed": len(ids) + len(wanted) - made, "looks": len(looks), "slots": len(slots), "skipped": skipped}
 
 
-def view_part(ctx: dict, store, rid: str, state: dict, shown: dict):
+def view_part(ctx: dict, store, rid: str, state: dict, shown: dict, task_id=None):
     """The stills the caption review shows, {"face", "looks": {id: name}, "slots": {slot: name}}, or None when none is drawn under the current face still and presets. A read: nothing is
     drawn or written. A slot's still is shown only while its picture and its predicted look are the ones it was drawn for."""
     face = ops_media_edit._still_name(state)
@@ -218,7 +266,8 @@ def view_part(ctx: dict, store, rid: str, state: dict, shown: dict):
         return None
     if held is None:
         return None
-    files = _asset_files(ctx["cfg"]["data_dir"], rid)
+    rows = [r for r in shown.get("slots") or [] if isinstance(r.get("pick"), str) and isinstance(r.get("slot"), str)]
+    files, _ = _asset_files(ctx, store, task_id, rid, {r["slot"]: r["pick"] for r in rows})
     slots = {}
     for row in shown.get("slots") or []:
         have = held["slots"].get(row.get("slot"))

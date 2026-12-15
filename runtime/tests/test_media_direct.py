@@ -769,3 +769,14 @@ def test_the_animation_number_in_a_slot_grade_is_moved_with_the_animations(world
     print("DONE", done)
     assert [a["id"] for a in review(world)["animations"]] == ["a1", "a2"]
     assert review(world)["slot_follow"] == {"a2": True}, "the director's a1 became a2"
+
+
+def test_every_removal_on_a_slot_goes_before_the_removal_of_its_animation(world, monkeypatch):
+    """The director's `slot` choice on an added layout's own slot (`a1`) is removed by a revision together with the layout, without `unknown_slot`."""
+    nothing = {"op": "slot", "slot": "a1", "choice": "none", "why": "no picture for this one"}
+    w = direct_world(world, monkeypatch, proposal(CUT, nothing), proposal(PUNCH))
+    done = direct(world, w["task"])
+    assert done["applied"] == 2 and review(world)["empty_slots"] == {"a1": "none"}
+    direct(world, w["task"], revise="only a punch")
+    held = review(world)
+    assert held["animations"] == [] and held["empty_slots"] == {}

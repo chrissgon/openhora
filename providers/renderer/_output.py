@@ -138,6 +138,21 @@ def make_still(ffmpeg: str, recording: str, out: str, at_ms: int, facts: dict, s
     return result
 
 
+GRADED_STILL_MAX_BYTES = 8 * 1024 * 1024      # the largest graded still the host keeps: the `still` verb's own cap (`_host.STILL_MAX_BYTES`, a test keeps the two equal)
+GRADE_EXTRACT_SECONDS = 30      # the inner passes of one `grade-picture` call add up to under the host job's 120 s (30 + 20 + 30, with the container's start): the job's limit is the binding one
+GRADE_FIT_SECONDS = 20
+
+
+def fit_size(w: int, h: int) -> tuple:
+    """The size a picture is graded at: its own when its long side is within the render's frame (the long side of 1080x1920), else scaled down to that long side with its proportion
+    (rounded, never under 1 pixel). The render grades after it fits a cutaway to the frame, so a larger picture is graded at the frame's size, which also bounds the still."""
+    long_side = max(_media.GLASS_FRAME)
+    if max(w, h) <= long_side:
+        return w, h
+    f = long_side / float(max(w, h))
+    return max(1, int(round(w * f))), max(1, int(round(h * f)))
+
+
 def make_graded_picture(ffmpeg: str, src: str, out: str, look: str, cfg: dict, limits: dict) -> dict:
     """One approved picture of the media set (`src`: a normalised `asset-<sha12>.png`, or the MP4 clip of `asset-<sha12>.mp4`, whose first frame is taken) graded by `look`
     (a look of `cfg`, the presets' `lut_grades`), written to `out` (0600, through a temporary name). The pass is the render's own for a followed cutaway
@@ -159,10 +174,10 @@ def make_graded_picture(ffmpeg: str, src: str, out: str, look: str, cfg: dict, l
         pic = os.path.join(work, "lut_src", "pic.png")
         try:
             if clip:      # the first frame, through the matrix a normalised clip carries, as an RGB PNG: the same chain follows
-                vf = "scale=in_range=tv:in_color_matrix=bt709:out_range=pc:flags=%s,format=rgb24" % _media.SWS
+                vf = "scale=in_range=tv:in_color_matrix=bt709:out_range=pc:flags=%s,format=gbrp" % _media.SWS      # planar RGB, as the render's clip cutaway converts before the cube (`_media.clip_filters`); the PNG encoder converts it losslessly
                 _media.run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1", *_media.clip_input("mov", "h264"), "-i", os.path.abspath(src),
                             "-map", "0:v:0", "-an", "-sn", "-dn", "-frames:v", "1", "-vf", vf, "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact",
-                            "-f", "image2", "-c:v", "png", "lut_src/pic.png"], 120, cwd=work)
+                            "-f", "image2", "-c:v", "png", "lut_src/pic.png"], GRADE_EXTRACT_SECONDS, cwd=work)
                 data = _assets.read_regular(pic, limits["asset_max_bytes"], "lut_picture_failed", "input")
             else:
                 fd = os.open(pic, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -174,12 +189,26 @@ def make_graded_picture(ffmpeg: str, src: str, out: str, look: str, cfg: dict, l
         if facts is None or facts[0] != "png":
             raise Refusal("bad_asset", "input")      # an animated PNG, or bytes that are no PNG
         _, w, h = facts
-        if not (1 <= w <= limits["asset_max_side"] and 1 <= h <= limits["asset_max_side"]):
+        if not (1 <= w <= limits["asset_max_side"] and 1 <= h <= limits["asset_max_side"]) or w * h > limits["asset_max_pixels"]:
             raise Refusal("asset_dimensions", "input")
+        fit = fit_size(w, h)
+        if fit != (w, h):      # larger than the render's frame: scaled by the render's own scaler first, then graded
+            small = os.path.join(work, "lut_src", "fit.png")
+            try:
+                _media.run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1", *_media.asset_input("png", "lut_src/pic.png"), "-map", "0:v:0",
+                            "-vf", "scale=%d:%d:flags=%s" % (fit[0], fit[1], _media.SWS), "-frames:v", "1", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact",
+                            "-f", "image2", "-c:v", "png", "lut_src/fit.png"], GRADE_FIT_SECONDS, cwd=work)
+            except Refusal:
+                raise Refusal("lut_picture_failed", "input") from None
+            os.replace(small, pic)
+            data = _assets.read_regular(pic, limits["asset_max_bytes"], "lut_picture_failed", "input")
+            if _assets.image_facts(data) != ("png",) + fit:
+                raise Refusal("lut_picture_failed", "input")
+            w, h = fit
         _lut_grade.write_files(work, cfg, [look], (w, h), [])
         argv = _media.picture_grade_argv(ffmpeg, "lut_src/pic.png", "png", _lut_grade.cube_name(look), "graded.png", alpha=_assets.png_has_alpha(data), orientation=1)
         try:
-            _media.run(argv, min(cfg["picture"]["seconds_max"], 120), cwd=work)
+            _media.run(argv, min(cfg["picture"]["seconds_max"], 30), cwd=work)
         except Refusal:
             raise Refusal("lut_picture_failed", "picture") from None
         graded = os.path.join(work, "graded.png")
@@ -189,9 +218,10 @@ def make_graded_picture(ffmpeg: str, src: str, out: str, look: str, cfg: dict, l
             raise Refusal("lut_picture_failed", "picture") from None
         if size == 0:
             raise Refusal("lut_picture_failed", "picture")
-        if size > cfg["picture"]["bytes_max"]:
+        cap = min(cfg["picture"]["bytes_max"], GRADED_STILL_MAX_BYTES)
+        if size > cap:
             raise Refusal("lut_picture_too_large", "picture")
-        made = _assets.read_regular(graded, cfg["picture"]["bytes_max"], "lut_picture_failed", "picture")
+        made = _assets.read_regular(graded, cap, "lut_picture_failed", "picture")
         if _assets.image_facts(made) != ("png", w, h):
             raise Refusal("lut_picture_failed", "picture")
         os.chmod(graded, 0o600)

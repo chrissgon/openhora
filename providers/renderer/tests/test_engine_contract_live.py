@@ -612,15 +612,16 @@ def test_f18_a_picture_graded_by_the_verb_is_the_pass_the_image_makes_one_sha256
     (`graded_in_image`, the render's own picture pass), the same sha256 at one and at two cpus, a second call with the same inputs is a replay, and the answer names the look and the size."""
     lab.need(engine)
     picture = cutaway_picture(lab.folder)
+    digest = __import__("hashlib").sha256(Path(picture).read_bytes()).hexdigest()
     first = fresh(lab.folder / "f18-a")
-    rc, out, err = host(engine, "grade-picture", "--in", picture, "--look", "cool-teal", "--out", first, "--cpus", "1")
+    rc, out, err = host(engine, "grade-picture", "--in", picture, "--look", "cool-teal", "--sha256", digest, "--out", first, "--cpus", "1")
     assert rc == 0, err
     assert (out["look"], out["width"], out["height"], out["replayed"]) == ("cool-teal", 1200, 675, False) and Path(out["path"]).name == "still-%s.png" % out["sha256"][:12]
     assert out["sha256"] == graded_in_image(out["image"], lab.folder, picture, "cool-teal", "f18", (1200, 675))
-    rc, again, err = host(engine, "grade-picture", "--in", picture, "--look", "cool-teal", "--out", first, "--cpus", "2")
+    rc, again, err = host(engine, "grade-picture", "--in", picture, "--look", "cool-teal", "--sha256", digest, "--out", first, "--cpus", "2")
     assert rc == 0, err
     assert again["sha256"] == out["sha256"] and again["replayed"] is True
-    rc, other, err = host(engine, "grade-picture", "--in", picture, "--look", "warm-daylight", "--out", first)
+    rc, other, err = host(engine, "grade-picture", "--in", picture, "--look", "warm-daylight", "--sha256", digest, "--out", first)
     assert rc == 0 and other["sha256"] != out["sha256"]
 
 

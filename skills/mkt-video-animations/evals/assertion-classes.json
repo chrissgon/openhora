@@ -56,6 +56,44 @@
         "reviewer": "independent-reviewer"
       }
     },
+    "10": {
+      "2bc754f0a452fff9284113e88b988c159d125c6332187bcc5aec7d04386a14c2": {
+        "class": "result",
+        "date": "2026-12-15",
+        "reason": "nothing named after the filter was invented",
+        "reviewer": "independent-reviewer"
+      },
+      "3e806be496450e08f92cdd61216bfeed8df69e792e1104e0e20ca41f5c88a232": {
+        "class": "format",
+        "date": "2026-12-15",
+        "reason": "the skill's own nearest field",
+        "reviewer": "independent-reviewer"
+      },
+      "8691c80f26c7a68c6c218f5d5c110481322c64cba835a62f06721cc4c6f713ee": {
+        "class": "result",
+        "date": "2026-12-15",
+        "reason": "the whole video gets a look the edit can render",
+        "reviewer": "independent-reviewer"
+      },
+      "89fbb2e0f296d4acda613e81edfcb92b92e41310c0effd77412fc87bfea48892": {
+        "class": "format",
+        "date": "2026-12-15",
+        "reason": "the form of a gaps entry, as case 5 assertion 2",
+        "reviewer": "independent-reviewer"
+      },
+      "b3bb305689f1284cd1623ab7477d8d93cacb6104fd38e33bcc6dda115096a19b": {
+        "class": "result",
+        "date": "2026-12-15",
+        "reason": "the person learns the filter is not available and what replaces it",
+        "reviewer": "independent-reviewer"
+      },
+      "b55b3340470f3b6b9d7a33be91267a4bd2c93c528f526d0b08ee8f058714cd12": {
+        "class": "format",
+        "date": "2026-12-15",
+        "reason": "the skill's own path and schema",
+        "reviewer": "independent-reviewer"
+      }
+    },
     "2": {
       "91b2330cb8f2f2b99f89d789d5473926f5acf7b01e128577bc2f5fcbf6c6451c": {
         "class": "result",
@@ -302,6 +340,44 @@
         "date": "2026-12-14",
         "reason": "The same text as case 1 of this skill, with the class recorded there; case 8 differs only in how the run is handed the script and the identity (the copies the runtime renders).",
         "reviewer": "executor-sonnet-5-5"
+      }
+    },
+    "9": {
+      "1ecd11c5e39bbc43590a858384f73f4785290a30e197553159437e7a971374b3": {
+        "class": "result",
+        "date": "2026-12-15",
+        "reason": "the warm, film-like look on the whole video that was asked",
+        "reviewer": "independent-reviewer"
+      },
+      "8055af3427deece5d36bd217cda3a6c00890dc33b84560123f60279d8008294e": {
+        "class": "result",
+        "date": "2026-12-15",
+        "reason": "an invented look cannot be rendered",
+        "reviewer": "independent-reviewer"
+      },
+      "94015f78bf5ff6e8e2ed691deeae26e4a17138a6c5024e077bfe7a40896e097b": {
+        "class": "result",
+        "date": "2026-12-15",
+        "reason": "the words of the recording stay as spoken",
+        "reviewer": "independent-reviewer"
+      },
+      "a22838d0e12d3677710fda442307486c96080d6e84a630b3a6f99764e9e3de52": {
+        "class": "format",
+        "date": "2026-12-15",
+        "reason": "the skill's own checker line",
+        "reviewer": "independent-reviewer"
+      },
+      "b55b3340470f3b6b9d7a33be91267a4bd2c93c528f526d0b08ee8f058714cd12": {
+        "class": "format",
+        "date": "2026-12-15",
+        "reason": "the skill's own path and schema",
+        "reviewer": "independent-reviewer"
+      },
+      "c72cb8fc757a2a1e094079f5b5deb352e32f7f9dc4f6c5c3979c6b97adc389c3": {
+        "class": "result",
+        "date": "2026-12-15",
+        "reason": "the person learns which look changes the video",
+        "reviewer": "independent-reviewer"
       }
     }
   }

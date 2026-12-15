@@ -39,6 +39,10 @@ def clip(path: Path, size="96x160") -> None:
                     "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", str(path)], check=True, timeout=60)
 
 
+def sha(path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if Path(path).is_file() else "00" * 32
+
+
 def raw(path: Path) -> bytes:
     return subprocess.run([K.FFMPEG, "-v", "error", "-i", str(path), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True, timeout=60).stdout
 
@@ -103,6 +107,42 @@ def test_the_pass_is_the_renders_own(tmp_path):
 
 
 @needs_media
+def test_a_picture_longer_than_the_frame_is_scaled_to_it_by_the_renders_scaler_then_graded(tmp_path):
+    import _media
+    src, out = tmp_path / "asset.png", tmp_path / "graded.png"
+    picture(src, "2400x1350")
+    rc, result, err = K.run_verb("grade-picture", "--in", src, "--look", "cool-teal", "--out", out)
+    assert rc == 0, err
+    assert (result["width"], result["height"]) == (1920, 1080)
+    work = tmp_path / "w"
+    (work / "lut_src").mkdir(parents=True)
+    subprocess.run([K.FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-vf", "scale=1920:1080:flags=%s" % _media.SWS, "-frames:v", "1", str(work / "lut_src" / "pic.png")], check=True, timeout=60)
+    cfg = json.loads((K.REPO / "providers" / "renderer" / "renderer-presets.json").read_text())["lut_grades"]
+    _lut_grade.write_files(str(work), cfg, ["cool-teal"], (1920, 1080), [])
+    _media.run(_media.picture_grade_argv(K.FFMPEG, "lut_src/pic.png", "png", _lut_grade.cube_name("cool-teal"), "graded.png"), 60, cwd=str(work))
+    assert mean_diff(raw(work / "graded.png"), raw(out)) < 0.5      # the same scale and the same cube (the work folder's own re-encode is lossless)
+
+
+@needs_media
+def test_the_first_frame_of_a_clip_is_graded_by_the_renders_clip_chain_byte_for_byte(tmp_path):
+    """The clip cutaway's chain (`_media.clip_filters`): scale by the matrix and range with `SWS`, planar RGB, then the cube. At the clip's own size the still must equal it."""
+    import _media
+    src, out = tmp_path / "asset.mp4", tmp_path / "graded.png"
+    subprocess.run([K.FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=96x160:rate=30:duration=1", "-vf", "eq=saturation=2.2:contrast=1.4",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", str(src)], check=True, timeout=60)
+    rc, result, err = K.run_verb("grade-picture", "--in", src, "--look", "bleach-bypass", "--out", out)
+    assert rc == 0, err
+    work = tmp_path / "w"
+    work.mkdir()
+    cfg = json.loads((K.REPO / "providers" / "renderer" / "renderer-presets.json").read_text())["lut_grades"]
+    _lut_grade.write_files(str(work), cfg, ["bleach-bypass"], (96, 160), [])
+    chain = "scale=in_range=tv:in_color_matrix=bt709:out_range=pc:flags=%s,format=gbrp,%s,format=rgb24" % (_media.SWS, _media.lut_file_filter(_lut_grade.cube_name("bleach-bypass")))
+    subprocess.run([K.FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1", *_media.clip_input("mov", "h264"), "-i", str(src), "-map", "0:v:0", "-frames:v", "1",
+                    "-vf", chain, "-fflags", "+bitexact", "-flags:v", "+bitexact", "-f", "image2", "-c:v", "png", "render.png"], check=True, timeout=60, cwd=str(work))
+    assert raw(work / "render.png") == raw(out)
+
+
+@needs_media
 def test_a_look_that_is_not_in_the_presets_a_file_that_is_neither_png_nor_mp4_and_an_animated_png_are_refused(tmp_path):
     src = tmp_path / "asset.png"
     picture(src)
@@ -129,7 +169,7 @@ def test_the_host_stores_the_graded_picture_as_a_still_read_only_and_never_rewri
     picture(src)
     out_dir = tmp_path / "out"
     before = len(world.runs())
-    rc, out, err = world.host("grade-picture", "--in", src, "--look", "cool-teal", "--out", out_dir)
+    rc, out, err = world.host("grade-picture", "--in", src, "--look", "cool-teal", "--sha256", sha(src), "--out", out_dir)
     assert rc == 0, err
     path = Path(out["path"])
     assert path.parent == out_dir and path.name == "still-%s.png" % out["sha256"][:12] == out["name"]
@@ -139,12 +179,12 @@ def test_the_host_stores_the_graded_picture_as_a_still_read_only_and_never_rewri
     run = world.runs()[before]["argv"]
     assert run[run.index("--network") + 1] == "none" and "/in/recording" not in " ".join(run)       # the container gets no recording
     assert [p.name for p in out_dir.iterdir()] == [path.name]
-    again = world.host("grade-picture", "--in", src, "--look", "cool-teal", "--out", out_dir)
+    again = world.host("grade-picture", "--in", src, "--look", "cool-teal", "--sha256", sha(src), "--out", out_dir)
     assert again[0] == 0 and again[1]["sha256"] == out["sha256"] and again[1]["replayed"] is True
     other = tmp_path / "other"
     other.mkdir()
     (other / path.name).write_bytes(b"not the same")
-    rc, out2, err = world.host("grade-picture", "--in", src, "--look", "cool-teal", "--out", other)
+    rc, out2, err = world.host("grade-picture", "--in", src, "--look", "cool-teal", "--sha256", sha(src), "--out", other)
     assert rc == 1 and err.startswith("refused: name_collision") and (other / path.name).read_bytes() == b"not the same"
     work = world.state / "renderer" / "work"
     assert not [p for p in work.iterdir() if p.name.startswith(D.JOB_PREFIX)]
@@ -159,7 +199,7 @@ def run_with(world, folder: Path, graded: bytes, claimed_sha=None, src_png=None,
     folder.mkdir(exist_ok=True)
     src = folder / "asset.png"
     src.write_bytes(src_png or png_header())
-    return world.host("grade-picture", "--in", src, "--look", "cool-teal", "--out", folder / "out")
+    return world.host("grade-picture", "--in", src, "--look", "cool-teal", "--sha256", sha(src), "--out", folder / "out")
 
 
 def test_a_container_that_claims_another_hash_look_size_or_byte_count_is_refused_and_nothing_is_stored(world, tmp_path):
@@ -186,10 +226,10 @@ def test_a_look_that_is_not_a_look_id_is_a_usage_error_and_a_look_outside_the_pr
     src.write_bytes(png_header())
     for bad in ("../x", "Cool", "a b", "x" * 33, ""):
         before = len(world.runs())
-        rc, out, err = world.host("grade-picture", "--in", src, "--look", bad, "--out", tmp_path / "o")
+        rc, out, err = world.host("grade-picture", "--in", src, "--look", bad, "--sha256", sha(src), "--out", tmp_path / "o")
         assert rc == 2 and "--look" in err, (bad, rc, err)
         assert len(world.runs()) == before
-    rc, out, err = world.host("grade-picture", "--in", src, "--look", "no-such-look", "--out", tmp_path / "o")
+    rc, out, err = world.host("grade-picture", "--in", src, "--look", "no-such-look", "--sha256", sha(src), "--out", tmp_path / "o")
     assert rc == 1 and err.startswith("refused: bad_lut_grade look") and world.runs() == []
 
 
@@ -199,24 +239,87 @@ def test_an_input_that_is_a_link_a_reference_file_or_neither_a_png_nor_an_mp4_is
     link = tmp_path / "link.png"
     os.symlink(real, link)
     for bad in (link, tmp_path, tmp_path / "missing.png"):
-        rc, out, err = world.host("grade-picture", "--in", bad, "--look", "cool-teal", "--out", tmp_path / "o")
-        assert rc == 1 and err.startswith("refused: bad_asset input"), (bad, err)
+        rc, out, err = world.host("grade-picture", "--in", bad, "--look", "cool-teal", "--sha256", sha(bad), "--out", tmp_path / "o")
+        assert rc == 1 and err.startswith("refused: input_unreadable"), (bad, err)      # as every other verb: a link, a folder or a missing file is input_unreadable
     text = tmp_path / "text.png"
     text.write_bytes(b"hello" * 20)
-    rc, out, err = world.host("grade-picture", "--in", text, "--look", "cool-teal", "--out", tmp_path / "o")
+    rc, out, err = world.host("grade-picture", "--in", text, "--look", "cool-teal", "--sha256", sha(text), "--out", tmp_path / "o")
     assert rc == 1 and err.startswith("refused: bad_asset input")
     reference = tmp_path / "ref"
     reference.mkdir()
     (reference / ".openhora-reference").write_text("")
     (reference / "asset.png").write_bytes(png_header())
-    rc, out, err = world.host("grade-picture", "--in", reference / "asset.png", "--look", "cool-teal", "--out", tmp_path / "o")
+    rc, out, err = world.host("grade-picture", "--in", reference / "asset.png", "--look", "cool-teal", "--sha256", sha(reference / "asset.png"), "--out", tmp_path / "o")
     assert rc == 1 and err.startswith("refused: reference_refused input")
     assert world.runs() == [] and not (tmp_path / "o").exists()
 
 
+def test_an_input_whose_bytes_are_not_the_hash_it_is_given_is_refused_and_no_container_starts(world, tmp_path):
+    src = tmp_path / "asset.png"
+    src.write_bytes(png_header())
+    for given in ("ab" * 32, sha(src)[:-1] + ("0" if sha(src)[-1] != "0" else "1")):
+        rc, out, err = world.host("grade-picture", "--in", src, "--look", "cool-teal", "--sha256", given, "--out", tmp_path / "o")
+        assert rc == 1 and err.startswith("refused: asset_hash input"), err
+    assert world.runs() == [] and not (tmp_path / "o").exists()
+    for bad in ("", "AB" * 32, "ab" * 31, "xyz"):
+        assert world.host("grade-picture", "--in", src, "--look", "cool-teal", "--sha256", bad, "--out", tmp_path / "o")[0] == 2      # a usage error
+    assert world.host("grade-picture", "--in", src, "--look", "cool-teal", "--out", tmp_path / "o")[0] == 2      # --sha256 is required
+
+
+def test_the_input_is_read_once_the_hash_is_of_the_staged_copy(world, tmp_path, monkeypatch):
+    """No second read of the source path: after the stage, the source can change and the answer is about the staged bytes."""
+    src = tmp_path / "asset.png"
+    src.write_bytes(png_header())
+    first = sha(src)
+    opened = []
+    real = os.open
+
+    def spy(path, *a, **k):
+        if str(path) == str(src):
+            opened.append(path)
+        return real(path, *a, **k)
+    monkeypatch.setattr(os, "open", spy)
+    run_with(world, tmp_path / "r", png_header() + b"x" * 40, src_png=None)
+    monkeypatch.setattr(os, "open", real)
+    assert first and len([p for p in opened]) <= 1
+
+
+@pytest.mark.parametrize("key", ["look", "sha256", "width", "height", "bytes"])
+def test_an_answer_with_a_key_missing_is_refused_in_closed_form_and_nothing_is_stored(world, tmp_path, key):
+    good = png_header() + b"x" * 40
+    body = {"ok": True, "look": "cool-teal", "sha256": hashlib.sha256(good).hexdigest(), "width": 96, "height": 160, "bytes": len(good)}
+    del body[key]
+    world.cfg.update(run="files", files={"result.json": {"kind": "text", "text": json.dumps(body)}, "graded.png": {"kind": "bytes", "hex": good.hex()}})
+    world.save()
+    src = tmp_path / "asset.png"
+    src.write_bytes(png_header())
+    rc, out, err = world.host("grade-picture", "--in", src, "--look", "cool-teal", "--sha256", sha(src), "--out", tmp_path / "out")
+    assert rc == 1 and "Traceback" not in err and err.startswith(("refused: container_result_invalid grade-picture", "refused: container_failed")), err
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_picture_over_the_pixel_cap_is_refused_before_a_container_starts(world, tmp_path):
+    big = tmp_path / "big.png"
+    big.write_bytes(png_header(7000, 7000))      # 49 million pixels: over asset_max_pixels, under asset_max_side
+    rc, out, err = world.host("grade-picture", "--in", big, "--look", "cool-teal", "--sha256", sha(big), "--out", tmp_path / "o")
+    assert rc == 1 and err.startswith("refused: asset_dimensions input") and world.runs() == []
+
+
+def test_the_still_cap_is_the_stills_own_and_a_larger_graded_file_is_refused(world, tmp_path):
+    assert _output.GRADED_STILL_MAX_BYTES == _host.STILL_MAX_BYTES == 8 * 1024 * 1024
+    huge = png_header() + b"x" * (_host.STILL_MAX_BYTES + 1)
+    rc, out, err = run_with(world, tmp_path / "h", huge)
+    assert rc == 1 and not (tmp_path / "h" / "out").exists() and "Traceback" not in err
+
+
+def test_the_size_a_picture_is_graded_at():
+    assert _output.fit_size(96, 160) == (96, 160) and _output.fit_size(1080, 1920) == (1080, 1920) and _output.fit_size(1920, 1080) == (1920, 1080)
+    assert _output.fit_size(3840, 2160) == (1920, 1080) and _output.fit_size(2160, 3840) == (1080, 1920) and _output.fit_size(7680, 1) == (1920, 1)
+
+
 def test_the_verb_is_listed_by_the_contract_the_schema_is_closed_and_the_image_carries_its_code():
     contract = (K.REPO / "providers" / "CONTRACT.md").read_text()
-    assert "`grade-picture --in <asset file> --look <id> --out <dir>`" in contract and "still-<sha12>.png" in contract
+    assert "`grade-picture --in <asset file> --look <id> --sha256 <hex> --out <dir>`" in contract and "still-<sha12>.png" in contract
     assert D.RESULT_SCHEMAS["grade_picture"][1].keys() == {"ok": 0, "look": 0, "width": 0, "height": 0, "bytes": 0, "sha256": 0}.keys()
     assert "make_graded_picture" in (K.REPO / "providers" / "renderer" / "_output.py").read_text()
     assert _output.make_graded_picture is not None
