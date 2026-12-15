@@ -205,7 +205,7 @@ def removals(record, review: dict) -> list:
         found = removal_of(item, review)
         if found is not None and found not in out:
             out.append(found)
-    return out
+    return sorted(out, key=lambda e: e["op"] != "slot_grade")      # a picture's follow goes first: the removal of its animation, which drops the follow, would leave it with no slot (`unknown_slot`)
 
 
 # --- the animation numbers --------------------------------------------------------------------------------------------------------------------------
