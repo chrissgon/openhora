@@ -550,8 +550,11 @@ def test_f17_the_looks_are_one_sha256_at_four_and_at_two_cpus_name_their_spans_a
     """VQ-P10a, C5. The cutaway case with a video look, a span of another look on the cutaway's words and the cutaway's picture followed (so the picture pass runs in the image),
     rendered at 4 and at 2 cpus: one sha256 (C9). The answer's `lut_grades_drawn` is what `_edl.resolve_lut_grades` makes of the documents, and the picture's row holds `sha256` (the
     graded file) and `source_sha256`; the first equals what the image's own ffmpeg makes of the source with the host's cube (`_lut_grade`), the second is the source's. `lut_files` is the
-    sha256 of the host's own cubes and masks. The same case without a look draws a different video, and a render with only `g1` leaves the frames outside the span's band as the
-    plain render has them (C5 on the image's ffmpeg: the md5 of every decoded frame outside g1 equals the plain render's and at least one inside differs). The offline tests prove each frame against the host's ffmpeg; this leg is the image's."""
+    sha256 of the host's own cubes and masks. The same case without a look draws a different video, and a render with only `g1` is checked two ways (C5). The band
+    (`lab.band` against `C.expected_sources`, as F12 reads it) proves that no frame outside g1 was moved or replaced; the md5 of the decoded frames shows that at least one frame inside g1
+    differs from the plain render's, so the look drew. Pixels outside g1 are not compared: the output is lossy H.264, so frames after a changed one are predicted from it and differ too.
+    The pixel-exact locality (every frame outside the span equals the render without it) is proven offline on the host's ffmpeg by `test_lut_grades_compose.py`
+    (`test_c5_frames_outside_the_span_are_the_frames_of_the_render_without_it_and_the_ones_inside_differ`)."""
     lab.need(engine)
     transcript = K.build_transcript(CUTAWAY_SENTENCES)
     rec = lab.recording("cutaway", transcript)
@@ -591,9 +594,11 @@ def test_f17_the_looks_are_one_sha256_at_four_and_at_two_cpus_name_their_spans_a
     assert span.rc == 0, (span.out, span.err[-2000:])
     inside = {f for r in span.out["lut_grades_drawn"] if r["id"] == "g1" for f in range(r["start_frame"], r["end_frame"])}
     assert inside and [r["id"] for r in span.out["lut_grades_drawn"] if "slot" not in r] == ["g1"]
-    got, base = [C.decoded_frames(lab.runner(), Path(r.out["path"]).name, Path(r.out["path"]).parent) for r in (span, plain)]      # the md5 of every decoded frame, in the image
-    assert len(got) == len(base) == doc["out_frames"]
-    assert [f for f in range(len(got)) if f not in inside and got[f] != base[f]] == []      # outside g1 every frame is the plain render's, byte for byte
+    assert C.unzoomed_ranges(doc) == list(range(len(doc["kept"])))      # a zoomed range scales the band: the frames could not be read exactly
+    got, want = lab.band(Path(span.out["path"])), C.expected_sources(doc["kept"])
+    assert len(got) == doc["out_frames"] and [f for f in range(len(got)) if f not in inside and got[f] != want[f]] == []      # outside g1 every frame is the source frame the kept ranges name
+    md5 = [C.decoded_frames(lab.runner(), Path(r.out["path"]).name, Path(r.out["path"]).parent) for r in (span, plain)]      # the md5 of every decoded frame, in the image
+    got, base = md5
     assert any(got[f] != base[f] for f in inside)      # inside g1 the look changes the picture
 
 
