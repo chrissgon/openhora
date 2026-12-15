@@ -507,6 +507,7 @@ What a script's beats will look like, before a recording exists. The verb takes 
 | Place | Render | Draft |
 |-------|--------|-------|
 | Overlay page capture (`_cdp.new_page`) | scale 1, 1080x1920 PNGs | `deviceScaleFactor` 0.5, 540x960 PNGs |
+| Browser launch (`_frames.tile_flags`) | no tile flag | `--default-tile-width/height`, at least 2048: one raster tile per page, because the default 256-texel tiles meet at device column 509 at scale 0.5 and that seam made two drafts of one edit list differ (decision `docs/decisions/2026-12-15-vq-p11-fix-draft-one-tile.md`) |
 | Overlay frames (`_frames.draw_frames`) | every frame drawn | on a first-contract page an odd frame holds the even frame before it, as a hard link made after the workers join (so independent of `--jobs`); the page is still asked for every frame; a second-contract (admitted) page is held the same way (its odd frames are not sought), so its alpha gate reads the held frames |
 | Alpha gate (`_alpha_gate.check_layer`) | line at its pixel row | the gate reads the 540x960 frames, the line at `ceil(line / 2)`: the first device row wholly below it |
 | Framing (`base_graph`) | `framing_filter` at 1080x1920 (cut at twice the size) | `framing_filter` at 540x960 (cut at twice that size), one scale: the same centred crop |

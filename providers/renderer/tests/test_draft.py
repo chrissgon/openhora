@@ -407,10 +407,13 @@ class FakeChrome:
     bottom = 1560
     pages = []
 
-    def __init__(self, browser, serve, workdir, time_limit=None):
+    flags = []
+
+    def __init__(self, browser, serve, workdir, time_limit=None, extra_flags=None):
         self.blocked, self.page_errors, self.sandbox, self.log_path = [], [], "on", workdir + "/log"
         self.proc = type("P", (), {"pid": 1})()
         self.asked = self.shots = 0
+        FakeChrome.flags.append(list(extra_flags or []))
 
     def start(self):
         return {"product": "fake"}
@@ -472,6 +475,18 @@ def test_the_draft_draws_even_frames_and_holds_each_odd_one_on_the_even_frame_be
             assert first - 1 not in own or own[first - 1] != k
             assert not os.path.samefile(folder / ("cap_%06d.png" % first), folder / ("cap_%06d.png" % (first - 1))) if (folder / ("cap_%06d.png" % (first - 1))).exists() else True
     assert FakeChrome.pages and all(p == (1080, 1920, 0.5) for p in FakeChrome.pages)
+
+
+def test_a_draft_rasters_each_page_as_one_tile_and_a_render_keeps_the_browsers_tiles(tmp_path, monkeypatch):
+    """VQ-P11-fix: at half scale the browser's 256-texel tiles meet at device column 509, where two drafts of one edit list differed. A draft asks for one tile
+    that covers the page; a render passes no flag, so its bytes are as they were."""
+    FakeChrome.flags = []
+    draw(tmp_path, monkeypatch, "r1")
+    draw(tmp_path, monkeypatch, "d1", scale=0.5, hold=2)
+    assert FakeChrome.flags == [[], ["--default-tile-width=2048", "--default-tile-height=2048"]]
+    assert _frames.tile_flags(1080, 1920, 1) == []
+    assert _frames.tile_flags(1080, 1920, 0.5) == ["--default-tile-width=2048", "--default-tile-height=2048"]
+    assert _frames.tile_flags(8000, 4000, 0.5) == ["--default-tile-width=4032", "--default-tile-height=4032"]      # the page and its border texels always fit one tile
 
 
 def test_the_held_frames_change_no_advice_the_page_is_still_asked_for_every_frame(tmp_path, monkeypatch):
@@ -1227,6 +1242,25 @@ def test_a_draft_renamed_as_a_render_fails_verify_on_size_in_the_container(pair,
     assert rc == 1 and err.startswith("refused: platform_spec") and "size" in err
     rc, out, err = K.run_verb("verify", "--in", render["path"], "--platform-file", K.INSTAGRAM, "--sha256", render["sha256"])
     assert rc == 0, err                                                                         # the real render still passes
+
+
+def test_the_browsers_extra_flags_reach_its_launch_argv_and_a_launch_without_them_has_none(tmp_path, monkeypatch):
+    seen = []
+
+    class Stop(Exception):
+        pass
+
+    def fake_popen(argv, **kw):
+        seen.append(list(argv))
+        raise Stop()
+
+    monkeypatch.setattr(_cdp.subprocess, "Popen", fake_popen)
+    for extra in (["--default-tile-width=2048", "--default-tile-height=2048"], None):
+        with pytest.raises(Stop):
+            _cdp.Chrome("/no/browser", {}, str(tmp_path / ("w%d" % len(seen))), extra_flags=extra).start()
+    with_flags, without = seen
+    assert "--default-tile-width=2048" in with_flags and "--default-tile-height=2048" in with_flags
+    assert not [a for a in without if a.startswith("--default-tile")]
 
 
 @needs_all
