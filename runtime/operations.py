@@ -1132,6 +1132,12 @@ OPERATIONS = (
      "channels": ("terminal", "page"), "model": False, "channel_arg": True,
      "help": "the catalogue of animations the caption review of a new video can add: each block, its parameters and their bounds, a sample, the engines that draw it, and whether this project's engine can add it now",
      "natural": {"class": "G", "since": 4, "order": 159, "privacy": "own", "cost": "none", "what": "list the animations a new video can add", "about": "List the animations a new video can add.", "slots": {}}},
+    # VQ-P10c: the recording checklist (advice; it checks and refuses nothing). Class G, kind internal: never served in words. Terminal and page; it crosses the LAN socket (our own fixed text, as the catalogue).
+    {"name": "video-checklist", "call": "video_checklist",
+     "args": (),
+     "channels": ("terminal", "page"), "model": False, "channel_arg": True,
+     "help": "the checklist to read before recording a video, in the project's language, with its version: what to check and why it matters for the render; advice, nothing is checked or refused",
+     "natural": {"class": "G", "since": 4, "order": 214, "privacy": "own", "cost": "none", "what": "show the checklist before recording a video", "about": "Show the checklist before recording a video.", "slots": {}}},
     # V5-1: the storyboard of a short-video post (VD14), drawn on demand; and one of its PNGs for the page. Class G, kind internal, like the catalogue; the page and the terminal.
     {"name": "video-storyboard", "call": "video_storyboard",
      "args": ({"name": "post", "kind": "str", "required": True, "label": "docs/marketing/content/<name>.md"},),
@@ -1468,7 +1474,7 @@ GROUPS = {
     # default policy and widened only with `accept-config --widen`, which prints the retention of the fallback routes. It needs `interpret` beside it (project_config), and does nothing until the
     # newest dated entry of runtime/interpreter_enable.json names a fallback route.
     "interpret-fallback": {"operations": ("say",), "kind": "interpret-fallback"},
-    "media": {"operations": ("media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file"), "kind": None},   # V1b2-2: a new video from the page; in no GRANTS list, in no default (the page keeps its ceiling)
+    "media": {"operations": ("media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-checklist", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file"), "kind": None},   # V1b2-2: a new video from the page; in no GRANTS list, in no default (the page keeps its ceiling)
     # V1d-1: a video from a messaging app (decision 14). In no default policy and in no GRANTS list: accept-config --widen turns it on.
     "media-phone": {"operations": ("video-phone-in", "video-phone-start", "video-phone-reply", "video-phone-run", "video-phone-fetch"), "kind": None},
 }

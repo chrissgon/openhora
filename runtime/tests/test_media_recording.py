@@ -229,7 +229,7 @@ GIT_ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.
 
 
 def git(folder, *args) -> str:
-    done = subprocess.run(["git", "-c", "commit.gpgsign=false", *args], cwd=folder, env=GIT_ENV, capture_output=True, text=True)
+    done = subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false", *args], cwd=folder, env=GIT_ENV, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     return done.stdout
 
@@ -268,7 +268,10 @@ def reage(folder: Path, days: float, now=None) -> None:
     """Make the folder and what is in it `days` old again, after a test changed it (a change makes a folder recent: the upkeep reads modification times)."""
     stamp = (now or time.time()) - days * DAY
     for item in [*folder.rglob("*"), folder]:
-        os.utime(item, (stamp, stamp), follow_symlinks=False)
+        try:
+            os.utime(item, (stamp, stamp), follow_symlinks=False)
+        except FileNotFoundError:      # an entry listed a moment ago and gone now (a repository's own housekeeping may remove one): there is nothing left to age
+            continue
 
 
 def leaks(folder: Path) -> list:

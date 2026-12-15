@@ -367,8 +367,8 @@ def test_the_constants_of_the_media_routes():
     assert service.MEDIA_UPLOAD_BYTES == media.MEDIA_MAX_BYTES
     assert operations.LAN_REFUSED_OPS == ("media-in", "video-download", "video-still", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "audio-import", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file")
     group = operations.GROUPS["media"]
-    assert len(group["operations"]) == 33 and group["kind"] is None
-    assert {op for _, _, op in MEDIA_ROUTES} | {"video-catalogue", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch",
+    assert len(group["operations"]) == 34 and group["kind"] is None
+    assert {op for _, _, op in MEDIA_ROUTES} | {"video-catalogue", "video-checklist", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch",
                                                 "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan",
                                                 "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file"} == set(group["operations"])
     for channel, listed in operations.GRANTS.items():
