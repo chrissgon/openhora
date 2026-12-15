@@ -557,3 +557,167 @@ def test_a_guard_assertion_that_passes_in_every_baseline_run_cannot_fail(tree, m
     assert [w["rule"] for w in report.warnings] == ["guard-cannot-fail"] and "case 1, assertion 4" in report.warnings[0]["message"]
     path.write_text("".join(json.dumps(r) + "\n" for r in [event, line([0, 1, 1, 1]), line([1, 0, 1, 0])]))
     assert guards(tree, monkeypatch, gate)[0].warnings == []  # a baseline run fails it: it can fail
+
+
+ASKING_LINE = ("Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the "
+               "project's own files state is not asked.")
+
+
+def asking_findings(root, body):
+    write(root, "skills/eng-demo/SKILL.md", skill_md(body=body))
+    report = validate.Report()
+    validate.check_asking_line("eng-demo", report, root=str(root))
+    return messages(report, "asking-line")
+
+
+@pytest.mark.parametrize("sentence", ['A "go" is not an answer to a question.',
+                                      "A reply of yes answers none of these questions.",
+                                      "A bare go accepts nothing."])
+def test_each_wording_of_the_old_consent_sentence_in_the_stop_rules_warns(tree, sentence):
+    found = asking_findings(tree, f"# Demo\n\n## Stop rules\n\n1. Ask. {sentence}\n\n## Procedure\n\nStep.\n")
+    assert len(found) == 1 and "asking.md" in found[0]
+
+
+def test_the_asking_line_does_not_warn(tree):
+    assert asking_findings(tree, f"# Demo\n\n## Stop rules\n\n1. Ask. {ASKING_LINE}\n\n## Procedure\n\nStep.\n") == []
+
+
+def test_the_old_wording_outside_the_stop_rules_does_not_warn(tree):
+    body = (f"# Demo\n\n## Stop rules\n\n1. Ask. {ASKING_LINE}\n\n## Procedure\n\n1. A reply here "
+            "is not an answer about this product.\n")
+    assert asking_findings(tree, body) == []
+
+
+# --- router-needs and the hand-over to the router (principle 4, the exception) ---------------------------------
+
+NEEDS_HEAD = "| Skill | Needed input | Not planned when |\n|-------|--------------|------------------|\n"
+OWNERS = ("| Artifact | Owning skill | Updated by |\n|----------|--------------|------------|\n"
+          "| `docs/brand/voice.md` | mkt-voice | - |\n| `docs/product/prd.md` | mkt-prd | - |\n"
+          "| `docs/brand/extra.md` | mkt-extra | - |\n")
+HANDOVER = ("1. **No voice guide.** If `docs/brand/voice.md` does not exist, write no file: hand the request over to "
+            "`core-orchestrator` by name, once.\n")
+
+
+def needs_tree(root, rows, skill_body=None, inputs="[docs/brand/voice.md]", required="yes", owners=OWNERS):
+    """A router with a needs.md, an owners.md, the owner skills and the skill mkt-copy that reads the voice guide."""
+    add_skill(root, "core-orchestrator", meta={"kind": "capability", "area": "core"})
+    write(root, "skills/core-orchestrator/references/needs.md", NEEDS_HEAD + rows)
+    write(root, "skills/core-orchestrator/references/owners.md", owners)
+    for owner in ("mkt-voice", "mkt-prd"):
+        add_skill(root, owner)
+    body = skill_body if skill_body is not None else (
+        f"# Copy\n\n## Inputs\n\n| Artifact | Required | If missing |\n|---|---|---|\n"
+        f"| `docs/brand/voice.md` | {required} | Stop rule 1. |\n\n## Stop rules\n\n{HANDOVER}\n## Procedure\n\nText.\n")
+    add_skill(root, "mkt-copy", meta={"inputs": inputs}, body=body)
+
+
+def needs_findings(root):
+    report = validate.Report()
+    validate.check_router_needs(report, validate.built_skills(str(root)), root=str(root))
+    return [e["message"] for e in report.errors], [w["message"] for w in report.warnings]
+
+
+def invoke_findings(root, name="mkt-copy"):
+    report = validate.Report()
+    validate.check_capability_invokes(name, report, validate.built_skills(str(root)), root=str(root))
+    return [w["message"] for w in report.warnings]
+
+
+def test_a_good_needs_row_is_silent_and_a_tree_with_no_needs_file_is_not_checked(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | — |\n")
+    assert needs_findings(tree) == ([], [])
+    (tree / "skills/core-orchestrator/references/needs.md").unlink()
+    assert needs_findings(tree) == ([], [])
+
+
+def test_a_row_with_a_path_the_skill_does_not_read_fails(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | — |\n", inputs="[]")
+    errors, _ = needs_findings(tree)
+    assert len(errors) == 1 and "not in the skill's metadata.inputs" in errors[0] and errors[0].startswith("[router-needs]")
+
+
+def test_a_row_for_a_skill_that_is_not_built_fails(tree):
+    needs_tree(tree, "| mkt-ghost | docs/brand/voice.md | — |\n")
+    assert any("the skill is not built" in e for e in needs_findings(tree)[0])
+
+
+def test_a_path_with_no_owner_in_owners_md_fails(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | — |\n", owners=OWNERS.replace("docs/brand/voice.md", "docs/other.md"))
+    assert any("names 0 owners" in e for e in needs_findings(tree)[0])
+
+
+def test_a_row_whose_owner_is_the_skill_itself_fails(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | — |\n", owners=OWNERS.replace("mkt-voice", "mkt-copy"))
+    assert any("the skill itself" in e for e in needs_findings(tree)[0])
+
+
+def test_a_row_with_an_optional_path_fails(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | — |\n", required="no")
+    assert any("only a needed input is planned" in e for e in needs_findings(tree)[0])
+
+
+def test_a_conditional_required_cell_needs_a_written_condition(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | — |\n", required="yes for a new guide")
+    assert any("must state the condition" in e for e in needs_findings(tree)[0])
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | the request edits an existing guide |\n",
+               required="yes for a new guide")
+    assert needs_findings(tree) == ([], [])
+
+
+def test_a_skill_with_a_row_and_no_hand_over_sentence_warns_only(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | — |\n", skill_body=(
+        "# Copy\n\n## Inputs\n\n| Artifact | Required | If missing |\n|---|---|---|\n| `docs/brand/voice.md` | yes | Stop. |\n\n"
+        "## Stop rules\n\n1. **No voice guide.** Stop and tell the user that `mkt-voice` writes it.\n"))
+    errors, warnings = needs_findings(tree)
+    assert errors == [] and len(warnings) == 1 and "[router-needs]" in warnings[0] and "docs/brand/voice.md" in warnings[0]
+
+
+def test_the_hand_over_in_stop_rules_naming_a_row_path_is_silent(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | — |\n")
+    assert invoke_findings(tree) == []
+
+
+def test_the_same_sentence_in_the_procedure_warns(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | — |\n", skill_body=(
+        "# Copy\n\n## Stop rules\n\n1. **Stop.** Nothing.\n\n## Procedure\n\n" + HANDOVER))
+    found = invoke_findings(tree)
+    assert len(found) == 1 and "core-orchestrator" in found[0]
+
+
+def test_a_hand_over_naming_a_path_that_is_not_its_row_warns(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | — |\n", skill_body=(
+        "# Copy\n\n## Stop rules\n\n1. **No PRD.** If `docs/product/prd.md` does not exist, hand the request over to "
+        "`core-orchestrator`.\n"))
+    assert len(invoke_findings(tree)) == 1
+
+
+def test_a_hand_over_by_a_skill_with_no_row_warns(tree):
+    needs_tree(tree, "| mkt-other | docs/brand/voice.md | — |\n")
+    assert len(invoke_findings(tree)) == 1
+
+
+def test_a_hand_over_to_any_other_skill_warns_even_with_a_row(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | — |\n", skill_body=(
+        "# Copy\n\n## Stop rules\n\n1. **No voice guide.** If `docs/brand/voice.md` does not exist, hand the request "
+        "over to `mkt-voice`.\n"))
+    assert len(invoke_findings(tree)) == 1
+
+
+def test_router_needs_is_an_error_rule_the_sentence_check_a_warning_of_the_same_name():
+    assert "router-needs" in validate.ERROR_RULES
+
+
+def test_a_stop_rules_line_naming_the_path_and_the_router_without_a_hand_over_warns(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | \u2014 |\n", skill_body=(
+        "# Copy\n\n## Inputs\n\n| Artifact | Required | If missing |\n|---|---|---|\n| `docs/brand/voice.md` | yes | Stop. |\n\n"
+        "## Stop rules\n\n1. **No voice guide.** `docs/brand/voice.md` is missing: see `core-orchestrator`.\n"))
+    errors, warnings = needs_findings(tree)
+    assert errors == [] and len(warnings) == 1
+
+
+def test_a_missing_needs_file_is_a_note(tree):
+    needs_tree(tree, "| mkt-copy | docs/brand/voice.md | \u2014 |\n")
+    (tree / "skills/core-orchestrator/references/needs.md").unlink()
+    report = validate.Report()
+    validate.check_router_needs(report, validate.built_skills(str(tree)), root=str(tree))
+    assert report.errors == [] and report.warnings == [] and any("router-needs" in n for n in report.notes)

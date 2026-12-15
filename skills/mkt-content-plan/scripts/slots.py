@@ -53,6 +53,45 @@ def parse_args(argv):
     return p.parse_args(argv)
 
 
+def week_headings(text: str) -> list:
+    """The week headings of a calendar or of an analysis, in order: [{"n", "monday", "label"}].
+
+    A heading counts when it ends in a rotation label, `(<word> X)` (the calendar's form, label "X"), or when it has
+    the form `<word> <n>: <YYYY-MM-DD>` (n and the Monday date; the analysis's form, label None). A heading that has only
+    the label has n and monday None; one that has only the number and the date has label None.
+    """
+    out = []
+    for line in re.findall(r"^#+ .*$", text, re.M):
+        label = re.match(r"^#+ .*\(\w+ ([A-Z])\)\s*$", line)
+        number = re.match(r"^#+ [^\d\n]*?(\d+): (\d{4}-\d{2}-\d{2})", line)
+        if label or number:
+            out.append({"n": int(number.group(1)) if number else None,
+                        "monday": date.fromisoformat(number.group(2)) if number else None,
+                        "label": label.group(1) if label else None})
+    return out
+
+
+def week_of(day: date, weeks: list) -> int:
+    """The number of the Monday-to-Sunday week that holds `day`, from week_headings: the number a heading carries,
+    and one per week after the last heading. Raises ValueError for a day before the first numbered week or with no
+    numbered heading at all."""
+    mondays = {}
+    for h in weeks:
+        if h["n"] is not None:
+            mondays[h["n"]] = h["monday"] - timedelta(days=h["monday"].weekday())
+    if not mondays:
+        raise ValueError("no numbered week heading")
+    monday = day - timedelta(days=day.weekday())
+    first = min(mondays)
+    if monday < mondays[first]:
+        raise ValueError(f"{day} is before week {first} ({mondays[first]})")
+    for n, m in mondays.items():
+        if m == monday:
+            return n
+    last = max(mondays)
+    return last + (monday - mondays[last]).days // 7
+
+
 def main(argv=None) -> int:
     a = parse_args(argv)
     try:
@@ -106,7 +145,7 @@ def main(argv=None) -> int:
         except OSError as e:
             fail(f"--after-calendar: {e}")
         # The week heading carries the label in the artifact's language: "(rotation B)", "(rotação B)".  # validate: allow english-only -- a Portuguese week heading, the case this parser supports
-        found = re.findall(r"^#+ .*\(\w+ ([A-Z])\)\s*$", previous, re.M)
+        found = [h["label"] for h in week_headings(previous) if h["label"]]
         rows = [int(r) for r in re.findall(r"^\|\s*(\d+)\s*\|", previous, re.M)]
         after_row = max(rows, default=0)
         after_week = len(found)

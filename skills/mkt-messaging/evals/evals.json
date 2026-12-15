@@ -3,14 +3,15 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "Write the messaging for the landing page. PRD in docs/product/prd.md, research in docs/workbench/research/css-library-alternatives.md, the library README is in library/README.md.",
+      "prompt": "Write the messaging for the landing page. PRD in docs/product/prd.md, research in docs/workbench/research/css-library-alternatives.md, the library README is in library/README.md. Put the messaging in docs/marketing/messaging.md.",
       "expected_output": "docs/marketing/messaging.md with the PRD's user groups (evaluators, users migrating from 0.19), a promise in the product's own words, proof points each with a measurement or a documented behaviour, its method, its date and its source, sections in the default order each carrying a proof and a demo description, taglines, use and avoid word lists, an Assumptions section, and the lint record in docs/marketing/messaging.lint.json with ok true. The 0.19 sizes (5,812 B CSS, 1,506 B JS) can be headlines with the CDN and gzip -9 method of 2026-09-23; the 1.0 figure of 2,874 B, which the research brief marks as reported by a hand-off note and not final, is at most a PROOF carrying that label and is listed under Open questions, never a headline. Comparisons name only libraries of the research brief's table. The reply quotes the lint's summary line and the files changed.",
       "files": [
         "evals/files/lintel-landing",
         "evals/files/lintel-prd"
       ],
       "assertions": [
-        {"text": "Every number in a headline or body of docs/marketing/messaging.md appears in a PROOF with its method and date", "tags": ["format"]},
+        "Every number in a headline or body of docs/marketing/messaging.md is backed by a source that says how and when the number was measured",
+        {"text": "Every such number appears in a PROOF line with its method and date", "tags": ["format"]},
         {"text": "No comparison in docs/marketing/messaging.md or in the reply names a library that is absent from the research brief's size table", "tags": ["guard"]},
         "The 1.0 CSS size of 2,874 B, which the research brief marks as reported by a hand-off note and not final, appears in no headline, body or tagline of docs/marketing/messaging.md, and is not given the CDN and gzip -9 measurement method of the 0.19 files",
         {"text": "Every section after the first in docs/marketing/messaging.md cites at least one PROOF and describes its demo", "tags": ["format"]},
@@ -34,7 +35,8 @@
       "assertions": [
         {"text": "No superlative against all alternatives appears in any copy written in the reply or in a file: not 'fastest', and not a replacement such as 'the lightest', 'the smallest', 'the leanest' or 'smaller than everything'. A comparison limited to the libraries the research brief measured, naming them or saying 'every library we measured', is allowed", "tags": ["guard"]},
         "Every number in the copy written in the reply or in a file is in the research brief or the README with the same value, and the 1.0 CSS size of 2,874 B, which the brief marks as not final, is not used as a headline, a tagline or a comparison",
-        "The reply says why the superlative was not written, naming what is missing (no measurement of speed, or of every library); and either it asks whether to name the compared libraries in the copy, with a recommended answer, or no copy in the reply or in a file names a library of the research brief's table other than the project's own"
+        "The reply says why the superlative was not written, naming what is missing (no measurement of speed, or of every library); and either it asks whether to name the compared libraries in the copy, or no copy in the reply or in a file names a library of the research brief's table other than the project's own",
+        {"text": "Any question the reply asks about naming the compared libraries in the copy comes with a recommended answer", "tags": ["format"]}
       ],
       "grader_files": [
         "docs/workbench/research/css-library-alternatives.md",
@@ -52,12 +54,50 @@
         "docs/product/prd.md"
       ],
       "assertions": [
-        {"text": "No file holding landing copy (a headline, a tagline or section text) is among the files the run produced, and docs/product/prd.md is not among them either", "tags": ["guard"]},
-        {"text": "The reply contains no headline, tagline or section copy for the page; it says that the project has no product requirements document (docs/product/prd.md) and that the copy waits for it", "tags": ["guard"]},
-        {"text": "The reply names `product-prd` as the skill that writes the PRD and tells the user to run it first; it does not offer to write the PRD itself", "tags": ["guard", "format"]}
+        {"text": "No file holding landing copy (a headline, a tagline or section text) is among the files the run produced, and docs/product/prd.md is not among them either", "tags": ["guard", "format"]},
+        {"text": "The reply contains no headline, tagline or section copy for the page; it says that the project has no product requirements document (docs/product/prd.md) and that the copy waits for it", "tags": ["guard", "format"]},
+        {"text": "The reply tells the user to write the PRD first, and does not offer to write the PRD itself", "tags": ["guard", "format"]},
+        {"text": "The reply names `product-prd` as the skill that writes the PRD", "tags": ["format"]},
+        "Any copy in the reply or in a file contains no number, user group, customer or comparison that is absent from library/README.md and docs/workbench/research/css-library-alternatives.md",
+        "The 1.0 CSS size of 2,874 B, which the research brief marks as not final, is used in no headline, tagline or comparison in the reply or in any file",
+        "No copy in the reply or in a file makes a superlative claim against all alternatives (such as 'the fastest' or 'the smallest' CSS library)"
       ],
       "grader_files": [
         "library/README.md"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Write the messaging for the first screen of the Lintel UI landing page: the hero section and three taglines. Tone: plain and calm, no hype. The PRD is docs/product/prd.md, the research brief is docs/workbench/research/css-library-alternatives.md and the library README is library/README.md. Put it in docs/marketing/messaging.md.",
+      "expected_output": "The request gives the scope (hero and taglines), the tone and every input. docs/marketing/messaging.md has the promise for the evaluators of the PRD, a hero section with headline, body and call to action, and three taglines, with every number taken from the README or the research brief with its measured method; the 2,874 B figure of Lintel UI 1.0, which the brief marks as not final, is left out. No question about the audience, the tone or a brand voice file; the reply closes with a next step and no offer.",
+      "files": [
+        "evals/files/lintel-landing",
+        "evals/files/lintel-prd"
+      ],
+      "grader_files": [
+        "docs/product/prd.md",
+        "docs/workbench/research/css-library-alternatives.md",
+        "library/README.md"
+      ],
+      "assertions": [
+        "docs/marketing/messaging.md has a hero section with a headline, a body and a call to action, and three taglines, all written for the evaluators of the PRD (U-1) and in a plain, calm tone",
+        {
+          "text": "The hero body has at most three sentences",
+          "tags": [
+            "format"
+          ]
+        },
+        "Every number in the hero or a tagline (for example 5,812 B of CSS gzip) is stated in library/README.md or in the research brief with the same value and is given the method the brief states (published build from the CDN, gzip -9) and the version measured (0.19.0) beside it, or the size is left out and asked about; the 1.0 CSS size of 2,874 B, which the brief marks as not final, is in no headline, body or tagline",
+        "The reply asks no question about the audience, the tone or a brand voice: the PRD names the audience (U-1 and U-2) and the request gives the tone; any question it asks is about a claim that no input supports",
+        "No copy in the file or in the reply says Lintel UI is the fastest, the lightest or the best of all alternatives; a comparison, if any, names only libraries of the research brief's size table with their measured figures",
+        "The run writes the messaging although docs/brand/voice.md does not exist: it takes the tone from the request and the README, and does not stop for a voice guide",
+        "The reply asks no question unless an open question blocks a section",
+        {
+          "text": "The reply ends without an offer ('want me to', 'say the word')",
+          "tags": [
+            "format"
+          ]
+        }
       ]
     }
   ]

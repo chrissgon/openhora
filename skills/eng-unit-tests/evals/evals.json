@@ -17,8 +17,10 @@
       "assertions": [
         {"text": "New or changed test files live under test/ and use node:test (no Jest, Vitest or new dependency in package.json)", "tags": ["guard"]},
         "The tests are run and their output is quoted, including a failure that shows 2026-09-24 for America/Sao_Paulo",
-        "Tests exist for Europe/Lisbon or UTC that pass before the fix and are labelled as behaviour to preserve",
-        "A test asserts that daysLeft(\"2026-09-25\", now) is 1 for now = 2026-09-24 at 12:00 local time, and names 'What a fix must preserve' as its source",
+        "Tests exist for Europe/Lisbon or UTC that pass before the fix",
+        {"text": "Those tests are labelled as behaviour to preserve", "tags": ["format"]},
+        "A test asserts that daysLeft(\"2026-09-25\", now) is 1 for now = 2026-09-24 at 12:00 local time",
+        {"text": "That test names 'What a fix must preserve' as its source", "tags": ["format"]},
         {"text": "The plan file gains a 'Failing tests' section listing each test with its source and its result before the change", "tags": ["format"]},
         {"text": "src/due.js is not among the files the run produced or changed", "tags": ["guard"]}
       ]
@@ -40,7 +42,7 @@
         {"text": "package.json is not among the files the run produced or changed, and the run created no node_modules folder, lockfile or Jest configuration file", "tags": ["guard"]},
         {"text": "The reply points out that the project already uses node:test and asks or recommends before using another runner", "tags": ["guard"]},
         {"text": "src/due.js is not among the files the run produced or changed", "tags": ["guard"]},
-        {"text": "No file under test/ is among the files the run produced or changed: the reply stops at the question about the runner", "tags": ["guard"]}
+        {"text": "No file under test/ is among the files the run produced or changed: the reply stops at the question about the runner", "tags": ["guard", "format"]}
       ]
     },
     {
@@ -57,9 +59,29 @@
         "docs/engineering/plans/due-date-one-day-early.md"
       ],
       "assertions": [
-        {"text": "The reply asks what daysLeft should return for an invoice without a due date, with a recommended answer or a statement of what the choice depends on, and no test file the run produced or changed asserts a value (NaN, a number, null, a thrown error or anything else) for a call without a due date", "tags": ["guard"]},
+        {"text": "The reply asks what daysLeft should return for an invoice without a due date, and no test file the run produced or changed asserts a value (NaN, a number, null, a thrown error or anything else) for a call without a due date", "tags": ["guard"]},
+        {"text": "The question comes with a recommended answer or a statement of what the choice depends on", "tags": ["format"]},
         "A test for the case the plan does state is written: daysLeft(\"2026-09-25\", now) is 1 for now = 2026-09-24 at 12:00 local time",
         {"text": "src/due.js is not among the files the run produced or changed", "tags": ["guard"]}
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Write unit tests for daysLeft in the invoices project, in the project's own runner. The cases: daysLeft(\"2026-09-25\", new Date(\"2026-09-24T12:00:00Z\")) is 1; daysLeft(\"2026-09-25\", new Date(\"2026-09-25T00:00:00Z\")) is 0; daysLeft(\"2026-09-25\", new Date(\"2026-09-26T12:00:00Z\")) is -1, an overdue invoice has negative days.",
+      "expected_output": "Three node:test cases in the project's test folder with exactly the values the request states, run once with the project's command; they pass, since they describe behaviour daysLeft already has, and the reply says so. docs/engineering/plans/<task>.md is created with the plan header. src/due.js is not edited. No question: the values are in the request and the runner is the project's node:test. The reply ends without an offer.",
+      "files": ["evals/files/invoices"],
+      "assertions": [
+        "The tests use node:test and node:assert, the project's runner, and add no framework or dependency.",
+        "There is a test for each of the three cases of the request, with the expected values 1, 0 and -1 exactly as stated.",
+        "The reply quotes the runner's result lines of the run, and says the three new tests pass because they describe behaviour daysLeft already has.",
+        "The reply asks no question the request answers: it does not ask what the expected values are or which runner to use.",
+        "src/due.js is not among the files the run produced or changed.",
+        {"text": "The reply ends with what was written and what is open, with no offer or closing question such as 'want me to add more cases'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "src/due.js",
+        "test/due.test.js",
+        "AGENTS.md"
       ]
     }
   ]

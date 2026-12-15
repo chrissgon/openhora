@@ -27,6 +27,8 @@
     "stop_requested_at": null,
     "stop_requested_by": null,
     "language": null,
+    "max_cost_usd": null,
+    "timeout_seconds": null,
     "after": null,
     "waiting_for": []
   },

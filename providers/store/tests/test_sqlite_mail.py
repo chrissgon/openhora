@@ -66,7 +66,7 @@ def test_a_store_at_the_version_before_migrates_to_21_keeps_every_source_and_ver
     before = {t: old.execute(f"SELECT * FROM {t} ORDER BY 1, 2").fetchall() for t in ("sources", "source_versions", "task_sources", "reminders")}
     old.close()
     out = store.init_db(path)
-    assert out["migrated_from"] == BEFORE[-1] and out["applied"] == [21] and out["schema_version"] == 21 == store.SCHEMA_VERSION
+    assert out["migrated_from"] == BEFORE[-1] and out["applied"] == [21, 22] and out["schema_version"] == 22 == store.SCHEMA_VERSION
     conn = store.open_db(path)
     assert {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")} == tables, "no table is added and none is left over"
     assert [r[1] for r in conn.execute("PRAGMA table_info(sources)")] == columns
@@ -100,7 +100,7 @@ def test_a_store_from_an_older_version_reaches_21_through_every_migration_and_ke
     old.commit()
     old.close()
     out = store.init_db(path)
-    assert out["migrated_from"] == 18 and out["applied"][-1] == 21 and out["applied"][0] == 19 and out["schema_version"] == 21
+    assert out["migrated_from"] == 18 and out["applied"][-1] == 22 and out["applied"][0] == 19 and out["schema_version"] == 22
     conn = store.open_db(path)
     assert [tuple(r) for r in conn.execute("SELECT id, type, origin FROM sources")] == [("plain", "file", "survey.csv")]
     assert store.source_add(conn, source_id="agenda", source_type="calendar", origin=GOOGLE)["type"] == "calendar"
@@ -141,7 +141,7 @@ def test_a_store_that_has_21_without_20_is_refused_until_init_applies_20_and_a_s
         store.open_db(path)
     assert "migration 20" in str(refused.value) and "run init" in str(refused.value)
     out = store.init_db(path)
-    assert out["applied"] == [20] and out["migrated_from"] == 21 and out["schema_version"] == 21
+    assert out["applied"] == [20] and out["migrated_from"] == 22 and out["schema_version"] == 22
     conn = store.open_db(path)
     assert [tuple(r) for r in conn.execute("SELECT id, type FROM sources")] == [("inbox", "mail")]
     assert conn.execute("SELECT COUNT(*) FROM reminders").fetchone()[0] == 0 and store.missing_migrations(sqlite3.connect(path)) == []

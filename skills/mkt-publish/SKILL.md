@@ -2,13 +2,9 @@
 name: mkt-publish
 description: >
   Publish or schedule drafted social posts, each with its first comment, under one approval of the
-  exact texts: builds a hashed payload of the batch, shows every post as it will appear, asks once,
-  records the approval with the payload hash, then schedules one job per post that publishes the post
-  and its first comment at the slot's time, and later records what went out. Checks the publisher's
-  token against the last slot and refuses what changed after the approval. Use this skill when
-  someone says publish, post, schedule, "queue these", "did my posts go out", "what was published",
-  "the post was missed, schedule it again", or after posts are drafted and the user wants them live,
-  even if they never say "publish". Not for writing or changing the text (mkt-social-copy) or
+  exact texts: a hashed payload, one approval, one scheduled job per post, and a record of what went
+  out. Use this skill when someone says publish, post, schedule, "queue these", "did my posts go
+  out" or "schedule it again", even without "publish". Not for writing the text (mkt-social-copy) or
   replying to comments (mkt-engage).
 license: MIT
 metadata:
@@ -19,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md, docs/marketing/calendar.md]
   requires: [publisher:<platform>, scheduler:job]
   side_effects: [publish, schedule]
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Publish

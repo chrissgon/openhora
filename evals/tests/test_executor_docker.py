@@ -181,7 +181,8 @@ def test_the_floor_runners_scratch_folder_can_be_written_by_the_run(environment,
 
 
 def test_a_run_holds_no_capability_cannot_gain_one_and_has_a_process_limit(environment, root):
-    r = inside(root, "grep -E '^(CapEff|CapPrm|CapBnd|NoNewPrivs):' /proc/self/status; cat /sys/fs/cgroup/pids.max 2>/dev/null")
+    r = inside(root, "grep -E '^(CapEff|CapPrm|CapBnd|NoNewPrivs):' /proc/self/status; "
+                     "cat /sys/fs/cgroup/pids.max 2>/dev/null || cat /sys/fs/cgroup/pids/pids.max 2>/dev/null")  # cgroup v2, else v1
     assert r.returncode == 0, r.stderr
     status = dict(line.split(":") for line in r.stdout.splitlines() if ":" in line)
     assert int(status["CapEff"], 16) == 0 and int(status["CapPrm"], 16) == 0 and int(status["CapBnd"], 16) == 0

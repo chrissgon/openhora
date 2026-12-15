@@ -1,14 +1,11 @@
 ---
 name: brand-strategy
 description: >
-  Decide how a person or a company shows up in public: the goal with measured starting points, the
-  audiences, a positioning statement that claims only what is proven, the label or headline, three
-  or so content pillars tied to the goal, what may and may not be claimed, and proposed changes to
-  public profiles. For a person it reads the brand profile; for a company, the ICP and positioning.
-  Use this skill when someone asks what to post about, how to position themselves, what their
-  headline should say, which topics to own, or how to turn a profile into a content plan, even if
-  they never say "strategy". Not for gathering the person's facts (brand-profile), the voice
-  guide (brand-voice) or the calendar and posts (mkt-content-plan, mkt-social-copy).
+  Decide how a person or a company shows up in public: the goal, audiences, a positioning statement
+  that claims only what is proven, the headline, content pillars and claim rules. Use this skill
+  when someone asks what to post about, how to position themselves, what their headline should say
+  or which topics to own, even without "strategy". Not for the person's facts (brand-profile), the
+  voice (brand-voice) or posts (mkt-social-copy).
 license: MIT
 metadata:
   area: brand
@@ -18,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # Brand strategy

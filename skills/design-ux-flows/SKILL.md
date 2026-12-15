@@ -20,7 +20,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # UX flows and information architecture
@@ -78,7 +78,8 @@ The flows: [assets/flows-template.md](assets/flows-template.md). The reply carri
 ## Flows: <product>, phase <P-n> → docs/design/flows.md
 
 - Information architecture: <n> nodes; screens: <n>; flows: <n> (actors: <U ids>)
-- Coverage: <n> of <n> must and should features of the phase; spec pending: <the features flowed from the PRD only | none>
+- Coverage: <n> of <n> must and should features of the phase
+- Features without a spec: <none | F-a, F-b: no spec exists for them, so their flow steps come from the PRD alone and may change once the specs are written>
 - Check: `<the lint command exactly as run>` → `<the summary line it printed, copied character for character>`; recorded in docs/design/flows.lint.json
 - Registered in docs/workbench/state.md: <yes, owner design-ux-flows, status draft | no state file>
 - Files changed: <the lines `git status --short` printed, copied; the files written when the project is not a git repository>
@@ -112,7 +113,7 @@ Approve the flows only if all of the following hold:
 - Every must and should feature of the phase has a Coverage line.
 - No visual decision (colour, type, spacing, component style) appears; no copy is written beyond labels needed to name a region.
 - `lint_flows.py` reports `ok: true`, the reply quotes its command and summary line, and `flows.lint.json` sits next to the flows.
-- A `must` feature without its spec is flowed from the PRD with its steps marked `spec pending`, and the reply asks whether to wait for the spec.
+- A `must` feature without its spec is flowed from the PRD with its steps marked `spec pending`; the reply's `Features without a spec:` line says no spec exists, that its steps come from the PRD alone and may change; the reply asks whether to wait for the spec.
 - With no PRD, no file is written and the reply is the "no PRD" reply: it names `product-prd` and offers no flow.
 
 ## Gotchas

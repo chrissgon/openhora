@@ -67,7 +67,9 @@ The gate of an event line, in both shapes
   of the event's "models". Only a header that is a list of models carries the keyed gate, and only the old header
   carries the single one, so that a gate always says whose it is. `event_gates(line)` returns {model id: gate} for
   either shape, so callers never branch on it. A model that has no gate in the event (no baseline of its own ran
-  or was in force for it) has no key.
+  or was in force for it) has no key. A model whose result gain is null (the gate file asks for a gain and no assertion
+  outside `format` can show one) has the marker {"judged": false, "reason": text} in place of a gate: `event_gates`
+  leaves it out, so it has no gate for every reader, and the event's lines stand as evidence.
 
 Completion, model by model
 --------------------------
@@ -91,6 +93,13 @@ in force is evaluated. Old files stay valid: nothing about a full or a partial t
 
 A skill from outside (package IMPORT-CLI)
 -----------------------------------------
+An event line may carry "baseline_models": {model id: {case id: "run"|"reused"|"none"}}, for each model other than the lead
+that the event ran a baseline on (--baseline-on): the same three words as "baseline", which stays the lead's. Information only.
+
+An event line may carry "upstream_tls": "extra-ca", the one value, for a lab test whose key proxies verified the provider
+with an extra CA (WB_EVAL_EXTRA_CA, evals/executor.py). A community file never carries it (`community_file_problems` and
+scripts/community_pack.py refuse it).
+
 An event line may carry "imported": true. The runner writes it for a test of a skill that is not in skills/ (eval_run.py
 --skill-dir <folder>); such evidence goes to the person's local evidence folder, under imported/<name>/, and nowhere else. The
 form is the same as any lab file's, so the status script reads it with the same rules. The repository holds none: the walk over
@@ -156,7 +165,11 @@ EVENT_REQUIRED = ("record", "skill", "test", "kind", "version", "content_sha256"
                   "adapter_sha256", "grader", "runs", "timeout_seconds", "retries", "measurement_version",
                   "measurement_sha256", "image_digest", "image_platform", "grading_template_sha256", "tools", "cases",
                   "baseline", "web_cases", "counts", "extra_pass_env", "complete")
-EVENT_OPTIONAL = ("gate", "upstream", "image_source", "complete_models", "source", "local_model", "imported")
+EVENT_OPTIONAL = ("gate", "upstream", "image_source", "complete_models", "source", "local_model", "imported", "baseline_models",
+                  "upstream_tls")
+# "upstream_tls" is the closed marker of a lab event whose key proxies verified the provider with an extra CA (the executor's opt-in
+# for a host behind a TLS-intercepting egress): the one value "extra-ca", never the CA's hash. A community file never carries it.
+UPSTREAM_TLS = ("extra-ca",)
 # "imported" is the closed marker of a test of a skill from outside (eval_run.py --skill-dir; scripts/skill_import.py): true, never
 # false, and no other value. A file that carries it is a person's own and stays in the local evidence folder; the validator refuses
 # it in skills/*/evals/evidence/, so an import's evidence cannot enter the repository by mistake.
@@ -183,6 +196,8 @@ USAGE_KEYS = ("input", "output", "cache_read", "cache_write")
 IMAGE_SOURCES = ("published", "local")
 CPU_PLATFORM_RE = re.compile(r"linux/[a-z0-9]+(/[a-z0-9]+)?")
 GATE_KEYS = ("passed", "with", "baseline", "threshold", "tolerance")
+# The gate's result gain (the gate file's min_result_gain at the test's day and the figures): optional, a committed line without them is valid.
+GATE_GAIN_KEYS = ("result_gain", "base_result", "min_result_gain", "gain_cases")
 SOURCES = ("community",)  # the closed list of the event line's "source" marker; absent in a lab file and in a local one
 COMMUNITY_FILE_RE = re.compile(r"community-([0-9]{1,20})-([0-9]{1,20})-([0-9]{1,4})(\.jsonl|\.manifest\.json|\.sigstore\.json)")
 # The manifest of a community run says what the run was. It is attested with the evidence file (one attestation, two
@@ -295,10 +310,22 @@ def tier_model(line, tier):
 
 
 def _gate_ok(g):
-    """True when g is one gate result: {"passed", "with", "baseline", "threshold", "tolerance"[, "note"]}."""
-    return (isinstance(g, dict) and set(GATE_KEYS) <= set(g) and set(g) <= set(GATE_KEYS + ("note",))
+    """True when g is one gate result: {"passed", "with", "baseline", "threshold", "tolerance"[, "note"][, the result gain's
+    "result_gain", "base_result", "min_result_gain", "gain_cases"]}."""
+    return (isinstance(g, dict) and set(GATE_KEYS) <= set(g) and set(g) <= set(GATE_KEYS + GATE_GAIN_KEYS + ("note",))
             and isinstance(g["passed"], bool) and _number(g["with"]) and (g["baseline"] is None or _number(g["baseline"]))
-            and _number(g["threshold"]) and _number(g["tolerance"]) and g.get("note", "baseline expired") == "baseline expired")
+            and _number(g["threshold"]) and _number(g["tolerance"]) and g.get("note", "baseline expired") == "baseline expired"
+            and all(g.get(k) is None or _number(g[k]) for k in ("result_gain", "base_result", "min_result_gain"))
+            and (g.get("gain_cases") is None or (isinstance(g["gain_cases"], int) and not isinstance(g["gain_cases"], bool)
+                                                 and g["gain_cases"] >= 0)))
+
+
+def _gate_unjudged(g):
+    """True when g is the marker of a model whose gate was not judged: {"judged": false, "reason": text}. A full test writes it
+    in place of a gate when the model's result gain is null; readers treat it as no gate, so that the lines stand as evidence
+    and a lasting passed: false is never written for it."""
+    return (isinstance(g, dict) and set(g) == {"judged", "reason"} and g["judged"] is False
+            and isinstance(g["reason"], str) and bool(g["reason"].strip()))
 
 
 def event_gates(line):
@@ -309,7 +336,9 @@ def event_gates(line):
     if not isinstance(g, dict) or not g:
         return {}
     if isinstance(line.get("models"), list):
-        return dict(g) if all(isinstance(k, str) and _gate_ok(v) for k, v in g.items()) else {}
+        if not all(isinstance(k, str) and (_gate_ok(v) or _gate_unjudged(v)) for k, v in g.items()):
+            return {}
+        return {k: v for k, v in g.items() if not _gate_unjudged(v)}  # a model not judged has no gate
     model = tier_model(line, "strong")
     return {model: g} if isinstance(model, str) and _gate_ok(g) else {}
 
@@ -424,6 +453,14 @@ def event_line_problems(line, models=None):
                 "runs in the event were all graded")
         elif line["complete"] is True and ids and ids[0] not in done:
             out.append("a complete event is complete for its lead model, the first of models: complete_models must hold it")
+    if "baseline_models" in line:
+        by = line["baseline_models"]
+        ids = [m for m, _ in pairs]
+        if not (isinstance(by, dict) and by and isinstance(line["models"], list) and all(
+                isinstance(m, str) and (not ids or m in ids) and (not ids or m != ids[0]) and isinstance(per, dict)
+                and set(per) == set(cases or per) and all(v in BASELINES for v in per.values()) for m, per in by.items())):
+            bad("baseline_models", "{model id of the event's models, but the lead: {case id: run, reused or none for each case "
+                "of cases}} (a list header only), the baseline of each --baseline-on model")
     if "gate" in line:
         g = line["gate"]
         keyed = isinstance(line["models"], list)  # a list header carries a gate for each model, an old one a single gate
@@ -432,10 +469,10 @@ def event_line_problems(line, models=None):
         elif keyed and not (isinstance(g, dict) and g and all(is_named(k) and (named is None or k in {m for m, _ in pairs})
                                                                and (not isinstance(line.get("complete_models"), list)
                                                                     or k in line["complete_models"])
-                                                               and _gate_ok(v) for k, v in g.items())):
+                                                               and (_gate_ok(v) or _gate_unjudged(v)) for k, v in g.items())):
             bad("gate", "{model id of the event's models (and of complete_models, when the line has it): {\"passed\": bool, "
-                "\"with\": mean, \"baseline\": mean or null, \"threshold\", \"tolerance\"[, \"note\": \"baseline expired\"]}}, "
-                "at least one")
+                "\"with\": mean, \"baseline\": mean or null, \"threshold\", \"tolerance\"[, \"note\": \"baseline expired\"]} or "
+                "{\"judged\": false, \"reason\": text} for a model whose result gain is null}, at least one")
         elif not keyed and not _gate_ok(g):
             bad("gate", "{\"passed\": bool, \"with\": mean, \"baseline\": mean or null, \"threshold\", \"tolerance\"[, \"note\": \"baseline expired\"]}")
         elif line["complete"] is not True:
@@ -447,6 +484,8 @@ def event_line_problems(line, models=None):
     if "upstream" in line and not (isinstance(line["upstream"], dict) and all(
             is_named(k) and _is(TOOL_RE, v) for k, v in line["upstream"].items())):
         bad("upstream", "{model id the line names: the upstream provider the key proxy's route pins}")
+    if "upstream_tls" in line and line["upstream_tls"] not in UPSTREAM_TLS:
+        bad("upstream_tls", "\"extra-ca\" (the key proxies verified the provider with an extra CA), or absent")
     if "imported" in line and line["imported"] is not True:
         bad("imported", "true (the marker of a test of a skill from outside, which stays in the person's local evidence folder), or absent")
     if "local_model" in line:
@@ -783,6 +822,8 @@ def community_file_problems(path, root=None, skill=None, strict=None):
             problems.append("line 1: source must be \"community\" in a community evidence file")
         if "imported" in event:
             problems.append(IMPORTED_TEXT)
+        if "upstream_tls" in event:
+            problems.append(UPSTREAM_TLS_TEXT)
         if skill is not None and event["skill"] != skill:
             problems.append(f"line 1: skill must be the folder's name, {skill}")
         if event.get("image_source") != "published":
@@ -822,6 +863,8 @@ def evidence_files(skill_dir):
     return [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if n.startswith("lab-") and n.endswith(".jsonl")]
 
 
+UPSTREAM_TLS_TEXT = ("line 1: upstream_tls marks a lab test whose key proxies verified the provider with an extra CA, which is "
+                     "made on the maintainer's own account and never contributed: a community file never carries it")
 IMPORTED_TEXT = ("line 1: imported marks the evidence of a skill from outside, which stays in the person's local evidence folder "
                  "(imported/<name>/): it is never committed to the repository")
 

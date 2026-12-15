@@ -138,3 +138,53 @@ def test_a_distance_clearly_under_the_margin_is_still_a_thin_baseline(tmp_path):
     folder = tied(tmp_path, 3, 1.0, 0.85, [1, 1, 1, 1, 1, 1, 0])
     row = b.band(tmp_path, folder, cfg)
     assert (row["band"], row["kind"]) == ("watch", "thin baseline")
+
+
+# --- a --baseline-on model's baseline is reused like the lead's (package MF, C2) ---------------------------
+
+def test_a_baseline_on_model_in_force_is_reused_and_the_event_line_says_so(tmp_path, monkeypatch, capsys):
+    skill = demo(tmp_path, monkeypatch, baseline_runs=1)
+    assert er.main(["--skill", "demo", "--baseline-on", "f"]) == 0
+    first = t.evidence_of(skill)[-1][0]
+    assert first["baseline"] == {"1": "run", "2": "run"}
+    assert first["baseline_models"] == {"f": {"1": "run", "2": "run"}}
+    before = len(t.calls(tmp_path))
+    assert er.main(["--skill", "demo", "--baseline-on", "f"]) == 0
+    assert not [c for c in t.calls(tmp_path)[before:] if " without " in c]
+    second = t.evidence_of(skill)[-1][0]
+    assert second["baseline"] == {"1": "reused", "2": "reused"}
+    assert second["baseline_models"] == {"f": {"1": "reused", "2": "reused"}}
+
+
+def test_baseline_forces_a_run_on_a_baseline_on_model_and_a_partial_test_runs_it_as_before(tmp_path, monkeypatch, capsys):
+    demo(tmp_path, monkeypatch, baseline_runs=1)
+    assert er.main(["--skill", "demo", "--baseline-on", "f"]) == 0
+    before = len(t.calls(tmp_path))
+    assert er.main(["--skill", "demo", "--baseline-on", "f", "--baseline"]) == 0
+    assert planned(tmp_path, before)["p without f"] == 3
+    before = len(t.calls(tmp_path))
+    assert er.main(["--skill", "demo", "--cases", "1", "--baseline-on", "f"]) == 0
+    assert planned(tmp_path, before) == {"p with m": 3, "p with f": 3, "p without f": 1}
+
+
+def test_a_baseline_on_model_with_fewer_lines_than_the_baseline_runs_is_run_again(tmp_path, monkeypatch, capsys):
+    demo(tmp_path, monkeypatch, baseline_runs=1)
+    assert er.main(["--skill", "demo", "--baseline-on", "f"]) == 0
+    t.configure_gate(tmp_path, tolerance=0.05, runs=3, baseline_runs=2)
+    before = len(t.calls(tmp_path))
+    assert er.main(["--skill", "demo", "--baseline-on", "f"]) == 0
+    counts = planned(tmp_path, before)
+    assert (counts["p without m"], counts["p without f"]) == (2, 2)
+
+
+def test_baseline_on_the_lead_model_runs_its_baseline_in_a_partial_test_and_not_in_a_full_test_where_it_is_in_force(tmp_path, monkeypatch, capsys):
+    demo(tmp_path, monkeypatch, baseline_runs=1)
+    assert er.main(["--skill", "demo", "--cases", "1"]) == 0
+    assert planned(tmp_path) == {"p with m": 3, "p with f": 3}  # a partial test with no --baseline-on runs no baseline
+    before = len(t.calls(tmp_path))
+    assert er.main(["--skill", "demo", "--cases", "1", "--baseline-on", "m"]) == 0
+    assert planned(tmp_path, before) == {"p with m": 3, "p with f": 3, "p without m": 1}
+    assert er.main(["--skill", "demo"]) == 0  # the full test runs the lead's baseline where it is not in force
+    before = len(t.calls(tmp_path))
+    assert er.main(["--skill", "demo", "--baseline-on", "m"]) == 0
+    assert not [c for c in t.calls(tmp_path)[before:] if " without " in c]  # and not where it is in force

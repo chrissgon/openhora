@@ -189,6 +189,29 @@ def test_the_three_forms_of_an_approval_pass(tmp_path, line):
     assert code == 0, out["problems"]
 
 
+def cite_on_bios(first, second):
+    cite = "- Approved: yes, 2030-01-01 (docs/brand/strategy.md, proposal 1)"
+    text = GOOD.replace("- Approved: no\n- Applied: no\n\n### Links", cite + "\n- Applied: no\n\n### Links", 1) if first else GOOD
+    if second:
+        i = text.rindex("- Approved: no")
+        text = text[:i] + cite + text[i + len("- Approved: no"):]
+    return text
+
+
+def test_one_proposal_cited_on_two_pieces_is_reported_on_the_second_only(tmp_path):
+    text = cite_on_bios(True, True)
+    code, out, _ = lint(tmp_path, text)
+    reused = [p for p in out["problems"] if p["code"] == "approval_reused"]
+    assert code == 1 and len(reused) == 1
+    assert text.split("\n")[reused[0]["line"] - 1].startswith("- Approved:")
+    assert reused[0]["where"].startswith("Clipnet") or reused[0]["where"].startswith("clipnet")
+
+
+def test_one_citation_alone_is_not_reused(tmp_path):
+    code, out, _ = lint(tmp_path, cite_on_bios(True, False))
+    assert "approval_reused" not in codes(out)
+
+
 @pytest.mark.parametrize("line", [
     "- Approved: yes, 2030-01-01 (the person agreed earlier)",
     "- Approved: yes (docs/brand/strategy.md, proposal 1)",

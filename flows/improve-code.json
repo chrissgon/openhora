@@ -50,5 +50,22 @@
       ],
       "milestone": true
     }
-  ]
+  ],
+  "by_level": {
+    "small": [
+      "refactor"
+    ],
+    "standard": [
+      "impact",
+      "refactor",
+      "pull-request"
+    ],
+    "large": [
+      "impact",
+      "options",
+      "refactor",
+      "review",
+      "pull-request"
+    ]
+  }
 }

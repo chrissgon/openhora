@@ -51,12 +51,12 @@ def test_a_store_at_15_migrates_to_16_keeps_every_row_and_adds_the_language_colu
     before = {t: [tuple(r) for r in old.execute(f"SELECT * FROM {t} ORDER BY 1")] for t in ("tasks", "task_runs")}
     old.close()
     out = store.init_db(path)
-    assert out["migrated_from"] == 15 and out["applied"] == [16, 17, 18, 19, 20, 21] and out["schema_version"] == 21
+    assert out["migrated_from"] == 15 and out["applied"] == [16, 17, 18, 19, 20, 21, 22] and out["schema_version"] == 22
     conn = store.open_db(path)
     after = {t: [tuple(r) for r in conn.execute(f"SELECT * FROM {t} ORDER BY 1")] for t in ("tasks", "task_runs")}
     assert after["task_runs"] == before["task_runs"]
-    assert [row[:-1] for row in after["tasks"]] == before["tasks"], "every task row is as it was, with the one new column last"
-    assert [r["name"] for r in conn.execute("PRAGMA table_info(tasks)")][-1] == "language"
+    assert [row[:-3] for row in after["tasks"]] == before["tasks"], "every task row is as it was, with the one new column last"
+    assert [r["name"] for r in conn.execute("PRAGMA table_info(tasks)")][-3] == "language"
     assert [r["language"] for r in conn.execute("SELECT language FROM tasks")] == [None, None], "a row older than the column asked for no language"
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == [] and conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     assert store.init_db(path)["applied"] == []

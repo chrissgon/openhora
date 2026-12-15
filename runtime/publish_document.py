@@ -13,16 +13,16 @@ imports this module and not those, so a step kind has no function in reach that 
 The document. `effect` ("publish"), `operation` ("post": the word that tells this document from the reply of a standing approval, which has no
 such key), `task` (the step task that prepared it), `provider` (the implementation of the class publisher:<platform> the project resolved to: the
 publication is refused if it resolves to another now), `platform`, `content` (the post's file under docs/marketing/content/), `slot` (the time the
-file names; the post is published now and not then), `text` and `text_sha256` (the post exactly as the publishing skill's own script wrote it for
+file names; a job publishes the post then, and approving publishes nothing), `text` and `text_sha256` (the post exactly as the publishing skill's own script wrote it for
 the publisher), `comment` and `comment_sha256` (the first comment, or null), `image` (null, or `{source, name, bytes, sha256}`: the file is not in
 the document, only its hash), `checks` (the content file's own line about its check, or null), `token_expires_at` (what the provider's check said, or
-null), `ledger` (the path of the publisher's ledger, as its dry run printed it, or null: the file whose record of keys makes a post go out once),
+null), `person_urn` (the member the provider's check named, or null: the job publishes only when its own check names the same one), `ledger` (the path of the publisher's ledger, as its dry run printed it, or null: the file whose record of keys makes a post go out once),
 `dry_run` (what the provider's dry run printed, without what changes with the ledger or the private folder) and `idempotency_key`.
 
 The key is the one the publishing skill uses: the content file's name without `.md` (skills/mkt-publish/scripts/payload.py). The publisher's ledger
 holds a key for one content and publishes it once, so a post that the skill's job already published is never published again by this path (a job
-that is scheduled and has not run has written nothing to the ledger yet: if this path publishes first, the job is replayed when it runs), and one
-published by this path is never published again by the skill's job: the same key, the same texts, the same image, the same ledger. This module
+that is scheduled and has not run has written nothing to the ledger yet: the first of the two jobs to run publishes and the other finds the key), and one
+published by the scheduled job is never published again by the skill's job: the same key, the same texts, the same image, the same ledger. This module
 keeps the ledger's path in the document so that the approval covers it and the execution can tell a ledger that moved.
 
 Standard library only, plus the credential scan of runtime/workcopy.py and the error class of runtime/effects.py. Runs on Python 3.9.
@@ -45,7 +45,7 @@ import workcopy  # noqa: E402  (the credential formats, loaded from this checkou
 WORD = "publish"
 OPERATION = "post"
 KEYS = ("effect", "operation", "task", "provider", "platform", "content", "slot", "text", "text_sha256", "comment", "comment_sha256", "image",
-        "checks", "token_expires_at", "ledger", "dry_run", "idempotency_key")
+        "checks", "token_expires_at", "person_urn", "ledger", "dry_run", "idempotency_key")
 IMAGE_KEYS = ("source", "name", "bytes", "sha256")
 CONTENT_DIR = "docs/marketing/content/"
 KEY = re.compile(r"[a-z0-9][a-z0-9.-]{0,79}")           # the publishing skill's own rule for a key (payload.py KEY)
@@ -184,13 +184,13 @@ def _checked_text(value, what: str, limit: int) -> str:
 
 
 def document(*, task_id: int, provider: str, platform: str, content: str, slot: str, text: str, comment, image, checks, token_expires_at,
-             ledger, dry_run: dict) -> dict:
+             person_urn, ledger, dry_run: dict) -> dict:
     """The effect document, checked. `image` is None or {source, name, bytes, sha256}; `dry_run` is stable_dry_run's result. EffectError usage when
     a piece is not in its form, a limit is passed, or the text or the comment holds what looks like a credential."""
     doc = {"effect": WORD, "operation": OPERATION, "task": task_id, "provider": provider, "platform": platform, "content": content, "slot": slot,
            "text": text, "text_sha256": sha(text) if isinstance(text, str) else "", "comment": comment,
            "comment_sha256": sha(comment) if isinstance(comment, str) else None, "image": image, "checks": checks,
-           "token_expires_at": token_expires_at, "ledger": ledger, "dry_run": dry_run, "idempotency_key": content_key(content)}
+           "token_expires_at": token_expires_at, "person_urn": person_urn, "ledger": ledger, "dry_run": dry_run, "idempotency_key": content_key(content)}
     check(doc)
     return doc
 
@@ -238,6 +238,9 @@ def check(doc) -> dict:
     expires = doc["token_expires_at"]
     if expires is not None and (not isinstance(expires, str) or not expires or len(expires) > 40 or CONTROL.search(expires)):
         raise _usage("token_expires_at is the provider's time, or null")
+    urn = doc["person_urn"]
+    if urn is not None and (not isinstance(urn, str) or not urn or len(urn) > 200 or CONTROL.search(urn)):
+        raise _usage("person_urn is the member the provider's check named, or null")
     ledger = doc["ledger"]
     if ledger is not None and (not isinstance(ledger, str) or not os.path.isabs(ledger) or len(ledger) > 1000 or CONTROL.search(ledger)):
         raise _usage("ledger is the absolute path the publisher's dry run printed, or null")
@@ -253,13 +256,13 @@ def check(doc) -> dict:
 def title(doc: dict) -> str:
     """The title of the pending decision."""
     first = doc["text"].strip().splitlines()[0] if doc["text"].strip() else ""
-    return f"Publish now on {doc['platform']}: {first[:80]}"
+    return f"Schedule on {doc['platform']} for {doc['slot']}: {first[:80]}"
 
 
 def describe(doc: dict) -> str:
     """What is approved, in one line."""
     first = " ".join(doc["text"].split())
-    return f"publish a post on {doc['platform']} ({doc['idempotency_key']}): {first[:120]}"
+    return f"schedule a post on {doc['platform']} ({doc['idempotency_key']}) to be published at {doc['slot']}: {first[:120]}"
 
 
 def summary(doc: dict) -> dict:
@@ -269,9 +272,12 @@ def summary(doc: dict) -> dict:
 
 
 def facts(doc: dict, done: dict) -> dict:
-    """What the execution records of a publication that landed: `done` is {"replayed", "post_url", "first_comment"}."""
-    return {"published": True, "replayed": done.get("replayed") is True, "post_url": done["post_url"], "first_comment": done["first_comment"],
-            "idempotency_key": doc["idempotency_key"]}
+    """What the execution records of an approval that landed. Approving schedules and publishes nothing (package PB18): `done` is {"job", "digest"} of
+    the job that was scheduled, or {"already_published": True} when the publisher's ledger already held the key (nothing was scheduled)."""
+    if done.get("already_published") is True:
+        return {"scheduled": False, "published": True, "replayed": True, "idempotency_key": doc["idempotency_key"]}
+    return {"scheduled": True, "published": False, "at": doc["slot"], "job": done["job"], "job_digest": done["digest"], "idempotency_key": doc["idempotency_key"],
+            "withdraw": withdraw_by_hand(doc["idempotency_key"])}
 
 
 def body(doc: dict, digest: str) -> str:
@@ -279,13 +285,17 @@ def body(doc: dict, digest: str) -> str:
     comment, the image by name, size and hash, what the provider's dry run says it will send, and the hash of the effect with the command that
     approves it."""
     comment, image = doc["comment"], doc["image"]
-    lines = ["Code publishes this post after your approval, once, as it is below, and nothing else.", "",
+    lines = ["Code schedules this post after your approval, once, as it is below, and nothing else; a job publishes it at its slot.", "",
              f"Platform: {doc['platform']} (publisher: {doc['provider']})",
-             f"It is published NOW, when you approve, and not at its slot ({doc['slot']}): scheduling stays with the publishing skill.",
+             f"Approving does NOT publish it. It schedules ONE job that publishes exactly this post at its slot, {doc['slot']}, from a snapshot of what is below "
+             "(the text, the first comment and the image's hash), even if the runtime is not running then.",
+             "The job publishes at most 15 minutes after the slot; later than that it publishes nothing and tells you (missed). If the slot is already past "
+             "when you approve, nothing is scheduled or published and you are asked whether to publish now or at the next free slot.",
              f"Content file: {doc['content']}",
              f"Key: {doc['idempotency_key']} (the publisher publishes a key once, and the publishing skill uses the same key: a post that went out by "
              "either path is not published again by the other)",
              f"Token: valid until {doc['token_expires_at']}" if doc["token_expires_at"] else "Token: the provider states no expiry",
+             f"Account: {doc['person_urn'] or 'the provider names none'} (the job publishes only if the publisher's check names the same one at the slot)",
              f"The content file's own check line: {doc['checks'] or 'none recorded'}",
              f"Ledger (the publisher's record of the keys it published): {doc['ledger'] or 'the provider names none'}", "",
              "----- the post, exactly as written -----", doc["text"].rstrip("\n"), "----- end of the post -----", ""]
@@ -297,20 +307,27 @@ def body(doc: dict, digest: str) -> str:
     if image is None:
         lines += ["Image: (none)", ""]
     else:
-        lines += [f"Image: {image['name']}, {image['bytes']} bytes, sha256 {image['sha256']} (a copy of {image['source']}, published only if it is still the "
-                  "same file)", "The image itself is not on this card: look at it in the project before you approve.", ""]
+        lines += [f"Image: {image['name']}, {image['bytes']} bytes, sha256 {image['sha256']} (a copy of {image['source']}, published only if the file in the project is "
+                  "still the same when the job fires)", "The image itself is not on this card: look at it in the project before you approve.", ""]
     lines += ["----- what the provider's dry run says it will send (the ledger's own lines left out) -----",
               json.dumps(doc["dry_run"], indent=1, sort_keys=True, ensure_ascii=False), "----- end of the dry run -----", "",
               f"Hash of this effect (it covers the text, the first comment, the image, the ledger and the dry run): {digest}",
               "Approve exactly this: " + operations.command_line("approve", "<project>", pending_id="<this pending decision's id>", sha256=digest),
-              "It is published once, whatever the number of approvals of this hash. Or answer with what to change, or reject it: nothing is published "
-              "until you approve."]
+              "It is scheduled once and published once, whatever the number of approvals of this hash. Or answer with what to change, or reject it: "
+              "nothing is scheduled or published until you approve.",
+              "To withdraw it after you approved: cancel the request or reject the task, or by hand " + withdraw_by_hand(doc["idempotency_key"]) + "."]
     return "\n".join(lines) + "\n"
+
+
+def withdraw_by_hand(key: str) -> str:
+    """How a scheduled post is withdrawn without the runtime: the scheduler's own cancel verb on the job's id (`publish-<key>`, runtime/publish_schedule.py
+    job_id), its dry run first and then --confirmed."""
+    return f"run the scheduler's `cancel --id publish-{key} --confirmed` (its `--dry-run` first shows what it ends)"
 
 
 def provider_args(platform: str, key: str, text_file: str, comment_file=None, image_file=None) -> list:
     """The flags of the publisher's `publish`, without --dry-run or --confirmed: the platform, the text, the first comment and the image as files
-    (the last two or None), and the key. No --at (a post is published now) and no --ledger (both paths use the provider's own)."""
+    (the last two or None), and the key. No --at and no --ledger: the runtime only asks for a dry run with them, and the job adds the ledger the document names."""
     args = ["--platform", platform, "--text-file", text_file]
     if comment_file is not None:
         args += ["--first-comment-file", comment_file]

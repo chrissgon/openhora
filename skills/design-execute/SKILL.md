@@ -1,16 +1,11 @@
 ---
 name: design-execute
 description: >
-  Use this skill whenever someone asks to make, run or generate a visual artifact in a named
-  design tool, image generator or code prototype ("make the landing page in <tool>",
-  "generate round 1", "run the brief as a prototype"), or to review what a design tool
-  produced. It first checks for an approved design brief; with none it builds nothing
-  itself, not even a code version, and names design-brief to run first. With a brief it runs
-  one pass per creative direction, automatically when the environment can drive the tool and
-  in assisted mode otherwise (it prepares the exact prompt and attachments per direction, the
-  user runs them and brings the results back), critiques every direction against the
-  brief's criteria and records the user's choice. Not for writing the brief (design-brief)
-  or implementing the chosen design (design-handoff, eng-implement).
+  Use this skill when someone asks to make, run or generate a visual in a named design tool, image
+  generator or code prototype ("generate round 1"), or to review what a design tool produced. With
+  no approved design brief it builds nothing and names design-brief. It runs one pass per creative
+  direction, critiques each and records the choice. Not for the brief (design-brief) or building the
+  design (design-handoff).
 license: MIT
 metadata:
   area: design
@@ -20,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [integration:design-tool, generator:image]
   side_effects: [create]
-  version: "2.2.0"
+  version: "2.3.0"
 ---
 
 # Design execution

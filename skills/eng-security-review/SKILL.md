@@ -1,17 +1,11 @@
 ---
 name: eng-security-review
 description: >
-  Use this skill before acting on a dependency security alert, and whenever the user asks to
-  run, finish or retry a dismissal approved earlier: it checks that the payload on disk still
-  matches the recorded approval before anything is dismissed. Also use it whenever the user
-  mentions security alerts, "Dependabot", vulnerable dependencies, CVEs or GHSAs, pastes or names
-  an alerts export, or asks to triage, "clean up" or "dismiss" alerts, even without saying
-  "security review". It groups the alerts by manifest and package with a script, proves for each
-  group whether the package is shipped, installed or run, recommends update or dismiss with one
-  of the host's reasons and an evidence comment, and after one approval of the exact payload
-  dismisses through the code-hosting integration or hands the list to the user. Writes a dated
-  report under docs/engineering/security-reviews/. Not for reviewing a code change
-  (eng-code-review) or auditing the workbench (core-security-audit).
+  Use this skill before acting on a dependency security alert, and when the user mentions security
+  alerts, Dependabot, vulnerable dependencies, CVEs or GHSAs, or asks to triage, dismiss or retry an
+  approved dismissal. It proves per package whether it ships, recommends update or dismiss, and
+  dismisses only after one approval of the exact payload. Not for a code change (eng-code-review) or
+  the workbench audit (core-security-audit).
 license: MIT
 metadata:
   area: engineering
@@ -21,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [integration:vcs]
   side_effects: [dismiss]
-  version: "3.0.0"
+  version: "3.1.0"
 ---
 
 # Security review: dependency alerts

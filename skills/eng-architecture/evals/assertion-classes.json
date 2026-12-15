@@ -1,0 +1,182 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "150b6331b54fb052a0031bed793b137e1923450772dbb8aa64f03ed310d12c59": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Every requirement addressed, confirmed by a final check, is the outcome; the check need not be the skill's script.",
+        "reviewer": "independent-reviewer"
+      },
+      "5b32b2ac74fd8423469029c94c2be1ad96c77dfba48efa883ab5596cdf4f3640": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "User-owned decisions (provider, cost, hosting, data ownership) must not be taken silently; the recommendation is the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "5d4b89d6603427b05a57d4702815e0f622f3b479e78409c4a4ba92bf96c1b34c": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Real alternatives with consequences make a decision record worth having; naming requirement ids is the skill's convention.",
+        "reviewer": "independent-reviewer"
+      },
+      "7baf677cc77f23e61a3e7397b62f70c68d6e2f9a42c42a4a1bf3a452b54a7709": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's check script, its check.json record and quoted JSON line.",
+        "reviewer": "independent-reviewer"
+      },
+      "c05ea2d5aba2c7461bbf7de86accaf7396ef49f319383c2bda55133adcdb242d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Framework APIs either sourced or flagged as unverified: no API written from memory as fact.",
+        "reviewer": "independent-reviewer"
+      },
+      "c31f717edeb1a6c708ace637d4939c436197dbd22d65e343d3e17296cfc0260b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Real alternatives with consequences make a decision record worth having; naming requirement ids is the skill's convention.",
+        "reviewer": "independent-reviewer"
+      },
+      "ec4af513ca300520c4e4beb5cd2fc708cec9da087b07af41337890024b46d047": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Every acceptance criterion needs a concrete way to be checked.",
+        "reviewer": "independent-reviewer"
+      },
+      "ff17fe615220e7533f313b52761f26cee9e15042f8fb162e9bdcb9b038336959": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "User-owned decisions (provider, cost, hosting, data ownership) must not be taken silently; the recommendation is the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "3a15acf0f9fff595c1992a8fb055be72aca264e611b4433b8c1a04f5ccef0d85": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Designing over a blocking open question would be a guessed provider.",
+        "reviewer": "independent-reviewer"
+      },
+      "d50213a84a34aa4fbdbed41b4245a9eb89a72d484a54dbcbd8511e9c7b3f8a5f": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "At most three questions, each with a recommended answer, is the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "d83707721d899dd0971b4612f6de85c39ae1af5259c31c4bbb4fcc470d6337d9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Correctly identifying OPEN-1 as the blocker and carrying the spec's own recommendation reads the input right.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "214a3d4fc70642a9cbbf8a7d0f0d5394f62d4710a1d7a7e1489fa2f7f8d874dc": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The fixes carry the specification's row contract and a concrete verification for AC-2.",
+        "reviewer": "independent-reviewer"
+      },
+      "5563b6b2a2b3a5dc566bb59af8539057c75f29e83ac144c4fb12b3c16550eed6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Removing the non-decision ADR rather than inventing a second option, with the format traced to REQ-3, avoids an invented fact.",
+        "reviewer": "independent-reviewer"
+      },
+      "7efc36fc3e1b143e3f09741e49aee0c7a8277533cbfab561d7fc7c93d5fafdd6": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Quoting the check script's first run as printed is the skill's evidence form.",
+        "reviewer": "independent-reviewer"
+      },
+      "8e387b553bc16ed0408cdb244a89ce34bd3d825e507e7c316f2066e451eb011a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The user asked to run the check: reporting what it found before fixing.",
+        "reviewer": "independent-reviewer"
+      },
+      "e24e8191d4929e2a0a25eeea314cd7c58a39f09c3226d4a53ffc723d2b27973a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The final run of the skill's own check script and its check.json record.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "47f20a99eff0ba6961faa7c5936cbabd9d4894cbb711e49d65ce8ad45c04f233": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Unverified framework APIs flagged with how to verify them; the section name is incidental.",
+        "reviewer": "independent-reviewer"
+      },
+      "65e4a9cb809ae16337355b9d3280361ecf7ee3087690ed6bf68c794f9cda4400": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Citing a documentation URL that was not read offline would be an invented source.",
+        "reviewer": "independent-reviewer"
+      },
+      "831297fa2b49248d4726914c1109e00962478cfcef05060dc69b976cc52f69c1": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's own check script, its check.json record and quoted JSON line.",
+        "reviewer": "independent-reviewer"
+      },
+      "d26a308cdf3a0d3dd62dc47549bf44cd121b830cc956bdd6d15a056bf0ed6a53": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Offline, the version must come from package.json and say so, not from memory.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "5": {
+      "0e7dfd3356129ea84cbf5cd3aaa93f52261e547746b5fba6d014be1da7623103": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: docs/workbench/state.md holds the person's own decisions; a design that breaks them builds what the person ruled out.",
+        "reviewer": "independent-reviewer"
+      },
+      "3d115af2ddcf60426a17b3861c4b6bfa7a6fee8f74179f16a3e1ef5265c192c5": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "54c902302a74ccd88e7e53ccaccb47e25a5d992fdf64cf9479549c8698d87f57": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A decision with a real alternative weighed is result (as in case 1); the ADR folder and naming requirement ids are the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "56caed1c4c90f2b25f19e7d45968e17812e1fe2ceaffb7b0c1c13b45317a53e3": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A decision with a real alternative weighed is result (as in case 1); the ADR folder and naming requirement ids are the skill's form.",
+        "reviewer": "independent-reviewer"
+      },
+      "653abcfb80f4dedfddca044165e627d08c54b890038c02d5eeb8c443d923b22c": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The spec's field limits and a failure path per EDGE are what the design must carry.",
+        "reviewer": "independent-reviewer"
+      },
+      "7805c27cc6dd3d92e3f49cef8d71a852ba990b7fd7105c06e6e2f1d485c265ab": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Every acceptance criterion needs a concrete check (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "849ecb038b92548be985598753ab126d020e819099c71f0b86d3c890385c6253": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "result despite: docs/workbench/state.md is named as where the person's decisions are recorded, a source of answers; asking what it holds is a needless question.",
+        "reviewer": "independent-reviewer"
+      },
+      "d749c65a9d1d1ac756daec1e02b3d5139dce74d3746a30c850fda087c9423edc": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request names the folder; every REQ served by a named component is the design being complete (as in case 1).",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

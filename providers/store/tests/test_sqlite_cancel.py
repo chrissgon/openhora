@@ -72,7 +72,7 @@ def test_a_store_at_14_migrates_to_15_keeps_every_row_and_admits_the_cancelled_s
     before = {t: [tuple(r) for r in old.execute(f"SELECT * FROM {t} ORDER BY 1")] for t in ("task_runs", "pending_decisions", "conversation_messages", "task_sources")}
     old.close()
     out = store.init_db(path)
-    assert out["migrated_from"] == 14 and out["applied"] == [15, 16, 17, 18, 19, 20, 21] and out["schema_version"] == 21
+    assert out["migrated_from"] == 14 and out["applied"] == [15, 16, 17, 18, 19, 20, 21, 22] and out["schema_version"] == 22
     conn = store.open_db(path)
     for name, rows in before.items():   # migration 17 adds a trailing column (the actor) to pending_decisions: the earlier columns are the same, the new one empty
         kept = [tuple(r)[:len(rows[0])] for r in conn.execute(f"SELECT * FROM {name} ORDER BY 1")]
@@ -80,7 +80,7 @@ def test_a_store_at_14_migrates_to_15_keeps_every_row_and_admits_the_cancelled_s
         assert name != "pending_decisions" or [r[-1] for r in conn.execute(f"SELECT * FROM {name} ORDER BY 1")] == [None] * len(rows)
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == [] and conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     assert [r["name"] for r in conn.execute("PRAGMA table_info(task_runs)")][-4:] == ["error", "redactions", "billing", "autonomy"]
-    assert [r["name"] for r in conn.execute("PRAGMA table_info(tasks)")][-3:] == ["stop_requested_at", "stop_requested_by", "language"]
+    assert [r["name"] for r in conn.execute("PRAGMA table_info(tasks)")][-5:] == ["stop_requested_at", "stop_requested_by", "language", "max_cost_usd", "timeout_seconds"]
     assert conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_runs'").fetchone()[0] == "task_runs_by_task"
     with pytest.raises(sqlite3.DatabaseError, match="never deleted"):
         conn.execute("DELETE FROM task_runs WHERE id = 1")

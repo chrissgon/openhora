@@ -250,3 +250,15 @@ def test_the_status_shows_local_evidence_in_a_section_of_its_own(root, tmp_path_
     # The repository's figures are what they were: the local test is in no row, no count and no model of theirs.
     assert shown["skills"] == alone["skills"] and "own-model" not in shown["skills"][0]["models"]
     assert shown["counts"] == alone["counts"]
+
+
+def test_each_model_s_result_gain_reads_its_own_lines_and_baselines(root):
+    gain_cfg = {**CFG, "min_result_gain": 0.10}
+    folder = skill(root, version="1.0.0")
+    full_on(folder, "s-model", "1.0.0", "2030-01-01", with_score=1.0, base_score=0.5)  # gain +0.5
+    full_on(folder, "z-model", "1.0.0", "2030-01-02", with_score=0.8, base_score=0.8)  # gain 0, baseline 0.8: judged and short
+    r = row(root, folder, gain_cfg)
+    s, z = r["models"]["s-model"]["gate"], r["models"]["z-model"]["gate"]
+    assert (s["passed"], s["result_gain"]) == (True, pytest.approx(0.5))
+    assert (z["passed"], z["result_gain"], z["base_result"]) == (False, pytest.approx(0.0), pytest.approx(0.8))
+    assert r["models"]["z-model"]["kind"] == "no result gain" and r["models"]["s-model"]["kind"] != "no result gain"

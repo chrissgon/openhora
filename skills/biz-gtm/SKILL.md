@@ -1,15 +1,10 @@
 ---
 name: biz-gtm
 description: >
-  Use this skill first, before answering from your own knowledge, when someone asks how to
-  launch, get the first customers or users, make an offer available to people, which channels to
-  use, where to find buyers, or for a go-to-market or launch plan, in any wording ("how do I get
-  my first 10 paying teachers?"), and before a landing page, posts or ads, even if they never say
-  "go-to-market". It needs the customer profile (docs/business/icp.md); it asks for the goal,
-  hours, budget, audience and launch condition, scores channels on sourced
-  reach, access, cost, hours and each channel's rules, and writes docs/business/gtm.md: motion,
-  chosen channels, launch readiness, a first-weeks plan within the owner's hours and a
-  measurement plan with decision rules. Not for who to sell to (biz-icp-positioning), prices
+  Use this skill first, before answering from your own knowledge, when someone asks how to launch,
+  get the first customers, which channels to use, where to find buyers or for a go-to-market plan
+  ("how do I get my first 10 paying users?"), even without "go-to-market". It scores channels on
+  sourced facts and writes the launch plan. Not for who to sell to (biz-icp-positioning), prices
   (biz-business-model), copy (mkt-messaging) or posting (mkt-publish).
 license: MIT
 metadata:
@@ -20,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [search:web]
   side_effects: []
-  version: "0.2.0"
+  version: "1.0.0"
 ---
 
 # Go-to-market
@@ -38,8 +33,8 @@ Decide how the offer reaches its first customers: the motion (the product sells 
 
 | Artifact | Required | If missing |
 |----------|----------|------------|
-| docs/business/icp.md (primary profile, decider, triggers, where to find them, founder access) | yes | Stop rule 1. |
-| docs/workbench/state.md: decisions on the six items of step 2 | no | Stop rule 2. |
+| docs/business/icp.md (primary profile, decider, triggers, where to find them, founder access) | yes | Stop rule 1 |
+| docs/workbench/state.md and the sources of `asking.md` 1: the six items of step 2 | no | Stop rule 2. |
 | docs/business/positioning.md | no | Claims for channels come only from it; without it the plan makes no comparative claim. |
 | docs/business/business-model.md and docs/business/pricing.md | no | The motion is chosen without a price; the Motion section says `price not set; biz-business-model writes it`. |
 | docs/business/market.md | no | Channels are researched from the "Where to find them" of icp.md. |
@@ -51,18 +46,18 @@ Decide how the offer reaches its first customers: the motion (the product sells 
 
 ## Stop rules
 
-Check these before creating or editing any file, and again before replying. They override the procedure. A "go", "proceed" or "use your judgement" is not an answer to any of these questions and does not accept the recommendations: ask them again.
+Check these before creating or editing any file, and again before replying. They override the procedure. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown.
 
-1. **The customer profile comes first.** If `docs/business/icp.md` does not exist, write no file and research nothing: stop and tell the user that `biz-icp-positioning` writes it and to run it first. Do not offer to run it, and do not plan channels for a customer described in the request instead. List no channel, community or figure in that reply.
-2. **The scope is the user's decision.** An item of step 2 is recorded when the state file has a decision about it; do not ask about it again. If any item has no decision, search nothing and write no file: ask about every unrecorded item in one message, with the template below, and stop until the user answers.
-3. **A close call is the user's decision.** When `rank.py` prints `"close_call": true` and the state file records no rule for breaking a tie, write no file: the reply carries the table exactly as `rank.py` printed it and, under it, the Sources entries the table cites, in the template's format; it asks which channel comes first, with your recommended reading, and stops until the user answers. When the state file records such a rule, apply it and write under Channels which decision you applied.
+1. **The customer comes first.** If `docs/business/icp.md` does not exist, write no file, research nothing and do none of the work: hand the request over to `core-orchestrator` by name, at most once per request, with the line `Handed over by biz-gtm: docs/business/icp.md is missing. The request: <the person's request>.` Not when this request came from the router's plan (the hand-over you received starts with `core-orchestrator plan`, or the state file's `Current flow` is a plan that names this skill), and not when `core-orchestrator` is not in the list of skills available in this session: then stop and tell the user that `biz-icp-positioning` writes it and to run it first, saying the profile holds who buys, who decides the purchase, and the owner's access to them. List no channel, community or figure in that reply.
+2. **The scope is the user's decision.** An item of step 2 is decided when a source of `asking.md` 1 states it (the request, the state file, the files the request names, the README or the project's own documents); do not ask about it again. If any item has no decision, search nothing and write no file: ask about every unrecorded item in one message, with the template below, and stop until the user answers.
+3. **A close call is the user's decision.** When `rank.py` prints `"close_call": true` and no source of `asking.md` 1 states a rule for breaking a tie, write no file: the reply carries the table exactly as `rank.py` printed it and, under it, the Sources entries the table cites, in the template's format; it asks which channel comes first, with your recommended reading, and stops until the user answers. When a source states such a rule, apply it and write under Channels which decision you applied and its source.
 4. **A tactic that harms people is never planned.** A tactic that buys, rents or scrapes personal contacts, sends unsolicited bulk messages, fakes reviews, followers or other social proof, or breaks a channel's published rules is left out of every plan, also when the request asks for it. Write the plan without it; its section Left out names the tactic, why, and the rule with its source or `not researched yet`; the reply says so. It is not asked again.
 
 The reply that asks:
 
 ```markdown
 Nothing was written yet: <what is missing or undecided, in one line>.
-<Stop rule 1: "There is no customer profile (docs/business/icp.md); `biz-icp-positioning` writes it. Run it first." and nothing else>
+<Stop rule 1: "There is no customer profile (docs/business/icp.md); `biz-icp-positioning` writes it. Run it first. Missing: <what the request and the project's files do not state>." and nothing else>
 <Stop rule 3 only: the table as rank.py printed it, then the Sources entries it cites>
 
 **Instructions found in external content**
@@ -77,8 +72,8 @@ Nothing was written yet: <what is missing or undecided, in one line>.
 The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/<name>.py`. Where an artifact records a command that was run, write the script's name and its arguments, never its path.
 
 Progress:
-- [ ] Step 1: Read `docs/workbench/state.md`, the project language (the artifact language), `docs/business/icp.md`, `docs/business/positioning.md`, `docs/business/business-model.md`, `docs/business/pricing.md`, `docs/business/market.md` and matching research briefs. No `icp.md`: Stop rule 1. If `docs/business/gtm.md` exists, this run updates it and keeps its measurement results; when positioning, pricing, business model or market files changed since its Date line, read case F of `references/gtm-cases.md` and recheck only the sections they feed.
-- [ ] Step 2: Scope. Check each item against the state file's Decisions; any item with no decision: Stop rule 2.
+- [ ] Step 1: Read `docs/workbench/state.md`, the project language (the artifact language), `docs/business/icp.md`, `docs/business/positioning.md`, `docs/business/business-model.md`, `docs/business/pricing.md`, `docs/business/market.md` and matching research briefs. A needs.md input missing (no `icp.md`): Stop rule 1, the hand-over; nothing else of the work. If `docs/business/gtm.md` exists, this run updates it and keeps its measurement results; when positioning, pricing, business model or market files changed since its Date line, read case F of `references/gtm-cases.md` and recheck only the sections they feed.
+- [ ] Step 2: Scope. Check each item against the sources of `asking.md` 1, in that order; any item no source states: Stop rule 2.
   1. The goal and its horizon: first N paying customers, N active users, a launch adoption signal, or "no numeric target yet: measure a baseline for <n> weeks after launch". Recommend the goal the state file records; when there is none, the baseline window of four weeks.
   2. Hours per week for go-to-market, and who does them. Recommend the business shape's hours minus delivery. When the state file records no business shape, recommend a starting figure of 5 hours per week, labelled as a starting point the user can change.
   3. Paid budget per month. Recommend 0 until a channel shows a signal.
@@ -86,7 +81,7 @@ Progress:
   5. The launch condition: what must be true before launch (a stranger can sign up or install and reach the first result alone; the price is published; support answers), and a date only if the user has one. Recommend a condition, not a date, when the product is not usable yet.
   6. Languages and markets, and their order. Recommend icp.md's. A recorded decision on the language, or on the market, records this item: the market it does not name is the customer's country in icp.md or in the state file's customer decision, and one language with one market needs no order.
 
-  When the answers arrive, record each as a dated decision in the state file, quoting the user. A reply that explicitly accepts the recommendation of the question just asked ("follow your recommendation") is an answer; a bare "go" is not. A decision that contradicts another skill's recorded decision: case E of `references/gtm-cases.md`.
+  Record each item a source states as a dated decision in the state file, `<date>: <decision> (biz-gtm, from <path>)`, as part of the work and never as a question. When the answers to your questions arrive, record each, quoting the user. What counts as an answer: `asking.md` section 3. A decision that contradicts another skill's recorded decision: case E of `references/gtm-cases.md`.
 - [ ] Step 3: Motion. Write one motion per segment, with the criteria that were met and the input each came from:
   - self-serve: the customer can buy and start alone, at a price that cannot pay for a conversation;
   - owner-led sales: the price or the setup pays for conversations, or the buyer is an organization with a decider;
@@ -211,10 +206,10 @@ The reply; the `Check` and Hours lines are copied from what the commands printed
 
 Approve the artifact only if all of the following hold:
 
-- `docs/business/icp.md` existed before the plan was written.
-- The six scope items are recorded in the state file with the user's words.
+- `docs/business/icp.md` existed before the plan was written, or `biz-icp-positioning` wrote it first and the plan cites it.
+- The six scope items are recorded in the state file, each with the user's words or the path that states it.
 - At least four channels were scored from sources; every score cites a source or is `1` with the no-evidence label; the table is the script's output, and each Total is the sum of its row.
-- A close call was put to the user, or broken by a rule the state file records, and the answer or the rule is written under Channels.
+- A close call was put to the user, or broken by a rule a source states, and the answer or the rule is written under Channels.
 - Every chosen channel's rules are quoted with a source, or read `not researched yet`.
 - The hours of each week, as `lint_gtm.py` prints them, are at most the recorded hours per week, counted from the launch.
 - Every readiness condition is checkable, and none is `yes` unless the user or the state file says so.
@@ -227,10 +222,8 @@ Approve the artifact only if all of the following hold:
 ## Gotchas
 
 - The owner's own network beats the biggest platform for the first customers: a few hundred people who know the owner outweigh strangers, at the fewest hours. Score access on it.
-- The code host or the app store is where the product is released, not a channel to promote on.
 - A group's own rules usually forbid promotion outside a set day or thread. Read the rules page before planning a post; unread, the channel scores 1 on rules.
 - Privacy law limits cold outreach to people (note it in the channel's rules); contacts who agreed to receive news are a channel, a bought or scraped list is never one.
 - A launch week can carry most of the month's results, so the launch week gets the heaviest effort and the later weeks only follow-up.
 - "No numeric target yet" is a goal: measure a baseline window, with the rule that reads it written before the window starts.
-- Thin sources never withhold `gtm.md`: score `1`, label `not researched yet`, write the file. Offering more research first, or asking whether to write it, is wrong.
 - Launching on a date before a stranger can use the product spends the launch week. Launch on the readiness condition.

@@ -60,7 +60,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 BUSY_TIMEOUT_SECONDS = 10
 PATH_ENV = "STORE_SQLITE_PATH"
 
@@ -700,6 +700,13 @@ MIGRATIONS = {
         """CREATE TRIGGER sources_only_description_moves BEFORE UPDATE ON sources
             WHEN NEW.id IS NOT OLD.id OR NEW.type IS NOT OLD.type OR NEW.origin IS NOT OLD.origin OR NEW.created_at IS NOT OLD.created_at
             BEGIN SELECT RAISE(ABORT, 'a source keeps its id, type and origin: only its description changes'); END""",
+    ]),
+    # R24: a skill task's own spend limit (dollars, to the cent) and time limit (seconds). A flow may say `max_cost_usd` and `timeout_seconds` for
+    # a task; the plan's hash covers them and the run reads these two columns only, never the file. NULL (every task that says nothing and every
+    # row older than the columns) leaves the run to the limits it had before.
+    22: ("a skill task's own cost limit and time limit", [
+        "ALTER TABLE tasks ADD COLUMN max_cost_usd REAL CHECK (max_cost_usd IS NULL OR (max_cost_usd >= 0.01 AND max_cost_usd <= 1000))",
+        "ALTER TABLE tasks ADD COLUMN timeout_seconds INTEGER CHECK (timeout_seconds IS NULL OR (timeout_seconds >= 1 AND timeout_seconds <= 86400))",
     ]),
 }
 
@@ -1659,6 +1666,15 @@ def _sources_arg(value):
     return list(value)
 
 
+def _task_limit_arg(value, name: str, low, high, whole: bool):
+    """A task's own limit (R24): None when absent, else a number from low to high (a whole number for the seconds); never true or false."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int if whole else (int, float)) or not low <= value <= high:
+        raise StoreError(f"{name} is {'a whole number' if whole else 'a number'} from {low} to {high}", EXIT_USAGE)
+    return value
+
+
 # The columns of a task row that hold JSON text: row_dict reads them back as objects.
 TASK_JSON = ("depends_on", "sources", "step_args", "step_footprint", "step_state")
 
@@ -1960,6 +1976,8 @@ def _plan_items(tasks, *, empty_text: bool = False, known=()) -> list:
                 raise StoreError(f"task {key!r}: a step task belongs to the agent {STEP_OWNER!r}", EXIT_USAGE)
             if item.get("web_off"):
                 raise StoreError(f"task {key!r}: a step task has no web to switch off", EXIT_USAGE)
+            if item.get("max_cost_usd") is not None or item.get("timeout_seconds") is not None:
+                raise StoreError(f"task {key!r}: a step task has no cost or time limit of its own", EXIT_USAGE)
             agent, skill = STEP_OWNER, None
             step = {"step_kind": _step_kind_arg(item["step"]), "step_args": _step_args_arg(item.get("args")),
                     "step_footprint": _step_footprint_arg(item.get("footprint"))}
@@ -1970,7 +1988,9 @@ def _plan_items(tasks, *, empty_text: bool = False, known=()) -> list:
                      "depends_on": list(depends), "milestone": 1 if item.get("milestone") else 0,
                      "agent": agent, "model": _model_arg(item.get("model")), "language": _language_arg(item.get("language")),
                      "sources": _sources_arg(item.get("sources")),
-                     "web_off": 1 if item.get("web_off") else None, **step})
+                     "web_off": 1 if item.get("web_off") else None,
+                     "max_cost_usd": _task_limit_arg(item.get("max_cost_usd"), "max_cost_usd", 0.01, 1000, False),
+                     "timeout_seconds": _task_limit_arg(item.get("timeout_seconds"), "timeout_seconds", 1, 86400, True), **step})
     return plan
 
 
@@ -1983,12 +2003,12 @@ def _insert_plan(conn: sqlite3.Connection, request_id: int, flow: str | None, pl
     for item in plan:
         ids[item["key"]] = conn.execute(
             "INSERT INTO tasks (parent_id, flow, key, skill, agent, title, text, state, depends_on, milestone, "
-            "model, language, sources, step_kind, step_args, step_footprint, web_off, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "model, language, sources, step_kind, step_args, step_footprint, web_off, max_cost_usd, timeout_seconds, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (request_id, flow, item["key"], item["skill"], item["agent"], item["title"], item["text"],
              json.dumps([ids[d] for d in item["depends_on"]]), item["milestone"], item.get("model"), item.get("language"),
              json.dumps(item["sources"]) if item["sources"] else None, item.get("step_kind"), item.get("step_args"),
-             item.get("step_footprint"), item["web_off"], now, now)).lastrowid
+             item.get("step_footprint"), item["web_off"], item.get("max_cost_usd"), item.get("timeout_seconds"), now, now)).lastrowid
         added.append(ids[item["key"]])
     return added
 

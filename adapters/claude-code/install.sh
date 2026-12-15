@@ -14,12 +14,13 @@
 # When the linked folder is not picked up, load the build for one session instead:
 #   claude --plugin-dir adapters/claude-code/build/<pack>
 # The skill listing: Claude Code lists skills within a character budget, SLASH_COMMAND_TOOL_CHAR_BUDGET,
-# and lists those past it by name only. The install computes the budget the pack needs and, by
-# default (--listing-budget print), prints the line to add and the file it goes in, writing nothing.
-# --listing-budget write merges it into the settings file of --settings-scope, with a backup:
-# project (<dir>/.claude/settings.json, the default) or local (<dir>/.claude/settings.local.json),
-# both with --project <dir>; user (~/.claude/settings.json) only when named. --uninstall puts back
-# what it wrote, where the value is still the one written. See listing_budget.py --help.
+# and lists those past it by name only. The install computes the budget the pack needs (at least 200000)
+# and, by default (--listing-budget write), merges it into a settings file, with a backup, never lowering
+# a larger value: with --project <dir>, <dir>/.claude/settings.json (--settings-scope project, the default
+# then; local is <dir>/.claude/settings.local.json); without --project, ~/.claude/settings.json (user).
+# --listing-budget print prints the line to add and the file it goes in and writes nothing; skip leaves
+# the budget out. --uninstall puts back what it wrote, where the value is still the one written.
+# See listing_budget.py --help.
 # Exit codes: 0 ok, 1 the target exists and is not this installer's, or a settings file was
 # refused, 2 usage error.
 set -euo pipefail
@@ -28,7 +29,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 SKILLS_HOME="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
 TARGET="$SKILLS_HOME/openhora"
 BUDGET="$HERE/listing_budget.py"
-PACK="default" DRY=0 UNINSTALL=0 BUDGET_MODE="print" SCOPE="project" PROJECT=""
+PACK="default" DRY=0 UNINSTALL=0 BUDGET_MODE="write" SCOPE="" PROJECT=""
 need() { [[ $# -ge 2 ]] || { echo "Error: $1 needs a value. See --help." >&2; exit 2; }; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -38,10 +39,13 @@ while [[ $# -gt 0 ]]; do
     --listing-budget) need "$@"; BUDGET_MODE="$2"; shift 2 ;;
     --settings-scope) need "$@"; SCOPE="$2"; shift 2 ;;
     --project) need "$@"; PROJECT="$2"; shift 2 ;;
-    --help|-h) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help|-h) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Error: unknown option '$1'. See --help." >&2; exit 2 ;;
   esac
 done
+if [[ -z "$SCOPE" ]]; then
+  if [[ -n "$PROJECT" ]]; then SCOPE="project"; else SCOPE="user"; fi
+fi
 case "$BUDGET_MODE" in print|write|skip) ;; *) echo "Error: --listing-budget takes print, write or skip. See --help." >&2; exit 2 ;; esac
 case "$SCOPE" in project|local|user) ;; *) echo "Error: --settings-scope takes project, local or user. See --help." >&2; exit 2 ;; esac
 if [[ $BUDGET_MODE == write && $SCOPE != user && -z "$PROJECT" ]]; then

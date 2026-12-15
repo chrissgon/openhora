@@ -208,6 +208,10 @@ RUNTIME_OUTSIDE = ("providers/resolve.py", "providers/store/", "providers/secret
 # the skill the file belongs to.
 ALLOWED = (
     # layer 1, skills: its own folder, and providers only through the resolver (gap A11)
+    # verify.py of core-orchestrator runs brand-profile's check_profile.py for its `names:` line (a script run, not the
+    # skill invoked: sizing-spec 2.8 item 11); no other skill script reaches another skill's
+    ("skills/core-orchestrator/scripts/verify.py", ("{own}", "providers/resolve.py",
+                                                    "skills/brand-profile/scripts/check_profile.py")),
     ("skills/*/scripts/**", ("{own}", "providers/resolve.py")),
     # layers 2 and 3 follow nothing above them: never the lab, the runtime, the adapters, scripts/ (gap A17)
     ("providers/**", ("providers/",)),
@@ -234,8 +238,8 @@ ALLOWED = (
     # resolver of providers (the one function that runs a messenger provider's verb), never ops.py
     ("runtime/messaging.py", ("runtime/ops.py", "runtime/shell_kit.py", "runtime/messaging_*.py")),
     # (ATT-1b: the modules also read runtime/attachments.py, the limits, sentences and folders of the files a sender sends: pure helpers and the one fetch lock,
-    # which reach the intake and the sources inside runtime/, never the operations layer; RM-1: and runtime/reminders.py, the pure words of a reminder; LR-1: and runtime/phrases.py, the table of sentences in the project's language; NR-1: and runtime/natural.py, a line in the person's own words matched to a reminder operation by code; NR-5: and runtime/natural_writes.py, the pure reading of a line that asks for a write to the person's accounts; S2: and runtime/card_words.py, the pure reading of a line that is an approve or reject word; S5: and runtime/greeting.py, the pure reading of a line that is a greeting or a help form; S10: and runtime/phone_refusal.py, the plain sentence of a refusal on a phone; S14: and runtime/phone_errors.py, the operations layer's errors told in the language, and runtime/phone_questions.py, a question cleaned as a phone shows it; S41-2: and runtime/turn_order.py, the precedence table, pure data; ANY-QUESTION: and runtime/line_card.py, the card a line is about, set on the line's thread)
-    ("runtime/messaging_*.py", ("runtime/messaging_*.py", "runtime/shell_kit.py", "runtime/attachments.py", "runtime/reminders.py", "runtime/phrases.py", "runtime/natural.py", "runtime/natural_time.py", "runtime/natural_writes.py", "runtime/drafts.py", "runtime/card_words.py", "runtime/command_words.py", "runtime/greeting.py", "runtime/phone_refusal.py", "runtime/phone_errors.py", "runtime/phone_questions.py", "runtime/phone_delete.py", "runtime/line_stage.py", "runtime/line_card.py", "runtime/turn_order.py", "providers/resolve.py", "scripts/redact.py")),
+    # which reach the intake and the sources inside runtime/, never the operations layer; RM-1: and runtime/reminders.py, the pure words of a reminder; LR-1: and runtime/phrases.py, the table of sentences in the project's language; NR-1: and runtime/natural.py, a line in the person's own words matched to a reminder operation by code; NR-5: and runtime/natural_writes.py, the pure reading of a line that asks for a write to the person's accounts; S2: and runtime/card_words.py, the pure reading of a line that is an approve or reject word; S5: and runtime/greeting.py, the pure reading of a line that is a greeting or a help form; S10: and runtime/phone_refusal.py, the plain sentence of a refusal on a phone; S14: and runtime/phone_errors.py, the operations layer's errors told in the language, and runtime/phone_questions.py, a question cleaned as a phone shows it; S41-2: and runtime/turn_order.py, the precedence table, pure data; ANY-QUESTION: and runtime/line_card.py, the card a line is about, set on the line's thread); PB18: and runtime/publish_notice.py, the closed record a scheduled publication leaves (read and checked, never the post), which messaging_publish.py sends as a notice
+    ("runtime/messaging_*.py", ("runtime/messaging_*.py", "runtime/shell_kit.py", "runtime/attachments.py", "runtime/reminders.py", "runtime/publish_notice.py", "runtime/phrases.py", "runtime/natural.py", "runtime/natural_time.py", "runtime/natural_writes.py", "runtime/drafts.py", "runtime/card_words.py", "runtime/command_words.py", "runtime/greeting.py", "runtime/phone_refusal.py", "runtime/phone_errors.py", "runtime/phone_questions.py", "runtime/phone_delete.py", "runtime/line_stage.py", "runtime/line_card.py", "runtime/turn_order.py", "providers/resolve.py", "scripts/redact.py")),
     # the handlers: the resolver of providers and the shell's verbs, nothing imported from runtime/
     # a handler reaches the resolver, the terminal shell, the shared credential formats and its sibling handlers
     ("runtime/handlers/*.py", ("providers/resolve.py", "runtime/cli.py", "scripts/redact.py", "runtime/handlers/")),
@@ -278,6 +282,11 @@ TOLERATED = {
 
 # Paths the scan finds that are not a dependency: (file, target) -> why.
 NOT_A_DEPENDENCY = {
+    ("skills/core-project-init/scripts/init_project.py", "skills/core-orchestrator/scripts/gate.py"):
+        "the script checks that the file exists to record the workbench root in the state file; nothing is loaded or run",
+    ("skills/core-orchestrator/scripts/gate.py", "scripts/evidence.py"):
+        "the gate checks that the file exists to find the workbench root it prints for the record of a skill use; "
+        "nothing is loaded or run",
     ("skills/mkt-publish/scripts/payload.py", "providers/secrets/resolver.py"):
         "the script hashes that file into the scheduled job's snapshot (the integrity record of what the job will "
         "run); nothing is loaded or run",

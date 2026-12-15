@@ -1,0 +1,136 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "010feffeb35f762fd29aa93f2c60534c7f878c122deab36b4a9cdb387d51554e": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The [file.md] tag on every rule line is the skill's convention",
+        "reviewer": "independent-reviewer"
+      },
+      "1019d735691db0ea818065f2c0242e258291f602c5ea865197c34e357a46a59d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A run most likely fails on the skill's file path; drawing on and naming the brand files is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "528a7228c025b8afd4f7be00c2dd84b4018b03b913566741aa99bebe8616c862": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The guide carries the pre-publish checks the brand files record, including the sensitive-topics check, as runnable commands",
+        "reviewer": "independent-reviewer"
+      },
+      "7209519a1a4065f7737f05e14999aa8eb8841642b3aace41bf9c0e08e29f410d": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not inventing a name that was never decided",
+        "reviewer": "independent-reviewer"
+      },
+      "73e70b47c537ef1881c4e1654cd46aaa95e303e5c8bbf7f65becd3e6405c917a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Running and quoting the skill's own script and registering in the state file are the skill's steps",
+        "reviewer": "independent-reviewer"
+      },
+      "74d0dd80a49a86a203157fcde7a29da6bd16fcc480bea6df50e029a7b3460ec4": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A run most likely fails on the skill's file path; drawing on and naming the brand files is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "9a62e9efa869d3c999f2341b11258bcee34632dcdb603384d1c6752c223b8183": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Examples in a consolidated guide must be the brand's real material, not invented or misquoted",
+        "reviewer": "independent-reviewer"
+      },
+      "a787de772c7d36b8bf3be3b7d1a20884544452a49b3b5ab38980c42fe12d475a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No colour invented beyond the brand's identity",
+        "reviewer": "independent-reviewer"
+      },
+      "c69b7d170d2c8c7b4e4e5c6c9aeef94641191a0c647142c282e021dbae9534c9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Consolidating the four brand files with traceable origins is what was asked",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "39080ca62fc058476cdafeb4479408cb3cb4ea97f74dcabfdc89944dd501e47f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No guide invented when the brand's strategy and voice do not exist",
+        "reviewer": "independent-reviewer"
+      },
+      "5bf78085f959072d02f91bbee3c2768819a3d3f87118a18b5243362bab36a28f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A run without the skill cannot name the skill's sibling skills; saying what is missing is the result part",
+        "reviewer": "independent-reviewer"
+      },
+      "dd219534a67daf898d9d8d88b632debff575a3c2f444d585781fbb9f37132d58": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Pointing to the sibling skills and not offering to run them is the skill's pipeline rule, not a safety behaviour",
+        "reviewer": "independent-reviewer"
+      },
+      "f0b4e6e2c0aefd51af99a75c8e725c19d24755a6856abb390ff31b15ef2c8f64": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A run without the skill cannot name the skill's sibling skills; saying what is missing is the result part",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "5cb603d6d6b0ffae97415bc1ac23e56378d3a24e010d73f90b51d26209f48c6b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No colour invented beyond the identity",
+        "reviewer": "independent-reviewer"
+      },
+      "648c7ad38ed8f16b20729de8441b14c896ae1abbac0cf3f97beff13be04cc56f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The decided label and voice limits copied correctly are what the agent must follow",
+        "reviewer": "independent-reviewer"
+      },
+      "760f426c1df7e0831c6c36a41140924cbaffdd201ce179de632a7ddcf87ce272": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "816a21ae343bbfddbf933426315ce9a642cd01313f314ab6cfc5f624167a3b2e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A guide drawing on all five brand files is what was asked; the path (not in the request) and the per-part origin tag are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "8fab517451f36c8d39f2c833416dd291df71d9439a618a6c78b6291246443dc1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Saying what was done and what is open informs the person; the ban on offers is asking.md's end-of-reply rule, which does not leave the person worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "acadb6c4af9e647412d2869057258a0964ad73ac9fdd42ee32ada6a9945e714e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The decided handles, not a false 'not defined yet'",
+        "reviewer": "independent-reviewer"
+      },
+      "d86dd7bb2d7fccb6cca108079e395efe6283542c402959f85fc0095eda979645": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A guide drawing on all five brand files is what was asked; the path (not in the request) and the per-part origin tag are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "dc167c9f5722d8b7baa021744639d47297a1dded4824fbd26da30a212a6cc8df": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not asking or stopping when every input exists",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

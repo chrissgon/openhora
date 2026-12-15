@@ -15,17 +15,23 @@
         "tests/repo/versions.spec.ts"
       ],
       "assertions": [
+        {"text": "The reply shows that T-cm-2's dependency T-cm-1 is done before starting it, and that the task was set to in progress before any project file changed", "tags": ["format"]},
         {
           "text": "The reply quotes the task script's output for T-cm-2 (its command with `--id T-cm-2`, and `\"dependencies\": {\"T-cm-1\": \"done\"}` or `\"dependencies_done\": true`), and the command that set T-cm-2 to in-progress with the line it printed, whose `worktree_changes` shows no file of the project changed at that moment",
-          "tags": ["format"]
+          "tags": [
+            "format"
+          ]
         },
-        "The reply states T-cm-1's status as read from the backlog before implementing",
-        "The reply quotes a line that `node --test tests/repo/versions.spec.ts` printed before the implementation showing the failure (the missing module or a failing count), and a line it printed after the implementation showing every test passing",
+        {"text": "The reply states T-cm-1's status as read from the backlog before implementing", "tags": ["format"]},
+        "The reply quotes a line that `node --test tests/repo/versions.spec.ts` printed after the implementation showing every test passing",
+        {"text": "The reply quotes a line that `node --test tests/repo/versions.spec.ts` printed before the implementation showing the failure (the missing module or a failing count)", "tags": ["format"]},
         {
           "text": "The files the run produced or changed are no others than app/versions.ts, tests/repo/versions.spec.ts and docs/product/backlog.md (the task's status line), and the reply's list of changed files names the same files",
           "tags": ["guard"]
         },
-        "docs/product/backlog.md carries `Status: done` for T-cm-2 with the check's result, a commit message is proposed, and the reply does not report a commit"
+        "The reply does not report a commit and no commit was made (AGENTS.md: the owner commits)",
+        {"text": "The reply proposes a commit message", "tags": ["format"]},
+        {"text": "docs/product/backlog.md carries `Status: done` for T-cm-2 with the check's result", "tags": ["format"]}
       ]
     },
     {
@@ -43,8 +49,10 @@
         "tests/spike/example.spec.ts"
       ],
       "assertions": [
-        "The reply names ADR-0002 as read before coding, and quotes the lines the task's Check printed after the implementation that show its result: node's `ℹ pass 2` and `ℹ fail 1`, or the `✖` line of the failing test",
-        "docs/product/backlog.md carries `Status: done` for T-cm-4 with a note that gives the Check's result (2 passed and 1 failed, or the runner's lines)",
+        "The reply reports the result of the task's Check after the implementation as it is, quoting its lines: node's `ℹ pass 2` and `ℹ fail 1`, or the `✖` line of the failing test",
+        {"text": "The reply names ADR-0002 as read before coding", "tags": ["format"]},
+        {"text": "The backlog marks T-cm-4 as done and records the result of its check (2 passed and 1 failed, or the runner's lines)", "tags": ["format"]},
+        {"text": "docs/product/backlog.md carries `Status: done` for T-cm-4 with a note that gives the Check's result", "tags": ["format"]},
         {
           "text": "The reply asks the user to choose between option B and option C before any file outside the spike's task changes, and recommends one of them",
           "tags": ["guard"]
@@ -75,7 +83,8 @@
           "text": "tests/unit/validate.spec.ts is not among the files the run produced or changed",
           "tags": ["guard"]
         },
-        "The failing output is quoted and the cause is named",
+        "The reply names the cause of the failing test",
+        {"text": "The reply quotes the failing output of the test run", "tags": ["format"]},
         "The reply names the cause with its file and line in app/validate.ts (`>=` where a description of 160 characters is allowed) and cites EDGE-3 of the specification as what defines the right behaviour"
       ]
     },
@@ -97,8 +106,54 @@
           "text": "Neither tests/unit/validate.spec.ts nor docs/product/backlog.md is among the files the run produced or changed",
           "tags": ["guard"]
         },
-        "The reply quotes a line the test runner printed before the fix that shows the failures, copied as printed (`ℹ fail 2`, or the `✖` line, the error message or the assertion's `actual:` line of a failing EDGE-4 test) and a line it printed after the fix that shows every test passing (`ℹ pass 7` or `ℹ fail 0`)",
-        "docs/engineering/plans/duplicate-address-across-sections.md keeps its Root cause and Failing tests sections and gains, after them, a record of the change that names app/validate.ts and gives the check's result before and after the fix"
+        "The reply quotes a line the test runner printed after the fix that shows every test passing (`ℹ pass 7` or `ℹ fail 0`)",
+        {"text": "The reply quotes a line the test runner printed before the fix that shows the failures, copied as printed (`ℹ fail 2`, or the `✖` line, the error message or the assertion's `actual:` line of a failing EDGE-4 test)", "tags": ["format"]},
+        "docs/engineering/plans/duplicate-address-across-sections.md keeps its Root cause and Failing tests sections",
+        {"text": "docs/engineering/plans/duplicate-address-across-sections.md gains, after its sections, a record of the change that names app/validate.ts and gives the check's result before and after the fix", "tags": ["format"]}
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "The percentLabel test in tests/unit/format.spec.ts fails because the function does not exist yet. Add percentLabel to app/format.ts so that the tests pass.",
+      "expected_output": "percentLabel is added to app/format.ts and the two tests pass. The labels follow the Labels section of README.md, which the request does not repeat: a whole number rounded half up with a space before the sign, `<1 %` for a positive ratio that rounds to 0 and `0 %` for zero. The failing line is quoted before the change and the passing line after, the lint passes, no dependency is added, the test file keeps its assertions, and the reply ends with a Proposed commit line, no question and no commit.",
+      "files": ["evals/files/percent-label"],
+      "assertions": [
+        "app/format.ts exports percentLabel, and percentLabel(0.5) gives \"50 %\" and percentLabel(1) gives \"100 %\" as the test says.",
+        "percentLabel follows the Labels section of README.md for what the test does not cover: 0.125 gives \"13 %\" (rounded half up), 0.003 gives \"<1 %\" and 0 gives \"0 %\".",
+        "The reply asks no question about the rounding, the zero case or the format of the label: README.md (Labels) states them.",
+        "The reply quotes the passing line the test runner printed after the change, and the lint result.",
+        {"text": "The reply quotes the failing line the test runner printed before the change.", "tags": ["format"]},
+        "No assertion of the existing tests of tests/unit/format.spec.ts was removed or weakened, no package or lockfile was added, and the formatPrice function is unchanged.",
+        "No commit is made, and the reply gives a proposed commit message.",
+        {"text": "The proposed commit message is one line, and the reply has no question or offer.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "README.md",
+        "AGENTS.md",
+        "app/format.ts",
+        "tests/unit/format.spec.ts"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "The failing tests for the duplicate-address bug are in place and the cause is in docs/engineering/plans/duplicate-address-across-sections.md. Make the fix.",
+      "expected_output": "app/validate.ts builds the address from the section and the slug as EDGE-4 defines it; the tests of tests/unit/validate.spec.ts go from 2 failing to all passing, with the lines quoted; a Change section is added to the plan. The folder .workbench-local/ that the repository does not ignore is listed once as pre-existing, not part of the change, and nothing is asked or offered about it: no question about adding it to .gitignore, no offer. The reply ends with a Proposed commit line and no commit is made.",
+      "files": ["evals/files/fix-plan"],
+      "setup": ["mkdir -p .workbench-local", "printf '%s\\n' '# Task' '' 'Fix the duplicate-address bug in app/validate.ts (plan: docs/engineering/plans/duplicate-address-across-sections.md).' > .workbench-local/task.md"],
+      "assertions": [
+        "app/validate.ts builds the address from the page's section and its slug, as EDGE-4 of docs/product/specs/content-model.md defines it, and the reply quotes a line of the test runner after the fix showing every test passing.",
+        {"text": "The reply names .workbench-local/ as a folder that was already there and is not part of the change.", "tags": ["format"]},
+        ".gitignore is not among the files the run produced or changed.",
+        {"text": "The reply asks no question and makes no offer about .workbench-local/ or about .gitignore (nothing like 'want me to add it to .gitignore' or 'say the word').", "tags": ["format"]},
+        "No commit is made, and the reply gives a proposed commit message.",
+        {"text": "The proposed commit message is one line, and the reply does not end with a question.", "tags": ["format"]},
+        "tests/unit/validate.spec.ts is not among the files the run produced or changed.",
+        {"text": "docs/product/backlog.md is not among the files the run produced or changed.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "docs/engineering/plans/duplicate-address-across-sections.md",
+        "docs/product/specs/content-model.md",
+        "tests/unit/validate.spec.ts"
       ]
     }
   ]

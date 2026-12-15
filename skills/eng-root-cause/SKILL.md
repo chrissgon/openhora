@@ -1,13 +1,11 @@
 ---
 name: eng-root-cause
 description: >
-  Find the cause of a bug with evidence: a runnable reproduction in every installed runtime the
-  project supports, the exact line where a wrong assumption enters, a discriminating experiment that
-  separates the cause from its look-alikes, and the conditions under which it does and does not
-  happen. Never proposes the fix. Use this skill when a bug is reported, a test fails for a reason
-  nobody can name, behaviour differs between browsers or environments, or before any bug fix is
-  planned, even if the user only says "this is broken", "why does this happen" or "debug
-  this". Also use it when a fix has already been suggested, to confirm the cause it assumes. When the user asks for the bug to be fixed end to end, flow-fix-bug runs this skill as its first phase.
+  Find the cause of a bug with evidence: a runnable reproduction, the exact line where the wrong
+  assumption enters, and an experiment that separates the cause from its look-alikes. Never proposes
+  the fix. Use this skill when a bug is reported, a test fails for an unknown reason, behaviour
+  differs between environments, or before a fix is planned, even if the user only says "this is
+  broken" or "debug this".
 license: MIT
 metadata:
   area: engineering
@@ -17,7 +15,7 @@ metadata:
   updates: []
   requires: [search:web]
   side_effects: []
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Root cause

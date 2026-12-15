@@ -2,15 +2,10 @@
 name: eng-integration-tests
 description: >
   Test an implemented change through the assembled system the user runs (the built output, the
-  real loader, the served page, the service with its real dependencies), covering the new
-  behaviour, the states around it, the hostile conditions the decision record accepted, and
-  the behaviours to preserve, then prove the tests catch the problem by running them against
-  the code before the change. Use this skill after eng-implement, when a behaviour only exists
-  when parts work together (markup inserted after load, a request through the whole stack, a
-  plugin in a host), even if the user only says "test it end to end", "e2e" or "add
-  integration tests". Also use it when someone asks for integration tests of a feature that is
-  not built yet: it then writes no test at all and says that failing unit tests
-  (eng-unit-tests) come first.
+  served page, the service with its real dependencies), and prove the tests catch the problem by
+  running them against the code before the change. Use this skill after eng-implement, when a
+  behaviour only exists when parts work together, or when the user says "test it end to end", "e2e"
+  or "add integration tests".
 license: MIT
 metadata:
   area: engineering
@@ -20,7 +15,7 @@ metadata:
   updates: [docs/engineering/plans/<task>.md]
   requires: []
   side_effects: []
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Integration tests

@@ -7,4 +7,4 @@ One YAML file per core agent, named `<agent-name>.yaml` after the file in `agent
 tools: Read, Grep, Glob
 ```
 
-The overrides that ship today set `tools`, and one of them `permissionMode`; none sets a model. Another Claude Code frontmatter key is added the same way when an agent needs it.
+The overrides that ship today set `tools`, and one of them `permissionMode`; `reviewer.yaml` also sets `model: sonnet`, the cheaper model the core asks for its review at the level `large`. Another Claude Code frontmatter key is added the same way when an agent needs it.

@@ -343,7 +343,7 @@ To verify 7: the size of the published image (estimated at 1 to 2 GB, not measur
 | Status: a band, a cause, a gate and a score for every model that has evidence, by the same rules (`as_reference` line 1095, `skill_band` line 1965; the per-model loop at line 2074) | exists | `evals/eval_status.py` |
 | Gate, completion, Y-change count and stored gate selected per model; checked against a golden `status` output | new (P2c) | `evals/eval_status.py` (`y_changes_since`, line 1888) |
 | Baseline per model: `--baseline-on <model>` runs it; `baseline_lines` reads the lines of the model it is given (line 1107) | exists | `evals/eval_run.py` (option parsed at line 551), `evals/eval_status.py` |
-| Gate, threshold, tolerance, runs, baseline runs, margin | exists | `evals/eval-gate.json` (`threshold` 0.8, `strong_tolerance` 0.05, `runs` 3, `baseline_runs` 1) |
+| Gate, threshold, tolerance, runs, baseline runs, margin | exists | `evals/eval-gate.json` (`threshold` 0.8, `strong_tolerance` 0.05, `runs` 3, `baseline_runs` 3) |
 | The fixed grader, the measurement version, the floor, the fingerprint, the epochs | exists | `evals/eval-gate.json`; `FINGERPRINT_FILES` (`evals/eval_status.py`, line 557) |
 | Local evidence: each person's own tests of any model, kept outside the workbench checkout so `git pull` never conflicts, and outside the sources folder; they feed only that person's `auto` and may release a run unattended for that person; a locally built image yields local-only evidence | new (P2b) | a folder outside the checkout (not named by the spec) |
 | The proof check compares the local image with the published digest | new (P2d) | `runtime/proof.py` (`checks`, line 104) |

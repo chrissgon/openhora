@@ -17,7 +17,7 @@ import pytest
 import phrase_kit as pk
 import standin_tree as st
 from test_channel_grants import accept
-from test_publish_post import CONTENT, approve, confirmed, content_file, opened, posts, world  # noqa: F401  (the post world of test_publish_post.py)
+from test_publish_post import CONTENT, approve, confirmed, content_file, fire, opened, posts, scheduled_jobs, world  # noqa: F401  (the post world of test_publish_post.py)
 
 ops = st.load("ops")
 operations = st.load("operations")
@@ -56,10 +56,12 @@ def test_a_post_without_an_image_is_approved_on_messaging_after_the_grant_with_i
     assert [w["group"] for w in accepted["widened"]] == ["approve-effect-publish"] and "post" in accepted["widened"][0]["means"]
     assert has_label(card_of(world, item))
     done = approve(world, item, "messaging")
-    assert done["task_state"] == "done" and len(confirmed(world)) == 1 and len(posts(world)) == 1
+    assert done["task_state"] == "done" and done["result"]["scheduled"] is True
+    assert confirmed(world) == [] and posts(world) == [] and len(scheduled_jobs(world)) == 1, "approving scheduled the post (PB18) and published nothing"
     with pytest.raises(ops.OpsError):
         approve(world, item, "messaging")
-    assert len(posts(world)) == 1, "published once"
+    assert len(scheduled_jobs(world)) == 1, "scheduled once"
+    assert fire(world) == 0 and len(confirmed(world)) == 1 and len(posts(world)) == 1, "the job at the slot published it once"
 
 
 def test_a_post_with_an_image_is_not_approvable_on_messaging_even_with_the_group_granted(world):  # noqa: F811
@@ -79,4 +81,5 @@ def test_a_post_with_an_image_is_not_approvable_on_messaging_even_with_the_group
         assert ops.say(world["path"], f"/approve {item['id']} {item['payload_sha256']}", channel=channel, sender=("telegram:830461975213" if channel == "messaging" else None))["reply"].startswith("error: ")
     assert posts(world) == [] and ops.pending(world["path"], item["id"])["status"] == "open"
     done = approve(world, item, "terminal")
-    assert done["task_state"] == "done" and len(posts(world)) == 1
+    assert done["task_state"] == "done" and posts(world) == [] and len(scheduled_jobs(world)) == 1
+    assert fire(world) == 0 and len(posts(world)) == 1

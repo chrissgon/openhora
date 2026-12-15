@@ -1,15 +1,11 @@
 ---
 name: core-critique
 description: >
-  Adversarially review a plan, proposal, artifact or proposed solution before anyone acts on
-  it: find the concrete ways it fails, each with a trigger, an impact and a test or
-  mitigation, and give a verdict with conditions. Use this skill when the user asks for a
-  critique, a review of a plan or specification before it is built, a stress test, a devil's
-  advocate, "poke holes in this", "what could go wrong", or a second opinion on a business
-  model, a PRD, a spec, a design, a launch plan, an AI feature or a bug-fix approach, including
-  a plan of one line typed in the message with no file; and as the review step of flows before
-  implementation or publication. Not for reviewing code diffs
-  (that is eng-code-review) or for resolving open decisions (that is core-clarify).
+  Adversarially review a plan, proposal or artifact before anyone acts on it: concrete failures,
+  each with trigger, impact and a test or mitigation, and a verdict with conditions. Use this skill
+  when the user asks for a critique, a stress test, "poke holes in this", "what could go wrong" or a
+  second opinion on a plan, spec or design, even a one-line plan. Not for code diffs
+  (eng-code-review) or open decisions (core-clarify).
 license: MIT
 metadata:
   area: core
@@ -19,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "2.3.0"
+  version: "2.4.0"
 ---
 
 # Critique
