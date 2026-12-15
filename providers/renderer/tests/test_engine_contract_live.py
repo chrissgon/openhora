@@ -551,7 +551,7 @@ def test_f17_the_looks_are_one_sha256_at_four_and_at_two_cpus_name_their_spans_a
     rendered at 4 and at 2 cpus: one sha256 (C9). The answer's `lut_grades_drawn` is what `_edl.resolve_lut_grades` makes of the documents, and the picture's row holds `sha256` (the
     graded file) and `source_sha256`; the first equals what the image's own ffmpeg makes of the source with the host's cube (`_lut_grade`), the second is the source's. `lut_files` is the
     sha256 of the host's own cubes and masks. The same case without a look draws a different video, and a render with only `g1` is checked two ways (C5). The band
-    (`lab.band` against `C.expected_sources`, as F12 reads it) proves that no frame outside g1 was moved or replaced; the md5 of the decoded frames shows that at least one frame inside g1
+    (`lab.band` against `C.expected_sources`, as F12 reads it) proves that no frame outside g1's rows and the frames a beat or a transition is drawn on (the answer's `beats_drawn` and `transitions_drawn`: on those the band is hidden, as in F14) was moved or replaced; the md5 of the decoded frames shows that at least one frame inside g1
     differs from the plain render's, so the look drew. Pixels outside g1 are not compared: the output is lossy H.264, so frames after a changed one are predicted from it and differ too.
     The pixel-exact locality (every frame outside the span equals the render without it) is proven offline on the host's ffmpeg by `test_lut_grades_compose.py`
     (`test_c5_frames_outside_the_span_are_the_frames_of_the_render_without_it_and_the_ones_inside_differ`)."""
@@ -594,9 +594,12 @@ def test_f17_the_looks_are_one_sha256_at_four_and_at_two_cpus_name_their_spans_a
     assert span.rc == 0, (span.out, span.err[-2000:])
     inside = {f for r in span.out["lut_grades_drawn"] if r["id"] == "g1" for f in range(r["start_frame"], r["end_frame"])}
     assert inside and [r["id"] for r in span.out["lut_grades_drawn"] if "slot" not in r] == ["g1"]
+    drawn_on = {f for r in span.out["beats_drawn"] + span.out.get("transitions_drawn", []) for f in range(r["start_frame"], r["end_frame"])}      # the frames a beat or a transition is drawn on hide the band
+    assert drawn_on, "the span render draws the cutaway: its frames are in the answer"
+    hidden = inside | drawn_on
     assert C.unzoomed_ranges(doc) == list(range(len(doc["kept"])))      # a zoomed range scales the band: the frames could not be read exactly
     got, want = lab.band(Path(span.out["path"])), C.expected_sources(doc["kept"])
-    assert len(got) == doc["out_frames"] and [f for f in range(len(got)) if f not in inside and got[f] != want[f]] == []      # outside g1 every frame is the source frame the kept ranges name
+    assert len(got) == doc["out_frames"] and [f for f in range(len(got)) if f not in hidden and got[f] != want[f]] == []      # outside g1 and what is drawn on, every frame is the source frame the kept ranges name
     md5 = [C.decoded_frames(lab.runner(), Path(r.out["path"]).name, Path(r.out["path"]).parent) for r in (span, plain)]      # the md5 of every decoded frame, in the image
     got, base = md5
     assert any(got[f] != base[f] for f in inside)      # inside g1 the look changes the picture
