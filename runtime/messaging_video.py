@@ -18,7 +18,8 @@ The order, for a video that arrives (each step before the next; nothing is fetch
   3. `fetch`, in a job: one incoming folder, one fetch at a time, the provider's file taken at its word only after `Attachments.left_as_told`, the recording kept by
      `video-phone-in`, the incoming folder removed whatever happens;
   4. `choose`: the caption names a post, or the numbered list is sent and `line` reads the number (held in memory for an hour);
-  5. `start` and `started`: the video runs to the caption review and its words go back to the chat of the sender who sent the recording.
+  5. `start` and `started`: the recording checklist is sent once per sender and version (VQ-P10c, `checklist`: advice, the operations layer keeps the record), then the
+     video runs to the caption review and its words go back to the chat of the sender who sent the recording.
 
 `replied` reads a reply to the caption review card (`continue`, or `wrong -> right` lines) and to the delivery card (corrections only). The caption words are only
 sent, never kept here.
@@ -211,6 +212,7 @@ class Videos:
         bridge = self.bridge
 
         def call():
+            self.checklist(project, chat)
             try:
                 out = bridge.run_op(project, "video-phone-start", sender=chat, media_id=media, post=post)
             except bridge.ops.OpsError as e:
@@ -218,6 +220,19 @@ class Videos:
                 return
             self.started(project, chat, out)
         bridge.start(project, chat, "video-phone-start", call)
+
+    def checklist(self, project: dict, chat: str) -> None:
+        """VQ-P10c: the recording checklist, once per sender and version (the operations layer keeps the record); advice, so nothing here stops a video."""
+        bridge = self.bridge
+        try:
+            due = bridge.ops.video_phone_checklist(project["path"], channel=CHANNEL, sender=bridge.key(chat))
+            if not due["due"]:
+                return
+            items = "\n".join(f"{n}. {bridge.t(key, project=project)}" for n, key in enumerate(due["keys"], 1))
+            if bridge.reply(chat, bridge.t("VID_CHECKLIST_MESSAGE", project=project, count=len(due["keys"]), items=items), project) is True:
+                bridge.ops.video_phone_checklist(project["path"], channel=CHANNEL, sender=bridge.key(chat), mark=due["version"])
+        except bridge.ops.OpsError:
+            bridge.log("the recording checklist was not sent")      # never the sender, the text or the error's words
 
     def started(self, project: dict, chat: str, out: dict) -> None:
         """What a run that ended says: at the caption review its words go to the sender's chat; a step that did not run, or that failed, is said in one sentence.

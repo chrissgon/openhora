@@ -412,6 +412,8 @@ ROUTES = (
     _route("GET", "/projects/{p}/videos/{id}/still", "video-still", bind={"task_id": "id"}, take=(), hidden=("out",), raw=True),
     # V1b3: the catalogue of animations (VD15); our data, it crosses the LAN socket too (VD18; not in operations.LAN_REFUSED_OPS).
     _route("GET", "/projects/{p}/video-catalogue", "video-catalogue", take=()),
+    # VQ-P10c: the recording checklist; our own text, it crosses the LAN socket too (not in operations.LAN_REFUSED_OPS).
+    _route("GET", "/projects/{p}/video-checklist", "video-checklist", take=()),
     # V5-1: the storyboard of a post (VD14) and one of its PNGs; our own drawing of a script, so both may cross the LAN socket too (not in operations.LAN_REFUSED_OPS).
     _route("POST", "/projects/{p}/video-storyboard", "video-storyboard", take=("post",)),      # a job (it can take minutes): it starts a container, so it is not a GET
     _route("GET", "/projects/{p}/video-storyboard/{key}/{name}", "video-storyboard-file", bind={"key": "key", "file": "name"}, take=(), raw=True),

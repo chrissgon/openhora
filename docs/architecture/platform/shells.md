@@ -406,6 +406,8 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 
 Every verb also takes `--project <dir>`. The parser is built from `terminal_verbs()` of the table, so a row that does not list `terminal` (`version`) has no verb. The verbs that call a model: `route` (without `--flow`), `run-next`, `dispatch`, `contained-run`, and `say` for a new request or an answer to the router.
 
+The terminal prints the recording checklist (VQ-P10c) with `video-checklist --project <dir>`: advice only, as JSON with its version, title, items, advice and the same as lines in `text`; the verb and its route are in the generated tables.
+
 **The conversation**, `python3 runtime/chat.py --project <dir> [--json]`. Exit 0 at the end of the input, 2 usage, 3 not configured; any other error is printed and the conversation goes on. An empty line is skipped; on a terminal it writes `> ` to standard error before each line; with `--json` each turn is one JSON object on one line.
 
 <!-- generated: say-commands -->

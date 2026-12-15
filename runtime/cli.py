@@ -24,6 +24,7 @@ Usage:
   python3 runtime/cli.py video-download --project <dir> --task <id> --out <file>
   python3 runtime/cli.py video-still --project <dir> --task <id> --out <file>
   python3 runtime/cli.py video-catalogue --project <dir>
+  python3 runtime/cli.py video-checklist --project <dir>
   python3 runtime/cli.py video-storyboard --project <dir> --post docs/marketing/content/<name>.md
   python3 runtime/cli.py video-media-find --project <dir> --task <id> [--confirm]
   python3 runtime/cli.py video-media-fetch-picks --project <dir> --task <id>
@@ -235,6 +236,8 @@ video-catalogue lists the animations the caption review of a new video can add (
           `{"op": "animation", "id": "a1", "remove": true}`; the renderer's own checker checks the parameters.
           A layout with several pictures (the carousel) gets one slot per picture: `a<n>`, then `a<n>-asset2` and so on; give each its search
           words with `slot_search`.
+video-checklist prints the checklist to read before recording a video (version, title, items, advice, and text: the same as lines);
+          it is advice: nothing is checked or refused. The messaging app sends it once per sender and version when a listed sender starts a video.
 video-storyboard draws the storyboard of a short-video post (--post docs/marketing/content/<name>.md): a still per beat of its ```script block
           and a contact sheet, over a neutral placeholder, with no recording and no model; it prints the key, the beats with the block that drew each
           and the block the project's own engine uses, and `sheet_path`, the absolute path of the sheet. Advisory: the video may look different.
