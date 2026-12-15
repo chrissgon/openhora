@@ -81,6 +81,55 @@ export function addAnimation(block, params, sel) {
   return { op: "animation", block, params, word_from: sel.from, word_to: sel.to };
 }
 
+/** Set the look of the whole video (VQ-P10b). */
+export function gradeEdit(look) {
+  return { op: "grade", look };
+}
+
+/** Clear the look of the whole video. */
+export function clearGradeEdit() {
+  return { op: "grade", clear: true };
+}
+
+/** A look over the selected words. */
+export function gradeSpanEdit(look, sel) {
+  return { op: "grade", look, word_from: sel.from, word_to: sel.to };
+}
+
+/** Remove one look span. */
+export function removeGradeEdit(id) {
+  return { op: "grade", id, clear: true };
+}
+
+/** Make a cutaway follow (true) or not follow (false) the look of its words. */
+export function slotGradeEdit(slot, follow) {
+  return { op: "slot_grade", slot, follow: Boolean(follow) };
+}
+
+const isId = (v) => typeof v === "string" && /^[a-z0-9-]{1,32}$/.test(v);
+const isName = (v) => typeof v === "string" && /^still-[0-9a-f]{12}\.png$/.test(v);
+
+/**
+ * What the looks section draws, from `view.looks` of captions-read: {video: the look id of the whole video or null, available: [{id, name}] in the renderer's order, spans: [{id, look, name,
+ * wordFrom, wordTo, lost}], stills: null or {face, looks: {id: file name}, slots: {slot: file name}}}. Only strings of the closed shapes, whole numbers and booleans are kept.
+ */
+export function looksView(view) {
+  const l = view && typeof view === "object" && view.looks && typeof view.looks === "object" ? view.looks : {};
+  const available = (Array.isArray(l.available) ? l.available : []).filter((a) => a && isId(a.id)).map((a) => ({ id: a.id, name: typeof a.name === "string" && a.name ? a.name : a.id }));
+  const nameOf = (id) => (available.find((a) => a.id === id) || { name: id }).name;
+  const int = (v) => (Number.isInteger(v) ? v : null);
+  const spans = (Array.isArray(l.spans) ? l.spans : []).filter((s) => s && typeof s.id === "string" && isId(s.look)).map((s) => ({
+    id: s.id, look: s.look, name: nameOf(s.look), wordFrom: int(s.word_from), wordTo: int(s.word_to), lost: s.lost === true,
+  }));
+  const raw = l.stills && typeof l.stills === "object" ? l.stills : null;
+  let stills = null;
+  if (raw && isName(raw.face)) {
+    const pick = (map, key) => Object.fromEntries(Object.entries(map && typeof map === "object" ? map : {}).filter(([k, v]) => key(k) && isName(v)));
+    stills = { face: raw.face, looks: pick(raw.looks, isId), slots: pick(raw.slots, (k) => typeof k === "string" && k.length > 0 && k.length <= 64) };
+  }
+  return { video: isId(l.video) ? l.video : null, available, spans, stills };
+}
+
 const FIELD_TYPES = Object.freeze(["text", "choice", "number", "icon", "color"]);
 
 /**
@@ -248,7 +297,7 @@ export function clearPickEdit(slot) {
 export function stockSlots(view) {
   return (view && Array.isArray(view.slots) ? view.slots : []).map((s) => ({
     slot: s.slot, description: s.description || "", kind: s.type, choice: s.choice || null, search: s.search || "", want: s.want || "image", pick: s.pick || null, file: s.file || null,
-    layout: Boolean(s.animation),
+    layout: Boolean(s.animation), follow: s.follow === true, look: typeof s.look === "string" ? s.look : null,
   }));
 }
 

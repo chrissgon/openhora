@@ -59,7 +59,7 @@ def board(world, monkeypatch):
     engine = Painter()
     monkeypatch.setattr(looks, "_engine_of", lambda ctx, store: engine)
     monkeypatch.setattr(ops_media_edit, "_look_ids", lambda root: list(IDS))
-    monkeypatch.setattr(looks, "presets_key", lambda root: "p" * 12)
+    monkeypatch.setattr(looks, "_presets_key", lambda root: "p" * 12)
     task = to_review(world)
     return {**world, "painter": engine, "task": task}
 
@@ -109,7 +109,7 @@ def test_a_second_call_replays_and_draws_nothing_and_a_missing_file_is_drawn_aga
 
 def test_a_new_face_still_or_changed_presets_void_the_record_and_everything_is_drawn_again(board, monkeypatch):
     draw(board)
-    monkeypatch.setattr(looks, "presets_key", lambda root: "q" * 12)
+    monkeypatch.setattr(looks, "_presets_key", lambda root: "q" * 12)
     assert draw(board)["drawn"] == 3
     assert record(board)["presets"] == "q" * 12
     step = looks.step_media
@@ -159,7 +159,7 @@ def test_the_file_route_serves_only_names_the_record_lists_under_the_current_key
     face = looks.ops_media_edit._still_name(looks.ops_media._video_task(ops_core.context(board["path"]), board["task"])[2])
     with pytest.raises(ops_core.OpsError, match="not a look still"):
         looks.video_look_still_file(board["path"], board["task"], face)      # the face still itself is not a look still
-    monkeypatch.setattr(looks, "presets_key", lambda root: "z" * 12)
+    monkeypatch.setattr(looks, "_presets_key", lambda root: "z" * 12)
     with pytest.raises(ops_core.OpsError, match="not a look still"):
         looks.video_look_still_file(board["path"], board["task"], one)      # another key: the record is absent
 

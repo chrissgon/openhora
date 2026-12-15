@@ -749,6 +749,35 @@
   ],
   "slots_max": 6
  },
+ "looks": {
+  "about": {
+   "bleach-bypass": "more contrast, brighter highlights, deeper shadows, brighter whites, deeper blacks, less vivid, less colour, with a vignette (darker corners)",
+   "bright-pop": "brighter, more contrast, more colour",
+   "clean-studio": "a light touch",
+   "cool-teal": "more contrast, softer highlights, lifted shadows, deeper blacks, cooler, more vivid, with a vignette (darker corners)",
+   "deep-contrast": "more contrast, deeper blacks",
+   "mono-clean": "more contrast, black and white",
+   "muted-editorial": "less colour, with a vignette (darker corners)",
+   "skin-soft": "softer highlights, lifted shadows",
+   "soft-boost": "softer highlights, lifted shadows, more colour",
+   "warm-cinematic": "more contrast, softer highlights, deeper blacks, warmer, more vivid, more colour, with a vignette (darker corners)",
+   "warm-daylight": "warmer"
+  },
+  "ids": [
+   "warm-daylight",
+   "clean-studio",
+   "skin-soft",
+   "soft-boost",
+   "bright-pop",
+   "deep-contrast",
+   "muted-editorial",
+   "mono-clean",
+   "warm-cinematic",
+   "cool-teal",
+   "bleach-bypass"
+  ],
+  "max_spans": 99
+ },
  "ops": {
   "allowed": {
    "anchor": [
@@ -803,6 +832,12 @@
     "weight",
     "why"
    ],
+   "grade": [
+    "look",
+    "why",
+    "word_from",
+    "word_to"
+   ],
    "overlay": [
     "beat",
     "dropped",
@@ -810,6 +845,11 @@
    ],
    "slot": [
     "choice",
+    "slot",
+    "why"
+   ],
+   "slot_grade": [
+    "follow",
     "slot",
     "why"
    ],

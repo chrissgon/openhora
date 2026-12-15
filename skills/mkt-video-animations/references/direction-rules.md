@@ -83,6 +83,11 @@ How to use this file: step 6 of `SKILL.md` places the edits beat by beat; for ea
 - Do: an `emphasis` word is a candidate for a punch-in or a keyword card. A `pause_after_ms` of 300 or more is a candidate cut or insert boundary. A `pitch` of `rise` on the last word of a phrase, with `pitch_st` above the speaker's median, marks a question. A `pitch` of `none` (no pitch was measured, `pitch_st` is null) says nothing: it is neither a question nor a statement, and it is never a reason for an edit. These are candidates, never quotas (Assumption: the references were not measured for intonation). Cite the field in `why`: "emphasis on 'forty'", "pause 520 ms after the hook".
 - Never place an edit for the sake of a quota, and never from the intonation alone when the direction says to leave the beat plain.
 
+## 16. A colour look is the person's choice
+
+- Do: a `grade` only when a direction asks for a colour look ("mais quente", "tipo filme", "preto e branco"), the look whose words in the vocabulary match it; a span only when the direction names the words; a picture follows only when a direction asks. Never a look by default. A look the vocabulary lacks takes the nearest look and a gap (Assumption: the references were not read for colour looks).
+- Checker: `look_unknown`, `grade_twice` and `lut_grade_overlap` are errors; `effect_short` warns for a span under the shortest grade.
+
 ## The counter-examples together
 
 A glitch between two talking-head takes; a card about 5 s after its words; caption size jumping chunk to chunk; a picture fitted inside the frame with empty space around it; a figure on a card the speaker never said; a placeholder panel on screen; a sound on every cut. A first answer that does any of these is wrong whatever the direction's tone: fix it before the checker runs.

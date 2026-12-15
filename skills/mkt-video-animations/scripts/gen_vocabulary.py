@@ -33,13 +33,22 @@ from pathlib import Path
 
 # The ops the proposal may use, and the keys each takes in a proposal (a proposal only adds: no id, no remove, no clear).
 ALLOWED_OPS = ("anchor", "overlay", "animation", "effect", "transition", "caption", "zoom", "font", "slot", "slot_search",
-               "audio_bed", "audio_event", "audio_sfx_add")
+               "audio_bed", "audio_event", "audio_sfx_add", "grade", "slot_grade")
 DROPPED_KEYS = {"animation": {"id", "remove"}, "effect": {"id", "remove"}, "transition": {"id", "remove"}, "anchor": {"clear"},
-                "caption": {"clear"}, "zoom": {"clear"}, "font": {"clear"}}
+                "caption": {"clear"}, "zoom": {"clear"}, "font": {"clear"}, "grade": {"id", "clear"}}
 CAPTION_LISTS = ("OPS", "WORD_OPS", "TRANSITION_KINDS", "PAGE_TRANSITIONS", "EFFECT_KINDS", "GRADE_KINDS", "OVERLAY_GRADES", "AUDIO_EVENTS",
                  "AUDIO_DROPOUTS", "AUDIO_GAIN", "ZOOM_MODES", "ZOOM_MAX", "FONT_ROLES", "CAPTION_POSITIONS", "SHOW", "SEARCH_WORDS",
-                 "STOCK_SLOTS_MAX", "SFX_MAX", "ANIMATIONS_MAX", "ANIMATION_BEAT_BASE", "REFUSED_CATEGORIES")
+                 "STOCK_SLOTS_MAX", "SFX_MAX", "ANIMATIONS_MAX", "LUT_GRADES_MAX", "ANIMATION_BEAT_BASE", "REFUSED_CATEGORIES")
 SLOT_TYPES = ("image", "clip")
+# How a look is put into words (STOP-3): the keys of a look's `adjust` in the order of the renderer's `_lut_grade.KEYS` (a test keeps the two equal), and the phrase of a
+# value at or above LOOK_MIN in either direction. The words come from the numbers and hold no taste claim.
+LOOK_KEYS = ("exposure", "contrast", "highlights", "shadows", "whites", "blacks", "temperature", "tint", "vibrance", "saturation")
+LOOK_MIN = 0.1
+LOOK_WORDS = {"exposure": ("brighter", "darker"), "contrast": ("more contrast", "softer contrast"), "highlights": ("brighter highlights", "softer highlights"),
+              "shadows": ("lifted shadows", "deeper shadows"), "whites": ("brighter whites", "dimmer whites"), "blacks": ("lifted blacks", "deeper blacks"),
+              "temperature": ("warmer", "cooler"), "tint": ("more magenta", "more green"), "vibrance": ("more vivid", "less vivid"),
+              "saturation": ("more colour", "less colour")}
+LIGHT_TOUCH, VIGNETTE_WORDS, MONO_WORDS = "a light touch", "with a vignette (darker corners)", "black and white"
 
 
 class SourceError(Exception):
@@ -110,6 +119,19 @@ def read_edl(path: str) -> dict:
     return {"page_kinds": pages, "page_beat_preset": found.pop()}
 
 
+def look_words(look: dict) -> str:
+    """The director's words for one look of the renderer's presets, from its numbers alone: one phrase for each key of `adjust` at or above LOOK_MIN, in LOOK_KEYS order, `black and white`
+    for a saturation of -1 or below, `a light touch` when no key counts, and the vignette last."""
+    adjust, bits = look["adjust"], []
+    for key in LOOK_KEYS:
+        value = adjust.get(key, 0)
+        if abs(value) < LOOK_MIN - 1e-9:
+            continue
+        bits.append(MONO_WORDS if key == "saturation" and value <= -1 else LOOK_WORDS[key][0 if value > 0 else 1])
+    text = ", ".join(bits) or LIGHT_TOUCH
+    return text + (", " + VIGNETTE_WORDS if look.get("vignette") else "")
+
+
 def build(catalogue: dict, presets: dict, renderer: dict, captions: dict, edl: dict) -> dict:
     blocks = {}
     for item in catalogue["blocks"]:
@@ -147,6 +169,8 @@ def build(catalogue: dict, presets: dict, renderer: dict, captions: dict, edl: d
         "fonts": {"roles": list(captions["FONT_ROLES"]), "weights": captions["FONT_WEIGHTS"]},
         "audio": {"events": list(captions["AUDIO_EVENTS"]), "dropouts": list(captions["AUDIO_DROPOUTS"]), "gain_db": list(captions["AUDIO_GAIN"]),
                   "bed_gain_db": au["bed_gain_db"], "sfx_gain_db": au["sfx_gain_db"], "duck_depth_db": au["duck"]["depth_db"]},
+        "looks": {"ids": list(renderer["lut_grades"]["looks"]), "about": {k: look_words(v) for k, v in renderer["lut_grades"]["looks"].items()},
+                  "max_spans": captions["LUT_GRADES_MAX"]},
         "ops": {"allowed": ops, "refused": refused, "word_ops": sorted(captions["WORD_OPS"])},
     }
 
@@ -204,6 +228,13 @@ def render_md(v: dict) -> str:
             "## Effects (the `effect` edit: `kind`, `word_from`, `word_to`)", "",
             f"Kinds: {', '.join(e['kinds'])}. `punch` is a punch-in of the speaker's own shot (factor {e['punch_factor']}, at least {e['punch_min_seconds']} s); "
             f"{', '.join(e['grade_kinds'])} change the look of the shot (at least {e['grade_min_seconds']} s). Colour-layer grades ({', '.join(e['overlay_grades'])}) never overlap.", "",
+            "## Looks (the `grade` edit, and `slot_grade`)", "",
+            "One line for each look the renderer has: its id and what it does to the picture, put into words from its numbers.", ""]
+    out += [f"- `{k}`: {v['looks']['about'][k]}." for k in v["looks"]["ids"]]
+    out += ["", f"`grade` with `look` alone: the look of the whole video, at most one. With `word_from` and `word_to`: that look on those words only, at most {v['looks']['max_spans']} spans, and two looks on words never overlap. "
+            f"A look is drawn first; the colour effects ({', '.join(e['grade_kinds'])}) are drawn over it. "
+            "`slot_grade` with `slot` and `follow` true: the picture of that added layout takes the look of its words; by default a picture keeps its own colours. "
+            "For Stop rule 4, a look counts as an admitted block: a filter or a colour look that is not listed takes the nearest look as a `grade` edit, and the gap's `nearest` is that look's id.", "",
             "## Zoom, caption and font choices", "",
             f"`zoom`: `mode` ({', '.join(z['modes'])}; default {z['default_mode']}), `factor` from 1 to {z['max']} (default {z['factor']}), `push_in` at least 0 (default {z['push_in']}). "
             f"`caption`: `block` and `position`. `font`: `role` ({', '.join(f['roles'])}), `id` of a font the project holds, `weight` ({f['weights'][0]} to {f['weights'][-1]} by 100).", "",

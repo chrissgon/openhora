@@ -62,7 +62,7 @@ def _fail(text: str, status: int = 1) -> "core.OpsError":
     return core.OpsError(text, status)
 
 
-def presets_key(root: str) -> str:
+def _presets_key(root: str) -> str:
     """The first 12 hex characters of the sha256 of the presets' `lut_grades` as canonical JSON: a change of a look's numbers voids the stills drawn with the old ones.
     core.OpsError when the presets hold no looks."""
     try:
@@ -162,7 +162,7 @@ def video_look_stills(project: str, task_id, channel=None) -> dict:
     ids = ops_media_edit._look_ids(store.root())
     if not ids:
         raise _fail("the renderer's looks cannot be read")
-    key = presets_key(store.root())
+    key = _presets_key(store.root())
     try:
         raw = store.raw(rid)
     except ops_step_seams.StepServiceError:
@@ -213,7 +213,7 @@ def view_part(ctx: dict, store, rid: str, state: dict, shown: dict):
     if face is None or not ids:
         return None
     try:
-        held = _record(ctx["cfg"]["data_dir"], rid, face, presets_key(store.root()), ids)
+        held = _record(ctx["cfg"]["data_dir"], rid, face, _presets_key(store.root()), ids)
     except core.OpsError:
         return None
     if held is None:
@@ -238,7 +238,7 @@ def video_look_still_file(project: str, task_id, name, channel=None) -> dict:
     listed = None
     if isinstance(name, str) and STILL.fullmatch(name) and ids:
         try:
-            held = _record(ctx["cfg"]["data_dir"], rid, ops_media_edit._still_name(state), presets_key(store.root()), ids)
+            held = _record(ctx["cfg"]["data_dir"], rid, ops_media_edit._still_name(state), _presets_key(store.root()), ids)
         except core.OpsError:
             held = None
         if held is not None:
