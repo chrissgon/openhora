@@ -119,6 +119,19 @@ def test_the_orientation_reader_reads_both_byte_orders_and_gives_one_for_anythin
     assert _assets.jpeg_orientation(exif_jpeg(FAKE_JPEG, 9)) == 1 and _assets.jpeg_orientation(exif_jpeg(FAKE_JPEG, 0)) == 1
 
 
+def test_the_byte_order_is_the_headers_even_when_the_bytes_exif_zero_zero_i_i_stand_inside_the_tiff_data_and_only_the_first_exif_segment_counts():
+    entry = b"Exif\x00\x00II\x00\x00\x00\x00"           # a first entry whose twelve bytes hold the marker and a byte order that is not the header's
+    tiff = b"MM" + struct.pack(">HI", 42, 8) + struct.pack(">H", 2) + entry + struct.pack(">HHI", 0x0112, 3, 1) + struct.pack(">H", 6) + b"\x00\x00" + struct.pack(">I", 0)
+    body = b"Exif\x00\x00" + tiff
+    jpeg = FAKE_JPEG[:2] + b"\xff\xe1" + struct.pack(">H", len(body) + 2) + body + FAKE_JPEG[2:]
+    assert _assets.jpeg_orientation(jpeg) == 6
+    up = _assets.jpeg_upright_copy(jpeg)
+    assert _assets.jpeg_orientation(up) == 1 and len(up) == len(jpeg) and sum(a != b for a, b in zip(jpeg, up)) == 1
+    second = exif_jpeg(exif_jpeg(FAKE_JPEG, 1), 6)      # the later segment is put in front: it is the first one now; swap to prove only the first counts
+    assert _assets.jpeg_orientation(second) == 6 and _assets.jpeg_orientation(exif_jpeg(exif_jpeg(FAKE_JPEG, 6), 1)) == 1
+    assert _assets.jpeg_orientation(png_with([(b"eXIf", b"MM\x00*\x00\x00\x00\x08")])) == 1      # a PNG's own orientation is not read
+
+
 def png_with(chunks_before_idat=(), colour_type=2) -> bytes:
     def chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
@@ -385,3 +398,80 @@ def test_make_still_with_a_look_names_it_and_its_files_and_leaves_no_work_folder
     graded = _output.make_still(K.FFMPEG, str(video), str(tmp_path / "a" / "graded.png"), 0, facts, (64, 96), look=look, cfg=CFG)
     assert "look" not in plain and graded["look"] == look and set(graded["lut_files"]) == {L.cube_name(look), L.mask_name(look, 64, 96)}
     assert graded["sha256"] != plain["sha256"] and sorted(os.listdir(tmp_path / "a")) == ["graded.png", "plain.png"]
+
+
+# ---------------------------------------------------------------- the render's wiring past the dry run: the serve map, the draft, a beat that was dropped
+
+class Stop(Exception):
+    pass
+
+
+def stopped_at_the_frames(kit_docs, tmp_path, monkeypatch, profile="render", **over):
+    """`render` with its frames stubbed to stop: returns (the `serve` map and the `assets` the page would have been given, the work folder's files at that moment)."""
+    seen = {}
+
+    def stop(**kwargs):
+        seen.update(serve=dict(kwargs["serve"]), assets=kwargs["assets"], work=sorted(os.listdir(os.path.join(kwargs["workdir"], "assets"))))
+        seen["graded"] = {s: open(os.path.join(kwargs["workdir"], "assets", s + ".png"), "rb").read() for s in kwargs["assets"] if os.path.exists(os.path.join(kwargs["workdir"], "assets", s + ".png"))}
+        raise Stop()
+    monkeypatch.setattr(_render._frames, "draw_frames", stop)
+    with pytest.raises(Stop):
+        dry(kit_docs, tmp_path, monkeypatch, dry_run=False, profile=profile, ffmpeg=K.FFMPEG, ffprobe=K.FFPROBE, browser={"path": "chrome"}, **over)
+    return seen
+
+
+@needs_media
+def test_the_page_is_served_the_graded_bytes_for_a_followed_picture_and_the_source_bytes_for_one_that_is_not(kit_docs, tmp_path, monkeypatch):
+    seen = stopped_at_the_frames(kit_docs, tmp_path, monkeypatch, follow=(False, True), jpeg=make_jpeg(tmp_path, "src.jpg", 16, 32))
+    source = (tmp_path / "s2.jpg").read_bytes()
+    graded = seen["graded"]["s2"]
+    assert seen["serve"]["/assets/s2.png"] == (graded, "image/png") and graded != source and graded[:8] == b"\x89PNG\r\n\x1a\n"
+    assert "/assets/s2.jpg" not in seen["serve"] and sorted(seen["work"]) == ["s1.png", "s2.png"]
+    assert seen["serve"]["/assets/s1.png"][0] == (tmp_path / "s1.png").read_bytes()      # not followed: the source bytes, under the name it always had
+    assert seen["assets"]["s2"]["sha256"] == hashlib.sha256(graded).hexdigest() and seen["assets"]["s2"]["kind"] == "png"
+
+
+@needs_media
+def test_a_draft_and_a_render_name_the_same_graded_picture_sha256(kit_docs, tmp_path, monkeypatch):
+    jpeg = make_jpeg(tmp_path, "src.jpg", 16, 32)
+    (tmp_path / "r").mkdir()
+    (tmp_path / "d").mkdir()
+    one = stopped_at_the_frames(kit_docs, tmp_path / "r", monkeypatch, follow=(False, True), jpeg=jpeg)
+    two = stopped_at_the_frames(kit_docs, tmp_path / "d", monkeypatch, profile="draft", platform_path=None, follow=(False, True), jpeg=jpeg)
+    assert one["assets"]["s2"]["sha256"] == two["assets"]["s2"]["sha256"] and one["graded"]["s2"] == two["graded"]["s2"]
+
+
+def summary_rows(lut, assets, timeline=None):
+    return {r["slot"]: r for r in _render._lut_summary(timeline or {"lut_grades": []}, lut, assets, True)["lut_grades_drawn"]}
+
+
+def test_the_summary_names_the_graded_hash_and_the_source_hash_of_a_picture_row_and_none_for_a_clip():
+    lut = {"looks": {"s1": {"look": "cool-teal", "entry": "a1", "start_frame": 0, "end_frame": 9}, "s2": {"look": "cool-teal", "entry": "a2", "start_frame": 9, "end_frame": 19}},
+           "pictures": {"s1": {"source_sha256": "aa" * 32}}}
+    rows = summary_rows(lut, {"s1": {"sha256": "bb" * 32}})
+    assert (rows["s1"]["sha256"], rows["s1"]["source_sha256"], rows["s1"]["kind"]) == ("bb" * 32, "aa" * 32, "picture") and rows["s2"]["kind"] == "clip" and "sha256" not in rows["s2"]
+
+
+def test_a_followed_picture_of_a_beat_that_was_dropped_is_not_graded_and_not_listed_and_gets_its_source_back():
+    png_a = rgb_png(8, 8, lambda x, y: (1, 2, 3))
+    assets = {"s1": {"kind": "png", "width": 8, "height": 8, "data": png_a, "sha256": hashlib.sha256(png_a).hexdigest()},
+              "s2": {"kind": "png", "width": 8, "height": 8, "data": png_a, "sha256": hashlib.sha256(png_a).hexdigest()}}
+    originals = {k: dict(v) for k, v in assets.items()}
+    beats = {"slots": [{"slot": "s1", "lut_follow": True}, {"slot": "s2", "lut_follow": True}]}
+    timeline = {"lut_grades": [{"id": "video", "look": "cool-teal", "start_frame": 0, "end_frame": 100}],
+                "beats": [dict(entry("a1", "cutaway", {"asset": "s1"}, 1, 2), start_frame=10, end_frame=20), dict(entry("a2", "pip", {"asset": "s2"}, 3, 4), start_frame=30, end_frame=40)]}
+    advice = []
+    lut = _render.lut_pictures_plan(beats, timeline, VOCAB, assets, advice)
+    assert set(lut["pictures"]) == {"s1", "s2"} and assets["s2"]["graded"]
+    timeline["beats"] = [b for b in timeline["beats"] if b["id"] != "a2"]      # the pip had no room: the layouts took it out
+    _render.lut_pictures_settle(beats, timeline, VOCAB, assets, lut)
+    assert set(lut["looks"]) == set(lut["pictures"]) == {"s1"} and assets["s2"] == originals["s2"] and "graded" in assets["s1"]
+    assert [r["slot"] for r in _render._lut_summary(timeline, lut, assets, False)["lut_grades_drawn"] if "slot" in r] == ["s1"]
+
+
+def test_a_pass_that_starts_after_the_deadline_is_refused_and_is_given_no_second(tmp_path, monkeypatch):
+    import time
+    work, assets, pictures, cfg = bare_assets(tmp_path)
+    monkeypatch.setattr(_media, "run", lambda *a, **k: pytest.fail("a pass was started with no time left"))
+    err = refused(_render.grade_pictures, "ffmpeg", str(work), cfg, assets, pictures, 2, time.time() - 1)
+    assert (err.code, err.field) == ("lut_picture_failed", "s1")

@@ -514,22 +514,43 @@ def test_f14_the_carousel_over_the_blurred_shot_and_the_card_over_the_sharp_one_
 
 # ---------------------------------------------------------------- F17 the looks: a video look, a span with another look and a followed picture (VQ-P10a, C5)
 
-def with_looks(lab, beats_file: Path, edl: dict, doc_name: str) -> tuple:
-    """(edit list file, beats file) of the cutaway case with the video's look `warm-cinematic`, a span `g1` of `mono-clean` on the cutaway's words, and the cutaway's picture followed."""
+def with_looks(lab, beats_file: Path, edl: dict, doc_name: str, span=True) -> tuple:
+    """(edit list file, beats file) of the cutaway case with the video's look `warm-cinematic` (when `span`), a span `g1` of `mono-clean` on the cutaway's words, and the cutaway's picture followed.
+    Without `span` the video has no look of its own: only `g1` grades the speaker's shot."""
     beats = json.loads(Path(beats_file).read_text())
     (layout,) = [e for e in beats["layouts"] if e["preset"] == "cutaway"]
     beats["lut_grades"] = [{"id": "g1", "look": "mono-clean", "word_from": layout["word_from"], "word_to": layout["word_to"]}]
     for row in beats["slots"]:
         if row["slot"] == layout["params"]["asset"]:
             row["lut_follow"] = True
-    return K.write_json(lab.folder / ("edl-" + doc_name), dict(edl, lut_grade={"look": "warm-cinematic"})), K.write_json(lab.folder / ("beats-" + doc_name), beats)
+    doc = dict(edl, lut_grade={"look": "warm-cinematic"}) if span else dict(edl)
+    return K.write_json(lab.folder / ("edl-" + doc_name), doc), K.write_json(lab.folder / ("beats-" + doc_name), beats)
+
+
+def graded_in_image(image, folder: Path, source: Path, look: str, slot: str, size) -> str:
+    """The sha256 of the picture pass run by the image's own ffmpeg on the host's own cube (`_lut_grade.write_files`) and `_media.picture_grade_argv`: the bytes F17 compares the answer with."""
+    import _lut_grade
+    import _media
+    from _vocab import load_data
+    work = Path(folder) / ("pass-" + slot)
+    (work / "assets").mkdir(parents=True)
+    (work / "lut_src").mkdir()
+    shutil.copy(str(source), str(work / "lut_src" / (slot + ".png")))
+    _lut_grade.write_files(str(work), load_data()["lut_grades"], [look], size, [])
+    argv = _media.picture_grade_argv("ffmpeg", "lut_src/%s.png" % slot, "png", _lut_grade.cube_name(look), "assets/%s.png" % slot)
+    done = subprocess.run(["docker", "run", "--rm", "--network", "none", "--entrypoint", "ffmpeg", "-w", "/out", "-v", "%s:/out:rw" % work, image["id"], *argv[1:]],
+                          capture_output=True, text=True, timeout=600)
+    assert done.returncode == 0, done.stderr[-2000:]
+    return hashlib.sha256((work / "assets" / (slot + ".png")).read_bytes()).hexdigest()
 
 
 @legs("F17", ("ffmpeg",))
-def test_f17_the_looks_are_one_sha256_at_four_and_at_two_cpus_name_their_spans_and_change_the_picture(engine, lab):
+def test_f17_the_looks_are_one_sha256_at_four_and_at_two_cpus_name_their_spans_and_hashes_and_change_the_picture_only_where_the_rows_say(engine, lab):
     """VQ-P10a, C5. The cutaway case with a video look, a span of another look on the cutaway's words and the cutaway's picture followed (so the picture pass runs in the image),
-    rendered at 4 and at 2 cpus: one sha256 (C9). The answer's `lut_grades_drawn` is what `_edl.resolve_lut_grades` makes of the documents, with a row for the followed picture, and holds
-    no hash; the same case without a look draws a different video. The offline tests prove each frame against the host's ffmpeg; this leg is the image's ffmpeg."""
+    rendered at 4 and at 2 cpus: one sha256 (C9). The answer's `lut_grades_drawn` is what `_edl.resolve_lut_grades` makes of the documents, and the picture's row holds `sha256` (the
+    graded file) and `source_sha256`; the first equals what the image's own ffmpeg makes of the source with the host's cube (`_lut_grade`), the second is the source's. `lut_files` is the
+    sha256 of the host's own cubes and masks. The same case without a look draws a different video, and a render with only `g1` leaves the frames outside the span's band as the
+    plain render has them (C5 on the image's ffmpeg). The offline tests prove each frame against the host's ffmpeg; this leg is the image's."""
     lab.need(engine)
     transcript = K.build_transcript(CUTAWAY_SENTENCES)
     rec = lab.recording("cutaway", transcript)
@@ -537,7 +558,8 @@ def test_f17_the_looks_are_one_sha256_at_four_and_at_two_cpus_name_their_spans_a
     looked_edl, looked_beats = with_looks(lab, beats_file, doc, "f17.json")
     picture = cutaway_picture(lab.folder)
     (layout,) = [e for e in json.loads(Path(beats_file).read_text())["layouts"] if e["preset"] == "cutaway"]
-    assets = {layout["params"]["asset"]: picture}
+    slot = layout["params"]["asset"]
+    assets = {slot: picture}
     runs = [lab.render(engine, "f17-a-" + engine, rec, looked_edl, looked_beats, 4, "0-3", assets=assets),
             lab.render(engine, "f17-b-" + engine, rec, looked_edl, looked_beats, 2, "0-1", assets=assets)]
     for run in runs:
@@ -546,14 +568,48 @@ def test_f17_the_looks_are_one_sha256_at_four_and_at_two_cpus_name_their_spans_a
         listed = [("cpus %s" % s, r.out_dir, Path(r.out["path"]).name, r.out["sha256"]) for s, r in zip(("4", "2"), runs)]
         pytest.fail("the looks are not independent of the cpu count: %s" % json.dumps(C.mismatch_report(lab.runner(), listed), indent=1))
     from _vocab import load_data, load_vocabulary
-    timeline = _edl.resolve_timeline(json.loads(Path(looked_edl).read_text()), json.loads(Path(looked_beats).read_text()), load_vocabulary(str(K.VOCABULARY)), load_data())
+    import _lut_grade
+    data = load_data()
+    timeline = _edl.resolve_timeline(json.loads(Path(looked_edl).read_text()), json.loads(Path(looked_beats).read_text()), load_vocabulary(str(K.VOCABULARY)), data)
     want = [(r["id"], r["look"], r["start_frame"], r["end_frame"]) for r in timeline["lut_grades"]]
     drawn = runs[0].out["lut_grades_drawn"]
-    assert want and [(r["id"], r["look"], r["start_frame"], r["end_frame"]) for r in drawn if "slot" not in r] == want == \
-        [(r["id"], r["look"], r["start_frame"], r["end_frame"]) for r in runs[1].out["lut_grades_drawn"] if "slot" not in r]
-    assert any(r.get("slot") == layout["params"]["asset"] for r in drawn) and not any("sha256" in r for r in drawn)
+    assert drawn == runs[1].out["lut_grades_drawn"]
+    assert want and [(r["id"], r["look"], r["start_frame"], r["end_frame"]) for r in drawn if "slot" not in r] == want
+    (row,) = [r for r in drawn if r.get("slot") == slot]
+    assert row["kind"] == "picture" and set(row) >= {"sha256", "source_sha256"} and row["source_sha256"] == hashlib.sha256(Path(picture).read_bytes()).hexdigest()
+    assert row["sha256"] == graded_in_image(runs[0].out["image"], lab.folder, picture, row["look"], slot, (1080, 1920))
+    looks = sorted({r["look"] for r in timeline["lut_grades"]} | {row["look"]})
+    masked = sorted({r["look"] for r in timeline["lut_grades"] if "vignette" in data["lut_grades"]["looks"][r["look"]]})
+    folder = lab.folder / "f17-host-files"
+    folder.mkdir()
+    assert runs[0].out["lut_files"] == _lut_grade.write_files(str(folder), data["lut_grades"], looks, (1080, 1920), masked)
     plain = lab.render(engine, "f17-plain-" + engine, rec, edl_file, beats_file, 4, "0-3", assets=assets)
     assert plain.rc == 0 and "lut_grades_drawn" not in plain.out and plain.out["sha256"] != runs[0].out["sha256"]
+    # C5: a render with only the span g1 changes the speaker's frames inside g1's rows alone
+    only_edl, only_beats = with_looks(lab, beats_file, doc, "f17-span.json", span=False)
+    span = lab.render(engine, "f17-span-" + engine, rec, only_edl, only_beats, 4, "0-3", assets=assets)
+    assert span.rc == 0, (span.out, span.err[-2000:])
+    inside = {f for r in span.out["lut_grades_drawn"] if r["id"] == "g1" for f in range(r["start_frame"], r["end_frame"])}
+    assert inside and [r["id"] for r in span.out["lut_grades_drawn"] if "slot" not in r] == ["g1"]
+    got, base = lab.band(Path(span.out["path"])), lab.band(Path(plain.out["path"]))
+    assert len(got) == len(base) == doc["out_frames"] and [f for f in range(len(got)) if f not in inside and got[f] != base[f]] == []
+
+
+@mac_only
+@legs("M7", ("ffmpeg",))
+def test_mac_m7_the_looks_are_one_sha256_at_four_and_at_eight_cores(engine, lab, eight_cpus):
+    """VQ-P10a. The F17 case at 4 and at 8 cores: one sha256 (the machine's own comparison, as M1)."""
+    lab.need(engine)
+    transcript = K.build_transcript(CUTAWAY_SENTENCES)
+    rec = lab.recording("cutaway", transcript)
+    edl_file, beats_file, doc = lab.documents("cutaway-looks8", rec, transcript, CUTAWAY_POST, ("--zoom", "none", "--push-in", "0"))
+    looked_edl, looked_beats = with_looks(lab, beats_file, doc, "m7.json")
+    (layout,) = [e for e in json.loads(Path(beats_file).read_text())["layouts"] if e["preset"] == "cutaway"]
+    assets = {layout["params"]["asset"]: cutaway_picture(lab.folder)}
+    runs = [lab.render(engine, "m7-%d-%s" % (cpus, engine), rec, looked_edl, looked_beats, cpus, cpuset, assets=assets, timeout=7200) for cpus, cpuset in ((4, "0-3"), (8, "0-7"))]
+    for run in runs:
+        assert run.rc == 0, (run.out, run.err[-2000:])
+    assert runs[0].out["sha256"] == runs[1].out["sha256"]
 
 
 # ---------------------------------------------------------------- F15 the sound mix: a bed ducked under the voice, two effects, the loudness (VQ-P5, C3, C9)

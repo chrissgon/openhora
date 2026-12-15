@@ -266,7 +266,7 @@ def lut_pictures_plan(beats: dict, timeline: dict, vocab: dict, assets: dict, ad
     URL and a pip's path are `<slot>.png`), the size is the upright one (an EXIF orientation of 5 to 8 swaps it), and `data` is still the source until `grade_pictures` has run.
     A picture with a colour profile the pass does not convert gets the advice row `lut_picture_profile` (never a refusal). A clip is graded in the compose, so it is left as it is."""
     looks = _edl.cutaway_looks(timeline, _edl.followed_slots(beats), vocab)
-    pictures = {}
+    pictures, originals = {}, {}
     for slot in sorted(looks):
         a = assets[slot]
         if a["kind"] == "clip":
@@ -278,7 +278,24 @@ def lut_pictures_plan(beats: dict, timeline: dict, vocab: dict, assets: dict, ad
         pictures[slot] = {"look": looks[slot]["look"], "source_kind": a["kind"], "source_sha256": a["sha256"], "orientation": orientation,
                           "alpha": a["kind"] == "png" and _assets.png_has_alpha(a["data"])}
         assets[slot] = dict(a, kind="png", width=w, height=h, graded=pictures[slot])
-    return {"looks": looks, "pictures": pictures}
+        originals[slot] = a
+    return {"looks": looks, "pictures": pictures, "originals": originals}
+
+
+def lut_pictures_settle(beats: dict, timeline: dict, vocab: dict, assets: dict, lut: dict) -> None:
+    """After the pips and the splits have taken out what has no room (VQ-P10a): the looks are read again from the timeline that is left, in place. A slot no kept entry draws any more
+    gets its source asset back and leaves `looks` and `pictures` (no pass grades it, no row names it); a slot a later entry still draws takes that entry's look."""
+    now = _edl.cutaway_looks(timeline, _edl.followed_slots(beats), vocab)
+    for slot in sorted(set(lut["looks"]) - set(now)):
+        lut["looks"].pop(slot)
+        if slot in lut["pictures"]:
+            lut["pictures"].pop(slot)
+            assets[slot] = lut["originals"][slot]
+    for slot, v in now.items():
+        if slot in lut["looks"]:
+            lut["looks"][slot] = v
+            if slot in lut["pictures"]:
+                lut["pictures"][slot]["look"] = v["look"]
 
 
 def grade_pictures(ffmpeg: str, work: str, cfg: dict, assets: dict, pictures: dict, jobs: int, deadline: float) -> None:
@@ -299,7 +316,10 @@ def grade_pictures(ffmpeg: str, work: str, cfg: dict, assets: dict, pictures: di
         argv = _media.picture_grade_argv(ffmpeg, "lut_src/%s.%s" % (slot, p["source_kind"]), p["source_kind"], _lut_grade.cube_name(p["look"]), "assets/%s.png" % slot,
                                          alpha=p["alpha"], orientation=p["orientation"])
         try:
-            _media.run(argv, min(cfg["picture"]["seconds_max"], max(1.0, deadline - time.time())), cwd=work)
+            left = deadline - time.time()
+            if left <= 0:
+                raise Refusal("lut_picture_failed", slot)      # the render's time is gone: no pass is given a second it does not have
+            _media.run(argv, min(cfg["picture"]["seconds_max"], left), cwd=work)
         except Refusal:
             raise Refusal("lut_picture_failed", slot) from None
         try:
@@ -395,6 +415,7 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     # (`compose_plan` settles them again: the arithmetic is the same and changes nothing)
     _layout.pip_cards(data, timeline, assets, advice=advice)
     _layout.split_layouts(data, timeline, advice=advice)
+    lut_pictures_settle(beats, timeline, vocab, assets, lut)      # a pip or a split that was dropped draws nothing: its picture is not graded and its row is not listed
     # the entries whose block runs on the second contract: their files read, edited, linted and proven before any frame is drawn
     admitted = admit_blocks(catalogue, timeline, data, edl, font_serve, vendor, hf_registry, None if dry_run else browser["path"])
     asset_serve = {"/assets/%s.%s" % (s, a["kind"]): (a["data"], _frames.ASSET_MIME[a["kind"]]) for s, a in assets.items() if a["kind"] != "clip" and s not in lut["pictures"]}

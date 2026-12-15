@@ -162,13 +162,14 @@ def png_has_alpha(data: bytes) -> bool:
 
 
 def _orientation_field(data: bytes) -> tuple:
-    """(value, offset): the EXIF orientation of a JPEG (1 to 8, else 1) and the offset of its two value bytes in `data` (None when there is no such field)."""
+    """(value, offset, order): the EXIF orientation of a JPEG (1 to 8, else 1), the offset of its two value bytes in `data` and the TIFF header's byte order (`II` or `MM`); the
+    last two are None when there is no such field. Only the first APP1 Exif segment is read: an orientation in a second one, or in a PNG `eXIf` chunk, is ignored."""
     if data[:3] != b"\xff\xd8\xff":
-        return 1, None
+        return 1, None, None
     i = 2
     while i + 4 <= len(data):
         if data[i] != 0xFF:
-            return 1, None
+            return 1, None, None
         marker = data[i + 1]
         if marker == 0xFF:
             i += 1
@@ -177,14 +178,14 @@ def _orientation_field(data: bytes) -> tuple:
             i += 2
             continue
         if marker in (0xD9, 0xDA):
-            return 1, None
+            return 1, None, None
         length = struct.unpack(">H", data[i + 2:i + 4])[0]
         body = data[i + 4:i + 2 + length]
         if marker == 0xE1 and body[:6] == b"Exif\x00\x00":
-            value, at = _exif_orientation(body[6:])
-            return value, None if at is None else i + 4 + 6 + at
+            value, at, order = _exif_orientation(body[6:])
+            return value, None if at is None else i + 4 + 6 + at, order
         i += 2 + length
-    return 1, None
+    return 1, None, None
 
 
 def jpeg_orientation(data: bytes) -> int:
@@ -196,38 +197,31 @@ def jpeg_orientation(data: bytes) -> int:
 def jpeg_upright_copy(data: bytes) -> bytes:
     """`data` with its EXIF orientation set to 1 (two bytes of the value changed, in place), or `data` itself when it has none or says 1. The looks' pass turns a picture
     upright with its own filters, so the copy it reads must not ask a newer ffmpeg to turn it a second time (ffmpeg 6 and later do, whatever `-noautorotate` says)."""
-    value, at = _orientation_field(data)
+    value, at, order = _orientation_field(data)
     if at is None or value == 1:
         return data
-    return data[:at] + _orientation_one(data, at) + data[at + 2:]
-
-
-def _orientation_one(data: bytes, at: int) -> bytes:
-    """The two bytes of the value 1 in the byte order of the TIFF header that holds the field at `at`: the order is found by walking back to the header's `II` or `MM`."""
-    i = data.rfind(b"Exif\x00\x00", 0, at)
-    order = data[i + 6:i + 8]
-    return b"\x01\x00" if order == b"II" else b"\x00\x01"
+    return data[:at] + (b"\x01\x00" if order == b"II" else b"\x00\x01") + data[at + 2:]
 
 
 def _exif_orientation(tiff: bytes) -> tuple:
     if len(tiff) < 8 or tiff[:2] not in (b"II", b"MM"):
-        return 1, None
+        return 1, None, None
     fmt = "<" if tiff[:2] == b"II" else ">"
     if struct.unpack(fmt + "H", tiff[2:4])[0] != 42:
-        return 1, None
+        return 1, None, None
     ifd = struct.unpack(fmt + "I", tiff[4:8])[0]
     if ifd + 2 > len(tiff):
-        return 1, None
+        return 1, None, None
     count = struct.unpack(fmt + "H", tiff[ifd:ifd + 2])[0]
     for k in range(count):
         at = ifd + 2 + 12 * k
         if at + 12 > len(tiff):
-            return 1, None
+            return 1, None, None
         tag, kind, n = struct.unpack(fmt + "HHI", tiff[at:at + 8])
         if tag == 0x0112:
             value = struct.unpack(fmt + "H", tiff[at + 8:at + 10])[0] if kind == 3 and n == 1 else 1
-            return (value, at + 8) if 1 <= value <= 8 and kind == 3 and n == 1 else (1, None)
-    return 1, None
+            return (value, at + 8, tiff[:2]) if 1 <= value <= 8 and kind == 3 and n == 1 else (1, None, None)
+    return 1, None, None
 
 
 def picture_profile(data: bytes) -> bool:

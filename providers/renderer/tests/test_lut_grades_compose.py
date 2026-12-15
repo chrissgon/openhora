@@ -152,7 +152,7 @@ def test_segments_cover_each_range_merge_neighbours_of_one_look_and_hold_the_who
     plan = effects_plan()
     assert _media.look_segments(plan) == [[(0, 69, None)], [(0, 105, None)], [(0, 57, None)]]
     plan = graded(plan, [row("g1", "a", 60, 70), row("g2", "a", 70, 80), row("g3", "b", 80, 120)])
-    assert _media.look_segments(plan) == [[(0, 60, None), (60, 69, "a")], [(0, 1, "a"), (1, 11, "a"), (11, 51, "b"), (51, 105, None)][:0] or [(0, 11, "a"), (11, 51, "b"), (51, 105, None)], [(0, 57, None)]]
+    assert _media.look_segments(plan) == [[(0, 60, None), (60, 69, "a")], [(0, 11, "a"), (11, 51, "b"), (51, 105, None)], [(0, 57, None)]]
 
 
 # ---------------------------------------------------------------- frame by frame on the host's ffmpeg
