@@ -282,15 +282,20 @@ def lut_pictures_plan(beats: dict, timeline: dict, vocab: dict, assets: dict, ad
     return {"looks": looks, "pictures": pictures, "originals": originals}
 
 
-def lut_pictures_settle(beats: dict, timeline: dict, vocab: dict, assets: dict, lut: dict) -> None:
+def lut_pictures_settle(beats: dict, timeline: dict, vocab: dict, assets: dict, lut: dict, advice=None) -> None:
     """After the pips and the splits have taken out what has no room (VQ-P10a): the looks are read again from the timeline that is left, in place. A slot no kept entry draws any more
-    gets its source asset back and leaves `looks` and `pictures` (no pass grades it, no row names it); a slot a later entry still draws takes that entry's look."""
+    gets its source asset back, loses its `lut_picture_profile` row in `advice` and leaves `looks` and `pictures` (no pass grades it, no row names it); a slot a later entry still draws takes that entry's look."""
     now = _edl.cutaway_looks(timeline, _edl.followed_slots(beats), vocab)
     for slot in sorted(set(lut["looks"]) - set(now)):
         lut["looks"].pop(slot)
         if slot in lut["pictures"]:
             lut["pictures"].pop(slot)
             assets[slot] = lut["originals"][slot]
+            for row in [r for r in advice or [] if r["code"] == "lut_picture_profile" and slot in r.get("ids", [])]:
+                row["ids"].remove(slot)
+                row["count"] -= 1
+                if row["count"] <= 0:
+                    advice.remove(row)
     for slot, v in now.items():
         if slot in lut["looks"]:
             lut["looks"][slot] = v
@@ -415,7 +420,7 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     # (`compose_plan` settles them again: the arithmetic is the same and changes nothing)
     _layout.pip_cards(data, timeline, assets, advice=advice)
     _layout.split_layouts(data, timeline, advice=advice)
-    lut_pictures_settle(beats, timeline, vocab, assets, lut)      # a pip or a split that was dropped draws nothing: its picture is not graded and its row is not listed
+    lut_pictures_settle(beats, timeline, vocab, assets, lut, advice)      # a pip or a split that was dropped draws nothing: its picture is not graded and its row is not listed
     # the entries whose block runs on the second contract: their files read, edited, linted and proven before any frame is drawn
     admitted = admit_blocks(catalogue, timeline, data, edl, font_serve, vendor, hf_registry, None if dry_run else browser["path"])
     asset_serve = {"/assets/%s.%s" % (s, a["kind"]): (a["data"], _frames.ASSET_MIME[a["kind"]]) for s, a in assets.items() if a["kind"] != "clip" and s not in lut["pictures"]}

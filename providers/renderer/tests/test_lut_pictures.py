@@ -126,7 +126,12 @@ def test_the_byte_order_is_the_headers_even_when_the_bytes_exif_zero_zero_i_i_st
     jpeg = FAKE_JPEG[:2] + b"\xff\xe1" + struct.pack(">H", len(body) + 2) + body + FAKE_JPEG[2:]
     assert _assets.jpeg_orientation(jpeg) == 6
     up = _assets.jpeg_upright_copy(jpeg)
-    assert _assets.jpeg_orientation(up) == 1 and len(up) == len(jpeg) and sum(a != b for a, b in zip(jpeg, up)) == 1
+    at = jpeg.index(b"Exif\x00\x00MM") + 6 + 8 + 2 + 12 + 8      # the two value bytes of the orientation entry
+    assert up[at:at + 2] == b"\x00\x01" and jpeg[at:at + 2] == b"\x00\x06" and up[:at] == jpeg[:at] and up[at + 2:] == jpeg[at + 2:]
+    assert _assets.jpeg_orientation(up) == 1 and len(up) == len(jpeg)
+    little = _assets.jpeg_upright_copy(exif_jpeg(FAKE_JPEG, 6))
+    low = exif_jpeg(FAKE_JPEG, 6).index(b"Exif\x00\x00II") + 6 + 8 + 2 + 8
+    assert little[low:low + 2] == b"\x01\x00"
     second = exif_jpeg(exif_jpeg(FAKE_JPEG, 1), 6)      # the later segment is put in front: it is the first one now; swap to prove only the first counts
     assert _assets.jpeg_orientation(second) == 6 and _assets.jpeg_orientation(exif_jpeg(exif_jpeg(FAKE_JPEG, 6), 1)) == 1
     assert _assets.jpeg_orientation(png_with([(b"eXIf", b"MM\x00*\x00\x00\x00\x08")])) == 1      # a PNG's own orientation is not read
@@ -475,3 +480,53 @@ def test_a_pass_that_starts_after_the_deadline_is_refused_and_is_given_no_second
     monkeypatch.setattr(_media, "run", lambda *a, **k: pytest.fail("a pass was started with no time left"))
     err = refused(_render.grade_pictures, "ffmpeg", str(work), cfg, assets, pictures, 2, time.time() - 1)
     assert (err.code, err.field) == ("lut_picture_failed", "s1")
+
+
+def test_a_slot_a_later_entry_still_draws_is_graded_with_that_entrys_look_and_its_row_names_it():
+    png_a = rgb_png(8, 8, lambda x, y: (1, 2, 3))
+    assets = {"s1": {"kind": "png", "width": 8, "height": 8, "data": png_a, "sha256": hashlib.sha256(png_a).hexdigest()}}
+    beats = {"slots": [{"slot": "s1", "lut_follow": True}]}
+    timeline = {"lut_grades": [{"id": "g1", "look": "mono-clean", "start_frame": 0, "end_frame": 50}, {"id": "video", "look": "cool-teal", "start_frame": 50, "end_frame": 100}],
+                "beats": [dict(entry("a1", "cutaway", {"asset": "s1"}, 1, 2), start_frame=10, end_frame=20), dict(entry("a2", "cutaway", {"asset": "s1"}, 3, 4), start_frame=60, end_frame=70)]}
+    lut = _render.lut_pictures_plan(beats, timeline, VOCAB, assets, [])
+    assert lut["looks"]["s1"]["look"] == lut["pictures"]["s1"]["look"] == "mono-clean" and lut["looks"]["s1"]["entry"] == "a1"
+    timeline["beats"] = [b for b in timeline["beats"] if b["id"] != "a1"]
+    _render.lut_pictures_settle(beats, timeline, VOCAB, assets, lut)
+    assert lut["pictures"]["s1"]["look"] == assets["s1"]["graded"]["look"] == "cool-teal" and lut["looks"]["s1"]["entry"] == "a2"
+    (row,) = [r for r in _render._lut_summary(timeline, lut, assets, False)["lut_grades_drawn"] if r.get("slot") == "s1"]
+    assert (row["id"], row["look"]) == ("a2", "cool-teal")
+
+
+def test_a_dropped_beats_picture_loses_its_profile_advice_row_and_a_row_of_two_slots_keeps_the_other():
+    assets = {k: {"kind": "png", "width": 8, "height": 8, "data": png_with([(b"iCCP", b"x")]), "sha256": "00" * 32} for k in ("s1", "s2")}
+    beats = {"slots": [{"slot": "s1", "lut_follow": True}, {"slot": "s2", "lut_follow": True}]}
+    timeline = {"lut_grades": [{"id": "video", "look": "cool-teal", "start_frame": 0, "end_frame": 100}],
+                "beats": [dict(entry("a1", "cutaway", {"asset": "s1"}, 1, 2), start_frame=10, end_frame=20), dict(entry("a2", "pip", {"asset": "s2"}, 3, 4), start_frame=30, end_frame=40)]}
+    advice = []
+    lut = _render.lut_pictures_plan(beats, timeline, VOCAB, assets, advice)
+    assert advice[0]["count"] == 2 and advice[0]["ids"] == ["s1", "s2"]
+    timeline["beats"] = timeline["beats"][:1]
+    _render.lut_pictures_settle(beats, timeline, VOCAB, assets, lut, advice)
+    assert advice[0]["count"] == 1 and advice[0]["ids"] == ["s1"]
+    timeline["beats"] = []
+    _render.lut_pictures_settle(beats, timeline, VOCAB, assets, lut, advice)
+    assert advice == []
+
+
+@needs_media
+def test_a_dry_run_whose_followed_pip_is_taken_out_by_the_layouts_grades_and_lists_nothing_of_it(kit_docs, tmp_path, monkeypatch):
+    jpeg = make_jpeg(tmp_path, "src.jpg", 16, 32)
+    icc = jpeg[:2] + b"\xff\xe2" + struct.pack(">H", 2 + 14 + 20) + b"ICC_PROFILE\x00\x01\x01" + b"\x00" * 20 + jpeg[2:]
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    kept = dry(kit_docs, tmp_path / "a", monkeypatch, follow=(False, True), jpeg=icc)
+    assert any(r.get("slot") == "s2" for r in kept["lut_grades_drawn"]) and any(r["code"] == "lut_picture_profile" for r in kept["advice"])
+    real = _render._layout.pip_cards
+
+    def drop_the_pips(data, timeline, assets, drop=True, advice=None):
+        timeline["beats"][:] = [b for b in timeline["beats"] if b["preset"] != "pip"]
+        return real(data, timeline, assets, drop, advice)
+    monkeypatch.setattr(_render._layout, "pip_cards", drop_the_pips)
+    out = dry(kit_docs, tmp_path / "b", monkeypatch, follow=(False, True), jpeg=icc)
+    assert not any(r.get("slot") == "s2" for r in out["lut_grades_drawn"]) and not any(r["code"] == "lut_picture_profile" for r in out.get("advice") or [])
+    assert "assets/s2" not in " ".join(out["ffmpeg_argv"]) and "assets/s2.png" in " ".join(kept["ffmpeg_argv"])
