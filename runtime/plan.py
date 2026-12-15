@@ -62,7 +62,7 @@ A task that runs a skill carries "language" when the person asked for one (the r
 person sees on the plan card): absent when none was asked, so the plan hash covers what was asked and a plan with no request
 for a language hashes as it did before. milestone is true when the flow file says so or the skill's runtime manifest makes it a mandatory milestone; web is
 whether the skill requires the web (and the run has it): a task with "web_off" true, which a flow's "web": false makes, is a
-skill that requires the web run without it. A task of a flow may carry "sources" (flow_files.sources_of). No cost in money is written: the estimate counts runs.
+skill that requires the web run without it. A task of a flow may carry "sources" (flow_files.sources_of), and "max_cost_usd" and "timeout_seconds" (R24: its own spend and time limits). No cost in money is written: the estimate counts runs.
 
 Usage (a library; the shell is runtime/cli.py, verbs route, approve, reject): python3 runtime/plan.py --help
 
@@ -321,7 +321,8 @@ def from_flow(flow: dict, root: str, pack) -> list:
     raises PlanError saying which pack of packs/ holds the skills and what to add to runtime.json (scope_refusal). A flow that still
     holds a placeholder (a parameter or a date variable nobody filled: flow_files.bind) raises PlanError too; a skill task also gets
     "sources" (the ids it lists and those of the ingest steps before it) and, when the flow says "web": false for a skill that
-    requires the web, "web": false and "web_off": true (the run is routed without the web, migration 13 of the store)."""
+    requires the web, "web": false and "web_off": true (the run is routed without the web, migration 13 of the store); a task's `max_cost_usd` and
+    `timeout_seconds` are carried as they are (the store's migration 22)."""
     unfilled = flow_files.placeholders(flow)
     if unfilled:
         raise PlanError(f"the flow {flow['flow']} has parameters or dates to fill ({', '.join(sorted(unfilled))}): name it, with its "
@@ -355,6 +356,9 @@ def from_flow(flow: dict, root: str, pack) -> list:
             one["imported"] = True
         if t.get("web") is False and facts["web"]:   # the flow runs this skill without the web it requires: the run is routed so (store: web_off)
             one["web"], one["web_off"] = False, True
+        for limit in ("max_cost_usd", "timeout_seconds"):   # the task's own limits (R24): the plan shows them, the hash covers them, the store keeps them
+            if limit in t:
+                one[limit] = t[limit]
         tasks.append(one)
     return tasks
 
@@ -477,6 +481,12 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
         lines += ["", "Owner of a skill from outside: " + "; ".join(f"{t['title']}: {t['agent']} ({t['agent_why']})" for t in owned) + "."]
     if any(t.get("web_off") for t in tasks):
         lines += ["", "Runs without the web although its skill requires it: " + ", ".join(t["title"] for t in tasks if t.get("web_off")) + "."]
+    limited = [t for t in tasks if t.get("max_cost_usd") is not None or t.get("timeout_seconds") is not None]
+    if limited:   # a task's own spend and time limits (R24): a run that reaches one stops, with the limit named
+        lines += ["", "Limits of a task: " + "; ".join(
+            f"{t['title']}: " + ", ".join(x for x in (f"at most ${t['max_cost_usd']} a run" if t.get("max_cost_usd") is not None else "",
+                                                   f"at most {t['timeout_seconds']} s a run" if t.get("timeout_seconds") is not None else "") if x)
+            for t in limited) + "."]
     pace = f"Up to {limits['max_running']} tasks at a time; each" if limits.get("max_running") else "Each"
     lines += ["", f"{pace} run at most {limits.get('timeout_seconds')} s, retried at most "
                   f"{limits.get('retries')} times. At least {runs} runs.",

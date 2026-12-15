@@ -1,14 +1,11 @@
 ---
 name: ops-pull-request
 description: >
-  Open a pull request for a finished branch and drive it to a mergeable state: a title in the
-  repository's commit convention (a squash merge makes it the commit on main), a body that says
-  what changes, why, and which checks ran with their results, the project's template when there
-  is one, the user's approval before anything is pushed or created, and the checks followed until
-  green. Use this skill when someone asks "open the PR", "open a pull request", "send it for review"
-  or "push this to main" on a protected branch, even without the word pull request. Also use it
-  when a pull request's checks are red and someone asks to get it mergeable, and when someone asks
-  to merge a pull request ("merge it"): the skill hands the merge back to the user.
+  Open a pull request for a finished branch and drive it to mergeable: a title in the repository's
+  convention, a body with what, why and the checks run, the user's approval before anything is
+  pushed, and the checks followed until green. Use this skill when someone asks "open the PR", "send
+  it for review" or "push this to main" on a protected branch, when a PR's checks are red, or "merge
+  it" (it hands the merge back).
 license: MIT
 metadata:
   area: delivery
@@ -18,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: [integration:vcs]
   side_effects: [push, create]
-  version: "2.2.0"
+  version: "2.3.0"
 ---
 
 # Pull request

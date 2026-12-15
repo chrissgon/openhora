@@ -50,5 +50,23 @@
       ],
       "milestone": true
     }
-  ]
+  ],
+  "by_level": {
+    "small": [
+      "implement"
+    ],
+    "standard": [
+      "root-cause",
+      "tests",
+      "implement",
+      "pull-request"
+    ],
+    "large": [
+      "root-cause",
+      "tests",
+      "implement",
+      "review",
+      "pull-request"
+    ]
+  }
 }

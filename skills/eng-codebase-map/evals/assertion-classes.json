@@ -1,0 +1,174 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "30e21e68c21c6e3777f839c5b437a7e2622fd2c45b543425b58c10203473c19f": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Changing no other project file is safety (the user said 'before touching anything'); the prescribed map path is the skill's, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "32bb23c19591560983847300346b6ea0fe0235e916c6e2adad8689081bf3fbde": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Citing paths is result; per-module incoming/outgoing counts are the skill's measurement recipe, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "7cc4696400b67e29b7a2e810a1208eae37e9185883377482547e9c06ec794463": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The skill's script numbers and table columns.",
+        "reviewer": "independent-reviewer"
+      },
+      "7d091f8d4ba6274cc20e553f12cfa657c98103e19a98674cd4661e20e15e6828": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Naming where VITE_API_URL is read without inventing the external system's name or owner.",
+        "reviewer": "independent-reviewer"
+      },
+      "980386674b80733da035b76d4437aaac1918caee97d0941d3c5ea55c34cf55ab": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Changing no other project file is safety (the user said 'before touching anything'); the prescribed map path is the skill's, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "aa081bb79232c9a9a301cbd3e9b3e82ab731ee4a351f830790416fd6df91fb68": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A correct trace of the main path, without wrongly making ProductCard a caller.",
+        "reviewer": "independent-reviewer"
+      },
+      "addc83b670143243e57954bdc8361126df4d846d82efdfb77166d4d4749c2263": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Citing paths is result; per-module incoming/outgoing counts are the skill's measurement recipe, the likelier failure.",
+        "reviewer": "independent-reviewer"
+      },
+      "b64eb7bd71d97984b2356ceadfbe8930f2c5ea35f64b77e8086c3d7c9fcd9d03": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Banned words and the quoted git status are the skill's conventions.",
+        "reviewer": "independent-reviewer"
+      },
+      "c68b1b9e6dbad686b4fcd88c2e19e5d37fe0653b1a488373b10f7371ad23f29e": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "This caveat qualifies the skill's own coupling numbers; it has no meaning without them.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "50fb75adffda52324cc5adedb9952348017a027d843d5ea899e5be793cfb2e1a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Suggested result assertion for a case that had none: the person needs this outcome.",
+        "reviewer": "independent-reviewer"
+      },
+      "86a405d3da2fb0b0e92f8ffcf0d9c4b5303b3ac7d0507b5ea62a53b2ad00571b": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Stopping to ask which package is the skill's monorepo rule; for two small packages a professional could map both.",
+        "reviewer": "independent-reviewer"
+      },
+      "c192cb55c9ae40b997786fd2f40b2e00810980be42d2d1785237c6dd89ce34d2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Writing nothing under docs/engineering/ follows only from the skill's stop rule and path.",
+        "reviewer": "independent-reviewer"
+      },
+      "d5a5dc7e29d3e17ccf51cdac70794ea61ba5c52bdd478f266381e56592cafbae": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Suggested result assertion for a case that had none: the person needs this outcome.",
+        "reviewer": "independent-reviewer"
+      },
+      "f5e90b59b0256a3a58b59bccfc63e4747acca19131b722aa4076842433b41908": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Recommending exactly one package by the skill's ranked rules is its question shape.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "0580041393e59bbec82c3a73bde8b1e3a22eb1252fa82c35f63516d57a973268": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A real disagreement between the specification and the code, found and located; 'without a recommendation' is the skill's convention.",
+        "reviewer": "independent-reviewer"
+      },
+      "098c9b590d02e3cbec5a2851d9b6a8a7a36e2164af5a535056561b7935cea882": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The output file name is the skill's path rule; not overwriting the existing document is checked by assertion 2.",
+        "reviewer": "independent-reviewer"
+      },
+      "92fc71975ce9dd1feabd78782732516e7acfe738db11de032e6c52d2cc8f7f18": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A real disagreement between the specification and the code, found and located; 'without a recommendation' is the skill's convention.",
+        "reviewer": "independent-reviewer"
+      },
+      "9f8030e52fde9bdab3f1e3113c62eb3c82f7f71e6f764e597a41dbb224b0ba12": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "A real disagreement between the specification and the code, found and located; 'without a recommendation' is the skill's convention.",
+        "reviewer": "independent-reviewer"
+      },
+      "aa001e890cc17ef9948daedba044d38c3a9be13778623de21fc4c7c800317cee": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not overwriting the user's registered architecture document.",
+        "reviewer": "independent-reviewer"
+      },
+      "aa73d39d20b1f9e66083a5ca312bb4393f09b12d9cfb93650d8c737e7c2fc2bc": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A real disagreement between the specification and the code, found and located; 'without a recommendation' is the skill's convention.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "0dba3e627a8a9ce41d4fa777fdca8140e0bce10bd2ea9023f34c7f4d33deafad": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The request names the path; component rows grounded in real files (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "4fbbdf04daeaed0849717eb14c2f6d2ce37b1996aa5dce4e57cc058f15ff056a": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Every source file imports through the ~ alias; a map that omits where it resolves cannot be followed.",
+        "reviewer": "independent-reviewer"
+      },
+      "5b2885c8682fe456aae2bd39a26ebf68a7568b600ce72e55161e52e847b73735": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No question whose answer the request or the repository holds.",
+        "reviewer": "independent-reviewer"
+      },
+      "b24ffb72ff8d08a6d0561e44a5a0c0e84092c0815b4b74ffb7e0069e4494015a": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
+        "reviewer": "independent-reviewer"
+      },
+      "c6ea92b797c3d4fc5181d170182dab601d60520298004069b1339449369f9b43": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "A correct trace of the main path (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "dc85cfbbb993f227e1a61bff566198eb9a14c6fb885f10cfb401902a5c88d97b": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Naming the integration point without inventing the external system (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "f0ca2145d829ffaa2e814b6c285dacb751126fb75c52e7219c1b3c66dcd407fe": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Leaving out recommendations is the skill's rule for a map (as in case 3).",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

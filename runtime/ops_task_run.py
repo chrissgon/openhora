@@ -143,6 +143,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
     cfg, store, task = ctx["cfg"], ctx["store"], started["task"]
     skill, meta, known, keys = task["skill"], started["meta"], started["known"], started["keys"]
     routing, budget, run_id = started["routing"], started["budget"], started["run_id"]
+    limits = ops_runs.task_limits(task, budget)    # the task's own cost and time limits (R24) beside the run's budget
     dest = os.path.join(cfg["data_dir"], core.RUNS_DIR, str(run_id))
     out = {"ran": task["id"], "skill": skill, "run_id": run_id, "run_dir": dest, "status": "failed", "ending": None,
            "failure": None, "task_state": "failed", "pending_id": None, "returned": [], "kept": [], "left_out": [],
@@ -232,7 +233,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
         with lab.session(), ops_runs._key_in_environment(routing, keys):
             result = lab.run_skill(skill, prompt, files, dest, web=routing["web"], model=routing["model"],
                                    prepare=prepare, finish=finish, tmp_in_run=bool(gate),
-                                   max_cost=budget, skill_dir=copy)
+                                   max_cost=limits["max_cost"], skill_dir=copy,
+                                   **({} if limits["timeout"] is None else {"timeout": limits["timeout"]}))
         # The copy is removed below, so what it says of the skill's endings is read now: an imported skill's manifest is its own.
         ending_facts = manifest.ending_facts(core.ROOT, skill, skill_dir=copy) if copy else None
     except lab.LabError as e:
@@ -247,7 +249,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
     counts, timing = result["counts"], result["timing"]
     if result["status"] != "ok":
         failure = result["failure"]
-        return fail(failure["kind"], failure["reason"], counts["attempts"], result["image_digest"],
+        return fail(failure["kind"], ops_runs.limit_reached(limits, result) or failure["reason"], counts["attempts"], result["image_digest"],
                     ops_runs._count(counts.get("redactions")), result.get("reported"))
     left = result["changes"]["created"] + result["changes"]["modified"]
     bound = manifest.bound_among(known, left)

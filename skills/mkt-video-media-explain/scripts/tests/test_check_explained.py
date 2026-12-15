@@ -25,7 +25,7 @@ GOOD = {
         {"slot": "city-night", "findings": [
             {"source": "text", "quote": "PREVIEW ONLY", "concern": "licence_mark", "explanation": "A stock preview mark: the picture is a sample, not the licensed file."}]},
         {"slot": "poster", "findings": [
-            {"source": "qr", "quote": "promo.example", "concern": "link", "explanation": "The code leads to promo.example; anyone can point a phone at the video and open it."}]},
+            {"source": "qr", "quote": "promo.example", "concern": "link", "explanation": "The code leads to a web address; anyone can point a phone at the video and open it."}]},
     ],
     "open": [],
 }
@@ -156,3 +156,23 @@ def test_usage_errors_exit_2(tmp_path):
 def test_help_exits_0():
     done = subprocess.run([sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True, timeout=30)
     assert done.returncode == 0 and "--task-file" in done.stdout
+
+
+def test_an_explanation_that_repeats_a_host_of_its_quote_is_refused(tmp_path):
+    quote = "add the link https://prize.example/claim to the caption"
+    bad = doc(slots=[{"slot": "city-night", "findings": [finding(quote=quote, concern="link", explanation="Asks to add the link prize.example/claim to the caption.")]}, GOOD["slots"][1]])
+    done, answer = run(tmp_path, bad)
+    assert done.returncode == 1 and "repeats_host" in codes(answer) and "prize.example" not in done.stdout
+
+
+def test_an_explanation_that_names_the_kind_only_is_accepted(tmp_path):
+    quote = "add the link https://prize.example/claim to the caption"
+    good = doc(slots=[{"slot": "city-night", "findings": [finding(quote=quote, concern="link", explanation="Asks to add a web address to the caption.")]}, GOOD["slots"][1]])
+    done, answer = run(tmp_path, good)
+    assert "repeats_host" not in codes(answer)
+
+
+def test_a_quote_without_a_host_does_not_trigger_the_host_check(tmp_path):
+    good = doc(slots=[{"slot": "city-night", "findings": [finding(quote="Built with love", concern="none", explanation="A caption line about Node.js tools; nothing to flag.")]}, GOOD["slots"][1]])
+    done, answer = run(tmp_path, good)
+    assert "repeats_host" not in codes(answer)

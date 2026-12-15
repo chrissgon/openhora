@@ -4,6 +4,7 @@
 Usage:
   python3 check_profile.py --file docs/brand/profile.md [--sources-heading Sources]
       [--samples-heading "Voice"] [--never-heading "Never expose"]
+  python3 check_profile.py --file docs/brand/profile.md --names-in docs/brand/voice.md
 
 Headings are matched by their text after "## ", case-insensitive; pass the translated heading when
 the artifact is not in English. Reports, as JSON on stdout:
@@ -16,10 +17,20 @@ the artifact is not in English. Reports, as JSON on stdout:
   samples_unmarked  true when the voice section quotes text (lines starting with ">") but never
                  says who wrote it (a line with "written by" or "not voice samples"); pass the
                  translated phrases with --author-marker when the artifact is not in English
+  exposed        lines outside the sensitive-topics lock block that hold a keyword of the lock which
+                 looks like a name (it has an upper-case letter, a digit or "&"), as {"line", "topic"}
+                 items; the keyword itself is never printed. Matching is as in sensitive_topics.py:
+                 whole words or phrases, case ignored, after the topic's "exclude" phrases are removed
+                 from the line. A profile with no lock gives []. A non-empty list makes "ok" false.
 Exit 1 when anything is reported, 2 on a bad argument or unreadable file.
+
+--names-in <file> checks only that file against the profile's lock and prints
+{"exposed": [...], "ok": <bool>}. Exit 0 when nothing is exposed, 1 when something is, 2 on a usage
+error or a missing file. When <file> is the profile itself, its own lock block is skipped.
 """
 import argparse
 import json
+import os
 import re
 import sys
 
@@ -30,6 +41,45 @@ PHONE = re.compile(r"\+?\d[\d\s().-]{7,}\d")
 LINKS = re.compile(r"(https?://\S+|urn:[\w:.()-]+)")
 DATE = re.compile(r"\b(19|20)\d{2}\b")
 MARKERS = ["written by", "not voice samples"]
+LOCK = re.compile(r"```sensitive-topics\s*\n(.*?)```", re.S)  # as in sensitive_topics.py
+
+
+def read_lock(text):
+    """Return (topics, (first_line, last_line) of the lock block), or ({}, None) with no usable lock."""
+    m = LOCK.search(text)
+    if not m:
+        return {}, None
+    span = (text.count("\n", 0, m.start()) + 1, text.count("\n", 0, m.end() - 1) + 1)
+    try:
+        topics = json.loads(m.group(1)).get("topics")
+    except (ValueError, AttributeError):
+        return {}, span
+    return (topics if isinstance(topics, dict) else {}), span
+
+
+def looks_like_name(keyword):
+    return "&" in keyword or any(c.isupper() or c.isdigit() for c in keyword)
+
+
+def exposed_in(text, topics, skip=None):
+    """Lines (outside the skipped span) holding a name-like keyword of the lock, without printing it."""
+    out = []
+    for no, line in enumerate(text.splitlines(), start=1):
+        if skip and skip[0] <= no <= skip[1]:
+            continue
+        for topic, t in topics.items():
+            if not isinstance(t, dict):
+                continue
+            low = line.lower()
+            for phrase in t.get("exclude", []):
+                if isinstance(phrase, str) and phrase.strip():
+                    low = low.replace(phrase.lower(), " ")
+            for k in t.get("keywords", []):
+                if isinstance(k, str) and k.strip() and looks_like_name(k) \
+                        and re.search(r"(?<!\w)" + re.escape(k.lower()) + r"(?!\w)", low):
+                    out.append({"line": no, "topic": topic})
+                    break
+    return out
 
 
 def sections(text):
@@ -58,6 +108,7 @@ def main():
     ap.add_argument("--sources-heading", default="Sources")
     ap.add_argument("--samples-heading", default="Voice")
     ap.add_argument("--never-heading", default="Never expose")
+    ap.add_argument("--names-in", help="check only this file against the profile's lock")
     ap.add_argument("--author-marker", action="append", default=[],
                     help="extra phrase that says who wrote a sample; repeatable")
     args = ap.parse_args()
@@ -67,6 +118,18 @@ def main():
     except OSError as exc:
         print(f"check_profile.py: cannot read {args.file}: {exc}", file=sys.stderr)
         sys.exit(2)
+    topics, span = read_lock(text)
+    if args.names_in:
+        try:
+            with open(args.names_in, encoding="utf-8") as fh:
+                other = fh.read()
+        except OSError as exc:
+            print(f"check_profile.py: cannot read {args.names_in}: {exc}", file=sys.stderr)
+            sys.exit(2)
+        same = os.path.realpath(args.names_in) == os.path.realpath(args.file)
+        found = exposed_in(other, topics, span if same else None)
+        print(json.dumps({"exposed": found, "ok": not found}, ensure_ascii=False, indent=2))
+        sys.exit(1 if found else 0)
     secs = sections(text)
     src_key = args.sources_heading.lower()
     if src_key not in secs:
@@ -99,7 +162,8 @@ def main():
     markers = [m.lower() for m in MARKERS + args.author_marker]
     quotes = re.search(r"^\s*>", samples, re.M)
     report["samples_unmarked"] = bool(quotes) and not any(m in samples.lower() for m in markers)
-    report["ok"] = not (report["contact_data"] or report["undefined"] or report["unused"] or report["no_date"]
+    report["exposed"] = exposed_in(text, topics, span)
+    report["ok"] = not (report["contact_data"] or report["exposed"] or report["undefined"] or report["unused"] or report["no_date"]
                         or report["never_empty"] or report["samples_unmarked"])
     print(json.dumps(report, ensure_ascii=False, indent=2))
     sys.exit(0 if report["ok"] else 1)

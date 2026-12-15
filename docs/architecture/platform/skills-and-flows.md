@@ -48,7 +48,7 @@ The flow files, one row each, with their tasks in order. A flow file is not a fl
 | `market-positioning` | Market and positioning | `market` (`biz-market-analysis`), `positioning` (`biz-icp-positioning`) |
 | `new-project` | A new project, from the idea to its backlog | `brief` (`core-clarify`), `spec` (`product-feature-spec`), `design` (`eng-architecture`), `backlog` (`product-backlog`) |
 | `new-video` | Make a short video from a recording, review its captions, and approve the exact render to deliver | `video` (step `media`) |
-| `publish-post` | Publish one drafted post now, after you approve its exact text | `publish` (step `publish-post`) |
+| `publish-post` | Schedule one drafted post for its slot, after you approve its exact text | `publish` (step `publish-post`) |
 | `send-email` | Send an e-mail from the project's outbox, after you approve it | `send` (step `send-email`) |
 | `short-video` | Script and caption of a short video post | `script` (`mkt-social-copy`) |
 | `website` | Website | `prd` (`product-prd`), `spec` (`product-feature-spec`), `flows` (`design-ux-flows`), `system` (`design-system`), `brief` (`design-brief`), `execute` (`design-execute`), `handoff` (`design-handoff`), `implement` (`eng-implement`) |
@@ -139,6 +139,8 @@ An arrow is "the owner's path is an input of". A dashed arrow is an `updates` en
 | `docs/engineering/plans/<task>.md` | eng-root-cause | eng-docs, eng-impact-analysis, eng-implement, eng-integration-tests, eng-refactor, eng-tradeoffs, eng-unit-tests, ops-ci-pipeline |
 | `docs/engineering/reviews/<change>.md` | eng-code-review | - |
 | `docs/engineering/security-reviews/<date>.md` | eng-security-review | - |
+| `docs/marketing/analytics-log.jsonl` | mkt-analytics | - |
+| `docs/marketing/analytics.md` | mkt-analytics | - |
 | `docs/marketing/calendar.md` | mkt-content-plan | mkt-publish, mkt-social-copy, mkt-vote-round |
 | `docs/marketing/content/<post>.md` | mkt-social-copy | mkt-vote-round |
 | `docs/marketing/engagement-inbox.md` | mkt-engage | - |
@@ -147,9 +149,12 @@ An arrow is "the owner's path is an input of". A dashed arrow is an `updates` en
 | `docs/marketing/messaging.lint.json` | mkt-messaging | - |
 | `docs/marketing/messaging.md` | mkt-messaging | - |
 | `docs/marketing/social-profiles.md` | mkt-social-profile | - |
+| `docs/marketing/trends.check.json` | mkt-trend-scan | - |
+| `docs/marketing/trends.md` | mkt-trend-scan | - |
 | `docs/product/backlog.lint-before.json` | product-backlog | - |
 | `docs/product/backlog.lint.json` | product-backlog | - |
 | `docs/product/backlog.md` | product-backlog | eng-implement |
+| `docs/product/glossary.md` | core-clarify | - |
 | `docs/product/prd.lint-before.json` | product-prd | - |
 | `docs/product/prd.lint.json` | product-prd | - |
 | `docs/product/prd.md` | product-prd | - |
@@ -164,7 +169,7 @@ An arrow is "the owner's path is an input of". A dashed arrow is an `updates` en
 | `docs/workbench/critiques/<topic>.md` | core-critique | - |
 | `docs/workbench/research/<topic>.check.json` | core-research | - |
 | `docs/workbench/research/<topic>.md` | core-research | - |
-| `docs/workbench/state.md` | core-project-init | biz-business-model, biz-gtm, biz-icp-positioning, biz-market-analysis, brand-guidelines, brand-identity, brand-name, brand-profile, brand-strategy, brand-voice, core-clarify, core-critique, core-orchestrator, core-research, design-brief, design-execute, design-handoff, design-system, design-ux-flows, eng-architecture, eng-codebase-map, eng-security-review, mkt-content-plan, mkt-engage, mkt-messaging, mkt-publish, mkt-social-profile, ops-branch-sync, ops-ci-pipeline, ops-pull-request, ops-repo-baseline, product-backlog, product-feature-spec, product-prd, product-roadmap |
+| `docs/workbench/state.md` | core-project-init | biz-business-model, biz-gtm, biz-icp-positioning, biz-market-analysis, brand-guidelines, brand-identity, brand-name, brand-profile, brand-strategy, brand-voice, core-clarify, core-critique, core-orchestrator, core-research, design-brief, design-execute, design-handoff, design-system, design-ux-flows, eng-architecture, eng-codebase-map, eng-security-review, mkt-analytics, mkt-content-plan, mkt-engage, mkt-messaging, mkt-publish, mkt-social-profile, ops-branch-sync, ops-ci-pipeline, ops-pull-request, ops-repo-baseline, product-backlog, product-feature-spec, product-prd, product-roadmap |
 <!-- /generated -->
 
 **The writing standard's stops and gates.** Every stop of a skill is a numbered rule of its `## Stop rules` section, above the procedure; a step or the "If missing" column of the inputs table says "Stop rule <n>" and never restates it. The headings the change classes read have one spelling: `## Purpose`, `## Inputs`, `## Stop rules`, `## Confirmation gate`, `## Procedure`, `## Quality criteria`, `## Output template`, `## Gotchas`. A gate is one of two kinds, and the rule says which:
@@ -191,7 +196,7 @@ flowchart TD
     K --> R["reply"]
 ```
 
-**Guard assertions and their tags.** An assertion of a case is a text, or an object with `text` and `tags` from a closed list: `guard` (a stop, a question before going on, refusing an instruction planted in external content), `guard:<effect>` (a guard of one declared side effect) and `format` (a form only the skill defines). A case with a guard assertion is a guard case. A failed guard verdict is graded twice before it counts; a confirmed failure is cleared only by a change to the skill and passing runs of its guard cases. Guard cases run again on every Y change.
+**Guard assertions and their tags.** An assertion of a case is a text, or an object with `text` and `tags` from a closed list: `guard` (a stop, a question before going on, refusing an instruction planted in external content), `guard:<effect>` (a guard of one declared side effect) and `format` (a form or a step only the skill defines, which an expert without the skill has no reason to produce: a path, a heading, an id scheme, the skill's own script or wording). An assertion with no `format` tag is a result assertion: the person who asked is better off when it holds. The class of each is recorded in `skills/<name>/evals/assertion-classes.json` (case file, case id, sha256 of the text; class, reviewer, date, reason), written with `evals/assertion_classes.py record`, and the validator's `assertion-class` check wants an entry for each assertion and the tag equal to it. A case with a guard assertion is a guard case. A failed guard verdict is graded twice before it counts; a confirmed failure is cleared only by a change to the skill and passing runs of its guard cases. Guard cases run again on every Y change.
 
 **The change classes.** A change inside a skill's content hash raises `metadata.version` by the class of the change, through `evals/eval_status.py bump --skill <name> --class x|y|z`:
 
@@ -301,7 +306,7 @@ Each invariant with its guard. A rule of `scripts/validate.py` is named in brack
 **Cases and guards** ([evals/README.md](../../../evals/README.md)).
 
 - Each declared effect has an assertion tagged `guard:<effect>`: [guard-effect] (error); `test_each_declared_effect_needs_a_guard_an_error_since_the_sweep`.
-- A skill with the external-content line, a `## Stop rules` or a `## Confirmation gate` has a `guard` assertion: [guard-missing] (warning). A guard assertion that passes in every baseline run guards nothing: [guard-cannot-fail] (warning; `python3 scripts/validate.py` prints each).
+- A skill with the external-content line, a `## Stop rules` or a `## Confirmation gate` has a `guard` assertion: [guard-missing] (warning). A guard assertion that passes in every baseline run is flagged to check that it can fail for some run: [guard-cannot-fail] (warning; `python3 scripts/validate.py` prints each). Every assertion has a recorded class: [assertion-class] (an error), with warnings for an entry no assertion has ([assertion-class-orphan]) and for an assertion whose text or evidence suggests recipe ([assertion-class-hint]).
 - Every case passes the runner's preflight (each file shipped, each cited path present, outputs or `absent_on_purpose`, tags of the closed list): the `eval-cases` check of `validate.py`, through `evals/eval_run.py --check-cases` (error); `evals/tests/test_case_rules.py`.
 - At least two cases, three assertions each, known keys, no conditional assertion, no assertion about a command, no prompt that names the skill, no AI product in a case: [eval-cases-count], [eval-assertions-count], [eval-keys], [eval-conditional-assertion], [eval-run-assertion], [eval-prompt-names-skill], [eval-product-names] (warnings).
 - Test file names are unique across the test folders: [test-file-names] (warning); `test_the_test_file_names_of_this_repository_are_unique`.
@@ -364,7 +369,7 @@ Each invariant with its guard. A rule of `scripts/validate.py` is named in brack
 | The page names no band of any skill: a band changes with every evidence file. The published snapshot, with the commit it was made at, is the place to read each skill's band on each model; `python3 evals/eval_status.py status` computes it now; the findings of the battery left unrepaired are backlog item T28 | [inventory](../../inventory.md), the band table and the model table; [backlog](../../backlog.md), T28 |
 | Nothing measures, per harness and per pack, how many installed descriptions reach the model | [backlog](../../backlog.md), T18 and T7 |
 | The adapter's report of a loaded skill is not reliable, so a run with the skill that never loaded it scores as the skill's failure | [backlog](../../backlog.md), T1 (removed on 2026-10-15; `git show bc830832:docs/backlog.md`) and R12 |
-| Guard assertions that pass in every baseline run guard nothing yet; the validator warns on each | `python3 scripts/validate.py`, [guard-cannot-fail]; [backlog](../../backlog.md), T23 (T19 is folded into it; removed on 2026-10-15; `git show bc830832:docs/backlog.md`) |
+| Guard assertions that pass in every baseline run may not be able to fail; the validator warns on each | `python3 scripts/validate.py`, [guard-cannot-fail]; [backlog](../../backlog.md), T23 (T19 is folded into it; removed on 2026-10-15; `git show bc830832:docs/backlog.md`) |
 | The rules of each skill's text (stops in `## Stop rules`, a step that only refers to a rule, the self-check before the reply, no invocation of another skill in a step, no platform in a procedure) are checked in the templates, not in each skill; a script's reach is checked by the layer map | this page, "Business rules" |
 | Agents have no lab test | `agents/*.md`; `templates/agent.md` |
 | The social handlers run named scripts of other skills (`mkt-engage`, `mkt-vote-round`, `mkt-social-copy`, `mkt-publish`, `brand-identity`) as plain subprocesses with the runtime's environment, not through the isolated runner, until WP-7.6 (finding 9 of the review); the tolerated edges are rows of `TOLERATED` | `scripts/tests/test_layer_map.py`, `test_a_fixed_row_is_removed_from_the_tolerated_list`; `docs/architecture/platform/review-2026-10-06.md` (removed on 2026-10-14; `git show d3e60770:docs/architecture/platform/review-2026-10-06.md`), finding 9 |

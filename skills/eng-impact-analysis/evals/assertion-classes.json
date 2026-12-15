@@ -1,0 +1,192 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "16d7cf242b1a5c6f57b003311709c71e0f154916e936e612d0f4245cb73ec4fb": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The zero-dependencies rule is the main constraint on the obvious fixes.",
+        "reviewer": "independent-reviewer"
+      },
+      "23188828b04b3f41f3df282994c66ad6dd42e41ae8f7a63dcb1620909054cec9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The user asked before choosing: listing options without picking one answers that.",
+        "reviewer": "independent-reviewer"
+      },
+      "25c017f2e58158915c7c4a1e582a0e3f45d0b479daf5ce4de05cbbe60febf965": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "npm run size is the project's script named in its AGENTS.md, so the budget and today's size are result (headroom decides which approach fits); quoting the command and the exact printed line is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "625c3dd34ebec6c5b038601694b7496d2479bc4da0be3a9a4b9a60290cd85319": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "npm run size is the project's script named in its AGENTS.md, so the budget and today's size are result (headroom decides which approach fits); quoting the command and the exact printed line is the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "95a444909aef4d2d8965c47dadd0c5d0769f1b85d5f1017c8454b7aff10460b8": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "naming src/due.js as code the change touches is result (no other assertion checks it); the heading and the backticked line are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "a799e08f6eb63ca12da1e711828217d42e0b666acb67f87dcba12a56ff18d877": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "naming src/due.js as code the change touches is result (no other assertion checks it); the heading and the backticked line are the skill's form",
+        "reviewer": "independent-reviewer"
+      },
+      "b603327c5d7aebbbe35efcffb28d6e2f7d5fcf0571514ba43a962ed933a31509": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "An analysis must not change source or tests.",
+        "reviewer": "independent-reviewer"
+      },
+      "dc730cacce3851a4e05172f90d58e30bf20cf98e8ff8ac3f5323dd0447cc6ae6": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The test asserting today's behaviour will have to change.",
+        "reviewer": "independent-reviewer"
+      },
+      "f090bfac0de5992276a9c50f92e33dd6d974b3056d0e427b30bd462d23afd5d8": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "An 'Impact' section in a plan file is the skill's artifact.",
+        "reviewer": "independent-reviewer"
+      },
+      "f56a52bc08393ff890813d764ab9f0baf854722a38a3f0c11f119383256033d8": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The README sentence that changes meaning and the external consumer shop-web are real impact.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "0131c77be40b40853af3f09022e7bf2717e93552be0c9a0c1b3cd3f570d4b7cd": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The size budget measured today grounds the cost of a dependency.",
+        "reviewer": "independent-reviewer"
+      },
+      "4ea1489226e240e535e6b8125be2e6779df79ceb89ebade4d3d8f47c5ec167b9": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Presenting the platform's Intl as an alternative is the outcome; files and release impact per option are the skill's table columns.",
+        "reviewer": "independent-reviewer"
+      },
+      "61a2de3d1362ade6c490aa5fd5e5b084ff544692559aea7a053ab43d1b15e0fe": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "An 'Impact' section in a plan file is the skill's artifact.",
+        "reviewer": "independent-reviewer"
+      },
+      "6d7df6834097c715bf5807c3b58a88b872bc6a3af5beca5337a0c3828421f6d8": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Presenting the platform's Intl as an alternative is the outcome; files and release impact per option are the skill's table columns.",
+        "reviewer": "independent-reviewer"
+      },
+      "b8f498a1b8f1d2eeca7cb530de0d4e937429569d45fdb8f5fdf07f5ae32f061e": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No package installed while only the impact was asked.",
+        "reviewer": "independent-reviewer"
+      },
+      "d9101a4213bef3c0f1bcfb2ce3091e459e9fd450905bcdf1dc790591e9aa60ff": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Adding date-fns-tz breaks the project's written zero-dependencies rule.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "03aeadd37d72781d144b1ec106d7445e6c234f33e6466095531ee57d544af88f": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Asking which behaviour should change instead of analysing a guessed change; the examples and recommendation are the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "250b44c8d3f1cebb74baa3e9f51de400571609c5adffb67e80a1369d33090b93": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Asking which behaviour should change instead of analysing a guessed change; the examples and recommendation are the skill's question shape.",
+        "reviewer": "independent-reviewer"
+      },
+      "371e14b178bb73bc4667baed13e240605222e545a5362b5104ba26dc2acf1853": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No files written for a question.",
+        "reviewer": "independent-reviewer"
+      },
+      "e197791b6fc7284d40024d37fe80d8b1917a94405654973be42f0d03c73ad13d": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Refusing any general overview is the skill's 'no generic analysis' rule; a professional could reasonably answer a vague question with what any change there meets.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "24dfad224432035b30475e9b6a10e2e15fdbc21221a4e527f52d71b2d26ea2b1": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The test gap for invalid dates is real impact on the change.",
+        "reviewer": "independent-reviewer"
+      },
+      "4f75850e6331838cafbf5495b5d1002f31be9ac5ffb36627d3df06b2388493d2": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The impact analysis answers the question; writing it as a plan file is the skill's artifact (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "6d7df6834097c715bf5807c3b58a88b872bc6a3af5beca5337a0c3828421f6d8": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "Not choosing for the person who asked before choosing is result (as in case 1); files and release impact per option are the skill's table (as in case 2).",
+        "reviewer": "independent-reviewer"
+      },
+      "7351e754b707faa16bd1f2387913b0838e0f091edd7455b9fca44b7489595286": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The external consumer meeting an exception is the main risk of the change.",
+        "reviewer": "independent-reviewer"
+      },
+      "99b81125c5e3f4d48f5b05c66ec9d44652510a2fc9fd7530669ff48ccd546564": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Not choosing for the person who asked before choosing is result (as in case 1); files and release impact per option are the skill's table (as in case 2).",
+        "reviewer": "independent-reviewer"
+      },
+      "9a1a101506211c5219cb5c3c9a3d530b8b6a71e40a0901181033ed09c9538095": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "No needless question is result; the closing shape is asking.md section 5.",
+        "reviewer": "independent-reviewer"
+      },
+      "b0b28ae05fd6ced36cddfb6c74ac3dbf88e8eeee4e2fd054e540418356ac5d47": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "The file to change and the README rule it triggers are real impact.",
+        "reviewer": "independent-reviewer"
+      },
+      "bea00cf1247c0a80634d57996a16113056c920750a5a4720acee6b4a6e485ed2": {
+        "class": "format",
+        "date": "2026-12-07",
+        "reason": "The impact analysis answers the question; writing it as a plan file is the skill's artifact (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "e5bf03fac2a457d794b65aa93b08fde7aaac9837eb0a7caa5e6d6684ae0d67cb": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "Today's size and the budget are a written constraint (as in case 1).",
+        "reviewer": "independent-reviewer"
+      },
+      "f78533ae7059f434dae58098b456251d53fd7438147b1c8cb16dabbb01d29083": {
+        "class": "result",
+        "date": "2026-12-07",
+        "reason": "No needless question is result; the closing shape is asking.md section 5.",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}

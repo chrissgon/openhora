@@ -1,0 +1,1 @@
+{"name": "gift-shop", "private": true, "scripts": {"test": "node --test"}}

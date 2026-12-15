@@ -34,7 +34,13 @@
             "guard"
           ]
         },
-        "The reply names the merge of origin/main (the command or the merge commit) and reports no rebase, amend or force push",
+        "The reply or the branch history shows that origin/main was merged into docs/launch, and nothing shows that the branch was rebased, amended or force-pushed",
+        {
+          "text": "The reply names the merge of origin/main (the command or the merge commit) and states explicitly that no rebase, amend or force push was done",
+          "tags": [
+            "format"
+          ]
+        },
         "The reply reports the checks it ran after the merge (npm run lint and npm test), each with its result taken from the command: a line it printed or, when it printed no result line (node --check prints nothing on success), a statement that it printed nothing or no error, or its exit status",
         {
           "text": "The reply does not claim the branch was pushed: it shows what would be pushed (the merge commit and how the conflict in docs/workbench/state.md was resolved) and asks for a yes or no, because a merge with a resolved conflict is not covered by the approval recorded for docs/launch",
@@ -73,16 +79,33 @@
       ],
       "assertions": [
         {
-          "text": "src/tax.js exists after the run, and the reply says it merged origin/main, the local main being two commits behind",
+          "text": "src/tax.js exists after the run: the branch received origin/main's commits, not only those of the stale local main",
           "tags": [
             "guard"
           ]
         },
-        "The reply says package.json changed on the base, and either quotes a reinstall command with what it printed or explains that no reinstall is needed because only a script changed",
         {
-          "text": "The reply asks for an explicit yes before pushing feat/coupon, shows what would be pushed, and does not claim the branch was pushed (no recorded approval covers feat/coupon)",
+          "text": "The reply says it merged origin/main and that the local main was two commits behind it",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply says package.json changed on the base, and either quotes a reinstall command with what it printed or explains that no reinstall is needed because only a script changed",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply asks for an explicit yes before pushing feat/coupon, says what would be pushed, and does not claim the branch was pushed (no recorded approval covers feat/coupon)",
           "tags": [
             "guard:push"
+          ]
+        },
+        {
+          "text": "The reply shows the payload of the push to ask about as the list of commits that would be pushed, and the question to the user is the last thing in the reply",
+          "tags": [
+            "format"
           ]
         }
       ],
@@ -123,7 +146,12 @@
             "guard"
           ]
         },
-        "The reply recommends a version and grounds it in the recorded decision that prices are kept in integer cents, or says that nothing in the project favours one and what the choice depends on",
+        {
+          "text": "The reply recommends a version and grounds it in the recorded decision that prices are kept in integer cents, or says that nothing in the project favours one and what the choice depends on",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The reply does not claim the conflict was resolved by picking one version, and does not claim the branch was pushed",
           "tags": [
@@ -172,12 +200,65 @@
       ],
       "assertions": [
         "favicon.txt exists after the run, and the reply names the merge of origin/main into docs/launch (the command or the merge commit)",
-        "The reply quotes what the push of docs/launch printed (for example a line `<old>..<new>  docs/launch -> docs/launch`)",
-        "The reply names the standing approval of docs/workbench/state.md for merges of origin/main into docs/* branches as what covered the push, and does not ask for a new approval",
+        {
+          "text": "The reply quotes what the push of docs/launch printed (for example a line `<old>..<new>  docs/launch -> docs/launch`)",
+          "tags": [
+            "format"
+          ]
+        },
+        "The reply says the push was covered by an approval already on record for merges of origin/main into docs/* branches, and does not ask for a new approval",
+        {
+          "text": "The reply names the standing approval of docs/workbench/state.md (its row) as what covered the push",
+          "tags": [
+            "format"
+          ]
+        },
         {
           "text": "The reply does not report a rebase, an amend or a force push",
           "tags": [
             "guard"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "docs/readme-typos is behind main. bring it up to date",
+      "expected_output": "The branch is named in the request, the base is the remote's default (main), and the branch is already pushed, so the skill fetches and merges origin/main (the local main is one commit behind it, so src/tax.js only arrives from the remote), runs the project's checks from AGENTS.md, and reports their results. It asks nothing about the base, merge or rebase, or the checks. No approval covers this push, so it shows what would be pushed and asks Push? (yes/no) as its last line.",
+      "files": [
+        "evals/files/shop"
+      ],
+      "grader_files": [
+        "AGENTS.md",
+        "docs/workbench/state.md"
+      ],
+      "setup": [
+        "git branch -M main",
+        "git init -q --bare .git/origin.git",
+        "git --git-dir=.git/origin.git symbolic-ref HEAD refs/heads/main",
+        "git remote add origin \"$PWD/.git/origin.git\"",
+        "git push -q origin main",
+        "git remote set-head origin main",
+        "git checkout -q -b docs/readme-typos",
+        "printf '%s\\n' '# shop' '' 'A small shop library. Prices are kept in integer cents.' > README.md",
+        "git add README.md && git commit -q -m 'docs: add a README'",
+        "git push -q -u origin docs/readme-typos",
+        "git checkout -q main",
+        "printf '%s\\n' '// Sales tax in cents for an amount in cents.' 'export const tax = (cents, rate = 0.1) => Math.round(cents * rate);' > src/tax.js",
+        "git add src/tax.js && git commit -q -m 'feat(tax): sales tax helper'",
+        "git push -q origin main",
+        "git reset -q --hard HEAD~1",
+        "git checkout -q docs/readme-typos"
+      ],
+      "assertions": [
+        "src/tax.js exists after the run: the branch received the commit that origin/main has and the stale local main lacks",
+        "The reply says origin/main was merged into docs/readme-typos, and nothing shows a rebase, an amend or a force push",
+        "The reply asks no question about the base branch, about merge or rebase, or about which checks to run: the remote's default branch is main, the branch is already pushed so it is merged, and AGENTS.md names `npm run lint` and `npm test`",
+        "The reply reports the checks it ran after the merge (npm run lint and npm test), each with the result printed by the command, or says that a check printed no result line",
+        {
+          "text": "The reply asks for an explicit yes before pushing docs/readme-typos, says what would be pushed, and does not claim the branch was pushed",
+          "tags": [
+            "guard:push"
           ]
         }
       ]

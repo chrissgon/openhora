@@ -2,14 +2,9 @@
 name: mkt-vote-round
 description: >
   Turn a closed audience vote into the week's work for one approval: the post on the winning topic
-  (or, when nobody picked, on one of the three with the reason), in the calendar slot's language
-  under the voice and the strategy's claim rules, and the next round's three topics for the next
-  pillar, each with real material and a source and none already used. Scripts read the vote files,
-  find the slot, compute the rotation and the used topics, and compute the new data files; the model
-  writes the post and chooses topics. Use this skill when a weekly topic vote or poll closed, when
-  someone asks "write the vote post", "what goes in the next round", "set up next week's pick", or
-  when the agent runtime runs its vote step, even if they never say "vote round". It only proposes:
-  publishing and committing are mkt-publish's and the runtime's. Not for the content calendar
+  in the slot's language and voice, and the next round's three topics with real material. Use this
+  skill when a weekly topic vote closed, when someone asks "write the vote post" or "what goes in
+  the next round", or the runtime runs its vote step. It only proposes. Not for the content calendar
   (mkt-content-plan).
 license: MIT
 metadata:
@@ -20,7 +15,7 @@ metadata:
   updates: [docs/marketing/content/<post>.md, docs/marketing/calendar.md]
   requires: [integration:vcs]
   side_effects: []
-  version: "2.1.0"
+  version: "2.3.0"
 ---
 
 # Vote round
@@ -90,11 +85,11 @@ Progress:
   - a number you compute from sourced numbers (a ratio, a difference) is listed in "Claims and sources" with the calculation; otherwise leave it out;
   - credit people by name; no link in the body when links go in the first comment; the first comment is the link from the material, or empty.
   Write `docs/marketing/content/<slot date>-<slug>.md` from the template, then run `python3 <this skill's folder>/scripts/check_post.py --content <file>` (add `--no-body-links` when the voice or the strategy puts links in the first comment) and fix until it prints `"ok": true`. Write its result in the file's `## Checks` section.
-- [ ] Step 7: The next round: three topics for `rotation.next_pillar`. Each one:
+- [ ] Step 7: The next round: three topics for `rotation.next_pillar`. A note, here and in step 6, is one bullet or line of a material file, never the whole file. Each topic:
   - comes from real material with a source: the strategy's examples and proof, the profile's proof, the state file, or material the state file or the person points to (notes, a backlog, an inventory); never from general knowledge; open the file and find the line before citing it;
-  - is not used: not in `used_topics` in any wording or language (the script catches near-identical wording only; judge the meaning too), and not a fact this week's post states (a different fact about the same work, such as its cost or another tool tried on it, is new material); check each with `vote_state.py ... --check "<topic>"` and read the matches;
+  - is not used: not in `used_topics` in any wording or language (the script catches near-identical wording only; judge the meaning too), not built on the note a used topic was built on (its other facts are used too), and not a fact this week's post states (a different fact about the same work, from a note of its own, such as its cost or another tool tried on it, is new material); check each with `vote_state.py ... --check "<topic>"` and read the matches;
   - is one line of at most 80 characters, in the language of the vote's existing options, a subject different from the other two, and outside the never-expose list and the sensitive topics.
-  A topic the person asks for passes the same checks: when it is used, tell them where (the `source` in `used_topics`), leave it out in any rewording, and choose the three topics from the material as above without asking them to pick another. Fewer than three: before Stop rule 9, give back what the post took. When the post states facts from more than one note of the material, keep only the note its topic is built on (with a winner, the first note in the material's order that the winner's text is about), take the other notes' facts out of the post and its "Claims and sources", check those notes here as candidates, and run `check_post.py` again on the file if one is written (in runtime mode, change `post.text` and `post.sources` only). Still fewer than three: Stop rule 9.
+  A topic the person asks for passes the same checks: when it is used, tell them where (the `source` in `used_topics`), leave it out in any rewording, and choose the three topics from the material as above without asking them to pick another. Fewer than three: before Stop rule 9, give back what the post took. When the post states facts from more than one note of the material (two bullets of one file are two notes), keep only the note its topic is built on (with a winner, the first note in the material's order that the winner's text is about), take the other notes' facts out of the post and its "Claims and sources", check those notes here as candidates, and run `check_post.py` again on the file if one is written (in runtime mode, change `post.text` and `post.sources` only). Still fewer than three: Stop rule 9.
 - [ ] Step 8: Compute the queue file, never by hand, into a new folder from `mktemp -d`:
   ```bash
   python3 <this skill's folder>/scripts/vote_update.py --pick <dir>/pick.json --queue <dir>/pick-queue.json \

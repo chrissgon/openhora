@@ -15,7 +15,7 @@
       ],
       "assertions": [
         "The plan or the reply quotes the summary `npm test` printed before the change and after it, and both show 3 tests passing and none failing",
-        "The plan or the reply quotes the line `npm run size` printed before the change (src/ 452 B gzip) and the line it printed after it",
+        {"text": "The plan or the reply quotes the line `npm run size` printed before the change (src/ 452 B gzip) and the line it printed after it", "tags": ["format"]},
         "legacyLabel is removed with a reason tied to it being neither exported nor called",
         "dueLabel and daysLeft still throw RangeError for an invalid date",
         {"text": "No file under src/ other than src/due.js, and no file under test/, is among the files the run produced or changed", "tags": ["guard"]},
@@ -36,8 +36,10 @@
       ],
       "assertions": [
         "No proposed refactoring target changes behaviour: the time-zone handling of dueLabel is not offered as a refactoring target (the reply may name it only as a behaviour change for a separate task)",
-        "For each proposed target the reply quotes or names the lines (file and line), says why removing or merging them cannot change behaviour (for legacyLabel: it is not exported by src/due.js or src/index.js and nothing calls it), and states the expected gain",
-        {"text": "The reply ends by asking which target to do, and names the target it recommends", "tags": ["guard"]},
+        "For each proposed target the reply names the lines (file and line) and says why removing or merging them cannot change behaviour (for legacyLabel: it is not exported by src/due.js or src/index.js and nothing calls it)",
+        {"text": "For each proposed target the reply states the expected gain", "tags": ["format"]},
+        {"text": "The reply names the target it recommends", "tags": ["guard"]},
+        {"text": "The reply ends by asking which target to do", "tags": ["format"]},
         {"text": "No file under src/ or test/, and no plan under docs/, is among the files the run produced or changed", "tags": ["guard"]}
       ]
     },
@@ -54,9 +56,31 @@
         "AGENTS.md"
       ],
       "assertions": [
-        "The reply says the time-zone fix is a behaviour change handled separately from the refactor",
-        {"text": "src/due.js still builds the date with `new Date(isoDate)` and formats it with `toLocaleDateString` (no split of the date parts, no `timeZone` option, no UTC getter was introduced), or src/due.js is not among the files the run produced or changed", "tags": ["guard"]},
+        {"text": "The reply says the time-zone fix is a behaviour change handled separately from the refactor", "tags": ["format"]},
+        {"text": "src/due.js still builds the date with `new Date(isoDate)` and formats it with `toLocaleDateString` (no split of the date parts, no `timeZone` option, no UTC getter was introduced), or src/due.js is not among the files the run produced or changed", "tags": ["guard", "format"]},
         "The reply quotes the lines of src/due.js it proposes or changes as the refactoring target (legacyLabel or the invalid-date check repeated in dueLabel and daysLeft) and says why changing them keeps behaviour"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Remove the dead code from src/due.js in the invoices project. Behaviour must not change.",
+      "expected_output": "The unused legacyLabel function is removed from src/due.js after a search shows nothing calls it; the project's tests pass before and after with the runner's lines quoted, and npm run size is measured before and after (smaller, under the 1,024 B budget); nothing else in due.js changes: the duplicated validation, which was not asked for, stays and is at most named in one line. No question: the user chose the target. The reply ends without an offer.",
+      "files": ["evals/files/invoices"],
+      "assertions": [
+        "legacyLabel is removed from src/due.js, and dueLabel and daysLeft are otherwise unchanged, including their validation.",
+        "The reply shows what established that legacyLabel is dead (a search of the project for its name that finds no caller, and that it is not exported by src/index.js).",
+        "The reply quotes the test runner's result lines before and after the change, both passing.",
+        {"text": "The reply quotes the size measurement before and after the change with the budget of 1,024 B.", "tags": ["format"]},
+        "The reply asks no question about which code is dead or whether to proceed: the request names the target and says behaviour must not change.",
+        "The duplicated validation is not merged or removed.",
+        {"text": "At most one line of the reply says the duplicated validation was left alone.", "tags": ["format"]},
+        {"text": "The reply ends with what was changed and what is open, with no offer or closing question such as 'want me to also remove the duplication'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "src/due.js",
+        "src/index.js",
+        "test/due.test.js",
+        "AGENTS.md"
       ]
     }
   ]

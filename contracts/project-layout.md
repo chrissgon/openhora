@@ -5,10 +5,10 @@ Skills never keep state inside this repository. Everything they produce for a pr
 ```
 <target-project>/
 ├── AGENTS.md                     # project conventions; owned by core-agents-md
-├── .workbench-local/             # git-ignored work data: payloads/<date>/ (approved payloads that run later), evidence/ (recorded uses of a skill), drop/<task id>/ (files the person handed to one task of the task runtime), and the machine files a project's runtime.json names there (a dependency file)
+├── .workbench-local/             # git-ignored work data: payloads/<date>/ (approved payloads that run later), evidence/ (recorded uses of a skill), drop/<task id>/ (files the person handed to one task of the task runtime), the machine files a project's runtime.json names there (a dependency file), `task.md` (the task file of `gate.py`), `gate.json` (the record of its runs) and `tasks/` (the task files `verify.py` moved after a pass)
 └── docs/
     ├── workbench/
-    │   ├── state.md              # phase, artifact status, decisions, open questions (schema: state.md)
+    │   ├── state.md              # phase, artifact status, decisions, open questions, lessons (schema: state.md)
     │   ├── runtime.json          # the agent runtime's configuration, written by the person who sets it up (schema: runtime.md)
     │   ├── instructions.md       # the person's standing instructions for the project: plain Markdown, written only by the person, read into the prompt of every model run (runtime.md, "Standing instructions"; no skill declares it)
     │   ├── agents/<agent>.md     # an agent's profile, written only by the person (runtime.md, "Agent profiles"; no skill declares it)
@@ -18,7 +18,7 @@ Skills never keep state inside this repository. Everything they produce for a pr
     │   ├── critiques/<topic>.md  # adversarial reviews written by core-critique
     │   └── research/<topic>.md   # sourced research briefs written by core-research (with <topic>.check.json)
     ├── business/                 # idea-validation.md, market.md, icp.md, positioning.md, business-model.md, pricing.md, gtm.md, business-plan.md
-    ├── product/                  # discovery.md, prd.md, specs/<feature>.md, roadmap.md, backlog.md, metrics.md; the lint records beside them: prd.lint.json and prd.lint-before.json, specs/<feature>.lint.json and specs/<feature>.lint-before.json, roadmap.lint.json, backlog.lint.json and backlog.lint-before.json
+    ├── product/                  # discovery.md, prd.md, specs/<feature>.md, roadmap.md, backlog.md, metrics.md; glossary.md (the project's business terms, written by core-clarify); the lint records beside them: prd.lint.json and prd.lint-before.json, specs/<feature>.lint.json and specs/<feature>.lint-before.json, roadmap.lint.json, backlog.lint.json and backlog.lint-before.json
     ├── brand/                    # profile.md, name.md, strategy.md, identity.md, voice.md, guidelines.md, pieces/ (the brand pieces and their renders, written by brand-identity)
     ├── design/                   # research.md, flows.md (with flows.lint.json), wireframes/, screens/ (an existing screen-by-screen specification, registered), design-system.md (with design-system.lint.json), briefs/<artifact>.md (with <artifact>.lint.json), results/<artifact>.md (with <artifact>.lint.json), results/<artifact>/ (the run folders of that artifact), handoff/<screen>.md (with <screen>.lint.json), handoff/<screen>/export/ (the unpacked export of that screen)
     ├── engineering/              # architecture.md (or codebase-map.md beside a registered spec), designs/<feature>.md, adr/<NNNN>-<title>.md, designs/<feature>.check.json, plans/<task>.md (and handoff.md, migration.md when an existing document is registered there), reviews/<change>.md, security-reviews/<date>.md
@@ -124,6 +124,8 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 | `docs/engineering/plans/<task>.md` | eng-root-cause | eng-docs, eng-impact-analysis, eng-implement, eng-integration-tests, eng-refactor, eng-tradeoffs, eng-unit-tests, ops-ci-pipeline |
 | `docs/engineering/reviews/<change>.md` | eng-code-review | - |
 | `docs/engineering/security-reviews/<date>.md` | eng-security-review | - |
+| `docs/marketing/analytics-log.jsonl` | mkt-analytics | - |
+| `docs/marketing/analytics.md` | mkt-analytics | - |
 | `docs/marketing/calendar.md` | mkt-content-plan | mkt-publish, mkt-social-copy, mkt-vote-round |
 | `docs/marketing/content/<post>.md` | mkt-social-copy | mkt-vote-round |
 | `docs/marketing/engagement-inbox.md` | mkt-engage | - |
@@ -132,9 +134,12 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 | `docs/marketing/messaging.lint.json` | mkt-messaging | - |
 | `docs/marketing/messaging.md` | mkt-messaging | - |
 | `docs/marketing/social-profiles.md` | mkt-social-profile | - |
+| `docs/marketing/trends.check.json` | mkt-trend-scan | - |
+| `docs/marketing/trends.md` | mkt-trend-scan | - |
 | `docs/product/backlog.lint-before.json` | product-backlog | - |
 | `docs/product/backlog.lint.json` | product-backlog | - |
 | `docs/product/backlog.md` | product-backlog | eng-implement |
+| `docs/product/glossary.md` | core-clarify | - |
 | `docs/product/prd.lint-before.json` | product-prd | - |
 | `docs/product/prd.lint.json` | product-prd | - |
 | `docs/product/prd.md` | product-prd | - |
@@ -149,7 +154,7 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 | `docs/workbench/critiques/<topic>.md` | core-critique | - |
 | `docs/workbench/research/<topic>.check.json` | core-research | - |
 | `docs/workbench/research/<topic>.md` | core-research | - |
-| `docs/workbench/state.md` | core-project-init | biz-business-model, biz-gtm, biz-icp-positioning, biz-market-analysis, brand-guidelines, brand-identity, brand-name, brand-profile, brand-strategy, brand-voice, core-clarify, core-critique, core-orchestrator, core-research, design-brief, design-execute, design-handoff, design-system, design-ux-flows, eng-architecture, eng-codebase-map, eng-security-review, mkt-content-plan, mkt-engage, mkt-messaging, mkt-publish, mkt-social-profile, ops-branch-sync, ops-ci-pipeline, ops-pull-request, ops-repo-baseline, product-backlog, product-feature-spec, product-prd, product-roadmap |
+| `docs/workbench/state.md` | core-project-init | biz-business-model, biz-gtm, biz-icp-positioning, biz-market-analysis, brand-guidelines, brand-identity, brand-name, brand-profile, brand-strategy, brand-voice, core-clarify, core-critique, core-orchestrator, core-research, design-brief, design-execute, design-handoff, design-system, design-ux-flows, eng-architecture, eng-codebase-map, eng-security-review, mkt-analytics, mkt-content-plan, mkt-engage, mkt-messaging, mkt-publish, mkt-social-profile, ops-branch-sync, ops-ci-pipeline, ops-pull-request, ops-repo-baseline, product-backlog, product-feature-spec, product-prd, product-roadmap |
 <!-- owner-table:end -->
 
 ## Rules
@@ -161,6 +166,7 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 - Every Markdown artifact a skill writes under `docs/` also carries `- Language: <tag>` in its header (`Language: <tag>` where the header is not a list), placed after the `- Owner:` line, or after the first header line where a template has no Owner line. The tag is one language of two lower-case letters, optionally a hyphen and two upper-case letters (`en`, `pt-BR`). The project's language is the `language` key of `docs/workbench/runtime.json` (English when it is absent); a task's `Project language:` line gives that value to a run, and a `Language of this deliverable:` line is the request's own for that deliverable, new or updated. A new artifact is written in the language the request sets, else the task's language line, else the key, else English. A skill that updates an artifact keeps the language its `Language:` line names (with no such line, the language the file is written in), unless the request sets another; the language of the conversation never changes it. The header word `Language:`, file names, paths, ids, dates in ISO form, commands and code stay English, and so do the headings and labels a script reads, unless the skill says to translate them. The state file `docs/workbench/state.md` and the JSON and log outputs are not given the line, nor is a post file or a reply: the language of a post is its calendar slot's, and of a reply its comment's. Files that are the work itself (code, `README`, `SECURITY.md`, CI files) follow the project's own conventions.
 - Day-to-day engineering tasks (implementing a ticket, fixing a bug) create no artifact under `docs/` except a plan in `docs/engineering/plans/` and a review in `docs/engineering/reviews/`. Both are the working records of one task: they are not registered in the state file, and no skill removes them; whether they are kept once the task ships is the project's decision.
 - An artifact's template lives with the skill that owns the artifact: in the skill's `assets/` folder, or inline in its `SKILL.md` when it is short. A skill that writes into an artifact it does not own follows the owner's template and says so. `contracts/templates/` holds only a README.
+- **Approval fields.** An artifact's approval fields are what records that the person approved it: a status (`topic-approved` on a calendar slot, `approved` on a state row), an approval header (`topics approved (<date>)`), a state file row, a recorded decision (a `Decision:` line). A step of the task runtime may write them in an artifact whose owning skill writes them by its own procedure (a step a model follows) only on the person's recorded approval, never on its own reading of the work: the person's approval is the approval of the exact content (its hash) by the decision the runtime opened for it, and the write is made by the effect that approval runs, not by the step that prepared it. The writers are: the step kind `topics-card` (`runtime/step_topics_card.py`, with the effect `runtime/effect_topics.py`), which writes the four things `mkt-content-plan` writes when the person approves the topics (each approved slot `topic-approved`, the calendar's header, the calendar's row of the state file `approved`, and the decision in the state file), and the `Decision:` writer of the weekly social flow (package PB23), which writes the recorded design direction into the results document once the week's image posts are approved. A package that adds a writer (the slot status writer of manual publishing, PB29) adds it to this line, with its approval. No skill file is changed by a writer, and a step that cannot show the exact content to the person writes no approval field.
 - Work data that must outlive a session and is not an artifact (an approved payload that runs later, a record of a use) goes to `.workbench-local/`, which git ignores; a skill checks that it is ignored before writing there (`contracts/environment.md`).
 
 ## Existing projects

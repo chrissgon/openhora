@@ -1,28 +1,21 @@
 ---
 name: design-brief
 description: >
-  Use this skill first, before drawing, coding or generating any visual yourself, whenever
-  someone asks to make, design, mock up, draw or generate a visual artifact: a logo, an app
-  icon, a screen or page, a mockup, a presentation, an animation or a still image such as a
-  social card, even when you could write the SVG or HTML directly and even if the word
-  "brief" is never said. It checks that the visual foundation, the flows and the copy exist,
-  stops and names the skill that writes them when they do not, and otherwise writes the
-  brief a design tool needs: subject, audience and voice, the copy verbatim from its source,
-  the design system (values written out, or referenced when the tool already loaded it),
-  named creative directions, content, constraints, deliverables per round, evaluation
-  criteria and a ready-to-paste prompt. design-execute then runs the brief in a tool. Not
-  for tokens and components (design-system), flows and screen inventory (design-ux-flows)
+  Use this skill first, before drawing, coding or generating any visual yourself, whenever someone
+  asks to make, design or mock up a logo, an icon, a screen or page, a presentation, an animation or
+  a social card, even when you could write the SVG or HTML directly. It checks the foundations exist
+  and writes the brief a design tool runs. Not for tokens (design-system), flows (design-ux-flows)
   or copy (mkt-messaging).
 license: MIT
 metadata:
   area: design
   kind: capability
-  inputs: [docs/design/design-system.md, docs/design/flows.md, docs/marketing/messaging.md, docs/product/specs/<feature>.md, docs/brand/identity.md, docs/workbench/state.md]
+  inputs: [docs/design/design-system.md, docs/design/flows.md, docs/marketing/messaging.md, docs/marketing/content/<post>.md, docs/product/specs/<feature>.md, docs/brand/identity.md, docs/workbench/state.md]
   outputs: [docs/design/briefs/<artifact>.md, docs/design/briefs/<artifact>.lint.json]
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "2.0.0"
+  version: "3.1.0"
 ---
 
 # Design brief
@@ -44,7 +37,7 @@ AI design tools produce work as good as what they are told. A thin request ("mak
 |----------|----------|------------|
 | `docs/design/design-system.md` or `docs/brand/identity.md` | yes | Stop rule 1. A brief without it lets the tool invent the product's look. |
 | `docs/design/flows.md` with the SCREEN | for a screen | Stop rule 2. |
-| The source of every text on the artifact (`docs/marketing/messaging.md`, a spec, the page's own content file, the user) | when the artifact shows text beyond the product name | Stop rule 3. Never write final copy. |
+| The source of every text on the artifact (`docs/marketing/messaging.md`, a spec, the page's own content file or a post's `docs/marketing/content/<post>.md`, the user) | when the artifact shows text beyond the product name | Stop rule 3. Never write final copy. |
 | A previous version and the user's review of it | no | Skip the diagnosis paragraph. |
 | `docs/workbench/state.md` | no | Skip the decision check; do not register the artifact. |
 
@@ -56,7 +49,7 @@ Check these before creating or editing any file, and again before replying. They
 
 1. **No visual foundation.** If neither `docs/design/design-system.md` nor `docs/brand/identity.md` exists, write no brief: reply with the stop template below, naming `design-system` as the skill that writes the visual foundation (from code, images, documents or a short interview), to be run first, and ask the questions for whatever else has no source (for a logo, the exact name as it must be written).
 2. **No flows for a screen.** If the artifact is a screen and `docs/design/flows.md` has no entry for it, write no brief: stop and tell the user that `design-ux-flows` writes it and to run it first.
-3. **A text without a source.** If a text the artifact shows has no source (no messaging artifact, spec or content file holds it, and the user did not give it), write no brief: ask for the text, recommending the source that should hold it (`mkt-messaging` writes `docs/marketing/messaging.md`). A source that exists is used, not asked for again. A control that the flows name only by its function (a code tab, a copy control, previous and next links, a menu control) is not such a text: the brief names it by its function and writes no words for it. When every text has a source except the texts of some items of a template (one page, slide or variant whose fields no source fills), this rule does not stop the brief: write it for the items that have their texts, leave the others out of the variable fields, and add one open question for them, `- OPEN-n: <items> have no <text> in any source. Blocks: their <artifact> only. Recommended: <the source that should hold it>.`, with Readiness `no, because OPEN-n`.
+3. **A text without a source.** First set aside what is not a text: a control the flows name only by its function (a docs link, a repository or design-file link, a code tab, a mode toggle, a copy control, previous and next links, a menu control), a value the project's own data holds (the latest version from its content), and an image asset (a logo file, named in the brief as an asset to supply). None of them stops the brief or is asked (a headline, a call-to-action label and a sentence that sells or explains are never set aside, and a logo's wordmark text still needs its source, rule 1): the brief names a control by its function and writes no words for it. Then, if a text the artifact shows has no source (no messaging artifact, spec or content file holds it, and the user did not give it), write no brief: ask for the text, recommending the source that should hold it (`mkt-messaging` writes `docs/marketing/messaging.md`). A source that exists is used, not asked for again. When every text has a source except the texts of some items of a template (one page, slide or variant whose fields no source fills), this rule does not stop the brief: write it for the items that have their texts, leave the others out of the variable fields, and add one open question for them, `- OPEN-n: <items> have no <text> in any source. Blocks: their <artifact> only. Recommended: <the source that should hold it>.`, with Readiness `no, because OPEN-n`.
 
 The stop reply:
 
@@ -79,7 +72,7 @@ The scripts are in the `scripts/` folder next to this file, not in the project. 
 
 Progress:
 - [ ] Step 1: Classify. Name the artifact and its type: `screen`, `mockup`, `logo`, `presentation`, `animation` or `image`. Read the profile for the type in `references/<type>.md`; it lists what the Content section must hold and the criteria that matter for the type. Name the tool if the user chose one; otherwise leave it to `design-execute`.
-- [ ] Step 2: Ground. Read the inputs at the paths of the Inputs table: the design system or the brand identity, the flows entry (screens), the copy source and the state decisions. The copy source is whichever file holds the text the artifact shows: the messaging artifact for a landing or a share image, the page's own content file for a documentation or application page (a named example page, such as "use the Button page", is that page's content file), a spec, or the user's words. Write the Sources list. A missing foundation, flows entry or text: Stop rules 1 to 3.
+- [ ] Step 2: Ground. Read the inputs at the paths of the Inputs table: the design system or the brand identity, the flows entry (screens), the copy source and the state decisions. The copy source is whichever file holds the text the artifact shows: the messaging artifact for a landing or a share image, the page's own content file for a documentation or application page (a named example page, such as "use the Button page", is that page's content file), a post's `docs/marketing/content/<post>.md` for a post's image, a spec, or the user's words. Write the Sources list. A missing foundation, flows entry or text: Stop rules 1 to 3.
 - [ ] Step 3: Values mode. `loaded` only when the user named the target tool for this artifact and that tool holds the design system (the user says so, or a recorded decision does): the brief names it and restates only the rules and the few values the direction depends on. A "Design tool" section in the design-system document is not enough when no tool was named: the mode is then `inline`. `inline`: write every colour in light and dark, every type role with size and weight, spacing, radii, borders, elevation and motion, with their token names, because the tool cannot read the repository. When unsure, `inline`.
 - [ ] Step 4: Subject, audience and voice in words a stranger can act on: what the product is in two paragraphs with one concrete example, who looks at the artifact and what they fear, the voice rules, words to use and to avoid.
 - [ ] Step 5: Creative direction. When a previous version exists, say in one paragraph what it got wrong, quoting the user's review. Turn references into attitudes (scale, depth, motion, illustration style), never into layouts or copy to reproduce. Name three directions of two or three sentences each, different in idea and not only in colour, unless the user already chose one. List the identity hooks every direction keeps and what is allowed and not allowed. Read [references/prompting.md](references/prompting.md) first.

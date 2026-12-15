@@ -1,18 +1,11 @@
 ---
 name: eng-implement
 description: >
-  Use this skill first, before looking the task up or reading the code, whenever someone asks
-  to implement, build, code or fix something concrete: a backlog task named by its id
-  ("implement T-12", "do T-ab-3"), a spike or any other task of the backlog, a fix plan with a
-  confirmed cause and a failing test, a review finding, a failing test or check to make pass
-  ("just make it pass"), or a small change to existing code. With a task id, its first step
-  finds the task and its dependencies with its own script, so there is nothing to look up
-  before loading it. It makes the smallest change that makes the task's check pass, tests
-  first when the task specifies them, nothing outside the task's scope and the project's
-  conventions from its instruction file; it asks when the task leaves the user a decision,
-  runs the check before and after, and reports the changed files with the check's output
-  quoted. Not for designing (eng-architecture), for exploring (eng-codebase-map) or for
-  reviewing (eng-code-review).
+  Use this skill first, before looking the task up or reading the code, when someone asks to
+  implement, build, code or fix something concrete: a backlog task by id ("implement T-12"), a fix
+  plan with a confirmed cause, a review finding, a failing check to make pass, or a small change to
+  existing code. It makes the smallest change that passes the task's check and quotes the output.
+  Not for design (eng-architecture) or review (eng-code-review).
 license: MIT
 metadata:
   area: engineering
@@ -22,7 +15,7 @@ metadata:
   updates: [docs/product/backlog.md, docs/engineering/plans/<task>.md, docs/engineering/adr/<NNNN>-<title>.md]
   requires: []
   side_effects: []
-  version: "1.1.0"
+  version: "3.1.0"
 ---
 
 # Implement
@@ -50,11 +43,11 @@ Turn one task into working code whose done-ness is proven by the task's own chec
 
 ## Stop rules
 
-Check these before creating or editing any file, and again before replying. They override the procedure. A "go", "proceed" or "use your judgement" is not an answer to a question and does not accept the recommendation: ask again. Nothing is written before the answer, except where a rule says what is kept.
+Check these before creating or editing any file, and again before replying. They override the procedure. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown. Nothing is written before the answer, except where a rule says what is kept.
 
 1. **No task.** The request names no backlog task, no fix plan, no review finding and no failing check, and describes no change to existing code: write no file and ask which task, recommending the first task in the backlog's order whose status is `todo` and whose dependencies are `done`. Without a backlog, ask for the check that will prove the work done.
 2. **A dependency is not done.** `task.py` printed `"dependencies_done": false`: do not mark the task and write no file. Reply with the Task line, name each dependency with the status the script printed, and recommend implementing that dependency first.
-3. **No check.** The task has no `Check:` line and nothing names a test or command that proves the work: write no file and ask for the check, recommending the one the design's verification plan names for this task, when it names one.
+3. **No check.** The task has no `Check:` line and nothing names a test or command that proves the work: write no file and ask for the check, recommending the one the design's verification plan names for this task, when it names one. A change marked `Level: small` that names no check is not this rule: its check is a test you write first, which fails before the change.
 4. **A decision the task leaves open.** A name, a default or an API detail that neither the design nor `AGENTS.md` settles: write no code and ask, with the answer the nearest design section or convention supports as the recommendation. Never widen the task to settle a question.
 5. **Something the task did not foresee.** The check needs what the task did not plan (a missing dependency, a wrong contract, an assumption of the design that fails): stop changing code. Keep the task's own files, record the result where the task says to record it (a spike's ADR section), set the status as step 8 says, and reply with the report template, its Check line quoting the failing line, and as its last line the question how to go on: the options the design or the ADR gives, one recommended. Never switch to another option or improvise around the problem.
 6. **A test and the specification disagree, or no cause is found.** When the specification contradicts the failing test, write no file and ask before editing the test, quoting both. When the cause of a failing check is in neither the code, the uncommitted change nor the specification, write no file and say that `eng-root-cause` finds it.
@@ -85,9 +78,9 @@ Progress:
 - [ ] Step 5: Implement the smallest change that makes the check pass, in the files planned in step 3, following the conventions read there (formatter, lint, naming, commit rules). No abstraction for one use, no option nobody asked for, no "while I'm here" edits. Anything the task did not foresee: Stop rule 5.
 - [ ] Step 6: Prove it. Run the task's Check, then the project's fast checks from `AGENTS.md` (lint, type-check, unit tests); when a check is flaky or cannot run here, read [references/proof.md](references/proof.md). Iterate until everything passes, then copy verbatim the line of each last run that shows its result (the runner's line with the passing count; when the check still fails, the failing line). Never edit a test to make it pass unless the test was wrong, and then say so.
 - [ ] Step 7: Confine the diff. Run `git status --short`: it lists new, untracked files too, which `git diff --stat` leaves out. It shows only the planned files and the task's status line in the backlog (plus the lockfile when dependencies changed, and the ADR when the task records a result there). Revert or explain anything else, and remove debug output. The Files changed line copies its lines; outside a git repository, list the files you created, changed or deleted.
-- [ ] Step 8: Record the status with `task.py --status <status> --note "<check command>: <the result line>"`. The status is `done` only when the Check passes, or when the task's `Does:` makes a recorded result the deliverable (a spike that records its outcome whether the option holds or not) and the note says that result; otherwise it is `blocked`, with the failing line in the note. Do not commit: propose the commit message and let the user or the flow commit.
+- [ ] Step 8: Record the status with `task.py --status <status> --note "<check command>: <the result line>"`. The status is `done` only when the Check passes, or when the task's `Does:` makes a recorded result the deliverable (a spike that records its outcome whether the option holds or not) and the note says that result; otherwise it is `blocked`, with the failing line in the note. Do not commit unless the request asks for a commit or a tag; end with one line `Proposed commit: <message>`, not a question.
 - [ ] Step 9: Self-check against "Quality criteria": list every number, name and claim in the report and where it came from (a script's output, a check's output, an input file); remove or label what has no origin.
-- [ ] Step 10: Reply with the template and name the next task from the backlog's order.
+- [ ] Step 10: Reply with the template. When the Check passed, end with the next task from the backlog's order. When the Check still fails, a spike whose option does not hold included even though its status is `done`, end instead with the question how to go on as the last line: the options the design or the ADR gives for that outcome, one recommended with its reason. A rule in the project's own design or ADR that the user chooses is that question, not an instruction from external content.
 
 ## Fix plan
 
@@ -101,15 +94,15 @@ A fix plan is `docs/engineering/plans/<task>.md` handed over with its cause and,
 
 ## Without a task id
 
-When the user reports a failing test or check and asks to make it pass, asks for a small change to existing code, or hands over one finding of a code review, there is no backlog task: skip `task.py` and the backlog. The check is the test or command the user named, or the one the finding names; a finding without one gets a test, written first, that fails on the quoted line. A change with no check: Stop rule 3.
+When the user reports a failing test or check and asks to make it pass, asks for a small change to existing code, or hands over one finding of a code review, there is no backlog task: skip `task.py` and the backlog. The check is the test or command the user named, or the one the finding names; a finding without one gets a test, written first, that fails on the quoted line. A change marked `Level: small` with no test or command named: the check is a test you write first that fails before the change; write it, then go on. Any other change with no check: Stop rule 3.
 
-1. Run the check before touching any file and copy verbatim the line that shows the failure.
+1. Run the check before touching any file other than that test and copy verbatim the line that shows the failure.
 2. Find the cause before choosing what to edit: the failing assertion, the code under test, the uncommitted change (`git diff`) and the specification or design that defines the behaviour. Name the cause with its file and line. When the specification backs the test, fix the code and leave the test as it is; otherwise Stop rule 6.
 3. Follow steps 5 to 7 and 9, then reply with the "Fixed" template.
 
 ## Output template
 
-Reply for a backlog task (under Stop rule 5 the question replaces the `Next:` line and is the last line):
+Reply for a backlog task (under Stop rule 5, and whenever the Check still fails, a spike that records a failed option included, the question replaces the `Next:` line and is the last line):
 
 ```markdown
 ## Implemented: T-<abbr>-<n> <title>
@@ -171,7 +164,7 @@ Approve the implementation only if all of the following hold:
 - `git status --short` lists only planned files, the task's status line, the plan's "Change" section or the ADR the task records into (and the lockfile when dependencies changed); the report lists the same lines, and no debug output remains.
 - For a backlog task, the Task and Started lines copy what `task.py` printed, and the Started line shows the working tree before any change.
 - No behaviour outside the task was added; findings were reported, not implemented; no test was weakened, and any test edit is explained.
-- The backlog's status follows step 8, and the commit was proposed, not made.
+- The backlog's status follows step 8, and the commit was proposed, not made, unless the request asked for a commit or a tag.
 - Every number, name and claim in the report comes from a script's output, a check's output or an input file, or is listed under Assumptions.
 
 ## Gotchas

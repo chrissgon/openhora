@@ -49,7 +49,10 @@ BUILT_ELSEWHERE = {"runtime/effects.py": "def provider_call", "runtime/handlers/
                    # the ported social agent (WP-7.1): its run() and call() take a list built by the callers
                    "runtime/handlers/social.py": "def parser_cmd", "runtime/handlers/social_vote_job.py": "def main(",
                    # the bridge's child (MSG-3a): Popen takes the list command() builds
-                   "runtime/service_bridge.py": "def command("}
+                   "runtime/service_bridge.py": "def command(",
+                   # the scheduled post's job (PB18): `run` takes the list decide() builds from the publisher's launcher, whose words main() checks
+                   # against LAUNCHER_WORDS (uv run --locked python3) before anything starts
+                   "runtime/publish_job.py": "LAUNCHER_WORDS"}
 
 
 def system_list() -> list:

@@ -30,6 +30,10 @@
     {
      "path": "skills/ops-repo-baseline/scripts/tests/conftest.py",
      "adopted": true
+    },
+    {
+     "path": "skills/core-orchestrator/scripts/tests/conftest.py",
+     "adopted": true
     }
    ]
   },
@@ -88,6 +92,10 @@
     },
     {
      "path": "providers/renderer/_redact.py",
+     "adopted": true
+    },
+    {
+     "path": "skills/core-orchestrator/scripts/redact.py",
      "adopted": true
     }
    ]
@@ -182,6 +190,19 @@
    ]
   },
   {
+   "source": "shared/scripts/plan_diff.py",
+   "to": [
+    {
+     "path": "skills/core-orchestrator/scripts/plan_diff.py",
+     "adopted": true
+    },
+    {
+     "path": "skills/eng-impact-analysis/scripts/plan_diff.py",
+     "adopted": true
+    }
+   ]
+  },
+  {
    "source": "contracts/environment.md",
    "between": [
     "<!-- class-table:begin -->",
@@ -214,6 +235,19 @@
    "to": [
     {
      "path": "skills/core-skill-creator/references/security.md",
+     "adopted": true
+    }
+   ]
+  },
+  {
+   "source": "shared/scripts/slots.py",
+   "to": [
+    {
+     "path": "skills/mkt-content-plan/scripts/slots.py",
+     "adopted": true
+    },
+    {
+     "path": "skills/mkt-analytics/scripts/slots.py",
      "adopted": true
     }
    ]

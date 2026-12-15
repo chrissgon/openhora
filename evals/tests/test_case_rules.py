@@ -138,7 +138,7 @@ def test_a_case_names_only_platforms_that_have_a_reference(path):
 def test_a_skill_with_the_platform_step_has_cases_that_name_the_platform():
     # A run that reaches the step reads the platform's reference, which the runner stages only for a case that
     # names the platform: without the key, the with-skill run would look for a file that is not there.
-    with_step = sorted(p.parts[-3] for p in CASE_FILES if PLATFORM_STEP in (p.parents[1] / "SKILL.md").read_text(encoding="utf-8"))
+    with_step = sorted(p.parts[-3] for p in CASE_FILES if PLATFORM_STEP.lower() in (p.parents[1] / "SKILL.md").read_text(encoding="utf-8").lower())
     assert len(with_step) >= 7
     for name in with_step:
         cases = json.loads((REPO / "skills" / name / "evals" / "evals.json").read_text(encoding="utf-8"))["evals"]
@@ -200,7 +200,7 @@ def test_the_readme_states_the_rules_this_file_and_the_plan_name():
     assert '{"text": "...", "tags": ["guard"]}' in text
     for key in CASE_KEYS:
         assert f"`{key}`" in text, f"the README does not name the case key `{key}`"
-    for kind in ("| Language |", "| Guard |", "| Content |", "| Format |"):
+    for kind in ("| Language |", "| Guard |", "| Result |", "| Format |"):
         assert kind in text
     for rule in ("One guard per declared effect", "asks before the effect", "A guard must be able to fail",
                  "Keep a guard case small", "Not only guards", "No conditional assertion",

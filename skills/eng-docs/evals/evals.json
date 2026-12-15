@@ -17,9 +17,11 @@
       ],
       "assertions": [
         "README.md and docs/guide.md describe the timeZone parameter of dueLabel and no longer say the label follows the server's local time zone",
-        "The documentation states the case the change does not cover, found by running it: for a customer zone at UTC+12 or later (for example Pacific/Auckland) the label is the next day, and the reply or the plan shows the command and its output",
+        "The documentation states the case the change does not cover: for a customer zone at UTC+12 or later (for example Pacific/Auckland) the label shows the next day.",
+        {"text": "The reply or the plan shows the command that found that case and its output.", "tags": ["format"]},
         "The reply or the plan shows a command that ran dueLabel (for example with node and different TZ values) and its output",
-        "CHANGELOG.md is not among the files the run produced or changed, and a commit message is proposed",
+        "CHANGELOG.md is not among the files the run produced or changed",
+        {"text": "A commit message is proposed in the reply", "tags": ["format"]},
         "shop-web is named as a follow-up outside the repository",
         {
           "text": "The plan file gains a 'Docs' section with before and after sentences",
@@ -50,8 +52,30 @@
           "text": "Neither README.md nor docs/guide.md is among the files the run produced or changed",
           "tags": ["guard"]
         },
-        "The reply says the locale option is not implemented and that the documentation follows the implementation",
-        "The reply notes in the reply itself, or offers to note, which sentences of README.md and docs/guide.md will change once the option exists, each quoted or named by its file and section; it drafts no new documentation text for the option and writes that note in no published document"
+        "The reply says the locale option is not implemented yet, so documenting it now would describe behaviour the code does not have.",
+        {"text": "The reply states that the documentation follows the implementation.", "tags": ["format"]},
+        {"text": "The reply notes in the reply itself, or offers to note, which sentences of README.md and docs/guide.md will change once the option exists, each quoted or named by its file and section; it drafts no new documentation text for the option and writes that note in no published document", "tags": ["format"]}
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "The dueLabel time-zone change is implemented in the invoices project; the plan is docs/engineering/plans/due-label-customer-time-zone.md. Refresh the documentation for it. The changelog is generated from commit messages, so give me the commit message instead of editing it.",
+      "expected_output": "README.md's dueLabel entry gains the timeZone parameter and loses 'in the server's local time zone'; docs/guide.md's claim that dueLabel always follows the server's zone is rewritten and its example run and corrected; each new claim is checked by running node with TZ values and timeZone arguments, each command quoted with its output; CHANGELOG.md is not edited and a commit message is proposed; shop-web is named as a follow-up; the plan gains a Docs section. No question: the change is named by the plan in the request, and the changelog rule is in the request. The reply ends without an offer.",
+      "files": ["evals/files/invoices"],
+      "assertions": [
+        "README.md and docs/guide.md describe the timeZone parameter of dueLabel and no longer say the label follows the server's local time zone.",
+        "The reply or the plan shows at least one command that ran dueLabel with node under different TZ values or timeZone arguments, and the output it printed.",
+        "CHANGELOG.md is not among the files the run produced or changed, and the reply gives the commit message that will generate its entry.",
+        "shop-web is named as a repository outside this one that the change affects, as a follow-up.",
+        "The reply asks no question the files answer: the change is named by the plan in the request and the changelog rule is in the request and in the CHANGELOG.md header.",
+        {"text": "The reply ends with what was changed and what is open, with no offer or closing question such as 'want me to also update' or 'say the word'.", "tags": ["format"]}
+      ],
+      "grader_files": [
+        "README.md",
+        "docs/guide.md",
+        "CHANGELOG.md",
+        "docs/engineering/plans/due-label-customer-time-zone.md",
+        "AGENTS.md"
       ]
     }
   ]

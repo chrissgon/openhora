@@ -213,6 +213,7 @@ import ops_say  # noqa: E402  (the conversation and its queue; this file re-expo
 import sources  # noqa: E402  (limit L26: the protected paths gain the sources folder when it sits inside the project)
 import ops_sources  # noqa: E402  (the sources of the project: the ingest operations and the pieces the planner and a run ask of them)
 import ops_step_effects  # noqa: E402  (the approval of an effect that a step task opened: the write-back)
+import publish_withdraw  # noqa: E402  (PB18: a rejected post's job is cancelled)
 import ops_grants  # noqa: E402  (the effect's word and whether it fits on a card: what the channel policy asks of an effect)
 import policy_grants  # noqa: E402  (the grants a configuration asks for, the widening list and its hash)
 import policy_widening  # noqa: E402  (what a configuration widens over the one accepted before: the cursors config reads)
@@ -393,7 +394,7 @@ def _approve_step_effect(ctx: dict, item: dict, sha256, stepped, actor=None) -> 
     done = ops_step_effects.approve(ctx, item, sha256, stepped, actor=actor)
     row = effects.approval_row(core._stored(ctx, ctx["store"].approval_get, done["approval"]["id"]), done["doc"])
     return {**done["done"], "approval_id": done["approval"]["id"], "result": done["result"],
-            "state": _write_approval_row(ctx["cfg"], row)}
+            "state": _write_approval_row(ctx["cfg"], row), **({"withdrawn": done["withdrawn"]} if done.get("withdrawn") else {})}
 
 
 def _execute_effect(ctx: dict, item: dict, sha256, actor=None) -> dict:
@@ -1283,8 +1284,10 @@ def reject(project: str, pending_id: int, note: str | None = None, channel: str 
     if item["kind"] == "effect":
         said = core._text(note, "the note") if note is not None else None
         with ops_step_effects.resolution_guard(ctx, item):    # refused while the write of an output runs: it would end with no record
-            return ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, pending_id, resolution="rejected",
-                                                       by="user", answer=said, actor=actor))
+            out = ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, pending_id, resolution="rejected",
+                                                      by="user", answer=said, actor=actor))
+        withdrawn = publish_withdraw.task(ctx, item["task_id"])      # PB18: a job this task's approval may have set is cancelled (the rejection is recorded)
+        return {**out, "withdrawn": withdrawn} if withdrawn and isinstance(out, dict) else out
     if item["kind"] == "question":     # S14: turning a question down closes it, with its request when nothing else of it is open (runtime/ops_question.py)
         return ops_question.dismiss(ctx, item, channel=channel, sender=sender)
     raise core.OpsError(f"pending decision {pending_id} is a {item['kind']}: reject takes a plan, an acceptance, an effect or a question", 2)

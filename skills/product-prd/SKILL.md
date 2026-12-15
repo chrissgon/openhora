@@ -1,16 +1,11 @@
 ---
 name: product-prd
 description: >
-  Write the product requirements document for a product or a product-sized change: problem and
-  goal, users, scope in and out, features as user outcomes with priority and release phase,
-  success metrics with numbers, constraints, risks and release phases, every line traced to a
-  source. Use this skill when a new product or a rebuild is being defined, when someone asks for
-  a PRD, product requirements, "what are we building", a feature list or launch scope, before
-  feature specifications, roadmap and backlog exist, and to lint, check, review or fix an
-  existing docs/product/prd.md (it carries the PRD lint script). It never invents users, metrics
-  or dates: what has no source becomes a question with a recommended answer. Not for one
-  feature (product-feature-spec), for scope still undecided (core-clarify) or for validating
-  the idea itself (biz-validate-idea, planned).
+  Write the product requirements document for a product or a product-sized change: problem, users,
+  scope, features as outcomes with priority, success metrics, risks and release phases, every line
+  traced to a source. Use this skill when a product is being defined, when someone asks for a PRD,
+  "what are we building" or launch scope, or to lint or fix docs/product/prd.md. Not for one feature
+  (product-feature-spec) or undecided scope (core-clarify).
 license: MIT
 metadata:
   area: product
@@ -20,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "1.1.0"
+  version: "2.0.0"
 ---
 
 # Product requirements document
@@ -52,7 +47,7 @@ Verbatim quotes from a research brief stay labelled as quotes with their source.
 
 ## Stop rules
 
-Check these before creating or editing any file, and again before replying. They override the procedure. A "go", "proceed" or "use your judgement" is not an answer to a question and does not accept the recommendation: ask again. An "ok" or "yes" given to the recommended answers, which the template below offers, accepts them: each is recorded under `## Sources` as `- User answer (accepted recommendation, <date from date +%F>): "<the recommended answer>"`, never as the user's own words.
+Check these before creating or editing any file, and again before replying. They override the procedure. Before you ask, stop or end a reply, read `../../shared/references/asking.md`: what the request or the project's own files state is not asked; a plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown. An "ok" or "yes" given to the recommended answers, which the template below offers, accepts them: each is recorded under `## Sources` as `- User answer (accepted recommendation, <date from date +%F>): "<the recommended answer>"`, never as the user's own words.
 
 1. **No input** (stop). When there is no brief, no recorded decision and no description of the product beyond its name, write no file: the whole reply is the template below, in the language of the request. Each question carries a line starting `Recommended:` with a concrete answer, built from the words of the request (for "our personal finance app": "people who track their own spending by hand lose sight of where the month's money went") and said to be a proposal, not a fact.
    ```markdown
@@ -81,7 +76,7 @@ Every other gap is an open question in the draft (step 9), not a stop: the PRD i
 The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/<name>.py`.
 
 Progress:
-- [ ] Step 1: Ground. Read [assets/prd-template.md](assets/prd-template.md) before writing anything: the PRD uses its headings and its line formats (`- F-1: ...`, a number id and a colon) exactly. Read the brief, the decisions in the state file, the business and research artifacts and the codebase map. Write the Sources section first: every document, decision, research citation and file you will cite. Nothing enters the PRD without a source line.
+- [ ] Step 1: Ground. Read [assets/prd-template.md](assets/prd-template.md) before writing anything: the PRD uses its headings and its line formats (`- F-1: ...`, a number id and a colon) exactly. Read the brief, the files the request names ("from the notes in docs/product/": read each and cite it as a source), the decisions in the state file, the business and research artifacts and the codebase map. Write the Sources section first: every document, decision, research citation and file you will cite. Nothing enters the PRD without a source line.
 - [ ] Step 2: Check the level. One feature: Stop rule 2. No brief and no decisions: Stop rule 1. Otherwise continue.
 - [ ] Step 3: Problem, goal, users. Write the problem and the goal in one sentence each, each with a source. For each user group: who they are, the situation they are in, what they need from the product, `Source:`. A group the sources do not name is not written; it becomes `OPEN-n`.
 - [ ] Step 4: Scope. `In`, `Out` and `Later`, one line each, each citing a brief decision or a user answer. What the brief marks as a later phase goes to `Later`, not `Out`.
@@ -89,7 +84,7 @@ Progress:
 - [ ] Step 6: Success metrics. Read [references/metrics.md](references/metrics.md). For each goal at least one `M-n` with metric, target with a number and unit, baseline (today's value or `none`), how it is measured, `Source:`. The target is copied from the source, number and unit; you never choose it, not even an obvious one (`0`, `100%`, `yes`). When the source sets no target for a goal ("no target was set", or silence), write no `M-n` for that goal: write `- No metric yet for <goal>: the target is OPEN-n.` under Success metrics and the `OPEN-n` with `Blocks:` naming the goal's metric and `Recommended:` with a target number and why. The lint refuses a metric number that is in no source file. Never copy a number from another product; a vendor's or competitor's figure in a research brief is not a target for this product.
 - [ ] Step 7: Constraints, dependencies and risks. Constraints from the brief and decisions (stack, hosting, budget, compatibility, positioning claims that must stay true). Each `R-n` risk has a trigger, an impact and a mitigation; a worry without a trigger is not a risk.
 - [ ] Step 8: Release phases. `P-n` per phase in the recorded order: name, the `F-n` it includes, `Exit:` (what is observable when the phase is done). Dates only with a source; otherwise no dates. The `Date:` header is today's date from the command `date +%F`, never from memory.
-- [ ] Step 9: Assumptions and open questions. `ASSUMPTION-n` with why it is safe enough; `OPEN-n` with `Blocks:` naming the F, M or P it holds up and `Recommended:` with the answer and why. An open question never stops the draft and is never answered by a guess: write it, finish steps 10 to 12, and when an `OPEN-n` blocks a `must` feature or a metric of a stated goal, ask it at the end of the reply, at most three questions at a time, each with its recommended answer. The PRD stays `draft` and Readiness says `no, because OPEN-n blocks …` until the user answers.
+- [ ] Step 9: Assumptions and open questions. `ASSUMPTION-n` with why it is safe enough; `OPEN-n` with `Blocks:` naming the F, M or P it holds up and `Recommended:` with the answer and why. An `OPEN-n` is written only for what no source of `shared/references/asking.md` section 1 states; a value is copied as its source writes it ("Q3" stays "Q3": no question about the year). An open question never stops the draft and is never answered by a guess: write it, finish steps 10 to 12, and when an `OPEN-n` blocks a `must` feature or a metric of a stated goal, ask it at the end of the reply, at most three questions at a time, each with its recommended answer. The PRD stays `draft` and Readiness says `no, because OPEN-n blocks …` until the user answers.
 - [ ] Step 10: Lint:
   ```bash
   python3 <this skill's folder>/scripts/lint_prd.py --file docs/product/prd.md --table --report docs/product/prd.lint.json

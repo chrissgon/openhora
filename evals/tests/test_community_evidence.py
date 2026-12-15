@@ -130,6 +130,7 @@ def test_a_community_file_without_the_marker_or_with_a_local_image_or_two_models
     for change, expect in (
             (lambda e: e.pop("source"), "source must be"),
             (lambda e: e.update(image_source="local"), "image_source must be"),
+            (lambda e: e.update(upstream_tls="extra-ca"), "upstream_tls marks"),
             (lambda e: e.update(models=["old-model", "s-model"], adapters={"old-model": "oh", "s-model": "h"},
                                 adapter_sha256={"oh": H["b"], "h": H["b"]}), "exactly one")):
         broken = copy.deepcopy(lines)

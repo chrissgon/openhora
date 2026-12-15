@@ -67,6 +67,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -90,6 +91,7 @@ import mail_address  # noqa: E402
 import mail_refs  # noqa: E402
 import mailbox_document  # noqa: E402
 import ops_core as core  # noqa: E402
+import ops_reminders  # noqa: E402
 import ops_step_effects  # noqa: E402
 import phrases  # noqa: E402
 import project_config  # noqa: E402
@@ -638,17 +640,27 @@ class TasksReader:
             shutil.rmtree(folder, ignore_errors=True)
 
 
+ORIGINAL_SUFFIX = ".orig"      # runtime/effect_topics.py reads the file by this name
+
+
 class EffectFiles:
     """The effect documents of a write-back, by task and cycle, in the runtime's data folder (0700 at every level, files 0600)."""
 
     def __init__(self, cfg: dict):
         self._cfg = cfg
 
-    def write(self, task_id: int, cycle: int, doc: dict) -> str:
-        """Write the document; returns its sha256, the hash the person approves."""
+    def write(self, task_id: int, cycle: int, doc: dict, original=None) -> str:
+        """Write the document; returns its sha256, the hash the person approves. `original`: bytes the effect compares the world with later (a topics
+        approval keeps the calendar it read), kept beside the document as `<sha256 of the bytes>.orig`, 0600."""
         folder = ops_step_effects.make_effect_dir(self._cfg, task_id, cycle)
         path, digest = effects.write(folder, doc)
         os.chmod(path, 0o600)
+        if original is not None:
+            name = os.path.join(folder, hashlib.sha256(original).hexdigest() + ORIGINAL_SUFFIX)
+            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(original)
+            os.chmod(name, 0o600)
         return digest
 
     def read(self, task_id: int, cycle: int, digest: str) -> dict:
@@ -1022,6 +1034,30 @@ class ToolCheck:
         return {k: done.get(k) for k in TOOL_CHECK_KEYS}
 
 
+class ChatNotice:
+    """A line to the chats the project lists (package PB20): what a step says when it ends a run with nothing to ask, such as a week with no post planned. It is a
+    reminder due now for each listed sender (runtime/ops_reminders.py), so it goes where every reminder goes: to that sender's own chat, through the messaging
+    bridge, under the sender's own policy (a sender that does not hold the group `reminders` is not told) and the project's notices (`count` sends no words). It is a
+    notice and never an effect: nothing is done in the world."""
+
+    WHEN = "in 1m"
+
+    def __init__(self, ctx: dict):
+        self._ctx = ctx
+
+    def send(self, text: str) -> int:
+        """Make the reminder for each listed sender; returns how many were made. A sender the policy or a cap refuses is skipped."""
+        cfg, made = self._ctx["cfg"], 0
+        for platform, listed in sorted(((cfg.get("messaging") or {}).get("senders") or {}).items()):
+            for ident in listed:
+                try:
+                    ops_reminders.remind(cfg["project"], when=self.WHEN, text=text, to=f"{platform}:{ident}")
+                except core.OpsError:
+                    continue
+                made += 1
+        return made
+
+
 def services(ctx: dict) -> dict:
     """The services of the Context for the task a process runs: `ctx` is the operations layer's context (ops_core.context)."""
     cfg, root = ctx["cfg"], os.path.dirname(HERE)
@@ -1029,7 +1065,8 @@ def services(ctx: dict) -> dict:
             "outbox": OutboxReader(cfg, root), "publisher": PublisherReader(cfg, root), "render": renderer(root), "calendar_read": CalendarReader(ctx),
             "files_read": FilesReader(cfg, root), "file_grant": FileGrant(cfg), "held_files": HeldFiles(cfg), "file_source": FileSources(cfg), "accounts": AccountTargets(cfg), "account_mail": AccountMailReader(ctx), "mailbox_read": MailboxReader(ctx), "tasks_read": TasksReader(ctx),
             "media_store": MediaStore(ctx), "media_engine": MediaEngine(root, MediaStore(ctx).renderer()),
-            "tool_check": ToolCheck(root)}
+            "tool_check": ToolCheck(root),
+            "notice": ChatNotice(ctx)}
 
 
 if __name__ == "__main__":

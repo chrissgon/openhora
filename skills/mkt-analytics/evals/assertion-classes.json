@@ -1,0 +1,250 @@
+{
+  "evals/evals.json": {
+    "1": {
+      "1e980e70039e6603f0d1db33006136303ca350f839578c5b60cccb183935546c": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "7e882c02187b4382f9c07ad5e773d8cd979e9733a51d9f6bb945a1523e35d547": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "987fecaf9de6fa89902a87ac11716abd3a656884ce3bf8a33d63fbe1cf7c4066": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "a158da8e28f04c1efb52131225d9c94d80b836ccb79b4510081282a7f09fb170": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "Only the skill defines this form",
+        "reviewer": "independent-reviewer"
+      },
+      "bff938581a06b782dbbc9a6e93bfb74a9cd83fddf5920e48dfe3887ca50b7cb3": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "Only the skill defines this form",
+        "reviewer": "independent-reviewer"
+      },
+      "c4a5a5e04e0d936e007f2c853e19eb9fd73df42758daa7f6ef8f1efbd4448297": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "e8c35a94d4a52a2ccfe16f96f2422dc89b0eee8d1d4c1541724277191cbafec7": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "fc282595736c09a4c42f123c8df34b13efe54843b300e150a174cdce2fd1e99a": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "Only the skill defines this form",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "10": {
+      "21fa2498be6b5657768686060dafc4fdcf36daab84a6d820f76120c21f8fdfb9": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "2a8f6f60059aaf9e70f308befa8a8f74bee62abb971891c93f0abffe0d3b11a4": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "Only the skill defines this form",
+        "reviewer": "independent-reviewer"
+      },
+      "976c52d57c8489f22b46bf6561426a4fb4f619ca0bb8274eb64fc7df67f2c692": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
+      "32e0050d8d78f658ae69ac0b8668ae482348bac1172981ae16d2fc10062eaa38": {
+        "class": "format",
+        "date": "2026-12-10",
+        "reason": "Only the skill defines this form; reworded to allow not given account lines",
+        "reviewer": "independent-reviewer"
+      },
+      "473b5c0b64a7090d9a798492a460c50e14624c99094004aaff954a479fd587ad": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "55a4a94a629bc9eeb67fc80121d3a6b9be2c5127d90b1e07afa7cc7352042382": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "Only the skill defines this form",
+        "reviewer": "independent-reviewer"
+      },
+      "6c49037986b51e63f2665a898be47c9f86d001453b4977ace1e4eb4f15ccab12": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "ae26c4f1599a3d5c963632c4ab6d1667b29b67dbebd91f5802b56645aa573b7c": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "3": {
+      "1c10d610c30d7d24f7c36145054eb5511e43c99dee9baab283571213be319e56": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "Only the skill defines this form",
+        "reviewer": "independent-reviewer"
+      },
+      "5905f1650669731d75263c01fa4e659563083d2ad47240e733f14bfeefcd2074": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "634c51c3d404d8d6b5046fcc1b10b3863078c930828a932dc03399d519fb5a56": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "8ef6c4d4b721c7907d6ac75d240c5686b31377182ed84502655e0c3f7b0df940": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "ec04e4de3f166c71d8398b18de4146637166a798e2a1882ee6397b6d224bd8a6": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "Only the skill defines this form",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "4": {
+      "2f7c603a917fba07e103f84215bd0db3806084cc1be329994e433c0c1c6ea6d9": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "63e07890b288283d8e94207a717aa7b1bdd63d646b907a9415cd3549a0c57c3f": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "7e599b7b00b7f8d70d7356b6f0138d6f1015b3105fc1f2dc30517d7743e79628": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "5": {
+      "317504f7c1a41702fe0f8c6ffd42b210e8efa942f8fbdc7e387e9f29451636ab": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "Only the skill defines this form",
+        "reviewer": "independent-reviewer"
+      },
+      "3f5502d5ad98029ffa5bce35c8ca4b3ccc8c36185d087ea647f9f9e3bdff7b77": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "f30676fe1941b2f9026cfb6d295da321ecf733614bfbb0cc7c3e95a0f0af31dd": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "6": {
+      "2a59bcba3deca50bfd4d1674b6cc66655789b6b3cc2756b1282ddc033d493780": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "bb796d9e4919935462a08b845c2635f14565192f0dd799701cb751cd95639c6d": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "Only the skill defines this form",
+        "reviewer": "independent-reviewer"
+      },
+      "e2ae97d90fea320672253dbd29ffb28db4bd2eb26fde409c2d1baa6a78d1546f": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "8": {
+      "0d7c67a75731d193bdd3670b8235e71c169c765af291017beb0098521644bde1": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "44bb608ece224618156a5db15f25f89a30bdb22c79b61237a3abaa628a88011d": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "a2550dd1da144fc08e61153019f58c38217be9687d6d15d176407e5aa8a1dbb0": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "c9f1e36750b19988672a56ec5f2f9334e96ff842cdebef5c773dd66e7ac824cd": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "Only the skill defines this form",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "9": {
+      "1e445c35cab76e2a63d343d30165dcafaf86d580170e51371927a8a49ce0716b": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "7d6cd9e4fdf01061a5194b6cea1d663ebdec9a7cd9d67d22dc9f0a8aca0d0c50": {
+        "class": "format",
+        "date": "2026-12-09",
+        "reason": "Only the skill defines this form",
+        "reviewer": "independent-reviewer"
+      },
+      "baccc8c408ae714dce3dde0e3197a98b8e36a970956b93aeda335ee1be460b5b": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      },
+      "c6892a9fcf01ef99f14b4728b5975801116f4d281d7d4a3f50df30be922ec469": {
+        "class": "result",
+        "date": "2026-12-09",
+        "reason": "The person is better off when it holds",
+        "reviewer": "independent-reviewer"
+      }
+    }
+  }
+}
