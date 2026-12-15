@@ -418,6 +418,39 @@ def test_the_live_file_never_builds_an_image_and_names_no_real_recording():
     assert "/Users/" not in text and "Library/" not in text
 
 
+def test_f16_makes_three_two_cpu_drafts():
+    import test_engine_contract_live as live
+    assert live.F16_TWO_CPU_RUNS == 3
+
+
+def test_the_stage_report_names_the_stages_and_the_beats_of_each_differing_window():
+    def answer(sha, **over):
+        frames = {"window": 7, "beat": "b" * 64, "beat_windows": ["%012x" % i for i in range(59)], "caption": "c" * 64, "caption_windows": ["%012x" % i for i in range(59)]}
+        base = {"sha256": sha * 64, "out_frames": 412, "cpus_seen": {"affinity": 2, "online": 8}, "seconds": {"evidence": 1.5}, "frames_rendered": 5, "frames_reused": 6,
+                "stage_sha256": {"frames": frames, "mix": "m" * 64, "video": "v" * 64, "audio": "a" * 64}}
+        base.update(over)
+        return base
+    first = answer("1")
+    same = answer("1")
+    beat = answer("2")
+    beat["stage_sha256"] = json.loads(json.dumps(first["stage_sha256"]))
+    beat["stage_sha256"]["frames"]["beat"] = "e" * 64
+    beat["stage_sha256"]["frames"]["beat_windows"][10] = "f" * 12
+    video = answer("3")
+    video["stage_sha256"] = dict(first["stage_sha256"], video="9" * 64)
+    mux = answer("4")
+    beats = [{"id": "b1", "preset": "oh:list", "block": "oh:list", "start_frame": 60, "end_frame": 75}, {"id": "b2", "preset": "number", "block": "hf:count-up", "start_frame": 80, "end_frame": 120}]
+    report = C.stage_report([("same", first), ("equal", same), ("beat", beat), ("video", video), ("mux", mux)], beats)
+    assert [r["label"] for r in report["runs"]] == ["same", "equal", "beat", "video", "mux"] and report["runs"][0]["sha12"] == "111111111111"
+    assert report["runs"][0]["cpus_seen"] == {"affinity": 2, "online": 8} and report["runs"][0]["frames_reused"] == 6
+    d = report["differs"]
+    assert "equal" not in d and set(d) == {"beat", "video", "mux"}
+    assert d["beat"]["stages"] == ["frames.beat"]
+    assert d["beat"]["windows"] == [{"track": "beat", "window": 10, "frames": [70, 76], "beats": [{"id": "b1", "preset": "oh:list", "block": "oh:list"}]}]
+    assert d["video"] == {"stages": ["video"], "windows": []}
+    assert d["mux"] == {"stages": ["mux"], "windows": []}
+
+
 # ---------------------------------------------------------------- the frame comparison
 
 def edl_of(kept, mode="alternate", push_in=0.02):
