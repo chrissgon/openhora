@@ -367,11 +367,14 @@ def _lut_summary(timeline: dict, lut: dict, assets: dict, drawn: bool) -> dict:
     return {"lut_grades_drawn": rows} if rows else {}
 
 
+EVIDENCE_TIMEOUT = 60      # seconds for each ffprobe of the evidence step, whatever is left of the render's limit: a render that ends near its limit still gets its evidence
+
+
 def stage_digests(ffprobe, work, frames_dir, out_frames, layers, plan, part, timeout) -> dict:
     """The evidence of each stage of a render or a draft (VQ-P11-fix), read in the work folder before it is removed: the overlay frames
-    (`_frames.frames_digests`), the mix (`mix.wav`, after the last pass), and the video and audio streams of the finished file
+    (`_frames.frames_digests`: the plan's tracks, whether or not a frame of each was drawn), the mix (`mix.wav`, after the last pass), and the video and audio streams of the finished file
     (`_media.packet_hashes`). Changes no byte of the output."""
-    stages = {"frames": _frames.frames_digests(frames_dir, out_frames, layers), "video": _media.packet_hashes(ffprobe, part, "v:0", timeout)}
+    stages = {"frames": _frames.frames_digests(frames_dir, out_frames, plan.get("layers", layers), layers), "video": _media.packet_hashes(ffprobe, part, "v:0", timeout)}
     if plan.get("audio"):
         stages["mix"] = _media.sha256_file(os.path.join(work, plan["audio"]["mix_file"]))
         stages["audio"] = _media.packet_hashes(ffprobe, part, "a:0", timeout)
@@ -533,7 +536,7 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
                 raise Refusal("platform_spec", ",".join(verdict["failures"]))
         digest = _media.sha256_file(part)
         t0 = time.time()
-        stages = stage_digests(ffprobe, work, frames_dir, edl["out_frames"], layers, plan, part, max(5, deadline - time.time()))
+        stages = stage_digests(ffprobe, work, frames_dir, edl["out_frames"], layers, plan, part, EVIDENCE_TIMEOUT)
         timings["evidence"] = round(time.time() - t0, 2)
         final = os.path.join(outdir, "%s-%s.mp4" % (profile, digest[:12]))
         replayed = write_once(part, final, digest)

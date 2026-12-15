@@ -208,7 +208,7 @@ def check_stage_digests(result: dict, *, out_frames: int, has_audio: bool) -> No
         raise bad
     for t in layers:
         wins = frames[t + "_windows"]
-        if not isinstance(frames[t], str) or not HEX64.fullmatch(frames[t]) or not isinstance(wins, list) or len(wins) != -(-out_frames // window) \
+        if not isinstance(frames[t], str) or not HEX64.fullmatch(frames[t]) or not isinstance(wins, list) or len(wins) not in (0, -(-out_frames // window)) \
                 or not all(isinstance(w, str) and HEX12.fullmatch(w) for w in wins):
             raise bad
     if not isinstance(st.get("video"), str) or not HEX64.fullmatch(st["video"]):

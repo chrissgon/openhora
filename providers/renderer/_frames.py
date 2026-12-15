@@ -157,17 +157,19 @@ def digest_window(out_frames: int) -> int:
     return max(1, -(-out_frames // DIGEST_WINDOWS))
 
 
-def frames_digests(frames_dir: str, out_frames: int, layers) -> dict:
+def frames_digests(frames_dir: str, out_frames: int, layers, drawn=None) -> dict:
     """The evidence of the overlay frames (VQ-P11-fix): for each drawn track, the sha256 over the lines "<sha256 of frame f's file>\\n" for f in
     range(out_frames), and the same over each window of `digest_window` frames, cut to 12 hex. A frame file is hashed once per inode (a held, reused
-    or blank frame is a hard link). A frame that is missing is `frame_failed`: every frame of a drawn track exists once `draw_frames` has returned."""
+    or blank frame is a hard link). A frame that is missing is `frame_failed`: every frame of a drawn track exists once `draw_frames` has returned.
+    `layers` is the plan's tracks (the host expects exactly these); `drawn` (default: all of them) is the tracks `draw_frames` drew: a track of the plan with no
+    drawn frame (a beat or caption entry that covers none) is the hash of no lines and an empty window list."""
     window = digest_window(out_frames)
     out, by_inode = {"window": window}, {}
     for track in ("beat", "caption"):
         if track not in layers:
             continue
         lines = []
-        for f in range(out_frames):
+        for f in range(out_frames if drawn is None or track in drawn else 0):
             path = frame_path(frames_dir, track, f)
             try:
                 st = os.stat(path)
@@ -183,7 +185,7 @@ def frames_digests(frames_dir: str, out_frames: int, layers) -> dict:
             lines.append(by_inode[key] + "\n")
         out[track] = hashlib.sha256("".join(lines).encode("ascii")).hexdigest()
         out[track + "_windows"] = [hashlib.sha256("".join(lines[i:i + window]).encode("ascii")).hexdigest()[:DIGEST_SHORT]
-                                   for i in range(0, out_frames, window)]
+                                   for i in range(0, len(lines), window)]
     return out
 
 

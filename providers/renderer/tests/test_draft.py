@@ -888,6 +888,23 @@ def test_frames_digests_refuse_a_missing_frame_and_skip_an_undrawn_track(tmp_pat
     assert (err.code, err.field) == ("frame_failed", "frames")
 
 
+def test_a_layer_of_the_plan_with_no_drawn_frame_has_an_empty_window_list_and_the_host_accepts_it(tmp_path):
+    make_frames(tmp_path / "frames", 10, tracks=("beat",), linked=False)
+    out = _frames.frames_digests(str(tmp_path / "frames"), 10, {"beat", "caption"}, {"beat"})      # the plan has a caption track, no frame of it was drawn
+    assert out["caption_windows"] == [] and out["caption"] == hashlib.sha256(b"").hexdigest() and len(out["beat_windows"]) == 10
+    stages = {"frames": out, "video": "b" * 64, "mix": "c" * 64, "audio": "d" * 64}
+    _host.check_stage_digests({"layers": ["beat", "caption"], "stage_sha256": stages}, out_frames=10, has_audio=True)
+    plan = {"layers": ["beat", "caption"], "audio": {"mix_file": "mix.wav"}}
+    (tmp_path / "mix.wav").write_bytes(b"m")
+    real = _media.packet_hashes
+    try:
+        _media.packet_hashes = lambda *a, **k: "e" * 64
+        done = _render.stage_digests("ffprobe", str(tmp_path), str(tmp_path / "frames"), 10, {"beat"}, plan, "out.mp4", 60)
+    finally:
+        _media.packet_hashes = real
+    assert done["frames"]["caption_windows"] == [] and _render.EVIDENCE_TIMEOUT == 60
+
+
 @pytest.mark.parametrize("out_frames", [1, 63, 64, 65, 412, 4556, 9000])
 def test_the_window_rule_is_one_on_the_host_and_in_the_container(out_frames):
     window = _frames.digest_window(out_frames)
@@ -940,7 +957,7 @@ def test_stage_digests_read_the_mix_and_the_audio_only_with_sound(tmp_path, monk
     silent = _render.stage_digests("ffprobe", str(tmp_path), str(tmp_path / "frames"), 4, {"beat"}, {}, "out.mp4", 30)
     assert set(silent) == {"frames", "video"}
     seen = _render.cpus_seen()
-    assert set(seen) == {"affinity", "online"} and 1 <= seen["affinity"] <= seen["online"] or seen["online"] == 0
+    assert set(seen) == {"affinity", "online"} and seen["online"] >= 1 and 1 <= seen["affinity"] <= seen["online"]
 
 
 def _drop(path):
