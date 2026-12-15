@@ -148,6 +148,45 @@ def frame_path(frames_dir: str, track: str, f: int) -> str:
     return os.path.join(frames_dir, "%s_%06d.png" % ("cap" if track == "caption" else "beat", f))
 
 
+DIGEST_WINDOWS = 64      # the most windows `frames_digests` cuts the output into (the host's check holds the same figure)
+DIGEST_SHORT = 12        # the hex characters kept of a window's hash
+
+
+def digest_window(out_frames: int) -> int:
+    """The frames of one window of `frames_digests` and of the host's check: at most DIGEST_WINDOWS windows over the output."""
+    return max(1, -(-out_frames // DIGEST_WINDOWS))
+
+
+def frames_digests(frames_dir: str, out_frames: int, layers) -> dict:
+    """The evidence of the overlay frames (VQ-P11-fix): for each drawn track, the sha256 over the lines "<sha256 of frame f's file>\\n" for f in
+    range(out_frames), and the same over each window of `digest_window` frames, cut to 12 hex. A frame file is hashed once per inode (a held, reused
+    or blank frame is a hard link). A frame that is missing is `frame_failed`: every frame of a drawn track exists once `draw_frames` has returned."""
+    window = digest_window(out_frames)
+    out, by_inode = {"window": window}, {}
+    for track in ("beat", "caption"):
+        if track not in layers:
+            continue
+        lines = []
+        for f in range(out_frames):
+            path = frame_path(frames_dir, track, f)
+            try:
+                st = os.stat(path)
+            except OSError:
+                raise Refusal("frame_failed", "frames") from None
+            key = (st.st_dev, st.st_ino)
+            if key not in by_inode:
+                h = hashlib.sha256()
+                with open(path, "rb") as fh:
+                    for block in iter(lambda: fh.read(1 << 20), b""):
+                        h.update(block)
+                by_inode[key] = h.hexdigest()
+            lines.append(by_inode[key] + "\n")
+        out[track] = hashlib.sha256("".join(lines).encode("ascii")).hexdigest()
+        out[track + "_windows"] = [hashlib.sha256("".join(lines[i:i + window]).encode("ascii")).hexdigest()[:DIGEST_SHORT]
+                                   for i in range(0, out_frames, window)]
+    return out
+
+
 def draw_frames(*, data, edl, timeline, serve, theme_fonts_urls, assets, browser, jobs_n, frames_dir, workdir, time_limit,
                 templates, png_blank, only=None, backdrop=None, check_all=False, admitted=None, reverse=False, scale=1, hold=1):
     """Draw every frame of both tracks with `jobs_n` pages at the same time, into `frames_dir`.

@@ -101,6 +101,31 @@ def sha256_file(path: str) -> str:
     return h.hexdigest()
 
 
+PACKET_HASH = re.compile(r"[0-9a-fA-F]{64}")
+
+
+def packet_hashes(ffprobe: str, path: str, stream: str, timeout: float = 60) -> str:
+    """The evidence of one stream of a finished file (VQ-P11-fix): the sha256 over the lines "<sha256 of packet>\\n" of stream `stream` (`v:0` or `a:0`),
+    in presentation order (sorted by pts), so that two files whose packets are equal give one hash whatever their muxing. ffprobe computes each packet's
+    sha256 (`-show_data_hash`); a line that is not a pts and a 64-hex hash is `tool_failed`."""
+    out, _ = run([ffprobe, "-v", "error", "-select_streams", stream, "-show_data_hash", "sha256", "-show_entries", "packet=pts,data_hash",
+                  "-of", "csv=p=0", path], timeout)
+    rows = []
+    for line in out.splitlines():
+        if not line.strip():
+            continue
+        fields = [x for x in line.strip().split(",") if x]      # ffprobe 9 ends the first audio packet's row with a comma (an empty side-data field)
+        hashed = [x.rpartition(":")[2] for x in fields if ":" in x]
+        plain = [x for x in fields if ":" not in x]
+        if len(hashed) != 1 or len(plain) != 1 or not PACKET_HASH.fullmatch(hashed[0]) or not re.fullmatch(r"-?[0-9]+", plain[0]):
+            raise ToolError("tool_failed", "ffprobe", "packet hash")
+        rows.append((int(plain[0]), hashed[0].lower()))
+    if not rows:
+        raise ToolError("tool_failed", "ffprobe", "packet hash")
+    rows.sort()
+    return hashlib.sha256("".join(d + "\n" for _, d in rows).encode("ascii")).hexdigest()
+
+
 def tool_version(path: str) -> str:
     try:
         out, _ = run([path, "-version"], 20)

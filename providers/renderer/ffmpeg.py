@@ -348,7 +348,7 @@ def verb_render(args) -> dict:
             raise Refusal("container_result_invalid", "blocks")
         if dropped:
             result["assets_dropped"] = sorted(set(dropped) | set(result.get("assets_dropped") or []))
-        result = finish_render(args, job, result, out_dir=out_dir, byte_cap=byte_cap, out_seconds=out_frames / float(fps))
+        result = finish_render(args, job, result, out_dir=out_dir, byte_cap=byte_cap, out_seconds=out_frames / float(fps), out_frames=out_frames)
         if args.cover_out:
             job.collect("cover.png", args.cover_out, max_bytes=COVER_MAX_BYTES)
             result["cover"] = dict(result.get("cover") or {}, path=os.path.abspath(args.cover_out))
