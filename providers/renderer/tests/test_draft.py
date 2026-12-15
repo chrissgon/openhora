@@ -915,23 +915,37 @@ def test_the_window_rule_is_one_on_the_host_and_in_the_container(out_frames):
     assert refused(_host.check_stage_digests, {"layers": ["beat"], "stage_sha256": wrong}, out_frames=out_frames, has_audio=True).field == "stage_sha256"
 
 
-def csv_run(lines):
-    return lambda argv, timeout, cwd=None, cancel=None: ("\n".join(lines) + "\n", "")
+def json_run(packets, seen=None):
+    def run(argv, timeout, cwd=None, cancel=None):
+        if seen is not None:
+            seen.append(argv)
+        return (packets if isinstance(packets, str) else json.dumps({"packets": packets})), ""
+    return run
 
 
-def test_packet_hashes_are_in_presentation_order_and_refuse_a_line_that_is_not_one(monkeypatch):
+def test_packet_hashes_are_in_presentation_order_and_refuse_a_packet_that_is_not_one(monkeypatch):
     h = [("%02x" % i) * 32 for i in range(1, 5)]
-    forward = ["0,sha256:%s," % h[0], "512,SHA256:%s" % h[1].upper(), "1024,sha256:%s" % h[2], "1536,sha256:%s" % h[3]]
-    shuffled = ["sha256:%s,1536" % h[3], "1024,sha256:%s" % h[2], "sha256:%s,0" % h[0], "512,sha256:%s" % h[1]]
-    monkeypatch.setattr(_media, "run", csv_run(forward))
+    forward = [{"pts": 0, "data_hash": "SHA256:" + h[0], "side_data_list": [{}]}, {"pts": 512, "data_hash": "SHA256:" + h[1].upper()},
+               {"pts": 1024, "data_hash": "sha256:" + h[2]}, {"pts": 1536, "data_hash": "SHA256:" + h[3]}]
+    seen = []
+    monkeypatch.setattr(_media, "run", json_run(forward, seen))
     one = _media.packet_hashes("ffprobe", "x.mp4", "v:0")
-    monkeypatch.setattr(_media, "run", csv_run(shuffled))
+    assert seen[0][seen[0].index("-of") + 1] == "json" and "csv=p=0" not in seen[0]      # the CSV row that ffprobe 5.1 breaks across lines is never asked for
+    monkeypatch.setattr(_media, "run", json_run(list(reversed(forward))))
     assert _media.packet_hashes("ffprobe", "x.mp4", "v:0") == one
     assert one == hashlib.sha256("".join(x + "\n" for x in h).encode()).hexdigest()
-    for bad in (["0"], ["0,sha256:" + "ab" * 31 + "a"], []):
-        monkeypatch.setattr(_media, "run", csv_run(bad))
+    for bad in ([{"data_hash": "SHA256:" + h[0]}], [{"pts": 0}], [{"pts": "0", "data_hash": "SHA256:" + h[0]}], [{"pts": 0, "data_hash": "SHA256:" + "ab" * 31 + "a"}], [], "not json", "[]"):
+        monkeypatch.setattr(_media, "run", json_run(bad))
         err = refused(_media.packet_hashes, "ffprobe", "x.mp4", "v:0")
         assert (err.code, err.field) == ("tool_failed", "ffprobe"), bad
+
+
+def test_packet_hashes_read_the_images_ffprobe_5_1_answer_whose_first_audio_packet_has_side_data():
+    text = (Path(GOLDEN) / "ffprobe_audio_packets.json").read_text()
+    doc = json.loads(text)
+    assert doc["packets"][0]["pts"] == -1024 and doc["packets"][0]["side_data_list"] == [{}]
+    rows = sorted((p["pts"], p["data_hash"].partition(":")[2]) for p in doc["packets"])
+    assert _media.packet_hashes_of(text) == hashlib.sha256("".join(d + "\n" for _, d in rows).encode()).hexdigest()
 
 
 @pytest.mark.skipif(not K.HAVE_FFMPEG, reason=K.SKIP_MEDIA)
