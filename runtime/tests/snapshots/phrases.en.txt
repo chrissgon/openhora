@@ -1227,6 +1227,17 @@ VID_EDITED_DRAFT_PAGE: Changed. A new draft will be made; it will be on this com
 VID_EDITED_GATE: Changed. The video will be rendered again and sent for a new approval.
 VID_FETCHING: Receiving the recording.
 VID_HOW: Reply continue when the captions are right, or correct them with one line per correction: wrong -> right.
+VID_LOOK_BLEACH_BYPASS: Bleach bypass
+VID_LOOK_BRIGHT_POP: Bright pop
+VID_LOOK_CLEAN_STUDIO: Clean studio
+VID_LOOK_COOL_TEAL: Cool teal
+VID_LOOK_DEEP_CONTRAST: Deep contrast
+VID_LOOK_MONO_CLEAN: Clean black and white
+VID_LOOK_MUTED_EDITORIAL: Muted editorial
+VID_LOOK_SKIN_SOFT: Soft skin
+VID_LOOK_SOFT_BOOST: Soft boost
+VID_LOOK_WARM_CINEMATIC: Warm cinematic
+VID_LOOK_WARM_DAYLIGHT: Warm daylight
 VID_NOT_FOUND: "<wrong>" is not in the captions. Copy the words as they are written.
 VID_NOT_STARTED: The video did not start. Open the page to see why.
 VID_NO_POST: No post with a script is ready for a video. Write the script first, then send the recording again.

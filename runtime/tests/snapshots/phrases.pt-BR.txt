@@ -1227,6 +1227,17 @@ VID_EDITED_DRAFT_PAGE: Alterado. Um novo rascunho será feito; ele estará na p�
 VID_EDITED_GATE: Alterado. O vídeo será renderizado de novo e enviado para uma nova aprovação.
 VID_FETCHING: Recebendo a gravação.
 VID_HOW: Responda continuar quando as legendas estiverem certas, ou corrija com uma linha por correção: errado -> certo.
+VID_LOOK_BLEACH_BYPASS: Bleach bypass
+VID_LOOK_BRIGHT_POP: Vivo e claro
+VID_LOOK_CLEAN_STUDIO: Estúdio limpo
+VID_LOOK_COOL_TEAL: Azul-petróleo frio
+VID_LOOK_DEEP_CONTRAST: Contraste profundo
+VID_LOOK_MONO_CLEAN: Preto e branco limpo
+VID_LOOK_MUTED_EDITORIAL: Editorial discreto
+VID_LOOK_SKIN_SOFT: Pele suave
+VID_LOOK_SOFT_BOOST: Realce suave
+VID_LOOK_WARM_CINEMATIC: Cinema quente
+VID_LOOK_WARM_DAYLIGHT: Luz do dia quente
 VID_NOT_FOUND: "<wrong>" não está nas legendas. Copie as palavras como estão escritas.
 VID_NOT_STARTED: O vídeo não começou. Abra a página para ver o motivo.
 VID_NO_POST: Nenhum post com roteiro está pronto para vídeo. Escreva o roteiro primeiro e depois envie a gravação de novo.
