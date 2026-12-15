@@ -148,6 +148,20 @@ def frame_path(frames_dir: str, track: str, f: int) -> str:
     return os.path.join(frames_dir, "%s_%06d.png" % ("cap" if track == "caption" else "beat", f))
 
 
+TILE_MIN = 2048          # the least side of the browser's raster tile in a draft (VQ-P11-fix), in device pixels
+
+
+def tile_flags(w: int, h: int, scale) -> list:
+    """The browser's flags for a page captured at `scale` (VQ-P11-fix). At the render's scale (1): none, and every render byte is as it was. Below it (the draft's
+    0.5): one raster tile as large as the page. With the browser's default tiles (256 texels, one of them a border on each side), the tiles of a 540-pixel-wide
+    layer meet at device column 255 and 509, and the pixels of the column where they meet depended on how far the compositor's work on the frame before had got
+    when the page was changed: two drafts of one edit list differed in column 509 of `oh:list`'s chips (F16). A tile that covers the whole page has no seam."""
+    if scale == 1:
+        return []
+    side = max(TILE_MIN, -(-(max(round(w * scale), round(h * scale)) + 2) // 64) * 64)
+    return ["--default-tile-width=%d" % side, "--default-tile-height=%d" % side]
+
+
 DIGEST_WINDOWS = 64      # the most windows `frames_digests` cuts the output into (the host's check holds the same figure)
 DIGEST_SHORT = 12        # the hex characters kept of a window's hash
 
@@ -206,7 +220,7 @@ def draw_frames(*, data, edl, timeline, serve, theme_fonts_urls, assets, browser
     always, so a PNG is `scale` times the frame's size, and the blank frame is made that size), `hold` is the interval of the frames that are drawn: a frame is drawn when its number is
     a multiple of `hold` or when it is its entry's first frame, and every other frame of an entry is a hard link of the drawn frame before it (counted as reused, linked once every
     page is done, so that the choice never depends on which worker took which frame). The page is still asked for every frame, so the caption advice is the render's. An entry's first frame is
-    never held, so no beat starts later than the render starts it.
+    never held, so no beat starts later than the render starts it. Below scale 1 the browser rasters each page as one tile (`tile_flags`, VQ-P11-fix).
 
     A page is opened once per block per worker, with the theme's colours and fonts set through CSSOM and every font
     and image awaited before frame 0. A frame whose DOM did not change since the previous frame of the same entry is
@@ -239,7 +253,8 @@ def draw_frames(*, data, edl, timeline, serve, theme_fonts_urls, assets, browser
     colors = edl["theme"]["colors"]
     if not jobs:
         return set(), {"browser": None, "browser_sandbox": None, "frames_rendered": 0, "frames_reused": 0, "frame_jobs": 0, "layers": []}
-    chrome = _cdp.Chrome(browser, serve, os.path.join(workdir, "chrome"), time_limit=time_limit)
+    flags = tile_flags(w, h, scale)
+    chrome = _cdp.Chrome(browser, serve, os.path.join(workdir, "chrome"), time_limit=time_limit, **({"extra_flags": flags} if flags else {}))
     try:
         info = chrome.start()
     except (_cdp.CDPError, OSError) as exc:
