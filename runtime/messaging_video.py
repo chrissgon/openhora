@@ -224,15 +224,17 @@ class Videos:
     def checklist(self, project: dict, chat: str) -> None:
         """VQ-P10c: the recording checklist, once per sender and version (the operations layer keeps the record); advice, so nothing here stops a video."""
         bridge = self.bridge
+        sent = False
         try:
             due = bridge.ops.video_phone_checklist(project["path"], channel=CHANNEL, sender=bridge.key(chat))
             if not due["due"]:
                 return
             items = "\n".join(f"{n}. {bridge.t(key, project=project)}" for n, key in enumerate(due["keys"], 1))
-            if bridge.reply(chat, bridge.t("VID_CHECKLIST_MESSAGE", project=project, count=len(due["keys"]), items=items), project) is True:
+            if bridge.reply(chat, bridge.t("VID_CHECKLIST_MESSAGE", project=project, count=len(due["keys"]), items=items), project) is True:      # a failed or deferred send (False, None) records nothing
+                sent = True
                 bridge.ops.video_phone_checklist(project["path"], channel=CHANNEL, sender=bridge.key(chat), mark=due["version"])
-        except bridge.ops.OpsError:
-            bridge.log("the recording checklist was not sent")      # never the sender, the text or the error's words
+        except Exception as e:      # noqa: BLE001 - advice never stops a video; the log holds the exception's type only, never the sender, the text or the error's words
+            bridge.log(f"the recording checklist was sent but its record was not written ({type(e).__name__})" if sent else f"the recording checklist was not sent ({type(e).__name__})")
 
     def started(self, project: dict, chat: str, out: dict) -> None:
         """What a run that ended says: at the caption review its words go to the sender's chat; a step that did not run, or that failed, is said in one sentence.

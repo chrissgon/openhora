@@ -396,7 +396,55 @@ def test_a_helper_that_raises_sends_no_checklist_logs_one_line_without_the_sende
     w.send([w.video_file()], text=STEM)
     assert sent_count(w) == 0 and keys(w)[-1] == "VID_REVIEW_WORDS"
     noted = [line for line in w.log if "checklist" in line]
-    assert noted == ["the recording checklist was not sent"] and not any(IDENT in line for line in w.log)
+    assert noted == ["the recording checklist was not sent (OpsError)"] and not any(IDENT in line for line in w.log)
+
+
+def test_any_other_exception_of_the_helper_still_lets_the_video_start_and_writes_no_record(phone, monkeypatch):
+    w = phone
+    listed(w)
+    real = w.bridge.ops.video_phone_checklist
+
+    def broken(*args, **kwargs):
+        raise RuntimeError(f"disk of {IDENT} failed")
+    monkeypatch.setattr(w.bridge.ops, "video_phone_checklist", broken)
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 0 and keys(w)[-1] == "VID_REVIEW_WORDS"
+    assert [line for line in w.log if "checklist" in line] == ["the recording checklist was not sent (RuntimeError)"] and not any(IDENT in line for line in w.log)
+    monkeypatch.setattr(w.bridge.ops, "video_phone_checklist", real)
+    assert real(w.world["path"], channel="messaging", sender=f"telegram:{IDENT}")["due"] is True, "no record was written"
+
+
+def test_a_deferred_send_records_nothing(phone):
+    w = phone
+    listed(w)
+    real = w.bridge.reply
+
+    def reply(chat, text, project=None, *args, **kwargs):
+        if text == message(w):
+            return None                                         # the platform deferred it
+        return real(chat, text, project, *args, **kwargs)
+    w.bridge.reply = reply
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 0 and keys(w)[-1] == "VID_REVIEW_WORDS"
+    assert w.bridge.ops.video_phone_checklist(w.world["path"], channel="messaging", sender=f"telegram:{IDENT}")["due"] is True
+    w.bridge.reply = real
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 1
+
+
+def test_a_mark_that_fails_after_the_send_says_so_in_the_log(phone, monkeypatch):
+    w = phone
+    listed(w)
+    real = w.bridge.ops.video_phone_checklist
+
+    def marking_fails(*args, **kwargs):
+        if kwargs.get("mark") is not None:
+            raise RuntimeError("store gone")
+        return real(*args, **kwargs)
+    monkeypatch.setattr(w.bridge.ops, "video_phone_checklist", marking_fails)
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 1 and keys(w)[-1] == "VID_REVIEW_WORDS"
+    assert [line for line in w.log if "checklist" in line] == ["the recording checklist was sent but its record was not written (RuntimeError)"]
 
 
 def test_a_sender_without_the_group_never_gets_the_checklist(phone):
