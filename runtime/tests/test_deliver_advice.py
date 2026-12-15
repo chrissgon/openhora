@@ -71,7 +71,7 @@ def test_in_portuguese_the_card_says_the_rows_in_words():
 
 
 def test_every_code_has_a_sentence_and_a_phrase_in_both_languages_and_the_english_phrase_is_the_body_line():
-    assert sorted(dd.ADVICE_WORDS) == sorted(renderer_codes()) and len(dd.ADVICE_WORDS) == 16
+    assert sorted(dd.ADVICE_WORDS) == sorted(renderer_codes()) and len(dd.ADVICE_WORDS) == 17
     for code in dd.ADVICE_WORDS:
         row = {"code": code, "value": 7, "default": 3.5, "count": 2}
         key = dd.advice_key(row)

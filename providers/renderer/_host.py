@@ -23,6 +23,7 @@ import _assets
 import _blocks
 import _docker as D
 import _edl
+import _lut_grade
 import _media
 import _output
 import _scan
@@ -364,8 +365,13 @@ def verb_still(args) -> dict:
     if args.at_ms < 0:
         raise Usage("--at-ms is a number of milliseconds, zero or more")
     out_dir = os.path.abspath(args.out)
+    look = getattr(args, "look", None)
+    if look is not None and not _lut_grade.NAME.fullmatch(look):
+        raise Usage("--look is the id of a look: lowercase letters, digits and hyphens")
     with Job(args, 120, "still") as job:
-        result = job.run(["still", "--in", job.mount_recording(args.input), "--at-ms", str(args.at_ms), "--out", D.MOUNT_OUT + "/still.png"], "still")
+        result = job.run(["still", "--in", job.mount_recording(args.input), "--at-ms", str(args.at_ms), "--out", D.MOUNT_OUT + "/still.png"] + (["--look", look] if look else []), "still")
+        if result.get("look") != look:
+            raise Refusal("container_result_invalid", "still")      # the look the container drew is the one asked for, or none
         digest = result.get("sha256", "")
         if not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise Refusal("container_result_invalid", "still")
@@ -826,6 +832,7 @@ def add_common_parsers(sub) -> None:
     sp.add_argument("--in", dest="input", required=True)
     sp.add_argument("--at-ms", type=int, required=True)
     sp.add_argument("--out", required=True, help="the folder the still is written into")
+    sp.add_argument("--look", help="the id of a look of renderer-presets.json's lut_grades: the frame goes through it as the render draws it (VQ-P10a)")
     sp = sub.add_parser("preview")
     add_limits(sp)
     sp.add_argument("--in", dest="input", required=True, help="the stored render (an MP4)")

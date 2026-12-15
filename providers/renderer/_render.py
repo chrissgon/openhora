@@ -16,6 +16,7 @@ A render that goes past its time limit is stopped (the browser's process group a
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import shutil
@@ -36,6 +37,7 @@ import _edl
 import _frames
 import _hf_host
 import _layout
+import _lut_grade
 import _media
 from _output import (check_documents, check_recording, make_cover, make_still, png_size, read_platform, time_limit_for,  # noqa: F401  (moved: the render and its callers still find them here)
                      write_once)
@@ -98,7 +100,7 @@ def audio_plan(data, timeline, files) -> dict:
     return plan
 
 
-def compose_plan(data, edl, timeline, assets, platform, src, frames_rel="frames", audio_files=None) -> dict:
+def compose_plan(data, edl, timeline, assets, platform, src, frames_rel="frames", audio_files=None, lut=None) -> dict:
     _layout.pip_cards(data, timeline, assets)      # a pip with no room is taken out of the timeline here, before any frame is drawn
     _layout.split_layouts(data, timeline)      # after the pips (pip_cards resets every caption's band); a split with no caption room is taken out here
     pips = []
@@ -121,9 +123,12 @@ def compose_plan(data, edl, timeline, assets, platform, src, frames_rel="frames"
             "kept": edl["kept"], "layers": layers, "frames_dir": frames_rel, "pips": pips,
             "splits": _layout.split_rows(timeline),
             "out_frames": edl["out_frames"], "max_bytes": _media.byte_limit(platform), "out_name": "out.mp4"}
-    clips = clip_rows(data, timeline, assets, edl["theme"]["colors"])
+    clips = clip_rows(data, timeline, assets, edl["theme"]["colors"], (lut or {}).get("looks"))
     if clips:
         plan["clips"] = clips                        # only a render that draws a clip cutaway has the key: any other plan is what it always was
+    if timeline.get("lut_grades"):      # the speaker's looks (VQ-P10a), and the looks whose vignette mask is read: the plan of a render with none has no such keys
+        plan["lut_grades"] = timeline["lut_grades"]
+        plan["lut_masked"] = sorted({r["look"] for r in timeline["lut_grades"] if "vignette" in data["lut_grades"]["looks"][r["look"]]})
     effects = _edl.range_effects(edl, timeline)      # the punches and grades, by kept range (V9a-3): the plan of a render with none has no such key
     if effects:
         plan["effects"] = effects
@@ -230,10 +235,11 @@ def settle_clips(vocab: dict, data: dict, timeline: dict, assets: dict) -> None:
             e["clip_size"] = {"w": assets[slot]["width"], "h": assets[slot]["height"]}      # the page reports the box the compose draws
 
 
-def clip_rows(data: dict, timeline: dict, assets: dict, colors=None) -> list:
+def clip_rows(data: dict, timeline: dict, assets: dict, colors=None, looks_of=None) -> list:
     """The compose plan's `clips` rows (`_media.clip_filters`), one per clip cutaway of the timeline. The look is the page's: a clip whose ratio is at or under
     `glass_ratio_max` with `fit: cover` fills the frame (cover); any other is drawn whole over a blurred, tinted copy of itself (glass). The tint is the clip's
-    predominant colour, else the theme's background colour (`colors`, the edit list's theme; the preset file's own when left out), as the page does."""
+    predominant colour, else the theme's background colour (`colors`, the edit list's theme; the preset file's own when left out), as the page does. A clip whose slot is in
+    `looks_of` (`_edl.cutaway_looks`, VQ-P10a) follows a look: its row holds `cube`, the name of the look's cube, which the clip's own chain draws."""
     rows = []
     for e in timeline["beats"]:
         if (e.get("params_kind") or {}).get("asset") != "clip":
@@ -248,8 +254,92 @@ def clip_rows(data: dict, timeline: dict, assets: dict, colors=None) -> list:
         if glass:
             row.update(box=_media.glass_box(a["width"], a["height"]), radius=int(looks["glass_radius_px"]), blur=float(looks["glass_blur_px"]),
                        tint=a.get("tint") or (colors or data["theme"]["colors"])["bg"].lstrip("#").upper(), tint_alpha=float(looks["glass_tint_alpha"]))
+        if looks_of and slot in looks_of:
+            row["cube"] = _lut_grade.cube_name(looks_of[slot]["look"])
         rows.append(row)
     return rows
+
+
+def lut_pictures_plan(beats: dict, timeline: dict, vocab: dict, assets: dict, advice: list) -> dict:
+    """The looks of the cutaways that follow one (VQ-P10a), settled before any layout reads a picture's size: {looks: {slot: {look, entry, start_frame, end_frame}}, pictures:
+    {slot: {look, source_kind, source_sha256, orientation, alpha}}}. A followed PICTURE (a png or a jpg) is replaced in `assets` by its graded form: the kind is `png` (so the page's
+    URL and a pip's path are `<slot>.png`), the size is the upright one (an EXIF orientation of 5 to 8 swaps it), and `data` is still the source until `grade_pictures` has run.
+    A picture with a colour profile the pass does not convert gets the advice row `lut_picture_profile` (never a refusal). A clip is graded in the compose, so it is left as it is."""
+    looks = _edl.cutaway_looks(timeline, _edl.followed_slots(beats), vocab)
+    pictures = {}
+    for slot in sorted(looks):
+        a = assets[slot]
+        if a["kind"] == "clip":
+            continue
+        orientation = _assets.jpeg_orientation(a["data"]) if a["kind"] == "jpg" else 1
+        w, h = (a["height"], a["width"]) if orientation >= 5 else (a["width"], a["height"])
+        if _assets.picture_profile(a["data"]):
+            _advice.add(advice, "lut_picture_profile", 1, 0, slot)
+        pictures[slot] = {"look": looks[slot]["look"], "source_kind": a["kind"], "source_sha256": a["sha256"], "orientation": orientation,
+                          "alpha": a["kind"] == "png" and _assets.png_has_alpha(a["data"])}
+        assets[slot] = dict(a, kind="png", width=w, height=h, graded=pictures[slot])
+    return {"looks": looks, "pictures": pictures}
+
+
+def grade_pictures(ffmpeg: str, work: str, cfg: dict, assets: dict, pictures: dict, jobs: int, deadline: float) -> None:
+    """Grade each followed picture in the work folder (VQ-P10a): its source bytes are written to `lut_src/<slot>.<kind>`, `_media.picture_grade_argv` makes
+    `assets/<slot>.png`, and the output is checked by this code before anything uses it: it exists and is not empty, it is within `picture.bytes_max` (`lut_picture_too_large`),
+    it is a PNG that is not animated and has exactly the planned size (the upright one). Any other failure is `lut_picture_failed` naming the slot. On success `assets[slot]`
+    holds the graded bytes and their sha256. The passes run at the same time, each on its own file, so the bytes do not depend on the order."""
+    src_dir = os.path.join(work, "lut_src")
+    os.mkdir(src_dir, 0o700)
+    for slot, p in pictures.items():
+        fd = os.open(os.path.join(src_dir, "%s.%s" % (slot, p["source_kind"])), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(_assets.jpeg_upright_copy(assets[slot]["data"]) if p["source_kind"] == "jpg" else assets[slot]["data"])      # the filters turn it upright: the copy asks for no turn
+
+    def one(slot):
+        p, a = pictures[slot], assets[slot]
+        out = os.path.join(work, "assets", "%s.png" % slot)
+        argv = _media.picture_grade_argv(ffmpeg, "lut_src/%s.%s" % (slot, p["source_kind"]), p["source_kind"], _lut_grade.cube_name(p["look"]), "assets/%s.png" % slot,
+                                         alpha=p["alpha"], orientation=p["orientation"])
+        try:
+            _media.run(argv, min(cfg["picture"]["seconds_max"], max(1.0, deadline - time.time())), cwd=work)
+        except Refusal:
+            raise Refusal("lut_picture_failed", slot) from None
+        try:
+            size = os.stat(out).st_size
+        except OSError:
+            raise Refusal("lut_picture_failed", slot) from None
+        if size == 0:
+            raise Refusal("lut_picture_failed", slot)
+        if size > cfg["picture"]["bytes_max"]:
+            raise Refusal("lut_picture_too_large", slot)
+        try:
+            data = _assets.read_regular(out, cfg["picture"]["bytes_max"], "lut_picture_failed", slot)
+        except Refusal:
+            raise Refusal("lut_picture_failed", slot) from None
+        if _assets.image_facts(data) != ("png", a["width"], a["height"]):
+            raise Refusal("lut_picture_failed", slot)
+        return data
+
+    slots = sorted(pictures)
+    with ThreadPoolExecutor(max_workers=max(1, min(jobs, 4))) as pool:
+        futures = [pool.submit(one, slot) for slot in slots]
+        results = []
+        for f in futures:      # the first failure in the order of the slots, whatever order they finished in
+            results.append(f.result())
+    for slot, data in zip(slots, results):
+        assets[slot] = dict(assets[slot], data=data, sha256=hashlib.sha256(data).hexdigest())
+
+
+def _lut_summary(timeline: dict, lut: dict, assets: dict, drawn: bool) -> dict:
+    """`lut_grades_drawn` for the render's answer (VQ-P10a): one row for each span of the speaker's shot ({id, look, start_frame, end_frame}, the id `g<n>` or `video`) and one
+    for each graded cutaway ({id: the entry's id, look, start_frame, end_frame, slot, kind}); a picture's row holds `sha256` (the graded file) and `source_sha256`, only once the
+    pass has run (`drawn`). Only a render with a look has the key (any other answer is what it always was)."""
+    rows = [dict(r) for r in timeline.get("lut_grades") or []]
+    for slot, v in sorted(lut["looks"].items(), key=lambda kv: (kv[1]["start_frame"], kv[0])):
+        row = {"id": v["entry"], "look": v["look"], "start_frame": v["start_frame"], "end_frame": v["end_frame"], "slot": slot,
+               "kind": "picture" if slot in lut["pictures"] else "clip"}
+        if drawn and slot in lut["pictures"]:
+            row.update(sha256=assets[slot]["sha256"], source_sha256=lut["pictures"][slot]["source_sha256"])
+        rows.append(row)
+    return {"lut_grades_drawn": rows} if rows else {}
 
 
 def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, asset_files, asset_sha256s, ffmpeg, ffprobe, browser,
@@ -298,6 +388,7 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     templates, names = _blocks.templates_for(catalogue, ENGINE, timeline, vocab, with_caption=bool(timeline["captions"]), advice=block_advice,
                                           caption_block=edl["captions"].get("block"))
     settle_clips(vocab, data, timeline, assets)
+    lut = lut_pictures_plan(beats, timeline, vocab, assets, advice)      # before any layout reads a picture: a graded picture's name is `<slot>.png` and its size the upright one
     tpl_serve, tpl_hashes = _frames.load_templates(names, catalogue["dir"]) if names else ({}, {})
     font_serve, fonts_used = _frames.load_fonts(edl["theme"]["fonts"], allow, limits["font_max_bytes"], fonts_directory)
     # the pips and splits settled now, so that the caption pieces and the bands the second contract's pages are built for are the ones the frames are drawn with
@@ -306,7 +397,7 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     _layout.split_layouts(data, timeline, advice=advice)
     # the entries whose block runs on the second contract: their files read, edited, linted and proven before any frame is drawn
     admitted = admit_blocks(catalogue, timeline, data, edl, font_serve, vendor, hf_registry, None if dry_run else browser["path"])
-    asset_serve = {"/assets/%s.%s" % (s, a["kind"]): (a["data"], _frames.ASSET_MIME[a["kind"]]) for s, a in assets.items() if a["kind"] != "clip"}
+    asset_serve = {"/assets/%s.%s" % (s, a["kind"]): (a["data"], _frames.ASSET_MIME[a["kind"]]) for s, a in assets.items() if a["kind"] != "clip" and s not in lut["pictures"]}
     serve = {}
     serve.update(tpl_serve)
     serve.update(font_serve)
@@ -315,7 +406,7 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
 
     out_seconds = edl["out_frames"] / edl["fps"]
     limit = time_limit_for(data, out_seconds, time_limit if time_limit is not None or not draft else spec["time_limit_seconds"])
-    plan = compose_plan(data, edl, timeline, assets, {} if draft else platform, os.path.abspath(src), audio_files=audio_loaded)
+    plan = compose_plan(data, edl, timeline, assets, {} if draft else platform, os.path.abspath(src), audio_files=audio_loaded, lut=lut)
     if draft:
         plan["draft"] = _media.draft_plan(spec)
     argv = _media.compose_argv(ffmpeg, plan)
@@ -328,7 +419,7 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     summary = {"ok": True, "dry_run": bool(dry_run), "out_dir": outdir, "out_seconds": round(out_seconds, 3), "out_frames": edl["out_frames"],
                "frame_jobs": len(jobs_list), "jobs": jobs, "time_limit_seconds": limit, "layers": plan["layers"],
                "beats_drawn": [{"id": e["id"], "preset": e["preset"], "block": e["block"], "start_frame": e["start_frame"], "end_frame": e["end_frame"]} for e in timeline["beats"]],
-               "beats_dropped": timeline["dropped"], **({"assets_dropped": sorted(dropped_only)} if dropped_only else {}), **({"beats_dropped_reasons": timeline["dropped_reasons"]} if timeline.get("dropped_reasons") else {}), "effects_dropped": timeline["effects_dropped"], **_transition_summary(timeline), **_blur_summary(timeline), **_audio_summary(timeline, edl["fps"]), "unmatched_beats": beats["unmatched"], "mentions": docs["mentions"],
+               "beats_dropped": timeline["dropped"], **({"assets_dropped": sorted(dropped_only)} if dropped_only else {}), **({"beats_dropped_reasons": timeline["dropped_reasons"]} if timeline.get("dropped_reasons") else {}), "effects_dropped": timeline["effects_dropped"], **_transition_summary(timeline), **_blur_summary(timeline), **_lut_summary(timeline, lut, assets, False), **_audio_summary(timeline, edl["fps"]), "unmatched_beats": beats["unmatched"], "mentions": docs["mentions"],
                "fonts": fonts_used, "blocks": {**tpl_hashes, **{n: p["served_sha256"] for n, p in admitted["proofs"].items()}}, "blocks_sha256": catalogue["sha256"],
                "ffmpeg_argv": argv, "estimated_bytes": estimate, **({"hf_proofs": admitted["proofs"]} if admitted["proofs"] else {}), **({"profile": "draft", "platform_checked": platform_path is not None} if draft else {})}
     if advice:
@@ -351,9 +442,22 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
         t0 = time.time()
         os.mkdir(os.path.join(work, "assets"), 0o700)
         for slot, a in assets.items():
+            if slot in lut["pictures"]:      # a graded picture is written by its pass, as `assets/<slot>.png`
+                continue
             fd = os.open(os.path.join(work, "assets", "%s.%s" % (slot, _media.CLIP_EXT if a["kind"] == "clip" else a["kind"])), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "wb") as fh:
                 fh.write(a["data"])
+        lut_files = None
+        looks_used = sorted({r["look"] for r in timeline.get("lut_grades") or []} | {v["look"] for v in lut["looks"].values()})
+        if looks_used:      # the cubes and the masks of every look the render uses, and the graded pictures, in the work folder before anything is drawn
+            t1 = time.time()
+            size = _media.draft_geometry(plan)["size"] if draft else plan["size"]
+            lut_files = _lut_grade.write_files(work, data["lut_grades"], looks_used, size, plan.get("lut_masked") or [])
+            if lut["pictures"]:
+                grade_pictures(ffmpeg, work, data["lut_grades"], assets, lut["pictures"], jobs, deadline)
+                for slot in sorted(lut["pictures"]):
+                    serve["/assets/%s.png" % slot] = (assets[slot]["data"], "image/png")
+                timings["lut_pictures"] = round(time.time() - t1, 2)
         font_urls = font_urls_of(data, edl, font_serve)
         frames_dir = os.path.join(work, "frames")
         layers, ffacts = _frames.draw_frames(
@@ -398,6 +502,9 @@ def render(*, edl_path, beats_path, src, out, platform_path, vocabulary_path, as
     summary.update({"dry_run": False, "path": final, "sha256": digest, "bytes": verdict["facts"]["bytes"], "replayed": replayed,
                     "output": verdict["facts"], "seconds": timings, "browser": ffacts.get("browser"), "browser_sandbox": ffacts.get("browser_sandbox"),
                     "frames_rendered": ffacts["frames_rendered"], "frames_reused": ffacts["frames_reused"]})
+    if lut_files:      # the files the looks wrote, and each graded picture's two hashes: only a render with a look has these keys
+        summary["lut_files"] = lut_files
+        summary.update(_lut_summary(timeline, lut, assets, True))
     if not draft:
         summary["cover"] = cover
     summary.pop("ffmpeg_argv")

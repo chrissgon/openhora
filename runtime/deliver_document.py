@@ -54,7 +54,7 @@ LEFT_OUT_KIND_WORDS = {"text": "text highlight", "picture": "picture", "effect":
 LEFT_OUT_BEAT_REASON_WORDS = {"overlap": "another scene starts at the same time", "under_picture": "a picture covers it",
                               "pip_no_room": "no room beside the face", "split_no_room": "no room beside the face"}
 LEFT_OUT_EFFECT_REASON_WORDS = {"punch_short": "the zoom is too short", "punch_capped": "the zoom would not get any closer than the shot already is",
-                                "grade_short": "the colour change is too short", "grade_overlap": "another colour change covers it",
+                                "grade_short": "the colour change is too short", "grade_overlap": "another colour change covers it", "lut_grade_overlap": "another look covers it",
                                 "transition_overlap": "another transition covers it", "transition_beat_dropped": "the scene it opened was left out",
                                 "sfx_beat_dropped": "the scene it was placed on was left out"}
 # Video P0b: where an edit went past a default, as rows {code, value, default, count, ids?} of the renderer's closed codes (providers/renderer/_advice.py CODES; a test compares).
@@ -78,6 +78,7 @@ ADVICE_WORDS = {
     "beat_shorter_than_default": "A scene shows for {value} s, less than its usual {default} s, because a picture covers the rest.",
     "punch_short": "A zoom punch lasts {value} s, less than the usual {default} s.",
     "pip_card_over_face": "A picture card has {value} px below the face, less than the usual {default} px, so it is drawn over the face.",
+    "lut_picture_profile": "{count} pictures carry a colour profile the look does not convert, so their colours may differ from the video's.",
     "split_band_over_face": "A split leaves {value} px of caption band clear of the face, less than the usual {default} px, so the captions go over it.",
 }
 # VQ-P9b-2: what a scan of the finished render read that the edit did not draw (runtime/step_media.py `_scan`, the file `render-scan.json`). The document carries COUNTS AND KINDS ONLY: no

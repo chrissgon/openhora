@@ -1169,7 +1169,7 @@ def _assets_dropped(done: dict, handed: dict) -> list:
 
 
 ADVICE_CODES = ("aside_repeated", "aside_with_punch", "beat_shorter_than_default", "beats_over_default", "block_not_drawn", "caption_below_line", "caption_not_drawn",
-                "caption_room_small", "card_room_small", "drawn_below_line", "face_pixels_changed", "pip_card_over_face", "punch_short", "punches_over_default",
+                "caption_room_small", "card_room_small", "drawn_below_line", "face_pixels_changed", "lut_picture_profile", "pip_card_over_face", "punch_short", "punches_over_default",
                 "split_band_over_face", "text_over_default")      # = providers/renderer/_advice.py CODES (a test compares)
 
 
@@ -1201,8 +1201,8 @@ def _advice(done: dict) -> list:
     return sorted(found, key=lambda r: r["code"])
 
 
-EFFECT_ID_OUT = re.compile(r"[pets][0-9]{1,2}")      # `p`unch, `e` grade, `t`ransition and (VQ-P5) `s`ound effect ids; the renderer's own
-EFFECT_REASONS = ("punch_short", "punch_capped", "grade_short", "grade_overlap", "transition_overlap", "transition_beat_dropped", "sfx_beat_dropped")
+EFFECT_ID_OUT = re.compile(r"[petsg][0-9]{1,2}")      # `p`unch, `e` grade, `t`ransition, (VQ-P5) `s`ound effect and (VQ-P10a) `g` look ids; the renderer's own
+EFFECT_REASONS = ("punch_short", "punch_capped", "grade_short", "grade_overlap", "lut_grade_overlap", "transition_overlap", "transition_beat_dropped", "sfx_beat_dropped")
 BEAT_LEFT_OUT_REASONS = ("overlap", "under_picture", "pip_no_room", "split_no_room")      # the renderer's closed list for a beat it left out (V9b-3f)
 
 

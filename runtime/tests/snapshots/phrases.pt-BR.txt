@@ -296,6 +296,7 @@ CARD_VIDEO_ADVICE_CAPTION_ROOM_SMALL: Conselho: as legendas têm yes px abaixo d
 CARD_VIDEO_ADVICE_CARD_ROOM_SMALL: Conselho: os cartões têm yes px acima do rosto, menos que os <default> px de costume, e podem cobrir o rosto.
 CARD_VIDEO_ADVICE_DRAWN_BELOW_LINE: Conselho: uma animação desenha abaixo da sua linha em yes quadros (3 vezes).
 CARD_VIDEO_ADVICE_FACE_PIXELS_CHANGED: Conselho: algo desenhado muda o rosto: yes dB contra a verificação de costume de <default> dB.
+CARD_VIDEO_ADVICE_LUT_PICTURE_PROFILE: Conselho: 3 imagens trazem um perfil de cor que o visual não converte, então as cores podem diferir das do vídeo.
 CARD_VIDEO_ADVICE_PIP_CARD_OVER_FACE: Conselho: um cartão de imagem tem yes px abaixo do rosto, menos que os <default> px de costume, e é desenhado sobre o rosto.
 CARD_VIDEO_ADVICE_PUNCHES_OVER_DEFAULT: Conselho: o roteiro tem yes zooms de impacto, mais que os <default> de costume.
 CARD_VIDEO_ADVICE_PUNCH_SHORT: Conselho: um zoom de impacto dura yes s, menos que os <default> s de costume.
@@ -319,6 +320,7 @@ CARD_VIDEO_DIGEST: Documento de entrega sha256 <digest>
 CARD_VIDEO_FILE: Vídeo: Ana Lima, <mb> MB, <seconds> s, sha256 0123456789abcdef
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_OVERLAP: Ficou fora do vídeo: 42, efeito, outra mudança de cor cobre esse trecho
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_SHORT: Ficou fora do vídeo: 42, efeito, a mudança de cor é curta demais
+CARD_VIDEO_LEFT_OUT_EFFECT_LUT_GRADE_OVERLAP: Ficou fora do vídeo: 42, efeito, outro visual cobre esse trecho
 CARD_VIDEO_LEFT_OUT_EFFECT_PUNCH_CAPPED: Ficou fora do vídeo: 42, efeito, o zoom não aproximaria mais do que a cena já está
 CARD_VIDEO_LEFT_OUT_EFFECT_PUNCH_SHORT: Ficou fora do vídeo: 42, efeito, o zoom é curto demais
 CARD_VIDEO_LEFT_OUT_EFFECT_SFX_BEAT_DROPPED: Ficou fora do vídeo: 42, efeito, a cena em que foi colocado ficou fora do vídeo

@@ -26,6 +26,7 @@
 !_hf_port.py
 !_layout.py
 !_lint.py
+!_lut_grade.py
 !_media.py
 !_output.py
 !_payload.py

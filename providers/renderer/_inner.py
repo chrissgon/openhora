@@ -19,7 +19,7 @@ only writable mount) and /scratch (memory-backed), with no network.
   asset-sheet --asset ROW:COL=FILE ... --mode preview|full [--fps N] --out DIR   the pictures and clips to pick from, checked and tiled; in full mode normalised too
   scan     --asset SLOT=FILE ... --size SLOT=WxH ... [--lang eng+por+spa]   the text and the QR codes in the normalised pictures and clips of a media set (a warning, never a refusal)
   scan     --render MP4 --sha256 H --declared FILE [--lang eng+por+spa]     the same in a finished render, what the edit draws taken away (VQ-P9b; a warning, never a refusal)
-  still    --in VIDEO --at-ms N --out PNG                    one frame of a recording, framed as the render frames it (1080x1920)
+  still    --in VIDEO --at-ms N --out PNG [--look ID]        one frame of a recording, framed as the render frames it (1080x1920)
   admit-check (--entry FILE --component-dir DIR | --port hf:NAME) --vocabulary V --blocks DIR --blocks-sha256 H --scratch DIR [--jobs N]   the determinism test of a candidate
            HyperFrames block, or of one of our own ports of the staged blocks (three forward runs and one reverse run per sample, each in a fresh browser, identical frame hashes; the exact gates; the font check)
   selfcheck                                  the versions of what the image holds, and that each tool starts
@@ -64,7 +64,8 @@ REQUIRED_FILTERS = ("overlay", "alphamerge", "geq", "setparams", "concat", "trim
                     "silencedetect", "aformat", "asplit", "aecho", "volume", "amix",
                     "sidechaincompress", "loudnorm", "adelay", "apad", "aloop", "ebur128", "aresample", "afade",      # the sound mix (VQ-P5): the bed's duck, the master, the effects' delays, the loop
                     "lutrgb", "gblur", "blend", "mix", "rgbashift",
-                    "colorchannelmixer")      # asides' echo (the four before); the transitions' chains (the five before the last); the blurred shot's colour matrix (the last, P4b)
+                    "colorchannelmixer",      # asides' echo (the four before); the transitions' chains (the five before the last); the blurred shot's colour matrix (P4b)
+                    "lut3d", "transpose", "hflip", "vflip")      # the looks' cubes (lut3d, VQ-P10a), and the orientation a graded picture is turned upright by (the three after it)
 
 
 class Usage(Exception):
@@ -390,7 +391,12 @@ def verb_still(args) -> dict:
     if facts["duration"] > data["limits"]["input_seconds_max"]:
         raise Refusal("input_too_long", "input")
     frame = data["frame"]
-    return dict(_output.make_still(ffmpeg, args.input, args.out, args.at_ms, facts, (frame["width"], frame["height"])), ok=True)
+    look = getattr(args, "look", None)
+    if look is not None:      # the look the frame is drawn through (VQ-P10a): a look of the presets, and the presets' bounds
+        if look not in (data.get("lut_grades") or {}).get("looks", {}):
+            raise Refusal("bad_lut_grade", "look")
+        _edl.check_lut_grade_config(data)
+    return dict(_output.make_still(ffmpeg, args.input, args.out, args.at_ms, facts, (frame["width"], frame["height"]), look=look, cfg=data["lut_grades"] if look is not None else None), ok=True)
 
 
 def verb_verify(args) -> dict:
@@ -737,6 +743,7 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--in", dest="input", required=True)
     sp.add_argument("--at-ms", type=int, required=True)
     sp.add_argument("--out", required=True)
+    sp.add_argument("--look", help="the id of a look of renderer-presets.json's lut_grades: the frame goes through it as the render draws it")
     return p
 
 

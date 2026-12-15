@@ -296,6 +296,7 @@ CARD_VIDEO_ADVICE_CAPTION_ROOM_SMALL: Advice: Captions have yes px below the fac
 CARD_VIDEO_ADVICE_CARD_ROOM_SMALL: Advice: Cards have yes px above the face, less than the usual <default> px, so they may cover the face.
 CARD_VIDEO_ADVICE_DRAWN_BELOW_LINE: Advice: An animation draws below its line on yes frames (3 times).
 CARD_VIDEO_ADVICE_FACE_PIXELS_CHANGED: Advice: Something drawn changes the face: yes dB against the usual check of <default> dB.
+CARD_VIDEO_ADVICE_LUT_PICTURE_PROFILE: Advice: 3 pictures carry a colour profile the look does not convert, so their colours may differ from the video's.
 CARD_VIDEO_ADVICE_PIP_CARD_OVER_FACE: Advice: A picture card has yes px below the face, less than the usual <default> px, so it is drawn over the face.
 CARD_VIDEO_ADVICE_PUNCHES_OVER_DEFAULT: Advice: The script has yes zoom punches, more than the usual <default>.
 CARD_VIDEO_ADVICE_PUNCH_SHORT: Advice: A zoom punch lasts yes s, less than the usual <default> s.
@@ -319,6 +320,7 @@ CARD_VIDEO_DIGEST: Delivery document sha256 <digest>
 CARD_VIDEO_FILE: Video: Ana Lima, <mb> MB, <seconds> s, sha256 0123456789abcdef
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_OVERLAP: Left out of the video: 42, effect, another colour change covers it
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_SHORT: Left out of the video: 42, effect, the colour change is too short
+CARD_VIDEO_LEFT_OUT_EFFECT_LUT_GRADE_OVERLAP: Left out of the video: 42, effect, another look covers it
 CARD_VIDEO_LEFT_OUT_EFFECT_PUNCH_CAPPED: Left out of the video: 42, effect, the zoom would not get any closer than the shot already is
 CARD_VIDEO_LEFT_OUT_EFFECT_PUNCH_SHORT: Left out of the video: 42, effect, the zoom is too short
 CARD_VIDEO_LEFT_OUT_EFFECT_SFX_BEAT_DROPPED: Left out of the video: 42, effect, the scene it was placed on was left out

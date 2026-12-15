@@ -512,6 +512,50 @@ def test_f14_the_carousel_over_the_blurred_shot_and_the_card_over_the_sharp_one_
     assert any(got[f] != want[f] for f in blurred)          # the speaker's shot is blurred over the carousel's span
 
 
+# ---------------------------------------------------------------- F17 the looks: a video look, a span with another look and a followed picture (VQ-P10a, C5)
+
+def with_looks(lab, beats_file: Path, edl: dict, doc_name: str) -> tuple:
+    """(edit list file, beats file) of the cutaway case with the video's look `warm-cinematic`, a span `g1` of `mono-clean` on the cutaway's words, and the cutaway's picture followed."""
+    beats = json.loads(Path(beats_file).read_text())
+    (layout,) = [e for e in beats["layouts"] if e["preset"] == "cutaway"]
+    beats["lut_grades"] = [{"id": "g1", "look": "mono-clean", "word_from": layout["word_from"], "word_to": layout["word_to"]}]
+    for row in beats["slots"]:
+        if row["slot"] == layout["params"]["asset"]:
+            row["lut_follow"] = True
+    return K.write_json(lab.folder / ("edl-" + doc_name), dict(edl, lut_grade={"look": "warm-cinematic"})), K.write_json(lab.folder / ("beats-" + doc_name), beats)
+
+
+@legs("F17", ("ffmpeg",))
+def test_f17_the_looks_are_one_sha256_at_four_and_at_two_cpus_name_their_spans_and_change_the_picture(engine, lab):
+    """VQ-P10a, C5. The cutaway case with a video look, a span of another look on the cutaway's words and the cutaway's picture followed (so the picture pass runs in the image),
+    rendered at 4 and at 2 cpus: one sha256 (C9). The answer's `lut_grades_drawn` is what `_edl.resolve_lut_grades` makes of the documents, with a row for the followed picture, and holds
+    no hash; the same case without a look draws a different video. The offline tests prove each frame against the host's ffmpeg; this leg is the image's ffmpeg."""
+    lab.need(engine)
+    transcript = K.build_transcript(CUTAWAY_SENTENCES)
+    rec = lab.recording("cutaway", transcript)
+    edl_file, beats_file, doc = lab.documents("cutaway-looks", rec, transcript, CUTAWAY_POST, ("--zoom", "none", "--push-in", "0"))
+    looked_edl, looked_beats = with_looks(lab, beats_file, doc, "f17.json")
+    picture = cutaway_picture(lab.folder)
+    (layout,) = [e for e in json.loads(Path(beats_file).read_text())["layouts"] if e["preset"] == "cutaway"]
+    assets = {layout["params"]["asset"]: picture}
+    runs = [lab.render(engine, "f17-a-" + engine, rec, looked_edl, looked_beats, 4, "0-3", assets=assets),
+            lab.render(engine, "f17-b-" + engine, rec, looked_edl, looked_beats, 2, "0-1", assets=assets)]
+    for run in runs:
+        assert run.rc == 0, (run.out, run.err[-2000:])
+    if runs[0].out["sha256"] != runs[1].out["sha256"]:
+        listed = [("cpus %s" % s, r.out_dir, Path(r.out["path"]).name, r.out["sha256"]) for s, r in zip(("4", "2"), runs)]
+        pytest.fail("the looks are not independent of the cpu count: %s" % json.dumps(C.mismatch_report(lab.runner(), listed), indent=1))
+    from _vocab import load_data, load_vocabulary
+    timeline = _edl.resolve_timeline(json.loads(Path(looked_edl).read_text()), json.loads(Path(looked_beats).read_text()), load_vocabulary(str(K.VOCABULARY)), load_data())
+    want = [(r["id"], r["look"], r["start_frame"], r["end_frame"]) for r in timeline["lut_grades"]]
+    drawn = runs[0].out["lut_grades_drawn"]
+    assert want and [(r["id"], r["look"], r["start_frame"], r["end_frame"]) for r in drawn if "slot" not in r] == want == \
+        [(r["id"], r["look"], r["start_frame"], r["end_frame"]) for r in runs[1].out["lut_grades_drawn"] if "slot" not in r]
+    assert any(r.get("slot") == layout["params"]["asset"] for r in drawn) and not any("sha256" in r for r in drawn)
+    plain = lab.render(engine, "f17-plain-" + engine, rec, edl_file, beats_file, 4, "0-3", assets=assets)
+    assert plain.rc == 0 and "lut_grades_drawn" not in plain.out and plain.out["sha256"] != runs[0].out["sha256"]
+
+
 # ---------------------------------------------------------------- F15 the sound mix: a bed ducked under the voice, two effects, the loudness (VQ-P5, C3, C9)
 
 def library_audio(lab, name, args):
