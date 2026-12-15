@@ -11,7 +11,8 @@ import { LAN_MEDIA, hostOf, onLoopback } from "../cards/deliver.js";
 import { can as pageMay } from "../permissions.js";
 import * as router from "../router.js";
 import { createStoryboard } from "./storyboard.js";
-import { LIST_MAX, STATE_TEXT, fileProblem, newestFirst, postChoices, sizeWords, stateOf } from "./lobby-video-model.js";
+import { createChecklist } from "./video-checklist.js";
+import { LIST_MAX, checklistOpen, STATE_TEXT, fileProblem, newestFirst, postChoices, sizeWords, stateOf } from "./lobby-video-model.js";
 
 export const HEAD = "Videos";
 export const LEAD = "A new video starts from a recording and a post. It stops for you twice: to check the captions, and to approve the delivery.";
@@ -41,7 +42,8 @@ export function createVideos(env) {
   const form = h("div", { class: "wb-vd-form" }, fileBox, postLabel, postSelect, noPost, uploadButton);
   const storyboard = createStoryboard({ api: env.api, project: env.project, entry: env.entry });      // V5-1: the advisory drawing of the chosen post's script
   const stage = h("div", { class: "wb-vd-stage", hidden: true });   // holds the playing video outside the list, so a redraw of the list never detaches (and so never pauses) it
-  const el = h("section", { class: "wb-sec wb-vd-sec", hidden: true }, head, lead, form, storyboard.el, list, stage, quota, note, error);
+  const checklist = createChecklist();      // VQ-P10c: advice above the upload; open while no video has started, folded after, then the person's own toggle
+  const el = h("section", { class: "wb-sec wb-vd-sec", hidden: true }, head, lead, checklist.el, form, storyboard.el, list, stage, quota, note, error);
   let media = null;         // the last answer of the media list
   let artifacts = null;     // the last answer of the artifacts list (the posts)
   let readAt = 0;
@@ -53,6 +55,9 @@ export function createVideos(env) {
   let choicesShown = null;
   let boxShown = null;
   let readingPosts = false;
+  let advice = null;        // the last answer of video-checklist
+  let adviceTried = false;  // read (or refused) once per reload stamp
+  let adviceSet = false;    // the block's first open or folded state was decided; never again while the page lives
   let controller = null;
   let watching = null;      // {task, url, video}: the one video played before its approval, from a blob URL the page built
   const may = (op) => pageMay(env.entry ? env.entry() : null, op);
@@ -98,6 +103,28 @@ export function createVideos(env) {
     }
     readingPosts = false;
     draw();
+  }
+
+  /** VQ-P10c: the checklist, read once per reload stamp; a refusal leaves the block hidden and says nothing (advice never stands in the way of the upload). */
+  async function loadChecklist() {
+    if (adviceTried || !shown || !may("video-checklist")) return;
+    adviceTried = true;
+    try {
+      advice = await env.api.videoChecklist(env.project);
+    } catch (e) {
+      advice = null;
+    }
+    draw();
+  }
+
+  function drawChecklist() {
+    const wanted = shown && may("video-checklist") && advice !== null;
+    checklist.draw(wanted ? advice : null);
+    const open = checklistOpen(media);
+    if (wanted && !adviceSet && open !== null) {
+      checklist.open(open);
+      adviceSet = true;
+    }
   }
 
   /** The sentence for what a started or run video reported: a failed job, a video that did not start, a step that failed, or the review that is ready. */
@@ -335,6 +362,7 @@ export function createVideos(env) {
   function draw() {
     el.hidden = !shown || !may("media-list");
     if (el.hidden) return;
+    drawChecklist();
     drawForm();
     storyboard.update(picked.post, shown);
     drawList();
@@ -347,12 +375,17 @@ export function createVideos(env) {
       const moved = stamp !== undefined && stamp !== seen;
       seen = stamp;
       shown = Boolean(isShown && detail);
+      if (moved) adviceTried = false;
       rows = detail && detail.status && Array.isArray(detail.status.pending) ? detail.status.pending : [];
       if (!shown) {
         media = null;
         stopWatching();
         storyboard.stop();
         artifacts = null;
+        advice = null;
+        adviceTried = false;
+        adviceSet = false;
+        checklist.draw(null);
         clearMessages();
         if (controller) controller.abort();
         controller = null;
@@ -363,6 +396,7 @@ export function createVideos(env) {
       if (shown) {
         load(moved);
         if (moved || artifacts === null) loadPosts();
+        loadChecklist();
       }
     },
   };

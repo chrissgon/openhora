@@ -118,6 +118,7 @@ export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTim
           case "attachments": return get(reads.attachments());
           case "media": return get(reads.mediaList(P));
           case "video-catalogue": return get(reads.videoCatalogue());
+          case "video-checklist": return get(reads.videoChecklist());
           case "video-storyboard": reads.videoStoryboard();
           default: break;
         }

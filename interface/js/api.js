@@ -472,6 +472,11 @@ export function videoCatalogue(p, { signal } = {}) {
   return send("GET", `/projects/${enc(p)}/video-catalogue`, { signal });
 }
 
+/** GET /projects/{p}/video-checklist: {version, title, items, advice, text}: the advice to read before recording a video (nothing is checked or refused). */
+export function videoChecklist(p, { signal } = {}) {
+  return send("GET", `/projects/${enc(p)}/video-checklist`, { signal });
+}
+
 /** POST /projects/{p}/video-storyboard (job): draws the storyboard of a post under docs/marketing/content/; the job's result is {key, sheet, beats: [{beat, preset, file, drawn_block, video_block}], engine, advisory}. */
 export function videoStoryboard(p, post, { signal } = {}) {
   return send("POST", `/projects/${enc(p)}/video-storyboard`, { body: { post }, signal });
