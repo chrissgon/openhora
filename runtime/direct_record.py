@@ -39,10 +39,10 @@ WHY_MAX = 160      # = the skill's `why` bound (skills/mkt-video-animations/scri
 CODE = re.compile(r"[a-z][a-z0-9_]{0,39}")
 FIELD = re.compile(r"[A-Za-z0-9_.\[\]-]{1,80}")
 MARKS = ("spoken", "own", "new")      # = what `check_edit.py` prints in `marks`
-WORD_PAIR_OPS = ("anchor", "animation", "effect")      # `word_from` and `word_to`
+WORD_PAIR_OPS = ("anchor", "animation", "effect", "grade")      # `word_from` and `word_to` (a `grade` of the whole video has none: it passes unchanged)
 WORD_ONE_OPS = ("transition", "audio_sfx_add")      # `word`
 BEAT_OPS = ("transition", "audio_sfx_add")      # `beat` may name an animation: 1000 + its number
-SLOT_OPS = ("slot", "slot_search")      # `slot` may name an animation's own slot: `a<k>`
+SLOT_OPS = ("slot", "slot_search", "slot_grade")      # `slot` may name an animation's own slot: `a<k>`
 SLOT_OF_ANIMATION = re.compile(r"a([1-9][0-9]?)((?:-[a-z0-9_-]{1,32})?)")
 EDIT_FIELD = re.compile(r"^edits\[0\]")
 
@@ -126,11 +126,11 @@ def to_current(edit: dict, words: list):
 def _ids(review: dict) -> dict:
     audio = review.get("audio") or {}
     return {"animation": {a["id"] for a in review["animations"]}, "effect": {e["id"] for e in review["effects"]}, "transition": {t["id"] for t in review["transitions"]},
-            "audio_sfx_add": {r["id"] for r in audio.get("sfx") or []}}
+            "audio_sfx_add": {r["id"] for r in audio.get("sfx") or []}, "grade": {r["id"] for r in review["lut_grades"]}}
 
 
 def _row(review: dict, op: str, created):
-    holders = {"animation": review["animations"], "effect": review["effects"], "transition": review["transitions"], "audio_sfx_add": (review.get("audio") or {}).get("sfx") or []}
+    holders = {"animation": review["animations"], "effect": review["effects"], "transition": review["transitions"], "audio_sfx_add": (review.get("audio") or {}).get("sfx") or [], "grade": review["lut_grades"]}
     return next((r for r in holders[op] if r["id"] == created), None)
 
 
@@ -141,6 +141,10 @@ def state_of(review: dict, edit: dict, created=None):
     audio = review.get("audio") or {}
     if op in ("animation", "effect", "transition", "audio_sfx_add"):
         return _row(review, op, created)
+    if op == "grade":      # a look over words made a row with an id; the video's look has none: its value is the look, or None once cleared
+        return _row(review, op, created) if created else review["lut_grade"]
+    if op == "slot_grade":
+        return review["slot_follow"].get(edit.get("slot"))
     if op in ("caption", "zoom"):
         return review[op] or None
     if op == "font":
@@ -171,6 +175,10 @@ def removal_of(item: dict, review: dict):
         return None
     if op in ("animation", "effect", "transition"):
         return {"op": op, "id": created, "remove": True}
+    if op == "grade":
+        return {"op": "grade", "id": created, "clear": True} if created else {"op": "grade", "clear": True}
+    if op == "slot_grade":
+        return {"op": "slot_grade", "slot": edit["slot"], "follow": False}
     if op == "audio_sfx_add":
         return {"op": "audio_sfx_remove", "id": created}
     if op in ("caption", "zoom"):

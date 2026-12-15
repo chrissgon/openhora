@@ -779,6 +779,9 @@ def _align(ctx: steps.Context, state: dict) -> dict:
     effects, vanished = captions.effects_current(review, edited, live)
     if vanished:
         raise steps.StepFailure("effect_lost", vanished[0], "", "open the caption review again and place the effect again, or remove it")
+    grades, faded = captions.lut_grades_current(review, edited, live)
+    if faded:
+        raise steps.StepFailure("lut_grade_lost", faded[0], "", "open the caption review again and place the look again, or remove it")
     stock = _stock_assets(ctx, store, rid, review, "media_not_approved")
     args = _beat_args(ctx, _asked(store.path, rid, EDITED), _asked(store.path, rid, BEATS, False)) + ["--edl", _asked(store.path, rid, EDL)]
     for slot in proposal.get("slots") or []:      # a slot with an approved picture is left to the renderer; an empty one is the person's choice (`stock` with no pick reads as none), else none
@@ -827,16 +830,26 @@ def _align(ctx: steps.Context, state: dict) -> dict:
             beats.pop("punches", None)
     if effects:
         beats["effects"] = effects
+    if grades:
+        beats["lut_grades"] = grades      # the looks over words (VQ-P10b); a video with none keeps the file it had
+    followed = 0
+    for row in beats.get("slots") or []:      # a cutaway that follows the look: `lut_follow` true on its row, never false (absent is false)
+        if row.get("slot") in review["slot_follow"]:
+            row["lut_follow"] = True
+            followed += 1
     transitions, adrift = captions.transitions_current(review, edited, live, beats)      # after the drops and the added animations: a beat anchor names an entry that is left
     if adrift:
         raise steps.StepFailure("transition_lost", adrift[0], "", "open the caption review again and place the transition again, or remove it")
     if transitions:
         beats["transitions"] = transitions
     section = _audio_section(store, review, edited, live, beats, state)      # VQ-P5-2: after the drops and the added animations: a beat anchor names an entry that is left
-    if section != (edl.get("audio") or {}):      # written only when it moved: a video with no sound choice keeps the edit list it had
-        edl = {k: v for k, v in edl.items() if k != "audio"}
+    want = {"look": review["lut_grade"]} if review["lut_grade"] else None      # the video's look (VQ-P10b)
+    if section != (edl.get("audio") or {}) or edl.get("lut_grade") != want:      # written only when it moved, once: a video with no sound choice and no look keeps the edit list it had
+        edl = {k: v for k, v in edl.items() if k not in ("audio", "lut_grade")}
         if section:
             edl["audio"] = section
+        if want:
+            edl["lut_grade"] = want
         _asked(store.write, rid, EDL, _dump(edl))
     clips = {s: a["asset"]["seconds"] if isinstance(a["asset"].get("seconds"), (int, float)) and not isinstance(a["asset"]["seconds"], bool) else 0
              for s, a in stock.items() if a["asset"].get("kind") == "clip"}
@@ -845,7 +858,7 @@ def _align(ctx: steps.Context, state: dict) -> dict:
         if (_optional_json(store, rid, STOCK_SET) or {}).get("clip_fps") != edl["fps"]:
             raise steps.StepFailure("clip_fps_changed", sorted(clips)[0], "", "fetch the picks again and approve the media set again")
         trimmed = fit_clip_entries(beats, edl, clips)
-    if dropped or placed or changed or effects or transitions or trimmed:
+    if dropped or placed or changed or effects or transitions or trimmed or grades or followed:
         _asked(store.write, rid, BEATS, _dump(beats))
     found = {"beats": _num(done.get("beats")), "overlays": len(beats.get("overlays") or []), "layouts": len(beats.get("layouts") or []),
              "unmatched": len([b for b in done.get("unmatched") or [] if b not in dropped]), "anchored": len(anchors), "dropped": len(dropped),
@@ -854,6 +867,8 @@ def _align(ctx: steps.Context, state: dict) -> dict:
         found["transitions"] = len(transitions)      # only a video with a transition adds the key
     if section:
         found["audio"] = {"bed": bool(section.get("bed")), "events": len(section.get("sfx_by_event") or {}), "sfx": len(section.get("sfx") or []), "loudness": "loudness" in section}      # only a video with an audio section adds the key
+    if review["lut_grade"] or grades or followed:
+        found["looks"] = {"video": bool(review["lut_grade"]), "spans": len(grades), "followed": followed}      # only a video with a look or a follow adds the key
     if stock:
         found["pictures"] = len(stock)      # the approved pictures; only a video that has some adds the key
     if clips:

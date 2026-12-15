@@ -96,6 +96,32 @@ def _zoom_defaults(root: str) -> dict:
         return {}
 
 
+def _look_ids(root: str):
+    """The ids of the renderer's looks in the order of the presets (VQ-P10b), or None when the presets cannot be read or hold no `lut_grades` (every `grade` edit is then refused `look_unavailable`)."""
+    try:
+        with open(os.path.join(root, *PRESETS), encoding="utf-8") as f:
+            found = json.load(f)["lut_grades"]["looks"]
+        if not isinstance(found, dict) or not all(isinstance(k, str) for k in found):
+            return None
+        return list(found)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _looks(root: str):
+    """The set of look ids the presets hold, or None: what `captions.apply_edits` takes as `looks`."""
+    ids = _look_ids(root)
+    return None if ids is None else set(ids)
+
+
+def look_name(look: str, cfg=None) -> str:
+    """The name of a look as the person reads it (the phrase `VID_LOOK_<ID>`), or the id when the phrase table has none."""
+    try:
+        return phrases.text("VID_LOOK_" + look.upper().replace("-", "_"), cfg)
+    except KeyError:
+        return look
+
+
 def _font_ids(root: str):
     """{id: weight} of the renderer's font allow-list, or None when it cannot be read (every font choice is then refused)."""
     try:
@@ -252,7 +278,8 @@ def edit_kwargs(ctx: dict, media_store, rid: str) -> dict:
     return dict(proposals=captions.retake_ranges(proposal_edl), beats={r["beat"] for r in proposal_beats.get("report") or [] if r.get("preset")},
                 slots={s["slot"] for s in proposal_beats.get("slots") or []}, limits=_limits(media_store.root()),
                 animate=media_animation.checker(ctx), stock=_candidates(cfg["data_dir"], rid),
-                caption_blocks=media_animation.caption_blocks(ctx), zoom_defaults=_zoom_defaults(media_store.root()), font_ids=_font_ids(media_store.root()), audio_items=_audio_kinds(cfg))
+                caption_blocks=media_animation.caption_blocks(ctx), zoom_defaults=_zoom_defaults(media_store.root()), font_ids=_font_ids(media_store.root()), audio_items=_audio_kinds(cfg),
+                looks=_looks(media_store.root()))
 
 
 def edit(ctx: dict, task_id: int, revision: int, edits: list, *, actor=None, modes=ALL_MODES) -> dict:
@@ -378,6 +405,8 @@ def view(ctx: dict, task_id: int) -> dict:
         mode = None
     drawn = _draft_of(media_store, rid, state, mode)
     command = core._command("audio-import", ctx["cfg"]["project"], uv=False, file="<path of the sound file>", kind="<music or sfx>", licence="<your own words>", confirm=True)
+    shown["looks"]["available"] = [{"id": k, "name": look_name(k, ctx["cfg"])} for k in _look_ids(media_store.root()) or []]
+    shown["looks"]["stills"] = None      # the stills of the looks (VQ-P10b, runtime/ops_media_looks.py) are set below when they are drawn for this face still and these presets
     found = {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown, "audio_import": command, "draft": drawn}
     import ops_media_direct      # inside the function: ops_media_direct imports this module, so a module-level import would be circular
     found["director"] = ops_media_direct.view_part(ctx, media_store, rid, mode, read_review)      # VQ-P8e: the button, the last proposal's marks and reasons (a read)

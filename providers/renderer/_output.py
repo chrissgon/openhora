@@ -138,6 +138,69 @@ def make_still(ffmpeg: str, recording: str, out: str, at_ms: int, facts: dict, s
     return result
 
 
+def make_graded_picture(ffmpeg: str, src: str, out: str, look: str, cfg: dict, limits: dict) -> dict:
+    """One approved picture of the media set (`src`: a normalised `asset-<sha12>.png`, or the MP4 clip of `asset-<sha12>.mp4`, whose first frame is taken) graded by `look`
+    (a look of `cfg`, the presets' `lut_grades`), written to `out` (0600, through a temporary name). The pass is the render's own for a followed cutaway
+    (`_render.grade_pictures`): `_media.picture_grade_argv` through the look's cube, no vignette (the cube alone, as a cutaway gets), the orientation already upright (an asset carries
+    none). The output is checked by this code as `grade_pictures` checks its own: not empty, within `picture.bytes_max`, a PNG that is not animated and the size of the input.
+    Returns {"look", "width", "height", "bytes", "sha256"}; a failure is `lut_picture_failed` (or `lut_picture_too_large`), `bad_asset` or `asset_dimensions`."""
+    import _assets
+    import _lut_grade
+    head = _assets.head_bytes(src)
+    clip = _media.clip_container(head) == "mov"
+    if not clip and head[:8] != b"\x89PNG\r\n\x1a\n":
+        raise Refusal("bad_asset", "input")      # a picture of the set is a PNG, a clip an MP4
+    data = _assets.read_regular(src, limits["asset_max_bytes"], "input_unreadable", "input")
+    folder = os.path.dirname(os.path.abspath(out))
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    work = tempfile.mkdtemp(prefix=".grade-", dir=folder)
+    try:
+        os.mkdir(os.path.join(work, "lut_src"), 0o700)
+        pic = os.path.join(work, "lut_src", "pic.png")
+        try:
+            if clip:      # the first frame, through the matrix a normalised clip carries, as an RGB PNG: the same chain follows
+                vf = "scale=in_range=tv:in_color_matrix=bt709:out_range=pc:flags=%s,format=rgb24" % _media.SWS
+                _media.run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1", *_media.clip_input("mov", "h264"), "-i", os.path.abspath(src),
+                            "-map", "0:v:0", "-an", "-sn", "-dn", "-frames:v", "1", "-vf", vf, "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact",
+                            "-f", "image2", "-c:v", "png", "lut_src/pic.png"], 120, cwd=work)
+                data = _assets.read_regular(pic, limits["asset_max_bytes"], "lut_picture_failed", "input")
+            else:
+                fd = os.open(pic, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(data)
+        except Refusal:
+            raise Refusal("lut_picture_failed", "input") from None
+        facts = _assets.image_facts(data)
+        if facts is None or facts[0] != "png":
+            raise Refusal("bad_asset", "input")      # an animated PNG, or bytes that are no PNG
+        _, w, h = facts
+        if not (1 <= w <= limits["asset_max_side"] and 1 <= h <= limits["asset_max_side"]):
+            raise Refusal("asset_dimensions", "input")
+        _lut_grade.write_files(work, cfg, [look], (w, h), [])
+        argv = _media.picture_grade_argv(ffmpeg, "lut_src/pic.png", "png", _lut_grade.cube_name(look), "graded.png", alpha=_assets.png_has_alpha(data), orientation=1)
+        try:
+            _media.run(argv, min(cfg["picture"]["seconds_max"], 120), cwd=work)
+        except Refusal:
+            raise Refusal("lut_picture_failed", "picture") from None
+        graded = os.path.join(work, "graded.png")
+        try:
+            size = os.stat(graded).st_size
+        except OSError:
+            raise Refusal("lut_picture_failed", "picture") from None
+        if size == 0:
+            raise Refusal("lut_picture_failed", "picture")
+        if size > cfg["picture"]["bytes_max"]:
+            raise Refusal("lut_picture_too_large", "picture")
+        made = _assets.read_regular(graded, cfg["picture"]["bytes_max"], "lut_picture_failed", "picture")
+        if _assets.image_facts(made) != ("png", w, h):
+            raise Refusal("lut_picture_failed", "picture")
+        os.chmod(graded, 0o600)
+        os.replace(graded, out)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return {"look": look, "width": w, "height": h, "bytes": len(made), "sha256": _media.sha256_file(out)}
+
+
 def time_limit_for(data: dict, out_seconds: float, requested=None) -> int:
     lim = data["limits"]
     chosen = lim["render_seconds_base"] + lim["render_seconds_per_output_second"] * out_seconds if requested is None else requested

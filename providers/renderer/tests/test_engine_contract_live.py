@@ -606,6 +606,24 @@ def test_f17_the_looks_are_one_sha256_at_four_and_at_two_cpus_name_their_spans_a
     assert any(got[f] != base[f] for f in inside)      # inside g1 the look changes the picture
 
 
+@legs("F18", ("ffmpeg",))
+def test_f18_a_picture_graded_by_the_verb_is_the_pass_the_image_makes_one_sha256_at_one_and_two_cpus_and_a_second_call_replays(engine, lab):
+    """VQ-P10b. `grade-picture` on one approved picture and one look: the stored `still-<sha12>.png` is what the image's own ffmpeg makes of the source with the host's cube
+    (`graded_in_image`, the render's own picture pass), the same sha256 at one and at two cpus, a second call with the same inputs is a replay, and the answer names the look and the size."""
+    lab.need(engine)
+    picture = cutaway_picture(lab.folder)
+    first = fresh(lab.folder / "f18-a")
+    rc, out, err = host(engine, "grade-picture", "--in", picture, "--look", "cool-teal", "--out", first, "--cpus", "1")
+    assert rc == 0, err
+    assert (out["look"], out["width"], out["height"], out["replayed"]) == ("cool-teal", 1200, 675, False) and Path(out["path"]).name == "still-%s.png" % out["sha256"][:12]
+    assert out["sha256"] == graded_in_image(out["image"], lab.folder, picture, "cool-teal", "f18", (1200, 675))
+    rc, again, err = host(engine, "grade-picture", "--in", picture, "--look", "cool-teal", "--out", first, "--cpus", "2")
+    assert rc == 0, err
+    assert again["sha256"] == out["sha256"] and again["replayed"] is True
+    rc, other, err = host(engine, "grade-picture", "--in", picture, "--look", "warm-daylight", "--out", first)
+    assert rc == 0 and other["sha256"] != out["sha256"]
+
+
 @mac_only
 @legs("M7", ("ffmpeg",))
 def test_mac_m7_the_looks_are_one_sha256_at_four_and_at_eight_cores(engine, lab, eight_cpus):

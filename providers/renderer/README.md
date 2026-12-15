@@ -333,6 +333,14 @@ Eleven named looks (`renderer-presets.json` `lut_grades.looks`, numbers ported f
 - Tests: `tests/test_lut_grade.py`, `tests/test_lut_grades_edl.py`, `tests/test_lut_grades_compose.py` (on the host's ffmpeg), `tests/test_lut_pictures.py`, and F17 in `tests/test_engine_contract_live.py`.
   Decision: `docs/decisions/` (the VQ-P10a file).
 
+### The graded picture on its own (VQ-P10b)
+
+`grade-picture --in <asset file> --look <id> --out <dir>` grades one approved picture of a media set, or the first frame of an approved clip, with one look, so that the caption review can show a cutaway that follows the look before the render does. It is the render's own picture pass, not a second one: `_output.make_graded_picture` stages the picture as `lut_src/pic.png`, writes the look's cube (`_lut_grade.write_files`, no vignette: a cutaway gets the cube alone), runs `_media.picture_grade_argv` (orientation 1: a normalised asset carries none; alpha kept when the PNG has it) and checks the output as `_render.grade_pictures` does (not empty, at most `picture.bytes_max`, a PNG that is not animated and the input's size). A clip's first frame is taken through the matrix a normalised clip carries (`in_range=tv:in_color_matrix=bt709:out_range=pc`) and graded by the same chain.
+
+- **The host** (`_host.verb_grade_picture`) stages the file as `verb_asset_sheet` stages an asset (a reference store's file is refused, at most `limits.asset_max_bytes`, read-only; the container has no recording and no network) and reads the answer as untrusted: the look is the one asked, the hash is 64 hex digits and the file's own, the file is a PNG that is not animated, its size is the answer's, at most `limits.asset_max_side` on a side and, for a PNG, the input's. It is stored as `still-<sha12>.png`, mode 0400, exclusive, and a second call on the same bytes says `replayed` (the answer is `{look, width, height, bytes, sha256, path, name, replayed, image}`), so the runtime's cache, cleanup and file route for a `still` serve it unchanged.
+- **Refusals:** `bad_lut_grade` (a look the presets do not hold), `bad_asset` (neither a PNG nor an MP4, or an animated PNG), `asset_dimensions`, `lut_picture_failed`, `lut_picture_too_large`, `reference_refused`, `container_result_invalid`.
+- Tests: `tests/test_grade_picture.py` (the container's verb on the host's ffmpeg, the host side against the fake docker) and F18 in `tests/test_engine_contract_live.py`. Decision: `docs/decisions/2026-12-15-vq-p10b-looks-approved.md`.
+
 ## Sound: the bed, the effects and the loudness (VQ-P5)
 
 Every render of a recording with sound is mixed and mastered in two ffmpeg passes before the picture command, and the picture command takes the result as its sound. A recording with no sound has no mix, and a render with no `audio` section in its edit list still gets the master (the voice alone at -14 LUFS).

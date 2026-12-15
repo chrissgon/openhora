@@ -20,6 +20,7 @@ only writable mount) and /scratch (memory-backed), with no network.
   scan     --asset SLOT=FILE ... --size SLOT=WxH ... [--lang eng+por+spa]   the text and the QR codes in the normalised pictures and clips of a media set (a warning, never a refusal)
   scan     --render MP4 --sha256 H --declared FILE [--lang eng+por+spa]     the same in a finished render, what the edit draws taken away (VQ-P9b; a warning, never a refusal)
   still    --in VIDEO --at-ms N --out PNG [--look ID]        one frame of a recording, framed as the render frames it (1080x1920)
+  grade-picture --in PNG|MP4 --look ID --out PNG             one approved picture (a clip's first frame) through a look, as the render grades a followed cutaway (VQ-P10b)
   admit-check (--entry FILE --component-dir DIR | --port hf:NAME) --vocabulary V --blocks DIR --blocks-sha256 H --scratch DIR [--jobs N]   the determinism test of a candidate
            HyperFrames block, or of one of our own ports of the staged blocks (three forward runs and one reverse run per sample, each in a fresh browser, identical frame hashes; the exact gates; the font check)
   selfcheck                                  the versions of what the image holds, and that each tool starts
@@ -399,6 +400,17 @@ def verb_still(args) -> dict:
     return dict(_output.make_still(ffmpeg, args.input, args.out, args.at_ms, facts, (frame["width"], frame["height"]), look=look, cfg=data["lut_grades"] if look is not None else None), ok=True)
 
 
+def verb_grade_picture(args) -> dict:
+    """One approved picture of the media set (`--in`, a PNG or an MP4 clip) graded by the look `--look`, written to `--out` as one PNG (`_output.make_graded_picture`): the render's own
+    pass for a followed cutaway, the cube alone. The host checks the answer again."""
+    ffmpeg, _ = tools(args)
+    data = load_data()
+    if args.look not in (data.get("lut_grades") or {}).get("looks", {}):
+        raise Refusal("bad_lut_grade", "look")
+    _edl.check_lut_grade_config(data)
+    return dict(_output.make_graded_picture(ffmpeg, args.input, args.out, args.look, data["lut_grades"], data["limits"]), ok=True)
+
+
 def verb_verify(args) -> dict:
     """Check a finished render, from outside the container that made it: its sha256 is the one the render reported, and ffprobe
     finds it inside the platform file's video spec (container, codec, audio codec, size, fps range, duration, bytes, faststart),
@@ -744,13 +756,18 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--at-ms", type=int, required=True)
     sp.add_argument("--out", required=True)
     sp.add_argument("--look", help="the id of a look of renderer-presets.json's lut_grades: the frame goes through it as the render draws it")
+    sp = sub.add_parser("grade-picture")
+    common(sp)
+    sp.add_argument("--in", dest="input", required=True)
+    sp.add_argument("--look", required=True)
+    sp.add_argument("--out", required=True)
     return p
 
 
 VERBS = {"verify": verb_verify, "selfcheck": verb_selfcheck, "analyse": verb_analyse, "base": verb_base, "align": verb_align, "check": verb_check_documents,
          "render": verb_render, "draft": verb_draft, "draft-verify": verb_draft_verify, "storyboard": verb_storyboard, "cover": verb_cover, "still": verb_still,
          "preview": verb_preview, "asset-sheet": verb_asset_sheet, "audio-normalise": verb_audio_normalise, "scan": verb_scan,
-         "admit-check": verb_admit_check}
+         "grade-picture": verb_grade_picture, "admit-check": verb_admit_check}
 
 
 def write_result(path, obj) -> None:
