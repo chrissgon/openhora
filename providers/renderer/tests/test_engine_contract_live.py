@@ -386,7 +386,8 @@ def test_f3_the_same_input_gives_one_sha256_twice_and_at_two_cpus(engine, lab):
     shas = [r.out["sha256"] for r in runs]
     if len(set(shas)) != 1:
         listed = [("cpus %s" % s, r.out_dir, Path(r.out["path"]).name, r.out["sha256"]) for s, r in zip(("4 a", "4 b", "2"), runs)]
-        pytest.fail("the render is not independent of the cpu count: %s" % json.dumps(C.mismatch_report(lab.runner(), listed), indent=1))
+        pytest.fail("the render is not independent of the cpu count: %s" % json.dumps(
+            {"stages": C.stage_report([(l, r.out) for l, r in zip(("4 a", "4 b", "2"), runs)], runs[0].out.get("beats_drawn") or []), "decoded": C.mismatch_report(lab.runner(), listed)}, indent=1))
 
 
 @legs("F9")
@@ -661,16 +662,20 @@ def test_f15_a_bed_under_the_voice_with_two_effects_is_one_sha256_at_four_and_at
     assert abs(lufs + 14) <= 1.0 and peak <= -1.0, (lufs, peak)
 
 
+F16_TWO_CPU_RUNS = 3      # the drafts F16 makes at 2 cpus (VQ-P11-fix): the draft differed at 2 cpus in 2 of the first 7, so a few more are the evidence
+
+
 @legs("F16", ("ffmpeg",))
 def test_f16_a_draft_is_540_by_960_at_the_renders_rate_and_frames_and_is_one_sha256_at_two_four_and_eight_cpus(engine, lab):
-    """VQ-P11. The short case with sound drafted through the host at 4 and at 2 cpus, and at 8 when the Docker daemon has 8 or more (otherwise only that comparison is skipped, with
+    """VQ-P11. The short case with sound drafted through the host at 4 cpus and three times at 2 cpus, and at 8 when the Docker daemon has 8 or more (otherwise only that comparison is skipped, with
     its reason printed, never the leg): one sha256, named `draft-<sha12>.mp4`, mode 0400; the image's ffprobe reads 540x960 at the
     render's frame rate and as many frames as the edit list says, h264 high yuv420p bt709 and AAC 48 kHz stereo; the same
     case rendered has the same frame count; the draft is smaller than the render. Not run offline: it needs the image (Docker)."""
     lab.need(engine)
     rec, edl_file, beats, doc = lab.short()
     runs = []
-    cores = [("a", 4, "0-3", 2), ("b", 2, "0-1", 2), ("j", 4, "0-3", 3)]      # (tag, cpus, cpuset, --jobs): one more run at --jobs 3 beside the --jobs 2 ones
+    # (tag, cpus, cpuset, --jobs): F16_TWO_CPU_RUNS runs at 2 cpus (the first at --jobs 2 as before), one more at --jobs 3 beside the --jobs 2 ones
+    cores = [("a", 4, "0-3", 2)] + [("b%d" % i, 2, "0-1", 2 + i % 2) for i in range(F16_TWO_CPU_RUNS)] + [("j", 4, "0-3", 3)]
     count = docker_info("{{.NCPU}}")
     if count.isdigit() and int(count) >= 8:
         cores.append(("c", 8, "0-7", 2))
@@ -683,7 +688,13 @@ def test_f16_a_draft_is_540_by_960_at_the_renders_rate_and_frames_and_is_one_sha
         assert rc == 0, (out, err[-2000:])
         assert_clean(out_dir, passed=True)                                                        # no container and no run folder left behind
         runs.append(out)
-    assert len({r["sha256"] for r in runs}) == 1, "the draft is not independent of the cpu count or the jobs: %s" % [(c[1], c[3], r["sha256"][:12]) for c, r in zip(cores, runs)]
+    for c, r in zip(cores, runs):
+        assert r["cpus_seen"]["affinity"] == c[1], (c, r["cpus_seen"])      # the leg ran on the CPUs it names
+    if len({r["sha256"] for r in runs}) != 1:
+        labels = ["%s cpus %d jobs %d" % (c[0], c[1], c[3]) for c in cores]
+        listed = [(label, lab.folder / ("out-f16-%s-%s" % (c[0], engine)), Path(r["path"]).name, r["sha256"]) for label, c, r in zip(labels, cores, runs)]
+        pytest.fail("the draft is not independent of the cpu count or the jobs: %s" % json.dumps(
+            {"stages": C.stage_report(list(zip(labels, runs)), runs[0].get("beats_drawn") or []), "decoded": C.mismatch_report(lab.runner(), listed)}, indent=1))
     out = runs[0]
     path = Path(out["path"])
     assert path.name == "draft-%s.mp4" % out["sha256"][:12] and stat.S_IMODE(path.stat().st_mode) == 0o400 and out["profile"] == "draft" and out["verified"] is True

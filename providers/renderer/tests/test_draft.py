@@ -703,6 +703,17 @@ def facts_of(data: bytes, **over) -> dict:
     return base
 
 
+def stages_of(out_frames=30, layers=("beat",), audio=True) -> dict:
+    """A valid `stage_sha256` for `out_frames` frames, the tracks in `layers`, with or without sound (VQ-P11-fix)."""
+    window = max(1, -(-out_frames // 64))
+    count = -(-out_frames // window)
+    frames = {"window": window}
+    for t in layers:
+        frames[t] = "a" * 64
+        frames[t + "_windows"] = ["%012x" % i for i in range(count)]
+    return {"frames": frames, "video": "b" * 64, **({"mix": "c" * 64, "audio": "d" * 64} if audio else {})}
+
+
 @pytest.fixture
 def tail(tmp_path, monkeypatch):
     """(call, result, verdict, job): `call(**over)` runs `_host.finish_draft` on a container answer and a checker verdict that agree, each changeable by name."""
@@ -713,7 +724,8 @@ def tail(tmp_path, monkeypatch):
     StubChecker.asked = []
 
     def call(result=None, verdict=None, files=None, out=tmp_path / "out"):
-        answer = dict({"ok": True, "profile": "draft", "sha256": digest, "bytes": len(BYTES), "out_frames": 30, "output": facts_of(BYTES)}, **(result or {}))
+        answer = dict({"ok": True, "profile": "draft", "sha256": digest, "bytes": len(BYTES), "out_frames": 30, "output": facts_of(BYTES), "layers": ["beat"],
+                       "stage_sha256": stages_of()}, **(result or {}))
         StubChecker.verdict = dict({"ok": True, "sha256": digest, "output": facts_of(BYTES)}, **(verdict or {}))
         job = StubJob(job_root, files if files is not None else {"draft-%s.mp4" % digest[:12]: BYTES})
         return _host.finish_draft(types.SimpleNamespace(), job, answer, out_dir=str(out), byte_cap=1 << 20, out_frames=30, fps=30, has_audio=True)
@@ -782,7 +794,7 @@ def test_a_silent_recording_has_a_draft_with_no_audio_stream_and_a_draft_without
     assert refused(call, result={"output": silent}, verdict={"output": silent}).field == "draft"      # the recording has sound (the leg's case): a silent draft is wrong
     StubChecker.verdict = {"ok": True, "sha256": digest, "output": silent}
     StubChecker.asked = []
-    answer = {"ok": True, "profile": "draft", "sha256": digest, "bytes": len(BYTES), "out_frames": 30, "output": silent}
+    answer = {"ok": True, "profile": "draft", "sha256": digest, "bytes": len(BYTES), "out_frames": 30, "output": silent, "layers": ["beat"], "stage_sha256": stages_of(audio=False)}
     out = _host.finish_draft(types.SimpleNamespace(), StubJob(tmp_path / "job", {"draft-%s.mp4" % digest[:12]: BYTES}), answer, out_dir=str(tmp_path / "silent"), byte_cap=1 << 20,
                              out_frames=30, fps=30, has_audio=False)
     assert out["verified"] is True and StubChecker.asked[0][0][StubChecker.asked[0][0].index("--audio") + 1] == "no"
@@ -821,8 +833,221 @@ def test_a_draft_is_never_copied_out_under_a_render_name_and_a_render_never_unde
     StubChecker.asked = []
     result = {"sha256": digest}
     with pytest.raises(Refusal) as caught:
-        _host.finish_render(types.SimpleNamespace(platform_file=str(K.INSTAGRAM)), job, result, out_dir=str(tmp_path / "out2"), byte_cap=1 << 20, out_seconds=1.0)
+        _host.finish_render(types.SimpleNamespace(platform_file=str(K.INSTAGRAM)), job, result, out_dir=str(tmp_path / "out2"), byte_cap=1 << 20, out_seconds=1.0, out_frames=30)
     assert (caught.value.code, caught.value.field) == ("container_result_invalid", "kind")
+    assert not (tmp_path / "out2").exists()
+
+
+# ---------------------------------------------------------------- VQ-P11-fix: the evidence of each stage
+
+def make_frames(folder, out_frames, tracks=("beat", "cap"), linked=True):
+    """A frames folder: every second frame of a track is a hard link to the one before it when `linked`; returns the number of distinct files."""
+    folder.mkdir(parents=True, exist_ok=True)
+    distinct = 0
+    for t in tracks:
+        for f in range(out_frames):
+            path = folder / ("%s_%06d.png" % (t, f))
+            if linked and f % 2 == 1:
+                os.link(folder / ("%s_%06d.png" % (t, f - 1)), path)
+            else:
+                path.write_bytes(("%s-%d" % (t, f)).encode())
+                distinct += 1
+    return distinct
+
+
+def test_frames_digests_hash_each_inode_once_and_cut_the_output_into_at_most_64_windows(tmp_path, monkeypatch):
+    distinct = make_frames(tmp_path / "frames", 100)
+    reads = []
+    real_open = open
+    monkeypatch.setattr("builtins.open", lambda path, *a, **k: (reads.append(str(path)), real_open(path, *a, **k))[1])
+    out = _frames.frames_digests(str(tmp_path / "frames"), 100, {"beat", "caption"})
+    monkeypatch.undo()
+    assert out["window"] == 2 and len(out["beat_windows"]) == 50 and len(out["caption_windows"]) == 50
+    assert len([r for r in reads if r.endswith(".png")]) == distinct == 100      # 50 distinct files in each track, one read each
+    assert all(re.fullmatch(r"[0-9a-f]{12}", w) for w in out["beat_windows"] + out["caption_windows"])
+    lines = "".join(hashlib.sha256(("beat-%d" % (f - f % 2)).encode()).hexdigest() + "\n" for f in range(100))
+    assert out["beat"] == hashlib.sha256(lines.encode()).hexdigest()
+    assert out["beat_windows"][0] == hashlib.sha256(lines[:130].encode()).hexdigest()[:12]      # two lines of 65 characters
+
+
+def test_frames_digests_name_the_window_a_changed_frame_is_in(tmp_path):
+    make_frames(tmp_path / "frames", 100, linked=False)
+    before = _frames.frames_digests(str(tmp_path / "frames"), 100, {"beat"})
+    (tmp_path / "frames" / "beat_000037.png").write_bytes(b"changed")
+    after = _frames.frames_digests(str(tmp_path / "frames"), 100, {"beat"})
+    assert before["beat"] != after["beat"]
+    assert [i for i, (x, y) in enumerate(zip(before["beat_windows"], after["beat_windows"])) if x != y] == [18]      # frame 37 // window 2
+
+
+def test_frames_digests_refuse_a_missing_frame_and_skip_an_undrawn_track(tmp_path):
+    make_frames(tmp_path / "frames", 10, linked=False)
+    out = _frames.frames_digests(str(tmp_path / "frames"), 10, {"beat"})
+    assert "caption" not in out and "caption_windows" not in out and set(out) == {"window", "beat", "beat_windows"}
+    (tmp_path / "frames" / "cap_000004.png").unlink()
+    err = refused(_frames.frames_digests, str(tmp_path / "frames"), 10, {"caption"})
+    assert (err.code, err.field) == ("frame_failed", "frames")
+
+
+def test_a_layer_of_the_plan_with_no_drawn_frame_has_an_empty_window_list_and_the_host_accepts_it(tmp_path):
+    make_frames(tmp_path / "frames", 10, tracks=("beat",), linked=False)
+    out = _frames.frames_digests(str(tmp_path / "frames"), 10, {"beat", "caption"}, {"beat"})      # the plan has a caption track, no frame of it was drawn
+    assert out["caption_windows"] == [] and out["caption"] == hashlib.sha256(b"").hexdigest() and len(out["beat_windows"]) == 10
+    stages = {"frames": out, "video": "b" * 64, "mix": "c" * 64, "audio": "d" * 64}
+    _host.check_stage_digests({"layers": ["beat", "caption"], "stage_sha256": stages}, out_frames=10, has_audio=True)
+    plan = {"layers": ["beat", "caption"], "audio": {"mix_file": "mix.wav"}}
+    (tmp_path / "mix.wav").write_bytes(b"m")
+    real = _media.packet_hashes
+    try:
+        _media.packet_hashes = lambda *a, **k: "e" * 64
+        done = _render.stage_digests("ffprobe", str(tmp_path), str(tmp_path / "frames"), 10, {"beat"}, plan, "out.mp4", 60)
+    finally:
+        _media.packet_hashes = real
+    assert done["frames"]["caption_windows"] == [] and _render.EVIDENCE_TIMEOUT == 60
+
+
+@pytest.mark.parametrize("out_frames", [1, 63, 64, 65, 412, 4556, 9000])
+def test_the_window_rule_is_one_on_the_host_and_in_the_container(out_frames):
+    window = _frames.digest_window(out_frames)
+    assert -(-out_frames // window) <= 64 and window >= 1
+    _host.check_stage_digests({"layers": ["beat", "caption"], "stage_sha256": stages_of(out_frames, ("beat", "caption"))}, out_frames=out_frames, has_audio=True)
+    wrong = stages_of(out_frames, ("beat",))
+    wrong["frames"]["window"] = window + 1
+    assert refused(_host.check_stage_digests, {"layers": ["beat"], "stage_sha256": wrong}, out_frames=out_frames, has_audio=True).field == "stage_sha256"
+
+
+def json_run(packets, seen=None):
+    def run(argv, timeout, cwd=None, cancel=None):
+        if seen is not None:
+            seen.append(argv)
+        return (packets if isinstance(packets, str) else json.dumps({"packets": packets})), ""
+    return run
+
+
+def test_packet_hashes_are_in_presentation_order_and_refuse_a_packet_that_is_not_one(monkeypatch):
+    h = [("%02x" % i) * 32 for i in range(1, 5)]
+    forward = [{"pts": 0, "data_hash": "SHA256:" + h[0], "side_data_list": [{}]}, {"pts": 512, "data_hash": "SHA256:" + h[1].upper()},
+               {"pts": 1024, "data_hash": "sha256:" + h[2]}, {"pts": 1536, "data_hash": "SHA256:" + h[3]}]
+    seen = []
+    monkeypatch.setattr(_media, "run", json_run(forward, seen))
+    one = _media.packet_hashes("ffprobe", "x.mp4", "v:0")
+    assert seen[0][seen[0].index("-of") + 1] == "json" and "csv=p=0" not in seen[0]      # the CSV row that ffprobe 5.1 breaks across lines is never asked for
+    monkeypatch.setattr(_media, "run", json_run(list(reversed(forward))))
+    assert _media.packet_hashes("ffprobe", "x.mp4", "v:0") == one
+    assert one == hashlib.sha256("".join(x + "\n" for x in h).encode()).hexdigest()
+    for bad in ([{"data_hash": "SHA256:" + h[0]}], [{"pts": 0}], [{"pts": "0", "data_hash": "SHA256:" + h[0]}], [{"pts": 0, "data_hash": "SHA256:" + "ab" * 31 + "a"}], [], "not json", "[]"):
+        monkeypatch.setattr(_media, "run", json_run(bad))
+        err = refused(_media.packet_hashes, "ffprobe", "x.mp4", "v:0")
+        assert (err.code, err.field) == ("tool_failed", "ffprobe"), bad
+
+
+def test_packet_hashes_read_the_images_ffprobe_5_1_answer_whose_first_audio_packet_has_side_data():
+    text = (Path(GOLDEN) / "ffprobe_audio_packets.json").read_text()
+    doc = json.loads(text)
+    assert doc["packets"][0]["pts"] == -1024 and doc["packets"][0]["side_data_list"] == [{}]
+    rows = sorted((p["pts"], p["data_hash"].partition(":")[2]) for p in doc["packets"])
+    assert _media.packet_hashes_of(text) == hashlib.sha256("".join(d + "\n" for _, d in rows).encode()).hexdigest()
+
+
+@pytest.mark.skipif(not K.HAVE_FFMPEG, reason=K.SKIP_MEDIA)
+def test_packet_hashes_on_the_hosts_ffprobe_are_stable_and_name_both_streams(tmp_path):
+    src = tmp_path / "a.mp4"
+    subprocess.run([K.FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=10:duration=1", "-f", "lavfi", "-i", "sine=duration=1",
+                    "-c:v", "libx264", "-c:a", "aac", "-shortest", str(src)], check=True)
+    again = tmp_path / "b.mp4"
+    subprocess.run([K.FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-c", "copy", "-movflags", "+faststart", str(again)], check=True)
+    got = {s: _media.packet_hashes(K.FFPROBE, str(src), s) for s in ("v:0", "a:0")}
+    assert all(re.fullmatch(r"[0-9a-f]{64}", v) for v in got.values()) and got["v:0"] != got["a:0"]
+    assert {s: _media.packet_hashes(K.FFPROBE, str(src), s) for s in ("v:0", "a:0")} == got
+    assert {s: _media.packet_hashes(K.FFPROBE, str(again), s) for s in ("v:0", "a:0")} == got      # a re-mux of the same packets: the same two hashes
+
+
+def test_stage_digests_read_the_mix_and_the_audio_only_with_sound(tmp_path, monkeypatch):
+    make_frames(tmp_path / "frames", 4, tracks=("beat",))
+    (tmp_path / "mix.wav").write_bytes(b"mix")
+    monkeypatch.setattr(_media, "packet_hashes", lambda ffprobe, path, stream, timeout=60: stream * 32)
+    with_sound = _render.stage_digests("ffprobe", str(tmp_path), str(tmp_path / "frames"), 4, {"beat"}, {"audio": {"mix_file": "mix.wav"}}, "out.mp4", 30)
+    assert set(with_sound) == {"frames", "video", "mix", "audio"} and with_sound["mix"] == hashlib.sha256(b"mix").hexdigest()
+    assert with_sound["video"] == "v:0" * 32 and with_sound["audio"] == "a:0" * 32
+    silent = _render.stage_digests("ffprobe", str(tmp_path), str(tmp_path / "frames"), 4, {"beat"}, {}, "out.mp4", 30)
+    assert set(silent) == {"frames", "video"}
+    seen = _render.cpus_seen()
+    assert set(seen) == {"affinity", "online"} and seen["online"] >= 1 and 1 <= seen["affinity"] <= seen["online"]
+
+
+def _drop(path):
+    def f(a):
+        node = a
+        for k in path[:-1]:
+            node = node[k]
+        del node[path[-1]]
+    return f
+
+
+def _put(path, value):
+    def f(a):
+        node = a
+        for k in path[:-1]:
+            node = node[k]
+        node[path[-1]] = value
+    return f
+
+
+STAGE_BREAKS = [
+    ("no stage_sha256", _drop(["stage_sha256"])),
+    ("no frames", _drop(["stage_sha256", "frames"])),
+    ("a wrong window", _put(["stage_sha256", "frames", "window"], 2)),
+    ("one window too few", lambda a: a["stage_sha256"]["frames"]["beat_windows"].pop()),
+    ("a 13-hex window", _put(["stage_sha256", "frames", "beat_windows", 0], "0" * 13)),
+    ("a frames key for a layer not in layers", _put(["stage_sha256", "frames", "caption"], "e" * 64)),
+    ("a layer's key missing", _drop(["stage_sha256", "frames", "beat"])),
+    ("a non-hex video", _put(["stage_sha256", "video"], "z" * 64)),
+    ("audio missing with sound", _drop(["stage_sha256", "audio"])),
+    ("an unknown stage key", _put(["stage_sha256", "extra"], "f" * 64)),
+]
+
+
+@pytest.mark.parametrize("what, change", STAGE_BREAKS)
+def test_the_host_refuses_a_draft_whose_stage_digests_are_missing_or_malformed(tail, tmp_path, what, change):
+    call, digest = tail
+    answer = {"stage_sha256": stages_of()}
+    change(answer)
+    result = {"stage_sha256": answer.get("stage_sha256")}      # `call` merges over its base: None stands for an answer with no evidence
+    err = refused(call, result=result)
+    assert (err.code, err.field) == ("container_result_invalid", "stage_sha256"), what
+    assert not (tmp_path / "out").exists() or list((tmp_path / "out").iterdir()) == [], what
+
+
+def test_the_host_refuses_mix_without_sound_and_a_missing_layer_key(tail, tmp_path):
+    call, digest = tail
+    silent = facts_of(BYTES, audio_codec=None, audio_rate=None, audio_channels=None)
+    with_mix = stages_of()      # a silent recording whose answer still carries `mix` and `audio`
+    StubChecker.verdict = {"ok": True, "sha256": digest, "output": silent}
+    err = refused(_host.finish_draft, types.SimpleNamespace(), StubJob(tmp_path / "job", {"draft-%s.mp4" % digest[:12]: BYTES}),
+                  {"ok": True, "profile": "draft", "sha256": digest, "bytes": len(BYTES), "out_frames": 30, "output": silent, "layers": ["beat"], "stage_sha256": with_mix},
+                  out_dir=str(tmp_path / "silent"), byte_cap=1 << 20, out_frames=30, fps=30, has_audio=False)
+    assert (err.code, err.field) == ("container_result_invalid", "stage_sha256")
+    err = refused(call, result={"layers": ["beat", "caption"]})      # the container named a layer the evidence lacks
+    assert (err.code, err.field) == ("container_result_invalid", "stage_sha256")
+    assert not (tmp_path / "silent").exists()
+
+
+def test_the_render_tail_checks_the_stage_digests_after_its_verify_and_before_the_copy(tmp_path, monkeypatch):
+    digest = hashlib.sha256(BYTES).hexdigest()
+    (tmp_path / "job").mkdir()
+    class RenderChecker(StubChecker):
+        def stage(self, name, path):
+            return name
+
+    monkeypatch.setattr(_host, "Job", RenderChecker)
+    StubChecker.asked = []
+    StubChecker.verdict = {"ok": True, "output": facts_of(BYTES)}
+    base = {"ok": True, "sha256": digest, "layers": ["beat"]}
+    job = StubJob(tmp_path / "job", {"render-%s.mp4" % digest[:12]: BYTES})
+    args = types.SimpleNamespace(platform_file=str(K.INSTAGRAM))
+    out = _host.finish_render(args, job, dict(base, stage_sha256=stages_of()), out_dir=str(tmp_path / "out"), byte_cap=1 << 20, out_seconds=1.0, out_frames=30)
+    assert Path(out["path"]).name == "render-%s.mp4" % digest[:12]
+    err = refused(_host.finish_render, args, job, dict(base), out_dir=str(tmp_path / "out2"), byte_cap=1 << 20, out_seconds=1.0, out_frames=30)
+    assert (err.code, err.field) == ("container_result_invalid", "stage_sha256") and StubChecker.asked      # after the verify ran
     assert not (tmp_path / "out2").exists()
 
 
@@ -838,6 +1063,13 @@ def test_the_drafts_answer_is_a_closed_schema_with_the_renders_keys_that_apply_a
     assert D.sanitise(row, D.RESULT_SCHEMAS["draft"], "draft") == {"ok": True, "profile": "draft", "out_frames": 30, "sha256": "a" * 64}
     check = D.RESULT_SCHEMAS["draft-verify"]
     assert D.sanitise({"ok": True, "sha256": "a" * 64, "output": facts_of(BYTES), "x": 1}, check, "draft-verify")["output"]["audio_rate"] == 48000
+    for name in ("draft", "render"):      # VQ-P11-fix: the evidence is in both answers, and a key the schema does not list is dropped, inside `stage_sha256` too
+        assert "stage_sha256" in D.RESULT_SCHEMAS[name][1] and "cpus_seen" in D.RESULT_SCHEMAS[name][1], name
+    stages = stages_of()
+    stages["frames"]["extra"] = "x"
+    stages["extra"] = "x"
+    kept = D.sanitise({"ok": True, "stage_sha256": stages, "cpus_seen": {"affinity": 2, "online": 8, "x": 1}}, D.RESULT_SCHEMAS["draft"], "draft")
+    assert kept == {"ok": True, "stage_sha256": stages_of(), "cpus_seen": {"affinity": 2, "online": 8}}
 
 
 @pytest.fixture

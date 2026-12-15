@@ -188,7 +188,39 @@ class Job:
         return D.copy_out(os.path.join(self.out_dir, name), dest, max_bytes=max_bytes, mode=mode, expect_sha256=expect_sha256, exclusive=exclusive)
 
 
-def finish_render(args, job, result: dict, *, out_dir: str, byte_cap: int, out_seconds: float) -> dict:
+HEX64, HEX12 = re.compile(r"[0-9a-f]{64}"), re.compile(r"[0-9a-f]{12}")
+
+
+def check_stage_digests(result: dict, *, out_frames: int, has_audio: bool) -> None:
+    """The evidence a render or a draft must carry (VQ-P11-fix), read as untrusted: `stage_sha256` with the frames of exactly the layers the
+    container named, windows of the size `_frames.digest_window` gives for `out_frames` and as many as cover it, and the mix and the audio
+    stream exactly when the file has sound. Anything else is `container_result_invalid` `stage_sha256`. It decides nothing about the file."""
+    bad = Refusal("container_result_invalid", "stage_sha256")
+    st = result.get("stage_sha256")
+    if not isinstance(st, dict) or not isinstance(out_frames, int) or out_frames <= 0:
+        raise bad
+    frames = st.get("frames")
+    window = max(1, -(-out_frames // 64))      # `_frames.digest_window`, written out: the host never imports the drawing engine (a test keeps the two equal)
+    layers = set(result.get("layers") or [])
+    if not isinstance(frames, dict) or frames.get("window") != window or not layers <= {"beat", "caption"}:
+        raise bad
+    if set(frames) != {"window"} | layers | {t + "_windows" for t in layers}:
+        raise bad
+    for t in layers:
+        wins = frames[t + "_windows"]
+        if not isinstance(frames[t], str) or not HEX64.fullmatch(frames[t]) or not isinstance(wins, list) or len(wins) not in (0, -(-out_frames // window)) \
+                or not all(isinstance(w, str) and HEX12.fullmatch(w) for w in wins):
+            raise bad
+    if not isinstance(st.get("video"), str) or not HEX64.fullmatch(st["video"]):
+        raise bad
+    sound = {k for k in ("mix", "audio") if k in st}
+    if sound != ({"mix", "audio"} if has_audio else set()) or not all(isinstance(st[k], str) and HEX64.fullmatch(st[k]) for k in sound):
+        raise bad
+    if set(st) - {"frames", "video", "mix", "audio"}:
+        raise bad
+
+
+def finish_render(args, job, result: dict, *, out_dir: str, byte_cap: int, out_seconds: float, out_frames: int) -> dict:
     """The tail every engine's render shares: take the candidate the drawing container named by its sha256, check it in a fresh
     container against the platform's spec and the expected length, copy it out under its final name (never over another file) and
     add `path`, `bytes`, `output`, `replayed`, `verified` and `image` to the result."""
@@ -203,6 +235,7 @@ def finish_render(args, job, result: dict, *, out_dir: str, byte_cap: int, out_s
     with Job(args, 300, "verify") as checker:
         verdict = checker.run(["verify", "--in", checker.mount_recording(candidate), "--platform-file", checker.stage("platform.json", args.platform_file),
                                "--sha256", digest, "--expect-seconds", "%.3f" % out_seconds], "verify")
+    check_stage_digests(result, out_frames=out_frames, has_audio=bool(verdict["output"].get("audio_codec")))
     final = os.path.join(out_dir, name)
     _output.check_video_name(final, "render")
     os.makedirs(out_dir, mode=0o700, exist_ok=True)
@@ -232,6 +265,7 @@ def finish_draft(args, job, result: dict, *, out_dir: str, byte_cap: int, out_fr
     for seen in (result.get("output") or {}, facts):      # the draft's own account and the checker's: every fact against the profile and the edit list, whoever says it
         if _media.draft_failures(seen, spec, frames=out_frames, fps=fps, has_audio=has_audio):
             raise bad
+    check_stage_digests(result, out_frames=out_frames, has_audio=has_audio)
     if verdict.get("sha256") != digest or facts.get("bytes") != os.path.getsize(candidate) or result.get("bytes") != facts.get("bytes"):
         raise bad
     final = os.path.join(out_dir, name)

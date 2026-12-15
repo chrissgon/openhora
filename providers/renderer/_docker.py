@@ -545,6 +545,8 @@ DRAFT_OUTPUT = dct(container=S, codec=S, profile=opt(S), pix_fmt=opt(S), width=I
                    color=lst(opt(S), 8), frames=opt(S), audio_rate=opt(I), audio_channels=opt(I))      # VQ-P11: a draft's facts, with its sound's rate and channels
 PROBLEMS = lst(dct(beat=opt(I), field=FLD, code=COD), 50)
 ADVICE = lst(dct(code=ACODE, value=N, default=N, count=I, ids=opt(lst(FLD, 12))), 24)      # video P0b: closed rows; the host says the sentence (runtime/deliver_document.py)
+STAGE_SHA256 = dct(frames=dct(window=I, beat=S, caption=S, beat_windows=lst(S, 64), caption_windows=lst(S, 64)), mix=S, video=S, audio=S)      # VQ-P11-fix: the evidence of each stage, checked by the host (`_host.check_stage_digests`)
+CPUS_SEEN = dct(affinity=I, online=I)
 RESULT_SCHEMAS = {
     "selfcheck": dct(ok=B, ffmpeg=S, ffprobe=S, missing=lst(S, 50), python=S, browser=S, libass=B, container=B, tesseract=S, tessdata=lst(S, 16), opencv=S, numpy=S),
     "analyse": dct(ok=B, duration=N, sha256=S, silences=opt(I), has_audio=B),
@@ -581,12 +583,12 @@ RESULT_SCHEMAS = {
                  audio_drawn=opt(dct(sfx=lst(dct(id=S, event=S, item=S, frame=I), 1000), dropouts=lst(lst(I, 2), 200), loudness=dct(integrated_lufs=N, true_peak_db=N))),
                  loudness_measured=opt(dct(mode=S, input_i=opt(N), input_tp=opt(N), limiter=opt(dct(gain_db=N, limit_db=N)))), unmatched_beats=lst(I, 100),
                  mentions=lst(S, 500), fonts=mp(S), blocks=mp(S), blocks_sha256=S, estimated_bytes=I, sha256=S, bytes=I, output=DRAFT_OUTPUT, seconds=mp(N),
-                 browser=opt(S), browser_sandbox=opt(S), frames_rendered=I, frames_reused=I, hf_proofs=opt(mp(dct(served_sha256=S, runtime_sha256=S)))),
+                 browser=opt(S), browser_sandbox=opt(S), frames_rendered=I, frames_reused=I, stage_sha256=STAGE_SHA256, cpus_seen=CPUS_SEEN, hf_proofs=opt(mp(dct(served_sha256=S, runtime_sha256=S)))),
     "render": dct(ok=B, advice=opt(ADVICE), dry_run=B, out_seconds=N, out_frames=I, frame_jobs=I, jobs=I, time_limit_seconds=I, layers=lst(S, 4),
                   beats_drawn=lst(dct(id=S, preset=S, block=opt(S), start_frame=I, end_frame=I), 100), beats_dropped=lst(S, 100), assets_dropped=opt(lst(S, 36)), beats_dropped_reasons=opt(lst(dct(id=S, reason=S), 100)), effects_dropped=opt(lst(dct(id=S, reason=S), 495)), lut_grades_drawn=opt(lst(dct(id=S, look=S, start_frame=I, end_frame=I, slot=opt(S), kind=opt(S), sha256=opt(S), source_sha256=opt(S)), 240)), lut_files=opt(mp(S)), transitions_drawn=opt(lst(dct(id=S, kind=S, start_frame=I, end_frame=I), 99)), blurs_drawn=opt(lst(dct(id=S, start_frame=I, end_frame=I), 100)),
                   audio_drawn=opt(dct(sfx=lst(dct(id=S, event=S, item=S, frame=I), 1000), dropouts=lst(lst(I, 2), 200), loudness=dct(integrated_lufs=N, true_peak_db=N))),
                   loudness_measured=opt(dct(mode=S, input_i=opt(N), input_tp=opt(N), limiter=opt(dct(gain_db=N, limit_db=N)))), unmatched_beats=lst(I, 100),
                   mentions=lst(S, 500), fonts=mp(S), blocks=mp(S), blocks_sha256=S, estimated_bytes=I, sha256=S, bytes=I, output=OUTPUT, seconds=mp(N),
                   browser=opt(S), browser_sandbox=opt(S), frames_rendered=I, frames_reused=I, cover=opt(dct(offset_ms=I, sha256=S)),
-                  hf_proofs=opt(mp(dct(served_sha256=S, runtime_sha256=S)))),
+                  stage_sha256=STAGE_SHA256, cpus_seen=CPUS_SEEN, hf_proofs=opt(mp(dct(served_sha256=S, runtime_sha256=S)))),
 }
