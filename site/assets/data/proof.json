@@ -1,6 +1,6 @@
 {
  "source": "docs/inventory.md, Evaluation status (band table and model table)",
- "generated_at_commit": "6b29ef458f6f",
+ "generated_at_commit": "74c6e413a1c0",
  "lab_models": [
   {
    "model": "claude-sonnet-5-5",
@@ -425,7 +425,7 @@
   },
   {
    "skill": "brand-video-identity",
-   "version": "0.3.0",
+   "version": "0.4.0",
    "area": "brand",
    "last_full_test": "none",
    "models": {}
@@ -1630,10 +1630,43 @@
   },
   {
    "skill": "mkt-video-animations",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "area": "mkt",
-   "last_full_test": "none",
-   "models": {}
+   "last_full_test": "2026-12-15, passed",
+   "models": {
+    "claude-sonnet-5-5": {
+     "band": "reliable",
+     "cause": null,
+     "gate": "passed, 1.00 vs 0.31",
+     "score": "0.95",
+     "mean": "1.00",
+     "runs": "30"
+    },
+    "claude-haiku-5-5": {
+     "band": "needs a test",
+     "cause": "no baseline in force on claude-haiku-5-5 for case(s) 1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+     "gate": "not computed",
+     "score": "0.94",
+     "mean": "0.99",
+     "runs": "30"
+    },
+    "openrouter/deepseek/deepseek-v4.1-flash": {
+     "band": "needs a test",
+     "cause": "no baseline in force on openrouter/deepseek/deepseek-v4.1-flash for case(s) 1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+     "gate": "not computed",
+     "score": "0.91",
+     "mean": "0.98",
+     "runs": "30"
+    },
+    "openrouter/openai/gpt-6-luna": {
+     "band": "needs a test",
+     "cause": "no baseline in force on openrouter/openai/gpt-6-luna for case(s) 1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+     "gate": "not computed",
+     "score": "0.79",
+     "mean": "0.89",
+     "runs": "30"
+    }
+   }
   },
   {
    "skill": "mkt-video-media-explain",
