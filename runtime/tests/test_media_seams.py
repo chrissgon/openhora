@@ -51,8 +51,8 @@ def engine(monkeypatch, resolver):
 def test_the_engine_reaches_only_the_closed_verbs_of_the_two_classes_and_passes_no_implementation_unless_the_project_names_a_renderer(monkeypatch):
     resolver = Resolver()
     eng = engine(monkeypatch, resolver)
-    assert seams.MediaEngine.CLASSES == {"transcriber:speech": ("transcribe",),
-                                         "renderer:video": ("analyse", "base", "align", "check", "render", "cover", "still", "preview", "verify", "block-params", "storyboard", "asset-sheet", "scan")}
+    assert seams.MediaEngine.CLASSES == {"transcriber:speech": ("transcribe", "prosody"),
+                                         "renderer:video": ("analyse", "base", "align", "check", "render", "cover", "still", "preview", "verify", "block-params", "storyboard", "asset-sheet", "scan", "audio-normalise", "draft", "grade-picture")}
     assert eng.call("renderer:video", "render", ["--edl", "e"], 9) == {"ok": True}
     cls, verb, args, kw = resolver.calls[0]
     assert (cls, verb, args) == ("renderer:video", "render", ["--edl", "e"]) and "implementation" not in kw and kw["timeout"] == 9 and kw["root"] == "/root"

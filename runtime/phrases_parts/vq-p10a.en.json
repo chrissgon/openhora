@@ -1,0 +1,6 @@
+{
+  "package": "vq-p10a",
+  "table": {
+    "CARD_VIDEO_LEFT_OUT_EFFECT_LUT_GRADE_OVERLAP": "Left out of the video: {id}, effect, another look covers it"
+  }
+}

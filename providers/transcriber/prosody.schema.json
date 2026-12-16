@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "prosody.json",
+  "description": "How each word of a transcript was spoken, measured by code (librosa's pyin for pitch, frame power for loudness, syllables counted from the text for rate): one row for each word of the transcript, in its order, keyed by the word's index. Written by providers/transcriber/whispercpp.py (the verb prosody, the class transcriber:speech) from a recording and the transcript of the same recording. No audio sample and no word text is in it. Loudness and pitch are relative to the speaker's own median over the recording, never absolute. The thresholds that turn the measurements into words are in prosody-thresholds.json; the sha256 of that file is in facts. Every number is a finite JSON number (NaN and Infinity are not JSON), written at the precision it is given here (pitch_st and the f0 median to 2 decimals, loud_db and the loudness median to 1), so that no free precision carries anything else. The words of each row are recomputed from its numbers by the rules of _prosody.py: loud from loud_db, rate from the transcript and the speaker's median, emphasis from the row's own signals (pitch is checked only against pitch_st: its rise, fall or flat comes from data that is not in the output). The checks that a schema cannot say (the rows are the transcript's words in order, pause_after_ms equals the gap in the transcript, the counts equal the rows) are in check_prosody.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "words", "facts"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "words": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["i", "pitch", "pitch_st", "loud", "loud_db", "rate", "pause_after_ms", "emphasis"],
+        "properties": {
+          "i": {"type": "integer", "minimum": 0, "description": "The word's index in the transcript's words."},
+          "pitch": {"enum": ["rise", "fall", "flat", "none"], "description": "The movement of the word's pitch: the median of the last third of its voiced frames against the median of the first third, a rise or a fall at the threshold or more; none when the word has too few voiced frames."},
+          "pitch_st": {"type": ["number", "null"], "minimum": -60, "maximum": 60, "multipleOf": 0.01, "description": "Semitones of the word's median pitch against the speaker's median over the recording; null when pitch is none."},
+          "loud": {"enum": ["above", "at", "below"], "description": "The word's mean power against the median of the words', at the threshold or more away."},
+          "loud_db": {"type": "number", "minimum": -200, "maximum": 200, "multipleOf": 0.1, "description": "The decibels of the word's mean power above (positive) or below the median of the words'."},
+          "rate": {"enum": ["fast", "normal", "slow"], "description": "Syllables per second of the word, counted by code from its text, against the speaker's median."},
+          "pause_after_ms": {"type": "integer", "minimum": 0, "description": "The gap from the word's end to the next word's start; 0 for the last word."},
+          "emphasis": {"type": "boolean", "description": "True when at least two of these hold: the pitch is well above the median, the loudness is above, the rate is slow."}
+        }
+      }
+    },
+    "facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "librosa_version", "numpy_version", "python_version", "thresholds_sha256", "audio_seconds", "words", "voiced_words", "unvoiced_words", "emphasis_words", "speaker_median_f0_hz", "speaker_median_loudness_dbfs", "speaker_median_syllables_per_second", "image_id", "image_definition", "cpu_arch", "input_duration", "wall_seconds", "total_seconds", "created_at"],
+      "properties": {
+        "provider": {"const": "librosa-pyin"},
+        "librosa_version": {"const": "1.0.1", "description": "The version wheel-pin.json pins; check_prosody reads it from that file."},
+        "numpy_version": {"const": "2.5.5", "description": "The version wheel-pin.json pins; check_prosody reads it from that file."},
+        "python_version": {"type": "string", "pattern": "^[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{1,3}$", "maxLength": 9},
+        "thresholds_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The sha256 of prosody-thresholds.json that the run used."},
+        "audio_seconds": {"type": "number", "minimum": 0, "exclusiveMaximum": 1000000, "multipleOf": 0.001},
+        "words": {"type": "integer", "minimum": 0},
+        "voiced_words": {"type": "integer", "minimum": 0},
+        "unvoiced_words": {"type": "integer", "minimum": 0},
+        "emphasis_words": {"type": "integer", "minimum": 0},
+        "speaker_median_f0_hz": {"type": ["number", "null"], "minimum": 0, "maximum": 20000, "multipleOf": 0.01, "description": "The median pitch of every voiced frame inside a word; null when none was voiced."},
+        "speaker_median_loudness_dbfs": {"type": ["number", "null"], "minimum": -200, "maximum": 200, "multipleOf": 0.1, "description": "The median over the words of their mean power in dB full scale."},
+        "speaker_median_syllables_per_second": {"type": ["number", "null"], "minimum": 0, "maximum": 1000, "multipleOf": 0.01},
+        "image_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "image_definition": {"type": "string", "minLength": 1, "maxLength": 128},
+        "cpu_arch": {"type": "string", "minLength": 1, "maxLength": 128},
+        "input_duration": {"type": "number", "minimum": 0},
+        "wall_seconds": {"type": "number", "minimum": 0, "description": "The container's run."},
+        "total_seconds": {"type": "number", "minimum": 0},
+        "created_at": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    }
+  }
+}

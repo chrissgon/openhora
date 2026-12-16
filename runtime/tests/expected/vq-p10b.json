@@ -1,0 +1,16 @@
+{
+  "package": "vq-p10b",
+  "add": {
+    "mcp.CHANNEL_ARG": [
+      "video-look-stills",
+      "video-look-still-file"
+    ],
+    "interpreter_coverage.INTERNAL": [
+      "video-look-stills",
+      "video-look-still-file"
+    ],
+    "operations_table.PUBLIC_MODULES": [
+      "ops_media_looks"
+    ]
+  }
+}

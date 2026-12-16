@@ -1,7 +1,7 @@
 {
  "version": 2,
  "vocabulary": "video-presets",
- "note": "The closed vocabulary of the animations a short video's script may ask for, and of the script's own structure (version 2 adds the `script` section: roles, header, thresholds, language data). Renderer-neutral: no template, timing or drawing rule is here. A preset's kind is overlay (drawn over the speaker), layout (changes what fills the frame) or effect (changes how the speaker's own shot looks and sounds; at most one beat per video, never with a punch). The prose is video-presets.md.",
+ "note": "The closed vocabulary of the animations a short video's script may ask for, and of the script's own structure (version 2 adds the `script` section: roles, header, thresholds, language data). Renderer-neutral: no template, timing or drawing rule is here. A preset's kind is overlay (drawn over the speaker), layout (changes what fills the frame) or effect (changes how the speaker's own shot looks and sounds). The prose is video-presets.md.",
  "types": {
   "text": {"bounds": ["max", "max_items", "pattern"], "note": "plain text; max_items above 1 means that many texts separated by ' | '"},
   "icon": {"bounds": ["values"], "note": "one name of the list `icons`"},
@@ -12,7 +12,7 @@
  },
  "icons": ["check", "star", "bolt", "arrow-up", "heart", "flag", "clock", "coin"],
  "palette": ["bg", "text", "muted", "accent", "chip_fill", "chip_text", "chip_border"],
- "limits": {"beats_max": 12, "line_max": 240, "slot_description_min": 3, "slot_description_max": 80},
+ "limits": {"beats_max": 12, "beats_ceiling": 99, "line_max": 240, "slot_description_min": 3, "slot_description_max": 80},
  "always_on": ["caption"],
  "script": {
   "note": "What a script means, not what it looks like. Roles and the header are choices or short text, never a time. Every number is a default tuned on real scripts, not a rule of nature; a rate measured on real recordings may recalibrate speech_rate_words_per_second, by a version change of this file. A word is a whitespace-separated token with at least one letter or digit. The patterns `story`, `problem-solution` and `steps` were approved by the maintainer on 2026-10-14. Language data (the pt-BR entries are written with \\u escapes so that this file needs no english-only allowance): openers (a hook that starts with one draws a warning, never a refusal), negations, number_words (read by the caption styles, not by the checker), stop_words, goodbyes (a loop that ends with one draws a warning); a language without data skips the predicates that read it.",
@@ -38,9 +38,6 @@
    "cta_words_max": 20,
    "payoff_after_share": 0.5,
    "visual_gap_seconds": 6,
-   "punch_gap_seconds": 10,
-   "punch_gap_beats": 3,
-   "preset_share_max": 0.5,
    "list_items": [2, 4],
    "calm_words_per_preset": 20, "quote_words_min": 3,
    "target_seconds": [60, 90],

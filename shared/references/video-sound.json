@@ -1,0 +1,19 @@
+{
+ "version": 1,
+ "note": "The sound guide of a new video: the roles a library sound may hold, the style the maintainer approved by default (a bed under the speech, a whoosh on each card, a ding on each keyword) and the starter set of CC0 sounds. Read by the runtime to pre-fill the sounds of a video's review and by the director; the prose for an agent is video-sound.md.",
+ "roles": {
+  "bed": {"kind": "music", "words": "calm, steady, no vocals"},
+  "whoosh": {"kind": "sfx", "words": "soft, short air sweep"},
+  "ding": {"kind": "sfx", "words": "light bell or chime, short"}
+ },
+ "defaults": {
+  "bed": "bed",
+  "events": {"cut": null, "card": "whoosh", "keyword": "ding", "transition": null}
+ },
+ "starter": [
+  {"source": "openverse", "kind": "sfx", "item": "b7ae7822-8ec5-4a82-b6f8-d539b51caa61", "role": "whoosh", "licence": "cc0-1.0",
+   "source_sha256": "18bab6ab4fa3c399affe8bcc527cf37ce0392d6d2a9360fb02a0fc6cea2bd398", "description": "Short swipe whoosh, a quick air sweep"},
+  {"source": "openverse", "kind": "sfx", "item": "bc148168-b7db-476f-9a79-47c39d2ba30c", "role": "ding", "licence": "cc0-1.0",
+   "source_sha256": "b6f50d151e6b24cb417d1f872bb745c3eb0929ca02d11633f347fc0884182f44", "description": "Short bright chime, like a correct answer"}
+ ]
+}

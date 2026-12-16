@@ -62,7 +62,7 @@ def run_with_mp4(world, folder, data, render=b"a finished render", claimed_sha=N
     world.cfg.update(run="files", files={"result.json": {"kind": "text", "text": json.dumps(body)}, "preview.mp4": {"kind": "bytes", "hex": data.hex()}})
     world.save()
     folder.mkdir(exist_ok=True)
-    src = folder / "render.mp4"
+    src = folder / "render-0123456789ab.mp4"
     src.write_bytes(render)
     return world.host("preview", "--in", src, "--out", folder / "out")
 
@@ -108,7 +108,7 @@ def test_the_preview_command_is_pinned_like_the_final_encode():
 
 @needs_media
 def test_a_preview_is_720_by_1280_under_the_cap_with_a_closed_result_and_the_same_bytes_twice(tmp_path):
-    src = tmp_path / "render.mp4"
+    src = tmp_path / "render-0123456789ab.mp4"
     pattern(src, "1080x1920", seconds=4)
     out = tmp_path / "p.mp4"
     rc, result, err = K.run_verb("preview", "--in", src, "--sha256", sha(src), "--out", out)
@@ -126,7 +126,7 @@ def test_a_preview_is_720_by_1280_under_the_cap_with_a_closed_result_and_the_sam
 
 @needs_media
 def test_a_render_with_no_audio_has_a_preview_with_no_audio(tmp_path):
-    src = tmp_path / "render.mp4"
+    src = tmp_path / "render-0123456789ab.mp4"
     pattern(src, "1080x1920", seconds=3, audio=False)
     rc, result, err = K.run_verb("preview", "--in", src, "--sha256", sha(src), "--out", tmp_path / "p.mp4")
     assert rc == 0, err
@@ -135,7 +135,7 @@ def test_a_render_with_no_audio_has_a_preview_with_no_audio(tmp_path):
 
 @needs_media
 def test_a_render_whose_hash_is_not_the_one_named_is_not_decoded(tmp_path):
-    src = tmp_path / "render.mp4"
+    src = tmp_path / "render-0123456789ab.mp4"
     pattern(src, "1080x1920", seconds=2)
     out = tmp_path / "p.mp4"
     rc, result, err = K.run_verb("preview", "--in", src, "--sha256", "ab" * 32, "--out", out)
@@ -154,18 +154,18 @@ def test_the_host_stores_a_preview_content_addressed_read_only_and_never_rewrite
     assert stat.S_IMODE(stored.stat().st_mode) == 0o400 and stored.read_bytes() == data
     assert out["replayed"] is False and set(out) == KEYS | {"path", "name", "replayed", "image"}
     run = world.runs()[0]["argv"]
-    assert run[run.index("--network") + 1] == "none" and [run[i + 1] for i, a in enumerate(run) if a == "-v"][0] == "%s:/in/recording:ro" % (tmp_path / "w" / "render.mp4")
+    assert run[run.index("--network") + 1] == "none" and [run[i + 1] for i, a in enumerate(run) if a == "-v"][0] == "%s:/in/recording:ro" % (tmp_path / "w" / "render-0123456789ab.mp4")
     for item in ("preview", "--sha256", sha(render), "--out", "/out/preview.mp4"):
         assert item in run, item
     assert [p.name for p in (tmp_path / "w" / "out").iterdir()] == [out["name"]]
-    again = world.host("preview", "--in", tmp_path / "w" / "render.mp4", "--out", tmp_path / "w" / "out")
+    again = world.host("preview", "--in", tmp_path / "w" / "render-0123456789ab.mp4", "--out", tmp_path / "w" / "out")
     assert again[0] == 0 and again[1]["replayed"] is True
     work = world.state / "renderer" / "work"
     assert not [p for p in work.iterdir() if p.name.startswith(D.JOB_PREFIX)]
     other = tmp_path / "other"
     other.mkdir()
     (other / out["name"]).write_bytes(b"not the same")
-    rc, out2, err = world.host("preview", "--in", tmp_path / "w" / "render.mp4", "--out", other)
+    rc, out2, err = world.host("preview", "--in", tmp_path / "w" / "render-0123456789ab.mp4", "--out", other)
     assert rc == 1 and err.startswith("refused: name_collision") and (other / out["name"]).read_bytes() == b"not the same"
 
 
@@ -173,7 +173,7 @@ def test_the_host_hashes_the_render_itself_when_no_hash_is_given_and_refuses_a_b
     rc, out, err = run_with_mp4(world, tmp_path / "w", fake_mp4())
     assert rc == 0 and out["from_sha256"] == sha(b"a finished render"), err           # no --sha256 was given: the file's own was used
     before = len(world.runs())
-    rc, out, err = world.host("preview", "--in", tmp_path / "w" / "render.mp4", "--sha256", "XYZ", "--out", tmp_path / "o")
+    rc, out, err = world.host("preview", "--in", tmp_path / "w" / "render-0123456789ab.mp4", "--sha256", "XYZ", "--out", tmp_path / "o")
     assert rc == 2 and len(world.runs()) == before
 
 
@@ -209,18 +209,20 @@ def test_a_preview_larger_than_the_cap_is_refused(world, tmp_path):
 def test_a_refusal_inside_the_container_is_the_same_refusal_outside(world, tmp_path):
     world.cfg.update(run="files", rc=1, files={"result.json": {"kind": "text", "text": json.dumps({"ok": False, "code": "preview_too_long", "field": "render", "problems": []})}})
     world.save()
-    src = tmp_path / "render.mp4"
+    src = tmp_path / "render-0123456789ab.mp4"
     src.write_bytes(b"x")
     rc, out, err = world.host("preview", "--in", src, "--out", tmp_path / "out")
     assert rc == 1 and err.startswith("refused: preview_too_long render") and out["code"] == "preview_too_long"
 
 
 def test_a_render_that_is_a_link_or_a_folder_is_not_mounted(world, tmp_path):
-    real = tmp_path / "real.mp4"
+    real = tmp_path / "render-aaaaaaaaaaaa.mp4"
     real.write_bytes(b"x")
-    link = tmp_path / "link.mp4"
+    link = tmp_path / "render-bbbbbbbbbbbb.mp4"
     os.symlink(real, link)
-    for bad in (link, tmp_path, tmp_path / "missing.mp4"):
+    folder = tmp_path / "render-cccccccccccc.mp4"
+    folder.mkdir()
+    for bad in (link, folder, tmp_path / "render-dddddddddddd.mp4"):
         rc, out, err = world.host("preview", "--in", bad, "--sha256", "ab" * 32, "--out", tmp_path / "o")
         assert rc == 1 and err.startswith("refused: input_unreadable recording"), (bad, err)
     assert world.runs() == []

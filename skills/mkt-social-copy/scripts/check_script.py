@@ -8,7 +8,8 @@ Usage:
 
 The content file carries the script of a short video in one fenced block named script. At its top, before the first
 beat, may stand a header (script vocabulary version 2): one `key: value` line each, keys from the vocabulary's closed
-list, each at most once, in any order: hook_type, title, cta_kind, send_to, loop, pattern. Then the beats, each a run of
+list, each at most once, in any order: hook_type, title, cta_kind, send_to, loop, pattern, and `direction` (an optional note for the
+whole video). Then the beats, each a run of
 `key: value` lines that starts with `beat: <n>` (numbered 1, 2, 3 ...), beats separated by a blank line.
 
   hook_type: number
@@ -22,9 +23,10 @@ list, each at most once, in any order: hook_type, title, cta_kind, send_to, loop
   on-screen: <the text shown: the main parameter of the beat's preset>
   preset: <a name of the vocabulary>
   emphasis: <none | punch>
+  direction: <what the person asks of the edit for this beat: words for the director, never spoken, never shown>
   <parameter>: <value>          one line per parameter the preset declares, other than its main one
 
-A beat with no preset has only `beat` and `line` (and `role`, `emphasis`). A parameter of type image or clip is
+A beat with no preset has only `beat` and `line` (and `role`, `emphasis`, `direction`). A parameter of type image or clip is
 written as a short description of what to show, never as a path or a link. A beat holds no time of any kind.
 
 Two modes, decided by the script: a script with a header or with any `role` or `emphasis` is a version 2 script, and every
@@ -34,7 +36,8 @@ is new in version 2 is then a warning with the same code, and `legacy_script` sa
 rules 4 and 6 (the length of a line, the items of a list); it keeps the number beat's value against its line.
 
 What it checks, against the vocabulary file (the one source of the presets and of the script rules):
-  - exactly one script block; beat numbers in order; at most the vocabulary's number of beats;
+  - exactly one script block; beat numbers in order; at most the vocabulary's `limits.beats_ceiling` of beats (`too_many_beats`, the renderer's validity ceiling), a warning
+    (`beats_over_default`) past its `limits.beats_max`, which is a default;
   - with --format carousel or static, a beat holds only `beat` and `line` (no preset, no on-screen, no asset, no role),
     a static post has one beat, and with --max-items a carousel has at most that many; no header;
   - every beat has a `line`; the preset is in the vocabulary; only the parameters the preset declares are
@@ -44,23 +47,27 @@ What it checks, against the vocabulary file (the one source of the presets and o
   - an asset slot description is present, within its length, and holds no path, no link, no file name and no time;
   - no field that carries a time (start, end, at, duration ...), and no timestamp or time range in any text;
   - text hardening: every character outside the Unicode categories Cc, Cf, Zl and Zp, and text in NFC form;
+  - `direction`, in a beat (with or without a preset) or in the header: at most 300 characters, text hardened like every text
+    field (an m:ss time or a time range is refused, as in other text fields), and not a repeat of the beat's own `line`
+    (`direction_repeats_line`: the same words, or the whole line of 3 words or more plus at most 3 other words);
+    never spoken, never shown, so no rule reads it; the output says only whether a beat has one;
   - role and emphasis are closed values; a `number` beat's `value` is a digit token of its `line`; a `list` has 2 to 4 items;
-  - a preset of kind `effect` (`aside`), refused in every mode: never with emphasis `punch` (`effect_with_punch`), never beside a
-    layout on one beat (`effect_with_layout`, besides the second preset line's `duplicate_field`), at most one beat a video
-    (`effect_repeated`, skipped by --beat-only); any role, the hook included; it counts as a visual for rule 5 like any preset;
+  - a preset of kind `effect` (`aside`), refused in every mode beside a layout on one beat (`effect_with_layout`, besides the
+    second preset line's `duplicate_field`: validity, since the speaker must be on screen); any role, the hook included; it counts as
+    a visual for rule 5 like any preset. How often an effect, a punch or a preset comes is the director's, not this checker's;
   - version 2, the eleven rules (the quality half of each is for the reader, see the skill): the header and its values;
     1 beat 1 is the hook, at most 18 words, and its hook_type's predicate; 2 the title mirrors the hook;
     3 a payoff after more than half of the beats that come before the cta holds a content word of the title; 4 a line over 30 words is refused;
-    6 no preset on more than half of the beats, a number figure is a digit token of the material; 7 the roles of the
+    6 a `list` has 2 to 4 items, a number figure is a digit token of the material; 7 the roles of the
     declared pattern are present; 8 exactly one cta, last, at most 20 words, with cta_kind and, for send, send_to;
     9 with --register calm, room is left; 10 every digit token of a line is a digit token of the material
     (--material files and --figure tokens; each --figure needs a row of the post's Claims and sources table whose source is
-    the user's words); emphasis `punch` at most one per three beats and 25 words apart;
+    the user's words);
   - warnings, never refusals: 1 a hook that starts with an opener phrase, a loop that ends with a goodbye word (the word
     lists are a heuristic), 4 a line under 8 words (except a turn), 5 a run of beats with no preset or punch over
     15 words, 11 the spoken words outside 150 to 225 (300 is the most, 2.5 words a second), a missing language or material.
 
-Prints JSON: {"ok", "mode", "header", "beats": [{"beat", "preset", "on_screen", "role", "emphasis"}], "slots": [...],
+Prints JSON: {"ok", "mode", "header", "header_direction", "beats": [{"beat", "preset", "on_screen", "role", "emphasis", "direction"}], "slots": [...],
 "problems": [{"beat", "field", "code"}], "warnings": [{"beat", "field", "code"}]}. A problem names the beat, the field and
 a closed code and never echoes the text that was refused. "ok" is true only when there is no problem; warnings never fail.
 Exit 0 when ok, 1 when a check failed, 2 on a bad content file, a bad vocabulary file or a usage error.
@@ -79,7 +86,9 @@ KEY_LINE = re.compile(r"^([a-z][a-z0-9_-]{0,31}):(?: (.*))?$")
 REFUSED_CATEGORIES = {"Cc", "Cf", "Zl", "Zp"}
 TIME_FIELDS = {"start", "end", "at", "time", "times", "timing", "timestamp", "duration", "delay", "in", "out",
                "from", "to", "seconds", "ms", "offset", "length", "when"}
-RESERVED = {"beat", "line", "on-screen", "preset", "role", "emphasis"}
+RESERVED = {"beat", "line", "on-screen", "preset", "role", "emphasis", "direction"}
+REPEAT_EXTRA_WORDS = 3   # a direction that holds the whole line and at most this many other words repeats it
+DIRECTION_MAX = 300      # characters of a `direction`: words for the director, never spoken, never shown
 FORMATS = ("reel", "video", "carousel", "static")
 IMAGE_FORMATS = ("carousel", "static")
 
@@ -284,6 +293,18 @@ def norm_figure(token: str) -> str:
     return token
 
 
+def repeats_line(direction: str, line: str) -> bool:
+    """Whether a direction repeats the beat's spoken line, a sign that the speech went into the direction: the direction is the line
+    (the same tokens once normalised), or the whole line, of 3 words or more, is inside the direction and the direction adds at most
+    3 other words. A direction that quotes the line to pin a moment ("zoom when I say <the line>") adds more and passes."""
+    d, l = tokens(direction), tokens(line)
+    if not d or not l:
+        return False
+    if d == l:
+        return True
+    return len(l) >= 3 and len(d) - len(l) <= REPEAT_EXTRA_WORDS and phrase_inside(d, " ".join(l))
+
+
 def first_sentence(text: str) -> str:
     return re.split(r"(?<=[.!?])\s+", text.strip(), maxsplit=1)[0]
 
@@ -327,18 +348,21 @@ def phrase_inside(toks: list, phrase: str) -> bool:
 
 def check(block: str, vocab: dict, fmt=None, max_items=None, register="neutral", language=None, figures=None,
           beat_only=False):
-    """Return (beats, slots, problems, warnings, extra): extra is {"mode", "header"}."""
+    """Return (beats, slots, problems, warnings, extra): extra is {"mode", "header", "header_direction"}. """
     script = vocab.get("script")
-    header_keys = tuple(script["header"]["keys"]) if script else ()
+    header_keys = tuple(script["header"]["keys"]) + ("direction",) if script else ()
     beats, header_raw, problems = parse(block, header_keys)
+    header_direction = header_raw.pop("direction", None)       # a note for the whole video: checked below, never read as a header key
     warnings = []
     out_beats, slots = [], []
     limits = vocab["limits"]
     images = fmt in IMAGE_FORMATS
     if not beats:
         problems.append({"beat": None, "field": "beat", "code": "no_beats"})
-    if len(beats) > limits["beats_max"]:
+    if len(beats) > limits["beats_ceiling"]:          # the validity ceiling, a closed document's ids (the renderer's BEATS_CEILING; a test compares)
         problems.append({"beat": None, "field": "beat", "code": "too_many_beats"})
+    elif len(beats) > limits["beats_max"]:
+        warnings.append({"beat": None, "field": "beat", "code": "beats_over_default"})
     if fmt == "static" and len(beats) > 1:
         problems.append({"beat": None, "field": "beat", "code": "static_has_one_beat"})
     if images and max_items is not None and len(beats) > max_items:
@@ -359,7 +383,12 @@ def check(block: str, vocab: dict, fmt=None, max_items=None, register="neutral",
         if not any(w["code"] == code and w["field"] == field and w["beat"] == beat for w in warnings):
             warnings.append({"beat": beat, "field": field, "code": code})
 
-    if images and header_raw:
+    if header_direction is not None and not images:       # in every mode, --beat-only included
+        try:
+            plain_text(header_direction, DIRECTION_MAX)
+        except Problem as e:
+            problems.append({"beat": None, "field": "direction", "code": e.code})
+    if images and (header_raw or header_direction is not None):
         problems.append({"beat": None, "field": "header", "code": "header_in_image_format"})
     role_values = script["roles"] if script else []
     emphasis_values = script["emphasis"] if script else []
@@ -386,7 +415,7 @@ def check(block: str, vocab: dict, fmt=None, max_items=None, register="neutral",
             for key in fields:
                 if key not in ("line",):
                     bad(key, "not_in_image_format")
-            out_beats.append({"beat": n, "preset": None, "on_screen": None, "role": None, "emphasis": None})
+            out_beats.append({"beat": n, "preset": None, "on_screen": None, "role": None, "emphasis": None, "direction": False})
             continue
         role = emphasis = None
         for key, values, name in (("role", role_values, "role"), ("emphasis", emphasis_values, "emphasis")):
@@ -413,7 +442,15 @@ def check(block: str, vocab: dict, fmt=None, max_items=None, register="neutral",
         for key, value in fields.items():
             if key in ("line", "preset") or (script and key in ("role", "emphasis")):
                 continue
-            if key in TIME_FIELDS:
+            if key == "direction":
+                try:
+                    text = plain_text(value, DIRECTION_MAX)
+                except Problem as e:
+                    bad(key, e.code)
+                else:
+                    if repeats_line(text, fields.get("line", "")):
+                        bad(key, "direction_repeats_line")
+            elif key in TIME_FIELDS:
                 bad(key, "time_field")
             elif key == "on-screen":
                 if preset_name is None:
@@ -446,26 +483,19 @@ def check(block: str, vocab: dict, fmt=None, max_items=None, register="neutral",
         b.update(role=role, emphasis=emphasis, preset=preset_name.strip() if preset_name else None, accepted=accepted,
                  line=fields.get("line", "").strip(), ok_line="line" not in flagged)
         out_beats.append({"beat": n, "preset": b["preset"], "on_screen": accepted.get(main) if main else None,
-                          "role": role, "emphasis": emphasis})
+                          "role": role, "emphasis": emphasis, "direction": "direction" in fields})
 
-    # ---- an effect preset (`aside`) changes the speaker's own shot. These rules are new with the kind, so they are refusals in every mode
-    # (no script that passed before can hold one): never with a punch, never with a layout on the same beat, and, below, once a video.
+    # ---- an effect preset (`aside`) changes the speaker's own shot: it is never beside a layout on one beat. A video's count of effects
+    # and a punch beside an effect are the director's (decision 2026-11-24, rows 24-26), not this checker's.
     kinds = {name: spec.get("kind") for name, spec in vocab["presets"].items()}
-    effects = [] if images else [b for b in beats if kinds.get(b.get("preset")) == "effect"]
-    for b in effects:
-        if b["emphasis"] == "punch":
-            problems.append({"beat": b["n"], "field": "emphasis", "code": "effect_with_punch"})
     for b in beats if not images else []:
         named = [b["fields"].get("preset", "")] + [v for k, v in b["duplicates"] if k == "preset"]
         named = [kinds.get(v.strip()) for v in named]
         if "effect" in named and "layout" in named:      # a second `preset` line is already `duplicate_field`; this says why it can never be
             problems.append({"beat": b["n"], "field": "preset", "code": "effect_with_layout"})
-    if not beat_only:
-        for b in effects[1:]:
-            problems.append({"beat": b["n"], "field": "preset", "code": "effect_repeated"})
 
     if images or not script or not beats:
-        return out_beats, slots, problems, warnings, {"mode": mode, "header": {}}
+        return out_beats, slots, problems, warnings, {"mode": mode, "header": {}, "header_direction": header_direction is not None}
 
     # ---- the beat-level rules of version 2. --beat-only keeps only the number predicate (A6): rules 4 and 6 are about the
     # shape of a whole script, so a one-beat check skips the line length and the number of list items.
@@ -488,7 +518,7 @@ def check(block: str, vocab: dict, fmt=None, max_items=None, register="neutral",
             elif w < script["limits"]["line_words_min"] and b["role"] != "turn":
                 warn(n, "line", "line_short")
     if beat_only:
-        return out_beats, slots, problems, warnings, {"mode": mode, "header": {}}
+        return out_beats, slots, problems, warnings, {"mode": mode, "header": {}, "header_direction": header_direction is not None}
 
     # ---- the script-level rules of version 2
     lim = script["limits"]
@@ -600,15 +630,6 @@ def check(block: str, vocab: dict, fmt=None, max_items=None, register="neutral",
                 and any(phrase_inside(tokens(beats[-1]["line"]), g) for g in lang["goodbyes"]):
             warn(len(beats), "line", "loop_goodbye")
 
-        # emphasis: at most one punch in three beats, and a pause between two
-        punches = [b["n"] for b in beats if b["emphasis"] == "punch"]
-        gap_words = round(lim["punch_gap_seconds"] * rate)
-        for earlier, later in zip(punches, punches[1:]):
-            if later - earlier < lim["punch_gap_beats"]:
-                problems.append({"beat": later, "field": "emphasis", "code": "punch_too_dense"})
-            elif sum(len(words(t)) for t in lines[earlier - 1:later - 1]) < gap_words:
-                problems.append({"beat": later, "field": "emphasis", "code": "punch_too_close"})
-
     # rule 4 and 6 and 7 and 9 and 10 apply to a legacy script as warnings
     # rule 5: a visual event at least every 6 s (a warning always)
     gap = round(lim["visual_gap_seconds"] * rate)
@@ -623,13 +644,11 @@ def check(block: str, vocab: dict, fmt=None, max_items=None, register="neutral",
             warn(run_start, "line", "visual_gap")
         run_words, run_start = 0, None
 
-    # rule 6: vary the presets
+    # rule 6: the presets used (how many of one kind is the director's; the pattern and the calm register below read the counts)
     counts = {}
     for b in beats:
         if b["preset"]:
             counts[b["preset"]] = counts.get(b["preset"], 0) + 1
-    if any(count > len(beats) * lim["preset_share_max"] for count in counts.values()):
-        emit(None, "preset", "preset_overused")
 
     # rule 7: match the pattern to the roles
     pattern = hdr.get("pattern")
@@ -679,7 +698,7 @@ def check(block: str, vocab: dict, fmt=None, max_items=None, register="neutral",
         warn(None, "line", "length_over_max")
     elif total_words > high:
         warn(None, "line", "length_long")
-    return out_beats, slots, problems, warnings, {"mode": mode, "header": hdr}
+    return out_beats, slots, problems, warnings, {"mode": mode, "header": hdr, "header_direction": header_direction is not None}
 
 
 def load_vocabulary(path: str) -> dict:
@@ -688,8 +707,10 @@ def load_vocabulary(path: str) -> dict:
         assert vocab["version"] in (1, 2) and isinstance(vocab["presets"], dict)
         for key in ("icons", "palette", "limits"):
             assert key in vocab
+        assert isinstance(vocab["limits"]["beats_ceiling"], int) and not isinstance(vocab["limits"]["beats_ceiling"], bool)   # required: no silent absence of the cap
         for name, preset in vocab["presets"].items():
             assert preset["main"] in preset["params"], name
+            assert not set(preset["params"]) & RESERVED, name      # a parameter named like a beat key could never be written apart from it
             for pspec in preset["params"].values():
                 assert "type" in pspec
         if vocab["version"] == 2:
@@ -700,8 +721,8 @@ def load_vocabulary(path: str) -> dict:
             for key in ("keys", "required", "hook_type", "cta_kind", "loop", "pattern"):
                 assert isinstance(script["header"][key], list)
             for key in ("title_words", "title_max", "send_to_max", "hook_words_max", "hook_on_screen_words", "line_words_min",
-                        "line_words_max", "cta_words_max", "payoff_after_share", "visual_gap_seconds", "punch_gap_seconds",
-                        "punch_gap_beats", "preset_share_max", "list_items", "calm_words_per_preset", "quote_words_min",
+                        "line_words_max", "cta_words_max", "payoff_after_share", "visual_gap_seconds",
+                        "list_items", "calm_words_per_preset", "quote_words_min",
                         "target_seconds", "max_seconds"):
                 assert key in script["limits"], key
             for data in script["languages"].values():
@@ -797,7 +818,7 @@ def main(argv=None) -> int:
         tokens = digit_tokens(value)
         if not tokens or any(norm_figure(t) not in claimed for t in tokens):
             problems.append({"beat": None, "field": "figure", "code": "figure_without_claims_row"})
-    json.dump({"ok": not problems, "mode": extra["mode"], "header": extra["header"], "beats": beats, "slots": slots,
+    json.dump({"ok": not problems, "mode": extra["mode"], "header": extra["header"], "header_direction": extra["header_direction"], "beats": beats, "slots": slots,
                "problems": problems, "warnings": extra_warnings + warnings}, sys.stdout, ensure_ascii=False, indent=1)
     print()
     return 0 if not problems else 1

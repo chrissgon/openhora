@@ -22,21 +22,26 @@ What it reads, and how (every figure is a validity bound of the spec's section 3
 The answer: {"ok", "lang", "versions": {tesseract, opencv, tessdata}, "assets": [{slot, file, kind, frames, frames_qr, frames_text, frames_changed, partial, codes, text: {lines,
 chars, cut}, qr: [{kind, host, scheme, text, first_frame, frames}]}]}. `frames_changed` is the number of clip frames that qualified for a text read (before the cap); `scan_partial` is set only when frames that were chosen were not read
 (the budget ended), never for a choice that is a designed sampling. Text read from a picture is external content: it is only ever data.
+
+The render mode (package VQ-P9b, `scan_render`): the same readers on a finished render, the text the edit itself draws taken away inside the container (a declared file
+the host writes from the edit list, the beats and the pictures' own P9-a rows), so that only what the edit did not draw leaves it. Its section below says how.
 """
 from __future__ import annotations
 
 import concurrent.futures
 import contextlib
+import json
 import os
 import re
 import shutil
 import subprocess
 import time
+import unicodedata
 import urllib.parse
 
 import _media
 from _text import Refusal
-from _vocab import SLOT_ID
+from _vocab import SLOT_ID, load_data
 
 MAX_ASSETS = 6                    # = runtime/media_stock.py MAX_FULL (a test compares)
 MAX_SIDE = 3840                   # = _asset_sheet.MAX_OUT_SIDE: a normalised file's side
@@ -412,3 +417,376 @@ def scan(*, assets: list, sizes: list, lang: str, ffmpeg: str) -> dict:
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
         rows = list(pool.map(lambda spec: scan_asset(ffmpeg, spec, lang, deadline), specs))
     return {"ok": True, "lang": lang, "versions": versions, "assets": rows}
+
+
+# ---------------------------------------------------------------- the render mode (package VQ-P9b)
+#
+# A finished render, mounted read-only, its sha256 checked here as `verify` does, is decoded once for the QR codes (every `qr_every`-th frame) and the change measure,
+# and a second time for the text reads. Which frames are read for text: frame 0, the first frame of every kept range and of every beat (the declared file's `starts`),
+# and every frame whose thumbnail has CELLS_MIN changed cells against the last such frame (P9-a's measure), at most `text_reads_max` reads in all. When more qualify
+# than the room left after the starts, half the room goes to the frames that change most against the frame before them (a text that pops in makes such a frame, a
+# moving background does not single one out) and the other half is spread evenly over the rest. A line read on frame f is declared, and only counted, when at least
+# `declared_share` of its folded tokens match the texts the declared file says are drawn within `window_frames` of f; a QR code is declared only when it equals a
+# declared code of a picture on screen then. Everything here is a validity or a budget bound, never a limit on what a person may make.
+
+RENDER_FRAMES_MAX = 27000          # = renderer-presets.json limits.frames_max (a test compares): the longest render, 300 s at 90 fps
+DECLARED_TEXTS_MAX = 8000          # the caption chunks (at most words_max, 4000), the beats' texts and the pictures' lines
+DECLARED_STARTS_MAX = 800          # the kept ranges' first frames: kept_ranges_max (600), plus room
+DECLARED_BEATS_MAX = 200           # the beats' first frames: at most 100 beats, plus room
+DECLARED_QR_MAX = 2000             # the pictures' declared codes, each with its frames (QR_MAX per picture, several pictures per beat, at most 100 beats)
+DECLARED_TEXT_CHARS = 400          # one declared text (a caption chunk is at most a few words; a beat's text is bounded far lower by the vocabulary)
+QR_PASS_SHARE = 0.5                # the QR and change pass stops at this share of SCAN_BUDGET_S, so that the text pass always has time for its starts
+QR_NEAR = 30                       # an unreadable code within this many frames of a decoded one (declared or not) is that code under a card, not another
+RENDER_ROWS_MAX = 64               # undeclared lines kept while reading, before the answer's cut to TEXT_LINES_MAX and TEXT_CHARS_MAX
+TOKEN = re.compile(r"[^\W_]+")
+SCAN_RENDER_KEYS = ("declared_share", "edit_distance", "edit_min_chars", "window_frames", "text_reads_max", "qr_every")
+
+
+def render_settings(data=None) -> dict:
+    """The `scan_render` block of renderer-presets.json, checked: a share in (0, 1], small non-negative integers, a positive read cap and QR step."""
+    block = (data or load_data()).get("scan_render") or {}
+    try:
+        cfg = {k: block[k] for k in SCAN_RENDER_KEYS}
+        assert 0 < float(cfg["declared_share"]) <= 1
+        assert all(isinstance(cfg[k], int) and not isinstance(cfg[k], bool) for k in SCAN_RENDER_KEYS[1:])
+        assert 0 <= cfg["edit_distance"] <= 3 and 1 <= cfg["edit_min_chars"] <= 40 and 0 <= cfg["window_frames"] <= 60
+        assert 1 <= cfg["text_reads_max"] <= 2000 and 1 <= cfg["qr_every"] <= 30
+    except (KeyError, AssertionError, TypeError, ValueError):
+        raise Refusal("not_ready", "scan:settings") from None
+    return cfg
+
+
+def fold_tokens(text: str) -> list:
+    """The tokens of `text` for the declared-text rule: NFKC, case folded, accents folded, everything but letters and digits dropped."""
+    folded = unicodedata.normalize("NFKC", text or "").casefold()
+    folded = "".join(ch for ch in unicodedata.normalize("NFKD", folded) if not unicodedata.combining(ch))
+    return TOKEN.findall(folded)
+
+
+def within_edit(a: str, b: str, limit: int) -> bool:
+    """Whether the edit distance of `a` and `b` (insertions, deletions, substitutions) is at most `limit`."""
+    if abs(len(a) - len(b)) > limit:
+        return False
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i] + [0] * len(b)
+        for j, cb in enumerate(b, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
+        if min(cur) > limit:
+            return False
+        prev = cur
+    return prev[-1] <= limit
+
+
+SHORT_TOKEN = 3                    # a token under this many characters counts in a line's share only when the line has no longer one (a stray letter of an icon)
+
+
+def token_declared(token: str, pool, cfg: dict, counter: bool = False) -> bool:
+    """Whether one token matches the pool: the same token; a piece of a longer one (a word read while it slides or types in); with `counter` (a line of numbers
+    alone), a number while the pool holds a number at least as long (a counter drawn on its way to its value); or, for a token of `edit_min_chars` or more, one at
+    an edit distance of `edit_distance`. The piece and the counter are what the live leg of 2026-12-09 read on drawn cards and captions as they animate; a number
+    beside words (a price, a phone) is never a counter."""
+    if token in pool:
+        return True
+    if len(token) >= 2 and any(len(p) > len(token) and token in p for p in pool):
+        return True
+    if counter and token.isdigit() and any(p.isdigit() and len(p) >= len(token) for p in pool):
+        return True
+    if cfg["edit_distance"] < 1 or len(token) < cfg["edit_min_chars"]:
+        return False
+    return any(len(p) >= cfg["edit_min_chars"] and within_edit(token, p, cfg["edit_distance"]) for p in pool)
+
+
+def line_declared(tokens: list, pool, cfg: dict) -> bool:
+    """Whether a line of `tokens` is declared against the token `pool`: at least `declared_share` of its tokens match one of the pool's, counting only the tokens
+    of SHORT_TOKEN characters or more when the line has one. A line with no token is declared (there is nothing in it to report)."""
+    counted = [t for t in tokens if len(t) >= SHORT_TOKEN] or list(tokens)
+    if not counted:
+        return True
+    counter = all(t.isdigit() for t in tokens)
+    matched = sum(1 for t in counted if token_declared(t, pool, cfg, counter))
+    return matched >= cfg["declared_share"] * len(counted) - 1e-9
+
+
+def same_line(a: list, b: list, cfg: dict) -> bool:
+    """Whether two reads are one line: the same number of tokens, each the same or, for tokens of `edit_min_chars` or more, at an edit distance of `edit_distance`.
+    Stricter than the declared rule, so that two different numbers or names are never one row."""
+    if len(a) != len(b) or not a:
+        return False
+    return all(x == y or (min(len(x), len(y)) >= cfg["edit_min_chars"] and within_edit(x, y, cfg["edit_distance"])) for x, y in zip(a, b))
+
+
+def _frame_list(value, frames: int, limit: int, field: str) -> list:
+    if not isinstance(value, list) or len(value) > limit:
+        fail("declared_invalid", field)
+    for f in value:
+        if not isinstance(f, int) or isinstance(f, bool) or not 0 <= f < frames:
+            fail("declared_invalid", field)
+    return sorted(set(value))
+
+
+def _span(item: dict, frames: int, field: str) -> tuple:
+    a, b = item.get("from"), item.get("to")
+    if not all(isinstance(x, int) and not isinstance(x, bool) for x in (a, b)) or not 0 <= a < b <= frames:
+        fail("declared_invalid", field)
+    return a, b
+
+
+class Declared:
+    """The declared file, checked: {schema: 1, fps, frames, width, height, beat_starts: [frame], range_starts: [frame], texts: [{from, to, text}], qr: [{from, to,
+    kind, host, scheme, text}]}.
+    `from` is the first frame a text or code is drawn on, `to` the frame after its last. `texts_at(f)` and `qr_at(f)` give what is drawn within the window of f."""
+
+    def __init__(self, doc, cfg: dict):
+        if not isinstance(doc, dict) or doc.get("schema") != 1:
+            fail("declared_invalid", "schema")
+        for key, low, high in (("fps", 1, 120), ("frames", 1, RENDER_FRAMES_MAX), ("width", 1, MAX_SIDE), ("height", 1, MAX_SIDE)):
+            value = doc.get(key)
+            if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
+                fail("declared_invalid", key)
+        self.fps, self.frames, self.width, self.height = doc["fps"], doc["frames"], doc["width"], doc["height"]
+        self.cfg, self.window = cfg, cfg["window_frames"]
+        self.beat_starts = _frame_list(doc.get("beat_starts"), self.frames, DECLARED_BEATS_MAX, "beat_starts")
+        self.range_starts = _frame_list(doc.get("range_starts"), self.frames, DECLARED_STARTS_MAX, "range_starts")
+        texts, qrs = doc.get("texts"), doc.get("qr")
+        if not isinstance(texts, list) or len(texts) > DECLARED_TEXTS_MAX or not isinstance(qrs, list) or len(qrs) > DECLARED_QR_MAX:
+            fail("declared_invalid", "texts")
+        self.texts = []
+        for item in texts:
+            if not isinstance(item, dict) or not isinstance(item.get("text"), str) or len(item["text"]) > DECLARED_TEXT_CHARS:
+                fail("declared_invalid", "texts")
+            a, b = _span(item, self.frames, "texts")
+            self.texts.append((a, b, frozenset(fold_tokens(item["text"]))))
+        self.qr = []
+        for item in qrs:
+            if not isinstance(item, dict) or item.get("kind") not in ("link", "action", "text"):
+                fail("declared_invalid", "qr")
+            a, b = _span(item, self.frames, "qr")
+            key = (item["kind"], item.get("host"), item.get("scheme"), item.get("text"))
+            if not all(v is None or isinstance(v, str) for v in key[1:]):
+                fail("declared_invalid", "qr")
+            self.qr.append((a, b, key))
+
+    def _active(self, rows, f: int):
+        return [row for row in rows if row[0] - self.window <= f < row[1] + self.window]
+
+    def texts_at(self, f: int) -> frozenset:
+        pool = set()
+        for _, _, tokens in self._active(self.texts, f):
+            pool |= tokens
+        return frozenset(pool)
+
+    def qr_at(self, f: int) -> set:
+        return {key for _, _, key in self._active(self.qr, f)}
+
+    def line_declared(self, line: str, f: int) -> bool:
+        return line_declared(fold_tokens(line), self.texts_at(f), self.cfg)
+
+    def qr_declared(self, row: dict, f: int) -> bool:
+        return (row["kind"], row["host"], row["scheme"], row["text"]) in self.qr_at(f)
+
+
+def read_declared(path: str, cfg: dict) -> Declared:
+    """The declared file the host staged, read and checked (`declared_invalid` names what is wrong)."""
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read(MAX_DECLARED_BYTES + 1)
+        if len(raw) > MAX_DECLARED_BYTES:
+            fail("declared_invalid", "size")
+        doc = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+        fail("declared_invalid", "file")
+    return Declared(doc, cfg)
+
+
+MAX_DECLARED_BYTES = 5 * 1024 * 1024        # = _host.MAX_SMALL_FILE, the cap of a staged file
+
+
+def evenly(items: list, k: int) -> list:
+    """`k` of `items` evenly spaced, the first and the last included when k is 2 or more."""
+    if k <= 0:
+        return []
+    if len(items) <= k:
+        return list(items)
+    if k == 1:
+        return [items[0]]
+    step = (len(items) - 1) / float(k - 1)
+    return [items[int(round(j * step))] for j in range(k)]
+
+
+class ChangeTracker:
+    """P9-a's change measure over a stream of thumbnails: a frame qualifies when CELLS_MIN or more of its cells differ by CELL_DIFF or more from the last qualified
+    frame's; each qualified frame keeps its score, the changed cells against the frame just before it."""
+
+    def __init__(self):
+        self.prev = self.last = None
+        self.qualified = []                 # [(frame, score)]
+
+    def add(self, index: int, thumb: list) -> None:
+        if self.last is None:
+            self.qualified.append((index, len(thumb)))
+            self.prev = self.last = thumb
+            return
+        if changed_cells(thumb, self.last) >= CELLS_MIN:
+            self.qualified.append((index, changed_cells(thumb, self.prev)))
+            self.last = thumb
+        self.prev = thumb
+
+
+def select_render_text_frames(frames: int, beat_starts: list, range_starts: list, qualified: list, cap: int) -> list:
+    """The frames of a render read for text, sorted. Frame 0 and the first frame of every beat come first, up to a quarter of `cap`; the first frames of the kept
+    ranges next, up to another quarter (each evenly thinned when there are more); the qualified frames get the rest, at least half of `cap`: half of that room by
+    the largest score, half evenly spread over the others when more qualify than there is room. Room the qualified frames leave goes back to the starts left out."""
+    if not frames or cap < 1:
+        return []
+    inside = lambda xs: sorted({f for f in xs if 0 <= f < frames})
+    beats, ranges = inside([0] + list(beat_starts)), inside(range_starts)
+    quarter = max(1, cap // 4)
+    taken = set(evenly(beats, quarter))
+    taken |= set(evenly([f for f in ranges if f not in taken], quarter))
+    room = cap - len(taken)
+    rest = [(f, score) for f, score in qualified if 0 <= f < frames and f not in taken]
+    if len(rest) <= room:
+        taken |= {f for f, _ in rest}
+        left = [f for f in beats + ranges if f not in taken]
+        taken |= set(evenly(sorted(set(left)), cap - len(taken)))
+        return sorted(taken)
+    top = room // 2
+    best = {f for f, _ in sorted(rest, key=lambda r: (-r[1], r[0]))[:top]}
+    spread = evenly([f for f, _ in rest if f not in best], room - top)
+    return sorted(taken | best | set(spread))
+
+
+class RenderQr(QrSet):
+    """The undeclared QR codes of a render: each with its first and last frame seen and how many frames it was seen on."""
+
+    def rows(self) -> list:
+        return [dict({k: v for k, v in row.items() if k != "last"}, last_frame=row["last"]) for row in self.items.values()]
+
+
+class RenderLines:
+    """The undeclared lines of a render while it is read: a read that is the same line as a kept one (`same_line`) extends that row."""
+
+    def __init__(self, cfg: dict):
+        self.cfg, self.rows = cfg, []
+
+    def add(self, line: str, tokens: list, frame: int) -> None:
+        for row in self.rows:
+            if row["line"] == line or same_line(tokens, row["tokens"], self.cfg):
+                row["last_frame"] = max(row["last_frame"], frame)
+                return
+        if len(self.rows) < RENDER_ROWS_MAX:
+            self.rows.append({"line": line, "tokens": list(tokens), "first_frame": frame, "last_frame": frame})
+
+    def answer(self) -> dict:
+        """{lines: [{line, first_frame, last_frame}], chars, cut}: the rows in order of first sight, at most TEXT_LINES_MAX lines and TEXT_CHARS_MAX characters; a
+        line that does not fit whole is left out, never cut (a cut line could end in a piece of a drawn word)."""
+        rows = sorted(self.rows, key=lambda r: (r["first_frame"], r["line"]))
+        chars = sum(len(r["line"]) for r in rows)
+        out, used = [], 0
+        for row in rows[:TEXT_LINES_MAX]:
+            if used + len(row["line"]) > TEXT_CHARS_MAX:
+                break
+            out.append({"line": row["line"], "first_frame": row["first_frame"], "last_frame": row["last_frame"]})
+            used += len(row["line"])
+        return {"lines": out, "chars": chars, "cut": len(out) < len(rows)}
+
+
+def render_facts(ffprobe: str, render: str, declared: Declared) -> dict:
+    """The render's probe, checked against the declared file: its size, its frame rate and its length (within 2 frames). A render longer than the input limit is
+    `render_too_long`; one that does not match is `render_mismatch`."""
+    facts = _media.probe(ffprobe, render)
+    if facts["duration"] > load_data()["limits"]["input_seconds_max"] + 1:
+        fail("render_too_long", "render")
+    if (facts["width"], facts["height"]) != (declared.width, declared.height) or abs(facts["fps"] - declared.fps) > 0.01 \
+            or abs(facts["duration"] * declared.fps - declared.frames) > 2:
+        fail("render_mismatch", "render")
+    return facts
+
+
+def scan_render(*, render: str, sha256: str, declared: str, lang: str, ffmpeg: str, ffprobe: str) -> dict:
+    """Scan a finished render (the section above says how) and return {ok, lang, versions, sha256, frames, frames_qr, frames_text, frames_changed, declared_lines,
+    partial, codes, text: {lines: [{line, first_frame, last_frame}], chars, cut}, qr: [{kind, host, scheme, text, first_frame, last_frame, frames}]}: only what
+    the edit did not draw, and `declared_lines`, a count of the lines read that it did draw, never their text."""
+    if not LANG.fullmatch(lang or ""):
+        fail("bad_lang", "lang")
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256 or ""):
+        fail("bad_sha256", "sha256")
+    cfg = render_settings()
+    doc = read_declared(declared, cfg)
+    if _media.sha256_file(render) != sha256:
+        fail("render_differs", "render")
+    render_facts(ffprobe, render, doc)
+    started = time.monotonic()
+    deadline, qr_deadline = started + SCAN_BUDGET_S, started + SCAN_BUDGET_S * QR_PASS_SHARE
+    versions = tool_versions(lang)
+    w, h = doc.width, doc.height
+    read_qr, qrs, changes = make_qr_reader(), RenderQr(), ChangeTracker()
+    decoded_count, unreadable_at = {}, []         # {QR frame: codes decoded}, [(frame, codes decoded there, codes found and not decoded that no declared code explains)]
+    frames = frames_qr = 0
+    partial = False
+    with contextlib.closing(decode_frames(ffmpeg, render, "clip", w, h)) as source:
+        for frame in source:
+            if time.monotonic() > qr_deadline:
+                partial = True
+                break
+            if frames % cfg["qr_every"] == 0:
+                frames_qr += 1
+                payloads = read_qr(frame, w, h)
+                decoded = [p for p in payloads if p]
+                declared_seen = 0
+                for payload in decoded:
+                    row = classify_payload(payload)
+                    if doc.qr_declared(row, frames):
+                        declared_seen += 1
+                    else:
+                        qrs.add(frames, [payload])
+                decoded_count[frames] = len(decoded)
+                # a code found and not decoded is a declared one on screen that was not read here, while there are such; only the codes beyond them count
+                surplus = (len(payloads) - len(decoded)) - max(0, len(doc.qr_at(frames)) - declared_seen)
+                if surplus > 0:
+                    unreadable_at.append((frames, len(decoded), surplus))
+            changes.add(frames, thumbnail(frame, w, h))
+            frames += 1
+    if frames == 0 and not partial:
+        fail("render_unreadable", "render")
+    # an unreadable code is the same one half under a card when, within QR_NEAR frames, as many codes were decoded as this frame found in all
+    near = lambda f: max([decoded_count.get(g, 0) for g in range(f - QR_NEAR, f + QR_NEAR + 1)] or [0])
+    unreadable = any(near(f) < got + extra for f, got, extra in unreadable_at)
+    wanted = select_render_text_frames(doc.frames if partial else frames, doc.beat_starts, doc.range_starts, changes.qualified, cfg["text_reads_max"])
+    lines, read, declared_lines = RenderLines(cfg), 0, 0
+    if wanted:
+        wanted_set, last = set(wanted), wanted[-1]
+        with contextlib.closing(decode_frames(ffmpeg, render, "clip", w, h)) as source:
+            for index, frame in enumerate(source):
+                if index > last:
+                    break
+                frames = max(frames, index + 1)          # after a QR pass cut by its budget, the text pass may decode further
+                if index not in wanted_set:
+                    continue
+                if time.monotonic() > deadline:
+                    partial = True
+                    break
+                read += 1
+                pool = doc.texts_at(index)
+                for raw in read_text(frame, w, h, lang):
+                    line = clean_line(raw)
+                    tokens = fold_tokens(line)
+                    if not line or sum(1 for ch in line if ch.isalnum()) < TEXT_FOUND_MIN:      # a line of one or two characters is a fragment, not a text
+                        continue
+                    if line_declared(tokens, pool, cfg):
+                        declared_lines += 1
+                    else:
+                        lines.add(line, tokens, index)
+    text = lines.answer()
+    codes = set()
+    if alnum_count([r["line"] for r in lines.rows]) >= TEXT_FOUND_MIN:
+        codes.add("text_found")
+    for row in qrs.rows():
+        codes.add({"link": "qr_link", "action": "qr_action", "text": "qr_text"}[row["kind"]])
+    if unreadable:
+        codes.add("qr_unreadable")
+    if partial:
+        codes.add("scan_partial")
+    return {"ok": True, "lang": lang, "versions": versions, "sha256": sha256, "frames": frames, "frames_qr": frames_qr, "frames_text": read,
+            "frames_changed": len(changes.qualified), "declared_lines": declared_lines, "partial": partial, "codes": sorted(codes), "text": text, "qr": qrs.rows()}

@@ -108,7 +108,7 @@ closed it, C0.10 of the plan in force):
     [contract-owner] a path is in the outputs of one skill only;
     [contract-inputs] every metadata.inputs path is in some skill's outputs (this tree or the contract's
     table of owning skills) or in the contract's table "Slots no built skill writes"; a row of that table is
-    `user` or `planned: <skill>`, names no path a skill of this tree owns and no planned skill that is built;
+    `user`, `runtime` (written by the runtime into a contained run's copy only) or `planned: <skill>`, names no path a skill of this tree owns and no planned skill that is built;
     [contract-overlap] no path is in outputs and updates of one skill;
     [contract-placeholder] a declared path uses only the placeholders of the contract's vocabulary and no
     other wildcard (*, {}, #, a bare NNNN), and one artifact is spelled with the same placeholders everywhere;
@@ -1353,8 +1353,8 @@ def check_contract(skills, report, root=ROOT):
             problem = f"{', '.join(owners[artifact_key(path)])} owns it now: remove the row"
         elif planned and planned.group(1) in built:
             problem = f"{planned.group(1)} is built: remove the row and declare the path in its outputs"
-        elif provided != "user" and not planned:
-            problem = f"\"Provided by\" is {provided!r}; it is user or planned: <skill>"
+        elif provided not in ("user", "runtime") and not planned:
+            problem = f"\"Provided by\" is {provided!r}; it is user, runtime or planned: <skill>"
         if problem:
             report.warn(LAYOUT, f"slot {path}: {problem}", "contract-inputs")
 

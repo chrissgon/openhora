@@ -149,6 +149,7 @@ ATT_WAITING_LINE: file #42 Ana Lima: /add 42 or /discard 42
 A_MESSAGING_APP: a messaging app
 BIDI_LEFT_OUT: A line with text-direction controls was left out.
 BODY_NOT_NAMED: The planning agent did not name a flow or a skill for request move the review
+BODY_VIDEO_DRAFT: A draft of the edit is ready: smaller and faster than the final video.\nWatch it on this computer's page, or on your phone when this app may send videos.\nIf it is right, render it. To change something, change the captions: a new draft is made.\nRender it when the draft is right.\n\nAnswer `continue` to render this draft, or change the captions or media to make a new one.
 BODY_VIDEO_REVIEW_NO_STILL: move, review words were transcribed.\n<beats> beats are below the match threshold.\nNo still was made for the face box.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again.
 BODY_VIDEO_REVIEW_NO_STILL_ONE: move, review words were transcribed.\n<beats> beats are below the match threshold.\nNo still was made for the face box.\n1 repeated take will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again.
 BODY_VIDEO_REVIEW_STILL: move, review words were transcribed.\n<beats> beats are below the match threshold.\nA still was made for the face box.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again.
@@ -295,12 +296,22 @@ CARD_VIDEO_ADVICE_CAPTION_ROOM_SMALL: Advice: Captions have yes px below the fac
 CARD_VIDEO_ADVICE_CARD_ROOM_SMALL: Advice: Cards have yes px above the face, less than the usual <default> px, so they may cover the face.
 CARD_VIDEO_ADVICE_DRAWN_BELOW_LINE: Advice: An animation draws below its line on yes frames (3 times).
 CARD_VIDEO_ADVICE_FACE_PIXELS_CHANGED: Advice: Something drawn changes the face: yes dB against the usual check of <default> dB.
+CARD_VIDEO_ADVICE_LUT_PICTURE_PROFILE: Advice: 3 pictures carry a colour profile the look does not convert, so their colours may differ from the video's.
 CARD_VIDEO_ADVICE_PIP_CARD_OVER_FACE: Advice: A picture card has yes px below the face, less than the usual <default> px, so it is drawn over the face.
 CARD_VIDEO_ADVICE_PUNCHES_OVER_DEFAULT: Advice: The script has yes zoom punches, more than the usual <default>.
 CARD_VIDEO_ADVICE_PUNCH_SHORT: Advice: A zoom punch lasts yes s, less than the usual <default> s.
 CARD_VIDEO_ADVICE_SPLIT_BAND_OVER_FACE: Advice: A split leaves yes px of caption band clear of the face, less than the usual <default> px, so the captions go over it.
 CARD_VIDEO_ADVICE_TEXT_OVER_DEFAULT: Advice: A text has yes characters, more than the <default> its animation was made for; it may be cut or shrink.
 CARD_VIDEO_ASSET: Picture: <slot>, notes.example, <licence>, sha256 0123456789abcdef
+CARD_VIDEO_AUDIO_COUNTS: Sound: <music> music, <effects> effects
+CARD_VIDEO_AUDIO_CREDITS: 3 sounds need a credit; the credit text is on this computer's page (sha256 0123456789abcdef)
+CARD_VIDEO_AUDIO_LICENCES: 3 sounds; their licences are on this computer's page (sha256 0123456789abcdef)
+CARD_VIDEO_AUDIO_LOUDNESS: Target loudness: <lufs> LUFS, <peak> dBTP
+CARD_VIDEO_AUDIO_MEASURED_DYNAMIC: Mix measured before the master: <lufs> LUFS, <peak> dBTP; the level could not be held with a constant gain
+CARD_VIDEO_AUDIO_MEASURED_LIMITED: Mix measured before the master: <lufs> LUFS, <peak> dBTP; the master applied a constant gain and a peak limiter
+CARD_VIDEO_AUDIO_MEASURED_LINEAR: Mix measured before the master: <lufs> LUFS, <peak> dBTP; the master applied a constant gain
+CARD_VIDEO_AUDIO_MEASURED_SILENT: Mix measured before the master: silent, no gain was applied
+CARD_VIDEO_AUDIO_WARNING: Warning: see you soon
 CARD_VIDEO_BLOCK: Animation block: 42 0123456789abcdef
 CARD_VIDEO_CLOSING: Approving marks this exact file downloadable. Nothing is published.
 CARD_VIDEO_COVER: Cover: Ana Lima, sha256 0123456789abcdef
@@ -309,8 +320,10 @@ CARD_VIDEO_DIGEST: Delivery document sha256 <digest>
 CARD_VIDEO_FILE: Video: Ana Lima, <mb> MB, <seconds> s, sha256 0123456789abcdef
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_OVERLAP: Left out of the video: 42, effect, another colour change covers it
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_SHORT: Left out of the video: 42, effect, the colour change is too short
+CARD_VIDEO_LEFT_OUT_EFFECT_LUT_GRADE_OVERLAP: Left out of the video: 42, effect, another look covers it
 CARD_VIDEO_LEFT_OUT_EFFECT_PUNCH_CAPPED: Left out of the video: 42, effect, the zoom would not get any closer than the shot already is
 CARD_VIDEO_LEFT_OUT_EFFECT_PUNCH_SHORT: Left out of the video: 42, effect, the zoom is too short
+CARD_VIDEO_LEFT_OUT_EFFECT_SFX_BEAT_DROPPED: Left out of the video: 42, effect, the scene it was placed on was left out
 CARD_VIDEO_LEFT_OUT_EFFECT_TRANSITION_BEAT_DROPPED: Left out of the video: 42, effect, the scene it opened was left out
 CARD_VIDEO_LEFT_OUT_EFFECT_TRANSITION_OVERLAP: Left out of the video: 42, effect, another transition covers it
 CARD_VIDEO_LEFT_OUT_PICTURE_OVERLAP: Left out of the video: 42, picture, another scene starts at the same time
@@ -327,6 +340,12 @@ CARD_VIDEO_NO_PREVIEW: no preview
 CARD_VIDEO_PLATFORM: Platform: social-x
 CARD_VIDEO_POST: Post: <post>
 CARD_VIDEO_PREVIEW: preview 0123456789abcdef, made from <origin>
+CARD_VIDEO_RENDER_SCAN_FOUND: Read by the computer in the video, not drawn by the edit: <texts> text lines and <qr> QR codes. Open the delivery to see them.
+CARD_VIDEO_RENDER_SCAN_KINDS: QR codes by kind: links <link>, actions <action>, text see you soon, not readable <unreadable>.
+CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_IMAGE_NOT_BUILT: The video was not checked for text and QR codes the edit did not draw: the reader is not set up on this computer.
+CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_FAILED: The video was not checked for text and QR codes the edit did not draw: the reading failed.
+CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_TIMEOUT: The video was not checked for text and QR codes the edit did not draw: the reading took too long.
+CARD_VIDEO_RENDER_SCAN_PARTIAL: The reading of the video stopped before its end.
 CARD_VIDEO_SCAN_CLEAN: <slot>: no text or QR code found.
 CARD_VIDEO_SCAN_FAILED: These pictures were not checked for text or QR codes (the file is too large). You can still approve them.
 CARD_VIDEO_SCAN_HEADING: Checked on this computer for text and QR codes:
@@ -1086,6 +1105,7 @@ TITLE_ROUTE_UNRECOGNISED: The route was not recognised
 TITLE_TODO_ADD: Tasks: add a task
 TITLE_TODO_DONE: Tasks: complete a task
 TITLE_VIDEO_DELIVER: Deliver the video
+TITLE_VIDEO_DRAFT: Look at the draft
 TITLE_VIDEO_MAKE: Make the video
 TITLE_VIDEO_REVIEW: Check the captions
 TODO_API_OFF: I cannot read Google Tasks: the Google Tasks API is not enabled in the Google Cloud project the platform uses.
@@ -1169,16 +1189,75 @@ USAGE_FORGET: Usage: /forget <n>
 USAGE_REJECT: Usage: /reject <id> [note]
 USAGE_RELEASE: Usage: /release <id>
 VID_AMBIGUOUS: "<wrong>" is in the captions more than once. Add a word before or after it.
+VID_AUDIO_FETCHED: The listen copy of <candidate> is ready. Listen to it, then keep it to put it in the audio library.
+VID_AUDIO_FETCH_PREVIEW: Candidate <candidate> will be downloaded from notes.example, at most <mib> MiB, and made a listen copy. Nothing is kept in the audio library until you keep it.
+VID_AUDIO_FIND_PREVIEW: These words will be sent to <sources> to look for a sound (plan): move, review. Nothing is sent until you confirm.
+VID_AUDIO_FOUND: <found> sounds found; fetch one to listen to it, then keep it.
+VID_AUDIO_LINE_MUSIC: Music: 42, notes.example, licence: <licence>, sha256 0123456789abcdef
+VID_AUDIO_LINE_SFX: Sound effect: 42, notes.example, licence: <licence>, sha256 0123456789abcdef
+VID_AUDIO_NOT_APPROVED: Approve the sounds, or clear them, before you continue.
+VID_AUDIO_STARTER_ALL_HELD: Every starter sound is already in the audio library.
+VID_AUDIO_STARTER_DONE: <kept> of 4 starter sounds were added to the audio library.
+VID_AUDIO_STARTER_HINT: The starter set of sounds is not in the audio library yet: run this to fetch it: /pending
+VID_AUDIO_STARTER_NONE: There is no starter set of sounds yet.
+VID_AUDIO_STARTER_PREVIEW: 3 starter sounds will be downloaded from <sources>. They are free to use with no credit. Nothing is sent until you confirm.
+VID_CHECKLIST_ADVICE: Advice for the render: nothing here is checked or refused.
+VID_CHECKLIST_BACKGROUND: A plain background right behind the head: cards and captions come in over the background, and full shelves compete with them.
+VID_CHECKLIST_FACE: Face in the centre of the frame: the zoom and the cards are placed from the face, and a face in a corner loses room to them.
+VID_CHECKLIST_HANDS: Hands above the chest: the caption band sits just below the face, and gestures there compete with the text.
+VID_CHECKLIST_LIGHT: Strong light on the face, from the front: a dark face gets even darker under a colour filter and under the social networks' compression.
+VID_CHECKLIST_MESSAGE: Before your next recording, 3 things to check for the render (advice only: nothing is checked or refused):\n3
+VID_CHECKLIST_TITLE: Before you record
 VID_CLOUD_FAILED: The file could not be fetched from that link.
 VID_CLOUD_FETCHING: Fetching the file from Google Drive.
 VID_CLOUD_NOT_SHARED: The link did not give the file. Share it as "anyone with the link", or connect the Google account, then send the link again.
 VID_CLOUD_NO_LENGTH: Google Drive did not say the file's size, so it was not fetched. Upload it on the page opened on this computer.
 VID_CLOUD_TOO_LARGE: That file is larger than the media store takes (1 GiB, or the space left).
 VID_CUT: The rest of the captions is on the page.
+VID_DIRECT_BUTTON: Propose the edit
+VID_DIRECT_CANCELLED: Cancelled; nothing was applied.
+VID_DIRECT_CODE_CONFLICT: The review changed while the proposal was being put in; nothing was applied. Press the button again.
+VID_DIRECT_CODE_CREDENTIAL_IN_PROPOSAL: The proposal looks like it holds a password or a key; nothing was applied.
+VID_DIRECT_CODE_CREDENTIAL_IN_REVISE: Your words look like they hold a password or a key; they were not sent.
+VID_DIRECT_CODE_INVALID: The director's answer was not a proposal the checker could read; nothing was applied.
+VID_DIRECT_CODE_NOTHING_TO_REVISE: There is no proposal of the director to revise yet.
+VID_DIRECT_CODE_NOT_AT_REVIEW: The director works only while the video waits at the caption review.
+VID_DIRECT_CODE_NO_INTONATION: The intonation of this recording could not be computed on this computer, so the director cannot start.
+VID_DIRECT_CODE_RECORD_LOST: The edits were applied, but the director's marks and reasons could not be saved; the review holds the edits and shows no mark for them. Reload the review.
+VID_DIRECT_CODE_REVISE_BAD: Your words for the revision are one paragraph of 1 to 1000 characters, with no control character.
+VID_DIRECT_CODE_REVISE_CONFLICT: What the director put in earlier cannot be taken out as it stands; nothing was applied.
+VID_DIRECT_CODE_REVISE_TWICE: Give your words for the revision once: either in the text or in a file.
+VID_DIRECT_CODE_SKILL_MISSING: The video director skill is not in this checkout.
+VID_DIRECT_CODE_SKILL_UNFIT: The video director skill in this checkout is not the one this version runs.
+VID_DIRECT_DONE: The director's proposal is in the review: 3 changes you can edit or remove here. Nothing is approved for you.
+VID_DIRECT_ENVIRONMENT_OFF: The environment the director runs in is off; nothing was applied.
+VID_DIRECT_FAILED: The director did not finish; nothing was applied.
+VID_DIRECT_MARK_NEW: new text
+VID_DIRECT_MARK_OWN: from your script
+VID_DIRECT_MARK_SPOKEN: said in the video
+VID_DIRECT_NOT_APPLIED: 3 proposed changes were not applied; each says why.
+VID_DIRECT_REVISE_BUTTON: Ask for changes
+VID_DIRECT_SENT: Pressing this sends model-x, and that model's company, the words of your recording and when each was said, their intonation as closed words and numbers, the script of the post, four figures of your video identity, and the ids and descriptions of your sound library and your fonts. Never a picture, a frame or any audio. It runs up to 3 times, at most 15 minutes and <usd> dollars in all. Nothing is applied until it is in this review, where you can change or remove it.
+VID_DIRECT_SUPERVISED: This proposal comes from a skill that has no proven result yet. Read it with care.
+VID_DRAFT: The draft of the video (3.5 KiB), smaller and faster than the final one. Reply `continue` to render it, or send corrections as `word -> word`.
+VID_DRAFT_ON_PAGE: The draft is on this computer's page.
 VID_EDITED: Changed. The captions now read:\n\nmove, review
+VID_EDITED_DRAFT: Changed. A new draft will be made and sent to you.
+VID_EDITED_DRAFT_PAGE: Changed. A new draft will be made; it will be on this computer's page.
 VID_EDITED_GATE: Changed. The video will be rendered again and sent for a new approval.
 VID_FETCHING: Receiving the recording.
 VID_HOW: Reply continue when the captions are right, or correct them with one line per correction: wrong -> right.
+VID_LOOK_BLEACH_BYPASS: Bleach bypass
+VID_LOOK_BRIGHT_POP: Bright pop
+VID_LOOK_CLEAN_STUDIO: Clean studio
+VID_LOOK_COOL_TEAL: Cool teal
+VID_LOOK_DEEP_CONTRAST: Deep contrast
+VID_LOOK_MONO_CLEAN: Clean black and white
+VID_LOOK_MUTED_EDITORIAL: Muted editorial
+VID_LOOK_SKIN_SOFT: Soft skin
+VID_LOOK_SOFT_BOOST: Soft boost
+VID_LOOK_WARM_CINEMATIC: Warm cinematic
+VID_LOOK_WARM_DAYLIGHT: Warm daylight
 VID_NOT_FOUND: "<wrong>" is not in the captions. Copy the words as they are written.
 VID_NOT_STARTED: The video did not start. Open the page to see why.
 VID_NO_POST: No post with a script is ready for a video. Write the script first, then send the recording again.
@@ -1205,6 +1284,12 @@ VID_SCAN_EXPLAIN_LEFT_OUT: <slot>: its text was not sent, because the picture di
 VID_SCAN_EXPLAIN_NOTHING: There is no text or QR code found that can be explained.
 VID_SCAN_EXPLAIN_PREVIEW: The text found in the pictures listed here will be sent to model-x, the model that explains it, and to that model's company. Nothing else is sent: no picture, no frame, no search words and nothing of your recording.
 VID_SCAN_EXPLAIN_SUPERVISED: This explanation comes from a skill that has no proven result yet. Read it with care.
+VID_SCAN_RENDER_QR_ACTION: QR code that starts an action (<scheme>), at 13:00
+VID_SCAN_RENDER_QR_LINK: QR code with a link to <host>, at 13:00
+VID_SCAN_RENDER_QR_LINK_NO_HOST: QR code with a link, at 13:00
+VID_SCAN_RENDER_QR_TEXT: QR code that holds a text code, at 13:00
+VID_SCAN_RENDER_QR_UNREADABLE: A QR code was found that could not be read.
+VID_SCAN_RENDER_TEXT: Text read by the computer, not checked: "one line of text" at 13:00
 VID_STOCK_ASSET_SMALL: This picture is too small to show well; pick another one.
 VID_STOCK_ASSET_UNUSABLE: This file cannot be used; pick another one.
 VID_STOCK_CLIP_BLOCK: Only a cutaway can show a clip, and another block draws this slot. Pick a picture for this slot.

@@ -291,3 +291,117 @@ def test_the_dockerfile_passes_the_pin_to_the_script_and_never_uses_pip():
     assert code.index("_fetch_tool.py wheels /opt/fetcher/wheel-pin.json") > code.index('/opt/fetcher/yt-dlp') and code.index("wheels /opt/fetcher/wheel-pin.json") < code.index("COPY . /opt/fetcher/")
     assert "--expect-wheels /opt/fetcher/wheel-pin.json" in text and "python3-cffi-backend" not in text and "python3-certifi" not in text
     assert "ffmpeg python3 ca-certificates" in text and 'ENTRYPOINT ["python3", "-I", "/opt/fetcher/_fetcher_inner.py"]' in text and "USER 10001:10001" in text
+
+
+# --- the voice separator's pin (VQ-P7c) --------------------------------------------------------------------------------------------------
+
+
+def separator_filled(edit=None):
+    pin = json.loads(json.dumps(_fetcher_image.separator_pin(str(K.FETCHER))))
+    if edit:
+        edit(pin)
+    return pin
+
+
+def test_the_manifest_and_the_dockerignore_list_the_separator_pin_and_editing_it_changes_the_hash(tmp_path):
+    assert "separator-pin.json" in _fetcher_image.manifest(str(K.FETCHER))["files"]
+    assert "!separator-pin.json" in (K.FETCHER / ".dockerignore").read_text().split("\n")
+    folder = tmp_path / "f"
+    shutil.copytree(K.FETCHER, folder, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+    base = _fetcher_image.definition_hash(str(folder))
+    pin = json.loads((folder / "separator-pin.json").read_text())
+    (folder / "separator-pin.json").write_text(json.dumps(dict(pin, read_on="2099-01-01")))
+    assert _fetcher_image.definition_hash(str(folder)) != base
+
+
+def test_the_committed_separator_pin_is_the_one_the_maintainer_accepted_and_is_valid():
+    pin = _fetcher_image.separator_pin(str(K.FETCHER))
+    assert _fetcher_image.separator_pin_missing(pin) == [] and _fetcher_image.separator_pin_problem(pin) == ""
+    assert pin["tool"] == "deep-filter" and pin["version"] == "0.5.6" and pin["read_on"] == "2026-12-14" and pin["redirect_hosts"] == ["release-assets.githubusercontent.com"]
+    assert pin["assets"]["amd64"] == {"asset": "deep-filter-0.5.6-x86_64-unknown-linux-musl", "size": 36417296,
+                                     "url": "https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl",
+                                     "sha256": "70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da"}
+    assert pin["assets"]["arm64"] == {"asset": "deep-filter-0.5.6-aarch64-unknown-linux-gnu", "size": 39238496,
+                                     "url": "https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-aarch64-unknown-linux-gnu",
+                                     "sha256": "14e02a1c0028f3ca0bdf83b62b3336e56ba0556894ef295a95e8573f06557166"}
+    assert "MIT" in pin["licence"] and "Apache-2.0" in pin["licence"] and "no licence of their own" in pin["licence"] and "training data" in pin["licence"]
+    assert "hashed by the supervisor" in pin["source"] and "no digest" in pin["source"]
+
+
+@pytest.mark.parametrize("edit", [
+    lambda p: p.update(version="0.5"), lambda p: p.update(redirect_hosts=["Bad Host"]), lambda p: p["assets"].pop("arm64"), lambda p: p["assets"].update(riscv={}),
+    lambda p: p["assets"]["amd64"].update(extra=1), lambda p: p["assets"]["amd64"].update(url="http://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/"
+                                                                                   + p["assets"]["amd64"]["asset"]),
+    lambda p: p["assets"]["amd64"].update(url="https://elsewhere.example/v0.5.6/" + p["assets"]["amd64"]["asset"]),
+    lambda p: p["assets"]["amd64"].update(url="https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.5/" + p["assets"]["amd64"]["asset"]),
+    lambda p: p["assets"]["arm64"].update(size=0), lambda p: p["assets"]["arm64"].update(size=1 << 40), lambda p: p["assets"]["arm64"].update(sha256="zz"),
+    lambda p: p["assets"]["arm64"].update(asset="deep-filter-other")])
+def test_the_separator_pin_check_refuses_each_rule_broken_once(edit):
+    assert _fetcher_image.separator_pin_problem(separator_filled(edit)) != ""
+
+
+def test_a_separator_pin_with_nulls_lists_what_is_missing():
+    pin = separator_filled(lambda p: (p["assets"]["arm64"].update(sha256=None, size=0), p.update(read_on=None)))
+    assert _fetcher_image.separator_pin_missing(pin) == ["read_on", "assets.arm64.size", "assets.arm64.sha256"]
+    assert _fetcher_image.separator_pin_missing(separator_filled(lambda p: p["assets"].pop("amd64"))) == ["assets.amd64.asset", "assets.amd64.url", "assets.amd64.size", "assets.amd64.sha256"]
+
+
+def test_build_and_check_refuse_a_null_or_malformed_separator_pin_before_any_docker_call(tmp_path, monkeypatch):
+    world = K.World(tmp_path, monkeypatch)
+    (world.folder / "separator-pin.json").write_text(json.dumps(separator_filled(lambda p: p["assets"]["arm64"].update(sha256=None))))
+    for argv in (["--check"], ["build", "--confirmed"], ["build", "--dry-run"]):
+        code, out, err = K.run_main(argv)
+        assert (code, out) == (3, {"ok": False, "code": "pin_not_filled"}) and "separator.assets.arm64.sha256" in err, argv
+    (world.folder / "separator-pin.json").write_text(json.dumps(separator_filled(lambda p: p["assets"]["arm64"].update(sha256="zz"))))
+    for argv in (["--check"], ["build", "--confirmed"], ["build", "--dry-run"]):
+        assert K.run_main(argv)[:2] == (2, {"ok": False, "code": "pin_refused"}), argv
+    assert world.calls() == []
+
+
+def test_pin_show_reports_the_separator_pin(tmp_path, monkeypatch):
+    K.World(tmp_path, monkeypatch)
+    code, out, _ = K.run_main(["pin-show"])
+    assert code == 0 and out["separator"] == {"filled": True, "missing": [], "version": "0.5.6", "problem": ""}
+
+
+def separator_download(tmp_path, pin, arch, server_port=None):
+    pin_path = tmp_path / "separator-pin.json"
+    pin_path.write_text(json.dumps(pin))
+    dest = tmp_path / "deep-filter"
+    done = subprocess.run([sys.executable, "-I", str(SCRIPT), "separator", str(pin_path), arch, str(dest)], capture_output=True, text=True,
+                          env={"FETCHER_TEST": "1", "PATH": os.environ["PATH"]})
+    return done, dest
+
+
+def test_the_separator_of_each_architecture_is_downloaded_checked_and_an_unpinned_architecture_is_refused(tmp_path, server):
+    other = b"another binary\n" * 40
+    s = server({"/amd": (302, {"Location": "http://127.0.0.1:PORT/amd2"}, b""), "/amd2": (200, {}, PAYLOAD), "/arm": (200, {}, other)})
+    pin = {"tool": "deep-filter", "version": "0.5.6", "redirect_hosts": ["127.0.0.1"],
+           "assets": {"amd64": {"asset": "a", "url": "http://127.0.0.1:%d/amd" % s.port, "size": len(PAYLOAD), "sha256": DIGEST},
+                      "arm64": {"asset": "b", "url": "http://127.0.0.1:%d/arm" % s.port, "size": len(other), "sha256": hashlib.sha256(other).hexdigest()}}}
+    done, dest = separator_download(tmp_path, pin, "amd64")
+    assert done.returncode == 0 and dest.read_bytes() == PAYLOAD and (dest.stat().st_mode & 0o777) == 0o555
+    dest.chmod(0o755)
+    dest.unlink()
+    done, dest = separator_download(tmp_path, pin, "arm64")
+    assert done.returncode == 0 and dest.read_bytes() == other
+    dest.chmod(0o755)
+    dest.unlink()
+    for arch in ("s390x", "", "AMD64"):
+        done, dest = separator_download(tmp_path, pin, arch)
+        assert done.returncode == 1 and "arch_not_pinned" in done.stderr and not dest.exists(), arch
+    pin["assets"]["arm64"]["sha256"] = "0" * 64
+    done, dest = separator_download(tmp_path, pin, "arm64")
+    assert done.returncode == 1 and "sha256_differs_from_pin" in done.stderr and not dest.exists()
+    pin["assets"]["arm64"].update(sha256=hashlib.sha256(other).hexdigest(), size=len(other) + 1)
+    done, dest = separator_download(tmp_path, pin, "arm64")
+    assert done.returncode == 1 and "size_differs_from_pin" in done.stderr
+
+
+def test_the_dockerfile_downloads_the_separator_of_the_build_architecture_and_the_self_check_runs_it():
+    text = (K.FETCHER / "Dockerfile").read_text()
+    code = re.sub(r"#.*", "", text)
+    assert "ARG TARGETARCH" in code and '_fetch_tool.py separator /opt/fetcher/separator-pin.json "${TARGETARCH}" /opt/fetcher/deep-filter' in code
+    assert code.index("COPY separator-pin.json") < code.index("_fetch_tool.py separator") < code.index("COPY . /opt/fetcher/")
+    assert "--expect-separator /opt/fetcher/separator-pin.json" in code and "pip" not in code.lower().replace("pipe", "")
+    assert "deep-filter 0.5.6" in text and "DeepFilterNet3" in text and "separator-pin.json" in text.split("FROM ")[0], "the comment block says what is pinned and how"

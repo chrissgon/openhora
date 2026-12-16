@@ -49,6 +49,7 @@ import media_stock  # noqa: E402
 import ops_cancel  # noqa: E402
 import ops_contained  # noqa: E402
 import ops_core as core  # noqa: E402
+import ops_media_consent  # noqa: E402
 import ops_media_stock  # noqa: E402
 import ops_runs  # noqa: E402
 import ops_step_seams  # noqa: E402
@@ -309,6 +310,8 @@ def video_media_websearch(project: str, task_id, confirm=False, channel=None) ->
     if not sent:
         raise _fail("no_slots", "no slot has search words and the choice stock that the web search can serve: give a slot its words (slot_search) and choose stock for it")
     _check_slots(sent)
+    if ops_media_stock._director_words(store, rid, sent):      # VQ-P8e: words a model wrote from the recording go to a web search only with the consent for the transcript (decision P6)
+        ops_media_consent.require(ctx, ["transcript"])
     prompt = ops_runs.task_prompt(_render_prompt(sent), "", [])      # every value checked again; an empty task text leaves the plain request
     try:
         _scope()      # 4

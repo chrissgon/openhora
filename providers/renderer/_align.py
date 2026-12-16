@@ -91,6 +91,7 @@ def script_block(text: str) -> str:
 
 
 BEAT_KEYS = ("line", "role", "emphasis", "on-screen", "preset")
+DIRECTION_KEY = "direction"      # in the header or in a beat: a note for the director (mkt-social-copy 6.0.0); this module never reads its text
 
 
 def read_header(lines: list, vocab: dict) -> dict:
@@ -114,7 +115,7 @@ def read_header(lines: list, vocab: dict) -> dict:
 def read_script(text: str, vocab: dict) -> tuple:
     """(header, rows) of an already-checked post. rows: [{beat, line, role, emphasis, preset, params, slots}]; `params` holds the
     values with the main parameter under its own name (never `on-screen`); `slots` maps a slot parameter to its description;
-    role and emphasis are None when the beat has none. An unknown key, an undeclared parameter and a value outside a
+    role and emphasis are None when the beat has none. A `direction` line, in the header or in a beat, is dropped unread. An unknown key, an undeclared parameter and a value outside a
     closed list are refused."""
     script = script_section(vocab)
     beats, current, header_lines = [], None, []
@@ -127,6 +128,8 @@ def read_script(text: str, vocab: dict) -> tuple:
         if not m:
             raise Refusal("script_line", "post")
         key, value = m.group(1), (m.group(2) or "").strip()
+        if key == DIRECTION_KEY:
+            continue          # the person's words to the director, never spoken and never shown: dropped here, before anything reads the row
         if key == "beat":
             current = {"beat": len(beats) + 1, "fields": {}}
             beats.append(current)

@@ -73,6 +73,7 @@ disposition = 'attachment; filename="video-0123456789AB.mp4"';
 out.upper = (await api.videoDownload("abcdef012345", 7)).name;
 out.still = (await api.videoStill("abcdef012345", 7)).size;
 await api.videoCatalogue("abcdef012345");
+await api.videoChecklist("abcdef012345");      // VQ-P10c
 out.seen = seen;
 console.log(JSON.stringify(out));
 """
@@ -86,7 +87,7 @@ def test_each_of_the_nine_calls_sends_its_method_and_path_and_only_the_upload_se
     assert [(c["method"], c["url"]) for c in seen] == [
         ("GET", base + "/media"), ("POST", base + "/media"), ("POST", base + "/media"), ("POST", base + "/media"), ("POST", base + "/videos"),
         ("POST", base + "/videos/7/run"), ("GET", base + "/videos/7/captions"), ("POST", base + "/videos/7/captions"), ("GET", base + "/videos/7/download"),
-        ("GET", base + "/videos/7/download"), ("GET", base + "/videos/7/download"), ("GET", base + "/videos/7/still"), ("GET", base + "/video-catalogue")]
+        ("GET", base + "/videos/7/download"), ("GET", base + "/videos/7/download"), ("GET", base + "/videos/7/still"), ("GET", base + "/video-catalogue"), ("GET", base + "/video-checklist")]
     assert [c["type"] for c in seen[1:4]] == ["video/mp4", "video/quicktime", "application/octet-stream"]
     assert all(c["blob"] and c["text"] is None for c in seen[1:4]), "the recording is the body itself, never JSON"
     assert json.loads(seen[4]["text"]) == {"media_id": "a1b2c3d4e5f60718", "post": "docs/marketing/content/launch-day.md"} and seen[4]["type"] == "application/json"
@@ -106,7 +107,7 @@ def test_every_call_is_a_route_of_the_service_with_the_same_method(tmp_path):
         found = service.match(call["method"], call["url"])
         assert found is not None, call
         ops_of[(call["method"], found[0]["op"])] = True
-    assert {op for _, op in ops_of} == {"media-list", "media-in", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue"}
+    assert {op for _, op in ops_of} == {"media-list", "media-in", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-checklist"}
     assert all(service.match("POST", "/api/v1/projects/abcdef012345" + tail) is not None for tail in ("/media", "/videos", "/videos/7/run", "/videos/7/captions"))
 
 
@@ -117,7 +118,7 @@ import * as m from "@JS@/views/lobby-video-model.js";
 import * as d from "@JS@/cards/deliver.js";
 
 const out = {};
-const pend = [{ id: 50, kind: "question", task_id: 5 }, { id: 51, kind: "effect", task_id: 6 }, { id: 52, kind: "plan", task_id: 8 }];
+const pend = [{ id: 50, kind: "question", task_id: 5 }, { id: 51, kind: "effect", task_id: 6 }, { id: 52, kind: "plan", task_id: 8 }, { id: 53, kind: "question", task_id: 9, title: "Look at the draft" }];
 const rec = (extra) => ({ raw_kept: true, delivered_at: null, task: 1, task_state: "done", ...extra });
 out.states = {
   done: m.stateOf(rec({ delivered_at: "2026-10-01T09:30:00Z" }), pend),
@@ -127,6 +128,7 @@ out.states = {
   ready: m.stateOf(rec({ task_state: "ready" }), pend),
   running: m.stateOf(rec({ task_state: "running" }), pend),
   review: m.stateOf(rec({ task: 5, task_state: "waiting" }), pend),
+  draft: m.stateOf(rec({ task: 9, task_state: "waiting" }), pend),
   deliver: m.stateOf(rec({ task: 6, task_state: "waiting" }), pend),
   waiting: m.stateOf(rec({ task: 8, task_state: "waiting" }), pend),
   waitingNoRow: m.stateOf(rec({ task: 9, task_state: "waiting" }), []),
@@ -154,9 +156,9 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_the_model_names_each_state_the_posts_the_size_limit_and_the_loopback_hosts(tmp_path):
     got = run_node(tmp_path, MODEL)
-    assert got["states"] == {"done": "done", "doneAndRemoved": "done", "removed": "removed", "none": "none", "ready": "ready", "running": "running", "review": "review", "deliver": "deliver",
+    assert got["states"] == {"done": "done", "doneAndRemoved": "done", "removed": "removed", "none": "none", "ready": "ready", "running": "running", "review": "review", "draft": "draft", "deliver": "deliver",
                              "waiting": "waiting", "waitingNoRow": "waiting", "finished": "finished", "failed": "failed", "cancelled": "cancelled", "unknown": "unknown"}
-    assert sorted(got["texts"]) == sorted(["none", "ready", "running", "review", "deliver", "waiting", "done", "finished", "failed", "cancelled", "removed", "unknown"])
+    assert sorted(got["texts"]) == sorted(["none", "ready", "running", "review", "draft", "deliver", "waiting", "done", "finished", "failed", "cancelled", "removed", "unknown"])
     assert got["posts"] == ["docs/marketing/content/aster-2.md", "docs/marketing/content/launch-day.md"]
     assert got["postsOther"] == [[], [], []]
     assert got["problem"] == ["The file is empty.", None, None, "A recording is at most 1 GiB.", "The file is empty."]
@@ -212,6 +214,7 @@ const api = {
   videoNew: async (p, media, post) => { calls.push(["videoNew", p, media, post]); if (refuse) throw Object.assign(new Error(refuse), { name: "ApiError", status: 409 }); return { job: 11 }; },
   videoRun: async (p, id) => { calls.push(["videoRun", p, id]); return { job: 12 }; },
   pollJob: async (id) => { calls.push(["pollJob", id]); return pollAnswer; },
+  videoChecklist: async () => { calls.push(["videoChecklist"]); return { version: 1, title: "Before you record", items: ["a", "b", "c", "d"], advice: "Advice." }; },      // VQ-P10c
   videoDownload: async (p, id) => { calls.push(["videoDownload", p, id]); return { blob: new Blob(["v"]), name: "video-0123456789ab.mp4" }; },
 };
 let host = "127.0.0.1";
@@ -467,6 +470,7 @@ out.listOther = (await get(`/projects/${other}/media`)).body;
 out.captions = (await get(`/projects/${shop}/videos/900/captions`)).body;
 out.captionsOther = (await get(`/projects/${shop}/videos/901/captions`)).status;
 out.catalogue = (await get(`/projects/${shop}/video-catalogue`)).body;
+out.checklist = (await get(`/projects/${shop}/video-checklist`)).body;      // VQ-P10c
 const refusals = {};
 for (const [label, answer] of [["still", await get(`/projects/${shop}/videos/900/still`)], ["download", await get(`/projects/${shop}/videos/900/download`)], ["upload", await post(`/projects/${shop}/media`)],
   ["new", await post(`/projects/${shop}/videos`, { media_id: "a1b2c3d4e5f60718", post: "docs/marketing/content/x.md" })], ["run", await post(`/projects/${shop}/videos/900/run`)],
@@ -515,6 +519,8 @@ def test_the_demos_three_answers_have_only_keys_the_real_operations_give_and_eve
                               "animations": len(view["animations"])}
     assert sorted(w for c in view["chunks"] for w in c["words"]) == [w["index"] for w in view["words"]]
     within(got["catalogue"], real["catalogue"], "catalogue")
+    within(got["checklist"], sk(ops.video_checklist(path)), "checklist")      # VQ-P10c
+    assert set(got["checklist"]) == set(ops.video_checklist(path)) and got["checklist"]["items"] == ops.video_checklist(path)["items"] and got["checklist"]["text"] == ops.video_checklist(path)["text"]
     assert [b["name"] for b in got["catalogue"]["blocks"] if not b["addable"]] == ["oh:cutaway"] and got["catalogue"]["blocks"][0]["why"] == "slot"
     for label, answer in got["refusals"].items():
         assert answer[:2] == [409, "refused"] and "not part of the demo" in answer[2], label
@@ -523,7 +529,7 @@ def test_the_demos_three_answers_have_only_keys_the_real_operations_give_and_eve
 # --- text only -----------------------------------------------------------------------------------------------------------------------------
 
 def test_the_new_modules_are_text_only_store_nothing_and_name_no_host():
-    for name in ("views/lobby-videos.js", "views/lobby-video-model.js", "cards/deliver.js"):
+    for name in ("views/lobby-videos.js", "views/lobby-video-model.js", "views/video-checklist.js", "cards/deliver.js"):
         source = (JS / name).read_text(encoding="utf-8")
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|localStorage|sessionStorage|\.style\b|cssText|https?://", source), name
         assert not re.search(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b|\b(?:rgba?|hsla?)\(", source), name
@@ -534,6 +540,6 @@ def test_the_new_modules_are_text_only_store_nothing_and_name_no_host():
 
 @needs_node
 def test_node_check_passes_on_the_new_modules():
-    for name in ("views/lobby-videos.js", "views/lobby-video-model.js", "cards/deliver.js", "api.js", "floor/cards.js"):
+    for name in ("views/lobby-videos.js", "views/lobby-video-model.js", "views/video-checklist.js", "cards/deliver.js", "api.js", "floor/cards.js"):
         done = subprocess.run([NODE, "--check", str(JS / name)], capture_output=True, text=True, timeout=60)
         assert done.returncode == 0, f"{name}: {done.stderr}"

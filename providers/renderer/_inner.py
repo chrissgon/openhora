@@ -8,14 +8,19 @@ only writable mount) and /scratch (memory-backed), with no network.
   base     --transcript T --analysis A --out EDL ...           the code-generated base edit list
   align    --post FILE --transcript T --checker SCRIPT --vocabulary V --out BEATS ...   the beats, aligned
   check    --edl EDL --beats BEATS --vocabulary V [--platform-file F]        schema, bounds, hardening, credential shapes
-  render   --edl EDL --beats BEATS --in VIDEO --out DIR --platform-file F --vocabulary V ...    the video
+  render   --edl EDL --beats BEATS --in VIDEO --out DIR --platform-file F --vocabulary V [--audio ITEM=FILE --audio-sha256 ITEM=HEX]...    the video
+  draft    --edl EDL --beats BEATS --in VIDEO --out DIR --vocabulary V [--audio ITEM=FILE --audio-sha256 ITEM=HEX]...   the same edit, smaller and cheaper (VQ-P11): draft-<sha12>.mp4, no platform file
+  draft-verify --in MP4 --sha256 H --expect-frames N --expect-fps F --audio yes|no   a finished draft against the draft profile
   storyboard (--post FILE --checker SCRIPT | --beat FILE) --vocabulary V --out DIR   a still per beat and a contact sheet, no recording
   verify   --in MP4 --platform-file F --sha256 H [--expect-seconds S]   a finished render against the platform's spec
   preview  --in MP4 --sha256 H --out FILE.mp4             a 720x1280 copy of a finished render, at most 15 MiB, one encoder thread
   cover    --in MP4 --offset-ms N --out PNG                  one frame of a render
+  audio-normalise --in FILE --out DIR       one audio file (WAV, FLAC, Ogg, MP3, M4A) as the library's form: audio-<sha12>.wav, PCM 16-bit 48 kHz stereo, at most 600 s (VQ-P5)
   asset-sheet --asset ROW:COL=FILE ... --mode preview|full [--fps N] --out DIR   the pictures and clips to pick from, checked and tiled; in full mode normalised too
   scan     --asset SLOT=FILE ... --size SLOT=WxH ... [--lang eng+por+spa]   the text and the QR codes in the normalised pictures and clips of a media set (a warning, never a refusal)
-  still    --in VIDEO --at-ms N --out PNG                    one frame of a recording, framed as the render frames it (1080x1920)
+  scan     --render MP4 --sha256 H --declared FILE [--lang eng+por+spa]     the same in a finished render, what the edit draws taken away (VQ-P9b; a warning, never a refusal)
+  still    --in VIDEO --at-ms N --out PNG [--look ID]        one frame of a recording, framed as the render frames it (1080x1920)
+  grade-picture --in PNG|MP4 --look ID --out PNG             one approved picture (a clip's first frame) through a look, as the render grades a followed cutaway (VQ-P10b)
   admit-check (--entry FILE --component-dir DIR | --port hf:NAME) --vocabulary V --blocks DIR --blocks-sha256 H --scratch DIR [--jobs N]   the determinism test of a candidate
            HyperFrames block, or of one of our own ports of the staged blocks (three forward runs and one reverse run per sample, each in a fresh browser, identical frame hashes; the exact gates; the font check)
   selfcheck                                  the versions of what the image holds, and that each tool starts
@@ -44,6 +49,7 @@ import _advice  # noqa: E402
 import _align  # noqa: E402
 import _asset_sheet  # noqa: E402
 import _assets  # noqa: E402
+import _audio  # noqa: E402
 import _blocks  # noqa: E402
 import _edl  # noqa: E402
 import _media  # noqa: E402
@@ -57,8 +63,10 @@ EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_NOT_CONFIGURED = 0, 1, 2, 3
 REQUIRED_ENCODERS = ("libx264", "aac", "png")
 REQUIRED_FILTERS = ("overlay", "alphamerge", "geq", "setparams", "concat", "trim", "atrim", "split", "scale", "crop", "fps",
                     "silencedetect", "aformat", "asplit", "aecho", "volume", "amix",
+                    "sidechaincompress", "loudnorm", "adelay", "apad", "aloop", "ebur128", "aresample", "afade",      # the sound mix (VQ-P5): the bed's duck, the master, the effects' delays, the loop
                     "lutrgb", "gblur", "blend", "mix", "rgbashift",
-                    "colorchannelmixer")      # asides' echo (the four before); the transitions' chains (the five before the last); the blurred shot's colour matrix (the last, P4b)
+                    "colorchannelmixer",      # asides' echo (the four before); the transitions' chains (the five before the last); the blurred shot's colour matrix (P4b)
+                    "lut3d", "transpose", "hflip", "vflip")      # the looks' cubes (lut3d, VQ-P10a), and the orientation a graded picture is turned upright by (the three after it)
 
 
 class Usage(Exception):
@@ -261,15 +269,45 @@ def verb_render(args) -> dict:
     browser = {"path": None} if args.dry_run else {"path": browser_path(args)}
     asset_files = {slot_key(k): v for k, v in pairs(args.asset, "--asset").items()}
     asset_hashes = {slot_key(k): v for k, v in pairs(args.asset_sha256, "--asset-sha256").items()}
+    audio_files, audio_hashes = pairs(args.audio, "--audio"), pairs(args.audio_sha256, "--audio-sha256")
     if (args.cover_out is None) != (args.cover_offset_ms is None):
         raise Usage("--cover-out and --cover-offset-ms go together")
     if (args.vendor or args.hf_registry) and os.environ.get("RENDERER_TEST") != "1":
         raise Usage("--vendor and --hf-registry are for the tests: the image's folders are the only ones a render reads")
     return _render.render(edl_path=args.edl, beats_path=args.beats, src=args.input, out=args.out, platform_path=args.platform_file,
-                          vocabulary_path=args.vocabulary, asset_files=asset_files, asset_sha256s=asset_hashes, ffmpeg=ffmpeg,
+                          vocabulary_path=args.vocabulary, asset_files=asset_files, asset_sha256s=asset_hashes, audio_files=audio_files, audio_sha256s=audio_hashes, ffmpeg=ffmpeg,
                           ffprobe=ffprobe, browser=browser, jobs=args.jobs, dry_run=args.dry_run, time_limit=args.time_limit,
                           cover_out=args.cover_out, cover_offset_ms=args.cover_offset_ms, scratch=args.scratch,
                           blocks_dir=args.blocks, blocks_sha256=args.blocks_sha256, vendor=args.vendor, hf_registry=args.hf_registry)
+
+
+def verb_draft(args) -> dict:
+    """The draft (VQ-P11): `render`'s documents, checks, timeline, sound and answer at the profile of renderer-presets.json `draft`, with no platform file and no cover, written as `draft-<sha12>.mp4`."""
+    import _render
+    ffmpeg, ffprobe = tools(args)
+    browser = {"path": None} if args.dry_run else {"path": browser_path(args)}
+    asset_files = {slot_key(k): v for k, v in pairs(args.asset, "--asset").items()}
+    asset_hashes = {slot_key(k): v for k, v in pairs(args.asset_sha256, "--asset-sha256").items()}
+    audio_files, audio_hashes = pairs(args.audio, "--audio"), pairs(args.audio_sha256, "--audio-sha256")
+    if (args.vendor or args.hf_registry) and os.environ.get("RENDERER_TEST") != "1":
+        raise Usage("--vendor and --hf-registry are for the tests: the image's folders are the only ones a draft reads")
+    return _render.render(edl_path=args.edl, beats_path=args.beats, src=args.input, out=args.out, platform_path=args.platform_file, profile="draft",
+                          vocabulary_path=args.vocabulary, asset_files=asset_files, asset_sha256s=asset_hashes, audio_files=audio_files, audio_sha256s=audio_hashes, ffmpeg=ffmpeg,
+                          ffprobe=ffprobe, browser=browser, jobs=args.jobs, dry_run=args.dry_run, time_limit=args.time_limit, scratch=args.scratch,
+                          blocks_dir=args.blocks, blocks_sha256=args.blocks_sha256, vendor=args.vendor, hf_registry=args.hf_registry)
+
+
+def verb_draft_verify(args) -> dict:
+    """Check a finished draft from outside the container that made it: its sha256 is the one the draft reported, and one ffprobe run finds it inside the draft profile (size, the
+    render's frame rate and frame count, H.264 high yuv420p, bt709 tags, AAC 48 kHz stereo exactly when the recording has sound). Refusals: `render_differs`, `draft_spec`."""
+    ffmpeg, ffprobe = tools(args)
+    if _media.sha256_file(args.input) != args.sha256:
+        raise Refusal("render_differs", "draft")
+    spec = _media.draft_settings(load_data())
+    verdict = _media.check_draft(ffprobe, args.input, spec, frames=args.expect_frames, fps=args.expect_fps, has_audio=args.audio == "yes")
+    if verdict["failures"]:
+        raise Refusal("draft_spec", ",".join(verdict["failures"]))
+    return {"ok": True, "sha256": args.sha256, "output": verdict["facts"]}
 
 
 def verb_storyboard(args) -> dict:
@@ -335,6 +373,12 @@ def verb_asset_sheet(args) -> dict:
     return _asset_sheet.asset_sheet(items=pairs(args.asset, "--asset"), mode=args.mode, out_dir=args.out, ffmpeg=ffmpeg, ffprobe=ffprobe, fps=args.fps)
 
 
+def verb_audio_normalise(args) -> dict:
+    """The audio file `--in` checked and written into `--out` as `audio-<sha12>.wav` (`_audio.audio_normalise`). The host checks the answer again."""
+    ffmpeg, ffprobe = tools(args)
+    return _audio.audio_normalise(source=args.input, out_dir=args.out, ffmpeg=ffmpeg, ffprobe=ffprobe, max_bytes=load_data()["limits"]["audio_input_max_bytes"])
+
+
 def verb_cover(args) -> dict:
     ffmpeg, ffprobe = tools(args)
     facts = _media.probe(ffprobe, args.input)
@@ -348,7 +392,23 @@ def verb_still(args) -> dict:
     if facts["duration"] > data["limits"]["input_seconds_max"]:
         raise Refusal("input_too_long", "input")
     frame = data["frame"]
-    return dict(_output.make_still(ffmpeg, args.input, args.out, args.at_ms, facts, (frame["width"], frame["height"])), ok=True)
+    look = getattr(args, "look", None)
+    if look is not None:      # the look the frame is drawn through (VQ-P10a): a look of the presets, and the presets' bounds
+        if look not in (data.get("lut_grades") or {}).get("looks", {}):
+            raise Refusal("bad_lut_grade", "look")
+        _edl.check_lut_grade_config(data)
+    return dict(_output.make_still(ffmpeg, args.input, args.out, args.at_ms, facts, (frame["width"], frame["height"]), look=look, cfg=data["lut_grades"] if look is not None else None), ok=True)
+
+
+def verb_grade_picture(args) -> dict:
+    """One approved picture of the media set (`--in`, a PNG or an MP4 clip) graded by the look `--look`, written to `--out` as one PNG (`_output.make_graded_picture`): the render's own
+    pass for a followed cutaway, the cube alone. The host checks the answer again."""
+    ffmpeg, _ = tools(args)
+    data = load_data()
+    if args.look not in (data.get("lut_grades") or {}).get("looks", {}):
+        raise Refusal("bad_lut_grade", "look")
+    _edl.check_lut_grade_config(data)
+    return dict(_output.make_graded_picture(ffmpeg, args.input, args.out, args.look, data["lut_grades"], data["limits"]), ok=True)
 
 
 def verb_verify(args) -> dict:
@@ -362,6 +422,9 @@ def verb_verify(args) -> dict:
     verdict = _media.check_output(ffprobe, args.input, platform)
     failures = list(verdict["failures"])
     facts = verdict["facts"]
+    frame = load_data()["frame"]
+    if facts and (facts.get("width"), facts.get("height")) != (frame["width"], frame["height"]) and "size" not in failures:
+        failures.append("size")      # a render is the frame's size whatever a platform's spec allows: a draft, renamed, fails here
     if facts and facts.get("color") != ["bt709", "bt709", "bt709", "tv"]:
         failures.append("color_tags")
     if facts and args.expect_seconds is not None and abs(facts["duration"] - args.expect_seconds) > 0.3:
@@ -413,9 +476,16 @@ def verb_preview(args) -> dict:
 
 
 def verb_scan(args) -> dict:
-    """Read the text and the QR codes of the normalised pictures and clips `--asset SLOT=FILE` (`_scan.py`); `--size SLOT=WxH` is each one's size. No recording, no network."""
-    ffmpeg, _ = tools(args)
+    """Read the text and the QR codes of the normalised pictures and clips `--asset SLOT=FILE` (`_scan.py`); `--size SLOT=WxH` is each one's size. Or, with
+    `--render MP4 --sha256 H --declared FILE` (VQ-P9b), of a finished render, the text the edit draws taken away (`_scan.scan_render`). No network."""
+    if args.render and (args.asset or args.size):
+        raise Usage("scan takes --asset or --render, not both")
+    ffmpeg, ffprobe = tools(args)
     try:
+        if args.render:
+            if not args.declared or not args.sha256:
+                raise Usage("scan --render takes --sha256 and --declared")
+            return _scan.scan_render(render=args.render, sha256=args.sha256, declared=args.declared, lang=args.lang, ffmpeg=ffmpeg, ffprobe=ffprobe)
         return _scan.scan(assets=args.asset, sizes=args.size, lang=args.lang, ffmpeg=ffmpeg)
     except Refusal as err:
         if err.code == "not_ready":
@@ -533,6 +603,9 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--asset", action="append", metavar="SLOT=FILE", help="a normalised picture or clip, named asset-<sha12>.png or .mp4 (at most 6)")
     sp.add_argument("--size", action="append", metavar="SLOT=WxH", help="the width and height of that file, from the media set")
     sp.add_argument("--lang", default=_scan.DEFAULT_LANG, help="Tesseract's languages joined by +; their data must be installed")
+    sp.add_argument("--render", help="a finished render (an MP4) to read instead of --asset: VQ-P9b")
+    sp.add_argument("--sha256", help="the render's sha256, as the host hashed it (with --render)")
+    sp.add_argument("--declared", help="the declared file the host wrote from the edit list and the beats (with --render)")
     sp = sub.add_parser("analyse")
     common(sp)
     sp.add_argument("--in", dest="input", required=True)
@@ -586,6 +659,8 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--vocabulary", required=True)
     sp.add_argument("--asset", action="append", metavar="SLOT=FILE")
     sp.add_argument("--asset-sha256", action="append", metavar="SLOT=HEX")
+    sp.add_argument("--audio", action="append", metavar="ITEM=FILE", help="a library file the edit list's `audio` section names, as audio-normalise wrote it")
+    sp.add_argument("--audio-sha256", action="append", metavar="ITEM=HEX")
     sp.add_argument("--jobs", type=int, default=3)
     sp.add_argument("--dry-run", action="store_true")
     sp.add_argument("--time-limit", type=int)
@@ -596,6 +671,33 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--blocks-sha256", help="the sha256 of the staged pins.json, computed by the host on its copy")
     sp.add_argument("--vendor", help="the folder of the runtime and GSAP of an admitted block (the image's; another folder only when RENDERER_TEST=1)")
     sp.add_argument("--hf-registry", help="the folder of the registry files of an admitted block (the image's; another folder only when RENDERER_TEST=1)")
+    sp = sub.add_parser("draft")
+    common(sp, browser=True)
+    sp.add_argument("--platform-file", help="used by the render's document checks only (platform_has_no_video, longer_than_platform, fps_outside_platform); never for the output")
+    sp.add_argument("--edl", required=True)
+    sp.add_argument("--beats", required=True)
+    sp.add_argument("--in", dest="input", required=True)
+    sp.add_argument("--out", required=True)
+    sp.add_argument("--vocabulary", required=True)
+    sp.add_argument("--asset", action="append", metavar="SLOT=FILE")
+    sp.add_argument("--asset-sha256", action="append", metavar="SLOT=HEX")
+    sp.add_argument("--audio", action="append", metavar="ITEM=FILE", help="a library file the edit list's `audio` section names, as audio-normalise wrote it")
+    sp.add_argument("--audio-sha256", action="append", metavar="ITEM=HEX")
+    sp.add_argument("--jobs", type=int, default=3)
+    sp.add_argument("--dry-run", action="store_true")
+    sp.add_argument("--time-limit", type=int)
+    sp.add_argument("--scratch", help="where the frames and work files go (memory-backed in the container)")
+    sp.add_argument("--blocks", default=_blocks.BLOCKS_DIR, help="the staged blocks folder (default: the one next to this file)")
+    sp.add_argument("--blocks-sha256", help="the sha256 of the staged pins.json, computed by the host on its copy")
+    sp.add_argument("--vendor", help="the folder of the runtime and GSAP of an admitted block (the image's; another folder only when RENDERER_TEST=1)")
+    sp.add_argument("--hf-registry", help="the folder of the registry files of an admitted block (the image's; another folder only when RENDERER_TEST=1)")
+    sp = sub.add_parser("draft-verify")
+    common(sp)
+    sp.add_argument("--in", dest="input", required=True)
+    sp.add_argument("--sha256", required=True)
+    sp.add_argument("--expect-frames", type=int, required=True)
+    sp.add_argument("--expect-fps", type=float, required=True)
+    sp.add_argument("--audio", required=True, choices=("yes", "no"))
     sp = sub.add_parser("admit-check")
     common(sp, browser=True)
     sp.add_argument("--entry", help="the candidate allowlist entry as JSON, with `samples` and `served_sha256`, no `determinism`")
@@ -639,6 +741,10 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--mode", required=True, choices=("preview", "full"))
     sp.add_argument("--fps", default=str(_media.CLIP_FPS_DEFAULT), help="the constant frame rate a clip is written at in full mode, 24 to 60")
     sp.add_argument("--out", required=True, help="the folder that gets sheet.png and, in full mode, asset-<sha12>.png (or .mp4 for a clip)")
+    sp = sub.add_parser("audio-normalise")
+    common(sp)
+    sp.add_argument("--in", dest="input", required=True, help="one audio file (WAV, FLAC, Ogg, MP3 or M4A, told from its first bytes)")
+    sp.add_argument("--out", required=True, help="the folder that gets audio-<sha12>.wav")
     sp = sub.add_parser("cover")
     common(sp)
     sp.add_argument("--in", dest="input", required=True)
@@ -649,13 +755,19 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--in", dest="input", required=True)
     sp.add_argument("--at-ms", type=int, required=True)
     sp.add_argument("--out", required=True)
+    sp.add_argument("--look", help="the id of a look of renderer-presets.json's lut_grades: the frame goes through it as the render draws it")
+    sp = sub.add_parser("grade-picture")
+    common(sp)
+    sp.add_argument("--in", dest="input", required=True)
+    sp.add_argument("--look", required=True)
+    sp.add_argument("--out", required=True)
     return p
 
 
 VERBS = {"verify": verb_verify, "selfcheck": verb_selfcheck, "analyse": verb_analyse, "base": verb_base, "align": verb_align, "check": verb_check_documents,
-         "render": verb_render, "storyboard": verb_storyboard, "cover": verb_cover, "still": verb_still,
-         "preview": verb_preview, "asset-sheet": verb_asset_sheet, "scan": verb_scan,
-         "admit-check": verb_admit_check}
+         "render": verb_render, "draft": verb_draft, "draft-verify": verb_draft_verify, "storyboard": verb_storyboard, "cover": verb_cover, "still": verb_still,
+         "preview": verb_preview, "asset-sheet": verb_asset_sheet, "audio-normalise": verb_audio_normalise, "scan": verb_scan,
+         "grade-picture": verb_grade_picture, "admit-check": verb_admit_check}
 
 
 def write_result(path, obj) -> None:

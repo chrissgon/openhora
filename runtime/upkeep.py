@@ -36,9 +36,16 @@ What it does, once an hour at most (UPKEEP_EVERY_SECONDS; `<data_dir>/upkeep.jso
      task's lock is held by a live process is kept.
   3c. The reference store (decision 15). `<data_dir>/references/<id>/` holds a reference video's details, subtitles and measured facts: removed 30 days after the
      reference was added; a `video.*` file or a `.fetch-*` folder older than an hour (a crash between a fetch and the video's deletion) and a folder with no record
-     after a day go too (`references.purge`).
+     after a day go too (`references.purge`). Then the copies of the facts that `reference-export` made in `<project>/.workbench-local/video/facts/`: a copy whose
+     reference is gone from the store is removed, and so is a file there with no copy's name older than a day; the part reports them as `exports_removed`.
   3d. A storyboard folder `<data_dir>/media/storyboards/<key>/` (V5-1: the stills of a post's script, no
      recording and no transcript) is removed 30 days after its last use (its modification time, touched by each replay), in the same part as 3b.
+  3e. A recording's words in a contained run (VQ-P8b). A run bound to a recording (`ops_media_recording.bind`) has the marker `path_rule.RECORDING_MARKER` in its folder `contained-runs/<n>/`; the files it
+     was given are in its `cwd`, and, because the lab gives every attempt its own git repository, in that repository's objects too. The caller removes the run's `cwd` whole when the run ends (`unbind`), and a pass
+     removes the `cwd` of the run folder and of each earlier attempt's folder (`failed-<n>`, `early-end-<n>`, `paused-<n>`, `before-resume-<n>`) from any marked folder whose marker is older than RECORDING_COPY_DAYS (1),
+     whatever `run_retention_days` says; `outputs/`, the prompt and the marker stay, and the part `runs` reports `recording_copies` (and `recording_problems` for a folder it could not clear). A folder `<data_dir>/prepared/contained-<n>/` (where `bind` writes the two files before a run) untouched for PREPARED_DAYS (1) is removed in the same pass (`prepared_removed`). The age of a marked run is the marker's, not
+     the folder's, which a model in the run can set ahead; and a time in the future is read as now in `newest_mtime`. What is not
+     caught: the lab's temporary root (`$TMPDIR/eval-*/case`, which holds the case and its `.git` while a run is in progress: a SIGKILL or a power loss leaves it for the OS's temp cleaning), and the run's stream log, `outputs/stream.jsonl` (what the model read), which stays with the run folder for `run_retention_days`; the caller removes the whole folder when it can.
   4. Orphan containers, by runtime/orphans.py, in its conservative mode only: a run container that has ended, a key proxy whose run
      container is gone, a network nothing of its run is on, past 30 minutes. A running run container is never removed by a pass; the
      explicit command `python3 runtime/upkeep.py containers --include-running` is the one way, for a stuck one older than 6 hours.
@@ -55,6 +62,7 @@ Standard library only. Runs on Python 3.9: python3 runtime/upkeep.py --help
 from __future__ import annotations
 
 import datetime
+import errno
 import fcntl
 import json
 import os
@@ -70,6 +78,7 @@ import lab  # noqa: E402  (the same folder: the lab facade's container tool)
 import media  # noqa: E402  (the same folder: the store of the recordings and its retention)
 import media_stock  # noqa: E402  (the same folder: the credits records of the media sets, kept a year)
 import orphans  # noqa: E402  (the same folder: the sweep of orphan containers)
+import path_rule  # noqa: E402  (the same folder: the closed path of a recording's copy in a run)
 import references  # noqa: E402  (the same folder: the store of the reference videos and its retention)
 import sources  # noqa: E402  (the same folder: the sources folder, its lease and its lock)
 
@@ -81,6 +90,9 @@ FINISHED = ("done", "cancelled")           # the states of a task that cannot ru
 CONTAINERS_ENV = "OPENHORA_UPKEEP_CONTAINERS"   # `off`: the sweep of orphan containers is skipped
 DAY = 86400.0
 STORYBOARD_FOLDERS, STORYBOARD_DAYS = ("media", "storyboards"), 30       # a drawn storyboard (V5-1) is kept 30 days from its last use
+RECORDING_COPY_DAYS = 1      # VQ-P8b: the age, from its marker, at which the net clears a marked contained run's `cwd` (a recording's transcript and intonation, and the run's git objects). The caller removes it when the run ends; this is the net for a crash, run at the dispatcher's round (at most hourly), so "a day" is the first round after a day
+PREPARED_DIR, PREPARED_PREFIX, PREPARED_DAYS = "prepared", "contained-", 1      # VQ-P8b: `<data_dir>/prepared/contained-<n>/` holds the files written for one contained run (`ops_media_recording.bind` writes a recording's words there); its caller removes it in a `finally`, and a folder a crash left goes after a day: it is written only by the runtime, on the host, and never read by a run, so a day is far longer than any run
+ATTEMPT_FOLDER = re.compile(r"(?:failed|early-end|paused|before-resume)-[0-9]+")      # what the lab sets aside beside <run>/cwd (the lab's KEPT_PREFIXES, reached through lab.py)
 STORYBOARD_KEY = re.compile(r"[0-9a-f]{16}")
 
 
@@ -139,9 +151,134 @@ def remove_in(parent_fd: int, name: str) -> bool:
         return False
 
 
-def newest_mtime(parent_fd: int, name: str, info) -> float:
-    """The newest modification time of a folder and of its entries (not deeper): a run writes its outputs there."""
-    newest = info.st_mtime
+NOTHING_THERE = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)      # the only errors that mean "nothing of ours here": a folder that is missing, not a folder, or a link
+
+
+def _remove_copy_below(base_fd: int, dry_run: bool = False):
+    """(removed, clean): `.workbench-local/video/recording` below the folder `base_fd`, each level opened without following a link; a link in its place is unlinked, never entered.
+    Only a level that is missing, is not a folder or is a link means "nothing of ours"; any other error (a folder that cannot be opened) is not clean."""
+    fd = os.dup(base_fd)
+    try:
+        for part in path_rule.RECORDING_DIR.split("/")[:-1]:
+            try:
+                nxt = _open_dir(fd, part)
+            except OSError as e:
+                return (0, True) if e.errno in NOTHING_THERE else (0, False)
+            except Exception:
+                return 0, False      # "not the folder that was looked at"
+            os.close(fd)
+            fd = nxt
+        leaf = path_rule.RECORDING_DIR.rsplit("/", 1)[1]
+        try:
+            os.stat(leaf, dir_fd=fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return 0, True
+        except OSError:
+            return 0, False
+        if dry_run:
+            return 1, True
+        return (1, True) if remove_in(fd, leaf) else (0, False)
+    finally:
+        os.close(fd)
+
+
+def _clear_part(fd: int, dry_run: bool, whole: bool):
+    """(removed, clean) for one folder of a run (the run folder or the folder of an earlier attempt): the recording's folder below it, and, with `whole`, its `cwd` whole (`.git` included)."""
+    removed, clean = _remove_copy_below(fd, dry_run)
+    if whole:
+        try:
+            os.stat("cwd", dir_fd=fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            clean = False
+        else:
+            if dry_run:
+                removed += 1
+            elif remove_in(fd, "cwd"):
+                removed += 1
+            else:
+                clean = False
+    return removed, clean
+
+
+def remove_recording_copies_in(parent_fd: int, name: str, info=None, dry_run: bool = False, whole: bool = True):
+    """Remove what a bound run holds of a recording's words from the run folder `name` of `parent_fd` (opened from the descriptor, never by path; `info`, the lstat taken before, is checked): its `cwd`
+    whole (the run's own git objects hold the files, so the folder goes and not only the files), and the same in each folder of an earlier attempt (`failed-<n>`, `early-end-<n>`, `paused-<n>`,
+    `before-resume-<n>`). `outputs/`, the prompt and the marker stay. Never follows a link. Returns (how many were removed, True when nothing is left); with `dry_run`, how many there are."""
+    try:
+        top = _open_dir(parent_fd, name, info)
+    except OSError as e:
+        return (0, True) if e.errno in NOTHING_THERE else (0, False)
+    except Exception:
+        return 0, False
+    removed, clean, opened = 0, True, [top]
+    try:
+        names = sorted(n for n in os.listdir(top) if ATTEMPT_FOLDER.fullmatch(n))
+        parts = [top]
+        for attempt in names:
+            try:
+                sub = _open_dir(top, attempt)
+            except OSError as e:
+                if e.errno not in NOTHING_THERE:
+                    clean = False
+                continue
+            except Exception:
+                clean = False
+                continue
+            opened.append(sub)
+            parts.append(sub)
+        for fd in parts:
+            n, ok = _clear_part(fd, dry_run, whole)
+            removed, clean = removed + n, clean and ok
+    finally:
+        for fd in opened:
+            os.close(fd)
+    return removed, clean
+
+
+def remove_recording_copies(folder: str, dry_run: bool = False, whole: bool = True):
+    """`remove_recording_copies_in` for a folder named by its path: the parent is opened without following a link, then the folder from it. Safe on a folder that does not exist (nothing to remove) and when called twice."""
+    parent, name = os.path.split(os.path.abspath(folder))
+    try:
+        pfd = os.open(parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    except OSError as e:
+        return (0, True) if e.errno in NOTHING_THERE else (0, False)
+    try:
+        return remove_recording_copies_in(pfd, name, None, dry_run, whole)
+    finally:
+        os.close(pfd)
+
+
+def recording_marked(parent_fd: int, name: str):
+    """The modification time of the marker `ops_contained.execute` wrote in the run folder `name` for a run bound to a recording (read with lstat: a regular file, not a link), or None when it has none."""
+    try:
+        sub = _open_dir(parent_fd, name)
+    except Exception:
+        return None
+    try:
+        info = os.stat(path_rule.RECORDING_MARKER, dir_fd=sub, follow_symlinks=False)
+        return info.st_mtime if stat.S_ISREG(info.st_mode) else None
+    except OSError:
+        return None
+    finally:
+        os.close(sub)
+
+
+FUTURE_SKEW_SECONDS = 3600      # a time this far ahead of the clock is a clock's drift and counts as now; one further ahead is not a time a run's files can have
+
+
+def _stamp_of(value: float, now: float) -> float:
+    """A modification time as the retention reads it: one in the future beyond FUTURE_SKEW_SECONDS counts for nothing (0.0)."""
+    return 0.0 if value > now + FUTURE_SKEW_SECONDS else min(value, now)
+
+
+def newest_mtime(parent_fd: int, name: str, info, now=None) -> float:
+    """The newest modification time of a folder and of its entries (not deeper): a run writes its outputs there. A time in the future (beyond FUTURE_SKEW_SECONDS of `now`, default the clock) is ignored: a
+    model in a run can set any time on the files of its case (`touch -d 2036-01-01 .`) and a rename keeps it, so reading it as the newest would hold the run's retention off for good, and reading it as
+    `now` would hold it off at every pass."""
+    now = time.time() if now is None else now
+    newest = _stamp_of(info.st_mtime, now)
     try:
         sub = _open_dir(parent_fd, name, info)
     except OSError:
@@ -149,7 +286,7 @@ def newest_mtime(parent_fd: int, name: str, info) -> float:
     try:
         for child in os.listdir(sub):
             try:
-                newest = max(newest, os.stat(child, dir_fd=sub, follow_symlinks=False).st_mtime)
+                newest = max(newest, _stamp_of(os.stat(child, dir_fd=sub, follow_symlinks=False).st_mtime, now))
             except OSError:
                 continue
     finally:
@@ -194,6 +331,7 @@ def sweep_runs(ctx: dict, *, now: float, days: int, dry_run: bool = False) -> di
     try:
         for base, numbered in ((RUNS_DIR, True), (CONTAINED_DIR, False)):
             _sweep_base(ctx, base_fd, base, numbered, now, days, dry_run, out)
+        _sweep_prepared(base_fd, now, dry_run, out)
     finally:
         os.close(base_fd)
     return out
@@ -218,7 +356,16 @@ def _sweep_base(ctx, data_fd, base: str, store_rows: bool, now: float, days: int
                 continue
             if not stat.S_ISDIR(info.st_mode):
                 continue   # a link or a stray file is not a run folder, and is not followed
-            if now - newest_mtime(base_fd, name, info) < days * DAY:
+            newest = newest_mtime(base_fd, name, info, now)
+            marked = recording_marked(base_fd, name) if not store_rows else None      # the age of a marked run is the marker's: the runtime wrote it where the model never reaches, and never rewrites it
+            if marked is not None and now - marked >= RECORDING_COPY_DAYS * DAY:
+                # a run bound to a recording (VQ-P8b): its caller removes the run's `cwd` when the run ends; this is the net for a crash. `outputs/` and the marker stay.
+                removed, clean = remove_recording_copies_in(base_fd, name, info, dry_run)
+                if removed:
+                    out.setdefault("recording_copies", []).append(path)
+                if not clean:
+                    out.setdefault("recording_problems", []).append(path)
+            if now - newest < days * DAY:
                 continue
             why = _live(ctx, name, open_runs) if store_rows else None
             if why is None and not store_rows and name == newest_number:
@@ -231,6 +378,36 @@ def _sweep_base(ctx, data_fd, base: str, store_rows: bool, now: float, days: int
                 out["removed"].append(path)
             else:
                 out["kept"].append({"path": path, "why": "it could not be removed completely"})
+    finally:
+        os.close(base_fd)
+
+
+def _sweep_prepared(data_fd: int, now: float, dry_run: bool, out: dict) -> None:
+    """Remove the folders `<data_dir>/prepared/contained-*` that nothing touched for PREPARED_DAYS (a crash left them: the caller removes its own in a `finally`). Opened from the data folder's descriptor
+    with O_NOFOLLOW, a link is neither entered nor followed (it is unlinked, as `remove_in` does); the folders of the other runs (`prepared/<run id>/`) are not this rule's. Listed in `out["prepared_removed"]`; one that could not be removed completely in `out["prepared_problems"]`."""
+    try:
+        before = os.stat(PREPARED_DIR, dir_fd=data_fd, follow_symlinks=False)
+        base_fd = _open_dir(data_fd, PREPARED_DIR, before)
+    except OSError:
+        return
+    try:
+        for name in sorted(os.listdir(base_fd)):
+            if not name.startswith(PREPARED_PREFIX):
+                continue
+            try:
+                info = os.stat(name, dir_fd=base_fd, follow_symlinks=False)
+            except OSError:
+                continue
+            if stat.S_ISDIR(info.st_mode):
+                newest = newest_mtime(base_fd, name, info, now)
+            else:
+                newest = min(info.st_mtime, now)
+            if now - newest < PREPARED_DAYS * DAY:
+                continue
+            if dry_run or remove_in(base_fd, name):
+                out.setdefault("prepared_removed", []).append(os.path.join(PREPARED_DIR, name))
+            else:
+                out.setdefault("prepared_problems", []).append(os.path.join(PREPARED_DIR, name))
     finally:
         os.close(base_fd)
 
@@ -403,7 +580,7 @@ def _sweep_attachment_folder(data_fd: int, name: str, keep: set, now: float, dry
                 info = os.stat(entry, dir_fd=folder_fd, follow_symlinks=False)
             except OSError:
                 continue
-            newest = newest_mtime(folder_fd, entry, info) if stat.S_ISDIR(info.st_mode) else info.st_mtime
+            newest = newest_mtime(folder_fd, entry, info, now) if stat.S_ISDIR(info.st_mode) else info.st_mtime
             if now - newest < attachments.INCOMING_KEPT_SECONDS:
                 continue
             if dry_run or remove_in(folder_fd, entry):
@@ -418,10 +595,20 @@ def _sweep_attachment_folder(data_fd: int, name: str, keep: set, now: float, dry
 # --- 3b. the media store (decision 12) ---------------------------------------------------------------------------------------
 
 
+def _render_pending(ctx: dict, task_id) -> bool:
+    """Whether a video task has made its draft and has not saved its render as done (VQ-P11-2): a process that died between the render and its save resumes needing the draft and the word on it, so the
+    retention does not sweep them yet. A task that cannot be read, or has no step state, is not pending."""
+    try:
+        found = (ctx["store"].task_get(ctx["conn"], int(task_id)).get("step_state") or {}).get("steps") or {}
+    except Exception:      # an unreadable task is swept as before
+        return False
+    return (found.get("draft") or {}).get("status") == "done" and (found.get("render") or {}).get("status") != "done"
+
+
 def sweep_media(ctx: dict, *, now: float) -> dict:
     """The retention of the media store (decision 12, runtime/media.py): purge what is due, never a recording whose task is running."""
     data_dir = ctx["cfg"]["data_dir"]
-    done = media.purge(data_dir, now=now, busy=lambda task_id: task_lock_held(data_dir, task_id))
+    done = media.purge(data_dir, now=now, busy=lambda task_id: task_lock_held(data_dir, task_id), render_pending=lambda task_id: _render_pending(ctx, task_id))
     done["removed"] = list(done["removed"]) + sweep_storyboards(data_dir, now=now)
     credits = media_stock.purge_credits(data_dir, now=now)      # V9b-3a, limit L77: the credits records last written a year ago
     done["removed"] += [{"credits": "record", "what": "all"} for _ in range(credits)]
@@ -457,8 +644,42 @@ def sweep_storyboards(data_dir: str, *, now: float) -> list:
 
 def sweep_references(ctx: dict, *, now: float) -> dict:
     """The retention of the reference store (runtime/references.py `purge`): a reference 30 days after it was added, a `video.*` or a `.fetch-*` folder older than an
-    hour, a folder with no record after a day."""
-    return references.purge(ctx["cfg"]["data_dir"], now=now)
+    hour, a folder with no record after a day. Then the copies `reference-export` made in the project: one whose reference is no longer in the store goes, and
+    a file there that is not a copy's name goes after a day. `exports_removed` counts them."""
+    out = references.purge(ctx["cfg"]["data_dir"], now=now)
+    out["exports_removed"] = _sweep_exports(ctx, now=now)
+    return out
+
+
+EXPORT_COPY = re.compile(r"[0-9a-f]{16}\.json")
+
+
+def _sweep_exports(ctx: dict, *, now: float) -> int:
+    """Remove, under `<project>/.workbench-local/video/facts/`, each `<16 hex>.json` whose id is not a reference of the store and each other file older than a
+    day (a crash's temporary file). Files only, by their own name, never through a symbolic link; a folder is left alone."""
+    folder = os.path.join(ctx["cfg"]["project"], ".workbench-local", "video", "facts")
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return 0
+    live = {r["id"] for r in references.records(ctx["cfg"]["data_dir"])}
+    removed = 0
+    for name in sorted(names):
+        path = os.path.join(folder, name)
+        try:
+            info = os.lstat(path)
+            if stat.S_ISDIR(info.st_mode):
+                continue
+            if EXPORT_COPY.fullmatch(name):
+                if name[:-5] in live:
+                    continue
+            elif now - info.st_mtime < DAY:
+                continue
+            os.unlink(path)
+            removed += 1
+        except OSError:
+            continue
+    return removed
 
 
 # --- 4. the whole pass -------------------------------------------------------------------------------------------------------

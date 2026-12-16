@@ -81,9 +81,10 @@ Where: **repo** is this repository, **data** is the provider's data folder on th
 | `scheduler:job` | `scheduler/` | `launchd.py` | `--check`, `schedule`, `list`, `cancel`, `resolve`, `run` |
 | `scheduler:job` | `scheduler/` | `systemd.py` | `--check`, `schedule`, `list`, `cancel`, `resolve`, `run` |
 | `store:runtime` | `store/` | `sqlite.py` | `--check`, `init`, `cursor-get`, `cursor-set`, `cursor-clear`, `event-add`, `event-next`, `event-done`, `run-start`, `run-end`, `runs`, `inbox-add`, `inbox-list`, `inbox-resolve`, `action-add`, `actions`, `action-count`, `export` |
-| `transcriber:speech` | `transcriber/` | `whispercpp.py` | `--check`, `models`, `build`, `reap`, `transcribe` |
-| `renderer:video` | `renderer/` | `ffmpeg.py` | `--check`, `build`, `pin-browser`, `reap`, `pin-blocks`, `block-params`, `admit-block`, `render`, `storyboard` |
+| `transcriber:speech` | `transcriber/` | `whispercpp.py` | `--check`, `models`, `build`, `reap`, `transcribe`, `prosody` |
+| `renderer:video` | `renderer/` | `ffmpeg.py` | `--check`, `build`, `pin-browser`, `reap`, `pin-blocks`, `block-params`, `admit-block`, `render`, `draft`, `storyboard` |
 | `fetcher:video` | `fetcher/` | `ytdlp.py` | `--check`, `pin-show`, `pin-latest`, `pin-raise`, `build`, `reap`, `fetch`, `measure` |
+| `stock:media` | `stock/` | `freesound.py` | `search`, `fetch` |
 | `stock:media` | `stock/` | `openverse.py` | `search`, `fetch` |
 | `stock:media` | `stock/` | `pexels.py` | `search`, `fetch` |
 | `stock:media` | `stock/` | `web.py` | `preview`, `fetch` |

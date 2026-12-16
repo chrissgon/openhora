@@ -199,6 +199,7 @@ button.wb-cr-word { cursor: pointer; }
 .wb-cr-field, .wb-cr-form select, .wb-cr-tools input { max-width: 100%; min-width: 0; }
 .wb-cr-problem { color: var(--wb-ink-error); }
 .wb-cr-still { max-width: 100%; height: auto; border-radius: var(--pui-radius); }
+.wb-cr-look-still { max-width: 160px; }
 .wb-cr-actions, .wb-cr-footer { display: flex; flex-wrap: wrap; gap: 6px; }
 .wb-cr-footer { align-items: center; justify-content: flex-end; }
 

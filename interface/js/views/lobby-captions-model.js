@@ -81,6 +81,55 @@ export function addAnimation(block, params, sel) {
   return { op: "animation", block, params, word_from: sel.from, word_to: sel.to };
 }
 
+/** Set the look of the whole video (VQ-P10b). */
+export function gradeEdit(look) {
+  return { op: "grade", look };
+}
+
+/** Clear the look of the whole video. */
+export function clearGradeEdit() {
+  return { op: "grade", clear: true };
+}
+
+/** A look over the selected words. */
+export function gradeSpanEdit(look, sel) {
+  return { op: "grade", look, word_from: sel.from, word_to: sel.to };
+}
+
+/** Remove one look span. */
+export function removeGradeEdit(id) {
+  return { op: "grade", id, clear: true };
+}
+
+/** Make a cutaway follow (true) or not follow (false) the look of its words. */
+export function slotGradeEdit(slot, follow) {
+  return { op: "slot_grade", slot, follow: Boolean(follow) };
+}
+
+const isId = (v) => typeof v === "string" && /^[a-z0-9-]{1,32}$/.test(v);
+const isName = (v) => typeof v === "string" && /^still-[0-9a-f]{12}\.png$/.test(v);
+
+/**
+ * What the looks section draws, from `view.looks` of captions-read: {video: the look id of the whole video or null, available: [{id, name}] in the renderer's order, spans: [{id, look, name,
+ * wordFrom, wordTo, lost}], stills: null or {face, looks: {id: file name}, slots: {slot: file name}}}. Only strings of the closed shapes, whole numbers and booleans are kept.
+ */
+export function looksView(view) {
+  const l = view && typeof view === "object" && view.looks && typeof view.looks === "object" ? view.looks : {};
+  const available = (Array.isArray(l.available) ? l.available : []).filter((a) => a && isId(a.id)).map((a) => ({ id: a.id, name: typeof a.name === "string" && a.name ? a.name : a.id }));
+  const nameOf = (id) => (available.find((a) => a.id === id) || { name: id }).name;
+  const int = (v) => (Number.isInteger(v) ? v : null);
+  const spans = (Array.isArray(l.spans) ? l.spans : []).filter((s) => s && typeof s.id === "string" && isId(s.look)).map((s) => ({
+    id: s.id, look: s.look, name: nameOf(s.look), wordFrom: int(s.word_from), wordTo: int(s.word_to), lost: s.lost === true,
+  }));
+  const raw = l.stills && typeof l.stills === "object" ? l.stills : null;
+  let stills = null;
+  if (raw && isName(raw.face)) {
+    const pick = (map, key) => Object.fromEntries(Object.entries(map && typeof map === "object" ? map : {}).filter(([k, v]) => key(k) && isName(v)));
+    stills = { face: raw.face, looks: pick(raw.looks, isId), slots: pick(raw.slots, (k) => typeof k === "string" && k.length > 0 && k.length <= 64) };
+  }
+  return { video: isId(l.video) ? l.video : null, available, spans, stills };
+}
+
 const FIELD_TYPES = Object.freeze(["text", "choice", "number", "icon", "color"]);
 
 /**
@@ -181,7 +230,33 @@ export function wordsText(words, from, to) {
 
 /** True when the dialog may send an edit: only at the review or at the delivery card; a null mode is read-only. */
 export function canEdit(mode) {
-  return mode === "review" || mode === "gate";
+  return mode === "review" || mode === "gate" || mode === "draft";
+}
+
+// ---- the draft of the edit (package VQ-P11-2) -------------------------------------------------------------------------------------------------------------------------------
+export const DRAFT_LABEL = "draft: smaller and faster than the final video; changes are asked here";
+export const DRAFT_LAN = "The draft is watched and approved on this computer's own page (127.0.0.1) only.";
+export const DRAFT_AGAIN_LINE = "The captions changed: the old draft was deleted. Make a new draft to look at it again.";
+
+export const DRAFT_STALE_LINE = "A newer draft was made: the draft you were looking at is not the current one. The new draft is shown; look at it, then render it.";
+
+/** The sha256 of the bytes of a Blob, as 64 lowercase hex characters, or "" when this page cannot compute it (then nothing is approved): what the person looked at, and what "Render it" approves. */
+export async function blobSha256(blob) {
+  try {
+    const bytes = await blob.arrayBuffer();
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch (e) {
+    return "";
+  }
+}
+
+/** The line under the draft: its size and length, from the service's own numbers (only numbers are kept), or "" when the view holds no draft. */
+export function draftLine(draft) {
+  if (!draft || typeof draft !== "object") return "";
+  const seconds = typeof draft.seconds === "number" && draft.seconds > 0 ? `${Math.round(draft.seconds * 10) / 10} s` : "";
+  const size = typeof draft.size === "number" && draft.size > 0 ? `${(draft.size / 1048576).toFixed(1)} MiB` : "";
+  return [seconds, size].filter(Boolean).join(", ");
 }
 
 // ---- the media set (package V9b-3a): the words for a slot's pictures, the picks, and the layouts an animation can add -------------------------------------------------------------
@@ -222,7 +297,7 @@ export function clearPickEdit(slot) {
 export function stockSlots(view) {
   return (view && Array.isArray(view.slots) ? view.slots : []).map((s) => ({
     slot: s.slot, description: s.description || "", kind: s.type, choice: s.choice || null, search: s.search || "", want: s.want || "image", pick: s.pick || null, file: s.file || null,
-    layout: Boolean(s.animation),
+    layout: Boolean(s.animation), follow: s.follow === true, look: typeof s.look === "string" ? s.look : null,
   }));
 }
 
@@ -294,6 +369,25 @@ export function explainView(explained) {
   return { available: Boolean(explained.available), button: text(explained.button), by: text(explained.by), slots };
 }
 
+/** The director's part of the caption review (VQ-P8e), from the `director` of the review's read: whether the button "Propose the edit" is offered, its label and the sentence that says what it sends, to which model and
+ *  at most how much, whether a revision may be asked for, the note that the skill is not proven, for each row the director created that is still there its mark (as the label the service gave) and its reason, and the
+ *  edits that could not be applied (the op, a closed code and a field). Only strings are kept; every value is drawn as text, never as markup. An empty director when there is none. */
+export function directorView(director) {
+  const d = director && typeof director === "object" ? director : {};
+  const text = (v) => (typeof v === "string" ? v : "");
+  const labels = d.mark_labels && typeof d.mark_labels === "object" ? d.mark_labels : {};
+  const items = {};
+  for (const [id, row] of Object.entries(d.items && typeof d.items === "object" ? d.items : {})) {
+    if (!row || typeof row !== "object") continue;
+    const mark = typeof row.mark === "string" && typeof labels[row.mark] === "string" ? labels[row.mark] : "";
+    items[id] = { mark, why: text(row.why) };
+  }
+  const left = (Array.isArray(d.not_applied) ? d.not_applied : []).filter((n) => n && typeof n.op === "string")
+    .map((n) => `${n.op}: ${text(n.code)}${n.field ? " " + text(n.field) : ""}`);
+  return { available: d.available === true, button: text(d.button) || "Propose the edit", sent: text(d.sent), revisable: d.revisable === true, reviseButton: text(d.revise_button) || "Ask for changes",
+    note: text(d.supervised_note), items, notApplied: left };
+}
+
 /** What would be sent to the model that explains the text found (P9-a3), from `video-media-scan-explain` without `confirm`: the sentence that says what goes to whom, the label of the button that sends it, the lines
  *  that would be sent for each slot (the exact strings, drawn as quotations), the slots left out with their sentence, and the note that the skill is not proven. Only strings are kept; null when there is none. */
 export function explainPreviewView(preview) {
@@ -315,4 +409,72 @@ export function scanView(scan) {
   const lines = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x) : []);
   const rows = (Array.isArray(scan.rows) ? scan.rows : []).filter((r) => r && typeof r.sentence === "string").map((r) => ({ sentence: r.sentence, quote: lines(r.quote) }));
   return { state: text(scan.state), heading: text(scan.heading), scope: text(scan.scope), quoteLabel: text(scan.quote_label), rows, cleanLines: lines(scan.clean_lines) };
+}
+
+// --- the sounds of a video (VQ-P5-2): the person's own music and sound effects, chosen from the project's audio library ---
+
+/** The kinds of event that can have a sound effect, in the order the page shows them (= the `event` of the `audio_event` edit). */
+export const AUDIO_EVENTS = ["cut", "card", "keyword", "transition"];
+
+/** The bed of the video: a music item of the library, or null to take it away. */
+export function audioBedEdit(item) {
+  return { op: "audio_bed", item: item || null };
+}
+
+/** The sound effect of one kind of event: an item of the library, or null for none. */
+export function audioEventEdit(event, item) {
+  return { op: "audio_event", event, item: item || null };
+}
+
+/** Take an added sound effect away. */
+export function audioSfxRemoveEdit(id) {
+  return { op: "audio_sfx_remove", id };
+}
+
+/** The sound block of the captions view as the page draws it: the bed, the effect of each event, the added effects and the library by kind. Only strings and numbers are kept; a view
+ *  with no `audio` block (an older answer) reads as no choice and an empty library. */
+export function soundView(audio) {
+  const a = audio && typeof audio === "object" ? audio : {};
+  const text = (v) => (typeof v === "string" ? v : "");
+  const items = (list) => (Array.isArray(list) ? list : []).filter((i) => i && typeof i.id === "string")
+    .map((i) => ({ id: i.id, seconds: typeof i.seconds === "number" ? i.seconds : null, licence: text(i.licence) }));
+  const lib = a.library && typeof a.library === "object" ? a.library : {};
+  const events = a.events && typeof a.events === "object" ? a.events : {};
+  return {
+    bed: a.bed && typeof a.bed.item === "string" ? { item: a.bed.item, missing: Boolean(a.bed.missing) } : null,
+    events: AUDIO_EVENTS.map((event) => ({ event, item: events[event] && typeof events[event].item === "string" ? events[event].item : "", missing: Boolean(events[event] && events[event].missing) })),
+    sfx: (Array.isArray(a.sfx) ? a.sfx : []).filter((r) => r && typeof r.id === "string").map((r) => ({ id: r.id, item: text(r.item), word: Number.isInteger(r.word) ? r.word : null,
+      beat: Number.isInteger(r.beat) ? r.beat : null, missing: Boolean(r.missing), lost: Boolean(r.lost) })),
+    music: items(lib.music),
+    effects: items(lib.sfx),
+  };
+}
+
+/** The words of one sound a search found (VQ-P5-3b): the handle, the title, the author, the licence, the length and the source, as text. Everything comes from a source's answer, so each part is
+ *  read as a string or a number and drawn as text, never as a link. */
+export function soundCandidateLine(c) {
+  const k = c && typeof c === "object" ? c : {};
+  const text = (v) => (typeof v === "string" ? v : "");
+  const seconds = typeof k.seconds === "number" ? ` ${Math.round(k.seconds * 10) / 10} s,` : "";
+  const by = text(k.author) ? ` by ${text(k.author)},` : "";
+  return `${text(k.candidate)}: "${text(k.title)}"${by} ${text(k.licence)},${seconds} from ${text(k.source)}`;
+}
+
+/** The sentences a source asks to be shown with its sounds: one per source, each as text (the answer's `warnings` rows). */
+export function soundWarnings(warnings) {
+  return (Array.isArray(warnings) ? warnings : []).filter((w) => w && typeof w.warning === "string" && w.warning)
+    .map((w) => `${typeof w.source === "string" ? w.source : "source"}: ${w.warning}`);
+}
+
+/** The words for a source that refused a search (the answer's `refused` rows: the source's name and one closed code). `not_ready` is a source whose key or terms are not set up. */
+const REFUSAL_WORDS = { not_ready: "not set up yet (no key, or its terms are not read)", timeout: "took too long to answer", usage: "refused these words", failed: "did not answer" };
+export function soundRefusals(refused) {
+  return (Array.isArray(refused) ? refused : []).filter((r) => r && typeof r.source === "string" && typeof r.code === "string")
+    .map((r) => `${r.source}: ${REFUSAL_WORDS[r.code] || "did not answer"}`);
+}
+
+/** What the page says when the library is empty: the terminal's `audio-import` takes a path on this computer, which the page never reads. The command is the service's (`audio_import` of the captions
+ *  answer, with the project and the real flags), never built on the page; without one the page says where to look. */
+export function importLine(command) {
+  return typeof command === "string" && command ? `Add a sound in the terminal, with your own words on its licence: ${command}` : "Add a sound in the terminal with the audio-import command.";
 }

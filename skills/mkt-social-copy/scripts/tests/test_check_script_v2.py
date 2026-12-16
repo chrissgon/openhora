@@ -322,7 +322,8 @@ def test_rule_5_is_a_warning_and_never_a_refusal():
 
 # ---------------------------------------------------------------- rule 6: vary presets
 
-def test_rule_6_no_preset_on_more_than_half_of_the_beats():
+def test_rule_6_no_preset_share_cap_any_more():
+    """`preset_overused` was a taste cap (decision 2026-11-24, rows 61-64); the director judges how much one preset is used."""
     out = run(GOOD)
     assert not has(out, None, "preset", "preset_overused")
     heavy = GOOD
@@ -330,7 +331,8 @@ def test_rule_6_no_preset_on_more_than_half_of_the_beats():
     heavy = edit("role: payoff\n", "role: payoff\non-screen: Small habits\npreset: keyword\n", heavy)
     heavy = edit("role: cta\n", "role: cta\non-screen: Send it\npreset: keyword\n", heavy)
     heavy = edit("role: point\nline: Second", "role: point\non-screen: Review\npreset: keyword\nline: Second", heavy)
-    assert has(run(heavy), None, "preset", "preset_overused")      # 5 keywords on 8 beats
+    out = run(heavy)
+    assert out["ok"] is True and not has(out, None, "preset", "preset_overused")      # 5 keywords on 8 beats pass
 
 
 def test_rule_6_a_list_has_2_to_4_items():
@@ -538,18 +540,19 @@ def test_rule_11_the_bands_are_150_to_225_words_and_300_the_most():
         assert got == ([expected] if expected else []), (target, got, sum(len(cs.words(b["line"])) for b in [{"line": l[6:]} for l in with_total(target).splitlines() if l.startswith("line: ")]))
 
 
-# ---------------------------------------------------------------- emphasis: at most 1 per 3 beats, 25 words apart
+# ---------------------------------------------------------------- emphasis: the checker no longer spaces punches
 
-def test_emphasis_punches_are_spaced_by_three_beats_and_25_words():
+def test_emphasis_punches_are_not_spaced_by_the_checker_any_more():
     two_apart = edit("role: setup\n", "role: setup\nemphasis: punch\n", edit("role: point\nline: First", "role: point\nemphasis: punch\nline: First"))
-    assert has(run(two_apart), 3, "emphasis", "punch_too_dense")
+    out = run(two_apart)
+    assert out["ok"] is True and not has(out, 3, "emphasis", "punch_too_dense")
     ok = edit("role: hook\n", "role: hook\nemphasis: punch\n", edit("role: point\nline: Second", "role: point\nemphasis: punch\nline: Second"))
     assert run(ok)["ok"] is True                                             # beats 1 and 4: far enough in beats and in words
     close = edit("role: hook\n", "role: hook\nemphasis: punch\n", edit("role: point\nline: Second", "role: point\nemphasis: punch\nline: Second"))
     close = close.replace("line: I tracked every euro I spent for thirty days in a plain notebook.", "line: Tracked it.").replace(
         "line: First, name every euro on the first of the month so each one has a job.", "line: Named it.")
     out = run(close)
-    assert has(out, 4, "emphasis", "punch_too_close")
+    assert out["ok"] is True and not has(out, 4, "emphasis", "punch_too_close")
 
 
 # ---------------------------------------------------------------- a loop ends with no goodbye
@@ -790,7 +793,8 @@ def test_the_speech_rate_is_one_constant_and_the_thresholds_follow_from_it():
     assert script["speech_rate_words_per_second"] == 2.5
     rate = script["speech_rate_words_per_second"]
     limits = script["limits"]
-    assert round(limits["visual_gap_seconds"] * rate) == 15 and round(limits["punch_gap_seconds"] * rate) == 25
+    assert round(limits["visual_gap_seconds"] * rate) == 15
+    assert not {"punch_gap_seconds", "punch_gap_beats", "preset_share_max"} & set(limits)      # taste caps, left the data file with 6.0.0
     assert [round(s * rate) for s in limits["target_seconds"]] == [150, 225] and round(limits["max_seconds"] * rate) == 300
 
 

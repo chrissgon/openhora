@@ -51,6 +51,14 @@ def transcript() -> dict:
     return {"schema_version": 1, "language": "pt", "duration": 8.0, "words": words, "segments": segments, "facts": {"timestamps": "dtw"}}
 
 
+class FakeRefusal(Exception):
+    """What MediaEngine raises for a refusal: a closed code and, for the verbs that keep it, the refusal line's words."""
+
+    def __init__(self, code, reason=""):
+        super().__init__(f"{code} {reason}".strip())
+        self.code, self.reason = code, reason
+
+
 def flag(args, name):
     return args[args.index(name) + 1] if name in args else None
 
@@ -63,6 +71,8 @@ class FakeEngine:
 
     def __init__(self):
         self.calls, self.salt, self.fail, self.verify_ok = [], b"one", {}, True
+        self.has_audio, self.normalised_seconds, self.audio_drawn = True, 12.5, None      # VQ-P5-2: whether the recording has sound, what `audio-normalise` says its length is, what `render` answers as `audio_drawn` (None: nothing)
+        self.draft_mode = "unsupported"      # VQ-P11-2: what `draft` answers: "unsupported" (an engine that cannot draft, the default: the video is as it was), "ok" (a draft of fixed bytes), "bad" (a draft the host must refuse)
         self.proposals, self.final_proposals = [], None      # the retakes the proposal list holds, and the final list's (the same when None)
 
     def of(self, verb):
@@ -72,7 +82,7 @@ class FakeEngine:
         self.calls.append({"cls": cls, "verb": verb, "args": list(args), "timeout": timeout})
         if verb in self.fail:
             raise self.fail[verb]
-        return getattr(self, "_" + verb)(list(args))
+        return getattr(self, "_" + verb.replace("-", "_"))(list(args))
 
     @staticmethod
     def _write(path, data):
@@ -82,9 +92,16 @@ class FakeEngine:
         self._write(flag(a, "--out"), transcript())
         return {"ok": True}
 
+    def _prosody(self, a):
+        """`prosody --in FILE --transcript FILE --out FILE` (VQ-P8e): one row for each word of the raw transcript, in the provider's shape."""
+        n = len(json.loads(Path(flag(a, "--transcript")).read_text(encoding="utf-8"))["words"])
+        rows = [{"i": i, "pitch": "mid", "pitch_st": 0.0, "loud": "mid", "loud_db": -20.0 - i, "rate": "mid", "pause_after_ms": 100, "emphasis": i == 1} for i in range(n)]
+        self._write(flag(a, "--out"), {"schema": 1, "words": rows, "facts": {"words": n, "voiced_words": n, "unvoiced_words": 0, "emphasis_words": 1}})
+        return {"ok": True, "words": n}
+
     def _analyse(self, a):
         self._write(flag(a, "--out"), {"facts": {"duration": 8.0}, "silences": []})
-        return {"ok": True, "duration": 8.0, "silences": 0, "has_audio": True}
+        return {"ok": True, "duration": 8.0, "silences": 0, "has_audio": self.has_audio}
 
     def _still(self, a):
         data = b"\x89PNG\r\n\x1a\nstill"
@@ -115,6 +132,18 @@ class FakeEngine:
             self._write(flag(a, "--out"), {"overlays": [], "layouts": []})
         return {"ok": True, "beats": 1, "overlays": 0, "layouts": 0, "unmatched": []}
 
+    def _audio_normalise(self, a):
+        """`audio-normalise --in FILE --out DIR` (VQ-P5-1): PCM named by its own bytes in DIR, mode 0400, and the closed answer."""
+        src, out = flag(a, "--in"), flag(a, "--out")
+        data = b"RIFFnormalised" + Path(src).read_bytes()
+        digest = sha(data)
+        name = f"audio-{digest[:12]}.wav"
+        target = Path(out) / name
+        target.write_bytes(data)
+        os.chmod(target, 0o400)
+        return {"ok": True, "file": name, "path": str(target), "sha256": digest, "seconds": self.normalised_seconds, "source_sha256": sha(Path(src).read_bytes()), "replayed": False,
+                "image": {"tag": "fake"}}
+
     def _check(self, a):
         return {"ok": True, "out_seconds": 8.0}
 
@@ -123,8 +152,26 @@ class FakeEngine:
         digest = sha(data)
         path = os.path.join(flag(a, "--out"), f"render-{digest[:12]}.mp4")
         self._write(path, data)
-        return {"ok": True, "path": path, "sha256": digest, "bytes": len(data), "verified": True, "output": {"duration": 8.0, "bytes": len(data)},
+        done = {"ok": True, "path": path, "sha256": digest, "bytes": len(data), "verified": True, "output": {"duration": 8.0, "bytes": len(data)},
                 "blocks": dict(RENDER_BLOCKS), "blocks_sha256": "c" * 64}
+        if self.audio_drawn is not None:
+            done["audio_drawn"] = self.audio_drawn
+        return done
+
+    def _draft(self, a):
+        """`draft` (VQ-P11-1): `draft-<sha12>.mp4` of fixed bytes in `--out`, the closed answer, or the refusal of an engine that cannot draft."""
+        if self.draft_mode == "unsupported":
+            raise FakeRefusal("refused", "draft_unsupported draft")
+        data = b"the draft of Aster Lane " + self.salt
+        digest = sha(data)
+        name = f"draft-{digest[:12]}.mp4"
+        path = os.path.join(flag(a, "--out"), name)
+        self._write(path, data)
+        done = {"ok": True, "profile": "draft", "platform_checked": flag(a, "--platform-file") is not None, "path": path, "file": name, "sha256": digest, "bytes": len(data),
+                "verified": True, "output": {"duration": 8.0, "bytes": len(data), "width": 540, "height": 960}, "out_seconds": 8.0}
+        if self.draft_mode == "bad":
+            done["profile"] = "render"
+        return done
 
     def _cover(self, a):
         self._write(flag(a, "--out"), b"\x89PNG\r\n\x1a\ncover")
@@ -132,6 +179,12 @@ class FakeEngine:
 
     def _verify(self, a):
         return {"ok": self.verify_ok}
+
+    def _scan(self, a):
+        """`scan --render` (VQ-P9b): a clean answer (nothing read that the edit did not draw) unless a test sets `scan_answer` (a dict merged over it)."""
+        done = {"ok": True, "lang": "eng", "versions": {}, "sha256": flag(a, "--sha256"), "frames": 240, "frames_qr": 80, "frames_text": 30, "frames_changed": 10,
+                "declared_lines": 3, "partial": False, "codes": [], "text": {"lines": [], "chars": 0, "cut": False}, "qr": []}
+        return {**done, **getattr(self, "scan_answer", {})}
 
 
 @pytest.fixture

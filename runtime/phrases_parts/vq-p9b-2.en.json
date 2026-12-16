@@ -1,0 +1,17 @@
+{
+  "package": "vq-p9b-2",
+  "table": {
+    "CARD_VIDEO_RENDER_SCAN_FOUND": "Read by the computer in the video, not drawn by the edit: {texts} text lines and {qr} QR codes. Open the delivery to see them.",
+    "CARD_VIDEO_RENDER_SCAN_KINDS": "QR codes by kind: links {link}, actions {action}, text {text}, not readable {unreadable}.",
+    "CARD_VIDEO_RENDER_SCAN_PARTIAL": "The reading of the video stopped before its end.",
+    "CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_FAILED": "The video was not checked for text and QR codes the edit did not draw: the reading failed.",
+    "CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_TIMEOUT": "The video was not checked for text and QR codes the edit did not draw: the reading took too long.",
+    "CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_IMAGE_NOT_BUILT": "The video was not checked for text and QR codes the edit did not draw: the reader is not set up on this computer.",
+    "VID_SCAN_RENDER_TEXT": "Text read by the computer, not checked: \"{line}\" at {time}",
+    "VID_SCAN_RENDER_QR_LINK": "QR code with a link to {host}, at {time}",
+    "VID_SCAN_RENDER_QR_LINK_NO_HOST": "QR code with a link, at {time}",
+    "VID_SCAN_RENDER_QR_ACTION": "QR code that starts an action ({scheme}), at {time}",
+    "VID_SCAN_RENDER_QR_TEXT": "QR code that holds a text code, at {time}",
+    "VID_SCAN_RENDER_QR_UNREADABLE": "A QR code was found that could not be read."
+  }
+}

@@ -193,9 +193,11 @@ def test_the_preview_of_a_60_second_render_fits_15_mib_at_720x1280_and_is_the_sa
                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
                      "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
                      "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", "/out/render.mp4"], work)
-    render = work / "render.mp4"
-    assert render.stat().st_size > 15 * 1024 * 1024, "the synthetic render must be larger than the cap, or the test proves nothing"
-    digest = _sha256(render)
+    made = work / "render.mp4"
+    assert made.stat().st_size > 15 * 1024 * 1024, "the synthetic render must be larger than the cap, or the test proves nothing"
+    digest = _sha256(made)
+    render = work / ("render-%s.mp4" % digest[:12])      # the host refuses any other name for a render (the kinds are kept apart by name)
+    made.rename(render)
     answers = []
     for n, (cpus, cpuset) in enumerate([(2, "0-1"), (4, "0-3")]):
         out = preview_once(render, digest, cpus, cpuset, tmp_path / ("out-%d" % n))

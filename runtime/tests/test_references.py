@@ -186,8 +186,9 @@ def test_the_facts_of_the_closed_shape_are_accepted(data):
     lambda f: f["external_text"]["cues"].append({"start_s": 0, "end_s": 1, "text": "x" * 201}), lambda f: f["external_text"].update(title="x" * 301),
     lambda f: f["external_text"].update(description="x" * 2001), lambda f: f["external_text"].update(note="read this"), lambda f: f["external_text"].update(extra=1),
     lambda f: f["colour"].update(palette=["#112233"] * 9), lambda f: f["colour"].update(palette=["red"]), lambda f: f["zoom"].update(method="made-up"),
-    lambda f: f["captions_on_screen"].update(size="large"), lambda f: f["captions_on_screen"].update(bands=[0.0] * 11), lambda f: f["speech"].update(words=-1),
-    lambda f: f["speech"].update(wpm=float("nan")), lambda f: f["speech"].update(words=True), lambda f: f["transitions"].update(method="Has Spaces"),
+    lambda f: f["captions_on_screen"].update(size="x" * 41), lambda f: f["captions_on_screen"].update(bands=[0.0] * 11), lambda f: f["speech"].update(words=-1),
+    lambda f: f["speech"].update(wpm=float("nan")), lambda f: f["speech"].update(words=True), lambda f: f["transitions"].update(method="Has Spaces"), lambda f: f["tool"].update(ffmpeg="x" * 121), lambda f: f["tool"].update(fetcher="x" * 61),
+    lambda f: f["source"].update(upload_date="2026-11-01"),
     lambda f: f["external_text"]["cues"].append({"start_s": 0, "end_s": 1}), lambda f: f.update(measured_at="yesterday"),
 ])
 def test_facts_outside_the_closed_shape_are_refused(edit):
@@ -219,6 +220,8 @@ def test_limit_73_the_video_is_deleted_after_measure_and_a_reference_path_is_ref
         ops_references.reference_video(refs["path"], rid, confirm=True)
     assert refs["fake"].video_at_measure == [False, True, True], "the second measure saw the video too, and it was deleted after it failed"
     assert not references.has_video(refs["data"], rid)
+    # the voice and the background the measure separates live only in the measure's own temporary folder: after a measure that failed the store holds no audio file
+    assert [p for p in Path(references.folder_of(refs["data"], rid)).rglob("*") if p.suffix.lower() in (".wav", ".flac", ".mp3", ".m4a", ".aac", ".ogg", ".opus")] == []
     # the media store refuses a path in the store, and the renderer's own check reads the same marker
     folder = Path(references.folder_of(refs["data"], rid))
     (folder / "video.mp4").write_bytes(mp4_head() + b"\0" * 64)
@@ -264,7 +267,7 @@ def test_limit_74_reference_files_are_deleted_after_30_days(refs):
     rid = add_one(refs)["reference"]
     created = references._epoch(references.load(refs["data"], rid)["created_at"])
     ctx = ops_core.context(refs["path"])
-    assert upkeep.run(ctx, now=created + 29 * DAY, force=True, tool=None)["references"] == {"removed": [], "kept": [], "stray": 0, "skipped": []}
+    assert upkeep.run(ctx, now=created + 29 * DAY, force=True, tool=None)["references"] == {"removed": [], "kept": [], "stray": 0, "skipped": [], "exports_removed": 0}
     assert Path(references.folder_of(refs["data"], rid)).is_dir() and references.read_json(refs["data"], rid, references.FACTS)
     out = upkeep.run(ctx, now=created + 30 * DAY, force=True, tool=None)
     assert out["references"]["removed"] == [{"reference": rid, "what": "all"}]
@@ -297,7 +300,7 @@ def test_a_folder_with_no_record_goes_after_a_day_and_a_damaged_one_after_thirty
 
 
 def test_a_project_with_no_reference_has_nothing_to_sweep(refs):
-    assert upkeep.sweep_references(ops_core.context(refs["path"]), now=time.time()) == {"removed": [], "kept": [], "stray": 0, "skipped": []}
+    assert upkeep.sweep_references(ops_core.context(refs["path"]), now=time.time()) == {"removed": [], "kept": [], "stray": 0, "skipped": [], "exports_removed": 0}
     assert references.purge(str(Path(refs["tmp"]) / "nowhere"), now=time.time()) == {"removed": [], "kept": [], "stray": 0, "skipped": []}
 
 

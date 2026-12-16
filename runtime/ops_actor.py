@@ -17,6 +17,8 @@ mode have no person identity; they record their own name.
   profile_of(cfg, sender)        the profile name of a sender (project_config.DEFAULT_PROFILE for a sender with none of their own and no profile for the channel)
   require(channel, sender)       a call from a messaging app names its sender (code 1 otherwise: the policy is asked for a person, never for the channel alone)
   guard(ctx, op, channel, sender, kind)   refuse, as the bridge does, an act of a messaging sender whose profile does not cover it (code 1)
+  is_lan()                       whether the act being done arrived on the LAN socket
+  on_lan()                       a context in which an act done as the `page` is recorded as `page-lan` (the service's LAN socket)
   carried_by(channel)            a context in which a command typed into a line is done as `chat` but recorded as the channel that carried the line
   shown(item)                    a pending decision as a shell reads it: the actor replaced by its public form (the id stays in the store)
 
@@ -36,6 +38,7 @@ import ops_core as core  # noqa: E402
 _CARRIER = threading.local()
 DEFAULT_PROFILE = "default"   # project_config.DEFAULT_PROFILE (that module is not imported here: it needs nothing else of it)
 MESSAGING = "messaging"
+LAN_PAGE = "page-lan"   # the actor of an act done on the page opened over the local network (service.py sets it through on_lan)
 
 
 def split(sender) -> tuple:
@@ -58,9 +61,29 @@ def label(cfg: dict, channel, sender=None):
         platform, ident = split(sender)
         if platform:
             return f"{MESSAGING}:{platform}:{profile_of(cfg, sender)}:{ident}"
+    if channel == "page" and getattr(_CARRIER, "lan", False):
+        return LAN_PAGE      # the page opened over the local network: a person on the network who may not have seen what the answer is about
     if channel == "chat" and getattr(_CARRIER, "channel", None):
+        if _CARRIER.channel == "page" and getattr(_CARRIER, "lan", False):
+            return LAN_PAGE      # a line typed on the page over the local network (`/answer 4 continue`) is done as `chat`, carried by the page: it came from the network too
         return _CARRIER.channel        # a command typed on the page or through the MCP mode is done as `chat` (the operation's own rules) and was the page's or the client's
     return channel or None
+
+
+def is_lan() -> bool:
+    """Whether the act being done arrived on the service's LAN socket (inside `on_lan`)."""
+    return bool(getattr(_CARRIER, "lan", False))
+
+
+@contextlib.contextmanager
+def on_lan(lan: bool = True):
+    """While it lasts, an act done as the `page` is recorded as `page-lan`: the service's LAN socket sets it, because the operations layer sees the channel `page` for both sockets."""
+    before = getattr(_CARRIER, "lan", False)
+    _CARRIER.lan = bool(lan)
+    try:
+        yield
+    finally:
+        _CARRIER.lan = before
 
 
 @contextlib.contextmanager

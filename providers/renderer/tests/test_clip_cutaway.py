@@ -236,7 +236,7 @@ def composed_frames(tmp: Path, clips, total=45) -> str:
 @needs_ffmpeg
 def test_the_same_plan_gives_the_same_composed_frames_every_time(tmp_path):
     """The graph is deterministic: the frames it hands the encoder are the same each time. (The final mp4's bytes are the encoder's: on the host's ffmpeg 9.0.2 four slice
-    threads of x264 gave different bytes for the same raw input on moving content, which is the live leg's question for the image's x264; the plain compose is the same.)"""
+    threads of x264 (the setting before VQ-X264) gave different bytes for the same raw input on moving content, which is the live leg's question for the image's x264; the plain compose is the same.)"""
     normalised(tmp_path, 1920, 1080, 24)
     for clip in (dict(COVER, start_frame=10, end_frame=30), dict(GLASS, start_frame=10, end_frame=30)):
         runs = {composed_frames(tmp_path, [clip]) for _ in range(3)}

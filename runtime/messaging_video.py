@@ -18,7 +18,8 @@ The order, for a video that arrives (each step before the next; nothing is fetch
   3. `fetch`, in a job: one incoming folder, one fetch at a time, the provider's file taken at its word only after `Attachments.left_as_told`, the recording kept by
      `video-phone-in`, the incoming folder removed whatever happens;
   4. `choose`: the caption names a post, or the numbered list is sent and `line` reads the number (held in memory for an hour);
-  5. `start` and `started`: the video runs to the caption review and its words go back to the chat of the sender who sent the recording.
+  5. `start` and `started`: the recording checklist is sent once per sender and version (VQ-P10c, `checklist`: advice, the operations layer keeps the record), then the
+     video runs to the caption review and its words go back to the chat of the sender who sent the recording.
 
 `replied` reads a reply to the caption review card (`continue`, or `wrong -> right` lines) and to the delivery card (corrections only). The caption words are only
 sent, never kept here.
@@ -211,6 +212,7 @@ class Videos:
         bridge = self.bridge
 
         def call():
+            self.checklist(project, chat)
             try:
                 out = bridge.run_op(project, "video-phone-start", sender=chat, media_id=media, post=post)
             except bridge.ops.OpsError as e:
@@ -219,6 +221,21 @@ class Videos:
             self.started(project, chat, out)
         bridge.start(project, chat, "video-phone-start", call)
 
+    def checklist(self, project: dict, chat: str) -> None:
+        """VQ-P10c: the recording checklist, once per sender and version (the operations layer keeps the record); advice, so nothing here stops a video."""
+        bridge = self.bridge
+        sent = False
+        try:
+            due = bridge.ops.video_phone_checklist(project["path"], channel=CHANNEL, sender=bridge.key(chat))
+            if not due["due"]:
+                return
+            items = "\n".join(f"{n}. {bridge.t(key, project=project)}" for n, key in enumerate(due["keys"], 1))
+            if bridge.reply(chat, bridge.t("VID_CHECKLIST_MESSAGE", project=project, count=len(due["keys"]), items=items), project) is True:      # a failed or deferred send (False, None) records nothing
+                sent = True
+                bridge.ops.video_phone_checklist(project["path"], channel=CHANNEL, sender=bridge.key(chat), mark=due["version"])
+        except Exception as e:      # noqa: BLE001 - advice never stops a video; the log holds the exception's type only, never the sender, the text or the error's words
+            bridge.log(f"the recording checklist was sent but its record was not written ({type(e).__name__})" if sent else f"the recording checklist was not sent ({type(e).__name__})")
+
     def started(self, project: dict, chat: str, out: dict) -> None:
         """What a run that ended says: at the caption review its words go to the sender's chat; a step that did not run, or that failed, is said in one sentence.
         Any other stop (the delivery approval) is the bridge's usual card."""
@@ -226,8 +243,28 @@ class Videos:
             self._say(chat, project, "VID_REVIEW_WORDS", words=out["words"])
             if out.get("cut"):
                 self._say(chat, project, "VID_CUT")
+        elif out.get("stopped") == "draft-review":
+            self.draft(project, chat, out.get("task"))
         elif not out.get("started", True) or out.get("ok") is False:
             self._say(chat, project, "VID_NOT_STARTED")
+
+    def draft(self, project: dict, chat: str, task) -> None:
+        """VQ-P11-2: the draft a video waits at goes to the sender's chat as a video only under the grant of the preview of a delivery (`messaging-preview`, asked of the operations layer
+        with the sender's key), within what the app takes; in any other case, one sentence says it is on this computer's page. Nothing else is sent: the question's own card follows."""
+        bridge = self.bridge
+        caps = bridge.messenger.capabilities()
+        try:
+            if "mp4" not in (caps.get("video_types") or []):
+                raise bridge.ops.OpsError("this app cannot be sent a video", 1)
+            got = bridge.ops.video_draft_preview(project["path"], task, channel=CHANNEL, sender=bridge.key(chat))
+            if got["size"] > int(caps.get("max_video_bytes") or 0):
+                raise bridge.ops.OpsError("the draft is larger than this app takes", 1)
+            message = {"text": bridge.t("VID_DRAFT", project=project, size=att.size_text(got["size"], bridge.cfg(project))), "actions": [], "link": None, "document": None}
+            sent = bridge.deliver_file(chat, message, {"name": got["name"], "kind": "video", "data": got["data"]})
+            if getattr(sent, "document_failed", True) is not False:
+                raise bridge.ops.OpsError("the draft was not delivered", 1)
+        except (bridge.ops.OpsError, provider.MessengerError):
+            self._say(chat, project, "VID_DRAFT_ON_PAGE")
 
     def run(self, project: dict, chat: str, task: int) -> None:
         """Run the video again, in a job, and say where it stopped."""
@@ -270,12 +307,14 @@ class Videos:
             self.run(project, chat, out["task"])
         elif action == "edited":
             if out["run"]:
-                self._say(chat, project, "VID_EDITED_GATE")
+                self._say(chat, project, ("VID_EDITED_DRAFT" if out.get("sent") else "VID_EDITED_DRAFT_PAGE") if out.get("draft") else "VID_EDITED_GATE")
                 self.run(project, chat, out["task"])
             else:
                 self._say(chat, project, "VID_EDITED", words=out["words"])
                 if out.get("cut"):
                     self._say(chat, project, "VID_CUT")
+        elif action == "draft_on_page":
+            self._say(chat, project, "VID_DRAFT_ON_PAGE")
         elif action in ("not_found", "ambiguous"):
             self._say(chat, project, "VID_NOT_FOUND" if action == "not_found" else "VID_AMBIGUOUS", wrong=out["wrong"])
         else:

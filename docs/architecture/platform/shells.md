@@ -387,7 +387,9 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `captions-edit` | `--task` `--revision` `[--edits]` `[--edits-file]` | `captions_edit` |
 | `video-download` | `--task` `--out` | `video_download` |
 | `video-still` | `--task` `--out` | `video_still` |
+| `video-look-stills` | `--task` | `video_look_stills` |
 | `video-catalogue` | - | `video_catalogue` |
+| `video-checklist` | - | `video_checklist` |
 | `video-storyboard` | `--post` | `video_storyboard` |
 | `media-remove` | `--media` `[--confirm]` | `media_remove` |
 | `reference-add` | `--link` | `reference_add` |
@@ -395,16 +397,31 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `reference-list` | - | `reference_list` |
 | `reference-read` | `--reference` | `reference_read` |
 | `reference-remove` | `--reference` `[--confirm]` | `reference_remove` |
+| `reference-export` | `--reference` `--export-kind` | `reference_export` |
 | `video-media-find` | `--task` `[--confirm]` | `video_media_find` |
 | `video-media-fetch-picks` | `--task` | `video_media_fetch_picks` |
 | `video-media-approve` | `--task` `[--hash]` | `video_media_approve` |
 | `video-credits` | `--task` | `video_credits` |
+| `video-render-scan` | `--task` | `video_render_scan` |
 | `video-media-websearch` | `--task` `[--confirm]` | `video_media_websearch` |
 | `video-media-approve-asset` | `--task` `--slot` `--sha256` `[--confirm-digits]` | `video_media_approve_asset` |
-| `video-media-scan-explain` | `--task` `[--confirm]` | `video_media_scan_explain` |
+| `video-media-scan-explain` | `--task` `[--confirm]` `[--render]` | `video_media_scan_explain` |
+| `video-direct` | `--task` `[--revise]` `[--revise-file]` | `video_direct` |
+| `audio-import` | `--file` `--sound-kind` `--licence` `[--sound]` `[--confirm]` `[--description]` `[--role]` | `audio_import` |
+| `audio-list` | - | `audio_list` |
+| `audio-remove` | `--sound` `[--confirm]` | `audio_remove` |
+| `video-audio-approve` | `--task` `[--hash]` | `video_audio_approve` |
+| `audio-find` | `--sound-kind` `--query` `[--confirm]` | `audio_find` |
+| `audio-fetch` | `--find` `--candidate` `[--confirm]` | `audio_fetch` |
+| `audio-keep` | `--find` `--candidate` `[--sound]` `[--confirm]` `[--role]` | `audio_keep` |
+| `audio-role` | `--sound` `[--role]` `[--clear]` `[--confirm]` | `audio_role` |
+| `audio-starter` | `[--confirm]` | `audio_starter` |
+| `video-draft-approve` | `--task` `[--hash]` | `video_draft_approve` |
 <!-- /generated -->
 
 Every verb also takes `--project <dir>`. The parser is built from `terminal_verbs()` of the table, so a row that does not list `terminal` (`version`) has no verb. The verbs that call a model: `route` (without `--flow`), `run-next`, `dispatch`, `contained-run`, and `say` for a new request or an answer to the router.
+
+The terminal prints the recording checklist (VQ-P10c) with `video-checklist --project <dir>`: advice only, as JSON with its version, title, items, advice and the same as lines in `text`; the verb and its route are in the generated tables.
 
 **The conversation**, `python3 runtime/chat.py --project <dir> [--json]`. Exit 0 at the end of the input, 2 usage, 3 not configured; any other error is printed and the conversation goes on. An empty line is skipped; on a terminal it writes `> ` to standard error before each line; with `--json` each turn is one JSON object on one line.
 
@@ -559,7 +576,10 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | POST | `/projects/{p}/videos/{id}/captions` | `captions-edit` | `task_id` from `{id}` | `revision`, `edits` | - | - |
 | GET | `/projects/{p}/videos/{id}/download` | `video-download` | `task_id` from `{id}` | none | `out` | streamed download |
 | GET | `/projects/{p}/videos/{id}/still` | `video-still` | `task_id` from `{id}` | none | `out` | answers bytes |
+| POST | `/projects/{p}/videos/{id}/look-stills` | `video-look-stills` | `task_id` from `{id}` | none | - | - |
+| GET | `/projects/{p}/videos/{id}/look-stills/{name}` | `video-look-still-file` | `task_id` from `{id}`, `name` from `{name}` | none | - | answers bytes |
 | GET | `/projects/{p}/video-catalogue` | `video-catalogue` | - | none | - | - |
+| GET | `/projects/{p}/video-checklist` | `video-checklist` | - | none | - | - |
 | POST | `/projects/{p}/video-storyboard` | `video-storyboard` | - | `post` | - | - |
 | GET | `/projects/{p}/video-storyboard/{key}/{name}` | `video-storyboard-file` | `key` from `{key}`, `file` from `{name}` | none | - | answers bytes |
 | POST | `/projects/{p}/videos/{id}/media/find` | `video-media-find` | `task_id` from `{id}` | `confirm` | - | - |
@@ -567,9 +587,21 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | GET | `/projects/{p}/videos/{id}/media/file/{name}` | `video-media-sheet-file` | `task_id` from `{id}`, `file` from `{name}` | none | - | answers bytes |
 | POST | `/projects/{p}/videos/{id}/media/approve` | `video-media-approve` | `task_id` from `{id}` | `hash` | - | - |
 | GET | `/projects/{p}/videos/{id}/media/credits` | `video-credits` | `task_id` from `{id}` | none | - | - |
+| GET | `/projects/{p}/videos/{id}/render-scan` | `video-render-scan` | `task_id` from `{id}` | none | - | - |
+| GET | `/projects/{p}/audio` | `audio-list` | - | none | - | - |
+| POST | `/projects/{p}/audio/{sound}/remove` | `audio-remove` | `item_id` from `{sound}` | `confirm` | - | - |
+| POST | `/projects/{p}/videos/{id}/audio/approve` | `video-audio-approve` | `task_id` from `{id}` | `hash` | - | - |
+| POST | `/projects/{p}/audio/find` | `audio-find` | - | `kind`, `query`, `confirm` | - | - |
+| POST | `/projects/{p}/audio/fetch` | `audio-fetch` | - | `find`, `candidate`, `confirm` | - | - |
+| POST | `/projects/{p}/audio/keep` | `audio-keep` | - | `find`, `candidate`, `item_id`, `confirm`, `role` | - | - |
+| POST | `/projects/{p}/audio/{sound}/role` | `audio-role` | `item_id` from `{sound}` | `role`, `clear`, `confirm` | - | - |
+| POST | `/projects/{p}/audio/starter` | `audio-starter` | - | `confirm` | - | - |
+| GET | `/projects/{p}/audio/listen/{listen}` | `audio-listen-file` | `file` from `{listen}` | none | - | answers bytes |
+| POST | `/projects/{p}/videos/{id}/draft/approve` | `video-draft-approve` | `task_id` from `{id}` | `hash` | - | - |
 | POST | `/projects/{p}/videos/{id}/media/websearch` | `video-media-websearch` | `task_id` from `{id}` | `confirm` | - | - |
 | POST | `/projects/{p}/videos/{id}/media/approve-asset` | `video-media-approve-asset` | `task_id` from `{id}` | `slot`, `sha256`, `confirm` | - | - |
-| POST | `/projects/{p}/videos/{id}/media/scan-explain` | `video-media-scan-explain` | `task_id` from `{id}` | `confirm` | - | - |
+| POST | `/projects/{p}/videos/{id}/media/scan-explain` | `video-media-scan-explain` | `task_id` from `{id}` | `confirm`, `render` | - | - |
+| POST | `/projects/{p}/videos/{id}/direct` | `video-direct` | `task_id` from `{id}` | `revise` | - | - |
 | GET | `/projects/{p}/videos/{id}/watch` | `video-watch` | `task_id` from `{id}` | none | - | answers bytes |
 | POST | `/projects/{p}/media/remove` | `media-remove` | - | `media_id`, `confirm` | - | - |
 | GET | `/jobs/{id}` | the service's own `job` | - | - | - | - |
@@ -587,7 +619,7 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | Nothing reads the `messaging` field of `GET /projects` today: not the page, not the demo | [messaging.md](messaging.md), "Dependencies" |
 | The scheduler's pin covers `runtime.json` and the entry, not the checkout's revision (open point O11) | [contracts/runtime.md](../../../contracts/runtime.md), "The dispatcher's two jobs" |
 | `ops.py`'s module docstring still says the local interface comes "later" | `runtime/ops.py` |
-| A plain line is a turn of the planning agent, a model run, and a project allows one router run at a time: while the router answers another request (it holds the route lock; a run of a task never does), `say` called from the page queues the line (the service answers it when the lock is free) and called from the terminal or the MCP mode refuses it before it stores anything, because nothing there would answer a queued line | `runtime/ops.py` (`say`), `interface/js/views/lobby-model.js` (`noticeFor`) |
+| A plain line is a turn of the planning agent, a model run, and a project allows one router run at a time: while the router answers another request (it holds the route lock; a run of a task never does), `say` called from the page queues the line (the service answers it when the lock is free) and called from the terminal or the MCP mode refuses it before it stores anything, because nothing there would answer a queued line A line from the page over the local network is never queued: it is refused as busy (the job's error word is `busy`, which the page shows as the busy notice), because the drain would do it later as `chat`, with no trace of where it came from. | `runtime/ops.py` (`say`), `interface/js/views/lobby-model.js` (`noticeFor`) |
 | A `your_document` decision takes no action until its delivery is built: its card shows the line "Delivering a document is not available on this page yet." and no button | `runtime/ops.py` (`actions`), `interface/js/floor/cards.js` |
 
 ## Changes

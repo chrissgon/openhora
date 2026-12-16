@@ -167,7 +167,7 @@ def wait_job(world, number):
         time.sleep(0.01)
 
 
-ID = {"p": None, "id": "7", "name": "writer", "key": "0123456789abcdef"}
+ID = {"p": None, "id": "7", "name": "writer", "key": "0123456789abcdef", "sound": "calm-loop", "listen": "0123456789ab.wav"}
 
 
 def sample(row, route):
@@ -183,13 +183,13 @@ def sample(row, route):
 
 
 def path_of(world, route):
-    return "/api/v1" + route["pattern"].replace("{p}", world.projects[0]["id"]).replace("{id}", ID["id"]).replace("{name}", ID["name"]).replace("{key}", ID["key"])
+    return "/api/v1" + route["pattern"].replace("{p}", world.projects[0]["id"]).replace("{id}", ID["id"]).replace("{name}", ID["name"]).replace("{key}", ID["key"]).replace("{sound}", ID["sound"]).replace("{listen}", ID["listen"])
 
 
 OP_ROUTES = [r for r in service.ROUTES if r["op"] and not r["upload"] and not r["stream"] and not r["download"]]   # the two are tested in test_service_media.py
 VIEW_READS = ("agents", "conversation", "skills", "costs", "connections", "artifacts", "artifact", "artifact-raw", "version", "commands")  # the reads of the views
 READ_OPS = ("status", "pending", "flows", "flow-check", "routines", "task", "progress", "sources", "instructions", "profile", "attachments", "reminders", "items", "agenda",
-            "media-list", "captions-read", "video-download", "video-still", "video-catalogue", "video-storyboard-file", "video-watch", "video-media-sheet-file", "video-credits") + VIEW_READS
+            "media-list", "captions-read", "video-download", "video-still", "video-catalogue", "video-checklist", "video-look-still-file", "video-storyboard-file", "video-watch", "video-media-sheet-file", "video-credits", "video-render-scan", "audio-list", "audio-listen-file") + VIEW_READS
 
 
 # --- rule 1: the loopback address -----------------------------------------------------------------------------------
@@ -550,7 +550,7 @@ def test_a_route_is_a_job_exactly_when_its_table_row_says_so(world):
     assert {r["name"] for r in operations.OPERATIONS if r.get("job")} == \
         {"route", "route-queued", "release", "approve", "run-next", "run-task", "sync", "contained-run", "dispatch", "handler", "say", "ask",
          "event-change", "event-cancel", "research", "file-ask", "mail-ask",
-         "mail-draft", "mail-archive", "mail-move", "mail-mark", "mail-trash", "video-new", "video-run", "video-storyboard", "video-media-find", "video-media-fetch-picks", "video-media-websearch", "video-media-scan-explain"}
+         "mail-draft", "mail-archive", "mail-move", "mail-mark", "mail-trash", "video-new", "video-run", "video-storyboard", "video-look-stills", "video-media-find", "video-media-fetch-picks", "video-media-websearch", "video-media-scan-explain", "video-direct", "audio-find", "audio-fetch", "audio-starter"}
 
 
 def test_a_refused_operation_becomes_its_documented_status(world):

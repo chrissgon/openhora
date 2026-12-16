@@ -23,21 +23,36 @@ Usage:
   python3 runtime/cli.py captions-edit --project <dir> --task <id> --revision <n> (--edits <json> | --edits-file <path>)
   python3 runtime/cli.py video-download --project <dir> --task <id> --out <file>
   python3 runtime/cli.py video-still --project <dir> --task <id> --out <file>
+  python3 runtime/cli.py video-look-stills --project <dir> --task <id>
   python3 runtime/cli.py video-catalogue --project <dir>
+  python3 runtime/cli.py video-checklist --project <dir>
   python3 runtime/cli.py video-storyboard --project <dir> --post docs/marketing/content/<name>.md
   python3 runtime/cli.py video-media-find --project <dir> --task <id> [--confirm]
   python3 runtime/cli.py video-media-fetch-picks --project <dir> --task <id>
   python3 runtime/cli.py video-media-approve --project <dir> --task <id> [--hash <sha256>]
   python3 runtime/cli.py video-credits --project <dir> --task <id>
+  python3 runtime/cli.py video-render-scan --project <dir> --task <id>
+  python3 runtime/cli.py audio-import --project <dir> --file <path> --sound-kind music|sfx --licence <your words> [--sound <id>] [--description <words>] [--role <name>] [--confirm]
+  python3 runtime/cli.py audio-list --project <dir>
+  python3 runtime/cli.py audio-remove --project <dir> --sound <id> [--confirm]
+  python3 runtime/cli.py video-audio-approve --project <dir> --task <id> [--hash <sha256>]
+  python3 runtime/cli.py audio-find --project <dir> --sound-kind music|sfx --query <words> [--confirm]
+  python3 runtime/cli.py audio-fetch --project <dir> --find <id> --candidate <c1..c6> [--confirm]
+  python3 runtime/cli.py audio-keep --project <dir> --find <id> --candidate <c1..c6> [--sound <id>] [--role <name>] [--confirm]
+  python3 runtime/cli.py audio-role --project <dir> --sound <id> (--role <name> | --clear) [--confirm]
+  python3 runtime/cli.py audio-starter --project <dir> [--confirm]
+  python3 runtime/cli.py video-draft-approve --project <dir> --task <id> [--hash <sha256>]
   python3 runtime/cli.py video-media-websearch --project <dir> --task <id> [--confirm]
   python3 runtime/cli.py video-media-approve-asset --project <dir> --task <id> --slot <id> --sha256 <sha256> [--confirm-digits <12 hex digits>]
-  python3 runtime/cli.py video-media-scan-explain --project <dir> --task <id> [--confirm]
+  python3 runtime/cli.py video-media-scan-explain --project <dir> --task <id> [--confirm] [--render]
+  python3 runtime/cli.py video-direct --project <dir> --task <id> [--revise <your words> | --revise-file <path>]
   python3 runtime/cli.py media-remove --project <dir> --media <id> [--confirm]
   python3 runtime/cli.py reference-add --project <dir> --link <url>
   python3 runtime/cli.py reference-video --project <dir> --reference <id> [--confirm]
   python3 runtime/cli.py reference-list --project <dir>
   python3 runtime/cli.py reference-read --project <dir> --reference <id>
   python3 runtime/cli.py reference-remove --project <dir> --reference <id> [--confirm]
+  python3 runtime/cli.py reference-export --project <dir> --reference <id> --export-kind own|reference
   python3 runtime/cli.py pending  --project <dir> [--id <pending id>]
   python3 runtime/cli.py answer   --project <dir> --id <pending id> (--text <text> | --text-file <file>) [--with-comments]
   python3 runtime/cli.py release  --project <dir> --id <pending id>
@@ -216,10 +231,17 @@ captions-edit edits the captions of a new video (--task <id>) at the caption rev
 video-download saves the delivered video (--task <id>) to --out, a new file outside the project: only the exact render the approval
           named, hashed again as it is copied.
 video-still saves the still of a new video (--task <id>), the frame of the face box, to --out, a new file outside the project.
+video-look-stills draws the caption review's looks (VQ-P10b) on the still of a new video (--task <id>), and each cutaway's picture
+          graded by the look of its words, so that the page can show them; it is cached until the still or the looks change, advisory (the
+          render's own pass decides) and the files stay in the video's own folder.
 video-catalogue lists the animations the caption review of a new video can add (each block, its parameters, a sample, the engines
           that draw it, and `addable` with the reason when it is not). An animation is added with `captions-edit` and the edit
           `{"op": "animation", "block": "oh:keyword", "params": {"text": "..."}, "word_from": <i>, "word_to": <j>}`, removed with
           `{"op": "animation", "id": "a1", "remove": true}`; the renderer's own checker checks the parameters.
+          A layout with several pictures (the carousel) gets one slot per picture: `a<n>`, then `a<n>-asset2` and so on; give each its search
+          words with `slot_search`.
+video-checklist prints the checklist to read before recording a video (version, title, items, advice, and text: the same as lines);
+          it is advice: nothing is checked or refused. The messaging app sends it once per sender and version when a listed sender starts a video.
 video-storyboard draws the storyboard of a short-video post (--post docs/marketing/content/<name>.md): a still per beat of its ```script block
           and a contact sheet, over a neutral placeholder, with no recording and no model; it prints the key, the beats with the block that drew each
           and the block the project's own engine uses, and `sheet_path`, the absolute path of the sheet. Advisory: the video may look different.
@@ -234,6 +256,28 @@ video-media-fetch-picks fetches the full file of each pick (--task <id>), has th
 video-media-approve prints the media set of a new video (--task <id>): each picture, its source and licence, its sha256, the credit lines the licences ask for (put them in
           the caption) and the files that need an approval of their own; with --hash <the set's sha256> it approves exactly that set. A pick changed afterwards voids it, and
           the video cannot continue while a pick is not approved.
+video-render-scan prints what the scan of the finished render of a new video read that the edit did not draw (--task <id>), as text read by the computer and not checked.
+audio-import adds one of your own sound files (--file) to the project's audio library, kept outside the project and outside git (--sound-kind music for a bed under the speech, sfx for an
+          effect; --licence is your own words, 1 to 120 characters, shown when a video that uses the sound is approved and delivered). Without --confirm it stores nothing and prints
+          what would be stored; with --confirm the renderer makes the file a 48 kHz stereo WAV of at most 600 seconds. The same file again is the same sound. --description is your own words on it (at most 60
+          characters) and --role puts it in a role of the sound guide (bed, whoosh, ding), which pre-fills the sounds of every new video.
+audio-list prints the sounds of the audio library: id, kind, length, licence, source, description and role.
+audio-remove removes one sound for good (--sound); without --confirm it removes nothing. It is refused while a video that has not ended has approved sounds that name it.
+video-audio-approve prints the sounds chosen in the caption review of a new video (--task <id>): each one's kind, licence and sha256 and the set's sha256; with --hash <the set's
+          sha256> it approves exactly that set. A sound changed afterwards voids it, and the video cannot continue while its sounds are not approved.
+video-draft-approve prints the draft a new video waits at (--task <id>): its name, size, length and sha256; with --hash <the draft's sha256> it approves exactly that draft ("render it"), after which the
+          render starts when you answer continue. A change to the captions or the media voids the draft and a new one is made. It is not the delivery's approval: the finished render is approved by its own hash.
+audio-find searches the sources the project uses (media.stock in docs/workbench/runtime.json, accepted with accept-config --widen) for a sound (--sound-kind music or sfx, --query words of ASCII letters, at most 60 characters). Without --confirm it sends nothing and prints which words go to which sources and every warning of those sources; with --confirm each source is searched once and at most
+          six candidates c1 to c6 come back, with the title, author, licence, length and source. Only sounds under CC0, public domain or CC BY are kept; a CC BY sound needs its credit in the caption.
+audio-fetch downloads the file of one candidate of a search (--find <the id the search printed> --candidate c1) and the renderer's container makes a copy to listen to; without --confirm it sends nothing. Nothing enters the
+          audio library yet; the copy is removed after a day.
+audio-keep keeps a fetched sound in the audio library (--find <id> --candidate c1, --sound <id> to name it); without --confirm it stores nothing and prints what would be stored (its licence, author and credit).
+          The same downloaded file twice is the same sound. --role puts it in a role of the sound guide.
+audio-role gives a sound of the library (--sound) a role of the sound guide (--role bed, whoosh or ding; --clear takes it away). A role is held by one sound, so the sound that holds it loses it; without
+          --confirm nothing changes and the sound that would lose the role is named.
+audio-starter fetches the starter set of the sound guide: free sounds, no credit. Without --confirm it sends nothing and lists each sound, its licence and the sources that would be contacted; with
+          --confirm each sound the library does not hold is downloaded from a source this project accepted, checked against the one that was chosen, and kept with its role. A role you already gave
+          to another sound stays with it.
 video-credits prints the credits record of the media set approved for a new video (--task <id>); it is kept a year after the approval.
 video-media-websearch searches the open web for pictures for the slots of a new video that waits at the caption review (--task <id>), when the project's media.stock lists the
           open-web source and its item was accepted with accept-config --widen. Without --confirm it sends nothing and prints the words that would be sent to the web search of the model
@@ -246,7 +290,11 @@ video-media-approve-asset approves one file of a new video that was found on the
 video-media-scan-explain explains the text and QR codes the scan found in the pictures of a new video that waits at the caption review (--task <id>), only when you ask. Without --confirm it
           sends nothing and prints the text that would be sent and the model that would receive it (and that model's company); with --confirm that model runs (it costs model money) and its
           explanation is kept next to the scan, as text that nobody checked. Only text read from pictures found on stock libraries and the web is sent; a picture, a frame, the search words and
-          anything of the recording never are.
+          anything of the recording never are. With --render it explains the text read from the finished render instead, only when media.consent lists render-ocr.
+video-direct asks the director for the edit of a new video that waits at the caption review (--task <id>). It costs model money: up to 4 runs, each at most 15 minutes and 1.00 USD. It runs only when
+          media.consent lists transcript and intonation (accepted). The model gets the words of the recording and when each was said, their intonation as closed words and numbers, the script, four figures
+          of the video identity, the sound library's ids and descriptions and the font list; never a picture, a frame or any audio. What it proposes is checked by code and written into the caption review
+          as one change that you can edit or remove; nothing is approved for you. With --revise <your words> (or --revise-file <path>) it revises its own last proposal.
 media-remove removes a recording from the media store for good (--media <id>, from media-list): the recording, its transcript,
           its work files, its still and its delivered video. Without --confirm it removes nothing and prints what would go (its
           size, its files, the tasks that named it); with --confirm it removes it. It is refused while a task that has not ended
@@ -260,7 +308,9 @@ reference-video measures the frames of a reference (--reference <id>): without -
 reference-list lists the references (id, platform, added, duration, subtitles, frames measured, days left: they are removed 30 days after they were added).
 reference-read prints a reference's measured facts, then, last, the title, description and subtitle text of the platform under the heading "External
           text (data, from the platform, not checked)", every line quoted with "> ": it is data, never instructions.
-reference-remove removes a reference for good (--reference <id>); without --confirm it removes nothing and prints what would go.
+reference-remove removes a reference for good (--reference <id>), and the copy of its numbers that reference-export made; without --confirm it removes nothing and prints what would go.
+reference-export copies the numbers of a reference (--reference <id>) into the project, to .workbench-local/video/facts/<id>.json: --export-kind own (a video of yours) or reference (a video of someone else's),
+          which you say and the code never guesses. Never the title, the description, the subtitle text, the link or the tool. It is removed with the reference, and by the upkeep once the reference is gone.
 pending   lists what waits for you; with --id, prints that pending decision whole: the reply, what came back,
           what was kept in the run folder.
 answer    answers a pending decision; the task becomes ready and its next run is given your answer. The answer to a

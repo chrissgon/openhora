@@ -7,7 +7,8 @@ description: >
   multi-phase effort; on any request to start, build, implement, fix, design, plan, write, review, validate,
   improve, publish, schedule or send a piece of work, even one naming an external system. It names the route and
   what is found or missing, then stops; code changes go on with a short card. Skip it only for a one-step
-  request without specialized knowledge or side effects. If your instructions name gate.py, run it first and load this only at standard or large.
+  request without specialized knowledge or side effects. If your instructions name gate.py, find it with the
+  command they give (a file-pattern search skips hidden folders) and run it first; load this only at standard or large.
 license: MIT
 metadata:
   area: core
@@ -17,7 +18,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "6.5.0"
+  version: "6.6.0"
 ---
 
 # Orchestrator

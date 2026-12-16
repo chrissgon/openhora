@@ -1,0 +1,11 @@
+{
+  "package": "vq-p5-3b",
+  "table": {
+    "VID_AUDIO_FIND_PREVIEW": "Estas palavras serão enviadas para {sources} para procurar um som ({kind}): {words}. Nada é enviado antes de você confirmar.",
+    "VID_AUDIO_FOUND": "{found} sons encontrados; busque um para ouvir e depois guarde.",
+    "VID_AUDIO_FETCH_PREVIEW": "A opção {candidate} será baixada de {source}, no máximo {mib} MiB, e virará uma cópia para ouvir. Nada vai para a biblioteca de sons até você guardar.",
+    "VID_AUDIO_FETCHED": "A cópia para ouvir de {candidate} está pronta. Ouça e depois guarde para pôr na biblioteca de sons.",
+    "CARD_VIDEO_AUDIO_CREDITS": "{count} sons precisam de crédito; o texto do crédito está na página deste computador (sha256 {sha})",
+    "CARD_VIDEO_AUDIO_WARNING": "Aviso: {text}"
+  }
+}

@@ -67,3 +67,20 @@ still says `MIT` (the repository's licence for our own part); whether it should 
 | `oh:sticker` (glyphs `check` and `cross`) | `success-check` / `success-check.html` | `49f306892b85ecdbe9510593b8dc8d76b2e3c7becfff06726d967407ff01c393` | Apache-2.0 | Copyright 2026 HeyGen, Inc. | Halo, ring, tick and pop as in the source, scaled to our size; the X in red is ours (four arms from the centre); drawn from the clock; openhora, 2026-11-28 | `blocks/oh/sticker/renderat.html` |
 
 The source files are not in this repository: the hashes name the files the pages were written from, and no page quotes a sample text of its source.
+
+## Ported into Python: the looks (VQ-P10a)
+
+`providers/renderer/_lut_grade.py` and the `lut_grades` section of `renderer-presets.json` are derivative works of the registry repository (heygen-com/hyperframes at commit `ca7744fd14c3d2ac246f9ddfa6e3e2c6af0df9ef`,
+Apache License 2.0). The repository's LICENSE ends "Copyright 2026 HeyGen, Inc." and is byte for byte `LICENSE-registry-Apache-2.0.txt` in this folder (sha256 `4259155fb06f127687ee7b0a8a3682d45132db0f2da26cbc0b7a2d1e796436b8`,
+the same at `b4cc674f` and at `ca7744fd`); there is no NOTICE file at that commit and no per-file header. This port is pinned to `ca7744fd`, while the other ports here are pinned to `b4cc674f`.
+`_lut_grade.py` starts with a comment that names its sources, the commit, the licence and the changes.
+
+| What | Source file at the commit | Source file sha256 | Licence | Copyright line as found | Changes | Our file |
+|------|---------------------------|--------------------|---------|-------------------------|---------|----------|
+| The bake of a look into a cube | `packages/core/src/colorGradingBake.ts` | `55a03b6ec79b11b1882381c432d2e5ed0a5f536d87246d1f23b20f84f95ad0b3` | Apache-2.0 | Copyright 2026 HeyGen, Inc. | Ported to Python; the vignette as a mask PNG multiplied after the cube, on the speaker's shot only; grain left out; ranges refused, not clamped; openhora, 2026-12-14 | `_lut_grade.py` (`primary`, `grade`, `cube_bytes`) |
+| The vignette | `packages/core/src/runtime/colorGrading.ts` | `85bf302c4488bdf01900c72d1e1ae2970f05bdecdccdcaabf430ed0687e4c06b` | Apache-2.0 | Copyright 2026 HeyGen, Inc. | As above | `_lut_grade.py` (`mask_rows`, `mask_png`) |
+| Eight looks | `packages/core/src/colorGrading.ts` | `a6ded54b59d62c82d9043592b9f3a6de2910008f3dae0301023460126e6ddd58` | Apache-2.0 | Copyright 2026 HeyGen, Inc. | The numbers only, as data | `renderer-presets.json` `lut_grades.looks` (eight looks) |
+| Three looks | `registry/components/grade-split-reveal/grade-split-reveal.html` | `e9e5579d199fb18818c179924e5cb9d32aa1c39d6ce247d818c3033a88844e0a` | Apache-2.0 | Copyright 2026 HeyGen, Inc. | The numbers only, as data | `renderer-presets.json` `lut_grades.looks` (three looks) |
+| The ranges of a look | `packages/parsers/src/colorGradingContract.ts` | `aa41649a531a257c1f44c3d8c72919998c799b26e747a0f42a77fe6d6b5157df` | Apache-2.0 | Copyright 2026 HeyGen, Inc. | Ranges refused, not clamped | `_edl.check_lut_grade_config` |
+
+The source files are not in this repository: the hashes name the files the port was written from.

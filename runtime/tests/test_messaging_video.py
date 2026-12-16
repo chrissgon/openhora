@@ -179,9 +179,9 @@ def test_no_post_ready_says_so_and_fetches_nothing(phone):
 def test_a_video_whose_caption_is_a_posts_name_is_fetched_started_and_its_words_are_sent(phone):
     w = phone
     w.send([w.video_file()], text=STEM)
-    assert keys(w) == ["VID_FETCHING", "VID_RECEIVED", "VID_REVIEW_WORDS"]
+    assert keys(w) == ["VID_FETCHING", "VID_RECEIVED", "VID_CHECKLIST_MESSAGE", "VID_REVIEW_WORDS"]      # VQ-P10c: the checklist, once, before the video runs
     pk.assert_said(w.texts()[1], "VID_RECEIVED", size="64 bytes")
-    assert "Welcome to Aster Lane\nwhere every small step counts" in w.texts()[2]
+    assert "Welcome to Aster Lane\nwhere every small step counts" in w.texts()[3]
     assert w.calls[:2] == ["video-phone-in", "video-phone-start"]
     assert w.incoming() == [] and len(w.fetches()) == 1 and w.fetches()[0]["max_bytes"] == 20 * MIB
     assert w.world["engine"].of("transcribe"), "the video ran to the review"
@@ -324,6 +324,144 @@ def test_a_project_in_portuguese_gets_the_portuguese_sentences(phone):
     w.send([w.video_file()])
     assert w.texts()[-1] == phrases.text("VID_PICK_POST", {"language": "pt-BR"}, list=f"1. {SECOND}\n2. {STEM}")
     assert w.texts()[-1] != phrases.text("VID_PICK_POST", {"language": "en"}, list=f"1. {SECOND}\n2. {STEM}")
+
+
+# 5. the recording checklist (VQ-P10c)
+
+THIRD = "6363636363"
+checklist = st.load("ops_media_checklist")
+
+
+def listed(w, groups=("read", "answer", "media-phone")):
+    """IDENT and THIRD both hold the group `media-phone`; OTHER does not."""
+    accept(w.world["path"], policies={"studio": list(groups), "desk": ["read", "add-sources"]}, channels={"messaging": "desk"},
+           messaging={"senders": {"telegram": [{"id": IDENT, "policy": "studio"}, {"id": OTHER, "policy": "desk"}, {"id": THIRD, "policy": "studio"}]}})
+
+
+def message(w, cfg=None, count=4):
+    """The checklist message as the bridge words it: the numbered items, then the sentence around them."""
+    cfg = cfg or {"language": "en"}
+    items = "\n".join(f"{n}. {phrases.text(key, cfg)}" for n, key in enumerate(checklist.ITEMS, 1))
+    return phrases.text("VID_CHECKLIST_MESSAGE", cfg, count=count, items=items)
+
+
+def sent_count(w):
+    return keys(w).count("VID_CHECKLIST_MESSAGE")
+
+
+def test_the_checklist_is_sent_once_per_sender_and_version_before_the_video_runs(phone, monkeypatch):
+    w = phone
+    listed(w)
+    w.send([w.video_file()], text=STEM)
+    assert keys(w) == ["VID_FETCHING", "VID_RECEIVED", "VID_CHECKLIST_MESSAGE", "VID_REVIEW_WORDS"]
+    assert w.texts()[2] == message(w) and w.texts()[2].count("\n") == 4 and "4. " in w.texts()[2]
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 1, "the same sender's second video does not send it again"
+    w.send([w.video_file()], text=STEM, sender=THIRD)
+    assert sent_count(w) == 2, "another sender with the group gets it on the first video"
+    monkeypatch.setattr(checklist, "CHECKLIST_VERSION", 2)
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 3, "a new version sends it once more"
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 3 and w.incoming() == []
+
+
+def test_a_failed_send_of_the_checklist_records_nothing_and_the_video_still_starts(phone):
+    w = phone
+    listed(w)
+    real = w.bridge.reply
+    refuse = {"on": True}
+
+    def reply(chat, text, project=None, *args, **kwargs):
+        if refuse["on"] and text == message(w):
+            return False                                        # the stand-in messenger failed this one message
+        return real(chat, text, project, *args, **kwargs)
+    w.bridge.reply = reply
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 0 and keys(w)[-1] == "VID_REVIEW_WORDS" and w.world["engine"].of("transcribe"), "the video ran to the review"
+    refuse["on"] = False
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 1, "the next video sends it, since nothing was recorded"
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 1
+
+
+def test_a_helper_that_raises_sends_no_checklist_logs_one_line_without_the_sender_and_the_video_starts(phone, monkeypatch):
+    w = phone
+    listed(w)
+
+    def broken(*args, **kwargs):
+        raise w.bridge.ops.OpsError(f"the store of {IDENT} is gone", 1)
+    monkeypatch.setattr(w.bridge.ops, "video_phone_checklist", broken)
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 0 and keys(w)[-1] == "VID_REVIEW_WORDS"
+    noted = [line for line in w.log if "checklist" in line]
+    assert noted == ["the recording checklist was not sent (OpsError)"] and not any(IDENT in line for line in w.log)
+
+
+def test_any_other_exception_of_the_helper_still_lets_the_video_start_and_writes_no_record(phone, monkeypatch):
+    w = phone
+    listed(w)
+    real = w.bridge.ops.video_phone_checklist
+
+    def broken(*args, **kwargs):
+        raise RuntimeError(f"disk of {IDENT} failed")
+    monkeypatch.setattr(w.bridge.ops, "video_phone_checklist", broken)
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 0 and keys(w)[-1] == "VID_REVIEW_WORDS"
+    assert [line for line in w.log if "checklist" in line] == ["the recording checklist was not sent (RuntimeError)"] and not any(IDENT in line for line in w.log)
+    monkeypatch.setattr(w.bridge.ops, "video_phone_checklist", real)
+    assert real(w.world["path"], channel="messaging", sender=f"telegram:{IDENT}")["due"] is True, "no record was written"
+
+
+def test_a_deferred_send_records_nothing(phone):
+    w = phone
+    listed(w)
+    real = w.bridge.reply
+
+    def reply(chat, text, project=None, *args, **kwargs):
+        if text == message(w):
+            return None                                         # the platform deferred it
+        return real(chat, text, project, *args, **kwargs)
+    w.bridge.reply = reply
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 0 and keys(w)[-1] == "VID_REVIEW_WORDS"
+    assert w.bridge.ops.video_phone_checklist(w.world["path"], channel="messaging", sender=f"telegram:{IDENT}")["due"] is True
+    w.bridge.reply = real
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 1
+
+
+def test_a_mark_that_fails_after_the_send_says_so_in_the_log(phone, monkeypatch):
+    w = phone
+    listed(w)
+    real = w.bridge.ops.video_phone_checklist
+
+    def marking_fails(*args, **kwargs):
+        if kwargs.get("mark") is not None:
+            raise RuntimeError("store gone")
+        return real(*args, **kwargs)
+    monkeypatch.setattr(w.bridge.ops, "video_phone_checklist", marking_fails)
+    w.send([w.video_file()], text=STEM)
+    assert sent_count(w) == 1 and keys(w)[-1] == "VID_REVIEW_WORDS"
+    assert [line for line in w.log if "checklist" in line] == ["the recording checklist was sent but its record was not written (RuntimeError)"]
+
+
+def test_a_sender_without_the_group_never_gets_the_checklist(phone):
+    w = phone
+    listed(w)
+    w.send([w.video_file()], sender=OTHER)
+    assert keys(w) == ["ATT_MEDIA"] and sent_count(w) == 0 and "video-phone-start" not in w.calls
+
+
+def test_a_project_in_portuguese_gets_the_portuguese_checklist(phone):
+    w = phone
+    listed(w)
+    accept(w.world["path"], language="pt-BR")
+    w.send([w.video_file()], text=STEM)
+    pt = {"language": "pt-BR"}
+    assert w.texts()[2] == message(w, pt) and w.texts()[2] != message(w)
+    assert all(phrases.text(key, pt) in w.texts()[2] for key in checklist.ITEMS)
 
 
 def test_the_module_starts_on_its_own():

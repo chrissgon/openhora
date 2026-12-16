@@ -277,7 +277,8 @@ def test_the_bubble_is_cut_around_the_face():
 
 
 def plan(**over):
-    base = {"src": "/in/recording", "fps": 30, "size": [1080, 1920], "has_audio": True, "src_matrix": "bt709", "kept": [[0, 60], [90, 150], [180, 240]],
+    base = {"audio": {"mix_file": "mix.wav", "loudness": {"integrated_lufs": -14, "true_peak_db": -1, "aac_margin_db": 0.5, "lra": 11}, "measured": {"input_i": -22.4, "input_tp": -3.1, "input_lra": 5.2, "input_thresh": -33.0, "target_offset": 0.4}},
+            "src": "/in/recording", "fps": 30, "size": [1080, 1920], "has_audio": True, "src_matrix": "bt709", "kept": [[0, 60], [90, 150], [180, 240]],
             "layers": ["caption"], "frames_dir": "frames", "pips": [], "pip_size": 380, "out_frames": 180, "max_bytes": 300000000, "out_name": "out.mp4",
             "zoom": {"mode": "alternate", "factor": 1.1, "push_in": 0.0, "anchor_y": 0.25}, "face": FACE, "anchor": ANCHOR, "fade": 0.015}
     base.update(over)
@@ -285,11 +286,11 @@ def plan(**over):
 
 
 def test_the_audio_of_every_range_fades_a_few_milliseconds_at_both_ends_and_keeps_its_length():
-    argv = _media.compose_argv("ffmpeg", plan())
+    argv = _media.mix_argv("ffmpeg", plan())      # the voice's chain is the mix pass's (VQ-P5); the picture's graph holds no sound
     graph = argv[argv.index("-filter_complex") + 1]
     assert graph.count("afade=t=in:st=0:d=0.0150") == 3 and graph.count("afade=t=out:st=1.985000:d=0.0150") == 3
     assert "acrossfade" not in graph                                      # a fade, not an overlap: sound and picture stay in step
-    one_frame = _media.compose_argv("ffmpeg", plan(fps=60, kept=[[0, 1], [30, 90]]))
+    one_frame = _media.mix_argv("ffmpeg", plan(fps=60, kept=[[0, 1], [30, 90]]))
     assert "afade=t=in:st=0:d=0.0083" in one_frame[one_frame.index("-filter_complex") + 1]    # never more than half a range
 
 

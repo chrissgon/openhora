@@ -88,6 +88,7 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 SOURCE_NAME = re.compile(r"[a-z][a-z0-9]{1,30}")
 SERVED = (SHEET, SHEET_PREVIEW)                       # plus ASSET_FILE: the only files the page is given (the ones the container made)
 CREDITS_FOLDER = "credits"
+SOUNDS_FOLDER = "sound-credits"      # VQ-P5-2: the licence rows of the sounds a video drew, kept like the credits record (a year)
 CREDIT_MAX = 600                                      # = runtime/deliver_document.py CREDIT_MAX (a test compares)
 CREDITS_DAYS = 365
 CREDITS_NAME = re.compile(r"[0-9]{1,9}\.json")
@@ -660,18 +661,18 @@ def adopt(data_dir: str, rid: str, scratch: str, moves: dict) -> None:
 # --- the credits record -----------------------------------------------------------------------------------------------------------------------
 
 
-def credits_folder(data_dir: str) -> str:
-    return os.path.join(media.root_of(data_dir), CREDITS_FOLDER)
+def credits_folder(data_dir: str, name: str = CREDITS_FOLDER) -> str:
+    return os.path.join(media.root_of(data_dir), name)
 
 
-def write_credits(data_dir: str, task: int, doc: dict) -> None:
+def write_credits(data_dir: str, task: int, doc: dict, name: str = CREDITS_FOLDER) -> None:
     """The credits record of a task, `<data_dir>/media/credits/<task>.json` (0600): the set document without `show` and `search`, the credits, and each open-web asset's page
     link and claimed licence. Kept CREDITS_DAYS after its last write (the set approval), apart from the recording's folder."""
     if type(task) is not int or task < 0:
         raise StockError("a task id is a whole number", "usage")
     root = media.root_of(data_dir)
     os.makedirs(root, mode=0o700, exist_ok=True)
-    folder = credits_folder(data_dir)
+    folder = credits_folder(data_dir, name)
     try:
         os.mkdir(folder, 0o700)
     except FileExistsError:
@@ -683,17 +684,17 @@ def write_credits(data_dir: str, task: int, doc: dict) -> None:
     except OSError:
         raise StockError("the credits folder cannot be opened", "unreadable") from None
     try:
-        if doc.get("delivered_at") is None and (read_credits(data_dir, task) or {}).get("delivered_at"):
-            doc = dict(doc, delivered_at=read_credits(data_dir, task)["delivered_at"])      # an approval after the delivery keeps the delivery's time: the later of the two counts
+        if doc.get("delivered_at") is None and (read_credits(data_dir, task, name) or {}).get("delivered_at"):
+            doc = dict(doc, delivered_at=read_credits(data_dir, task, name)["delivered_at"])      # an approval after the delivery keeps the delivery's time: the later of the two counts
         _write_in(fd, "%d.json" % task, (json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8"), 0o600)
     finally:
         os.close(fd)
 
 
-def read_credits(data_dir: str, task: int):
-    """The credits record of a task, or None when there is none (or it is not readable)."""
+def read_credits(data_dir: str, task: int, name: str = CREDITS_FOLDER):
+    """The credits record of a task (or, with `name` SOUNDS_FOLDER, its sounds' record), or None when there is none (or it is not readable)."""
     try:
-        fd = os.open(os.path.join(credits_folder(data_dir), "%d.json" % task), os.O_RDONLY | NOFOLLOW)
+        fd = os.open(os.path.join(credits_folder(data_dir, name), "%d.json" % task), os.O_RDONLY | NOFOLLOW)
     except (OSError, TypeError):
         return None
     try:
@@ -720,29 +721,53 @@ def credits_record(found: dict, document: dict, recording: str, now=None) -> dic
                     for a in document["assets"] if a.get("licence") == UNVERIFIED]}
 
 
-def purge_credits(data_dir: str, *, now: float) -> int:
-    """Remove the credits records whose later of approval and delivery (`approved_at`, `delivered_at`; the file's own time for a record that has neither) was CREDITS_DAYS ago or
-    more (the upkeep part `media` runs it, limit L77). Returns how many went."""
-    folder, count = credits_folder(data_dir), 0
+def remove_credits(data_dir: str, task: int, name: str = CREDITS_FOLDER) -> None:
+    """Remove a task's record of that folder when it is there (a link is removed, never followed)."""
     try:
-        fd = os.open(folder, os.O_RDONLY | DIRECTORY | NOFOLLOW)
-    except OSError:
-        return 0
+        fd = os.open(credits_folder(data_dir, name), os.O_RDONLY | DIRECTORY | NOFOLLOW)
+    except (OSError, TypeError):
+        return
     try:
-        for name in sorted(os.listdir(fd)):
-            try:
-                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-            except OSError:
-                continue
-            if not CREDITS_NAME.fullmatch(name):
-                continue
-            doc = read_credits(data_dir, int(name[:-5])) or {}
-            stamps = [media._epoch(doc.get(k)) for k in ("approved_at", "delivered_at")]
-            base = max([t for t in stamps if t is not None] or [info.st_mtime])
-            if now - base >= CREDITS_DAYS * DAY and media._remove_tree(fd, name):
-                count += 1
+        media._remove_tree(fd, "%d.json" % task)
     finally:
         os.close(fd)
+
+
+def sounds_record(task: int, recording: str, rows: list, now=None, warnings=()) -> dict:
+    """The record of the sounds a render drew: `rows` are the licence rows `{id, kind, sha256, source, licence}` as the render recorded them, and `credit` (the credit line) for a sound whose licence
+    asks for one. Written beside the credits record and kept as long. `warnings` (VQ-P5-3b) are the `{source, text}` rows of the sources a sound came from that carry a warning; the key is there only
+    when there is one, so the record of a video with none is what it was."""
+    doc = {"version": SET_VERSION, "task": task, "recording": recording, "approved_at": now_stamp(now), "delivered_at": None, "sounds": [dict(r) for r in rows]}
+    if warnings:
+        doc["warnings"] = [dict(w) for w in warnings]
+    return doc
+
+
+def purge_credits(data_dir: str, *, now: float) -> int:
+    """Remove the credits records (and the sounds' records beside them) whose later of approval and delivery (`approved_at`, `delivered_at`; the file's own time for a record that has neither) was
+    CREDITS_DAYS ago or more (the upkeep part `media` runs it, limit L77). Returns how many went."""
+    count = 0
+    for kind in (CREDITS_FOLDER, SOUNDS_FOLDER):
+        folder = credits_folder(data_dir, kind)
+        try:
+            fd = os.open(folder, os.O_RDONLY | DIRECTORY | NOFOLLOW)
+        except OSError:
+            continue
+        try:
+            for name in sorted(os.listdir(fd)):
+                try:
+                    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                except OSError:
+                    continue
+                if not CREDITS_NAME.fullmatch(name):
+                    continue
+                doc = read_credits(data_dir, int(name[:-5]), kind) or {}
+                stamps = [media._epoch(doc.get(k)) for k in ("approved_at", "delivered_at")]
+                base = max([t for t in stamps if t is not None] or [info.st_mtime])
+                if now - base >= CREDITS_DAYS * DAY and media._remove_tree(fd, name):
+                    count += 1
+        finally:
+            os.close(fd)
     return count
 
 
@@ -809,6 +834,53 @@ def accepted_licences(root: str, name: str) -> list:
         table = data.get("licences")
         found = sorted(set(table.values())) if isinstance(table, dict) else []
     return [x for x in found if x in LICENCES_ACCEPTED]
+
+
+AUDIO_KINDS = ("sfx", "music")      # = providers/stock/_stock.py AUDIO_KINDS (a test compares): the kinds that are sounds
+AUDIO_BYTES = {"sfx": 8 * MIB, "music": 32 * MIB}      # the most a sound's file may be, as the class caps it (providers/stock/_stock.py CAPS sfx_bytes and music_bytes: a test compares)
+AUDIO_FLOOR = {"sfx": (0.1, 30.0), "music": (20.0, 600.0)}      # the shortest and longest a candidate of a kind may be, in seconds (providers/stock/_stock.py FLOOR: a test compares)
+WARNING_MAX = 200      # = the source file's `warning` limit (providers/stock/_stock.py): one line of at most 200 printable characters
+
+
+def kinds_of(root: str, name: str) -> list:
+    """The kinds a source's data file says it serves (`kinds`), as listed there; [] when it cannot be read."""
+    found = (source_data(root, name) or {}).get("kinds")
+    return [k for k in found if isinstance(k, str)] if isinstance(found, list) else []
+
+
+def serves_audio(root: str, name: str) -> bool:
+    """True when the source's data file lists a sound kind: that source is an audio source (VQ-P5-3b: read as data, no source is named here)."""
+    return any(k in AUDIO_KINDS for k in kinds_of(root, name))
+
+
+def serves_pictures(root: str, name: str) -> bool:
+    """True when the source serves pictures or clips, or its file says nothing of kinds (a source that is audio only is not asked for a picture)."""
+    kinds = kinds_of(root, name)
+    return not kinds or any(k not in AUDIO_KINDS for k in kinds)
+
+
+def picture_phrase(root: str, name: str) -> tuple:
+    """(what a source keeps, what the person checks) for the acceptance text: ("pictures", "a picture"), ("clips", "a picture or clip") or ("pictures and clips", "a picture or clip"),
+    from the picture kinds its data file lists; a file that lists none of them (or no kinds) is read as both."""
+    kinds = kinds_of(root, name)
+    image, clip = "image" in kinds, "clip" in kinds
+    if image and not clip:
+        return "pictures", "a picture"
+    if clip and not image:
+        return "clips", "a picture or clip"
+    return "pictures and clips", "a picture or clip"
+
+
+def audio_sources(cfg: dict, kind: str) -> list:
+    """The licensed sources this project uses whose data file lists the sound kind `kind`, in the order of `media.stock`."""
+    root = cfg["workbench"]
+    return [n for n in licensed(root, sources_of(cfg)) if kind in kinds_of(root, n)]
+
+
+def warning_of(root: str, name: str):
+    """The one-line warning a source's data file carries (`warning`), or None: read as data, shown to the person as it is written."""
+    found = (source_data(root, name) or {}).get("warning")
+    return found if isinstance(found, str) and 1 <= len(found) <= WARNING_MAX and found.isprintable() else None
 
 
 def merge(per_source: list, limit: int = PER_SLOT) -> list:
@@ -927,15 +999,16 @@ def read_web_candidates(data, sent: dict) -> dict:
 
 def stock_slots(review: dict, proposal_beats: dict) -> list:
     """The slots `video-media-find` searches: `[{"slot", "show", "search", "want"}]`. A script slot (`proposal_beats["slots"]`) with the choice `stock` and a search; an
-    added layout that has a search and is not set to `none` (the picture is its whole point). A slot with no search is left out: it reads as `none` until the person gives
+    added layout's picture (each of its slots) that has a search and is not set to `none` (the picture is its whole point). A slot with no search is left out: it reads as `none` until the person gives
     words. In the order of the script, then of the added layouts."""
     found, choices, out = review["slot_searches"], review["empty_slots"], []
     for s in proposal_beats.get("slots") or []:
         if choices.get(s["slot"]) == "stock" and s["slot"] in found:
             out.append({"slot": s["slot"], "show": _show(s.get("description")), "search": found[s["slot"]]["search"], "want": found[s["slot"]]["want"]})
     for a in review["animations"]:
-        if "asset_param" in a and a["id"] in found and choices.get(a["id"]) != "none":
-            out.append({"slot": a["id"], "show": _show(a.get("show") or a["block"]), "search": found[a["id"]]["search"], "want": found[a["id"]]["want"]})
+        for slot in captions.animation_slots(a):      # one slot for each picture of the layout (`a<n>`, `a<n>-<param>`)
+            if slot in found and choices.get(slot) != "none":
+                out.append({"slot": slot, "show": _show(a.get("show") or a["block"]), "search": found[slot]["search"], "want": found[slot]["want"]})
     return out
 
 

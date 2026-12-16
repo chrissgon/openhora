@@ -331,6 +331,44 @@ def mismatch_report(run, runs: list) -> dict:
     return report
 
 
+STAGE_NAMES = ("frames.beat", "frames.caption", "mix", "video", "audio")
+
+
+def stage_value(answer: dict, name: str):
+    st = (answer or {}).get("stage_sha256") or {}
+    head, _, tail = name.partition(".")
+    return (st.get(head) or {}).get(tail) if tail else st.get(head)
+
+
+def stage_report(rows: list, beats_drawn: list) -> dict:
+    """What the live file prints when drafts or renders of one input differ (VQ-P11-fix). `rows` is [(label, answer)]: per run its label, sha256[:12],
+    cpus_seen, seconds and loudness_measured, frames_rendered, frames_reused and stage_sha256; then, against the first run, the stages that differ and
+    each differing frames window as its frame range and the beats (id, preset, block) that overlap it."""
+    first_label, first = rows[0]
+    report = {"runs": [{"label": label, "sha12": (a.get("sha256") or "")[:12], "cpus_seen": a.get("cpus_seen"), "seconds": a.get("seconds"),
+                        "loudness_measured": a.get("loudness_measured"), "frames_rendered": a.get("frames_rendered"), "frames_reused": a.get("frames_reused"),
+                        "stage_sha256": a.get("stage_sha256")} for label, a in rows], "differs": {}}
+    out = first.get("out_frames") or 0
+    window = ((first.get("stage_sha256") or {}).get("frames") or {}).get("window") or 1
+    for label, a in rows[1:]:
+        if a.get("sha256") == first.get("sha256"):
+            continue
+        stages = sorted(n for n in STAGE_NAMES if stage_value(a, n) != stage_value(first, n))
+        windows = []
+        for track in ("beat", "caption"):
+            mine = ((a.get("stage_sha256") or {}).get("frames") or {}).get(track + "_windows") or []
+            theirs = ((first.get("stage_sha256") or {}).get("frames") or {}).get(track + "_windows") or []
+            for i in range(max(len(mine), len(theirs))):
+                if (mine[i] if i < len(mine) else None) == (theirs[i] if i < len(theirs) else None):
+                    continue
+                lo, hi = i * window, min(out, (i + 1) * window) - 1
+                near = [{"id": b["id"], "preset": b["preset"], "block": b.get("block")} for b in beats_drawn
+                        if b["start_frame"] <= hi and b["end_frame"] >= lo] if track == "beat" else []
+                windows.append({"track": track, "window": i, "frames": [lo, hi], "beats": near})
+        report["differs"][label] = {"stages": stages or ["mux"], "windows": windows}
+    return report
+
+
 # ---------------------------------------------------------------- the memory sampler (6.2)
 
 MIB = {"B": 1.0 / (1 << 20), "KIB": 1.0 / 1024, "KB": 1.0 / 1024, "MIB": 1.0, "MB": 1.0, "GIB": 1024.0, "GB": 1024.0, "TIB": 1024.0 ** 2}

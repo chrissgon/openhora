@@ -86,6 +86,10 @@ import effects  # noqa: E402
 import isolated  # noqa: E402
 import item_refs  # noqa: E402
 import media  # noqa: E402
+import operations  # noqa: E402
+import audio_library  # noqa: E402
+import sound_guide  # noqa: E402
+import media_stock  # noqa: E402
 import files_document  # noqa: E402
 import mail_address  # noqa: E402
 import mail_refs  # noqa: E402
@@ -725,17 +729,17 @@ def renderer(root: str):
 
 # --- package V1b1: the media store and the media engine ---------------------------------------------------------------------------------------------
 
-MEDIA_ENGINE_CLASSES = {"transcriber:speech": ("transcribe",),
+MEDIA_ENGINE_CLASSES = {"transcriber:speech": ("transcribe", "prosody"),
                         "renderer:video": ("analyse", "base", "align", "check", "render", "cover", "still", "preview", "verify",
-                                           "block-params", "storyboard", "asset-sheet", "scan")}     # block-params: the renderer's checker of a block's parameters, on the host, for "Add an animation" (V1b3, VD15); storyboard: a still per beat of a post's script, no recording (V5-1, VD14; runtime/ops_media_storyboard.py asks the ffmpeg engine only)
+                                           "block-params", "storyboard", "asset-sheet", "scan", "audio-normalise", "draft", "grade-picture")}     # block-params: the renderer's checker of a block's parameters, on the host, for "Add an animation" (V1b3, VD15); storyboard: a still per beat of a post's script, no recording (V5-1, VD14; runtime/ops_media_storyboard.py asks the ffmpeg engine only)
 MEDIA_RENDERER_CLASS = "renderer:video"
 MEDIA_REFERENCES = ("shared/references/video-presets.json",)      # the workbench files a media step may name for the engine
-MEDIA_SETTINGS = ("transcriber_model", "language", "renderer")                # the `media` settings of a project (the defaults are the kind's: runtime/step_media.py)
+MEDIA_SETTINGS = ("transcriber_model", "language", "renderer", "loudness")                # the `media` settings of a project (the defaults are the kind's: runtime/step_media.py)
 MEDIA_CHECKER_SKILL, MEDIA_CHECKER_SCRIPT = "mkt-social-copy", "check_script.py"      # the checker the renderer's `align` stages and runs in its container; named, never imported
 PLATFORM_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 PLATFORM_FILE_MAX = 1024 * 1024
 REFUSAL_LINE = re.compile(r"refused: ([a-z_]{1,40}) ([A-Za-z0-9_.:\[\]-]{1,80})")   # the renderer's first line of a refusal (providers/renderer/ffmpeg.py main)
-REASON_VERBS = ("block-params",)      # the one verb whose closed refusal is kept: it names a parameter the person typed, never its value
+REASON_VERBS = ("block-params", "audio-normalise", "draft")      # the verbs whose closed refusal is kept: `block-params` names a parameter the person typed, `audio-normalise` (VQ-P5-2) a code of its closed list (audio_type, audio_too_long, audio_unreadable, audio_corrupt) and the field `input`, never a value, `draft` (VQ-P11) the code `draft_unsupported` of an engine that cannot draft
 
 
 def _media_error(e) -> "StepServiceError":
@@ -755,6 +759,74 @@ class MediaStore:
         raised as it is; the step kind maps it to its own failure."""
         import media_animation      # inside the method: media_animation imports this module, so a module-level import would be circular
         return media_animation.read_catalogue(self.root())
+
+    def stock_scan(self, rid: str) -> dict:
+        """P9-a's scan of the media set's files, as `media_stock.read_scan` cleaned it, {sha256: entry}: a read for the scan of a finished render (VQ-P9b-2), which hands the engine
+        the lines and codes a picture already showed the person. Nothing is written; no entry (no stock folder, an unreadable file) is an empty dict."""
+        try:
+            return dict(media_stock.read_scan(self._data, rid)["assets"])
+        except Exception:      # the scan of a set is a warning: a file that cannot be read declares nothing
+            return {}
+
+    def audio_items(self, ids) -> dict:
+        """The library items (runtime/audio_library.py) named by `ids`, {id: item}: a read for the sounds of a video (VQ-P5-2). An id the library does not hold is `not_found`; a damaged index
+        is `unreadable`. Nothing is written."""
+        try:
+            held = {i["id"]: i for i in audio_library.items(self._data)}
+        except audio_library.LibError as e:
+            raise StepServiceError(e.code if e.code in ("not_found",) else "unreadable") from None
+        if any(i not in held for i in ids):
+            raise StepServiceError("not_found")
+        return {i: dict(held[i]) for i in ids}
+
+    def audio_listing(self) -> list:
+        """Every item of the library (runtime/audio_library.py), for the pre-fill of a new review's sounds (VQ-P5-4a): a read; `unreadable` for a damaged index. Nothing is written."""
+        try:
+            return [dict(i) for i in audio_library.items(self._data)]
+        except audio_library.LibError:
+            raise StepServiceError("unreadable") from None
+
+    def sound_guide(self) -> dict:
+        """The checked sound guide of the workbench the project names (runtime/sound_guide.py): `not_found` when the checkout has none, `unreadable` when it does not match. A read."""
+        try:
+            return sound_guide.load(self._cfg.get("workbench") or self.root())
+        except sound_guide.GuideError as e:
+            raise StepServiceError("not_found" if e.code == "guide_missing" else "unreadable") from None
+
+    def audio_path(self, item: dict) -> str:
+        """The path of a library item's file, for the render's `--audio` flag (a plain file opened without following a link)."""
+        try:
+            return audio_library.path_of(self._data, item)
+        except audio_library.LibError as e:
+            raise StepServiceError("not_found" if e.code == "not_found" else "unreadable") from None
+
+    def audio_sha256(self, item: dict) -> str:
+        """The sha256 of a library item's file as it is now."""
+        try:
+            return audio_library.sha256_of(self._data, item)
+        except audio_library.LibError as e:
+            raise StepServiceError("not_found" if e.code == "not_found" else "unreadable") from None
+
+    def source_warnings(self, names) -> dict:
+        """{source: warning} for the sources among `names` whose data file carries a warning (VQ-P5-3b: a sound drawn from such a source puts the warning in the delivery, once per source). Read
+        as data from the workbench the project's configuration names, else the checkout this store runs from; a source with none, or one that cannot be read, is left out."""
+        out, root = {}, self._cfg.get("workbench") or self.root()      # the project's own workbench root, the one the find read the source's file from
+        for name in names:
+            found = media_stock.warning_of(root, name) if isinstance(name, str) else None
+            if found:
+                out[name] = found
+        return out
+
+    def keep_sounds(self, task: int, rid: str, rows: list, warnings=()) -> None:
+        """The licence rows of the sounds a render drew, kept as long as the credits record (a year; the render's own record lasts as long as the recording): this computer's page reads them
+        (`video-credits`). With no rows the earlier record of the task goes."""
+        try:
+            if rows:
+                media_stock.write_credits(self._data, task, media_stock.sounds_record(task, rid, rows, warnings=warnings), media_stock.SOUNDS_FOLDER)
+            else:
+                media_stock.remove_credits(self._data, task, media_stock.SOUNDS_FOLDER)
+        except media_stock.StockError:
+            raise StepServiceError("unreadable") from None
 
     def raw(self, rid: str) -> str:
         try:
@@ -789,8 +861,15 @@ class MediaStore:
         except media.MediaError as e:
             raise _media_error(e) from None
 
+    def write_new(self, rid: str, name: str, data: bytes):
+        """Write a work file only when it is not there (an exclusive create): the sha256, or None when it already existed and nothing was changed."""
+        try:
+            return media.create_work(self._data, rid, name, data)
+        except media.MediaError as e:
+            raise _media_error(e) from None
+
     def remove(self, rid: str, names) -> int:
-        patterns = {p.pattern: p for p in (media.RENDER, media.COVER, media.STILL, media.PREVIEW)}
+        patterns = {p.pattern: p for p in (media.RENDER, media.COVER, media.STILL, media.PREVIEW, media.DRAFT)}
         items = [patterns.get(n, n) if isinstance(n, str) else n for n in names]      # a pattern string is compiled here; a name stays a name
         try:
             return media.remove_work(self._data, rid, items)
@@ -800,6 +879,30 @@ class MediaStore:
     def sha256(self, rid: str, name: str) -> str:
         try:
             return media.sha256_of(self.path(rid, name))
+        except media.MediaError as e:
+            raise _media_error(e) from None
+
+    def draft_seen_by(self, actor) -> bool:
+        """Whether an answer by `actor` (the store's text: `terminal`, `page`, `page-lan`, `messaging:<platform>:<profile>:<id>`, ...) can be the person's word on a draft: only the terminal, the page
+        on this computer, and a messaging sender who holds the grant under which a draft goes to a phone (`messaging-preview`, checked now against the accepted configuration) saw the draft."""
+        if actor in ("terminal", "page"):
+            return True
+        parts = actor.split(":", 3) if isinstance(actor, str) else []
+        if len(parts) != 4 or parts[0] != "messaging" or not parts[1] or not parts[3]:
+            return False
+        return operations.preview_held(self._cfg["channels"], f"{parts[1]}:{parts[3]}")
+
+    def reference_sha256(self, rel: str) -> str:
+        """The sha256 of one of the repository's reference files the media kind may name (VQ-P11-2: an input of a draft)."""
+        try:
+            return media.sha256_of(self.reference(rel))
+        except media.MediaError as e:
+            raise _media_error(e) from None
+
+    def platform_sha256(self, platform: str) -> str:
+        """The sha256 of a platform's data file (VQ-P11-2: an input of a draft)."""
+        try:
+            return media.sha256_of(self.platform_path(platform))
         except media.MediaError as e:
             raise _media_error(e) from None
 
@@ -892,6 +995,8 @@ class MediaEngine:
         except resolver.ProviderCallError as e:
             if e.kind == "not-configured":
                 raise StepServiceError("not_configured") from None
+            if verb == "scan" and e.kind == "timeout":      # VQ-P9b-2: the scan of a finished render names its timeout, so the delivery can say why it was not checked
+                raise StepServiceError("engine_failed", "timeout") from None
             if e.kind != "usage" and e.exit_code == 1:
                 found = REFUSAL_LINE.search(getattr(e, "stderr_tail", "") or "") if verb in REASON_VERBS else None
                 reason = found.group(1) + " " + found.group(2) if found else ""

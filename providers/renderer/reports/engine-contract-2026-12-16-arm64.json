@@ -1,0 +1,111 @@
+{
+ "schema": 2,
+ "date": "2026-12-16",
+ "commit": "a10cdf4acfd0a503ce6dafff92ee70eb6bf94cee",
+ "arch": "arm64",
+ "machine": {
+  "docker_cpus": 14,
+  "docker_memory_mib": 27013
+ },
+ "images": {
+  "common": "eeb7c51a84c6"
+ },
+ "cases": [
+  {
+   "case": "short",
+   "input_seconds": 19.5,
+   "kept_ranges": 6,
+   "out_frames": 412,
+   "words": 32,
+   "runs": [
+    {
+     "engine": "ffmpeg",
+     "cpus": 4,
+     "cpuset": "0-3",
+     "outcome": "ok",
+     "code": null,
+     "sha256": "b285063e09028dac82d5c2ee89a1dd36609cfd45d6ac97c0dd584f0a99fa0659",
+     "bytes": 14445378,
+     "frames_ok": null,
+     "wall_seconds": 88.8,
+     "stage_seconds": {
+      "render": 82.95
+     },
+     "memory": {
+      "common_sampled_max_mib": 701,
+      "oom_events": null
+     }
+    },
+    {
+     "engine": "ffmpeg",
+     "cpus": 8,
+     "cpuset": "0-7",
+     "outcome": "ok",
+     "code": null,
+     "sha256": "b285063e09028dac82d5c2ee89a1dd36609cfd45d6ac97c0dd584f0a99fa0659",
+     "bytes": 14445378,
+     "frames_ok": null,
+     "wall_seconds": 84.7,
+     "stage_seconds": {
+      "render": 78.16
+     },
+     "memory": {
+      "common_sampled_max_mib": 774,
+      "oom_events": null
+     }
+    }
+   ],
+   "same_sha256": {
+    "ffmpeg": true
+   }
+  },
+  {
+   "case": "real",
+   "input_seconds": 186.5,
+   "kept_ranges": 37,
+   "out_frames": 4556,
+   "words": 325,
+   "runs": [
+    {
+     "engine": "ffmpeg",
+     "cpus": 4,
+     "cpuset": "0-3",
+     "outcome": "ok",
+     "code": null,
+     "sha256": "f5f325ae9fb639b6cfdc7cec2e3796127b4689328bdf07d4435c4526998bf8c0",
+     "bytes": 156212546,
+     "frames_ok": null,
+     "wall_seconds": 734.1,
+     "stage_seconds": {
+      "render": 725.81
+     },
+     "memory": {
+      "common_sampled_max_mib": 1331,
+      "oom_events": null
+     }
+    },
+    {
+     "engine": "ffmpeg",
+     "cpus": 8,
+     "cpuset": "0-7",
+     "outcome": "ok",
+     "code": null,
+     "sha256": "f5f325ae9fb639b6cfdc7cec2e3796127b4689328bdf07d4435c4526998bf8c0",
+     "bytes": 156212546,
+     "frames_ok": true,
+     "wall_seconds": 654.9,
+     "stage_seconds": {
+      "render": 649.33
+     },
+     "memory": {
+      "common_sampled_max_mib": 1428,
+      "oom_events": null
+     }
+    }
+   ],
+   "same_sha256": {
+    "ffmpeg": true
+   }
+  }
+ ]
+}

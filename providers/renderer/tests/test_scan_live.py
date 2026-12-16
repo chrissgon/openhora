@@ -156,3 +156,73 @@ def test_the_timings_of_a_picture_a_300_frame_clip_and_a_600_frame_clip_are_prin
         rc, out, err, seconds = scan(normalised, slot)
         assert rc == 0, err
         print("\n%s alone: %.1f s (%d frames)" % (slot, seconds, out["assets"][0]["frames"]))
+
+
+# ---------------------------------------------------------------- the scan of a finished render (VQ-P9b)
+
+QR_CODE_ONLY = """
+import cv2, sys
+text, out = sys.argv[1], sys.argv[2]
+code = cv2.QRCodeEncoder.create().encode(text)
+code = cv2.resize(code, None, fx=10, fy=10, interpolation=cv2.INTER_NEAREST)
+cv2.imwrite(out, cv2.copyMakeBorder(code, 40, 40, 40, 40, cv2.BORDER_CONSTANT, value=255))
+"""
+
+
+def render_of(image, tmp_path, with_code):
+    """A synthetic recording (a flat colour and a tone, with a QR code to a `.example` host high in the frame, outside every card, when `with_code`), cut, captioned and
+    rendered with the short post's beats by the host's own verbs: (render path, edit list, beats, the render's answer)."""
+    import renderer_kit as K
+    transcript = K.build_transcript(K.SHORT_SENTENCES)
+    folder = tmp_path / "media"
+    folder.mkdir()
+    base = ["-hide_banner", "-loglevel", "error", "-y"]
+    inputs = ["-f", "lavfi", "-i", "color=c=0x335577:s=%s:r=30:d=%.3f" % (SIZE, transcript["duration"]),
+              "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=%.3f" % transcript["duration"]]
+    chain = "[0:v]format=yuv420p[v]"
+    if with_code:
+        in_image(image, ["-I", "-c", QR_CODE_ONLY, "https://kiosk.example/menu", "/out/code.png"], folder, "python3")
+        inputs += ["-i", "/out/code.png"]
+        chain = "[0:v][2:v]overlay=x=(W-w)/2:y=330,format=yuv420p[v]"
+    in_image(image, base + inputs + ["-filter_complex", chain, "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "16",
+                                     "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "128k",
+                                     "-shortest", "-movflags", "+faststart", "/out/in.mp4"], folder, "ffmpeg")
+    in_image(image, base + ["-f", "lavfi", "-i", "color=c=0x14213D:size=1080x1920:rate=1", "-frames:v", "1", "/out/asset.png"], folder, "ffmpeg")
+    (tmp_path / "post.md").write_text(K.SHORT_POST, encoding="utf-8")
+    transcript_file = K.write_json(tmp_path / "transcript.json", transcript)
+    assert host("analyse", "--in", folder / "in.mp4", "--out", tmp_path / "analysis.json")[0] == 0
+    rc, out, err = host("base", "--transcript", transcript_file, "--analysis", tmp_path / "analysis.json", "--out", tmp_path / "edl.json", "--zoom", "none")
+    assert rc == 0, err
+    rc, out, err = host("align", "--post", tmp_path / "post.md", "--transcript", transcript_file, "--checker", K.CHECKER, "--vocabulary", K.VOCABULARY,
+                        "--out", tmp_path / "beats.json")
+    assert rc == 0, err
+    rc, out, err = host("render", "--edl", tmp_path / "edl.json", "--beats", tmp_path / "beats.json", "--in", folder / "in.mp4", "--out", tmp_path / "out",
+                        "--platform-file", K.INSTAGRAM, "--vocabulary", K.VOCABULARY, "--asset", "3=%s" % (folder / "asset.png"), "--asset", "4=%s" % (folder / "asset.png"),
+                        "--jobs", "2")
+    assert rc == 0, err[-2000:]
+    return out["path"], tmp_path / "edl.json", tmp_path / "beats.json", out
+
+
+def scan_render(render, edl, beats):
+    import renderer_kit as K
+    started = time.monotonic()
+    rc, out, err = host("scan", "--render", render, "--edl", edl, "--beats", beats, "--vocabulary", K.VOCABULARY)
+    return rc, out, err, time.monotonic() - started
+
+
+@pytest.mark.parametrize("with_code", [True, False], ids=["planted-code", "no-code"])
+def test_a_render_with_captions_and_a_card_raises_only_the_planted_code_and_its_false_rows_are_measured(real_state, tmp_path, with_code):
+    image = D.check_image()
+    render, edl, beats, made = render_of(image, tmp_path, with_code)
+    rc, out, err, seconds = scan_render(render, edl, beats)
+    assert rc == 0, err
+    print("\nscan of a %.1f s render (%s): %.1f s, frames=%d qr_frames=%d text_frames=%d changed=%d declared_lines=%d codes=%s lines=%s qr=%s"
+          % (made["out_seconds"], "planted code" if with_code else "no code", seconds, out["frames"], out["frames_qr"], out["frames_text"], out["frames_changed"],
+             out["declared_lines"], out["codes"], out["text"]["lines"], out["qr"]))
+    assert out["sha256"] == made["sha256"] and out["partial"] is False and out["declared_lines"] > 0 and made["beats_drawn"]
+    if with_code:
+        assert [(q["kind"], q["host"]) for q in out["qr"]] == [("link", "kiosk.example")]
+    else:
+        assert out["qr"] == [] and "qr_unreadable" not in out["codes"]
+    # the misread captions and cards (false rows) are measured, not gated (the maintainer, 2026-12-09): the count is printed, and the README records the last one
+    print("false rows (caption or card text read as undeclared): %d %s" % (len(out["text"]["lines"]), [r["line"] for r in out["text"]["lines"]]))

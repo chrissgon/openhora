@@ -1,0 +1,942 @@
+{
+ "addable": [
+  "hf:char-slam-explode",
+  "hf:count-up",
+  "hf:lt-mask-reveal",
+  "hf:spring-pop",
+  "hf:testimonial-card",
+  "hf:text-shimmer",
+  "oh:carousel",
+  "oh:cutaway",
+  "oh:focus-card",
+  "oh:keyword",
+  "oh:keyword-slab",
+  "oh:list",
+  "oh:mark",
+  "oh:nametag",
+  "oh:number",
+  "oh:pip",
+  "oh:quote",
+  "oh:screenshot",
+  "oh:split",
+  "oh:sticker",
+  "oh:title-card"
+ ],
+ "audio": {
+  "bed_gain_db": -18,
+  "dropouts": [
+   "turns",
+   "none"
+  ],
+  "duck_depth_db": 6,
+  "events": [
+   "cut",
+   "card",
+   "keyword",
+   "transition"
+  ],
+  "gain_db": [
+   -60,
+   12
+  ],
+  "sfx_gain_db": 0
+ },
+ "blocks": {
+  "hf:caption-highlight": {
+   "band": "caption",
+   "kind": "caption",
+   "natural_duration": null,
+   "params": {},
+   "picture_params": [],
+   "preset": "caption",
+   "use_when": "the spoken words under the face, one to three at a time, with a colour sweep behind the word being said"
+  },
+  "hf:caption-pill-karaoke": {
+   "band": "caption",
+   "kind": "caption",
+   "natural_duration": null,
+   "params": {},
+   "picture_params": [],
+   "preset": "caption",
+   "use_when": "the spoken words in a light pill under the face, each word turning dark as it is said"
+  },
+  "hf:char-slam-explode": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 3.5,
+   "params": {
+    "text": {
+     "max": 12,
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "keyword",
+   "use_when": "one short word of impact only, for example Chega!: its letters scatter and slam back; never a phrase"
+  },
+  "hf:count-up": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 2.2,
+   "params": {
+    "color": {
+     "type": "color"
+    },
+    "label": {
+     "max": 40,
+     "required": true,
+     "type": "text"
+    },
+    "value": {
+     "max": 10,
+     "pattern": "[0-9][0-9.,]*",
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "number",
+   "use_when": "the line turns on one figure that should count up to its value, with a label under it"
+  },
+  "hf:lt-mask-reveal": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 3.0,
+   "params": {
+    "author": {
+     "max": 40,
+     "type": "text"
+    },
+    "color": {
+     "type": "color"
+    },
+    "text": {
+     "max": 120,
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "quote",
+   "use_when": "a lower third for a person: a name (up to 28 characters) wiped in by a bar, a readable role line under it"
+  },
+  "hf:spring-pop": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 1.0,
+   "params": {
+    "color": {
+     "type": "color"
+    },
+    "icon": {
+     "type": "icon"
+    },
+    "text": {
+     "max": 24,
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "keyword",
+   "use_when": "one short phrase the speaker wants to pop onto the screen, with a mark beside it"
+  },
+  "hf:testimonial-card": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 2.0,
+   "params": {
+    "author": {
+     "max": 40,
+     "type": "text"
+    },
+    "color": {
+     "type": "color"
+    },
+    "text": {
+     "max": 120,
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "quote",
+   "use_when": "the speaker repeats a sentence someone said, in a card that names the author"
+  },
+  "hf:text-shimmer": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 3.0,
+   "params": {
+    "text": {
+     "max": 24,
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "keyword",
+   "use_when": "a calm, short headline that gets one clean light sweep through its letters"
+  },
+  "oh:aside": {
+   "band": "card",
+   "kind": "effect",
+   "natural_duration": 3.0,
+   "params": {
+    "echo": {
+     "default": "light",
+     "type": "choice",
+     "values": [
+      "light",
+      "strong"
+     ]
+    },
+    "label": {
+     "max": 40,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "aside",
+   "use_when": "one short candid line said as an aside: the shot goes black and white with an echo, then cuts back"
+  },
+  "oh:caption": {
+   "band": "caption",
+   "kind": "caption",
+   "natural_duration": null,
+   "params": {},
+   "picture_params": [],
+   "preset": "caption",
+   "use_when": "always on: the spoken words, one to three at a time, in the band under the face"
+  },
+  "oh:carousel": {
+   "band": "frame",
+   "kind": "layout",
+   "natural_duration": 4.0,
+   "params": {
+    "asset": {
+     "required": true,
+     "type": "image"
+    },
+    "asset2": {
+     "type": "image"
+    },
+    "asset3": {
+     "type": "image"
+    },
+    "asset4": {
+     "type": "image"
+    },
+    "asset5": {
+     "type": "image"
+    },
+    "asset6": {
+     "type": "image"
+    },
+    "backdrop": {
+     "default": "blur",
+     "type": "choice",
+     "values": [
+      "blur",
+      "none"
+     ]
+    },
+    "label": {
+     "max": 40,
+     "type": "text"
+    },
+    "motion": {
+     "default": "row",
+     "type": "choice",
+     "values": [
+      "ring",
+      "stack",
+      "row"
+     ]
+    }
+   },
+   "picture_params": [
+    "asset",
+    "asset2",
+    "asset3",
+    "asset4",
+    "asset5",
+    "asset6"
+   ],
+   "preset": "carousel",
+   "use_when": "one to six of the speaker's pictures are tall cards that turn one after another, over the speaker's own blurred shot"
+  },
+  "oh:cutaway": {
+   "band": "frame",
+   "kind": "layout",
+   "natural_duration": 1.5,
+   "params": {
+    "asset": {
+     "required": true,
+     "type": [
+      "image",
+      "clip"
+     ]
+    },
+    "fit": {
+     "default": "cover",
+     "type": "choice",
+     "values": [
+      "cover",
+      "contain"
+     ]
+    },
+    "label": {
+     "max": 40,
+     "type": "text"
+    }
+   },
+   "picture_params": [
+    "asset"
+   ],
+   "preset": "cutaway",
+   "use_when": "the picture should show what is spoken about instead of the speaker"
+  },
+  "oh:focus-card": {
+   "band": "frame",
+   "kind": "layout",
+   "natural_duration": 1.5,
+   "params": {
+    "asset": {
+     "required": true,
+     "type": "image"
+    },
+    "label": {
+     "max": 40,
+     "type": "text"
+    },
+    "stamp": {
+     "default": "none",
+     "type": "choice",
+     "values": [
+      "none",
+      "x",
+      "check"
+     ]
+    }
+   },
+   "picture_params": [
+    "asset"
+   ],
+   "preset": "focus_card",
+   "use_when": "a picture of the speaker's is shown as a card over the speaker's own sharp shot"
+  },
+  "oh:keyword": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 1.0,
+   "params": {
+    "color": {
+     "type": "color"
+    },
+    "icon": {
+     "type": "icon"
+    },
+    "text": {
+     "max": 24,
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "keyword",
+   "use_when": "one short phrase the speaker says should stand out on screen"
+  },
+  "oh:keyword-slab": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 1.0,
+   "params": {
+    "color": {
+     "type": "color"
+    },
+    "text": {
+     "max": 24,
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "keyword",
+   "use_when": "one short keyword the speaker says should stand out, on a slab of colour"
+  },
+  "oh:list": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 2.5,
+   "params": {
+    "color": {
+     "type": "color"
+    },
+    "icon": {
+     "type": "icon"
+    },
+    "items": {
+     "max": 30,
+     "max_items": 4,
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "list",
+   "use_when": "the speaker names two to four steps or items in a row"
+  },
+  "oh:mark": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 1.2,
+   "params": {
+    "color": {
+     "type": "color"
+    },
+    "mark": {
+     "default": "underline",
+     "type": "choice",
+     "values": [
+      "underline",
+      "circle",
+      "arrow",
+      "cross",
+      "strike",
+      "none"
+     ]
+    },
+    "replace": {
+     "max": 24,
+     "type": "text"
+    },
+    "text": {
+     "max": 24,
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "mark",
+   "use_when": "one short phrase the speaker says stands out, with a drawn underline, circle, arrow, X or strike and a replacement"
+  },
+  "oh:nametag": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 2.5,
+   "params": {
+    "color": {
+     "type": "color"
+    },
+    "name": {
+     "max": 32,
+     "required": true,
+     "type": "text"
+    },
+    "role": {
+     "max": 40,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "nametag",
+   "use_when": "the speaker's name and role slide in once, as a lower third"
+  },
+  "oh:number": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 2.2,
+   "params": {
+    "color": {
+     "type": "color"
+    },
+    "label": {
+     "max": 40,
+     "required": true,
+     "type": "text"
+    },
+    "value": {
+     "max": 10,
+     "pattern": "[0-9][0-9.,]*",
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "number",
+   "use_when": "the line turns on one figure and what it measures"
+  },
+  "oh:pip": {
+   "band": "frame",
+   "kind": "layout",
+   "natural_duration": 1.5,
+   "params": {
+    "asset": {
+     "required": true,
+     "type": [
+      "image",
+      "clip"
+     ]
+    },
+    "label": {
+     "max": 40,
+     "type": "text"
+    },
+    "position": {
+     "default": "top",
+     "type": "choice",
+     "values": [
+      "top",
+      "bottom"
+     ]
+    }
+   },
+   "picture_params": [
+    "asset"
+   ],
+   "preset": "pip",
+   "use_when": "a picture or a clip supports the line while the speaker stays on screen, in a card below the face"
+  },
+  "oh:quote": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 2.0,
+   "params": {
+    "author": {
+     "max": 40,
+     "type": "text"
+    },
+    "color": {
+     "type": "color"
+    },
+    "text": {
+     "max": 120,
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "quote",
+   "use_when": "the speaker repeats a sentence someone said"
+  },
+  "oh:screenshot": {
+   "band": "frame",
+   "kind": "layout",
+   "natural_duration": 1.5,
+   "params": {
+    "asset": {
+     "required": true,
+     "type": [
+      "image",
+      "clip"
+     ]
+    },
+    "fit": {
+     "default": "cover",
+     "type": "choice",
+     "values": [
+      "cover",
+      "contain"
+     ]
+    },
+    "label": {
+     "max": 40,
+     "type": "text"
+    }
+   },
+   "picture_params": [
+    "asset"
+   ],
+   "preset": "cutaway",
+   "use_when": "a document, a page or a screen is shown whole, framed, while the line is spoken"
+  },
+  "oh:split": {
+   "band": "frame",
+   "kind": "layout",
+   "natural_duration": 1.5,
+   "params": {
+    "asset": {
+     "required": true,
+     "type": [
+      "image",
+      "clip"
+     ]
+    },
+    "fit": {
+     "default": "cover",
+     "type": "choice",
+     "values": [
+      "cover",
+      "contain"
+     ]
+    },
+    "label": {
+     "max": 40,
+     "type": "text"
+    },
+    "side": {
+     "default": "bottom",
+     "type": "choice",
+     "values": [
+      "top",
+      "bottom",
+      "left",
+      "right"
+     ]
+    }
+   },
+   "picture_params": [
+    "asset"
+   ],
+   "preset": "split",
+   "use_when": "the speaker stays on screen in one half of the frame while a picture the person uploads fills the other half"
+  },
+  "oh:sticker": {
+   "band": "card",
+   "kind": "overlay",
+   "natural_duration": 0.8,
+   "params": {
+    "color": {
+     "type": "color"
+    },
+    "glyph": {
+     "required": true,
+     "type": "choice",
+     "values": [
+      "check",
+      "star",
+      "bolt",
+      "arrow-up",
+      "heart",
+      "flag",
+      "clock",
+      "coin",
+      "bulb",
+      "question",
+      "exclaim",
+      "eye",
+      "cross"
+     ]
+    },
+    "side": {
+     "default": "right",
+     "type": "choice",
+     "values": [
+      "left",
+      "center",
+      "right"
+     ]
+    }
+   },
+   "picture_params": [],
+   "preset": "sticker",
+   "use_when": "a drawn symbol pops beside the speaker's point; a check or an X pops in a round halo"
+  },
+  "oh:title-card": {
+   "band": "frame",
+   "kind": "layout",
+   "natural_duration": 2.0,
+   "params": {
+    "color": {
+     "type": "color"
+    },
+    "note": {
+     "max": 60,
+     "type": "text"
+    },
+    "style": {
+     "default": "calm",
+     "type": "choice",
+     "values": [
+      "calm",
+      "slam"
+     ]
+    },
+    "text": {
+     "max": 40,
+     "required": true,
+     "type": "text"
+    }
+   },
+   "picture_params": [],
+   "preset": "title_card",
+   "use_when": "one keyword the speaker says is shown large on a full-screen card, over the speaker's own sharp shot"
+  }
+ },
+ "caption": {
+  "max_words": 3,
+  "positions": [
+   "bottom",
+   "center"
+  ]
+ },
+ "caption_blocks": [
+  "hf:caption-highlight",
+  "hf:caption-pill-karaoke",
+  "oh:caption"
+ ],
+ "effects": {
+  "grade_kinds": [
+   "flash",
+   "dip",
+   "mono",
+   "tint"
+  ],
+  "grade_min_seconds": 0.5,
+  "kinds": [
+   "punch",
+   "flash",
+   "dip",
+   "mono",
+   "tint"
+  ],
+  "overlay_grades": [
+   "flash",
+   "dip",
+   "tint"
+  ],
+  "punch_factor": 1.12,
+  "punch_min_seconds": 0.8
+ },
+ "fonts": {
+  "roles": [
+   "display",
+   "text",
+   "mono"
+  ],
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ]
+ },
+ "icons": [
+  "check",
+  "star",
+  "bolt",
+  "arrow-up",
+  "heart",
+  "flag",
+  "clock",
+  "coin"
+ ],
+ "limits": {
+  "animation_beat_base": 1000,
+  "animations_max": 99,
+  "params_bytes_max": 8192,
+  "refused_categories": [
+   "Cc",
+   "Cf",
+   "Cn",
+   "Co",
+   "Cs",
+   "Zl",
+   "Zp"
+  ],
+  "search_words": 6,
+  "sfx_max": 99,
+  "show": [
+   3,
+   80
+  ],
+  "slots_max": 6
+ },
+ "looks": {
+  "about": {
+   "bleach-bypass": "more contrast, brighter highlights, deeper shadows, brighter whites, deeper blacks, less vivid, less colour, with a vignette (darker corners)",
+   "bright-pop": "brighter, more contrast, more colour",
+   "clean-studio": "a light touch",
+   "cool-teal": "more contrast, softer highlights, lifted shadows, deeper blacks, cooler, more vivid, with a vignette (darker corners)",
+   "deep-contrast": "more contrast, deeper blacks",
+   "mono-clean": "more contrast, black and white",
+   "muted-editorial": "less colour, with a vignette (darker corners)",
+   "skin-soft": "softer highlights, lifted shadows",
+   "soft-boost": "softer highlights, lifted shadows, more colour",
+   "warm-cinematic": "more contrast, softer highlights, deeper blacks, warmer, more vivid, more colour, with a vignette (darker corners)",
+   "warm-daylight": "warmer"
+  },
+  "ids": [
+   "warm-daylight",
+   "clean-studio",
+   "skin-soft",
+   "soft-boost",
+   "bright-pop",
+   "deep-contrast",
+   "muted-editorial",
+   "mono-clean",
+   "warm-cinematic",
+   "cool-teal",
+   "bleach-bypass"
+  ],
+  "max_spans": 99
+ },
+ "ops": {
+  "allowed": {
+   "anchor": [
+    "beat",
+    "why",
+    "word_from",
+    "word_to"
+   ],
+   "animation": [
+    "block",
+    "params",
+    "search",
+    "show",
+    "want",
+    "why",
+    "word_from",
+    "word_to"
+   ],
+   "audio_bed": [
+    "dropouts",
+    "gain_db",
+    "item",
+    "why"
+   ],
+   "audio_event": [
+    "event",
+    "item",
+    "why"
+   ],
+   "audio_sfx_add": [
+    "beat",
+    "gain_db",
+    "id",
+    "item",
+    "why",
+    "word"
+   ],
+   "caption": [
+    "block",
+    "position",
+    "why"
+   ],
+   "effect": [
+    "kind",
+    "why",
+    "word_from",
+    "word_to"
+   ],
+   "font": [
+    "id",
+    "role",
+    "weight",
+    "why"
+   ],
+   "grade": [
+    "look",
+    "why",
+    "word_from",
+    "word_to"
+   ],
+   "overlay": [
+    "beat",
+    "dropped",
+    "why"
+   ],
+   "slot": [
+    "choice",
+    "slot",
+    "why"
+   ],
+   "slot_grade": [
+    "follow",
+    "slot",
+    "why"
+   ],
+   "slot_search": [
+    "search",
+    "slot",
+    "want",
+    "why"
+   ],
+   "transition": [
+    "beat",
+    "kind",
+    "why",
+    "word"
+   ],
+   "zoom": [
+    "factor",
+    "mode",
+    "push_in",
+    "why"
+   ]
+  },
+  "refused": [
+   "audio_sfx_off",
+   "audio_sfx_remove",
+   "cover",
+   "delete",
+   "edit",
+   "face_box",
+   "merge",
+   "retake",
+   "slot_asset",
+   "split",
+   "theme"
+  ],
+  "word_ops": [
+   "delete",
+   "edit",
+   "merge",
+   "split"
+  ]
+ },
+ "palette": [
+  "bg",
+  "text",
+  "muted",
+  "accent",
+  "chip_fill",
+  "chip_text",
+  "chip_border"
+ ],
+ "schema_version": 1,
+ "script_only": [
+  "oh:aside"
+ ],
+ "transitions": {
+  "kinds": [
+   "glitch",
+   "bloom",
+   "zoom_blur",
+   "blur_to_card",
+   "dip",
+   "slide",
+   "zoom"
+  ],
+  "lead": {
+   "bloom": 1,
+   "blur_to_card": 2,
+   "dip": 1,
+   "glitch": 1,
+   "zoom_blur": 1
+  },
+  "page_beat_preset": "cutaway",
+  "page_kinds": [
+   "slide",
+   "zoom"
+  ]
+ },
+ "zoom": {
+  "default_mode": "alternate",
+  "factor": 1.1,
+  "max": 10.0,
+  "modes": [
+   "alternate",
+   "none"
+  ],
+  "push_in": 0.02,
+  "push_min_seconds": 5.0
+ }
+}

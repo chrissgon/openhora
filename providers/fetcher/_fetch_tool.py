@@ -10,6 +10,10 @@ Exit 0 done, 1 refused (the reason is on stderr), 2 usage. Standard library only
 A second form, `python3 -I _fetch_tool.py wheels <wheel-pin.json>`, unpacks the pinned wheels (wheel-pin.json) into the image's site folder,
 never with pip: each file is downloaded from a host of `download_hosts` (zero redirects, or one to a host of `redirect_hosts`; an empty list
 allows none), its size and sha256 must equal the pin, and it is unpacked by the zipfile module after every member is checked.
+
+A third form, `python3 -I _fetch_tool.py separator <separator-pin.json> <arch> <destination>`, downloads the voice separator's binary for one Docker
+arch (`amd64` or `arm64`) with the same checks as the tool's (size and sha256 equal to the pin, one redirect, only to a host of the pin's
+redirect_hosts, read-only file); an arch the pin has no entry for is refused (`arch_not_pinned`).
 """
 from __future__ import annotations
 
@@ -230,7 +234,27 @@ def wheels(pin_path: str) -> None:
         shutil.rmtree(work, ignore_errors=True)
 
 
+def separator(pin_path: str, arch: str, dest: str) -> None:
+    try:
+        with open(pin_path, encoding="utf-8") as f:
+            pin = json.load(f)
+    except (OSError, ValueError):
+        refuse("pin_incomplete")
+    assets = pin.get("assets") if isinstance(pin, dict) else None
+    entry = assets.get(arch) if isinstance(assets, dict) and isinstance(arch, str) else None
+    if not isinstance(entry, dict):
+        refuse("arch_not_pinned")
+    hosts = pin.get("redirect_hosts")
+    size = entry.get("size")
+    if not isinstance(size, int) or isinstance(size, bool) or not isinstance(hosts, list) or not isinstance(entry.get("url"), str):
+        refuse("pin_incomplete")
+    fetch(entry["url"], size, str(entry.get("sha256") or ""), [h for h in hosts if isinstance(h, str)], dest)
+
+
 def main(argv) -> int:
+    if len(argv) == 5 and argv[1] == "separator":
+        separator(argv[2], argv[3], argv[4])
+        return 0
     if len(argv) == 3 and argv[1] == "wheels":
         wheels(argv[2])
         return 0

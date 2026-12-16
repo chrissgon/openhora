@@ -15,7 +15,10 @@ import re
 import signal
 import struct
 import subprocess
+import threading
+import time
 
+import _lut_grade
 from _text import Refusal
 
 RECORDING_IN = ["-f", "mov", "-enable_drefs", "0", "-protocol_whitelist", "file"]   # no external data reference, no protocol but file
@@ -35,22 +38,55 @@ class ToolError(Refusal):
         self.tail = tail
 
 
-def run(argv, timeout: float, cwd=None):
-    """Run argv with no shell and no stdin, in its own session; kill the group past `timeout`. Returns (stdout, stderr)."""
+class Cancel:
+    """Lets one thread stop another's commands: `stop()` kills the process group of every command run with it and makes the next one refuse (`cancelled`)."""
+
+    def __init__(self):
+        self.stopped = threading.Event()
+        self.lock = threading.Lock()
+        self.procs = set()
+
+    def stop(self):
+        self.stopped.set()
+        with self.lock:
+            for proc in list(self.procs):
+                kill_group(proc)
+
+
+def kill_group(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def run(argv, timeout: float, cwd=None, cancel=None):
+    """Run argv with no shell and no stdin, in its own session; kill the group past `timeout`. Returns (stdout, stderr). With `cancel` (a `Cancel`), another thread can
+    stop the command: it is killed and the call raises `cancelled`; a command that starts after the stop is not started."""
+    if cancel is not None and cancel.stopped.is_set():
+        raise ToolError("cancelled", os.path.basename(str(argv[0])))
     try:
         proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, cwd=cwd,
                                 start_new_session=True)
     except OSError:
         raise ToolError("tool_not_runnable", os.path.basename(str(argv[0]))) from None
+    if cancel is not None:
+        with cancel.lock:
+            cancel.procs.add(proc)
+        if cancel.stopped.is_set():
+            kill_group(proc)
     try:
         out, err = proc.communicate(timeout=max(1.0, timeout))
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
+        kill_group(proc)
         proc.communicate()
         raise ToolError("time_limit", os.path.basename(str(argv[0]))) from None
+    finally:
+        if cancel is not None:
+            with cancel.lock:
+                cancel.procs.discard(proc)
+    if cancel is not None and cancel.stopped.is_set():
+        raise ToolError("cancelled", os.path.basename(str(argv[0])))
     if proc.returncode != 0:
         tail = " | ".join(err.decode("utf-8", "replace").strip().splitlines()[-6:])
         raise ToolError("tool_failed", os.path.basename(str(argv[0])), tail)
@@ -63,6 +99,41 @@ def sha256_file(path: str) -> str:
         for block in iter(lambda: fh.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
+
+
+PACKET_HASH = re.compile(r"[0-9a-fA-F]{64}")
+
+
+def packet_hashes(ffprobe: str, path: str, stream: str, timeout: float = 60) -> str:
+    """The evidence of one stream of a finished file (VQ-P11-fix): the sha256 over the lines "<sha256 of packet>\\n" of stream `stream` (`v:0` or `a:0`),
+    in presentation order (sorted by pts), so that two files whose packets are equal give one hash whatever their muxing. ffprobe computes each packet's
+    sha256 (`-show_data_hash`) and is read as JSON (a CSV row of a packet with side data breaks across lines in ffprobe 5.1); every key but `pts` and
+    `data_hash` is ignored. A packet with no integer pts or no 64-hex hash, JSON that does not parse, or no packet is `tool_failed`."""
+    out, _ = run([ffprobe, "-v", "error", "-select_streams", stream, "-show_data_hash", "sha256", "-show_entries", "packet=pts,data_hash",
+                  "-of", "json", path], timeout)
+    return packet_hashes_of(out)
+
+
+def packet_hashes_of(text: str) -> str:
+    """`packet_hashes` over ffprobe's JSON answer."""
+    bad = ToolError("tool_failed", "ffprobe", "packet hash")
+    try:
+        packets = json.loads(text).get("packets")
+    except (ValueError, AttributeError):
+        raise bad from None
+    if not isinstance(packets, list) or not packets:
+        raise bad
+    rows = []
+    for p in packets:
+        pts, digest = p.get("pts") if isinstance(p, dict) else None, p.get("data_hash") if isinstance(p, dict) else None
+        if isinstance(pts, bool) or not isinstance(pts, int) or not isinstance(digest, str):
+            raise bad
+        value = digest.rpartition(":")[2]
+        if not PACKET_HASH.fullmatch(value):
+            raise bad
+        rows.append((pts, value.lower()))
+    rows.sort()
+    return hashlib.sha256("".join(d + "\n" for _, d in rows).encode("ascii")).hexdigest()
 
 
 def tool_version(path: str) -> str:
@@ -145,6 +216,30 @@ def probe(ffprobe: str, path: str, timeout: float = 60, *, video_codecs=VIDEO_CO
             "duration": round(duration, 3), "has_audio": bool(audio), "codec": v["codec_name"], "pix_fmt": v.get("pix_fmt"),
             "color_space": space, "color_transfer": transfer, "color_primaries": v.get("color_primaries"),
             "color_range": v.get("color_range"), "bytes": size, "audio_codec": audio[0]["codec_name"] if audio else None}
+
+
+def probe_audio(ffprobe: str, path: str, demuxer: str, field: str, timeout: float = 60) -> dict:
+    """{codec, rate, channels, seconds} of the first audio stream of a file read as `demuxer` (an audio-only probe: `probe` needs a video stream). Any picture stream (a cover)
+    is ignored and never mapped. A file with no audio stream, or that cannot be read, is `audio_type`; `seconds` is the container's own figure, or None when it gives none."""
+    argv = [ffprobe, "-v", "error", "-protocol_whitelist", "file", "-f", demuxer] + (["-enable_drefs", "0"] if demuxer == "mov" else []) + ["-show_streams", "-show_format", "-of", "json", path]
+    try:
+        out, _ = run(argv, timeout)
+        info = json.loads(out)
+        audio = [x for x in info["streams"] if x.get("codec_type") == "audio"]
+        a = audio[0]
+        rate, channels = int(a["sample_rate"]), int(a["channels"])
+    except (ToolError, ValueError, KeyError, TypeError, IndexError):
+        raise Refusal("audio_type", field) from None
+    seconds = None
+    for raw in ((info.get("format") or {}).get("duration"), a.get("duration")):
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value) and value >= 0:
+            seconds = round(value, 3)
+            break
+    return {"codec": a.get("codec_name"), "rate": rate, "channels": channels, "seconds": seconds}
 
 
 def silencedetect(ffmpeg: str, path: str, duration: float, noise_db: float = -35, min_seconds: float = 0.3,
@@ -254,6 +349,139 @@ def byte_limit(platform: dict) -> int:
     """The `-fs` limit: the smaller of the platform file's two byte limits."""
     values = [x for x in ((platform.get("video") or {}).get("max_bytes"), (platform.get("media") or {}).get("max_bytes")) if x]
     return min(values) if values else 300_000_000
+
+
+# ---------------------------------------------------------------- the draft profile (VQ-P11)
+
+DRAFT_KEYS = ("width", "height", "device_scale", "overlay_every", "x264_preset", "crf", "audio_kbps", "time_limit_seconds")
+X264_PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast", "medium")      # the presets a draft may name: none slower than the render's own
+
+
+def draft_settings(data: dict) -> dict:
+    """The `draft` block of renderer-presets.json, checked: exactly its keys (and a `note`), a `device_scale` of exactly 0.5 (the one scale `draft_px` supports) and a size that is
+    half the frame's (so that a page captured at that scale is the size the draft is made at), small positive integers, and an x264 preset no slower than the render's. A block that fails is `not_ready`,
+    named `draft:settings`; nothing is guessed."""
+    block = (data or {}).get("draft")
+    try:
+        assert isinstance(block, dict) and set(block) <= set(DRAFT_KEYS) | {"note"} and all(k in block for k in DRAFT_KEYS)
+        cfg = {k: block[k] for k in DRAFT_KEYS}
+        ints = [cfg[k] for k in ("width", "height", "overlay_every", "crf", "audio_kbps", "time_limit_seconds")]
+        assert all(isinstance(v, int) and not isinstance(v, bool) for v in ints)
+        assert isinstance(cfg["device_scale"], (int, float)) and not isinstance(cfg["device_scale"], bool) and float(cfg["device_scale"]) == 0.5      # the one scale `draft_px` halves by
+        frame = data["frame"]
+        assert cfg["width"] * 2 == frame["width"] and cfg["height"] * 2 == frame["height"]
+        assert cfg["width"] % 2 == 0 and cfg["height"] % 2 == 0       # yuv420p
+        assert 1 <= cfg["overlay_every"] <= 4 and 0 <= cfg["crf"] <= 51 and 32 <= cfg["audio_kbps"] <= 320 and 30 <= cfg["time_limit_seconds"] <= 1800
+        assert cfg["x264_preset"] in X264_PRESETS
+    except (KeyError, AssertionError, TypeError, ValueError):
+        raise Refusal("not_ready", "draft:settings") from None
+    return cfg
+
+
+def draft_px(v, even: bool = False):
+    """The one function that turns a pixel value of the render (laid out at 1080x1920) into the draft's (laid out at 540x960): half the value. A whole number is rounded
+    to the nearest integer (halves go up), to an even integer when `even` (a filter that needs an even size); a fractional value (a blur's sigma, a fixed point) stays the
+    exact half. A duration, a frame, a ratio or a count is not a pixel value and never goes through here. No other place halves a pixel value."""
+    half = v / 2.0
+    if even:
+        return _even(half)
+    if isinstance(v, float):
+        return half
+    return js_round(half)
+
+
+def _px_box(row: dict, keys=("x", "y", "w", "h")) -> dict:
+    return dict(row, **{k: draft_px(row[k]) for k in keys if k in row})
+
+
+def draft_geometry(plan: dict) -> dict:
+    """The compose plan of a draft: `plan` (the render's, in the render's pixels) with every pixel value of the geometry the graph uses taken through `draft_px`, and the
+    size set to the draft's. Boxes and offsets of the pips, the splits' crops and positions, the clips' glass box, radius and blur, the transitions' and the blurred shot's
+    sigma and shift, the fixed point of the zoom and the face box. Everything else (frames, seconds, ratios, counts, the audio) is the render's as it is. The result is not
+    scaled again: it is a plan for a graph laid out at the draft's size."""
+    cfg = plan["draft"]
+    size = [draft_px(plan["size"][0], True), draft_px(plan["size"][1], True)]
+    if size != list(cfg["size"]):
+        raise Refusal("not_ready", "draft:settings")      # the profile's size is the render's, halved
+    out = dict(plan, size=size)
+    out["pips"] = [_px_box(p, ("x", "y", "w", "h", "radius")) for p in plan["pips"]]
+    out["splits"] = [dict(s, crop=_px_box(s["crop"]), at=_px_box(s["at"], ("x", "y"))) for s in plan.get("splits") or []]
+    if plan.get("clips"):
+        clips = []
+        for c in plan["clips"]:
+            c = dict(c)
+            if c.get("box"):
+                c["box"] = _px_box(c["box"])
+            if "radius" in c:
+                c["radius"] = draft_px(c["radius"])
+            if "blur" in c:
+                c["blur"] = draft_px(float(c["blur"]))      # a sigma stays the exact half
+            clips.append(c)
+        out["clips"] = clips
+    move = lambda params: {k: (draft_px(float(v)) if k == "sigma" else draft_px(v) if k == "shift_px" else v) for k, v in params.items()}
+    if plan.get("transitions"):
+        out["transitions"] = [dict(t, params=move(t["params"])) for t in plan["transitions"]]
+    if plan.get("blurs"):
+        out["blurs"] = [dict(b, params=move(b["params"])) for b in plan["blurs"]]
+    out["anchor"] = tuple(draft_px(float(v)) for v in plan["anchor"])
+    if plan.get("face"):
+        out["face"] = {k: draft_px(v) for k, v in plan["face"].items()}
+    return out
+
+
+def draft_plan(cfg: dict) -> dict:
+    """The compose plan's `draft` key (`compose_argv`, `output_options`): the size the whole graph is laid out and written at and the encode's numbers. The plan of a render has no such key."""
+    return {"size": [cfg["width"], cfg["height"]], "preset": cfg["x264_preset"], "crf": cfg["crf"], "audio_kbps": cfg["audio_kbps"]}
+
+
+def check_draft(ffprobe: str, path: str, cfg: dict, *, frames: int, fps, has_audio: bool, timeout: float = 60) -> dict:
+    """ffprobe a draft against the draft profile, never a platform's spec: the profile's size, the render's frame rate and frame count, H.264 high, yuv420p, bt709 limited
+    range tags, faststart, and AAC at 48 kHz stereo exactly when the recording has sound (no audio stream otherwise). Returns {facts, failures}, each failure a closed word;
+    nothing is raised for a failed check, the caller refuses the file."""
+    out, _ = run([ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", path], timeout)
+    info = json.loads(out)
+    video = [s for s in info["streams"] if s["codec_type"] == "video"]
+    audio = [s for s in info["streams"] if s["codec_type"] == "audio"]
+    if len(video) != 1 or len(audio) > 1 or len(video) + len(audio) != len(info["streams"]):
+        return {"facts": {}, "failures": ["streams"]}
+    v = video[0]
+    a = audio[0] if audio else None
+    width, height = int(v["width"]), int(v["height"])
+    fps_seen = _fps(v.get("avg_frame_rate"))
+    facts = {"container": info["format"]["format_name"], "codec": {"hevc": "h265"}.get(v["codec_name"], v["codec_name"]), "profile": v.get("profile"), "pix_fmt": v.get("pix_fmt"),
+             "width": width, "height": height, "fps": round(fps_seen, 3), "duration": round(float(info["format"]["duration"]), 3), "bytes": int(info["format"]["size"]),
+             "audio_codec": a["codec_name"] if a else None, "faststart": faststart(path), "frames": v.get("nb_frames"),
+             "color": [v.get("color_space"), v.get("color_primaries"), v.get("color_transfer"), v.get("color_range")],
+             "audio_rate": int(a["sample_rate"]) if a and str(a.get("sample_rate", "")).isdigit() else None, "audio_channels": int(a["channels"]) if a and "channels" in a else None}
+    return {"facts": facts, "failures": draft_failures(facts, cfg, frames=frames, fps=fps, has_audio=has_audio)}
+
+
+def draft_failures(facts: dict, cfg: dict, *, frames: int, fps, has_audio: bool) -> list:
+    """The closed words of what a draft's ffprobe facts (`check_draft`'s, or the ones a container reported) get wrong against the draft profile and the edit list: container, size, fps,
+    frames, video codec, colour tags, audio and faststart. Missing or ill-typed facts are failures, never exceptions. The one place the profile is read from facts: the container's
+    check and the host's re-check of its answer both use it."""
+    failures = []
+    try:
+        if "mp4" not in facts["container"] and "mov" not in facts["container"]:
+            failures.append("container")
+        if (facts["width"], facts["height"]) != (cfg["width"], cfg["height"]):
+            failures.append("size")
+        if abs(float(facts["fps"]) - float(fps)) > 0.01:
+            failures.append("fps")
+        if facts["frames"] != str(frames):
+            failures.append("frames")
+        if facts["codec"] != "h264" or facts["profile"] != "High" or facts["pix_fmt"] != "yuv420p":
+            failures.append("video_codec")
+        if facts["color"] != ["bt709", "bt709", "bt709", "tv"]:
+            failures.append("color_tags")
+        has = facts.get("audio_codec") is not None
+        if has_audio != has or (has and (facts["audio_codec"] != "aac" or facts.get("audio_rate") != SAMPLE_RATE or facts.get("audio_channels") != 2)):
+            failures.append("audio")
+        if facts["faststart"] is not True:
+            failures.append("faststart")
+    except (KeyError, TypeError, ValueError):
+        failures.append("facts")
+    return failures
 
 
 # ---------------------------------------------------------------- the render's one ffmpeg command
@@ -462,8 +690,8 @@ SWS = "lanczos+accurate_rnd+bitexact"     # every scale: the same arithmetic wha
 THREADS = 4                                # the decoders and filter graphs of the compose and the contact sheet (with swscale's slices); no encoder reads it
 ENCODE_INPUT_THREADS = 1                   # the encode's decoder and filter graph: one thread, so no worker can race another at the end of the stream (CI: 7 of 8 encodes matched, the tail frame of one differed)
 ENCODE_THREADS = 1                         # the preview's x264 threads: one (its argv is pinned on one thread, decoder and filter graph too)
-X264_THREADS = 4                           # x264's threads in the compose: four SLICE threads (sliced-threads=1), not frame threads: frame threads differed on amd64 CI (2026-11-08 final encode, 1 of 8, mid-stream; 2026-11-09 compose, frame 0), because a frame thread reads state another frame thread is still writing; the slices of one frame are encoded in parallel with no such state (one thread was the first fix and cost about 2x on the proxy)
-X264_PARAMS = "threads=%d:lookahead_threads=1:sliced-threads=1" % X264_THREADS
+X264_THREADS = 1                           # x264's threads in every encode: one. Frame threads differed on amd64 CI (2026-11-08 final encode, 2026-11-09 compose, frame 0); sliced threads differed under load (2026-12-16: about 5% of drafts on arm64, host and container, and the bare x264 encoder); one thread is the only setting measured repeatable. Cost: docs/decisions/2026-12-16-vq-x264-one-thread.md
+X264_PARAMS = "threads=%d:lookahead_threads=1:sliced-threads=0" % X264_THREADS
 PREVIEW_X264_PARAMS = "threads=%d:lookahead_threads=1:sliced-threads=0" % ENCODE_THREADS
 BASE = 2                   # the picture is cut at twice the output size, so a zoom never upscales (and a slow zoom does not jitter)
 
@@ -611,15 +839,101 @@ def echo_filters(echoes, fps, src: str, out: str) -> list:
     return g
 
 
-def base_graph(plan: dict, *, source: str = "[0:v:0]", prepare=None, base: int = BASE, audio: bool = True, zoom_linear: bool = False, first_index: int = 0) -> list:
+def look_segments(plan: dict) -> list:
+    """One list for each kept range of the segments (x, y, look) of the looks (VQ-P10a), in the RANGE's own frame index and covering [0, b - a): `look` is None on a plain
+    run, adjacent segments of one look are merged, and a range that no row of `plan["lut_grades"]` touches has the one segment (0, length, None). The rows are the
+    timeline's (`_edl.resolve_lut_grades`): frames of the OUTPUT timeline, so the position of range k is the sum of the lengths of the ranges before it."""
+    rows, out, pos = plan.get("lut_grades") or [], [], 0
+    for a, b in plan["kept"]:
+        length = b - a
+        segs, at = [], 0
+        for r in rows:
+            lo, hi = max(r["start_frame"], pos) - pos, min(r["end_frame"], pos + length) - pos
+            if hi <= lo:
+                continue
+            if lo > at:
+                segs.append([at, lo, None])
+            if segs and segs[-1][2] == r["look"] and segs[-1][1] == lo:
+                segs[-1][1] = hi
+            else:
+                segs.append([lo, hi, r["look"]])
+            at = hi
+        if at < length:
+            segs.append([at, length, None])
+        out.append([tuple(x) for x in segs] if segs else [(0, length, None)])
+        pos += length
+    return out
+
+
+def lut_file_filter(name: str) -> str:
+    """The filter that draws a cube (VQ-P10a): `name` is the file's name in the work folder the compose runs in, built by code (`_lut_grade.cube_name`) and checked here
+    against the one pattern a graph may carry, so that nothing else reaches the graph."""
+    if not isinstance(name, str) or not _lut_grade.CUBE_FILE.fullmatch(name):
+        raise ValueError("cube name")
+    return "lut3d=file=%s:interp=tetrahedral" % name
+
+
+def lut_filter(look: str) -> str:
+    """The filter that draws a look's cube, by the look's id."""
+    return lut_file_filter(_lut_grade.cube_name(look))
+
+
+def graded_range(k: int, head: str, zf: str, segs: list, grades: str, fps, mask_tap) -> list:
+    """The lines of kept range k when a look touches it (VQ-P10a). `head` is the range's trim of the source, `zf` its zoom, `grades` the colour effects' filters of the
+    range with a comma after each (they come AFTER the look, so a flash stays white and a mono stays grey under any look). The look is applied on segments, never with
+    `enable`: `TO_RGB` and `FROM_RGB` are scales, which take no `enable`, and a round trip through RGB is not the identity on 8 bits, so a frame outside the rows must never
+    pass through them. `mask_tap(look)` is the label of the look's vignette mask, or None for a look with none."""
+    g, base = [], "%s,%s,setsar=1" % (head, zf)
+    length = segs[-1][1]
+
+    def mask(look, x, y, j):
+        tap = mask_tap(look) if mask_tap else None
+        if tap is None:
+            return None
+        g.append("[%s]loop=loop=-1:size=1:start=0,fps=%s,trim=end_frame=%d,setpts=N/(%s*TB)[lm%d_%d]" % (tap, fps, y - x, fps, k, j))
+        return "[lm%d_%d]" % (k, j)
+
+    if len(segs) == 1:
+        look = segs[0][2]
+        m = mask(look, 0, length, 0)
+        if m is None:
+            return ["%s,%s,%s,%s,%sformat=yuv420p[v%d]" % (base, TO_RGB, lut_filter(look), FROM_RGB, grades, k)]
+        g.insert(0, "%s,%s,%s[lg%d_0]" % (base, TO_RGB, lut_filter(look), k))
+        g.append("[lg%d_0]%sblend=all_mode=multiply,%s,%sformat=yuv420p[v%d]" % (k, m, FROM_RGB, grades, k))
+        return g
+    g.append("%s,split=%d%s" % (base, len(segs), "".join("[lr%d_%d]" % (k, j) for j in range(len(segs)))))
+    for j, (x, y, look) in enumerate(segs):
+        cut = "[lr%d_%d]trim=start_frame=%d:end_frame=%d,setpts=PTS-STARTPTS" % (k, j, x, y)
+        if look is None:
+            g.append("%s,format=yuv420p[lo%d_%d]" % (cut, k, j))
+            continue
+        before = len(g)
+        m = mask(look, x, y, j)
+        line = ["%s,%s,%s" % (cut, TO_RGB, lut_filter(look))]
+        if m is None:
+            g.append("%s,%s[lo%d_%d]" % (line[0], FROM_RGB, k, j))
+        else:
+            g.insert(before, "%s[lg%d_%d]" % (line[0], k, j))
+            g.append("[lg%d_%d]%sblend=all_mode=multiply,%s[lo%d_%d]" % (k, j, m, FROM_RGB, k, j))
+    g.append("%sconcat=n=%d:v=1:a=0,settb=1/%s,setpts=N,%sformat=yuv420p[v%d]" % ("".join("[lo%d_%d]" % (k, j) for j in range(len(segs))), len(segs), fps, grades, k))
+    return g
+
+
+def base_graph(plan: dict, *, source: str = "[0:v:0]", prepare=None, base: int = BASE, audio: bool = True, zoom_linear: bool = False, first_index: int = 0, mask_tap=None) -> list:
     """The filter strings of the cut and zoomed picture, with no layer and no pip: the source cut into the kept ranges, each zoomed about
     the face as the plan says, joined by `concat` into `[cv]` (and, when the plan has audio and `audio` is true, `[aout]`). The render
     (`compose_argv`) builds the picture from this one function. `plan` holds fps, size [w, h], kept, zoom, anchor, fade and
     has_audio, and src_matrix unless `prepare` is given. `source` is the label of the video input; `prepare` the filters from it to `[sv]`
     (by default the recording's framing at `base` times the output size); `base` the factor the picture is cut at, which `zoom_filter`
     needs to know. `zoom_linear` zooms with `zoom_filter_linear` (bilinear, exact positions, on a picture at the output size, so `base` is 1) instead of
-    `zoom_filter`: the reference of the pixel check zooms the 1080x1920 proxy this way, as a browser zooms a video layer."""
+    `zoom_filter`: the reference of the pixel check zooms the 1080x1920 proxy this way, as a browser zooms a video layer.
+
+    The looks (VQ-P10a): a plan with `lut_grades` rows draws each look on its frames inside the range's line, after the zoom and before the colour effects (`graded_range`);
+    a range that no row touches keeps the two lines below byte for byte. `mask_tap(look)` hands out the label of a look's vignette mask (None: the look has none)."""
     fps, (w, h) = plan["fps"], plan["size"]
+    if plan.get("lut_grades") and first_index != 0:
+        raise ValueError("a plan that holds a part of the kept list never carries looks")
+    segments = look_segments(plan) if plan.get("lut_grades") else None
     kept, has_audio = plan["kept"], plan["has_audio"] and audio
     n = len(kept)
     if prepare is None:
@@ -640,25 +954,45 @@ def base_graph(plan: dict, *, source: str = "[0:v:0]", prepare=None, base: int =
         zf = (zoom_filter_linear(z0, z1, b - a, plan["anchor"], w, h, punches) if zoom_linear
               else zoom_filter(z0, z1, b - a, plan["anchor"], w, h, fps, base, punches))
         grades = "".join("%s," % f for f in grade_filters(fx.get("grades") or []))
-        if grades:      # a grade comes after the zoom, before the format the range is joined in
+        if segments is not None and any(sg[2] is not None for sg in segments[k]):      # a look touches this range (VQ-P10a)
+            g += graded_range(k, "%strim=start_frame=%d:end_frame=%d,setpts=PTS-STARTPTS" % (src_v[k], a, b), zf, segments[k], grades, fps, mask_tap)
+        elif grades:      # a grade comes after the zoom, before the format the range is joined in
             g.append("%strim=start_frame=%d:end_frame=%d,setpts=PTS-STARTPTS,%s,setsar=1,%sformat=yuv420p[v%d]" % (src_v[k], a, b, zf, grades, k))
         else:
             g.append("%strim=start_frame=%d:end_frame=%d,setpts=PTS-STARTPTS,%s,setsar=1,format=yuv420p[v%d]" % (src_v[k], a, b, zf, k))
         cat_in.append("[v%d]" % k)
         if has_audio:
-            # a few milliseconds of fade at each end of a range, so that a cut never clicks; the length stays, so sound and
-            # picture stay in step
-            d = min(fade, (b - a) / fps / 2)
-            g.append("[0:a:0]aresample=async=1:first_pts=0,atrim=start=%.6f:end=%.6f,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=%.4f,afade=t=out:st=%.6f:d=%.4f[a%d]"
-                     % (a / fps, b / fps, d, (b - a) / fps - d, d, k))
+            g.append(voice_range(fps, fade, a, b, k))
             cat_in.append("[a%d]" % k)
     g.append("%sconcat=n=%d:v=1:a=%d[cv]%s" % ("".join(cat_in), n, 1 if has_audio else 0, "[ca]" if has_audio else ""))
-    if has_audio and plan.get("echoes"):      # an aside's echo, on the joined sound (`echo_filters`); a plan with none is what it always was
-        g += echo_filters(plan["echoes"], fps, "[ca]", "[ce]")
-        g.append("[ce]aformat=sample_rates=48000:channel_layouts=stereo[aout]")
-    elif has_audio:
-        g.append("[ca]aformat=sample_rates=48000:channel_layouts=stereo[aout]")
+    if has_audio:
+        g += voice_tail(plan, "[ca]", "[aout]")
     return g
+
+
+def voice_range(fps, fade: float, a: int, b: int, k: int) -> str:
+    """The filter that cuts kept range k (source frames a to b) out of the recording's sound, labelled `[a<k>]`: a few milliseconds of fade at each end, so that a cut
+    never clicks; the length stays, so sound and picture stay in step. One source of the voice's bytes: `base_graph` and `voice_graph` both use it."""
+    d = min(fade, (b - a) / fps / 2)
+    return ("[0:a:0]aresample=async=1:first_pts=0,atrim=start=%.6f:end=%.6f,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=%.4f,afade=t=out:st=%.6f:d=%.4f[a%d]"
+            % (a / fps, b / fps, d, (b - a) / fps - d, d, k))
+
+
+def voice_tail(plan: dict, src: str, out: str) -> list:
+    """What comes after the joined sound `src` in the voice's chain: an aside's echo (`echo_filters`; a plan with none is what it always was), then the sample format,
+    ending at the label `out`."""
+    if plan.get("echoes"):
+        return echo_filters(plan["echoes"], plan["fps"], src, "[ce]") + ["[ce]aformat=sample_rates=48000:channel_layouts=stereo%s" % out]
+    return ["%saformat=sample_rates=48000:channel_layouts=stereo%s" % (src, out)]
+
+
+def voice_graph(plan: dict, out: str) -> list:
+    """The voice alone as an audio-only graph (the first half of the sound mix, VQ-P5): the same per-range filters as the picture's graph makes (`voice_range`),
+    joined by an audio `concat` and ending, through `voice_tail`, at the label `out`. The recording is input 0."""
+    fps, fade, kept = plan["fps"], plan["fade"], plan["kept"]
+    g = [voice_range(fps, fade, a, b, k) for k, (a, b) in enumerate(kept)]
+    g.append("%sconcat=n=%d:v=0:a=1[ca]" % ("".join("[a%d]" % k for k in range(len(kept))), len(kept)))
+    return g + voice_tail(plan, "[ca]", out)
 
 
 # The glass layout of the cutaway page (`blocks/oh/cutaway/renderat.html`, `drawGlass`), drawn by the filter graph for a clip. The look values (blur, tint alpha,
@@ -691,13 +1025,36 @@ def rounded_alpha(radius: int, gain: float = 1.0, ox: str = "W/2", oy: str = "H/
     return body if gain == 1.0 else "%s*%.2f" % (body, gain)
 
 
-def clip_filters(c: dict, src: int, i: int, fps, total: int) -> tuple:
+ORIENTATION_FILTERS = {2: "hflip", 3: "hflip,vflip", 4: "vflip", 5: "transpose=0", 6: "transpose=1", 7: "transpose=3", 8: "transpose=2"}      # EXIF orientation 2 to 8, baked (VQ-P10a)
+
+
+def picture_grade_argv(ffmpeg: str, src: str, kind: str, cube: str, out: str, alpha: bool = False, orientation: int = 1) -> list:
+    """The pass that grades one picture of a followed cutaway (VQ-P10a): `src` (a path relative to the work folder, `lut_src/<slot>.<kind>`) read through its forced demuxer
+    (`asset_input`), turned upright by its EXIF orientation, converted to planar RGB (a JPEG as full-range BT.601, which JFIF is), drawn through the cube `cube` (a name
+    built by code, checked by `lut_file_filter`) and written as one PNG, `out`, with no metadata. A picture with an alpha channel keeps it exactly: lut3d leaves the
+    alpha plane alone. `src` must carry no EXIF orientation of its own (the pass writes it with
+    `_assets.jpeg_upright_copy`): ffmpeg 6 and later turn a picture by its orientation themselves, and the filters here already did. The browser's colour management is not done (ffmpeg 5.1 has none): the values are graded as sRGB."""
+    if kind not in ("png", "jpg") or not isinstance(orientation, int) or isinstance(orientation, bool) or not 1 <= orientation <= 8:
+        raise ValueError("picture")
+    chain = []
+    if orientation in ORIENTATION_FILTERS:
+        chain.append(ORIENTATION_FILTERS[orientation])
+    chain.append("scale=flags=%s%s" % (SWS, ":in_range=pc:in_color_matrix=bt601" if kind == "jpg" else ""))
+    chain += ["format=gbrap" if alpha else "format=gbrp", lut_file_filter(cube), "format=rgba" if alpha else "format=rgb24"]
+    return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1", *asset_input(kind, src), "-map", "0:v:0", "-vf", ",".join(chain),
+            "-frames:v", "1", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-f", "image2", "-c:v", "png", out]
+
+
+def clip_filters(c: dict, src: int, i: int, fps, total: int, draft: bool = False) -> tuple:
     """The filters of one clip cutaway: ([filter strings], the label of its stream). The stream is `total` frames of 1080x1920 gbrap, the clip's picture on the
     entry's frames `start_frame` to `end_frame` - 1 and transparent on every other frame (the pip's pattern: no `enable` expression, nothing to be a
     frame off). The clip is conformed to `fps`, plays from the entry's first frame and holds its last frame to the entry's end. The heavy work (the blur,
     the scale) is done on the entry's own frames only, before the stream is padded to the length of the output. `c` holds asset, start_frame, end_frame, mode
     ("cover" or "glass") and, for glass, box {x, y, w, h}, radius, blur, tint ("RRGGBB" or None) and tint_alpha."""
     fw, fh = GLASS_FRAME
+    shadow_dy, shadow_blur = SHADOW_DY, SHADOW_BLUR
+    if draft:      # `c` is already the draft's (`draft_geometry`); the fixed numbers of the look are halved by the same function
+        fw, fh, shadow_dy, shadow_blur = draft_px(fw, True), draft_px(fh, True), draft_px(shadow_dy), draft_px(shadow_blur)
     lo = max(0, c["start_frame"])
     hi = min(c["end_frame"], total) - 1
     n = hi - lo + 1
@@ -707,6 +1064,7 @@ def clip_filters(c: dict, src: int, i: int, fps, total: int) -> tuple:
     rgb = "in_range=tv:in_color_matrix=bt709:out_range=pc:flags=%s" % SWS
     head = "[%d:v:0]fps=%s:start_time=0,tpad=stop=-1:stop_mode=clone,trim=end_frame=%d,%s" % (src, fps, n, clock)
     k = "%d" % i
+    cube = "," + lut_file_filter(c["cube"]) if c.get("cube") else ""      # a clip that follows a look (VQ-P10a): the cube is the last filter of its picture, before it is padded and masked
     g = []
     if c["mode"] == "glass":
         box, r, blur = c["box"], c["radius"], c["blur"]
@@ -720,10 +1078,10 @@ def clip_filters(c: dict, src: int, i: int, fps, total: int) -> tuple:
             g.append("color=c=0x%s%02X:s=%dx%d:r=%s,format=gbrap,trim=end_frame=%d,%s[gt%s]" % (c["tint"], alpha, fw, fh, fps, n, clock, k))
             g.append("[%s][gt%s]overlay=0:0:format=gbrp[gl%s]" % (top, k, k))
             top = "gl%s" % k
-        sx, sy = box["x"] + box["w"] / 2.0, box["y"] + SHADOW_DY + box["h"] / 2.0
+        sx, sy = box["x"] + box["w"] / 2.0, box["y"] + shadow_dy + box["h"] / 2.0
         shadow = rounded_alpha(r, SHADOW_ALPHA, "%g" % sx, "%g" % sy, "%g" % (box["w"] / 2.0), "%g" % (box["h"] / 2.0))
         g.append("color=c=black:s=%dx%d:r=1:d=1,geq=lum='%s':cb=128:cr=128,format=gray,gblur=sigma=%g:steps=%d,loop=loop=-1:size=1:start=0,fps=%s,trim=end_frame=%d,%s[sm%s]"
-                 % (fw, fh, shadow, SHADOW_BLUR / 2.0, GBLUR_STEPS, fps, n, clock, k))
+                 % (fw, fh, shadow, shadow_blur / 2.0, GBLUR_STEPS, fps, n, clock, k))
         g.append("color=c=black:s=%dx%d:r=%s,format=gbrp,trim=end_frame=%d,%s[sb%s]" % (fw, fh, fps, n, clock, k))
         g.append("[sb%s][sm%s]alphamerge[sh%s]" % (k, k, k))
         g.append("[%s][sh%s]overlay=0:0:format=gbrp[gd%s]" % (top, k, k))
@@ -731,9 +1089,9 @@ def clip_filters(c: dict, src: int, i: int, fps, total: int) -> tuple:
         g.append("color=c=black:s=%dx%d:r=1:d=1,geq=lum='%s':cb=128:cr=128,format=gray,loop=loop=-1:size=1:start=0,fps=%s,trim=end_frame=%d,%s[fm%s]"
                  % (box["w"], box["h"], rounded_alpha(r), fps, n, clock, k))
         g.append("[fs%s][fm%s]alphamerge[fc%s]" % (k, k, k))
-        g.append("[gd%s][fc%s]overlay=%d:%d:format=gbrp[lay%s]" % (k, k, box["x"], box["y"], k))
+        g.append("[gd%s][fc%s]overlay=%d:%d:format=gbrp%s[lay%s]" % (k, k, box["x"], box["y"], cube, k))
     else:
-        g.append("%s,scale=%d:%d:force_original_aspect_ratio=increase:%s,format=gbrp,crop=%d:%d,setsar=1[lay%s]" % (head, fw, fh, rgb, fw, fh, k))
+        g.append("%s,scale=%d:%d:force_original_aspect_ratio=increase:%s,format=gbrp,crop=%d:%d,setsar=1%s[lay%s]" % (head, fw, fh, rgb, fw, fh, cube, k))
     g.append("[lay%s]tpad=start=%d:start_mode=clone:stop=-1:stop_mode=clone,trim=end_frame=%d,%s,format=gbrp[ca%s]" % (k, lo, total, clock, k))
     g.append("color=c=black:s=16x16:r=%s,geq=lum='if(between(N,%d,%d),255,0)':cb=128:cr=128,format=gray,trim=end_frame=%d,%s,scale=%d:%d:flags=%s[cm%s]"
              % (fps, lo, hi, total, clock, fw, fh, SWS, k))
@@ -756,18 +1114,20 @@ def _even(x: float) -> int:
     return max(2, int(round(x / 2.0)) * 2)
 
 
-def glitch_expressions(s: int, i: float, folded: bool = True) -> tuple:
+def glitch_expressions(s: int, i: float, folded: bool = True, draft: bool = False) -> tuple:
     """The two `geq` filter texts of a glitch frame `s` (the output frame number) at intensity `i`: the channel shift and block displacement, then the
     scanline and posterize pass. `folded` writes the terms that hold only `s` or `i` as numbers; unfolded writes them as the arithmetic they are: the
-    same expression, so the two draw the same frame (a test holds that)."""
-    shift = int(js_round(37.8 * i))
-    hh = "mod(floor(X/90)*73856093+floor(Y/240)*19349663+%s,1000)" % (s * 83492791 if folded else "%d*83492791" % s)
+    same expression, so the two draw the same frame (a test holds that). `draft`: the pixel constants (the block sizes, the shift and the displacement) go through
+    `draft_px`, the draft's graph being laid out at half size."""
+    P = draft_px if draft else (lambda v: v)
+    shift = int(js_round(P(37.8) * i))
+    hh = "mod(floor(X/%s)*73856093+floor(Y/%s)*19349663+%s,1000)" % (_g(P(90)), _g(P(240)), s * 83492791 if folded else "%d*83492791" % s)
     if folded:
-        dx = "(mod(floor(Y/32)*7919+%d,997)/997-0.5)*%s+if(gt(%s,830),(mod(%s*7,1000)/1000-0.5)*%s,0)" % (s * 104729, _g(194.4 * i), hh, hh, _g(378 * i))
+        dx = "(mod(floor(Y/%s)*7919+%d,997)/997-0.5)*%s+if(gt(%s,830),(mod(%s*7,1000)/1000-0.5)*%s,0)" % (_g(P(32)), s * 104729, _g(P(194.4) * i), hh, hh, _g(P(378) * i))
         scan = "(1-%s*mod(Y,2))" % _g(0.05 * i)
         q = _g(256 / (256 - 124 * i))
     else:
-        dx = "(mod(floor(Y/32)*7919+%d*104729,997)/997-0.5)*(194.4*%s)+if(gt(%s,830),(mod(%s*7,1000)/1000-0.5)*(378*%s),0)" % (s, _g(i), hh, hh, _g(i))
+        dx = "(mod(floor(Y/%s)*7919+%d*104729,997)/997-0.5)*(%s*%s)+if(gt(%s,830),(mod(%s*7,1000)/1000-0.5)*(%s*%s),0)" % (_g(P(32)), s, _g(P(194.4)), _g(i), hh, hh, _g(P(378)), _g(i))
         scan = "(1-(0.05*%s)*mod(Y,2))" % _g(i)
         q = "(256/(256-124*%s))" % _g(i)
     first = "geq=r='r(clip(X+(%s)+%d,0,W-1),Y)':g='g(clip(X+(%s),0,W-1),Y)':b='b(clip(X+(%s)-%d,0,W-1),Y)'" % (dx, shift, dx, dx, shift)
@@ -775,7 +1135,7 @@ def glitch_expressions(s: int, i: float, folded: bool = True) -> tuple:
     return first, second
 
 
-def transition_frame_filters(row: dict, frame: int, i: float, src: str, size: tuple) -> tuple:
+def transition_frame_filters(row: dict, frame: int, i: float, src: str, size: tuple, draft: bool = False) -> tuple:
     """([filter strings], the label of the result) for one frame of a transition: a stream of one frame (`src`, a label without brackets) is drawn with the
     kind's chain, every number a constant (no time expression), every label starting with `tr_`. `row` holds kind, params (the kind's numbers from the data
     file) and, for blur_to_card, color. The picture is planar RGB at full range (gbrp)."""
@@ -783,7 +1143,7 @@ def transition_frame_filters(row: dict, frame: int, i: float, src: str, size: tu
     p, kind, f = row["params"], row["kind"], "%d" % frame
     out = "tr_f%s" % f
     if kind == "glitch":
-        first, second = glitch_expressions(frame, i)
+        first, second = glitch_expressions(frame, i, True, draft)
         return ["[%s]%s,%s[%s]" % (src, first, second, out)], out
     if kind == "dip":
         lut = "val*%s" % _g(1 - i)
@@ -815,12 +1175,12 @@ def transition_frame_filters(row: dict, frame: int, i: float, src: str, size: tu
     raise Refusal("bad_transition", kind)
 
 
-def transition_stage(cur: str, rows: list, fps, total: int, size: tuple) -> tuple:
+def transition_stage(cur: str, rows: list, fps, total: int, size: tuple, draft: bool = False) -> tuple:
     """([filter strings], the label) of the transitions, drawn on the composed picture `cur` (a label without brackets, planar RGB), under the captions.
     The picture is split in as many branches as there are segments, in output-frame order: a plain run is `trim`med as it is, each frame of a transition is
     its own one-frame segment drawn with the kind's chain (`transition_frame_filters`), and a `concat` joins them and retimes once on the frame grid
     (`settb`, then the frame number: the retime of R3-11). No frame is added or removed. `rows` are the plan's transitions (frames sorted, never overlapping);
-    every label the stage writes starts with `tr_`."""
+    every label the stage writes starts with `tr_`. `draft`: the plan is a draft's (`draft_geometry`), `size` its size, the glitch's pixel constants halved."""
     frames = sorted((f, i, r) for r in rows for f, i in r["frames"])
     segs, pos = [], 0
     for f, i, r in frames:
@@ -840,7 +1200,7 @@ def transition_stage(cur: str, rows: list, fps, total: int, size: tuple) -> tupl
             outs.append("[tr_p%d]" % k)
             continue
         g.append("%s[tr_t%d]" % (cut, k))
-        more, label = transition_frame_filters(r, a, i, "tr_t%d" % k, size)
+        more, label = transition_frame_filters(r, a, i, "tr_t%d" % k, size, draft)
         g += more
         outs.append("[%s]" % label)
     g.append("%sconcat=n=%d:v=1:a=0,settb=1/%s,setpts=N[tr_out]" % ("".join(outs), m, fps))
@@ -894,6 +1254,320 @@ def blur_stage(cur: str, rows: list, fps, total: int) -> tuple:
     return g, "bk_out"
 
 
+# ---------------------------------------------------------------- the sound mix (VQ-P5)
+
+SAMPLE_RATE = 48000                  # the rate of everything the mix touches: the library's files, the mix and the encode
+AUDIO_THREADS = 1                    # the audio passes: one thread each (decoder, filter graph), so the same bytes come out at any core count (C9)
+MIX_FORMAT = "pcm_f32le"             # the mix is written as 32-bit float WAV: a sum at unity can pass 0 dBFS, and an integer file would clip what the loudness pass has not yet scaled
+LOUDNORM_KEYS = ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+LOUDNORM_TP_MIN = -9.0               # loudnorm's own range for the true-peak target is -9 to 0 dB
+PASS_SECONDS_MIN = 30                # the least time a pass of the mix is given, whatever is left of the render's
+LOUDNORM_GATE = -70.0                # loudnorm's absolute gate: a mix whose gated measure is at it has no sound to scale
+LINEAR_EPS = 0.05                    # dB: loudnorm's linear test is `input_tp + gain <= target`, and its numbers are rounded to two places
+VOICE_LEVEL_ASSUMED = -23.0          # LUFS: the voice's level where it is not measured (a dry run's argv, a voice with no sound)
+DETECTOR_OFFSET_DB = 1.24            # dB: the compressor's detector reads a tone this much above its loudness (measured on a tone at -33, -23 and -15 dBFS: the dip came out 0.93 dB deep with none)
+KEY_GAIN_MIN, KEY_GAIN_MAX = -40.0, 60.0      # dB: the duck's key gain is clamped (a voice far from any speaking level)
+LIMITER_ATTACK_MS, LIMITER_RELEASE_MS = 5.0, 50.0      # alimiter's fixed attack and release (ms)
+LIMITER_MARGIN_DB = 1.5              # the limiter's sample-peak ceiling is this far under the true-peak target (a true peak is above a sample peak)
+LIMITER_ROUNDS = 2                   # at most this many limited passes before the master is left to loudnorm as it is
+
+
+def samples_of(seconds: float) -> int:
+    """The sample a time falls on at SAMPLE_RATE."""
+    return int(round(seconds * SAMPLE_RATE))
+
+
+def sample_of_frame(frame: int, fps) -> int:
+    """The sample a frame of the output starts on."""
+    return int(round(frame * SAMPLE_RATE / float(fps)))
+
+
+def _lin(db: float) -> float:
+    return 10.0 ** (db / 20.0)
+
+
+def bed_segments(dropouts: list, total: int) -> list:
+    """The bed's stretches in order as ("p", first, last) for sound that passes and ("s", first, last) for a flat silence, in samples of a stream of `total`: the silences are
+    the `dropouts` ({start, end} in seconds) clipped to the stream. No silence: an empty list (the whole stream passes)."""
+    seq, pos = [], 0
+    for row in dropouts:
+        a, z = max(pos, min(total, samples_of(row["start"]))), min(total, samples_of(row["end"]))
+        if z <= a:
+            continue
+        if a > pos:
+            seq.append(("p", pos, a))
+        seq.append(("s", a, z))
+        pos = z
+    if seq and total > pos:
+        seq.append(("p", pos, total))
+    return seq
+
+
+def bed_is_silent(dropouts: list, total: int) -> bool:
+    """True when the silences cover the whole video, so no sound of the bed passes at all."""
+    seq = bed_segments(dropouts, total)
+    return bool(seq) and not any(kind == "p" for kind, _, _ in seq)
+
+
+def duck_key_gain(duck: dict, voice_lufs) -> float:
+    """The gain (dB) the voice is raised by before the compressor's detector so that the bed dips by `depth_db` while the voice speaks, whatever the voice's level (VQ-P5 review,
+    finding 4). The compressor takes `ratio` : 1 above `threshold_db`, so a reduction of `depth_db` needs the detector `depth / (1 - 1/ratio)` dB over the threshold: the gain is that,
+    plus the threshold, minus the voice's measured level (`voice_lufs`, loudnorm's integrated loudness of the voice alone; None, or a voice with no sound, assumes -23). A ratio of 1
+    cannot compress: 0."""
+    if duck["ratio"] <= 1.0001:
+        return 0.0
+    level = voice_lufs if isinstance(voice_lufs, (int, float)) and math.isfinite(voice_lufs) else VOICE_LEVEL_ASSUMED
+    return max(KEY_GAIN_MIN, min(KEY_GAIN_MAX, duck["depth_db"] / (1.0 - 1.0 / duck["ratio"]) + duck["threshold_db"] - level - DETECTOR_OFFSET_DB))
+
+
+def ducked_bed(bed: dict, ramp_seconds: float, dropouts: list, total: int, src, key: str, out: str, voice_lufs=None) -> list:
+    """The bed's filters from the label `src` (a stream of `total` samples: the looped file, cut to the output's length; None when the silences cover the whole video, and then the
+    bed is exact silence of `total` samples) to `out`: its gain, then the silences of `dropouts` ({start, end} in seconds, each a flat stretch of exact zero, a ramp of
+    `ramp_seconds` on the sound on either side of it; the stream is cut with `atrim` and joined again by `concat`, so no expression of time is in the graph), then the
+    sidechain compressor keyed on `key` (the voice: the duck is set on the bed and never on the voice, the registry's relation). The compressor is full wet and the voice is
+    raised by `duck_key_gain` before the detector, so the dip is `depth_db`."""
+    duck = bed["duck"]
+    g, cur = [], None
+    seq = bed_segments(dropouts, total)
+    passing = [x for x in seq if x[0] == "p"]
+    if src is None:
+        g.append("anullsrc=r=%d:cl=stereo,aformat=sample_fmts=fltp,atrim=end_sample=%d,asetpts=PTS-STARTPTS[bd]" % (SAMPLE_RATE, total))
+        cur = "[bd]"
+    else:
+        g.append("%saformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo,volume=%gdB[bg]" % (src, SAMPLE_RATE, bed["gain_db"]))
+        cur = "[bg]"
+    if seq and src is not None:
+        ramp = samples_of(ramp_seconds)
+        g.append("[bg]asplit=%d%s" % (len(passing), "".join("[bp%d]" % i for i in range(len(passing)))))
+        labels, pi = [], 0
+        for n, (kind, a, z) in enumerate(seq):
+            label = "[bq%d]" % n
+            if kind == "p":
+                r = min(ramp, (z - a) // 2)
+                fades = ""
+                if r and n > 0:             # after a silence: the sound ramps up
+                    fades += ",afade=t=in:st=0:d=%.8f" % (r / float(SAMPLE_RATE))
+                if r and n + 1 < len(seq):  # before a silence: the sound ramps down
+                    fades += ",afade=t=out:st=%.8f:d=%.8f" % ((z - a - r) / float(SAMPLE_RATE), r / float(SAMPLE_RATE))
+                g.append("[bp%d]atrim=start_sample=%d:end_sample=%d,asetpts=PTS-STARTPTS%s%s" % (pi, a, z, fades, label))
+                pi += 1
+            else:
+                g.append("anullsrc=r=%d:cl=stereo,aformat=sample_fmts=fltp,atrim=end_sample=%d,asetpts=PTS-STARTPTS%s" % (SAMPLE_RATE, z - a, label))
+            labels.append(label)
+        g.append("%sconcat=n=%d:v=0:a=1[bd]" % ("".join(labels), len(labels)))
+        cur = "[bd]"
+    if duck["depth_db"] > 0:
+        g.append("%svolume=%.4fdB[kk]" % (key, duck_key_gain(duck, voice_lufs)))
+        g.append("%s[kk]sidechaincompress=level_in=1:threshold=%.9f:ratio=%g:attack=%g:release=%g:makeup=1:mix=1%s"
+                 % (cur, _lin(duck["threshold_db"]), duck["ratio"], duck["attack_ms"], duck["release_ms"], out))
+    else:                       # no dip asked: the bed goes on as it is (the caller made no copy of the voice for a key)
+        g.append("%sanull%s" % (cur, out))
+    return g
+
+
+def mix_argv(ffmpeg: str, plan: dict, out_name: str = "mix.wav") -> list:
+    """Pass A of the sound (VQ-P5): the whole audio mix of the render as one WAV (32-bit float, 48 kHz stereo), the length of the output. `plan["audio"]` holds
+    `bed` (None, or {item, gain_db, duck}: the library's file looped and cut to the output's length, set under the voice by `ducked_bed`), `sfx` (rows {id, item,
+    frame, gain_db}), `files` ({item: {path, samples}}), `dropouts` ({start, end} in seconds), `ramp_seconds`, `voice_lufs` (the voice's measured loudness, which sets the
+    duck: None before it is measured) and `master` (None, or {gain_db, limit_db}: a constant gain and a peak limiter at the end of the mix, for a mix the linear master could not
+    hold, `master_state`). The voice is the picture's graph's own (`voice_graph`) and first in the sum; every other input is delayed to its sample (`adelay` in samples) and summed
+    at unity with `amix` (`normalize=0`: nothing is averaged). A library file is read as RAW PCM (`_audio.raw_input`), the bed with `-stream_loop -1` (no copy of it in memory).
+    One thread everywhere and the bit-exact flags: the same argv gives the same bytes at any core count. No path is inside the filter graph."""
+    import _audio
+    a = plan["audio"]
+    total = sample_of_frame(plan["out_frames"], plan["fps"])
+    inputs = ["-threads", str(AUDIO_THREADS), *RECORDING_IN, "-i", plan["src"]]
+    bed, rows = a.get("bed"), a.get("sfx") or []
+    if bed and bed_is_silent(a.get("dropouts") or [], total):
+        bed_src = None          # the silences cover the whole video: the bed is silence and its file is not opened
+    else:
+        bed_src = bed["item"] if bed else None
+    idx, nxt = {}, 1
+    for item in ([bed_src] if bed_src else []) + [r["item"] for r in rows]:
+        if item not in idx:
+            inputs += (["-stream_loop", "-1"] if item == bed_src else []) + _audio.raw_input(a["files"][item]["path"])
+            idx[item] = nxt
+            nxt += 1
+    fmt = "aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo" % SAMPLE_RATE
+    g = voice_graph(plan, "[vv]")
+    mixed = []
+    duck_on = bool(bed and bed["duck"]["depth_db"] > 0)
+    if bed:
+        # The bed and the voice run a second past the video and the mix is cut at the video's end: the compressor and the mix meet the ends of their inputs past the cut, where
+        # ffmpeg's handling of the last frames is not the same from run to run (it was, in the last 2048 samples).
+        over = total + SAMPLE_RATE
+        if duck_on:
+            g.append("[vv]apad=pad_len=%d,asplit=2[vm][vk]" % SAMPLE_RATE)
+            mixed.append("[vm]")
+            key = "[vk]"
+        else:
+            g.append("[vv]apad=pad_len=%d[vm]" % SAMPLE_RATE)
+            mixed.append("[vm]")
+            key = "[nokey]"
+        loop = ("[%d:a]%s,atrim=end_sample=%d,asetpts=PTS-STARTPTS[bl]" % (idx[bed_src], fmt, over)) if bed_src else None
+        if loop:
+            g.append(loop)
+        g += ducked_bed(bed, a["ramp_seconds"], a.get("dropouts") or [], over, "[bl]" if bed_src else None, key, "[bdk]", a.get("voice_lufs"))
+        mixed.append("[bdk]")
+    elif rows:
+        mixed.append("[vv]")
+    uses = {}
+    for r in rows:
+        uses[r["item"]] = uses.get(r["item"], 0) + 1
+    for item, count in uses.items():
+        if count > 1:
+            g.append("[%d:a]%s,asplit=%d%s" % (idx[item], fmt, count, "".join("[x%d_%d]" % (idx[item], i) for i in range(count))))
+    seen = {}
+    for i, r in enumerate(rows):
+        n = seen[r["item"]] = seen.get(r["item"], -1) + 1
+        head = "[x%d_%d]" % (idx[r["item"]], n) if uses[r["item"]] > 1 else "[%d:a]%s," % (idx[r["item"]], fmt)
+        delay = sample_of_frame(r["frame"], plan["fps"])
+        g.append("%s%svolume=%gdB[sx%d]" % (head, ("adelay=delays=%dS:all=1," % delay) if delay else "", r["gain_db"], i))
+        mixed.append("[sx%d]" % i)
+    master = a.get("master")
+    tail = ""
+    if master:      # a constant gain, then a peak limiter at a fixed ceiling (a fixed attack and release; `latency` keeps the mix on the frames)
+        tail = ",volume=%.4fdB,alimiter=limit=%.6f:attack=%g:release=%g:level=0:latency=1,aformat=sample_fmts=flt:sample_rates=%d:channel_layouts=stereo" % (
+            master["gain_db"], _lin(master["limit_db"]), LIMITER_ATTACK_MS, LIMITER_RELEASE_MS, SAMPLE_RATE)
+    if len(mixed) > 1:
+        g.append("%samix=inputs=%d:duration=longest:dropout_transition=0:normalize=0,atrim=end_sample=%d,aformat=sample_fmts=flt:sample_rates=%d:channel_layouts=stereo%s[mix]"
+                 % ("".join(mixed), len(mixed), total, SAMPLE_RATE, tail))
+    else:
+        g.append("[vv]aformat=sample_fmts=flt:sample_rates=%d:channel_layouts=stereo%s[mix]" % (SAMPLE_RATE, tail))
+    graph = ";".join(g)
+    if len(graph.encode()) > GRAPH_MAX_BYTES:
+        raise Refusal("graph_too_long", "mix")
+    return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-filter_threads", str(AUDIO_THREADS), "-filter_complex_threads", str(AUDIO_THREADS),
+            *inputs, "-filter_complex", graph, "-map", "[mix]", "-c:a", MIX_FORMAT, "-ar", str(SAMPLE_RATE), "-ac", "2", "-map_metadata", "-1", "-map_chapters", "-1",
+            "-fflags", "+bitexact", "-flags:a", "+bitexact", "-f", "wav", out_name]
+
+
+def voice_level_argv(ffmpeg: str, plan: dict) -> list:
+    """The voice alone (the picture's own cut, `voice_graph`) through loudnorm's first pass, its measurement printed as JSON on stderr, nothing written: what sets the duck's key
+    gain (`duck_key_gain`). One audio-only pass, one thread."""
+    g = voice_graph(plan, "[vv]") + ["[vv]loudnorm=I=-24:TP=-2:LRA=20:print_format=json[vl]"]
+    return [ffmpeg, "-hide_banner", "-nostats", "-nostdin", "-threads", str(AUDIO_THREADS), "-filter_threads", str(AUDIO_THREADS), "-filter_complex_threads", str(AUDIO_THREADS),
+            *RECORDING_IN, "-i", plan["src"], "-filter_complex", ";".join(g), "-map", "[vl]", "-f", "null", "-"]
+
+
+def loudnorm_target(loud: dict) -> tuple:
+    """(integrated LUFS, true-peak dB) the master aims at: the asked values, the true peak `aac_margin_db` lower (AAC can overshoot what the filter leaves) and
+    never under loudnorm's own floor."""
+    return float(loud["integrated_lufs"]), max(LOUDNORM_TP_MIN, float(loud["true_peak_db"]) - float(loud["aac_margin_db"]))
+
+
+def measure_argv(ffmpeg: str, path: str, loud: dict) -> list:
+    """Pass B: loudnorm's first pass over the mix, the measurement printed as JSON on stderr (`parse_loudnorm`), nothing written. The mix is read as what it is (WAV, a file
+    this renderer just wrote)."""
+    i, tp = loudnorm_target(loud)
+    return [ffmpeg, "-hide_banner", "-nostats", "-nostdin", "-threads", str(AUDIO_THREADS), "-filter_threads", str(AUDIO_THREADS), "-f", "wav", "-protocol_whitelist", "file",
+            "-i", path, "-vn", "-af", "loudnorm=I=%g:TP=%g:LRA=%g:print_format=json" % (i, tp, loud["lra"]), "-f", "null", "-"]
+
+
+def parse_loudnorm(stderr: str) -> dict:
+    """{input_i, input_tp, input_lra, input_thresh, target_offset (floats), silent (bool)} from loudnorm's JSON block in ffmpeg's stderr. A block or a value that is missing, or
+    a value that is not a number, is `tool_failed`. A mix with no sound at all measures `-inf` and a gate at -70: it is `silent` (its values may be infinite), and nothing
+    is scaled."""
+    blocks = re.findall(r"\{[^{}]*\}", stderr, re.S)
+    try:
+        doc = json.loads(blocks[-1])
+        out = {k: float(doc[k]) for k in LOUDNORM_KEYS}
+    except (IndexError, ValueError, KeyError, TypeError):
+        raise ToolError("tool_failed", "ffmpeg") from None
+    if any(math.isnan(v) for v in out.values()):
+        raise ToolError("tool_failed", "ffmpeg")
+    out["silent"] = not (math.isfinite(out["input_i"]) and math.isfinite(out["input_tp"])) or out["input_thresh"] <= LOUDNORM_GATE
+    return out
+
+
+def measure_loudness(ffmpeg: str, path: str, loud: dict, timeout: float, cancel=None) -> dict:
+    _, err = run(measure_argv(ffmpeg, path, loud), max(PASS_SECONDS_MIN, timeout), cancel=cancel)
+    return parse_loudnorm(err)
+
+
+def measure_voice(ffmpeg: str, plan: dict, timeout: float, cancel=None):
+    """The voice's integrated loudness (LUFS) for `duck_key_gain`, or None when the voice has no sound."""
+    _, err = run(voice_level_argv(ffmpeg, plan), max(PASS_SECONDS_MIN, timeout), cancel=cancel)
+    m = parse_loudnorm(err)
+    return None if m["silent"] else m["input_i"]
+
+
+def relaxed_lra(loud: dict, measured) -> float:
+    """loudnorm's LRA target, raised to the mix's own measured range when that is wider (at most 50, loudnorm's limit): the target only decides whether the master may be linear,
+    and a wide range is not a reason for a dynamic one."""
+    if not measured or measured.get("silent"):
+        return float(loud["lra"])
+    return float(min(50.0, max(float(loud["lra"]), math.ceil(measured["input_lra"]))))
+
+
+def master_state(measured, loud: dict) -> str:
+    """How loudnorm will treat `measured` with the asked loudness (`loudness_filters`): `silent` (no sound: nothing is scaled), `linear` (a constant gain: the true peak after
+    the gain, `input_tp + (I - input_i)`, stays at or under the target) or `dynamic` (it would not, and loudnorm falls back to its dynamic mode)."""
+    if measured["silent"]:
+        return "silent"
+    i, tp = loudnorm_target(loud)
+    return "linear" if measured["input_tp"] + (i - measured["input_i"]) <= tp + LINEAR_EPS else "dynamic"
+
+
+def limiter_settings(measured, loud: dict, applied_db: float = 0.0) -> dict:
+    """{gain_db, limit_db} of the next pass A for a mix the linear master could not hold: the gain that brings it to the target loudness (added to what was already applied) and a
+    sample-peak ceiling `LIMITER_MARGIN_DB` under the true-peak target (a true peak is above a sample peak by up to a few dB; the second measurement says whether it held)."""
+    i, tp = loudnorm_target(loud)
+    return {"gain_db": round(applied_db + (i - measured["input_i"]), 4), "limit_db": round(tp - LIMITER_MARGIN_DB, 4)}
+
+
+def loudness_filters(loud: dict, measured, src: str, out: str) -> list:
+    """The master (VQ-P5): loudnorm in linear mode with the values pass B measured (without them, a dry run's argv, loudnorm measures for itself), then back to 48 kHz
+    stereo (loudnorm works at 192 kHz). A silent mix (`measured["silent"]`) is not scaled: only the rate and the layout. The LRA target is the asked one or the mix's own range
+    (`relaxed_lra`), so that only the true peak can make loudnorm leave linear mode."""
+    tail = "aresample=%d,aformat=sample_rates=%d:channel_layouts=stereo" % (SAMPLE_RATE, SAMPLE_RATE)
+    if measured and measured.get("silent"):
+        return ["%s%s%s" % (src, tail, out)]
+    i, tp = loudnorm_target(loud)
+    text = "loudnorm=linear=true:I=%g:TP=%g:LRA=%g" % (i, tp, relaxed_lra(loud, measured))
+    if measured:
+        text += ":measured_I=%.2f:measured_TP=%.2f:measured_LRA=%.2f:measured_thresh=%.2f:offset=%.2f" % (
+            measured["input_i"], measured["input_tp"], max(0.01, measured["input_lra"]), measured["input_thresh"], measured["target_offset"])      # loudnorm treats a range of exactly 0 as "not measured"
+    return ["%s%s,%s%s" % (src, text, tail, out)]
+
+
+def sound_passes(ffmpeg: str, plan: dict, work: str, timeout, cancel=None) -> dict:
+    """The sound's passes in the working folder (VQ-P5), the plan's `audio` updated as it goes: the voice's level (when a bed is ducked), pass A, pass B; and, when the first
+    measurement says the master would not be linear (`master_state`), up to `LIMITER_ROUNDS` more of pass A with a constant gain and a peak limiter (`limiter_settings`), each
+    measured again. `timeout()` is the seconds left of the render. Returns {measured (the measurement the master uses), first (the first one), mode: `linear`, `limited`,
+    `dynamic` (limited, and still not linear: loudnorm will fall back) or `silent`, limiter: {gain_db, limit_db} or None, seconds: {mix, loudness}}."""
+    a = plan["audio"]
+    loud = a["loudness"]
+    path = os.path.join(work, a["mix_file"])
+    took = {"mix": 0.0, "loudness": 0.0}
+
+    def timed(key, fn):
+        t0 = time.time()
+        out = fn()
+        took[key] += time.time() - t0
+        return out
+
+    a["master"] = None
+    if a.get("bed") and a["bed"]["duck"]["depth_db"] > 0:
+        a["voice_lufs"] = timed("loudness", lambda: measure_voice(ffmpeg, plan, timeout(), cancel))
+    timed("mix", lambda: run(mix_argv(ffmpeg, plan, path), max(PASS_SECONDS_MIN, timeout()), cwd=work, cancel=cancel))
+    measured = first = timed("loudness", lambda: measure_loudness(ffmpeg, path, loud, timeout(), cancel))
+    mode, limiter = master_state(measured, loud), None
+    rounds = 0
+    while mode == "dynamic" and rounds < LIMITER_ROUNDS:
+        rounds += 1
+        limiter = limiter_settings(measured, loud, limiter["gain_db"] if limiter else 0.0)
+        a["master"] = limiter
+        timed("mix", lambda: run(mix_argv(ffmpeg, plan, path), max(PASS_SECONDS_MIN, timeout()), cwd=work, cancel=cancel))
+        measured = timed("loudness", lambda: measure_loudness(ffmpeg, path, loud, timeout(), cancel))
+        mode = master_state(measured, loud)
+        if mode == "linear":
+            mode = "limited"
+    a["measured"] = measured
+    return {"measured": measured, "first": first, "mode": mode if mode != "dynamic" or not limiter else "dynamic", "limiter": limiter,
+            "seconds": {k: round(v, 2) for k, v in took.items()}}
+
+
 def compose_argv(ffmpeg: str, plan: dict) -> list:
     """The whole render as one ffmpeg command, built as a list. `plan` holds:
 
@@ -901,14 +1575,22 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
       source frame grid at `fps`, layers (a subset of ["beat", "caption"]), frames_dir (relative to the working folder),
       pips [{asset, kind, start_frame, end_frame, x, y, w, h, radius}], splits [{start_frame, end_frame, crop {x, y, w, h}, at {x, y}}] (optional),
       out_frames, max_bytes, out_name (relative), and, only when a clip
-      cutaway is drawn, clips [{asset, start_frame, end_frame, mode, ...}] (`clip_filters`).
+      cutaway is drawn, clips [{asset, start_frame, end_frame, mode, ...}] (`clip_filters`). A plan with sound (`has_audio`) also holds
+      `audio` {mix_file, loudness, measured}: the sound is not cut from the recording here but read from the WAV that pass A wrote (`mix_argv`), and
+      mastered by loudnorm in linear mode with what pass B measured (`measure_loudness`; None in a dry run).
 
     The picture, from the bottom: the cut recording (the speaker, full frame, as without a pip); for each pip layout the asset (an image,
     or a clip when `kind` is "clip") scaled to its card box and masked to a rounded rectangle, over the speaker on the beat's frames; for each split
     layout a crop of that picture, laid into the speaker's half on the beat's frames (under the pips); the
     clip cutaways (a normalised clip filling the frame, or in the glass layout, on the entry's frames); the beat frames; the captions. Everything is composed in RGB (gbrp), the recording read as bt709 limited
-    range and written back as bt709, tagged with setparams. No path is inside the filter graph.
+    range and written back as bt709, tagged with setparams. No path is inside the filter graph, except the code-built name of a look's cube in the work folder
+    (VQ-P10a: `lut_<id>.cube`; a plan with `lut_grades` rows also holds `lut_masked`, the looks whose vignette mask `lut_<id>_<w>x<h>.png` is read as an input).
     """
+    draft = plan.get("draft")      # the draft profile (VQ-P11): the whole graph is laid out at the draft's size; None for a render
+    if draft:
+        # Every pixel value of the geometry below is the render's through `draft_px` (`draft_geometry`), the recording is framed by `framing_filter` at the draft's size (the same
+        # centred crop, in one scale), and the overlay frames, drawn at half scale, go in as they are.
+        plan = draft_geometry(plan)
     fps, (w, h) = plan["fps"], plan["size"]
     has_audio = plan["has_audio"]
     inputs = ["-threads", str(THREADS), *RECORDING_IN, "-i", plan["src"]]    # the decoder's threads: speed only, a decoder is exact whatever the count
@@ -952,8 +1634,33 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
         inputs += clip_input("mov", "h264") + ["-i", c["asset"]]
         clip_in.append(nxt)
         nxt += 1
+    uses = {}      # the looks (VQ-P10a): one input for each look whose vignette mask is drawn, and how many graded segments take it
+    if plan.get("lut_grades"):
+        masked = set(plan.get("lut_masked") or ())
+        for per_range in look_segments(plan):
+            for _x, _y, look in per_range:
+                if look in masked:
+                    uses[look] = uses.get(look, 0) + 1
+    lut_mask_in = {}
+    for look in sorted(uses):      # after the clips and before the sound: a plan without looks has none of these, so every input index of today stays
+        inputs += asset_input("png", _lut_grade.mask_name(look, w, h))
+        lut_mask_in[look] = nxt
+        nxt += 1
+    sound = plan["audio"] if has_audio else None
+    if sound:      # the mix pass A wrote (a WAV, read as one, from a file only)
+        inputs += ["-f", "wav", "-protocol_whitelist", "file", "-i", sound["mix_file"]]
+        mix_in = nxt
+        nxt += 1
 
-    g = base_graph(plan)
+    taps = {look: iter(range(uses[look])) for look in uses}
+    index = {look: j for j, look in enumerate(sorted(uses))}
+    mask_tap = (lambda look: "lt%d_%d" % (index[look], next(taps[look])) if look in taps else None) if uses else None
+    g = base_graph(plan, audio=not has_audio, mask_tap=mask_tap)
+    for look in sorted(uses):      # each mask is one picture read once and split into the uses of its look
+        n_uses = uses[look]
+        g.append("[%d:v]format=gbrp%s" % (lut_mask_in[look], ",split=%d%s" % (n_uses, "".join("[lt%d_%d]" % (index[look], u) for u in range(n_uses))) if n_uses > 1 else "[lt%d_0]" % index[look]))
+    if sound:
+        g += loudness_filters(sound["loudness"], sound.get("measured"), "[%d:a]" % mix_in, "[aout]")
     # The concat's output keeps the microsecond time base, and a retime that divides by it (`setpts=N/(fps*TB)`) truncates: a layer retimed
     # on its own then lands a frame off at an edge whose number is not divisible by three at 30 fps. The picture is retimed once, here,
     # on the frame grid (`settb`, then the frame number), before it splits into the plain path and the crop path, and every layer is
@@ -997,16 +1704,16 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
             g.append("[%s][card%d]overlay=%d:%d:format=gbrp[ob%d]" % (cur, i, p["x"], p["y"], i))
             cur = "ob%d" % i
         for i, c in enumerate(clips):      # the clip cutaway is under the beat layer (its label chip) and over the speaker and any card
-            more, label = clip_filters(c, clip_in[i], i, fps, plan["out_frames"])
+            more, label = clip_filters(c, clip_in[i], i, fps, plan["out_frames"], bool(draft))
             g += more
             g.append("[%s][%s]overlay=0:0:format=gbrp[oc%d]" % (cur, label, i))
             cur = "oc%d" % i
         for layer in ("beat", "caption"):
             if layer == "caption" and transitions:      # the transitions are drawn on everything under the captions, which stay sharp over them
-                more, cur = transition_stage(cur, transitions, fps, plan["out_frames"], plan["size"])
+                more, cur = transition_stage(cur, transitions, fps, plan["out_frames"], plan["size"], bool(draft))
                 g += more
             if layer in idx:
-                g.append("[%d:v]format=gbrap[l_%s]" % (idx[layer], layer))
+                g.append("[%d:v]format=gbrap[l_%s]" % (idx[layer], layer))      # a draft's page was captured at the draft's size: it goes in as it is
                 g.append("[%s][l_%s]overlay=0:0:format=gbrp[c_%s]" % (cur, layer, layer))
                 cur = "c_%s" % layer
         g.append("[%s]scale=in_range=pc:out_range=tv:out_color_matrix=bt709:flags=%s,format=yuv420p,%s[vout]" % (cur, SWS, TAGS))
@@ -1023,7 +1730,7 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
 
 
 def output_options(plan: dict, threads: int = X264_THREADS, *, shortest: bool = True, x264_params: str = X264_PARAMS) -> list:
-    """The output side of the final H.264 encode (the engine's compose): AAC when the plan has audio, then x264 on four slice threads (X264_THREADS, X264_PARAMS: sliced threads, not frame threads), every
+    """The output side of the final H.264 encode (the engine's compose): AAC when the plan has audio, then x264 on one thread (X264_THREADS, X264_PARAMS: one thread, no sliced or frame threads), every
     scale bit-exact (`-sws_flags`), the bitexact flags, no metadata and chapters, the rate, the frame count and the byte cap.
     x264's output depends on its thread count and the automatic count follows the cores the machine shows, so the same render would
     otherwise differ in bytes from one CPU limit or machine to another. What this function does NOT pin is the input side: the
@@ -1032,12 +1739,13 @@ def output_options(plan: dict, threads: int = X264_THREADS, *, shortest: bool = 
     the streams). `plan` holds fps, out_frames, max_bytes and,
     optionally, has_audio (true by default). The output name is not included."""
     argv = []
+    draft = plan.get("draft")
     if plan.get("has_audio", True):
-        argv += ["-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+        argv += ["-c:a", "aac", "-b:a", "%dk" % draft["audio_kbps"] if draft else "160k", "-ar", "48000"]
     argv += ["-sws_flags", SWS, "-c:v", "libx264", "-threads", str(threads)]
     if x264_params:
         argv += ["-x264-params", x264_params]
-    argv += ["-preset", "medium", "-crf", "18", "-profile:v", "high", "-pix_fmt", "yuv420p",
+    argv += ["-preset", draft["preset"] if draft else "medium", "-crf", str(draft["crf"]) if draft else "18", "-profile:v", "high", "-pix_fmt", "yuv420p",
              "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
              "-r", str(plan["fps"]), "-fps_mode", "cfr", "-frames:v", str(plan["out_frames"])]
     if shortest:
@@ -1087,13 +1795,22 @@ def cover_argv(ffmpeg: str, src: str, offset_seconds: float, out_name: str) -> l
             "-i", src, "-frames:v", "1", "-f", "image2", "-c:v", "png", out_name]
 
 
-def still_argv(ffmpeg: str, src: str, at_seconds: float, size: tuple, src_matrix: str, out_name: str) -> list:
+def still_argv(ffmpeg: str, src: str, at_seconds: float, size: tuple, src_matrix: str, out_name: str, cube=None, mask=None) -> list:
     """One frame of a recording at `at_seconds`, framed as the render frames it (framing_filter, then the plain scale of an unzoomed
     range down to the output size) and converted to RGB the way the render converts for its overlays, written as a PNG with no
-    metadata. The same input rules as every read of a recording (RECORDING_IN)."""
+    metadata. The same input rules as every read of a recording (RECORDING_IN). With `cube` (the name of a look's cube in the working folder, VQ-P10a) the frame goes through the
+    look as the render draws it: the chain ends `...,format=gbrp,<lut3d>,format=rgb24`; with `mask` too (the name of the look's vignette PNG at the frame's size) the mask is
+    read through its forced demuxer and multiplied after the cube (`-filter_complex`). Without either, the argv is the one it always was."""
     w, h = size
     graph = "%s,format=yuv420p,scale=%d:%d:flags=%s,scale=in_range=tv:in_color_matrix=bt709:out_range=pc:flags=%s,format=rgb24" % (
         framing_filter(w, h, src_matrix), w, h, SWS, SWS)
-    return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", "%.3f" % at_seconds, *RECORDING_IN, "-i", src,
-            "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", graph, "-frames:v", "1", "-map_metadata", "-1", "-fflags", "+bitexact",
-            "-flags:v", "+bitexact", "-f", "image2", "-c:v", "png", out_name]
+    tail = ["-frames:v", "1", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-f", "image2", "-c:v", "png", out_name]
+    if cube is None:
+        return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", "%.3f" % at_seconds, *RECORDING_IN, "-i", src,
+                "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", graph, *tail]
+    graph = "%s,format=gbrp,%s" % (graph[:-len(",format=rgb24")], lut_file_filter(cube))
+    head = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", "%.3f" % at_seconds, *RECORDING_IN, "-i", src]
+    if mask is None:
+        return head + ["-map", "0:v:0", "-an", "-sn", "-dn", "-vf", graph + ",format=rgb24", *tail]
+    return head + [*asset_input("png", mask), "-an", "-sn", "-dn", "-filter_complex", "[0:v:0]%s[g];[1:v]format=gbrp[m];[g][m]blend=all_mode=multiply,format=rgb24[o]" % graph,
+                   "-map", "[o]", *tail]

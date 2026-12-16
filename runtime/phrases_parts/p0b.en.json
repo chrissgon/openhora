@@ -16,6 +16,7 @@
     "CARD_VIDEO_ADVICE_BEAT_SHORTER_THAN_DEFAULT": "Advice: A scene shows for {value} s, less than its usual {default} s, because a picture covers the rest.",
     "CARD_VIDEO_ADVICE_PUNCH_SHORT": "Advice: A zoom punch lasts {value} s, less than the usual {default} s.",
     "CARD_VIDEO_ADVICE_PIP_CARD_OVER_FACE": "Advice: A picture card has {value} px below the face, less than the usual {default} px, so it is drawn over the face.",
-    "CARD_VIDEO_ADVICE_SPLIT_BAND_OVER_FACE": "Advice: A split leaves {value} px of caption band clear of the face, less than the usual {default} px, so the captions go over it."
+    "CARD_VIDEO_ADVICE_SPLIT_BAND_OVER_FACE": "Advice: A split leaves {value} px of caption band clear of the face, less than the usual {default} px, so the captions go over it.",
+    "CARD_VIDEO_ADVICE_LUT_PICTURE_PROFILE": "Advice: {count} pictures carry a colour profile the look does not convert, so their colours may differ from the video's."
   }
 }

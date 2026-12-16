@@ -3,7 +3,7 @@
 Libraries of pictures and clips whose licence allows reuse in a published video, searched by words through their API. A runtime-only class, like
 `renderer:video` and `fetcher:video`: no skill requires it and `contracts/environment.md` does not list it. One implementation per library
 (`providers/stock/<name>.py`), each with its source data file (`providers/stock/sources/<name>.json`). Package V9b-1 builds the class and Pexels; package V9b-1c
-adds Openverse and the open-web source `web`; Pixabay is V9b-1b, later. Nothing here has run against a real library or a real web page yet: the tests use a fake
+adds Openverse and the open-web source `web`; Pixabay is V9b-1b, later; package VQ-P5-3a adds the audio kinds, Openverse audio and `freesound`. Nothing here has run against a real library or a real web page yet: the tests use a fake
 network, generated media and a fake key.
 
 ```
@@ -12,6 +12,7 @@ providers/stock/
   _net.py             the closed-host fetch: host list, global addresses, the address checked is the address connected, one redirect to a listed host
   pexels.py           how to call Pexels and read its answer (SERVES = "stock:media")
   openverse.py        how to call Openverse (keyless, per-item licences) and read its answer
+  freesound.py        how to call Freesound (a token in the `Authorization` header, sounds only, a non-commercial warning)
   web.py              the open-web source: fetch the file at a URL a model wrote, through `_net.fetch_open`, into quarantine (the one place such a URL is opened)
   sources/<name>.json the source data, committed with nulls: every value is filled by the maintainer's approval (web.json is five fixed fields)
   tests/              offline tests (a fake opener, `.example` hosts)
@@ -108,8 +109,9 @@ Select the implementation with `STOCK_MEDIA_PROVIDER`, then `STOCK_PROVIDER`; th
 
 | Source | Tier | Key | Kinds | Notes |
 |---|---|---|---|---|
-| `pexels` | `library` (`pexels-license`) | `STOCK_PEXELS_API_KEY` | image, clip | optional; stays off while the library issues no keys |
-| `openverse` | `per-item` | none | image | each item's own licence and version, mapped through the file's `licences` table; any pair not in the table is dropped |
+| `pexels` | `library` (`pexels-license`) | `STOCK_PEXELS_API_KEY` | image, clip | optional; stays off while the library issues no keys; since VQ-P5-3 STOP 1 a file URL with a query is refused unless `query_patterns` sets one, and its non-original renditions may carry `?auto=compress...`, so pick a rendition with no query or set a pattern |
+| `openverse` | `per-item` | none | image, sfx, music (sfx filled 2026-12-13, once Freesound's host resolved: previews on `cdn.freesound.org`, no query) | each item's own licence and version, mapped through the file's `licences` table; any pair not in the table is dropped; audio goes through `/v1/audio/` (effects by `source=freesound`, music by `category=music`; `duration` is in milliseconds); effect files are Freesound's `-hq.mp3` previews; music files are Jamendo's, on `prod-1.storage.jamendo.com`, whose URL carries a query, allowed by `query_patterns.music` (below) |
+| `freesound` | `per-item` (`cc0-1.0` only) | `STOCK_FREESOUND_API_KEY` | sfx, music | its API is free for non-commercial use only: the source file's `warning` (it must equal `TERMS_WARNING` of `freesound.py`) is returned in every search answer; with a token only previews are served (`previews.preview-hq-ogg`); committed with nulls, filled at STOP 1 of #1170 |
 | `web` | `unverified` | none | image, clip | no search here: the search is a model's; this file only fetches a URL it wrote (below) |
 
 `openverse.json` holds the values the maintainer approved on 2026-11-11 (`licence_tier` `per-item`, `secret_in` `none` and `kinds` `["image"]` are its fixed fields). The `licences` table has six keys: `cc0 1.0`, `pdm 1.0`, `by 4.0`, `by 3.0`, `by 2.5` and `by 2.0` (the last two added the same day, after K1). The `licences` table maps
@@ -134,6 +136,12 @@ What was read on 2026-11-11 (the public schema, version 50135c9, the terms of se
   a Flickr-shaped path on the Wikimedia host also matches, and the host list is what keeps it out of other hosts. The other four upstream sources' hosts are added when a search shows them.
   The class matches the pattern on the path alone, so `openverse.py` itself drops an item whose `url` or `thumbnail` has a query, a fragment, user info, a port or a scheme other
   than https (`_clean_url`: it counts as `host` in a search and is `host_refused` in a fetch). With these, the source file is ready (`--check` passes).
+
+**Query patterns (VQ-P5-3, STOP 1, approved 2026-12-12).** A source file may carry the optional key `query_patterns`: an object per kind (the keys of `path_patterns`), each `null` or a regular
+expression of at most 200 characters that compiles. A file or preview URL may carry a query only when its kind's entry is set and the query fullmatches it; with no entry set (or no key at all) every query is
+refused, as before. A fragment, user info and a port are always refused. The request sent is the checked URL (a URL with an empty path is sent with `/` as its path), path and query, with nothing added, and the same check runs again at fetch on the URL of the item's own answer
+(`host_refused`, no file request made). `openverse.json` sets `path_patterns.music` `^/$` and `query_patterns.music` `^trackid=[0-9]{1,10}&format=mp32$`. Adding `music` to its kinds makes every project that
+accepted Openverse for pictures accept it again once, because the widening group of a source that serves sounds ends in `+audio`.
 
 ## The open web (`web.py`)
 
@@ -175,3 +183,14 @@ That a library's answers and files keep the fields and hosts its documentation n
 upstream hosts its files come from (K1, STOP 4); whether a real web server's redirects, lengths and types behave as the fake network's do (K1); which rendition of a
 photo or a clip covers 1080 x 1920; whether a redirect of a media host goes to a listed host; whether downloads count against a library's limits; the
 Python 3.9 run (the test suite parses every file as 3.9 and the code uses nothing newer, but no 3.9 interpreter was available to run it).
+
+## Audio kinds (VQ-P5-3a)
+
+`--kind sfx|music` joins `image|clip`. A sound effect lasts 0.1 to 30 s and music 20 to 600 s (`FLOOR`; a candidate outside is dropped as `too_small` or `too_long`); a file is at
+most 8 MiB (`sfx`) or 32 MiB (`music`), type `audio/mpeg` (an `ID3` tag or an MPEG frame sync) or `audio/ogg` (`OggS`), checked against the first bytes before the file is kept.
+**An audio search downloads nothing**: a candidate is `item`, `kind`, `seconds`, `author`, `title`, `licence` and `page`, with no size and no preview, and `previews` is 0.
+`fetch` downloads the one file of an item into `DIR/full-<source>-<item>-<sfx|music>.<mp3|ogg>`, from the URL the source's own answer names, checked against `media_hosts` and
+`path_patterns.sfx|music`. The source file gains `api.search_sfx|search_music|item_sfx|item_music`, `path_patterns.sfx|music` and `rendition.sfx|music` (optional keys: absent
+reads as null, and a source that serves the kind needs them), and an optional `warning` (one line of at most 200 printable characters, or null). A source file that has an audio
+slot but does not serve the kind yet refuses an audio verb with `source_not_ready`, so a committed file with null audio fields is safe. `warning` is returned in every search answer
+when set; an implementation that has a `TERMS_WARNING` constant accepts no other sentence in its file. A 429 is `rate_limited`.

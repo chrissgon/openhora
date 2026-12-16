@@ -168,10 +168,10 @@ def test_the_answer_schema_keeps_assets_dropped_as_a_list_of_slots_and_refuses_a
 
 @pytest.mark.parametrize("verb, row", (("render", RENDER),))
 def test_the_effects_dropped_list_holds_the_effects_ceiling_and_the_beats_ceiling(verb, row):      # T6
-    assert 297 == _edl.EFFECTS_MAX + _edl.PUNCHES_CEILING + _edl.TRANSITIONS_MAX      # 99 review effects, 99 script punches and 99 transitions (P1a)
+    assert 495 == _edl.EFFECTS_MAX + _edl.PUNCHES_CEILING + _edl.TRANSITIONS_MAX + _edl.SFX_MAX + _edl.LUT_GRADES_MAX      # 99 review effects, 99 script punches, 99 transitions (P1a), 99 sound effects (VQ-P5) and 99 look spans (VQ-P10a)
     schema = D.RESULT_SCHEMAS[verb]
-    rows = [{"id": "e%d" % k, "reason": "grade_short"} for k in range(1, 298)]
-    assert len(D.sanitise(dict(row, effects_dropped=rows), schema, verb)["effects_dropped"]) == 297
+    rows = [{"id": "e%d" % k, "reason": "grade_short"} for k in range(1, 496)]
+    assert len(D.sanitise(dict(row, effects_dropped=rows), schema, verb)["effects_dropped"]) == 495
     with pytest.raises(Refusal) as caught:
-        D.sanitise(dict(row, effects_dropped=rows + [{"id": "e298", "reason": "grade_short"}]), schema, verb)
+        D.sanitise(dict(row, effects_dropped=rows + [{"id": "e496", "reason": "grade_short"}]), schema, verb)
     assert caught.value.code == "container_result_invalid"

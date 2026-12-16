@@ -1,0 +1,11 @@
+{
+  "package": "vq-p11-2",
+  "table": {
+    "TITLE_VIDEO_DRAFT": "Look at the draft",
+    "BODY_VIDEO_DRAFT": "A draft of the edit is ready: smaller and faster than the final video.\nWatch it on this computer's page, or on your phone when this app may send videos.\nIf it is right, render it. To change something, change the captions: a new draft is made.\nRender it when the draft is right.\n\nAnswer `continue` to render this draft, or change the captions or media to make a new one.",
+    "VID_DRAFT": "The draft of the video ({size}), smaller and faster than the final one. Reply `continue` to render it, or send corrections as `word -> word`.",
+    "VID_DRAFT_ON_PAGE": "The draft is on this computer's page.",
+    "VID_EDITED_DRAFT": "Changed. A new draft will be made and sent to you.",
+    "VID_EDITED_DRAFT_PAGE": "Changed. A new draft will be made; it will be on this computer's page."
+  }
+}
