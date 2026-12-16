@@ -197,9 +197,9 @@ def test_the_view_names_the_stills_once_they_are_drawn_and_a_slot_only_while_its
     assert shown["stills"] == {"face": held["face"], "looks": held["looks"], "slots": {}}      # no slot row of the view has this look: the slot is not shown
     store = ops_step_seams.MediaStore(ctx)
     state = looks.ops_media._video_task(ctx, board["task"])[2]
-    rows = {"slots": [{"slot": slot, "look": "cool-teal", "pick": "pexels:1"}]}
+    rows = {"slots": [{"slot": slot, "look": "cool-teal", "pick": "lib-a:1"}]}
     assert looks.view_part(ctx, store, board["rid"], state, rows, board["task"])["slots"] == {slot: held["slots"][slot]["name"]}
-    assert looks.view_part(ctx, store, board["rid"], state, {"slots": [{"slot": slot, "look": "mono-clean", "pick": "pexels:1"}]}, board["task"])["slots"] == {}
+    assert looks.view_part(ctx, store, board["rid"], state, {"slots": [{"slot": slot, "look": "mono-clean", "pick": "lib-a:1"}]}, board["task"])["slots"] == {}
     monkeypatch.setattr(looks, "_asset_files", lambda ctx, store, task_id, rid, picks, check_bytes=True: ({slot: (name, sha(b"another"))}, {}))
     assert looks.view_part(ctx, store, board["rid"], state, rows, board["task"])["slots"] == {}
 
@@ -261,7 +261,7 @@ def test_the_grade_call_carries_the_hash_of_the_approved_bytes(board, monkeypatc
     assert flag(call["args"], "--sha256") == digest
 
 
-def stock(board, slot, *, pick="pexels:item-1", licence="pexels-license", approved=True, data=b"a picture of Aster Lane", task=None, unverified=None):
+def stock(board, slot, *, pick="lib-a:item-1", licence="pexels-license", approved=True, data=b"a picture of Aster Lane", task=None, unverified=None):
     """A fetched set with one picture, its approval and its file in the recording's folder: what `step_media.stock_pick` reads. Returns (the picks, the sha256)."""
     sm = looks.step_media
     digest = sha(data)
@@ -287,7 +287,7 @@ def test_a_cutaway_is_graded_only_for_the_pick_the_set_and_its_approval_hold(boa
     picks, digest = stock(board, "beat7")
     files, why = files_of(board, picks)
     assert files == {"beat7": (f"stock/asset-{digest[:12]}.png", digest)} and why == {}
-    files, why = files_of(board, {"beat7": "pexels:item-2"})      # the pick changed after the fetch
+    files, why = files_of(board, {"beat7": "lib-a:item-2"})      # the pick changed after the fetch
     assert files == {} and "Approve the media set" in why["beat7"]
 
 
@@ -308,7 +308,7 @@ def test_a_set_that_is_not_approved_a_licence_that_is_not_allowed_and_a_file_cha
 
 def test_a_slot_that_fails_the_checks_draws_no_grade_call(board, monkeypatch):
     picks, digest = stock(board, "beat7", approved=False)
-    monkeypatch.setattr(ops_media_edit, "view", lambda ctx, task: {"view": {"slots": [{"slot": "beat7", "look": "cool-teal", "pick": "pexels:item-1"}]}})
+    monkeypatch.setattr(ops_media_edit, "view", lambda ctx, task: {"view": {"slots": [{"slot": "beat7", "look": "cool-teal", "pick": "lib-a:item-1"}]}})
     done = draw(board)
     assert board["painter"].of("grade-picture") == [] and done["slots"] == 0 and [k["slot"] for k in done["skipped"]] == ["beat7"] and "Approve the media set" in done["skipped"][0]["message"]
 
