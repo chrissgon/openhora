@@ -92,12 +92,12 @@ def test_the_still_argv_is_this_one_before_the_looks():
 
 def test_the_encoder_thread_count_is_pinned_so_the_bytes_do_not_depend_on_the_machine():
     """x264's output depends on its thread count, and its automatic count follows the cores the machine shows: a pinned count is what
-    makes the same render the same bytes on another machine (measured: identical under a 4 and an 8 CPU limit on arm64; four slice threads since frame threads differed on amd64, 2026-11-09)."""
+    makes the same render the same bytes on another machine (measured: identical under a 4 and an 8 CPU limit on arm64; one thread since frame threads differed on amd64, 2026-11-09, and sliced threads differed under load, 2026-12-16)."""
     for make in (plain_plan, pip_plan):
         argv = _media.compose_argv("ffmpeg", make())
         i = argv.index("libx264")
-        assert argv[i + 1:i + 3] == ["-threads", "4"] and argv.count("-threads") == 2      # the encoder's and the decoder's, four each
-        assert argv[argv.index("-x264-params") + 1] == _media.X264_PARAMS == "threads=4:lookahead_threads=1:sliced-threads=1"      # slice threads, not frame threads
+        assert argv[i + 1:i + 3] == ["-threads", "1"] and argv.count("-threads") == 2      # the encoder's (one) and the decoder's (four)
+        assert argv[argv.index("-x264-params") + 1] == _media.X264_PARAMS == "threads=1:lookahead_threads=1:sliced-threads=0"      # one thread: no frame threads, no slice threads
         assert argv[argv.index("-threads") + 1] == "4"      # the decoder's, before -i
         assert argv[argv.index("-filter_complex_threads") + 1] == "4" and argv[argv.index("-filter_threads") + 1] == "4"
         graph = argv[argv.index("-filter_complex") + 1]
@@ -149,7 +149,7 @@ def test_the_output_options_are_the_run_of_the_compose_argv_the_two_engines_shar
 
 def test_the_output_options_hold_the_pinned_encoder_and_the_bitexact_flags():
     options = _media.output_options(plain_plan())
-    assert options[options.index("-threads") + 1] == "4" and options[options.index("-x264-params") + 1] == _media.X264_PARAMS
+    assert options[options.index("-threads") + 1] == "1" and options[options.index("-x264-params") + 1] == _media.X264_PARAMS
     assert options[options.index("-crf") + 1] == "18"
     assert options[options.index("-frames:v") + 1] == "231" and options[options.index("-fs") + 1] == "300000000"
     for flag in ("+bitexact",):
@@ -160,7 +160,7 @@ def test_the_output_options_hold_the_pinned_encoder_and_the_bitexact_flags():
 def test_compose_keeps_its_shortest_and_the_output_options_default_is_the_sliced_x264():
     plan = plain_plan()
     options = _media.output_options(plan)
-    assert "-shortest" in options and options[options.index("-x264-params") + 1] == _media.X264_PARAMS     # the default is x264 on four slice threads since V3c-3
+    assert "-shortest" in options and options[options.index("-x264-params") + 1] == _media.X264_PARAMS     # the default is x264 on one thread since VQ-X264
     assert contains_run(_media.compose_argv("ffmpeg", plan), options)
 
 

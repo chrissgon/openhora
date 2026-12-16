@@ -611,11 +611,11 @@ patterns: 60 s in 21 s (14,101,201 bytes), 300 s in 72 s (15,053,020 bytes). Tes
 
 The engine contract's legs M1 and M2 measure this, composed, at 4 and at 8 cores (`reports/`); C9 in the table above.
 
-Pinned in the compose command (`_media.compose_argv`): x264 on four slice threads (`-threads 4 -x264-params threads=4:lookahead_threads=1:sliced-threads=1`,
+Pinned in the compose command (`_media.compose_argv`): x264 on one thread (`-threads 1 -x264-params threads=1:lookahead_threads=1:sliced-threads=0`,
 `X264_THREADS`, `X264_PARAMS`: x264's output depends on its thread count, and the automatic count follows the cores the machine shows, 14 inside
-the container whatever the CPU quota; the preview stays on one thread; the 15 s 4K measurement below was at
-four frame threads on arm64, and amd64 CI differed with frame threads: 2026-11-08 the final encode, mid-stream, and 2026-11-09 the compose, frame 0;
-one thread was the first fix and cost about 2x on the proxy, so slice threads are the second: no state is shared between the frames in flight, at the cost of some compression), the filter graph's threads
+the container whatever the CPU quota; the preview, the draft and the asset sheet's clips use the same setting. Frame threads differed on amd64 CI (2026-11-08 the final encode, 2026-11-09 the compose, frame 0), and
+sliced threads, the setting of 2026-11-09, differed under load on arm64 (2026-12-16: 7 of 144 drafts; the bare x264 encoder of a fixed input, host and image, 4 to 7 in 300 to 500; one thread 0 in every series of 144 to 320). One thread is the only setting measured repeatable, at a cost of encode time:
+see `docs/decisions/2026-12-16-vq-x264-one-thread.md`), the filter graph's threads
 (`-filter_threads`, `-filter_complex_threads`, 4, which also fix swscale's slice count), `-sws_flags` and the flags of every explicit
 `scale` (`lanczos+accurate_rnd+bitexact`: the same arithmetic whatever SIMD the CPU has), `+bitexact` on the muxer, the video and the
 audio, and no metadata. The decoder's threads are pinned too (4) but a decoder is exact whatever the count: that pin changes speed only.
