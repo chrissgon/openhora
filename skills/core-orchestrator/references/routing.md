@@ -110,6 +110,7 @@ Read these before you match a row:
 | Review or rewrite a social profile, network by network (bio, name, link, pinned, cover; nothing is changed on the profile) | mkt-social-profile |
 | A script and a caption for a short video post (a Reel, a TikTok, a Short): the text only, nothing recorded, edited or published | flow-short-video |
 | Find pictures or short clips on the web for a short video's cutaways from given words (nothing downloaded) | mkt-video-media-search |
+| Explain the text and QR codes a scan found in a short video's pictures, clips or finished render, and why each may matter, before the person approves them (it decides nothing) | mkt-video-media-explain |
 | Direct the edit of a recorded short video: where each card, picture, transition, zoom and sound goes, from its script, transcript and intonation (a proposal file only, nothing rendered) | mkt-video-animations |
 | Publish or schedule a post that is already written and illustrated | mkt-publish |
 | Reply to comments on the person's own posts; write an engagement policy or set up automatic replies | mkt-engage |
@@ -117,7 +118,7 @@ Read these before you match a row:
 | Landing page structure and copy | mkt-landing-page (planned) |
 | SEO plan | mkt-seo (planned) |
 | Email campaign or sequence | mkt-email (planned) |
-| Measurement plan; experiments | mkt-analytics (planned) |
+| How last week's posts did: the figures the person sends for their posts and account, recorded, compared with the week before, with at most three recommendations for the next plan (no platform is read) | mkt-analytics |
 | Any request that ends in a post being published or scheduled and the post still has to be written or illustrated ("schedule a post about X", "post about our launch tomorrow") | flow-social-post (planned) |
 | Launch end to end | flow-launch (planned) |
 
@@ -143,6 +144,12 @@ Read these before you match a row:
 | Find what's wrong with this plan or artifact; stress-test it; a second opinion before building | core-critique |
 | Create or improve a skill of the workbench | core-skill-creator |
 | Security audit of the workbench itself; vet a skill from outside before it is installed ("is this skill safe?") | core-security-audit |
+
+## Assistant (`asst-`, optional)
+
+| Intent | Skill |
+|--------|-------|
+| A task that lists the sources chosen for it ("These sources were chosen for this task") and asks what they say (a total, a date, a clause): answer from them only, each claim quoted; nothing sent or changed | asst-answer |
 
 ## Cross-area
 
