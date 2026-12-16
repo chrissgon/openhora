@@ -561,6 +561,7 @@ RESULT_SCHEMAS = {
     "check": dct(ok=B, advice=opt(ADVICE), mentions=lst(S, 500), out_seconds=N, words=I, overlays=I, layouts=I),
     "cover": dct(ok=B, offset_ms=I, sha256=S),
     "still": dct(ok=B, at_ms=I, sha256=S, width=I, height=I, bytes=I, look=opt(S), lut_files=opt(mp(S))),
+    "grade_picture": dct(ok=B, look=S, width=I, height=I, bytes=I, sha256=S),      # VQ-P10b: one approved picture graded by a look
     "verify": dct(ok=B, sha256=S, output=OUTPUT),
     "storyboard": dct(ok=B, beats=lst(dct(beat=I, preset=S, file=S, sha256=S, frame=I), 12), skipped=lst(I, 100), words=I, frame_jobs=I, frames_checked=I, jobs=I,
                       sheet=dct(file=S, sha256=S, tiles=I, columns=I, width=I, height=I), face_box=dct(x=I, y=I, w=I, h=I), fonts=mp(S), blocks=mp(S), blocks_sha256=S,

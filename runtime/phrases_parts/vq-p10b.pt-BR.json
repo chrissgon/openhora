@@ -1,0 +1,19 @@
+{
+  "package": "vq-p10b",
+  "table": {
+    "VID_LOOK_WARM_DAYLIGHT": "Luz do dia quente",
+    "VID_LOOK_CLEAN_STUDIO": "Estúdio limpo",
+    "VID_LOOK_SKIN_SOFT": "Pele suave",
+    "VID_LOOK_SOFT_BOOST": "Realce suave",
+    "VID_LOOK_BRIGHT_POP": "Vivo e claro",
+    "VID_LOOK_DEEP_CONTRAST": "Contraste profundo",
+    "VID_LOOK_MUTED_EDITORIAL": "Editorial discreto",
+    "VID_LOOK_MONO_CLEAN": "Preto e branco limpo",
+    "VID_LOOK_WARM_CINEMATIC": "Cinema quente",
+    "VID_LOOK_COOL_TEAL": "Azul-petróleo frio",
+    "VID_LOOK_BLEACH_BYPASS": "Bleach bypass"
+  },
+  "same_as_english": [
+    "VID_LOOK_BLEACH_BYPASS"
+  ]
+}

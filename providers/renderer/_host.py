@@ -10,6 +10,7 @@ only.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -423,6 +424,73 @@ def verb_still(args) -> dict:
                     image={"id": job.image["id"], "tag": job.image["tag"]})
 
 
+def verb_grade_picture(args) -> dict:
+    """One approved picture of a media set graded by a look (VQ-P10b): `--in` is a normalised `asset-<sha12>.png` or the `.mp4` clip (its first frame is graded), `--look` a look of the
+    presets, `--sha256` the hash of the bytes the person approved. The input is read once, into the job's read-only folder (a link, a folder, a file that is missing or larger than
+    `asset_max_bytes` is `input_unreadable`; a reference store's file is refused); the hash of that staged copy must be `--sha256` (`asset_hash`: the renderer checks that the bytes equal
+    the hash it is given, never that anyone approved them: the runtime's). The container (no recording) runs the render's own picture pass (`_output.make_graded_picture`; a picture longer
+    than the frame is first scaled to it). The host reads the answer as untrusted, as `still` and the render's picture pass do: the look is the one asked, the hash is 64 hex digits and the
+    file's own, it is a PNG that is not animated, its size is the answer's, within `asset_max_side` and the size the input fits to (for a PNG), and it is at most the `still` cap; then it is
+    stored as `still-<sha12>.png`, 0400, never rewritten (the same bytes are a replay).
+
+    Time: each inner pass is bound by its own limit (30 s to take a clip's frame, 20 s to fit, 30 s to grade, `_output`), and the job's 120 s bounds the whole.
+
+    The input checks run inside the job, after the stage: the stage is the one read of the source (it needs the job's folder), and the hash and the kind are decided on that copy, so doing them before the job would read the source twice."""
+    look = args.look
+    if not isinstance(look, str) or not _lut_grade.NAME.fullmatch(look):
+        raise Usage("--look is the id of a look: lowercase letters, digits and hyphens")
+    if not isinstance(args.sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", args.sha256):
+        raise Usage("--sha256 takes 64 lowercase hex digits: the hash of the approved bytes")
+    refuse_reference(args.input, "input")
+    data = load_data()
+    cfg = data.get("lut_grades") or {}
+    if look not in cfg.get("looks", {}):
+        raise Refusal("bad_lut_grade", "look")
+    cap, side, pixels = data["limits"]["asset_max_bytes"], data["limits"]["asset_max_side"], data["limits"]["asset_max_pixels"]
+    picture_max = min(cfg["picture"]["bytes_max"], STILL_MAX_BYTES)
+    bad = Refusal("container_result_invalid", "grade-picture")
+    out_dir = os.path.abspath(args.out)
+    with Job(args, 120, "grade_picture") as job:
+        job.max_entries = 2
+        staged = job.stage("picture/input", args.input, cap)
+        mine = job.staged["picture/input"]      # the one copy of the input: everything below reads it, never the source again
+        held = _assets.read_regular(mine, cap, "input_unreadable", "input")
+        if hashlib.sha256(held).hexdigest() != args.sha256:
+            raise Refusal("asset_hash", "input")
+        head = held[:64]
+        clip = _media.clip_container(head) == "mov"
+        if not clip and head[:8] != b"\x89PNG\r\n\x1a\n":
+            raise Refusal("bad_asset", "input")      # the host tells the input's kind itself: a PNG or an MP4
+        expected = None
+        if not clip:
+            facts = _assets.image_facts(held)
+            if facts is None:
+                raise Refusal("bad_asset", "input")      # an animated PNG
+            if not (1 <= facts[1] <= side and 1 <= facts[2] <= side) or facts[1] * facts[2] > pixels:
+                raise Refusal("asset_dimensions", "input")
+            expected = _output.fit_size(facts[1], facts[2])
+        result = job.run(["grade-picture", "--in", staged, "--look", look, "--out", D.MOUNT_OUT + "/graded.png"], "grade_picture")
+        digest, width, height = result.get("sha256"), result.get("width"), result.get("height")
+        if result.get("look") != look or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise bad      # the look the container drew is the one asked for
+        for number in (width, height, result.get("bytes")):
+            if not isinstance(number, int) or isinstance(number, bool):
+                raise bad      # an answer with a key missing or of another type is refused in closed form
+        if not (1 <= width <= side and 1 <= height <= side) or (expected is not None and (width, height) != expected) or _output.fit_size(width, height) != (width, height):
+            raise bad      # a PNG is graded at its fitted size; a clip's frame (whose size only the container knows) must be within the frame's long side too
+        candidate = os.path.join(job.root, "candidate.png")
+        job.collect("graded.png", candidate, max_bytes=picture_max, mode=0o400, expect_sha256=digest)
+        if result["bytes"] != os.path.getsize(candidate) or _output.png_size(candidate) != (width, height):
+            raise bad      # the container's own account must be the file
+        if _assets.image_facts(_assets.read_regular(candidate, picture_max, "container_result_invalid", "grade-picture")) != ("png", width, height):
+            raise bad      # a PNG that is not animated
+        final = os.path.join(out_dir, "still-%s.png" % digest[:12])
+        os.makedirs(out_dir, mode=0o700, exist_ok=True)
+        outcome = D.copy_out(candidate, final, max_bytes=picture_max, mode=0o400, expect_sha256=digest, exclusive=True)
+        return dict(result, path=final, name=os.path.basename(final), replayed=(outcome == "replayed"),
+                    image={"id": job.image["id"], "tag": job.image["tag"]})
+
+
 def verb_preview(args) -> dict:
     """A smaller copy of a finished render for a phone (renderer-presets.json `preview`). The render is mounted read-only; the container
     writes `preview.mp4`; the host hashes it on the way out, refuses more than the preset's max_bytes, a result that does not name this
@@ -764,7 +832,8 @@ def verb_scan(args) -> dict:
 
 
 COMMON_HANDLERS = {"analyse": verb_analyse, "base": verb_base, "align": verb_align, "check": verb_check_documents, "cover": verb_cover,
-                   "still": verb_still, "preview": verb_preview, "verify": verb_verify, "asset-sheet": verb_asset_sheet, "audio-normalise": verb_audio_normalise, "scan": verb_scan}
+                   "still": verb_still, "preview": verb_preview, "verify": verb_verify, "asset-sheet": verb_asset_sheet, "audio-normalise": verb_audio_normalise, "scan": verb_scan,
+                   "grade-picture": verb_grade_picture}
 COMMON_VERBS = tuple(COMMON_HANDLERS)
 
 
@@ -898,3 +967,9 @@ def add_common_parsers(sub) -> None:
     sp.add_argument("--beats", help="with --render: the beats file the render came from")
     sp.add_argument("--vocabulary", help="with --render: shared/references/video-presets.json")
     sp.add_argument("--media-scan", help="with --render: the media set's own scan answer, so that the lines and codes already shown for a picture are declared")
+    sp = sub.add_parser("grade-picture")
+    add_limits(sp)
+    sp.add_argument("--in", dest="input", required=True, help="one approved picture of a media set: asset-<sha12>.png, or the clip asset-<sha12>.mp4 (its first frame is used)")
+    sp.add_argument("--look", required=True, help="the id of a look of renderer-presets.json's lut_grades (VQ-P10b)")
+    sp.add_argument("--sha256", required=True, help="the sha256 of the approved bytes of --in (64 hex digits): the renderer refuses (asset_hash) a file whose bytes differ; whether anyone approved them is the runtime's to say")
+    sp.add_argument("--out", required=True, help="the folder the graded picture is written into, as still-<sha12>.png")

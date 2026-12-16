@@ -87,9 +87,11 @@ RUNTIME = REPO / "runtime"
 # The file's own AST count on the head: 64 lazy calls, 51 edges, 0 debt.
 # VQ-P8e (the review view carries the director's part): one cycle edge is new (ops_media_edit -> ops_media_direct, the one call in `view`; ops_media_direct imports ops_media_edit for the
 # state and the edit keywords, so the review module cannot import it at the top): +1 call, +1 edge. The file's own AST count on the head: 65 lazy calls, 52 edges, 0 debt.
+# VQ-P10b (the review view carries the look stills): one cycle edge is new (ops_media_edit -> ops_media_looks, the one call in `view`; ops_media_looks imports ops_media_edit for the still's name
+# and the look names, so the review module cannot import it at the top): +1 call, +1 edge. The file's own AST count on the head: 66 lazy calls, 53 edges, 0 debt.
 # Nothing raises a number without a reason written beside it; 44-B and 44-C lower them.
-LAZY_CALLS_BUDGET = 65
-LAZY_EDGES_BUDGET = 52
+LAZY_CALLS_BUDGET = 66
+LAZY_EDGES_BUDGET = 53
 PLAIN_DEBT_BUDGET = 0
 
 CYCLE = ("cycle: the target reaches this module through top-level imports, so a top-level import here would close an import cycle")
@@ -124,7 +126,7 @@ ROWS = (
     ("ops_instructions", CYCLE, "ops_routines"),
     ("ops_interpret", CYCLE, "ops_card_revise ops_mail_read"),
     ("ops_items", CYCLE, "event_lookup"),
-    ("ops_media_edit", CYCLE, "ops_media_direct"),
+    ("ops_media_edit", CYCLE, "ops_media_direct ops_media_looks"),
     ("ops_models", CYCLE, "ops_routines"),
     ("ops_natural", CYCLE, "event_lookup ops_file_ask ops_file_read ops_mail_ask ops_mail_read ops_natural_writes ops_research ops_say ops_todo"),
     ("ops_natural_writes", CYCLE, "event_lookup"),

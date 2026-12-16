@@ -113,6 +113,8 @@ OPS = {
     "audio_sfx_add": {"id", "item", "word", "beat", "gain_db"},
     "audio_sfx_remove": {"id"},
     "audio_sfx_off": {"id", "off"},
+    "grade": {"look", "clear", "word_from", "word_to", "id"},
+    "slot_grade": {"slot", "follow"},
 }
 WORD_OPS = ("edit", "delete", "merge", "split")
 SLOT_CHOICES = ("keyword", "none", "stock")      # `stock` (V9b-3a): the picture comes from the media set the person approves (runtime/media_stock.py); with no approved pick it reads as `none`
@@ -145,6 +147,9 @@ TRANSITION_KINDS = ("glitch", "bloom", "zoom_blur", "blur_to_card", "dip", "slid
 PAGE_TRANSITIONS = ("slide", "zoom")      # = _edl.py PAGE_TRANSITIONS: drawn by the cutaway page for one beat, so only a beat can carry one
 TRANSITIONS_MAX = 99           # validity: the transitions at joins one review may hold (= _edl.py TRANSITIONS_MAX; the id format t1-t99)
 TRANSITION_ID = re.compile(r"t[1-9][0-9]?")      # = _edl.py TRANSITION_ID
+LUT_GRADES_MAX = 99            # validity: the looks over words one review may hold (= providers/renderer/_edl.py LUT_GRADES_MAX; the id format g1-g99; a test compares)
+LUT_GRADE_ID = re.compile(r"g[1-9][0-9]?")      # = _edl.py LUT_GRADE_ID
+LOOK_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")      # = providers/renderer/_lut_grade.py NAME (a test compares)
 PUNCH_ID = re.compile(r"p([1-9][0-9]?)")      # the id of the script's punch of beat N
 ANIMATION_ID = re.compile(r"a([1-9][0-9]?)")
 ANIMATION_BEAT_BASE = 1000     # an added animation's `beat` in beats.json is 1000 + its number: never a script beat's number
@@ -184,7 +189,8 @@ def new_review() -> dict:
     return {"version": REVIEW_VERSION, "revision": 0, "confirmed_retakes": [], "kept_retakes": [], "anchors": {}, "dropped_beats": [],
             "empty_slots": {}, "face_box": None, "cover_offset_ms": 0,
             "theme": "identity", "animations": [], "effects": [], "dropped_punches": [],
-            "transitions": [], "slot_searches": {}, "slot_assets": {}, "caption": {}, "zoom": {}, "fonts": {}, "audio": {}}
+            "transitions": [], "slot_searches": {}, "slot_assets": {}, "caption": {}, "zoom": {}, "fonts": {}, "audio": {},
+            "lut_grade": None, "lut_grades": [], "slot_follow": {}}
 
 
 def check_review(value) -> dict:
@@ -224,7 +230,29 @@ def check_review(value) -> dict:
     _check_transitions(out["transitions"])
     _check_choices(out["caption"], out["zoom"], out["fonts"])
     _check_audio(out["audio"])
+    _check_looks(out["lut_grade"], out["lut_grades"], out["slot_follow"])
     return out
+
+
+def _check_looks(video, spans, follow) -> None:
+    """The stored looks (VQ-P10b), closed, or CaptionError("review_unreadable", <the key>): the video's look (a name or None), the spans of words with their own look (rows
+    {id, look, from, to} in origin numbering, ids g1 to g99 once each, sorted by the id's number) and the slots that follow the look (slot id to True)."""
+    if video is not None and not (isinstance(video, str) and LOOK_NAME.fullmatch(video)):
+        raise CaptionError("review_unreadable", "lut_grade")
+    if not isinstance(spans, list) or len(spans) > LUT_GRADES_MAX:
+        raise CaptionError("review_unreadable", "lut_grades")
+    seen = set()
+    for row in spans:
+        if not (isinstance(row, dict) and set(row) == {"id", "look", "from", "to"} and isinstance(row["id"], str) and LUT_GRADE_ID.fullmatch(row["id"])
+                and row["id"] not in seen and isinstance(row["look"], str) and LOOK_NAME.fullmatch(row["look"])
+                and _is_int(row["from"]) and _is_int(row["to"]) and 0 <= row["from"] <= row["to"]):
+            raise CaptionError("review_unreadable", "lut_grades")
+        seen.add(row["id"])
+    if [int(r["id"][1:]) for r in spans] != sorted(int(r["id"][1:]) for r in spans):
+        raise CaptionError("review_unreadable", "lut_grades")
+    if not isinstance(follow, dict) or len(follow) > STOCK_SLOTS_MAX + ANIMATIONS_MAX or not all(
+            isinstance(k, str) and SLOT_ID.fullmatch(k) and v is True for k, v in follow.items()):
+        raise CaptionError("review_unreadable", "slot_follow")
 
 
 def _number(value) -> bool:
@@ -553,7 +581,7 @@ def _index(value, n: int, where: str, field: str = "index") -> int:
 
 
 def apply_edits(edited: dict, review: dict, edits, *, revision, proposals: dict, beats, slots, limits=None, animate=None, punches=None, stock=None,
-                caption_blocks=None, zoom_defaults=None, font_ids=None, audio_items=None) -> tuple:
+                caption_blocks=None, zoom_defaults=None, font_ids=None, audio_items=None, looks=None) -> tuple:
     """(edited transcript, review, counts) after `edits`, or a CaptionError with nothing changed (both inputs are copied).
 
     edited      the current transcript.edited.json
@@ -576,6 +604,7 @@ def apply_edits(edited: dict, review: dict, edits, *, revision, proposals: dict,
     font_ids        {allow-list font id: its weight} (a set of ids is read as weight 500 each): a `font` edit names one of them; None refuses every id (`unknown_font`)
     audio_items     {library item id: its kind, `music` or `sfx`} (VQ-P5-2): an `audio_*` edit that names an item takes one of them, of the kind the place needs; None means an empty library
                     (`audio_item_unknown`)
+    looks       the set of look ids the renderer's presets hold (VQ-P10b): a `grade` edit names one of them; None refuses every `grade` (`look_unavailable`)
     counts      {"edited", "split", "merged", "deleted"}: how many words each kind of edit touched; never a text."""
     limits = dict({"word_chars_max": WORD_CHARS_MAX, "words_max": WORDS_MAX}, **(limits or {}))
     review = check_review(review)
@@ -596,10 +625,11 @@ def apply_edits(edited: dict, review: dict, edits, *, revision, proposals: dict,
             decisions.append((op, edit, where))
     out_review = copy.deepcopy(review)
     for op, edit, where in decisions:
-        _decide(op, edit, where, words, out_review, proposals, beats, slots, animate, punches, stock, (caption_blocks, zoom_defaults, font_ids), audio_items)
+        _decide(op, edit, where, words, out_review, proposals, beats, slots, animate, punches, stock, (caption_blocks, zoom_defaults, font_ids), audio_items, looks)
     out, counts = _rebuild(edited, actions, limits)
     _check_grades_apart(out["words"], out_review)
     _check_transitions_apart(out["words"], out_review)
+    _check_lut_grades_apart(out["words"], out_review)
     out_review["revision"] += 1
     out["facts"] = dict(out.get("facts") or {}, edited=True, revision=out_review["revision"])
     return out, out_review, counts
@@ -657,7 +687,7 @@ def _stock_slot(value, where: str, slots, review: dict) -> str:
 
 
 def _decide(op: str, edit: dict, where: str, words: list, review: dict, proposals: dict, beats, slots, animate=None, punches=None, stock=None, choices=(None, None, None),
-            audio_items=None) -> None:
+            audio_items=None, looks=None) -> None:
     if op == "retake":
         rid = edit.get("id")
         if not isinstance(rid, str) or rid not in proposals or type(edit.get("confirmed")) is not bool:
@@ -749,6 +779,18 @@ def _decide(op: str, edit: dict, where: str, words: list, review: dict, proposal
         _decide_effect(edit, where, words, review, punches)
     elif op == "transition":
         _decide_transition(edit, where, words, review, beats)
+    elif op == "grade":
+        _decide_grade(edit, where, words, review, looks)
+    elif op == "slot_grade":
+        if set(edit) != {"op", "slot", "follow"}:
+            raise CaptionError("bad_edit", where)
+        slot = _stock_slot(edit["slot"], where, slots, review)
+        if type(edit["follow"]) is not bool:
+            raise CaptionError("bad_follow", f"{where}.follow")
+        if edit["follow"]:
+            review["slot_follow"][slot] = True
+        else:
+            review["slot_follow"].pop(slot, None)
     elif op in ("caption", "zoom", "font"):
         _decide_choice(op, edit, where, review, *choices)
     elif op.startswith("audio_"):
@@ -928,6 +970,60 @@ def _check_transitions_apart(words: list, review: dict) -> None:
                 seen.add(now[0])
 
 
+def _check_lut_grades_apart(words: list, review: dict) -> None:
+    """A merge can bring the words of two looks into one word, and the renderer refuses two looks that touch (`lut_grade_overlap`): the edit that would do it is refused
+    here, with nothing changed. A look whose words are all gone stays (the view marks it lost)."""
+    spans = []
+    for item in review["lut_grades"]:
+        now = span_current(words, item["from"], item["to"])
+        if now is not None:
+            spans.append(now)
+    for k, a in enumerate(spans):
+        if any(a[0] <= b[1] and b[0] <= a[1] for b in spans[k + 1:]):
+            raise CaptionError("lut_grade_overlap", "edits")
+
+
+def _decide_grade(edit: dict, where: str, words: list, review: dict, looks) -> None:
+    """The `grade` edit, in one of four forms: the video's look (`look`), no look on the video (`clear`), a look on words (`look`, `word_from`, `word_to`), or a span's removal
+    (`id`, `clear`)."""
+    keys = set(edit) - {"op"}
+    stored = review["lut_grades"]
+    if keys == {"id", "clear"}:
+        if edit["clear"] is not True:
+            raise CaptionError("bad_edit", where)
+        if not isinstance(edit["id"], str) or not any(r["id"] == edit["id"] for r in stored):
+            raise CaptionError("unknown_lut_grade", f"{where}.id")
+        review["lut_grades"] = [r for r in stored if r["id"] != edit["id"]]
+        return
+    if keys == {"clear"}:
+        if edit["clear"] is not True:
+            raise CaptionError("bad_edit", where)
+        review["lut_grade"] = None
+        return
+    if keys not in ({"look"}, {"look", "word_from", "word_to"}):
+        raise CaptionError("bad_edit", where)
+    if looks is None:
+        raise CaptionError("look_unavailable", where)
+    if not isinstance(edit["look"], str) or edit["look"] not in looks:
+        raise CaptionError("unknown_look", f"{where}.look")
+    if keys == {"look"}:
+        review["lut_grade"] = edit["look"]
+        return
+    n = len(words)
+    first, last = edit["word_from"], edit["word_to"]
+    if not (_is_int(first) and _is_int(last) and 0 <= first <= last < n):
+        raise CaptionError("lut_grade_words", where)
+    if len(stored) >= LUT_GRADES_MAX:
+        raise CaptionError("too_many_lut_grades", where)
+    o_from, o_to = origin_span(words, first, last)
+    if any(o_from <= r["to"] and r["from"] <= o_to for r in stored):
+        raise CaptionError("lut_grade_overlap", where)
+    used = {r["id"] for r in stored}
+    number = next(k for k in range(1, LUT_GRADES_MAX + 1) if f"g{k}" not in used)
+    stored.append({"id": f"g{number}", "look": edit["look"], "from": o_from, "to": o_to})
+    stored.sort(key=lambda r: int(r["id"][1:]))
+
+
 def _decide_transition(edit: dict, where: str, words: list, review: dict, beats) -> None:
     stored = review["transitions"]
     if "id" in edit or "remove" in edit:
@@ -1010,7 +1106,7 @@ def _decide_animation(edit: dict, where: str, words: list, review: dict, beats, 
             raise CaptionError("unknown_animation", f"{where}.id")
         review["animations"] = [a for a in review["animations"] if a["id"] != edit["id"]]
         for slot in animation_slots(kept[0]):      # an added layout takes its pictures, their words and their choices with it
-            for held in ("slot_searches", "slot_assets", "empty_slots"):
+            for held in ("slot_searches", "slot_assets", "empty_slots", "slot_follow"):
                 review[held].pop(slot, None)
         return
     base = {"op", "block", "params", "word_from", "word_to"}
@@ -1275,27 +1371,46 @@ def view(edited: dict, review: dict, proposal_edl: dict, proposal_beats: dict, a
     slot_rows = [{"slot": s["slot"], "beat": s["beat"], "param": s["param"], "type": s["type"], "description": s["description"],
                   "file": assets.get(s["slot"]), "choice": review["empty_slots"].get(s["slot"]),
                   "search": (found.get(s["slot"]) or {}).get("search"), "want": (found.get(s["slot"]) or {}).get("want"),
-                  "pick": review["slot_assets"].get(s["slot"])}
+                  "pick": review["slot_assets"].get(s["slot"]), "follow": s["slot"] in review["slot_follow"],
+                  "look": _beat_look(review, words, beats, s["beat"])}
                  for s in proposal_beats.get("slots") or []]
     slot_rows += [{"slot": slot, "beat": None, "param": param, "type": "image|clip", "description": a.get("show") or "",
                    "file": assets.get(slot), "choice": review["empty_slots"].get(slot),
                    "search": (found.get(slot) or {}).get("search"), "want": (found.get(slot) or {}).get("want"),
-                   "pick": review["slot_assets"].get(slot), "animation": a["id"]}
+                   "pick": review["slot_assets"].get(slot), "animation": a["id"], "follow": slot in review["slot_follow"],
+                   "look": _span_look(review, words, next((e for e in animations if e["id"] == a["id"]), {}))}
                   for a in review["animations"] if "asset_param" in a for slot, param in zip(animation_slots(a), [a["asset_param"]] + a.get("more_params", []))]
     audio = _audio_view(review, words, library or [], known)
+    spans = []
+    for item in review["lut_grades"]:
+        now = span_current(words, item["from"], item["to"])
+        spans.append({"id": item["id"], "look": item["look"], "word_from": now and now[0], "word_to": now and now[1], "lost": now is None})
     unplaced_rows = [{"index": u["index"], "word": (span_current(words, u["index"], u["index"]) or (None,))[0], "start": u["start"],
                       "end": u["end"]} for u in unplaced.values()]
     return {"revision": review["revision"], "words": shown, "chunks": chunks, "segments": segments, "retakes": retakes,
             "beats": beats, "slots": slot_rows, "unplaced": unplaced_rows, "threshold": threshold, "face_box": review["face_box"],
             "cover_offset_ms": review["cover_offset_ms"], "theme": review["theme"], "caption": review["caption"], "zoom": review["zoom"],
             "fonts": review["fonts"], "animations": animations,
-            "effects": effects, "punches": punches, "transitions": transitions, "audio": audio,
+            "looks": {"video": review["lut_grade"], "spans": spans}, "effects": effects, "punches": punches, "transitions": transitions, "audio": audio,
             "counts": {"words": len(words), "edited": sum(1 for w in shown if w["edited"]), "estimated": sum(1 for w in shown if w["estimated"]),
                        "timing_adjusted": sum(1 for w in shown if w["timing_adjusted"]), "unplaced": len(unplaced_rows),
                        "retakes": len(retakes), "confirmed": len(confirmed), "beats": len(beats),
                        "below_threshold": sum(1 for b in beats if b["below_threshold"]),
                        "animations": len(review["animations"]), "effects": len(review["effects"]),
                        "transitions": len(review["transitions"])}}
+
+
+def _span_look(review: dict, words: list, row: dict):
+    """The look a cutaway over the words of `row` ({"word_from", "word_to"}) is predicted to take (`slot_look`), None when the row has no words."""
+    if not row or row.get("word_from") is None or row.get("word_to") is None:
+        return None
+    return slot_look(review, words, row["word_from"], row["word_to"])
+
+
+def _beat_look(review: dict, words: list, beats: list, beat):
+    """The predicted look of the cutaway of script beat `beat`, from the view's beat row of that beat."""
+    row = next((b for b in beats if b["beat"] == beat), None)
+    return _span_look(review, words, row or {})
 
 
 def _audio_view(review: dict, words: list, library: list, known: set) -> dict:
@@ -1453,6 +1568,38 @@ def effects_current(review: dict, edited: dict, live: set) -> tuple:
             lost.append(item["id"])
     out.sort(key=lambda e: (e["word_from"], int(e["id"][1:])))
     return out, lost
+
+
+def lut_grades_current(review: dict, edited: dict, live: set) -> tuple:
+    """([{"id", "look", "word_from", "word_to"}] in the edited numbering, lost ids): each look over words moved to the edited words that stand for its origin range and
+    shrunk to the words that are live in the final edit list, as an effect is (`effects_current`); one left with no live word is lost. Sorted by word_from, then by number.
+    These are the rows of beats.json `lut_grades`."""
+    words = edited["words"]
+    out, lost = [], []
+    for item in review["lut_grades"]:
+        now = span_current(words, item["from"], item["to"])
+        inside = [i for i in range(now[0], now[1] + 1) if i in live] if now else []
+        if inside:
+            out.append({"id": item["id"], "look": item["look"], "word_from": inside[0], "word_to": inside[-1]})
+        else:
+            lost.append(item["id"])
+    out.sort(key=lambda r: (r["word_from"], int(r["id"][1:])))
+    return out, lost
+
+
+def slot_look(review: dict, words: list, first: int, last: int):
+    """The look a cutaway over the current words `first` to `last` is predicted to take, or None. Each word has the look of the span that meets its origin range, else the
+    video's look; the words are weighted by their length in time (`end` minus `start`, in whole milliseconds); the look with the most weight wins, and on a tie the one whose first word comes
+    earlier. A prediction for the page only: the render's own rule over the frames (`_edl.cutaway_looks`) decides."""
+    weight, order = {}, []
+    for w in words[first:last + 1]:
+        look = next((r["look"] for r in review["lut_grades"] if w["origin"][0] <= r["to"] and w["origin"][1] >= r["from"]), review["lut_grade"])
+        if look is None:
+            continue
+        if look not in weight:
+            order.append(look)
+        weight[look] = weight.get(look, 0) + max(0, round((w["end"] - w["start"]) * 1000))      # whole milliseconds: no float noise in a tie
+    return max(order, key=lambda k: (weight[k], -order.index(k))) if order else None
 
 
 def audio_current(review: dict, edited: dict, live: set, beats: dict) -> tuple:

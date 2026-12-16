@@ -507,7 +507,7 @@
   "blur": {"sigma": 40, "darken": 0.5, "saturation": 0.5}
  },
  "lut_grades": {
-  "note": "Eleven looks copied from the HyperFrames registry (Apache-2.0) at the commit in `source`; grain left out. PROVISIONAL until the maintainer's side-by-side sheet. Bounds are validity only (_edl.check_lut_grade_config).",
+  "note": "Eleven looks copied from the HyperFrames registry (Apache-2.0) at the commit in `source`; grain left out. Approved by the maintainer on 2026-12-15 from a side-by-side sheet of the renderer's own `still --look` on a face frame and on colour bars. Bounds are validity only (_edl.check_lut_grade_config).",
   "source": {"commit": "ca7744fd14c3d2ac246f9ddfa6e3e2c6af0df9ef", "files": ["packages/core/src/colorGrading.ts", "registry/components/grade-split-reveal/grade-split-reveal.html"]},
   "lut_size": 33,
   "picture": {"seconds_max": 120, "bytes_max": 134217728},

@@ -106,6 +106,7 @@ DRAFT_DONE_NEXT = "the draft no longer matches the edit: open the caption review
 STILL_PATTERN, RENDER_PATTERN, COVER_PATTERN = r"still-[0-9a-f]{12}\.png", r"render-[0-9a-f]{12}\.mp4", r"cover-[0-9a-f]{12}\.png"
 PREVIEW_PATTERN = r"preview-[0-9a-f]{12}\.mp4"
 STOCK_SET, STOCK_APPROVED = "stock/set.json", "stock/approved.json"
+LOOK_STILLS = "look-stills.json"      # VQ-P10b: the record of the look stills (= media.WORK_NAMES; runtime/ops_media_looks.py writes it); a new face still voids it with the stills
 AUDIO_APPROVED = "audio-approved.json"      # VQ-P5-2: the approval of the sounds (= media.WORK_NAMES)
 AUDIO_NOT_APPROVED = "Approve the sounds, or clear them, before you continue."      # = the English of the phrase VID_AUDIO_NOT_APPROVED (a test compares)
 AUDIO_WITHOUT_SOUND = "remove the music and the sound effects from the caption review, or start a new video from a recording that has sound"
@@ -352,14 +353,61 @@ def _optional_json(store, rid: str, name: str):
         raise
 
 
-def _sources_now(ctx: steps.Context, approved: dict) -> list:
+def _sources_of(config, approved: dict) -> list:
     """The sources the project uses now: `media.stock` when its configuration names it, else the ones the approval was given under (the default list is a property of the
     checkout, which only grows)."""
-    found = (ctx.services.get("config") or {}).get("media")
+    found = (config or {}).get("media")
     if not isinstance(found, dict):      # a project with no `media` object uses no stock source
         return []
     listed = found.get("stock")
     return list(listed) if isinstance(listed, list) else [n for n in approved.get("sources") or [] if isinstance(n, str)]
+
+
+def _sources_now(ctx: steps.Context, approved: dict) -> list:
+    return _sources_of(ctx.services.get("config"), approved)
+
+
+def _stock_set(task_id, store, rid: str, code: str) -> tuple:
+    """(the fetched set, its approval) of this task, or StepFailure(code): the set was fetched for this task and the approval holds its current hash."""
+    found, approved = _optional_json(store, rid, STOCK_SET), _optional_json(store, rid, STOCK_APPROVED)
+    if not isinstance(found, dict) or not isinstance(approved, dict) or found.get("phase") != "fetched" or found.get("task") != task_id \
+            or approved.get("task") != task_id or approved.get("hash") != stock_hash(found):
+        raise steps.StepFailure(code, "stock", "", STOCK_NOT_APPROVED)
+    return found, approved
+
+
+def _stock_one(task_id, config, store, rid: str, found: dict, approved: dict, slot: str, pick: str, code: str, check_bytes: bool = True) -> dict:
+    """{"asset", "path"} of one pick, or StepFailure: the pick is an asset of the set fetched for this task, its licence is in STOCK_LICENCES or is `unverified` with its own approval
+    (this task, this sha256, a source the project still uses), and the file hashes to the set's sha256 again. The one check a render and the look stills both make. With `check_bytes` False
+    (the review view, which only names what a press would draw) no file is read or hashed, and "path" is None."""
+    refuse = lambda field: steps.StepFailure(code, field, "", STOCK_NOT_APPROVED)      # noqa: E731
+    own = approved.get("unverified") if isinstance(approved.get("unverified"), dict) else {}
+    asset = next((a for a in found.get("assets") or [] if isinstance(a, dict) and a.get("slot") == slot), None)
+    if asset is None or "%s:%s" % (asset.get("source"), asset.get("item")) != pick or not isinstance(asset.get("sha256"), str) or not SHA256.fullmatch(asset["sha256"]):
+        raise refuse(slot)
+    if asset.get("licence") == STOCK_UNVERIFIED:
+        given = own.get(slot)
+        if not (isinstance(given, dict) and given.get("sha256") == asset["sha256"] and given.get("task") == task_id) or asset.get("source") not in _sources_of(config, approved):
+            raise refuse(slot)
+    elif asset.get("licence") not in STOCK_LICENCES:
+        raise refuse(slot)
+    name = STOCK_ASSET.format(sha12=asset["sha256"][:12], ext="mp4" if asset.get("kind") == "clip" else "png")
+    if not check_bytes:
+        return {"asset": asset, "path": None}
+    try:
+        same = _asked(store.sha256, rid, name) == asset["sha256"]
+    except steps.StepFailure:
+        same = False
+    if not same:
+        raise steps.StepFailure("asset_changed", slot, "", "fetch the pictures again and approve the media set again")
+    return {"asset": asset, "path": _asked(store.path, rid, name)}
+
+
+def stock_pick(task_id, config, store, rid: str, slot: str, pick: str, code: str = "asset_not_approved", check_bytes: bool = True) -> dict:
+    """The checks of `_stock_assets` for one slot (the caption review's look stills draw only a picture the render would be given): {"asset", "path"} or StepFailure. `check_bytes` False skips
+    the hashing of the file (the render path never does)."""
+    found, approved = _stock_set(task_id, store, rid, code)
+    return _stock_one(task_id, config, store, rid, found, approved, slot, pick, code, check_bytes)
 
 
 def _stock_assets(ctx: steps.Context, store, rid: str, review: dict, code: str) -> dict:
@@ -370,33 +418,9 @@ def _stock_assets(ctx: steps.Context, store, rid: str, review: dict, code: str) 
     picks = review.get("slot_assets") or {}
     if not picks:
         return {}
-    found, approved = _optional_json(store, rid, STOCK_SET), _optional_json(store, rid, STOCK_APPROVED)
-    refuse = lambda field: steps.StepFailure(code, field, "", STOCK_NOT_APPROVED)      # noqa: E731
-    if not isinstance(found, dict) or not isinstance(approved, dict) or found.get("phase") != "fetched" or found.get("task") != ctx.task_id \
-            or approved.get("task") != ctx.task_id or approved.get("hash") != stock_hash(found):
-        raise refuse("stock")
-    sources = _sources_now(ctx, approved)
-    own = approved.get("unverified") if isinstance(approved.get("unverified"), dict) else {}
-    out = {}
-    for slot, pick in sorted(picks.items()):
-        asset = next((a for a in found.get("assets") or [] if isinstance(a, dict) and a.get("slot") == slot), None)
-        if asset is None or "%s:%s" % (asset.get("source"), asset.get("item")) != pick or not isinstance(asset.get("sha256"), str) or not SHA256.fullmatch(asset["sha256"]):
-            raise refuse(slot)
-        if asset.get("licence") == STOCK_UNVERIFIED:
-            given = own.get(slot)
-            if not (isinstance(given, dict) and given.get("sha256") == asset["sha256"] and given.get("task") == ctx.task_id) or asset.get("source") not in sources:
-                raise refuse(slot)
-        elif asset.get("licence") not in STOCK_LICENCES:
-            raise refuse(slot)
-        name = STOCK_ASSET.format(sha12=asset["sha256"][:12], ext="mp4" if asset.get("kind") == "clip" else "png")
-        try:
-            same = _asked(store.sha256, rid, name) == asset["sha256"]
-        except steps.StepFailure:
-            same = False
-        if not same:
-            raise steps.StepFailure("asset_changed", slot, "", "fetch the pictures again and approve the media set again")
-        out[slot] = {"asset": asset, "path": _asked(store.path, rid, name)}
-    return out
+    found, approved = _stock_set(ctx.task_id, store, rid, code)
+    config = ctx.services.get("config")
+    return {slot: _stock_one(ctx.task_id, config, store, rid, found, approved, slot, pick, code) for slot, pick in sorted(picks.items())}
 
 
 def _used_slots(beats: dict) -> set:
@@ -779,6 +803,9 @@ def _align(ctx: steps.Context, state: dict) -> dict:
     effects, vanished = captions.effects_current(review, edited, live)
     if vanished:
         raise steps.StepFailure("effect_lost", vanished[0], "", "open the caption review again and place the effect again, or remove it")
+    grades, faded = captions.lut_grades_current(review, edited, live)
+    if faded:
+        raise steps.StepFailure("lut_grade_lost", faded[0], "", "open the caption review again and place the look again, or remove it")
     stock = _stock_assets(ctx, store, rid, review, "media_not_approved")
     args = _beat_args(ctx, _asked(store.path, rid, EDITED), _asked(store.path, rid, BEATS, False)) + ["--edl", _asked(store.path, rid, EDL)]
     for slot in proposal.get("slots") or []:      # a slot with an approved picture is left to the renderer; an empty one is the person's choice (`stock` with no pick reads as none), else none
@@ -827,16 +854,26 @@ def _align(ctx: steps.Context, state: dict) -> dict:
             beats.pop("punches", None)
     if effects:
         beats["effects"] = effects
+    if grades:
+        beats["lut_grades"] = grades      # the looks over words (VQ-P10b); a video with none keeps the file it had
+    followed = 0
+    for row in beats.get("slots") or []:      # a cutaway that follows the look: `lut_follow` true on its row, never false (absent is false)
+        if row.get("slot") in review["slot_follow"]:
+            row["lut_follow"] = True
+            followed += 1
     transitions, adrift = captions.transitions_current(review, edited, live, beats)      # after the drops and the added animations: a beat anchor names an entry that is left
     if adrift:
         raise steps.StepFailure("transition_lost", adrift[0], "", "open the caption review again and place the transition again, or remove it")
     if transitions:
         beats["transitions"] = transitions
     section = _audio_section(store, review, edited, live, beats, state)      # VQ-P5-2: after the drops and the added animations: a beat anchor names an entry that is left
-    if section != (edl.get("audio") or {}):      # written only when it moved: a video with no sound choice keeps the edit list it had
-        edl = {k: v for k, v in edl.items() if k != "audio"}
+    want = {"look": review["lut_grade"]} if review["lut_grade"] else None      # the video's look (VQ-P10b)
+    if section != (edl.get("audio") or {}) or edl.get("lut_grade") != want:      # written only when it moved, once: a video with no sound choice and no look keeps the edit list it had
+        edl = {k: v for k, v in edl.items() if k not in ("audio", "lut_grade")}
         if section:
             edl["audio"] = section
+        if want:
+            edl["lut_grade"] = want
         _asked(store.write, rid, EDL, _dump(edl))
     clips = {s: a["asset"]["seconds"] if isinstance(a["asset"].get("seconds"), (int, float)) and not isinstance(a["asset"]["seconds"], bool) else 0
              for s, a in stock.items() if a["asset"].get("kind") == "clip"}
@@ -845,7 +882,7 @@ def _align(ctx: steps.Context, state: dict) -> dict:
         if (_optional_json(store, rid, STOCK_SET) or {}).get("clip_fps") != edl["fps"]:
             raise steps.StepFailure("clip_fps_changed", sorted(clips)[0], "", "fetch the picks again and approve the media set again")
         trimmed = fit_clip_entries(beats, edl, clips)
-    if dropped or placed or changed or effects or transitions or trimmed:
+    if dropped or placed or changed or effects or transitions or trimmed or grades or followed:
         _asked(store.write, rid, BEATS, _dump(beats))
     found = {"beats": _num(done.get("beats")), "overlays": len(beats.get("overlays") or []), "layouts": len(beats.get("layouts") or []),
              "unmatched": len([b for b in done.get("unmatched") or [] if b not in dropped]), "anchored": len(anchors), "dropped": len(dropped),
@@ -854,6 +891,8 @@ def _align(ctx: steps.Context, state: dict) -> dict:
         found["transitions"] = len(transitions)      # only a video with a transition adds the key
     if section:
         found["audio"] = {"bed": bool(section.get("bed")), "events": len(section.get("sfx_by_event") or {}), "sfx": len(section.get("sfx") or []), "loudness": "loudness" in section}      # only a video with an audio section adds the key
+    if review["lut_grade"] or grades or followed:
+        found["looks"] = {"video": bool(review["lut_grade"]), "spans": len(grades), "followed": followed}      # only a video with a look or a follow adds the key
     if stock:
         found["pictures"] = len(stock)      # the approved pictures; only a video that has some adds the key
     if clips:
@@ -1444,7 +1483,7 @@ def _cleaner(*names):
     return clean
 
 
-CLEANUP = {"transcribe": (TRANSCRIPT, PROSODY), "prosody": (PROSODY,), "analyse": (ANALYSIS,), "still": (STILL_PATTERN,), "retakes": (PROPOSAL_EDL,),
+CLEANUP = {"transcribe": (TRANSCRIPT, PROSODY), "prosody": (PROSODY,), "analyse": (ANALYSIS,), "still": (STILL_PATTERN, LOOK_STILLS), "retakes": (PROPOSAL_EDL,),
            "draft": (DRAFT_PATTERN, DRAFT_JSON, DRAFT_APPROVED),      # VQ-P11: a draft of an edit that starts over goes with it, with its record and the word on it
            "align-proposal": (PROPOSAL_BEATS, EDITED, REVIEW, AUDIO_APPROVED, DIRECT),      # new words start the review over (and the sounds' approval and the director's record with it)
            "base": (EDL,), "align": (BEATS,), "render": (RENDER_PATTERN, RENDER_JSON), "cover": (COVER_PATTERN,), "verify": (VERIFY_JSON,),

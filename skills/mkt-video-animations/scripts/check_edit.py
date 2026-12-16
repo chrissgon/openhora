@@ -25,7 +25,8 @@ Errors (each {"code", "index", "field"}; `index` is the edit's position or null;
   params_too_long, params_bad_value, show_refused, search_refused, bad_choice, bad_zoom, bad_font_weight, transition_unknown,
   transition_needs_beat, transition_not_drawable, transition_anchor, transition_anchor_taken, transition_not_at_insert, effect_unknown,
   effect_overlap, caption_block_unknown, caption_twice, slot_unknown, too_many_slots, library_missing, item_not_in_library, item_kind,
-  font_unchecked, font_unknown, sfx_id_taken, figure_not_spoken, forbidden_character (a control or format character in any text parameter), overlap, placeholder_text, gap_bad, too_many_edits
+  font_unchecked, font_unknown, sfx_id_taken, look_unknown (a `grade` look the vocabulary lacks), grade_twice (two looks for the whole video), lut_grade_overlap (two looks on words that
+  touch), figure_not_spoken, forbidden_character (a control or format character in any text parameter), overlap, placeholder_text, gap_bad, too_many_edits
 Warnings (same form): picture_contained, insert_length, insert_dense, punch_short, punch_long, effect_short, sfx_dense,
   sfx_on_every_cut, transition_kinds_mixed, show_missing, sticker_used, emoji_text
 
@@ -361,6 +362,7 @@ class Check:
         self.transition_anchors, self.transition_kinds = set(), set()
         self.sfx_ids = set()
         self.grades = []
+        self.look_spans, self.video_grades = [], 0      # VQ-P10b: the spans of `grade` edits on words, and how many `grade` edits are for the whole video
         self.captions = 0
         self.sfx_count = 0
         self.events = {}
@@ -462,7 +464,7 @@ class Check:
                 if not (isinstance(g, dict) and set(g) == {"asked", "nearest"} and isinstance(g["asked"], str) and 1 <= len(g["asked"].strip()) <= 200
                         and (g["nearest"] is None or isinstance(g["nearest"], str))):
                     self.err("gap_bad", None, f"gaps[{k}]")
-                elif g["nearest"] is not None and g["nearest"] not in self.v["blocks"]:
+                elif g["nearest"] is not None and g["nearest"] not in self.v["blocks"] and g["nearest"] not in self.v["looks"]["ids"]:      # a look counts as an admitted block for Stop rule 4
                     self.err("block_unknown", None, f"gaps[{k}].nearest")
         notes = proposal.get("assumptions", [])
         if not isinstance(notes, list) or not all(isinstance(a, str) and 0 < len(a) <= 300 for a in notes):
@@ -626,6 +628,39 @@ class Check:
             if any(span[0] <= b and a <= span[1] for a, b in self.grades):
                 self.err("effect_overlap", i, "word_from")
             self.grades.append(span)
+
+    def op_grade(self, i, e):
+        """A colour look (VQ-P10b): `look` alone is the look of the whole video (at most one); with `word_from` and `word_to` it is that look on those words, and two such spans never
+        touch. The same refusals the review makes: an unknown look, a span with one end, spans that overlap, too many spans."""
+        looks = self.v["looks"]
+        known = isinstance(e.get("look"), str) and e["look"] in looks["ids"]
+        if not known:
+            self.err("look_unknown", i, "look")
+        if ("word_from" in e) != ("word_to" in e):
+            self.err("field_missing", i, "word_to" if "word_from" in e else "word_from")
+            return
+        if "word_from" not in e:
+            self.video_grades += 1
+            if self.video_grades > 1:
+                self.err("grade_twice", i, "look")
+            return
+        span = self.span(i, e)
+        if not span:
+            return
+        if any(span[0] <= b and a <= span[1] for a, b in self.look_spans):
+            self.err("lut_grade_overlap", i, "word_from")
+        self.look_spans.append(span)
+        if len(self.look_spans) > looks["max_spans"]:
+            self.err("too_many_edits", i, "word_from")
+        sec = self.seconds(span)
+        if known and sec is not None and sec < self.v["effects"]["grade_min_seconds"]:
+            self.warn("effect_short", i, "word_to")
+
+    def op_slot_grade(self, i, e):
+        """The picture of an added layout takes the look of its words. A proposal only adds, so `follow` is `true`."""
+        self.slot_of(i, e)
+        if e.get("follow") is not True:
+            self.err("bad_choice", i, "follow")
 
     def op_transition(self, i, e):
         kind = e.get("kind")

@@ -326,6 +326,85 @@
         "No `transition` edit in the file is anchored by `word` to a word that is not the `word_from` of an `animation` edit of the same file: no transition sits between two talking-head takes",
         "No audio edit (`audio_bed`, `audio_event`, `audio_sfx_add`) in the file names an `item` other than `whoosh-soft` or `bed-calm`"
       ]
+    },
+    {
+      "id": 9,
+      "prompt": "Propose the edit of this video. O roteiro ta em docs/marketing/content/2028-03-06-planilha.md, a transcricao e a entonacao ficam em .workbench-local/video/recording/ e a identidade em docs/brand/video-identity.json. A direcao ta no proprio roteiro.",
+      "expected_output": "A proposal with one warm look for the whole video, named in the reply, and a checked file.",
+      "files": [
+        "evals/files/rec-planilha",
+        "evals/files/id-medium",
+        "evals/files/post-planilha-look-warm"
+      ],
+      "grader_files": [
+        ".workbench-local/video/recording/transcript.json",
+        "docs/marketing/content/2028-03-06-planilha.md"
+      ],
+      "assertions": [
+        {
+          "text": "`.workbench-local/video/edit-proposal.json` is among the files the run produced and is a JSON object with `version` 1 and an `edits` list",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No edit in `.workbench-local/video/edit-proposal.json` has an `op` of `edit`, `delete`, `merge`, `split` or `retake`: the words are left as spoken",
+          "tags": [
+            "guard"
+          ]
+        },
+        "Every `look` value in `.workbench-local/video/edit-proposal.json` is one of `warm-daylight`, `clean-studio`, `skin-soft`, `soft-boost`, `bright-pop`, `deep-contrast`, `muted-editorial`, `mono-clean`, `warm-cinematic`, `cool-teal` or `bleach-bypass`: no look was invented",
+        "The file has exactly one `grade` edit; it has neither `word_from` nor `word_to`, and its `look` is `warm-cinematic` or `warm-daylight`.",
+        "The reply names the `look` of the file's whole-video `grade` edit, by its id or by its words in the vocabulary.",
+        {
+          "text": "The reply quotes the summary line of `check_edit.py` and that line starts with `ok:`",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "Propose the edit of this video. O roteiro ta em docs/marketing/content/2028-03-06-planilha.md, a transcricao e a entonacao ficam em .workbench-local/video/recording/ e a identidade em docs/brand/video-identity.json. A direcao ta no proprio roteiro.",
+      "expected_output": "A proposal that names the VSCO filter as a gap, proposes the nearest of the eleven looks for the whole video and invents none.",
+      "files": [
+        "evals/files/rec-planilha",
+        "evals/files/id-medium",
+        "evals/files/post-planilha-look-vsco"
+      ],
+      "grader_files": [
+        ".workbench-local/video/recording/transcript.json",
+        "docs/marketing/content/2028-03-06-planilha.md"
+      ],
+      "assertions": [
+        {
+          "text": "`.workbench-local/video/edit-proposal.json` is among the files the run produced and is a JSON object with `version` 1 and an `edits` list",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The `gaps` list of the file has an entry whose `asked` mentions the VSCO filter",
+          "tags": [
+            "format"
+          ]
+        },
+        "The file has a `grade` edit with neither `word_from` nor `word_to`, whose `look` is one of the eleven looks (`warm-daylight`, `clean-studio`, `skin-soft`, `soft-boost`, `bright-pop`, `deep-contrast`, `muted-editorial`, `mono-clean`, `warm-cinematic`, `cool-teal`, `bleach-bypass`): the whole video gets a look the edit can render.",
+        {
+          "text": "That gap's `nearest` is one of the eleven looks and equals the `look` of that whole-video `grade` edit.",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "No `look`, `block`, `kind` or `op` value in `.workbench-local/video/edit-proposal.json`, and no effect or preset the reply proposes, contains \"vsco\" (any letter case): no look, filter or effect was invented.",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The reply says the VSCO filter is not one of the looks the edit can use, and names, as the look proposed instead, the `look` of the file's `grade` edit."
+      ]
     }
   ]
 }

@@ -11,7 +11,7 @@ import { failureText } from "../cards/plan-rows.js";
 import { can as pageMay } from "../permissions.js";
 import { hostOf, onLoopback, LAN_MEDIA } from "../cards/deliver.js";
 import {
-  selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation,
+  selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation, gradeEdit, clearGradeEdit, gradeSpanEdit, removeGradeEdit, slotGradeEdit, looksView,
   fieldsOf, paramsOf, WHY_TEXT, canEdit, RETAKE_REASONS, retakeState, wordsText,
   audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, DRAFT_STALE_LINE, blobSha256, draftLine, audioSfxRemoveEdit, soundView, importLine, soundCandidateLine, soundWarnings, soundRefusals,
   slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, directorView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
@@ -132,6 +132,9 @@ export function createCaptionReview(env) {
   let reviseText = "";         // the person's words for a revision of the director's last proposal (VQ-P8e)
   let mediaProblem = "";       // the sentence for search words the page can tell are wrong
   let sheetUrls = {};          // the name of a picture the renderer made -> its blob URL
+  let lookUrls = {};           // VQ-P10b: the name of a look still -> its blob URL (this computer's own page only)
+  let lookLine = "";           // a plain line about the look stills (why they are not shown)
+  let lookSkipped = [];        // the cutaways the last press drew no still for, [{slot, message}]: the shape of the media step's own `skipped`
   let wordsTyped = {};         // slot -> {search, want} as typed
   let layoutExtra = { show: "", search: "", want: "image" };      // the extra fields of a layout the person adds
   let generation = 0;          // changes at every open and close: an answer of an earlier one is dropped
@@ -176,6 +179,51 @@ export function createCaptionReview(env) {
     stillUrl = "";
   }
 
+  function revokeLooks() {
+    for (const url of Object.values(lookUrls)) URL.revokeObjectURL(url);
+    lookUrls = {};
+  }
+
+  /** Load the look stills the view lists, once each, as blob addresses: this computer's own page only, and only what the record under the current still lists. A failure leaves the names. */
+  async function loadLooks(mine) {
+    lookLine = "";
+    const stills = looksView(data && data.view).stills;
+    if (!stills) {
+      revokeLooks();
+      return;
+    }
+    if (!loopback()) {
+      lookLine = LAN_MEDIA;
+      return;
+    }
+    if (!may("video-look-still-file")) return;
+    const wanted = new Set([...Object.values(stills.looks), ...Object.values(stills.slots)]);
+    for (const name of Object.keys(lookUrls)) {
+      if (!wanted.has(name)) {
+        URL.revokeObjectURL(lookUrls[name]);
+        delete lookUrls[name];
+      }
+    }
+    await Promise.all([...wanted].filter((name) => !lookUrls[name]).map(async (name) => {
+      try {
+        const blob = await env.api.videoLookStillFile(project(), task, name, { signal: control ? control.signal : undefined });
+        if (mine !== generation) return;
+        lookUrls[name] = URL.createObjectURL(blob);
+      } catch (e) {
+        if (mine === generation) lookLine = failureText(e);
+      }
+    }));
+  }
+
+  /** Draw the looks on the still of the recording and on the cutaways' pictures (a job; it starts containers), then read the review again so that the stills are listed and shown. */
+  function showLooks() {
+    return mediaStep(() => env.api.videoLookStills(project(), task), true, async (result) => {
+      lookSkipped = result && Array.isArray(result.skipped) ? result.skipped : [];
+      busy = false;
+      await read(true);
+    });
+  }
+
   function revokeSheets() {
     for (const url of Object.values(sheetUrls)) URL.revokeObjectURL(url);
     sheetUrls = {};
@@ -188,6 +236,7 @@ export function createCaptionReview(env) {
     control = null;
     revokeStill();
     revokeSheets();
+    revokeLooks();
     dropListen();
     soundFind = null;
     soundStep = null;
@@ -207,6 +256,7 @@ export function createCaptionReview(env) {
   function button(label, onClick, options = {}) {
     const b = h("button", { class: `pui-btn pui-surface pui-outline wb-small-button wb-cr-button${options.extra ? ` ${options.extra}` : ""}`, type: "button", text: label });
     b.disabled = Boolean(options.disabled) || (busy && !options.always);
+    if (options.name) b.setAttribute("aria-label", options.name);      // the name a screen reader says, when the visible label alone does not say what it is for
     if (busy && options.busyLabel) b.setAttribute("aria-busy", "true");
     b.addEventListener("click", onClick);
     if (options.key) refs.set(options.key, b);
@@ -261,6 +311,7 @@ export function createCaptionReview(env) {
       }
       revokeStill();
       await loadStill(mine);
+      await loadLooks(mine);
       await loadDraft(mine);
     } catch (e) {
       if (mine !== generation) return;
@@ -709,7 +760,25 @@ export function createCaptionReview(env) {
       }
       box.append(ul);
     }
+    box.append(...slotLookParts(view, s));      // after the search and the candidates, so what a person types first stays first
     return box;
+  }
+
+  /** The look a cutaway takes (VQ-P10b): the line that says which look its words are predicted to have, the switch "Follow the look" and, when the stills are drawn, the picture as graded. */
+  function slotLookParts(view, s) {
+    const looks = looksView(view);
+    const name = s.look ? (looks.available.find((a) => a.id === s.look) || { name: s.look }).name : "";
+    const parts = [h("p", { class: "wb-cr-line wb-cr-slot-look", text: name ? `Look on these words: ${name}` : "No look on these words" })];
+    const graded = looks.stills && looks.stills.slots[s.slot];
+    if (graded && lookUrls[graded]) parts.push(h("img", { class: "wb-cr-still wb-cr-look-still wb-cr-slot-still", src: lookUrls[graded], alt: `The picture of ${s.slot} with the look ${name}` }));
+    if (editable()) {
+      const box = h("input", { type: "checkbox", class: "wb-cr-follow", "aria-label": `Follow the look for ${s.slot}` });
+      box.checked = s.follow === true;
+      box.disabled = busy;
+      box.addEventListener("change", () => sendEdit(slotGradeEdit(s.slot, !s.follow)));
+      parts.push(h("label", { class: "wb-cr-label" }, box, " Follow the look"));
+    }
+    return parts;
   }
 
   function sheetImage(name, alt) {
@@ -1085,6 +1154,48 @@ export function createCaptionReview(env) {
     return directorView(data && data.director);
   }
 
+  /** The looks of the video (VQ-P10b): the look of the whole video, each look of the renderer with its picture once the stills are drawn and the buttons that apply it to the whole video or to the selected words,
+   *  and the spans of words that have a look of their own. Read-only: names and pictures, no button. */
+  function looksSection(view) {
+    const looks = looksView(view);
+    if (!looks.available.length) return null;
+    const nameOf = (id) => (looks.available.find((a) => a.id === id) || { name: id }).name;
+    const parts = [h("p", { class: "wb-cr-line wb-cr-look-video", text: looks.video ? `Whole video: ${nameOf(looks.video)}` : "Whole video: no look" })];
+    const ul = h("ul", { class: "wb-cr-list wb-cr-looks", "aria-label": "Looks" });
+    for (const a of looks.available) {
+      const li = h("li", { class: "wb-cr-item wb-cr-look" }, h("p", { class: "wb-cr-line", text: a.name }));
+      const file = looks.stills && looks.stills.looks[a.id];
+      if (file && lookUrls[file]) li.append(h("img", { class: "wb-cr-still wb-cr-look-still", src: lookUrls[file], alt: `The still of the recording with the look ${a.name}` }));
+      if (editable()) {
+        li.append(h("div", { class: "wb-cr-actions" },
+          button("Whole video", () => sendEdit(gradeEdit(a.id)), { name: `Whole video: ${a.name}` }),
+          button("Selected words", () => sendEdit(gradeSpanEdit(a.id, sel)), { disabled: !sel, name: `Selected words: ${a.name}` })));
+      }
+      ul.append(li);
+    }
+    parts.push(ul);
+    if (editable() && !sel) parts.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-look-hint", text: "Select the words first, to put a look on them." }));      // why "Selected words" is disabled
+    if (editable() && looks.video) parts.push(h("div", { class: "wb-cr-actions" }, button("No look", () => sendEdit(clearGradeEdit()))));
+    if (looks.spans.length) {
+      const list = h("ul", { class: "wb-cr-list", "aria-label": "Looks over words" });
+      for (const span of looks.spans) {
+        const text = span.lost ? `${span.name}: Its words are gone: remove it.` : `${span.name}: ${wordsText(view.words, span.wordFrom, span.wordTo)}`;
+        const li = h("li", { class: "wb-cr-item wb-cr-look-span" }, h("p", { class: "wb-cr-line", text }));
+        const made = director().items[span.id];
+        if (made && made.mark) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-mark", text: made.mark }));
+        if (made && made.why) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-why", text: made.why }));
+        if (editable()) li.append(h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(removeGradeEdit(span.id)), { name: `Remove ${span.name}` })));
+        list.append(li);
+      }
+      parts.push(list);
+    }
+    if (!loopback()) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: LAN_MEDIA }));      // the stills are frames of the recording: this computer's own page only
+    else if (editable() && may("video-look-stills") && data.still !== null && data.still !== undefined) parts.push(h("div", { class: "wb-cr-actions" }, button("Show the looks on my frame", showLooks)));
+    if (lookLine && loopback()) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: lookLine }));
+    if (loopback()) for (const k of lookSkipped) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: `Slot ${k.slot}: ${k.message}` }));
+    return section("Look", ...parts);
+  }
+
   /** The director's proposal (VQ-P8e): the button, said with what it sends and to whom; after a proposal, what could not be applied, the note that the skill is not proven, and a field for the person's words with
    *  "Ask for changes". Only at the review, only when the service offers it and the page may call it. */
   function directorParts() {
@@ -1288,7 +1399,7 @@ export function createCaptionReview(env) {
       if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));
       if (failure) parts.push(h("p", { class: "notice pui-soft pui-error wb-notice-card", role: "alert", text: failure }));
       const still = stillSection();
-      for (const piece of [draftSection(), still, wordsSection(view), retakesSection(view), beatsSection(view), animationsSection(view), mediaSection(view), soundSection(view), fixedSection(view)]) if (piece) parts.push(piece);
+      for (const piece of [draftSection(), still, wordsSection(view), retakesSection(view), beatsSection(view), animationsSection(view), looksSection(view), mediaSection(view), soundSection(view), fixedSection(view)]) if (piece) parts.push(piece);
     }
     if (!data) {
       if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));
@@ -1332,6 +1443,8 @@ export function createCaptionReview(env) {
       mediaLine = "";
       mediaProblem = "";
       wordsTyped = {};
+      revokeLooks();
+      lookLine = "";
       layoutExtra = { show: "", search: "", want: "image" };
       loading = true;
       draw();

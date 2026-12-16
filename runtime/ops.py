@@ -1518,6 +1518,7 @@ from ops_media_preview import video_preview, video_draft_preview  # noqa: E402,F
 from ops_media_catalogue import video_catalogue  # noqa: E402,F401  (V1b3: the catalogue of animations)
 from ops_media_checklist import video_checklist, video_phone_checklist  # noqa: E402,F401  (VQ-P10c: the recording checklist)
 from ops_media_storyboard import video_storyboard, video_storyboard_file  # noqa: E402,F401  (V5-1: the storyboard of a short-video post)
+from ops_media_looks import video_look_stills, video_look_still_file  # noqa: E402,F401  (VQ-P10b: the looks drawn on the face still and on the cutaways)
 from ops_media_watch import video_watch  # noqa: E402,F401  (V1c-3: watching a video before its delivery)
 from ops_media_phone import video_phone_in, video_phone_posts, video_phone_reply, video_phone_run, video_phone_start  # noqa: E402,F401  (V1d-1: a video from a messaging app)
 from ops_media_cloud import video_phone_fetch  # noqa: E402,F401  (V1d-3: a recording from a Drive link)

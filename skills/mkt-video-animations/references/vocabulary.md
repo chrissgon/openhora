@@ -71,6 +71,24 @@ Kinds: glitch, bloom, zoom_blur, blur_to_card, dip, slide, zoom. Kinds drawn on 
 
 Kinds: punch, flash, dip, mono, tint. `punch` is a punch-in of the speaker's own shot (factor 1.12, at least 0.8 s); flash, dip, mono, tint change the look of the shot (at least 0.5 s). Colour-layer grades (flash, dip, tint) never overlap.
 
+## Looks (the `grade` edit, and `slot_grade`)
+
+One line for each look the renderer has: its id and what it does to the picture, put into words from its numbers.
+
+- `warm-daylight`: warmer.
+- `clean-studio`: a light touch.
+- `skin-soft`: softer highlights, lifted shadows.
+- `soft-boost`: softer highlights, lifted shadows, more colour.
+- `bright-pop`: brighter, more contrast, more colour.
+- `deep-contrast`: more contrast, deeper blacks.
+- `muted-editorial`: less colour, with a vignette (darker corners).
+- `mono-clean`: more contrast, black and white.
+- `warm-cinematic`: more contrast, softer highlights, deeper blacks, warmer, more vivid, more colour, with a vignette (darker corners).
+- `cool-teal`: more contrast, softer highlights, lifted shadows, deeper blacks, cooler, more vivid, with a vignette (darker corners).
+- `bleach-bypass`: more contrast, brighter highlights, deeper shadows, brighter whites, deeper blacks, less vivid, less colour, with a vignette (darker corners).
+
+`grade` with `look` alone: the look of the whole video, at most one. With `word_from` and `word_to`: that look on those words only, at most 99 spans, and two looks on words never overlap. A look is drawn first; the colour effects (flash, dip, mono, tint) are drawn over it. `slot_grade` with `slot` and `follow` true: the picture of that added layout takes the look of its words; by default a picture keeps its own colours. For Stop rule 4, a look counts as an admitted block: a filter or a colour look that is not listed takes the nearest look as a `grade` edit, and the gap's `nearest` is that look's id.
+
 ## Zoom, caption and font choices
 
 `zoom`: `mode` (alternate, none; default alternate), `factor` from 1 to 10.0 (default 1.1), `push_in` at least 0 (default 0.02). `caption`: `block` and `position`. `font`: `role` (display, text, mono), `id` of a font the project holds, `weight` (100 to 900 by 100).
@@ -96,5 +114,7 @@ Every edit is an object with `op`, the keys below and a `why`. A proposal only a
 - `audio_bed`: `dropouts`, `gain_db`, `item`, `why`
 - `audio_event`: `event`, `item`, `why`
 - `audio_sfx_add`: `beat`, `gain_db`, `id`, `item`, `why`, `word`
+- `grade`: `look`, `why`, `word_from`, `word_to`
+- `slot_grade`: `follow`, `slot`, `why`
 
 Refused whatever the direction says: `delete`, `edit`, `merge`, `split` (the words are the person's); `audio_sfx_off`, `audio_sfx_remove`, `cover`, `face_box`, `retake`, `slot_asset`, `theme` (the person's own choices).

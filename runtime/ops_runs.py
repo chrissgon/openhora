@@ -340,13 +340,13 @@ ORPHAN_NOTE = "the run was interrupted before it ended; retry the task"
 
 
 def _drop_task_locks(ctx: dict) -> list:
-    """Delete the lock file of every task or request that ended `done` or `cancelled` (or that the store no longer has; an `effect-<request id>.lock` goes with its request), under its own
+    """Delete the lock file of every task or request that ended `done` or `cancelled` (or that the store no longer has; an `effect-<request id>.lock` goes with its request, a `look-stills-<task id>.lock` with its task), under its own
     lock: a file whose lock is held (a process still finishing the task) stays, and `_try_lock` locks again a file that was
     deleted between its open and its lock. A task that can run again (`ready`, `running`, `waiting`, `failed`...) keeps its
     file. Returns the task ids whose file went (PAR-6: the files were never deleted before)."""
     cfg = ctx["cfg"]
     try:
-        names = [n for n in os.listdir(core._locks_dir(cfg)) if re.fullmatch(r"(task|effect)-\d+\.lock", n)]
+        names = [n for n in os.listdir(core._locks_dir(cfg)) if re.fullmatch(r"(task|effect|look-stills)-\d+\.lock", n)]
     except OSError:
         return []
     if not names:
@@ -354,7 +354,7 @@ def _drop_task_locks(ctx: dict) -> list:
     states = {t["id"]: t["state"] for t in core._stored(ctx, ctx["store"].tasks_list)}
     dropped = []
     for name in names:
-        task_id = int(name[name.index("-") + 1:-len(".lock")])  # a task's id, or a request's for an effect lock
+        task_id = int(name[name.rindex("-") + 1:-len(".lock")])  # a task's id, or a request's for an effect lock
         if states.get(task_id) not in (None, "done", "cancelled"):
             continue
         fd = core._try_lock(cfg, name)

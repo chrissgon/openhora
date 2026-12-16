@@ -134,7 +134,7 @@ def runtime_says(proposal, transcript, edl_module, post=POST, library=True, font
         _, out, _ = captions.apply_edits(
             captions.start_edited(transcript), review, edits, revision=review["revision"], proposals={}, beats={b["beat"] for b in beats if b["preset"]}, slots=set(),
             animate=stub_animate, caption_blocks=set(VOCAB["caption_blocks"]), zoom_defaults={"factor": VOCAB["zoom"]["factor"], "push_in": VOCAB["zoom"]["push_in"]},
-            font_ids=dict(FONTS) if fonts else None, audio_items=dict(LIBRARY) if library else None)
+            font_ids=dict(FONTS) if fonts else None, audio_items=dict(LIBRARY) if library else None, looks=set(VOCAB["looks"]["ids"]))
     except captions.CaptionError as e:
         return False, e.code
     ids = {b["beat"]: f"b{b['beat']}" for b in beats if b["preset"]}
@@ -162,7 +162,7 @@ def number(frm, to): return {"op": "animation", "block": "oh:number", "params": 
 
 
 def good_from(name):
-    """A proposal for a case recording: a caption and a zoom, a card on the first emphasised word, a transition into it, a punch-in, a sound on the card."""
+    """A proposal for a case recording: a caption and a zoom, a card on the first emphasised word, a transition into it, a punch-in, a sound on the card, a look on the whole video and another on the card's words."""
     transcript, prosody = recording(name)
     emphasised = [r["i"] for r in prosody["words"] if r["emphasis"]]
     k = emphasised[0]
@@ -170,7 +170,8 @@ def good_from(name):
     return transcript, edit_list(zoom(), caption(), keyword(k, k + 1, word), {"op": "transition", "kind": "glitch", "word": k, "why": "x"},
                                  {"op": "effect", "kind": "punch", "word_from": emphasised[-1], "word_to": min(emphasised[-1] + 3, len(transcript["words"]) - 1), "why": "x"},
                                  {"op": "audio_sfx_add", "id": "s1", "item": "whoosh-soft", "word": k, "why": "x"},
-                                 {"op": "audio_bed", "item": "bed-calm", "gain_db": -18, "why": "x"})
+                                 {"op": "audio_bed", "item": "bed-calm", "gain_db": -18, "why": "x"},
+                                 {"op": "grade", "look": "warm-daylight", "why": "x"}, {"op": "grade", "look": "cool-teal", "word_from": k, "word_to": k + 1, "why": "x"})
 
 
 @pytest.mark.parametrize("name", ["rec-planilha", "rec-pendentes", "rec-mentor"])
@@ -213,6 +214,15 @@ def crafted():
         ("g: a tab in a text", edit_list(dict(keyword(3, 4), params={"text": "a\tb"})), {}, "captions"),
         ("g: a newline in a label", edit_list(dict(number(3, 5), params={"value": "3", "label": "mais\nrapido"})), {}, "captions"),
         ("g: a bidi control in a text", edit_list(dict(keyword(3, 4), params={"text": "ab\u202ecd"})), {}, "captions"),
+        ("h: a look the vocabulary lacks", edit_list({"op": "grade", "look": "made-up", "why": "x"}), {}, "captions"),
+        ("h: a look that is not a text", edit_list({"op": "grade", "look": 7, "why": "x"}), {}, "captions"),
+        ("h: two looks on words that overlap", edit_list({"op": "grade", "look": "cool-teal", "word_from": 3, "word_to": 6, "why": "x"},
+                                                       {"op": "grade", "look": "mono-clean", "word_from": 6, "word_to": 8, "why": "x"}), {}, "captions"),
+        ("h: a span with one end", edit_list({"op": "grade", "look": "cool-teal", "word_from": 3, "why": "x"}), {}, "captions"),
+        ("h: a span past the last word", edit_list({"op": "grade", "look": "cool-teal", "word_from": 3, "word_to": 99999, "why": "x"}), {}, "captions"),
+        ("h: a span that runs backwards", edit_list({"op": "grade", "look": "cool-teal", "word_from": 6, "word_to": 3, "why": "x"}), {}, "captions"),
+        ("h: a cutaway follows the look of an unknown slot", edit_list({"op": "slot_grade", "slot": "a1", "follow": True, "why": "x"}), {}, "captions"),
+        ("h: a follow that is not a bool", edit_list(cutaway(3, 5), {"op": "slot_grade", "slot": "a1", "follow": "yes", "why": "x"}), {}, "captions"),
         ("f: a bed with no library", edit_list({"op": "audio_bed", "item": "bed-calm", "why": "x"}), {"library": False}, "captions"),
         ("f: a sound with no library", edit_list({"op": "audio_sfx_add", "id": "s1", "item": "whoosh-soft", "word": 3, "why": "x"}), {"library": False}, "captions"),
         ("f: an event with no library", edit_list({"op": "audio_event", "event": "card", "item": "whoosh-soft", "why": "x"}), {"library": False}, "captions"),
@@ -232,9 +242,65 @@ def test_every_crafted_refusal_is_refused_by_both_sides(label, proposal, kwargs,
         assert code is not None
 
 
+def test_two_looks_for_the_whole_video_are_refused_by_the_checker_and_the_second_replaces_the_first_in_the_runtime(edl):
+    """Checker-only, as case 6's draft is: the review takes a second whole-video look as a replacement (the person may change their mind), a proposal that adds two is a mistake."""
+    transcript, _ = recording("rec-planilha")
+    proposal = edit_list({"op": "grade", "look": "warm-daylight", "why": "x"}, {"op": "grade", "look": "cool-teal", "why": "x"})
+    ok, codes = checker_says(proposal, transcript)
+    assert not ok and "grade_twice" in codes
+    assert runtime_says(proposal, transcript, edl) == (True, None)
+
+
+def test_a_gap_may_name_a_look_as_its_nearest_and_still_refuses_what_is_neither_a_block_nor_a_look():
+    transcript, _ = recording("rec-planilha")
+    for nearest, ok in (("cool-teal", True), ("oh:keyword", True), ("made-up", False), (None, True)):
+        proposal = dict(edit_list(), gaps=[{"asked": "that filter from a photo app", "nearest": nearest}])
+        assert checker_says(proposal, transcript)[0] is ok, nearest
+
+
+def test_the_words_for_a_look_come_from_its_numbers_and_the_keys_are_the_renderers():
+    """The vocabulary's looks are the presets', in order, with the rule of STOP-3 and the same key order as `_lut_grade.KEYS`."""
+    sys.path.insert(0, str(RENDERER))
+    try:
+        keys = load("_lut_grade_under_parity", RENDERER / "_lut_grade.py").KEYS
+    finally:
+        sys.path.remove(str(RENDERER))
+    gen = load("gen_vocabulary_under_parity", SKILL / "scripts" / "gen_vocabulary.py")
+    assert tuple(keys) == gen.LOOK_KEYS
+    presets = json.loads((RENDERER / "renderer-presets.json").read_text(encoding="utf-8"))["lut_grades"]["looks"]
+    assert VOCAB["looks"]["ids"] == list(presets) and len(presets) == 11 and VOCAB["looks"]["max_spans"] == captions.LUT_GRADES_MAX
+    assert VOCAB["looks"]["about"] == {k: gen.look_words(v) for k, v in presets.items()}
+    assert gen.look_words({"adjust": {"saturation": -1}}) == "black and white" and gen.look_words({"adjust": {"exposure": 0.09}}) == "a light touch"
+    assert gen.look_words({"adjust": {"exposure": -0.1, "temperature": 0.1}, "vignette": {"amount": 0.2}}) == "darker, warmer, with a vignette (darker corners)"
+    assert gen.look_words({"adjust": {"saturation": -0.5}}) == "less colour"
+
+
+def test_the_rows_an_accepted_proposal_leaves_pass_the_renderers_check_of_the_looks(edl):
+    """`captions.lut_grades_current` over what `apply_edits` made of a proposal that the checker accepted, every look and the whole video, is what `_edl.check_lut_grades` takes."""
+    transcript, proposal = good_from("rec-planilha")
+    assert checker_says(proposal, transcript)[0]
+    edits = [{k: v for k, v in e.items() if k != "why"} for e in proposal["edits"] if e["op"] in ("grade",)]
+    for look in VOCAB["looks"]["ids"]:
+        edits = [dict(e, look=look) if "word_from" in e else e for e in edits]
+        review = captions.new_review()
+        edited, review, _ = captions.apply_edits(captions.start_edited(transcript), review, edits, revision=review["revision"], proposals={}, beats=set(), slots=set(),
+                                                 animate=stub_animate, caption_blocks=set(), zoom_defaults={}, looks=set(VOCAB["looks"]["ids"]))
+        live = set(range(len(edited["words"])))
+        rows, lost = captions.lut_grades_current(review, edited, live)
+        assert rows and not lost and review["lut_grade"] == "warm-daylight"
+        edl.check_lut_grades(rows, live)
+
+
 def single_edits():
     """Many single edits and small pairs, valid and not, over the beats of POST: the sweep that finds a rule the checker lacks."""
     out = [edit_list(zoom()), edit_list(caption()), edit_list(keyword(3, 4)), edit_list(cutaway(3, 5)), edit_list(number(3, 5))]
+    for look in VOCAB["looks"]["ids"]:
+        out.append(edit_list({"op": "grade", "look": look, "why": "x"}))
+        out.append(edit_list({"op": "grade", "look": look, "word_from": 3, "word_to": 5, "why": "x"}))
+        out.append(edit_list(cutaway(3, 5), {"op": "grade", "look": look, "word_from": 3, "word_to": 5, "why": "x"}, {"op": "slot_grade", "slot": "a1", "follow": True, "why": "x"}))
+    out += [edit_list({"op": "grade", "look": "cool-teal", "word_from": 3, "word_to": 99999, "why": "x"}), edit_list({"op": "grade", "look": "cool-teal", "word_from": 6, "word_to": 3, "why": "x"}),
+            edit_list({"op": "grade", "look": "cool-teal", "word_from": 3, "word_to": 5, "why": "x"}, {"op": "grade", "look": "mono-clean", "word_from": 6, "word_to": 8, "why": "x"}),
+            edit_list(cutaway(3, 5), {"op": "slot_grade", "slot": "a1", "follow": False, "why": "x"}), edit_list(cutaway(3, 5), {"op": "slot_grade", "slot": "a2", "follow": True, "why": "x"})]
     for kind in VOCAB["transitions"]["kinds"]:
         for beat in (1, 2, 3, 4, 5, 1001, 1002):
             out.append(edit_list(cutaway(3, 5), {"op": "transition", "kind": kind, "beat": beat, "why": "x"}))

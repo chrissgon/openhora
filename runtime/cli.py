@@ -23,6 +23,7 @@ Usage:
   python3 runtime/cli.py captions-edit --project <dir> --task <id> --revision <n> (--edits <json> | --edits-file <path>)
   python3 runtime/cli.py video-download --project <dir> --task <id> --out <file>
   python3 runtime/cli.py video-still --project <dir> --task <id> --out <file>
+  python3 runtime/cli.py video-look-stills --project <dir> --task <id>
   python3 runtime/cli.py video-catalogue --project <dir>
   python3 runtime/cli.py video-checklist --project <dir>
   python3 runtime/cli.py video-storyboard --project <dir> --post docs/marketing/content/<name>.md
@@ -230,6 +231,9 @@ captions-edit edits the captions of a new video (--task <id>) at the caption rev
 video-download saves the delivered video (--task <id>) to --out, a new file outside the project: only the exact render the approval
           named, hashed again as it is copied.
 video-still saves the still of a new video (--task <id>), the frame of the face box, to --out, a new file outside the project.
+video-look-stills draws the caption review's looks (VQ-P10b) on the still of a new video (--task <id>), and each cutaway's picture
+          graded by the look of its words, so that the page can show them; it is cached until the still or the looks change, advisory (the
+          render's own pass decides) and the files stay in the video's own folder.
 video-catalogue lists the animations the caption review of a new video can add (each block, its parameters, a sample, the engines
           that draw it, and `addable` with the reason when it is not). An animation is added with `captions-edit` and the edit
           `{"op": "animation", "block": "oh:keyword", "params": {"text": "..."}, "word_from": <i>, "word_to": <j>}`, removed with

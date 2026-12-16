@@ -714,3 +714,69 @@ def test_limit_86_a_model_reads_a_recording_only_by_the_press_of_the_button_afte
     assert done["message"] == phrases.text("VID_DIRECT_DONE", ctx_of(world)["cfg"], count=2)
     assert "Welcome" not in json.dumps(done) and "every small step" not in json.dumps(done), "no word of the transcript or a card is in the answer"
     assert folders(world) == []
+
+
+# --- 8. the looks (VQ-P10b) -------------------------------------------------------------------------------------------------------------------
+
+CUT = {"op": "animation", "block": "oh:cutaway", "params": {}, "word_from": 2, "word_to": 3, "show": "the sheet", "why": "a picture of the sheet"}
+LOOK = {"op": "grade", "look": "warm-daylight", "why": "a warm opening"}
+LOOK_SPAN = {"op": "grade", "look": "cool-teal", "word_from": 5, "word_to": 7, "why": "the cold facts"}
+FOLLOW = {"op": "slot_grade", "slot": "a1", "follow": True, "why": "the picture takes the look of the line"}
+
+
+def test_a_proposal_with_a_video_look_a_span_and_a_followed_picture_is_applied_marked_and_removed_by_a_revision(world, monkeypatch):
+    w = direct_world(world, monkeypatch, proposal(CUT, LOOK, LOOK_SPAN, FOLLOW), proposal(PUNCH))
+    done = direct(world, w["task"])
+    assert done["not_applied"] == [] and done["applied"] == 4, done
+    held = review(world)
+    assert held["lut_grade"] == "warm-daylight" and held["slot_follow"] == {"a1": True}
+    assert [(r["id"], r["look"]) for r in held["lut_grades"]] == [("g1", "cool-teal")]
+    items = {i["op"]: i for i in record(world)["items"]}
+    assert items["grade"]["op"] == "grade" and [i["created"] for i in record(world)["items"] if i["op"] == "grade"] == [None, "g1"] and items["slot_grade"]["created"] is None
+    assert view(world, w["task"])["director"]["items"]["g1"]["why"] == "the cold facts"
+    direct(world, w["task"], revise="no looks, just the punch")      # the revision takes back what the director added and the person did not touch
+    held = review(world)
+    assert held["lut_grade"] is None and held["lut_grades"] == [] and held["slot_follow"] == {}
+
+
+def test_a_span_the_person_changed_is_not_removed_by_a_revision(world, monkeypatch):
+    w = direct_world(world, monkeypatch, proposal(LOOK_SPAN), proposal(PUNCH))
+    direct(world, w["task"])
+    ops_media.captions_edit(world["path"], w["task"], review(world)["revision"], edits=json.dumps([{"op": "grade", "id": "g1", "clear": True}, {"op": "grade", "look": "mono-clean", "word_from": 5, "word_to": 7}]))
+    direct(world, w["task"], revise="only a punch")
+    assert [(r["id"], r["look"]) for r in review(world)["lut_grades"]] == [("g1", "mono-clean")], "the person's span stays"
+
+
+def test_a_look_the_person_set_on_the_whole_video_is_not_cleared_by_a_revision(world, monkeypatch):
+    w = direct_world(world, monkeypatch, proposal(LOOK), proposal(PUNCH))
+    direct(world, w["task"])
+    ops_media.captions_edit(world["path"], w["task"], review(world)["revision"], edits=json.dumps([{"op": "grade", "look": "mono-clean"}]))
+    direct(world, w["task"], revise="only a punch")
+    assert review(world)["lut_grade"] == "mono-clean"
+
+
+def test_an_unknown_look_is_never_applied_and_is_listed_with_its_code(world, monkeypatch):
+    w = direct_world(world, monkeypatch, proposal(dict(LOOK, look="made-up")))
+    done = direct(world, w["task"])
+    assert done["applied"] == 0 and review(world)["lut_grade"] is None
+    assert any(n.get("code") == "look_unknown" for n in done["not_applied"]), done["not_applied"]
+
+
+def test_the_animation_number_in_a_slot_grade_is_moved_with_the_animations(world, monkeypatch):
+    w = direct_world(world, monkeypatch, proposal(CUT, FOLLOW))
+    ops_media.captions_edit(world["path"], w["task"], 0, edits=json.dumps([{"op": "animation", "block": "hf:text-shimmer", "params": {"text": "one"}, "word_from": 0, "word_to": 0}]))
+    done = direct(world, w["task"])
+    print("DONE", done)
+    assert [a["id"] for a in review(world)["animations"]] == ["a1", "a2"]
+    assert review(world)["slot_follow"] == {"a2": True}, "the director's a1 became a2"
+
+
+def test_every_removal_on_a_slot_goes_before_the_removal_of_its_animation(world, monkeypatch):
+    """The director's `slot` choice on an added layout's own slot (`a1`) is removed by a revision together with the layout, without `unknown_slot`."""
+    nothing = {"op": "slot", "slot": "a1", "choice": "none", "why": "no picture for this one"}
+    w = direct_world(world, monkeypatch, proposal(CUT, nothing), proposal(PUNCH))
+    done = direct(world, w["task"])
+    assert done["applied"] == 2 and review(world)["empty_slots"] == {"a1": "none"}
+    direct(world, w["task"], revise="only a punch")
+    held = review(world)
+    assert held["animations"] == [] and held["empty_slots"] == {}

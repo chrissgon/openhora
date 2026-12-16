@@ -63,7 +63,7 @@ STRAY_DAYS = 1                                # a temporary upload file, or a fo
 WORK_NAMES = frozenset({"transcript.json", "analysis.json", "transcript.edited.json", "review.json", "proposal.edl.json",
                         "proposal.beats.json", "edl.json", "beats.json", "render.json", "verify.json", "render-scan.json", "render-media-scan.json", "audio-approved.json",
                         "draft.json", "draft-approved.json",
-                        "prosody.json", "direct.json"})      # VQ-P8e: prosody.json (the intonation, closed words and numbers, written by the `prosody` step) and direct.json (the record of the director's last proposal); both go with the raw files at RAW_DAYS, like the transcript
+                        "prosody.json", "direct.json", "look-stills.json"})      # VQ-P8e: prosody.json (the intonation, closed words and numbers, written by the `prosody` step) and direct.json (the record of the director's last proposal); both go with the raw files at RAW_DAYS, like the transcript
 RENDER = re.compile(r"render-[0-9a-f]{12}\.mp4")
 COVER = re.compile(r"cover-[0-9a-f]{12}\.png")
 STILL = re.compile(r"still-[0-9a-f]{12}\.png")
