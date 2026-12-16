@@ -690,8 +690,8 @@ SWS = "lanczos+accurate_rnd+bitexact"     # every scale: the same arithmetic wha
 THREADS = 4                                # the decoders and filter graphs of the compose and the contact sheet (with swscale's slices); no encoder reads it
 ENCODE_INPUT_THREADS = 1                   # the encode's decoder and filter graph: one thread, so no worker can race another at the end of the stream (CI: 7 of 8 encodes matched, the tail frame of one differed)
 ENCODE_THREADS = 1                         # the preview's x264 threads: one (its argv is pinned on one thread, decoder and filter graph too)
-X264_THREADS = 4                           # x264's threads in the compose: four SLICE threads (sliced-threads=1), not frame threads: frame threads differed on amd64 CI (2026-11-08 final encode, 1 of 8, mid-stream; 2026-11-09 compose, frame 0), because a frame thread reads state another frame thread is still writing; the slices of one frame are encoded in parallel with no such state (one thread was the first fix and cost about 2x on the proxy)
-X264_PARAMS = "threads=%d:lookahead_threads=1:sliced-threads=1" % X264_THREADS
+X264_THREADS = 1                           # x264's threads in every encode: one. Frame threads differed on amd64 CI (2026-11-08 final encode, 2026-11-09 compose, frame 0); sliced threads differed under load (2026-12-16: about 5% of drafts on arm64, host and container, and the bare x264 encoder); one thread is the only setting measured repeatable. Cost: docs/decisions/2026-12-16-vq-x264-one-thread.md
+X264_PARAMS = "threads=%d:lookahead_threads=1:sliced-threads=0" % X264_THREADS
 PREVIEW_X264_PARAMS = "threads=%d:lookahead_threads=1:sliced-threads=0" % ENCODE_THREADS
 BASE = 2                   # the picture is cut at twice the output size, so a zoom never upscales (and a slow zoom does not jitter)
 
@@ -1730,7 +1730,7 @@ def compose_argv(ffmpeg: str, plan: dict) -> list:
 
 
 def output_options(plan: dict, threads: int = X264_THREADS, *, shortest: bool = True, x264_params: str = X264_PARAMS) -> list:
-    """The output side of the final H.264 encode (the engine's compose): AAC when the plan has audio, then x264 on four slice threads (X264_THREADS, X264_PARAMS: sliced threads, not frame threads), every
+    """The output side of the final H.264 encode (the engine's compose): AAC when the plan has audio, then x264 on one thread (X264_THREADS, X264_PARAMS: one thread, no sliced or frame threads), every
     scale bit-exact (`-sws_flags`), the bitexact flags, no metadata and chapters, the rate, the frame count and the byte cap.
     x264's output depends on its thread count and the automatic count follows the cores the machine shows, so the same render would
     otherwise differ in bytes from one CPU limit or machine to another. What this function does NOT pin is the input side: the
