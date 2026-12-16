@@ -1188,6 +1188,13 @@ VID_AUDIO_STARTER_DONE: <kept> de 4 sons iniciais foram para a biblioteca de son
 VID_AUDIO_STARTER_HINT: O conjunto inicial de sons ainda não está na biblioteca de sons: rode isto para buscá-lo: /pending
 VID_AUDIO_STARTER_NONE: Ainda não há um conjunto inicial de sons.
 VID_AUDIO_STARTER_PREVIEW: 3 sons iniciais serão baixados de <sources>. São livres para usar e sem crédito. Nada é enviado antes de você confirmar.
+VID_CHECKLIST_ADVICE: Conselhos para o vídeo final: nada aqui é conferido nem recusado.
+VID_CHECKLIST_BACKGROUND: Fundo simples logo atrás da cabeça: cards e legendas entram por cima do fundo, e prateleiras cheias competem com eles.
+VID_CHECKLIST_FACE: Rosto no centro do quadro: o zoom e os cards se posicionam a partir do rosto, e um rosto no canto perde espaço para eles.
+VID_CHECKLIST_HANDS: Mãos acima do peito: logo abaixo do rosto fica a faixa das legendas, e gestos ali disputam com o texto.
+VID_CHECKLIST_LIGHT: Luz forte de frente para o rosto: um rosto escuro fica ainda mais escuro com um filtro de cor e com a compressão das redes.
+VID_CHECKLIST_MESSAGE: Antes da sua próxima gravação, 3 coisas para conferir para o vídeo final (só conselhos: nada é conferido nem recusado):\n3
+VID_CHECKLIST_TITLE: Antes de gravar
 VID_CLOUD_FAILED: Não foi possível buscar o arquivo desse link.
 VID_CLOUD_FETCHING: Buscando o arquivo no Google Drive.
 VID_CLOUD_NOT_SHARED: O link não entregou o arquivo. Compartilhe como "qualquer pessoa com o link", ou conecte a conta Google, e mande o link de novo.
