@@ -16,15 +16,20 @@ No measurement change, no skill changed, no lab run. The maintainer chose to fix
 
 **Correction.** `docs/decisions/2026-11-09-v3c-3-x264-one-thread-compose.md` moved from one thread to sliced threads for speed, and claimed that sliced threads "have no such state, so it is repeatable at any core count". That claim is refuted by the figures above. That file is not edited. One thread is the only setting measured repeatable. The engine whose time bound made one thread too slow then no longer exists (ffmpeg is the single engine).
 
-**What it costs.** Encode time. The investigation measured the encode alone of a 412-frame draft at 540x960, `veryfast`, idle: 0.54 s sliced, 0.81 s on one thread (about +3 s on a 4,556-frame draft, extrapolated). The render's figure was about 2x in the earlier decision. The supervisor fills the table.
+**What it costs.** Encode time, on the Mac (arm64, 14 cores in Docker). The bare encode of a 412-frame draft at 540x960, `veryfast`, idle, took 0.54 s sliced against 0.81 s on one thread; that is the encode alone, and it is lost in the draft's other stages (see the first row). Sliced = image `33551428e639` at `dde9ab0e` (renderer files equal to `1f209f3c`); one thread = image `eeb7c51a84c6` at `a10cdf4a`.
 
 | Case | sliced (`6d6a8035c330` / `33551428e639`) | one thread |
 |---|---|---|
-| draft, kit short case | TBD-supervisor | TBD-supervisor |
-| render, kit short case | TBD-supervisor | TBD-supervisor |
-| render, real size | TBD-supervisor | TBD-supervisor |
+| draft, kit short case (host, idle, `--jobs 2`, 6 runs each, alternating) | 8.0 to 8.2 s | 8.0 to 8.1 s (no measurable difference) |
+| render, kit short case (M1, 412 frames, container, 4 / 8 cores) | 84.7 / 76.3 s, 14,536,804 bytes | 88.8 / 84.7 s, 14,445,378 bytes |
+| render, real size (M2, 4,556 frames, container, 4 / 8 cores) | 673.5 / 585.8 s, 157,649,712 bytes | 734.1 / 654.9 s (+9% / +12%), 156,212,546 bytes (-0.9%) |
 
-The time limits do not change: the render's is `min(render_seconds_max, render_seconds_base + render_seconds_per_output_second x seconds)` from `renderer-presets.json`, the draft's `time_limit_seconds` in its preset.
+The real-size case's time limit is min(1800, 120 + 25 x 151.9 s) = 1800 s, so 734 s is within it. Peak sampled memory is unchanged: 1333 / 1398 MiB sliced against 1331 / 1428 MiB one thread. The time limits themselves do not change: the render's is `min(render_seconds_max, render_seconds_base + render_seconds_per_output_second x seconds)` from `renderer-presets.json`, the draft's `time_limit_seconds` in its preset. The M-leg report of the one-thread image is `providers/renderer/reports/engine-contract-2026-12-16-arm64.json`.
+
+**Proof after the change.**
+- The F legs of `test_engine_contract_live.py` ran on `eeb7c51a84c6`: 16 passed in 40 minutes, F16 included.
+- M1 and M2 gave one sha256 at 4 and at 8 cores (short `b285063e09...`, real `f5f325ae9f...`).
+- 144 host drafts under load (6 at once plus 14 CPU burners, `--jobs` cycling 1, 2, 3) gave one digest, `d379794fd7`. Before the change, 7 of 144 differed.
 
 **Not verified.**
 - The exact line of the race inside x264 (the mechanism is an inference: `--no-deblock` removes it in the command line encoder, which points at the deblock or half-pel step at slice boundaries).

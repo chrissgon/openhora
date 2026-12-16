@@ -620,7 +620,7 @@ see `docs/decisions/2026-12-16-vq-x264-one-thread.md`), the filter graph's threa
 `scale` (`lanczos+accurate_rnd+bitexact`: the same arithmetic whatever SIMD the CPU has), `+bitexact` on the muxer, the video and the
 audio, and no metadata. The decoder's threads are pinned too (4) but a decoder is exact whatever the count: that pin changes speed only.
 
-Measured (15 s of the real 4K 60 fps recording, in the container, `docker run --cpuset-cpus` so that the container really sees 4, 8 or
+Measured (taken at four frame threads on arm64, before the one-thread encoder, so it proves the pins around the encoder, not the current command; 15 s of the real 4K 60 fps recording, in the container, `docker run --cpuset-cpus` so that the container really sees 4, 8 or
 14 cores): the pinned command gave the same sha256 at 0-3, 0-7 and 0-13; the same command without the pins gave a different sha256 at
 each. (`--cpus` alone proves nothing: it is a quota, and the container still sees every core.)
 
@@ -645,7 +645,7 @@ skip with a reason where those are absent; the host side runs against a fake doc
 
 ## Not verified here
 
-- The four-slice-thread x264 of the compose (V3c-3; the proxy and the final encode of the retired engine too): its cost, its bytes (about +0.5 to +0.8 % against one thread at the same CRF) and its determinism on this Mac are in `reports/engine-contract-2026-11-10-arm64.json` and the decision file `docs/decisions/2026-11-09-v3c-3-x264-one-thread-compose.md`; on amd64 CI the renderer job passed 3 attempts at cf3fe3f.
+- The four-slice-thread x264 of the compose (V3c-3, replaced by one thread on 2026-12-16, `reports/engine-contract-2026-12-16-arm64.json`; the proxy and the final encode of the retired engine too): its cost, its bytes (about +0.5 to +0.8 % against one thread at the same CRF) and its determinism on this Mac are in `reports/engine-contract-2026-11-10-arm64.json` and the decision file `docs/decisions/2026-11-09-v3c-3-x264-one-thread-compose.md`; on amd64 CI the renderer job passed 3 attempts at cf3fe3f.
 - The engine contract's machine legs have run only on the Mac the supervisor names in the report; the figures of M1 and M2 (the sha256 at 4 and 8 cores, the stage seconds, the memory) are in `reports/engine-contract-2026-11-09-arm64.json` (retired engine, PF-b: schema 1, both engines gave one sha256 at 4 and at 8 cores, the real-size HyperFrames render took 1011 s at 4 cores and 945 s at 8, and the 298 s input 1378 s at 8, cap 1800); `oom_events` is null there. On amd64 the renderer job's legs run the functional legs of the one engine. The memory in the report is `docker stats` (cache left out, one sample a second: a short peak can be missed), unverified on Docker Desktop.
 
 - **The `arm64` image was built and run on one machine** (Docker 29.3.1, Apple silicon): the build, its self-check, every verb and a
