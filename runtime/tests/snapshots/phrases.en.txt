@@ -1188,6 +1188,13 @@ VID_AUDIO_STARTER_DONE: <kept> of 4 starter sounds were added to the audio libra
 VID_AUDIO_STARTER_HINT: The starter set of sounds is not in the audio library yet: run this to fetch it: /pending
 VID_AUDIO_STARTER_NONE: There is no starter set of sounds yet.
 VID_AUDIO_STARTER_PREVIEW: 3 starter sounds will be downloaded from <sources>. They are free to use with no credit. Nothing is sent until you confirm.
+VID_CHECKLIST_ADVICE: Advice for the render: nothing here is checked or refused.
+VID_CHECKLIST_BACKGROUND: A plain background right behind the head: cards and captions come in over the background, and full shelves compete with them.
+VID_CHECKLIST_FACE: Face in the centre of the frame: the zoom and the cards are placed from the face, and a face in a corner loses room to them.
+VID_CHECKLIST_HANDS: Hands above the chest: the caption band sits just below the face, and gestures there compete with the text.
+VID_CHECKLIST_LIGHT: Strong light on the face, from the front: a dark face gets even darker under a colour filter and under the social networks' compression.
+VID_CHECKLIST_MESSAGE: Before your next recording, 3 things to check for the render (advice only: nothing is checked or refused):\n3
+VID_CHECKLIST_TITLE: Before you record
 VID_CLOUD_FAILED: The file could not be fetched from that link.
 VID_CLOUD_FETCHING: Fetching the file from Google Drive.
 VID_CLOUD_NOT_SHARED: The link did not give the file. Share it as "anyone with the link", or connect the Google account, then send the link again.
