@@ -10,6 +10,7 @@ only.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -23,6 +24,7 @@ import _assets
 import _blocks
 import _docker as D
 import _edl
+import _lut_grade
 import _media
 import _output
 import _scan
@@ -40,10 +42,13 @@ ASSET_SHEET_MAX_TILES = 36              # the most pictures one `asset-sheet` ca
 ASSET_SHEET_COLUMNS = 6                 # a tile's column is 1 to this
 ASSET_SHEET_MAX_BYTES = 32 * 1024 * 1024         # the largest contact sheet the host keeps
 ASSET_FILE = re.compile(r"asset-([0-9a-f]{12})\.(png|mp4)")
+AUDIO_FILE = re.compile(r"audio-([0-9a-f]{12})\.wav")      # a normalised library file (`_audio.AUDIO_FILE`, which the image holds)
+AUDIO_ITEM = re.compile(r"[a-z0-9-]{1,32}")                   # a library id, as the edit list's `audio` section names it
 SCAN_MAX_ASSETS = 6                      # the most pictures and clips one `scan` call takes (= `_scan.MAX_ASSETS`, which the image holds, and runtime/media_stock.py MAX_FULL)
 SCAN_TIMEOUT = 600                       # the scan container's deadline (validity: the inner budget is 480 s); a scan that times out fails alone, never a normalisation
 SCAN_LANG = "eng+por+spa"                # the languages Tesseract reads: English, Portuguese and Spanish (the maintainer's answer P9-2, 2026-11-26); their data is in the image
 SCAN_FRAMES_MAX = int(_media.CLIP_MAX_SECONDS * _media.CLIP_FPS_MAX) + 1       # a clip of 10 s at 60 fps, plus one
+RENDER_FILE = re.compile(r"render-([0-9a-f]{12})\.mp4")      # a stored render, named by the first 12 hex characters of its sha256 (finish_render)
 
 
 
@@ -184,14 +189,46 @@ class Job:
         return D.copy_out(os.path.join(self.out_dir, name), dest, max_bytes=max_bytes, mode=mode, expect_sha256=expect_sha256, exclusive=exclusive)
 
 
-def finish_render(args, job, result: dict, *, out_dir: str, byte_cap: int, out_seconds: float) -> dict:
+HEX64, HEX12 = re.compile(r"[0-9a-f]{64}"), re.compile(r"[0-9a-f]{12}")
+
+
+def check_stage_digests(result: dict, *, out_frames: int, has_audio: bool) -> None:
+    """The evidence a render or a draft must carry (VQ-P11-fix), read as untrusted: `stage_sha256` with the frames of exactly the layers the
+    container named, windows of the size `_frames.digest_window` gives for `out_frames` and as many as cover it, and the mix and the audio
+    stream exactly when the file has sound. Anything else is `container_result_invalid` `stage_sha256`. It decides nothing about the file."""
+    bad = Refusal("container_result_invalid", "stage_sha256")
+    st = result.get("stage_sha256")
+    if not isinstance(st, dict) or not isinstance(out_frames, int) or out_frames <= 0:
+        raise bad
+    frames = st.get("frames")
+    window = max(1, -(-out_frames // 64))      # `_frames.digest_window`, written out: the host never imports the drawing engine (a test keeps the two equal)
+    layers = set(result.get("layers") or [])
+    if not isinstance(frames, dict) or frames.get("window") != window or not layers <= {"beat", "caption"}:
+        raise bad
+    if set(frames) != {"window"} | layers | {t + "_windows" for t in layers}:
+        raise bad
+    for t in layers:
+        wins = frames[t + "_windows"]
+        if not isinstance(frames[t], str) or not HEX64.fullmatch(frames[t]) or not isinstance(wins, list) or len(wins) not in (0, -(-out_frames // window)) \
+                or not all(isinstance(w, str) and HEX12.fullmatch(w) for w in wins):
+            raise bad
+    if not isinstance(st.get("video"), str) or not HEX64.fullmatch(st["video"]):
+        raise bad
+    sound = {k for k in ("mix", "audio") if k in st}
+    if sound != ({"mix", "audio"} if has_audio else set()) or not all(isinstance(st[k], str) and HEX64.fullmatch(st[k]) for k in sound):
+        raise bad
+    if set(st) - {"frames", "video", "mix", "audio"}:
+        raise bad
+
+
+def finish_render(args, job, result: dict, *, out_dir: str, byte_cap: int, out_seconds: float, out_frames: int) -> dict:
     """The tail every engine's render shares: take the candidate the drawing container named by its sha256, check it in a fresh
     container against the platform's spec and the expected length, copy it out under its final name (never over another file) and
     add `path`, `bytes`, `output`, `replayed`, `verified` and `image` to the result."""
     digest = result.get("sha256", "")
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise Refusal("container_result_invalid", "render")
-    name = "render-%s.mp4" % digest[:12]
+    name = _output.check_video_name(_output.video_name("render", digest), "render")      # a render's name is a `render-` one, never a draft's (VQ-P11)
     # The candidate leaves the container that made it only into a private file, hashed on the way, and is checked in a
     # fresh container before it is given its name: a render that fails its own platform's spec is never stored.
     candidate = os.path.join(job.root, "candidate.mp4")
@@ -199,11 +236,44 @@ def finish_render(args, job, result: dict, *, out_dir: str, byte_cap: int, out_s
     with Job(args, 300, "verify") as checker:
         verdict = checker.run(["verify", "--in", checker.mount_recording(candidate), "--platform-file", checker.stage("platform.json", args.platform_file),
                                "--sha256", digest, "--expect-seconds", "%.3f" % out_seconds], "verify")
+    check_stage_digests(result, out_frames=out_frames, has_audio=bool(verdict["output"].get("audio_codec")))
     final = os.path.join(out_dir, name)
+    _output.check_video_name(final, "render")
     os.makedirs(out_dir, mode=0o700, exist_ok=True)
     outcome = D.copy_out(candidate, final, max_bytes=byte_cap, mode=0o400, expect_sha256=digest, exclusive=True)
     result.update(path=final, bytes=verdict["output"]["bytes"], output=verdict["output"], replayed=(outcome == "replayed"), verified=True,
                   image={"id": job.image["id"], "tag": job.image["tag"]})
+    return result
+
+
+def finish_draft(args, job, result: dict, *, out_dir: str, byte_cap: int, out_frames: int, fps, has_audio: bool) -> dict:
+    """The tail of the draft verb (VQ-P11), the render's own shape with the draft profile in place of a platform's spec: take the candidate the drawing container named by its
+    sha256, check it in a fresh container (`draft-verify`, one ffprobe run: the profile's size, the render's frame rate and frame count, H.264 high yuv420p, bt709, AAC 48 kHz
+    stereo exactly when the recording has sound), read both answers as untrusted (the draft's own account must be the profile and the edit list, the checker's the file's),
+    copy it out as `draft-<sha12>.mp4`, 0400, never over another file, and add `path`, `file`, `bytes`, `output`, `replayed`, `verified` and `image`. A draft never has a render's name."""
+    bad = Refusal("container_result_invalid", "draft")
+    spec = _media.draft_settings(load_data())
+    digest = result.get("sha256", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest) or result.get("profile") != "draft" or result.get("out_frames") != out_frames:
+        raise bad
+    name = _output.check_video_name(_output.video_name("draft", digest), "draft")
+    candidate = os.path.join(job.root, "candidate.mp4")
+    job.collect(name, candidate, max_bytes=byte_cap, mode=0o400, expect_sha256=digest)
+    with Job(args, 300, "verify") as checker:
+        verdict = checker.run(["draft-verify", "--in", checker.mount_recording(candidate), "--sha256", digest, "--expect-frames", str(out_frames), "--expect-fps", "%s" % fps,
+                               "--audio", "yes" if has_audio else "no"], "draft-verify")
+    facts = verdict.get("output") or {}
+    for seen in (result.get("output") or {}, facts):      # the draft's own account and the checker's: every fact against the profile and the edit list, whoever says it
+        if _media.draft_failures(seen, spec, frames=out_frames, fps=fps, has_audio=has_audio):
+            raise bad
+    check_stage_digests(result, out_frames=out_frames, has_audio=has_audio)
+    if verdict.get("sha256") != digest or facts.get("bytes") != os.path.getsize(candidate) or result.get("bytes") != facts.get("bytes"):
+        raise bad
+    final = os.path.join(out_dir, name)
+    _output.check_video_name(final, "draft")
+    os.makedirs(out_dir, mode=0o700, exist_ok=True)
+    outcome = D.copy_out(candidate, final, max_bytes=byte_cap, mode=0o400, expect_sha256=digest, exclusive=True)
+    result.update(path=final, file=name, bytes=facts["bytes"], output=facts, replayed=(outcome == "replayed"), verified=True, image={"id": job.image["id"], "tag": job.image["tag"]})
     return result
 
 
@@ -251,7 +321,16 @@ def dropped_asset_slots(args, data: dict, slots) -> list:
 
 # ---------------------------------------------------------------- the common verbs
 
+def require_render_file(path, field: str) -> None:
+    """A verb that reads a stored render (`verify`, `preview`, `cover`) takes a file named `render-<sha12>.mp4`, by the name it is given and by the name it resolves to: a draft
+    never passes for a render (`bad_render`, field `kind`). The container checks the frame size as well, which holds when a draft is renamed."""
+    for name in (os.path.basename(str(path)), os.path.basename(os.path.realpath(str(path)))):
+        if RENDER_FILE.fullmatch(name) is None:
+            raise Refusal("bad_render", "kind")
+
+
 def verb_analyse(args) -> dict:
+    _output.refuse_draft_input(args.input, "in")      # a recording is never a draft
     with Job(args, 900, "analyse") as job:
         rec = job.mount_recording(args.input)
         result = job.run(["analyse", "--in", rec, "--out", D.MOUNT_OUT + "/analysis.json", "--noise-db", str(args.noise_db),
@@ -308,6 +387,7 @@ def verb_check_documents(args) -> dict:
 
 
 def verb_cover(args) -> dict:
+    require_render_file(args.input, "in")
     with Job(args, 120, "cover") as job:
         result = job.run(["cover", "--in", job.mount_recording(args.input), "--offset-ms", str(args.offset_ms), "--out", D.MOUNT_OUT + "/cover.png"], "cover")
         job.collect("cover.png", args.out, max_bytes=COVER_MAX_BYTES)
@@ -320,8 +400,13 @@ def verb_still(args) -> dict:
     if args.at_ms < 0:
         raise Usage("--at-ms is a number of milliseconds, zero or more")
     out_dir = os.path.abspath(args.out)
+    look = getattr(args, "look", None)
+    if look is not None and not _lut_grade.NAME.fullmatch(look):
+        raise Usage("--look is the id of a look: lowercase letters, digits and hyphens")
     with Job(args, 120, "still") as job:
-        result = job.run(["still", "--in", job.mount_recording(args.input), "--at-ms", str(args.at_ms), "--out", D.MOUNT_OUT + "/still.png"], "still")
+        result = job.run(["still", "--in", job.mount_recording(args.input), "--at-ms", str(args.at_ms), "--out", D.MOUNT_OUT + "/still.png"] + (["--look", look] if look else []), "still")
+        if result.get("look") != look:
+            raise Refusal("container_result_invalid", "still")      # the look the container drew is the one asked for, or none
         digest = result.get("sha256", "")
         if not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise Refusal("container_result_invalid", "still")
@@ -339,11 +424,79 @@ def verb_still(args) -> dict:
                     image={"id": job.image["id"], "tag": job.image["tag"]})
 
 
+def verb_grade_picture(args) -> dict:
+    """One approved picture of a media set graded by a look (VQ-P10b): `--in` is a normalised `asset-<sha12>.png` or the `.mp4` clip (its first frame is graded), `--look` a look of the
+    presets, `--sha256` the hash of the bytes the person approved. The input is read once, into the job's read-only folder (a link, a folder, a file that is missing or larger than
+    `asset_max_bytes` is `input_unreadable`; a reference store's file is refused); the hash of that staged copy must be `--sha256` (`asset_hash`: the renderer checks that the bytes equal
+    the hash it is given, never that anyone approved them: the runtime's). The container (no recording) runs the render's own picture pass (`_output.make_graded_picture`; a picture longer
+    than the frame is first scaled to it). The host reads the answer as untrusted, as `still` and the render's picture pass do: the look is the one asked, the hash is 64 hex digits and the
+    file's own, it is a PNG that is not animated, its size is the answer's, within `asset_max_side` and the size the input fits to (for a PNG), and it is at most the `still` cap; then it is
+    stored as `still-<sha12>.png`, 0400, never rewritten (the same bytes are a replay).
+
+    Time: each inner pass is bound by its own limit (30 s to take a clip's frame, 20 s to fit, 30 s to grade, `_output`), and the job's 120 s bounds the whole.
+
+    The input checks run inside the job, after the stage: the stage is the one read of the source (it needs the job's folder), and the hash and the kind are decided on that copy, so doing them before the job would read the source twice."""
+    look = args.look
+    if not isinstance(look, str) or not _lut_grade.NAME.fullmatch(look):
+        raise Usage("--look is the id of a look: lowercase letters, digits and hyphens")
+    if not isinstance(args.sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", args.sha256):
+        raise Usage("--sha256 takes 64 lowercase hex digits: the hash of the approved bytes")
+    refuse_reference(args.input, "input")
+    data = load_data()
+    cfg = data.get("lut_grades") or {}
+    if look not in cfg.get("looks", {}):
+        raise Refusal("bad_lut_grade", "look")
+    cap, side, pixels = data["limits"]["asset_max_bytes"], data["limits"]["asset_max_side"], data["limits"]["asset_max_pixels"]
+    picture_max = min(cfg["picture"]["bytes_max"], STILL_MAX_BYTES)
+    bad = Refusal("container_result_invalid", "grade-picture")
+    out_dir = os.path.abspath(args.out)
+    with Job(args, 120, "grade_picture") as job:
+        job.max_entries = 2
+        staged = job.stage("picture/input", args.input, cap)
+        mine = job.staged["picture/input"]      # the one copy of the input: everything below reads it, never the source again
+        held = _assets.read_regular(mine, cap, "input_unreadable", "input")
+        if hashlib.sha256(held).hexdigest() != args.sha256:
+            raise Refusal("asset_hash", "input")
+        head = held[:64]
+        clip = _media.clip_container(head) == "mov"
+        if not clip and head[:8] != b"\x89PNG\r\n\x1a\n":
+            raise Refusal("bad_asset", "input")      # the host tells the input's kind itself: a PNG or an MP4
+        expected = None
+        if not clip:
+            facts = _assets.image_facts(held)
+            if facts is None:
+                raise Refusal("bad_asset", "input")      # an animated PNG
+            if not (1 <= facts[1] <= side and 1 <= facts[2] <= side) or facts[1] * facts[2] > pixels:
+                raise Refusal("asset_dimensions", "input")
+            expected = _output.fit_size(facts[1], facts[2])
+        result = job.run(["grade-picture", "--in", staged, "--look", look, "--out", D.MOUNT_OUT + "/graded.png"], "grade_picture")
+        digest, width, height = result.get("sha256"), result.get("width"), result.get("height")
+        if result.get("look") != look or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise bad      # the look the container drew is the one asked for
+        for number in (width, height, result.get("bytes")):
+            if not isinstance(number, int) or isinstance(number, bool):
+                raise bad      # an answer with a key missing or of another type is refused in closed form
+        if not (1 <= width <= side and 1 <= height <= side) or (expected is not None and (width, height) != expected) or _output.fit_size(width, height) != (width, height):
+            raise bad      # a PNG is graded at its fitted size; a clip's frame (whose size only the container knows) must be within the frame's long side too
+        candidate = os.path.join(job.root, "candidate.png")
+        job.collect("graded.png", candidate, max_bytes=picture_max, mode=0o400, expect_sha256=digest)
+        if result["bytes"] != os.path.getsize(candidate) or _output.png_size(candidate) != (width, height):
+            raise bad      # the container's own account must be the file
+        if _assets.image_facts(_assets.read_regular(candidate, picture_max, "container_result_invalid", "grade-picture")) != ("png", width, height):
+            raise bad      # a PNG that is not animated
+        final = os.path.join(out_dir, "still-%s.png" % digest[:12])
+        os.makedirs(out_dir, mode=0o700, exist_ok=True)
+        outcome = D.copy_out(candidate, final, max_bytes=picture_max, mode=0o400, expect_sha256=digest, exclusive=True)
+        return dict(result, path=final, name=os.path.basename(final), replayed=(outcome == "replayed"),
+                    image={"id": job.image["id"], "tag": job.image["tag"]})
+
+
 def verb_preview(args) -> dict:
     """A smaller copy of a finished render for a phone (renderer-presets.json `preview`). The render is mounted read-only; the container
     writes `preview.mp4`; the host hashes it on the way out, refuses more than the preset's max_bytes, a result that does not name this
     render or whose size or frame differs from the file and the preset, and a file that does not start with `ftyp` or has its index after
     its data; then stores it as `preview-<sha12>.mp4`, 0400, never rewritten (the same bytes are a replay)."""
+    require_render_file(args.input, "in")
     spec = load_data()["preview"]
     digest = args.sha256 or _media.sha256_file(args.input)
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
@@ -373,6 +526,7 @@ def verb_verify(args) -> dict:
     """Check a finished render, a file that is already stored, in a fresh container: its sha256 (given, or the file's own when not given),
     ffprobe's facts against the platform file's video spec, the colour tags, and the length when an edit list says what it should be. The
     same inner verb the render runs on its own candidate, started the same way, so an output can be verified without rendering it again."""
+    require_render_file(args.input, "in")
     expect = []
     if args.edl:
         data = load_data()
@@ -469,6 +623,53 @@ def verb_asset_sheet(args) -> dict:
                 "rows": rows, "replayed": replayed, "image": {"id": job.image["id"], "tag": job.image["tag"]}}
 
 
+def check_normalise_answer(result: dict, source_sha256: str) -> None:
+    """The `audio-normalise` answer (already through the closed schema), untrusted, before its file is fetched: the name is `audio-<12 hex>.wav` and the 12 hex are the start of
+    the file's sha256, which is 64 hex, and `source_sha256` is the hash the HOST made of the input it staged (the container's word about its input is not taken). Raises
+    `container_result_invalid`."""
+    bad = Refusal("container_result_invalid", "audio-normalise")
+    named = AUDIO_FILE.fullmatch(result.get("file") or "")
+    digest = result.get("sha256", "")
+    if named is None or not re.fullmatch(r"[0-9a-f]{64}", digest) or named.group(1) != digest[:12] or result.get("source_sha256") != source_sha256:
+        raise bad
+
+
+def check_normalise_file(result: dict, candidate: str) -> None:
+    """The file the container wrote, fetched and hashed (`Job.collect`), against its answer: exactly the library's form (`_audio.library_facts`: the one 44-byte header), at most
+    `_audio.MAX_SAMPLES` samples, as long and as big as the answer says. Raises `container_result_invalid`."""
+    import _audio
+    size = os.path.getsize(candidate)
+    facts = _audio.library_facts(_assets.head_bytes(candidate, _audio.HEADER_BYTES), size)
+    if facts is None or facts["samples"] > _audio.MAX_SAMPLES or abs(facts["seconds"] - result.get("seconds", -1)) > 0.001 or result.get("bytes") != size:
+        raise Refusal("container_result_invalid", "audio-normalise")
+
+
+def verb_audio_normalise(args) -> dict:
+    """One audio file made into the library's form (`_audio.py`, in the common image): `--in` is staged (a reference store's file is refused before a container is asked for),
+    the container writes `audio-<sha12>.wav`. The host reads the answer as untrusted: the name must be the file's own hash (`check_normalise_answer`), the container's hash of its
+    input must be the host's own hash of the staged copy, the file is hashed on the way out, its header must be the library's form and as long as the answer says
+    (`check_normalise_file`), and it gets its final name in `--out` only then (mode 0400, never over another file)."""
+    import _audio
+    refuse_reference(args.input, "audio")
+    data = load_data()
+    cap, out_dir = data["limits"]["audio_input_max_bytes"], os.path.abspath(args.out)
+    with Job(args, 300, "audio-normalise") as job:
+        job.max_entries = _audio.MAX_ENTRIES
+        staged = job.stage("audio/source", args.input, cap)
+        source_sha256 = _media.sha256_file(job.staged["audio/source"])      # the host's own hash of the bytes the container is given
+        result = job.run(["audio-normalise", "--in", staged, "--out", D.MOUNT_OUT], "audio-normalise")
+        check_normalise_answer(result, source_sha256)
+        digest = result["sha256"]
+        candidate = os.path.join(job.root, "candidate.wav")
+        job.collect(result["file"], candidate, max_bytes=data["limits"]["audio_max_bytes"], mode=0o400, expect_sha256=digest)
+        check_normalise_file(result, candidate)
+        os.makedirs(out_dir, mode=0o700, exist_ok=True)
+        final = os.path.join(out_dir, result["file"])
+        outcome = D.copy_out(candidate, final, max_bytes=data["limits"]["audio_max_bytes"], mode=0o400, expect_sha256=digest, exclusive=True)
+        return {"ok": True, "file": result["file"], "path": final, "sha256": digest, "seconds": result["seconds"], "source_sha256": result["source_sha256"],
+                "replayed": outcome == "replayed", "image": {"id": job.image["id"], "tag": job.image["tag"]}}
+
+
 def check_scan_answer(result: dict, files: dict, kinds: dict) -> list:
     """The assets of a `scan` answer (already through the closed schema) checked again, the answer being untrusted: the set of slots is the one asked, each file is the staged
     name, the kind is the file's own, the counts are consistent, every code, kind, scheme and host is in its closed form. Returns the rows sorted by slot, or raises
@@ -504,15 +705,104 @@ def check_scan_answer(result: dict, files: dict, kinds: dict) -> list:
     return sorted(rows, key=lambda a: a["slot"])
 
 
+def check_scan_render_answer(result: dict, declared, digest: str) -> dict:
+    """A `scan --render` answer (already through the closed schema `scan_render`) checked again, the answer being untrusted: the render's sha256 and the languages
+    are the ones asked, the counts are consistent and inside the render, every code, kind, scheme and host is in its closed form, and no line or code it reports is
+    one the declared file says the edit draws on that frame (the host runs the same rule, `_scan.Declared`). Returns the answer, or raises
+    Refusal("container_result_invalid", "scan")."""
+    bad = Refusal("container_result_invalid", "scan")
+    try:
+        frames = result["frames"]
+        if result["sha256"] != digest or result["lang"] != SCAN_LANG or not 0 <= frames <= declared.frames + 2:
+            raise bad
+        if not result["partial"] and (abs(frames - declared.frames) > 2 or result["frames_text"] < 1):      # a scan that says it is whole read the whole render
+            raise bad
+        if not (0 <= result["frames_qr"] <= frames and 0 <= result["frames_text"] <= min(frames, declared.cfg["text_reads_max"]) and 0 <= result["frames_changed"] <= frames
+                and result["declared_lines"] >= 0):
+            raise bad
+        if result["text"]["lines"] and result["frames_text"] < 1:
+            raise bad
+        if result["codes"] != sorted(set(result["codes"])) or not set(result["codes"]) <= set(_scan.SCAN_CODES) or (result["partial"] != ("scan_partial" in result["codes"])):
+            raise bad
+        text = result["text"]
+        if text["chars"] < 0 or sum(len(x["line"]) for x in text["lines"]) > _scan.TEXT_CHARS_MAX:
+            raise bad
+        for row in text["lines"]:
+            if not row["line"] or len(row["line"]) > _scan.LINE_MAX or not 0 <= row["first_frame"] <= row["last_frame"] < frames or declared.line_declared(row["line"], row["first_frame"]):
+                raise bad
+        kinds = {q["kind"] for q in result["qr"]}
+        for q in result["qr"]:
+            kind, host, scheme, said = q["kind"], q["host"], q["scheme"], q["text"]
+            shape = {"link": (host is None or _scan.HOST.fullmatch(host)) and scheme is None and said is None,
+                     "action": host is None and scheme in _scan.ACTION_SCHEMES and said is None,
+                     "text": host is None and scheme is None and said is not None and len(said) <= _scan.QR_TEXT_MAX}.get(kind)
+            if not shape or not 0 <= q["first_frame"] <= q["last_frame"] < frames or not 1 <= q["frames"] <= result["frames_qr"] or declared.qr_declared(q, q["first_frame"]):
+                raise bad
+        if any(("qr_" + k) not in result["codes"] for k in kinds):
+            raise bad
+    except (KeyError, TypeError, AttributeError):
+        raise bad from None
+    return result
+
+
+def verb_scan_render(args) -> dict:
+    """`scan --render` (package VQ-P9b): the text and the QR codes in a finished render that the edit did not draw. The render (`render-<sha12>.mp4`, its own sha256
+    or the one given, whose first 12 characters must be its name's) is mounted read-only; the host writes the declared file from the edit list, the beats and the
+    media set's own `scan` answer (`--media-scan`, optional) with the render's timeline (`_render.declared_document`) and stages it. No network, no other file.
+    A warning tool: nothing here refuses a render or a delivery, and a scan that fails is its own closed refusal. The answer is rebuilt from the closed schema
+    `scan_render` and checked again (`check_scan_render_answer`)."""
+    if args.asset or args.size:
+        raise Usage("scan takes --asset or --render, not both")
+    if not (args.edl and args.beats and args.vocabulary):
+        raise Usage("scan --render takes --edl, --beats and --vocabulary: the declared texts come from them")
+    named = RENDER_FILE.fullmatch(os.path.basename(args.render))
+    if named is None:
+        raise Refusal("bad_render", "render")
+    refuse_reference(args.render, "render")
+    try:
+        found = os.lstat(args.render)
+    except OSError:
+        raise Refusal("input_unreadable", "render") from None
+    if not stat.S_ISREG(found.st_mode) or found.st_size > MAX_RECORDING_BYTES:       # the checks `mount_recording` makes, before the file is read to be hashed
+        raise Refusal("input_unreadable", "render")
+    digest = args.sha256 or _media.sha256_file(args.render)
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise Usage("--sha256 takes 64 lowercase hex digits")
+    if digest[:12] != named.group(1):
+        raise Refusal("render_differs", "render")
+    data = load_data()
+    cap = data["limits"]["json_max_bytes"]
+    edl, beats, vocab = read_json(args.edl, cap), read_json(args.beats, cap), load_vocabulary(args.vocabulary)
+    media = read_json(args.media_scan, cap) if args.media_scan else None
+    import _render       # the declared file comes from the render's own timeline
+    try:
+        doc = _render.declared_document(edl, beats, vocab, data, media)
+        declared = _scan.Declared(doc, _scan.render_settings(data))
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError, ZeroDivisionError):
+        raise Refusal("declared_unreadable", "edl") from None
+    with Job(args, SCAN_TIMEOUT, "scan") as job:
+        job.max_entries = 2
+        path = os.path.join(job.root, "declared.json")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, ensure_ascii=False)
+        staged = job.stage("declared.json", path)
+        result = job.run(["scan", "--lang", SCAN_LANG, "--render", job.mount_recording(args.render), "--sha256", digest, "--declared", staged], "scan_render")
+        answer = check_scan_render_answer(result, declared, digest)
+        return dict(answer, ok=True, image={"id": job.image["id"], "tag": job.image["tag"]})
+
+
 def verb_scan(args) -> dict:
     """The text and the QR codes in the normalised pictures and clips of a media set (`_scan.py`, in the common image), read before the person approves them. `--asset SLOT=FILE`
     (at most 6, a slot id, a file named `asset-<sha12>.png` or `.mp4`, the form `asset-sheet --mode full` writes) and `--size SLOT=WxH` (from the set) are staged read-only; the
     container has no network, no recording, no environment. A warning tool: nothing here refuses a picture or an approval, and a scan that fails is its own closed refusal
     (a container of its own, so it never undoes a normalisation). The answer is read as untrusted: rebuilt from a closed schema, then checked again (`check_scan_answer`)."""
+    if getattr(args, "render", None):
+        return verb_scan_render(args)
     items = pairs(args.asset, "--asset SLOT=FILE")
     sizes = pairs(args.size, "--size SLOT=WxH")
     if not items:
-        raise Usage("scan takes at least one --asset SLOT=FILE")
+        raise Usage("scan takes at least one --asset SLOT=FILE, or --render")
     if len(items) > SCAN_MAX_ASSETS:
         raise Refusal("too_many_assets", "asset")
     if set(sizes) != set(items):
@@ -542,7 +832,8 @@ def verb_scan(args) -> dict:
 
 
 COMMON_HANDLERS = {"analyse": verb_analyse, "base": verb_base, "align": verb_align, "check": verb_check_documents, "cover": verb_cover,
-                   "still": verb_still, "preview": verb_preview, "verify": verb_verify, "asset-sheet": verb_asset_sheet, "scan": verb_scan}
+                   "still": verb_still, "preview": verb_preview, "verify": verb_verify, "asset-sheet": verb_asset_sheet, "audio-normalise": verb_audio_normalise, "scan": verb_scan,
+                   "grade-picture": verb_grade_picture}
 COMMON_VERBS = tuple(COMMON_HANDLERS)
 
 
@@ -644,6 +935,7 @@ def add_common_parsers(sub) -> None:
     sp.add_argument("--in", dest="input", required=True)
     sp.add_argument("--at-ms", type=int, required=True)
     sp.add_argument("--out", required=True, help="the folder the still is written into")
+    sp.add_argument("--look", help="the id of a look of renderer-presets.json's lut_grades: the frame goes through it as the render draws it (VQ-P10a)")
     sp = sub.add_parser("preview")
     add_limits(sp)
     sp.add_argument("--in", dest="input", required=True, help="the stored render (an MP4)")
@@ -661,7 +953,23 @@ def add_common_parsers(sub) -> None:
     sp.add_argument("--mode", required=True, choices=("preview", "full"), help="preview: check and tile small pictures and clips; full: normalise the picked ones too")
     sp.add_argument("--fps", type=int, default=_media.CLIP_FPS_DEFAULT, help="the constant frame rate a clip is written at in full mode, 24 to 60 (default 30)")
     sp.add_argument("--out", required=True, help="the folder that gets sheet.png and, in full mode, asset-<sha12>.png")
+    sp = sub.add_parser("audio-normalise")
+    add_limits(sp)
+    sp.add_argument("--in", dest="input", required=True, help="one audio file (WAV, FLAC, Ogg, MP3 or M4A; told from its first bytes, never its name; at most 600 s)")
+    sp.add_argument("--out", required=True, help="the folder that gets audio-<sha12>.wav")
     sp = sub.add_parser("scan")
     add_limits(sp)
     sp.add_argument("--asset", action="append", metavar="SLOT=FILE", help="a normalised picture or clip as asset-sheet --mode full wrote it, asset-<sha12>.png or .mp4 (at most 6)")
     sp.add_argument("--size", action="append", metavar="SLOT=WxH", help="the width and height of that file, from the media set (one for each --asset)")
+    sp.add_argument("--render", help="VQ-P9b: a stored render, render-<sha12>.mp4, to read instead of --asset (what the edit draws is taken away)")
+    sp.add_argument("--sha256", help="with --render: the render's sha256; the file's own when left out")
+    sp.add_argument("--edl", help="with --render: the edit list the render came from")
+    sp.add_argument("--beats", help="with --render: the beats file the render came from")
+    sp.add_argument("--vocabulary", help="with --render: shared/references/video-presets.json")
+    sp.add_argument("--media-scan", help="with --render: the media set's own scan answer, so that the lines and codes already shown for a picture are declared")
+    sp = sub.add_parser("grade-picture")
+    add_limits(sp)
+    sp.add_argument("--in", dest="input", required=True, help="one approved picture of a media set: asset-<sha12>.png, or the clip asset-<sha12>.mp4 (its first frame is used)")
+    sp.add_argument("--look", required=True, help="the id of a look of renderer-presets.json's lut_grades (VQ-P10b)")
+    sp.add_argument("--sha256", required=True, help="the sha256 of the approved bytes of --in (64 hex digits): the renderer refuses (asset_hash) a file whose bytes differ; whether anyone approved them is the runtime's to say")
+    sp.add_argument("--out", required=True, help="the folder the graded picture is written into, as still-<sha12>.png")

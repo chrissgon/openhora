@@ -25,6 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 TOOL = os.path.join(HERE, "yt-dlp")
+SEPARATOR = os.path.join(HERE, "deep-filter")
+AUDIO_DIR = "/scratch"   # the container's tmpfs (256 MB by default): the measure's audio files live in a temporary folder made here, never under /in or /out
 VERSIONS = os.path.join(HERE, "versions.json")
 ALLOWED = ("--ignore-config", "--no-playlist", "--no-cache-dir", "--no-mtime", "--restrict-filenames", "--no-color", "--use-extractors",
            "--proxy", "--socket-timeout", "--retries", "--match-filter", "--paths", "-o", "--skip-download", "--write-info-json",
@@ -222,7 +224,7 @@ def verb_measure(args):
     import _measure
     try:
         versions = json.load(open(VERSIONS, encoding="utf-8")) if os.path.isfile(VERSIONS) else {}
-        facts = _measure.build_facts(args.input, args.reference, args.platform, versions)
+        facts = _measure.build_facts(args.input, args.reference, args.platform, versions, audio_dir=AUDIO_DIR if os.path.isdir(AUDIO_DIR) else None)
         with open(os.path.join(args.out, "facts.json"), "w", encoding="utf-8") as f:
             json.dump(facts, f, ensure_ascii=False)
     except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired):
@@ -249,6 +251,15 @@ def impersonate_targets(text):
     return sum(1 for line in (text or "").splitlines() if "curl_cffi" in line and "unavailable" not in line.lower())
 
 
+def json_field(path, key):
+    try:
+        with open(path, encoding="utf-8") as f:
+            value = json.load(f).get(key)
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if isinstance(value, str) else None
+
+
 def pinned_version(path, name):
     try:
         with open(path, encoding="utf-8") as f:
@@ -257,6 +268,12 @@ def pinned_version(path, name):
         return None
     versions = {w.get("version") for w in wheels if isinstance(w, dict) and w.get("name") == name}
     return versions.pop() if len(versions) == 1 else None
+
+
+def separator_version(text):
+    """The version a `deep-filter --version` line names: its last word (`deep-filter 0.5.6`), or None when it has no such word."""
+    words = (text or "").strip().split()
+    return words[-1] if words and re.fullmatch(r"[0-9]+(\.[0-9]+)+", words[-1]) else None
 
 
 def verb_selfcheck(args):
@@ -268,6 +285,12 @@ def verb_selfcheck(args):
            "yt_dlp": tool, "filters": have}
     if args.expect_version and tool != args.expect_version:
         out["ok"] = False
+    if args.expect_separator:
+        wanted = json_field(args.expect_separator, "version")
+        found = separator_version(command_line(SEPARATOR, "--version").split("\n")[0])
+        out["deep_filter"] = found
+        if wanted is None or found != wanted:
+            out["ok"] = False
     if args.expect_wheels:
         have_version = command_line(sys.executable, "-I", "-c", "import curl_cffi; print(curl_cffi.__version__)")
         targets = impersonate_targets(command_line(sys.executable, "-I", TOOL, "--list-impersonate-targets"))
@@ -309,6 +332,7 @@ def parser():
     s = sub.add_parser("selfcheck")
     s.add_argument("--expect-version", dest="expect_version", default="")
     s.add_argument("--expect-wheels", dest="expect_wheels", default="")
+    s.add_argument("--expect-separator", dest="expect_separator", default="")
     return p
 
 

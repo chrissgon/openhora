@@ -69,6 +69,34 @@ def test_a_version_1_post_is_read_as_before_with_no_header_and_no_role():
     assert A.read_beats(K.POST, VOCAB) == rows
 
 
+def with_directions(post):
+    """The same post with a `direction` in the header, in a beat with a preset and in a beat without one."""
+    post = post.replace("hook_type: story\n", "hook_type: story\ndirection: calm, no fuss, soft look\n", 1)
+    post = post.replace("beat: 1\n", "beat: 1\ndirection: slow start, hold on the speaker\n", 1)
+    return post.replace("beat: 3\n", "beat: 3\ndirection: quick push in on the first word\n", 1)
+
+
+def test_a_direction_is_dropped_before_anything_reads_the_row():
+    """mkt-social-copy 6.0.0: a `direction` is the person's words to the director. The renderer reads the same header and the same rows
+    with it as without it, in the header, on a beat with a preset and on a beat without one; its text never reaches a row."""
+    plain = v2_post()
+    marked = with_directions(plain)
+    assert marked != plain and marked.count("direction:") == 3
+    assert A.read_script(marked, VOCAB) == A.read_script(plain, VOCAB)
+    assert "calm, no fuss" not in json.dumps(A.read_script(marked, VOCAB))
+
+
+def test_a_direction_changes_nothing_of_the_edit_list_or_the_beats_file():
+    plain, marked = v2_post(), with_directions(v2_post())
+    assert build(marked) == build(plain)
+    assert "direction" not in json.dumps(build(marked))
+
+
+def test_a_direction_in_a_version_1_post_without_roles_is_dropped_too():
+    post = K.POST.replace("beat: 2\n", "beat: 2\ndirection: a calm beat\n", 1)
+    assert A.read_script(post, VOCAB) == A.read_script(K.POST, VOCAB)
+
+
 @pytest.mark.parametrize("old, new, code", [
     ("role: setup", "role: intro", "bad_role"),
     ("role: setup", "role: Setup", "bad_role"),
@@ -118,6 +146,26 @@ def test_a_version_1_vocabulary_has_no_header_and_no_role():
 
 
 # ---------------------------------------------------------------- the vocabulary file at version 2
+
+@pytest.mark.parametrize("key", ["direction", "line", "role", "emphasis", "on-screen", "preset", "beat"])
+def test_the_renderers_vocabulary_loader_refuses_a_parameter_named_like_a_beat_key(tmp_path, key):
+    doc = json.loads(open(K.VOCABULARY, encoding="utf-8").read())
+    doc["presets"]["keyword"]["params"][key] = {"type": "text", "max": 10}
+    path = tmp_path / "v.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    assert refused(load_vocabulary, str(path)).code == "not_a_vocabulary"
+    load_vocabulary(str(K.VOCABULARY))
+
+
+def test_the_reserved_beat_keys_of_the_two_loaders_are_the_same():
+    import importlib.util
+    from pathlib import Path
+    import _vocab
+    spec = importlib.util.spec_from_file_location("check_script_reserved_under_test", Path(K.VOCABULARY).parents[2] / "skills/mkt-social-copy/scripts/check_script.py")
+    cs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cs)
+    assert set(_vocab.RESERVED_BEAT_KEYS) == set(cs.RESERVED)
+
 
 def test_the_vocabulary_loader_accepts_versions_1_and_2_and_refuses_3(tmp_path):
     assert VOCAB["version"] == 2 and VOCAB["script"]["roles"][0] == "hook"
@@ -280,3 +328,10 @@ def test_a_post_the_checker_refuses_stops_the_verb_before_anything_is_written(tm
     tr = K.write_json(tmp_path / "t.json", K.build_transcript())
     rc, out, err = K.run_verb("align", "--post", post, "--transcript", tr, "--checker", K.CHECKER, "--vocabulary", K.VOCABULARY, "--out", tmp_path / "b.json")
     assert rc == 1 and err.startswith("refused: script_refused") and "no_payoff" in err and not (tmp_path / "b.json").exists()
+
+
+def test_the_vocabularys_beats_ceiling_and_default_are_the_renderers():
+    """The script checker reads `limits.beats_ceiling` (a skill script may not read the renderer's module); it is the renderer's own ceiling."""
+    import _edl
+    assert VOCAB["limits"]["beats_ceiling"] == _edl.BEATS_CEILING == 99
+    assert VOCAB["limits"]["beats_max"] == 12

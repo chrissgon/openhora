@@ -141,6 +141,115 @@ def image_facts(data: bytes):
     return None
 
 
+def _png_chunks(data: bytes):
+    """(kind, body-start, length) of each chunk of a PNG up to its first IDAT (included), by its header bytes only; a truncated chunk ends the walk."""
+    pos = 8
+    while pos + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        yield kind, pos + 8, length
+        if kind == b"IDAT" or pos + 12 + length > len(data):
+            return
+        pos += 12 + length
+
+
+def png_has_alpha(data: bytes) -> bool:
+    """Whether a PNG has an alpha channel (colour type 4 or 6) or a `tRNS` chunk before its first IDAT (VQ-P10a). False for anything else, a JPEG included."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 26:
+        return False
+    if data[25] in (4, 6):
+        return True
+    return any(kind == b"tRNS" for kind, _, _ in _png_chunks(data))
+
+
+def _orientation_field(data: bytes) -> tuple:
+    """(value, offset, order): the EXIF orientation of a JPEG (1 to 8, else 1), the offset of its two value bytes in `data` and the TIFF header's byte order (`II` or `MM`); the
+    last two are None when there is no such field. Only the first APP1 Exif segment is read: an orientation in a second one, or in a PNG `eXIf` chunk, is ignored."""
+    if data[:3] != b"\xff\xd8\xff":
+        return 1, None, None
+    i = 2
+    while i + 4 <= len(data):
+        if data[i] != 0xFF:
+            return 1, None, None
+        marker = data[i + 1]
+        if marker == 0xFF:
+            i += 1
+            continue
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+            i += 2
+            continue
+        if marker in (0xD9, 0xDA):
+            return 1, None, None
+        length = struct.unpack(">H", data[i + 2:i + 4])[0]
+        body = data[i + 4:i + 2 + length]
+        if marker == 0xE1 and body[:6] == b"Exif\x00\x00":
+            value, at, order = _exif_orientation(body[6:])
+            return value, None if at is None else i + 4 + 6 + at, order
+        i += 2 + length
+    return 1, None, None
+
+
+def jpeg_orientation(data: bytes) -> int:
+    """The EXIF orientation of a JPEG, 1 to 8 (VQ-P10a): the tag 0x0112 of the first IFD of the APP1 `Exif` segment, read by hand (standard library only). 1 when the JPEG
+    has none or it is unreadable or out of range: a truncated segment never raises."""
+    return _orientation_field(data)[0]
+
+
+def jpeg_upright_copy(data: bytes) -> bytes:
+    """`data` with its EXIF orientation set to 1 (two bytes of the value changed, in place), or `data` itself when it has none or says 1. The looks' pass turns a picture
+    upright with its own filters, so the copy it reads must not ask a newer ffmpeg to turn it a second time (ffmpeg 6 and later do, whatever `-noautorotate` says)."""
+    value, at, order = _orientation_field(data)
+    if at is None or value == 1:
+        return data
+    return data[:at] + (b"\x01\x00" if order == b"II" else b"\x00\x01") + data[at + 2:]
+
+
+def _exif_orientation(tiff: bytes) -> tuple:
+    if len(tiff) < 8 or tiff[:2] not in (b"II", b"MM"):
+        return 1, None, None
+    fmt = "<" if tiff[:2] == b"II" else ">"
+    if struct.unpack(fmt + "H", tiff[2:4])[0] != 42:
+        return 1, None, None
+    ifd = struct.unpack(fmt + "I", tiff[4:8])[0]
+    if ifd + 2 > len(tiff):
+        return 1, None, None
+    count = struct.unpack(fmt + "H", tiff[ifd:ifd + 2])[0]
+    for k in range(count):
+        at = ifd + 2 + 12 * k
+        if at + 12 > len(tiff):
+            return 1, None, None
+        tag, kind, n = struct.unpack(fmt + "HHI", tiff[at:at + 8])
+        if tag == 0x0112:
+            value = struct.unpack(fmt + "H", tiff[at + 8:at + 10])[0] if kind == 3 and n == 1 else 1
+            return (value, at + 8, tiff[:2]) if 1 <= value <= 8 and kind == 3 and n == 1 else (1, None, None)
+    return 1, None, None
+
+
+def picture_profile(data: bytes) -> bool:
+    """Whether a picture carries a colour profile the browser would convert and the looks' ffmpeg pass does not (VQ-P10a): a JPEG with an APP2 `ICC_PROFILE` segment, or a PNG
+    with an `iCCP`, `gAMA` or `cHRM` chunk before its first IDAT. A PNG `sRGB` chunk is not one."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return any(kind in (b"iCCP", b"gAMA", b"cHRM") for kind, _, _ in _png_chunks(data))
+    if data[:3] == b"\xff\xd8\xff":
+        i = 2
+        while i + 4 <= len(data):
+            if data[i] != 0xFF:
+                return False
+            marker = data[i + 1]
+            if marker == 0xFF:
+                i += 1
+                continue
+            if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+                i += 2
+                continue
+            if marker in (0xD9, 0xDA):
+                return False
+            length = struct.unpack(">H", data[i + 2:i + 4])[0]
+            if marker == 0xE2 and data[i + 4:i + 16] == b"ICC_PROFILE\x00":
+                return True
+            i += 2 + length
+    return False
+
+
 def head_bytes(path: str, count: int = 64) -> bytes:
     """The first `count` bytes of a regular file (opened with O_NOFOLLOW), or b"" when it cannot be read: the type of a file is told from these, never from its name."""
     try:

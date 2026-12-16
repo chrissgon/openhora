@@ -714,3 +714,38 @@ def test_a_fetch_file_has_the_keys_of_the_readme_and_hosts_within_its_data_file(
     readme = read("shared/references/platforms/README.md")
     for key in ("link", "fetch_hosts", "fetch_suffixes", "extractors", "subtitles", "checked"):
         assert f"`{key}`" in readme, f"the README's section on fetch files does not name `{key}`"
+
+
+# --- the Instagram fetch file, filled from a live run: fictional shortcodes only ----------------------------------------------------------
+
+IG_FETCH = PLATFORMS / "instagram.fetch.json"
+
+
+def ig_fetch():
+    return json.loads(IG_FETCH.read_text(encoding="utf-8"))
+
+
+def ig_link(path):
+    d = ig_fetch()
+    return re.fullmatch(d["link"]["path_pattern"], path) is not None
+
+
+@pytest.mark.parametrize("path", ["/p/Aa1Bb2Cc3Dd/", "/p/Aa1Bb2Cc3Dd", "/reel/Zz9_-yXw8Vv/", "/reel/Zz9_-yXw8Vv", "/p/-Cmh1cukG2/"])
+def test_the_instagram_path_pattern_accepts_a_post_and_a_reel_with_or_without_the_slash(path):
+    assert ig_link(path)
+
+
+@pytest.mark.parametrize("path", ["/aster_example/", "/stories/aster_example/1234567890123456789/", "/stories/aster_example/", "/p/", "/p", "/reel/",
+                                  "/p/Aa1Bb2Cc3Dd/extra", "/tv/Aa1Bb2Cc3Dd/", "/explore/tags/aster/", "/p/Aa1B/", "/p/" + "A" * 40, "/p/Aa1Bb2Cc3Dd/?x=1",
+                                  "/aster_example/reel/Aa1Bb2Cc3Dd/", "/reels/Aa1Bb2Cc3Dd/", "/p/Aa1Bb2Cc3D$/"])
+def test_the_instagram_path_pattern_refuses_a_profile_a_story_a_tag_and_a_malformed_post(path):
+    assert not ig_link(path)
+
+
+def test_the_instagram_fetch_file_is_filled_and_the_short_link_host_is_not_listed():
+    d = ig_fetch()
+    assert d["link"]["hosts"] == ["www.instagram.com"] and d["link"]["keep_query"] == []
+    assert d["extractors"] == ["Instagram"] and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d["checked"])
+    assert d["fetch_hosts"] == ["www.instagram.com"] and d["fetch_suffixes"] == [".fna.fbcdn.net"]
+    assert d["subtitles"] == {"by_language": None, "original": None}
+    assert "instagr.am" not in json.dumps(d)

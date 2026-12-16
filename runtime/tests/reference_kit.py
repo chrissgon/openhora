@@ -68,6 +68,10 @@ def good_facts(rid: str, platform: str, *, frames: bool = False, duration: float
                        "saturation_mean": 40.0 if frames else None, "palette": ["#112233", "#aabbcc"] if frames else []},
             "captions_on_screen": {"method": "heuristic:edge-band" if frames else "unknown", "bands": [0.0] * 10 if frames else [],
                                    "likely_band": 7 if frames else None, "size": None, "case": None, "words": None},
+            "audio": ({"method": "deep-filter:residual+ebur128", "music_share": 0.8, "bed_db_under_voice": -31.0, "bed_db_in_pauses": -24.5,
+                       "ducking_db": 6.5, "sfx_per_minute": 2.5} if frames else
+                      {"method": "not_fetched", "music_share": None, "bed_db_under_voice": None, "bed_db_in_pauses": None, "ducking_db": None,
+                       "sfx_per_minute": None}),
             "external_text": {"note": NOTE, "title": title, "description": description,
                               "cues": [{"start_s": 0.4, "end_s": 2.4, "text": "Aster Lane opens at nine"}]}}
 

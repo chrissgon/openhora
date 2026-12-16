@@ -410,8 +410,12 @@ ROUTES = (
     _route("POST", "/projects/{p}/videos/{id}/captions", "captions-edit", bind={"task_id": "id"}, take=("revision", "edits")),
     _route("GET", "/projects/{p}/videos/{id}/download", "video-download", bind={"task_id": "id"}, take=(), hidden=("out",), download=True),
     _route("GET", "/projects/{p}/videos/{id}/still", "video-still", bind={"task_id": "id"}, take=(), hidden=("out",), raw=True),
+    _route("POST", "/projects/{p}/videos/{id}/look-stills", "video-look-stills", bind={"task_id": "id"}, take=()),      # a job: it starts containers, so it is not a GET
+    _route("GET", "/projects/{p}/videos/{id}/look-stills/{name}", "video-look-still-file", bind={"task_id": "id", "name": "name"}, take=(), raw=True),
     # V1b3: the catalogue of animations (VD15); our data, it crosses the LAN socket too (VD18; not in operations.LAN_REFUSED_OPS).
     _route("GET", "/projects/{p}/video-catalogue", "video-catalogue", take=()),
+    # VQ-P10c: the recording checklist; our own text, it crosses the LAN socket too (not in operations.LAN_REFUSED_OPS).
+    _route("GET", "/projects/{p}/video-checklist", "video-checklist", take=()),
     # V5-1: the storyboard of a post (VD14) and one of its PNGs; our own drawing of a script, so both may cross the LAN socket too (not in operations.LAN_REFUSED_OPS).
     _route("POST", "/projects/{p}/video-storyboard", "video-storyboard", take=("post",)),      # a job (it can take minutes): it starts a container, so it is not a GET
     _route("GET", "/projects/{p}/video-storyboard/{key}/{name}", "video-storyboard-file", bind={"key": "key", "file": "name"}, take=(), raw=True),
@@ -421,18 +425,34 @@ ROUTES = (
     _route("GET", "/projects/{p}/videos/{id}/media/file/{name}", "video-media-sheet-file", bind={"task_id": "id", "file": "name"}, take=(), raw=True),
     _route("POST", "/projects/{p}/videos/{id}/media/approve", "video-media-approve", bind={"task_id": "id"}, take=("hash",)),
     _route("GET", "/projects/{p}/videos/{id}/media/credits", "video-credits", bind={"task_id": "id"}, take=()),
+    _route("GET", "/projects/{p}/videos/{id}/render-scan", "video-render-scan", bind={"task_id": "id"}, take=()),
+    # VQ-P5-2: the audio library (the list may cross the LAN socket, the rest may not) and the approval of a video's sounds (loopback only, operations.LAN_REFUSED_OPS).
+    _route("GET", "/projects/{p}/audio", "audio-list", take=()),
+    _route("POST", "/projects/{p}/audio/{sound}/remove", "audio-remove", bind={"item_id": "sound"}, take=("confirm",)),
+    _route("POST", "/projects/{p}/videos/{id}/audio/approve", "video-audio-approve", bind={"task_id": "id"}, take=("hash",)),
+    # VQ-P5-3b: sounds found online (a search and a fetch are jobs; every one is loopback only, operations.LAN_REFUSED_OPS).
+    _route("POST", "/projects/{p}/audio/find", "audio-find", take=("kind", "query", "confirm")),
+    _route("POST", "/projects/{p}/audio/fetch", "audio-fetch", take=("find", "candidate", "confirm")),
+    _route("POST", "/projects/{p}/audio/keep", "audio-keep", take=("find", "candidate", "item_id", "confirm", "role")),
+    _route("POST", "/projects/{p}/audio/{sound}/role", "audio-role", bind={"item_id": "sound"}, take=("role", "clear", "confirm")),
+    _route("POST", "/projects/{p}/audio/starter", "audio-starter", take=("confirm",)),
+    _route("GET", "/projects/{p}/audio/listen/{listen}", "audio-listen-file", bind={"file": "listen"}, take=(), raw=True),
+    # VQ-P11-2: the person's word on the draft of a video ("render it"); loopback only (operations.LAN_REFUSED_OPS). The draft itself is served by the route `video-watch`.
+    _route("POST", "/projects/{p}/videos/{id}/draft/approve", "video-draft-approve", bind={"task_id": "id"}, take=("hash",)),
     # V9b-3b: the web search (a job: it runs a model) and the approval of one file found on the web; both loopback only (operations.LAN_REFUSED_OPS, limits L78 and L80).
     _route("POST", "/projects/{p}/videos/{id}/media/websearch", "video-media-websearch", bind={"task_id": "id"}, take=("confirm",)),
     _route("POST", "/projects/{p}/videos/{id}/media/approve-asset", "video-media-approve-asset", bind={"task_id": "id"}, take=("slot", "sha256", "confirm")),
     # P9-a3: the explanation of the text a scan found in the pictures (a job: it runs a model); loopback only (operations.LAN_REFUSED_OPS, limit L83).
-    _route("POST", "/projects/{p}/videos/{id}/media/scan-explain", "video-media-scan-explain", bind={"task_id": "id"}, take=("confirm",)),
+    _route("POST", "/projects/{p}/videos/{id}/media/scan-explain", "video-media-scan-explain", bind={"task_id": "id"}, take=("confirm", "render")),
+    _route("POST", "/projects/{p}/videos/{id}/direct", "video-direct", bind={"task_id": "id"}, take=("revise",)),
     # V1c-3: the render of the open deliver decision, for the page to play before the approval (limit L71); loopback only (operations.LAN_REFUSED_OPS).
     _route("GET", "/projects/{p}/videos/{id}/watch", "video-watch", bind={"task_id": "id"}, take=(), raw=True),
     # media-remove: one recording removed for good; only an id crosses, so it may cross the LAN socket (not in operations.LAN_REFUSED_OPS).
     _route("POST", "/projects/{p}/media/remove", "media-remove", take=("media_id", "confirm")),
     _route("GET", "/jobs/{id}", own="job"),
 )
-PARTS = {"p": "[0-9a-f]{12}", "id": "[0-9]{1,9}", "key": "[0-9a-f]{16}", "name": "[A-Za-z0-9][A-Za-z0-9._-]{0,63}"}
+PARTS = {"p": "[0-9a-f]{12}", "id": "[0-9]{1,9}", "key": "[0-9a-f]{16}", "name": "[A-Za-z0-9][A-Za-z0-9._-]{0,63}",
+         "sound": "[a-z0-9-]{1,32}", "listen": "[0-9a-f]{12}\\.wav"}      # `sound`: an item id of the audio library (runtime/audio_library.py ID, which a test compares)
 COMPILED = tuple((re.compile(PREFIX + re.sub(r"\{(\w+)\}", lambda m: f"(?P<{m.group(1)}>{PARTS[m.group(1)]})", r["pattern"])), r)
                  for r in ROUTES)
 
@@ -875,6 +895,20 @@ def _shown_commands(service: Service, project: dict, result: dict) -> dict:
     return {**result, "commands": keep}
 
 
+def _lan_carried(service: Service, lan: bool, fn):
+    """`fn`, run as an act of the page opened over the local network when the request arrived on the LAN socket (VQ-P11-2): every call that arrives there is recorded as `page-lan` (runtime/ops_actor.py
+    `on_lan`), a typed line's answer included, because the operations layer sees the channel `page` for both sockets. The mark is set inside the returned function, so a job that runs it in its own
+    thread carries it too. Without --lan, or an operations object that has no such mark, `fn` is returned as it is."""
+    marker = getattr(service.ops, "ops_actor", None)
+    if not lan or marker is None:
+        return fn
+
+    def carried():
+        with marker.on_lan():
+            return fn()
+    return carried
+
+
 def _operation(service: Service, route: dict, params: dict, query: str, body: bytes, lan: bool = False) -> tuple:
     project = service.by_id.get(params.get("p"))
     if project is None:
@@ -892,11 +926,11 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
                 raise Usage(f"the query value {key!r} is longer than {route['query_max']} bytes")
     _policy_refusal(service, project, row, route, params, given, from_query, lan=lan)
     if route["upload"]:
-        return _upload(service, project, row, route, params, given)
+        return _lan_carried(service, lan, lambda: _upload(service, project, row, route, params, given))()
     args = arguments(row, route, params, given, from_query)
     if row.get("channel_arg"):
         args["channel"] = "page"
-    call = lambda: getattr(service.ops, row["call"])(project["path"], **args)  # noqa: E731
+    call = _lan_carried(service, lan, lambda: getattr(service.ops, row["call"])(project["path"], **args))
     if route["raw"]:  # the bytes of a file, answered with the media type the operation names, never as a page
         found = call()
         return 200, {**_headers(found["media_type"]), "Content-Security-Policy": CSP, "Referrer-Policy": "no-referrer",
@@ -919,7 +953,10 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
             return _error(503, "stopping")
     if row["name"] == "commands":
         return _json(200, _shown_commands(service, project, call()))
-    return _json(200, call())
+    answer = call()
+    if lan and row["name"] == "captions-read" and isinstance(answer, dict):      # a command with this computer's paths is for the loopback page alone
+        answer = {k: v for k, v in answer.items() if k not in ("audio_import", "audio_starter")}
+    return _json(200, answer)
 
 
 def _token_file(service: Service, method: str, query: str, loopback: bool = True) -> tuple:

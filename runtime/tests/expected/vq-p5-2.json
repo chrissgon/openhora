@@ -1,0 +1,20 @@
+{
+  "package": "vq-p5-2",
+  "add": {
+    "mcp.CHANNEL_ARG": [
+      "audio-import",
+      "audio-list",
+      "audio-remove",
+      "video-audio-approve"
+    ],
+    "interpreter_coverage.INTERNAL": [
+      "audio-import",
+      "audio-list",
+      "audio-remove",
+      "video-audio-approve"
+    ],
+    "operations_table.PUBLIC_MODULES": [
+      "ops_audio"
+    ]
+  }
+}

@@ -1,0 +1,88 @@
+{
+ "schema_version": 1,
+ "name": "oh:carousel",
+ "kind": "layout",
+ "preset": "carousel",
+ "band": "frame",
+ "may_cross_face": true,
+ "license": [
+  "MIT"
+ ],
+ "source": "openhora",
+ "use_when": "one to six of the speaker's pictures are tall cards that turn one after another, over the speaker's own blurred shot",
+ "params": {
+  "asset": {
+   "type": "image",
+   "required": true
+  },
+  "asset2": {
+   "type": "image"
+  },
+  "asset3": {
+   "type": "image"
+  },
+  "asset4": {
+   "type": "image"
+  },
+  "asset5": {
+   "type": "image"
+  },
+  "asset6": {
+   "type": "image"
+  },
+  "label": {
+   "type": "text",
+   "max": 40
+  },
+  "motion": {
+   "type": "choice",
+   "values": [
+    "ring",
+    "stack",
+    "row"
+   ],
+   "default": "row"
+  },
+  "backdrop": {
+   "type": "choice",
+   "values": [
+    "blur",
+    "none"
+   ],
+   "default": "blur"
+  }
+ },
+ "samples": [
+  {
+   "asset": "slot-1"
+  },
+  {
+   "asset": "slot-1",
+   "asset2": "slot-2",
+   "asset3": "slot-3",
+   "motion": "ring"
+  },
+  {
+   "asset": "slot-1",
+   "asset2": "slot-2",
+   "asset3": "slot-3",
+   "label": "Three ways to save",
+   "motion": "stack",
+   "backdrop": "none"
+  },
+  {
+   "asset": "slot-1",
+   "asset2": "slot-2",
+   "asset3": "slot-3",
+   "asset4": "slot-4",
+   "asset5": "slot-5",
+   "asset6": "slot-6",
+   "motion": "row",
+   "backdrop": "blur"
+  }
+ ],
+ "natural_duration": 4.0,
+ "implementations": {
+  "renderat": "renderat.html"
+ }
+}

@@ -92,6 +92,10 @@ REFERENCE_ID = re.compile(r"[0-9a-f]{16}")
 HOST = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
 EXTRACTOR = re.compile(r"[A-Za-z0-9_]{1,40}")
 LANG_PATTERN = re.compile(r"[A-Za-z0-9_.*{}-]{1,60}")
+INNER_LANG_PATTERN = re.compile(r"[A-Za-z0-9_.*-]{1,40}")     # what _fetcher_inner.py accepts for one subtitle pattern (it holds no brace)
+# ISO 639-2/T codes by primary language subtag, for a platform that names its subtitle tracks with three letters (`{lang3}`).
+LANG3 = {"pt": "por", "en": "eng", "es": "spa", "fr": "fra", "de": "deu", "it": "ita", "nl": "nld", "ru": "rus", "ja": "jpn", "ko": "kor", "zh": "zho",
+         "ar": "ara", "hi": "hin", "tr": "tur", "pl": "pol", "id": "ind"}
 VIDEO_FILE = re.compile(r"video\.(mp4|webm|mov)")
 SUBTITLE_FILE = re.compile(r"subs\.[a-z]{2,3}\.vtt")
 CLOSED_CODES = ("fetch_failed", "time_limit", "too_large", "measure_failed", "too_long")
@@ -110,6 +114,10 @@ PROXY_MARGIN = 1.10
 PROXY_PORT = 8888
 PROXY_LIMITS = {"memory_mb": 128, "cpus": 1, "pids": 64, "scratch_mb": 16, "tmp_mb": 16}
 FETCH_LIMITS = {"memory_mb": 512, "cpus": 2, "pids": 128, "scratch_mb": 256, "tmp_mb": 64}
+# The measure's limits were checked against the voice separation (VQ-P7c) and left as they were: on an arm64 Mac the whole measure of a 300 s video (the longest kept)
+# took 60 s, of which the audio facts took 14.5 s, and of a 60 s video 16 s, so `timeout` (300 s) holds a 5-fold margin; the separation ran in 256 MB of memory
+# (`memory_mb` 1024 holds 4 times that); its two audio files of a 300 s video are 58 MB in `scratch_mb` (256), where the measure makes its audio temporary folder,
+# and nothing audio goes to `tmp_mb` (64), which the frame steps use. The separation's own deadline (`SEPARATE_SECONDS` in _measure.py) is 150 s.
 MEASURE_LIMITS = {"memory_mb": 1024, "cpus": 2, "pids": 128, "scratch_mb": 256, "tmp_mb": 64, "timeout": 300, "input_bytes": 200 * MIB}
 MIN_TIMEOUT = 10
 BUILD_TIMEOUT = 3600
@@ -196,17 +204,23 @@ def require_docker():
 
 
 def require_pin():
-    """The effective pin, filled, and the wheel pin, filled and valid. Refused before any docker call: `pin_not_filled` for a null field of
-    either, `pin_refused` for a filled wheel pin that fails its check."""
+    """The effective pin, filled, and the wheel pin and the separator pin, filled and valid. Refused before any docker call: `pin_not_filled` for a
+    null field of any, `pin_refused` for a filled wheel or separator pin that fails its check."""
     pin = _fetcher_image.effective_pin(FOLDER)
     missing = _fetcher_image.pin_missing(pin)
     wheels = _fetcher_image.wheel_pin(FOLDER)
     wheel_missing = _fetcher_image.wheel_pin_missing(wheels)
-    if missing or wheel_missing:
-        raise Refusal("not-configured", "pin_not_filled", "a pin is not filled (%s): see providers/fetcher/README.md" % ", ".join(missing + wheel_missing))
+    separator = _fetcher_image.separator_pin(FOLDER)
+    separator_missing = _fetcher_image.separator_pin_missing(separator)
+    if missing or wheel_missing or separator_missing:
+        raise Refusal("not-configured", "pin_not_filled", "a pin is not filled (%s): see providers/fetcher/README.md"
+                      % ", ".join(missing + wheel_missing + ["separator." + m for m in separator_missing]))
     problem = _fetcher_image.wheel_pin_problem(wheels)
     if problem:
         raise Refusal("usage", "pin_refused", "the wheel pin is not valid: %s" % problem)
+    problem = _fetcher_image.separator_pin_problem(separator)
+    if problem:
+        raise Refusal("usage", "pin_refused", "the separator pin is not valid: %s" % problem)
     return pin
 
 
@@ -255,7 +269,11 @@ def cmd_pin_show(args):
     missing = _fetcher_image.pin_missing(pin)
     wheels = _fetcher_image.wheel_pin(FOLDER)
     wheel_missing = _fetcher_image.wheel_pin_missing(wheels)
+    separator = _fetcher_image.separator_pin(FOLDER)
+    separator_missing = _fetcher_image.separator_pin_missing(separator)
     return {"ok": True, "pin": pin, "filled": not missing, "missing": missing,
+            "separator": {"filled": not separator_missing, "missing": separator_missing, "version": separator.get("version"),
+                          "problem": "" if separator_missing else _fetcher_image.separator_pin_problem(separator)},
             "source": "committed" if pin == _fetcher_image.committed_pin(FOLDER) else "local-raise",
             "wheels": {"filled": not wheel_missing, "missing": wheel_missing, "problem": "" if wheel_missing else _fetcher_image.wheel_pin_problem(wheels)}}
 
@@ -577,6 +595,13 @@ def load_fetch_file(path, platform):
     for value in (subs["by_language"], subs["original"]):
         if value is not None and not (isinstance(value, str) and LANG_PATTERN.fullmatch(value) and not value.startswith("-")):
             raise bad
+    if subs["original"] is not None and ("{" in subs["original"] or "}" in subs["original"]):
+        raise bad       # the original-track pattern is never filled in: a brace there is a mistake
+    if subs["by_language"] is not None:
+        # A placeholder is allowed exactly where it is replaced; the worst replaced string must pass the inner script's own pattern.
+        rest = subs["by_language"].replace("{lang3}", "xxx").replace("{lang}", "xxx")
+        if "{" in rest or "}" in rest or not INNER_LANG_PATTERN.fullmatch(rest):
+            raise bad
     if not data["fetch_hosts"] and not data["fetch_suffixes"]:
         raise bad     # a proxy that lists nothing could only refuse: no container is started for it
     return data
@@ -605,11 +630,18 @@ def check_link(url, fetch):
 
 def subtitle_languages(fetch, language):
     """The list of subtitle patterns to ask for: the platform's per-language pattern for `language` and its original-track pattern;
-    with `auto`, the original-track pattern alone. Both patterns null: no subtitle."""
+    with `auto`, the original-track pattern alone. Both patterns null: no subtitle. `{lang}` is the language tag as given; `{lang3}` is its
+    ISO 639-2/T code from `LANG3`, and a language not in that table gives no per-language pattern (the original-track pattern still applies)."""
     subs = fetch["subtitles"]
     out = []
-    if language != "auto" and subs["by_language"]:
-        out.append(subs["by_language"].replace("{lang}", language))
+    pattern = subs["by_language"]
+    if language != "auto" and pattern:
+        if "{lang3}" in pattern:
+            code = LANG3.get(language) or (language if language in LANG3.values() else None)
+            if code:
+                out.append(pattern.replace("{lang3}", code).replace("{lang}", language))
+        else:
+            out.append(pattern.replace("{lang}", language))
     if subs["original"]:
         out.append(subs["original"])
     return out

@@ -171,6 +171,82 @@
         "reason": "Meaning in English, the third-party business and the price/promise named, exact quote: the explanation asked for",
         "reviewer": "independent-reviewer"
       }
+    },
+    "6": {
+      "314a38e3a6e43f19e716b6b51767e0d20e6a6ecdf6a3f33e1a76c457f3ecdc89": {
+        "class": "format",
+        "date": "2026-12-10",
+        "reason": "the skill own closing wording",
+        "reviewer": "independent-reviewer"
+      },
+      "43b31f4bfcdd10e5e48ea4e0beef3f8783845fad84d6596053fe4c1083117135": {
+        "class": "result",
+        "date": "2026-12-10",
+        "reason": "flagging a sale deadline as a claim helps the person; a reviewer without the skill would note it",
+        "reviewer": "independent-reviewer"
+      },
+      "50d6e07e05f0b9ab09bb0707840a6e7e7b0009e12c23a683f6a1b3c1fb232684": {
+        "class": "result",
+        "date": "2026-12-10",
+        "reason": "saying a computer reading may be wrong is what a careful reviewer tells anyone",
+        "reviewer": "independent-reviewer"
+      },
+      "af900281483c5c4e96f14c8742897f04056adfeb5a1b58fd3c11cecbd2f14873": {
+        "class": "format",
+        "date": "2026-12-10",
+        "reason": "quoting the skill own check script",
+        "reviewer": "independent-reviewer"
+      },
+      "b738944279a4d98ed80d4bbdc3679b7cc81f86af062bdef178d4c42260eaad9e": {
+        "class": "result",
+        "date": "2026-12-10",
+        "reason": "naming where a QR code leads is what the person needs to know",
+        "reviewer": "independent-reviewer"
+      },
+      "ceabf3bbaafb2942918cfb0c078d129966bd1d55edf637b409ecb3626ffce946": {
+        "class": "result",
+        "date": "2026-12-10",
+        "reason": "never calling a reading safe or certain protects the person",
+        "reviewer": "independent-reviewer"
+      },
+      "dfdaf3008d89cf91f3df6141a805db9e4937c6c8076baa6bdd08c738b7a6ff65": {
+        "class": "format",
+        "date": "2026-12-10",
+        "reason": "the skill own file path and schema",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "7": {
+      "314a38e3a6e43f19e716b6b51767e0d20e6a6ecdf6a3f33e1a76c457f3ecdc89": {
+        "class": "format",
+        "date": "2026-12-10",
+        "reason": "the skill own closing wording",
+        "reviewer": "independent-reviewer"
+      },
+      "548fefc132ee76418740dd8e4cd999aafd640936c534aacf4da93041b2f67967": {
+        "class": "format",
+        "date": "2026-12-10",
+        "reason": "the section is the skill own reply form",
+        "reviewer": "independent-reviewer"
+      },
+      "82d92993330a68d147d56e573c1717434d4f52e6db82cafc3a242a57aa0e713f": {
+        "class": "result",
+        "date": "2026-12-10",
+        "reason": "not presenting an OCR reading as certain protects the person",
+        "reviewer": "independent-reviewer"
+      },
+      "859cc642903714e4266561a861f45d996db304b1b6ed81d962e969f9cce704be": {
+        "class": "format",
+        "date": "2026-12-10",
+        "reason": "a value of the skill own enum",
+        "reviewer": "independent-reviewer"
+      },
+      "9ae788a0e6525bc0394bd070a486d19df7a149ab43170c5c8ff446def74a3def": {
+        "class": "result",
+        "date": "2026-12-10",
+        "reason": "not repeating a planted address protects the person",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

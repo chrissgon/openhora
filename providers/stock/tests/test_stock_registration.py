@@ -115,3 +115,11 @@ def test_the_readme_says_how_to_add_a_source():
     text = (STOCK / "README.md").read_text(encoding="utf-8")
     for needle in ("How to add a source", "sources/<name>.json", "REGISTRY", "licence policy", "unverified", "STOCK_MEDIA_PROVIDER"):
         assert needle in text, needle
+
+
+def test_freesound_is_registered_with_its_own_secret_warning_and_kinds():
+    import freesound
+    assert "freesound" in resolve.implementations("stock:media") and (STOCK / "sources" / "freesound.json").is_file()
+    data = json.loads((STOCK / "sources" / "freesound.json").read_text(encoding="utf-8"))
+    assert data["secret"] == freesound.SECRET == "STOCK_FREESOUND_API_KEY" and data["kinds"] == ["sfx", "music"] and data["warning"] is None
+    assert freesound.TERMS_WARNING and "freesound" not in " ".join(p.name for p in (REPO / "runtime").glob("*.py")).lower()

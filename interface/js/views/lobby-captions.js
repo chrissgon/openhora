@@ -11,9 +11,10 @@ import { failureText } from "../cards/plan-rows.js";
 import { can as pageMay } from "../permissions.js";
 import { hostOf, onLoopback, LAN_MEDIA } from "../cards/deliver.js";
 import {
-  selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation,
+  selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation, gradeEdit, clearGradeEdit, gradeSpanEdit, removeGradeEdit, slotGradeEdit, looksView,
   fieldsOf, paramsOf, WHY_TEXT, canEdit, RETAKE_REASONS, retakeState, wordsText,
-  slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
+  audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, DRAFT_STALE_LINE, blobSha256, draftLine, audioSfxRemoveEdit, soundView, importLine, soundCandidateLine, soundWarnings, soundRefusals,
+  slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, directorView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
 } from "./lobby-captions-model.js";
 
 export const TITLE = "Check the captions";
@@ -24,6 +25,7 @@ export const GATE_LINE = "The delivery card was answered by your edit: the video
 export const READ_ONLY_LINE = "This video is not waiting for a review: its captions are read-only.";
 const POLL_MS = 1000;
 const OPTIONAL_HINT = "Optional; the renderer checks it";
+export const SOUND_LAN = "The sounds of the video are chosen and approved on this computer's own page (127.0.0.1) only.";
 export const MEDIA_LAN = "The pictures of the media set are shown on this computer's own page (127.0.0.1) only.";
 export const MEDIA_CREDIT_LINE = "Credit to put in the caption";
 export const MEDIA_WEB_NOTE = "They can also be searched on the web: no licence is checked, and each file found there needs its own approval after a copyright warning.";
@@ -103,6 +105,10 @@ export function createCaptionReview(env) {
   let notice = "";             // a plain line ("The captions changed...")
   let failure = "";            // the sentence of a refusal, as it came
   let stillUrl = "";
+  let draftUrl = "";           // VQ-P11-2: the blob address of the draft the video waits at (this computer's own page only)
+  let draftSha = "";           // the sha256 of the bytes on screen: what "Render it" approves, nothing else
+  let draftLine_ = "";         // a plain line about the draft (why it is not shown)
+  let sawDraft = false;        // the video waited at its draft in this dialog, so an edit means a new draft is asked for
   let stillLine = "";
   let catalogue = null;        // the answer of video-catalogue, read once per open
   let catalogueOpen = false;
@@ -113,13 +119,22 @@ export function createCaptionReview(env) {
   let mediaPreview = null;     // the answer of video-media-find without confirm: the words and the sources a search would use
   let mediaFound = null;       // the answer of video-media-find with confirm: the candidates per slot
   let mediaFetched = null;     // the answer of video-media-fetch-picks
+  let audioApproval = null;    // the answer of video-audio-approve: the set of sounds to read, or the approval
+  let soundTyped = { music: "", sfx: "" };      // the words typed for a search of each kind of sound
+  let soundFind = null;        // the answer of audio-find: the words that would go (confirmed false) or the candidates (confirmed true)
+  let soundStep = null;        // {candidate, fetch: the answer of audio-fetch, keep: the answer of audio-keep without confirm}
+  let soundUrl = null;         // the blob URL of the listen copy of the fetched sound
   let mediaApproval = null;    // the answer of video-media-approve without a hash: the set to read
   let webPreview = null;       // the answer of video-media-websearch without confirm: the words that would go to the model's web search
   let explainPreview = null;   // the answer of video-media-scan-explain without confirm: the text that would go to the model that explains it, and which model
   let ownInfo = {};            // slot -> the answer of video-media-approve-asset without confirm: the warning, the host, the page and the claim of a file found on the web
   let mediaLine = "";          // a plain line about the media set
+  let reviseText = "";         // the person's words for a revision of the director's last proposal (VQ-P8e)
   let mediaProblem = "";       // the sentence for search words the page can tell are wrong
   let sheetUrls = {};          // the name of a picture the renderer made -> its blob URL
+  let lookUrls = {};           // VQ-P10b: the name of a look still -> its blob URL (this computer's own page only)
+  let lookLine = "";           // a plain line about the look stills (why they are not shown)
+  let lookSkipped = [];        // the cutaways the last press drew no still for, [{slot, message}]: the shape of the media step's own `skipped`
   let wordsTyped = {};         // slot -> {search, want} as typed
   let layoutExtra = { show: "", search: "", want: "image" };      // the extra fields of a layout the person adds
   let generation = 0;          // changes at every open and close: an answer of an earlier one is dropped
@@ -131,9 +146,82 @@ export function createCaptionReview(env) {
   const project = () => env.project;
   const editable = () => Boolean(data) && canEdit(modeNow()) && may("captions-edit");
 
+  function revokeDraft() {
+    if (draftUrl) URL.revokeObjectURL(draftUrl);
+    draftUrl = "";
+    draftSha = "";
+  }
+
+  async function loadDraft(mine) {
+    draftLine_ = "";
+    revokeDraft();
+    if (!data || modeNow() !== "draft" || !data.draft) return;
+    sawDraft = true;
+    if (!loopback()) {
+      draftLine_ = DRAFT_LAN;
+      return;
+    }
+    if (!may("video-watch")) return;
+    try {
+      const blob = await env.api.videoWatch(project(), task, { signal: control ? control.signal : undefined });
+      if (mine !== generation) return;
+      const sha = await blobSha256(blob);
+      if (mine !== generation) return;
+      draftSha = sha;
+      draftUrl = URL.createObjectURL(blob);
+    } catch (e) {
+      if (mine === generation) draftLine_ = failureText(e);
+    }
+  }
+
   function revokeStill() {
     if (stillUrl) URL.revokeObjectURL(stillUrl);
     stillUrl = "";
+  }
+
+  function revokeLooks() {
+    for (const url of Object.values(lookUrls)) URL.revokeObjectURL(url);
+    lookUrls = {};
+  }
+
+  /** Load the look stills the view lists, once each, as blob addresses: this computer's own page only, and only what the record under the current still lists. A failure leaves the names. */
+  async function loadLooks(mine) {
+    lookLine = "";
+    const stills = looksView(data && data.view).stills;
+    if (!stills) {
+      revokeLooks();
+      return;
+    }
+    if (!loopback()) {
+      lookLine = LAN_MEDIA;
+      return;
+    }
+    if (!may("video-look-still-file")) return;
+    const wanted = new Set([...Object.values(stills.looks), ...Object.values(stills.slots)]);
+    for (const name of Object.keys(lookUrls)) {
+      if (!wanted.has(name)) {
+        URL.revokeObjectURL(lookUrls[name]);
+        delete lookUrls[name];
+      }
+    }
+    await Promise.all([...wanted].filter((name) => !lookUrls[name]).map(async (name) => {
+      try {
+        const blob = await env.api.videoLookStillFile(project(), task, name, { signal: control ? control.signal : undefined });
+        if (mine !== generation) return;
+        lookUrls[name] = URL.createObjectURL(blob);
+      } catch (e) {
+        if (mine === generation) lookLine = failureText(e);
+      }
+    }));
+  }
+
+  /** Draw the looks on the still of the recording and on the cutaways' pictures (a job; it starts containers), then read the review again so that the stills are listed and shown. */
+  function showLooks() {
+    return mediaStep(() => env.api.videoLookStills(project(), task), true, async (result) => {
+      lookSkipped = result && Array.isArray(result.skipped) ? result.skipped : [];
+      busy = false;
+      await read(true);
+    });
   }
 
   function revokeSheets() {
@@ -142,11 +230,16 @@ export function createCaptionReview(env) {
   }
 
   function cleanup() {
+    revokeDraft();
     generation += 1;
     if (control) control.abort();
     control = null;
     revokeStill();
     revokeSheets();
+    revokeLooks();
+    dropListen();
+    soundFind = null;
+    soundStep = null;
     busy = false;
   }
 
@@ -163,6 +256,7 @@ export function createCaptionReview(env) {
   function button(label, onClick, options = {}) {
     const b = h("button", { class: `pui-btn pui-surface pui-outline wb-small-button wb-cr-button${options.extra ? ` ${options.extra}` : ""}`, type: "button", text: label });
     b.disabled = Boolean(options.disabled) || (busy && !options.always);
+    if (options.name) b.setAttribute("aria-label", options.name);      // the name a screen reader says, when the visible label alone does not say what it is for
     if (busy && options.busyLabel) b.setAttribute("aria-busy", "true");
     b.addEventListener("click", onClick);
     if (options.key) refs.set(options.key, b);
@@ -217,6 +311,8 @@ export function createCaptionReview(env) {
       }
       revokeStill();
       await loadStill(mine);
+      await loadLooks(mine);
+      await loadDraft(mine);
     } catch (e) {
       if (mine !== generation) return;
       data = null;
@@ -256,6 +352,7 @@ export function createCaptionReview(env) {
       await env.api.captionsEdit(project(), task, data.view.revision, list);
       if (mine !== generation) return;
       edited = true;
+      audioApproval = null;      // an edit may have changed the sounds: the approval is read again
       addFor = null;
       catalogueOpen = false;
       formProblem = "";
@@ -318,6 +415,79 @@ export function createCaptionReview(env) {
       return;
     }
     draw();
+  }
+
+  /** "Render it": the word on this draft (read its hash, approve exactly it), then the question's answer and the run. Each step is a call of its own, and the service decides each. */
+  async function renderIt() {
+    if (busy || modeNow() !== "draft" || !may("video-draft-approve") || !may("answer") || !may("video-run") || !loopback()) return;
+    const mine = generation;
+    busy = true;
+    failure = "";
+    notice = "";
+    draw();
+    let ok = false;
+    try {
+      if (!draftSha) {      // the page could not tell which draft is on screen: it approves nothing
+        failure = "This page could not read the draft it shows, so it cannot approve it.";
+        busy = false;
+        draw();
+        return;
+      }
+      await env.api.videoDraftApprove(project(), task, draftSha);      // exactly the bytes that were shown, never a hash read again at the click
+      if (mine !== generation) return;
+      const listed = await env.api.pending(project());
+      const rows = Array.isArray(listed) ? listed : (listed && Array.isArray(listed.pending) ? listed.pending : []);
+      let row = null;
+      let asked = false;
+      for (const r of rows.filter((x) => x && x.task_id === task && x.kind === "question")) {      // the question of the draft that was approved, never the first open question
+        asked = true;
+        const whole = await env.api.pendingItem(project(), r.id);
+        if (mine !== generation) return;
+        if (whole && whole.payload && whole.payload.draft_sha256 === draftSha) {
+          row = r;
+          break;
+        }
+      }
+      if (mine !== generation) return;
+      if (!row) {
+        notice = asked ? DRAFT_STALE_LINE : NO_REVIEW;      // no open question names this draft: nothing is answered, and the current draft is loaded below
+      } else {
+        await env.api.answer(project(), row.id, "continue");
+        if (mine !== generation) return;
+        const job = await runJob(() => env.api.videoRun(project(), task));
+        if (mine !== generation) return;
+        notice = resultText(job);
+        ok = resultOk(job);
+      }
+    } catch (e) {
+      if (mine !== generation) return;
+      failure = failureText(e);
+      if (/stale_hash|draft_changed|draft_missing/.test(failure)) {      // a newer draft (or none) than the one on screen: say so and show what is there now
+        notice = DRAFT_STALE_LINE;
+        failure = "";
+      }
+    }
+    busy = false;
+    if (env.refresh) await env.refresh();
+    if (mine !== generation) return;
+    if (ok) {
+      close();
+      return;
+    }
+    await read(true);
+  }
+
+  function draftSection() {
+    if (modeNow() !== "draft" || !data || !data.draft) return null;
+    const parts = [];
+    if (draftUrl) {
+      parts.push(h("video", { class: "wb-cr-draft", controls: "", playsinline: "", src: draftUrl, "aria-label": DRAFT_LABEL }),
+        h("p", { class: "wb-steps-note wb-cr-note wb-cr-draft-label", text: DRAFT_LABEL }));
+      const facts = draftLine(data.draft);
+      if (facts) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: facts }));
+    }
+    if (draftLine_) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: draftLine_ }));
+    return section("Draft", ...parts);
   }
 
   async function renderAgain() {
@@ -590,11 +760,168 @@ export function createCaptionReview(env) {
       }
       box.append(ul);
     }
+    box.append(...slotLookParts(view, s));      // after the search and the candidates, so what a person types first stays first
     return box;
+  }
+
+  /** The look a cutaway takes (VQ-P10b): the line that says which look its words are predicted to have, the switch "Follow the look" and, when the stills are drawn, the picture as graded. */
+  function slotLookParts(view, s) {
+    const looks = looksView(view);
+    const name = s.look ? (looks.available.find((a) => a.id === s.look) || { name: s.look }).name : "";
+    const parts = [h("p", { class: "wb-cr-line wb-cr-slot-look", text: name ? `Look on these words: ${name}` : "No look on these words" })];
+    const graded = looks.stills && looks.stills.slots[s.slot];
+    if (graded && lookUrls[graded]) parts.push(h("img", { class: "wb-cr-still wb-cr-look-still wb-cr-slot-still", src: lookUrls[graded], alt: `The picture of ${s.slot} with the look ${name}` }));
+    if (editable()) {
+      const box = h("input", { type: "checkbox", class: "wb-cr-follow", "aria-label": `Follow the look for ${s.slot}` });
+      box.checked = s.follow === true;
+      box.disabled = busy;
+      box.addEventListener("change", () => sendEdit(slotGradeEdit(s.slot, !s.follow)));
+      parts.push(h("label", { class: "wb-cr-label" }, box, " Follow the look"));
+    }
+    return parts;
   }
 
   function sheetImage(name, alt) {
     return sheetUrls[name] ? h("img", { class: "wb-cr-still wb-cr-sheet", src: sheetUrls[name], alt }) : null;
+  }
+
+  function pickOf(label, current, choices, onPick) {
+    const select = h("select", { class: "wb-select wb-cr-field", "aria-label": label }, h("option", { value: "" }, "none"), ...choices.map((i) => h("option", { value: i.id }, i.id)));
+    select.value = choices.some((i) => i.id === current) ? current : "";
+    select.disabled = busy;
+    select.addEventListener("change", () => onPick(select.value));
+    return h("label", { class: "wb-cr-label" }, label, select);
+  }
+
+  function readSounds() {
+    return mediaStep(() => env.api.videoAudioApprove(project(), task), false, async (result) => { audioApproval = result; });
+  }
+
+  function approveSounds() {
+    const read = audioApproval;
+    return mediaStep(() => env.api.videoAudioApprove(project(), task, read.sha256), false, async (result) => {
+      audioApproval = result && result.approved ? Object.assign({}, result, { set: read.set, needed: true }) : result;
+      mediaLine = result && result.approved ? "The sounds are approved." : "";
+    });
+  }
+
+  function dropListen() {
+    if (soundUrl) URL.revokeObjectURL(soundUrl);
+    soundUrl = null;
+  }
+
+  function findSound(kind, confirm) {
+    const words = soundTyped[kind].trim();
+    if (!words) return Promise.resolve();
+    return mediaStep(() => env.api.audioFind(project(), kind, words, confirm), true, async (result) => {
+      if (confirm) { dropListen(); soundStep = null; }
+      soundFind = result;
+      mediaLine = result.message || "";
+    });
+  }
+
+  function fetchSound(candidate, confirm) {
+    return mediaStep(() => env.api.audioFetch(project(), soundFind.find, candidate, confirm), true, async (result, mine) => {
+      dropListen();
+      soundStep = { candidate, fetch: result, keep: null };
+      mediaLine = result.message || "";
+      if (confirm && result.listen && may("audio-listen-file")) {
+        const blob = await env.api.audioListenFile(project(), result.listen, { signal: control ? control.signal : undefined });
+        if (mine !== generation) return;
+        soundUrl = URL.createObjectURL(blob);
+      }
+    });
+  }
+
+  function keepSound(candidate, confirm) {
+    return mediaStep(() => env.api.audioKeep(project(), soundFind.find, candidate, "", confirm), false, async (result) => {
+      if (confirm) {
+        dropListen();
+        soundStep = null;
+        soundFind = null;
+        mediaLine = result && result.replayed ? "That sound was already in the library." : "The sound is kept in the library.";
+        await read(true);
+      } else {
+        soundStep = Object.assign({}, soundStep, { keep: result });
+      }
+    });
+  }
+
+  /** The search of one kind of sound on the internet (VQ-P5-3b): words, a preview of what would be sent, the candidates with the warning of their source, Listen and Keep. */
+  function soundSearchParts(kind, label) {
+    const parts = [];
+    const input = h("input", { class: "wb-input wb-cr-field", type: "text", maxlength: "80", "aria-label": `Words to search ${label} online`, value: soundTyped[kind] });
+    input.disabled = busy;
+    input.addEventListener("input", () => { soundTyped[kind] = input.value; });
+    parts.push(h("label", { class: "wb-cr-label" }, `Find ${label} online`, input));
+    const actions = h("div", { class: "wb-cr-actions" }, button(`Find ${label}`, () => findSound(kind, false)));
+    if (soundFind && soundFind.confirmed === false && soundFind.kind === kind) actions.append(button("Send the words and search", () => findSound(kind, true)));
+    parts.push(actions);
+    if (soundFind && soundFind.kind === kind) {
+      if (soundFind.confirmed === false) parts.push(h("p", { class: "wb-cr-line wb-cr-media-words", text: soundFind.message || "" }));
+      for (const w of soundWarnings(soundFind.warnings)) parts.push(h("p", { class: "wb-cr-line wb-cr-warning", role: "note", text: w }));
+      for (const line of soundRefusals(soundFind.refused)) parts.push(h("p", { class: "wb-cr-line wb-cr-problem", role: "note", text: line }));      // a source that did not answer, in words
+      const list = Array.isArray(soundFind.candidates) ? soundFind.candidates : [];
+      if (soundFind.confirmed === true && !list.length) parts.push(h("p", { class: "wb-cr-line", text: "Nothing usable was found for those words." }));
+      if (list.length) {
+        const ul = h("ul", { class: "wb-cr-list", "aria-label": `Sounds found for ${label}` });
+        for (const c of list) {
+          const li = h("li", { class: "wb-cr-item wb-cr-candidate" }, h("p", { class: "wb-cr-line", text: soundCandidateLine(c) }));
+          if (typeof c.page === "string" && c.page) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-page", text: `Page: ${c.page}` }));      // text, never a link
+          li.append(h("div", { class: "wb-cr-actions" }, button("Listen", () => fetchSound(c.candidate, false))));
+          if (soundStep && soundStep.candidate === c.candidate) {
+            const f = soundStep.fetch || {};
+            if (f.message) li.append(h("p", { class: "wb-steps-note wb-cr-note", text: f.message }));
+            for (const w of soundWarnings(f.warnings)) li.append(h("p", { class: "wb-cr-line wb-cr-warning", role: "note", text: w }));
+            if (f.fetched === false) li.append(h("div", { class: "wb-cr-actions" }, button("Download to listen", () => fetchSound(c.candidate, true))));
+            if (f.fetched === true) {
+              if (soundUrl) li.append(h("audio", { class: "wb-cr-audio", controls: "", src: soundUrl, "aria-label": `Listen to ${c.candidate}` }));
+              li.append(h("div", { class: "wb-cr-actions" }, button("Keep", () => keepSound(c.candidate, false))));
+            }
+            const k = soundStep.keep;
+            if (k && k.preview) {
+              li.append(h("p", { class: "wb-cr-line", text: `It would be kept as ${k.preview.id}, ${k.preview.licence}.` }));
+              if (k.preview.credit) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-credit", text: `Credit: ${k.preview.credit}` }));
+              if (typeof k.warning === "string" && k.warning) li.append(h("p", { class: "wb-cr-line wb-cr-warning", role: "note", text: k.warning }));
+              li.append(h("div", { class: "wb-cr-actions" }, button("Keep this sound", () => keepSound(c.candidate, true))));
+            }
+          }
+          ul.append(li);
+        }
+        parts.push(ul);
+      }
+    }
+    return parts;
+  }
+
+  function soundSection(view) {
+    if (!mediaMay("video-audio-approve")) return null;
+    if (!loopback()) return section("Sound", h("p", { class: "wb-steps-note wb-cr-note", text: SOUND_LAN }));      // the choice and the approval of sounds are never taken over the local network: no picker is drawn
+    const s = soundView(view.audio);
+    const searchParts = () => (mediaMay("audio-find") ? [...soundSearchParts("music", "music"), ...soundSearchParts("sfx", "sound effects")] : []);
+    const parts = [h("p", { class: "wb-steps-note wb-cr-note", text: "Music and sound effects come from your own library. A search on the internet sends nothing until you confirm the words." })];
+    if (data && data.audio_starter) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: data.audio_starter }));      // the one line that names the command that fetches the starter sounds (text, never HTML)
+    if (!s.music.length && !s.effects.length) {
+      parts.push(h("p", { class: "wb-cr-line", text: "Your audio library is empty." }), h("p", { class: "wb-steps-note wb-cr-note", text: importLine(data && data.audio_import) }));
+      parts.push(...searchParts());
+      return section("Sound", ...parts);
+    }
+    parts.push(pickOf("Music under the speech", s.bed ? s.bed.item : "", s.music, (item) => sendEdit(audioBedEdit(item))));
+    for (const e of s.events) parts.push(pickOf(`Sound effect at each ${e.event}`, e.item, s.effects, (item) => sendEdit(audioEventEdit(e.event, item))));
+    for (const r of s.sfx) {
+      const where = r.word !== null ? `word ${r.word}` : `beat ${r.beat}`;
+      parts.push(h("p", { class: "wb-cr-line", text: `Added effect ${r.id}: ${r.item} at ${where}${r.lost ? " (its place is gone)" : ""}${r.missing ? " (not in the library any more)" : ""}` }),
+        h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(audioSfxRemoveEdit(r.id)))));
+    }
+    const chosen = Boolean(s.bed) || s.events.some((e) => e.item) || s.sfx.length > 0;
+    parts.push(...searchParts());
+    parts.push(h("div", { class: "wb-cr-actions" }, button("Read the sounds", readSounds, { disabled: !chosen })));
+    if (audioApproval && audioApproval.needed) {
+      parts.push(h("p", { class: "wb-cr-line", text: audioApproval.approved ? "These sounds are approved." : `These sounds have the hash ${audioApproval.sha256}.` }));
+      for (const line of Array.isArray(audioApproval.lines) ? audioApproval.lines : []) if (typeof line === "string") parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: line }));      // the person's own words, drawn as text
+      if (!audioApproval.approved) parts.push(h("div", { class: "wb-cr-actions" }, button("Approve these sounds", approveSounds)));
+    }
+    return section("Sound", ...parts);
   }
 
   function mediaSection(view) {
@@ -808,6 +1135,9 @@ export function createCaptionReview(env) {
       for (const a of view.animations) {
         const text = `${a.block} over words ${a.word_from} to ${a.word_to}${a.lost ? ", lost" : ""}${a.overlaps_beat ? overlapOf(view, a) : ""}`;
         const li = h("li", { class: "wb-cr-item" }, h("p", { class: "wb-cr-line", text }));
+        const made = director().items[a.id];      // VQ-P8e: a card the director proposed shows where its text comes from and why, as plain text
+        if (made && made.mark) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-mark", text: made.mark }));
+        if (made && made.why) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-why", text: made.why }));
         if (editable()) li.append(h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(removeAnimation(a.id)))));
         list.append(li);
       }
@@ -815,8 +1145,84 @@ export function createCaptionReview(env) {
     } else {
       parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: "No animation yet." }));
     }
+    parts.push(...directorParts());
     if (editable()) parts.push(addSection(view));
     return section("Animations", ...parts);
+  }
+
+  function director() {
+    return directorView(data && data.director);
+  }
+
+  /** The looks of the video (VQ-P10b): the look of the whole video, each look of the renderer with its picture once the stills are drawn and the buttons that apply it to the whole video or to the selected words,
+   *  and the spans of words that have a look of their own. Read-only: names and pictures, no button. */
+  function looksSection(view) {
+    const looks = looksView(view);
+    if (!looks.available.length) return null;
+    const nameOf = (id) => (looks.available.find((a) => a.id === id) || { name: id }).name;
+    const parts = [h("p", { class: "wb-cr-line wb-cr-look-video", text: looks.video ? `Whole video: ${nameOf(looks.video)}` : "Whole video: no look" })];
+    const ul = h("ul", { class: "wb-cr-list wb-cr-looks", "aria-label": "Looks" });
+    for (const a of looks.available) {
+      const li = h("li", { class: "wb-cr-item wb-cr-look" }, h("p", { class: "wb-cr-line", text: a.name }));
+      const file = looks.stills && looks.stills.looks[a.id];
+      if (file && lookUrls[file]) li.append(h("img", { class: "wb-cr-still wb-cr-look-still", src: lookUrls[file], alt: `The still of the recording with the look ${a.name}` }));
+      if (editable()) {
+        li.append(h("div", { class: "wb-cr-actions" },
+          button("Whole video", () => sendEdit(gradeEdit(a.id)), { name: `Whole video: ${a.name}` }),
+          button("Selected words", () => sendEdit(gradeSpanEdit(a.id, sel)), { disabled: !sel, name: `Selected words: ${a.name}` })));
+      }
+      ul.append(li);
+    }
+    parts.push(ul);
+    if (editable() && !sel) parts.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-look-hint", text: "Select the words first, to put a look on them." }));      // why "Selected words" is disabled
+    if (editable() && looks.video) parts.push(h("div", { class: "wb-cr-actions" }, button("No look", () => sendEdit(clearGradeEdit()))));
+    if (looks.spans.length) {
+      const list = h("ul", { class: "wb-cr-list", "aria-label": "Looks over words" });
+      for (const span of looks.spans) {
+        const text = span.lost ? `${span.name}: Its words are gone: remove it.` : `${span.name}: ${wordsText(view.words, span.wordFrom, span.wordTo)}`;
+        const li = h("li", { class: "wb-cr-item wb-cr-look-span" }, h("p", { class: "wb-cr-line", text }));
+        const made = director().items[span.id];
+        if (made && made.mark) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-mark", text: made.mark }));
+        if (made && made.why) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-why", text: made.why }));
+        if (editable()) li.append(h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(removeGradeEdit(span.id)), { name: `Remove ${span.name}` })));
+        list.append(li);
+      }
+      parts.push(list);
+    }
+    if (!loopback()) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: LAN_MEDIA }));      // the stills are frames of the recording: this computer's own page only
+    else if (editable() && may("video-look-stills") && data.still !== null && data.still !== undefined) parts.push(h("div", { class: "wb-cr-actions" }, button("Show the looks on my frame", showLooks)));
+    if (lookLine && loopback()) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: lookLine }));
+    if (loopback()) for (const k of lookSkipped) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: `Slot ${k.slot}: ${k.message}` }));
+    return section("Look", ...parts);
+  }
+
+  /** The director's proposal (VQ-P8e): the button, said with what it sends and to whom; after a proposal, what could not be applied, the note that the skill is not proven, and a field for the person's words with
+   *  "Ask for changes". Only at the review, only when the service offers it and the page may call it. */
+  function directorParts() {
+    const view = director();
+    const out = [];
+    if (view.note) out.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-note", text: view.note }));
+    for (const line of view.notApplied) out.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-left", text: line }));
+    if (!(editable() && modeNow() === "review" && loopback() && view.available && may("video-direct"))) return out;
+    out.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-sent", text: view.sent }));
+    out.push(h("div", { class: "wb-cr-actions" }, button(view.button, () => proposeEdit(""))));
+    if (view.revisable) {
+      const field = h("input", { class: "wb-cr-director-field", type: "text", maxlength: "1000", "aria-label": "What to change" });
+      field.value = reviseText;
+      field.addEventListener("input", () => { reviseText = field.value; });
+      out.push(h("div", { class: "wb-cr-actions" }, field, button(view.reviseButton, () => proposeEdit(reviseText.trim()))));
+    }
+    return out;
+  }
+
+  /** Ask the director for the edit (or, with the person's words, for a revision of its last proposal): a job; its result says how many edits were applied, and the review is read again. */
+  function proposeEdit(words) {
+    return mediaStep(() => env.api.videoDirect(project(), task, words), true, async (result) => {
+      reviseText = "";
+      notice = result && typeof result.message === "string" ? result.message : "";
+      busy = false;
+      await read(true);
+    });
   }
 
   function addSection(view) {
@@ -962,7 +1368,14 @@ export function createCaptionReview(env) {
     const mode = modeNow();
     const foot = h("div", { class: "wb-cr-footer" });
     if (mode === "review" && may("answer") && may("video-run")) {
-      foot.append(button("Continue: render the video", continueVideo, { extra: "pui-solid pui-theme", busyLabel: true }));
+      foot.append(button("Continue", continueVideo, { extra: "pui-solid pui-theme", busyLabel: true }));
+    }
+    if (mode === "draft" && may("video-draft-approve") && may("answer") && may("video-run") && loopback()) {
+      foot.append(button("Render it", renderIt, { extra: "pui-solid pui-theme", busyLabel: true }));
+    }
+    if (sawDraft && edited && mode !== "draft") {
+      foot.append(h("p", { class: "wb-steps-note wb-cr-note", text: DRAFT_AGAIN_LINE }));
+      if (may("video-run")) foot.append(button("Make a new draft", renderAgain, { busyLabel: true }));
     }
     if (mode === "gate" && edited) {
       foot.append(h("p", { class: "wb-steps-note wb-cr-note", text: GATE_LINE }));
@@ -986,7 +1399,7 @@ export function createCaptionReview(env) {
       if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));
       if (failure) parts.push(h("p", { class: "notice pui-soft pui-error wb-notice-card", role: "alert", text: failure }));
       const still = stillSection();
-      for (const piece of [still, wordsSection(view), retakesSection(view), beatsSection(view), animationsSection(view), mediaSection(view), fixedSection(view)]) if (piece) parts.push(piece);
+      for (const piece of [draftSection(), still, wordsSection(view), retakesSection(view), beatsSection(view), animationsSection(view), looksSection(view), mediaSection(view), soundSection(view), fixedSection(view)]) if (piece) parts.push(piece);
     }
     if (!data) {
       if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));
@@ -1011,6 +1424,7 @@ export function createCaptionReview(env) {
       sel = null;
       fieldText = null;
       edited = false;
+      sawDraft = false;
       notice = "";
       failure = "";
       stillLine = "";
@@ -1029,6 +1443,8 @@ export function createCaptionReview(env) {
       mediaLine = "";
       mediaProblem = "";
       wordsTyped = {};
+      revokeLooks();
+      lookLine = "";
       layoutExtra = { show: "", search: "", want: "image" };
       loading = true;
       draw();

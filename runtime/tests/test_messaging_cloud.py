@@ -62,6 +62,16 @@ def test_a_drive_link_from_a_sender_with_the_group_is_fetched_then_the_post_list
     assert keys(w)[-1] == "VID_REVIEW_WORDS" and w.calls[-1] == "video-phone-start", "the recording goes on as one sent as a file does"
 
 
+def test_the_first_video_started_from_a_link_gets_the_recording_checklist_once(phone, fetched):
+    w = phone
+    w.say(LINK)
+    w.say("1")
+    assert keys(w) == ["VID_CLOUD_FETCHING", "VID_RECEIVED", "VID_PICK_POST", "VID_CHECKLIST_MESSAGE", "VID_REVIEW_WORDS"]      # VQ-P10c: the one place both paths start a video
+    w.say(LINK)
+    w.say("1")
+    assert keys(w).count("VID_CHECKLIST_MESSAGE") == 1
+
+
 def test_two_posts_are_listed_in_order_and_a_number_starts_one(phone, fetched):
     w = phone
     second_post(w)

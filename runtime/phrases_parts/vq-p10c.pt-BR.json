@@ -1,0 +1,12 @@
+{
+  "package": "vq-p10c",
+  "table": {
+    "VID_CHECKLIST_FACE": "Rosto no centro do quadro: o zoom e os cards se posicionam a partir do rosto, e um rosto no canto perde espaço para eles.",
+    "VID_CHECKLIST_HANDS": "Mãos acima do peito: logo abaixo do rosto fica a faixa das legendas, e gestos ali disputam com o texto.",
+    "VID_CHECKLIST_BACKGROUND": "Fundo simples logo atrás da cabeça: cards e legendas entram por cima do fundo, e prateleiras cheias competem com eles.",
+    "VID_CHECKLIST_LIGHT": "Luz forte de frente para o rosto: um rosto escuro fica ainda mais escuro com um filtro de cor e com a compressão das redes.",
+    "VID_CHECKLIST_TITLE": "Antes de gravar",
+    "VID_CHECKLIST_ADVICE": "Conselhos para o vídeo final: nada aqui é conferido nem recusado.",
+    "VID_CHECKLIST_MESSAGE": "Antes da sua próxima gravação, {count} coisas para conferir para o vídeo final (só conselhos: nada é conferido nem recusado):\n{items}"
+  }
+}

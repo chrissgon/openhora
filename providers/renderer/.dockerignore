@@ -15,6 +15,7 @@
 !_align.py
 !_asset_sheet.py
 !_assets.py
+!_audio.py
 !_blocks.py
 !_cdp.py
 !_edl.py
@@ -25,6 +26,7 @@
 !_hf_port.py
 !_layout.py
 !_lint.py
+!_lut_grade.py
 !_media.py
 !_output.py
 !_payload.py

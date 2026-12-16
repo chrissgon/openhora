@@ -6,6 +6,12 @@ export const POST_PATH = /^docs\/marketing\/content\/[a-z0-9][a-z0-9.-]*\.md$/; 
 export const MAX_BYTES = 1073741824;                                                  // = runtime/media.py MEDIA_MAX_BYTES
 export const LIST_MAX = 10;
 
+/** VQ-P10c: whether the recording checklist starts open: true while no recording of the media list has a task (no video started yet), false once one has; null when there is no list to read. */
+export function checklistOpen(media) {
+  if (!media || typeof media !== "object" || !Array.isArray(media.recordings)) return null;
+  return !media.recordings.some((row) => row && row.task !== null && row.task !== undefined);
+}
+
 /** The `path` of every row of an `artifacts` answer that is a post, sorted; [] for anything else. */
 export function postChoices(artifacts) {
   const rows = artifacts && Array.isArray(artifacts.artifacts) ? artifacts.artifacts : [];
@@ -17,6 +23,7 @@ export const STATE_TEXT = Object.freeze({
   ready: "Ready to run.",
   running: "Working: transcribing, cutting or rendering.",
   review: "Waiting for you: check the captions.",
+  draft: "Waiting for you: look at the draft.",
   deliver: "Waiting for you: approve the delivery.",
   waiting: "Waiting for you.",
   done: "Delivered.",
@@ -41,7 +48,7 @@ export function stateOf(record, pendingRows) {
   if (row.task_state === "waiting") {
     const held = (Array.isArray(pendingRows) ? pendingRows : []).find((p) => p && p.task_id === row.task);
     if (held && held.kind === "effect") return "deliver";
-    if (held && held.kind === "question") return "review";
+    if (held && held.kind === "question") return held.title === "Look at the draft" ? "draft" : "review";
     return "waiting";
   }
   if (row.task_state === "done") return "finished";

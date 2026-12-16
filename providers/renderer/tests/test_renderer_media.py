@@ -13,6 +13,7 @@ import pytest
 import renderer_kit as K
 import _media
 from _text import Refusal
+from _vocab import load_data
 
 GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden")
 FACE = {"cx": 540, "cy": 900, "w": 600, "h": 560}
@@ -20,8 +21,11 @@ needs_ffmpeg = pytest.mark.skipif(not K.HAVE_FFMPEG, reason=K.SKIP_MEDIA)
 INSTAGRAM = json.loads(K.INSTAGRAM.read_text())
 
 
+MIX = {"mix_file": "mix.wav", "loudness": {"integrated_lufs": -14, "true_peak_db": -1, "aac_margin_db": 0.5, "lra": 11}, "measured": {"input_i": -22.4, "input_tp": -3.1, "input_lra": 5.2, "input_thresh": -33.0, "target_offset": 0.4}}      # the sound of a plan with sound: the WAV pass A wrote, the master's target and what pass B measured
+
+
 def plain_plan():
-    return {"src": "/in/recording", "fps": 30, "size": [1080, 1920], "has_audio": True, "src_matrix": "bt709", "kept": [[25, 94], [121, 226], [249, 306]],
+    return {"audio": MIX, "src": "/in/recording", "fps": 30, "size": [1080, 1920], "has_audio": True, "src_matrix": "bt709", "kept": [[25, 94], [121, 226], [249, 306]],
             "layers": ["beat", "caption"], "frames_dir": "frames", "pips": [], "pip_size": 380, "out_frames": 231, "max_bytes": 300000000,
             "out_name": "out.mp4", "zoom": {"mode": "alternate", "factor": 1.1, "push_in": 0.02, "anchor_y": 0.25}, "face": FACE, "anchor": (540.0, 760.0), "fade": 0.015}
 
@@ -45,14 +49,55 @@ def test_a_resolved_plan_gives_exactly_this_argv(name, make):
     assert argv == json.load(open(path))
 
 
+def effects_plan(audio=False):
+    """VQ-P10a part 0: three kept ranges (69, 105 and 57 frames) with a colour effect of each kind, in the shape `_edl.range_effects` returns; mono and tint share frames."""
+    plan = plain_plan()
+    plan["has_audio"] = audio
+    plan["effects"] = {
+        0: {"first": 0, "frames": 69, "punches": [], "grades": [{"kind": "mono", "a": 5, "b": 25, "alphas": None, "alpha": None, "color": None},
+                                                                {"kind": "tint", "a": 10, "b": 20, "alphas": None, "alpha": 0.35, "color": "#203040"}]},
+        1: {"first": 69, "frames": 105, "punches": [(10, 40, 1.2)], "grades": [{"kind": "flash", "a": 3, "b": 6, "alphas": [0.85, 0.6, 0.3], "alpha": None, "color": None}]},
+        2: {"first": 174, "frames": 57, "punches": [], "grades": [{"kind": "dip", "a": 54, "b": 57, "alphas": [0.3, 0.6, 0.9], "alpha": None, "color": None}]}}
+    return plan
+
+
+def effects_audio_plan():
+    return effects_plan(audio=True)
+
+
+def effects_draft_plan():
+    plan = effects_plan()
+    plan["draft"] = _media.draft_plan(_media.draft_settings(load_data()))
+    return plan
+
+
+def golden_check(name, argv):
+    path = os.path.join(GOLDEN, name + ".json")
+    if os.environ.get("UPDATE_GOLDEN") == "1":
+        with open(path, "w") as fh:
+            json.dump(argv, fh, indent=1)
+            fh.write("\n")
+    assert argv == json.load(open(path))
+
+
+@pytest.mark.parametrize("name, make", [("compose-effects", effects_plan), ("compose-effects-audio", effects_audio_plan), ("compose-draft-effects", effects_draft_plan)])
+def test_a_plan_with_effects_gives_exactly_this_argv_frozen_before_the_looks(name, make):
+    """VQ-P10a part 0: frozen on the code before the looks, so that a look in `base_graph` provably leaves every range it does not touch byte for byte."""
+    golden_check(name, _media.compose_argv("/usr/bin/ffmpeg", make()))
+
+
+def test_the_still_argv_is_this_one_before_the_looks():
+    golden_check("still-plain", _media.still_argv("/usr/bin/ffmpeg", "/in/recording", 1.5, (1080, 1920), "bt709", "still.png"))
+
+
 def test_the_encoder_thread_count_is_pinned_so_the_bytes_do_not_depend_on_the_machine():
     """x264's output depends on its thread count, and its automatic count follows the cores the machine shows: a pinned count is what
-    makes the same render the same bytes on another machine (measured: identical under a 4 and an 8 CPU limit on arm64; four slice threads since frame threads differed on amd64, 2026-11-09)."""
+    makes the same render the same bytes on another machine (measured: identical under a 4 and an 8 CPU limit on arm64; one thread since frame threads differed on amd64, 2026-11-09, and sliced threads differed under load, 2026-12-16)."""
     for make in (plain_plan, pip_plan):
         argv = _media.compose_argv("ffmpeg", make())
         i = argv.index("libx264")
-        assert argv[i + 1:i + 3] == ["-threads", "4"] and argv.count("-threads") == 2      # the encoder's and the decoder's, four each
-        assert argv[argv.index("-x264-params") + 1] == _media.X264_PARAMS == "threads=4:lookahead_threads=1:sliced-threads=1"      # slice threads, not frame threads
+        assert argv[i + 1:i + 3] == ["-threads", "1"] and argv.count("-threads") == 2      # the encoder's (one) and the decoder's (four)
+        assert argv[argv.index("-x264-params") + 1] == _media.X264_PARAMS == "threads=1:lookahead_threads=1:sliced-threads=0"      # one thread: no frame threads, no slice threads
         assert argv[argv.index("-threads") + 1] == "4"      # the decoder's, before -i
         assert argv[argv.index("-filter_complex_threads") + 1] == "4" and argv[argv.index("-filter_threads") + 1] == "4"
         graph = argv[argv.index("-filter_complex") + 1]
@@ -104,7 +149,7 @@ def test_the_output_options_are_the_run_of_the_compose_argv_the_two_engines_shar
 
 def test_the_output_options_hold_the_pinned_encoder_and_the_bitexact_flags():
     options = _media.output_options(plain_plan())
-    assert options[options.index("-threads") + 1] == "4" and options[options.index("-x264-params") + 1] == _media.X264_PARAMS
+    assert options[options.index("-threads") + 1] == "1" and options[options.index("-x264-params") + 1] == _media.X264_PARAMS
     assert options[options.index("-crf") + 1] == "18"
     assert options[options.index("-frames:v") + 1] == "231" and options[options.index("-fs") + 1] == "300000000"
     for flag in ("+bitexact",):
@@ -115,7 +160,7 @@ def test_the_output_options_hold_the_pinned_encoder_and_the_bitexact_flags():
 def test_compose_keeps_its_shortest_and_the_output_options_default_is_the_sliced_x264():
     plan = plain_plan()
     options = _media.output_options(plan)
-    assert "-shortest" in options and options[options.index("-x264-params") + 1] == _media.X264_PARAMS     # the default is x264 on four slice threads since V3c-3
+    assert "-shortest" in options and options[options.index("-x264-params") + 1] == _media.X264_PARAMS     # the default is x264 on one thread since VQ-X264
     assert contains_run(_media.compose_argv("ffmpeg", plan), options)
 
 

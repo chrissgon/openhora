@@ -1,0 +1,21 @@
+{
+  "package": "vq-p5-3b",
+  "add": {
+    "mcp.CHANNEL_ARG": [
+      "audio-find",
+      "audio-fetch",
+      "audio-keep",
+      "audio-listen-file"
+    ],
+    "interpreter_coverage.INTERNAL": [
+      "audio-find",
+      "audio-fetch",
+      "audio-keep",
+      "audio-listen-file"
+    ],
+    "registry_rows.OFF_HOST": [
+      "audio-find",
+      "audio-fetch"
+    ]
+  }
+}

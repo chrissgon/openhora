@@ -70,7 +70,7 @@ def test_a_missing_or_unreadable_fetch_file_is_platform_not_ready(world):
     refused(world, "platform_not_ready")
 
 
-def test_the_committed_fetch_files_are_not_ready_so_nothing_is_fetched_before_a_person_fills_them():
+def test_a_committed_fetch_file_is_either_filled_and_approved_or_not_ready_so_nothing_is_fetched_before_a_person_fills_it():
     folder = K.PROVIDERS.parent / "shared" / "references" / "platforms"
     files = sorted(folder.glob("*.fetch.json"))
     assert files
@@ -82,7 +82,6 @@ def test_the_committed_fetch_files_are_not_ready_so_nothing_is_fetched_before_a_
         with pytest.raises(ytdlp.Refusal) as caught:
             ytdlp.load_fetch_file(str(path), name)
         assert caught.value.code == "platform_not_ready"
-    assert any(json.loads(p.read_text(encoding="utf-8"))["checked"] == "not checked" for p in files), "a platform still waits for its live run"
 
 
 def test_the_out_folder_must_be_a_private_folder_of_this_user_inside_a_reference_store(world, tmp_path):

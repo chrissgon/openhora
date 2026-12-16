@@ -126,26 +126,30 @@ function make(options = {}) {
   const o = { mode: "review", still: null, host: "127.0.0.1", pendings: [{ id: 41, kind: "question", task_id: 900 }], view: VIEW(), ...options };
   let revision = o.view.revision;
   const api = {
-    captionsRead: async (p, t) => { calls.push(["read", p, t]); return { task: t, media: "a1b2c3d4", mode: o.mode, still: o.still, view: { ...structuredClone(o.view), revision } }; },
+    captionsRead: async (p, t) => { calls.push(["read", p, t]); return { task: t, media: "a1b2c3d4", mode: o.mode, still: o.still, view: { ...structuredClone(o.view), revision }, ...(o.director ? { director: structuredClone(o.director) } : {}) }; },
     captionsEdit: async (p, t, rev, edits) => {
       calls.push(["edit", p, t, rev, edits]);
+      if (o.onEdit) o.onEdit(edits, o.view);
       if (o.refuse) throw Object.assign(new Error(o.refuse), { name: "ApiError", status: 409, word: "refused" });
       revision += 1;
       return { task: t, mode: o.mode, applied: 1, answered: false };
     },
     videoStill: async (p, t) => { calls.push(["still", p, t]); return new Blob(["png"], { type: "image/png" }); },
+    videoLookStills: async (p, t) => { calls.push(["looks", p, t]); if (o.drawn) o.view.looks.stills = structuredClone(o.drawn); return { job: "jl" }; },
+    videoLookStillFile: async (p, t, name) => { calls.push(["look-file", p, t, name]); return new Blob(["png"], { type: "image/png" }); },
     videoCatalogue: async (p) => { calls.push(["catalogue", p]); return structuredClone(CATALOGUE); },
     pending: async () => ({ pending: structuredClone(o.pendings) }),
     answer: async (p, id, text) => { calls.push(["answer", p, id, text]); return {}; },
     videoRun: async (p, t) => { calls.push(["run", p, t]); return { job: "j1" }; },
     pollJob: async (id) => { calls.push(["poll", id]); return { id, state: "done", result: o.runResult || { started: true } }; },
+    videoDirect: async (p, t, revise) => { calls.push(["direct", p, t, revise]); return { job: "jd" }; },
   };
   const refreshed = { n: 0 };
   const review = createCaptionReview({ api, project: "proj", entry: () => (o.allowed ? { permissions: { allowed: o.allowed } } : null), host: () => o.host,
     refresh: async () => { refreshed.n += 1; } });
   return { review, calls, refreshed, el: review.el, o };
 }
-const ALL = ["captions-read", "captions-edit", "video-catalogue", "video-still", "video-run", "answer"];
+const ALL = ["captions-read", "captions-edit", "video-catalogue", "video-still", "video-run", "answer", "video-direct"];
 const out = {};
 """
 
@@ -371,30 +375,86 @@ def test_add_an_animation_shows_the_catalogue_as_text_and_sends_one_animation_ed
     assert got["full"] == {"text": True, "uses": False}
 
 
+DIRECTOR = PRELUDE + r"""
+const HOSTILE = '<img src=x onerror="window.pwned=1">';
+const director = { available: true, button: "Propose the edit", revise_button: "Ask for changes", model: null, revisable: false, supervised_note: null,
+  sent: "Pressing this sends m-test, and that model's company, the words of your recording.", mark_labels: { spoken: "said in the video", own: "from your script", new: "new text" }, items: {}, not_applied: [] };
+const r = make({ director });
+await r.review.open(900, "review"); await settle();
+out.offered = { button: labels(r.el).includes("Propose the edit"), sent: textOf(byClass(r.el, "wb-cr-director-sent")[0]), revise: labels(r.el).includes("Ask for changes"), marks: byClass(r.el, "wb-cr-director-mark").length };
+click(btn(r.el, "Propose the edit")); await settle();
+out.pressed = r.calls.filter((c) => c[0] === "direct" || c[0] === "poll");
+// after a proposal: a mark and a reason beside the card the director made, as text; what was not applied; the note; the revision field
+const after = make({ director: { ...director, revisable: true, supervised_note: "This proposal comes from a skill that has no proven result yet. Read it with care.",
+  items: { a1: { mark: "spoken", why: HOSTILE } }, not_applied: [{ op: "animation", code: "figure_not_spoken", field: "params.text" }] } });
+await after.review.open(900, "review"); await settle();
+out.after = { mark: byClass(after.el, "wb-cr-director-mark").map(textOf), why: byClass(after.el, "wb-cr-director-why").map(textOf), left: byClass(after.el, "wb-cr-director-left").map(textOf),
+  note: byClass(after.el, "wb-cr-director-note").map(textOf), imgs: tag(after.el, "img").length, revise: labels(after.el).includes("Ask for changes"), field: tag(after.el, "input").filter((n) => n.attrs.class === "wb-cr-director-field").length };
+const field = tag(after.el, "input").find((n) => n.attrs.class === "wb-cr-director-field");
+type(field, "  make the card earlier  "); click(btn(after.el, "Ask for changes")); await settle();
+out.revision = after.calls.filter((c) => c[0] === "direct");
+// not offered: the service says no, a gate, no policy, the local network
+const no = make({ director: { ...director, available: false } });
+await no.review.open(900, "review"); await settle();
+const gate = make({ mode: "gate", director });
+await gate.review.open(900, "gate"); await settle();
+const policy = make({ director, allowed: ALL.filter((x) => x !== "video-direct") });
+await policy.review.open(900, "review"); await settle();
+const lan = make({ director, host: "192.168.0.7" });
+await lan.review.open(900, "review"); await settle();
+out.hidden = [no, gate, policy, lan].map((x) => labels(x.el).includes("Propose the edit"));
+console.log(JSON.stringify(out));
+"""
+
+
+def test_the_dialog_offers_the_directors_button_with_its_sentence_and_draws_marks_and_reasons_as_text(tmp_path):
+    got = run_node(tmp_path, DIRECTOR)
+    assert got["offered"] == {"button": True, "sent": "Pressing this sends m-test, and that model's company, the words of your recording.", "revise": False, "marks": 0}
+    assert got["pressed"] == [["direct", "proj", 900, ""], ["poll", "jd"]]
+    a = got["after"]
+    assert a["mark"] == ["said in the video"] and a["why"] == ['<img src=x onerror="window.pwned=1">'] and a["imgs"] == 0, "a reason is text, never markup"
+    assert a["left"] == ["animation: figure_not_spoken params.text"] and a["note"] == ["This proposal comes from a skill that has no proven result yet. Read it with care."]
+    assert a["revise"] is True and a["field"] == 1
+    assert got["revision"] == [["direct", "proj", 900, "make the card earlier"]]
+    assert got["hidden"] == [False, False, False, False], "not offered when the service says no, at a gate, without the policy or on the local network"
+
+
+def test_the_directors_view_keeps_only_strings_and_names_each_mark_with_the_services_label(tmp_path):
+    got = run_node(tmp_path, r"""
+import { directorView } from "@JS@/views/lobby-captions-model.js";
+const out = { none: directorView(null), bad: directorView({ available: "yes", items: { a1: 5, a2: { mark: "unknown", why: 7 } }, not_applied: [null, { op: 3 }, { op: "effect", code: "c" }] }),
+  good: directorView({ available: true, revisable: true, items: { a1: { mark: "own", why: "r" } }, mark_labels: { own: "from your script" } }) };
+console.log(JSON.stringify(out));
+""")
+    assert got["none"]["available"] is False and got["none"]["button"] == "Propose the edit" and got["none"]["items"] == {} and got["none"]["notApplied"] == []
+    assert got["bad"]["available"] is False and got["bad"]["items"] == {"a2": {"mark": "", "why": ""}} and got["bad"]["notApplied"] == ["effect: c"]
+    assert got["good"]["items"] == {"a1": {"mark": "from your script", "why": "r"}} and got["good"]["revisable"] is True
+
+
 FOOTER = PRELUDE + r"""
 // Continue: answer, then run, then poll, in that order, then close and refresh
 const a = make({ allowed: null });
 await a.review.open(900, "review"); await settle();
-click(btn(a.el, "Continue: render the video")); await settle();
+click(btn(a.el, "Continue")); await settle();
 out.continue = { order: a.calls.filter((c) => ["answer", "run", "poll"].includes(c[0])), refreshed: a.refreshed.n, open: a.el.open };
 // with no open review decision nothing is sent
 const none = make({ pendings: [{ id: 5, kind: "effect", task_id: 900 }, { id: 6, kind: "question", task_id: 901 }] });
 await none.review.open(900, "review"); await settle();
-click(btn(none.el, "Continue: render the video")); await settle();
+click(btn(none.el, "Continue")); await settle();
 out.none = { sent: none.calls.filter((c) => ["answer", "run", "poll"].includes(c[0])), text: textOf(byClass(none.el, "wb-cr-notice")[0]), open: none.el.open, noReview: NO_REVIEW };
 // a run that did not start keeps the dialog open with the sentence, and the list is refreshed
 const held = make();
 held.o.runResult = { started: false, reason: "no post file" };
 await held.review.open(900, "review"); await settle();
-click(btn(held.el, "Continue: render the video")); await settle();
+click(btn(held.el, "Continue")); await settle();
 out.held = { open: held.el.open, text: textOf(byClass(held.el, "wb-cr-notice")[0]), refreshed: held.refreshed.n };
 // mode gate: after an edit, the line and Render again; before an edit neither
 const g = make({ mode: "gate" });
 await g.review.open(900, "gate"); await settle();
-out.gateBefore = { labels: labels(g.el).filter((l) => ["Continue: render the video", "Render again"].includes(l)), line: textOf(g.el).includes(GATE_LINE) };
+out.gateBefore = { labels: labels(g.el).filter((l) => ["Continue", "Render again"].includes(l)), line: textOf(g.el).includes(GATE_LINE) };
 click(word(g.el, "a")); await settle();
 click(btn(g.el, "Save the word")); await settle();
-out.gateAfter = { labels: labels(g.el).filter((l) => ["Continue: render the video", "Render again"].includes(l)), line: textOf(g.el).includes(GATE_LINE) };
+out.gateAfter = { labels: labels(g.el).filter((l) => ["Continue", "Render again"].includes(l)), line: textOf(g.el).includes(GATE_LINE) };
 click(btn(g.el, "Render again")); await settle();
 out.render = g.calls.filter((c) => ["run", "poll"].includes(c[0]));
 out.gateLine = GATE_LINE;
@@ -435,7 +495,7 @@ out.askAgain = ask.calls.filter((c) => c[0] === "edit").length;
 const askContinue = make({ allowed: ALL.slice() });
 await askContinue.review.open(900, "review"); await settle();
 askContinue.o.allowed = ALL.filter((x) => x !== "answer");
-click(btn(askContinue.el, "Continue: render the video")); await settle();
+click(btn(askContinue.el, "Continue")); await settle();
 out.askContinue = askContinue.calls.filter((c) => ["answer", "run"].includes(c[0])).length;
 console.log(JSON.stringify(out));
 """
@@ -454,7 +514,7 @@ def test_continue_answers_then_runs_the_gate_offers_render_again_and_a_null_mode
     assert got["readOnly"]["labels"] == ["Close"] and got["readOnly"]["line"] is True and got["readOnly"]["words"] == 9, "a read-only review draws no button but Close and its words are plain text"
     assert got["winsLabels"] == ["Close"], "the service's mode wins over the one the page asked for"
     assert not any(l in got["noEdit"] for l in ("Cut it", "Keep it", "Remove", "Add an animation", "Drop the overlay", "Save the word")), "no edit control without captions-edit"
-    assert "Continue: render the video" in got["noEdit"], "Continue needs answer and video-run, not captions-edit"
+    assert "Continue" in got["noEdit"], "Continue needs answer and video-run, not captions-edit"
     assert got["noAnswer"] == [] and got["noRunReview"] == []
     assert got["noRun"] == {"labels": [], "continues": []}
     assert got["editOnly"] is True
@@ -577,3 +637,179 @@ def test_each_count_of_the_summary_line_is_singular_at_one_and_plural_otherwise(
     got = run_node(tmp_path, COUNTS)
     assert got == ["0 words, 0 edited, 0 retakes, 0 beats, 0 animations", "1 word, 1 edited, 1 retake, 1 beat, 1 animation",
                    "2 words, 2 edited, 2 retakes, 2 beats, 2 animations", "0 words, 0 edited, 0 retakes, 0 beats, 0 animations"]
+
+
+LOOKS_PRELUDE = PRELUDE + r"""
+import * as model from "@JS@/views/lobby-captions-model.js";
+const NAMES = ["Cool teal", "Warm daylight", "Mono clean", "Deep contrast", "Soft film", "Night blue", "Sun fade", "Clear steel", "Dusk rose", "Pale green", "Ink black"];
+const AVAILABLE = NAMES.map((name, i) => ({ id: `look-${i + 1}`, name }));
+const looksOf = (extra = {}) => ({ video: null, available: structuredClone(AVAILABLE), spans: [], stills: null, ...extra });
+const withLooks = (looks, extra = {}) => ({ ...VIEW(), looks, ...extra });
+const looksSec = (root) => byClass(root, "wb-cr-sec").find((sec) => textOf(sec).startsWith("Look"));
+const looksButtons = (root) => labels(looksSec(root));
+"""
+
+MODEL_LOOKS = LOOKS_PRELUDE + r"""
+const sel = { from: 2, to: 4 };
+out.edits = [model.gradeEdit("look-2"), model.clearGradeEdit(), model.gradeSpanEdit("look-3", sel), model.removeGradeEdit("g1"), model.slotGradeEdit("beat7", true), model.slotGradeEdit("beat7", false)];
+const name = "still-0123456789ab.png";
+out.shaped = model.looksView({ looks: { video: "look-1", available: [{ id: "look-1", name: "Cool teal" }, { id: "BAD ID", name: "x" }, { name: 5 }],
+  spans: [{ id: "g1", look: "look-2", word_from: 1, word_to: 3, lost: false }, { id: "g2", look: "look-3", word_from: null, word_to: null, lost: true }, { id: 4, look: "look-2" }, { id: "g3", look: "../x" }],
+  stills: { face: name, looks: { "look-1": name, "look-9": "raw.mp4", "../x": name }, slots: { beat7: name, beat8: "<img src=x>" } } } });
+out.empty = [model.looksView(null), model.looksView({}), model.looksView({ looks: { video: 5, available: "x", spans: {}, stills: { face: "raw.mp4" } } })];
+out.slotRows = model.stockSlots({ slots: [{ slot: "beat7", type: "image", follow: true, look: "look-2" }, { slot: "beat8", type: "image", follow: "yes", look: 5 }] }).map((s) => [s.follow, s.look]);
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_looks_builders_give_the_exact_edits_and_the_looks_view_keeps_only_closed_shapes(tmp_path):
+    got = run_node(tmp_path, MODEL_LOOKS)
+    assert got["edits"] == [{"op": "grade", "look": "look-2"}, {"op": "grade", "clear": True}, {"op": "grade", "look": "look-3", "word_from": 2, "word_to": 4},
+                            {"op": "grade", "id": "g1", "clear": True}, {"op": "slot_grade", "slot": "beat7", "follow": True}, {"op": "slot_grade", "slot": "beat7", "follow": False}]
+    name = "still-0123456789ab.png"
+    assert got["shaped"] == {"video": "look-1", "available": [{"id": "look-1", "name": "Cool teal"}],
+                             "spans": [{"id": "g1", "look": "look-2", "name": "look-2", "wordFrom": 1, "wordTo": 3, "lost": False},
+                                       {"id": "g2", "look": "look-3", "name": "look-3", "wordFrom": None, "wordTo": None, "lost": True}],
+                             "stills": {"face": name, "looks": {"look-1": name}, "slots": {"beat7": name}}}
+    assert got["empty"] == [{"video": None, "available": [], "spans": [], "stills": None}] * 3
+    assert got["slotRows"] == [[True, "look-2"], [False, None]]
+
+
+SECTION_LOOKS = LOOKS_PRELUDE + r"""
+// eleven names in the renderer's order, each with the two buttons; "Selected words" waits for a selection; the whole video line says "no look"
+const r = make({ view: withLooks(looksOf()) });
+await r.review.open(900, "review"); await settle();
+const sec = looksSec(r.el);
+out.names = byClass(sec, "wb-cr-look").map((li) => textOf(byClass(li, "wb-cr-line")[0]));
+out.video = textOf(byClass(sec, "wb-cr-look-video")[0]);
+out.noSelection = byClass(sec, "wb-cr-look").map((li) => tag(li, "button").map((b) => [textOf(b), Boolean(b.disabled)]))[0];
+out.buttons = looksButtons(r.el).filter((l) => !["Whole video", "Selected words"].includes(l));
+out.aria = tag(byClass(sec, "wb-cr-look")[0], "button").map((b) => b.attrs["aria-label"]);
+out.hint = byClass(sec, "wb-cr-look-hint").map(textOf);
+// one edit per click
+click(btn(byClass(looksSec(r.el), "wb-cr-look")[1], "Whole video")); await settle();
+click(word(r.el, "Lane")); click(btn(r.el, "One more word")); await settle();
+out.hintAfter = byClass(looksSec(r.el), "wb-cr-look-hint").length;
+out.afterSelect = tag(byClass(looksSec(r.el), "wb-cr-look")[2], "button").map((b) => [textOf(b), Boolean(b.disabled)]);
+click(btn(byClass(looksSec(r.el), "wb-cr-look")[2], "Selected words")); await settle();
+out.sent = r.calls.filter((c) => c[0] === "edit").map((c) => { if (c[4].length !== 1) throw new Error("one edit per call"); return [c[3], c[4][0]]; });
+
+// the video has a look: the line names it and "No look" clears it; a span lists its words and Remove sends its id
+const set = make({ view: withLooks(looksOf({ video: "look-4", spans: [{ id: "g1", look: "look-2", word_from: 0, word_to: 1, lost: false }, { id: "g2", look: "look-5", word_from: null, word_to: null, lost: true }] })),
+  director: { available: false, mark_labels: { spoken: "said in the video" }, items: { g1: { mark: "spoken", why: "The words speak of the sea." } }, not_applied: [] } });
+await set.review.open(900, "review"); await settle();
+const s2 = looksSec(set.el);
+out.set = { video: textOf(byClass(s2, "wb-cr-look-video")[0]), clear: looksButtons(set.el).includes("No look"), spans: byClass(s2, "wb-cr-look-span").map((li) => textOf(byClass(li, "wb-cr-line")[0])),
+  mark: byClass(byClass(s2, "wb-cr-look-span")[0], "wb-cr-director-mark").map(textOf), why: byClass(byClass(s2, "wb-cr-look-span")[0], "wb-cr-director-why").map(textOf) };
+out.removeNames = tag(byClass(s2, "wb-cr-look-span")[0], "button").map((b) => b.attrs["aria-label"]);
+click(btn(s2, "No look")); await settle();
+click(btn(byClass(looksSec(set.el), "wb-cr-look-span")[0], "Remove")); await settle();
+click(btn(byClass(looksSec(set.el), "wb-cr-look-span")[1], "Remove")); await settle();
+out.setSent = set.calls.filter((c) => c[0] === "edit").map((c) => c[4]);
+
+// read-only: names, no buttons at all in the section
+const ro = make({ mode: null, view: withLooks(looksOf({ video: "look-1", spans: [{ id: "g1", look: "look-2", word_from: 0, word_to: 1, lost: false }] })) });
+await ro.review.open(900, null); await settle();
+out.readOnly = { names: byClass(looksSec(ro.el), "wb-cr-look").length, buttons: looksButtons(ro.el), spans: byClass(looksSec(ro.el), "wb-cr-look-span").length };
+// no looks in the view (an older service): no section
+const none = make();
+await none.review.open(900, "review"); await settle();
+out.none = byClass(none.el, "wb-cr-sec").some((sec) => textOf(sec).startsWith("Look"));
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_looks_section_draws_eleven_names_and_sends_one_closed_edit_per_click(tmp_path):
+    got = run_node(tmp_path, SECTION_LOOKS)
+    assert got["names"] == ["Cool teal", "Warm daylight", "Mono clean", "Deep contrast", "Soft film", "Night blue", "Sun fade", "Clear steel", "Dusk rose", "Pale green", "Ink black"]
+    assert got["video"] == "Whole video: no look" and got["noSelection"] == [["Whole video", False], ["Selected words", True]] and got["buttons"] == []
+    assert got["aria"] == ["Whole video: Cool teal", "Selected words: Cool teal"] and got["hint"] == ["Select the words first, to put a look on them."] and got["hintAfter"] == 0
+    assert got["removeNames"] == ["Remove Warm daylight"]
+    assert got["afterSelect"] == [["Whole video", False], ["Selected words", False]]
+    assert got["sent"] == [[4, {"op": "grade", "look": "look-2"}], [5, {"op": "grade", "look": "look-3", "word_from": 1, "word_to": 2}]]
+    assert got["set"]["video"] == "Whole video: Deep contrast" and got["set"]["clear"] is True
+    assert got["set"]["spans"] == ["Warm daylight: Aster Lane", "Soft film: Its words are gone: remove it."]
+    assert got["set"]["mark"] == ["said in the video"] and got["set"]["why"] == ["The words speak of the sea."]
+    assert got["setSent"] == [[{"op": "grade", "clear": True}], [{"op": "grade", "id": "g1", "clear": True}], [{"op": "grade", "id": "g2", "clear": True}]]
+    assert got["readOnly"] == {"names": 11, "buttons": [], "spans": 1}
+    assert got["none"] is False
+
+
+STILLS_LOOKS = LOOKS_PRELUDE + r"""
+const NAME = (c) => `still-${c.repeat(12)}.png`;
+const drawn = { face: NAME("f"), looks: Object.fromEntries(AVAILABLE.map((a, i) => [a.id, `still-${(i + 10).toString(16).repeat(12).slice(0, 12)}.png`])), slots: { beat7: NAME("9") } };
+const slotRow = (extra = {}) => ({ slot: "beat7", beat: 7, param: "asset", type: "image", description: "a shop front", file: null, choice: null, search: null, want: null, pick: null, follow: false, look: "look-1", ...extra });
+// on this computer: the button draws, the review is read again and each listed still is loaded once as a picture
+const r = make({ still: "still-ffffffffffff.png", view: withLooks(looksOf(), { slots: [slotRow()] }), drawn, runResult: { task: 900, drawn: 12, skipped: [{ slot: "beat8", message: "Approve the media set again." }] } });
+await r.review.open(900, "review"); await settle();
+out.before = { button: looksButtons(r.el).includes("Show the looks on my frame"), pictures: byClass(looksSec(r.el), "wb-cr-look-still").length, fileCalls: r.calls.filter((c) => c[0] === "look-file").length };
+click(btn(looksSec(r.el), "Show the looks on my frame")); await settle();
+out.skippedNotes = tag(looksSec(r.el), "p").map(textOf).filter((t) => t.startsWith("Slot "));
+out.after = { calls: r.calls.filter((c) => c[0] === "looks" || c[0] === "poll").map((c) => c[0]), fileCalls: r.calls.filter((c) => c[0] === "look-file").map((c) => c[3]).sort(),
+  pictures: byClass(looksSec(r.el), "wb-cr-look-still").length, alt: tag(byClass(looksSec(r.el), "wb-cr-look")[0], "img").map((i) => i.attrs.alt), slotPicture: byClass(r.el, "wb-cr-slot-still").length };
+// a second read does not load a picture twice
+click(word(r.el, "a")); await settle();
+out.reread = r.calls.filter((c) => c[0] === "look-file").length;
+// over the local network: the line the face still shows, no button, no call for a picture
+const lan = make({ host: "192.168.0.7", still: "still-ffffffffffff.png", view: withLooks(looksOf({ stills: drawn })) });
+await lan.review.open(900, "review"); await settle();
+out.lan = { line: textOf(looksSec(lan.el)).includes(LAN_MEDIA), button: looksButtons(lan.el).includes("Show the looks on my frame"), fileCalls: lan.calls.filter((c) => c[0] === "look-file").length };
+// the policy: no call for the stills, no button
+const policy = make({ still: "still-ffffffffffff.png", allowed: ALL.filter((x) => x !== "video-look-stills"), view: withLooks(looksOf()) });
+await policy.review.open(900, "review"); await settle();
+out.policy = looksButtons(policy.el).includes("Show the looks on my frame");
+// read-only mode: pictures only, no button
+const ro = make({ mode: null, still: "still-ffffffffffff.png", view: withLooks(looksOf({ stills: drawn })) });
+await ro.review.open(900, null); await settle();
+out.readOnly = { button: looksButtons(ro.el).includes("Show the looks on my frame"), pictures: byClass(looksSec(ro.el), "wb-cr-look-still").length };
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_looks_stills_are_drawn_on_this_computer_only_and_loaded_once_each(tmp_path):
+    got = run_node(tmp_path, STILLS_LOOKS)
+    assert got["before"] == {"button": True, "pictures": 0, "fileCalls": 0}
+    assert got["after"]["calls"] == ["looks", "poll"] and len(got["after"]["fileCalls"]) == 12 and len(set(got["after"]["fileCalls"])) == 12, "eleven looks and the cutaway's picture, each once"
+    assert got["after"]["pictures"] == 11 and got["after"]["slotPicture"] == 1 and got["after"]["alt"] == ["The still of the recording with the look Cool teal"]
+    assert got["skippedNotes"] == ["Slot beat8: Approve the media set again."], "the cutaways with no still are named in the media step's own shape"
+    assert got["reread"] == 12, "a picture already loaded is not loaded again"
+    assert got["lan"] == {"line": True, "button": False, "fileCalls": 0}
+    assert got["policy"] is False
+    assert got["readOnly"] == {"button": False, "pictures": 11}, "read-only mode shows the names and the pictures, no button"
+
+
+SLOT_LOOKS = LOOKS_PRELUDE + r"""
+const slotRow = (extra = {}) => ({ slot: "beat7", beat: 7, param: "asset", type: "image", description: "a shop front", file: null, choice: null, search: null, want: null, pick: null, follow: false, look: "look-2", ...extra });
+const box = (root) => byClass(root, "wb-cr-media-slot")[0];
+const r = make({ view: withLooks(looksOf(), { slots: [slotRow()] }),
+  onEdit: (edits, view) => { for (const e of edits) if (e.op === "slot_grade") view.slots[0].follow = e.follow; } });
+await r.review.open(900, "review"); await settle();
+const check = () => tag(box(r.el), "input").find((n) => n.attrs.type === "checkbox");
+out.before = { line: textOf(byClass(box(r.el), "wb-cr-slot-look")[0]), checked: Boolean(check().checked), label: labels(box(r.el)).length };
+check().checked = true; (check().listeners.change || []).forEach((fn) => fn({})); await settle();
+out.on = { checked: Boolean(check().checked) };
+check().checked = false; (check().listeners.change || []).forEach((fn) => fn({})); await settle();
+out.sent = r.calls.filter((c) => c[0] === "edit").map((c) => c[4]);
+// no look on these words
+const bare = make({ view: withLooks(looksOf(), { slots: [slotRow({ look: null })] }) });
+await bare.review.open(900, "review"); await settle();
+out.bare = textOf(byClass(box(bare.el), "wb-cr-slot-look")[0]);
+// read-only: the line, no switch
+const ro = make({ mode: null, view: withLooks(looksOf(), { slots: [slotRow()] }) });
+await ro.review.open(900, null); await settle();
+out.readOnly = { slots: byClass(ro.el, "wb-cr-media-slot").length, switches: ro.el && byClass(ro.el, "wb-cr-follow").length };
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_cutaway_has_a_follow_the_look_switch_that_sends_true_and_then_false_and_the_look_it_will_take(tmp_path):
+    got = run_node(tmp_path, SLOT_LOOKS)
+    assert got["before"]["line"] == "Look on these words: Warm daylight" and got["before"]["checked"] is False
+    assert got["on"] == {"checked": True}
+    assert got["sent"] == [[{"op": "slot_grade", "slot": "beat7", "follow": True}], [{"op": "slot_grade", "slot": "beat7", "follow": False}]]
+    assert got["bare"] == "No look on these words"
+

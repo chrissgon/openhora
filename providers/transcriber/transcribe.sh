@@ -5,13 +5,15 @@
 #   /models/model.bin the whisper model, read-only (its sha256 was checked on the host before the start)
 #   /out              the one folder this script writes: transcript.json, input_duration.txt, audio_duration.txt
 #   /scratch, /tmp    memory-backed scratch (tmpfs), gone with the container
-# Usage: openhora-transcribe <threads> <language> <timestamps: word|ml1|dtw> <dtw preset or -> <max audio seconds> <run seconds>
+# Usage: openhora-transcribe prosody ...: see prosody.sh. Otherwise: openhora-transcribe <threads> <language> <timestamps: word|ml1|dtw> <dtw preset or -> <max audio seconds> <run seconds>
 # <run seconds> bounds each of ffmpeg and whisper-cli with timeout(1) (exit 124): a stuck tool ends before the provider's own
 # timeout removes the container.
 # Exit codes: 0 done; 20 the input is longer than the limit; 21 the input's duration is unknown; 22 usage; anything
 # else is the failing program's own code. Nothing of the audio's text is printed: whisper's output goes to /dev/null
 # and its logs are off (-np), so only the errors of the tools reach the container's stderr.
 set -eu
+# The verb `prosody` has its own script (prosody.sh): `openhora-transcribe prosody <max audio seconds> <run seconds>`.
+if [ "${1:-}" = "prosody" ]; then shift; exec /usr/local/bin/openhora-prosody "$@"; fi
 [ "$#" -eq 6 ] || { echo "usage: openhora-transcribe <threads> <language> <word|ml1|dtw> <dtw preset|-> <max audio seconds> <run seconds>" >&2; exit 22; }
 threads=$1; language=$2; mode=$3; preset=$4; max_seconds=$5; run_seconds=$6
 

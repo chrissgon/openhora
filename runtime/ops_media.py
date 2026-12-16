@@ -315,7 +315,10 @@ def video_download(project: str, task_id, out=None, channel=None) -> dict:
     source, digest, size = _opened_delivered(ctx["cfg"]["data_dir"], rid)
     name = VIDEO_NAME.format(sha12=digest[:12])
     found = media_stock.read_credits(ctx["cfg"]["data_dir"], task_id) if isinstance(task_id, int) and not isinstance(task_id, bool) else None
-    credits = {"credits": [c for c in (found or {}).get("credits") or [] if isinstance(c, str)]} if (found or {}).get("credits") else {}      # V9b-3a: the credit lines to put in the caption
+    heard = media_stock.read_credits(ctx["cfg"]["data_dir"], task_id, media_stock.SOUNDS_FOLDER) if isinstance(task_id, int) and not isinstance(task_id, bool) else None
+    sound_lines = [r["credit"] for r in (heard or {}).get("sounds") or [] if isinstance(r, dict) and isinstance(r.get("credit"), str) and r["credit"]]      # VQ-P5-3b: a CC BY sound's credit, after the pictures' lines, as `video-credits` joins them
+    lines = [c for c in (found or {}).get("credits") or [] if isinstance(c, str)] + sound_lines
+    credits = {"credits": lines} if lines else {}      # V9b-3a: the credit lines to put in the caption
     pages = ["Source page: " + w["page"] for w in (found or {}).get("web") or [] if isinstance(w, dict) and isinstance(w.get("page"), str) and w["page"]]
     credits = dict(credits, source_pages=pages) if pages else credits      # V9b-3b: the page of each file found on the open web (the record keeps it; a card never shows it)
     if out is None:

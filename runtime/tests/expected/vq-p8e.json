@@ -1,0 +1,30 @@
+{
+  "package": "vq-p8e",
+  "add": {
+    "operations_table.PUBLIC_MODULES": [
+      "ops_media_direct"
+    ],
+    "mcp.CHANNEL_ARG": [
+      "video-direct"
+    ],
+    "interpreter_coverage.INTERNAL": [
+      "video-direct"
+    ],
+    "run_limits.NUMBERS": [
+      86
+    ],
+    "registry_rows.OFF_HOST": [
+      "video-direct"
+    ],
+    "registry_rows.MODEL_ROWS": [
+      "video-direct"
+    ],
+    "operations_table.NOT_OPERATIONS": [
+      "available",
+      "read_record",
+      "render_identity",
+      "render_script",
+      "view_part"
+    ]
+  }
+}

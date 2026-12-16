@@ -21,4 +21,5 @@ export const actions = {
   pollJob: api.pollJob,
   flows: api.flows,
   videoCredits: api.videoCredits,
+  videoRenderScan: api.videoRenderScan,
 };

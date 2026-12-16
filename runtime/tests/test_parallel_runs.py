@@ -1225,6 +1225,24 @@ def test_the_effect_lock_file_of_a_finished_request_is_deleted(world):
     assert not os.path.exists(path)
 
 
+def test_the_look_stills_lock_file_of_a_finished_task_is_deleted_and_one_held_stays(world):
+    request = planned(world, "w-code")
+    ctx = ops_core.context(world["path"])
+    cfg, conn = ctx["cfg"], ctx["conn"]
+    os.close(ops_core._try_lock(cfg, f"look-stills-{request}.lock"))
+    path = os.path.join(cfg["data_dir"], "locks", f"look-stills-{request}.lock")
+    ops_runs._recover(ctx)
+    assert os.path.exists(path)  # the task is still open
+    conn.execute("UPDATE tasks SET state = 'done' WHERE id = ?", (request,))
+    conn.commit()
+    held = ops_core._try_lock(cfg, f"look-stills-{request}.lock")
+    ops_runs._recover(ctx)
+    assert os.path.exists(path)  # a press is drawing: never deleted under it
+    os.close(held)
+    ops_runs._recover(ctx)
+    assert not os.path.exists(path)
+
+
 def test_a_second_queued_approval_of_an_effect_that_is_no_longer_open_does_not_execute(world, monkeypatch):
     request = planned(world, "w-code")
     one = min(t["id"] for t in tasks_of(world, request))

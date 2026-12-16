@@ -512,7 +512,7 @@ def test_the_operation_is_internal_terminal_and_page_only_and_never_on_the_local
 
 def test_limit_83_the_text_a_scan_read_leaves_only_by_the_button_to_the_routed_model_and_nothing_else_goes(world, monkeypatch):
     text = (HERE.parent / "ops_media_scan_explain.py").read_text(encoding="utf-8")
-    assert "ops_media_consent" not in text and "consent.require" not in text, "no consent word: the press of the button is the decision (P9-3)"
+    assert text.count("ops_media_consent.require(") == 1 and "def _render_consent" in text, "no consent word for the pictures of the media set: the press of the button is the decision (P9-3); the one call is the render mode's"
     for private in ('["search"]', '"description"', "asset_name(", "read_served", "file_facts", "read_bytes", "transcript", "preview", "sheet"):
         assert private not in text, private + ": nothing of a picture, the words of a slot or the recording is read here"
     w = explain_world(world, monkeypatch)

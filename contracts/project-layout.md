@@ -69,7 +69,7 @@ The vocabulary is closed. A new name is added to this table in the pull request 
 
 ## Slots no built skill writes
 
-An input that no skill owns is listed here, or the validator reports it. `Provided by` is `user` (a person writes it, or it exists before the workbench) or `planned: <skill>` (a skill that is not built yet). A row leaves when a built skill owns its path.
+An input that no skill owns is listed here, or the validator reports it. `Provided by` is `user` (a person writes it, or it exists before the workbench), `runtime` (the runtime writes it into a contained run's work copy) or `planned: <skill>` (a skill that is not built yet). A row leaves when a built skill owns its path.
 
 | Path | Provided by |
 |------|-------------|
@@ -79,6 +79,13 @@ An input that no skill owns is listed here, or the validator reports it. `Provid
 | `docs/workbench/instructions.md` | user |
 | `docs/workbench/agents/<agent>.md` | user |
 | `docs/workbench/policies/<policy>.json` | user |
+| `.workbench-local/video/facts/` | user |
+| `.workbench-local/video/recording/transcript.json` | runtime |
+| `.workbench-local/video/recording/prosody.json` | runtime |
+
+`.workbench-local/video/facts/` is written by the runtime's `reference-export` (the numbers of a reference video's facts, one `<id>.json` each, never a text or a link) and removed with its reference; no skill owns it.
+
+The two files of `.workbench-local/video/recording/` (a recording's transcript and its intonation) are written by the runtime into a contained run's work copy only, never into the project, and removed when the run ends: the run's whole `cwd` goes (its git repository holds the files too), by the caller, and by the upkeep after a day for a marked run that crashed (and the prepared folder `<data_dir>/prepared/contained-<n>/` where it is written first). The lab's temporary root (`$TMPDIR/eval-*/case`) after a SIGKILL or a power loss is cleared only by the operating system. What stays is the run's `outputs/stream.jsonl`, the log of what the model read, for `run_retention_days`. No skill owns them.
 
 ## Owning skills
 
@@ -87,6 +94,7 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 <!-- owner-table:begin -->
 | Artifact | Owning skill | Updated by |
 |----------|--------------|------------|
+| `.workbench-local/video/edit-proposal.json` | mkt-video-animations | - |
 | `.workbench-local/video/scan-explained.json` | mkt-video-media-explain | - |
 | `.workbench-local/video/web-candidates.json` | mkt-video-media-search | - |
 | `AGENTS.md` | core-agents-md | core-project-init |
@@ -96,6 +104,8 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 | `docs/brand/pieces/` | brand-identity | - |
 | `docs/brand/profile.md` | brand-profile | - |
 | `docs/brand/strategy.md` | brand-strategy | - |
+| `docs/brand/video-identity.json` | brand-video-identity | - |
+| `docs/brand/video-identity.md` | brand-video-identity | - |
 | `docs/brand/voice.md` | brand-voice | - |
 | `docs/business/business-model.md` | biz-business-model | - |
 | `docs/business/gtm.md` | biz-gtm | - |
@@ -154,7 +164,7 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 | `docs/workbench/critiques/<topic>.md` | core-critique | - |
 | `docs/workbench/research/<topic>.check.json` | core-research | - |
 | `docs/workbench/research/<topic>.md` | core-research | - |
-| `docs/workbench/state.md` | core-project-init | biz-business-model, biz-gtm, biz-icp-positioning, biz-market-analysis, brand-guidelines, brand-identity, brand-name, brand-profile, brand-strategy, brand-voice, core-clarify, core-critique, core-orchestrator, core-research, design-brief, design-execute, design-handoff, design-system, design-ux-flows, eng-architecture, eng-codebase-map, eng-security-review, mkt-analytics, mkt-content-plan, mkt-engage, mkt-messaging, mkt-publish, mkt-social-profile, ops-branch-sync, ops-ci-pipeline, ops-pull-request, ops-repo-baseline, product-backlog, product-feature-spec, product-prd, product-roadmap |
+| `docs/workbench/state.md` | core-project-init | biz-business-model, biz-gtm, biz-icp-positioning, biz-market-analysis, brand-guidelines, brand-identity, brand-name, brand-profile, brand-strategy, brand-video-identity, brand-voice, core-clarify, core-critique, core-orchestrator, core-research, design-brief, design-execute, design-handoff, design-system, design-ux-flows, eng-architecture, eng-codebase-map, eng-security-review, mkt-analytics, mkt-content-plan, mkt-engage, mkt-messaging, mkt-publish, mkt-social-profile, ops-branch-sync, ops-ci-pipeline, ops-pull-request, ops-repo-baseline, product-backlog, product-feature-spec, product-prd, product-roadmap |
 <!-- owner-table:end -->
 
 ## Rules

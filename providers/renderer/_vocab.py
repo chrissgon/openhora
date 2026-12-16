@@ -49,6 +49,7 @@ def load_vocabulary(path: str) -> dict:
             assert key in vocab
         for name, preset in vocab["presets"].items():
             _check_preset(name, preset)
+            assert preset.get("review_only") or not set(preset["params"]) & RESERVED_BEAT_KEYS, name      # a script preset's parameter named like a beat key could not be told from it
         if vocab["version"] >= 2:
             script = vocab["script"]
             assert all(isinstance(script[k], list) for k in ("roles", "emphasis"))
@@ -60,6 +61,9 @@ def load_vocabulary(path: str) -> dict:
         raise Refusal("not_a_vocabulary", os.path.basename(path)) from None
     _merge_review_presets(vocab)
     return vocab
+
+
+RESERVED_BEAT_KEYS = frozenset(("beat", "line", "role", "emphasis", "on-screen", "preset", "direction"))   # = the script checker's RESERVED (a test compares); read for the vocabulary's own presets, not the review-only ones (`nametag` has a `role`, and a script never names it)
 
 
 def _check_preset(name: str, preset: dict) -> None:

@@ -220,12 +220,56 @@ def test_a_refusal_inside_the_container_is_the_same_refusal_outside(world, tmp_p
 def test_the_still_verb_is_listed_by_the_providers_contract_and_the_modules_that_name_it_agree():
     contract = (K.REPO / "providers" / "CONTRACT.md").read_text()
     assert "`still --in <video> --at-ms <n> --out <dir>`" in contract and "still-<sha12>.png" in contract
-    assert "still" in D.RESULT_SCHEMAS and D.RESULT_SCHEMAS["still"][1].keys() == {"ok": 0, "at_ms": 0, "sha256": 0, "width": 0, "height": 0, "bytes": 0}.keys()
+    assert "still" in D.RESULT_SCHEMAS and D.RESULT_SCHEMAS["still"][1].keys() == {"ok": 0, "at_ms": 0, "sha256": 0, "width": 0, "height": 0, "bytes": 0, "look": 0, "lut_files": 0}.keys()      # the two last: `still --look` (VQ-P10a)
 
 
 def test_a_container_whose_account_differs_from_the_request_or_the_file_is_refused(world, tmp_path):
     png = png_header() + b"x" * 40
     for name, over in (("at", {"at_ms": 5}), ("bytes", {"bytes": len(png) + 1})):
         rc, out, err = run_with_png(world, tmp_path / name, png, **over)
+        assert rc == 1 and err.startswith("refused: container_result_invalid still"), (name, err)
+        assert not (tmp_path / name / "out").exists()
+
+
+# ---------------------------------------------------------------- the host side of `still --look` (VQ-P10a)
+
+def run_with_look(world, folder: Path, asked, answered, png=None, **result):
+    """Like `run_with_png`, with `--look <asked>` on the host's command line and a container that says it drew `answered` (None: it says nothing of a look)."""
+    png = png or png_header() + b"x" * 40
+    body = {"ok": True, "at_ms": 0, "sha256": hashlib.sha256(png).hexdigest(), "width": 1080, "height": 1920, "bytes": len(png)}
+    if answered is not None:
+        body.update(look=answered, lut_files={"lut_cool-teal.cube": "ab" * 32})
+    body.update(result)
+    world.cfg.update(run="files", files={"result.json": {"kind": "text", "text": json.dumps(body)}, "still.png": {"kind": "bytes", "hex": png.hex()}})
+    world.save()
+    folder.mkdir(exist_ok=True)
+    src = folder / "rec.mp4"
+    src.write_bytes(b"x")
+    return world.host("still", "--in", src, "--at-ms", "0", "--out", folder / "out", *(["--look", asked] if asked is not None else []))
+
+
+def test_a_look_that_is_not_a_look_id_is_a_usage_error_and_no_container_starts(world, tmp_path):
+    for bad in ("../x", "Cool", "a b", "x" * 33, ""):
+        before = len(world.runs())
+        rc, out, err = run_with_look(world, tmp_path / ("w%d" % len(bad)), bad, None)
+        assert rc == 2 and "--look" in err, (bad, rc, err)
+        assert len(world.runs()) == before
+
+
+def test_the_look_reaches_the_containers_argv_and_the_answer_names_it(world, tmp_path):
+    before = len(world.runs())
+    rc, out, err = run_with_look(world, tmp_path / "w", "cool-teal", "cool-teal")
+    assert rc == 0, err
+    run = world.runs()[before]["argv"]
+    at = run.index("still")
+    assert run[at:].count("--look") == 1 and run[run.index("--look") + 1] == "cool-teal" and out["look"] == "cool-teal" and out["lut_files"] == {"lut_cool-teal.cube": "ab" * 32}
+    before = len(world.runs())
+    rc, out, err = run_with_look(world, tmp_path / "v", None, None)
+    assert rc == 0 and "--look" not in world.runs()[before]["argv"] and "look" not in out
+
+
+def test_a_container_that_drew_another_look_than_the_one_asked_or_none_or_one_unasked_is_refused(world, tmp_path):
+    for name, asked, answered in (("other", "cool-teal", "mono-clean"), ("none", "cool-teal", None), ("unasked", None, "cool-teal")):
+        rc, out, err = run_with_look(world, tmp_path / name, asked, answered)
         assert rc == 1 and err.startswith("refused: container_result_invalid still"), (name, err)
         assert not (tmp_path / name / "out").exists()

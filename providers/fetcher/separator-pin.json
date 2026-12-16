@@ -1,0 +1,24 @@
+{
+ "tool": "deep-filter",
+ "version": "0.5.6",
+ "assets": {
+  "amd64": {
+   "asset": "deep-filter-0.5.6-x86_64-unknown-linux-musl",
+   "url": "https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl",
+   "size": 36417296,
+   "sha256": "70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da"
+  },
+  "arm64": {
+   "asset": "deep-filter-0.5.6-aarch64-unknown-linux-gnu",
+   "url": "https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-aarch64-unknown-linux-gnu",
+   "size": 39238496,
+   "sha256": "14e02a1c0028f3ca0bdf83b62b3336e56ba0556894ef295a95e8573f06557166"
+  }
+ },
+ "redirect_hosts": [
+  "release-assets.githubusercontent.com"
+ ],
+ "read_on": "2026-12-14",
+ "source": "downloaded from the release and hashed by the supervisor on 2026-12-14; GitHub publishes no digest for these 2023 assets",
+ "licence": "code under MIT or Apache-2.0 at the user's option; the DeepFilterNet3 weights are a file of the same repository, built into the binary, with no licence of their own; the training data is not stated"
+}

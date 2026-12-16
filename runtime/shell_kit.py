@@ -158,6 +158,8 @@ class Jobs:
             state = "failed"
             if isinstance(e, self.ops.OpsError):
                 status, word = status_of(e)
+                if type(e).__name__ == "RunBusy":      # the router is answering another request (a line refused inside its job, as one from the LAN page is): the page's busy notice, as for the 409 of the post
+                    word = "busy"
                 error = {"error": word, "message": str(e) if word != "internal" else INTERNAL, "status": status}
                 if word != "internal" and getattr(e, "next", None):
                     error["next"] = e.next

@@ -95,6 +95,19 @@ export function captionsRead(P, id) {
   return { task: VIDEO.task, media: VIDEO.media, mode: null, still: null, view };
 }
 
+/** The checklist as `video-checklist` answers: the same keys (version, title, items, advice, text), the English texts of runtime/phrases_parts/vq-p10c.en.json written by hand; test_interface_videos.py compares its keys with the real operation's. */
+export function videoChecklist() {
+  const title = "Before you record";
+  const items = [
+    "Face in the centre of the frame: the zoom and the cards are placed from the face, and a face in a corner loses room to them.",
+    "Hands above the chest: the caption band sits just below the face, and gestures there compete with the text.",
+    "A plain background right behind the head: cards and captions come in over the background, and full shelves compete with them.",
+    "Strong light on the face, from the front: a dark face gets even darker under a colour filter and under the social networks' compression.",
+  ];
+  const advice = "Advice for the render: nothing here is checked or refused.";
+  return { version: 1, title, items, advice, text: title + "\n" + items.map((item, n) => `${n + 1}. ${item}`).join("\n") + "\n" + advice };
+}
+
 /** The catalogue of animation blocks as `video-catalogue` answers: three entries with the real entries' keys, one of them not addable. */
 export function videoCatalogue() {
   const engines = ["ffmpeg"];

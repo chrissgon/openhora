@@ -8,6 +8,9 @@
   take            reads the post (its `- Network:` line gives the platform, which must have a video entry, and it must hold a script) and binds the recording
                   to this task
   transcribe      the transcriber's `transcribe` verb on the recording (dtw timestamps)
+  prosody         a side step (VQ-P8e, the maintainer's answer to STOP-4: always, on this computer): the transcriber's `prosody` verb on the recording and its raw transcript, `prosody.json`, the
+                  intonation as closed words and numbers; nothing leaves the computer, so no consent word is asked for computing it (the consent only decides whether a model reads it,
+                  runtime/ops_media_recording.py); a failure is `skipped` and `video-direct` then says the intonation could not be computed
   analyse         the renderer's `analyse` verb
   still           a side step: one frame of the recording for the review's face box, while the review is not passed
   retakes         the renderer's `base` on the transcript: the retakes found by rule, a proposal
@@ -17,6 +20,10 @@
   base            the renderer's `base` on the edited transcript, the confirmed retakes cut, the project's theme from its identity
   align           the renderer's `align` on it, the person's anchors over the match, then the person's added animations appended (VD15)
   check           the renderer's `check` (schema, bounds, hardening, credential shapes)
+  draft           a side step (VQ-P11): the renderer's `draft` of the same edit, small and fast, `draft-<sha12>.mp4` (a file kind of its own, never a render); an engine that cannot draft, or a
+                  draft that fails, is `skipped` with its code and the video goes on: its engine calls, the render's argv and `render.json` are what they were
+  draft-review    STOP, only when a draft was made: "Look at the draft". The person's word "render it" is the approval of this draft by its hash and its inputs (runtime/ops_draft.py,
+                  runtime/draft_set.py); a change of the captions or the media answers the stop and the video goes back to `remap`, its draft deleted and a new one made after `check`
   render          the renderer's `render`: the file `render-<sha12>.mp4`, verified in a fresh container by the renderer itself
   cover           the renderer's `cover`
   verify          the renderer's `verify` on the stored file against the platform's spec
@@ -27,6 +34,13 @@
                   captions were edited, or the render changed) renders again and asks again.
                   The document's preview is the render itself when it is at most 15 MiB, else the side step's copy, else none; a
                   preview is what lets a messaging app show and approve the delivery (decision 14).
+
+The draft (VQ-P11-2): `draft` hands the engine what `render` hands it (the edit list, the beats, the recording, the approved pictures and sounds, the platform file for the document checks) and
+validates the answer as `render` does (the closed shape, the name `draft-<sha12>.mp4` bound to its sha256, the profile `draft`, a stored file with that hash). It writes `draft.json` (the answer's
+facts and the hash of the inputs it was drawn from, runtime/draft_set.py) and keeps nothing else. `draft-review` waits only when a draft is in the state; `continue` passes it only when
+`draft-approved.json` approves this draft by its sha256 and the inputs hash (`draft_not_approved`; `draft_changed` when an input changed, `draft_missing` when the file is gone), and `render` checks all
+of it again with the pictures and sounds it hands over. The final render deletes the draft, its record and its approval. A draft is not a render: nothing here reads a `draft-` name where a `render-`
+one is required (`RENDER_NAME` is the one pattern the render's record, the delivery and the effect accept), and the draft's approval is a file of its own that no delivery step reads.
 
 Limit L30, in the structure of this file: it imports no module that calls a provider. The engine (`transcriber:speech` and `renderer:video`, a closed
 list of verbs) and the store of recordings are asked of `ctx.services` (`media_engine`, `media_store`; runtime/ops_step_seams.py). Every file name
@@ -39,6 +53,13 @@ and it writes no file of the project (its footprint is empty). An asset slot (a 
 from the media set the person chose and approved (runtime/ops_media_stock.py, the folder `stock/` of the recording, read here by `store.read` and `store.path`
 alone). The engine is given a picture only when it is in the approved set with the set's current hash, its file hashes to the set's sha256 again, and its licence is in the
 accepted tuple or it has its own approval for this task, this sha256 and a source the project still uses (limit L76); anything else stops the step.
+
+The sounds of a video (VQ-P5-2): the person's own music and sound effects, chosen in the caption review (`review["audio"]`, runtime/captions.py) from the project's audio library, are approved by
+hash (`audio-approved.json`, runtime/ops_audio.py, the set document of runtime/audio_set.py, which this module imports because it is pure). Continue (`remap`) is refused while the approval does not
+hold the set's current hash (`audio_not_approved`), when a file of the library is not the one approved (`audio_changed`) and when the recording has no sound (`audio_without_sound`); `align` writes the
+edit list's `audio` section from the review (the bed, the effects by event and the added ones, and `media.loudness` when the project sets one); `render` hands the engine each approved file
+(`--audio <id>=<path> --audio-sha256 <id>=<hash>`, by id, after the `--asset` flags) and keeps what it drew, with its licence, for the delivery. The library is read through the media store's seam
+(`audio_items`, `audio_path`, `audio_sha256`), never here. A review with no sound choice changes nothing: no `audio` section, no flag, the render as it was.
 
 Standard library only. Runs on Python 3.9.
 """
@@ -53,8 +74,10 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import audio_set  # noqa: E402  (pure: the sounds' set document and its hash, and the pre-fill from the sound guide)
 import captions  # noqa: E402
 import deliver_document  # noqa: E402
+import draft_set  # noqa: E402  (pure: the draft's record, its inputs and the approval of it)
 import publish_document  # noqa: E402
 import steps  # noqa: E402
 import theme  # noqa: E402
@@ -62,8 +85,8 @@ import workcopy  # noqa: E402
 
 KEYS = ("media", "post")
 GATE_STEP = "deliver"
-ORDER = ("take", "transcribe", "analyse", "still", "retakes", "align-proposal", "review", "remap", "base", "align", "check",
-         "render", "cover", "verify", "preview", "document", GATE_STEP)
+ORDER = ("take", "transcribe", "prosody", "analyse", "still", "retakes", "align-proposal", "review", "remap", "base", "align", "check",
+         "draft", "draft-review", "render", "cover", "verify", "preview", "scan", "document", GATE_STEP)
 DEFAULT_TRANSCRIBER_MODEL = "small"      # the model a project that names none transcribes with: a name pinned in providers/transcriber/models.json (the maintainer's word is pending)
 DEFAULT_LANGUAGE = "pt"                  # whisper's code for pt-BR; the project's `media.language` when set (OPEN-8)
 ID = re.compile(r"[0-9a-f]{16}")         # = media.ID
@@ -73,10 +96,23 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 RENDER_NAME = re.compile(r"render-[0-9a-f]{12}\.mp4")
 STILL_NAME = re.compile(r"still-[0-9a-f]{12}\.png")
 PREVIEW_NAME = re.compile(r"preview-[0-9a-f]{12}\.mp4")
+DRAFT_NAME = draft_set.NAME      # VQ-P11: the draft's file name; never accepted where RENDER_NAME is
+DRAFT_PATTERN, DRAFT_JSON, DRAFT_APPROVED = draft_set.NAME_PATTERN, draft_set.RECORD, draft_set.APPROVED      # the store removes a draft by these (= media.DRAFT, media.DRAFT_FILES; a test compares)
+DRAFT_BACK = "The captions were changed; a new draft will be made."      # the answer a change of the captions gives the stop `draft-review` (runtime/ops_media_edit.py): the StopRule's `back`
+DRAFT_STEP = "draft-review"
+DRAFT_NEXT = "open the page, watch the draft and press Render it, or change the captions"
+DRAFT_DONE_NEXT = "the draft no longer matches the edit: open the caption review again, so that a new draft is made"
 # The patterns the store removes by (media.STILL, media.RENDER, media.COVER, media.PREVIEW), as the strings it compiles.
 STILL_PATTERN, RENDER_PATTERN, COVER_PATTERN = r"still-[0-9a-f]{12}\.png", r"render-[0-9a-f]{12}\.mp4", r"cover-[0-9a-f]{12}\.png"
 PREVIEW_PATTERN = r"preview-[0-9a-f]{12}\.mp4"
 STOCK_SET, STOCK_APPROVED = "stock/set.json", "stock/approved.json"
+LOOK_STILLS = "look-stills.json"      # VQ-P10b: the record of the look stills (= media.WORK_NAMES; runtime/ops_media_looks.py writes it); a new face still voids it with the stills
+AUDIO_APPROVED = "audio-approved.json"      # VQ-P5-2: the approval of the sounds (= media.WORK_NAMES)
+AUDIO_NOT_APPROVED = "Approve the sounds, or clear them, before you continue."      # = the English of the phrase VID_AUDIO_NOT_APPROVED (a test compares)
+AUDIO_WITHOUT_SOUND = "remove the music and the sound effects from the caption review, or start a new video from a recording that has sound"
+SFX_LOST_NEXT = "open the caption review again and place the sound effect again, or remove it"
+AUDIO_DRAWN_KEYS = {"sfx", "dropouts", "loudness"}      # = providers/renderer/_render.py `_audio_summary`
+AUDIO_EVENT_KINDS = ("cut", "card", "keyword", "transition", "word", "beat")      # the `event` of a drawn sound effect (= providers/renderer/_edl.py resolve_audio)
 STOCK_ASSET = "stock/asset-{sha12}.{ext}"      # `.mp4` for a clip, `.png` for a picture
 CLIP_TIMING = {"cutaway": {"tail": 0.2, "min_duration": 1.5, "max_duration": None}}      # = providers/renderer/renderer-presets.json presets.cutaway (a test compares)
 CLIP_SECONDS_MAX = 10.0      # = providers/renderer/_media.py CLIP_MAX_SECONDS (a test compares)
@@ -96,13 +132,26 @@ STILL_BEFORE_SPEECH_MS = 300
 STILL_EDGE_MS = 100
 VOCABULARY = "shared/references/video-presets.json"
 TRANSCRIPT, ANALYSIS, EDITED, REVIEW = "transcript.json", "analysis.json", "transcript.edited.json", "review.json"
+PROSODY, DIRECT = "prosody.json", "direct.json"      # VQ-P8e: the intonation of the recording (= media.WORK_NAMES) and the record of the director's last proposal (runtime/ops_media_direct.py)
 PROPOSAL_EDL, PROPOSAL_BEATS, EDL, BEATS = "proposal.edl.json", "proposal.beats.json", "edl.json", "beats.json"
 RENDER_JSON, VERIFY_JSON = "render.json", "verify.json"
-TIMEOUTS = {"transcribe": 1800 + 120, "analyse": 900 + 60, "retakes": 300, "align-proposal": 300, "base": 300, "align": 300,
-            "check": 300, "render": 2400 + 300, "cover": 300, "still": 300, "verify": 300, "preview": 1200}
+SCAN_JSON, SCAN_MEDIA = "render-scan.json", "render-media-scan.json"      # VQ-P9b-2: what the scan of the finished render read (the contract P9b-3 reads), and the lines P9-a read in the pictures, handed to it as declared
+SCAN_REASONS = ("scan_failed", "scan_timeout", "image_not_built")      # = deliver_document.SCAN_REASONS (a test compares)
+SCAN_CODES = ("text_found", "qr_link", "qr_action", "qr_text", "qr_unreadable", "scan_partial")      # = providers/renderer/_scan.py SCAN_CODES (a test compares)
+SCAN_LINE_MAX, SCAN_LINES_MAX, SCAN_QR_MAX, SCAN_QR_TEXT_MAX = 160, 8, 4, 120      # = _scan.LINE_MAX, the answer's 8 lines, _scan.QR_MAX, _scan.QR_TEXT_MAX
+SCAN_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9]{1,11}")
+SCAN_FRAMES_MAX = 10 ** 7
+TIMEOUTS = {"transcribe": 1800 + 120, "prosody": 300 + 60, "analyse": 900 + 60, "retakes": 300, "align-proposal": 300, "base": 300, "align": 300,
+            "check": 300, "draft": 900 + 300 + 120, "render": 2400 + 300, "cover": 300, "still": 300, "verify": 300, "preview": 1200, "scan": 600 + 60}
+# `draft` 900 + 300 + 120 s: the renderer's own draft limit (900 s), plus the `draft-verify` job (300 s, as the render's own pattern 2400 + 300 adds for its verify), plus the container's start and the copy-out
+# of the file (120 s). Measured in the renderer's image at 8 cores on the real-size case: the draft took 230.9 s and the render 705.1 s (0.33), and 0.37 on the short case; the limit is about five times the
+# measured draft and a stuck draft still ends well before a render's.
 SERVICE_CODES = {"not_configured": "not_configured", "engine_failed": "engine_failed", "refused": "engine_refused", "not_found": "recording_missing",
                  "stale": "recording_missing", "taken": "recording_taken", "delivered": "recording_delivered", "unreadable": "recording_unreadable"}
 REVIEW_NEXT = "Edit the captions, then continue."
+DRAFT_REVIEW_NEXT = "Render it when the draft is right."
+DRAFT_ON_PAGE_LINE = "The draft can be seen on this computer's page; answer there, or press Render it."
+DRAFT_VERDICT_LINE = "Answer `continue` to render this draft, or change the captions or media to make a new one."
 ENGINE_NEXT = {"not_configured": "set up the transcriber and the renderer this project uses (media.renderer in docs/workbench/runtime.json: auto means ffmpeg, the one renderer (the name hyperframes is read as ffmpeg); the README files give the commands, run by you), or name the other renderer there and accept the file, then start the task again"}
 
 
@@ -196,6 +245,93 @@ def _num(value):
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
+# --- the sounds (VQ-P5-2) -----------------------------------------------------------------------------------------------------
+
+
+def _audio_items(ctx: steps.Context, store, rid: str, review: dict, state: dict, code: str) -> dict:
+    """{id: {"item", "path"}} of the approved sounds the review names, by id. With no sound named it is {} and nothing is read. Otherwise the recording must have sound
+    (`audio_without_sound`), the approval must hold the current hash of the set document (this task, the review's choices and each item as the library holds it now: `code`, which is
+    `audio_not_approved`) and each file must hash to the sha256 approved (`audio_changed`); a name the library no longer holds is `audio_changed`."""
+    audio = review.get("audio") or {}
+    if not audio_set.has_choices(audio):
+        return {}
+    if ((state["steps"].get("analyse") or {}).get("result") or {}).get("has_audio") is not True:
+        raise steps.StepFailure("audio_without_sound", "audio", "", AUDIO_WITHOUT_SOUND)
+    ids = audio_set.names(audio)
+    try:
+        held = _asked(store.audio_items, ids)
+    except steps.StepFailure:
+        raise steps.StepFailure("audio_changed", "audio", "", "approve the sounds again, or clear them") from None
+    doc = audio_set.set_document(ctx.task_id, audio, held)
+    if not audio_set.approval_matches(doc, _optional_json(store, rid, AUDIO_APPROVED)):
+        raise steps.StepFailure(code, "audio", "", AUDIO_NOT_APPROVED)
+    out = {}
+    for name in ids:
+        try:
+            same = _asked(store.audio_sha256, held[name]) == held[name]["sha256"]
+        except steps.StepFailure:
+            same = False
+        if not same:
+            raise steps.StepFailure("audio_changed", name, "", "approve the sounds again, or clear them")
+        out[name] = {"item": held[name], "path": _asked(store.audio_path, held[name])}
+    return out
+
+
+def _audio_section(store, review: dict, edited: dict, live: set, beats: dict, state: dict) -> dict:
+    """The edit list's `audio` section from the review: the bed, the effect of each event kind, the effects left out and the added ones (a word anchor in the edit list's numbering, a beat
+    anchor as the id of its entry in beats.json), and `loudness` when the project sets one (`media.loudness`; a recording with no sound gets none). {} when there is nothing to say, so the
+    edit list of a video with no sound choice is what it always was. An added effect whose anchor is gone is `sfx_lost`."""
+    audio, section = review.get("audio") or {}, {}
+    if audio_set.has_choices(audio):
+        if audio.get("bed"):
+            section["bed"] = dict(audio["bed"])
+        if audio.get("sfx_by_event"):
+            section["sfx_by_event"] = dict(audio["sfx_by_event"])
+        if audio.get("sfx_off"):
+            section["sfx_off"] = list(audio["sfx_off"])
+        rows, lost = captions.audio_current(review, edited, live, beats)
+        if lost:
+            raise steps.StepFailure("sfx_lost", lost[0], "", SFX_LOST_NEXT)
+        if rows:
+            section["sfx"] = rows
+    loud = _asked(store.setting, "loudness")
+    if isinstance(loud, dict) and loud and (section or ((state["steps"].get("analyse") or {}).get("result") or {}).get("has_audio") is True):
+        section["loudness"] = dict(loud)
+    return section
+
+
+def _audio_drawn(done: dict, handed: dict):
+    """What the renderer says it drew, as the record keeps it, or None when it says nothing: `{"sfx": n, "dropouts": n, "loudness": {integrated_lufs, true_peak_db}, "items": [ids]}`
+    (`items`: the ids of the bed and of each effect drawn). A shape that is not the renderer's (a key more or less, an item that was not handed over, a number that is not finite, a
+    frame that is not a whole number) is `provider_output_invalid` on `render`."""
+    found = done.get("audio_drawn")
+    if found is None:
+        return None
+    bad = steps.StepFailure("provider_output_invalid", "render")
+    if not isinstance(found, dict) or set(found) != AUDIO_DRAWN_KEYS or not isinstance(found["sfx"], list) or not isinstance(found["dropouts"], list) or not isinstance(found["loudness"], dict):
+        raise bad
+    used = set()
+    for row in found["sfx"]:
+        if not (isinstance(row, dict) and set(row) == {"id", "event", "item", "frame"} and row["event"] in AUDIO_EVENT_KINDS and row["item"] in handed
+                and type(row["frame"]) is int and row["frame"] >= 0 and isinstance(row["id"], str) and 1 <= len(row["id"]) <= 64):
+            raise bad
+        used.add(row["item"])
+    for span in found["dropouts"]:
+        if not (isinstance(span, list) and len(span) == 2 and all(type(n) is int and n >= 0 for n in span) and span[0] <= span[1]):
+            raise bad
+    loud = found["loudness"]
+    if set(loud) != {"integrated_lufs", "true_peak_db"} or any(_num(loud[k]) is None or loud[k] - loud[k] != 0 for k in loud):
+        raise bad
+    out = {"sfx": len(found["sfx"]), "dropouts": len(found["dropouts"]), "loudness": {k: loud[k] for k in ("integrated_lufs", "true_peak_db")}, "items": sorted(used)}
+    measured = done.get("loudness_measured")      # the mix as measured before the master, and how the master brought it to the target
+    if measured is not None:
+        try:
+            out["measured"] = audio_set.check_measured(measured)
+        except ValueError:
+            raise bad from None
+    return out
+
+
 # --- the pictures of the media set (V9b-3a) ----------------------------------------------------------------------------------
 
 
@@ -217,14 +353,61 @@ def _optional_json(store, rid: str, name: str):
         raise
 
 
-def _sources_now(ctx: steps.Context, approved: dict) -> list:
+def _sources_of(config, approved: dict) -> list:
     """The sources the project uses now: `media.stock` when its configuration names it, else the ones the approval was given under (the default list is a property of the
     checkout, which only grows)."""
-    found = (ctx.services.get("config") or {}).get("media")
+    found = (config or {}).get("media")
     if not isinstance(found, dict):      # a project with no `media` object uses no stock source
         return []
     listed = found.get("stock")
     return list(listed) if isinstance(listed, list) else [n for n in approved.get("sources") or [] if isinstance(n, str)]
+
+
+def _sources_now(ctx: steps.Context, approved: dict) -> list:
+    return _sources_of(ctx.services.get("config"), approved)
+
+
+def _stock_set(task_id, store, rid: str, code: str) -> tuple:
+    """(the fetched set, its approval) of this task, or StepFailure(code): the set was fetched for this task and the approval holds its current hash."""
+    found, approved = _optional_json(store, rid, STOCK_SET), _optional_json(store, rid, STOCK_APPROVED)
+    if not isinstance(found, dict) or not isinstance(approved, dict) or found.get("phase") != "fetched" or found.get("task") != task_id \
+            or approved.get("task") != task_id or approved.get("hash") != stock_hash(found):
+        raise steps.StepFailure(code, "stock", "", STOCK_NOT_APPROVED)
+    return found, approved
+
+
+def _stock_one(task_id, config, store, rid: str, found: dict, approved: dict, slot: str, pick: str, code: str, check_bytes: bool = True) -> dict:
+    """{"asset", "path"} of one pick, or StepFailure: the pick is an asset of the set fetched for this task, its licence is in STOCK_LICENCES or is `unverified` with its own approval
+    (this task, this sha256, a source the project still uses), and the file hashes to the set's sha256 again. The one check a render and the look stills both make. With `check_bytes` False
+    (the review view, which only names what a press would draw) no file is read or hashed, and "path" is None."""
+    refuse = lambda field: steps.StepFailure(code, field, "", STOCK_NOT_APPROVED)      # noqa: E731
+    own = approved.get("unverified") if isinstance(approved.get("unverified"), dict) else {}
+    asset = next((a for a in found.get("assets") or [] if isinstance(a, dict) and a.get("slot") == slot), None)
+    if asset is None or "%s:%s" % (asset.get("source"), asset.get("item")) != pick or not isinstance(asset.get("sha256"), str) or not SHA256.fullmatch(asset["sha256"]):
+        raise refuse(slot)
+    if asset.get("licence") == STOCK_UNVERIFIED:
+        given = own.get(slot)
+        if not (isinstance(given, dict) and given.get("sha256") == asset["sha256"] and given.get("task") == task_id) or asset.get("source") not in _sources_of(config, approved):
+            raise refuse(slot)
+    elif asset.get("licence") not in STOCK_LICENCES:
+        raise refuse(slot)
+    name = STOCK_ASSET.format(sha12=asset["sha256"][:12], ext="mp4" if asset.get("kind") == "clip" else "png")
+    if not check_bytes:
+        return {"asset": asset, "path": None}
+    try:
+        same = _asked(store.sha256, rid, name) == asset["sha256"]
+    except steps.StepFailure:
+        same = False
+    if not same:
+        raise steps.StepFailure("asset_changed", slot, "", "fetch the pictures again and approve the media set again")
+    return {"asset": asset, "path": _asked(store.path, rid, name)}
+
+
+def stock_pick(task_id, config, store, rid: str, slot: str, pick: str, code: str = "asset_not_approved", check_bytes: bool = True) -> dict:
+    """The checks of `_stock_assets` for one slot (the caption review's look stills draw only a picture the render would be given): {"asset", "path"} or StepFailure. `check_bytes` False skips
+    the hashing of the file (the render path never does)."""
+    found, approved = _stock_set(task_id, store, rid, code)
+    return _stock_one(task_id, config, store, rid, found, approved, slot, pick, code, check_bytes)
 
 
 def _stock_assets(ctx: steps.Context, store, rid: str, review: dict, code: str) -> dict:
@@ -235,33 +418,9 @@ def _stock_assets(ctx: steps.Context, store, rid: str, review: dict, code: str) 
     picks = review.get("slot_assets") or {}
     if not picks:
         return {}
-    found, approved = _optional_json(store, rid, STOCK_SET), _optional_json(store, rid, STOCK_APPROVED)
-    refuse = lambda field: steps.StepFailure(code, field, "", STOCK_NOT_APPROVED)      # noqa: E731
-    if not isinstance(found, dict) or not isinstance(approved, dict) or found.get("phase") != "fetched" or found.get("task") != ctx.task_id \
-            or approved.get("task") != ctx.task_id or approved.get("hash") != stock_hash(found):
-        raise refuse("stock")
-    sources = _sources_now(ctx, approved)
-    own = approved.get("unverified") if isinstance(approved.get("unverified"), dict) else {}
-    out = {}
-    for slot, pick in sorted(picks.items()):
-        asset = next((a for a in found.get("assets") or [] if isinstance(a, dict) and a.get("slot") == slot), None)
-        if asset is None or "%s:%s" % (asset.get("source"), asset.get("item")) != pick or not isinstance(asset.get("sha256"), str) or not SHA256.fullmatch(asset["sha256"]):
-            raise refuse(slot)
-        if asset.get("licence") == STOCK_UNVERIFIED:
-            given = own.get(slot)
-            if not (isinstance(given, dict) and given.get("sha256") == asset["sha256"] and given.get("task") == ctx.task_id) or asset.get("source") not in sources:
-                raise refuse(slot)
-        elif asset.get("licence") not in STOCK_LICENCES:
-            raise refuse(slot)
-        name = STOCK_ASSET.format(sha12=asset["sha256"][:12], ext="mp4" if asset.get("kind") == "clip" else "png")
-        try:
-            same = _asked(store.sha256, rid, name) == asset["sha256"]
-        except steps.StepFailure:
-            same = False
-        if not same:
-            raise steps.StepFailure("asset_changed", slot, "", "fetch the pictures again and approve the media set again")
-        out[slot] = {"asset": asset, "path": _asked(store.path, rid, name)}
-    return out
+    found, approved = _stock_set(ctx.task_id, store, rid, code)
+    config = ctx.services.get("config")
+    return {slot: _stock_one(ctx.task_id, config, store, rid, found, approved, slot, pick, code) for slot, pick in sorted(picks.items())}
 
 
 def _used_slots(beats: dict) -> set:
@@ -321,6 +480,21 @@ def _transcribe(ctx: steps.Context, state: dict) -> dict:
     doc = _json(store, rid, TRANSCRIPT)
     if not isinstance(doc, dict) or not isinstance(doc.get("words"), list) or not doc["words"]:
         raise steps.StepFailure("transcript_invalid", "transcript")
+    return {"words": len(doc["words"])}
+
+
+def _prosody_due(state: dict) -> bool:
+    return steps.step_status(state, "transcribe") == "done" and steps.step_status(state, "review") != "done"
+
+
+def _prosody(ctx: steps.Context, state: dict) -> dict:
+    """The intonation of the recording, computed on this computer from the RAW transcript (the provider checks one row for each raw word, keyed by the index). Answers the number of rows only."""
+    store, _, rid = _handles(ctx)
+    raw, transcript = _asked(store.raw, rid), _asked(store.path, rid, TRANSCRIPT)
+    _call(ctx, "transcriber:speech", "prosody", ["--in", raw, "--transcript", transcript, "--out", _asked(store.path, rid, PROSODY, False), "--timeout", "300", "--max-seconds", "300"])
+    doc = _json(store, rid, PROSODY)
+    if not isinstance(doc, dict) or not isinstance(doc.get("words"), list) or not doc["words"]:
+        raise steps.StepFailure("prosody_invalid", "prosody")
     return {"words": len(doc["words"])}
 
 
@@ -408,12 +582,37 @@ def _review_decision(ctx: steps.Context, state: dict) -> dict:
     beats = _json(store, rid, PROPOSAL_BEATS)
     still = (state["steps"].get("still") or {}).get("result") or {}
     cut = sum(1 for p in _json(store, rid, PROPOSAL_EDL).get("proposals") or [] if p.get("default") == "cut")
+    note = _prefill_sounds(store, rid, state)
     lines = [f"{state['steps']['transcribe']['result']['words']} words were transcribed.",
              f"{_below_threshold(beats)} beats are below the match threshold.",
              "A still was made for the face box." if STILL_NAME.fullmatch(str(still.get("name") or "")) else "No still was made for the face box.",
-             f"{cut} repeated take{'' if cut == 1 else 's'} will be cut by rule; open the captions to keep one.",
-             REVIEW_NEXT]
+             f"{cut} repeated take{'' if cut == 1 else 's'} will be cut by rule; open the captions to keep one."] + ([note] if note else []) + [REVIEW_NEXT]
     return {"title": "Check the captions", "body": "\n".join(lines)}
+
+
+PREFILLED_LINE = "The sounds were filled in from the sound guide: look at them and change what you like before you approve them."
+GUIDE_UNUSABLE_LINE = "The sound guide could not be read, so no sounds were filled in."
+
+
+def _prefill_sounds(store, rid: str, state: dict):
+    """The one place a new video's review is first written with sounds in it (VQ-P5-4a, decision D1): when the video first waits at the caption review and no `review.json` exists, the review's
+    `audio` is filled from the sound guide and the library (audio_set.prefill) and the review is stored. A review that exists is never filled again, so a choice the person removed is never put
+    back. Nothing is filled for a recording with no sound, for a library that holds no role of the guide, or when the checkout has no guide. Returns the line the question shows (the fill was made,
+    or the guide could not be read), else None. The set is not approved by this: the person approves it by its hash before the video continues."""
+    if _exists(store, rid, REVIEW) or ((state["steps"].get("analyse") or {}).get("result") or {}).get("has_audio") is not True:
+        return None
+    try:
+        guide = store.sound_guide()
+    except Exception as e:      # the service's own closed code: a checkout with no guide fills nothing and says nothing; a guide that does not match says so
+        return None if getattr(e, "code", "") == "not_found" else GUIDE_UNUSABLE_LINE
+    try:
+        audio = audio_set.prefill(guide, store.audio_listing())
+    except Exception:      # a library that cannot be read fills nothing; the approval of the sounds meets the same error where it matters
+        return None
+    if not audio:
+        return None
+    made = _asked(store.write_new, rid, REVIEW, _dump(captions.check_review(dict(captions.new_review(), audio=audio))))      # create-if-absent: a review that appeared since the check is left alone
+    return PREFILLED_LINE if made is not None else None
 
 
 def _load_review(store, rid: str) -> dict:
@@ -426,7 +625,9 @@ def _remap(ctx: steps.Context, state: dict) -> dict:
     """The edited transcript the later steps read: the person's, or the transcript itself when nothing was edited, hardened word by word and
     scanned for credentials. It removes nothing: the review and the edited transcript hold the person's work."""
     store, _, rid = _handles(ctx)
-    _stock_assets(ctx, store, rid, _load_review(store, rid), "media_not_approved")      # Continue: a pick that is not approved (or a web picture with no approval of its own) stops here
+    review = _load_review(store, rid)
+    _stock_assets(ctx, store, rid, review, "media_not_approved")      # Continue: a pick that is not approved (or a web picture with no approval of its own) stops here
+    _audio_items(ctx, store, rid, review, state, "audio_not_approved")      # Continue: a sound that is not approved, a file that changed, a recording with no sound stops here (VQ-P5-2)
     if _exists(store, rid, EDITED):
         edited = captions.check_edited(_json(store, rid, EDITED))
     else:
@@ -520,13 +721,15 @@ def _catalogue_blocks(store) -> dict:
         raise
 
 
-def _slot_row(store, entry: dict, a: dict, blocks: dict) -> dict:
+def _slot_row(store, entry: dict, a: dict, blocks: dict, slot=None, param=None, words=None) -> dict:
     """The row of beats.json `slots` for an added layout or picture overlay drawn with its approved picture, made as the renderer's aligner makes its own
     (providers/renderer/_align.py build_beats): `slot` is the entry's id, `beat` its beat, `param` the picture parameter, `type` the picture kinds of the added animation's block read
     from `blocks` (the catalogue's entries) joined with `|`, `description` what the person said the picture shows (`show`), else the search words, else SLOT_FALLBACK, inside the
-    vocabulary file's limits (`slot_description_min`, `slot_description_max`). A block the catalogue does not hold is `step_output_invalid` with the field `catalogue`."""
+    vocabulary file's limits (`slot_description_min`, `slot_description_max`). A block the catalogue does not hold is `step_output_invalid` with the field `catalogue`. `slot`,
+    `param` and `words` name another picture of the same animation (`a["more"]`, P4e): the row is made for that slot and parameter, with that slot's own search words."""
+    slot, param, words = slot or entry["id"], param or a["asset_param"], a.get("words") if words is None else words
     try:
-        spec = blocks[a["block"]]["params"][a["asset_param"]]
+        spec = blocks[a["block"]]["params"][param]
         kinds = spec["type"] if isinstance(spec["type"], list) else [spec["type"]]
     except (KeyError, TypeError):
         raise steps.StepFailure("step_output_invalid", "catalogue") from None
@@ -538,14 +741,14 @@ def _slot_row(store, entry: dict, a: dict, blocks: dict) -> dict:
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         raise steps.StepFailure("step_output_invalid", "vocabulary") from None
     kinds = [k for k in kinds if k in ("image", "clip")]
-    words = next((w.strip() for w in a.get("words") or [] if isinstance(w, str) and low <= len(w.strip()) <= high), SLOT_FALLBACK)
-    return {"slot": entry["id"], "beat": entry["beat"], "param": a["asset_param"], "type": "|".join(kinds), "description": words}
+    words = next((w.strip() for w in words or [] if isinstance(w, str) and low <= len(w.strip()) <= high), SLOT_FALLBACK)
+    return {"slot": slot, "beat": entry["beat"], "param": param, "type": "|".join(kinds), "description": words}
 
 
-def _add_slot_row(store, beats: dict, entry: dict, a: dict, blocks: dict) -> None:
+def _add_slot_row(store, beats: dict, entry: dict, a: dict, blocks: dict, slot=None, param=None, words=None) -> None:
     rows = beats.setdefault("slots", [])
-    if not any(isinstance(r, dict) and r.get("slot") == entry["id"] for r in rows):
-        rows.append(_slot_row(store, entry, a, blocks))
+    if not any(isinstance(r, dict) and r.get("slot") == (slot or entry["id"]) for r in rows):
+        rows.append(_slot_row(store, entry, a, blocks, slot, param, words))
 
 
 def fit_clip_entries(beats: dict, edl: dict, clips: dict) -> list:
@@ -600,6 +803,9 @@ def _align(ctx: steps.Context, state: dict) -> dict:
     effects, vanished = captions.effects_current(review, edited, live)
     if vanished:
         raise steps.StepFailure("effect_lost", vanished[0], "", "open the caption review again and place the effect again, or remove it")
+    grades, faded = captions.lut_grades_current(review, edited, live)
+    if faded:
+        raise steps.StepFailure("lut_grade_lost", faded[0], "", "open the caption review again and place the look again, or remove it")
     stock = _stock_assets(ctx, store, rid, review, "media_not_approved")
     args = _beat_args(ctx, _asked(store.path, rid, EDITED), _asked(store.path, rid, BEATS, False)) + ["--edl", _asked(store.path, rid, EDL)]
     for slot in proposal.get("slots") or []:      # a slot with an approved picture is left to the renderer; an empty one is the person's choice (`stock` with no pick reads as none), else none
@@ -626,6 +832,10 @@ def _align(ctx: steps.Context, state: dict) -> dict:
                     continue
                 entry["params"] = dict(a["params"], **{a["asset_param"]: a["id"]})
                 _add_slot_row(store, beats, entry, a, blocks)
+                for other in a.get("more") or []:      # the other pictures (P4e): each is put in the params and given its slot row only when it has an approved pick, so the beat is drawn with the pictures there are
+                    if other["slot"] in stock:
+                        entry["params"][other["param"]] = other["slot"]
+                        _add_slot_row(store, beats, entry, a, blocks, other["slot"], other["param"], other["words"])
                 beats.setdefault("overlays" if a.get("pic_kind") == "overlay" else "layouts", []).append(entry)
                 continue
             if (blocks.get(a["block"]) or {}).get("kind") == "layout":      # a text-only layout (no picture parameter) is a layout, not an overlay: the renderer refuses a layout preset in `overlays`
@@ -644,11 +854,27 @@ def _align(ctx: steps.Context, state: dict) -> dict:
             beats.pop("punches", None)
     if effects:
         beats["effects"] = effects
+    if grades:
+        beats["lut_grades"] = grades      # the looks over words (VQ-P10b); a video with none keeps the file it had
+    followed = 0
+    for row in beats.get("slots") or []:      # a cutaway that follows the look: `lut_follow` true on its row, never false (absent is false)
+        if row.get("slot") in review["slot_follow"]:
+            row["lut_follow"] = True
+            followed += 1
     transitions, adrift = captions.transitions_current(review, edited, live, beats)      # after the drops and the added animations: a beat anchor names an entry that is left
     if adrift:
         raise steps.StepFailure("transition_lost", adrift[0], "", "open the caption review again and place the transition again, or remove it")
     if transitions:
         beats["transitions"] = transitions
+    section = _audio_section(store, review, edited, live, beats, state)      # VQ-P5-2: after the drops and the added animations: a beat anchor names an entry that is left
+    want = {"look": review["lut_grade"]} if review["lut_grade"] else None      # the video's look (VQ-P10b)
+    if section != (edl.get("audio") or {}) or edl.get("lut_grade") != want:      # written only when it moved, once: a video with no sound choice and no look keeps the edit list it had
+        edl = {k: v for k, v in edl.items() if k not in ("audio", "lut_grade")}
+        if section:
+            edl["audio"] = section
+        if want:
+            edl["lut_grade"] = want
+        _asked(store.write, rid, EDL, _dump(edl))
     clips = {s: a["asset"]["seconds"] if isinstance(a["asset"].get("seconds"), (int, float)) and not isinstance(a["asset"]["seconds"], bool) else 0
              for s, a in stock.items() if a["asset"].get("kind") == "clip"}
     trimmed = []
@@ -656,13 +882,17 @@ def _align(ctx: steps.Context, state: dict) -> dict:
         if (_optional_json(store, rid, STOCK_SET) or {}).get("clip_fps") != edl["fps"]:
             raise steps.StepFailure("clip_fps_changed", sorted(clips)[0], "", "fetch the picks again and approve the media set again")
         trimmed = fit_clip_entries(beats, edl, clips)
-    if dropped or placed or changed or effects or transitions or trimmed:
+    if dropped or placed or changed or effects or transitions or trimmed or grades or followed:
         _asked(store.write, rid, BEATS, _dump(beats))
     found = {"beats": _num(done.get("beats")), "overlays": len(beats.get("overlays") or []), "layouts": len(beats.get("layouts") or []),
              "unmatched": len([b for b in done.get("unmatched") or [] if b not in dropped]), "anchored": len(anchors), "dropped": len(dropped),
              "animations": len(placed), "punches": len(beats.get("punches") or []), "effects": len(effects)}
     if transitions:
         found["transitions"] = len(transitions)      # only a video with a transition adds the key
+    if section:
+        found["audio"] = {"bed": bool(section.get("bed")), "events": len(section.get("sfx_by_event") or {}), "sfx": len(section.get("sfx") or []), "loudness": "loudness" in section}      # only a video with an audio section adds the key
+    if review["lut_grade"] or grades or followed:
+        found["looks"] = {"video": bool(review["lut_grade"]), "spans": len(grades), "followed": followed}      # only a video with a look or a follow adds the key
     if stock:
         found["pictures"] = len(stock)      # the approved pictures; only a video that has some adds the key
     if clips:
@@ -676,6 +906,161 @@ def _check(ctx: steps.Context, state: dict) -> dict:
                                                    "--vocabulary", _asked(store.reference, VOCABULARY),
                                                    "--platform-file", _asked(store.platform_path, _platform(state))])
     return {"ok": True, "out_seconds": _num(done.get("out_seconds"))}
+
+
+def _edit_flags(store, rid: str, state: dict, pictures: dict, sounds: dict) -> list:
+    """The flags `render` and `draft` share: the edit list, the beats, the recording, the folder, the platform file (for the render's own document checks), the vocabulary, then each
+    approved picture a beat draws and each approved sound, by id, with the sha256 the approval recorded (the engine checks it at intake)."""
+    flags = ["--edl", _asked(store.path, rid, EDL), "--beats", _asked(store.path, rid, BEATS),
+             "--in", _asked(store.raw, rid), "--out", _asked(store.folder, rid),
+             "--platform-file", _asked(store.platform_path, _platform(state)),
+             "--vocabulary", _asked(store.reference, VOCABULARY)]
+    for slot, found in sorted(pictures.items()):
+        flags += ["--asset", f"{slot}={found['path']}", "--asset-sha256", f"{slot}={found['asset']['sha256']}"]
+    for name, found in sorted(sounds.items()):
+        flags += ["--audio", f"{name}={found['path']}", "--audio-sha256", f"{name}={found['item']['sha256']}"]
+    return flags
+
+
+# --- the draft (VQ-P11-2) -----------------------------------------------------------------------------------------------------
+
+
+def _file_sha(store, rid: str, name: str):
+    """The sha256 of a work file, or None when it is not there."""
+    return _asked(store.sha256, rid, name) if _exists(store, rid, name) else None
+
+
+def _now_files(store, rid: str) -> dict:
+    """The parts of a draft's inputs that a file of the recording's folder tells, as they are now (draft_set.FILE_KEYS)."""
+    return {"edl": _asked(store.sha256, rid, EDL), "beats": _asked(store.sha256, rid, BEATS), "stock_approval": _file_sha(store, rid, STOCK_APPROVED),
+            "audio_approval": _file_sha(store, rid, AUDIO_APPROVED), "transcript": _file_sha(store, rid, EDITED), "review": _file_sha(store, rid, REVIEW)}
+
+
+def _draft_inputs(store, rid: str, state: dict, pictures: dict, sounds: dict) -> dict:
+    """The inputs a draft is drawn from, as draft_set.inputs_doc holds them: the edit list and the beats as stored, the approved pictures and sounds handed over, the files that approve the media
+    set and the sounds, the edited transcript and the review, and the vocabulary and the platform file the draft is handed."""
+    now = _now_files(store, rid)
+    return draft_set.inputs_doc(now["edl"], now["beats"],
+                                [{"slot": slot, "sha256": found["asset"]["sha256"]} for slot, found in pictures.items()],
+                                [{"id": name, "sha256": found["item"]["sha256"]} for name, found in sounds.items()],
+                                now["stock_approval"], now["audio_approval"], now["transcript"], now["review"],
+                                _asked(store.reference_sha256, VOCABULARY), _asked(store.platform_sha256, _platform(state)))
+
+
+def _draft_record(store, rid: str):
+    """`draft.json` as the step wrote it, or a StepFailure `draft_missing` when it is not there or is not that."""
+    found = _optional_json(store, rid, DRAFT_JSON)
+    if not draft_set.check_record(found):
+        raise steps.StepFailure("draft_missing", "draft", "", DRAFT_DONE_NEXT)
+    return found
+
+
+def _draft_held(store, rid: str, inputs=None) -> dict:
+    """The record of the draft when the person's word holds: `draft-approved.json` approves this draft's sha256 and its inputs hash, the file is still the one that was drawn, and the files that
+    tell the inputs are what they were (with `inputs`, every part of them). `draft_missing` (no record, no file), `draft_not_approved` (no approval of this draft), `draft_changed` (an input or the file
+    changed). The check of the person's word on a draft; it reads a draft and never a render."""
+    record = _draft_record(store, rid)
+    if not _exists(store, rid, record["name"]) or _asked(store.sha256, rid, record["name"]) != record["sha256"]:
+        raise steps.StepFailure("draft_missing", "draft", "", DRAFT_DONE_NEXT)
+    if not draft_set.approval_matches(_optional_json(store, rid, DRAFT_APPROVED), record):
+        raise steps.StepFailure("draft_not_approved", "draft", "", DRAFT_NEXT)
+    if draft_set.changed_files(record, _now_files(store, rid)) or (inputs is not None and inputs != record["inputs"]):
+        raise steps.StepFailure("draft_changed", "draft", "", DRAFT_DONE_NEXT)
+    return record
+
+
+def _render_of_these_inputs(store, rid: str, inputs_sha: str) -> bool:
+    """Whether `render.json` names a render that is in the recording's folder, whole, and that was made under a draft with these inputs (its `draft_inputs_sha256`)."""
+    record = _optional_json(store, rid, RENDER_JSON)
+    if not isinstance(record, dict) or record.get("draft_inputs_sha256") != inputs_sha:
+        return False
+    name, digest = record.get("name"), record.get("sha256")
+    return isinstance(name, str) and bool(RENDER_NAME.fullmatch(name)) and isinstance(digest, str) and _exists(store, rid, name) and _asked(store.sha256, rid, name) == digest
+
+
+def _draft_due(state: dict) -> bool:
+    """The draft is made after `check` and before the review of it, once a cycle: not again after it was done or skipped (a redo prepares it again), and never once the render is done."""
+    return steps.step_status(state, "check") == "done" and steps.step_status(state, "draft") not in ("done", "skipped") and steps.step_status(state, "render") != "done"
+
+
+def _draft(ctx: steps.Context, state: dict) -> dict:
+    """A side step: the renderer's `draft` of the edit `render` will make. An engine that cannot draft (`draft_unsupported`) and any failure is `skipped` with its code, and the video goes on
+    as before (decision 4 of VQ-P11): the review shows the storyboard alone and the render starts with no wait."""
+    store, engine, rid = _handles(ctx)
+    pictures = _drawn_pictures(ctx, store, rid, "asset_not_approved")
+    review = _load_review(store, rid)
+    sounds = _audio_items(ctx, store, rid, review, state, "audio_not_approved")
+    flags = _edit_flags(store, rid, state, pictures, sounds)
+    try:
+        done = engine.call("renderer:video", "draft", flags, TIMEOUTS["draft"])
+    except steps.StepFailure:
+        raise
+    except Exception as e:      # the engine's own failure: a closed code (a refusal that names `draft_unsupported` keeps that word)
+        code = getattr(e, "code", "")
+        if code == "refused" and str(getattr(e, "reason", "")).split(" ")[0] == "draft_unsupported":
+            raise steps.StepFailure("draft_unsupported", "draft") from None
+        raise steps.StepFailure(SERVICE_CODES.get(code, "engine_failed"), "draft", "media") from None
+    done = done if isinstance(done, dict) else {}
+    name, digest = str(done.get("file") or ""), done.get("sha256")
+    if os.path.basename(str(done.get("path") or "")) != name:
+        raise steps.StepFailure("provider_output_invalid", "draft")
+    if not DRAFT_NAME.fullmatch(name) or not isinstance(digest, str) or not SHA256.fullmatch(digest) or name[6:18] != digest[:12]:      # never a render's name: a `render-` name is refused here
+        raise steps.StepFailure("provider_output_invalid", "draft")
+    if done.get("profile") != "draft" or done.get("verified") is not True or done.get("platform_checked") is not True:
+        raise steps.StepFailure("provider_output_invalid", "draft")
+    size = done.get("bytes")
+    output = done.get("output") if isinstance(done.get("output"), dict) else {}
+    seconds = _num(output.get("duration")) or _num(done.get("out_seconds"))
+    if type(size) is not int or size < 1 or seconds is None or seconds <= 0:
+        raise steps.StepFailure("provider_output_invalid", "draft")
+    _asked(store.path, rid, name)      # the file is in the recording's folder
+    if _asked(store.sha256, rid, name) != digest:
+        raise steps.StepFailure("draft_differs", "draft")
+    record = draft_set.make_record(name, digest, size, seconds, _draft_inputs(store, rid, state, pictures, sounds))
+    _asked(store.write, rid, DRAFT_JSON, _dump(record))
+    return {"name": name, "sha256": digest, "size": size, "inputs_sha256": record["inputs_sha256"]}
+
+
+def _draft_review_due(state: dict) -> bool:
+    """The person is asked about the draft only when one was made."""
+    return steps.step_status(state, "draft") == "done"
+
+
+def _draft_review_decision(ctx: steps.Context, state: dict) -> dict:
+    """The question "Look at the draft": fixed lines, never a word of the transcript."""
+    lines = ["A draft of the edit is ready: smaller and faster than the final video.",
+             "Watch it on this computer's page, or on your phone when this app may send videos.",
+             "If it is right, render it. To change something, change the captions: a new draft is made.",
+             DRAFT_REVIEW_NEXT]
+    store, _, rid = _handles(ctx)
+    return {"title": "Look at the draft", "body": "\n".join(lines), "payload": {"draft_sha256": _draft_record(store, rid)["sha256"], "inputs_sha256": _draft_record(store, rid)["inputs_sha256"]}}      # the question names the draft and the inputs its `continue` is the word for
+
+
+def _draft_ready(ctx: steps.Context, state: dict, found: dict):
+    """The check when the person answered `continue` at `draft-review`, from any channel: the answer is the person's word on the draft the question's payload names (its sha256 and its inputs
+    hash). When that draft is no longer the current record (a new one was made, the record or the file is gone) or an input changed since it was drawn, nothing is failed: BACK sends the video to
+    `remap`, which makes a new draft and asks again. Otherwise the approval is written, bound to that draft and inputs, as `video-draft-approve` writes it."""
+    store, _, rid = _handles(ctx)
+    record = _optional_json(store, rid, DRAFT_JSON)
+    if not draft_set.check_record(record) or not _exists(store, rid, record["name"]) or _asked(store.sha256, rid, record["name"]) != record["sha256"]:
+        return steps.BACK
+    if not store.draft_seen_by((found or {}).get("actor")):      # VQ-P11-2: the word counts only from someone who could see the draft: the terminal, the page on this computer, or a messaging sender who holds the preview
+        return steps.Ask(DRAFT_ON_PAGE_LINE)
+    named = (found or {}).get("payload") or {}
+    if named.get("draft_sha256") != record["sha256"] or named.get("inputs_sha256") != record["inputs_sha256"] or draft_set.changed_files(record, _now_files(store, rid)):
+        return steps.BACK
+    if not draft_set.approval_matches(_optional_json(store, rid, DRAFT_APPROVED), record):
+        _asked(store.write, rid, DRAFT_APPROVED, _dump(draft_set.make_approval(record, ctx.now(), ctx.task_id)))
+    _draft_held(store, rid)
+    return None
+
+
+def _forget_draft(store, rid: str) -> None:
+    """Delete the draft, its record and its approval once the final render exists (decision 1 of VQ-P11). A removal that fails leaves them to the store's retention, which removes a draft whose render exists."""
+    try:
+        store.remove(rid, [DRAFT_PATTERN, DRAFT_JSON, DRAFT_APPROVED])
+    except Exception:      # the render is made and recorded: a draft left behind is swept by media.purge
+        pass
 
 
 def _blocks_of(done: dict) -> list:
@@ -705,12 +1090,19 @@ def _drawn_pictures(ctx: steps.Context, store, rid: str, code: str) -> dict:
 def _render(ctx: steps.Context, state: dict) -> dict:
     store, _, rid = _handles(ctx)
     pictures = _drawn_pictures(ctx, store, rid, "asset_not_approved")
-    flags = ["--edl", _asked(store.path, rid, EDL), "--beats", _asked(store.path, rid, BEATS),
-             "--in", _asked(store.raw, rid), "--out", _asked(store.folder, rid),
-             "--platform-file", _asked(store.platform_path, _platform(state)),
-             "--vocabulary", _asked(store.reference, VOCABULARY)]
-    for slot, found in sorted(pictures.items()):      # only an approved picture a beat draws is handed over, with the sha256 the set recorded (the engine checks it at intake)
-        flags += ["--asset", f"{slot}={found['path']}", "--asset-sha256", f"{slot}={found['asset']['sha256']}"]
+    review = _load_review(store, rid)
+    sounds = _audio_items(ctx, store, rid, review, state, "audio_not_approved")      # VQ-P5-2: the approval is checked again here, as a picture's is
+    flags = _edit_flags(store, rid, state, pictures, sounds)
+    held_inputs = None
+    if steps.step_status(state, "draft") == "done":      # VQ-P11: a draft was made for this edit, so the person's word on it is checked again here, with the inputs this call hands over; a draft that is gone or no longer the edit's sends the video back to `remap` (KIND.restarts)
+        inputs = _draft_inputs(store, rid, state, pictures, sounds)
+        held_inputs = draft_set.inputs_hash(inputs)
+        try:
+            _draft_held(store, rid, inputs)
+        except steps.StepFailure as failure:
+            if failure.code not in ("draft_missing", "draft_not_approved", "draft_changed") or not _render_of_these_inputs(store, rid, held_inputs):
+                raise      # the word is gone and no render of these inputs is there: back to `remap`
+            # a process died after the render and before its step was saved, and a pass of the retention took the draft: the render that is there was made from these inputs, so the edit is not redone
     done = _call(ctx, "renderer:video", "render", flags)
     name, digest = os.path.basename(str(done.get("path") or "")), done.get("sha256")
     if not RENDER_NAME.fullmatch(name) or not isinstance(digest, str) or not SHA256.fullmatch(digest) or name[7:19] != digest[:12]:
@@ -729,6 +1121,8 @@ def _render(ctx: steps.Context, state: dict) -> dict:
     blocks_sha = done.get("blocks_sha256")
     record = {"name": name, "sha256": digest, "size": size, "duration_ms": max(1, int(round(seconds * 1000))), "blocks": _blocks_of(done),
               "blocks_sha256": blocks_sha if isinstance(blocks_sha, str) and SHA256.fullmatch(blocks_sha) else None}
+    if held_inputs is not None:      # VQ-P11-2: the inputs of the draft the render was made under (a video with no draft keeps `render.json` as it was)
+        record["draft_inputs_sha256"] = held_inputs
     if pictures:      # what this render drew, kept with it: the delivery's assets and credits come from here, never from a set changed since
         found = _optional_json(store, rid, STOCK_SET) or {}
         credit_of = found.get("credit_of") if isinstance(found.get("credit_of"), dict) else {}
@@ -742,6 +1136,17 @@ def _render(ctx: steps.Context, state: dict) -> dict:
                 row["credit"] = credit_of[slot]
             drawn.append(row)
         record["assets"] = drawn
+    if sounds:      # what this render mixed, kept with it: the delivery's sound rows and licences come from here, never from a library changed since
+        drawn = _audio_drawn(done, sounds)
+        heard = set(sounds) if drawn is None else set(drawn["items"]) | ({review["audio"]["bed"]["item"]} if (review["audio"].get("bed") or {}).get("item") else set())
+        record["audio"] = [{k: sounds[name]["item"][k] for k in ("id", "kind", "sha256", "source", "licence")} | ({"credit": sounds[name]["item"]["credit"]} if sounds[name]["item"].get("credit") else {})
+                           for name in sorted(heard)]      # VQ-P5-3b: `credit` only for a CC BY sound from an online source, so the record of a video of CC0 and own sounds is what it was
+        online = sorted({r["source"] for r in record["audio"] if r["source"] != "own"})
+        found = _asked(store.source_warnings, online) if online else {}      # the warning of a source a sound came from, as its data file says it now: kept with the render, once per source
+        if found:
+            record["audio_warnings"] = [{"source": name, "text": found[name]} for name in sorted(found)]
+        if drawn is not None:
+            record["audio_drawn"] = {k: drawn[k] for k in ("sfx", "dropouts", "loudness", "measured") if k in drawn}
     effects = _effects_dropped(done)
     left_out = _left_out(done, _json(store, rid, BEATS), handed, effects)      # V9b-3f: what the render left out, in one list for the delivery and the person
     if left_out:
@@ -750,7 +1155,10 @@ def _render(ctx: steps.Context, state: dict) -> dict:
     if advice:
         record["advice"] = advice
     _asked(store.write, rid, RENDER_JSON, _dump(record))
+    _asked(store.keep_sounds, ctx.task_id, rid, record.get("audio") or [], *([record["audio_warnings"]] if record.get("audio_warnings") else []))      # VQ-P5-2: the licence rows outlive the render's record, as the credits do
     result = {"sha256": digest, "size": size}
+    if sounds:
+        result["sounds"] = len(record["audio"])      # only a video with sound choices adds the key
     if pictures:
         result["pictures"] = len(pictures)
     if left_out_pictures:      # the person is told as for `effects_dropped` (the step result; nothing else shows either): the render is not refused
@@ -800,7 +1208,7 @@ def _assets_dropped(done: dict, handed: dict) -> list:
 
 
 ADVICE_CODES = ("aside_repeated", "aside_with_punch", "beat_shorter_than_default", "beats_over_default", "block_not_drawn", "caption_below_line", "caption_not_drawn",
-                "caption_room_small", "card_room_small", "drawn_below_line", "face_pixels_changed", "pip_card_over_face", "punch_short", "punches_over_default",
+                "caption_room_small", "card_room_small", "drawn_below_line", "face_pixels_changed", "lut_picture_profile", "pip_card_over_face", "punch_short", "punches_over_default",
                 "split_band_over_face", "text_over_default")      # = providers/renderer/_advice.py CODES (a test compares)
 
 
@@ -832,13 +1240,13 @@ def _advice(done: dict) -> list:
     return sorted(found, key=lambda r: r["code"])
 
 
-EFFECT_ID_OUT = re.compile(r"[pet][0-9]{1,2}")
-EFFECT_REASONS = ("punch_short", "punch_capped", "grade_short", "grade_overlap", "transition_overlap", "transition_beat_dropped")
+EFFECT_ID_OUT = re.compile(r"[petsg][0-9]{1,2}")      # `p`unch, `e` grade, `t`ransition, (VQ-P5) `s`ound effect and (VQ-P10a) `g` look ids; the renderer's own
+EFFECT_REASONS = ("punch_short", "punch_capped", "grade_short", "grade_overlap", "lut_grade_overlap", "transition_overlap", "transition_beat_dropped", "sfx_beat_dropped")
 BEAT_LEFT_OUT_REASONS = ("overlap", "under_picture", "pip_no_room", "split_no_room")      # the renderer's closed list for a beat it left out (V9b-3f)
 
 
 def _effects_dropped(done: dict) -> list:
-    """The render's `effects_dropped` as closed rows {id, reason} (an id of the shape `p3`, `e2` or `t4`, a reason of the renderer's closed list); anything else is left out."""
+    """The render's `effects_dropped` as closed rows {id, reason} (an id of the shape `p3`, `e2`, `t4` or `s1`, a reason of the renderer's closed list); anything else is left out."""
     rows = done.get("effects_dropped")
     found = []
     for row in rows if isinstance(rows, list) else []:
@@ -850,6 +1258,7 @@ def _effects_dropped(done: dict) -> list:
 def _cover(ctx: steps.Context, state: dict) -> dict:
     store, _, rid = _handles(ctx)
     render = _json(store, rid, RENDER_JSON)
+    _forget_draft(store, rid)      # VQ-P11: the final render exists and its step is saved (this step runs after it), so the draft, its record and the word on it are deleted; a process that died after the render and before its save finds the draft still there
     offset = _load_review(store, rid)["cover_offset_ms"]
     temporary = f"cover-{render['sha256'][:12]}.png"      # the engine writes here; the store then names the file by its own hash (the document's rule)
     _call(ctx, "renderer:video", "cover", ["--in", _asked(store.path, rid, render["name"]), "--offset-ms", str(offset),
@@ -901,6 +1310,124 @@ def _preview(ctx: steps.Context, state: dict) -> dict:
     return {"name": name, "sha256": digest, "size": size, "from_sha256": render["sha256"]}
 
 
+# --- the scan of the finished render (VQ-P9b-2) --------------------------------------------------------------------------------
+
+
+def _scan_due(state: dict) -> bool:
+    """The scan runs after the render is verified and before the document is written, once a cycle. It warns and never refuses: its own failure is written as `not_checked`."""
+    return steps.step_status(state, "verify") == "done" and steps.step_status(state, "document") != "done"
+
+
+def _scan_int(value, high=SCAN_FRAMES_MAX):
+    return value if type(value) is int and 0 <= value <= high else None
+
+
+def _scan_media(ctx: steps.Context, store, rid: str, render: dict) -> dict:
+    """The lines and codes P9-a read in the pictures THIS render drew (its own record of them, never a set changed since), in the shape the renderer's declared file reads:
+    {"assets": [{"slot", "text": {"lines"}, "qr"}]}. Empty when no picture was drawn or none was scanned."""
+    wanted = {row["slot"]: row["sha256"] for row in render.get("assets") or [] if isinstance(row, dict) and isinstance(row.get("slot"), str) and isinstance(row.get("sha256"), str)}
+    if not wanted:
+        return {}
+    found = getattr(_service(ctx, "media_store"), "stock_scan", None)
+    entries = found(rid) if callable(found) else {}
+    rows = [{"slot": slot, "text": {"lines": list(entries[sha].get("text", {}).get("lines") or [])}, "qr": list(entries[sha].get("qr") or [])}
+            for slot, sha in sorted(wanted.items()) if isinstance(entries.get(sha), dict)]
+    return {"assets": rows} if rows else {}
+
+
+def _scan_clean(done, render: dict, fps: int):
+    """The renderer's answer to `scan --render`, rebuilt as the closed file of the contract: the host already checked it, and this copies only the closed fields it expects and refuses
+    anything else (None), so a line is a text of at most 160 characters with its frames and nothing the engine added reaches the file."""
+    if not isinstance(done, dict) or done.get("ok") is not True or done.get("sha256") != render["sha256"]:
+        return None
+    codes, partial = done.get("codes"), done.get("partial")
+    text, qr = done.get("text"), done.get("qr")
+    if not isinstance(codes, list) or type(partial) is not bool or not isinstance(text, dict) or not isinstance(qr, list):
+        return None
+    if any(c not in SCAN_CODES for c in codes) or partial != ("scan_partial" in codes):
+        return None
+    lines, chars = [], 0
+    for row in text.get("lines") if isinstance(text.get("lines"), list) else []:
+        line = row.get("line") if isinstance(row, dict) else None
+        a, b = (_scan_int(row.get("first_frame")), _scan_int(row.get("last_frame"))) if isinstance(row, dict) else (None, None)
+        if not isinstance(line, str) or not 1 <= len(line) <= SCAN_LINE_MAX or not line.isprintable() or a is None or b is None or b < a or len(lines) >= SCAN_LINES_MAX:
+            return None
+        chars += len(line)
+        lines.append({"line": line, "first_frame": a, "last_frame": b})
+    rows = []
+    for q in qr:
+        if not isinstance(q, dict) or q.get("kind") not in ("link", "action", "text") or len(rows) >= SCAN_QR_MAX:
+            return None
+        host, scheme, said = q.get("host"), q.get("scheme"), q.get("text")
+        a, b, n = _scan_int(q.get("first_frame")), _scan_int(q.get("last_frame")), _scan_int(q.get("frames"))
+        if a is None or b is None or b < a or n is None or n < 1:
+            return None
+        if (host is not None and not (isinstance(host, str) and deliver_document.HOST.fullmatch(host))) or (scheme is not None and not (isinstance(scheme, str) and SCAN_SCHEME.fullmatch(scheme))):
+            return None
+        if said is not None and not (isinstance(said, str) and len(said) <= SCAN_QR_TEXT_MAX and said.isprintable()):
+            return None
+        rows.append({"kind": q["kind"], "host": host if q["kind"] == "link" else None, "scheme": scheme if q["kind"] == "action" else None,
+                     "text": said if q["kind"] == "text" else None, "first_frame": a, "last_frame": b, "frames": n})
+    if chars > 600:
+        return None
+    return {"schema": 1, "render": render["name"], "sha256": render["sha256"], "status": "checked", "reason": None, "partial": partial, "codes": sorted(set(codes)),
+            "lines": lines, "qr": rows, "fps": fps}
+
+
+def _scan_not_checked(render: dict, reason: str, fps) -> dict:
+    return {"schema": 1, "render": render["name"], "sha256": render["sha256"], "status": "not_checked", "reason": reason, "partial": False, "codes": [], "lines": [], "qr": [],
+            "fps": fps if type(fps) is int and 0 < fps <= 240 else 30}
+
+
+def _scan(ctx: steps.Context, state: dict) -> dict:
+    """A side step: the renderer's `scan --render` of the verified render, written as `render-scan.json` (the contract of the scan's delivery rows). Never fails the task and never
+    refuses the delivery: any failure is written as `not_checked` with the closed reason `scan_failed`, `scan_timeout` or `image_not_built`."""
+    store, engine, rid = _handles(ctx)
+    render = _json(store, rid, RENDER_JSON)
+    fps, written = None, None
+    try:
+        fps = _json(store, rid, EDL).get("fps")
+        media_scan = _scan_media(ctx, store, rid, render)
+        flags = ["--render", _asked(store.path, rid, render["name"]), "--sha256", render["sha256"], "--edl", _asked(store.path, rid, EDL),
+                 "--beats", _asked(store.path, rid, BEATS), "--vocabulary", _asked(store.reference, VOCABULARY)]
+        if media_scan:
+            _asked(store.write, rid, SCAN_MEDIA, _dump(media_scan))
+            flags += ["--media-scan", _asked(store.path, rid, SCAN_MEDIA)]
+        done = engine.call("renderer:video", "scan", flags, TIMEOUTS["scan"])
+        written = _scan_clean(done, render, fps) if type(fps) is int and 0 < fps <= 240 else None
+        reason = None if written else "scan_failed"
+    except Exception as e:      # a warning tool: whatever went wrong is a closed reason, never a failed delivery
+        code, why = getattr(e, "code", ""), getattr(e, "reason", "")
+        reason = "image_not_built" if code == "not_configured" else "scan_timeout" if why == "timeout" else "scan_failed"
+    if written is None:
+        written = _scan_not_checked(render, reason, fps)
+    try:
+        _asked(store.write, rid, SCAN_JSON, _dump(written))
+    except Exception:      # the file cannot be kept: the document then says nothing of the scan
+        return {"status": "not_checked", "reason": "scan_failed", "kept": False}
+    return {"status": written["status"], "reason": written["reason"]}
+
+
+def scan_checked(got, render: dict):
+    """A `render-scan.json` read back: the contract's shape, the render's name and sha256 and the closed form again, or None when it is not this render's or not closed."""
+    if not isinstance(got, dict) or got.get("schema") != 1 or got.get("sha256") != render["sha256"] or got.get("render") != render["name"]:
+        return None
+    if got.get("status") == "not_checked":
+        return got if got.get("reason") in SCAN_REASONS else None
+    again = _scan_clean({"ok": True, "sha256": got.get("sha256"), "codes": got.get("codes"), "partial": got.get("partial"), "text": {"lines": got.get("lines")}, "qr": got.get("qr")},
+                        render, got.get("fps")) if got.get("status") == "checked" and type(got.get("fps")) is int and 0 < got["fps"] <= 240 else None
+    return again if again == got else None
+
+
+def _scan_file(ctx: steps.Context, store, rid: str, render: dict):
+    """`render-scan.json` of THIS render, read again and checked (`scan_checked`), or None when it is not there."""
+    try:
+        got = _json(store, rid, SCAN_JSON)
+    except steps.StepFailure:
+        return None
+    return scan_checked(got, render)
+
+
 def _document(ctx: steps.Context, state: dict) -> dict:
     store, _, rid = _handles(ctx)
     files = _service(ctx, "effect_files")
@@ -918,6 +1445,8 @@ def _document(ctx: steps.Context, state: dict) -> dict:
     else:
         preview = None
     assets, web, credits = [], [], []
+    sounds = [{k: r[k] for k in ("id", "kind", "sha256", "source", "licence")} for r in render.get("audio") or []]      # the document's rows are these five keys; a credit's text stays out of it
+    sound_credits = [r["credit"] for r in render.get("audio") or [] if isinstance(r.get("credit"), str)]
     for row in render.get("assets") or []:      # the pictures this render drew, as the render recorded them (a set changed since cannot reach the delivery)
         assets.append({k: row[k] for k in ("slot", "sha256", "source", "item", "licence")})
         if row["licence"] == STOCK_UNVERIFIED:
@@ -927,7 +1456,10 @@ def _document(ctx: steps.Context, state: dict) -> dict:
     doc = deliver_document.build(task=ctx.task_id, recording=rid, platform=_platform(state), post=ctx.args["post"],
                                  video={k: render[k] for k in ("name", "sha256", "size", "duration_ms")}, cover=held,
                                  verify_platform=verify["platform"], blocks=render.get("blocks") or [], preview=preview,
-                                 assets=assets, web=web, left_out=render.get("left_out") or [], advice=render.get("advice") or [],
+                                 assets=assets, web=web, left_out=render.get("left_out") or [], advice=render.get("advice") or [], scan=deliver_document.scan_summary(_scan_file(ctx, store, rid, render)),
+                                 audio=sounds, audio_drawn=render.get("audio_drawn"), audio_sha256=audio_set.rows_hash(sounds) if sounds else None,
+                                 audio_credits={"count": len(sound_credits), "sha256": hashlib.sha256(json.dumps(sound_credits, ensure_ascii=False).encode("utf-8")).hexdigest()} if sound_credits else None,
+                                 audio_warnings=render.get("audio_warnings") or [],
                                  credits={"count": len(credits), "sha256": hashlib.sha256(json.dumps(credits, ensure_ascii=False).encode("utf-8")).hexdigest()} if credits else None)      # S4: the text stays out
     return {"effect_sha256": _asked(files.write, ctx.task_id, int(state.get("cycle", 0)), doc)}
 
@@ -951,22 +1483,25 @@ def _cleaner(*names):
     return clean
 
 
-CLEANUP = {"transcribe": (TRANSCRIPT,), "analyse": (ANALYSIS,), "still": (STILL_PATTERN,), "retakes": (PROPOSAL_EDL,),
-           "align-proposal": (PROPOSAL_BEATS, EDITED, REVIEW),      # new words start the review over
+CLEANUP = {"transcribe": (TRANSCRIPT, PROSODY), "prosody": (PROSODY,), "analyse": (ANALYSIS,), "still": (STILL_PATTERN, LOOK_STILLS), "retakes": (PROPOSAL_EDL,),
+           "draft": (DRAFT_PATTERN, DRAFT_JSON, DRAFT_APPROVED),      # VQ-P11: a draft of an edit that starts over goes with it, with its record and the word on it
+           "align-proposal": (PROPOSAL_BEATS, EDITED, REVIEW, AUDIO_APPROVED, DIRECT),      # new words start the review over (and the sounds' approval and the director's record with it)
            "base": (EDL,), "align": (BEATS,), "render": (RENDER_PATTERN, RENDER_JSON), "cover": (COVER_PATTERN,), "verify": (VERIFY_JSON,),
-           "preview": (PREVIEW_PATTERN,)}
+           "preview": (PREVIEW_PATTERN,), "scan": (SCAN_JSON, SCAN_MEDIA)}
 
-EXECUTORS = {"take": _take, "transcribe": _transcribe, "analyse": _analyse, "still": _still, "retakes": _retakes, "align-proposal": _align_proposal,
-             "remap": _remap, "base": _base, "align": _align, "check": _check, "render": _render, "cover": _cover, "verify": _verify,
-             "preview": _preview, "document": _document}
+EXECUTORS = {"take": _take, "transcribe": _transcribe, "prosody": _prosody, "analyse": _analyse, "still": _still, "retakes": _retakes, "align-proposal": _align_proposal,
+             "remap": _remap, "base": _base, "align": _align, "check": _check, "draft": _draft, "render": _render, "cover": _cover, "verify": _verify,
+             "preview": _preview, "scan": _scan, "document": _document}
 
 KIND = steps.register(steps.Kind(
     name="media",
     order=ORDER,
     executors=EXECUTORS,
-    stops=("review",),
-    decisions={"review": _review_decision},
-    side_steps={"still": _still_due, "preview": _preview_due},
+    stops=("review", "draft-review"),
+    decisions={"review": _review_decision, "draft-review": _draft_review_decision},
+    stop_rules={"draft-review": steps.StopRule(due=_draft_review_due, back=("remap", DRAFT_BACK), ready=_draft_ready, verdict_line=DRAFT_VERDICT_LINE)},
+    restarts={("render", "draft_missing"): "remap", ("render", "draft_changed"): "remap", ("render", "draft_not_approved"): "remap"},      # the person's word on a draft that is gone or no longer the edit's: a new draft, not a failure
+    side_steps={"still": _still_due, "prosody": _prosody_due, "draft": _draft_due, "preview": _preview_due, "scan": _scan_due},
     cleanup={name: _cleaner(*names) for name, names in CLEANUP.items()},
     gates={GATE_STEP: steps.Gate(word=deliver_document.WORD, open=_open, redo="remap")},
     footprint=lambda args: (),

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "edits": [
+    {"op": "zoom", "mode": "alternate", "why": "<one line: the word, pause or intonation this edit answers>"},
+    {"op": "animation", "block": "<an addable block of references/vocabulary.md>", "params": {"<name>": "<the speaker's own words or the script's on-screen text>"}, "word_from": 0, "word_to": 0, "why": "<one line>"},
+    {"op": "transition", "kind": "<a transition kind>", "word": 0, "why": "<one line>"},
+    {"op": "effect", "kind": "punch", "word_from": 0, "word_to": 0, "why": "<one line>"}
+  ],
+  "gaps": [
+    {"asked": "<what the direction asked for that the vocabulary does not have, in the person's words>", "nearest": "<the nearest admitted block id, or null>"}
+  ],
+  "assumptions": [
+    "<one line each, or an empty list>"
+  ]
+}

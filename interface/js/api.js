@@ -472,6 +472,21 @@ export function videoCatalogue(p, { signal } = {}) {
   return send("GET", `/projects/${enc(p)}/video-catalogue`, { signal });
 }
 
+/** GET /projects/{p}/video-checklist: {version, title, items, advice, text}: the advice to read before recording a video (nothing is checked or refused). */
+export function videoChecklist(p, { signal } = {}) {
+  return send("GET", `/projects/${enc(p)}/video-checklist`, { signal });
+}
+
+/** POST /projects/{p}/videos/{id}/look-stills (job): draws the caption review's looks on the video's still, and each cutaway's picture graded by its look; the job's result is {task, drawn, replayed, looks, slots}. */
+export function videoLookStills(p, id, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/videos/${enc(id)}/look-stills`, { body: {}, signal });
+}
+
+/** GET /projects/{p}/videos/{id}/look-stills/{name}: one look still (`still-<sha12>.png`) that the video's record lists, as a Blob (image/png). */
+export function videoLookStillFile(p, id, name, { signal } = {}) {
+  return send("GET", `/projects/${enc(p)}/videos/${enc(id)}/look-stills/${enc(name)}`, { raw: true, signal });
+}
+
 /** POST /projects/{p}/video-storyboard (job): draws the storyboard of a post under docs/marketing/content/; the job's result is {key, sheet, beats: [{beat, preset, file, drawn_block, video_block}], engine, advisory}. */
 export function videoStoryboard(p, post, { signal } = {}) {
   return send("POST", `/projects/${enc(p)}/video-storyboard`, { body: { post }, signal });
@@ -514,6 +529,12 @@ export function videoMediaScanExplain(p, id, confirm, { signal } = {}) {
   return send("POST", `/projects/${enc(p)}/videos/${enc(id)}/media/scan-explain`, { body: { confirm: Boolean(confirm) }, signal });
 }
 
+/** POST /projects/{p}/videos/{id}/direct (job): a model proposes the edit of the video from its recording (the words and their intonation), the script and the identity, and what passes the checks is put into the caption
+ *  review as one new revision. With `revise` (the person's own words) it revises its last proposal. The job's result is the answer: how many edits were applied and which were not. */
+export function videoDirect(p, id, revise, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/videos/${enc(id)}/direct`, { body: typeof revise === "string" && revise ? { revise } : {}, signal });
+}
+
 /** POST /projects/{p}/videos/{id}/media/approve-asset: the approval of one file found on the web. Without `confirm` the copyright warning, the host, the page and the claim; with `confirm` (the first 12 hex
  *  digits of `sha256`) the file is approved for this video. */
 export function videoMediaApproveAsset(p, id, slot, sha256, confirm, { signal } = {}) {
@@ -528,6 +549,68 @@ export function videoMediaFile(p, id, name, { signal } = {}) {
 /** GET /projects/{p}/videos/{id}/media/credits: the credits record of the media set approved for the video. */
 export function videoCredits(p, id, { signal } = {}) {
   return send("GET", `/projects/${enc(p)}/videos/${enc(id)}/media/credits`, { signal });
+}
+
+/** GET /projects/{p}/videos/{id}/render-scan: {task, status, rows}, what the scan of the finished render read that the edit did not draw, as sentences (loopback only). */
+export function videoRenderScan(p, id, { signal } = {}) {
+  return send("GET", `/projects/${enc(p)}/videos/${enc(id)}/render-scan`, { signal });
+}
+
+/** GET /projects/{p}/audio: {items: [{id, kind, seconds, licence, source, added_at, description, role}], bytes, quota}, the project's audio library (no file, no path). */
+export function audioList(p, { signal } = {}) {
+  return send("GET", `/projects/${enc(p)}/audio`, { signal });
+}
+
+/** POST /projects/{p}/audio/{id}/remove: {confirm} removes one sound for good; without confirm it says what would go. Refused `audio_in_use` while an unfinished video's approved sounds name it. */
+export function audioRemove(p, id, confirm, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/audio/${enc(id)}/remove`, { body: { confirm: confirm === true }, signal });
+}
+
+/** POST /projects/{p}/audio/find (job): {kind: "music"|"sfx", query, confirm}. Without `confirm` the words and the sources a search would use, nothing sent; with it the sources are searched and the job's
+ *  result is {find, refused: [{source, code}], candidates: [{candidate, source, item, kind, title, author, licence, seconds, page}], warnings: [{source, warning}], message}. This computer's own page only. */
+export function audioFind(p, kind, query, confirm, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/audio/find`, { body: { kind, query, confirm: Boolean(confirm) }, signal });
+}
+
+/** POST /projects/{p}/audio/fetch (job): {find, candidate, confirm}, `find` the id the search answered. Without `confirm` the source and the most bytes a fetch would take; with it the file is fetched and a listen copy made: {fetched, listen: "<sha12>.wav", seconds, already, warnings}. */
+export function audioFetch(p, find, candidate, confirm, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/audio/fetch`, { body: { find, candidate, confirm: Boolean(confirm) }, signal });
+}
+
+/** POST /projects/{p}/audio/keep: {find, candidate, item_id?, role?, confirm}. Without `confirm` what would be stored (id, licence, author, credit, description, role, takes_role_from, warning); with it the sound is kept in the library: {stored, replayed, item, credit}. */
+export function audioKeep(p, find, candidate, itemId, confirm, { role, signal } = {}) {
+  const body = { find, candidate, confirm: Boolean(confirm) };
+  if (itemId) body.item_id = itemId;
+  if (role) body.role = role;
+  return send("POST", `/projects/${enc(p)}/audio/keep`, { body, signal });
+}
+
+/** POST /projects/{p}/audio/{id}/role: {role} gives a sound of the library a role of the sound guide, {clear: true} takes its role away. Without `confirm` it changes nothing and says which sound would lose the role: {changed, id, role, was, takes_role_from}; with it {changed, item, cleared}. This computer's own page only. */
+export function audioRole(p, id, { role, clear, confirm, signal } = {}) {
+  const body = { confirm: confirm === true };
+  if (clear === true) body.clear = true;
+  else body.role = role;
+  return send("POST", `/projects/${enc(p)}/audio/${enc(id)}/role`, { body, signal });
+}
+
+/** POST /projects/{p}/audio/starter (job): {confirm}. Without `confirm` the starter sounds of the sound guide and the sources that would be contacted, nothing sent; with it each sound the library does not hold is fetched and kept: {entries: [{role, kind, description, licence, source, held, status}], kept}. This computer's own page only. */
+export function audioStarter(p, confirm, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/audio/starter`, { body: { confirm: Boolean(confirm) }, signal });
+}
+
+/** GET /projects/{p}/audio/listen/{file}: the listen copy of a fetched sound (`<sha12>.wav`), as a Blob to play before it is kept (this computer's own page only). */
+export function audioListenFile(p, file, { signal } = {}) {
+  return send("GET", `/projects/${enc(p)}/audio/listen/${enc(file)}`, { raw: true, signal });
+}
+
+/** POST /projects/{p}/videos/{id}/audio/approve: {hash?}. Without hash: {needed, approved, set, sha256, licences, lines}; with the set's current hash it approves exactly that set. */
+export function videoAudioApprove(p, id, hash, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/videos/${enc(id)}/audio/approve`, { body: hash ? { hash } : {}, signal });
+}
+
+/** POST /projects/{p}/videos/{id}/draft/approve: {hash?}. Without hash: {needed, approved, draft: {name, sha256, size, seconds}, inputs_sha256}; with the draft's current hash, the word "render it" for that draft. */
+export function videoDraftApprove(p, id, hash, { signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/videos/${enc(id)}/draft/approve`, { body: hash ? { hash } : {}, signal });
 }
 
 /** GET /projects/{p}/commands: {commands: [{command, arguments, help}]}, the lines `/help` prints, in its order. */

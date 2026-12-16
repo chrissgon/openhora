@@ -733,7 +733,13 @@ def test_the_image_holds_no_model_no_secret_and_runs_as_a_non_root_user():
     assert not re.search(r"^(ENV|ARG) \w*(KEY|TOKEN|SECRET|PASSWORD)", text, re.M | re.I)
     runtime = text.split("AS build", 1)[1].split("\nFROM ", 1)[1]
     assert "build-essential" not in runtime and "git" not in runtime.split("RUN", 2)[1] and "ffmpeg" in runtime
-    assert (kit.PROVIDER_DIR / ".dockerignore").read_text().split() == ["*", "!transcribe.sh"]
+    # the build context holds exactly the files the Dockerfile copies (and the Dockerfile and this list), each one of the definition's files
+    allowed = (kit.PROVIDER_DIR / ".dockerignore").read_text().split()
+    assert allowed == ["*", "!transcribe.sh", "!prosody.sh", "!_prosody.py", "!prosody-thresholds.json", "!wheel-pin.json",
+                       "!_fetch_wheels.py", "!NOTICE.md"]
+    copied = {name for line in re.findall(r"^COPY (?!--from)(.+) \S+$", text, re.M) for name in line.split()}
+    assert copied == {a[1:] for a in allowed[1:]}
+    assert set(kit.load_provider().DEFINITION_FILES) == copied | {"Dockerfile", ".dockerignore"}
 
 
 def test_the_definition_hash_changes_with_any_file_of_the_definition(provider, tmp_path):

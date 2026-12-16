@@ -370,17 +370,18 @@ class Chrome:
         return reply.get("result", {})
 
     # ---- pages
-    def new_page(self, width, height, contract="renderat"):
-        """A page of the first contract (`renderat`: the freeze, `__setup`, `__frame`) or of the second (`admitted`: only the policy watch)."""
+    def new_page(self, width, height, contract="renderat", scale=1):
+        """A page of the first contract (`renderat`: the freeze, `__setup`, `__frame`) or of the second (`admitted`: only the policy watch). The page is laid out at
+        `width` x `height` CSS pixels and a screenshot of it has `scale` device pixels to a CSS pixel (the draft's half-scale capture, VQ-P11): 1 for every render."""
         if contract not in ("renderat", "admitted"):
             raise ValueError("unknown page contract")
         tid = self.send("Target.createTarget", {"url": "about:blank"})["targetId"]
         sid = self.send("Target.attachToTarget", {"targetId": tid, "flatten": True})["sessionId"]
-        return Page(self, tid, sid, width, height, contract)
+        return Page(self, tid, sid, width, height, contract, scale)
 
 
 class Page:
-    def __init__(self, chrome, target_id, session, width, height, contract="renderat"):
+    def __init__(self, chrome, target_id, session, width, height, contract="renderat", scale=1):
         self.c = chrome
         self.contract = contract
         self.target_id = target_id
@@ -392,7 +393,7 @@ class Page:
         send("Log.enable", {}, s)
         send("Fetch.enable", {"patterns": [{"urlPattern": "*"}]}, s)
         send("Emulation.setDeviceMetricsOverride",
-             {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False}, s)
+             {"width": width, "height": height, "deviceScaleFactor": scale, "mobile": False}, s)
         send("Emulation.setDefaultBackgroundColorOverride", {"color": {"r": 0, "g": 0, "b": 0, "a": 0}}, s)
         send("Page.addScriptToEvaluateOnNewDocument", {"source": FREEZE_JS if contract == "renderat" else CSP_WATCH_JS}, s)
 

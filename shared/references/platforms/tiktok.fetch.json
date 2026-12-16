@@ -4,6 +4,6 @@
  "fetch_hosts": ["www.tiktok.com"],
  "fetch_suffixes": [".tiktok.com", ".tiktokcdn.com"],
  "extractors": ["TikTok"],
- "subtitles": {"by_language": null, "original": null},
- "checked": "2026-11-10"
+ "subtitles": {"by_language": "{lang3}.*", "original": null},
+ "checked": "2026-12-13"
 }

@@ -109,6 +109,28 @@ def draw(world, **kw):
     return board.video_storyboard(world["path"], kw.pop("post", POST), **kw)
 
 
+DIRECTED_POST = VALID_POST.replace("beat: 1\n", "direction: calm and plain, no fuss\n\nbeat: 1\ndirection: hold on the speaker, slow start\n", 1) \
+    .replace("beat: 2\n", "beat: 2\ndirection: a gentle push in on the street\n", 1)
+
+
+def test_a_post_with_directions_passes_the_real_checker_and_the_storyboard_never_shows_them(world, drawing, tmp_path):
+    """mkt-social-copy 6.0.0: a `direction` (in the header or in a beat) is the person's words to the director. The runtime still sees a script
+    block, hands the post to the engine whole, and the storyboard's result and record carry no direction."""
+    assert DIRECTED_POST.count("direction:") == 3
+    post = tmp_path / "post.md"
+    post.write_text(DIRECTED_POST, encoding="utf-8")
+    done = subprocess.run([sys.executable, "-I", "-E", "-s", str(REPO / "skills" / "mkt-social-copy" / "scripts" / "check_script.py"), "--content", str(post),
+                           "--presets", str(REPO / "shared" / "references" / "video-presets.json"), "--format", "reel"], capture_output=True, text=True, env={})
+    assert done.returncode == 0 and json.loads(done.stdout)["ok"] is True, done.stdout
+    assert "calm and plain" not in done.stdout and "gentle push" not in done.stdout
+    (Path(world["path"]) / POST).write_text(DIRECTED_POST, encoding="utf-8")
+    assert st.load("step_media").has_script(DIRECTED_POST)
+    result = draw(world)
+    assert [b["beat"] for b in result["beats"]] == [1, 2]
+    assert all("direction" not in b for b in result["beats"])      # no direction field in a beat row
+    assert "calm and plain" not in json.dumps(result) and "gentle push" not in json.dumps(result)
+
+
 # 1. the post checks
 
 

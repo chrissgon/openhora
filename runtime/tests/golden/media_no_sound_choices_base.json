@@ -1,0 +1,18 @@
+{
+ "edl.json": "{\"proposals\": [], \"normalisation\": {}, \"words\": [{\"index\": 0}, {\"index\": 1}, {\"index\": 2}, {\"index\": 3}, {\"index\": 4}, {\"index\": 5}, {\"index\": 6}, {\"index\": 7}, {\"index\": 8}], \"out_frames\": 240, \"fps\": 30}",
+ "render.json": "{\n \"blocks\": [\n  {\n   \"id\": \"oh:caption\",\n   \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  },\n  {\n   \"id\": \"oh:keyword\",\n   \"sha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n  }\n ],\n \"blocks_sha256\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n \"duration_ms\": 8000,\n \"name\": \"render-4feca3090f9e.mp4\",\n \"sha256\": \"4feca3090f9e6e3fcefe377775ad631f37cf52587f258ad6d0cf95fd31b06686\",\n \"size\": 36\n}\n",
+ "render_args": [
+  "--edl",
+  "<data>/media/<rid>/edl.json",
+  "--beats",
+  "<data>/media/<rid>/beats.json",
+  "--in",
+  "<data>/media/<rid>/raw.mp4",
+  "--out",
+  "<data>/media/<rid>",
+  "--platform-file",
+  "<checkout>/shared/references/platforms/instagram.json",
+  "--vocabulary",
+  "<checkout>/shared/references/video-presets.json"
+ ]
+}
