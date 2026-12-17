@@ -1,0 +1,111 @@
+// @ts-check
+// The inbox drawer, "Waiting for you" (UB-02): the head, the groups by project, the expanded first decision, the collapsed rows, and the loading and error states.
+// It draws and calls its handlers: it sends nothing, reads nothing and holds nothing. Every word that came from data is set as text.
+
+import * as format from "../format.js";
+import { h } from "../dom.js";
+import { icon } from "../frame/icons.js";
+import { arrowNav } from "../frame/arrows.js";
+import { loadingLine } from "./spinner.js";
+import { bust } from "./bust.js";
+import { inboxGroups, expandedOf, kindLower, rowName, cardName, drawerName } from "./inbox-model.js";
+
+/**
+ * The avatar's art: the agent's bust when the screen knows its look, else the empty slot (OPEN-3's placeholder).
+ * @param {((agent: string) => import("../office/art/character/appearance.js").Appearance | undefined) | undefined} agentLook
+ * @param {string} agent
+ * @returns {HTMLElement}
+ */
+function artOf(agentLook, agent) {
+  const look = agentLook ? agentLook(agent) : undefined;
+  return look ? bust(look) : h("span", { class: "wb-blk-avatar-art" });
+}
+
+/**
+ * @param {import("./inbox-model.js").InboxItem} item
+ * @param {Date} now
+ * @param {{ onAnswer: (id: number, value: string) => void, agentHref: (agent: string) => string, onCollapse?: (id: number) => void, agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined }} handlers
+ * @returns {HTMLElement}
+ */
+function card(item, now, { onAnswer, agentHref, onCollapse, agentLook }) {
+  const content = /** @type {import("./inbox-model.js").Content} */ (item.content);
+  const who = format.agentWord(item.agent);
+  const waiting = `${who}, waiting for you`;
+  const head = h("div", { class: "pui-card-header wb-blk-dcard-head" },
+    h("span", { class: "pui-badge pui-soft pui-warn", text: kindLower(item.kind) }),
+    h("span", { class: "wb-blk-who" },
+      h("span", { class: "wb-blk-avatar", role: "img", "aria-label": waiting, title: waiting }, artOf(agentLook, item.agent), h("span", { class: "wb-blk-avatar-mark is-waiting", "aria-hidden": "true" })),
+      h("a", { class: "wb-blk-name-link", href: agentHref(item.agent), title: who, text: who })),
+    h("span", { class: "wb-blk-t-small", text: format.age(item.createdAt, now) }));
+  if (onCollapse) {
+    // optional, for a screen that lets a row open into its card and back: the card of the pilot's inbox has no collapse control of its own
+    const collapse = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Collapse", title: "Collapse" }, icon("chevron-up", 16));
+    collapse.addEventListener("click", () => onCollapse(item.id));
+    head.append(collapse);
+  }
+  // every action but the first is an outline button, in the given order; the first is the solid one at the right end (REQ-55)
+  const buttons = content.actions.slice(1).map(([value, word]) => h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: word, "data-value": value }))
+    .concat(content.actions.slice(0, 1).map(([value, word]) => h("button", { class: "pui-btn pui-solid pui-theme", type: "button", text: word, "data-value": value })));
+  buttons.forEach((b) => b.addEventListener("click", () => onAnswer(item.id, /** @type {string} */ (b.getAttribute("data-value")))));
+  const body = h("div", { class: "pui-card-content wb-blk-dcard-body" },
+    h("p", { class: "wb-blk-t-name wb-blk-dcard-title", title: item.title, text: item.title }),
+    h("div", { class: "wb-blk-exact" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: content.label }), h("div", { class: "wb-blk-block", tabindex: "0", "aria-label": content.name, text: content.text })),
+    h("div", { class: "wb-blk-actions" }, ...buttons));
+  return h("article", { class: "pui-card wb-blk-dcard", "aria-label": cardName(item) }, head, body);
+}
+
+/**
+ * @param {{ onClose: () => void, onOpenItem: (id: number) => void, onAnswer: (id: number, value: string) => void, onRetry: () => void, agentHref: (agent: string) => string, onCollapse?: (id: number) => void, agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined }} handlers
+ */
+export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref, onCollapse, agentLook }) {
+  const el = h("section", { class: "wb-blk pui-card wb-blk-drawer", role: "region" });
+  el.addEventListener("keydown", (/** @type {{ key: string }} */ event) => { if (event.key === "Escape") onClose(); });
+
+  /**
+   * @param {{ state: "ready" | "loading" | "error", items: import("./inbox-model.js").InboxItem[], chosen: string | null, now: Date, expandedId?: number | null }} model
+   * `expandedId`: undefined expands the first decision when it has content; an id expands that decision; null expands none.
+   */
+  function set({ state, items, chosen, now, expandedId }) {
+    const count = state === "ready" ? items.length : 0;
+    el.setAttribute("aria-label", drawerName(state, count));
+    if (state === "loading") el.setAttribute("aria-busy", "true"); else el.removeAttribute("aria-busy");
+    const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close" }, icon("x", 16));
+    close.addEventListener("click", () => onClose());
+    let badge = null;
+    if (state === "ready") badge = h("span", { class: count >= 1 ? "pui-badge pui-soft pui-theme pui-rounded-full" : "pui-badge pui-soft pui-muted pui-rounded-full", text: String(count) });
+    const head = h("div", { class: "pui-card-header wb-blk-card-head" }, h("h2", { class: "wb-blk-t-title", text: "Waiting for you" }), badge, h("span", { class: "wb-blk-head-gap" }), close);
+    const body = h("div", { class: "pui-card-content wb-blk-drawer-body" });
+    if (state === "loading") {
+      body.append(loadingLine("Loading the projects..."));
+    } else if (state === "error") {
+      const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
+      retry.addEventListener("click", () => onRetry());
+      body.append(h("div", { class: "wb-blk-tfail" },
+        h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: "The decisions could not be read." })), retry));
+    } else if (!items.length) {
+      body.setAttribute("class", "pui-card-content wb-blk-drawer-body is-empty");
+      body.append(h("p", { class: "wb-blk-empty", text: "Nothing waits for you." }));
+    } else {
+      const groups = inboxGroups(items, chosen);
+      const expanded = expandedOf(groups, expandedId);
+      groups.forEach((group) => {
+        body.append(h("div", { class: "wb-blk-group-label", role: "heading", "aria-level": "3", text: group.projectName }));
+        if (expanded && group.items.includes(expanded)) body.append(card(expanded, now, { onAnswer, agentHref, onCollapse, agentLook }));
+        const left = group.items.filter((item) => item !== expanded);
+        if (!left.length) return;
+        body.append(h("ul", { class: "pui-list wb-blk-rows" }, ...left.map((item) => {
+          const row = h("button", { class: "wb-blk-inbox-row wb-blk-inset-focus", type: "button", "aria-label": rowName(item, now) },
+            h("span", { class: "pui-badge pui-soft pui-warn", text: kindLower(item.kind) }),
+            h("span", { class: "wb-blk-row-title", title: item.title, text: item.title }),
+            h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: format.age(item.createdAt, now) }), icon("chevron-right", 16));
+          row.addEventListener("click", () => onOpenItem(item.id));
+          return h("li", { class: "pui-list-item wb-blk-row-item" }, row);
+        })));
+      });
+    }
+    arrowNav(body, ".wb-blk-inbox-row");
+    el.replaceChildren(head, body);
+    // decided by the maintainer on 2026-12-17: at 0 the drawer stays open in its empty state; it never closes by itself
+  }
+  return { el, set };
+}

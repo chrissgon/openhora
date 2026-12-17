@@ -11,6 +11,7 @@
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("../vendor/fonts/inter-600.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("../vendor/fonts/jetbrains-mono-400.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 700; font-display: swap; src: url("../vendor/fonts/jetbrains-mono-700.woff2") format("woff2"); }
+@font-face { font-family: "Pixelify Sans"; font-style: normal; font-weight: 600; font-display: swap; src: url("../vendor/fonts/pixelify-sans-600.woff2") format("woff2"); }
 @font-face { font-family: "Space Grotesk"; font-style: normal; font-weight: 500; font-display: swap; src: url("../vendor/fonts/space-grotesk-500.woff2") format("woff2"); }
 
 /* --- the page's tokens, derived from the library's (handoff README 3.2) ---------------------------------------------------
@@ -65,6 +66,11 @@
   --wb-font-system: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --wb-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --wb-font-brand: "Space Grotesk", "Inter", system-ui, sans-serif;      /* the wordmark on the token prompt, and nothing else */
+  --wb-font-title: "Pixelify Sans", var(--wb-font-system);   /* titles only (design system, Type) */
+  --wb-list-w: 300px;                /* the left list (design system, Layout) */
+  /* The closed list (design system, Colour): no Perfect UI source, so they stay as values. Nothing else in the page's stylesheets is a colour literal. */
+  --wb-link: light-dark(#1A56C4, #A8C7FA);         /* openhora only: the one link colour */
+  --wb-kind-doing: light-dark(#0092CD, #07B6F0);   /* openhora only: the library's default blue, kept for the world's "doing" kind */
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -190,6 +196,8 @@ code, .mono {
 .wb-icon-chevron-right { -webkit-mask-image: url("../icons/chevron-right.svg"); mask-image: url("../icons/chevron-right.svg"); }
 .wb-icon-chevron-up { -webkit-mask-image: url("../icons/chevron-up.svg"); mask-image: url("../icons/chevron-up.svg"); }
 .wb-icon-circle-alert { -webkit-mask-image: url("../icons/circle-alert.svg"); mask-image: url("../icons/circle-alert.svg"); }
+.wb-icon-circle-dollar-sign { -webkit-mask-image: url("../icons/circle-dollar-sign.svg"); mask-image: url("../icons/circle-dollar-sign.svg"); }
+.wb-icon-circle-help { -webkit-mask-image: url("../icons/circle-help.svg"); mask-image: url("../icons/circle-help.svg"); }
 .wb-icon-clock { -webkit-mask-image: url("../icons/clock.svg"); mask-image: url("../icons/clock.svg"); }
 .wb-icon-copy { -webkit-mask-image: url("../icons/copy.svg"); mask-image: url("../icons/copy.svg"); }
 .wb-icon-credit-card { -webkit-mask-image: url("../icons/credit-card.svg"); mask-image: url("../icons/credit-card.svg"); }
@@ -200,6 +208,7 @@ code, .mono {
 .wb-icon-info { -webkit-mask-image: url("../icons/info.svg"); mask-image: url("../icons/info.svg"); }
 .wb-icon-key-round { -webkit-mask-image: url("../icons/key-round.svg"); mask-image: url("../icons/key-round.svg"); }
 .wb-icon-list { -webkit-mask-image: url("../icons/list.svg"); mask-image: url("../icons/list.svg"); }
+.wb-icon-log-out { -webkit-mask-image: url("../icons/log-out.svg"); mask-image: url("../icons/log-out.svg"); }
 .wb-icon-maximize { -webkit-mask-image: url("../icons/maximize.svg"); mask-image: url("../icons/maximize.svg"); }
 .wb-icon-message-square { -webkit-mask-image: url("../icons/message-square.svg"); mask-image: url("../icons/message-square.svg"); }
 .wb-icon-minus { -webkit-mask-image: url("../icons/minus.svg"); mask-image: url("../icons/minus.svg"); }
@@ -208,6 +217,8 @@ code, .mono {
 .wb-icon-plus { -webkit-mask-image: url("../icons/plus.svg"); mask-image: url("../icons/plus.svg"); }
 .wb-icon-send { -webkit-mask-image: url("../icons/send.svg"); mask-image: url("../icons/send.svg"); }
 .wb-icon-server { -webkit-mask-image: url("../icons/server.svg"); mask-image: url("../icons/server.svg"); }
+.wb-icon-settings { -webkit-mask-image: url("../icons/settings.svg"); mask-image: url("../icons/settings.svg"); }
+.wb-icon-smartphone { -webkit-mask-image: url("../icons/smartphone.svg"); mask-image: url("../icons/smartphone.svg"); }
 .wb-icon-sun { -webkit-mask-image: url("../icons/sun.svg"); mask-image: url("../icons/sun.svg"); }
 .wb-icon-triangle-alert { -webkit-mask-image: url("../icons/triangle-alert.svg"); mask-image: url("../icons/triangle-alert.svg"); }
 .wb-icon-x { -webkit-mask-image: url("../icons/x.svg"); mask-image: url("../icons/x.svg"); }
