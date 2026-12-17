@@ -440,7 +440,7 @@ def test_a_deliver_card_shows_the_documents_lines_and_hash_and_is_approved_only_
     home = got["home"]
     assert home["words"] == ["approved", "rejected"] and len(home["rows"]) == 10 and home["rows"][0] == "Platform: instagram" and home["rows"][-1].startswith("Approving marks this exact file")
     assert home["hints"] == ["The delivery: what your approval covers", "Hash of the delivery document"] and home["hash"] == "c" * 64 and home["pre"] == 0 and home["tab"] == "0"
-    assert home["line"] == "Nothing is marked downloadable before you approve this exact content." and home["note"] == 1
+    assert home["line"] == "Nothing is marked downloadable before you approve this content." and home["note"] == 1
     assert got["approved"] == [["approve", "p", 31, "c" * 64]]
     away = got["away"]
     assert away["words"] == ["rejected"] and away["line"] == LAN_APPROVE and away["hash"] == "c" * 64 and away["withheld"] is True and away["rows"] == 10
@@ -448,7 +448,7 @@ def test_a_deliver_card_shows_the_documents_lines_and_hash_and_is_approved_only_
     assert got["reject"] == [["reject", "p", 31, None]]
     publish = got["publish"]
     assert publish["hints"] == ["Exact content of the publish (what will be sent):", "Hash of this content"] and publish["pre"] == 1 and publish["rows"] == 0
-    assert publish["line"] == "Nothing is sent before you approve this exact content." and publish["words"] == ["approved", "rejected"]
+    assert publish["line"] == "Nothing is sent before you approve this content." and publish["words"] == ["approved", "rejected"]
     assert got["publishAway"] == ["approved", "rejected"], "only a delivery is held back off this computer"
 
 
