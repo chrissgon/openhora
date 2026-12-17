@@ -31,7 +31,7 @@ Documents: <the Documents cell of that level>
 Change the level with one word: small, standard or large.
 ```
 
-The card suggests the steps; it does not force them. A step of the card that you leave out gets one line, `Deviation: <step> because <reason>`, in the reply where you leave it out. The stop rules and the confirmation gates of the skills a step loads hold at every level.
+The card suggests the steps; it does not force them. A step of the card that you leave out gets one line, `Deviation: <step> because <reason>`, in the reply where you leave it out. The stop rules and the confirmation gates of the skills a step loads hold at every level. Under Stop rule 2 (the route is `eng-implement` or `eng-refactor`, not installed), the route stays `pending` and no code or test changes before the person's yes to the fallback: write the card all the same; at `large`, end with the plan of Stop rule 6, whose approval question also asks for the fallback (`Do you approve this plan and the fallback?`); at `standard`, nothing follows the card.
 
 ## 3. Rules of every level
 
