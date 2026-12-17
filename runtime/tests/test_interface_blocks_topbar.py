@@ -446,3 +446,58 @@ def test_the_bar(tmp_path):
     assert s[3] == off and o["escFocus"] is True
     assert s[4] == only_spend and s[5] == off and s[6] == only_spend and s[7] == off and s[8] == off
     assert o["calls"] == ["help", "inbox"]
+
+
+STABLE = """
+import "@FAKE@";
+import { createProjectSwitcher } from "@JS@/blocks/switcher.js";
+import { createSettings } from "@JS@/blocks/settings.js";
+import { createTopBar } from "@JS@/blocks/topbar.js";
+import { createInboxButton } from "@JS@/blocks/inbox-button.js";
+const none = () => {};
+const dropped = (n) => n.dropped || 0;
+const attached = (n) => n.parent !== null && n.parent !== undefined;
+// 1) a re-render never detaches the button or the switch that holds the focus: the same node, never removed, still attached
+const sw = createProjectSwitcher({ onSwap: none, onChoose: none, onAdd: none, onLeave: none });
+const three = [{ id: "a", name: "Alpha" }, { id: "b", name: "Beta" }, { id: "c", name: "Gamma" }];
+sw.set(three, "a");
+const swap = sw.el.children[0].children[1];
+const nameBtn = sw.nameButton;
+const addBtn = sw.el.children[1].children[1].children[0].children[0];
+const before = [dropped(swap), dropped(nameBtn), dropped(addBtn)];
+sw.set(three, "b");
+sw.set([...three, { id: "d", name: "Delta" }], "b");
+const switcher = { same: sw.el.children[0].children[1] === swap && sw.nameButton === nameBtn, dropped: [dropped(swap), dropped(nameBtn), dropped(addBtn)].map((d, i) => d - before[i]), attached: [attached(swap), attached(nameBtn), attached(addBtn)] };
+const settings = createSettings({ onChange: none, pairHref: "#pair", onForgetToken: none });
+const values = { theme: "dark", bubbles: "important", daynight: "auto", sound: false, seasons: true, disabled: false, lan: false, storage: "ok" };
+settings.set(values);
+const keep = [];
+const walk = (n) => { for (const c of n.children || []) { if (c.tagName === "INPUT" || c.tagName === "BUTTON") keep.push(c); walk(c); } };
+walk(settings.el);
+const dropsBefore = keep.map(dropped);
+settings.set({ ...values, sound: true, storage: "refused" });
+settings.set({ ...values, sound: true, lan: true });
+const settingsOut = { n: keep.length, dropped: keep.map((n, i) => dropped(n) - dropsBefore[i]), attached: keep.every(attached) };
+// 2) outsideClose: false adds no document click listener; the default adds one
+let added = 0;
+const real = document.addEventListener;
+document.addEventListener = (...a) => { added += 1; return real ? real.apply(document, a) : undefined; };
+const handlers = { onSwap: none, onChoose: none, onAdd: none, onLeave: none, meterHref: () => "#", onInbox: none, onSettingsChange: none, onHelp: none, pairHref: "#", onForgetToken: none };
+createTopBar({ ...handlers, outsideClose: false });
+const staticAdded = added;
+createTopBar(handlers);
+const liveAdded = added - staticAdded;
+// 3) the inbox button points at its drawer
+const withId = createInboxButton({ onOpen: none, controls: "drawer-1" });
+const without = createInboxButton({ onOpen: none });
+console.log(JSON.stringify({ switcher, settingsOut, staticAdded, liveAdded, controls: [withId.el.attrs["aria-controls"], without.el.attrs["aria-controls"] || null] }));
+"""
+
+
+@needs_node
+def test_a_re_render_keeps_the_focused_nodes_the_static_bar_adds_no_listener_and_the_inbox_button_names_its_drawer(tmp_path):
+    o = run_node(tmp_path, STABLE)
+    assert o["switcher"] == {"same": True, "dropped": [0, 0, 0], "attached": [True, True, True]}
+    assert o["settingsOut"]["n"] >= 8 and set(o["settingsOut"]["dropped"]) == {0} and o["settingsOut"]["attached"] is True
+    assert o["staticAdded"] == 0 and o["liveAdded"] == 1
+    assert o["controls"] == ["drawer-1", None]

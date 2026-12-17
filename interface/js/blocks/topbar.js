@@ -13,6 +13,7 @@ import { createSettings } from "./settings.js";
  * @typedef {{
  *   onSwap: () => void, onChoose: (id: string) => void, onAdd: () => void, onLeave: () => void, meterHref: (name: string) => string,
  *   onInbox: () => void, onSettingsChange: (key: string, value: string | boolean) => void, onHelp: () => void, pairHref: string, onForgetToken: () => void,
+ *   outsideClose?: boolean, inboxControls?: string,
  * }} TopBarHandlers
  */
 
@@ -22,7 +23,7 @@ import { createSettings } from "./settings.js";
 export function createTopBar(handlers) {
   const switcher = createProjectSwitcher({ onSwap: handlers.onSwap, onChoose: handlers.onChoose, onAdd: handlers.onAdd, onLeave: handlers.onLeave });
   const spend = createSpend({ meterHref: handlers.meterHref });
-  const inbox = createInboxButton({ onOpen: handlers.onInbox });
+  const inbox = createInboxButton({ onOpen: handlers.onInbox, controls: handlers.inboxControls });
   const settings = createSettings({ onChange: handlers.onSettingsChange, pairHref: handlers.pairHref, onForgetToken: handlers.onForgetToken });
   const settingsButton = h("button", {
     class: "pui-btn pui-outline pui-surface wb-blk-icon-btn", type: "button", "aria-label": "Settings", title: "Settings", "aria-haspopup": "dialog", "aria-expanded": "false",
@@ -62,7 +63,8 @@ export function createTopBar(handlers) {
     open.close();
     open.opener.focus();
   });
-  document.addEventListener("click", (event) => {
+  // a click elsewhere closes an open popover; a static display (the gallery's cells that are drawn open) passes `outsideClose: false` so no click closes it
+  if (handlers.outsideClose !== false) document.addEventListener("click", (event) => {
     const target = /** @type {Node | null} */ (event.target);
     popovers.forEach((p) => { if (p.isOpen() && !p.area.contains(target) && !p.opener.contains(target)) p.close(); });
   });

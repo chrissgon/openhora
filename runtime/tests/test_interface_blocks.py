@@ -32,6 +32,20 @@ needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
 BLOCKS_DOM = FAKE_DOM + r"""
 const makeElement = document.createElement;
 document.createElement = (tag) => { const n = makeElement(tag); n.style = { props: {}, setProperty(k, v) { this.props[k] = String(v); } }; return n; };
+// The fake document has no focus semantics, so a node that a test must see kept counts its detachments in `dropped`: a real browser drops the focus of a node taken out of the page, or moved.
+{
+  const proto = FakeNode.prototype, remove = proto.remove, replaceChildren = proto.replaceChildren, append = proto.append;
+  const drop = (n) => { n.dropped = (n.dropped || 0) + 1; };
+  proto.remove = function () { if (this.parent) drop(this); remove.call(this); };
+  proto.replaceChildren = function (...items) { this.children.forEach(drop); replaceChildren.apply(this, items); };
+  proto.append = function (...items) { items.forEach((n) => { if (n && n.parent) drop(n); }); append.apply(this, items); };
+  proto.insertBefore = function (node, ref) {
+    if (node.parent) { node.parent.children = node.parent.children.filter((c) => c !== node); drop(node); }
+    node.parent = this;
+    const at = ref ? this.children.indexOf(ref) : -1;
+    if (at < 0) this.children.push(node); else this.children.splice(at, 0, node);
+  };
+}
 """
 
 # The states of the gallery, in order, each once per mode. T-ub-1 and T-ub-2 extend the list.

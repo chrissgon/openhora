@@ -70,7 +70,7 @@ function ub00(col) {
 /** One bar, with the model of the gallery's data and the changes a state asks for; `open` clicks the part that opens a popover. */
 function bar(changes, open) {
   const none = () => {};
-  const top = createTopBar({ onSwap: none, onChoose: none, onAdd: none, onLeave: none, meterHref: () => "#", onInbox: none, onSettingsChange: none, onHelp: none, pairHref: "#", onForgetToken: none });
+  const top = createTopBar({ onSwap: none, onChoose: none, onAdd: none, onLeave: none, meterHref: () => "#", onInbox: none, onSettingsChange: none, onHelp: none, pairHref: "#", onForgetToken: none, outsideClose: false });
   top.set({
     projects: TOPBAR.projects, selected: TOPBAR.selected, credentials: TOPBAR.sets.default, live: TOPBAR.live, notLive: TOPBAR.notLive,
     inbox: { state: "ready", count: 4 }, inboxOpen: false, settings: TOPBAR.settings, ...changes,
@@ -172,6 +172,7 @@ export function buildLive(section) {
     onHelp: () => say("Help: the setup guide would open."),
     pairHref: "#",
     onForgetToken: () => say("Forget the token: the screen would ask first."),
+    inboxControls: "wb-live-inbox",
   });
 
   const inbox = createInbox({
@@ -187,6 +188,7 @@ export function buildLive(section) {
     onRetry: () => {},
     agentHref: () => "#",
     agentLook: (agent) => LOOKS[agent],
+    id: "wb-live-inbox",
   });
   const drawerBox = h("div", { class: "wb-gal-live-drawer wb-gal-w380", hidden: true }, inbox.el);
   inbox.el.classList.add("wb-gal-h560");

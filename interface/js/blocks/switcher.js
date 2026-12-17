@@ -1,6 +1,7 @@
 // @ts-check
 // The project switcher of the top bar (UB-01): the name button, the swap button and the projects list, with the listbox's keys.
 
+import { syncChildren } from "./children.js";
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 
@@ -24,6 +25,7 @@ export function createProjectSwitcher({ onSwap, onChoose, onAdd, onLeave }) {
   // decided by the maintainer on 2026-12-17: each action is a full-width option row under the divider, the icon then the word
   const add = h("button", { class: "wb-blk-opt wb-blk-foot-row", type: "button" }, icon("plus", 16), "Add");
   const leave = h("button", { class: "wb-blk-opt wb-blk-foot-row", type: "button" }, icon("log-out", 16), "Leave");
+  const groupRow = h("div", { class: "pui-group-row" }, nameButton, swapButton);
   const list = h("div", { class: "wb-blk-panel wb-blk-plist", hidden: true }, box, h("div", { class: "wb-blk-plist-foot" }, add, leave));
   const el = h("div", { class: "wb-blk-switcher" });
 
@@ -104,7 +106,13 @@ export function createProjectSwitcher({ onSwap, onChoose, onAdd, onLeave }) {
       option.addEventListener("click", () => choose(p.id));
       return option;
     }));
-    el.replaceChildren(...(projects.length >= 2 ? [h("div", { class: "pui-group-row" }, nameButton, swapButton)] : [nameButton]), list);
+    // the name button and the swap button stay in place across a re-render: replacing them would drop the keyboard focus
+    if (projects.length >= 2) {
+      if (groupRow.children[0] !== nameButton) groupRow.insertBefore(nameButton, groupRow.children[0] || null);
+      syncChildren(el, [groupRow, list]);
+    } else {
+      syncChildren(el, [nameButton, list]);
+    }
     if (opened) mark();
   }
 

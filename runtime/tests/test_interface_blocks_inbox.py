@@ -325,9 +325,9 @@ console.log(JSON.stringify(out));
 """
 
 
+@needs_node
 def test_the_bust_is_20_art_pixels_with_a_rounded_closed_bottom_shown_at_30px(tmp_path):
     """OPEN-3 (design-system.md:84, rule 51): the renderer's 20 x 20 bust, its bottom rows 18, 16, 12 and 6 px wide closed in #272b3b, shown whole at 30 px."""
-    needs_node()
     got = run_node(tmp_path, BUST_JS.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
     assert got["size"] == 20 and got["shown"] == 30
     for name, look in got["looks"].items():
@@ -381,9 +381,9 @@ def decode_png_rgba(path) -> tuple[int, int, bytes]:
     return width, height, b"".join(out)
 
 
+@needs_node
 def test_bruno_s_bust_is_the_canvas_s_bust_pixel_for_pixel(tmp_path):
     """The canvas's own 20 x 20 RGBA bust of Bruno (fictional art, kept as a fixture) equals what the renderer, the crop and the rounded bottom give: 0 differing pixels."""
-    needs_node()
     width, height, expected = decode_png_rgba(Path(__file__).parent / "fixtures" / "bust-bruno-canvas.png")
     assert (width, height) == (20, 20)
     got = run_node(tmp_path, """

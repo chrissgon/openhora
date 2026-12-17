@@ -2,6 +2,7 @@
 // The settings popover of the top bar (UB-01): three radio groups, two switches, the storage note, the pairing line and "Forget the token".
 // It stores nothing: it shows the values it is given and calls `onChange(key, value)`.
 
+import { syncChildren } from "./children.js";
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 
@@ -96,8 +97,7 @@ export function createSettings({ onChange, pairHref, onForgetToken }) {
       if (on) s.input.setAttribute("checked", ""); else s.input.removeAttribute("checked");
       setDisabled(s.input, values.disabled);
     });
-    tail.forEach((n) => n.remove());
-    tail = [];
+    tail = [];   // the old tail nodes that are not wanted again are removed by syncChildren below; the Forget button, a kept node, is never taken out
     if (values.storage === "refused") {
       tail.push(h("div", { class: "wb-blk-note pui-soft pui-warn", role: "alert" }, icon("triangle-alert", 16), h("span", { class: "wb-blk-note-text", text: "The choices hold for the page load only." })));
     }
@@ -105,7 +105,8 @@ export function createSettings({ onChange, pairHref, onForgetToken }) {
       ? h("p", { class: "wb-blk-t-small wb-blk-t-muted", text: "Pairing a phone is asked on the computer." })
       : h("a", { class: "pui-btn pui-link pui-surface wb-blk-link-row", href: pairHref }, icon("smartphone", 16), h("span", { text: "Pair a phone" })));
     tail.push(forget);
-    el.replaceChildren(head, ...groups.map((g) => g.field), ...switches.map((s) => s.field), ...tail);
+    // only what changed moves: a switch or a button that holds the focus is never detached
+    syncChildren(el, [head, ...groups.map((g) => g.field), ...switches.map((s) => s.field), ...tail]);
   }
 
   function focusFirst() {

@@ -40,7 +40,7 @@ export function bustBuf(look) {
   for (let y = BUST_ART - KEPT.length - 1; y < BUST_ART; y++) {
     for (let x = 0; x < BUST_ART; x++) {
       if (buf.data[(y * BUST_ART + x) * 4 + 3] === 0) continue;
-      const bordersRemoved = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].some(([nx, ny]) => removed.has(ny * BUST_ART + nx));
+      const bordersRemoved = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].some(([nx, ny]) => nx >= 0 && nx < BUST_ART && ny >= 0 && ny < BUST_ART && removed.has(ny * BUST_ART + nx));
       if (bordersRemoved || y === BUST_ART - 1) closing.push(y * BUST_ART + x);
     }
   }

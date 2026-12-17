@@ -5,10 +5,11 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 
 /**
- * @param {{ onOpen: () => void }} options
+ * @param {{ onOpen: () => void, controls?: string }} options `controls` is the id of the drawer the button opens (aria-controls), when the screen has one
  */
-export function createInboxButton({ onOpen }) {
+export function createInboxButton({ onOpen, controls }) {
   const el = h("button", { class: "pui-btn pui-link pui-muted wb-blk-inbox", type: "button", "aria-expanded": "false" });
+  if (controls) el.setAttribute("aria-controls", controls);
   el.addEventListener("click", () => onOpen());
 
   /** @param {{ state: "ready" | "loading", count: number }} model */

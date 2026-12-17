@@ -24,7 +24,7 @@ function artOf(agentLook, agent) {
 /**
  * @param {import("./inbox-model.js").InboxItem} item
  * @param {Date} now
- * @param {{ onAnswer: (id: number, value: string) => void, agentHref: (agent: string) => string, onCollapse?: (id: number) => void, agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined }} handlers
+ * @param {{ onAnswer: (id: number, value: string) => void, agentHref: (agent: string) => string, onCollapse?: (id: number) => void, agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined, id?: string }} handlers
  * @returns {HTMLElement}
  */
 function card(item, now, { onAnswer, agentHref, onCollapse, agentLook }) {
@@ -55,10 +55,10 @@ function card(item, now, { onAnswer, agentHref, onCollapse, agentLook }) {
 }
 
 /**
- * @param {{ onClose: () => void, onOpenItem: (id: number) => void, onAnswer: (id: number, value: string) => void, onRetry: () => void, agentHref: (agent: string) => string, onCollapse?: (id: number) => void, agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined }} handlers
+ * @param {{ onClose: () => void, onOpenItem: (id: number) => void, onAnswer: (id: number, value: string) => void, onRetry: () => void, agentHref: (agent: string) => string, onCollapse?: (id: number) => void, agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined, id?: string }} handlers
  */
-export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref, onCollapse, agentLook }) {
-  const el = h("section", { class: "wb-blk pui-card wb-blk-drawer", role: "region" });
+export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref, onCollapse, agentLook, id }) {
+  const el = h("section", { class: "wb-blk pui-card wb-blk-drawer", role: "region", ...(id ? { id } : {}) });
   el.addEventListener("keydown", (/** @type {{ key: string }} */ event) => { if (event.key === "Escape") onClose(); });
 
   /**
