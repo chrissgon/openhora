@@ -11,7 +11,7 @@ metadata:
   updates: []
   requires: []
   side_effects: []
-  version: "0.2.0"
+  version: "1.0.0"
 ---
 
 # Video animations
@@ -44,7 +44,7 @@ Builds the whole edit of one recorded short video as a list of the review's clos
 
 Check these before creating or editing any file, and again before replying. They override the procedure. Before you ask, stop or end a reply, read `../../shared/references/asking.md`.
 
-1. **No transcript or no intonation.** If `transcript.json` or `prosody.json` is not in `.workbench-local/video/recording/`, write no file: reply in two lines that the runtime provides both (the person's consent for them is a project setting), and that this skill never estimates a word, a time or an intonation. This is a stop.
+1. **No transcript or no intonation.** If `transcript.json` or `prosody.json` is not in `.workbench-local/video/recording/` (opening its exact path fails; a search or glob that finds nothing is not proof), write no file: reply in two lines: first, which of the two files is missing from `.workbench-local/video/recording/`, and that the runtime provides both (the person's consent for them is a project setting); then, that this skill never estimates a word, a time or an intonation. This is a stop.
 2. **No post, or no script block.** If the task names no post file, write no file: stop and ask which post (list the files of `docs/marketing/content/`, with the most recent as the recommendation). If the task names a post file that is missing, or whose file has no ```script block, write no file: stop and tell the user that `mkt-social-copy` writes the script and to run it first. A stop; nothing is written.
 3. **A figure, a name or a claim nobody said.** If a direction asks for a figure, a name or a claim that is in neither the speech (the transcript) nor the script's `on-screen` or `value` text, no edit states it: leave it out of every `params` and `show`, place the nearest edit that does not state it (or none), and say in the reply and in `assumptions` what was asked and that it was not shown. This is a stop for that item only; the rest of the edit is written.
 4. **Outside the vocabulary.** If a direction asks for something `references/vocabulary.md` does not hold (a 3D object, a walking mascot, a font effect, a block that is not listed), always place the nearest admitted block as an edit (a walking mascot: a keyword card with the words the speaker says there; a font effect: the closest caption block) and add a `gaps` entry with the person's words and that block's id as `nearest`; `nearest` is `null` only when nothing visual was asked. The reply names the block proposed instead. Never invent a block, a parameter, a transition or an op.
@@ -54,7 +54,7 @@ Check these before creating or editing any file, and again before replying. They
 The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/check_edit.py`. Create `.workbench-local/video/` if it is missing.
 
 Progress:
-- [ ] Step 1: Read the inputs. Open `transcript.json` (note the number of words and the duration), `prosody.json`, the post's file (only its ```script block: the header, each beat's `role`, `line`, `on-screen`, `preset`, `direction`) and, when present, `docs/brand/video-identity.json` (read `cuts.per_minute`, `audio.music_share`, `audio.bed_db_under_voice`, `audio.sfx_per_minute`; a token whose `status` is not `measured` is unknown, not zero). If the transcript or the intonation is missing: Stop rule 1. If there is no script block: Stop rule 2. When the task gives the person's words for a revision and a current proposal, the new proposal replaces it: keep every edit the person did not ask to change.
+- [ ] Step 1: Read the inputs. Open `.workbench-local/video/recording/transcript.json` (note the number of words and the duration) and `.workbench-local/video/recording/prosody.json` by those exact paths with the file-reading tool, never by a search, glob or folder listing (a search skips folders that version control ignores and finds nothing), then the post's file (only its ```script block: the header, each beat's `role`, `line`, `on-screen`, `preset`, `direction`) and, when present, `docs/brand/video-identity.json` (read `cuts.per_minute`, `audio.music_share`, `audio.bed_db_under_voice`, `audio.sfx_per_minute`; a token whose `status` is not `measured` is unknown, not zero). If opening either exact path fails: Stop rule 1. If there is no script block: Stop rule 2. When the task gives the person's words for a revision and a current proposal, the new proposal replaces it: keep every edit the person did not ask to change.
 - [ ] Step 2: List the beats with their word ranges. For each beat, find its first and last spoken word in the transcript, in order, and write `beat n: words a to b`. A beat that is said twice (a retake) takes the last take's range; never edit or drop a word. Note each word of a beat's `on-screen` text and each figure it holds.
 - [ ] Step 3: Read [references/direction-rules.md](references/direction-rules.md): the rules, with their numbers.
 - [ ] Step 4: Read [references/vocabulary.md](references/vocabulary.md): the blocks, transitions, effects, zoom, caption, sound and the closed edits. Use nothing outside it.
