@@ -28,7 +28,7 @@ RULES = [
     ('.wb-blk-opt[aria-selected="true"]', 'background-color: var(--wb-sunken); font-weight: 600;'),
     ('.wb-blk-opt.is-active', 'outline: 2px solid var(--pui-theme); outline-offset: -2px;'),
     ('.wb-blk-opt-gap', 'display: inline-block; width: 12px; flex: none;'),
-    ('.wb-blk-plist-foot', 'display: flex; flex-direction: column; gap: 2px; margin-top: 2px; padding-top: 6px; border-top: 1px solid var(--pui-border);'),  # decided by the maintainer on 2026-12-17: one full-width row for each action
+    ('.wb-blk-plist-foot', 'display: flex; flex-direction: column; gap: 2px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--pui-border);'),  # decided by the maintainer on 2026-12-17: one full-width row for each action
     ('.wb-blk-foot-row', 'box-sizing: border-box; width: 100%; border: 0; background: transparent; color: var(--pui-text); font: inherit; text-align: left;'),
     ('.wb-blk-spend', 'position: relative; display: flex; flex: none;'),
     ('.wb-blk-spend-btn', 'position: relative; overflow: hidden; box-sizing: border-box; height: var(--wb-control-h); gap: 6px; padding: 0 8px 0 12px; border: 0; border-radius: var(--pui-radius); font-variant-numeric: tabular-nums;'),
@@ -501,3 +501,53 @@ def test_a_re_render_keeps_the_focused_nodes_the_static_bar_adds_no_listener_and
     assert o["settingsOut"]["n"] >= 8 and set(o["settingsOut"]["dropped"]) == {0} and o["settingsOut"]["attached"] is True
     assert o["staticAdded"] == 0 and o["liveAdded"] == 1
     assert o["controls"] == ["drawer-1", None]
+
+
+STABLE_DRAWER = """
+import "@FAKE@";
+import { createInbox } from "@JS@/blocks/inbox.js";
+import { createSpend } from "@JS@/blocks/spend.js";
+import { INBOX, TOPBAR } from "@DEMO@/gallery-data.js";
+const none = () => {};
+const dropped = (n) => n.dropped || 0;
+const find = (root, test, out = []) => { for (const c of root.children || []) { if (test(c)) out.push(c); find(c, test, out); } return out; };
+const inbox = createInbox({ onClose: none, onOpenItem: none, onAnswer: none, onRetry: none, agentHref: () => "#" });
+const model = { state: "ready", chosen: INBOX.chosen, now: new Date(INBOX.now), items: INBOX.items };
+inbox.set(model);
+const close = find(inbox.el, (n) => n.tagName === "BUTTON" && n.attrs["aria-label"] === "Close")[0];
+const head = inbox.el.children[0];
+close.focus();
+const before = dropped(close);
+inbox.set({ ...model, items: INBOX.items.slice(1) });
+inbox.set({ ...model, state: "loading" });
+inbox.set({ ...model, state: "ready", items: [] });
+const drawer = { same: find(inbox.el, (n) => n.tagName === "BUTTON" && n.attrs["aria-label"] === "Close")[0] === close, head: inbox.el.children[0] === head, dropped: dropped(close) - before, active: document.activeElement === close };
+// a button inside the rebuilt body keeps the focus at the same place
+inbox.set(model);
+const rows = find(inbox.el, (n) => n.tagName === "BUTTON" && String(n.attrs.class).includes("wb-blk-inbox-row"));
+rows[1].focus();
+inbox.set(model);
+const rowsAfter = find(inbox.el, (n) => n.tagName === "BUTTON" && String(n.attrs.class).includes("wb-blk-inbox-row"));
+const body = { n: rows.length, focusIsSecondRow: document.activeElement === rowsAfter[1] };
+// the spend opener is never taken out; a link in the popover keeps the focus at the same place
+const spend = createSpend({ meterHref: () => "#meter" });
+spend.set(TOPBAR.sets.default, TOPBAR.live, TOPBAR.notLive);
+const opener = spend.button;
+opener.focus();
+const openerBefore = dropped(opener);
+spend.set(TOPBAR.sets.default, TOPBAR.live, TOPBAR.notLive);
+const links = find(spend.popover, (n) => n.tagName === "A");
+links[0].focus();
+spend.set(TOPBAR.sets.default, TOPBAR.live, TOPBAR.notLive);
+const linksAfter = find(spend.popover, (n) => n.tagName === "A");
+const spendOut = { openerDropped: dropped(opener) - openerBefore, attached: opener.parent !== null, links: links.length, linkFocus: document.activeElement === linksAfter[0] };
+console.log(JSON.stringify({ drawer, body, spendOut }));
+"""
+
+
+@needs_node
+def test_the_drawer_and_the_spend_popover_keep_the_focus_across_a_re_render(tmp_path):
+    o = run_node(tmp_path, STABLE_DRAWER.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
+    assert o["drawer"] == {"same": True, "head": True, "dropped": 0, "active": True}
+    assert o["body"]["n"] >= 2 and o["body"]["focusIsSecondRow"] is True
+    assert o["spendOut"]["openerDropped"] == 0 and o["spendOut"]["attached"] is True and o["spendOut"]["links"] >= 1 and o["spendOut"]["linkFocus"] is True

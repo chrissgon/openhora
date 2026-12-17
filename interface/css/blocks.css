@@ -40,7 +40,7 @@
 .wb-blk-opt[aria-selected="true"] { background-color: var(--wb-sunken); font-weight: 600; }
 .wb-blk-opt.is-active { outline: 2px solid var(--pui-theme); outline-offset: -2px; }
 .wb-blk-opt-gap { display: inline-block; width: 12px; flex: none; }
-.wb-blk-plist-foot { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; padding-top: 6px; border-top: 1px solid var(--pui-border); }
+.wb-blk-plist-foot { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--pui-border); }
 .wb-blk-foot-row { box-sizing: border-box; width: 100%; border: 0; background: transparent; color: var(--pui-text); font: inherit; text-align: left; }
 .wb-blk-spend { position: relative; display: flex; flex: none; }
 .wb-blk-spend-btn { position: relative; overflow: hidden; box-sizing: border-box; height: var(--wb-control-h); gap: 6px; padding: 0 8px 0 12px; border: 0; border-radius: var(--pui-radius); font-variant-numeric: tabular-nums; }

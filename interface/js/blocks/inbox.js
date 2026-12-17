@@ -3,6 +3,7 @@
 // It draws and calls its handlers: it sends nothing, reads nothing and holds nothing. Every word that came from data is set as text.
 
 import * as format from "../format.js";
+import { syncChildren, keepFocus } from "./children.js";
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { arrowNav } from "../frame/arrows.js";
@@ -61,6 +62,13 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
   const el = h("section", { class: "wb-blk pui-card wb-blk-drawer", role: "region", ...(id ? { id } : {}) });
   el.addEventListener("keydown", (/** @type {{ key: string }} */ event) => { if (event.key === "Escape") onClose(); });
 
+  // the head, its title and the Close button are made once: a re-render never takes the focused Close button out of the page
+  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close" }, icon("x", 16));
+  close.addEventListener("click", () => onClose());
+  const title = h("h2", { class: "wb-blk-t-title", text: "Waiting for you" });
+  const gap = h("span", { class: "wb-blk-head-gap" });
+  const head = h("div", { class: "pui-card-header wb-blk-card-head" }, title, gap, close);
+
   /**
    * @param {{ state: "ready" | "loading" | "error", items: import("./inbox-model.js").InboxItem[], chosen: string | null, now: Date, expandedId?: number | null }} model
    * `expandedId`: undefined expands the first decision when it has content; an id expands that decision; null expands none.
@@ -69,11 +77,9 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
     const count = state === "ready" ? items.length : 0;
     el.setAttribute("aria-label", drawerName(state, count));
     if (state === "loading") el.setAttribute("aria-busy", "true"); else el.removeAttribute("aria-busy");
-    const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close" }, icon("x", 16));
-    close.addEventListener("click", () => onClose());
     let badge = null;
     if (state === "ready") badge = h("span", { class: count >= 1 ? "pui-badge pui-soft pui-theme pui-rounded-full" : "pui-badge pui-soft pui-muted pui-rounded-full", text: String(count) });
-    const head = h("div", { class: "pui-card-header wb-blk-card-head" }, h("h2", { class: "wb-blk-t-title", text: "Waiting for you" }), badge, h("span", { class: "wb-blk-head-gap" }), close);
+    syncChildren(head, [title, ...(badge ? [badge] : []), gap, close]);   // the head and the Close button stay in place
     const body = h("div", { class: "pui-card-content wb-blk-drawer-body" });
     if (state === "loading") {
       body.append(loadingLine("Loading the projects..."));
@@ -104,7 +110,7 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
       });
     }
     arrowNav(body, ".wb-blk-inbox-row");
-    el.replaceChildren(head, body);
+    keepFocus(el, () => syncChildren(el, [head, body]));   // the body is rebuilt as a whole: a button in it keeps the focus at the same place
     // decided by the maintainer on 2026-12-17: at 0 the drawer stays open in its empty state; it never closes by itself
   }
   return { el, set };

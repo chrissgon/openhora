@@ -1,6 +1,7 @@
 // @ts-check
 // The spend-today button and its popover (UB-01): the total with the tint of the most critical credential, and one meter row for each credential.
 
+import { keepFocus } from "./children.js";
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { meterOf, spendOf, liveOf } from "./spend-model.js";
@@ -83,7 +84,7 @@ export function createSpend({ meterHref }) {
         h("span", { class: "wb-blk-gauge", "aria-hidden": "true" })));
       if (liveFigures.notLive) children.push(h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: liveFigures.notLive }));
     }
-    pop.replaceChildren(...children);
+    keepFocus(pop, () => pop.replaceChildren(...children));   // the opener stays in place; a link of the popover keeps the focus at the same place
   }
 
   button.addEventListener("click", () => { opened = !opened; render(); });
