@@ -225,6 +225,9 @@ code, .mono {
 .wb-icon-x { -webkit-mask-image: url("../icons/x.svg"); mask-image: url("../icons/x.svg"); }
 .wb-icon-zoom-in { -webkit-mask-image: url("../icons/zoom-in.svg"); mask-image: url("../icons/zoom-in.svg"); }
 .wb-icon-zoom-out { -webkit-mask-image: url("../icons/zoom-out.svg"); mask-image: url("../icons/zoom-out.svg"); }
+.wb-icon-circle-check { -webkit-mask-image: url("../icons/circle-check.svg"); mask-image: url("../icons/circle-check.svg"); }
+.wb-icon-search { -webkit-mask-image: url("../icons/search.svg"); mask-image: url("../icons/search.svg"); }
+.wb-icon-trash-2 { -webkit-mask-image: url("../icons/trash-2.svg"); mask-image: url("../icons/trash-2.svg"); }
 
 .wb-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background-color: var(--pui-muted); }
 .wb-dot.is-running { background-color: var(--pui-theme); }

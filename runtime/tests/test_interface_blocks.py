@@ -57,6 +57,12 @@ EXPECTED_STATES += [
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
+EXPECTED_STATES += [   # UB-05 the feed (test_interface_blocks_feed.py holds its captions)
+    "ub-05/open-feed", "ub-05/closed", "ub-05/hidden", "ub-05/no-match", "ub-05/loading", "ub-05/empty-day", "ub-05/filtered", "ub-05/older-day", "ub-05/not-accepted",
+    "ub-05/read-failed", "ub-05/part-tabs", "ub-05/part-pill", "ub-05/part-tools", "ub-05/part-handles", "ub-05/part-line-doing", "ub-05/part-line-messages",
+    "ub-05/part-name-link", "ub-05/part-avatar-mark", "ub-05/open-team", "ub-05/team-empty", "ub-05/team-erased", "ub-05/team-not-sent", "ub-05/team-too-long",
+    "ub-05/team-refused", "ub-05/team-queue-full", "ub-05/team-unmatched", "ub-05/team-composer-hidden",
+]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
@@ -106,6 +112,7 @@ def test_every_selector_of_the_blocks_stylesheet_is_in_the_namespace():
         if not line:
             continue
         line = re.sub(r"^@media[^{]*\{\s*", "", line)
+        line = re.sub(r"^@container[^{]*\{\s*", "", line)   # UB-05: the feed column's container query, one rule per line like @media
         selector = line.split(" {", 1)[0]
         selectors.extend(part.strip() for part in selector.split(","))
     assert selectors

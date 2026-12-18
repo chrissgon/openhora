@@ -38,3 +38,13 @@
 .wb-gal-h560 { height: 560px; max-height: none; }
 .wb-gal-world { position: relative; box-sizing: border-box; width: 784px; max-width: 100%; height: 416px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
 .wb-gal-wdrawer { position: absolute; top: 0; bottom: 0; right: calc(var(--wb-edge) + 46px + 8px); width: 380px; box-sizing: border-box; padding: 8px 12px; background-color: var(--wb-raised); border-left: 1px solid var(--pui-border); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }
+.wb-gal-froom { padding-top: 16px; }
+.wb-gal-feedh { --wb-blk-feed-h: 398px; }
+.wb-gal-w408 { width: 408px; max-width: 100%; }
+.wb-gal-w486 { width: 486px; max-width: 100%; }
+.wb-gal-fworld { position: relative; box-sizing: border-box; width: 868px; max-width: 100%; height: 416px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
+.wb-gal-bare { padding: 0; border: 0; }
+.wb-gal-fpanel { display: flex; flex-direction: column; gap: 12px; padding: 12px; width: 380px; max-width: 100%; box-sizing: border-box; }
+.wb-gal-frow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wb-gal-sunken { background-color: var(--wb-sunken); }
+.wb-gal-cell .wb-gal-hover { text-decoration-thickness: 2px; }

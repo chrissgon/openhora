@@ -1,0 +1,139 @@
+// @ts-check
+// The team channel's column of the bottom panel (UB-05, SCREEN-7): its head ("Team" and the control that erases the channel), the messages newest at the foot
+// (the person's own as right-aligned bubbles with a hidden "You", an agent's with its avatar and name link, the muted system lines, the tombstones of erased
+// lines), the error notes, and the composer (a text field and the Send icon button, disabled while the field is empty), or the line that says the page may not
+// send. It draws and calls its handlers: it sends nothing and stores nothing. Every word that came from data is set as text.
+
+import { h } from "../dom.js";
+import { icon } from "../frame/icons.js";
+import { syncChildren, keepFocus } from "./children.js";
+import { feedAvatar } from "./feed-avatar.js";
+
+/**
+ * A part of a message's text: plain text, a mention of an agent (a chip that links to it), or a text link (the plan, a request).
+ * @typedef {string | { mention: string } | { link: string, href: string }} TextPart
+ */
+
+/**
+ * One row of the channel.
+ * @typedef {{ kind: "person", parts: TextPart[], time: string, status?: "queued" | "not-sent" }
+ *   | { kind: "agent", agent: string, state: import("./feed-model.js").AgentState, time: string, parts: TextPart[] }
+ *   | { kind: "system", text: string, href?: string }
+ *   | { kind: "tomb", text: string }} TeamItem
+ */
+
+/**
+ * @typedef {{ items: TeamItem[], error?: "not-sent" | "too-long" | "queue-full" | null, draft?: string, canSend?: boolean }} TeamModel
+ */
+
+/** The words of the channel, the boards' copy. */
+export const TEAM_WORDS = Object.freeze({
+  title: "Team",
+  erase: "Erase the team channel",
+  empty: "No message yet. Write to the team and mention agents with @.",
+  placeholder: "Write to the team",
+  send: "Send",
+  you: "You: ",
+  queued: "queued",
+  notSent: "not sent",
+  withheld: "This page may not send messages to the team.",
+  errors: {
+    "not-sent": "Not sent: the service is unreachable. Your text is kept below.",
+    "too-long": "Too long: shorten the message to send it. Your text is kept below.",
+    "queue-full": "20 lines or requests already wait for the end of the run: nothing was stored",
+  },
+});
+
+/** The most lines the field grows to before it scrolls inside (design system, Chat row and composer). */
+export const MAX_ROWS = 6;
+
+/**
+ * @param {TextPart[]} parts
+ * @param {(agent: string) => string} agentHref
+ */
+function textOf(parts, agentHref) {
+  return parts.map((part) => {
+    if (typeof part === "string") return part;
+    if ("mention" in part) return h("a", { class: "pui-chip pui-soft pui-theme", href: agentHref(part.mention), text: `@${part.mention}` });
+    return h("a", { class: "wb-blk-team-link", href: part.href, text: part.link });
+  });
+}
+
+/**
+ * @param {TeamItem} item
+ * @param {{ agentHref: (agent: string) => string, agentLook?: import("./feed-avatar.js").LookOf }} handlers
+ */
+function row(item, { agentHref, agentLook }) {
+  if (item.kind === "person") {
+    const foot = h("div", { class: "wb-blk-tmsg-foot" });
+    if (item.status === "queued") foot.append(h("span", { class: "wb-blk-tmsg-state" }, icon("clock", 12), h("span", { text: TEAM_WORDS.queued })));
+    if (item.status === "not-sent") foot.append(h("span", { class: "wb-blk-tmsg-state is-error" }, icon("circle-alert", 12), h("span", { text: TEAM_WORDS.notSent })));
+    foot.append(h("span", { text: item.time }));
+    return h("li", { class: "pui-list-item" }, h("div", { class: "wb-blk-tmsg is-person", role: "group", "aria-label": "You" },
+      h("span", { class: "wb-blk-team-sr", text: TEAM_WORDS.you }), h("p", { class: "wb-blk-tmsg-text" }, ...textOf(item.parts, agentHref)), foot));
+  }
+  if (item.kind === "agent") {
+    return h("li", { class: "pui-list-item" }, h("div", { class: "wb-blk-tmsg" },
+      h("div", { class: "wb-blk-tmsg-head" }, feedAvatar(item.agent, item.state, { agentLook }),
+        h("a", { class: "wb-blk-t-name wb-blk-name-link", href: agentHref(item.agent), text: item.agent }), h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: item.time })),
+      h("p", { class: "wb-blk-tmsg-text" }, ...textOf(item.parts, agentHref))));
+  }
+  if (item.kind === "system") {
+    return h("li", { class: "pui-list-item" }, h("p", { class: "wb-blk-tmsg-system wb-blk-t-small wb-blk-t-muted" },
+      item.href ? h("a", { class: "wb-blk-team-link", href: item.href, text: item.text }) : item.text));
+  }
+  return h("li", { class: "pui-list-item" }, h("p", { class: "wb-blk-tmsg-tomb wb-blk-t-small wb-blk-t-muted", text: item.text }));
+}
+
+/**
+ * The team channel's column.
+ * @param {{ onErase: () => void, onSend: (text: string) => void, onDraft?: (text: string) => void, agentHref: (agent: string) => string, agentLook?: import("./feed-avatar.js").LookOf }} handlers
+ */
+export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }) {
+  const el = h("div", { class: "wb-blk-feed-col wb-blk-team", role: "region", "aria-label": TEAM_WORDS.title });
+  const erase = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": TEAM_WORDS.erase, title: TEAM_WORDS.erase }, icon("trash-2", 16));
+  erase.addEventListener("click", () => onErase());
+  const head = h("div", { class: "wb-blk-feed-tools wb-blk-team-head" }, h("span", { class: "wb-blk-t-name", text: TEAM_WORDS.title }), h("span", { class: "wb-blk-head-gap" }), erase);
+
+  // the composer is made once: a re-render never takes the field the person types in out of the page
+  const field = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-tcomp-text", rows: "1", placeholder: TEAM_WORDS.placeholder, "aria-label": TEAM_WORDS.placeholder }));
+  const send = /** @type {HTMLButtonElement} */ (h("button", { class: "pui-btn pui-solid pui-theme wb-blk-icon-btn wb-blk-tcomp-send", type: "button", "aria-label": TEAM_WORDS.send, title: TEAM_WORDS.send }, icon("send", 16)));
+  const composer = h("div", { class: "wb-blk-tcomp", role: "group", "aria-label": TEAM_WORDS.placeholder }, field, send);
+  const sync = () => { send.disabled = !String(field.value || "").trim(); };
+  field.addEventListener("input", () => { sync(); grow(); if (onDraft) onDraft(String(field.value || "")); });
+  send.addEventListener("click", () => { if (String(field.value || "").trim()) onSend(String(field.value)); });
+  const withheld = h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-team-off", text: TEAM_WORDS.withheld });
+  const foot = h("div", { class: "wb-blk-team-foot" });
+  const body = h("div", { class: "pui-card-content wb-blk-feed-body wb-blk-team-body" });
+  el.append(head, body, foot);
+  sync();
+
+  /** One line high while empty, growing with its text up to MAX_ROWS lines, then scrolling inside. Measures only once the field is in a page. */
+  function grow() {
+    field.setAttribute("rows", "1");
+    field.classList.remove("is-grown", "is-max");
+    if (!(field.scrollHeight > 0) || !(field.clientHeight > 0)) return;
+    let rows = 1;
+    while (field.scrollHeight > field.clientHeight && rows < MAX_ROWS) {
+      rows += 1;
+      field.setAttribute("rows", String(rows));
+      field.classList.add("is-grown");
+    }
+    if (field.scrollHeight > field.clientHeight) field.classList.add("is-max");
+  }
+
+  /** @param {TeamModel} model */
+  function set({ items, error = null, draft, canSend = true }) {
+    const content = !items.length && !error
+      ? h("div", { class: "wb-blk-feed-empty", role: "status" }, h("p", { text: TEAM_WORDS.empty }))
+      : h("ul", { class: "pui-list wb-blk-team-chat", "aria-label": "Team channel" }, ...items.map((item) => row(item, { agentHref, agentLook })));
+    // the body stays and only its content is rebuilt: a focused link in it keeps the focus at the same place, and the head and the composer are never moved
+    keepFocus(body, () => body.replaceChildren(content));
+    if (draft !== undefined && field.value !== draft) field.value = draft;
+    sync();
+    const note = error ? h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: TEAM_WORDS.errors[error] })) : null;
+    syncChildren(foot, canSend ? [...(note ? [note] : []), composer] : [withheld]);
+    grow();
+  }
+  return { el, set, grow, field, send };
+}
