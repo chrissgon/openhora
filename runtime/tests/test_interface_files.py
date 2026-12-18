@@ -34,6 +34,7 @@ LITERAL_COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(")
 # OH-3: the one colour literal of the stylesheets, the brand pair of the library's one primary token (light, then dark).
 BRAND_PAIR = "light-dark(#6B4429, #C99A6E)"
 BRAND_LINE = re.compile(r"^[ \t]*--pui-theme: " + re.escape(BRAND_PAIR) + r";[^\n]*$", re.M)
+CLOSED_LINES = re.compile(r"^[ \t]*--wb-(?:link|kind-doing): light-dark\(#[0-9A-F]{6}, #[0-9A-F]{6}\);[^\n]*openhora only[^\n]*$", re.M)  # the design system's closed list
 
 
 def own_files():
@@ -249,13 +250,13 @@ def test_the_page_is_one_policy_safe_html_document_with_the_library_and_its_own_
     assert re.search(r'href="\./vendor/[a-z]+/[a-z]+\.css"', html) and 'src="./js/main.js"' in html
     assert not (INTERFACE / "package.json").exists() and not (INTERFACE / "node_modules").exists(), "no build step, no package"
     linked = [path.name for path in css_paths()]
-    assert linked == ["base.css", "frame.css", "token.css", "city.css", "building.css", "floor.css", "lobby.css", "control.css", "office.css"], "the page's stylesheets are linked in the cascade's order: the shared ones, the frame, then one file per screen"
+    assert linked == ["base.css", "frame.css", "token.css", "city.css", "building.css", "floor.css", "lobby.css", "control.css", "office.css", "blocks.css"], "the page's stylesheets are linked in the cascade's order: the shared ones, the frame, then one file per screen"
     assert sorted(path.name for path in (INTERFACE / "css").glob("*.css")) == sorted(linked), "every stylesheet of interface/css is linked, and nothing else is there"
     assert html.index('href="./css/' + linked[-1] + '"') < html.index('href="./scene.css"'), "the scene's own stylesheet loads after the page's"
     assert not (INTERFACE / "style.css").exists(), "the one stylesheet was split by screen: no file of that name is left behind"
     css = interface_css()
     assert "prefers-reduced-motion" in css and "16px" in css
-    assert not LITERAL_COLOUR.search(BRAND_LINE.sub("", css)), "the stylesheets set no colour of their own but the brand pair: the library's tokens decide"
+    assert not LITERAL_COLOUR.search(CLOSED_LINES.sub("", BRAND_LINE.sub("", css))), "the stylesheets set no colour of their own but the brand pair and the closed list"
 
 
 # --- what the screens call, and when they read ---------------------------------------------------------------------------------
@@ -716,7 +717,8 @@ def test_the_brand_pair_is_the_one_primary_token_and_is_set_once_at_root():
     comment = css[:css.index(lines[0].strip())].rsplit("/*", 1)[-1]
     assert "brand" in comment.lower() and "*/" in comment, "a comment above the line names it the brand pair"
     colours = LITERAL_COLOUR.findall(css)
-    assert sorted(colours) == ["#6B4429", "#C99A6E"], f"the pair is the only colour literal of the stylesheet: {colours}"
+    assert sorted(colours) == sorted(["#6B4429", "#C99A6E", "#1A56C4", "#A8C7FA", "#0092CD", "#07B6F0"]), f"the brand pair and the closed list are the only colour literals: {colours}"
+    assert len(CLOSED_LINES.findall(css)) == 2
     # the scene reads the one token (a probe element), so its selection outline and its running colour follow it, with no constant of their own
     palette = (INTERFACE / "js" / "scene" / "palette.js").read_text(encoding="utf-8")
     assert 'theme: "--pui-theme"' in palette

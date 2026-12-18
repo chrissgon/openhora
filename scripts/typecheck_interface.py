@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Type-check the office modules of the local interface (JavaScript with JSDoc types), with no build step.
+"""Type-check the office modules and the blocks (`interface/js/blocks/`) of the local interface (JavaScript with JSDoc types), with no build step.
 
 Usage: python3 scripts/typecheck_interface.py [--typescript-version X.Y.Z] [--keep-cache]
 
-The files under interface/js/office/ carry `// @ts-check` and JSDoc types; this runs the TypeScript compiler over them with
+The files under interface/js/office/ and interface/js/blocks/ carry `// @ts-check` and JSDoc types; this runs the TypeScript compiler over them with
 `--noEmit` (scripts/typecheck/tsconfig.json) and writes nothing. The page itself is still served as the files are: nothing
 here is built, bundled or loaded by the page.
 
@@ -42,7 +42,7 @@ def classify(returncode: int, stdout: str, stderr: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Type-check the office modules (JSDoc types) with the pinned TypeScript compiler.")
+    parser = argparse.ArgumentParser(description="Type-check the office modules and the blocks (JSDoc types) with the pinned TypeScript compiler.")
     parser.add_argument("--typescript-version", default=TYPESCRIPT_VERSION, help=f"exact compiler version to fetch (default {TYPESCRIPT_VERSION}, the pinned one)")
     args = parser.parse_args(argv)
     npx = shutil.which("npx")

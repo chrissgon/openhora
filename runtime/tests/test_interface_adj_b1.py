@@ -981,13 +981,13 @@ def test_the_effect_cards_content_and_hash_blocks_are_tab_stops_with_a_name(tmp_
 
 # --- row 10, C-13 and D-1: the brand typefaces, vendored ---------------------------------------------------------------------------
 
-FONT_FILES = ("inter-400.woff2", "inter-600.woff2", "jetbrains-mono-400.woff2", "jetbrains-mono-700.woff2", "space-grotesk-500.woff2")
-FONT_LICENCES = ("LICENSE-inter.txt", "LICENSE-jetbrains-mono.txt", "LICENSE-space-grotesk.txt")
+FONT_FILES = ("inter-400.woff2", "inter-600.woff2", "jetbrains-mono-400.woff2", "jetbrains-mono-700.woff2", "pixelify-sans-600.woff2", "space-grotesk-500.woff2")
+FONT_LICENCES = ("LICENSE-inter.txt", "LICENSE-jetbrains-mono.txt", "LICENSE-pixelify-sans.txt", "LICENSE-space-grotesk.txt")
 
 
-def test_the_five_woff2_files_and_their_licences_are_vendored_with_a_recorded_hash():
+def test_the_six_woff2_files_and_their_licences_are_vendored_with_a_recorded_hash():
     present = {p.name for p in FONTS.iterdir() if p.is_file()}
-    assert present == set(FONT_FILES) | set(FONT_LICENCES) | {"README.md"}, f"nothing but the five files, their licences and the README: {sorted(present)}"
+    assert present == set(FONT_FILES) | set(FONT_LICENCES) | {"README.md"}, f"nothing but the six files, their licences and the README: {sorted(present)}"
     for name in FONT_FILES:
         data = (FONTS / name).read_bytes()
         assert data[:4] == b"wOF2", f"{name} is a woff2 file"
@@ -1005,7 +1005,7 @@ def test_the_five_woff2_files_and_their_licences_are_vendored_with_a_recorded_ha
 def test_every_font_face_loads_a_same_origin_file_of_the_vendored_folder_and_the_stacks_name_the_families():
     css = CSS.read_text(encoding="utf-8")
     faces = re.findall(r"@font-face\s*\{([^}]*)\}", css)
-    assert len(faces) == 5, "one @font-face for each of the five files"
+    assert len(faces) == 6, "one @font-face for each of the six files"
     sources = []
     for face in faces:
         assert "font-display: swap" in face, "the text shows at once in the fallback"
@@ -1016,12 +1016,13 @@ def test_every_font_face_loads_a_same_origin_file_of_the_vendored_folder_and_the
         sources.append(urls[0].rsplit("/", 1)[1])
     assert sorted(sources) == sorted(FONT_FILES)
     families = sorted((re.search(r"font-family:\s*\"([^\"]+)\"", f).group(1), re.search(r"font-weight:\s*(\d+)", f).group(1)) for f in faces)
-    assert families == [("Inter", "400"), ("Inter", "600"), ("JetBrains Mono", "400"), ("JetBrains Mono", "700"), ("Space Grotesk", "500")]
+    assert families == [("Inter", "400"), ("Inter", "600"), ("JetBrains Mono", "400"), ("JetBrains Mono", "700"), ("Pixelify Sans", "600"), ("Space Grotesk", "500")]
     assert re.search(r"--wb-font-system:\s*\"Inter\", system-ui,", css), "text: Inter, then the system stack"
     assert re.search(r"--wb-font-mono:\s*\"JetBrains Mono\", ui-monospace,", css), "code, hashes and commands: JetBrains Mono, then the system monospace"
     assert re.search(r"--wb-font-brand:\s*\"Space Grotesk\",", css)
     brand_uses = re.findall(r"([^{}]+)\{[^{}]*font-family:\s*var\(--wb-font-brand\)", css)
-    assert [u.strip() for u in brand_uses] == [".wb-wordmark"], f"Space Grotesk is for the wordmark on the token prompt only: {brand_uses}"
+    # the scale's wordmark role (UB-00) is the same face at 20 px, which `.wb-wordmark` (24 px, 18 px on the token prompt) does not give: the one other use
+    assert [u.strip() for u in brand_uses] == [".wb-wordmark", ".wb-blk-t-wordmark"], f"Space Grotesk is for the wordmark only: {brand_uses}"
     html = (INTERFACE / "index.html").read_text(encoding="utf-8")
     assert "preload" not in html and "woff2" not in html, "index.html preloads nothing"
     assert service.TYPES[".woff2"] == "font/woff2", "the service serves the files with their type"
