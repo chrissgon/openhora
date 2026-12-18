@@ -57,6 +57,14 @@ EXPECTED_STATES += [
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
+EXPECTED_STATES += ["ub-14/" + s for s in (  # UB-14 editor tools, in the order of its boards (test_interface_blocks_editor_tools.py holds their captions)
+    "tab-focus", "bar-clean", "bar-saved", "entry", "bar-edited", "bar-saving", "head", "bar-undone", "save-focus",
+    "search", "item-placing", "category", "item-wall", "search-none", "catalog", "item", "item-focus", "item-wide", "search-focus", "search-text", "category-focus",
+    "item-tall", "item-missing", "catalog-filtered", "selected-none", "selected-functional", "placing-cut-off", "selected", "placing", "selected-rotated", "placing-taken",
+    "room", "room-paint", "room-size-error", "world", "world-taken", "world-selected", "world-rotated", "world-painting", "world-valid", "world-cut-off", "world-moving",
+    "world-removed", "notice-changed", "notice-config", "notice-base", "notice-check", "notice-unreadable", "mark-grid", "mark-refused", "dialog", "mark-brush",
+    "mark-valid", "mark-selected", "in-place", "in-place-placing", "in-place-taken", "in-place-selected", "in-place-painting", "in-place-leave", "in-place-saving",
+    "in-place-refused", "in-place-card", "phone")]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
