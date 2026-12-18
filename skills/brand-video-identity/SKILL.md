@@ -11,7 +11,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "0.5.0"
+  version: "0.6.0"
 ---
 
 # Video identity
@@ -97,7 +97,7 @@ Write `docs/brand/video-identity.json` and `docs/brand/video-identity.md` (the s
 ```markdown
 - Videos: <n> own, <m> reference; skipped: <the file names with their reasons, or none>
 - Tokens: <k> measured, <u> unknown, <o> open
-- Open questions: <each OPEN-<n> in one line with its options (for a gap: keep the own figure, take the reference's, or leave it open) and its recommended answer, or none>
+- Open questions: <each OPEN-<n> in one line with the figures it weighs (for a gap: the own median and the reference median, each with its count; for a split: each group's median and count), its options (for a gap: keep the own figure, take the reference's, or leave it open) and its recommended answer, or none>
 - Check: `<the command exactly as run>` → `<the summary line it printed, copied character for character>`; recorded in .workbench-local/video/identity-check.json
 - Files changed: <the lines `git status --short` printed, copied; `none` when it printed nothing>
 
