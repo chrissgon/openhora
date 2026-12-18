@@ -234,7 +234,7 @@ def test_the_inbox_rules():
 
 def test_the_gallery_draws_the_open_empty_drawer():
     # decided by the maintainer on 2026-12-17: the open empty drawer is drawn, after the default state
-    assert EXPECTED_STATES[-4:] == ["ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error"]
+    assert [s for s in EXPECTED_STATES if s.startswith("ub-02/")] == ["ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error"]   # a later block's states follow them
 
 
 # --- the live section of the gallery: the bar and the drawer wired together ---------------------------------------------------

@@ -1,4 +1,4 @@
-/* blocks.css: the blocks of the interface (UB-00 to UB-02 so far), every rule in the wb-blk namespace, one rule per line. No live screen uses them yet; the demo's gallery shows them. Values come from the page's tokens and the library's; nothing here is a colour literal. */
+/* blocks.css: the blocks of the interface (UB-00 to UB-03 so far), every rule in the wb-blk namespace, one rule per line. No live screen uses them yet; the demo's gallery shows them. Values come from the page's tokens and the library's; nothing here is a colour literal. */
 /* --- UB-00 the scale --- */
 .wb-blk { font-family: var(--wb-font-system); font-size: 14px; line-height: 1.5; color: var(--pui-text); }
 .wb-blk-t-title { font-family: var(--wb-font-title); font-size: 16px; line-height: 1.5; font-weight: 600; margin: 0; }
@@ -128,3 +128,9 @@
 .wb-blk-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .wb-blk-actions > .pui-btn { height: var(--wb-control-h); box-sizing: border-box; }
 .wb-blk-tfail { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+/* --- UB-03 world controls --- */
+.wb-blk-wtools { position: absolute; right: var(--wb-edge); bottom: var(--wb-blk-wtools-bottom, var(--wb-edge)); z-index: 2; display: flex; flex-direction: column; gap: 4px; }
+.wb-blk-wtools > * { border-radius: var(--pui-radius); margin: 0; }
+.wb-blk-wtools .pui-btn { height: var(--wb-control-h); box-sizing: border-box; background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
+.wb-blk-wtools > .wb-blk-wtip { position: absolute; position-area: none; inset: auto; margin: 0; z-index: 4; right: calc(100% + 8px); bottom: calc(var(--wb-control-h) / 2); translate: 0 50%; box-sizing: border-box; width: max-content; max-width: min(20rem, 90vw); white-space: nowrap; background-color: var(--pui-bg); box-shadow: var(--wb-elev); font-size: 12px; line-height: 1.4; border-radius: var(--pui-radius); }
+.wb-blk-wtools > .wb-blk-wtip::after { content: ""; position: absolute; right: -5px; top: 50%; translate: 0 -50%; width: 8px; height: 8px; box-sizing: border-box; background-color: var(--pui-bg); rotate: 45deg; border-right: 1px solid var(--pui-border); border-top: 1px solid var(--pui-border); }

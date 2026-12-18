@@ -48,13 +48,14 @@ document.createElement = (tag) => { const n = makeElement(tag); n.style = { prop
 }
 """
 
-# The states of the gallery, in order, each once per mode. T-ub-1 and T-ub-2 extend the list.
+# The states of the gallery, in order, each once per mode. T-ub-1, T-ub-2 and UB-03 extend the list.
 EXPECTED_STATES = ["ub-00/type", "ub-00/colour", "ub-00/space", "ub-00/motion", "ub-00/focus"]
 EXPECTED_STATES += [
     "ub-01/default", "ub-01/spend-open", "ub-01/one-project", "ub-01/long-name", "ub-01/nothing-waits", "ub-01/inbox-loading", "ub-01/inbox-one", "ub-01/inbox-open",
     "ub-01/spend-warn", "ub-01/spend-error", "ub-01/spend-unknown", "ub-01/spend-reserved", "ub-01/list-open", "ub-01/focus-swap", "ub-01/narrow",
     "ub-01/settings-default", "ub-01/settings-refused", "ub-01/settings-lan", "ub-01/settings-disabled",
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
+    "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
 
 
