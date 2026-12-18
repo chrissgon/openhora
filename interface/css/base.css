@@ -225,6 +225,12 @@ code, .mono {
 .wb-icon-x { -webkit-mask-image: url("../icons/x.svg"); mask-image: url("../icons/x.svg"); }
 .wb-icon-zoom-in { -webkit-mask-image: url("../icons/zoom-in.svg"); mask-image: url("../icons/zoom-in.svg"); }
 .wb-icon-zoom-out { -webkit-mask-image: url("../icons/zoom-out.svg"); mask-image: url("../icons/zoom-out.svg"); }
+.wb-icon-pause { -webkit-mask-image: url("../icons/pause.svg"); mask-image: url("../icons/pause.svg"); }
+.wb-icon-play { -webkit-mask-image: url("../icons/play.svg"); mask-image: url("../icons/play.svg"); }
+.wb-icon-radio { -webkit-mask-image: url("../icons/radio.svg"); mask-image: url("../icons/radio.svg"); }
+.wb-icon-skip-back { -webkit-mask-image: url("../icons/skip-back.svg"); mask-image: url("../icons/skip-back.svg"); }
+.wb-icon-skip-forward { -webkit-mask-image: url("../icons/skip-forward.svg"); mask-image: url("../icons/skip-forward.svg"); }
+.wb-icon-users { -webkit-mask-image: url("../icons/users.svg"); mask-image: url("../icons/users.svg"); }
 
 .wb-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background-color: var(--pui-muted); }
 .wb-dot.is-running { background-color: var(--pui-theme); }
