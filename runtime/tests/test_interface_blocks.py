@@ -1,0 +1,303 @@
+"""Tests of the interface blocks' shared rules and the scale (UB-00): the namespace, the page tokens, the type roles, the focus ring, the
+spinner and the loading line, the gallery page. Offline: Node for the modules, text for the stylesheets. The helpers at the top are shared with
+test_interface_blocks_topbar.py and test_interface_blocks_inbox.py.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_blocks.py
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import shutil
+import subprocess
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+import standin_tree as st
+from interface_css import css_paths
+from test_interface_floor import FAKE_DOM
+
+INTERFACE = st.REPO / "interface"
+BLOCKS = INTERFACE / "js" / "blocks"
+CSS = INTERFACE / "css" / "blocks.css"
+DEMO = INTERFACE / "demo"
+NODE = shutil.which("node")
+needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
+
+# the shared fake document, plus a style object that records the custom properties a block writes
+BLOCKS_DOM = FAKE_DOM + r"""
+const makeElement = document.createElement;
+document.createElement = (tag) => { const n = makeElement(tag); n.style = { props: {}, setProperty(k, v) { this.props[k] = String(v); } }; return n; };
+// The fake document has no focus semantics, so a node that a test must see kept counts its detachments in `dropped`: a real browser drops the focus of a node taken out of the page, or moved.
+{
+  const proto = FakeNode.prototype, remove = proto.remove, replaceChildren = proto.replaceChildren, append = proto.append;
+  const drop = (n) => { n.dropped = (n.dropped || 0) + 1; };
+  proto.remove = function () { if (this.parent) drop(this); remove.call(this); };
+  proto.replaceChildren = function (...items) { this.children.forEach(drop); replaceChildren.apply(this, items); };
+  proto.append = function (...items) { items.forEach((n) => { if (n && n.parent) drop(n); }); append.apply(this, items); };
+  proto.insertBefore = function (node, ref) {
+    if (node.parent) { node.parent.children = node.parent.children.filter((c) => c !== node); drop(node); }
+    node.parent = this;
+    const at = ref ? this.children.indexOf(ref) : -1;
+    if (at < 0) this.children.push(node); else this.children.splice(at, 0, node);
+  };
+}
+"""
+
+# The states of the gallery, in order, each once per mode. T-ub-1 and T-ub-2 extend the list.
+EXPECTED_STATES = ["ub-00/type", "ub-00/colour", "ub-00/space", "ub-00/motion", "ub-00/focus"]
+EXPECTED_STATES += [
+    "ub-01/default", "ub-01/spend-open", "ub-01/one-project", "ub-01/long-name", "ub-01/nothing-waits", "ub-01/inbox-loading", "ub-01/inbox-one", "ub-01/inbox-open",
+    "ub-01/spend-warn", "ub-01/spend-error", "ub-01/spend-unknown", "ub-01/spend-reserved", "ub-01/list-open", "ub-01/focus-swap", "ub-01/narrow",
+    "ub-01/settings-default", "ub-01/settings-refused", "ub-01/settings-lan", "ub-01/settings-disabled",
+    "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
+]
+
+
+def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
+    """Run `body` (an ES module that prints one JSON line) with Node and return what it printed. @JS@ is interface/js, @FAKE@ the fake document."""
+    script = tmp_path / "check.mjs"
+    (tmp_path / "fake-dom.mjs").write_text(dom, encoding="utf-8")
+    script.write_text(body.replace("@JS@", (INTERFACE / "js").as_uri()).replace("@FAKE@", (tmp_path / "fake-dom.mjs").as_uri()), encoding="utf-8")
+    done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=90)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def rule(selector: str, css: str | None = None) -> dict:
+    """The declarations of the one-line rule whose selector is exactly `selector`, as {property: value}."""
+    text = css if css is not None else CSS.read_text(encoding="utf-8")
+    found = re.findall(r"(?m)^" + re.escape(selector) + r" \{ (.*) \}$", text)
+    assert len(found) == 1, f"exactly one one-line rule for {selector!r}, found {len(found)}"
+    return {k.strip(): v.strip() for k, v in (d.split(":", 1) for d in found[0].split(";") if d.strip())}
+
+
+def declarations(text: str) -> dict:
+    """`a: b; c: d;` as {a: b, c: d}."""
+    return {k.strip(): v.strip() for k, v in (d.split(":", 1) for d in text.split(";") if d.strip())}
+
+
+def strip_comments(css: str) -> str:
+    return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+
+
+# --- the namespace and the tokens ------------------------------------------------------------------------------------------------
+
+
+def test_the_blocks_stylesheet_is_linked_last_before_the_scene():
+    assert css_paths()[-1].name == "blocks.css"
+    html = (INTERFACE / "index.html").read_text(encoding="utf-8")
+    assert html.index('href="./css/office.css"') < html.index('href="./css/blocks.css"') < html.index('href="./scene.css"')
+
+
+def test_every_selector_of_the_blocks_stylesheet_is_in_the_namespace():
+    css = strip_comments(CSS.read_text(encoding="utf-8"))
+    keyframes = re.findall(r"@keyframes ([\w-]+)", css)
+    assert keyframes and all(name.startswith("wb-blk-") for name in keyframes)
+    css = re.sub(r"@keyframes [\w-]+ \{ to \{[^}]*\} \}", "", css)
+    selectors = []
+    for line in css.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        line = re.sub(r"^@media[^{]*\{\s*", "", line)
+        selector = line.split(" {", 1)[0]
+        selectors.extend(part.strip() for part in selector.split(","))
+    assert selectors
+    for selector in selectors:
+        assert ".wb-blk" in selector, f"{selector!r} is not in the wb-blk namespace"
+
+
+def test_no_other_file_names_a_block_class():
+    for path in (INTERFACE / "css").glob("*.css"):
+        if path.name != "blocks.css":
+            assert "wb-blk" not in path.read_text(encoding="utf-8"), path.name
+    for path in (INTERFACE / "js").rglob("*.js"):
+        if BLOCKS not in path.parents:
+            assert "wb-blk" not in path.read_text(encoding="utf-8"), str(path)
+
+
+CLOSED = {
+    "--wb-link": 'light-dark(#1A56C4, #A8C7FA)',
+    "--wb-kind-doing": 'light-dark(#0092CD, #07B6F0)',
+}
+
+
+def test_the_page_tokens_hold_no_hex_but_the_closed_list():
+    found = []
+    for name in ("base.css", "blocks.css"):
+        for line in (INTERFACE / "css" / name).read_text(encoding="utf-8").splitlines():
+            if re.search(r"--wb-[a-z-]+:[^;]*#[0-9A-Fa-f]{3,8}", line):
+                assert "openhora only" in line, line
+                found.append(re.match(r"\s*(--wb-[a-z-]+): ([^;]*);", line).groups())
+    assert dict(found) == CLOSED and len(found) == 2
+
+
+def test_the_tokens_the_blocks_need_are_on_root_and_ink_success_is_not():
+    base = (INTERFACE / "css" / "base.css").read_text(encoding="utf-8")
+    root = re.search(r"^:root \{\n(.*?)^\}", base, re.S | re.M).group(1)
+    lines = [
+        '--wb-font-title: "Pixelify Sans", var(--wb-font-system);',
+        "--wb-list-w: 300px;",
+        "--wb-link: light-dark(#1A56C4, #A8C7FA);",
+        "--wb-kind-doing: light-dark(#0092CD, #07B6F0);",
+    ]
+    stripped = [re.sub(r"\s*/\*.*", "", ln).strip() for ln in root.splitlines()]
+    for line in lines:
+        assert line in stripped, line
+    assert not any("--wb-ink-success:" in p.read_text(encoding="utf-8") for p in (INTERFACE / "css").glob("*.css"))
+
+
+TYPE_RULES = {
+    ".wb-blk": "font-family: var(--wb-font-system); font-size: 14px; line-height: 1.5; color: var(--pui-text);",
+    ".wb-blk-t-title": "font-family: var(--wb-font-title); font-size: 16px; line-height: 1.5; font-weight: 600; margin: 0;",
+    ".wb-blk-t-wordmark": "font-family: var(--wb-font-brand); font-size: 1.25rem; line-height: 1.25; font-weight: 500; letter-spacing: -0.02em;",
+    ".wb-blk-t-section": "font-size: 15px; line-height: 1.5; font-weight: 600;",
+    ".wb-blk-t-fig": "font-size: 17px; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums;",
+    ".wb-blk-t-name": "font-size: 13px; line-height: 1.5; font-weight: 600;",
+    ".wb-blk-t-small": "font-size: 12px; line-height: 1.5; font-weight: 400;",
+    ".wb-blk-t-micro": "font-size: 11px; line-height: 1.3; font-weight: 400;",
+    ".wb-blk-t-code": "font-family: var(--wb-font-mono); font-size: 12px; line-height: 1.5; font-weight: 400;",
+    ".wb-blk-t-reading": "font-size: 13px; line-height: 1.5; font-weight: 400;",
+    ".wb-blk-t-world-label": "font-size: 12px; line-height: 1.2; font-weight: 400;",
+    ".wb-blk-t-world-title": "font-family: var(--wb-font-title); font-size: 12px; line-height: 1.2; font-weight: 600;",
+    ".wb-blk-t-muted": "color: var(--pui-text-muted);",
+}
+
+
+def test_the_type_roles_are_the_scales():
+    assert len(TYPE_RULES) == 13
+    for selector, text in TYPE_RULES.items():
+        assert rule(selector) == declarations(text), selector
+
+
+def test_the_focus_ring_of_a_block_is_the_theme_ring():
+    assert rule(".wb-blk :focus-visible, .wb-blk:focus-visible") == {"outline": "2px solid var(--pui-theme)", "outline-offset": "2px"}
+    assert rule(".wb-blk .wb-blk-inset-focus:focus-visible") == {"outline-offset": "-2px"}
+
+
+def test_the_panel_and_the_loading_line_rules():
+    assert rule(".wb-blk-panel") == declarations("background: var(--wb-raised); border: 1px solid var(--pui-border); border-radius: var(--pui-radius); box-shadow: var(--wb-elev);")
+    assert rule(".wb-blk-loading") == declarations("display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 12px; text-align: center; color: var(--pui-text-muted); font-size: 14px; line-height: 1.5;")
+
+
+def test_the_spinner_turns_in_0_9_s_and_stands_still_under_reduced_motion():
+    assert rule(".wb-blk-spin") == declarations("display: inline-block; box-sizing: border-box; width: 16px; height: 16px; flex: none; border-radius: 9999px; border: 2px solid color-mix(in oklab, var(--pui-theme) 25%, transparent); border-top-color: var(--pui-theme); animation: wb-blk-spin 0.9s linear infinite;")
+    assert rule(".wb-blk-spin-12") == {"width": "12px", "height": "12px"}
+    assert rule(".wb-blk-spin.is-static") == {"animation": "none"}
+    css = CSS.read_text(encoding="utf-8")
+    assert "@keyframes wb-blk-spin { to { transform: rotate(360deg); } }" in css
+    assert "@media (prefers-reduced-motion: reduce) { .wb-blk-spin { animation: none; } }" in css
+    base = (INTERFACE / "css" / "base.css").read_text(encoding="utf-8")
+    assert re.search(r"prefers-reduced-motion: reduce\) \{.*?animation: none !important;", base, re.S)
+
+
+@needs_node
+def test_the_spinner_and_the_loading_line(tmp_path):
+    out = run_node(tmp_path, r"""
+import "@FAKE@";
+import { spinner, loadingLine } from "@JS@/blocks/spinner.js";
+const d = (n) => ({ tag: n.tagName, cls: n.attrs.class, hidden: n.attrs["aria-hidden"], role: n.attrs.role });
+let threw = false;
+try { spinner(13); } catch (e) { threw = e.message; }
+const line = loadingLine("Loading the projects...");
+console.log(JSON.stringify({ a: d(spinner()), b: d(spinner(12)), threw, line: d(line), kids: line.children.map((c) => [c.tagName, c.attrs.class || "", c.textContent]) }));
+""")
+    assert out["a"] == {"tag": "SPAN", "cls": "wb-blk-spin", "hidden": "true"}
+    assert out["b"]["cls"] == "wb-blk-spin wb-blk-spin-12"
+    assert out["threw"] == "a spinner is 16 or 12 px"
+    assert out["line"]["tag"] == "DIV" and out["line"]["cls"] == "wb-blk-loading" and out["line"]["role"] == "status"
+    assert out["kids"] == [["SPAN", "wb-blk-spin", ""], ["SPAN", "", "Loading the projects..."]]
+
+
+ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/art/character/render.js", "../office/art/core/color.js"}
+FORBIDDEN_WORDS = ("fetch(", "XMLHttpRequest", "api.js", "transport.js", "token.js", "localStorage", "sessionStorage", "document.cookie")
+
+
+def test_a_block_imports_nothing_that_reaches_the_service():
+    files = sorted(BLOCKS.glob("*.js"))
+    assert files
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        for target in re.findall(r"""from\s+["']([^"']+)["']""", text):
+            assert target in ALLOWED_IMPORTS or re.fullmatch(r"\./[a-z-]+\.js", target), f"{path.name} imports {target}"
+        for word in FORBIDDEN_WORDS:
+            assert word not in text, f"{path.name} holds {word}"
+
+
+def test_every_block_module_is_type_checked():
+    for path in sorted(BLOCKS.glob("*.js")):
+        assert path.read_text(encoding="utf-8").startswith("// @ts-check"), path.name
+    config = json.loads((st.REPO / "scripts" / "typecheck" / "tsconfig.json").read_text(encoding="utf-8"))
+    assert "../../interface/js/blocks/**/*.js" in config["include"]
+
+
+# --- the gallery ---------------------------------------------------------------------------------------------------------------
+
+
+def test_the_gallery_page_obeys_the_policy_and_loads_only_its_files():
+    html = (DEMO / "gallery.html").read_text(encoding="utf-8")
+    assert """<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:">""" in html
+    assert html.index("Content-Security-Policy") > html.index("<meta charset")
+    assert re.findall(r'<link rel="stylesheet" href="([^"]+)"', html) == ["../vendor/perfectui/perfectui.css", "../css/base.css", "../css/blocks.css", "./gallery.css"]
+    assert html.count("<script") == 1 and '<script type="module" src="./gallery.js"></script>' in html
+    assert "<style" not in html and "style=" not in html and not re.search(r" on[a-z]+=", html)
+    assert "main.js" not in html and "boot.js" not in html
+
+
+def load_script(name: str):
+    spec = importlib.util.spec_from_file_location(f"{name}_under_blocks_test", st.REPO / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_gallery_is_served_by_the_demo_build_and_not_by_the_service(tmp_path):
+    service = st.load("service")
+    held = types.SimpleNamespace(interface_dir=str(INTERFACE))
+    assert service._static(held, "GET", "/demo/gallery.html")[0] == 404
+    out = tmp_path / "site"
+    load_script("build_demo").build(out)
+    for name in ("demo/gallery.html", "demo/gallery.js", "demo/gallery-data.js", "demo/gallery.css", "css/blocks.css"):
+        assert (out / name).is_file(), name
+
+
+GALLERY = r"""
+import "@FAKE@";
+import { buildGallery } from "@DEMO@/gallery.js";
+const main = document.createElement("main");
+buildGallery(main);
+const states = (cls) => [...main.querySelectorAll(`.${cls} .wb-gal-cell`)].map((c) => c.attrs["data-state"]);
+const labels = [...main.querySelectorAll(".wb-gal-col-label")].map((c) => c.textContent);
+console.log(JSON.stringify({ dark: states("wb-gal-dark"), light: states("wb-gal-light"), labels }));
+"""
+
+
+@needs_node
+def test_the_gallery_draws_every_state_once_per_mode(tmp_path):
+    out = run_node(tmp_path, GALLERY.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
+    assert out["dark"] == EXPECTED_STATES and out["light"] == EXPECTED_STATES
+    labels = out["labels"]
+    assert labels[0::2] == ["Dark · the default"] * len(labels[0::2]) and labels[1::2] == ["Light"] * len(labels[1::2])
+
+
+ALLOWED_NAMES = {"Northwind", "Harbor", "Atlas", "Ada", "Bruno", "Clara", "Dana"}
+COMMON = {"Post", "Which", "Review", "Move", "The", "Telegram", "Spend", "Pricing", "Loading", "Nothing", "Waiting", "Now", "Reception", "Exact", "Approve", "Reject",
+          "Settings", "Dark", "Light", "System", "Colour", "Bubbles", "Day", "Sound", "Seasons", "Pair", "Top", "Spring", "Live", "Add", "Leave", "Close", "Open", "Done",
+          "Pixelify", "Sans", "Space", "Grotesk", "Inter", "Mono"}  # the fonts of the type table are names too
+
+
+def test_the_gallery_data_is_fictional():
+    text = (DEMO / "gallery-data.js").read_text(encoding="utf-8")
+    assert "https://" not in text and "http://" not in text and "@" not in text
+    for domain in set(re.findall(r"\b(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|ai|co|example|test)\b", text)):
+        assert domain == "northwind.example", domain
+    strings = re.findall(r'"([^"\n]*)"', text)
+    for value in strings:
+        for word in re.findall(r"\b[A-Z][a-z]+\b", value):
+            assert word in ALLOWED_NAMES | COMMON or value.split()[0] == word, f"{word!r} in {value!r} is not a known fictional name"

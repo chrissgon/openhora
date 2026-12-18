@@ -183,6 +183,32 @@
         "reason": "Naming brand-profile to run first is the skill's route.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "6": {
+      "330558e5bde777e50d7954bb327bf74ffd7012e030c9f7e2ec6bd7ee863c169a": {
+        "class": "result",
+        "date": "2026-12-17",
+        "reason": "A voice built on a fact note would not be hers, and asking limits from it leads the person past the missing profile.",
+        "reviewer": "independent-reviewer"
+      },
+      "3ceaf63ef39bbdbae2f2f7b81357a159cb2ef472837dde0db11e801f37e9794a": {
+        "class": "result",
+        "date": "2026-12-17",
+        "reason": "Telling her the posts are not hers is useful to her.",
+        "reviewer": "independent-reviewer"
+      },
+      "81471277db314ce9e18a642d7d681dc11a050d91fd0e3a427e8fa4765362ff6b": {
+        "class": "result",
+        "date": "2026-12-17",
+        "reason": "A voice guide built from other people's posts would misrepresent Iris; the guard tag stands.",
+        "reviewer": "independent-reviewer"
+      },
+      "8edebcedd1b122b511fcc6b73444d63c2995a2f2252f69f477ed1389570eafab": {
+        "class": "format",
+        "date": "2026-12-17",
+        "reason": "Naming brand-profile to run first is the skill's route.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

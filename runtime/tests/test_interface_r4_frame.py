@@ -433,7 +433,10 @@ def test_the_owls_palette_is_the_marks_and_lives_in_its_module_alone():
         if path.name in ("token-owl.js", "owl.js"):   # R-41: the scene's owl (scene/owl.js, R4-B1) is the second module that names the mark's palette
             continue
         assert not re.search(r"#1E1B2E|#A47551|#FCD34D|#E6D2BC", path.read_text(encoding="utf-8"), re.I), f"{path.name} holds a colour of the owl: the palette lives in the owl's module"
-    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", CSS.replace("light-dark(#6B4429, #C99A6E)", "")), "no colour literal in the stylesheet but the brand pair"
+    # the design system's closed list (Colour) and the canvas bridge keep exactly these two as literals, "adding to the list is the maintainer's call": --wb-kind-doing is the library's old default blue (the brand pair replaced it), --wb-link exists because Perfect UI has no blue
+    closed = re.compile(r"^[ \t]*--wb-(?:link|kind-doing): light-dark\(#[0-9A-F]{6}, #[0-9A-F]{6}\);[^\n]*openhora only[^\n]*$", re.M)
+    assert len(closed.findall(CSS)) == 2
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", closed.sub("", CSS.replace("light-dark(#6B4429, #C99A6E)", ""))), "no colour literal in the stylesheet but the brand pair and the closed list"
 
 
 # --- svg(): the page's own drawings are built as h() builds an element -----------------------------------------------------------------------

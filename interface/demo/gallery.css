@@ -1,0 +1,38 @@
+/* The gallery page's own layout (the blocks' states, dark and light side by side). Stand-ins for a still picture live here, never in css/blocks.css. */
+.wb-gal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 24px; }
+.wb-gal-block > h2 { margin: 0 0 12px; font-size: 18px; }
+.wb-gal-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.wb-gal-col { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; overflow-x: auto; gap: 16px; padding: 16px; border-radius: var(--pui-radius); background-color: var(--wb-ground); color: var(--pui-text); }
+.wb-gal-dark { color-scheme: dark; }
+.wb-gal-light { color-scheme: light; }
+.wb-gal-col-label { margin: 0; font-size: 12px; color: var(--pui-text-muted); }
+.wb-gal-cell { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; margin: 0; }
+.wb-gal-cell > figcaption { font-size: 12px; color: var(--pui-text-muted); }
+.wb-gal-swatch { display: inline-block; width: 32px; height: 20px; border: 1px solid var(--pui-border); border-radius: 4px; background-color: var(--wb-gal-c); }
+.wb-gal-bar { display: block; height: 8px; background-color: var(--pui-theme); width: var(--wb-gal-w); }
+.wb-gal-radius { display: inline-block; width: 48px; height: 32px; border: 1px solid var(--pui-border); background-color: var(--wb-raised); border-radius: var(--wb-gal-r); }
+.wb-gal-cell .is-focus { outline: 2px solid var(--pui-theme); outline-offset: 2px; }
+.wb-gal-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.wb-gal-row > .wb-gal-key { flex: none; width: 150px; font-size: 12px; color: var(--pui-text-muted); }
+.wb-gal-row > .wb-gal-spec { margin-left: auto; font-size: 12px; color: var(--pui-text-muted); }
+.wb-gal-stack { display: grid; gap: 8px; }
+.wb-gal-inline { display: flex; align-items: center; gap: 12px; }
+.wb-gal-w300 { width: 300px; max-width: 100%; }
+.wb-gal-pad { padding: 12px; }
+.wb-gal-box120 { width: 120px; height: 48px; }
+.wb-gal-w1248 { width: 1248px; max-width: 100%; }
+.wb-gal-w868 { width: 868px; max-width: 100%; }
+.wb-gal-w320 { width: 320px; max-width: 100%; }
+.wb-gal-room { padding-bottom: 330px; }
+.wb-gal-static { position: static; }
+.wb-gal-h796 { height: 796px; }
+.wb-gal-standin { display: flex; align-items: center; justify-content: flex-end; gap: 8px; height: 56px; padding: 0 10px; box-sizing: border-box; }
+.wb-gal-w380 { width: 380px; max-width: 100%; }
+.wb-gal-live-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.wb-gal-live-head > h2 { margin: 0; font-size: 18px; }
+.wb-gal-live-stage { position: relative; display: grid; gap: 12px; min-width: 0; padding: 16px; border-radius: var(--pui-radius); background-color: var(--wb-ground); color: var(--pui-text); }
+.wb-gal-live-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.wb-gal-live-note { margin: 0; font-size: 12px; color: var(--pui-text-muted); }
+.wb-gal-live-body { display: flex; justify-content: flex-end; min-height: 120px; }
+.wb-gal-live-drawer[hidden] { display: none; }
+.wb-gal-h560 { height: 560px; max-height: none; }
