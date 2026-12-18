@@ -57,6 +57,23 @@ EXPECTED_STATES += [
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
+# UB-11 world pieces: its own list is test_interface_blocks_world_pieces.STATES
+EXPECTED_STATES += [
+    "ub-11/fig-working", "ub-11/fig-type-frames", "ub-11/fig-wait-stages", "ub-11/fig-failed", "ub-11/fig-walk-frames", "ub-11/fig-owl-wing", "ub-11/fig-waiting",
+    "ub-11/fig-hand-frames", "ub-11/fig-queued", "ub-11/fig-idle-wander", "ub-11/fig-idle-seat", "ub-11/fig-off", "ub-11/fig-held", "ub-11/fig-not-accepted",
+    "ub-11/fig-raised-over", "ub-11/fig-reception",
+    "ub-11/label-working", "ub-11/label-reception", "ub-11/label-waiting", "ub-11/label-held", "ub-11/label-not-accepted", "ub-11/label-long",
+    "ub-11/bubble-held", "ub-11/bubble-writing", "ub-11/bubble-command", "ub-11/bubble-no-target", "ub-11/bubble-reading", "ub-11/bubble-redacted",
+    "ub-11/bubble-looking-up", "ub-11/bubble-reviewing", "ub-11/bubble-generic", "ub-11/bubble-asking",
+    "ub-11/setting-all", "ub-11/setting-none", "ub-11/setting-important", "ub-11/figure-hover", "ub-11/figure-click", "ub-11/figure-focus",
+    "ub-11/room-lit", "ub-11/tab-selected", "ub-11/room-empty", "ub-11/break-room", "ub-11/tab-hover", "ub-11/room-focus",
+    "ub-11/tab-alone", "ub-11/tab-selected-alone", "ub-11/tab-long", "ub-11/tab-dot", "ub-11/tab-hover-alone", "ub-11/tab-reception", "ub-11/tab-empty",
+    "ub-11/city-default", "ub-11/city-hover", "ub-11/city-focus", "ub-11/blabel-alone", "ub-11/blabel-selected", "ub-11/blabel-long",
+    "ub-11/part-clara", "ub-11/part-ada", "ub-11/part-bruno", "ub-11/part-not-accepted", "ub-11/part-brackets", "ub-11/part-marker", "ub-11/part-empty-card",
+    "ub-11/part-owl", "ub-11/part-twin-rows", "ub-11/part-twin-list",
+    "ub-11/city-no-project", "ub-11/city-one-building", "ub-11/city-no-canvas", "ub-11/building-no-area-agent", "ub-11/building-not-accepted",
+    "ub-11/office-no-canvas", "ub-11/more-than-24", "ub-11/reception-no-channel", "ub-11/archive-no-source",
+]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:

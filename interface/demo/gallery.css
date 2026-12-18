@@ -38,3 +38,13 @@
 .wb-gal-h560 { height: 560px; max-height: none; }
 .wb-gal-world { position: relative; box-sizing: border-box; width: 784px; max-width: 100%; height: 416px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
 .wb-gal-wdrawer { position: absolute; top: 0; bottom: 0; right: calc(var(--wb-edge) + 46px + 8px); width: 380px; box-sizing: border-box; padding: 8px 12px; background-color: var(--wb-raised); border-left: 1px solid var(--pui-border); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }
+.wb-gal-stage { position: relative; box-sizing: border-box; flex: none; width: var(--wb-gal-w, 264px); max-width: 100%; height: var(--wb-gal-h, 264px); border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
+.wb-gal-area { box-sizing: border-box; width: var(--wb-gal-w); height: var(--wb-gal-h); display: grid; place-items: end center; padding: 6px; border: 1px dashed var(--pui-text-muted); border-radius: var(--pui-radius); }
+.wb-gal-stage-label { position: absolute; left: 12px; bottom: 6px; margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
+.wb-gal-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 40px; padding: 8px 12px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); }
+.wb-gal-frames { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.wb-gal-frame { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 234px; margin: 0; font-size: 12px; color: var(--pui-text-muted); }
+.wb-gal-sdrawer { position: absolute; top: 0; right: 0; bottom: 0; width: 380px; box-sizing: border-box; padding: 8px 12px; background-color: var(--wb-raised); border-left: 1px solid var(--pui-border); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }
+.wb-gal-cell .wb-gal-inset.is-focus { outline-offset: -2px; }
+.wb-gal-hover { background-color: var(--wb-sunken); }
+.wb-gal-w260 { width: 260px; max-width: 100%; display: flex; flex-direction: column; }
