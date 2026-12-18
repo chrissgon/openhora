@@ -57,6 +57,13 @@ EXPECTED_STATES += [
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
+EXPECTED_STATES += [f"ub-10/{s}" for s in (  # UB-10: board 10, then board 10b
+    "costs", "cell-kinds", "loading", "empty", "refused-range", "read-failed", "no-first-load", "live-missing", "tip-hover", "tip-focus", "hover-focus",
+    "pager-first", "pager-middle", "pager-last", "per-page-focus", "per-page-open", "pager-focus", "pager-busy",
+    "tip-above-short", "tip-above-long", "tip-below-long", "tip-below-short", "tip-ground", "dates-default", "dates-range", "dates-focus", "dates-disabled", "dates-refused",
+    "cal-start", "cal-one-row", "cal-rows", "cal-single", "cal-november", "cal-december", "cal-preset-hover", "phone-costs", "phone-holders", "phone-timeline",
+    "skills", "senders", "proof-checks", "skills-empty", "interpreter-off", "skills-error", "holders", "phones-empty", "connections-error",
+    "steps", "timeline-states", "markers", "waits-on", "entries", "line", "head-line", "body-lines")]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
