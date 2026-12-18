@@ -225,6 +225,19 @@ code, .mono {
 .wb-icon-x { -webkit-mask-image: url("../icons/x.svg"); mask-image: url("../icons/x.svg"); }
 .wb-icon-zoom-in { -webkit-mask-image: url("../icons/zoom-in.svg"); mask-image: url("../icons/zoom-in.svg"); }
 .wb-icon-zoom-out { -webkit-mask-image: url("../icons/zoom-out.svg"); mask-image: url("../icons/zoom-out.svg"); }
+/* UB-08 agent drawer: its icons */
+.wb-icon-arrow-right { -webkit-mask-image: url("../icons/arrow-right.svg"); mask-image: url("../icons/arrow-right.svg"); }
+.wb-icon-book-open { -webkit-mask-image: url("../icons/book-open.svg"); mask-image: url("../icons/book-open.svg"); }
+.wb-icon-circle { -webkit-mask-image: url("../icons/circle.svg"); mask-image: url("../icons/circle.svg"); }
+.wb-icon-circle-check { -webkit-mask-image: url("../icons/circle-check.svg"); mask-image: url("../icons/circle-check.svg"); }
+.wb-icon-circle-pause { -webkit-mask-image: url("../icons/circle-pause.svg"); mask-image: url("../icons/circle-pause.svg"); }
+.wb-icon-circle-x { -webkit-mask-image: url("../icons/circle-x.svg"); mask-image: url("../icons/circle-x.svg"); }
+.wb-icon-eye { -webkit-mask-image: url("../icons/eye.svg"); mask-image: url("../icons/eye.svg"); }
+.wb-icon-layers { -webkit-mask-image: url("../icons/layers.svg"); mask-image: url("../icons/layers.svg"); }
+.wb-icon-pause { -webkit-mask-image: url("../icons/pause.svg"); mask-image: url("../icons/pause.svg"); }
+.wb-icon-play { -webkit-mask-image: url("../icons/play.svg"); mask-image: url("../icons/play.svg"); }
+.wb-icon-trash-2 { -webkit-mask-image: url("../icons/trash-2.svg"); mask-image: url("../icons/trash-2.svg"); }
+.wb-icon-users { -webkit-mask-image: url("../icons/users.svg"); mask-image: url("../icons/users.svg"); }
 
 .wb-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background-color: var(--pui-muted); }
 .wb-dot.is-running { background-color: var(--pui-theme); }

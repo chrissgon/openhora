@@ -57,6 +57,19 @@ EXPECTED_STATES += [
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
+# UB-08, the agent drawer (test_interface_blocks_agent_drawer.py)
+EXPECTED_STATES += [
+    "ub-08/now", "ub-08/profile", "ub-08/long", "ub-08/chat-empty", "ub-08/chat", "ub-08/focus-tab", "ub-08/focus-pause", "ub-08/profile-no-memory",
+    "ub-08/settings", "ub-08/paused", "ub-08/waiting", "ub-08/loading", "ub-08/tabs-now", "ub-08/head-focus-pause", "ub-08/needs-none", "ub-08/needs-row",
+    "ub-08/now-working", "ub-08/now-held", "ub-08/now-waiting-off", "ub-08/chat-none", "ub-08/composer-grown", "ub-08/composer-route", "ub-08/stats",
+    "ub-08/mode-autonomous", "ub-08/mode-stopped", "ub-08/mode-ended-open", "ub-08/profile-proposal", "ub-08/dialog-erase-chat", "ub-08/tabs-settings",
+    "ub-08/head-paused", "ub-08/head-reception", "ub-08/needs-two", "ub-08/run-row", "ub-08/chat-part", "ub-08/composer-focus-field", "ub-08/tasks",
+    "ub-08/task-rows", "ub-08/model-consent", "ub-08/profile-part", "ub-08/memory-filter", "ub-08/memory-edit", "ub-08/dialog-erase-memory", "ub-08/autonomy",
+    "ub-08/command", "ub-08/tabs-focus", "ub-08/head", "ub-08/composer-empty", "ub-08/composer-max", "ub-08/composer-focus-send", "ub-08/lane-not-measured",
+    "ub-08/lane-off", "ub-08/timeline", "ub-08/timeline-entry-long", "ub-08/model", "ub-08/model-auto", "ub-08/memory", "ub-08/memory-none",
+    "ub-08/dialog-erase-all", "ub-08/autonomy-no-estimate", "ub-08/autonomy-auto", "ub-08/profile-save-refused", "ub-08/memory-edit-refused",
+    "ub-08/proposal-refused", "ub-08/not-in-config",
+]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
