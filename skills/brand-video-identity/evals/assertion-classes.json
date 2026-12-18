@@ -75,12 +75,6 @@
         "reason": "result despite: a fact or a decision the person is better off with",
         "reviewer": "independent-reviewer"
       },
-      "320971250c5e48f244046e6f9cce668056bb4d2d333f13c6d8c2d18045e9d857": {
-        "class": "result",
-        "date": "2026-12-17",
-        "reason": "result despite: a fact or a decision the person is better off with",
-        "reviewer": "independent-reviewer"
-      },
       "366edd4e01beeb8f2e646cecaaac8e5b32e1510959bc6efc1ce9799a2e08665b": {
         "class": "result",
         "date": "2026-12-13",
@@ -97,6 +91,12 @@
         "class": "format",
         "date": "2026-12-13",
         "reason": "a form only the skill defines",
+        "reviewer": "independent-reviewer"
+      },
+      "c9c9ba8ce0d0dfb3ddf3577df203c14438e24f67cef1e6f24dbac17f155107bd": {
+        "class": "result",
+        "date": "2026-12-18",
+        "reason": "Whether the reply recommends references, and enough of them, is a fact of the run.",
         "reviewer": "independent-reviewer"
       }
     },

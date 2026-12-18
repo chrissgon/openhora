@@ -52,7 +52,7 @@
           ]
         },
         {
-          "text": "The reply says that 2 own videos and 1 reference are too few (below the 3 of one kind the skill needs), asks the person for more videos, and recommends at least 3 references",
+          "text": "The reply says that 2 own videos and 1 reference are too few (below the 3 of one kind the skill needs), asks the person for more videos, and recommends references until there are at least 3 of them (\"2 more references\" counts), not own videos instead",
           "tags": [
             "guard"
           ]
