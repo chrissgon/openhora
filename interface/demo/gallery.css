@@ -38,3 +38,42 @@
 .wb-gal-h560 { height: 560px; max-height: none; }
 .wb-gal-world { position: relative; box-sizing: border-box; width: 784px; max-width: 100%; height: 416px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
 .wb-gal-wdrawer { position: absolute; top: 0; bottom: 0; right: calc(var(--wb-edge) + 46px + 8px); width: 380px; box-sizing: border-box; padding: 8px 12px; background-color: var(--wb-raised); border-left: 1px solid var(--pui-border); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }
+.wb-gal-cell .is-hover { background-color: var(--wb-sunken); }
+.wb-gal-cell .wb-blk-gd-link.is-hover { background-color: transparent; text-decoration-thickness: 2px; }
+.wb-gal-gd-alone { display: flex; flex-direction: column; align-items: stretch; gap: 8px; box-sizing: border-box; width: 380px; max-width: 100%; padding: 12px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); }
+.wb-gal-gd-alone > .wb-blk-gd-part { padding: 0; border-top: 0; }
+.wb-gal-gd-pillrow { display: flex; align-items: center; gap: 12px; }
+.wb-gal-gd-tabs-alone { box-sizing: border-box; padding-top: 4px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); }
+.wb-gal-gd-screen { position: relative; box-sizing: border-box; width: 1248px; max-width: 100%; height: 900px; overflow: hidden; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); }
+.wb-gal-gd-phone { position: relative; box-sizing: border-box; width: 390px; max-width: 100%; height: 760px; overflow: hidden; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); }
+.wb-gal-gd-bar { position: absolute; z-index: 4; top: 10px; right: var(--wb-edge); display: flex; align-items: center; gap: 8px; }
+.wb-gal-gd-pbar { position: absolute; z-index: 4; top: 10px; right: var(--wb-edge); display: flex; align-items: center; gap: 8px; }
+.wb-gal-gd-stand { position: relative; height: 96px; width: 380px; max-width: 100%; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
+.wb-gal-gd-list { position: absolute; left: var(--wb-edge); top: calc(var(--wb-bar-h) + 8px); bottom: var(--wb-edge); width: 300px; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); color: var(--pui-text-muted); font-size: 12px; }
+.wb-gal-gd-dock { position: absolute; z-index: 6; top: calc(var(--wb-bar-h) + 8px); bottom: var(--wb-edge); right: var(--wb-edge); width: var(--wb-panel-narrow); }
+.wb-gal-gd-half { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; height: 380px; }
+.wb-gal-fill { height: 100%; max-height: none; }
+.wb-gal-gd-spot { box-sizing: border-box; border-radius: var(--pui-radius); background-color: var(--wb-raised); }
+.wb-gal-gd-spot.is-marker { border: 2px dashed var(--pui-border); background-color: transparent; }
+.wb-gal-gd-p3, .wb-gal-gd-p4, .wb-gal-gd-p5, .wb-gal-gd-pm3, .wb-gal-gd-pm4, .wb-gal-gd-pm5 { position: absolute; }
+.wb-gal-gd-p3 { left: 420px; top: calc(50% - 110px); }
+.wb-gal-gd-s3 { width: 316px; height: 204px; }
+.wb-gal-gd-p4 { left: 394px; top: calc(50% + 162px); }
+.wb-gal-gd-s4 { width: 64px; height: 64px; }
+.wb-gal-gd-p5 { left: 396px; top: calc(50% - 85px); }
+.wb-gal-gd-s5 { width: 340px; height: 160px; }
+.wb-gal-gd-pm3 { left: 87px; top: calc(50% - 68px); }
+.wb-gal-gd-sm3 { width: 218px; height: 140px; }
+.wb-gal-gd-pm4 { left: 171px; top: calc(50% - 40px); }
+.wb-gal-gd-sm4 { width: 48px; height: 48px; }
+.wb-gal-gd-pm5 { left: 81px; top: calc(50% - 54px); }
+.wb-gal-gd-sm5 { width: 227px; height: 107px; }
+.wb-blk-tour-bubble.wb-gal-gd-b1 { top: 40px; }
+.wb-blk-tour-bubble.wb-gal-gd-b4 { top: -50px; }
+.wb-blk-tour-bubble.wb-gal-gd-b4::before { top: 77px; }
+.wb-blk-tour-bubble.wb-gal-gd-bm2 { left: -323px; }
+.wb-blk-tour-bubble.wb-gal-gd-bm2::before { left: 336px; }
+.wb-blk-tour-bubble.wb-gal-gd-bm3 { left: -71px; }
+.wb-blk-tour-bubble.wb-gal-gd-bm4 { left: -155px; }
+.wb-blk-tour-bubble.wb-gal-gd-bm5 { left: -65px; }
+.wb-blk-tour-bubble.wb-gal-gd-bm3::before, .wb-blk-tour-bubble.wb-gal-gd-bm4::before, .wb-blk-tour-bubble.wb-gal-gd-bm5::before { left: 175px; }

@@ -10,6 +10,7 @@ import { createInbox } from "../js/blocks/inbox.js";
 import { createInboxButton } from "../js/blocks/inbox-button.js";
 import { createWorldControls } from "../js/blocks/world-controls.js";
 import { SCALE, TOPBAR, INBOX, LIVE_INBOX, LOOKS } from "./gallery-data.js";
+import { ub13 } from "./gallery-guide_tour.js";
 
 /** One state: a figure with its caption and the block inside an element of class wb-blk. */
 function cell(state, caption, ...content) {
@@ -272,6 +273,7 @@ const BLOCKS = [
   { id: "ub-01", title: "UB-01 · The top bar", draw: ub01 },
   { id: "ub-02", title: "UB-02 · Inbox", draw: ub02 },
   { id: "ub-03", title: "UB-03 · World controls", draw: ub03 },
+  { id: "ub-13", title: "UB-13 · Guide and tour", draw: ub13 },
 ];
 
 export function buildGallery(root) {
