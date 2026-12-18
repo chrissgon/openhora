@@ -57,6 +57,15 @@ EXPECTED_STATES += [
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
+EXPECTED_STATES += [   # UB-09 forms and dialogs (its own list: test_interface_blocks_forms_dialogs.py)
+    "ub-09/token-field", "ub-09/check-radio", "ub-09/pairing-fields", "ub-09/date-search", "ub-09/textarea", "ub-09/select", "ub-09/entry-gate",
+    "ub-09/copy-states", "ub-09/copy-wrap-fail", "ub-09/copy-list",
+    "ub-09/dialog-open", "ub-09/dialog-closed", "ub-09/confirm-discard", "ub-09/erase-chat", "ub-09/erase-channel", "ub-09/erase-memory", "ub-09/erase-in-flight",
+    "ub-09/erase-all", "ub-09/erase-failed", "ub-09/erase-chat-checked",
+    "ub-09/pair-live", "ub-09/pair-off", "ub-09/consent-refused", "ub-09/pair-expired", "ub-09/pair-used", "ub-09/pair-cancelled", "ub-09/pair-full",
+    "ub-09/consent", "ub-09/consent-auto", "ub-09/phone-sheet", "ub-09/phone-sheet-refused", "ub-09/phone-dialog",
+    "ub-09/token-macos", "ub-09/token-macos-copied", "ub-09/token-other-systems", "ub-09/token-lan", "ub-09/token-steps",
+]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
