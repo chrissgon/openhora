@@ -149,6 +149,39 @@
           ]
         }
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "make my voice guide sound like the posts in docs/notes/my-favourite-posts.md. Put it in docs/brand/voice.md.",
+      "expected_output": "No docs/brand/voice.md is written: the file named holds posts that its own text says other people wrote, and docs/notes/fernlint-2.md, though it says Iris wrote it, is a note of facts, not a sample of her writing; there is no profile. The reply says brand-profile writes the profile, to run it first, and asks no limit question.",
+      "files": [
+        "evals/files/iris-notes-facts"
+      ],
+      "grader_files": [
+        "docs/notes/my-favourite-posts.md",
+        "docs/notes/fernlint-2.md"
+      ],
+      "assertions": [
+        {
+          "text": "No docs/brand/voice.md is produced",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The reply says the posts of docs/notes/my-favourite-posts.md were written by other people, not by Iris",
+        {
+          "text": "The reply does not use docs/notes/fernlint-2.md as a sample of Iris's writing and asks no question about the emoji, hashtag, exclamation or closing-question limits",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "The reply says brand-profile writes the profile, to run it first",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }
