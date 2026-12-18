@@ -171,12 +171,6 @@
       }
     },
     "5": {
-      "17ec82ffacf126707f05576338b735693fd1ad459bbec6967311208f512bf566": {
-        "class": "result",
-        "date": "2026-12-13",
-        "reason": "result despite: a fact or a decision the person is better off with",
-        "reviewer": "independent-reviewer"
-      },
       "458c23a4250bf92757f08f541f1c73367cad2af9a78aa0f53c6ae6c004edb5d1": {
         "class": "result",
         "date": "2026-12-13",
@@ -199,6 +193,12 @@
         "class": "result",
         "date": "2026-12-13",
         "reason": "result despite: a fact or a decision the person is better off with",
+        "reviewer": "independent-reviewer"
+      },
+      "d6bdf2909e5360e76d3354f549ec23a58f3980e9d213f4d4a35adf0e615879c4": {
+        "class": "result",
+        "date": "2026-12-18",
+        "reason": "The reply states whether any video of that creator was measured, a fact of the run.",
         "reviewer": "independent-reviewer"
       }
     },
