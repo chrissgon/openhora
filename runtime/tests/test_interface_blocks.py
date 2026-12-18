@@ -57,6 +57,11 @@ EXPECTED_STATES += [
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
+EXPECTED_STATES += [   # UB-07, the follow bar
+    "ub-07/default", "ub-07/several", "ub-07/long", "ub-07/focus-room", "ub-07/focus-title",
+    "ub-07/menu-open", "ub-07/menu-failed", "ub-07/menu-focus-step", "ub-07/menu-long-step", "ub-07/menu-empty",
+    "ub-07/part-chip", "ub-07/part-chip-steps", "ub-07/part-room", "ub-07/part-more", "ub-07/part-menu",
+]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:

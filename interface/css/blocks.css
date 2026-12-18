@@ -134,3 +134,29 @@
 .wb-blk-wtools .pui-btn { height: var(--wb-control-h); box-sizing: border-box; background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
 .wb-blk-wtools > .wb-blk-wtip { position: absolute; position-area: none; inset: auto; margin: 0; z-index: 4; right: calc(100% + 8px); bottom: calc(var(--wb-control-h) / 2); translate: 0 50%; box-sizing: border-box; width: max-content; max-width: min(20rem, 90vw); white-space: nowrap; background-color: var(--pui-bg); box-shadow: var(--wb-elev); font-size: 12px; line-height: 1.4; border-radius: var(--pui-radius); }
 .wb-blk-wtools > .wb-blk-wtip::after { content: ""; position: absolute; right: -5px; top: 50%; translate: 0 -50%; width: 8px; height: 8px; box-sizing: border-box; background-color: var(--pui-bg); rotate: 45deg; border-right: 1px solid var(--pui-border); border-top: 1px solid var(--pui-border); }
+/* --- UB-07 follow bar --- */
+.wb-blk-follow-host { position: relative; }
+.wb-blk-follow { box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: var(--wb-control-h); padding: 0 8px; overflow: visible; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); }
+.wb-blk-follow-title { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.5; font-weight: 600; color: var(--wb-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; text-decoration-color: var(--wb-link); }
+.wb-blk-follow-title:hover { text-decoration-thickness: 2px; }
+.wb-blk-follow-count { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-blk-req-select { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.wb-blk-req-step { box-sizing: border-box; width: 24px; height: 24px; padding: 0; justify-content: center; }
+.wb-blk-req-chip { box-sizing: border-box; width: max-content; height: 24px; padding: 0 8px; gap: 4px; font-size: 12px; font-weight: 600; }
+.wb-blk-req-chip[aria-expanded="true"] { background-color: var(--wb-tint-selected); }
+.wb-blk-chip-btn { box-sizing: border-box; height: 24px; max-width: 200px; min-width: 0; padding: 0 10px; font-size: 12px; cursor: pointer; flex: 0 1 auto; }
+.wb-blk-chip-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-blk-chip-static { box-sizing: border-box; height: 24px; padding: 0 10px; font-size: 12px; flex: none; }
+.wb-blk-steps-menu { position: static; inset: auto; box-sizing: border-box; width: 360px; max-width: 100%; min-width: 0; margin: 0; padding: 8px 12px 12px; background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
+.wb-blk-follow-host > .wb-blk-steps-menu { position: absolute; top: calc(100% + 4px); left: 8px; z-index: 2; }
+.wb-blk-steps-head { margin: 0 0 8px; }
+.wb-blk-steps { margin: 0; padding: 0; list-style: none; }
+.wb-blk-step { min-width: 0; }
+.wb-blk-step-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; color: var(--pui-text); text-decoration: none; border-radius: var(--pui-radius); }
+.wb-blk-step-text:hover { background-color: var(--wb-sunken); }
+.wb-blk-step-title { white-space: normal; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; font-weight: 600; }
+.wb-blk-step-sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
+.wb-blk-step-text:hover .wb-blk-name-link { text-decoration-thickness: 2px; }
+.wb-blk-step-text:hover .wb-blk-avatar-mark { box-shadow: 0 0 0 2px var(--wb-sunken); }
+.wb-blk-steps .wb-blk-avatar-mark.is-working { background-color: var(--pui-success); }
+.wb-blk-steps-empty { margin: 0; font-size: 13px; line-height: 1.5; }
