@@ -39,7 +39,7 @@ A skill's frontmatter declares the workbench artifacts it touches: the paths und
 - `outputs`: the artifacts it **owns**. It creates them and its template defines their structure. An artifact has exactly one owner.
 - `updates`: the artifacts another skill owns that it writes into, inside the owner's structure: a row, a section, a status, an approval. It may create the file when it is missing only with the owner's header, and only when its body says so. Writing implies reading: a path in `updates` is repeated in `inputs` only when the skill also reads it for content before deciding anything.
 
-A path is never in both `outputs` and `updates` of one skill. A path may be in `inputs` and `outputs` of its owner (a later run updates the earlier artifact). The order the artifacts give is "the owner of a path comes before a skill that reads it"; `updates` adds nothing to it, and it has no cycle.
+A path is never in both `outputs` and `updates` of one skill. A path may be in `inputs` and `outputs` of its owner (a later run updates the earlier artifact). The order the artifacts give is "the owner of a path comes before a skill that reads it"; `updates` adds nothing to it, and it has no cycle. An input listed under "Inputs from an earlier round" gives no order.
 
 Project files that are the work itself (source, tests, documents, workflow files, rendered images) are not declared.
 
@@ -86,6 +86,14 @@ An input that no skill owns is listed here, or the validator reports it. `Provid
 `.workbench-local/video/facts/` is written by the runtime's `reference-export` (the numbers of a reference video's facts, one `<id>.json` each, never a text or a link) and removed with its reference; no skill owns it.
 
 The two files of `.workbench-local/video/recording/` (a recording's transcript and its intonation) are written by the runtime into a contained run's work copy only, never into the project, and removed when the run ends: the run's whole `cwd` goes (its git repository holds the files too), by the caller, and by the upkeep after a day for a marked run that crashed (and the prepared folder `<data_dir>/prepared/contained-<n>/` where it is written first). The lab's temporary root (`$TMPDIR/eval-*/case`) after a SIGKILL or a power loss is cleared only by the operating system. What stays is the run's `outputs/stream.jsonl`, the log of what the model read, for `run_retention_days`. No skill owns them.
+
+## Inputs from an earlier round
+
+A skill may read an artifact that a skill reading its own output writes, when what it reads is the earlier round of a loop (the analysis of last week's posts, read to plan next week's). Such an input stays in `inputs`, so a run sees it, and is listed here, so that it gives no order: the validator leaves it out of the graph from owner to reader. A row whose reader no longer lists the path in its `inputs` is an error.
+
+| Reader | Path | The loop |
+|--------|------|----------|
+| mkt-content-plan | `docs/marketing/analytics.md` | the analysis of the posts of one calendar week feeds the plan of the next |
 
 ## Owning skills
 
