@@ -344,6 +344,44 @@ def test_a_reply_to_the_question_that_lapsed_is_refused_with_one_line_that_point
     assert run(world, task)["ok"] is True
 
 
+def test_a_late_reply_to_the_first_card_while_the_second_is_open_is_stale(world):
+    task, first = asked(world)
+    tick(world, SATURDAY)
+    run(world, task)
+    with pytest.raises(ops_core.OpsError) as refused:
+        answer(world, first)
+    assert refused.value.args[0] == phrases.text("ASK_STALE") and len(open_of(world, task)) == 1
+
+
+def test_a_restart_between_the_closing_notice_and_the_end_of_the_step_sends_it_once(world):
+    task, _ = asked(world)
+    tick(world, SATURDAY)
+    run(world, task)
+    tick(world, SUNDAY)
+    real = steps.StepFailure
+    saves = {"n": 0}
+    ctx = ctx_of(world)
+    store = ctx["store"]
+    crash = {"on": True}
+    original = store.step_state_save
+
+    def crashing(conn, task_id, state):
+        original(conn, task_id, state)
+        if crash["on"] and state.get("notice_sent") and world["notice"].said:
+            raise RuntimeError("the process died after the send")
+    store.step_state_save = crashing
+    try:
+        try:
+            run(world, task)
+        except Exception:
+            pass
+    finally:
+        store.step_state_save = original
+    assert world["notice"].said == ["no numbers this week"]
+    out = run(world, task)
+    assert world["notice"].said == ["no numbers this week"] and out["code"] == "no_reply" and real
+
+
 # --- AC-43: the flow -------------------------------------------------------------------------------------------------------------------
 
 
@@ -397,8 +435,9 @@ def test_edge_an_answer_after_the_closing_is_refused_and_starts_nothing(world):
     tick(world, SUNDAY)
     run(world, keys["ask"])
     for item in (first, second):
-        with pytest.raises(ops_core.OpsError):
+        with pytest.raises(ops_core.OpsError) as refused:
             answer(world, item)
+        assert refused.value.args[0] == phrases.text("ASK_CLOSED") and "newer" not in refused.value.args[0]
     assert state_of(world, keys["analyse"]) == "planned"
 
 

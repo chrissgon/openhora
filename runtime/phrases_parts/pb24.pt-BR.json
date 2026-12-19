@@ -14,7 +14,8 @@
   "ASK_ACCOUNT": "Para a conta, envie os seguidores e as impressões da conta.",
   "ASK_TYPE": "Digite os números, ou envie-os como um arquivo CSV ou uma planilha.",
   "ASK_UNDATED": "{count} post(s) no registro do publicador não têm data e não estão listados.",
-  "ASK_STALE": "Esta pergunta está encerrada: nenhuma resposta chegou a tempo. Responda à pergunta mais nova."
+  "ASK_STALE": "Esta pergunta está encerrada: nenhuma resposta chegou a tempo. Responda à pergunta mais nova.",
+  "ASK_CLOSED": "Esta pergunta está encerrada e nenhum número foi registrado esta semana."
  },
  "same_as_english": [
   "ASK_POST_LINE"

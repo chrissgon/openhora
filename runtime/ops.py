@@ -567,7 +567,8 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
     before = core._stored(ctx, ctx["store"].pending_get, pending_id)
     if before["status"] == "resolved" and before.get("resolution") == "lapsed" and (before.get("payload") or {}).get("reply") is True:
         # PB24: a reply question that lapsed was asked again as a new card; the reply to the old one is refused with one line that points to the new one
-        raise core.OpsError(phrases.text("ASK_STALE", ctx["cfg"]), 2)
+        newer = [d for d in core._stored(ctx, ctx["store"].pending_list, "open", before["task_id"]) if (d.get("payload") or {}).get("reply") is True]
+        raise core.OpsError(phrases.text("ASK_STALE" if newer else "ASK_CLOSED", ctx["cfg"]), 2)
     if before["kind"] == "effect" and \
             APPROVAL_WORDS.fullmatch(said.strip()):
         raise core.OpsError(f"pending decision {pending_id} is an effect: an approval is given with approve --id {pending_id} "

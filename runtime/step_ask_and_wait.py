@@ -96,14 +96,21 @@ def _close(ctx: steps.Context, state: dict) -> dict:
     result = state["steps"]["reply"]["result"]
     if result.get("answered") is True:
         return {"answered": True, "decision": result.get("decision")}
-    try:
-        sent = _service(ctx, "notice").send(_say(ctx)("ASK_NOTICE"))
-    except steps.StepFailure:
-        raise
-    except Exception:      # a failure to tell the chats is a closed code of the step, never the service's words
-        raise steps.StepFailure("notice_failed", "notice", "", "") from None
-    if not sent:
-        raise steps.StepFailure("notice_not_sent", "notice", "", "no listed chat could be told: list a sender in messaging.senders and grant it `reminders`")
+    if not state.get("notice_sent"):
+        state["notice_sent"] = True      # recorded before the send: a restart between the send and the end of the step never tells the chats twice
+        ctx.save(state)
+        try:
+            sent = _service(ctx, "notice").send(_say(ctx)("ASK_NOTICE"))
+        except steps.StepFailure:
+            raise
+        except Exception:      # a failure to tell the chats is a closed code of the step, never the service's words
+            state["notice_sent"] = False
+            ctx.save(state)
+            raise steps.StepFailure("notice_failed", "notice", "", "") from None
+        if not sent:
+            state["notice_sent"] = False
+            ctx.save(state)
+            raise steps.StepFailure("notice_not_sent", "notice", "", "no listed chat could be told: list a sender in messaging.senders and grant it `reminders`")
     raise steps.StepFailure("no_reply", "reply", "", f"nobody answered the numbers asked on {str(result.get('first'))[:10]}; the chat was told, and the analysis does not run")
 
 

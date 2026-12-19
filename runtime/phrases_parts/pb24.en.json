@@ -14,6 +14,7 @@
   "ASK_ACCOUNT": "For the account, send the followers and the account's impressions.",
   "ASK_TYPE": "Type the numbers, or send them as a CSV file or a spreadsheet.",
   "ASK_UNDATED": "{count} post(s) in the publisher's record have no date and are not listed.",
-  "ASK_STALE": "This question is closed: no answer came in time. Answer the newer question instead."
+  "ASK_STALE": "This question is closed: no answer came in time. Answer the newer question instead.",
+  "ASK_CLOSED": "This question is closed and no numbers were recorded this week."
  }
 }
