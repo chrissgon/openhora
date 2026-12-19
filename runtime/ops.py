@@ -218,6 +218,7 @@ import ops_grants  # noqa: E402  (the effect's word and whether it fits on a car
 import policy_grants  # noqa: E402  (the grants a configuration asks for, the widening list and its hash)
 import policy_widening  # noqa: E402  (what a configuration widens over the one accepted before: the cursors config reads)
 import ops_actor  # noqa: E402  (who acted: the sender of a messaging app, its profile, and the record of both with a decision)
+import phrases  # noqa: E402  (PB24: the sentence that refuses a reply to a question that lapsed)
 import ops_config  # noqa: E402  (the configuration's acceptance: accept_config, set_mode, set_model; this file re-exports them at its end)
 import ops_models  # noqa: E402  (which model a run goes to: the choice, the key, the billing and the consent)
 import ops_waits  # noqa: E402  (the derived waits between requests: rederive, for_plan, annotate, approve_plan)
@@ -565,7 +566,12 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
     ctx = core.context(project)
     ops_actor.guard(ctx, "answer", channel, sender)
     said = core._text(text, "the answer")
-    if core._stored(ctx, ctx["store"].pending_get, pending_id)["kind"] == "effect" and \
+    before = core._stored(ctx, ctx["store"].pending_get, pending_id)
+    if before["status"] == "resolved" and before.get("resolution") == "lapsed" and (before.get("payload") or {}).get("reply") is True:
+        # PB24: a reply question that lapsed was asked again as a new card; the reply to the old one is refused with one line that points to the new one
+        newer = [d for d in core._stored(ctx, ctx["store"].pending_list, "open", before["task_id"]) if (d.get("payload") or {}).get("reply") is True]
+        raise core.OpsError(phrases.text("ASK_STALE" if newer else "ASK_CLOSED", ctx["cfg"]), 2)
+    if before["kind"] == "effect" and \
             APPROVAL_WORDS.fullmatch(said.strip()):
         raise core.OpsError(f"pending decision {pending_id} is an effect: an approval is given with approve --id {pending_id} "
                        "--sha256 <its hash>, never as an answer (the next run would read it as the skill's yes)", 2)
@@ -600,6 +606,9 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
         # recorded as a decision of a skill.
         return {**out, "state": {"written": False, "reason": "an answer to the router is given to its next run, "
                                                                "not recorded as a decision"}}
+    if (item.get("payload") or {}).get("reply") is True:
+        # PB24: a reply question's answer is the person's data for the next task (runtime/ops_reply.py), kept in the store only, never copied into the state file
+        return {**out, "state": {"written": False, "reason": "an answer to a reply question is kept with the decision, not recorded in the state file"}}
     target = os.path.join(ctx["cfg"]["project"], *path_rule.STATE.split("/"))
     skill = core._stored(ctx, ctx["store"].task_get, item["task_id"])["skill"]
     try:

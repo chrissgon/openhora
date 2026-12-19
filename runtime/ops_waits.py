@@ -82,11 +82,27 @@ def _exists(project: str):
     return has
 
 
+def _stuck(rows: list) -> set:
+    """The ids of the planned tasks that cannot start on their own: a task they depend on failed or was cancelled, or is itself
+    stuck (PB23: an optional input never waits for such a writer)."""
+    state = {t["id"]: t["state"] for t in rows}
+    deps = {t["id"]: list(t.get("depends_on") or []) for t in rows}
+    out, moved = set(), True
+    while moved:
+        moved = False
+        for tid, st in state.items():
+            if st == "planned" and tid not in out and any(state.get(d) in ("failed", "cancelled") or d in out for d in deps[tid]):
+                out.add(tid)
+                moved = True
+    return out
+
+
 def _graph(rows: list) -> tuple:
     """(nodes, open requests, after_of) of the store's task rows: every task that is not final, the requests that are not
     done or cancelled, and each request's `after_request`."""
+    stuck = _stuck(rows)
     nodes = [{"ref": t["id"], "request": t["parent_id"], "skill": t.get("skill"), "candidate": t["state"] in LIVE,
-              "depends_on": list(t.get("depends_on") or [])}
+              "depends_on": list(t.get("depends_on") or []), "stuck": t["id"] in stuck}
              for t in rows if t["parent_id"] is not None and t["state"] not in FINAL]
     requests = [t for t in rows if t["parent_id"] is None]
     return (nodes, {t["id"] for t in requests if t["state"] not in FINAL},

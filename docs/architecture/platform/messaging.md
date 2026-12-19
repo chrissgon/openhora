@@ -996,6 +996,8 @@ Decisions are numbered M-n in the supervisor's record of the messaging work; the
 | M-45 (10-18) | A text line that meets a busy project waits in the bridge's memory (one per chat, 5 per project, 30 minutes, told on a clean stop) instead of being refused; the sender's policy is read again when it runs; a command and a tap never wait; the store's queue is not used (BQ-1; `docs/decisions.md`). |
 | M-46 (10-18) | A reminder is a stored one-shot notice that the bridge sends to the chat that made it, with the person's own words and no model; it is not a one-shot routine (a routine runs a flow, which costs a model run, and cannot be set from the phone) and not an effect (nothing is done in the world). The group `reminders` is in no default policy and never on the MCP mode; the creator's own chat only; `/forget` (not `/cancel`, which cancels requests); a reminder more than 6 hours late is `missed`, one fired for a sender removed or narrowed is `dropped`. | A routine has no one-shot form and is approved only in the terminal or on the page; it would spend a model run to send one line; a notice reuses the path a card already takes, and the policy and the sender check at send time (the lesson of F2-A) keep it from reaching anyone the project does not list. |
 
+The closing notice of the step kind `ask-and-wait` (PB24, "no numbers this week") reuses the M-46 path: a reminder due now for each listed sender that holds `reminders`. The question and its reminder are ordinary question cards (the reminder is a new card; a reply to the old one is refused with one line that points to the new one), answered only by a listed sender in a private chat.
+
 ## Entry points
 
 ### The bridge

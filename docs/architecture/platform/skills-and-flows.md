@@ -54,6 +54,8 @@ The flow files, one row each, with their tasks in order. A flow file is not a fl
 | `website` | Website | `prd` (`product-prd`), `spec` (`product-feature-spec`), `flows` (`design-ux-flows`), `system` (`design-system`), `brief` (`design-brief`), `execute` (`design-execute`), `handoff` (`design-handoff`), `implement` (`eng-implement`) |
 <!-- /generated -->
 
+**The weekly social flow (PB23).** `flows/social-week.json` prepares the week after today's, on whatever day it runs, with today as the planning date (a Friday trend scan is three days old on Monday): the week's slots (`mkt-content-plan`), the topics approved in the chat (`topics-card`), the posts (`mkt-social-copy`), the week's images by a code prototype (`design-brief`, `design-execute`, then `attach-image` in its week form, where a post whose Material cell says `text only` is left without an image), the preparation of each post for its own approval (`prepare-week`), and, once every image post is approved, the recorded design direction (`design-decision`). The skill tasks that end in questions the chat answers carry `draft_passes`, so a draft with questions passes on and releases nothing that proof, consent or mode would hold. A routine starts it on Monday at 08:00 (`routine-create social-week` with `every: week`, `weekday: 1`, `at: 08:00`, then `routine-approve` by its hash, both in the terminal or on the page); a messaging app can pause or cancel it and, by default, nothing more. A Monday firing never meets PB22's `late`, since the first slot is six days ahead; only a run started by hand late on a Sunday can meet it for the next morning's first slot.
+
 ## Abstractions
 
 **Capability and flow.** `metadata.kind` is `capability` or `flow`, and only a `flow-` name is a flow. A capability does one job, never invokes another skill, and may cite another in "When not to use"; the one exception is the router, `core-orchestrator`, which names the skill and hands the request over and does none of its work. A flow names its phase skills in a `## Phases` table (`Skill`, `Optional`, `Milestone`, `Produces`, `Checkpoint question`), reads `docs/workbench/state.md` first, runs `core-project-init` when it is missing, stops at each checkpoint as the state file's `Autonomy.Checkpoints` says (`every-phase`, `milestones`, `end`), and lists the state file in `updates`, never in `outputs`. A flow skill is read by a model; a flow file (`flows/<name>.json`) is read by code, and the two are not the same thing. The only flow skill that existed, `flow-fix-bug`, was replaced on 2026-10-15 by `flows/fix-bug.json` (its route name, `flow-fix-bug`, is unchanged: a route to a flow file is `flow-<name>`), so no flow has a skill of its name. `docs/inventory.md` has rows for flows that are not built (`flow-business-plan`, `flow-launch`): they are rows of the inventory, planned, not folders of `skills/`.
@@ -71,7 +73,7 @@ The flow files, one row each, with their tasks in order. A flow file is not a fl
 - `side_effects`: words of the closed list (`publish`, `send`, `schedule`, `deploy`, `create`, `push`, `dismiss`, `write`). A non-empty list asks for a `## Confirmation gate`.
 - `version`: `X.Y.Z`, raised only by the bump command.
 
-**The artifact graph.** An edge goes from the owner of a path to each skill that lists it in `inputs`; `updates` adds no edge, and a skill that reads its own artifact is not a cycle. The graph has no cycle.
+**The artifact graph.** An edge goes from the owner of a path to each skill that lists it in `inputs`; `updates` adds no edge, and a skill that reads its own artifact is not a cycle. The graph has no cycle. An input listed in the contract's table "Inputs from an earlier round" (the analysis that feeds the next week's plan) gives no edge.
 
 ```mermaid
 flowchart LR
@@ -249,7 +251,7 @@ The roles the runtime is wired to, from `runtime/roles.json`:
 
 - The core (`skills/`, `agents/`, `shared/`, `templates/`, `packs/`) names no AI tool and reads no adapter; an agent's model and tools live in `adapters/<harness>/overrides/`.
 - A skill's procedure names no social platform; it finds the platform from the data it works on, reads that platform's reference, and stops when none is named (design rule 2).
-- The owner-to-reader graph has no cycle, so there is always an order in which the owner of a path runs before its readers.
+- The owner-to-reader graph has no cycle, leaving out the inputs of "Inputs from an earlier round", so there is always an order in which the owner of a path runs before its readers.
 - A skill's scripts reach shared code only through a generated copy inside the skill: an installed skill stands alone.
 
 ## Business rules
@@ -286,7 +288,7 @@ Each invariant with its guard. A rule of `scripts/validate.py` is named in brack
 - Every `inputs` path has an owner or is a row of the slots table, and a slot row is stale once a skill owns it: [contract-inputs] (`test_rule_3_...`).
 - No path is in `outputs` and `updates` of one skill: [contract-overlap] (`test_rule_4_...`).
 - Only the placeholders of the vocabulary, one spelling per artifact: [contract-placeholder] (`test_rule_5_...`).
-- The owner-to-reader graph has no cycle, and `updates` adds no edge: [contract-cycle] (`test_rule_6_...`, `test_updates_adds_no_edge_to_the_graph`).
+- The owner-to-reader graph has no cycle, leaving out the inputs of "Inputs from an earlier round", and `updates` adds no edge: [contract-cycle] (`test_rule_6_...`, `test_updates_adds_no_edge_to_the_graph`, `test_an_input_from_an_earlier_round_...`, `test_a_row_of_the_earlier_round_table_...`).
 - The generated table of owning skills equals the frontmatters: [contract-owner-table] (`test_rule_7_...`, `test_the_table_of_this_repository_is_current_and_names_every_owned_path`).
 - Both templates declare `updates`, and a flow updates the state file and never owns it: `test_both_templates_declare_updates`, `test_a_flow_updates_the_state_file_and_never_owns_it`.
 

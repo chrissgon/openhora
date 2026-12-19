@@ -23,7 +23,8 @@ other thing of that name: a SKILL.md a person runs in a tool). Its form:
       "sources": ["<source id>", ...],   optional: the sources the task receives (the flow pins the id, never a version)
       "web": false,                   optional, only false: run a skill that requires the web without it
       "max_cost_usd": 0.5,            optional: the task's own spend limit in dollars (a number from 0.01 up to 1000)
-      "timeout_seconds": 600},        optional: the task's own time limit in seconds (a whole number from 1 up to 86400)
+      "timeout_seconds": 600,         optional: the task's own time limit in seconds (a whole number from 1 up to 86400)
+      "draft_passes": true},          optional, skill tasks only: a run that ends as a draft with questions passes to the next task like a done one (PB23)
 
      {"key": "<name>",                a step task: code runs it, no model (runtime/steps.py, the engine's kinds)
       "step": "<kind>",               a kind of the engine's registry (the plan builder checks it, not this file)
@@ -45,7 +46,8 @@ the value the request gave. A `file` parameter is the plain name of a file the p
 (runtime/ops_flows.py, stage-file), and `{name.sha256}` is the hash of its bytes, so a plan that names a file carries
 the hash of exactly that file. The plan's hash covers the bound tasks, so the values given are what the person approves.
 
-Date variables. `{today}` (the ISO date) and `{week}` (the ISO week, YYYY-Www) are filled by bind() from the clock it is
+Date variables. `{today}` (the ISO date), `{week}` (the ISO week, YYYY-Www), and `{next_week}` (YYYY-Www) with `{next_monday}` (its
+Monday, an ISO date) for the week after today's (PB23) are filled by bind() from the clock it is
 given, in the time zone of that clock (dates() says which). A name that is neither declared nor one of these is a
 problem, so a literal brace group around a lowercase word cannot sit in a flow's text. template_sha256() hashes the flow
 with its placeholders unfilled: the hash a routine's approval covers (the template, never the values the dates take).
@@ -90,7 +92,7 @@ ROOT = os.path.dirname(HERE)
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 TOP_KEYS = {"flow", "title", "params", "tasks", "by_level"}
 LEVELS = ("small", "standard", "large")   # the levels of a change, smallest first (skills/core-orchestrator/references/levels.md)
-SKILL_TASK_KEYS = {"key", "skill", "title", "text", "depends_on", "milestone", "sources", "web", "max_cost_usd", "timeout_seconds"}
+SKILL_TASK_KEYS = {"key", "skill", "title", "text", "depends_on", "milestone", "sources", "web", "max_cost_usd", "timeout_seconds", "draft_passes"}
 STEP_TASK_KEYS = {"key", "step", "args", "title", "text", "depends_on", "milestone"}
 TASK_KEYS = SKILL_TASK_KEYS | STEP_TASK_KEYS
 MAX_COST_RANGE = (0.01, 1000)      # dollars: a skill task's own spend limit (the adapter is given it to the cent, so under a cent is no limit)
@@ -98,7 +100,7 @@ MAX_TIMEOUT_RANGE = (1, 86400)     # seconds: a skill task's own time limit, a w
 PARAM_KEYS = {"description", "type", "default"}
 PARAM_NAME = re.compile(r"[a-z][a-z0-9_]{0,29}")
 PARAM_TYPES = ("text", "file")
-DATE_VARIABLES = ("today", "week")
+DATE_VARIABLES = ("today", "week", "next_week", "next_monday")
 PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_]*)(\.sha256)?\}")
 FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")      # runtime/drop.py NAME: a test holds them equal
 SOURCE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")              # runtime/sources.py SOURCE_ID: a test holds them equal
@@ -289,6 +291,8 @@ def problems(data, name: str, root: str = ROOT, imported=()) -> list:
                 out.append(f"{where}: the skill {skill!r} is not under skills/")
             if "web" in task and task["web"] is not False:
                 out.append(f"{where}: \"web\" is only ever false (run a skill that requires the web without it)")
+            if "draft_passes" in task and task["draft_passes"] is not True:
+                out.append(f"{where}: \"draft_passes\" is only ever true (a draft with questions passes to the next task)")
             out += _limit_problems(task, where)
             if "sources" in task and _list(task["sources"], where, out, "sources"):
                 for ident in task["sources"]:
@@ -469,6 +473,8 @@ def normalise(data: dict, name: str, root: str = ROOT, where=None, imported=()) 
         for limit in ("max_cost_usd", "timeout_seconds"):
             if limit in t:
                 one[limit] = t[limit]
+        if t.get("draft_passes") is True:
+            one["draft_passes"] = True
         tasks.append(one)
     params = {n: {"description": s["description"].strip(), "type": s.get("type", "text"),
                   **({"default": s["default"]} if s.get("default") is not None else {})}
@@ -543,11 +549,12 @@ def to_file(flow: dict) -> dict:
 
 def needs_plan(flow: dict) -> bool:
     """Whether a flow is started only through a plan the person approves by its hash: a project flow, a flow with a step, with
-    parameters, with a task that lists sources, says `web: false` or carries a limit (the plan carries them, and the plan card and the flow check read
+    parameters, with a task that lists sources, says `web: false`, carries a limit or `draft_passes` (the plan carries them, and the plan card and the flow check read
     them). (The request that names a workbench flow of skills and no parameter plans it and starts it, as it
     always did.)"""
     return flow.get("origin") == "project" or bool(flow.get("params")) or any(
-        "step" in t or t.get("sources") or "web" in t or "max_cost_usd" in t or "timeout_seconds" in t for t in flow["tasks"])
+        "step" in t or t.get("sources") or "web" in t or "max_cost_usd" in t or "timeout_seconds" in t
+        or "draft_passes" in t for t in flow["tasks"])
 
 
 def file_params(flow: dict) -> list:
@@ -595,9 +602,10 @@ def sources_of(flow: dict, bringing=(INGEST,)) -> dict:
 
 
 def dates(now) -> dict:
-    """{"today", "week", "zone"} for a clock reading. `now` is a timezone-aware datetime (a naive one is a ValueError: the date
+    """{"today", "week", "next_week", "next_monday", "zone"} for a clock reading. `now` is a timezone-aware datetime (a naive one is a ValueError: the date
     of a moment depends on the zone, and the plan says which zone it used). today is the ISO date in now's own zone; week the ISO
-    week of that date, YYYY-Www; zone its name and offset from UTC, "CET (UTC+01:00)"."""
+    week of that date, YYYY-Www; next_week the ISO week after it (YYYY-Www, the ISO year of that week) and next_monday its Monday;
+    zone its name and offset from UTC, "CET (UTC+01:00)"."""
     if not isinstance(now, datetime.datetime) or now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("the clock reading has no time zone")
     iso = now.isocalendar()
@@ -605,7 +613,11 @@ def dates(now) -> dict:
     sign, minutes = ("-" if minutes < 0 else "+"), abs(minutes)
     offset = f"UTC{sign}{minutes // 60:02d}:{minutes % 60:02d}"
     name = now.tzname()
-    return {"today": now.date().isoformat(), "week": f"{iso[0]}-W{iso[1]:02d}",
+    day = now.date()
+    monday = day - datetime.timedelta(days=day.weekday()) + datetime.timedelta(days=7)   # the Monday after the ISO week of today
+    nxt = monday.isocalendar()
+    return {"today": day.isoformat(), "week": f"{iso[0]}-W{iso[1]:02d}",
+            "next_week": f"{nxt[0]}-W{nxt[1]:02d}", "next_monday": monday.isoformat(),
             "zone": f"{name} ({offset})" if name and not name.startswith("UTC") else offset}
 
 

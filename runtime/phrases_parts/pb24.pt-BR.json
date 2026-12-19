@@ -1,0 +1,23 @@
+{
+ "package": "pb24",
+ "table": {
+  "ASK_TITLE": "Os números desta semana",
+  "ASK_NOTICE": "sem números esta semana",
+  "ASK_AGAIN": "Lembrete: os números abaixo foram pedidos ontem e nenhuma resposta chegou. Sem resposta em 24 horas, os números desta semana serão pulados.",
+  "ASK_REPLY_LINE": "Responda a esta mensagem com os números digitados. Para enviar um arquivo CSV ou uma planilha, envie o arquivo primeiro, escolha adicioná-lo ao projeto quando perguntado e depois responda aqui.",
+  "ASK_INTRO": "Envie os números de {platform} dos últimos 7 dias.",
+  "ASK_POSTS_HEAD": "Posts publicados nos últimos 7 dias:",
+  "ASK_POST_LINE": "- {post_key} ({date}): {url}",
+  "ASK_POSTS_MORE": "...e mais {count}.",
+  "ASK_POSTS_NUMBERS": "Para cada post, envie os números que a plataforma mostra nele (por exemplo impressões, reações, comentários, compartilhamentos, cliques), com a chave do post.",
+  "ASK_NO_POST": "Nenhum post foi publicado nos últimos 7 dias.",
+  "ASK_ACCOUNT": "Para a conta, envie os seguidores e as impressões da conta.",
+  "ASK_TYPE": "Digite os números, ou envie-os como um arquivo CSV ou uma planilha.",
+  "ASK_UNDATED": "{count} post(s) no registro do publicador não têm data e não estão listados.",
+  "ASK_STALE": "Esta pergunta está encerrada: nenhuma resposta chegou a tempo. Responda à pergunta mais nova.",
+  "ASK_CLOSED": "Esta pergunta está encerrada e nenhum número foi registrado esta semana."
+ },
+ "same_as_english": [
+  "ASK_POST_LINE"
+ ]
+}

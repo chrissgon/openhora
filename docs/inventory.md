@@ -165,7 +165,7 @@ A flow is a file, `flows/<name>.json`, that the task runtime plans at once with 
 | flow-business-plan | business | validate-idea → ai-opportunity-assessment → market-analysis → icp-positioning → business-model → gtm → business-plan | rewrite (backlog NS8) | 2 |
 | flow-brand | brand | strategy → name → identity → voice → guidelines | built as a file, `flows/brand.json`; routed as `flow-brand` | 3 |
 | flow-design | design | feature-spec → ux-flows → system → brief → brief → brief → brief → brief | built as a file, `flows/design.json` (backlog NS9): it plans the screens of the workbench's own interface (the specification, the UX flows, the design system, then one brief per screen: the City, the Building, the Floor, the Lobby and the Control room); a general flow to design any product is not built | 3 |
-| flow-social-post | marketing | social-copy → generate-asset → confirmation gate → publish → calendar | create (backlog NS10: the publish step and `flows/publish-post.json` are built, the copy and asset steps are not) | 4 |
+| flow-social-week | marketing | content-plan → social-copy → brief → execute | built as a file, `flows/social-week.json` (PB23, supersedes NS10): the week's slots, topics approved in the chat, the posts, their images by a code prototype, each post opened for its own approval; a Monday routine starts it | 4 |
 | flow-launch | marketing | messaging → launch-plan → content-plan → landing-page → analytics | create (backlog NS3) | 4 |
 | flow-new-product | cross-area | business-plan → discovery, prd, roadmap → brand (optional) → design → new-project → ci-pipeline, release → launch | create (backlog NS11) | 5 |
 

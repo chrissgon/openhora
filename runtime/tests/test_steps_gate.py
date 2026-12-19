@@ -278,7 +278,8 @@ ALLOWED = {
     "step_publish_post.py": {"publish_document", "steps"},
     "step_prepare_week.py": {"publish_document", "steps", "week_document"},      # PB22: the pure week rules and post path; the tasks and the summary through ctx.services["week"]
     "step_week_post.py": {"publish_document", "step_publish_post", "steps"},      # PB22: publish-post's own prepare and open, unattended
-    "step_attach_image.py": {"publish_document", "steps"},      # PB21: the post path rule and the content size (pure); the platform's data file is read as a file
+    "step_attach_image.py": {"publish_document", "steps", "topics_document", "week_document"},      # PB21: the post path rule and the content size (pure); the platform's data file is read as a file; PB23: the week form reads the calendar (pure) and the week's rows (pure)
+    "step_design_decision.py": {"steps"},      # PB23: the engine only; the tasks through ctx.services["design_decision"]
     "step_topics_card.py": {"steps", "topics_document"},      # PB20: the pure topics document and the engine; the writes are in effect_topics.py alone
     "step_media.py": {"audio_set", "captions", "deliver_document", "draft_set", "publish_document", "steps", "theme", "workcopy"},      # V1b1: the pure review and theme, the pure set of sounds and its hash (VQ-P5-2), the pure draft record and its approval (VQ-P11-2), the pure delivery document, the post path rule (pure), the credential scan; the engine and the store through ctx.services
     "step_calendar_event.py": {"calendar_document", "steps"},
@@ -286,6 +287,7 @@ ALLOWED = {
     "step_mailbox.py": {"mail_address", "mailbox_document", "send_document", "steps"},
     "step_tool_check.py": {"steps"},      # V7c: the check of the fetch tool's release, through the `tool_check` service alone
     "step_tasks_item.py": {"steps", "tasks_document"},      # CB-5: the pure document of a task change and the engine; the writers are in effect_tasks.py alone
+    "step_ask_and_wait.py": {"ask_document", "phrases", "steps"},      # PB24: the pure text of the numbers question, the sentences of the phrase table and the engine; the ledger is read through the `published_posts` service, the notice through `notice`
 }
 
 

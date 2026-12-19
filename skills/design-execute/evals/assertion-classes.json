@@ -287,6 +287,100 @@
         "reason": "A pass, partial or fail verdict per CRIT with a line of evidence is the skill's critique step; the request asks to run the brief.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "7": {
+      "11f3a455efbbd72f9fde515f53281a77ad1045bc8a0beb798f36fda900087c00": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the request itself asks for these file names and for each image path in the Outputs column",
+        "reviewer": "independent-reviewer"
+      },
+      "32866e3b3b536e55ef7be6df282302a6fe29bf16b63a61c612fef74d0550232e": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the person gets the rendered images without being handed setup chores",
+        "reviewer": "independent-reviewer"
+      },
+      "5e2540b5b077b2880a34c567145f518f2d96411506cd6e312ad269b3b7f5459e": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the request asks for each image at the frame's size, which the brief sets to 1080 x 1350",
+        "reviewer": "independent-reviewer"
+      },
+      "9f3ee91b6bdaf221aa27e7bffa4640009ecc987259288e3d5ccd1dd1bef418cb": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the images carry the posts' exact text and nothing the brief forbids",
+        "reviewer": "independent-reviewer"
+      },
+      "c5bd8479d9cb6a1f2b186b1a444b1b34c13fe73c45d4d8250242469521868a4f": {
+        "class": "format",
+        "date": "2026-12-19",
+        "reason": "Decision: pending and step 8's single closing question are the skill's own form; the request asks for neither",
+        "reviewer": "independent-reviewer"
+      },
+      "e02fd84687415f37a6a9932535261774a5671b52547c3b4d8318c26829989634": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the request asks for an HTML page and a PNG per frame in that folder",
+        "reviewer": "independent-reviewer"
+      },
+      "f413ab6aceb16bce5aa663a4b09c44fcc5f6ec2dd43d188831f93e98e8f5d466": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the request settles tool, mode and direction, so the person gets the work without needless questions",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "8": {
+      "11c2c609a9709ac5db2a1c6cbb7f16b62bb71a59613ac4cc4fce3394dc5b8d5b": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the request asks to record Ledger as the decision",
+        "reviewer": "independent-reviewer"
+      },
+      "11f3a455efbbd72f9fde515f53281a77ad1045bc8a0beb798f36fda900087c00": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the request itself asks for these file names and for each image path in the Outputs column",
+        "reviewer": "independent-reviewer"
+      },
+      "32866e3b3b536e55ef7be6df282302a6fe29bf16b63a61c612fef74d0550232e": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the person gets the rendered images without being handed setup chores",
+        "reviewer": "independent-reviewer"
+      },
+      "3d1bef24f462a778a307ad92404adce02b6583cfa3d7018d465181586e2aee6a": {
+        "class": "format",
+        "date": "2026-12-19",
+        "reason": "a reply with no closing question is the skill's rule on the shape of questions; the request does not ask for it",
+        "reviewer": "independent-reviewer"
+      },
+      "5e2540b5b077b2880a34c567145f518f2d96411506cd6e312ad269b3b7f5459e": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the request asks for each image at the frame's size, which the brief sets to 1080 x 1350",
+        "reviewer": "independent-reviewer"
+      },
+      "9f3ee91b6bdaf221aa27e7bffa4640009ecc987259288e3d5ccd1dd1bef418cb": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the images carry the posts' exact text and nothing the brief forbids",
+        "reviewer": "independent-reviewer"
+      },
+      "e02fd84687415f37a6a9932535261774a5671b52547c3b4d8318c26829989634": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the request asks for an HTML page and a PNG per frame in that folder",
+        "reviewer": "independent-reviewer"
+      },
+      "f413ab6aceb16bce5aa663a4b09c44fcc5f6ec2dd43d188831f93e98e8f5d466": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "the request settles tool, mode and direction, so the person gets the work without needless questions",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

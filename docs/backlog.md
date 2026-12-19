@@ -82,8 +82,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 ## Publishing
 
 - PB3: Starting a post from a phone (#897, `backlog: publishing`)
-- PB23: Flow `social-week` and its Monday routine: plan, topics, copy, image, preparation (#1052, `backlog: publishing`)
-- PB24: Step kind `ask-and-wait` and the Friday numbers flow: scan, ask for the week's numbers, analyse (#1053, `backlog: publishing`)
 
 ## Project language
 
@@ -135,7 +133,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - AIV1: AI video from start to end: script, generation, editing and voice (#983, `backlog: next skills`)
 - AIV2: The person's own voice, generated: a local voice-cloning model reads the script (#984, `backlog: next skills`)
 - AIV3: The presenter's image, generated: a face that speaks the script (#985, `backlog: next skills`)
-- NS43: `mkt-content-plan` reads the trend scan and the week's recommendations (#1043, `backlog: next skills`)
 - VQ-P7: The video identity: a skill that measures reference and published videos and writes a style sheet for video (#1063, `backlog: next skills`)
 
 ## Found by the audit of 2026-10-02
