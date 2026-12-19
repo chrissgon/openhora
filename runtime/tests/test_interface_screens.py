@@ -32,7 +32,8 @@ SCREENS = [
     (23, "editor", "Editor"), (24, "setup_guide", "Setup guide"), (25, "guided_tour", "Guided tour"), (26, "phone_layout", "Phone layout"),
     (27, "demo_copy_frame", "Demo copy frame"), (28, "day_decisions", "Decisions agents took on a day"), (29, "inbox", "Inbox"),
 ]
-# The view frames and the holiday frames of the index board, by screen.
+# The state frames (a screen that draws its states as frames), the view frames and the holiday frames of the index board, by screen.
+STATES = {3: ["s3-c-loading", "s3-c-empty", "s3-c-not-accepted", "s3-c-unreachable", "s3-c-no-canvas", "s3-c-unknown"]}
 VIEWS = {3: ["s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places"], 4: ["s4-c-chat", "s4-p-chat"], 11: ["s11-c-mini", "s11-p-mini"],
          26: ["s26-p-projects", "s26-p-list", "s26-p-next", "s26-p-spend", "s26-p-places"]}
 HOLIDAYS = {3: ["s3-c-christmas", "s3-c-halloween", "s3-c-carnival", "s3-c-junina", "s3-c-spring", "s3-c-summer", "s3-c-autumn", "s3-c-winter"],
@@ -57,7 +58,7 @@ console.log(JSON.stringify({ screens: SCREENS, layouts: ["s3-c", "s3-p", "s4-c-c
     for screen in out["screens"]:
         n = screen["n"]
         assert screen["frames"] == [f"s{n}-c", f"s{n}-p"]
-        assert screen["views"] == VIEWS.get(n, []) and screen["holidays"] == HOLIDAYS.get(n, [])
+        assert screen.get("states", []) == STATES.get(n, []) and screen["views"] == VIEWS.get(n, []) and screen["holidays"] == HOLIDAYS.get(n, [])
     assert sum(len(s["views"]) for s in out["screens"]) == 13 and sum(len(s["holidays"]) for s in out["screens"]) == 9
     assert out["layouts"] == ["desk", "phone", "desk", "phone", "phone", "desk"]
 
@@ -139,8 +140,8 @@ def test_the_page_draws_a_section_per_screen_and_shows_what_is_not_built(tmp_pat
     assert out["contents"] == [[f"#screen-{n:02d}", f"SCREEN-{n} · {name}"] for n, slug, name in SCREENS]
     expected = []
     for n, _, _ in SCREENS:
-        expected += [f"s{n}-c", f"s{n}-p", *VIEWS.get(n, []), *HOLIDAYS.get(n, [])]
-    assert out["frames"] == expected and len(expected) == 80
+        expected += [f"s{n}-c", f"s{n}-p", *STATES.get(n, []), *VIEWS.get(n, []), *HOLIDAYS.get(n, [])]
+    assert out["frames"] == expected and len(expected) == 86
     assert out["boxes"] == ["wb-spg-box is-desk", "wb-spg-box is-phone", "wb-spg-box is-phone"]
     assert out["built"] == {"cls": "wb-spg-frame is-built", "text": "desks29-c · 1440 px, default"}
     assert out["drawnText"] == "desk", "a module draws its frames over the backdrop the page passes"
@@ -151,7 +152,7 @@ def test_the_page_draws_a_section_per_screen_and_shows_what_is_not_built(tmp_pat
         assert out["stub"]["cls"] == "wb-spg-frame is-missing", "the stub module of a screen not built yet"
     assert out["missing"] == {"cls": "wb-spg-frame is-failed", "text": "could not be drawn: missings1-c"}, \
         "a listed module that fails to load (a syntax error, a bad import) is a failure, never read as not built yet"
-    assert out["groups"] == ["Views", "Holidays"]
+    assert out["groups"] == ["States", "Views", "Holidays"]
 
 
 # --- the frames ------------------------------------------------------------------------------------------------------------------

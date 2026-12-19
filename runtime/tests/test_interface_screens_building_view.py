@@ -1,8 +1,9 @@
 """Tests of SCREEN-3, the building view (interface/js/screens/building_view.js, its demo interface/demo/screen-building_view.js and its data, and its
 section of interface/css/screens.css): the frame composed with the blocks as the boards s3-c and s3-p draw it, the building drawn as the backdrop (the
-outside of the building painted by the art's code, the rooms' tabs, Bruno at the Marketing board with his label, the twin list), the four views (the list
-of projects open, the next project, the spend popover open, the list on its Places tab) and the eight holiday frames, the controls the boards wire on this
-screen, and the stylesheet section. Offline: Node and the shared fake document, and the files' text.
+outside of the building painted by the art's code, the rooms' tabs, Bruno at the Marketing board with his label, the twin list), the six states on a
+computer (loading, no area agent, not accepted, the service unreachable, the canvas not available, an unknown project: flows.md SCREEN-3 "States"), the
+four views (the list of projects open, the next project, the spend popover open, the list on its Places tab) and the eight holiday frames, the controls
+the boards wire on this screen, and the stylesheet section. Offline: Node and the shared fake document, and the files' text.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_screens_building_view.py
 """
@@ -16,10 +17,13 @@ from test_interface_screens import DEMO
 CSS = INTERFACE / "css" / "screens.css"
 SCREEN = INTERFACE / "js" / "screens" / "building_view.js"
 
-FRAME_IDS = ["s3-c", "s3-p", "s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places", "s3-c-christmas", "s3-c-halloween", "s3-c-carnival", "s3-c-junina",
+STATE_IDS = ["s3-c-loading", "s3-c-empty", "s3-c-not-accepted", "s3-c-unreachable", "s3-c-no-canvas", "s3-c-unknown"]
+FRAME_IDS = ["s3-c", "s3-p", *STATE_IDS, "s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places", "s3-c-christmas", "s3-c-halloween", "s3-c-carnival", "s3-c-junina",
              "s3-c-spring", "s3-c-summer", "s3-c-autumn", "s3-c-winter"]
 CAPTIONS = {
-    "s3-c": "1440 px, default", "s3-p": "390 px, default", "s3-c-projects": "1440 px, the list of projects open",
+    "s3-c": "1440 px, default", "s3-p": "390 px, default", "s3-c-loading": "1440 px, loading", "s3-c-empty": "1440 px, empty: no area agent",
+    "s3-c-not-accepted": "1440 px, not accepted", "s3-c-unreachable": "1440 px, error: the service unreachable",
+    "s3-c-no-canvas": "1440 px, error: canvas not available", "s3-c-unknown": "1440 px, unknown project", "s3-c-projects": "1440 px, the list of projects open",
     "s3-c-next": "1440 px, the next project (Harbor app)", "s3-c-spend": "1440 px, the spend popover open", "s3-c-places": "1440 px, the list on its Places tab",
     "s3-c-christmas": "1440 px · Christmas", "s3-c-halloween": "1440 px · Halloween", "s3-c-carnival": "1440 px · Carnival", "s3-c-junina": "1440 px · Festa Junina",
     "s3-c-spring": "1440 px · Spring", "s3-c-summer": "1440 px · Summer", "s3-c-autumn": "1440 px · Autumn", "s3-c-winter": "1440 px · Winter",
@@ -61,6 +65,14 @@ function read(el) {
     spendText: words(spendPop),
     tabs,
     text: el.textContent,
+    state: attr(el, "data-state"),
+    band: (() => { const b = q(".wb-scr-03-band"); return b ? { hidden: b.hidden, text: b.textContent,
+      buttons: Array.from(b.querySelectorAll("button")).map((n) => [n.textContent, n.getAttribute("aria-label")]), code: b.querySelector("code") ? b.querySelector("code").textContent : null } : null; })(),
+    place: (() => { const s = q(".wb-scr-03-state"); return s ? { hidden: s.hidden, text: s.textContent, code: s.querySelectorAll("code").length,
+      twin: Array.from(s.querySelectorAll("button")).map((n) => n.getAttribute("aria-label")), twinCls: s.querySelector("section") ? s.querySelector("section").getAttribute("class") : null } : null; })(),
+    away: Array.from(el.children).filter((c) => c.classList.contains("wb-scr-03-away")).map((c) => c.getAttribute("class").split(" ")[0]),
+    markers: world ? world.querySelectorAll(".wb-blk-wp-marker").length : 0,
+    controls: Boolean(named(el, "button", "Zoom in")) && !Array.from(el.children).some((c) => c.classList.contains("wb-scr-03-away") && c.contains(named(el, "button", "Zoom in"))),
   };
 }
 """
@@ -312,3 +324,150 @@ def test_the_phones_next_project_draws_its_shell_too(tmp_path):
     assert nxt["world"] == "Harbor app, the building"
     assert nxt["name"] == "Harbor app", "the shell names the project drawn"
     assert nxt["spend"] == "Spend today $0.64; main-key at 47%. Show every meter", "Harbor app's spend, not Northwind site's"
+
+
+# --- the building's states (flows.md SCREEN-3 "States"; world-layout REQ-14, EDGE-14, EDGE-22, EDGE-37) ---------------------------------------------
+
+NOT_ACCEPTED = "The project's configuration is not accepted yet. Accept it in the terminal."
+UNREACHABLE = "The service could not be reached. Is it still running?"
+UNKNOWN = "The service has no such project."
+NO_AREA_AGENT = "This project has no area agents in its configuration."
+NO_CANVAS = "This browser cannot draw the office. Every agent is listed below."
+ACCEPT = "openhora accept-config --project northwind-site"
+STATE_CLASSES = ("wb-scr-03-dim", "wb-scr-03-banded")
+
+
+@needs_node
+def test_a_model_with_no_state_draws_as_before(tmp_path):
+    out = node(tmp_path, FRAMES)["out"]
+    for frame_id in ("s3-c", "s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places", "s3-c-christmas"):
+        f = out[frame_id]
+        assert f["state"] == "ready" and f["away"] == [] and f["band"]["hidden"] and f["band"]["text"] == "" and f["place"]["hidden"], frame_id
+        assert not any(c in f["cls"] for c in STATE_CLASSES), frame_id
+        assert f["controls"], frame_id
+
+
+@needs_node
+def test_loading_draws_no_world_until_the_read_answers(tmp_path):
+    f = node(tmp_path, FRAMES)["out"]["s3-c-loading"]
+    assert f["state"] == "loading" and f["away"] == ["wb-scr-world"], "the world is taken away while the read is pending"
+    assert f["band"]["hidden"] and f["place"]["hidden"] and not any(c in f["cls"] for c in STATE_CLASSES)
+    assert "Loading the agents..." in f["text"] and f["controls"]
+
+
+@needs_node
+def test_empty_draws_the_rooms_alone_with_dashed_markers_and_the_sentence_and_no_command(tmp_path):
+    f = node(tmp_path, FRAMES)["out"]["s3-c-empty"]
+    assert f["state"] == "empty" and f["away"] == [] and f["band"]["hidden"]
+    assert not f["place"]["hidden"] and f["place"]["text"] == NO_AREA_AGENT, "the sentence alone"
+    assert f["place"]["code"] == 0 and f["place"]["twin"] == [], "no command, no control"
+    assert f["markers"] == 3, "a dashed marker where each area room would stand"
+    assert f["rooms"] == [["break-room", "Break room0", None]] and [a for a, _ in f["figures"]] == []
+    for words in ("Reception, 1 agent", "Archive, 0 agents", "Control room, 0 agents", "Break room, 0 agents", "Reception, idle, in Reception"):
+        assert words in f["twin"], words
+    assert not any(label.startswith(("Engineering", "Marketing", "Design", "Ada", "Bruno", "Clara")) for label in f["twin"])
+
+
+@needs_node
+def test_not_accepted_dims_the_world_last_read_and_draws_the_band_with_the_command_and_copy(tmp_path):
+    f = node(tmp_path, FRAMES)["out"]["s3-c-not-accepted"]
+    assert f["state"] == "not-accepted" and "wb-scr-03-dim" in f["cls"] and "wb-scr-03-banded" in f["cls"]
+    assert f["away"] == ["wb-scr-follow"], "the band stands in the follow bar's place; the world last read stays, dimmed"
+    assert f["worldLabel"] == "Northwind site, the building" and f["art"] >= 2
+    assert not f["band"]["hidden"] and f["band"]["text"].startswith(NOT_ACCEPTED) and f["band"]["code"] == ACCEPT
+    assert f["band"]["buttons"] == [["Copy", "Copy: accept the configuration"]], "Copy alone: no accept control"
+    assert not any("accept" in (text or "").lower() for text, _ in f["band"]["buttons"])
+    assert f["place"]["hidden"]
+
+
+@needs_node
+def test_unreachable_draws_the_band_with_try_again_over_the_world_last_read(tmp_path):
+    f = node(tmp_path, FRAMES)["out"]["s3-c-unreachable"]
+    assert f["state"] == "unreachable" and "wb-scr-03-banded" in f["cls"] and "wb-scr-03-dim" not in f["cls"]
+    assert f["away"] == ["wb-scr-follow"] and f["worldLabel"] == "Northwind site, the building" and [a for a, _ in f["figures"]] == ["bruno"]
+    assert not f["band"]["hidden"] and f["band"]["text"] == UNREACHABLE + "Try again" and f["band"]["buttons"] == [["Try again", None]]
+    assert f["place"]["hidden"]
+
+
+@needs_node
+def test_no_canvas_draws_the_line_and_the_twin_list_in_full(tmp_path):
+    f = node(tmp_path, FRAMES)["out"]["s3-c-no-canvas"]
+    assert f["state"] == "no-canvas" and f["away"] == ["wb-scr-world"] and f["band"]["hidden"]
+    assert not f["place"]["hidden"] and f["place"]["text"].startswith(NO_CANVAS)
+    assert "is-clipped" not in f["place"]["twinCls"], "the twin list is shown whole"
+    for words in ("Reception, 1 agent", "Engineering, 1 agent, a decision waits", "Ada, working, in Engineering, 1 decision",
+                  "Bruno, waiting for you, in Marketing, 1 decision", "Clara, idle, in Design", "Break room, 0 agents"):
+        assert words in f["place"]["twin"], words
+
+
+@needs_node
+def test_unknown_project_draws_the_band_and_the_camera_controls_alone(tmp_path):
+    f = node(tmp_path, FRAMES)["out"]["s3-c-unknown"]
+    assert f["state"] == "unknown-project" and "wb-scr-03-banded" in f["cls"] and "wb-scr-03-dim" not in f["cls"]
+    assert not f["band"]["hidden"] and f["band"]["text"] == UNKNOWN and f["band"]["buttons"] == []
+    away = f["away"]
+    assert away[:4] == ["wb-scr-world", "wb-scr-follow", "wb-scr-list", away[3]] and away[-1] == "wb-scr-panel" and len(away) == 6, away
+    assert f["controls"], "the camera controls stay"
+    assert f["place"]["hidden"]
+
+
+STATE_CONTROLS = r"""
+import "@FAKE@";
+import { createScreen, buildingBackdrop } from "@JS@/screens/building_view.js";
+import { NORTHWIND, ACCEPT_COMMAND } from "@DEMO@/screen-building_view-data.js";
+import { agentLook } from "@DEMO@/screens-data.js";
+""" + READ + r"""
+const calls = [];
+const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
+const handlers = {
+  onRetry: () => calls.push(["retry"]),
+  world: { onRoom: (id) => calls.push(["room", id]), onAgent: (id) => calls.push(["agent", id]) },
+  copy: async (text) => { calls.push(["copy", text]); return true; }, later: () => 0,
+};
+const screen = createScreen({ layout: "desk", backdrop: buildingBackdrop({ world: NORTHWIND.world, paint }), handlers, agentLook });
+const el = screen.el;
+const band = () => el.querySelector(".wb-scr-03-band");
+screen.set({ ...NORTHWIND, state: "unreachable" });
+const retry = Array.from(band().querySelectorAll("button"))[0];
+retry.click();
+screen.set({ ...NORTHWIND, state: "unreachable" });
+const kept = Array.from(band().querySelectorAll("button"))[0] === retry;
+screen.set({ ...NORTHWIND, state: "not-accepted", command: ACCEPT_COMMAND });
+Array.from(band().querySelectorAll("button"))[0].click();
+await new Promise((r) => setTimeout(r, 0));
+screen.set({ ...NORTHWIND, state: "no-canvas" });
+const place = el.querySelector(".wb-scr-03-state");
+Array.from(place.querySelectorAll("button")).find((b) => (b.getAttribute("aria-label") || "").startsWith("Bruno,")).click();
+Array.from(place.querySelectorAll("button")).find((b) => (b.getAttribute("aria-label") || "").startsWith("Marketing,")).click();
+screen.set({ ...NORTHWIND, state: "unknown-project" });
+const unknown = read(el);
+screen.set(NORTHWIND);
+const back = read(el);
+console.log(JSON.stringify({ calls, kept, unknown, back }));
+"""
+
+
+@needs_node
+def test_the_states_controls_reach_the_handlers_and_ready_clears_every_state(tmp_path):
+    out = node(tmp_path, STATE_CONTROLS)
+    assert ["retry"] in out["calls"], "Try again asks the caller to read the service again"
+    assert out["kept"], "a redraw with the same band keeps Try again, so the focus stays on it"
+    assert ["copy", "openhora accept-config --project northwind-site"] in out["calls"], "Copy copies the service's command verbatim"
+    assert ["agent", "bruno"] in out["calls"] and ["room", "marketing"] in out["calls"], "the twin list in full opens a drawer and a board"
+    assert len(out["unknown"]["away"]) == 6
+    back = out["back"]
+    assert back["state"] == "ready" and back["away"] == [] and back["band"]["hidden"] and back["place"]["hidden"]
+    assert not any(c in back["cls"] for c in STATE_CLASSES) and "has-follow" in back["cls"]
+    assert back["worldLabel"] == "Northwind site, the building" and [a for a, _ in back["figures"]] == ["bruno"]
+
+
+def test_the_states_classes_are_in_the_screens_namespace_and_have_their_rules():
+    text = SCREEN.read_text(encoding="utf-8")
+    css = CSS.read_text(encoding="utf-8").split("/* --- SCREEN-03 Building view, the main screen --- */\n", 1)[1].split("/* --- SCREEN-04", 1)[0]
+    added = set(re.findall(r'classList\.toggle\("(wb-[a-z0-9-]+)"', text))
+    assert {"wb-scr-03-dim", "wb-scr-03-banded", "wb-scr-03-away"} <= added
+    for cls in added:
+        assert cls.startswith("wb-scr-03-"), cls
+        assert f".{cls} " in css, f"no rule of the SCREEN-03 section reads {cls}"
+    assert ".wb-scr-desk.wb-scr-03-dim > .wb-scr-world { opacity: 0.5; }" in css, "not accepted: the world last read dimmed by one class"
+    assert ".wb-scr-desk.wb-scr-03-screen > .wb-scr-03-away { display: none; }" in css
