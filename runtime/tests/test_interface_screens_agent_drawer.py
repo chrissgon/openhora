@@ -234,6 +234,42 @@ def test_the_controls_do_what_the_boards_say(tmp_path):
     assert ph["collapsed"] == 2, "collapsing the sheet by hand closes the drawer too"
 
 
+FOCUS = r"""
+import "@FAKE@";
+import { createScreen } from "@JS@/screens/agent_drawer.js";
+import { adaDrawer } from "@DEMO@/screen-agent_drawer-data.js";
+const backdrop = () => document.createElement("div");
+const named = (root, name) => Array.from(root.querySelectorAll("button")).filter((b) => b.attrs["aria-label"] === name);
+const s = createScreen({ layout: "desk", backdrop });
+// the rail's avatar opened the drawer; its Close gives the focus back to it, never to the page's body
+const avatar = document.createElement("button");
+avatar.focus();
+s.set({ drawer: adaDrawer("Now") });
+const close = named(s.el.querySelector(".wb-scr-overlay"), "Close")[0];
+close.focus();
+close.click();
+const back = document.activeElement === avatar;
+// a re-render with the drawer open moves nothing; a drawer taken away while the focus is elsewhere leaves the focus there
+avatar.focus();
+s.set({ drawer: adaDrawer("Now") });
+named(s.el.querySelector(".wb-scr-overlay"), "Close")[0].focus();
+s.set({ drawer: adaDrawer("Chat") });
+const stays = document.activeElement !== avatar;
+const elsewhere = document.createElement("button");
+elsewhere.focus();
+s.set({ drawer: null });
+console.log(JSON.stringify({ back, stays, kept: document.activeElement === elsewhere }));
+"""
+
+
+@needs_node
+def test_closing_the_drawer_on_a_computer_gives_the_focus_back_to_what_opened_it(tmp_path):
+    o = node(tmp_path, FOCUS)
+    assert o["back"], "Close gives the focus back to the rail's avatar that opened the drawer"
+    assert o["stays"], "a re-render of the open drawer does not move the focus"
+    assert o["kept"], "a drawer taken away while the focus is elsewhere leaves the focus where it is"
+
+
 def section() -> str:
     text = CSS.read_text(encoding="utf-8")
     start = text.index("/* --- SCREEN-04 Agent drawer --- */")

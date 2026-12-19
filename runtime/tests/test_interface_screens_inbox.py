@@ -197,6 +197,52 @@ def test_the_drawer_draws_its_loading_error_and_empty_states(tmp_path):
     assert out["states"]["empty"]["name"] == "Waiting for you, 0 decisions" and "Nothing waits for you." in out["states"]["empty"]["text"]
 
 
+FOCUS = r"""
+import "@FAKE@";
+import { frames } from "@DEMO@/screen-inbox.js";
+const backdrop = () => document.createElement("div");
+const desk = frames({ backdrop })["s29-c"].el;
+const overlay = desk.querySelector(".wb-scr-overlay");
+const icon = Array.from(desk.querySelector(".wb-scr-top").querySelectorAll("button")).find((b) => (b.attrs["aria-label"] || "").startsWith("Waiting for you"));
+const closeOf = () => Array.from(overlay.querySelectorAll("button")).find((b) => b.attrs["aria-label"] === "Close");
+const state = () => ({ expanded: icon.attrs["aria-expanded"], hidden: overlay.hidden });
+const out = { start: state() };
+// Close, with the focus in the drawer: the drawer goes, the icon says it is closed and takes the focus back
+let close = closeOf();
+close.focus();
+close.click();
+out.closed = { ...state(), focus: document.activeElement === icon };
+// the icon opens it again: the demo sets the top bar open and draws the drawer
+icon.click();
+out.reopened = state();
+// a row of the list opened it: the focus goes back to that row
+const row = document.createElement("button");
+icon.click();
+row.focus();
+icon.click();
+close = closeOf();
+close.focus();
+close.click();
+out.row = { ...state(), focus: document.activeElement === row };
+// the icon pressed while the drawer is open: the focus stays on the icon
+icon.click();
+icon.focus();
+icon.click();
+out.toggled = { ...state(), focus: document.activeElement === icon };
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_on_a_computer_the_inbox_icon_follows_the_drawer_and_closing_gives_the_focus_back(tmp_path):
+    out = node(tmp_path, FOCUS)
+    assert out["start"] == {"expanded": "true", "hidden": False}, "the board draws the drawer open and the icon says so"
+    assert out["closed"] == {"expanded": "false", "hidden": True, "focus": True}, "Close: the icon says closed and takes the focus back"
+    assert out["reopened"] == {"expanded": "true", "hidden": False}, "the icon opens the drawer and says it is open"
+    assert out["row"] == {"expanded": "false", "hidden": True, "focus": True}, "the focus goes back to what opened the drawer"
+    assert out["toggled"] == {"expanded": "false", "hidden": True, "focus": True}, "the icon closes the drawer and keeps the focus"
+
+
 def test_its_section_of_the_stylesheet_is_present_and_keeps_the_rules():
     text = CSS.read_text(encoding="utf-8")
     match = re.search(r"(?ms)^/\* --- SCREEN-29 Inbox --- \*/\n(.*?)(?=^/\* --- |\Z)", text)

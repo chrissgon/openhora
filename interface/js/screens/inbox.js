@@ -28,6 +28,8 @@ import { createInbox } from "../blocks/inbox.js";
  * The drawer's handlers, all optional: `onClose` is called once whenever the drawer closes (its Close button, Escape, the inbox icon pressed while it is open,
  * or on the phone the sheet's handle bringing it down); `onOpen` when the inbox icon is pressed while it is closed; `onOpenItem` for a collapsed row (it
  * opens that decision's card, SCREEN-5); `onAnswer` for the expanded card's buttons; `onRetry` for Try again; `agentHref` gives the agent's link (SCREEN-4).
+ * The top bar's model is the caller's, so the caller keeps its inbox icon true to the drawer: in `onOpen` it sets the top bar again with `inboxOpen: true`
+ * (and then this screen's `set` with `open: true`), and in `onClose` with `inboxOpen: false`, so the icon's aria-expanded follows the drawer.
  * @typedef {{ onOpen?: () => void, onClose?: () => void, onOpenItem?: (id: number) => void, onAnswer?: (id: number, value: string) => void, onRetry?: () => void,
  *   onCollapse?: (id: number) => void, agentHref?: (agent: string) => string }} InboxHandlers
  */
@@ -51,6 +53,9 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   let open = false;
   /** Set while the screen itself takes the drawer away (a model with `open: false`), so that the caller is not told of its own act. */
   let quiet = false;
+  /** On a computer, what held the focus when the drawer opened, given the focus back when it closes (the inbox icon when nothing did). */
+  /** @type {HTMLElement | null} */
+  let opener = null;
 
   function closed() {
     if (!open) return;
@@ -81,7 +86,16 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   function hide() {
     if (!open) return;
     if (mobile) mobile.shell.sheet.close();   // the sheet's onSheetClose tells the caller
-    if (desk) desk.setOverlay(null);
+    if (desk) {
+      // the focus was in the drawer, or nowhere: it goes back to what opened the drawer, or to the inbox icon, never to the page's body
+      const active = /** @type {HTMLElement | null} */ (document.activeElement);
+      const lost = !active || active === document.body || inbox.el.contains(active);
+      desk.setOverlay(null);
+      const icon = /** @type {HTMLElement | null} */ (desk.el.querySelector(`[aria-controls="${id}"]`));
+      const back = opener && opener.isConnected && !inbox.el.contains(opener) ? opener : icon;
+      opener = null;
+      if (lost && back) back.focus();
+    }
     closed();
   }
 
@@ -89,7 +103,11 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     if (open) return;
     open = true;
     if (mobile) mobile.shell.sheet.open({ el: inbox.el, name: "Waiting for you", kind: "list" });
-    if (desk) desk.setOverlay(inbox.el, "drawer");
+    if (desk) {
+      const active = /** @type {HTMLElement | null} */ (document.activeElement);
+      opener = active && active !== document.body ? active : null;
+      desk.setOverlay(inbox.el, "drawer");
+    }
   }
 
   /** @param {InboxScreen} model */

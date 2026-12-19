@@ -25,16 +25,16 @@ export const LINES = [
   { id: "l9", time: "Today", kind: "summary", text: "Decisions agents took today: 2 reviews approved, 12 decided under a delegation" },
 ];
 
-const REQUEST = `#/p/${PROJECT.id}/request/12`;
+const ROUTE = `#/p/${PROJECT.id}`;
 
 /** The team channel beside the Feed on the computer, as the board writes it. */
 /** @type {TeamItem[]} */
 export const TEAM = [
   { kind: "person", parts: [{ mention: "Ada" }, " add the Pro plan to the pricing page, and ask ", { mention: "Clara" }, " for the cards in three sizes."], time: "10:02" },
   { kind: "agent", agent: "Reception", state: "idle", time: "10:02",
-    parts: ["I made ", { link: "one plan", href: REQUEST }, " for request #12, Add the pricing page: a task for Ada. Clara is not in the plan: it has no design task."] },
-  { kind: "system", text: "10:05 · plan approved", href: REQUEST },
-  { kind: "system", text: "10:12 · task done · Write the pricing copy", href: REQUEST },
+    parts: ["I made ", { link: "one plan", href: `${ROUTE}/decision/40` }, " for request #12, Add the pricing page: a task for Ada. Clara is not in the plan: it has no design task."] },
+  { kind: "system", text: "10:05 · plan approved", href: `${ROUTE}/chain/12` },
+  { kind: "system", text: "10:12 · task done · Write the pricing copy", href: `${ROUTE}/chain/12` },
   { kind: "person", parts: [{ mention: "Ada" }, " keep the price list to one line per plan."], time: "10:42", status: "queued" },
 ];
 
