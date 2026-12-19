@@ -53,6 +53,8 @@
 
 
 /* --- SCREEN-10 Audit screen --- */
+.wb-scr-overlay > .wb-scr-10-full { display: flex; justify-content: center; pointer-events: none; }
+.wb-scr-10-full > * { box-sizing: border-box; height: 100%; max-height: 100%; pointer-events: auto; }
 
 
 /* --- SCREEN-11 Timelapse --- */
