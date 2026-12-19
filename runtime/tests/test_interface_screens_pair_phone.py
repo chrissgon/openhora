@@ -199,3 +199,62 @@ def test_the_screen_module_composes_the_blocks_and_copies_none():
     assert text.startswith("// @ts-check")
     assert 'from "../blocks/dialog.js"' in text and 'from "../blocks/pairing.js"' in text and 'from "./frame.js"' in text
     assert "wb-blk" not in text and "fetch(" not in text
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-3) ------------------------------------------
+
+HOSTED = r"""
+import "@FAKE@";
+import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/pair_phone.js";
+import { CODE } from "@DEMO@/screen-pair_phone.js";
+import { dressDesk, dressPhone, agentLook } from "@DEMO@/screens-data.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const nested = (frame) => frame.el.querySelectorAll(".wb-scr-desk").length + frame.el.querySelectorAll(".wb-scr-phone").length;
+const out = {};
+for (const layout of ["desk", "phone"]) {
+  const calls = [];
+  const frame = layout === "desk" ? dressDesk(createDesktopFrame({ backdrop, agentLook })) : dressPhone(createPhoneFrame({ backdrop, agentLook }));
+  const before = { cls: frame.el.attrs.class, kids: frame.el.children.length };
+  const s = createScreen({ frame, handlers: { pair: { onClose: () => calls.push("close") } } });
+  const idle = frame.el.attrs.class === before.cls;
+  s.set({ code: { ...CODE, qr: [...CODE.qr] } });
+  const stage = frame.overlay.children[0];
+  const placed = { place: frame.overlay.attrs.class, holds: Boolean(stage) && stage.contains(s.dialog.el), cls: frame.el.attrs.class,
+    toastsStay: layout === "desk" ? frame.toasts.el.parent === frame.el : null };
+  // another screen of the host takes the overlay: taking the dialog away leaves it there, and takes the screen's classes away
+  const other = document.createElement("section");
+  frame.setOverlay(other, "dialog");
+  s.set(null);
+  const kept = { other: frame.overlay.children[0] === other, cls: frame.el.attrs.class === before.cls, calls: calls.slice() };
+  frame.setOverlay(null);
+  // shown again, then closed by the person: the caller hears it once, and the frame is as it was
+  s.set({ code: { ...CODE, qr: [...CODE.qr] } });
+  const again = frame.overlay.children[0] === stage;
+  s.dialog.close.click();
+  out[layout] = { same: s.frame === frame && s.el === frame.el, nested: nested(frame), idle, placed, kept, again, calls, empty: frame.overlay.hidden,
+    restored: frame.el.attrs.class === before.cls && frame.el.children.length === before.kids, shown: s.isShown() };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_given_a_frame_the_dialog_stands_in_its_overlay_and_leaves_the_frame_as_it_was(tmp_path):
+    out = node(tmp_path, HOSTED)
+    for layout in ("desk", "phone"):
+        o = out[layout]
+        assert o["same"] and o["nested"] == 0 and o["idle"], f"{layout}: given a frame, the screen builds none and marks nothing before it is shown"
+        assert o["placed"]["place"] == "wb-scr-overlay is-dialog" and o["placed"]["holds"], f"{layout}: the dialog stands in the host's overlay"
+        assert o["kept"] == {"other": True, "cls": True, "calls": []}, f"{layout}: set(null) leaves another screen's content and tells nothing"
+        assert o["again"] and o["calls"] == ["close"] and o["empty"] and o["restored"] and o["shown"] is False, f"{layout}: closed by the person, told once"
+    desk, phone = out["desk"]["placed"], out["phone"]["placed"]
+    assert desk["cls"].split()[-3:] == ["wb-scr-22-root", "wb-scr-22-desk", "wb-scr-22-lift"], "on a computer the host's toasts are lifted over the dim"
+    assert desk["toastsStay"] is True, "the host's toasts are not moved out of its frame"
+    assert phone["cls"].split()[-2:] == ["wb-scr-22-root", "wb-scr-22-phone"]
+
+
+def test_the_hosts_toasts_are_lifted_over_the_dim_in_place():
+    text = CSS.read_text(encoding="utf-8")
+    assert '.wb-scr-22-lift > [aria-label="Decisions waiting"] { z-index: 8; }' in text, "above the dialog place (z-index 7) of the frame's overlay"
+    assert ".wb-scr-overlay.is-dialog { z-index: 7;" in text

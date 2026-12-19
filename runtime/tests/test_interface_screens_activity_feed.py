@@ -273,3 +273,79 @@ def test_its_stylesheet_section_is_one_line_rules_in_its_namespace_with_tokens_o
         assert ".wb-blk" not in line
         for colour in re.findall(r"(?:color|background-color|border[a-z-]*):\s*([^;]+);", line):
             assert "var(--" in colour or colour.strip() in ("transparent", "none", "0"), f"a colour that is not a token: {line!r}"
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-3) ------------------------------------------
+
+HOSTED = r"""
+import "@FAKE@";
+import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/activity_feed.js";
+import { MODEL, LINES } from "@DEMO@/screen-activity_feed.js";
+import { CHROME, dressDesk, dressPhone, agentLook } from "@DEMO@/screens-data.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const nested = (frame) => frame.el.querySelectorAll(".wb-scr-desk").length + frame.el.querySelectorAll(".wb-scr-phone").length;
+const selected = (frame) => frame.panel.tabs.tabs.filter((t) => t.attrs["aria-selected"] === "true").map((t) => t.attrs["data-tab"]);
+const decision = LINES.find((l) => l.kind === "decision");
+
+// a computer: the host's own bottom panel, opened on its Feed tab; a line the host's panel hears is routed through openLine
+const calls = [];
+let s = null;
+const desk = createDesktopFrame({ backdrop, agentLook, handlers: { panel: { onOpenLine: (id) => s.openLine(id) } } });
+dressDesk(desk);
+s = createScreen({ frame: desk, handlers: { onOpen: (target, line) => calls.push([target, line.id]), onClose: () => calls.push("close") } });
+const before = desk.el.classList.contains("is-panel-open");
+s.set(MODEL);
+const placed = { same: s.frame === desk && s.el === desk.el, nested: nested(desk), open: desk.el.classList.contains("is-panel-open"), tab: selected(desk),
+  lines: desk.panel.el.textContent.includes(LINES[0].text) };
+s.openLine(decision.id);
+const routed = calls.slice();
+// another screen of the host opens the panel on Team: taking the feed away leaves it so
+desk.panel.set({ ...CHROME.panel, view: "open", tab: "team" });
+s.set(null);
+const kept = { open: desk.el.classList.contains("is-panel-open"), tab: selected(desk) };
+s.set(MODEL);
+s.set(null);
+const closed = { open: desk.el.classList.contains("is-panel-open"), tab: selected(desk), calls: calls.slice() };
+
+// a phone: the Feed column in the host's sheet at half
+const pcalls = [];
+const phone = createPhoneFrame({ backdrop, agentLook });
+dressPhone(phone);
+const p = createScreen({ frame: phone, handlers: { onClose: () => pcalls.push("close") } });
+const sheet = phone.shell.sheet;
+const holding = () => (sheet.content() || { el: null }).el;
+p.set(MODEL);
+const pplaced = { same: p.frame === phone && p.el === phone.el, nested: nested(phone), holds: holding() === p.column.el, position: sheet.position(),
+  calls: pcalls.slice() };
+const other = document.createElement("section");
+sheet.open({ el: other, name: "Other", kind: "panel" });
+sheet.close();
+const othersClose = pcalls.slice();
+sheet.open({ el: other, name: "Other", kind: "panel" });
+p.set(null);
+const pkept = holding() === other;
+p.set(MODEL);
+const again = holding() === p.column.el;
+sheet.close();
+const byPerson = { calls: pcalls.slice(), empty: holding() === null };
+p.set(MODEL);
+p.set(null);
+const quiet = { calls: pcalls.slice(), empty: holding() === null };
+console.log(JSON.stringify({ before, placed, routed, kept, closed, pplaced, othersClose, pkept, again, byPerson, quiet, decision: decision.id }));
+"""
+
+
+@needs_node
+def test_given_a_frame_the_feed_opens_the_frames_own_panel_or_stands_in_its_sheet(tmp_path):
+    out = node(tmp_path, HOSTED)
+    assert out["before"] is False
+    assert out["placed"] == {"same": True, "nested": 0, "open": True, "tab": ["feed"], "lines": True}, "the host's panel, open on Feed, no frame of its own"
+    assert out["routed"] == [["decision", out["decision"]]], "a line the host's panel hears is routed to what it opens"
+    assert out["kept"] == {"open": True, "tab": ["team"]}, "taking the feed away leaves the panel another screen opened on Team"
+    assert out["closed"]["open"] is False and out["closed"]["tab"] == ["feed"], "taking the feed away puts the panel back to its line"
+    assert "close" not in out["closed"]["calls"], "on a computer the panel's handle is the host's: set(null) tells nothing"
+    assert out["pplaced"] == {"same": True, "nested": 0, "holds": True, "position": "half", "calls": []}, "on the phone the column stands in the sheet at half"
+    assert out["othersClose"] == [] and out["pkept"], "another screen's content in the sheet is never this screen's to close or take away"
+    assert out["again"] and out["byPerson"] == {"calls": ["close"], "empty": True}, "the sheet going down with the column tells the caller once"
+    assert out["quiet"] == {"calls": ["close"], "empty": True}, "set(null) takes the column away and tells nothing"

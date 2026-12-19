@@ -4,10 +4,13 @@
 // phone. The top bar keeps its inbox inside itself, so the screen does not move it: it puts its own empty box of the icon's size over the icon, lit by the
 // block's spotlight (the ring dims everything else, and the real icon shows through the hole), and hangs the bubble under it. The screen keeps no step of
 // its own and writes nothing: Back, Next, Finish and Close call the handlers, and the caller draws the next step, or ends the tour with `tour: null`.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the spotlight and the bubble stand in that
+// frame's overlay, the frame's handlers stay the host's, and the chrome's parts are drawn only from the parts the model gives. Ending the tour takes away
+// only what the screen put there: the spot, while the overlay still holds it, and the frame's class of a running tour.
 
 import { h } from "../dom.js";
 import { createTour, spotlight } from "../blocks/tour.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf } from "./frame.js";
 
 /**
  * One step of the tour. `target` is the element the step lights: the boards draw the inbox icon (step 2 of 5).
@@ -39,13 +42,18 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 const none = () => {};
 
 /**
- * @param {{ layout: import("./frame.js").Layout, backdrop: import("./frame.js").Backdrop, handlers?: GuidedTourHandlers, agentLook?: import("./frame.js").LookOf }} options
+ * `frame`, when given, is the host's frame the tour runs over (its layout is the frame's; `backdrop` and the frame's handlers are then not used); without it
+ * the screen builds its own over `backdrop`.
+ * @param {{ layout?: import("./frame.js").Layout, backdrop?: import("./frame.js").Backdrop, handlers?: GuidedTourHandlers, agentLook?: import("./frame.js").LookOf,
+ *   frame?: import("./frame.js").Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
-  const phone = layout === "phone";
-  const desk = phone ? null : createDesktopFrame({ backdrop, handlers, agentLook });
-  const mobile = phone ? createPhoneFrame({ backdrop, handlers, agentLook }) : null;
-  const frame = /** @type {NonNullable<typeof desk> | NonNullable<typeof mobile>} */ (desk || mobile);
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
+  const built = host || (layout === "phone" ? createPhoneFrame({ backdrop: backdropOf(backdrop), handlers, agentLook })
+    : createDesktopFrame({ backdrop: backdropOf(backdrop), handlers, agentLook }));
+  const phone = "shell" in built;
+  const desk = "shell" in built ? null : built;
+  const mobile = "shell" in built ? built : null;
+  const frame = built;
 
   const tour = createTour({ onBack: none, onNext: none, onFinish: none, onClose: none, ...handlers.tour });
   // on the phone the bubble takes the screen's width less the gutters, so it is moved along the icon to the column's right gutter
@@ -79,15 +87,15 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     frame.el.classList.toggle("wb-scr-25-on", Boolean(step));
     if (!step) {
       shown = null;
-      frame.setOverlay(null);
+      if (frame.overlay.children[0] === spot) frame.setOverlay(null);
       return;
     }
     tour.set({ step: step.step, count: step.count, text: step.text, side: phone ? "below" : "below-end", phone });
-    const starts = !shown;
-    const opened = !shown || shown.step !== step.step;
+    // the spot goes into the overlay once, when the tour starts (or again if another screen of a host was given the overlay meanwhile): placing it again
+    // would take it out of the page and back, and drop the focus of a keyboard user on Back, Next or Close whenever the chrome changes under the same step
+    const starts = !shown || frame.overlay.children[0] !== spot;
+    const opened = starts || !shown || shown.step !== step.step;
     shown = step;
-    // the spot goes into the overlay once, when the tour starts: placing it again would take it out of the page and back, and drop the focus of a
-    // keyboard user on Back, Next or Close whenever the chrome changes under the same step
     if (starts) frame.setOverlay(spot, "free");
     // a step that opens moves the focus into the bubble, on its text
     if (opened) tour.focusText();

@@ -6,11 +6,15 @@
 // Each line opens what it names: a doing-now line, a task or a request its detail (SCREEN-8), a decision its card (SCREEN-5), a message between agents the
 // chain (SCREEN-9), and the day's summary the decisions agents took that day (SCREEN-28, FLOW-34). The screen draws and calls its handlers: it reaches no
 // service and holds nothing but the model it was last given.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: on a computer it opens that frame's own bottom
+// panel on its Feed tab (the panel's handlers stay the host's, which routes a chosen line through `openLine`); on a phone the Feed column stands in that
+// frame's sheet at half. `set(null)` takes away only what the screen put there: the panel back to its line while it still stands open on Feed, the column
+// out of the sheet while the sheet still holds it.
 
 import { h } from "../dom.js";
 import { createTabs, createFeedColumn, newPill, FEED_WORDS } from "../blocks/feed.js";
 import { syncChildren, keepFocus } from "../blocks/children.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast } from "./frame.js";
 
 /** @typedef {import("../blocks/feed-model.js").FeedLine} FeedLine */
 /** @typedef {import("../blocks/feed.js").FeedModel} FeedModel */
@@ -18,6 +22,7 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 /** @typedef {import("./frame.js").Backdrop} Backdrop */
 /** @typedef {import("./frame.js").LookOf} LookOf */
 /** @typedef {import("./frame.js").FrameHandlers} FrameHandlers */
+/** @typedef {import("./frame.js").Frame} Frame */
 
 /**
  * What a line opens: the request and task detail (SCREEN-8), the decision card (SCREEN-5), the chain audit (SCREEN-9) or the decisions agents took on the
@@ -31,8 +36,9 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  */
 
 /**
- * The frame's handlers, and `onOpen`, told what a line opens when it is chosen (the panel's own `onOpenLine` is called too, with the line's id).
- * @typedef {FrameHandlers & { onOpen?: (target: LineTarget, line: FeedLine) => void }} ScreenHandlers
+ * The frame's handlers, and `onOpen`, told what a line opens when it is chosen (the panel's own `onOpenLine` is called too, with the line's id). In a host's
+ * frame, `onClose` hears the person close the feed on the phone (the sheet went down with the column); on a computer the panel's handle is the host's.
+ * @typedef {FrameHandlers & { onOpen?: (target: LineTarget, line: FeedLine) => void, onClose?: () => void }} ScreenHandlers
  */
 
 /** What each kind of line opens, as the boards link them. */
@@ -109,7 +115,7 @@ export function createDeskScreen({ backdrop, handlers = {}, agentLook }) {
     if (frame.panel) frame.panel.set({ view: "open", tab: "feed", newCount: next.newCount, feed: next.feed, team: next.team });
     frame.setPanel("open");
   }
-  return { el, set, frame };
+  return { el, set, frame, openLine: route.open };
 }
 
 /**
@@ -133,14 +139,80 @@ export function createPhoneScreen({ backdrop, handlers = {}, agentLook }) {
     if (frame.panel) frame.panel.set({ view: "closed", tab: "feed", newCount: next.newCount, feed: next.feed, team: next.team });
     column.set(next);
   }
-  return { el, set, frame, column };
+  return { el, set, frame, column, openLine: route.open };
+}
+
+/**
+ * Whether a computer frame's bottom panel stands open on `tab` now: what a screen hosted in it opened, and has not been changed by another since.
+ * @param {ReturnType<typeof createDesktopFrame>} frame
+ * @param {string} tab
+ */
+function panelOn(frame, tab) {
+  if (!frame.panel || !frame.el.classList.contains("is-panel-open")) return false;
+  return frame.panel.tabs.tabs.some((t) => t.getAttribute("data-tab") === tab && t.getAttribute("aria-selected") === "true");
+}
+
+/**
+ * SCREEN-6 in a host's frame: on a computer the frame's own bottom panel opened on its Feed tab, on a phone the Feed column in the frame's sheet at half.
+ * `set(null)` takes away only what the screen put there, and tells no handler; the sheet going down with the column tells `onClose`.
+ * @param {{ frame: Frame, handlers?: ScreenHandlers, agentLook?: LookOf }} options
+ */
+export function createHostedScreen({ frame, handlers = {}, agentLook }) {
+  /** @type {ActivityFeedModel | null} */
+  let model = null;
+  const route = routed(handlers, () => model);
+  if (!("shell" in frame)) {
+    const desk = frame;
+    /** @param {ActivityFeedModel | null} next */
+    const set = (next) => {
+      const was = model;
+      model = next;
+      if (!desk.panel) return;
+      if (next) {
+        desk.panel.set({ view: "open", tab: "feed", newCount: next.newCount, feed: next.feed, team: next.team });
+        desk.setPanel("open");
+      } else if (was && panelOn(desk, "feed")) {
+        desk.panel.set({ view: "closed", tab: "feed", newCount: was.newCount, feed: was.feed, team: was.team });
+        desk.setPanel("closed");
+      }
+    };
+    return { el: desk.el, set, frame: desk, column: null, openLine: route.open };
+  }
+  const phone = frame;
+  const column = createPhoneColumn({ onTab: none, onJumpNew: none, onDay: none, onSearch: none, onBackToToday: none, onRetry: none, onCopy: none, ...handlers.panel,
+    onOpenLine: route.open, agentLook });
+  let quiet = false;
+  // the sheet went down (its handle, a drag, Escape): the caller hears it once, when the sheet held this column
+  phone.onSheetClose(() => {
+    if (!model || !heldLast(phone, column.el)) return;
+    model = null;
+    if (!quiet && handlers.onClose) handlers.onClose();
+  });
+  /** @param {ActivityFeedModel | null} next */
+  function set(next) {
+    if (!next) {
+      const held = shows(phone, column.el);
+      quiet = true;
+      try { if (held) phone.shell.sheet.close(); } finally { quiet = false; }
+      model = null;
+      return;
+    }
+    model = next;
+    column.set(next);
+    // put in the sheet when it opens, and again if another screen of the host was given the sheet meanwhile
+    if (!shows(phone, column.el)) phone.shell.sheet.open({ el: column.el, name: FEED_WORDS.feedColumn, kind: "feed" });
+  }
+  return { el: phone.el, set, frame: phone, column, openLine: route.open };
 }
 
 /**
  * SCREEN-6. `layout` picks the board: "desk" the computer's frame with the bottom panel open (createDeskScreen), "phone" the phone shell with the sheet at
- * half (createPhoneScreen).
- * @param {{ layout: "desk" | "phone", backdrop: Backdrop, handlers?: ScreenHandlers, agentLook?: LookOf }} options
+ * half (createPhoneScreen). `frame`, when given, is the host's frame the feed opens in (createHostedScreen; its layout is the frame's, and `backdrop` is not
+ * used).
+ * @param {{ layout?: "desk" | "phone", backdrop?: Backdrop, handlers?: ScreenHandlers, agentLook?: LookOf, frame?: Frame }} options
  */
-export function createScreen({ layout, ...options }) {
-  return layout === "phone" ? createPhoneScreen(options) : createDeskScreen(options);
+export function createScreen({ layout = "desk", backdrop, frame, ...options }) {
+  if (frame) return createHostedScreen({ frame, ...options });
+  const own = { backdrop: backdropOf(backdrop), ...options };
+  return layout === "phone" ? createPhoneScreen(own) : createDeskScreen(own);
 }

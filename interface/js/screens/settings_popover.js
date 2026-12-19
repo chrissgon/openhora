@@ -7,15 +7,20 @@
 // The popover holds Colour mode, Bubbles and Day and night (three choices each), Sound and Seasons and holidays (two switches) and the Pair a phone link.
 // The screen draws and calls its handlers: it reaches no service and stores nothing. A choice is shown by the block at once and told to `onChange`; the
 // caller keeps it and sets the screen again.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none. On a computer it opens and closes that
+// frame's top bar popover, whose handlers are the host's (`onSettingsChange`, `pairHref`, `onForgetToken`, given when the host built the frame). On a phone
+// the settings block stands in that frame's overlay, and the icon bar's Settings button is the host's: its handler calls `toggle()`. Closing takes away
+// only what the screen opened.
 
 import { createSettings } from "../blocks/settings.js";
 import { h } from "../dom.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf } from "./frame.js";
 
 /** @typedef {import("../blocks/settings.js").SettingsValues} SettingsValues */
 /** @typedef {Parameters<ReturnType<typeof import("../blocks/topbar.js").createTopBar>["set"]>[0]} TopModel */
 /** @typedef {Parameters<ReturnType<typeof import("../blocks/phone-shell.js").createPhoneShell>["set"]>[0]} PhoneModel */
 /** @typedef {import("./frame.js").FrameHandlers} FrameHandlers */
+/** @typedef {import("./frame.js").Frame} Frame */
 
 /**
  * The screen's model: whether the popover is open, and the values it shows. On a computer the values are drawn through the top bar, so the bar's model is
@@ -38,27 +43,31 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 const none = () => {};
 
 /**
- * @param {{ layout: "desk" | "phone", backdrop: import("./frame.js").Backdrop, handlers?: SettingsScreenHandlers, agentLook?: import("./frame.js").LookOf }} options
+ * `frame`, when given, is the host's frame the popover opens in (its layout is the frame's; `backdrop` and `handlers.frame` are then not used, and on a
+ * computer neither are `onChange`, `pairHref`, `onForgetToken` and `outsideClose`, which are the host's top bar's).
+ * @param {{ layout?: "desk" | "phone", backdrop?: import("./frame.js").Backdrop, handlers?: SettingsScreenHandlers, agentLook?: import("./frame.js").LookOf,
+ *   frame?: Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   const { onChange = none, pairHref = "#", onForgetToken = none, onOpenChange = none, outsideClose = true } = handlers;
   const frameHandlers = handlers.frame || {};
-  return layout === "phone"
-    ? phoneScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, onForgetToken, onOpenChange, outsideClose })
-    : deskScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, onForgetToken, onOpenChange, outsideClose });
+  const options = { backdrop, frameHandlers, agentLook, onChange, pairHref, onForgetToken, onOpenChange, outsideClose };
+  if (host) return "shell" in host ? phoneScreen({ ...options, host }) : deskScreen({ ...options, host });
+  return layout === "phone" ? phoneScreen(options) : deskScreen(options);
 }
 
 /**
  * The computer: the top bar's own popover, opened by its Settings button. The bar opens and closes it by itself (Settings, Escape, a press outside, another
  * popover opened) and has no handler for it, so the screen watches the Settings button's `aria-expanded` and tells `onOpenChange` of a change it did not
- * make through `set`.
- * @param {{ backdrop: import("./frame.js").Backdrop, frameHandlers: FrameHandlers, agentLook?: import("./frame.js").LookOf, onChange: (key: string, value: string | boolean) => void,
- *   pairHref: string, onForgetToken: () => void, onOpenChange: (open: boolean) => void, outsideClose: boolean }} options
+ * make through `set`. In a host's frame (`host`) the bar is the host's, with the handlers the host gave it.
+ * @param {{ backdrop?: import("./frame.js").Backdrop, frameHandlers: FrameHandlers, agentLook?: import("./frame.js").LookOf, onChange: (key: string, value: string | boolean) => void,
+ *   pairHref: string, onForgetToken: () => void, onOpenChange: (open: boolean) => void, outsideClose: boolean, host?: ReturnType<typeof createDesktopFrame> }} options
  */
-function deskScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, onForgetToken, onOpenChange, outsideClose }) {
+function deskScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, onForgetToken, onOpenChange, outsideClose, host }) {
   const top = { ...frameHandlers.top, onSettingsChange: onChange, pairHref, onForgetToken, outsideClose };
-  const frame = createDesktopFrame({ backdrop, handlers: { ...frameHandlers, top }, agentLook });
-  const bar = /** @type {NonNullable<typeof frame.top>} */ (frame.top);
+  const frame = host || createDesktopFrame({ backdrop: backdropOf(backdrop), handlers: { ...frameHandlers, top }, agentLook });
+  if (!frame.top) throw new Error("the settings popover is the top bar's: the frame has no top bar");
+  const bar = frame.top;
   /** @type {TopModel | null} */
   let topModel = null;
 
@@ -90,14 +99,15 @@ function deskScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, on
 }
 
 /**
- * The phone: the settings block under the icon bar, opened and closed by the bar's Settings button, Escape or a press outside.
- * @param {{ backdrop: import("./frame.js").Backdrop, frameHandlers: FrameHandlers, agentLook?: import("./frame.js").LookOf, onChange: (key: string, value: string | boolean) => void,
- *   pairHref: string, onForgetToken: () => void, onOpenChange: (open: boolean) => void, outsideClose: boolean }} options
+ * The phone: the settings block under the icon bar, opened and closed by the bar's Settings button, Escape or a press outside. In a host's frame (`host`)
+ * the Settings button is the host's: its handler calls `toggle()`, which does what the button does in the screen's own frame.
+ * @param {{ backdrop?: import("./frame.js").Backdrop, frameHandlers: FrameHandlers, agentLook?: import("./frame.js").LookOf, onChange: (key: string, value: string | boolean) => void,
+ *   pairHref: string, onForgetToken: () => void, onOpenChange: (open: boolean) => void, outsideClose: boolean, host?: ReturnType<typeof createPhoneFrame> }} options
  */
-function phoneScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, onForgetToken, onOpenChange, outsideClose }) {
+function phoneScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, onForgetToken, onOpenChange, outsideClose, host }) {
   const own = frameHandlers.phone || {};
-  const phone = { ...own, onSettings() { show(!open, true); if (own.onSettings) own.onSettings(); } };
-  const frame = createPhoneFrame({ backdrop, handlers: { ...frameHandlers, phone }, agentLook });
+  const phone = { ...own, onSettings() { toggle(); if (own.onSettings) own.onSettings(); } };
+  const frame = host || createPhoneFrame({ backdrop: backdropOf(backdrop), handlers: { ...frameHandlers, phone }, agentLook });
   const settings = createSettings({ onChange, pairHref, onForgetToken });
   const pop = h("div", { class: "wb-scr-21-ppop" }, settings.el);
   let open = false;
@@ -122,7 +132,8 @@ function phoneScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, o
     if (next === open) return;
     open = next;
     settings.el.hidden = !open;   // the block opens hidden: its opener shows it, as the top bar does on a computer
-    frame.setOverlay(open ? pop : null, "free");
+    // closed, the overlay is emptied only while it still holds the popover (in a host's frame another screen may have opened something there since)
+    if (open) frame.setOverlay(pop, "free"); else if (frame.overlay.children[0] === pop) frame.setOverlay(null);
     if (phoneModel) frame.shell.set({ ...phoneModel, settingsOpen: open });
     if (told) { if (open) settings.focusFirst(); onOpenChange(open); }
   }
@@ -135,5 +146,10 @@ function phoneScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, o
     show(model.open);
   }
 
-  return { el: frame.el, set, frame, isOpen: () => open };
+  /** The Settings button's press: open or close the popover, the focus going into it, and `onOpenChange` told. */
+  function toggle() {
+    show(!open, true);
+  }
+
+  return { el: frame.el, set, frame, isOpen: () => open, toggle };
 }

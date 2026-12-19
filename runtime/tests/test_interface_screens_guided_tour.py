@@ -192,3 +192,50 @@ def test_the_spotlight_stands_on_the_inbox_icon_and_dims_everything_but_the_toas
     assert ".wb-scr-25-hole { display: block; width: var(--wb-control-h); height: var(--wb-control-h); }" in body, "the box is the icon's size"
     assert ".wb-scr-25-spot .is-focus { outline: 2px solid var(--pui-theme); outline-offset: 2px; }" in body, \
         "the still focus ring s25-c draws on the bubble's text, which the screens page shows (the gallery's own rule is scoped to its cells)"
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-3) ------------------------------------------
+
+HOSTED = r"""
+import "@FAKE@";
+import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/guided_tour.js";
+import { STEP } from "@DEMO@/screen-guided_tour.js";
+import { dressDesk, dressPhone, agentLook } from "@DEMO@/screens-data.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const nested = (frame) => frame.el.querySelectorAll(".wb-scr-desk").length + frame.el.querySelectorAll(".wb-scr-phone").length;
+const out = {};
+for (const layout of ["desk", "phone"]) {
+  const calls = [];
+  const frame = layout === "desk" ? dressDesk(createDesktopFrame({ backdrop, agentLook })) : dressPhone(createPhoneFrame({ backdrop, agentLook }));
+  const before = frame.el.attrs.class;
+  const s = createScreen({ frame, handlers: { tour: { onClose: () => calls.push("close") } } });
+  s.set({ tour: STEP });
+  const spot = frame.overlay.children[0];
+  const placed = { spot: spot ? spot.attrs.class : null, place: frame.overlay.attrs.class, bubble: Boolean(spot) && spot.contains(s.tour.el),
+    on: frame.el.classList.contains("wb-scr-25-on") };
+  // another screen of the host takes the overlay: ending the tour leaves it there, and takes the tour's class away
+  const other = document.createElement("section");
+  frame.setOverlay(other, "dialog");
+  s.set({ tour: null });
+  const kept = { other: frame.overlay.children[0] === other, on: frame.el.classList.contains("wb-scr-25-on") };
+  frame.setOverlay(null);
+  s.set({ tour: STEP });
+  const again = frame.overlay.children[0] === spot;
+  s.set({ tour: null });
+  out[layout] = { same: s.frame === frame && s.el === frame.el, nested: nested(frame), placed, kept, again, empty: frame.overlay.hidden,
+    restored: frame.el.attrs.class === before, calls };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_given_a_frame_the_tour_stands_in_its_overlay_and_ends_without_taking_another_screens(tmp_path):
+    out = node(tmp_path, HOSTED)
+    for layout, spot in (("desk", "wb-scr-25-spot is-desk"), ("phone", "wb-scr-25-spot is-phone")):
+        o = out[layout]
+        assert o["same"] and o["nested"] == 0, f"{layout}: given a frame, the screen builds none and returns the frame it was given"
+        assert o["placed"] == {"spot": spot, "place": "wb-scr-overlay is-free", "bubble": True, "on": True}, f"{layout}: the spot and bubble in the overlay"
+        assert o["kept"] == {"other": True, "on": False}, f"{layout}: ending the tour leaves another screen's content in the overlay"
+        assert o["again"] and o["empty"] and o["restored"] and o["calls"] == [], f"{layout}: started again it stands there again; ended, the frame is as it was"
