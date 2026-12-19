@@ -22,6 +22,7 @@ import { ub12 } from "./gallery-replay_tab.js";
 import { ub13 } from "./gallery-guide_tour.js";
 import { EDITOR_TOOLS } from "./gallery-editor_tools.js";
 import { drawDecisionCard } from "./gallery-decision_card.js";
+import { UB16 } from "./gallery-task_detail.js";
 
 /** One state: a figure with its caption and the block inside an element of class wb-blk. */
 function cell(state, caption, ...content) {
@@ -295,6 +296,7 @@ const BLOCKS = [
   { id: "ub-12", title: "UB-12 · Replay tab", draw: ub12 },
   { id: "ub-13", title: "UB-13 · Guide and tour", draw: ub13 },
   { id: "ub-15", title: "UB-15 · Decision card", draw: (col) => drawDecisionCard(col, cell) },
+  UB16,
 ];
 BLOCKS.push(EDITOR_TOOLS);
 

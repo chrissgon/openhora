@@ -17,6 +17,7 @@ export const ICONS = Object.freeze([
   "arrow-left", "arrow-right", "rotate-ccw", "upload",
   "compass",   // UB-13 (its arrow-right is listed above)
   "grid-3x3", "redo-2", "rotate-cw", "undo-2",   // UB-14 (its arrow-left, search and trash-2 are listed above)
+  "undo",   // UB-16 (its arrow-left and circle-x are listed above)
 ]);
 
 /** An icon of `name` at `size` pixels (12, 14, 16 or 18). */

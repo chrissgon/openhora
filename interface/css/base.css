@@ -261,6 +261,7 @@ code, .mono {
 .wb-icon-redo-2 { -webkit-mask-image: url("../icons/redo-2.svg"); mask-image: url("../icons/redo-2.svg"); }
 .wb-icon-rotate-cw { -webkit-mask-image: url("../icons/rotate-cw.svg"); mask-image: url("../icons/rotate-cw.svg"); }
 .wb-icon-undo-2 { -webkit-mask-image: url("../icons/undo-2.svg"); mask-image: url("../icons/undo-2.svg"); }
+.wb-icon-undo { -webkit-mask-image: url("../icons/undo.svg"); mask-image: url("../icons/undo.svg"); }
 
 .wb-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background-color: var(--pui-muted); }
 .wb-dot.is-running { background-color: var(--pui-theme); }
