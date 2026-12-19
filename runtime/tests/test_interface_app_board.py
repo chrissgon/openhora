@@ -1,0 +1,195 @@
+"""Tests of the room board (package C-5 of the new interface): its model (`interface/js/app/models/board.js`) and its mount
+(`interface/js/app/mount/board.js`) over SCREEN-15, `screens/room_board.js` (FLOW-25).
+
+The model is pure, so it runs under Node over the demo fixtures' `status` and `agents` (`interface/demo/fixtures/`). Every room, title and count a case
+checks is worked out here in Python from those files, never typed (the plan's section 6, rule 3b): a room is the Reception or an agent's area, a task
+is in the room of its agent, a waiting row is an open decision of an agent of the room. "Done (today)" is never drawn: `status` gives no time of a
+task's state change (G-22). The mount runs under Node in a frame built by `frame.js`, with the shared fake read cache and client of
+test_interface_app_detail.py: a row opens its card or its task's route and the board sends nothing. Last, the shell opens a board's route.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_board.py
+"""
+from __future__ import annotations
+
+import copy
+import json
+
+from test_interface_app_detail import AGENTS, PID, PLANNING, STATUS, fixture, node, prelude, shown
+from test_interface_blocks import needs_node
+
+TURN_REASONS = ["agent at max_parallel", "project at max_running", "artifact in use", "a code task of the request runs", "could not start, tried again shortly"]
+
+
+def area(agent: str | None) -> tuple[str, str]:
+    """The room key and name of an agent, as `models/chrome.js` `areaOf` gives them."""
+    name = agent or PLANNING
+    if name == PLANNING:
+        return "reception", "Reception"
+    row = next((a for a in AGENTS["agents"] if a["name"] == name), {"name": name})
+    key = row.get("pack") or row["name"]
+    words = key.replace("-", " ").replace("_", " ").strip()
+    return key, words[:1].upper() + words[1:]
+
+
+def rooms() -> list[tuple[str, str]]:
+    """Every room of the fixture: the Reception, then each agent's area once."""
+    out = [("reception", "Reception")]
+    for agent in AGENTS["agents"]:
+        if area(agent["name"]) not in out:
+            out.append(area(agent["name"]))
+    return out
+
+
+def expected(key: str, status: dict) -> dict:
+    """The board of room `key`, worked out from `status` by the model's rules."""
+    decisions = [d for d in status["pending"] if area(d.get("agent"))[0] == key]
+    waiting_tasks = {d.get("task_id") for d in decisions}
+    held = {h["task_id"]: h for h in status.get("held", [])}
+    todo, doing = [], []
+    for request in status["requests"]:
+        for task in request["tasks"]:
+            if area(task.get("agent"))[0] != key:
+                continue
+            row = {"id": f"task:{task['id']}", "title": task["title"], "agent": shown(task.get("agent")), "state": task["state"]}
+            if task["state"] == "running" or (task["state"] == "waiting" and task["id"] not in waiting_tasks):
+                doing.append(dict(row, state="waiting for you") if task["state"] == "waiting" else row)
+            elif task["state"] in ("ready", "planned", "requested", "blocked", "failed"):
+                hold = held.get(task["id"])
+                if hold and hold["reason"] not in TURN_REASONS and hold.get("next"):
+                    row["held"] = {"reason": hold["reason"], "command": hold["next"]}
+                todo.append(row)
+    waiting = [{"id": f"decision:{d['id']}", "title": d["title"], "agent": shown(d.get("agent")), "state": "waiting for you", "extra": f"waits for you: {d['kind']}"}
+               for d in decisions]
+    return {"state": "ready", "room": dict(rooms())[key], "waiting": waiting, "todo": todo, "doing": doing, "done": []}
+
+
+@needs_node
+def test_every_room_of_the_fixture_gets_its_waiting_rows_to_do_and_in_progress_and_no_done_today(tmp_path):
+    out = node(tmp_path, r"""
+import { boardOf } from "@JS@/app/models/board.js";
+const STATUS = """ + json.dumps(STATUS) + r""";
+const AGENTS = """ + json.dumps(AGENTS) + r""";
+const KEYS = """ + json.dumps([k for k, _ in rooms()]) + r""";
+console.log(JSON.stringify(Object.fromEntries(KEYS.map((k) => [k, boardOf({ id: k, status: STATUS, agents: AGENTS })]))));
+""")
+    for key, _ in rooms():
+        assert out[key] == expected(key, STATUS), key
+    assert any(out[k]["waiting"] for k, _ in rooms()) and any(out[k]["doing"] for k, _ in rooms()), "the fixture fills both columns somewhere"
+
+
+@needs_node
+def test_a_held_row_carries_its_command_a_turn_only_waits_and_a_reason_with_no_command_stands_on_its_row(tmp_path):
+    status = copy.deepcopy(STATUS)
+    ready = []
+    for request in status["requests"]:
+        for task in request["tasks"]:
+            if task["state"] in ("planned", "running") and len(ready) < 3:
+                task["state"] = "ready"
+                ready.append(task)
+    assert len(ready) == 3, "the fixture has three tasks to make ready"
+    status["held"] = [
+        {"task_id": ready[0]["id"], "agent": ready[0]["agent"], "reason": "dispatch off", "next": "the run-next command", "commands": []},
+        {"task_id": ready[1]["id"], "agent": ready[1]["agent"], "reason": TURN_REASONS[0], "next": None, "commands": []},
+        {"task_id": ready[2]["id"], "agent": ready[2]["agent"], "reason": "stopped", "next": None, "commands": []},
+    ]
+    out = node(tmp_path, r"""
+import { boardOf } from "@JS@/app/models/board.js";
+const STATUS = """ + json.dumps(status) + r""";
+const AGENTS = """ + json.dumps(AGENTS) + r""";
+const KEYS = """ + json.dumps([k for k, _ in rooms()]) + r""";
+console.log(JSON.stringify(KEYS.flatMap((k) => boardOf({ id: k, status: STATUS, agents: AGENTS }).todo)));
+""")
+    rows = {r["id"]: r for r in out}
+    assert rows[f"task:{ready[0]['id']}"]["held"] == {"reason": "dispatch off", "command": "the run-next command"}
+    assert "held" not in rows[f"task:{ready[1]['id']}"] and "extra" not in rows[f"task:{ready[1]['id']}"], "a task that waits its turn is not held (REQ-42)"
+    assert "held" not in rows[f"task:{ready[2]['id']}"] and rows[f"task:{ready[2]['id']}"]["extra"] == "held: stopped", "no command to copy: the reason alone"
+
+
+@needs_node
+def test_a_room_no_agent_stands_in_a_failed_read_and_a_board_not_read_yet(tmp_path):
+    taken = {k for k, _ in rooms()}
+    unknown = next(f"room-{n}" for n in range(100) if f"room-{n}" not in taken)
+    out = node(tmp_path, r"""
+import { boardOf, rowTarget } from "@JS@/app/models/board.js";
+const STATUS = """ + json.dumps(STATUS) + r""";
+const AGENTS = """ + json.dumps(AGENTS) + r""";
+const lost = { status: 0, word: "network", message: "The service could not be reached. Is it still running?", next: null };
+console.log(JSON.stringify({ unknown: boardOf({ id: """ + json.dumps(unknown) + r""", status: STATUS, agents: AGENTS }),
+  failed: boardOf({ id: "reception", status: null, agents: AGENTS, errors: [lost, null] }), waiting: boardOf({ id: "reception", status: null, agents: AGENTS }),
+  targets: ["decision:7", "task:12", "task:x", "12", "decision:1234567890"].map(rowTarget) }));
+""")
+    assert out["unknown"] == {"state": "error", "room": unknown, "error": f'This project has no room "{unknown}".'}
+    assert out["failed"] == {"state": "error", "room": "Reception", "error": "The service could not be reached. Is it still running?"}
+    assert out["waiting"] is None, "nothing is drawn before both reads answered"
+    assert out["targets"] == [{"kind": "card", "decision": 7}, {"kind": "task", "task": 12}, None, None, None]
+
+
+@needs_node
+def test_the_mount_opens_the_board_in_the_drawer_and_a_row_opens_its_card_or_its_task(tmp_path):
+    key = next(k for k, _ in rooms() if expected(k, STATUS)["waiting"])
+    board = expected(key, STATUS)
+    other = board["doing"] + board["todo"]
+    out = node(tmp_path, prelude(status=STATUS) + r"""
+import { mount } from "@JS@/app/mount/board.js";
+const at = `#/p/${PID}/object/board/""" + key + r"""`;
+const frame = createDesktopFrame({ backdrop });
+const m = mount(context(at, { frame }));
+m.update(context(at, { frame }));
+await settle();
+m.update(context(at, { frame }));
+const el = frame.overlay.children[0];
+const rows = el.querySelectorAll(".wb-blk-pl-task");
+const seen = { place: frame.overlay.attrs.class, region: el.attrs["aria-label"], rows: rows.map((r) => r.attrs["data-id"]) };
+rows.forEach((r) => r.click());
+const opened = nav.slice();
+nav.length = 0;
+const escaped = esc(el);
+const afterEscape = nav.slice();
+m.dispose();
+console.log(JSON.stringify({ seen, opened, escaped, afterEscape, registered, writes: writes(), released, gone: frame.overlay.children.length }));
+""")
+    ids = [r["id"] for r in board["waiting"] + board["todo"] + board["doing"]]
+    assert out["seen"]["place"] == "wb-scr-overlay is-drawer" and out["seen"]["region"] == f"{board['room']} board"
+    assert sorted(out["seen"]["rows"]) == sorted(ids)
+    want = {f"#/p/{PID}/card/{r['id'].split(':')[1]}" for r in board["waiting"]} | {f"#/p/{PID}/task/{r['id'].split(':')[1]}" for r in other}
+    assert {h for _, h in out["opened"]} == want and all(k == "go" for k, _ in out["opened"]), "a waiting row opens its card, any other row its task (FLOW-25)"
+    assert out["escaped"] is True and out["afterEscape"] == [["close"]], "Escape closes the panel once and tells the shell it was taken"
+    assert sorted(map(tuple, out["registered"])) == [(PID, "agents", PID), (PID, "status", PID)] and out["writes"] == [], "the board reads and sends nothing"
+    assert sorted(map(tuple, out["released"])) == [(PID, "agents"), (PID, "status")] and out["gone"] == 0
+
+
+@needs_node
+def test_the_mount_opens_the_board_in_the_phones_sheet_and_a_failed_read_offers_try_again(tmp_path):
+    out = node(tmp_path, prelude(failing={"status": [0, "network", "The service could not be reached. Is it still running?"]}) + r"""
+import { mount } from "@JS@/app/mount/board.js";
+const at = `#/p/${PID}/object/board/reception`;
+const phone = createPhoneFrame({ backdrop });
+const m = mount(context(at, { frame: phone, layout: "phone" }));
+m.update(context(at, { frame: phone, layout: "phone" }));
+await settle();
+m.update(context(at, { frame: phone, layout: "phone" }));
+const sheet = phone.shell.sheet.content();
+const before = calls.filter((c) => c[0] === "status").length;
+sheet.el.querySelector(".wb-blk-tfail button").click();
+await settle();
+console.log(JSON.stringify({ name: sheet.name, text: sheet.el.textContent, again: calls.filter((c) => c[0] === "status").length - before, writes: writes() }));
+""")
+    assert out["name"] == "Reception board" and "The service could not be reached" in out["text"]
+    assert out["again"] == 1 and out["writes"] == [], "Try again reads the board again"
+
+
+@needs_node
+def test_the_shell_opens_a_boards_route_in_the_buildings_drawer(tmp_path):
+    from test_interface_app_shell import prelude as shell_prelude
+    out = node(tmp_path, shell_prelude(f"#/p/{PID}/object/board/reception") + r"""
+app.start();
+await settle();
+const s = app.state();
+const drawer = one(".wb-scr-overlay");
+console.log(JSON.stringify({ base: s.base, overlay: s.overlay, place: drawer.attrs.class, region: drawer.children[0].attrs["aria-label"] }))
+""")
+    assert out["base"] == "building" and out["overlay"] == "board" and out["place"] == "wb-scr-overlay is-drawer"
+    status = fixture("status")
+    reception = [d for d in status["pending"] if area(d.get("agent"))[0] == "reception"]
+    tasks = [t for r in status["requests"] for t in r["tasks"] if area(t.get("agent"))[0] == "reception" and t["state"] not in ("done", "cancelled")]
+    assert out["region"] == ("Reception board" if reception or tasks else "Reception board, empty")
