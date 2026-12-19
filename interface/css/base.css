@@ -237,6 +237,7 @@ code, .mono {
 .wb-icon-eye { -webkit-mask-image: url("../icons/eye.svg"); mask-image: url("../icons/eye.svg"); }
 .wb-icon-message-circle { -webkit-mask-image: url("../icons/message-circle.svg"); mask-image: url("../icons/message-circle.svg"); }
 .wb-icon-search { -webkit-mask-image: url("../icons/search.svg"); mask-image: url("../icons/search.svg"); }
+.wb-icon-trash-2 { -webkit-mask-image: url("../icons/trash-2.svg"); mask-image: url("../icons/trash-2.svg"); }
 .wb-icon-pause { -webkit-mask-image: url("../icons/pause.svg"); mask-image: url("../icons/pause.svg"); }
 .wb-icon-play { -webkit-mask-image: url("../icons/play.svg"); mask-image: url("../icons/play.svg"); }
 .wb-icon-radio { -webkit-mask-image: url("../icons/radio.svg"); mask-image: url("../icons/radio.svg"); }

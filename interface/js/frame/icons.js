@@ -10,6 +10,7 @@ export const ICONS = Object.freeze([
   "archive", "bell", "layout-dashboard", "lock", "repeat", "sliders-horizontal", "video",   // UB-04 left list (its arrow-left, search and users are listed below)
   "circle-x",
   "circle-check", "eye", "message-circle", "search",
+  "trash-2",   // UB-09 (its search is listed above)
   "pause", "play", "radio", "skip-back", "skip-forward", "users",
   "arrow-left", "arrow-right", "rotate-ccw", "upload",
 ]);

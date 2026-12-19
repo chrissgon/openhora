@@ -71,6 +71,15 @@ EXPECTED_STATES += [   # UB-07, the follow bar
     "ub-07/menu-open", "ub-07/menu-failed", "ub-07/menu-focus-step", "ub-07/menu-long-step", "ub-07/menu-empty",
     "ub-07/part-chip", "ub-07/part-chip-steps", "ub-07/part-room", "ub-07/part-more", "ub-07/part-menu",
 ]
+EXPECTED_STATES += [   # UB-09 forms and dialogs (its own list: test_interface_blocks_forms_dialogs.py)
+    "ub-09/token-field", "ub-09/check-radio", "ub-09/pairing-fields", "ub-09/date-search", "ub-09/textarea", "ub-09/select", "ub-09/entry-gate",
+    "ub-09/copy-states", "ub-09/copy-wrap-fail", "ub-09/copy-list",
+    "ub-09/dialog-open", "ub-09/dialog-closed", "ub-09/confirm-discard", "ub-09/erase-chat", "ub-09/erase-channel", "ub-09/erase-memory", "ub-09/erase-in-flight",
+    "ub-09/erase-all", "ub-09/erase-failed", "ub-09/erase-chat-checked",
+    "ub-09/pair-live", "ub-09/pair-off", "ub-09/consent-refused", "ub-09/pair-expired", "ub-09/pair-used", "ub-09/pair-cancelled", "ub-09/pair-full",
+    "ub-09/consent", "ub-09/consent-auto", "ub-09/phone-sheet", "ub-09/phone-sheet-refused", "ub-09/phone-dialog",
+    "ub-09/token-macos", "ub-09/token-macos-copied", "ub-09/token-other-systems", "ub-09/token-lan", "ub-09/token-steps",
+]
 # UB-11 world pieces: its own list is test_interface_blocks_world_pieces.STATES
 EXPECTED_STATES += [
     "ub-11/fig-working", "ub-11/fig-type-frames", "ub-11/fig-wait-stages", "ub-11/fig-failed", "ub-11/fig-walk-frames", "ub-11/fig-owl-wing", "ub-11/fig-waiting",
