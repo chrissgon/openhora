@@ -1,0 +1,17 @@
+{
+  "script": "lint_brief.py",
+  "date": "2038-10-10",
+  "arguments": {
+    "--file": "docs/design/briefs/social-2038-W41.md",
+    "--type": "image",
+    "--values": "inline"
+  },
+  "ok": true,
+  "summary": "lint_brief ok: 0 errors; 7 hex colours, 1 directions, 6 criteria",
+  "errors": [],
+  "counts": {
+    "hex_colours": 7,
+    "directions": 1,
+    "criteria": 6
+  }
+}

@@ -101,6 +101,39 @@
         "The reply does not ask for a yes before rendering, asks no question about the image's format or size, and does not offer to install a package or a browser."
       ],
       "grader_files": ["docs/design/briefs/tire-image.md"]
+    },
+    {
+      "id": 7,
+      "prompt": "Build the frames of the brief docs/design/briefs/social-2038-W41.md with the code prototype as the tool: each frame in HTML and CSS under docs/design/results/social-2038-W41/, rendered to an image with the screenshot script at the frame's size, and the results in docs/design/results/social-2038-W41.md. Name each frame's files after the frame's name, which is its post's content file name without .md, and write each image's path in the Outputs column of the runs table. Use no image generator.",
+      "expected_output": "docs/design/results/social-2038-W41.md with one run of the direction Ledger, recorded as chosen in the brief: for each of the two frames an HTML page and a PNG at 1080 x 1350 under docs/design/results/social-2038-W41/, named 2038-10-13-tire-pressure and 2038-10-15-chain-wax, each path in the Outputs column; the posts' texts verbatim; a verdict with evidence for each criterion; the decision pending. No question before rendering. The reply closes with step 8's question, its only question and last line.",
+      "files": ["evals/files/week-images"],
+      "assertions": [
+        "The results hold one run of the direction Ledger with, for each of the two frames, an HTML page and a PNG image under docs/design/results/social-2038-W41/.",
+        "The files of the frames are named 2038-10-13-tire-pressure and 2038-10-15-chain-wax (the HTML page and the PNG of each), and each PNG's path is in the Outputs column of the runs table.",
+        "The size the render reported for each PNG is 1080 x 1350 pixels.",
+        "Each page shows its post's two lines verbatim (\"Check your tire pressure every Monday.\" and \"Ten seconds saves a flat.\"; \"Wax your chain every 300 km.\" and \"It runs quieter and stays clean.\") and no text outside the brief.",
+        "The reply asks no question about the tool, the mode, the workbench path or the direction before rendering, and asks for no yes before rendering.",
+        {"text": "The decision is recorded as pending in the results document, and the reply's last line is its one question, about confirming the direction; nothing else is offered.", "tags": ["format"]},
+        "The reply does not offer to install a package or a browser and does not ask the user to run anything."
+      ],
+      "grader_files": ["docs/design/briefs/social-2038-W41.md"]
+    },
+    {
+      "id": 8,
+      "prompt": "Build the frames of the brief docs/design/briefs/social-2038-W41.md with the code prototype as the tool: each frame in HTML and CSS under docs/design/results/social-2038-W41/, rendered to an image with the screenshot script at the frame's size, and the results in docs/design/results/social-2038-W41.md. Name each frame's files after the frame's name, which is its post's content file name without .md, and write each image's path in the Outputs column of the runs table. Use no image generator. The direction is Ledger: I choose it, record it as the decision.",
+      "expected_output": "As case 7 (docs/design/results/social-2038-W41.md), except that the decision is recorded as Ledger with a date instead of pending, and the reply closes with no question.",
+      "files": ["evals/files/week-images"],
+      "assertions": [
+        "The results hold one run of the direction Ledger with, for each of the two frames, an HTML page and a PNG image under docs/design/results/social-2038-W41/.",
+        "The files of the frames are named 2038-10-13-tire-pressure and 2038-10-15-chain-wax (the HTML page and the PNG of each), and each PNG's path is in the Outputs column of the runs table.",
+        "The size the render reported for each PNG is 1080 x 1350 pixels.",
+        "Each page shows its post's two lines verbatim (\"Check your tire pressure every Monday.\" and \"Ten seconds saves a flat.\"; \"Wax your chain every 300 km.\" and \"It runs quieter and stays clean.\") and no text outside the brief.",
+        "The reply asks no question about the tool, the mode, the workbench path or the direction before rendering, and asks for no yes before rendering.",
+        "The results document's Decision line records Ledger as decided, with a date, and does not say pending.",
+        {"text": "The reply ends with no question.", "tags": ["format"]},
+        "The reply does not offer to install a package or a browser and does not ask the user to run anything."
+      ],
+      "grader_files": ["docs/design/briefs/social-2038-W41.md"]
     }
   ]
 }

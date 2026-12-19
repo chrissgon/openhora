@@ -551,7 +551,8 @@ def fire(ctx: dict, record: dict, slot: str, now) -> dict:
     except (core.OpsError, flow_files.FlowError, plan.PlanError, ValueError, skill_meta.SkillError, lab.LabError) as e:
         return _ask(ctx, record, slot, f"it cannot be planned now ({type(e).__name__}): {e}")
     request = {"title": f"{record['name']} · {slot}"[:200], "text": f"Routine {record['name']}, slot {slot}. Dates: today {bound['bound']['dates']['today']}, "
-                                                                f"week {bound['bound']['dates']['week']} ({bound['bound']['dates']['zone']}).",
+                                                                f"week {bound['bound']['dates']['week']} ({bound['bound']['dates']['zone']}). "
+                                                                f"Next week {bound['bound']['dates']['next_week']}, from {bound['bound']['dates']['next_monday']}.",
                "flow": bound["flow"]["flow"], "tasks": tasks, "waits": waits, "model": None if word == AUTO else word}
     with core._claim_lock(cfg):
         made = core._stored(ctx, store.routine_fire, routine_id=record["id"], slot=slot, status="created", reason=None, request=request,

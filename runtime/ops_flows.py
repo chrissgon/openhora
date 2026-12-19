@@ -177,6 +177,8 @@ def _from_plan(ctx: dict, item: dict, name: str, title) -> dict:
         for limit in ("max_cost_usd", "timeout_seconds"):
             if t.get(limit) is not None:
                 one[limit] = t[limit]
+        if t.get("draft_passes"):
+            one["draft_passes"] = True
         out.append(one)
     params = {}
     if needs_request:

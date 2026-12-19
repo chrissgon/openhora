@@ -57,6 +57,8 @@ module builds those services, once, for the process that runs the task (runtime/
   media_engine     MediaEngine (package V1b1): `call(class, verb, args, timeout)` of the transcriber and the renderer, a closed list of verbs each, through the resolver's class default
   week             WeekPosts (package PB22): `add`, `added`, `bound`, `live`, `refusals` and `summary` for a running `prepare-week` task. It adds only `week-post` tasks, only to the
                    caller's own request; reads the images of the same request that were refused; and writes the week's summary record that the bridge sends. It approves nothing
+  design_decision  DesignDecisions (package PB23): `add_record` adds one `design-decision` record task to the caller's own request, depending on the week-post task of every attached post;
+                   `approved` says whether every task a record task depends on is a done week-post
   tool_check       ToolCheck (package V7c): `latest()`, the reference fetcher's `pin-latest` (class fetcher:video): one read of the tool's latest release metadata,
                    through the resolver with the minimum environment. It takes no verb and no argument, so it cannot start `pin-raise`, `build`, `fetch` or
                    `measure`; the one verb is a literal of this module, and it downloads nothing and writes no pin
@@ -109,6 +111,7 @@ import tasks_document  # noqa: E402
 import tasks_reader  # noqa: E402
 import attachments  # noqa: E402
 import ops_step_week  # noqa: E402
+import ops_step_decision  # noqa: E402
 
 READ_VERBS = ("read", "stat", "table-read", "rows-state")      # the only verbs of the documents provider a step kind can reach
 OUTBOX_CLASS = "sender:email"
@@ -1184,7 +1187,8 @@ def services(ctx: dict) -> dict:
             "files_read": FilesReader(cfg, root), "file_grant": FileGrant(cfg), "held_files": HeldFiles(cfg), "file_source": FileSources(cfg), "accounts": AccountTargets(cfg), "account_mail": AccountMailReader(ctx), "mailbox_read": MailboxReader(ctx), "tasks_read": TasksReader(ctx),
             "media_store": MediaStore(ctx), "media_engine": MediaEngine(root, MediaStore(ctx).renderer()),
             "tool_check": ToolCheck(root),
-            "notice": ChatNotice(ctx), "week": WeekPosts(ctx)}
+            "notice": ChatNotice(ctx), "week": WeekPosts(ctx),
+            "design_decision": ops_step_decision.DesignDecisions(ctx, StepServiceError)}
 
 
 if __name__ == "__main__":
