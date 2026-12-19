@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
-from test_interface_screens import DEMO
+from test_interface_screens import DEMO, check_hosted, hosted
 
 CSS = INTERFACE / "css" / "screens.css"
 SECTION = "/* --- SCREEN-19 Control room, Costs tab --- */"
@@ -278,3 +278,13 @@ def test_the_screens_stylesheet_section_is_one_line_rules_in_its_namespace_with_
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(|\.wb-blk", line), line
         for selector in line.split(" {", 1)[0].split(","):
             assert ".wb-scr-19-" in selector, selector
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-2) ------------------------------------------
+
+
+@needs_node
+def test_given_a_frame_the_screen_builds_none_and_stands_in_its_overlay_or_sheet(tmp_path):
+    out = hosted(tmp_path, "control_costs", 'import { COSTS } from "@DEMO@/screen-control_costs.js";', 'COSTS', 'null', "s.panel.el",
+                 '{ onClose: () => calls.push("close") }')
+    check_hosted(out, desk_place="wb-scr-overlay is-wide", phone_place="full")

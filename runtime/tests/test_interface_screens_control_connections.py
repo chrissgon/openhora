@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
-from test_interface_screens import DEMO
+from test_interface_screens import DEMO, check_hosted, hosted
 
 CSS = INTERFACE / "css" / "screens.css"
 SCREEN = INTERFACE / "js" / "screens" / "control_connections.js"
@@ -334,3 +334,38 @@ def test_its_section_of_the_stylesheet_is_present_in_its_namespace_with_tokens_o
         for selector in line.split(" {", 1)[0].split(","):
             assert ".wb-scr-20-" in selector, f"{selector.strip()!r} is not in the screen's namespace"
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(|\.wb-blk", line), line
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-2) ------------------------------------------
+
+
+@needs_node
+def test_given_a_frame_the_screen_builds_none_and_stands_in_its_overlay_or_sheet(tmp_path):
+    out = hosted(tmp_path, "control_connections", 'import { CONNECTIONS } from "@DEMO@/screen-control_connections.js";', '{ connections: CONNECTIONS }', '{ connections: null }', "s.panel.el",
+                 '{ onClose: () => calls.push("close") }')
+    check_hosted(out, desk_place="wb-scr-overlay is-wide", phone_place="full")
+
+
+HOSTED_CLASS = r"""
+import "@FAKE@";
+import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/control_connections.js";
+import { CONNECTIONS } from "@DEMO@/screen-control_connections.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const out = {};
+for (const frame of [createDesktopFrame({ backdrop }), createPhoneFrame({ backdrop })]) {
+  const before = frame.el.attrs.class;
+  const s = createScreen({ frame });
+  s.set({ connections: CONNECTIONS });
+  out[frame.el.attrs.class.split(" ")[0]] = { before, built: s.frame === frame, after: frame.el.attrs.class.split(" ").filter((c) => c.startsWith("wb-scr-20")) };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_hosted_the_screen_puts_no_mark_of_its_own_on_the_hosting_frame(tmp_path):
+    out = node(tmp_path, HOSTED_CLASS)
+    assert set(out) == {"wb-scr-desk", "wb-scr-phone"}
+    for layout, o in out.items():
+        assert o["built"] and o["after"] == [], f"{layout}: the host's frame carries no wb-scr-20 class (only a frame the screen built does)"

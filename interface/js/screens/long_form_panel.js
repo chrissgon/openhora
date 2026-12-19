@@ -7,10 +7,12 @@
 // closes the panel and goes back to the building.
 // The screen draws and calls its handlers: it reaches no service and holds no data but what `set` gives it. No hash is shown: the caller sends today's hash
 // with each operation.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the panel stands in that frame's drawer place
+// or sheet, the frame's handlers stay the host's, and the screen takes away only the panel it put there.
 
 import { createPlacePanel } from "../blocks/place-panel.js";
 import { instructionsView, heldFilesView, routinesView, videosView } from "../blocks/place-forms.js";
-import { createDesktopFrame, createPhoneFrame, panelFocus } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, panelFocus, backdropOf, shows, heldLast } from "./frame.js";
 
 /** @typedef {import("../blocks/place-forms.js").InstructionsModel} InstructionsModel */
 /** @typedef {import("../blocks/place-forms.js").HeldModel} HeldModel */
@@ -76,14 +78,17 @@ export function viewOf(form, handlers, prefix) {
 }
 
 /**
- * @param {{ layout: "desk" | "phone", backdrop: import("./frame.js").Backdrop, handlers?: LongFormScreenHandlers, agentLook?: import("./frame.js").LookOf }} options
+ * `frame`, when given, is the host's frame the panel opens in (its layout is the frame's; `backdrop` and `handlers.frame` are then not used); without it
+ * the screen builds its own over `backdrop`.
+ * @param {{ layout?: "desk" | "phone", backdrop?: import("./frame.js").Backdrop, handlers?: LongFormScreenHandlers, agentLook?: import("./frame.js").LookOf,
+ *   frame?: import("./frame.js").Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   made += 1;
   const prefix = `wb-scr-16-${made}`;
   const { onClose } = handlers;
   const frameHandlers = handlers.frame || {};
-  const phone = layout === "phone";
+  const phone = host ? "shell" in host : layout === "phone";
   /** @type {LongForm["kind"] | null} */
   let shown = null;
   // the instructions the person typed and did not save: a new read of the same form keeps them, until Save, or until the panel closes or shows another
@@ -93,11 +98,12 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   /** @type {LongFormScreenHandlers} */
   const formHandlers = { ...handlers, onSave(/** @type {string} */ text) { draft = null; if (handlers.onSave) handlers.onSave(text); } };
 
-  function closed() {
+  /** @param {boolean} [tell] whether the caller hears it (not when the panel was already taken off by another screen) */
+  function closed(tell = true) {
     if (shown === null) return;
     shown = null;
     draft = null;
-    if (onClose) onClose();
+    if (tell && onClose) onClose();
   }
 
   // the phone's sheet tells the screen when what it held was dropped (Close, Escape, a drag down), and the page's own handler hears it too
@@ -106,14 +112,19 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     const own = frameHandlers.phone && frameHandlers.phone.onSheetClose;
     if (own) own();
   } };
-  const frame = phone
-    ? createPhoneFrame({ backdrop, handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
-    : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
+  /** @type {import("./frame.js").Frame} */
+  const frame = host || (phone
+    ? createPhoneFrame({ backdrop: backdropOf(backdrop), handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
+    : createDesktopFrame({ backdrop: backdropOf(backdrop), handlers: frameHandlers, agentLook }));
+  // hosted in a frame it did not build, the screen hears the sheet go down through the frame's hook, and only when the sheet held its panel
+  if (host && "shell" in host) host.onSheetClose(() => { if (heldLast(host, panel.el)) closed(); });
   // a panel the person opens takes the focus; closed on a computer, it gives it back to what opened it
   const focus = panelFocus(frame.el);
 
   function close() {
     if (shown === null) return;
+    // another screen of the hosting frame holds the place now: the panel is already off the screen, so it is only marked closed and nobody is told
+    if (!shows(frame, panel.el)) { closed(false); return; }
     if (phone) {
       const sheet = /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet;
       // a focus left in the panel would stand on a control of the hidden sheet: it goes to the sheet's handle, where the sheet's own Escape puts it
@@ -141,8 +152,10 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       const area = /** @type {HTMLTextAreaElement | null} */ (panel.el.querySelector(`#${prefix}-ins-text`));
       if (area) area.addEventListener("input", () => { draft = area.value; });
     }
-    if (shown === form.kind) return;
-    const fresh = shown === null;
+    // put in its place again too when another screen of the hosting frame took it meanwhile
+    const here = shown !== null && shows(frame, panel.el);
+    if (here && shown === form.kind) return;
+    const fresh = !here;
     shown = form.kind;
     if (phone) {
       // a long form opens at full on the phone (phone REQ-57); the sheet keeps each form's own position while the page lives

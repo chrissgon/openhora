@@ -7,6 +7,8 @@
 // Runs (the four filters and the "Dates" field, the per-run table with its totals foot, the pager), Summary (a table by day, agent, model and adapter),
 // Runs per day and Caps (meter rows, UB-08's), Totals (names and their values). The screen composes the blocks and gives them its data: it reads,
 // sends and stores nothing, and every control calls a handler.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the room stands in that frame's wide drawer
+// or sheet, the frame's handlers stay the host's, and the screen takes away only the room it put there (control_skills-room.js, `roomFrame`).
 
 import { h } from "../dom.js";
 import { roomTabs, roomFrame, ROOM_TABS } from "./control_skills-room.js";
@@ -113,15 +115,16 @@ const code = (text) => cutValue(text, { size: "m", code: true });
 
 /**
  * The SCREEN-19 screen: the frame of its layout and the control room on its Costs tab, drawn by `set`.
- * @param {{ layout: "desk" | "phone", backdrop: Backdrop, handlers?: CostsHandlers, agentLook?: LookOf }} options
+ * `frame`, when given, is the host's frame the room opens in (its layout is the frame's; `backdrop` and `handlers.frame` are then not used).
+ * @param {{ layout?: "desk" | "phone", backdrop?: Backdrop, handlers?: CostsHandlers, agentLook?: LookOf, frame?: import("./frame.js").Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   made += 1;
   const prefix = `wb-scr-19-${made}`;
-  const phone = layout === "phone";
+  const phone = host ? "shell" in host : layout === "phone";
   const agentHref = handlers.agentHref || ((/** @type {string} */ name) => `#/agent/${encodeURIComponent(name.toLowerCase())}`);
 
-  const room = roomFrame({ layout, backdrop, frameHandlers: handlers.frame, agentLook, onClose: handlers.onClose });
+  const room = roomFrame({ layout, backdrop, frameHandlers: handlers.frame, agentLook, onClose: handlers.onClose, frame: host });
   const panel = createPlacePanel({ onClose: () => room.close(), id: `${prefix}-room` });
   const tabs = roomTabs("costs", (key) => { if (handlers.onTab) handlers.onTab(key); });
   const pager = createPager({ label: "Pages of runs", onPage: handlers.onPage || none, onPerPage: handlers.onPerPage || none });
@@ -211,10 +214,12 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
 
   /**
    * Draw the tab; the room opens again when it was closed. The whole rebuild runs inside keepFocus: the filters, the Dates field and the pager are kept
-   * nodes moved into new sections, and a node moved out of the page loses the focus, so the control the person was on gets it back.
-   * @param {CostsModel} model
+   * nodes moved into new sections, and a node moved out of the page loses the focus, so the control the person was on gets it back. Null closes the room
+   * as Close does (the live page's route left it).
+   * @param {CostsModel | null} model
    */
   function set(model) {
+    if (!model) { room.close(); return; }
     keepFocus(panel.el, () => panel.set({ title: "Control room", name: "Control room, Costs", under: tabs.el, body: [tabs.panel(liveSection(model.live),
       runsSection(model.runs), summarySection(model.summary), daysSection(model.days), totalsSection(model.totals), capsSection(model.caps))] }));
     room.show(panel.el);

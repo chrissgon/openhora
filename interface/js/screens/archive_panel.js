@@ -7,10 +7,12 @@
 // (it filters in the page, with no request) and every source with its status and last activity; a row opens that source's panel (SCREEN-14). Close, or
 // Escape, closes the panel and goes back to the building.
 // The screen draws and calls its handlers: it reaches no service and holds no data but what `set` gives it and the search the person typed.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the panel stands in that frame's drawer place
+// or sheet, the frame's handlers stay the host's, and the screen takes away only the panel it put there.
 
 import { createPlacePanel } from "../blocks/place-panel.js";
 import { archiveView } from "../blocks/place-archive.js";
-import { createDesktopFrame, createPhoneFrame, panelFocus } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, panelFocus, backdropOf, shows, heldLast } from "./frame.js";
 
 /** @typedef {import("../blocks/place-archive.js").ArchiveModel} ArchiveModel */
 /** @typedef {import("./frame.js").FrameHandlers} FrameHandlers */
@@ -48,22 +50,26 @@ async function clipboardCopy(text) {
 }
 
 /**
- * @param {{ layout: "desk" | "phone", backdrop: import("./frame.js").Backdrop, handlers?: ArchiveScreenHandlers, agentLook?: import("./frame.js").LookOf }} options
+ * `frame`, when given, is the host's frame the panel opens in (its layout is the frame's; `backdrop` and `handlers.frame` are then not used); without it
+ * the screen builds its own over `backdrop`.
+ * @param {{ layout?: "desk" | "phone", backdrop?: import("./frame.js").Backdrop, handlers?: ArchiveScreenHandlers, agentLook?: import("./frame.js").LookOf,
+ *   frame?: import("./frame.js").Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   const { onClose, onNewSource, onOpenSource, onRestore, onUndo, onRetry } = handlers;
   const onCopy = handlers.onCopy || clipboardCopy;
   const frameHandlers = handlers.frame || {};
-  const phone = layout === "phone";
+  const phone = host ? "shell" in host : layout === "phone";
   let open = false;
   // the search the person typed: a redraw that brings no query of its own keeps it, so a new read never empties the field under the person's hands
   let typed = "";
 
-  function closed() {
+  /** @param {boolean} [tell] whether the caller hears it (not when the panel was already taken off by another screen) */
+  function closed(tell = true) {
     if (!open) return;
     open = false;
     typed = "";
-    if (onClose) onClose();
+    if (tell && onClose) onClose();
   }
 
   // the phone's sheet tells the screen when what it held was dropped (Close, Escape, a drag down), and the page's own handler hears it too
@@ -72,14 +78,19 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     const own = frameHandlers.phone && frameHandlers.phone.onSheetClose;
     if (own) own();
   } };
-  const frame = phone
-    ? createPhoneFrame({ backdrop, handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
-    : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
+  /** @type {import("./frame.js").Frame} */
+  const frame = host || (phone
+    ? createPhoneFrame({ backdrop: backdropOf(backdrop), handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
+    : createDesktopFrame({ backdrop: backdropOf(backdrop), handlers: frameHandlers, agentLook }));
+  // hosted in a frame it did not build, the screen hears the sheet go down through the frame's hook, and only when the sheet held its panel
+  if (host && "shell" in host) host.onSheetClose(() => { if (heldLast(host, panel.el)) closed(); });
   // a panel the person opens takes the focus; closed on a computer, it gives it back to what opened it
   const focus = panelFocus(frame.el);
 
   function close() {
     if (!open) return;
+    // another screen of the hosting frame holds the place now: the panel is already off the screen, so it is only marked closed and nobody is told
+    if (!shows(frame, panel.el)) { closed(false); return; }
     if (phone) {
       const sheet = /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet;
       // a focus left in the panel would stand on a control of the hidden sheet: it goes to the sheet's handle, where the sheet's own Escape puts it
@@ -109,7 +120,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     typed = query;
     // the phone's sheet draws its own handle, so the panel is drawn as the drawer's view in both layouts
     panel.set(archiveView({ ...archive, query, sheet: null }, { onNewSource, onOpenSource, onRestore, onUndo, onCopy, onRetry, onSearch: search }));
-    if (open) return;
+    // put in its place again too when another screen of the hosting frame took it meanwhile
+    if (open && shows(frame, panel.el)) return;
     open = true;
     if (phone) {
       /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.open({ el: panel.el, name: "Archive", kind: "list", view: "archive/sources" });

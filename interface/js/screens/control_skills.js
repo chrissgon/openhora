@@ -6,6 +6,8 @@
 // routes and retention, its bands per model, route and language, what leaves this machine, the profiles that hold the group, the command).
 // The screen draws the model it is given and calls its handlers: it reads nothing, sends nothing and stores nothing. The filters and the open skill rows are
 // the page's own state, kept in this module while it lives.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the room stands in that frame's wide drawer
+// or sheet, the frame's handlers stay the host's, and the screen takes away only the room it put there (control_skills-room.js, `roomFrame`).
 
 import { h } from "../dom.js";
 import { roomTabs, roomFrame, ROOM_TABS } from "./control_skills-room.js";
@@ -132,12 +134,14 @@ const after = (text) => h("span", { class: "wb-scr-18-muted", text });
 /**
  * SCREEN-18. `options.layout` picks the computer frame (the panel in the overlay's wide place, the toasts left of it) or the phone frame (the panel in the
  * sheet, at full). The frame is returned for the caller to dress its chrome. `onClose` hears the room close once, however it closed (Close, Escape, the
- * phone's sheet brought down); `set` opens it again.
- * @param {{ layout: "desk" | "phone", backdrop: Backdrop, handlers?: ScreenHandlers & { frame?: FrameHandlers }, agentLook?: LookOf }} options
+ * phone's sheet brought down); `set` opens it again, and `set(null)` closes it as Close does. `frame`, when given, is the host's frame the room opens in
+ * (its layout is the frame's; `backdrop` and `handlers.frame` are then not used).
+ * @param {{ layout?: "desk" | "phone", backdrop?: Backdrop, handlers?: ScreenHandlers & { frame?: FrameHandlers }, agentLook?: LookOf,
+ *   frame?: import("./frame.js").Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   const { onClose = () => {}, onTab = () => {}, onToggle, onFilter, onCopy, agentHref = () => "#" } = handlers;
-  const room = roomFrame({ layout, backdrop, frameHandlers: handlers.frame, agentLook, onClose });
+  const room = roomFrame({ layout, backdrop, frameHandlers: handlers.frame, agentLook, onClose, frame: host });
   const panel = createPlacePanel({ onClose: () => room.close() });
   const tabs = roomTabs("skills", onTab);
 
@@ -238,10 +242,11 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   }
 
   /**
-   * Draw the tab; the room opens again when it was closed.
-   * @param {SkillsModel} next
+   * Draw the tab; the room opens again when it was closed. Null closes the room (the live page's route left it).
+   * @param {SkillsModel | null} next
    */
   function set(next) {
+    if (!next) { room.close(); return; }
     if (!model) open = new Set(next.open || []);
     model = next;
     draw();
