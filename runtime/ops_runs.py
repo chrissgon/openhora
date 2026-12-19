@@ -866,14 +866,15 @@ def _record_held(ctx: dict, held: list, missing=()) -> None:
 
 
 def dispatch(project: str, budget_seconds=None, wait: bool = True) -> dict:
-    """One round of the dispatcher (see ops.dispatch). Returns {"handlers", "released", "started", "ran", "held",
-    "stopped"}; "started" lists the children this round started, "ran" the runs that ended since the last report."""
+    """One round of the dispatcher (see ops.dispatch). Returns {"handlers", "routines", "lapsed", "released", "started",
+    "ran", "held", "stopped"}; "started" lists the children this round started, "ran" the runs that ended since the last report."""
     rounds = _round_module()
     ctx = core.context(project)
     cfg = ctx["cfg"]
     with core._dispatch_lock(cfg):
         upkeep.run_quietly(ctx)   # retention and orphan containers, once an hour, before any run of this round (package P-OPS)
         fired = _fire_routines(ctx)   # the routines whose slot is due make their requests now, before the round decides what starts (P6b)
+        lapsed = _lapse_waits(ctx)   # PB24: reply questions past their time become ready again, before the round decides what starts
         if not cfg["area_agents"]:
             rows = core._stored(ctx, ctx["store"].tasks_list)
             ready = [t for t in rows if t["state"] == "ready" and t["parent_id"] is not None]
@@ -884,8 +885,8 @@ def dispatch(project: str, budget_seconds=None, wait: bool = True) -> dict:
                                     "reason": steps_module.held_reason(ctx, t) if t.get("step_kind") else dispatcher.NO_AGENT}
                                    for t in ready if not t.get("step_kind") or steps_module.held_reason(ctx, t)], [])
             if not any(t.get("step_kind") and steps_module.may_dispatch(ctx, t) for t in ready):
-                return {"stopped": "no area agent is configured", "routines": fired}
-        out = {"handlers": rounds._ticks(ctx, project), "routines": fired, "released": [], "started": [], "ran": [], "held": [], "stopped": None}
+                return {"stopped": "no area agent is configured", "routines": fired, "lapsed": lapsed}
+        out = {"handlers": rounds._ticks(ctx, project), "routines": fired, "lapsed": lapsed, "released": [], "started": [], "ran": [], "held": [], "stopped": None}
         if wait:
             STOPPING.clear()
         return _round(ctx, project, rounds.DISPATCH_BUDGET if budget_seconds is None else budget_seconds, wait, out)
@@ -896,6 +897,29 @@ def _fire_routines(ctx: dict) -> list:
     so that a routine cannot stop a round of the dispatcher."""
     try:
         return importlib.import_module("ops_routines").tick(ctx)
+    except Exception as e:
+        return [{"error": f"{type(e).__name__}: {e}"[:300]}]
+
+
+def _lapse_waits(ctx: dict) -> list:
+    """The reply questions (runtime/steps.py `reply`) whose `lapse_at` has passed, resolved `lapsed` by code (store pending_lapse), so that their task runs again: it asks
+    once more or ends its stop (PB24). Returns the ids lapsed; a question a person answered meanwhile is skipped. A failure is recorded as a line, never raised."""
+    try:
+        now = _now_iso()
+        due = datetime.datetime.fromisoformat(now)
+        lapsed = []
+        for item in core._stored(ctx, ctx["store"].pending_list, "open"):
+            payload = item.get("payload") or {}
+            if item.get("kind") != "question" or payload.get("reply") is not True or not isinstance(payload.get("lapse_at"), str):
+                continue
+            try:
+                if datetime.datetime.fromisoformat(payload["lapse_at"]) > due:
+                    continue
+                core._stored(ctx, ctx["store"].pending_lapse, item["id"], now=now)
+            except (ValueError, core.OpsError):
+                continue
+            lapsed.append(item["id"])
+        return lapsed
     except Exception as e:
         return [{"error": f"{type(e).__name__}: {e}"[:300]}]
 

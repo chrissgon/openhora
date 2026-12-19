@@ -120,7 +120,7 @@ def test_bind_fills_parameters_files_and_dates_in_titles_texts_and_arguments_and
     assert task["title"] == "Analysis of 2026-10-15" and task["text"] == "Analyse the customer churn survey of week 2026-W42."
     assert got["bound"] == {"params": {"topic": "customer churn", "survey": "survey.csv"},
                             "files": {"survey": {"name": "survey.csv", "sha256": SHA}},
-                            "dates": {"today": "2026-10-15", "week": "2026-W42", "zone": "BRT (UTC-03:00)"}}
+                            "dates": {"today": "2026-10-15", "week": "2026-W42", "next_week": "2026-W43", "next_monday": "2026-10-19", "zone": "BRT (UTC-03:00)"}}
     assert not flow_files.placeholders(got["flow"])
     assert flow["tasks"][0]["args"]["file"] == "{survey}"                  # the template is not changed by binding it
 

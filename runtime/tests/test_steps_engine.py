@@ -460,7 +460,7 @@ def test_a_decision_that_was_handled_never_passes_a_stop_a_second_time(world):
 
 
 def test_the_only_stop_a_kind_may_declare_is_review(world):
-    assert steps.STOPS == ("review", "draft-review")      # VQ-P11-2: the draft of a video is looked at before it renders
+    assert steps.STOPS == ("review", "draft-review", "reply")      # VQ-P11-2: the draft of a video is looked at before it renders
     kind, task, calls = world
     with pytest.raises(ValueError, match="one of review"):
         steps.register(steps.Kind(name="needs-approval", order=("a", "approval"), executors={"a": lambda c, s: {}}, stops=("approval",),
@@ -601,7 +601,7 @@ def test_the_builtin_kinds_register_themselves_from_their_own_files_and_the_engi
     tree = ast.parse((st.RUNTIME / "steps.py").read_text(encoding="utf-8"))
     imported = sorted({a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
                       | {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)})
-    assert imported == ["__future__", "dataclasses", "errno", "hashlib", "importlib", "os", "re", "sys", "typing"]       # no captions, media, theme or converter
+    assert imported == ["__future__", "dataclasses", "datetime", "errno", "hashlib", "importlib", "os", "re", "sys", "typing"]       # no captions, media, theme or converter
 
 
 def test_a_plan_task_carries_the_checked_arguments_and_the_footprint_the_kind_derived(registered):
@@ -622,3 +622,97 @@ def test_a_kind_that_declares_too_many_paths_is_refused_when_a_task_is_made(regi
     with pytest.raises(steps.StepFailure) as refused:
         steps.plan_task("many", {}, key="a", title="A", text="Make it.")
     assert refused.value.code == "bad_footprint"
+
+
+# --- the reply stop (PB24) ---------------------------------------------------------------------------------------------------------
+
+
+def reply_kind(calls=None, name="asker", **rule):
+    """An invented kind: a step, a reply stop with a rule, a closing step."""
+    calls = calls if calls is not None else []
+    fields = {"lapse_after": 86400, "asks": 2, "again_line": "Reminder."}
+    fields.update(rule)
+
+    def close(ctx, state):
+        calls.append("close")
+        return {"closed": True}
+
+    return steps.Kind(name=name, order=("list", "reply", "close"), executors={"list": lambda ctx, state: {"n": 1}, "close": close}, stops=("reply",),
+                      decisions={"reply": lambda ctx, state: {"title": "Numbers", "body": "Send the numbers.", "payload": {"platform": "example-network"}}},
+                      stop_rules={"reply": steps.StopRule(**fields)})
+
+
+def clocked(task, clock):
+    return dataclasses.replace(task.context(), now=lambda: clock[0])
+
+
+def lapse(task, pending_id):
+    d = next(d for d in task.decisions_list if d["id"] == pending_id)
+    d["status"], d["resolution"], d["answer"] = "resolved", steps.LAPSED, None
+    task.state = "running"
+
+
+def test_a_reply_stop_ends_on_any_answer_and_keeps_no_text_in_the_state():
+    task, kind, clock = FakeTask(), reply_kind(), ["2026-12-18T20:00:00+00:00"]
+    state = steps.new_state(kind)
+    out = steps.run(clocked(task, clock), kind, state)
+    assert out["stopped"] == "reply" and task.state == "waiting"
+    ask = task.decisions_list[0]
+    assert ask["payload"]["reply"] is True and "verdicts" not in ask["payload"] and ask["payload"]["lapse_at"] == "2026-12-19T20:00:00+00:00"
+    assert ask["body"].endswith(steps.REPLY_LINE)
+    task.answer(ask["id"], "whatever 12")
+    out = steps.run(clocked(task, clock), kind, state)
+    assert out["ok"] is True and state["steps"]["reply"]["status"] == "done"
+    assert state["steps"]["reply"]["result"] == {"answered": True, "decision": ask["id"], "asks": 1, "first": "2026-12-18T20:00:00+00:00"}
+    assert "whatever" not in str(task.saved) and "whatever" not in str(state)
+
+
+def test_a_reply_stop_asks_again_after_a_lapse_and_ends_unanswered_after_its_asks():
+    task, kind, clock = FakeTask(), reply_kind(), ["2026-12-18T20:00:00+00:00"]
+    state = steps.new_state(kind)
+    steps.run(clocked(task, clock), kind, state)
+    lapse(task, 1)
+    clock[0] = "2026-12-19T20:00:00+00:00"
+    out = steps.run(clocked(task, clock), kind, state)
+    assert out["stopped"] == "reply" and task.state == "waiting"
+    second = task.decisions_list[1]
+    assert second["body"].startswith("Reminder.\n\n") and second["payload"]["lapse_at"] == "2026-12-20T20:00:00+00:00"
+    assert state["steps"]["reply"]["result"]["asks"] == 2
+    lapse(task, 2)
+    clock[0] = "2026-12-20T20:00:00+00:00"
+    out = steps.run(clocked(task, clock), kind, state)
+    assert out["ok"] is True and len(task.decisions_list) == 2, "a third question is never opened"
+    assert state["steps"]["reply"]["result"] == {"answered": False, "decision": 2, "asks": 2, "first": "2026-12-18T20:00:00+00:00"}
+
+
+def test_lapse_at_is_fixed_from_the_first_ask():
+    task, kind, clock = FakeTask(), reply_kind(), ["2026-12-18T20:00:00+00:00"]
+    state = steps.new_state(kind)
+    steps.run(clocked(task, clock), kind, state)
+    lapse(task, 1)
+    clock[0] = "2026-12-19T20:00:05+00:00"          # the run is five seconds late
+    steps.run(clocked(task, clock), kind, state)
+    assert task.decisions_list[1]["payload"]["lapse_at"] == "2026-12-20T20:00:00+00:00"
+
+
+def test_the_reply_rule_fields_are_refused_elsewhere_and_out_of_range():
+    def refused(**rule):
+        with pytest.raises(ValueError):
+            steps.check_kind(reply_kind(**rule))
+
+    steps.check_kind(reply_kind())
+    refused(lapse_after=True)
+    refused(lapse_after=59)
+    refused(lapse_after=7 * 86400 + 1)
+    refused(lapse_after=30.5)
+    refused(asks=0)
+    refused(asks=steps.ASKS_MAX + 1)
+    refused(asks=2, again_line="  ")
+    refused(asks=2, lapse_after=None)
+    refused(back=("list", "x"))
+    refused(ready=lambda ctx, state, found: None)
+    plain = demo_kind([])
+    with pytest.raises(ValueError):
+        steps.check_kind(dataclasses.replace(plain, stop_rules={"review": steps.StopRule(lapse_after=3600)}))
+    with pytest.raises(ValueError):
+        steps.check_kind(dataclasses.replace(plain, stop_rules={"review": steps.StopRule(asks=2)}))

@@ -164,7 +164,7 @@ def held_file_sender(ctx: dict, item: dict):
 
 
 def effect_facts(ctx: dict, item: dict) -> dict:
-    """{"word": the word the policy is asked about or None, ("effect": the effect's own word, only when it is not the same), "on_cards": whether the whole effect can be on a messaging card} of an
+    """{"word": the word the policy is asked about or None, ("effect": the effect's own word, only when it is not the same), ("image_sha256": the image a card must have delivered first, PB19), "on_cards": whether the whole effect can be on a messaging card} of an
     `effect` decision. The two words differ for a kind that has a grant of its own for a part of its documents (`approval_word(doc)` of the kind: an e-mail from the
     person's own account is `send-own`, so that the grant of the outbox's `send` does not cover it)."""
     doc = effect_document(ctx, item)
@@ -172,10 +172,13 @@ def effect_facts(ctx: dict, item: dict) -> dict:
     if not isinstance(effect, str) or effect not in effects.KINDS:
         return dict(NO_WORD)
     word = effect
+    image = None
     try:
         module = effects.module_for(effect)
         on_cards = getattr(module, "on_cards", None)
         whole = True if on_cards is None else bool(on_cards(doc))
+        image_of = getattr(module, "card_image", None)
+        image = image_of(doc) if image_of is not None else None
         named = getattr(module, "approval_word", None)
         if named is not None:
             word = named(doc)
@@ -183,7 +186,9 @@ def effect_facts(ctx: dict, item: dict) -> dict:
                 return dict(NO_WORD)
     except Exception:   # a kind that fails to answer is not on a card: the check fails closed
         whole = False
-    return {"word": word, "on_cards": whole, **({"effect": effect} if effect != word else {})}      # `effect` only when the policy's word is another than the effect's own
+        image = None
+    return {"word": word, "on_cards": whole, **({"image_sha256": image} if whole and isinstance(image, str) else {}),
+            **({"effect": effect} if effect != word else {})}      # `effect` only when the policy's word is another than the effect's own
 
 
 def effect_kind(facts) -> str:

@@ -218,6 +218,7 @@ import ops_grants  # noqa: E402  (the effect's word and whether it fits on a car
 import policy_grants  # noqa: E402  (the grants a configuration asks for, the widening list and its hash)
 import policy_widening  # noqa: E402  (what a configuration widens over the one accepted before: the cursors config reads)
 import ops_actor  # noqa: E402  (who acted: the sender of a messaging app, its profile, and the record of both with a decision)
+import phrases  # noqa: E402  (PB24: the sentence that refuses a reply to a question that lapsed)
 import ops_config  # noqa: E402  (the configuration's acceptance: accept_config, set_mode, set_model; this file re-exports them at its end)
 import ops_models  # noqa: E402  (which model a run goes to: the choice, the key, the billing and the consent)
 import ops_waits  # noqa: E402  (the derived waits between requests: rederive, for_plan, annotate, approve_plan)
@@ -541,6 +542,8 @@ def pending(project: str, pending_id: int | None = None, channel: str | None = N
         known = ops_grants.effect_facts(ctx, item) if item["kind"] == "effect" else None   # POL-1: the word the policy is asked about, and whether a card can hold all of it
         return {**ops_grants.private_view(ctx, ops_actor.shown(item), channel, sender), "agent": agents.get(item["task_id"]), "actions": _actions(ctx["store"], item),
                 **({"effect_word": known["word"], "effect_on_cards": known["on_cards"]} if known else {}),
+                # PB19: the sha256 of the image a card of this decision must have delivered in its chat before it offers the approval
+                **({"effect_image_sha256": known["image_sha256"]} if known and "image_sha256" in known else {}),
                 **(ops_grants.save_facts(ctx, item, reader) if known else {}),      # W4a: booleans for the card of a save of a held file; never the sender's id
                 **({"plan_networked": bool(ops_waits.networked_steps(item))} if item["kind"] == "plan" else {})}   # a plan with a networked step needs a whole card to be approved off the terminal and the page
     return {"pending": [_listed(item, ctx["store"], agents) for item in core._stored(ctx, ctx["store"].pending_list)]}
@@ -563,7 +566,12 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
     ctx = core.context(project)
     ops_actor.guard(ctx, "answer", channel, sender)
     said = core._text(text, "the answer")
-    if core._stored(ctx, ctx["store"].pending_get, pending_id)["kind"] == "effect" and \
+    before = core._stored(ctx, ctx["store"].pending_get, pending_id)
+    if before["status"] == "resolved" and before.get("resolution") == "lapsed" and (before.get("payload") or {}).get("reply") is True:
+        # PB24: a reply question that lapsed was asked again as a new card; the reply to the old one is refused with one line that points to the new one
+        newer = [d for d in core._stored(ctx, ctx["store"].pending_list, "open", before["task_id"]) if (d.get("payload") or {}).get("reply") is True]
+        raise core.OpsError(phrases.text("ASK_STALE" if newer else "ASK_CLOSED", ctx["cfg"]), 2)
+    if before["kind"] == "effect" and \
             APPROVAL_WORDS.fullmatch(said.strip()):
         raise core.OpsError(f"pending decision {pending_id} is an effect: an approval is given with approve --id {pending_id} "
                        "--sha256 <its hash>, never as an answer (the next run would read it as the skill's yes)", 2)
@@ -598,6 +606,9 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
         # recorded as a decision of a skill.
         return {**out, "state": {"written": False, "reason": "an answer to the router is given to its next run, "
                                                                "not recorded as a decision"}}
+    if (item.get("payload") or {}).get("reply") is True:
+        # PB24: a reply question's answer is the person's data for the next task (runtime/ops_reply.py), kept in the store only, never copied into the state file
+        return {**out, "state": {"written": False, "reason": "an answer to a reply question is kept with the decision, not recorded in the state file"}}
     target = os.path.join(ctx["cfg"]["project"], *path_rule.STATE.split("/"))
     skill = core._stored(ctx, ctx["store"].task_get, item["task_id"])["skill"]
     try:
@@ -1518,6 +1529,8 @@ import ops_steps  # noqa: E402  (the step task's run and its brake; this file re
 from ops_steps import run_step  # noqa: E402,F401
 from ops_media import captions_edit, captions_read, media_in, media_list, video_download, video_new, video_run, video_still  # noqa: E402,F401  (V1b2: the media operations)
 from ops_media_preview import video_preview, video_draft_preview  # noqa: E402,F401  (V1d-2: the preview of a delivery for a messaging app; a helper, not an operation)
+from ops_post_image import post_image, read_image  # noqa: E402,F401  (PB19: the image of a post for a messaging card; helpers, not operations)
+from ops_handover import handovers_due, handover_parts, handover_sent, handover_reminded, handover_mark  # noqa: E402,F401  (PB29: a week published by hand on a messaging app; helpers, not operations)
 from ops_media_catalogue import video_catalogue  # noqa: E402,F401  (V1b3: the catalogue of animations)
 from ops_media_checklist import video_checklist, video_phone_checklist  # noqa: E402,F401  (VQ-P10c: the recording checklist)
 from ops_media_storyboard import video_storyboard, video_storyboard_file  # noqa: E402,F401  (V5-1: the storyboard of a short-video post)

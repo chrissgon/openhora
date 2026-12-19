@@ -137,7 +137,7 @@ Each invariant with its guard. A rule of `scripts/validate.py` is named in brack
 
 **The artifact contract.**
 
-- An artifact has exactly one owner; every `updates` path has one; every input has an owner or a slot row; no path in `outputs` and `updates` of one skill; only the vocabulary's placeholders; no cycle from owner to reader: [contract-owner], [contract-updates], [contract-inputs], [contract-overlap], [contract-placeholder], [contract-cycle] (errors); `test_validate_contract.py` ([skills-and-flows.md](skills-and-flows.md), "Business rules").
+- An artifact has exactly one owner; every `updates` path has one; every input has an owner or a slot row; no path in `outputs` and `updates` of one skill; only the vocabulary's placeholders; no cycle from owner to reader (except an input of "Inputs from an earlier round"): [contract-owner], [contract-updates], [contract-inputs], [contract-overlap], [contract-placeholder], [contract-cycle] (errors); `test_validate_contract.py` ([skills-and-flows.md](skills-and-flows.md), "Business rules").
 - `updates` is present in every skill, `[]` when empty: `test_validate_contract.py`, `test_updates_is_a_required_key_and_must_be_a_list`; [meta-keys].
 - A slot row is `user` or `planned: <skill>`, names no owned path and no built skill: [contract-inputs]; `test_rule_3_a_slot_row_is_stale_once_a_skill_owns_it_or_its_planned_skill_is_built`.
 - The table of owning skills is generated, never edited, and current: [contract-owner-table]; `test_rule_7_the_generated_table_equals_the_frontmatters`, `test_writing_touches_only_the_block_and_is_idempotent`, `test_the_table_of_this_repository_is_current_and_names_every_owned_path`.

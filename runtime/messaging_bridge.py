@@ -23,6 +23,9 @@ Reads. The bridge reads `pending` itself, outside the policy's `read` group, to 
 the card the person saw; `read` only decides what a person may ask for (/pending, `status`, and the like), and a policy
 without it also switches the notices off.
 
+Hand-overs (PB29). A week published by hand has no job: at each tick (`--notice-every`, 60 s by default) the bridge sends each post due `lead_minutes` before its slot to the listed senders
+that may approve a post, as separate messages with no button (runtime/messaging_handover.py), and a reply to one of them is the post's address.
+
 Skip and re-check. A project whose configuration is not accepted, or that lists no sender for the platform, is skipped, not
 a reason to stop: the bridge says why in one log line when the project's state changes, looks again every notice period
 (`recheck`, at the start of each tick), and serves the project from its accepted file the moment it is ready. With every
@@ -42,7 +45,7 @@ Approvals. A tap or /approve is bound to the card the person saw. A plan is appr
 the hash recorded for the card and approves nothing when they differ. An effect is approved here only when the project's accepted
 policy grants the messaging channel that effect's word (`approve-effect-<word>`, operations.GRANTS; POL-1) and ALL of these hold:
 the card the person saw carried the whole text (the ledger's `whole`), the decision says the whole effect fits on a card
-(`effect_on_cards`: not an e-mail with an attachment, not a post with an image), and the card's hash is the decision's own
+(`effect_on_cards`: not an e-mail with an attachment; a post with an image only in a chat where the provider confirmed the image, sent first as a file (`messaging_post_image`, PB19)), and the card's hash is the decision's own
 `payload_sha256` (a card made for an earlier content is `CHANGED`, nothing runs and a new card is sent). A line typed with a hash must carry the
 card's hash. Otherwise the reply says to approve it on the platform's page (decision D8, the default; no command and no hash on a phone, limit L62). The approval runs in a job thread:
 an effect may take minutes.
@@ -168,9 +171,11 @@ import messaging_guard as guard
 import messaging_outcome as outcome
 import messaging_pending as pending_view
 import messaging_preview as preview
+import messaging_post_image as post_image
 import messaging_inbound as inbound
 import messaging_provider as provider
 import messaging_publish as publish_notices
+import messaging_handover as handover
 import messaging_remind as remind
 import messaging_turn
 import messaging_typing as indicator
@@ -230,7 +235,7 @@ QUEUE_POLL = 2        # seconds a polling loop waits for the messenger while a l
 QUEUE_STOP_WAIT = 10.0   # seconds, in all, the stop messages may take (they go out together); the runs end after that
 LIST_SECONDS = 600.0   # seconds the numbered list of cards waits for a position: the conversation spec's choice (3.5, LIST_TTL), not measured
 LIST_MAX = 10          # cards the numbered list names (the newest)
-NOT_DECISION = ("reminder", "question", "attachment", "plan-confirm")   # the kinds of ledger record that are not a decision card a word could decide
+NOT_DECISION = ("reminder", "question", "attachment", "plan-confirm", "handover")   # the kinds of ledger record that are not a decision card a word could decide
 RESEND_EVERY = 60.0   # seconds: a decision named in words has its card sent again at most this often to one chat
 SENT_IDS = 50   # message ids of each chat the bridge remembers having sent (memory only): an e-mail stop word must reply to one of them
 PLAN_TEXT = "plan"   # what the typing indicator and the acknowledgement are shown for a confirmed plan, whose line is a bare "yes" (a card word, which neither of them serves)
@@ -336,6 +341,7 @@ class Bridge(shell_kit.Jobs):
         self.attach = attach.Attachments(self)
         self.remind = remind.Reminders(self)
         self.publications = publish_notices.Notices(self)      # PB18: the notices of the job that publishes an approved post at its slot
+        self.handovers = handover.Handovers(self)      # PB29: a week published by hand: the hand-overs at their time, and the address sent back
         self.video = video.Videos(self)      # V1d-1: a video from a messaging app
         self.messenger, self.ledger, self.platform = messenger, ledger, platform
         self.remind.drafts.clear()      # a new bridge starts with no question open: they are lost on a restart (the store of drafts is shared with the operations layer)
@@ -732,6 +738,18 @@ class Bridge(shell_kit.Jobs):
             if watched == "failed":
                 card = cards.build(project["name"], item, caps, settings["policy"], settings["notices"], settings["page_url"],
                                    operations=operations, delivery="failed", sender=sender, cfg=settings)
+        imaged = None
+        if post_image.applies(item) and card["approvable"]:
+            # PB19: the post's image goes first, as a file of its own; the card offers its approval only after the provider confirmed it in this chat
+            try:
+                imaged = post_image.send(self, project, item, chat, settings)
+            except provider.MessengerError as e:      # only "not-configured" is raised by it
+                raise Fatal(e.reason) from None
+            if imaged is None:
+                return False
+            if imaged["state"] != "sent":
+                card = cards.build(project["name"], item, caps, settings["policy"], settings["notices"], settings["page_url"],
+                                   operations=operations, delivery="image-failed", sender=sender, cfg=settings)
         document = card["message"]["document"]
         if document and card["gated"] and card["approvable"]:
             # An approval needs the whole text DELIVERED: the file goes first, as a message of its own, and the card with the buttons only after
@@ -761,9 +779,10 @@ class Bridge(shell_kit.Jobs):
         try:
             self.ledger.add({"project": project["id"], "pending_id": item["id"], "kind": item["kind"],
                              "content_sha256": card["content_sha256"], "chat": chat, "message_id": message_id,
-                             "actions": made, "sent_at": self.clock(), "whole": bool(card.get("whole")) and confirmed and watched != "failed",
+                             "actions": made, "sent_at": self.clock(), "whole": bool(card.get("whole")) and confirmed and watched != "failed" and (imaged is None or imaged["state"] == "sent"),
                              "approvable": bool(card.get("approvable")), "offers": list(card.get("offers") or []), "blocked": card.get("blocked"),
-                             "effect_word": item.get("effect_word")})
+                             "effect_word": item.get("effect_word"),
+                             "image_sha256": imaged["sha256"] if imaged is not None and imaged["state"] == "sent" else None})
         except OSError as e:  # the card went out and the process keeps the record in memory; it is not sent again
             self.log(f"the ledger could not be written ({e.__class__.__name__})")
         return True
@@ -833,7 +852,7 @@ class Bridge(shell_kit.Jobs):
     def outdated(self, project: dict, settings: dict, item: dict, chat: str, retry_blocked: bool = False) -> bool:
         """An effect, or a plan that reaches the network, whose card was sent without an approval (the project had not granted it yet, or the notices
         carried no text) gets a new card once the policy lets this card offer one; a card that already offered it, or that still could not, is not
-        sent again. A card whose file did not arrive (`blocked` "document") is not sent again either: it said where to approve, and a file that
+        sent again. A card whose file did not arrive (`blocked` "document") is not sent again either (nor one whose post image did not arrive, `blocked` "image", PB19: `/pending` tries it again, the image first): it said where to approve, and a file that
         failed once would fail on every tick (the simplest rule; a changed content is a new card anyway). The person's own /pending
         (`retry_blocked`) tries such a card again, once per request: the file first, with the same confirmation rules."""
         if not cards.gated(item):
@@ -871,6 +890,7 @@ class Bridge(shell_kit.Jobs):
                         self.more[key] = left      # a deferred line is not recorded: it is tried again at the next notice period
         self.remind.deliver()
         self.publications.deliver()
+        self.handovers.deliver()      # PB29: the hand-over of each post of a week published by hand, `lead_minutes` before its slot (this tick is its timer: no scheduler job)
         self.notify_unread()
 
     def hearers(self) -> set:
@@ -1626,7 +1646,8 @@ class Bridge(shell_kit.Jobs):
     def approve_effect(self, project: dict, chat: str, item: dict, card, typed_hash=None) -> None:
         """An effect, from a tap or a typed line. By default (the policy does not grant the word) the reply says to approve it on the page (no command: LIVE-2).
         Granted, every one of these must hold or nothing runs: a card (NO_CARD), a card that carried the whole text and a decision whose
-        whole effect fits on a card (TOO_LONG), a typed hash that is the card's, a card whose hash is the decision's own payload hash
+        whole effect fits on a card (TOO_LONG), for a post with an image a card recorded after the provider confirmed THAT image in THIS chat
+        (`image_sha256` equal to the decision's `effect_image_sha256`: POST_IMAGE_NOT_HERE; PB19), a typed hash that is the card's, a card whose hash is the decision's own payload hash
         (CHANGED, and a new card), a decision still open. The call is the operations layer's approve with the CARD's hash, in a job thread."""
         number = item["id"]
         word = item.get("effect_word")
@@ -1643,6 +1664,10 @@ class Bridge(shell_kit.Jobs):
             return
         if card.get("whole") is not True or item.get("effect_on_cards") is not True:
             self.reply(chat, self.t("TOO_LONG", cfg=settings), project)
+            return
+        wanted = item.get("effect_image_sha256")
+        if wanted is not None and (not isinstance(wanted, str) or card.get("image_sha256") != wanted):
+            say("POST_IMAGE_NOT_HERE")      # PB19: approvable only from a card after which the provider confirmed THIS image in THIS chat
             return
         if typed_hash is not None and typed_hash != card["content_sha256"]:
             say("WRONG_HASH")

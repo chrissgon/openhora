@@ -84,13 +84,29 @@ ANSWERED_AS: (respondido com base nas fontes: pedido move the review)
 ANSWER_TAKEN: Tomei isso como resposta à pergunta #42.
 APPROVED: #42 aprovada.
 APPROVES_LINE: Aprovar aplica exatamente o texto acima.
+ASK_ACCOUNT: Para a conta, envie os seguidores e as impressões da conta.
+ASK_AGAIN: Lembrete: os números abaixo foram pedidos ontem e nenhuma resposta chegou. Sem resposta em 24 horas, os números desta semana serão pulados.
 ASK_CANCELLED: A pergunta foi cancelada. Nada foi respondido.
+ASK_CLOSED: Esta pergunta está encerrada e nenhum número foi registrado esta semana.
 ASK_FAILED: A execução da resposta falhou (plan): the file is too large. Nada foi respondido.
 ASK_HINT: Para responder a partir das suas fontes, envie /ask <question>.
+ASK_INTRO: Envie os números de social-x dos últimos 7 dias.
 ASK_NEXT: Responda com uma mensagem comum ou recomece com /new <text>
 ASK_NEXT_PHONE: Responda numa mensagem simples.
+ASK_NOTICE: sem números esta semana
 ASK_NO_ENV: O ambiente que lê as suas fontes está desligado neste computador (o Docker não está aberto). Abra o Docker e peça de novo.
+ASK_NO_POST: Nenhum post foi publicado nos últimos 7 dias.
+ASK_POSTS_HEAD: Posts publicados nos últimos 7 dias:
+ASK_POSTS_MORE: ...e mais 3.
+ASK_POSTS_NUMBERS: Para cada post, envie os números que a plataforma mostra nele (por exemplo impressões, reações, comentários, compartilhamentos, cliques), com a chave do post.
+ASK_POST_BY_HAND:  (publicado à mão)
+ASK_POST_LINE: - <post_key> (21/10/2026): https://page.example/p/1
+ASK_REPLY_LINE: Responda a esta mensagem com os números digitados. Para enviar um arquivo CSV ou uma planilha, envie o arquivo primeiro, escolha adicioná-lo ao projeto quando perguntado e depois responda aqui.
+ASK_STALE: Esta pergunta está encerrada: nenhuma resposta chegou a tempo. Responda à pergunta mais nova.
+ASK_TITLE: Os números desta semana
 ASK_TOO_LARGE: O texto destas fontes é grande demais para uma pergunta (no máximo 64 KiB no total): Ana Lima. Indique menos fontes ou fontes menores.
+ASK_TYPE: Digite os números, ou envie-os como um arquivo CSV ou uma planilha.
+ASK_UNDATED: 3 post(s) no registro do publicador não têm data e não estão listados.
 ATTACH_ASK: Arquivo seu enviado por social-x: Ana Lima (3.5 KiB, plan).\nAdicionar a Acme Launch como a fonte `42`?
 ATTACH_ASK_VERSION: Arquivo seu enviado por social-x: Ana Lima (3.5 KiB, plan).\nAdicionar a Acme Launch como a versão 3 da fonte `42`?
 ATTACH_COUNT: Um arquivo seu espera pela sua resposta.
@@ -498,6 +514,34 @@ GREET_ORGANIZE: - organizar a sua caixa de e-mail (rascunho, arquivar, mover, ma
 GREET_OWN_WORDS: - você pode pedir com as suas palavras, em qualquer uma de seis línguas
 GREET_REMIND: - criar lembretes
 GREET_SEND: - escrever e enviar e-mails, cada um só depois da sua aprovação
+HANDOVER_COUNT_ONLY: Este aplicativo recebe apenas contagens, então o post não é enviado aqui: pegue a legenda e a imagem do projeto na página deste computador e depois responda a esta mensagem com o endereço do post.
+HANDOVER_HEAD: Para publicar à mão: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4.
+HANDOVER_IMAGE: A imagem do post acima, como arquivo (3.5 KiB, sha256 <sha12>...).
+HANDOVER_IMAGE_NOT_SENT: A imagem não é enviada aqui: it is the only free slot. Pegue-a do projeto na página deste computador.
+HANDOVER_LATE: Atrasado: o horário deste post, 13:00, já passou.
+HANDOVER_NO_TEXT: Não foi possível ler o texto do post em a short note: pegue-o do projeto.
+HANDOVER_PIECE_FAILED: Uma parte desta entrega não pôde ser enviada: pegue o post do projeto na página deste computador.
+HANDOVER_RECORDED: Registrado: ana@mail.example. O horário dele no calendário agora é manual.
+HANDOVER_RECORDED_CALENDAR_UNREADABLE: Registrado: ana@mail.example. Não foi possível alterar o calendário: marque o horário à mão.
+HANDOVER_RECORDED_KEPT: Registrado: ana@mail.example. O horário dele no calendário continua pending.
+HANDOVER_RECORDED_NO_ROW: Registrado: ana@mail.example. O calendário não tem horário para este post.
+HANDOVER_REFUSED_HOST: Esse endereço não é do site da própria plataforma: abra o post no aplicativo e copie o link dele.
+HANDOVER_REFUSED_NOT_AN_ADDRESS: Isso não é um único endereço: envie só o endereço do post, como o botão Copiar link do aplicativo o entrega.
+HANDOVER_REFUSED_NO_FORM: O arquivo de dados da plataforma não tem o formato do endereço de um post, então nenhum endereço pode ser registrado.
+HANDOVER_REFUSED_PATH: Esse endereço não é o de um post: abra o próprio post e copie o link dele.
+HANDOVER_REFUSED_SCHEME: O endereço deve ser um endereço web seguro (https).
+HANDOVER_REMIND: Ainda sem endereço para o post de Wed 21/10/2026 13:00 America/Sao_Paulo em Room 4. Se ele foi publicado, responda à entrega dele com o endereço do post.
+HANDOVER_REPLACED: Ele substitui Wed 21/10/2026 13:00.
+HANDOVER_STEP_CAPTION: 1. Publique a legenda abaixo.
+HANDOVER_STEP_CAPTION_IMAGE: 1. Publique a legenda abaixo com a imagem abaixo.
+HANDOVER_STEP_COMMENT: 2. Publique o primeiro comentário abaixo como primeiro comentário do post.
+HANDOVER_STEP_REPLY: 3. Responda a esta mensagem com o endereço do post.
+HANDOVER_WHERE_ACCOUNT: social-x · <account_kind>
+HANDOVER_WHY_APP: este aplicativo não conseguiu recebê-la
+HANDOVER_WHY_CHANGED: ela mudou depois de ser anexada
+HANDOVER_WHY_MISSING: ela não está mais no projeto
+HANDOVER_WHY_NOT_ATTACHED: o passo de imagens desta semana não a anexou
+HANDOVER_WHY_OTHER_IMAGE: o post cita outra imagem que não a anexada
 HAND_CHANGED: A versão mais nova de uma fonte desta pergunta é um arquivo que você mudou à mão: ele só é lido por uma pergunta feita no terminal. Pergunte lá ou importe um novo arquivo para a fonte. Nada foi executado.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · arquivo #42
@@ -893,6 +937,9 @@ PLAN_REPLY_HOW_EMAIL: Responda “sim” a esta mensagem para confirmar.
 PLAN_STEP: etapa 2
 PLAN_STORED: (um plano foi mostrado e aguarda um OK)
 PLAN_TWO_OPEN: Há duas perguntas esperando sua resposta: um card e “Posso?”. Responda à mensagem certa.
+POST_IMAGE: A imagem do post abaixo, como arquivo (3.5 KiB, sha256 <sha12>...): os bytes exatos que a aprovação cobre.
+POST_IMAGE_LINE: A imagem do post não chegou a este chat, então este cartão não pode ser aprovado aqui: aprove na página da plataforma ou envie /pending para tentar a imagem de novo.
+POST_IMAGE_NOT_HERE: A imagem deste post não chegou a este chat com este cartão, então ele não é aprovado daqui: aprove na página da plataforma ou envie /pending para receber a imagem e o cartão de novo.
 PQ_LABEL_NEXT: Próximo passo
 PQ_LABEL_QUESTION: Pergunta
 PQ_LABEL_RECOMMENDED: Recomendado
@@ -1322,6 +1369,34 @@ WD_SUN: dom
 WD_THU: qui
 WD_TUE: ter
 WD_WED: qua
+WEEK_SUMMARY_ABSENT_ANALYTICS: As recomendações que antecedem a semana <week_label> não foram lidas.
+WEEK_SUMMARY_ABSENT_TRENDS: Nenhuma busca de tendências foi lida para a semana <week_label>.
+WEEK_SUMMARY_APPROVE: Cada post é aprovado no seu próprio cartão, antes do horário. Nada é publicado sem isso.
+WEEK_SUMMARY_ATTACH_REFUSED: A imagem de <post> não foi anexada: <limit> é <found>, o permitido é <allowed>.
+WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): a entrega dele não foi enviada (este computador estava desligado ou em repouso).
+WEEK_SUMMARY_EARLIER_UNMARKED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): entregue, e nenhum endereço voltou. Se foi publicado, responda à entrega dele com o endereço.
+WEEK_SUMMARY_HANDOVER_NOBODY: Nenhum chat pode receber as entregas: um remetente listado precisa de approve-effect-publish.
+WEEK_SUMMARY_HEAD: A semana de <week> em social-x: 3 posts.
+WEEK_SUMMARY_IMAGE_NO: não
+WEEK_SUMMARY_IMAGE_YES: sim
+WEEK_SUMMARY_MANUAL_CHOSEN: manual: escolhido para social-x.
+WEEK_SUMMARY_MANUAL_NONE: manual: sem publicador para social-x.
+WEEK_SUMMARY_NOT_CONFIGURED: O publicador não está configurado ou o token venceu. Renove-o (o auth.py do provedor, executado por você) e inicie este passo de novo.
+WEEK_SUMMARY_NO_DAY: sem horário
+WEEK_SUMMARY_POST_AFTER_TOKEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Depois do vencimento do token: sem cartão.
+WEEK_SUMMARY_POST_ALREADY_OPEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. O cartão de uma preparação anterior ainda está aberto: sem segundo cartão.
+WEEK_SUMMARY_POST_CARD: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line> (imagem: <image>). O cartão de aprovação vem a seguir.
+WEEK_SUMMARY_POST_HANDOVER: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line> (imagem: <image>). Entregue aqui <lead> minutos antes do horário, para publicar à mão.
+WEEK_SUMMARY_POST_LATE: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. O horário já passou ou está perto demais: sem cartão.
+WEEK_SUMMARY_POST_LATE_MANUAL: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. O horário passou há mais de uma hora: sem entrega.
+WEEK_SUMMARY_POST_LIMIT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Recusado, sem cartão: move the review to Friday tem <found> caracteres, mais que <allowed>.
+WEEK_SUMMARY_POST_MISSING: Linha 3 do calendário: ainda sem arquivo de conteúdo, então sem cartão.
+WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Sem cartão: o publicador não está pronto.
+WEEK_SUMMARY_POST_NO_FILE: Ana Lima: o arquivo de conteúdo ainda não existe, então sem cartão.
+WEEK_SUMMARY_POST_REFUSED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Recusado, sem cartão: the file is too large.
+WEEK_SUMMARY_TOKEN: O token do publicador vence em 21/10/2026, antes do último horário da semana. Renove-o (o auth.py do provedor, executado por você) e execute a preparação da semana de novo.
+WEEK_SUMMARY_WHAT_COMMENT: o primeiro comentário
+WEEK_SUMMARY_WHAT_POST: o post
 WHOLE: (o texto inteiro segue como documento)
 WHOLE_ABOVE: (o texto inteiro está no arquivo acima)
 WITHHELD: A resposta foi retida: você não pode mais perguntar neste canal.

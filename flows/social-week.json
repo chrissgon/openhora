@@ -1,0 +1,91 @@
+{
+  "flow": "social-week",
+  "title": "The week's social posts: plan, topics, copy, images, preparation",
+  "params": {
+    "platform": {
+      "description": "the platform the week's posts go to: its name in lowercase, as its data file and its publisher are named",
+      "type": "text"
+    }
+  },
+  "tasks": [
+    {
+      "key": "plan",
+      "skill": "mkt-content-plan",
+      "title": "Plan the week's posts on {platform}",
+      "text": "Plan the posts of the week {next_week} on {platform} in the content calendar, docs/marketing/calendar.md: the planning date is today, {today}; the start date is {next_monday}, for one week, ending on that week's Sunday. Take the number of posts from the rhythm the strategy sets and the posting days, time and time zone from the decisions the state file records; write each slot's time with the offset of those decisions, and never a best time without a source. Leave every topic proposed: the person approves the week's topics in the chat. Write the words text only in a slot's Material and source cell only when the state file's decisions or the person say that slot goes out without an image.",
+      "depends_on": [],
+      "milestone": false,
+      "draft_passes": true,
+      "max_cost_usd": 0.6,
+      "timeout_seconds": 900
+    },
+    {
+      "key": "topics",
+      "step": "topics-card",
+      "args": {"week": "{next_monday}"},
+      "title": "Approve the week's topics in the chat",
+      "text": "Send the week's proposed topics to the listed chats as one card; nothing after this runs until they are approved.",
+      "depends_on": ["plan"],
+      "milestone": false
+    },
+    {
+      "key": "copy",
+      "skill": "mkt-social-copy",
+      "title": "Draft the week's posts on {platform}",
+      "text": "Draft one content file, docs/marketing/content/<post>.md, for each slot of the week {next_week} in the content calendar, docs/marketing/calendar.md, whose topic is approved and that has no content file yet, on {platform}, each in its slot's language. Run check_post.py on each file until it returns ok, then set the slot's Content cell and its status to drafted. Publish nothing: each post is approved on its own in the chat later.",
+      "depends_on": ["topics"],
+      "milestone": false,
+      "draft_passes": true,
+      "max_cost_usd": 1.5,
+      "timeout_seconds": 1800
+    },
+    {
+      "key": "brief",
+      "skill": "design-brief",
+      "title": "Brief the week's post images",
+      "text": "Write one brief for the images of the week's posts, docs/design/briefs/social-{next_week}.md, for {platform}: one frame for each content file of the week {next_week} that the content calendar, docs/marketing/calendar.md, lists, except a slot whose Material and source cell says text only. Each frame is at the post-image size of the platform's data file and carries its post's text verbatim from that content file's post block, docs/marketing/content/<post>.md. Name each frame after its content file's name without .md. The direction is the one the state file's decisions record for the post images, written as chosen; when none is recorded, ask for it as an open question and leave the brief not ready.",
+      "depends_on": ["copy"],
+      "milestone": false,
+      "max_cost_usd": 1.2,
+      "timeout_seconds": 1500
+    },
+    {
+      "key": "render",
+      "skill": "design-execute",
+      "title": "Render the week's post images",
+      "text": "Build the frames of the brief docs/design/briefs/social-{next_week}.md with the code prototype as the tool: each frame in HTML and CSS under docs/design/results/social-{next_week}/, rendered to an image with the screenshot script at the frame's size, and the results in docs/design/results/social-{next_week}.md. Name each frame's files after the frame's name, which is its post's content file name without .md, and write each image's path in the Outputs column of the runs table. Use no image generator.",
+      "depends_on": ["brief"],
+      "milestone": false,
+      "draft_passes": true,
+      "max_cost_usd": 1.5,
+      "timeout_seconds": 1800
+    },
+    {
+      "key": "attach",
+      "step": "attach-image",
+      "args": {"platform": "{platform}", "week": "{next_week}"},
+      "title": "Attach each post's image",
+      "text": "Attach each image post's rendered image to its content file after checking it against the platform's limits; a post whose image is missing or refused is marked blocked and is not offered for approval.",
+      "depends_on": ["render"],
+      "milestone": false
+    },
+    {
+      "key": "publish",
+      "step": "prepare-week",
+      "args": {"week": "{next_week}", "platform": "{platform}"},
+      "title": "Prepare the week's posts for approval",
+      "text": "Open one approval card in the chat for each post of the week that is ready, with its exact text and image.",
+      "depends_on": ["attach"],
+      "milestone": false
+    },
+    {
+      "key": "decision",
+      "step": "design-decision",
+      "args": {"week": "{next_week}"},
+      "title": "Record the images' direction once every image post is approved",
+      "text": "When every image post of the week is approved, record the direction of the week's images as decided in docs/design/results/social-{next_week}.md.",
+      "depends_on": ["publish"],
+      "milestone": false
+    }
+  ]
+}
