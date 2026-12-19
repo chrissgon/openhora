@@ -181,6 +181,19 @@
 
 
 /* --- SCREEN-18 Control room, Skills tab --- */
+/* The Control room's tab bar under the panel's head (Skills, Costs, Connections), and the small parts of the Skills tab no block draws: the note with its
+   words in code, the sub-headings, the bulleted lists, the muted words after a value and the band cell's marks. */
+.wb-scr-18-tabs { box-sizing: border-box; display: flex; align-items: center; gap: 2px; flex: none; width: 100%; padding: 0 8px; border-bottom: 1px solid var(--pui-border); }
+.wb-scr-18-tab { box-sizing: border-box; flex: 1 1 0; min-width: 0; height: var(--wb-control-h); justify-content: center; margin-bottom: -1px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--pui-text-muted); text-decoration: none; }
+.wb-scr-18-tab[aria-selected="true"] { border-bottom-color: var(--pui-theme); color: var(--pui-text); font-weight: 600; }
+.wb-scr-18-note, .wb-scr-18-sub, .wb-scr-18-para { margin: 0; font-size: 12px; line-height: 1.5; font-weight: 400; color: var(--pui-text-muted); }
+.wb-scr-18-sub { font-weight: 600; }
+.wb-scr-18-code { font-family: var(--wb-font-mono); font-size: 12px; line-height: 1.5; }
+.wb-scr-18-muted { color: var(--pui-text-muted); }
+.wb-scr-18-list { display: block; margin: 0; padding: 0 0 0 18px; list-style: disc; font-size: 12px; line-height: 1.5; }
+.wb-scr-18-list > li + li { margin-top: 5px; }
+.wb-scr-18-list > li::marker { color: var(--pui-text-muted); }
+.wb-scr-18-marks { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 
 
 /* --- SCREEN-19 Control room, Costs tab --- */
