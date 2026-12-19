@@ -63,6 +63,12 @@ EXPECTED_STATES += [  # UB-04 left list
     "ub-04/part-counters", "ub-04/part-toggles", "ub-04/part-area", "ub-04/part-row-waiting", "ub-04/part-row-idle", "ub-04/part-row-hover", "ub-04/part-row-gone",
     "ub-04/part-back", "ub-04/part-search", "ub-04/part-project", "ub-04/part-place", "ub-04/part-row-selected", "ub-04/part-status", "ub-04/part-tabs", "ub-04/part-handles",
 ]
+EXPECTED_STATES += [   # UB-05 the feed (test_interface_blocks_feed.py holds its captions)
+    "ub-05/open-feed", "ub-05/closed", "ub-05/hidden", "ub-05/no-match", "ub-05/loading", "ub-05/empty-day", "ub-05/filtered", "ub-05/older-day", "ub-05/not-accepted",
+    "ub-05/read-failed", "ub-05/part-tabs", "ub-05/part-pill", "ub-05/part-tools", "ub-05/part-handles", "ub-05/part-line-doing", "ub-05/part-line-messages",
+    "ub-05/part-name-link", "ub-05/part-avatar-mark", "ub-05/open-team", "ub-05/team-empty", "ub-05/team-erased", "ub-05/team-not-sent", "ub-05/team-too-long",
+    "ub-05/team-refused", "ub-05/team-queue-full", "ub-05/team-unmatched", "ub-05/team-composer-hidden",
+]
 EXPECTED_STATES += [
     "ub-06/one", "ub-06/three", "ub-06/more", "ub-06/drawer", "ub-06/motion", "ub-06/part-toast", "ub-06/part-more",
 ]
@@ -165,6 +171,7 @@ def test_every_selector_of_the_blocks_stylesheet_is_in_the_namespace():
         if not line:
             continue
         line = re.sub(r"^@media[^{]*\{\s*", "", line)
+        line = re.sub(r"^@container[^{]*\{\s*", "", line)   # UB-05: the feed column's container query, one rule per line like @media
         selector = line.split(" {", 1)[0]
         selectors.extend(part.strip() for part in selector.split(","))
     assert selectors
