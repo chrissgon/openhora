@@ -7,6 +7,8 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_attach_image_week.py
 """
 from __future__ import annotations
 
+import hashlib
+
 import pytest
 
 import standin_tree as st
@@ -88,7 +90,8 @@ def test_ac_7_two_image_posts_name_their_image_and_the_text_only_post_names_none
     before = snapshot(project)
     out, task = run(project)
     assert out["ok"] is True and out["done"] is True
-    assert result(task) == {"attached": [{"post": content_path(TIRE), "image": a}, {"post": content_path(CHAIN), "image": b}], "refused": [],
+    assert result(task) == {"attached": [{"post": content_path(TIRE), "image": a, "sha256": hashlib.sha256(png(1080, 1350)).hexdigest()},
+                                {"post": content_path(CHAIN), "image": b, "sha256": hashlib.sha256(png(1080, 1350)).hexdigest()}], "refused": [],
                             "text_only": [content_path(REST)]}
     assert text_of(project, TIRE) == before[TIRE].replace("- Network: linkedin\n", f"- Network: linkedin\n- Image: {a}\n")
     assert f"- Image: {b}" in text_of(project, CHAIN) and "Image:" not in text_of(project, REST)

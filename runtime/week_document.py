@@ -17,6 +17,8 @@ token's expiry, and the closed form of the week's summary record. Nothing here o
   child_key(content_key)        the task key of one post of a week
   check_record(record)          the closed form of the summary record (runtime/week_summary.py), or ValueError
 
+A week published by hand (PB29, runtime/manual_document.py) has the modes `manual-none` and `manual-chosen`, the status `handover` and, in the record, the earlier posts it names.
+
 Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
@@ -30,6 +32,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import manual_document  # noqa: E402
 import publish_document  # noqa: E402
 import topics_document  # noqa: E402
 
@@ -42,8 +45,8 @@ TAKEN = ("topic-approved", "drafted")          # the calendar statuses a week's 
 POSTS_MAX = 14
 LEAD_SECONDS = 120                              # equal to publish_schedule.LEAD_SECONDS (a test holds them equal; publish_schedule imports effects)
 FIRST_LINE_MAX = 100
-MODES = ("publish",)                            # PB29 adds its manual modes
-STATUSES = ("card", "refused", "after_token", "late", "missing_content", "not_configured", "already_open")
+MODES = ("publish",) + manual_document.MODES      # PB29: a week published by hand (`manual-none`: no publisher; `manual-chosen`: the routine says so)
+STATUSES = ("card", "refused", "after_token", "late", "missing_content", "not_configured", "already_open", "handover")
 REASONS = ("post_characters", "comment_characters", "no_comment_here", "slot_unreadable", "blocked", "payload_refused",
            "already_published", "outcome_unknown", "ledger_differs", "provider_failed", "post_not_text", "post_too_large")
 ABSENT = ("trends", "analytics")
@@ -54,9 +57,10 @@ FENCE = re.compile(r"^```([\w-]*)\s*$")      # payload.py's
 ISO = re.compile(r"\b" + publish_document.SLOT.pattern)      # payload.py's
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 LIMIT_NAME = re.compile(r"[A-Za-z0-9_.\[\]-]{1,40}")
-RECORD_KEYS = ("version", "task", "week", "platform", "mode", "posts", "attach_refused", "absent", "token", "missing", "at")
+RECORD_KEYS = ("version", "task", "week", "platform", "mode", "posts", "attach_refused", "absent", "token", "missing", "at", "earlier", "lead_minutes", "handover_chats")
 POST_KEYS = ("key", "slot", "status", "first_line", "image")
-POST_OPTIONAL = ("reason", "found", "allowed")
+POST_OPTIONAL = ("reason", "found", "allowed", "image_state")
+IMAGE_STATES = ("ok",) + manual_document.IMAGE_PROBLEMS + (None,)
 
 
 def _int(value) -> bool:
@@ -254,6 +258,8 @@ def check_record(record) -> dict:
             raise ValueError("a post's first line or image")
         if "reason" in post and post["reason"] not in REASONS:
             raise ValueError("a post's reason")
+        if "image_state" in post and post["image_state"] not in IMAGE_STATES:
+            raise ValueError("a post's image state")
         for name in ("found", "allowed"):
             if name in post and not _int(post[name]):
                 raise ValueError(f"a post's {name}")
@@ -274,6 +280,18 @@ def check_record(record) -> dict:
         raise ValueError("missing")
     if not isinstance(record["at"], str) or _time(record["at"]) is None:
         raise ValueError("at is not a time")
+    earlier = record["earlier"]
+    if not isinstance(earlier, list) or len(earlier) > manual_document.EARLIER_MAX:
+        raise ValueError("earlier")
+    for entry in earlier:
+        if not isinstance(entry, dict) or set(entry) != {"key", "slot", "status"} or not isinstance(entry["key"], str) or not publish_document.KEY.fullmatch(entry["key"]) \
+                or not isinstance(entry["slot"], str) or _time(entry["slot"]) is None or entry["status"] not in manual_document.EARLIER:
+            raise ValueError("an earlier post")
+    lead = record["lead_minutes"]
+    if lead is not None and not (_int(lead) and manual_document.LEAD_MIN <= lead <= manual_document.LEAD_MAX):
+        raise ValueError("lead_minutes")
+    if record["handover_chats"] is not None and not (_int(record["handover_chats"]) and record["handover_chats"] >= 0):
+        raise ValueError("handover_chats")
     return record
 
 

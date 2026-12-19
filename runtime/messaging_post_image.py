@@ -44,9 +44,10 @@ def applies(item: dict) -> bool:
     return item.get("kind") == "effect" and item.get("effect_on_cards") is True and isinstance(sha, str) and SHA256.fullmatch(sha) is not None
 
 
-def send_image(bridge, project: dict, chat: str, got: dict, settings: dict, expected_sha256: str) -> dict:
+def send_image(bridge, project: dict, chat: str, got: dict, settings: dict, expected_sha256: str, key: str = KEY) -> dict:
     """Send `got` ({"name", "data", ...}) to `chat` as a DOCUMENT: {"state": "sent", "sha256"} only when the provider confirmed it
-    (`document_failed is False`); {"state": "deferred", "sha256": None} when the platform deferred; FAILED otherwise. Reused by PB29."""
+    (`document_failed is False`) and the id of its message; {"state": "deferred", "sha256": None} when the platform deferred; FAILED otherwise. `key` is the phrase that
+    captions the file (PB19's own by default; PB29's hand-over gives its own). Reused by PB29."""
     limits = messaging_file.limits(bridge.messenger.capabilities())
     if limits is None:
         bridge.log("this app cannot be sent a file: the post is approved on the page")
@@ -61,7 +62,7 @@ def send_image(bridge, project: dict, chat: str, got: dict, settings: dict, expe
     if len(data) > limits["max_bytes"]:
         bridge.log("the image of a post is larger than this app takes")
         return dict(FAILED)
-    text = bridge.t(KEY, project=project, size=attachments.size_text(len(data), settings), sha12=sha[:12])
+    text = bridge.t(key, project=project, size=attachments.size_text(len(data), settings), sha12=sha[:12])
     message = {"text": text, "actions": [], "link": None, "document": None}
     try:
         sent = bridge.deliver_file(chat, message, {"name": got["name"], "kind": "document", "data": bytes(data)})
@@ -75,7 +76,7 @@ def send_image(bridge, project: dict, chat: str, got: dict, settings: dict, expe
     if getattr(sent, "document_failed", True) is not False:      # a provider that cannot tell is a failure: the card is then not approvable
         bridge.log("the image of a post was not delivered: its card has no approval")
         return dict(FAILED)
-    return {"state": "sent", "sha256": sha}
+    return {"state": "sent", "sha256": sha, "message_id": str(sent) if sent else None}      # PB29: the id of the file's message, for the ledger of a hand-over
 
 
 def send(bridge, project: dict, item: dict, chat: str, settings: dict):

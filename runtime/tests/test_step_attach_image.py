@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import hashlib
 import struct
 import zlib
 from pathlib import Path
@@ -88,7 +89,7 @@ def test_ac28_a_1080_by_1350_png_is_attached_on_the_image_line(project):
     image = write_image(project, "launch.png", png(1080, 1350))
     out, task = run(project, [{"post": CONTENT.format("launch"), "image": image}])
     assert out["ok"] is True and out["done"] is True
-    assert result(task)["attached"] == [{"post": CONTENT.format("launch"), "image": image}] and result(task)["refused"] == []
+    assert result(task)["attached"] == [{"post": CONTENT.format("launch"), "image": image, "sha256": hashlib.sha256(png(1080, 1350)).hexdigest()}] and result(task)["refused"] == []
     lines = text_of(project, "launch").splitlines()
     assert f"- Image: {image}" in lines
     assert lines.index(f"- Image: {image}") < lines.index("```post"), "the line is in the header, above the first block"

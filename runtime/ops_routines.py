@@ -195,9 +195,16 @@ def _check_flow(ctx: dict, name: str, params: dict) -> dict:
         raise core.OpsError(f"the flow {name} takes a file ({', '.join(flow_files.file_params(loaded))}): nobody is there to hand a "
                             "file over when a routine fires, so it cannot be a routine's target", 2)
     try:
-        flow_files.bind(loaded, params, ops_flows.now(), {})
+        bound = flow_files.bind(loaded, params, ops_flows.now(), {})
     except (flow_files.FlowError, ValueError) as e:
         raise core.OpsError(str(e), 2) from None
+    for t in bound["flow"]["tasks"]:      # PB29: the arguments a routine gives its steps are checked when it is made or changed, as a plan checks them
+        if "step" in t:
+            try:
+                steps.kind_of(t["step"]).check(t.get("args") if t.get("args") is not None else {})
+            except steps.StepFailure as e:
+                raise core.OpsError(f"the task {t['key']} of the flow {name} has arguments its step refuses ({e.code} {e.field})"
+                                    + (f": {e.next}" if e.next else ""), 2) from None
     found = flow_check.check(loaded, core.ROOT)
     if not found["ok"]:
         raise core.OpsError("the flow check refuses this flow as a routine's target: " + " ".join(f["sentence"] + "." for f in found["findings"])
