@@ -71,7 +71,7 @@ def test_every_list_a_block_builds_says_its_list_style_and_only_the_boards_bulle
             value = re.split(r', "aria-|, id:|, role:|" \}|` \}', match.group(2))[0]   # a literal, a template or a choice of two literals
             classes = re.findall(r"(?<![\w-])((?:wb-blk|pui)-[a-z0-9-]+)", value)
             lists.append((path.name, match.group(1), classes))
-    assert len(lists) >= 40, "the blocks' lists were found"
+    assert len(lists) >= 35, "the blocks' lists were found"   # 39 since UB-08's profile reuses UB-09's builders (B-5)
     for name, tag, classes in lists:
         said = {c: styles[c] for c in classes if c in styles}
         assert said, f"{name}: a {tag} with {classes} sets no list-style: the library's pui-list keeps the browser's disc, on its own line above a flex row"
