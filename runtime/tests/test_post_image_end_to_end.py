@@ -147,3 +147,19 @@ def test_a_week_post_card_with_an_image_gets_its_image_first_and_no_button_in_a_
     rig.say(f"/approve {item['id']} {item['payload_sha256']}", B)
     idle(rig)
     assert scheduled_jobs(world) == [] and ops.pending(world["path"], item["id"])["status"] == "open"
+
+
+def test_limit_44_a_forged_card_record_in_the_failed_chat_is_refused_by_the_image_check_over_the_real_ops(world, rig):  # noqa: F811
+    task, item = opened(world)
+    rig.bridge.notify_project(rig.project, only_chat=A)
+    (rig.folder / "file_fail.json").write_text("true")
+    rig.bridge.notify_project(rig.project, only_chat=B)
+    [card_b] = rig.cards(B)
+    assert card_b["image_sha256"] is None and card_b["blocked"] == "image"
+    card_b.update({"whole": True, "approvable": True})      # forged: whole (so TOO_LONG does not stop it) and approvable, but no image confirmed in this chat
+    before = len(rig.sent())
+    rig.say(f"/approve {item['id']} {card_b['content_sha256']}", B)
+    idle(rig)
+    texts = [s["message"].get("text", "") for s in rig.sent()[before:] if s["chat"] == B]
+    assert any("did not arrive in this chat with this card" in t for t in texts), texts      # POST_IMAGE_NOT_HERE, not TOO_LONG
+    assert scheduled_jobs(world) == [] and confirmed(world) == [] and ops.pending(world["path"], item["id"])["status"] == "open"

@@ -146,12 +146,20 @@ def test_bytes_that_do_not_hash_to_the_decisions_image_are_not_sent(world):
     assert files(world) == [] and ledger_cards(world, SENDER)[-1]["blocked"] == "image"
 
 
-def test_a_provider_that_cannot_send_files_or_cannot_tell_gives_a_card_with_no_button(world):
+def test_a_provider_that_cannot_send_files_gives_a_card_with_no_button(world):
     given(world, caps={"buttons": True, "documents": True})
     send_to(world, SENDER)
     assert files(world) == [] and ledger_cards(world, SENDER)[-1]["whole"] is False
     assert APPROVE not in labels(cards_of(world, SENDER)[-1])
-    assert getattr(str("1"), "document_failed", True) is True      # a plain str (a provider that never said) is no confirmation
+
+
+def test_a_provider_that_cannot_tell_if_the_file_arrived_gives_a_card_with_no_button(world, monkeypatch):
+    given(world)
+    monkeypatch.setattr(world.bridge, "deliver_file", lambda chat, message, attachment, guard_text=False: "m1")      # a plain str: the provider never said
+    send_to(world, SENDER)
+    [record] = ledger_cards(world, SENDER)
+    assert record["blocked"] == "image" and record["image_sha256"] is None and record["approvable"] is False
+    assert APPROVE not in labels(cards_of(world, SENDER)[-1])
 
 
 def test_an_image_over_what_the_app_takes_is_not_sent(world):
@@ -207,12 +215,15 @@ def test_limit_44_a_forged_or_stale_record_approves_nothing(world, record):
 
 
 def test_a_card_word_on_the_failed_card_approves_nothing(world):
-    given(world)
+    given(world, caps=dict(CAPS, buttons=False))      # no buttons: a word decides a whole card, so the word is what PB19 must stop
+    send_to(world, SENDER)
     (world.standin / "file_fail.json").write_text("true")
     send_to(world, OTHER)
     world.say("yes", sender=OTHER, chat=OTHER)
     world.say("approve", sender=OTHER, chat=OTHER)
     assert approvals(world) == []
+    world.say("yes", sender=SENDER, chat=SENDER)
+    assert [(c["pending_id"], c.get("sha256")) for c in approvals(world)] == [(7, HASH)]
 
 
 def test_a_tick_never_resends_a_card_whose_image_failed_and_pending_does_once(world):
