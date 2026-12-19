@@ -2,9 +2,10 @@
 // An agent's figure in the world (UB-11): the renderer's figure in its state's pose (js/office/poses.js: working types, queued waits, off and idle sit at the
 // seat, idle stands away from it, waiting raises its hand at the board, any state walks on its way, held waits), with, over its head, the bubble and the
 // name label the bubble setting draws (world-labels.js), the corner brackets while it is under the pointer, focused through the twin list or followed, and
-// half its opacity while the project is not accepted. The figure is one target: a click opens the agent's drawer, a double-click follows it; the label is
-// part of it. The keyboard reaches the figure through the twin list, never here. The art's own icons over the head (the waiting stage, the decision mark,
-// the rain cloud, the lock) are not in the port yet: a screen captions them with `missingArt`.
+// half its opacity while the project is not accepted. The figure is one target: a click opens the agent's drawer, a double-click follows it (its first
+// click opens the drawer once, its second click nothing); the label is part of it. The keyboard reaches the figure through the twin list, never here. The
+// art's own icons over the head (the waiting stage, the decision mark, the rain cloud, the lock) are not in the port yet: a screen captions them with
+// `missingArt`.
 
 import { fill, h } from "../dom.js";
 import { figureCanvas, hairRow } from "./pixel-art.js";
@@ -24,7 +25,8 @@ import { brackets } from "./world-marks.js";
  */
 export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint = () => {}, paint } = {}) {
   const el = h("div", { class: "wb-blk wb-blk-wp-fig" });
-  el.addEventListener("click", () => onOpen());
+  // a double-click fires click twice before dblclick: only its first click opens
+  el.addEventListener("click", (/** @type {MouseEvent} */ event) => { if (!(event && event.detail > 1)) onOpen(); });
   el.addEventListener("dblclick", () => onFollow());
   el.addEventListener("mouseenter", () => onPoint(true));
   el.addEventListener("mouseleave", () => onPoint(false));

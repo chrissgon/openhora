@@ -166,7 +166,7 @@ function figures(col) {
 function labels(col) {
   col.append(
     cell("ub-11/label-working", "Working", strip(nameLabel({ ...WHO.ada, state: "working" }))),
-    cell("ub-11/label-reception", "The reception's label: the owl's avatar (new art) and “Reception”", strip(nameLabel({ name: "Reception", state: "idle" }))),
+    cell("ub-11/label-reception", "The reception's label: the owl's avatar (new art) and “Reception”", strip(nameLabel({ name: "Reception", state: "idle" }), missingArt(MISSING.owl))),
     cell("ub-11/label-waiting", "Waiting for you", strip(nameLabel({ ...WHO.bruno, state: "waiting" }))),
     cell("ub-11/label-held", "Held", strip(nameLabel({ ...WHO.clara, state: "held" }))),
     cell("ub-11/label-not-accepted", "Not accepted", strip(nameLabel({ ...WHO.ada, state: "not-accepted" }))),
@@ -180,7 +180,7 @@ function bubbles(col) {
     cell("ub-11/bubble-held", "Held: “!” and the held word, the interface's speech bubble", strip(heldBubble())),
     cell("ub-11/bubble-writing", "Writing a file", strip(stepBubble(WRITING))),
     cell("ub-11/bubble-command", "A command, cut with an ellipsis at the bubble's 240 px (the runtime already cut it at 80 characters)",
-      strip(stepBubble({ kind: "running a check", target: "npm test -- --reporter=dot --grep 'pricing and plans' site/pricing site/plans site/checkout" }))),
+      strip(stepBubble({ kind: "running a check", target: "npm test -- --reporter=dot site/pricing.spec.js site/plans.spec.js" }))),
     cell("ub-11/bubble-no-target", "No target (waiting for a reply)", strip(stepBubble({ kind: "waiting for a reply" }))),
     cell("ub-11/bubble-reading", "Reading a file", strip(stepBubble({ kind: "reading", target: "docs/brief.md" }))),
     cell("ub-11/bubble-redacted", "A command after the credential scan: the secret reads as the scan's marker", strip(stepBubble({ kind: "running a check", target: "./check.sh --key <redacted model API key>" }))),
@@ -212,9 +212,10 @@ function settings(col) {
   );
 }
 
+/** The Engineering room with Ada at its seat; she stands high enough (y 80, 102 px tall) that the room's missing-art caption at its foot stays clear. */
 function engineering(x, { marked = false, tab = {} } = {}) {
   return [area(x, 42, 144, 192, MISSING.room), at(roomTab({ name: "Engineering", agents: 1, ...tab }), x, 42),
-    at(figure("ada", "type", "up", { state: "working", setting: "none", marked }), x + 36, 120)];
+    at(figure("ada", "type", "up", { state: "working", setting: "none", marked }), x + 36, 80)];
 }
 
 function choosing(col) {
@@ -325,14 +326,14 @@ function states(col) {
   const tab = (name, agents) => at(roomTab({ name, agents }), 40, 120);
   col.append(
     cell("ub-11/city-no-project", "Empty, no project: “The service has no project. Start it with --project <folder>.” with the service’s start line and Copy; no guide is drawn, the top bar keeps only the brand, the inbox icon (“Waiting for you, nothing waits”), settings and help",
-      world(h("p", { class: "wb-gal-stage-label", text: MISSING.cityArt }), at(noProjectCard({ command: "openhora serve --project northwind-site", onCopy: () => {} }), 162, 120))),
+      world(h("p", { class: "wb-gal-stage-label", text: MISSING.cityArt }), at(noProjectCard({ command: "openhora serve --project northwind-site" }), 162, 120))),
     cell("ub-11/city-one-building", "One building: the one project the service holds, labelled with its name; the list holds it alone, and the swap button “Go to the next project” is not drawn (one project)",
       world(h("p", { class: "wb-gal-stage-label", text: MISSING.cityArt }), area(272, 150, 240, 170, MISSING.building), at(buildingLabel({ name: "Northwind site" }), 392, 140))),
     cell("ub-11/city-no-canvas", "Error, canvas not available: a line, “This browser cannot draw the city. Every project is listed below.”, and the twin list “Projects” with one entry for each building (Up and Down move between them, Enter opens one)",
       world(at(canvasFallback("city", twin(WORLD_WORDS.projects, PROJECTS, { focus: PROJECTS[0] })), 132, 24))),
     cell("ub-11/building-no-area-agent", "Empty, no area agent: the corridor, Reception, Archive, control room and break room alone, dashed markers where the area rooms would stand, and the sentence “This project has no area agents in its configuration.”; the rail and the list hold the Reception alone; no command fills this place, so the sentence stands alone. (This state’s art is not exported yet: the building shown is the full one)",
       world(h("p", { class: "wb-gal-stage-label", text: MISSING.areaRooms }), at(roomTab({ name: "Reception", agents: 1 }), 40, 90), at(roomTab({ name: "Break room", agents: 0, opens: false }), 40, 300),
-        at(marker(), 420, 80), at(marker(), 560, 80), at(marker(), 420, 260), at(emptyCard(WORLD_WORDS.noAreaAgent), 400, 160))),
+        at(marker(), 420, 80), at(marker(), 560, 80), at(marker(), 420, 260), at(emptyCard(WORLD_WORDS.noAreaAgent, { width: 220 }), 400, 160))),
     cell("ub-11/building-not-accepted", "Not accepted: the world last read dimmed, the band “The project’s configuration is not accepted yet. Accept it in the terminal.” with the accept command and Copy, and no accept control; every state mark takes the not-accepted mark, the room tabs and figure labels are not drawn, and “Edit the office” is not drawn (UB-19b draws the same band on the phone)",
       world(h("div", { class: "wb-blk-wp-dim" },
         at(figure("ada", "type", "up", { state: "not-accepted", setting: "none" }), 160, 150),
@@ -343,9 +344,9 @@ function states(col) {
     cell("ub-11/more-than-24", "More than 24 agents: the first 24 are drawn and the rooms of the others are drawn empty; the twin list is open on the building’s entry, which says “2 more agents are not drawn; they are listed below.”",
       world(at(twin("Northwind site", crowd, { focus: crowd[0], wrap: true }), 200, 24))),
     cell("ub-11/reception-no-channel", "The Reception with no channel: a dashed marker where the channel object would stand and the card “No channel is set up yet.” in the room (the channel objects are not exported yet)",
-      world(tab("Reception", 1), at(marker(), 380, 260), at(emptyCard(WORLD_WORDS.noChannel), 320, 150))),
+      world(tab("Reception", 1), at(marker(), 380, 260), at(emptyCard(WORLD_WORDS.noChannel, { width: 180 }), 320, 150))),
     cell("ub-11/archive-no-source", "The Archive with no source: a dashed marker where the source object would stand and the card “No source yet. Add one with New source.” in the room (the Archive room is not exported yet; the camera is on the room beside the Reception)",
-      world(tab("Archive", 0), at(marker(), 380, 260), at(emptyCard(WORLD_WORDS.noSource), 310, 150))),
+      world(tab("Archive", 0), at(marker(), 380, 260), at(emptyCard(WORLD_WORDS.noSource, { width: 200 }), 310, 150))),
   );
 }
 

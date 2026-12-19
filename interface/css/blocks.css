@@ -789,6 +789,9 @@
 .wb-blk-wp-marker { display: block; box-sizing: border-box; width: 48px; height: 48px; border: 2px dashed var(--pui-muted); border-radius: 4px; }
 .wb-blk-wp-empty { box-sizing: border-box; max-width: 160px; margin: 0; padding: 6px 10px; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text-muted); font-size: 12px; line-height: 1.4; }
 .wb-blk-wp-empty > p { margin: 0; }
+.wb-blk-wp-empty.is-w180 { max-width: 180px; }
+.wb-blk-wp-empty.is-w200 { max-width: 200px; }
+.wb-blk-wp-empty.is-w220 { max-width: 220px; }
 .wb-blk-wp-missing { box-sizing: border-box; margin: 0; font-size: 12px; line-height: 1.4; color: var(--pui-text-muted); text-align: center; }
 .wb-blk-wp-tip { position: absolute; position-area: none; inset: auto; margin: 0; left: var(--wb-x, 50%); top: var(--wb-y, 0px); translate: -50% -100%; box-sizing: border-box; width: max-content; white-space: nowrap; background-color: var(--pui-bg); box-shadow: var(--wb-elev); font-size: 12px; line-height: 1.4; border-radius: var(--pui-radius); }
 .wb-blk-wp-twin { box-sizing: border-box; width: 260px; background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
@@ -811,9 +814,6 @@
 .wb-blk-wp-fb > .wb-blk-wp-twin { width: auto; }
 .wb-blk-wp-noproj { box-sizing: border-box; width: 460px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 12px; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); }
 .wb-blk-wp-noproj > p { margin: 0; }
-.wb-blk-wp-cmd { box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 6px 6px 6px 10px; border-radius: var(--pui-radius); background-color: var(--wb-sunken); }
-.wb-blk-wp-cmd-code { flex: 1 1 auto; min-width: 0; margin: 0; padding-top: 3px; overflow-wrap: anywhere; white-space: pre-wrap; }
-.wb-blk-wp-copy { box-sizing: border-box; height: 28px; padding: 0 10px; font-size: 12px; flex: none; }
 /* --- UB-12 replay tab --- */
 .wb-blk-rp-tab { box-sizing: border-box; height: 28px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--pui-text-muted); }
 .wb-blk-rp-tab[aria-selected="true"] { border-bottom-color: var(--pui-theme); color: var(--pui-text); font-weight: 600; }

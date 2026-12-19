@@ -1,9 +1,11 @@
 // @ts-check
 // The world's own parts of the city's and the building's states (UB-11c; world-layout REQ-14, REQ-55, EDGE-14, EDGE-20, EDGE-37): the line that stands
-// with the twin list when the browser cannot draw the picture, and the city's empty card with the service's start line and Copy. The bands (the service
-// unreachable, not accepted, the stored layout, an unknown project) are the follow bar's place and not drawn here; the twin list is world-twin.js.
+// with the twin list when the browser cannot draw the picture, and the city's empty card with the service's start line and its Copy field (copy.js).
+// The bands (the service unreachable, not accepted, the stored layout, an unknown project) are the follow bar's place and not drawn here; the twin list
+// is world-twin.js.
 
 import { h } from "../dom.js";
+import { createCopyField } from "./copy.js";
 import { WORLD_WORDS } from "./world-marks.js";
 
 /**
@@ -18,15 +20,12 @@ export function canvasFallback(where, twin) {
 }
 
 /**
- * The city with no project: the sentence, the service's start line and Copy (no guide is drawn). The block copies nothing itself: Copy calls `onCopy` with
- * the line.
- * @param {{ command: string, onCopy: (command: string) => void }} props
+ * The city with no project: the sentence, the service's start line and its Copy field (UB-09's: Copy reads Copied for 2 seconds, and a line says so when
+ * the browser refuses the copy). No guide is drawn. `copy` and `later` replace the clipboard and the timer (the tests, the gallery).
+ * @param {{ command: string, copy?: import("./copy.js").Copier, later?: import("./copy.js").Later }} props
  * @returns {HTMLElement}
  */
-export function noProjectCard({ command, onCopy }) {
-  const copy = h("button", { type: "button", class: "pui-btn pui-outline pui-surface wb-blk-wp-copy", "aria-label": "Copy: start the service", text: "Copy" });
-  copy.addEventListener("click", () => onCopy(command));
-  return h("div", { class: "wb-blk pui-card wb-blk-wp-noproj", role: "status" },
-    h("p", { text: WORLD_WORDS.noProject }),
-    h("div", { class: "wb-blk-wp-cmd" }, h("code", { class: "wb-blk-t-code wb-blk-wp-cmd-code", text: command }), copy));
+export function noProjectCard({ command, copy, later }) {
+  const field = createCopyField({ command, name: "Copy: start the service", ...(copy ? { copy } : {}), ...(later ? { later } : {}) });
+  return h("div", { class: "wb-blk pui-card wb-blk-wp-noproj", role: "status" }, h("p", { text: WORLD_WORDS.noProject }), field.el);
 }

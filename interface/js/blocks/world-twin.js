@@ -46,7 +46,7 @@ export function entryWords(entry) {
   if (entry.kind === "building") {
     const agents = agentsWord(entry.agents);
     if (!entry.notDrawn) return { name: entry.name, sub: agents, label: `${entry.name}, ${agents}`, dot: false };
-    const more = `${entry.notDrawn} more agents are not drawn; they are listed below.`;
+    const more = entry.notDrawn === 1 ? "1 more agent is not drawn; it is listed below." : `${entry.notDrawn} more agents are not drawn; they are listed below.`;
     return { name: entry.name, sub: `${agents}; ${more}`, label: `${entry.name}, ${agents}, ${more}`, dot: false };
   }
   if (entry.agents === undefined) return { name: entry.name, sub: null, label: null, dot: false };

@@ -17,7 +17,7 @@ MODULES = {
     "world-marks.js": ["../dom.js"],
     "world-figure.js": ["../dom.js", "./pixel-art.js", "./world-labels.js", "./world-marks.js"],
     "world-twin.js": ["../dom.js", "../frame/arrows.js", "../format.js", "./children.js", "./world-labels.js"],
-    "world-states.js": ["../dom.js", "./world-marks.js"],
+    "world-states.js": ["../dom.js", "./copy.js", "./world-marks.js"],
 }
 
 # The rules that carry the boards' measures (openhora-bridge.css, the world pieces' lines): (selector, declarations).
@@ -192,9 +192,13 @@ f.set({ name: "Bruno", look, state: "waiting", pose: "raise_hand", dir: "down", 
 const waiting = show();
 const fire = (type) => (f.el.listeners[type] || []).forEach((fn) => fn({}));
 ["mouseenter", "click", "dblclick", "mouseleave"].forEach(fire);
+const fireWith = (type, detail) => (f.el.listeners[type] || []).forEach((fn) => fn({ detail }));
+const before = calls.length;
+fireWith("click", 1); fireWith("click", 2); fireWith("dblclick", 2);
+const double = calls.slice(before);
 let thrown = null;
 try { artCanvas({ data: new Uint8ClampedArray(4), w: 1, h: 1 }, 5); } catch (e) { thrown = e.message; }
-console.log(JSON.stringify({ working, marked, dim, waiting, calls, painted, thrown, frames: ["type", "walk", "raise_hand", "wait", "sit", "stand", "sleep"].map((p) => keyFrames(p)),
+console.log(JSON.stringify({ working, marked, dim, waiting, calls: calls.slice(0, before), double, painted, thrown, frames: ["type", "walk", "raise_hand", "wait", "sit", "stand", "sleep"].map((p) => keyFrames(p)),
   rows: [hairRow("type"), hairRow("sit"), hairRow("stand"), hairRow("raise_hand", true), hairRow("walk")] }));
 """
 
@@ -212,6 +216,7 @@ def test_the_figure_its_head_its_brackets_and_its_events(tmp_path):
     assert o["dim"]["kids"] == ["wb-blk-art is-x4 is-dim"] and o["dim"]["cls"] == "wb-blk wb-blk-wp-fig"
     assert o["waiting"]["headKids"] == ["wb-blk-wp-label"] and o["waiting"]["head"] == {"--wb-y": f"{o['rows'][2] * 2}px"}
     assert o["calls"] == ["in", "open", "follow", "out"]
+    assert o["double"] == ["open", "follow"], "a double-click opens the drawer once (its second click is ignored), then follows"
     assert o["painted"] == [[24, 34]] * 4
     assert o["thrown"] == "a piece is shown at 2, 3 or 4 times its size"
     assert o["rows"] == [9, 9, 5, 9, 5], "seated, the hair drops SEAT_DROP rows"
@@ -233,8 +238,9 @@ import "@FAKE@";
 import { brackets, marker, emptyCard, missingArt, worldHint, placeAt, boardHint, WORLD_WORDS } from "@JS@/blocks/world-marks.js";
 const b = brackets();
 const placed = placeAt(marker(), 12.4, 30.6);
+const widths = [180, 200, 220, 160].map((width) => emptyCard(WORLD_WORDS.noChannel, { width }).attrs.class);
 const card = emptyCard(WORLD_WORDS.emptyRoom), tip = worldHint(boardHint("Engineering")), miss = missingArt("desk art: not drawn yet");
-console.log(JSON.stringify({ ring: [b.attrs.class, b.attrs["aria-hidden"], b.children.map((c) => c.attrs.class)], placed: [placed.attrs.class, placed.attrs["aria-hidden"], placed.style.props],
+console.log(JSON.stringify({ widths, ring: [b.attrs.class, b.attrs["aria-hidden"], b.children.map((c) => c.attrs.class)], placed: [placed.attrs.class, placed.attrs["aria-hidden"], placed.style.props],
   card: [card.attrs.class, card.children[0].tagName, card.textContent], tip: [tip.attrs.class, tip.attrs.role, tip.textContent], miss: [miss.tagName, miss.attrs.class, miss.textContent], words: WORLD_WORDS }));
 """
 
@@ -245,6 +251,9 @@ def test_the_brackets_the_marker_the_card_and_the_hint(tmp_path):
     assert o["ring"] == ["wb-blk-wp-ring", "true", ["wb-blk-wp-br is-tl", "wb-blk-wp-br is-tr", "wb-blk-wp-br is-bl", "wb-blk-wp-br is-br"]]
     assert o["placed"] == ["wb-blk-wp-marker wb-blk-wp-at", "true", {"--wb-x": "12px", "--wb-y": "31px"}]
     assert o["card"] == ["pui-card wb-blk-wp-empty", "P", "No agent works in this room yet."]
+    assert o["widths"] == ["pui-card wb-blk-wp-empty is-w180", "pui-card wb-blk-wp-empty is-w200", "pui-card wb-blk-wp-empty is-w220", "pui-card wb-blk-wp-empty"]
+    for width in (180, 200, 220):
+        assert rule(f".wb-blk-wp-empty.is-w{width}") == declarations(f"max-width: {width}px;"), "the boards' widths for the longer sentences"
     assert o["tip"] == ["pui-tooltip wb-blk-wp-tip", "tooltip", "Open the Engineering board"]
     assert o["miss"] == ["P", "wb-blk-wp-missing", "desk art: not drawn yet"]
     assert o["words"] == {
@@ -324,7 +333,8 @@ import "@FAKE@";
 import { entryWords, agentsWord } from "@JS@/blocks/world-twin.js";
 console.log(JSON.stringify({ project: entryWords({ kind: "project", id: "a", name: "Atlas docs" }),
   projectFull: entryWords({ kind: "project", id: "n", name: "Northwind site", agents: 4, waiting: true }),
-  building: entryWords({ kind: "building", id: "n", name: "Northwind site", agents: 26, notDrawn: 2 }), one: agentsWord(1), many: agentsWord(0) }));
+  building: entryWords({ kind: "building", id: "n", name: "Northwind site", agents: 26, notDrawn: 2 }),
+  single: entryWords({ kind: "building", id: "n", name: "Northwind site", agents: 25, notDrawn: 1 }), one: agentsWord(1), many: agentsWord(0) }));
 """
 
 
@@ -335,6 +345,8 @@ def test_the_city_entries_and_the_building_entry_past_24_agents(tmp_path):
     assert o["projectFull"] == {"name": "Northwind site", "sub": "4 agents, a decision waits", "label": "Northwind site, 4 agents, a decision waits", "dot": False}
     assert o["building"] == {"name": "Northwind site", "sub": "26 agents; 2 more agents are not drawn; they are listed below.",
                              "label": "Northwind site, 26 agents, 2 more agents are not drawn; they are listed below.", "dot": False}
+    assert o["single"] == {"name": "Northwind site", "sub": "25 agents; 1 more agent is not drawn; it is listed below.",
+                           "label": "Northwind site, 25 agents, 1 more agent is not drawn; it is listed below.", "dot": False}, "one agent not drawn: the singular"
     assert o["one"] == "1 agent" and o["many"] == "0 agents"
 
 
@@ -349,14 +361,26 @@ twin.set({ title: "Projects", entries: [{ kind: "project", id: "a", name: "Atlas
 const fb = canvasFallback("city", twin.el);
 const other = createWorldTwin({ onOpen() {}, clipped: false });
 const office = canvasFallback("office", other.el);
-const copied = [];
-const card = noProjectCard({ command: "openhora serve --project northwind-site", onCopy: (c) => copied.push(c) });
+const copied = [], timers = [];
+let answer = true;
+const later = (fn, ms) => timers.push([fn, ms]);
+const card = noProjectCard({ command: "openhora serve --project northwind-site", copy: async (t) => { copied.push(t); return answer; }, later });
 const copy = card.querySelector("button");
-copy.click();
-console.log(JSON.stringify({ fb: [fb.attrs.class, fb.children[0].attrs.class, fb.children[0].attrs.role, fb.children[0].textContent, fb.children[1].attrs.class],
+const status = card.querySelector(".wb-blk-copy-status");
+const idle = [copy.attrs["aria-label"], copy.textContent];
+const kids = card.children.map((n) => n.attrs.class), field = card.children[1].children.map((n) => n.attrs.class);
+const press = async () => { for (const fn of copy.listeners.click || []) await fn({}); };
+await press();
+const done = [copy.attrs["aria-label"], copy.textContent, status.textContent, timers.map((t) => t[1])];
+timers[0][0]();
+const back = [copy.attrs["aria-label"], copy.textContent];
+answer = false;
+await press();
+const failed = [copy.attrs["aria-label"], copy.textContent, status.textContent, status.attrs.class];
+console.log(JSON.stringify({ idle, done, back, failed, kids, field, fb: [fb.attrs.class, fb.children[0].attrs.class, fb.children[0].attrs.role, fb.children[0].textContent, fb.children[1].attrs.class],
   office: office.children[0].textContent,
   card: [card.attrs.class, card.attrs.role, card.children[0].textContent, card.querySelector("code").textContent, card.querySelector("code").attrs.class],
-  copy: [copy.attrs.type, copy.attrs.class, copy.attrs["aria-label"], copy.textContent], copied }));
+  copy: [copy.attrs.type, copy.attrs.class], copied }));
 """
 
 
@@ -366,9 +390,15 @@ def test_the_canvas_fallback_and_the_city_with_no_project(tmp_path):
     assert o["fb"] == ["wb-blk wb-blk-wp-fb", "pui-card wb-blk-wp-fbline", "status", "This browser cannot draw the city. Every project is listed below.", "wb-blk pui-card wb-blk-wp-twin"]
     assert o["office"] == "This browser cannot draw the office. Every agent is listed below."
     assert o["card"] == ["wb-blk pui-card wb-blk-wp-noproj", "status", "The service has no project. Start it with --project <folder>.",
-                         "openhora serve --project northwind-site", "wb-blk-t-code wb-blk-wp-cmd-code"]
-    assert o["copy"] == ["button", "pui-btn pui-outline pui-surface wb-blk-wp-copy", "Copy: start the service", "Copy"]
-    assert o["copied"] == ["openhora serve --project northwind-site"], "the block copies nothing itself"
+                         "openhora serve --project northwind-site", "wb-blk-t-code wb-blk-command-code"]
+    # the command is UB-09's Copy field: Copied for 2 s, announced as the button's name, and the line when the browser refuses
+    assert o["kids"] == [None, "wb-blk-cmd"] and o["field"] == ["wb-blk-command", "wb-blk-copy-status"]
+    assert o["copy"] == ["button", "pui-btn pui-outline pui-surface wb-blk-copy"]
+    assert o["idle"] == ["Copy: start the service", "Copy"]
+    assert o["done"] == ["Copied", "Copied", "", [2000]]
+    assert o["back"] == ["Copy: start the service", "Copy"]
+    assert o["failed"] == ["Copy: start the service", "Copy", "Could not copy. Select the command and copy it.", "wb-blk-copy-status is-error"]
+    assert o["copied"] == ["openhora serve --project northwind-site"] * 2
 
 
 # --- the gallery -----------------------------------------------------------------------------------------------------------------
@@ -384,7 +414,8 @@ for (const mode of ["wb-gal-dark", "wb-gal-light"]) {
   out.cells[mode] = section.querySelectorAll(`.${mode} .wb-gal-cell`).map((cell) => ({ state: cell.attrs["data-state"], caption: cell.children[1].textContent,
     blk: cell.children[0].attrs.class, figs: cell.querySelectorAll(".wb-blk-wp-fig").length, arts: cell.querySelectorAll("canvas").length, text: cell.children[0].textContent,
     missing: cell.querySelectorAll(".wb-blk-wp-missing").map((m) => m.textContent), focus: cell.querySelectorAll(".is-focus").map((b) => b.attrs["aria-label"] || b.textContent),
-    rings: cell.querySelectorAll(".wb-blk-wp-ring").length }));
+    rings: cell.querySelectorAll(".wb-blk-wp-ring").length, ada: (cell.querySelector(".wb-blk-wp-fig") || { style: { props: {} } }).style.props,
+    empty: cell.querySelectorAll(".wb-blk-wp-empty").map((e) => e.attrs.class) }));
 }
 console.log(JSON.stringify(out));
 """
@@ -425,10 +456,15 @@ def test_the_gallery_section_draws_every_state_in_both_modes(tmp_path):
     assert "No agent works in this room yet." in cells["ub-11/room-empty"]["text"]
     assert "No channel is set up yet." in cells["ub-11/reception-no-channel"]["text"]
     assert "No source yet. Add one with New source." in cells["ub-11/archive-no-source"]["text"]
+    assert [cells[s]["empty"] for s in ("ub-11/room-empty", "ub-11/reception-no-channel", "ub-11/archive-no-source", "ub-11/building-no-area-agent")] == [
+        ["pui-card wb-blk-wp-empty wb-blk-wp-at"], ["pui-card wb-blk-wp-empty is-w180 wb-blk-wp-at"], ["pui-card wb-blk-wp-empty is-w200 wb-blk-wp-at"], ["pui-card wb-blk-wp-empty is-w220 wb-blk-wp-at"]]
     assert "This project has no area agents in its configuration." in cells["ub-11/building-no-area-agent"]["text"]
     assert cells["ub-11/building-not-accepted"]["figs"] == 3 and "Ada" not in cells["ub-11/building-not-accepted"]["text"], "not accepted: no labels"
     # a piece the art lacks is captioned, never drawn by hand
     assert cells["ub-11/fig-reception"]["missing"] == ["owl: new art, not drawn yet"]
+    assert cells["ub-11/label-reception"]["missing"] == ["owl: new art, not drawn yet"], "the owl's avatar is new art: captioned"
+    assert "npm test -- --reporter=dot site/pricing.spec.js site/plans.spec.js" in cells["ub-11/bubble-command"]["text"], "the board's command (its files named .spec.js, as a .test.js name reads as a host to the demo check), under 80 characters"
+    assert cells["ub-11/figure-hover"]["ada"] == {"--wb-x": "96px", "--wb-y": "80px"}, "Ada stands clear of the room's caption at its foot"
     assert all(m.endswith(("not drawn yet", "not exported yet")) for c in dark for m in c["missing"])
 
 

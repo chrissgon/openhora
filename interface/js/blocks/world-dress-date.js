@@ -39,15 +39,17 @@ const dayNumber = (date) => Math.floor(Date.UTC(date.y, date.m - 1, date.d) / 86
 /**
  * The holiday a project's language dresses the world for on a date, or null: for pt-BR, Christmas from 1 to 26 December, Carnival from the Saturday
  * before Carnival Tuesday (47 days before Easter) to Ash Wednesday, Festa Junina from 1 to 30 June; for en, Christmas from 1 to 26 December and
- * Halloween from 1 to 31 October; for other tags, none.
+ * Halloween from 1 to 31 October; for other tags, none. A tag counts by its primary subtag, in any case (pt-br and pt are pt-BR, en-US is en).
  * @param {LocalDate} date
  * @param {string} lang
  * @returns {Holiday | null}
  */
 export function holidayOn(date, lang) {
-  if (lang !== "pt-BR" && lang !== "en") return null;
+  // a language tag is matched by its primary subtag, in any case: pt-BR, pt-br and pt are Portuguese; en, en-US and en-GB are English
+  const primary = String(lang).split("-")[0].toLowerCase();
+  if (primary !== "pt" && primary !== "en") return null;
   if (date.m === 12 && date.d <= 26) return "christmas";
-  if (lang === "en") return date.m === 10 ? "halloween" : null;
+  if (primary === "en") return date.m === 10 ? "halloween" : null;
   if (date.m === 6) return "festa-junina";
   const tuesday = dayNumber(easter(date.y)) - 47;
   const today = dayNumber(date);
