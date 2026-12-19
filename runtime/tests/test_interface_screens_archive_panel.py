@@ -180,6 +180,33 @@ def test_on_the_phone_the_archive_opens_in_the_sheet_at_full(tmp_path):
     assert o["calls"] == ["open launch-plan", "close", "sheet", "close", "sheet"], "a row opens its source; each close is told once, and the page's sheet handler hears it"
 
 
+
+# The review's fix on the phone: a close leaves the focus on the sheet's handle, never on a control of the hidden sheet.
+PHONE_FOCUS = COMMON + r"""
+const bubble = (node, key) => { let stopped = false; const ev = { key, target: node, preventDefault() {}, stopPropagation() { stopped = true; } };
+  for (let at = node; at && !stopped; at = at.parent) (at.listeners.keydown || []).forEach((fn) => fn(ev)); };
+const s = createScreen({ layout: "phone", backdrop, agentLook });
+dressPhone(s.frame, { toasts: { ...CHROME.toasts, items: [] } });
+const sheet = s.frame.shell.sheet;
+s.set({ archive: ARCHIVE });
+const close = byName(s.panel.el, "Close");
+close.focus();
+bubble(close, "Escape");
+const escaped = { label: sheet.el.attrs["aria-label"], onGrip: document.activeElement === sheet.grip };
+s.set({ archive: ARCHIVE });
+byName(s.panel.el, "Close").focus();
+byName(s.panel.el, "Close").click();
+const clicked = { label: sheet.el.attrs["aria-label"], onGrip: document.activeElement === sheet.grip };
+console.log(JSON.stringify({ escaped, clicked }));
+"""
+
+
+@needs_node
+def test_on_the_phone_a_close_gives_the_focus_to_the_sheet_s_handle(tmp_path):
+    o = node(tmp_path, PHONE_FOCUS)
+    assert o["escaped"] == {"label": "Feed, one line", "onGrip": True}, "Escape closes the sheet and the focus stands on its handle"
+    assert o["clicked"] == {"label": "Feed, one line", "onGrip": True}, "Close too"
+
 FRAMES = r"""
 import "@FAKE@";
 import { frames } from "@DEMO@/screen-archive_panel.js";

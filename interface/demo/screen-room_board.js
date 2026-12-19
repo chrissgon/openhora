@@ -12,7 +12,7 @@ import { CHROME, dressDesk, dressPhone, agentLook } from "./screens-data.js";
 /** @type {BoardModel} */
 export const ENGINEERING = {
   state: "ready", room: "Engineering",
-  waiting: [{ id: "t31", title: "Which plans go on the pricing page?", agent: "Ada", state: "waiting for you", extra: "waits for you: question" }],
+  waiting: [{ id: "t31", title: "Which plans go on the pricing page?", agent: "Ada", state: "working", extra: "waits for you: question" }],
   todo: [
     { id: "t32", title: "Check the links of the pricing page", agent: "Ada", state: "ready", held: { reason: "slots full", command: "openhora tasks --held --project northwind-site" } },
     { id: "t33", title: "Write the plan cards", agent: "Ada", state: "planned" },

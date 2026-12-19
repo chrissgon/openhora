@@ -5,6 +5,10 @@
 // panels (UB-18d): its summary, its row of actions, Details, Versions, what leaves this machine, the command and Remove from Archive. The screen composes
 // the blocks and sends nothing: every action goes to the caller's handlers.
 
+// Open question for the source view's owner (UB-18d), with its recommendation: on the phone, Open and Upload new version are as wide as their words, where
+// the board s14-p has the two share the row in equal widths. Recommendation: stretch the source view's row of actions on the phone, its buttons sharing
+// the width.
+
 import { createPlacePanel } from "../blocks/place-panel.js";
 import { sourceView } from "../blocks/place-source.js";
 import { createDesktopFrame, createPhoneFrame } from "./frame.js";
@@ -43,19 +47,33 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     const frameHandlers = handlers.frame || {};
     const phoneHandlers = frameHandlers.phone || {};
     let opened = false;
+    // whether the panel shown has "Back to <opener>": Escape then goes back only, and the sheet stays open (the sheet's own Escape would close it)
+    let hasBack = false;
     const frame = createPhoneFrame({
       backdrop, agentLook,
       handlers: { ...frameHandlers, phone: { ...phoneHandlers, onSheetClose() { opened = false; if (phoneHandlers.onSheetClose) phoneHandlers.onSheetClose(); } } },
+    });
+    // added after the panel's own listener, so it runs once the panel has gone back
+    panel.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
+      if (event.key === "Escape" && hasBack) event.stopPropagation();
     });
     /** @param {SourcePanelModel} model */
     function set(model) {
       const sheet = frame.shell.sheet;
       if (!model.source) {
-        if (opened) { opened = false; sheet.close(); }
+        if (opened) {
+          opened = false;
+          // a focus left in the panel would stand on a control of the hidden sheet: it goes to the sheet's handle, where the sheet's own Escape puts it
+          const held = panel.el.contains(document.activeElement);
+          sheet.close();
+          if (held) sheet.grip.focus({ preventScroll: true });
+        }
         return;
       }
       // the shell's sheet holds the panel and draws its one grip; the panel itself is drawn as the drawer's card, which the sheet lays flat
-      panel.set({ ...sourceView({ ...model.source, sheet: null }, actions, prefix), sheet: null });
+      const view = sourceView({ ...model.source, sheet: null }, actions, prefix);
+      hasBack = Boolean(view.back);
+      panel.set({ ...view, sheet: null });
       if (!opened) {
         opened = true;
         sheet.open({ el: panel.el, name: `Source ${model.source.id}`, kind: "panel" });

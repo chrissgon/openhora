@@ -164,6 +164,37 @@ def test_on_the_phone_the_panel_opens_in_the_sheet_at_half(tmp_path):
     assert o["calls"] == ["close", "sheet", "close", "sheet"], "each close is told once, and the page's own sheet handler hears it"
 
 
+# The review's fixes on the phone: a close leaves the focus on the sheet's handle, never on a control of the hidden sheet; another platform shown in
+# the open sheet takes the sheet's name and its own position key.
+PHONE_FOCUS = COMMON + r"""
+const bubble = (node, key) => { let stopped = false; const ev = { key, target: node, preventDefault() {}, stopPropagation() { stopped = true; } };
+  for (let at = node; at && !stopped; at = at.parent) (at.listeners.keydown || []).forEach((fn) => fn(ev)); };
+const s = createScreen({ layout: "phone", backdrop, agentLook });
+dressPhone(s.frame, { toasts: { ...CHROME.toasts, items: [] } });
+const sheet = s.frame.shell.sheet;
+s.set({ channel: TELEGRAM });
+s.set({ channel: { ...TELEGRAM, platform: "WhatsApp" } });
+const swapped = { label: sheet.el.attrs["aria-label"], view: sheet.content().view, title: s.panel.el.querySelector("h2").textContent };
+const close = byName(s.panel.el, "Close");
+close.focus();
+bubble(close, "Escape");
+const escaped = { label: sheet.el.attrs["aria-label"], onGrip: document.activeElement === sheet.grip };
+s.set({ channel: TELEGRAM });
+byName(s.panel.el, "Close").focus();
+byName(s.panel.el, "Close").click();
+const clicked = { label: sheet.el.attrs["aria-label"], onGrip: document.activeElement === sheet.grip };
+console.log(JSON.stringify({ swapped, escaped, clicked }));
+"""
+
+
+@needs_node
+def test_on_the_phone_a_close_gives_the_focus_to_the_handle_and_another_platform_takes_the_sheet(tmp_path):
+    o = node(tmp_path, PHONE_FOCUS)
+    assert o["swapped"] == {"label": "WhatsApp channel, half", "view": "channel/whatsapp", "title": "WhatsApp"}, "the sheet names the platform shown"
+    assert o["escaped"] == {"label": "Feed, one line", "onGrip": True}, "Escape closes the sheet and the focus stands on its handle"
+    assert o["clicked"] == {"label": "Feed, one line", "onGrip": True}, "Close too"
+
+
 FRAMES = r"""
 import "@FAKE@";
 import { frames } from "@DEMO@/screen-channel_panel.js";

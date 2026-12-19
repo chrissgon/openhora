@@ -9,6 +9,10 @@
 // The screen draws and calls its handlers: it reaches no service and holds no data but what `set` gives it. Which view is shown (the list or the form)
 // and the selected tab are the page's own, kept here and never sent.
 
+// Open question for the reminders view's owner (UB-18e), with its recommendation: the view draws a "Waiting" section heading under the tabs, above
+// "Soonest first.", which neither board s17-c nor s17-p draws. Recommendation: draw the tab panels of remindersView with no section heading, the tab
+// naming them already.
+
 import { createPlacePanel } from "../blocks/place-panel.js";
 import { remindersView, reminderFormView } from "../blocks/place-reminders.js";
 import { createDesktopFrame, createPhoneFrame } from "./frame.js";
@@ -20,7 +24,7 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 /**
  * The screen's model: the project's reminders, or null when the panel is closed (the building as it is). `view` says which view the panel shows: the
  * list (the default) or the form of a new reminder; `form` is the form's model (its recipients, and what was typed and refused, when the service refused
- * it). A view or a tab not given keeps the one the person chose.
+ * it). A view or a tab not given keeps the one the person chose; a form not given keeps the one drawn, with what the person typed in it.
  * @typedef {{ reminders: RemindersModel | null, view?: "list" | "form", form?: ReminderFormModel | null }} RemindersScreenModel
  */
 
@@ -38,10 +42,17 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 /** The name the phone sheet keeps the panel's position under. */
 const SHEET_VIEW = "reminders";
 
+/** The form's fields: the key of the value, and the end of the field's id. */
+const FIELDS = Object.freeze(/** @type {Array<["time" | "text" | "recipient", string]>} */ ([["time", "time"], ["text", "text"], ["recipient", "to"]]));
+
+let made = 0;
+
 /**
  * @param {{ layout: "desk" | "phone", backdrop: import("./frame.js").Backdrop, handlers?: RemindersScreenHandlers, agentLook?: import("./frame.js").LookOf }} options
  */
 export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+  made += 1;
+  const prefix = `wb-scr-17-${made}-rem`;   // the form's field ids, one set for each screen on the page
   const { onClose, onNew, onBack, onSet, onForget, onRestore, onTab, onRetry } = handlers;
   const frameHandlers = handlers.frame || {};
   const phone = layout === "phone";
@@ -52,12 +63,16 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   let view = "list";
   /** @type {"waiting" | "notSent"} */
   let tab = "waiting";
+  // what the person typed in the form shown: a redraw that brings no form of its own keeps it, so a new read never empties a field under the person's hands
+  /** @type {{ time?: string, text?: string, recipient?: string }} */
+  let typed = {};
 
   function closed() {
     if (!open) return;
     open = false;
     view = "list";
     tab = "waiting";
+    typed = {};
     if (onClose) onClose();
   }
 
@@ -74,7 +89,11 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   function close() {
     if (!open) return;
     if (phone) {
-      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.close();   // the sheet's onClose reaches closed()
+      const sheet = /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet;
+      // a focus left in the panel would stand on a control of the hidden sheet: it goes to the sheet's handle, where the sheet's own Escape puts it
+      const held = panel.el.contains(document.activeElement);
+      sheet.close();   // the sheet's onClose reaches closed()
+      if (held) sheet.grip.focus({ preventScroll: true });
       if (open) closed();
     } else {
       frame.setOverlay(null);
@@ -102,9 +121,17 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     const formShown = view === "form" && Boolean(reminders.canWrite) && reminders.state !== "error";
     if (formShown) {
       const form = (current && current.form) || { recipients: [] };
-      panel.set(reminderFormView({ ...form, sheet: null }, formHandlers));
+      panel.set(reminderFormView({ ...form, ...typed, sheet: null }, formHandlers, prefix));
+      for (const [key, end] of FIELDS) {
+        const control = /** @type {HTMLInputElement | null} */ (panel.el.querySelector(`#${prefix}-${end}`));
+        if (!control) continue;
+        const keep = () => { typed[key] = control.value; };
+        control.addEventListener("input", keep);
+        control.addEventListener("change", keep);
+      }
     } else {
       view = "list";
+      typed = {};
       panel.set(remindersView({ ...reminders, tab, sheet: null }, listHandlers));
     }
   }
@@ -113,7 +140,9 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   function set(model) {
     const reminders = model.reminders;
     if (!reminders) { close(); current = null; return; }
-    current = model;
+    // a set with no form keeps the form drawn and what was typed in it; a form given (a refusal, a new list of recipients) is drawn as it is
+    if (model.form !== undefined) typed = {};
+    current = model.form === undefined && current ? { ...model, form: current.form } : model;
     if (model.view) view = model.view;
     if (reminders.tab) tab = reminders.tab;
     draw();

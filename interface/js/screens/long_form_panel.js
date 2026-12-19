@@ -8,6 +8,10 @@
 // The screen draws and calls its handlers: it reaches no service and holds no data but what `set` gives it. No hash is shown: the caller sends today's hash
 // with each operation.
 
+// Open question for the long-form views' owner (UB-18c), with its recommendation: instructionsView puts Save at the left under the field, where the boards
+// s16-c and s16-p put it at the right edge under the character count. Recommendation: give instructionsView's row of actions the end alignment the reminder
+// form's row has (its is-end class).
+
 import { createPlacePanel } from "../blocks/place-panel.js";
 import { instructionsView, heldFilesView, routinesView, videosView } from "../blocks/place-forms.js";
 import { createDesktopFrame, createPhoneFrame } from "./frame.js";
@@ -86,10 +90,17 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const phone = layout === "phone";
   /** @type {LongForm["kind"] | null} */
   let shown = null;
+  // the instructions the person typed and did not save: a new read of the same form keeps them, until Save, or until the panel closes or shows another
+  // form; after Save the caller's text is drawn (the saved text, or the refused one with its reason)
+  /** @type {string | null} */
+  let draft = null;
+  /** @type {LongFormScreenHandlers} */
+  const formHandlers = { ...handlers, onSave(/** @type {string} */ text) { draft = null; if (handlers.onSave) handlers.onSave(text); } };
 
   function closed() {
     if (shown === null) return;
     shown = null;
+    draft = null;
     if (onClose) onClose();
   }
 
@@ -106,7 +117,11 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   function close() {
     if (shown === null) return;
     if (phone) {
-      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.close();   // the sheet's onClose reaches closed()
+      const sheet = /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet;
+      // a focus left in the panel would stand on a control of the hidden sheet: it goes to the sheet's handle, where the sheet's own Escape puts it
+      const held = panel.el.contains(document.activeElement);
+      sheet.close();   // the sheet's onClose reaches closed()
+      if (held) sheet.grip.focus({ preventScroll: true });
       if (shown !== null) closed();
     } else {
       frame.setOverlay(null);
@@ -120,8 +135,14 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   function set(model) {
     const form = model.form;
     if (!form) { close(); return; }
-    const view = viewOf(form, handlers, prefix);
+    if (shown !== form.kind) draft = null;
+    const drawn = form.kind === "instructions" && draft !== null ? { kind: form.kind, model: { ...form.model, text: draft } } : form;
+    const view = viewOf(drawn, formHandlers, prefix);
     panel.set(view);
+    if (form.kind === "instructions") {
+      const area = /** @type {HTMLTextAreaElement | null} */ (panel.el.querySelector(`#${prefix}-ins-text`));
+      if (area) area.addEventListener("input", () => { draft = area.value; });
+    }
     if (shown === form.kind) return;
     shown = form.kind;
     if (phone) {

@@ -62,6 +62,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const frameHandlers = handlers.frame || {};
   const phone = layout === "phone";
   let open = false;
+  /** the view the phone's sheet holds the panel under while it is open */
+  let shownView = "";
 
   function closed() {
     if (!open) return;
@@ -82,7 +84,11 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   function close() {
     if (!open) return;
     if (phone) {
-      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.close();   // the sheet's onClose reaches closed()
+      const sheet = /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet;
+      // a focus left in the panel would stand on a control of the hidden sheet: it goes to the sheet's handle, where the sheet's own Escape puts it
+      const held = panel.el.contains(document.activeElement);
+      sheet.close();   // the sheet's onClose reaches closed()
+      if (held) sheet.grip.focus({ preventScroll: true });
       if (open) closed();
     } else {
       frame.setOverlay(null);
@@ -97,10 +103,13 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     const channel = model.channel;
     if (!channel) { close(); return; }
     panel.set(channelView({ ...channel, back: null, sheet: null }, { onCopy, onRetry, onOpenHolders, onOpenConnections }));
-    if (open) return;
+    const view = sheetView(channel);
+    // another platform shown in the open sheet takes the sheet again: its name, and the position kept under its own view
+    if (open && (!phone || view === shownView)) return;
     open = true;
     if (phone) {
-      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.open({ el: panel.el, name: `${channel.platform} channel`, kind: "panel", view: sheetView(channel) });
+      shownView = view;
+      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.open({ el: panel.el, name: `${channel.platform} channel`, kind: "panel", view });
     } else {
       frame.setOverlay(panel.el, "drawer");
     }

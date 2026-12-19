@@ -8,6 +8,9 @@
 // Escape, closes the panel and goes back to the building.
 // The screen draws and calls its handlers: it reaches no service and holds no data but what `set` gives it and the search the person typed.
 
+// Open question for the Archive view's owner (UB-18b), with its recommendation: a notion source draws the people glyph (place-archive.js maps notion to
+// "users") where the boards s13-c and s13-p draw a notebook. Recommendation: map notion to a notebook glyph, added to the icon set if it lacks one.
+
 import { createPlacePanel } from "../blocks/place-panel.js";
 import { archiveView } from "../blocks/place-archive.js";
 import { createDesktopFrame, createPhoneFrame } from "./frame.js";
@@ -79,7 +82,11 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   function close() {
     if (!open) return;
     if (phone) {
-      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.close();   // the sheet's onClose reaches closed()
+      const sheet = /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet;
+      // a focus left in the panel would stand on a control of the hidden sheet: it goes to the sheet's handle, where the sheet's own Escape puts it
+      const held = panel.el.contains(document.activeElement);
+      sheet.close();   // the sheet's onClose reaches closed()
+      if (held) sheet.grip.focus({ preventScroll: true });
       if (open) closed();
     } else {
       frame.setOverlay(null);
