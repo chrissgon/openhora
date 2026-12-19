@@ -9,56 +9,15 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
-import pytest
-
-import standin_tree as st
 from test_interface_floor import FAKE_DOM as FLOOR_DOM
-from test_interface_scene import FAKE_DOM
 from interface_css import interface_css
+from interface_kit import INTERFACE, JS, NODE, needs_node, LOBBY_EXTRA as FAKE_EXTRA, run_lobby_node as run_node  # noqa: F401  (the test kit holds them; other test files import them from here)
 
-INTERFACE = st.REPO / "interface"
-JS = INTERFACE / "js"
 VIEWS = JS / "views"
 CARDS = JS / "cards"
-NODE = shutil.which("node")
-needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed: the pure modules are tested only by their text")
-
-# What the fake document of the frame's tests lacks and the Lobby's modules use.
-FAKE_EXTRA = r"""
-FakeNode.prototype.insertBefore = function (node, ref) {
-  if (node.parent) node.parent.children = node.parent.children.filter((c) => c !== node);
-  node.parent = this;
-  const at = ref ? this.children.indexOf(ref) : -1;
-  if (at < 0) this.children.push(node); else this.children.splice(at, 0, node);
-};
-Object.defineProperty(FakeNode.prototype, "lastElementChild", { get() { return this.children[this.children.length - 1]; } });
-Object.defineProperty(FakeNode.prototype, "options", { get() { return this.children; } });
-Object.defineProperty(FakeNode.prototype, "tabIndex", { set(v) { this.attrs.tabindex = String(v); }, get() { return Number(this.attrs.tabindex || 0); } });
-const setAttr = FakeNode.prototype.setAttribute;
-FakeNode.prototype.setAttribute = function (n, v) { setAttr.call(this, n, v); if (n === "value") this.value = String(v); };
-globalThis.Node = class { static [Symbol.hasInstance](x) { return x instanceof FakeNode || x instanceof FakeText; } };   // a text node is a Node
-FakeNode.prototype.toggleAttribute = function (n, on) { if (on) this.attrs[n] = ""; else delete this.attrs[n]; };
-export function click(node) { (node.listeners.click || []).forEach((fn) => fn({ preventDefault() {}, target: node })); }
-export function press(node, init) { let stopped = false; (node.listeners.keydown || []).forEach((fn) => fn({ preventDefault() { stopped = true; }, ...init })); return stopped; }
-export const textOf = (n) => n.textContent;
-export const find = (root, pick) => [...root.walk()].filter(pick);
-export const byClass = (root, name) => find(root, (n) => (n.attrs.class || "").split(/\s+/).includes(name));
-"""
-
-
-def run_node(tmp_path: Path, body: str) -> dict:
-    """Run `body` (an ES module that prints one JSON line) with Node and return what it printed."""
-    fake = tmp_path / "fake-dom.mjs"
-    fake.write_text(FAKE_DOM + FAKE_EXTRA, encoding="utf-8")
-    script = tmp_path / "check.mjs"
-    script.write_text(body.replace("@JS@", JS.as_uri()).replace("@FAKE@", fake.as_uri()), encoding="utf-8")
-    done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=60)
-    assert done.returncode == 0, done.stderr
-    return json.loads(done.stdout.strip().splitlines()[-1])
 
 
 # --- the pure modules --------------------------------------------------------------------------------------------------------

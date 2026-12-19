@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import standin_tree as st
-from test_interface_lobby import needs_node, run_node
+from interface_kit import needs_node, run_lobby_node as run_node
 
 OFFICE = st.REPO / "interface" / "js" / "office"
 ART = OFFICE / "art"

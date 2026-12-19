@@ -7,35 +7,14 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_adjustments
 """
 from __future__ import annotations
 
-import json
 import re
-import subprocess
-from pathlib import Path
 
 import standin_tree as st
-from test_interface_floor import FAKE_DOM, INTERFACE, needs_node, NODE
-from test_interface_lobby import FAKE_EXTRA as LOBBY_EXTRA
 from interface_css import stylesheets
+from interface_kit import INTERFACE, JS, needs_node, ADJUSTMENTS_EXTRA as FAKE_EXTRA, run_adjustments_node as run_node  # noqa: F401  (the test kit holds them; other test files import them from here)
 
-# The Floor's fake document, with what the Lobby's modules use added (insertBefore and the like); its own predicate `find` is `where` here.
-FAKE_EXTRA = (LOBBY_EXTRA + """
-Object.defineProperty(FakeNode.prototype, "dataset", { get() { return this._dataset || (this._dataset = {}); } });
-""").replace("export const find =", "export const where =").replace("=> find(root, (n)", "=> where(root, (n)")
-
-JS = INTERFACE / "js"
 CSS = stylesheets()
 service = st.load("service")
-
-
-def run_node(tmp_path: Path, body: str) -> dict:
-    """Run `body` (an ES module that prints one JSON line) with Node and return what it printed."""
-    fake = tmp_path / "fake-dom.mjs"
-    fake.write_text(FAKE_DOM + FAKE_EXTRA, encoding="utf-8")
-    script = tmp_path / "check.mjs"
-    script.write_text(body.replace("@JS@", JS.as_uri()).replace("@FAKE@", fake.as_uri()), encoding="utf-8")
-    done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=90)
-    assert done.returncode == 0, done.stderr
-    return json.loads(done.stdout.strip().splitlines()[-1])
 
 
 # --- A-29: what a task waits for -----------------------------------------------------------------------------------------------------

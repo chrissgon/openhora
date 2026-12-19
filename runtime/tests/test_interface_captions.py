@@ -13,7 +13,7 @@ import subprocess
 
 import pytest
 
-from test_interface_lobby import INTERFACE, needs_node, run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
+from interface_kit import INTERFACE, needs_node, run_lobby_node as run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
 
 VIEWS = INTERFACE / "js" / "views"
 

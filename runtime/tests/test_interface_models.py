@@ -13,8 +13,7 @@ import json
 import pytest
 
 import standin_tree as st
-from test_interface_adjustments import INTERFACE, run_node
-from test_interface_floor import needs_node
+from interface_kit import INTERFACE, needs_node, run_adjustments_node as run_node
 
 WARNING = st.load("autonomy").CONSENT_WARNING
 CONFIG = "c" * 64

@@ -10,8 +10,7 @@ from __future__ import annotations
 import pytest
 
 from test_interface_captions import PRELUDE
-from test_interface_floor import run_node as run_floor_node
-from test_interface_lobby import INTERFACE, needs_node, run_node  # noqa: F401
+from interface_kit import INTERFACE, needs_node, run_floor_node, run_lobby_node as run_node  # noqa: F401
 
 MODEL = r"""
 import * as m from "@JS@/views/lobby-captions-model.js";

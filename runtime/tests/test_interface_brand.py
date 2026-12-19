@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from test_interface_plates_meters import needs_node, run_node
+from interface_kit import needs_node, run_plates_node as run_node
 
 BRAND = r"""
 import { FakeNode, find, all } from "@FAKE@";
