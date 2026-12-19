@@ -2184,6 +2184,47 @@ def pending_resolve(conn: sqlite3.Connection, pending_id: int, *, resolution: st
             "completed": completed}
 
 
+def pending_lapse(conn: sqlite3.Connection, pending_id: int, *, now: str) -> dict:
+    """Code's end of a reply question nobody answered by its `lapse_at` (PB24, runtime/steps.py `reply`): resolved `lapsed`, with no answer,
+    by `runtime`, and its task, which must be waiting, made ready so that its next run asks again or ends the stop. Never a person's word:
+    `pending_resolve` refuses `lapsed`. Returns {"pending_id", "task_id", "task_state": "ready", "ready", "completed"}."""
+    try:
+        moment = datetime.fromisoformat(str(now))
+    except ValueError:
+        raise StoreError("now must be an ISO time with its zone", EXIT_USAGE) from None
+    if moment.tzinfo is None:
+        raise StoreError("now must be an ISO time with its zone", EXIT_USAGE)
+    stamp = iso(utcnow())
+    with write(conn):
+        row = conn.execute("SELECT task_id, kind, status, payload FROM pending_decisions WHERE id = ?", (pending_id,)).fetchone()
+        if row is None:
+            raise StoreError(f"no pending decision {pending_id}")
+        if row["status"] != "open" or row["kind"] != "question":
+            raise StoreError(f"pending decision {pending_id} is a {row['status']} {row['kind']}: only an open question lapses")
+        try:
+            payload = json.loads(row["payload"] or "null")
+        except ValueError:
+            payload = None
+        lapse_at = payload.get("lapse_at") if isinstance(payload, dict) and payload.get("reply") is True else None
+        try:
+            due = datetime.fromisoformat(lapse_at) if isinstance(lapse_at, str) else None
+        except ValueError:
+            due = None
+        if due is None or due.tzinfo is None:
+            raise StoreError(f"pending decision {pending_id} is not a reply question with a time to lapse")
+        if due > moment:
+            raise StoreError(f"pending decision {pending_id} does not lapse before {lapse_at}")
+        changed = conn.execute("UPDATE pending_decisions SET status = 'resolved', resolution = 'lapsed', answer = NULL, resolved_at = ?, "
+                               "resolved_by = 'runtime', actor = NULL WHERE id = ? AND status = 'open'", (stamp, pending_id)).rowcount
+        if not changed:
+            raise StoreError(f"pending decision {pending_id} was answered meanwhile")
+        moved = conn.execute("UPDATE tasks SET state = 'ready', updated_at = ? WHERE id = ? AND state = 'waiting'", (stamp, row["task_id"])).rowcount
+        if not moved:
+            raise StoreError(f"task {row['task_id']} is not waiting: the decision is not recorded")
+        ready, completed = _refresh(conn, stamp)
+    return {"pending_id": pending_id, "task_id": row["task_id"], "task_state": "ready", "ready": ready, "completed": completed}
+
+
 def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None) -> dict:
     """Make a failed or blocked task ready again, or, when the runtime derived waits for it (each {"kind", "awaited_id",
     "path", "reason"}), planned with those waits, in the same transaction. Returns {"task_id", "state", "previous"}."""

@@ -291,3 +291,67 @@ def test_the_export_reads_the_step_columns_as_objects(conn, tmp_path, capsys):
     tasks = json.loads(capsys.readouterr().out)["tasks"]
     step = next(t for t in tasks if t["step_kind"] == "ingest")
     assert step["step_args"] == {"source": "a"} and step["step_footprint"] == ["docs/a.md"] and step["step_state"] == {"version": 1}
+
+
+# --- the reply question that lapses (PB24) -----------------------------------------------------------------------------------------------
+
+
+def reply_pending(lapse_at="2026-12-19T20:00:00+00:00", reply=True, kind="question"):
+    payload = {"step": {"kind": "asker", "step": "reply"}, "cycle": 0}
+    if reply:
+        payload["reply"] = True
+    if lapse_at:
+        payload["lapse_at"] = lapse_at
+    return {"kind": kind, "title": "Numbers", "body": "Send the numbers.", "payload": payload}
+
+
+def waiting_reply(conn, **fields):
+    made = store.step_task_add(conn, key="ask", title="Ask", text="Ask.", step="asker")
+    task = made["task"]
+    store.task_claim(conn, task)
+    moved = store.step_task_move(conn, task, state="waiting", pending=reply_pending(**fields), step_state={"version": 1, "steps": {}})
+    return task, moved["pending_id"]
+
+
+def test_pending_lapse_resolves_an_overdue_reply_question_and_readies_its_task(conn):
+    task, pending_id = waiting_reply(conn)
+    out = store.pending_lapse(conn, pending_id, now="2026-12-19T20:00:00+00:00")
+    assert out["task_state"] == "ready" and out["task_id"] == task and out["pending_id"] == pending_id
+    row = store.pending_get(conn, pending_id)
+    assert (row["status"], row["resolution"], row["answer"], row["resolved_by"], row["actor"]) == ("resolved", "lapsed", None, "runtime", None)
+    assert store.task_get(conn, task)["state"] == "ready"
+
+
+def test_pending_lapse_refuses_everything_else_and_changes_nothing(conn):
+    def untouched(task, pending_id, **call):
+        before = (store.task_get(conn, task)["state"], store.pending_get(conn, pending_id)["status"])
+        with pytest.raises(store.StoreError):
+            store.pending_lapse(conn, pending_id, **call)
+        assert (store.task_get(conn, task)["state"], store.pending_get(conn, pending_id)["status"]) == before
+
+    task, early = waiting_reply(conn)
+    untouched(task, early, now="2026-12-19T19:59:59+00:00")                 # not due yet
+    untouched(task, early, now="2026-12-19T20:00:00")                       # no zone
+    untouched(task, early, now="soon")
+    other, plain = waiting_reply(conn, reply=False)
+    untouched(other, plain, now="2027-01-01T00:00:00+00:00")                # not a reply question
+    third, nodate = waiting_reply(conn, lapse_at=None)
+    untouched(third, nodate, now="2027-01-01T00:00:00+00:00")
+    fourth, review = waiting_reply(conn, kind="review")
+    untouched(fourth, review, now="2027-01-01T00:00:00+00:00")             # not a question
+    fifth, answered = waiting_reply(conn)
+    store.pending_resolve(conn, answered, resolution="answered", by="user", answer="impressions 10")
+    with pytest.raises(store.StoreError):
+        store.pending_lapse(conn, answered, now="2027-01-01T00:00:00+00:00")   # a person's answer won
+    with pytest.raises(store.StoreError):
+        store.pending_lapse(conn, 9999, now="2027-01-01T00:00:00+00:00")
+    sixth, running = waiting_reply(conn)
+    conn.execute("UPDATE tasks SET state = 'running' WHERE id = ?", (sixth,))
+    untouched(sixth, running, now="2027-01-01T00:00:00+00:00")             # its task is not waiting
+
+
+def test_pending_resolve_never_takes_lapsed(conn):
+    task, pending_id = waiting_reply(conn)
+    with pytest.raises(store.StoreError):
+        store.pending_resolve(conn, pending_id, resolution="lapsed", by="user")
+    assert store.pending_get(conn, pending_id)["status"] == "open"

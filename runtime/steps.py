@@ -45,7 +45,10 @@ Rules that hold here, each with a test (runtime/tests/test_steps_engine.py):
     the stop and to the cycle it was opened in (its payload names the kind, the step and the cycle, which prepare_again advances), so
     an answer given before a step was prepared again never passes the stop of the new cycle, and a decision already handled passes
     nothing a second time.
-  - The only stop is `review`, and a review is harmless to pass: any channel can say `continue`. So no step performs an external effect
+  - A `reply` stop (PB24) waits for the person's text and any non-empty answer ends it, whatever it says: it is no verdict, and the text is kept with the decision
+    in the store, never in the state. A question nobody answers lapses: code (never a person's word) resolves it `lapsed` by its `lapse_at`, the task runs again and
+    asks once more with a reminder line before the question, and after the stop's `asks` questions the stop ends unanswered (the kind decides what that means).
+  - The only stop that is not a reply is `review`, and a review is harmless to pass: any channel can say `continue`. So no step performs an external effect
     itself (a kind that declares one, `effectful`, is refused when it is registered). Every external effect goes through the effect gate: a kind's last step may be a Gate,
     which has no executor and opens an `effect` decision whose hash is the hash of the exact content (P8). The person approves that
     hash in the terminal or on the page and no other channel (runtime/ops.py approve), code reads the effect file by that hash and
@@ -62,6 +65,7 @@ Standard library only. Runs on Python 3.9.
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import errno
 import hashlib
 import importlib
@@ -73,7 +77,7 @@ from typing import Callable
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 OWNER = "runtime"                         # the agent of every step task (a copy of the store's STEP_OWNER; a test holds them equal)
-STOPS = ("review", "draft-review")        # the words a kind's stops may use: the person reviews what was made (a draft of it, VQ-P11, is one more thing made). No `approval`: see the module text
+STOPS = ("review", "draft-review", "reply")        # the words a kind's stops may use: the person reviews what was made (a draft of it, VQ-P11, is one more thing made); a reply stop waits for the person's text, which ends the stop whatever it says (PB24). No `approval`: see the module text
 CONTINUE, STOP_WORD = "continue", "stop"  # the verdicts of a stop; any other answer is no verdict
 VERDICTS = (CONTINUE, STOP_WORD)
 LINK_ERRNOS = (errno.ELOOP, errno.ENOTDIR)  # what O_NOFOLLOW | O_DIRECTORY answers for a link where a folder must be (the platform's own numbers)
@@ -82,6 +86,11 @@ REL_PATH = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
 VERDICT_LINE = "Answer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again."
 NOT_A_VERDICT = "Your last answer was neither `continue` nor `stop`, so nothing went on. "
 STATE_VERSION = 1
+REPLY = "reply"                           # PB24: a stop that waits for the person's text; any non-empty answer ends it
+LAPSED = "lapsed"                         # the resolution code writes on a reply question nobody answered in time (providers/store pending_lapse)
+REPLY_LINE = "Reply to this message with your answer."
+LAPSE_RANGE = (60, 7 * 86400)             # seconds a reply question may stay open before it lapses
+ASKS_MAX = 5
 BACK = "back"                             # what a StopRule `ready` answers when the answer cannot pass and the task goes back to the rule's `back` step (VQ-P11-2)
 RESTART = "restart"                       # what a gate or a stop answers when the task starts over from an earlier step
 KIND_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
@@ -206,6 +215,9 @@ class StopRule:
     back   (step, answer): an answer to the stop that is exactly `answer` (a code wrote it: an edit of the captions) prepares the task again from `step` and the run goes on from
            there; `step` is an earlier step that is not a stop or a side step
     verdict_line  the closing line of the stop's question in place of VERDICT_LINE (a stop whose `continue` means something the generic line does not say)
+    lapse_after  (a `reply` stop only, PB24) seconds after which an unanswered question lapses (code resolves it `lapsed`, the task runs again)
+    asks   (a `reply` stop only) how many questions the stop opens before it ends unanswered; with more than one, `lapse_after` and `again_line` are needed
+    again_line  (a `reply` stop only) the line that leads every question after the first: a text, or a function(ctx) -> text for a line said in the project's language
     ready  function(ctx, state, found) -> None, BACK or Ask: called when the person answered `continue` (`found` is the answered decision: its payload names what the answer is about, its
            `actor` says who answered), before the stop is recorded `done`; BACK sends the task to the rule's `back` step (the answer is about something that is no longer there; a rule with
            no `back` that answers BACK is a programming error and raises), `Ask(line)` says the answer is not the word on this stop (it came from someone who could not see what it is about):
@@ -216,7 +228,10 @@ class StopRule:
     due: Callable = None
     back: tuple = None
     ready: Callable = None
-    verdict_line: str = None
+    verdict_line: object = None      # a text, or (a `reply` stop) a function(ctx) -> text
+    lapse_after: int = None
+    asks: int = 1
+    again_line: object = None
 
 
 @dataclasses.dataclass
@@ -289,6 +304,7 @@ def _check_stop_rules(kind: Kind, order: tuple) -> None:
     for name, rule in kind.stop_rules.items():
         if name not in kind.stops or not isinstance(rule, StopRule):
             raise ValueError(f"step kind {kind.name}: a stop rule is for a stop, and is a StopRule: {name}")
+        _check_reply_rule(kind, name, rule)
         if rule.back is not None:
             ok = isinstance(rule.back, tuple) and len(rule.back) == 2 and isinstance(rule.back[1], str) and rule.back[1].strip() and rule.back[0] in order[:order.index(name)]
             if not ok or rule.back[0] in kind.side_steps or rule.back[0] in kind.stops:
@@ -299,6 +315,23 @@ def _check_stop_rules(kind: Kind, order: tuple) -> None:
             raise ValueError(f"step kind {kind.name}: a `restarts` key is (a step of the kind that runs an executor, a failure code): {key!r}")
         if target not in order[:order.index(key[0])] or target in kind.side_steps or target in kind.stops:
             raise ValueError(f"step kind {kind.name}: the `restarts` target of {key[0]} is an earlier step that is not a stop or a side step: {target!r}")
+
+
+def _check_reply_rule(kind: Kind, name: str, rule: StopRule) -> None:
+    """The fields of a StopRule that only a `reply` stop has (PB24)."""
+    if name != REPLY:
+        if rule.lapse_after is not None or rule.asks != 1 or rule.again_line is not None:
+            raise ValueError(f"step kind {kind.name}: `lapse_after`, `asks` and `again_line` are for a reply stop: {name}")
+        return
+    if rule.back is not None or rule.ready is not None:
+        raise ValueError(f"step kind {kind.name}: a reply stop has no `back` and no `ready`: {name}")
+    if rule.lapse_after is not None and (type(rule.lapse_after) is not int or not LAPSE_RANGE[0] <= rule.lapse_after <= LAPSE_RANGE[1]):
+        raise ValueError(f"step kind {kind.name}: `lapse_after` of {name} is a whole number of seconds from {LAPSE_RANGE[0]} to {LAPSE_RANGE[1]}")
+    if type(rule.asks) is not int or not 1 <= rule.asks <= ASKS_MAX:
+        raise ValueError(f"step kind {kind.name}: `asks` of {name} is a whole number from 1 to {ASKS_MAX}")
+    again = rule.again_line
+    if rule.asks > 1 and (rule.lapse_after is None or not (callable(again) or (isinstance(again, str) and again.strip()))):
+        raise ValueError(f"step kind {kind.name}: a reply stop that asks more than once needs `lapse_after` and an `again_line`: {name}")
 
 
 def _check_effects(kind: Kind, order: tuple) -> None:
@@ -558,6 +591,8 @@ def _stop_at(ctx: Context, kind: Kind, state: dict, name: str):
         state["decisions"].pop(name, None)
         ctx.save(state)
         return None
+    if name == REPLY:
+        return _reply_at(ctx, kind, state, name, rule)
     found = _decision_of(ctx, kind, state, name)
     lead = ""
     if found is not None and found.get("status") == "resolved" and found.get("resolution") == "answered":
@@ -591,6 +626,54 @@ def _stop_at(ctx: Context, kind: Kind, state: dict, name: str):
                "payload": {**(built.get("payload") or {}), "step": {"kind": kind.name, "step": name},
                            "cycle": state.get("cycle", 0), "verdicts": list(VERDICTS)}}
     state["steps"][name] = {"status": "waiting", "at": ctx.now(), "result": {}}
+    state["failure"] = None
+    moved = ctx.move("waiting", None, pending, None, state)
+    state["decisions"][name] = moved["pending_id"]
+    ctx.save(state)
+    return {"ok": True, "stopped": name, "pending": moved["pending_id"]}
+
+
+def _said(value, ctx: Context) -> str:
+    """A rule's line: the text, or what the function it is gives for this run."""
+    return (value(ctx) if callable(value) else value) or ""
+
+
+def _iso(moment: datetime.datetime) -> str:
+    return moment.astimezone(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def _reply_at(ctx: Context, kind: Kind, state: dict, name: str, rule):
+    """A reply stop (PB24): it asks, and any non-empty answer ends it, whatever it says; the text is the decision's, never the state's (the step's result holds
+    {"answered", "decision", "asks", "first"}). A question nobody answered by its `lapse_at` is resolved `lapsed` by code (the store's pending_lapse), and the next run
+    asks again with the rule's `again_line` before the question, or, after the rule's `asks` questions, ends the stop unanswered. `lapse_at` is fixed from the first
+    question (`first + n * lapse_after`), so a late run does not move it."""
+    found = _decision_of(ctx, kind, state, name)
+    res = (state["steps"].get(name) or {}).get("result") or {}
+    asked, first = int(res.get("asks", 0)), res.get("first")
+    lead = ""
+    if found is not None and found.get("status") == "resolved":
+        state.setdefault("handled", {})[name] = found["id"]          # one decision passes or ends the stop once
+        resolution = found.get("resolution")
+        answered = resolution == "answered" and (found.get("answer") or "").strip() != ""
+        limit = rule.asks if rule is not None else 1
+        if answered or (resolution == LAPSED and asked >= limit):
+            state["steps"][name] = {"status": "done", "at": ctx.now(), "result": {"answered": answered, "decision": found["id"], "asks": asked, "first": first}}
+            state["decisions"].pop(name, None)
+            state["failure"] = None
+            ctx.save(state)
+            return None
+        if resolution == LAPSED and rule is not None:
+            lead = _said(rule.again_line, ctx).strip() + "\n\n"
+    built = _guarded(name, kind.decisions[name], ctx, state)
+    if first is None:
+        first = ctx.now()
+    payload = {**(built.get("payload") or {}), "step": {"kind": kind.name, "step": name}, "cycle": state.get("cycle", 0), "reply": True}
+    if rule is not None and rule.lapse_after is not None:
+        start = datetime.datetime.fromisoformat(first)
+        payload["lapse_at"] = _iso(start + datetime.timedelta(seconds=(asked + 1) * rule.lapse_after))
+    closing = _said(rule.verdict_line, ctx) if rule is not None and rule.verdict_line else REPLY_LINE
+    pending = {"kind": "question", "title": built["title"], "body": lead + built["body"] + "\n\n" + closing, "payload": payload}
+    state["steps"][name] = {"status": "waiting", "at": ctx.now(), "result": {"asks": asked + 1, "first": first}}
     state["failure"] = None
     moved = ctx.move("waiting", None, pending, None, state)
     state["decisions"][name] = moved["pending_id"]

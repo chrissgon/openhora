@@ -490,9 +490,8 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
             f"{t['title']}: " + ", ".join(x for x in (f"at most ${t['max_cost_usd']} a run" if t.get("max_cost_usd") is not None else "",
                                                    f"at most {t['timeout_seconds']} s a run" if t.get("timeout_seconds") is not None else "") if x)
             for t in limited) + "."]
-    passing = [t["title"] for t in tasks if t.get("draft_passes")]
-    if passing:
-        lines += ["", "A draft with questions passes to the next task: " + ", ".join(passing) + "."]
+    if passes_line(tasks):
+        lines += ["", passes_line(tasks)]
     pace = f"Up to {limits['max_running']} tasks at a time; each" if limits.get("max_running") else "Each"
     lines += ["", f"{pace} run at most {limits.get('timeout_seconds')} s, retried at most "
                   f"{limits.get('retries')} times. At least {runs} runs.",
@@ -691,6 +690,13 @@ def split(text: str) -> dict:
                          "of the router; split it into several requests")
     preamble = "\n".join(line for line in lines if not line.lstrip().startswith("- ")).strip()
     return {"preamble": preamble, "items": items}
+
+
+def passes_line(tasks: list) -> str:
+    """The line of a plan card that names the tasks whose draft with questions passes to the next task (`draft_passes`, PB23), or "" when none does.
+    The plan card and the acceptance card of a delivery routed again after its brief both show it."""
+    passing = [t["title"] for t in tasks if t.get("draft_passes")]
+    return "A draft with questions passes to the next task: " + ", ".join(passing) + "." if passing else ""
 
 
 def delivery_tasks(route: dict, k: int, flows: dict, root: str, pack, prefix: bool) -> list:
