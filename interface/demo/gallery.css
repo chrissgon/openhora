@@ -38,3 +38,21 @@
 .wb-gal-h560 { height: 560px; max-height: none; }
 .wb-gal-world { position: relative; box-sizing: border-box; width: 784px; max-width: 100%; height: 416px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
 .wb-gal-wdrawer { position: absolute; top: 0; bottom: 0; right: calc(var(--wb-edge) + 46px + 8px); width: 380px; box-sizing: border-box; padding: 8px 12px; background-color: var(--wb-raised); border-left: 1px solid var(--pui-border); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }
+.wb-gal-pgrid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
+.wb-gal-pgrid > .wb-gal-cell { width: min-content; max-width: 100%; }
+.wb-gal-palone { position: relative; box-sizing: border-box; width: 390px; height: 68px; }
+.wb-gal-palone.is-auto { height: auto; }
+.wb-gal-palone.is-pad { padding: 0 8px; }
+.wb-gal-palone.is-w358 { width: 358px; }
+.wb-gal-top8 { top: 8px; }
+.wb-gal-pframe { position: relative; box-sizing: border-box; width: 390px; height: 760px; overflow: hidden; outline: 1px solid var(--pui-border); }
+.wb-gal-pframe.is-land { width: 800px; height: 360px; }
+.wb-gal-pground { position: absolute; inset: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 140px 24px 72px; background-color: var(--pui-bg-emphasis); }
+.wb-gal-pground-label { font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); text-align: center; }
+.wb-gal-slot { box-sizing: border-box; display: flex; min-width: 0; padding: 4px; }
+.wb-gal-slot > span { flex: 1 1 auto; box-sizing: border-box; min-width: 0; padding: 8px 10px; border: 1px dashed var(--pui-muted); border-radius: var(--pui-radius); background-color: var(--wb-raised); font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); overflow: hidden; }
+.wb-gal-slot.is-line > span { min-height: 58px; }
+.wb-gal-slot.is-rail { padding: 0; }
+.wb-gal-slot.is-rail > span { width: 180px; height: 44px; display: flex; align-items: center; padding: 0 8px; }
+.wb-gal-needs { box-sizing: border-box; width: 320px; padding: 12px; border: 1px dashed var(--pui-muted); border-radius: var(--pui-radius); font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
+.wb-gal-cell .is-focus.is-inset { outline-offset: -2px; }

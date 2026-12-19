@@ -57,6 +57,14 @@ EXPECTED_STATES += [
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
+# UB-19 (the phone shell) extends the list.
+EXPECTED_STATES += [
+    "ub-19/bar", "ub-19/bar-nothing-waits", "ub-19/bar-inbox-loading", "ub-19/bar-focus-list", "ub-19/bar-one-project", "ub-19/spend-warn",
+    "ub-19/spend-ok", "ub-19/spend-limit", "ub-19/follow", "ub-19/toast", "ub-19/line", "ub-19/line-still", "ub-19/line-focus", "ub-19/zoom",
+    "ub-19/narrow", "ub-19/collapsed", "ub-19/inbox-full", "ub-19/list", "ub-19/dragging", "ub-19/card-full", "ub-19/meters-half", "ub-19/feed-half",
+    "ub-19/agent-half", "ub-19/city", "ub-19/projects", "ub-19/next", "ub-19/tracked", "ub-19/lan-card", "ub-19/inbox-empty", "ub-19/gate-ended",
+    "ub-19/unreachable", "ub-19/keyboard", "ub-19/inbox-loading", "ub-19/not-accepted", "ub-19/replay", "ub-19/gate", "ub-19/landscape",
+]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
