@@ -46,9 +46,9 @@ export function doneCount(steps) {
   return steps.filter((s) => s.state === "done").length;
 }
 
-/** "2 of 5 steps done" (decisions REQ-9; the boards write "0 of 0 steps done" too). @param {Step[]} steps */
+/** "2 of 5 steps done" (decisions REQ-9; the boards write "0 of 0 steps done" too), "1 of 1 step done" for one step. @param {Step[]} steps */
 export function countWords(steps) {
-  return `${doneCount(steps)} of ${steps.length} steps done`;
+  return `${doneCount(steps)} of ${steps.length} ${steps.length === 1 ? "step" : "steps"} done`;
 }
 
 /**

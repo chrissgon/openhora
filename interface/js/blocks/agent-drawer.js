@@ -2,17 +2,18 @@
 // The agent drawer (UB-08, SCREEN-4): the 380 px right drawer for one agent. The head (avatar, name and state, role, Close; Follow and Pause, or Resume
 // while the mode is stopped; the reception's three links) stays above the tab bar (Now, Chat, Profile, Settings); the open tab's sections scroll inside the
 // body; the Chat tab alone has the composer at its foot. Before the first read: the name, the spinner and one line, no tab bar. It draws and calls its
-// handlers: it sends nothing, reads nothing and holds nothing but the composer's draft.
+// handlers: it sends nothing, reads nothing and holds nothing but the drafts (the composer's, the Profile text's, the Memory editor's).
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { syncChildren, keepFocus } from "./children.js";
 import { loadingLine } from "./spinner.js";
-import { avatar, note, section, rowList } from "./agent-parts.js";
+import { avatar, section, rowList } from "./agent-parts.js";
+import { note } from "./dialog.js";
 import { TABS, stateWord, drawerName, tabForKey } from "./agent-model.js";
 import { nowTab, decisionRow } from "./agent-now.js";
 import { chatSection, laneLines, createComposer } from "./agent-chat.js";
-import { profileTab } from "./agent-profile.js";
+import { profileTab, createFieldKeeper } from "./agent-profile.js";
 import { settingsTab } from "./agent-settings.js";
 
 /**
@@ -27,11 +28,36 @@ import { settingsTab } from "./agent-settings.js";
 /** The reception's head links, one per line, each with its icon (agents REQ-87): [word, icon, href kind]. */
 export const RECEPTION_LINKS = Object.freeze([["Team", "users", "team"], ["Setup guide", "book-open", "guide"], ["Messages between agents", "message-square", "audit"]]);
 
+/**
+ * The note of an agent that is not in the configuration (agents EDGE-5): its open decisions still count in "waiting for you". No pronoun: the board's
+ * "Her" was its agent's.
+ * @param {string} name @param {number} open the open decisions it holds
+ */
+export function outsideWords(name, open) {
+  const head = `${name} is not in the configuration.`;
+  if (open === 0) return head;
+  return open === 1 ? `${head} Their open decision still counts in "waiting for you".` : `${head} Their ${open} open decisions still count in "waiting for you".`;
+}
+
+/** What the open tab's body is drawn from. @param {DrawerModel} model @param {string} tab */
+function tabData(model, tab) {
+  if (tab === "Now") return model.now;
+  if (tab === "Chat") return model.chat ? model.chat.messages : null;
+  if (tab === "Profile") return model.profile;
+  return model.settings;
+}
+
 /** @param {DrawerHandlers} handlers */
 export function createAgentDrawer(handlers) {
   const { onClose, onFollow, onPause, onResume, onTab, onSend, href, lookOf, id } = handlers;
   const el = h("section", { class: "pui-card wb-blk wb-blk-agd", role: "region", ...(id ? { id } : {}) });
-  el.addEventListener("keydown", (/** @type {{ key: string }} */ event) => { if (event.key === "Escape") onClose(); });
+  // Escape closes the drawer, but not one that a control inside already used, one that ends an input method's composition, or one from a dialog inside
+  el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    const target = /** @type {HTMLElement | null} */ (event.target);
+    if (target && typeof target.closest === "function" && target.closest("dialog, [role=dialog]")) return;
+    onClose();
+  });
 
   // made once: a re-render never takes the focused Close, Pause or tab out of the page
   const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close" }, icon("x", 16));
@@ -64,6 +90,12 @@ export function createAgentDrawer(handlers) {
   /** @type {ReturnType<typeof createComposer> | null} */
   let composer = null;
   let composerFor = "";
+  // the Profile text and the Memory editor outlive a redraw, one keeper per agent, so that what the person typed stays
+  let keeper = createFieldKeeper();
+  let keeperFor = "";
+  // the body is drawn again only when what it shows changed: a poll that changes the head alone keeps the body, its focus, its open Ended and its Copied
+  let drawn = "";
+  let endedView = "";
 
   /** @param {DrawerModel} model */
   function set(model) {
@@ -112,34 +144,35 @@ export function createAgentDrawer(handlers) {
 
     const view = loading ? "loading" : `${agent.name} ${tab}`;
     if (view !== shown) { body.scrollTop = 0; shown = view; }
-    body.classList.remove("is-chat");
-    body.removeAttribute("role");
-    body.removeAttribute("aria-label");
+    if (keeperFor !== agent.name) { keeper = createFieldKeeper(); keeperFor = agent.name; }
+    // the body is drawn again only when what it shows changed (`key`): a poll that changes the head alone keeps the body as it is
+    const key = JSON.stringify([view, inConfig, tab === "Chat" ? agent.state : "", loading ? null : !inConfig ? (model.now ? model.now.needs : []) : tabData(model, tab)]);
+    const redraw = key !== drawn;
+    drawn = key;
+    body.classList.toggle("is-chat", !loading && inConfig && tab === "Chat" && Boolean(model.chat && model.chat.messages.length));
+    if (loading) { body.removeAttribute("role"); body.removeAttribute("aria-label"); } else { body.setAttribute("role", "tabpanel"); body.setAttribute("aria-label", tab); }
     /** @type {HTMLElement[]} */
     const content = [];
     /** @type {HTMLElement[]} */
     const parts = [head];
     if (loading) {
-      content.push(loadingLine(`Loading ${agent.name}...`));
+      if (redraw) content.push(loadingLine(`Loading ${agent.name}...`));
       parts.push(body);
     } else if (!inConfig) {
       // agents EDGE-5: no state, Follow or Pause; Needs you still lists the open decision so that it can be reached
-      body.setAttribute("role", "tabpanel");
-      body.setAttribute("aria-label", tab);
       const needs = model.now ? model.now.needs : [];
-      content.push(note("warn", `${agent.name} is not in the configuration. Her open decision still counts in "waiting for you".`),
-        section("Needs you", needs.length ? [rowList(needs.map((item) => decisionRow(item, handlers.onOpenDecision)))] : [], { count: needs.length }));
+      if (redraw) {
+        content.push(note("warn", outsideWords(agent.name, needs.length)),
+          section("Needs you", needs.length ? [rowList(needs.map((item) => decisionRow(item, handlers.onOpenDecision)))] : [], { count: needs.length }));
+      }
       parts.push(bar, body);
     } else {
-      body.setAttribute("role", "tabpanel");
-      body.setAttribute("aria-label", tab);
-      if (tab === "Now" && model.now) content.push(...nowTab(model.now, handlers));
-      if (tab === "Chat" && model.chat) {
-        if (model.chat.messages.length) body.classList.add("is-chat");
-        content.push(chatSection(model.chat.messages, agent, handlers));
+      if (redraw) {
+        if (tab === "Now" && model.now) content.push(...nowTab(model.now, handlers));
+        if (tab === "Chat" && model.chat) content.push(chatSection(model.chat.messages, agent, handlers));
+        if (tab === "Profile" && model.profile) content.push(...profileTab(model.profile, agent, handlers, keeper));
+        if (tab === "Settings" && model.settings) content.push(...settingsTab(model.settings, handlers));
       }
-      if (tab === "Profile" && model.profile) content.push(...profileTab(model.profile, agent, handlers));
-      if (tab === "Settings" && model.settings) content.push(...settingsTab(model.settings, handlers));
       parts.push(bar, body);
       if (tab === "Chat") {
         if (!composer || composerFor !== agent.name) { composer = createComposer({ name: agent.name, onSend }); composerFor = agent.name; }
@@ -148,7 +181,21 @@ export function createAgentDrawer(handlers) {
         parts.push(foot);
       }
     }
+    if (!redraw) { keepFocus(el, () => syncChildren(el, parts)); return; }
+    // a kept text field the person is typing in goes back into the new body: it takes the focus and its selection again
+    const active = /** @type {HTMLTextAreaElement | null} */ (document.activeElement);
+    const typing = active && active.tagName === "TEXTAREA" && body.contains(active) ? { field: active, from: active.selectionStart, to: active.selectionEnd } : null;
+    // the Ended disclosure keeps the state the person gave it while the view stays the same
+    const ended = /** @type {HTMLDetailsElement | null} */ (body.querySelector(".wb-blk-agd-ended"));
+    const endedOpen = ended && view === endedView ? ended.open : null;
     keepFocus(el, () => { body.replaceChildren(...content); syncChildren(el, parts); });
+    endedView = view;
+    const nextEnded = /** @type {HTMLDetailsElement | null} */ (body.querySelector(".wb-blk-agd-ended"));
+    if (nextEnded && endedOpen !== null) nextEnded.open = endedOpen;
+    if (typing && body.contains(typing.field) && document.activeElement !== typing.field) {
+      typing.field.focus({ preventScroll: true });
+      if (typeof typing.field.setSelectionRange === "function") typing.field.setSelectionRange(typing.from, typing.to);
+    }
   }
   return { el, set, tabs, composer: () => composer };
 }

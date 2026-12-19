@@ -1,11 +1,13 @@
 // @ts-check
 // The small parts the agent drawer (UB-08) repeats: the avatar with its state mark, the agent name link, a titled section, a drawer row, the command
-// block with Copy, a note, a key and value list. Each draws and calls its handlers; every word that came from data is set as text.
+// block with Copy (UB-09's Copy field), a key and value list; the note is UB-09's (dialog.js). Each draws and calls its handlers; every word that came
+// from data is set as text.
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { bust } from "./bust.js";
 import { avatarName } from "./agent-model.js";
+import { createCopyField } from "./copy.js";
 
 /** @typedef {import("../office/art/character/appearance.js").Appearance} Look */
 /** @typedef {(agent: string) => Look | undefined} LookOf */
@@ -67,46 +69,21 @@ export function rowList(rows) {
 }
 
 /**
- * The command block (design system, Command block): the command, wrapping and never scrolling sideways, and Copy. A copy that worked shows "Copied" with a
- * check for 2 seconds; one that failed shows the approved line under the block. `copied` draws the Copied state at once (the gallery's still picture).
+ * The command block (design system, Command block): UB-09's Copy field (copy.js) fed by the drawer's copy handler, which answers true when the clipboard
+ * took the text (a throw is a failure). `copied` draws the Copied state at once and holds it (the gallery's still picture).
  * @param {string} command @param {(text: string) => boolean | Promise<boolean>} onCopy @param {{ copied?: boolean }} [opts]
  * @returns {HTMLElement}
  */
 export function commandBlock(command, onCopy, { copied = false } = {}) {
-  const button = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-agd-copy", type: "button" });
-  const status = h("p", { class: "wb-blk-agd-copy-status", role: "status", hidden: true, text: "Could not copy. Select the command and copy it." });
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  let timer = null;
-  const idle = () => { button.removeAttribute("aria-label"); button.replaceChildren("Copy"); };
-  const done = () => {
-    button.setAttribute("aria-label", "Copied");
-    button.replaceChildren(icon("check", 12), "Copied");
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => { timer = null; idle(); }, 2000);
-  };
-  if (copied) { button.setAttribute("aria-label", "Copied"); button.replaceChildren(icon("check", 12), "Copied"); } else idle();
-  button.addEventListener("click", async () => {
-    let ok = false;
-    try { ok = Boolean(await onCopy(command)); } catch { ok = false; }
-    status.hidden = ok;
-    if (ok) done();
-  });
-  const block = h("div", { class: "wb-blk-agd-command" }, h("code", { class: "wb-blk-t-code wb-blk-agd-command-code", text: command }), button);
-  return h("div", { class: "wb-blk-agd-cmdbox" }, block, status);
+  const copy = async (/** @type {string} */ text) => { try { return Boolean(await onCopy(text)); } catch { return false; } };
+  const field = createCopyField({ command, copy, ...(copied ? { later: () => {} } : {}) });
+  if (copied) field.setState("copied");
+  return field.el;
 }
 
 /** A label over a command: "Run the next task from the terminal" and its block. @param {string} label @param {HTMLElement} block @param {boolean} [name] the label as a name (a mode word) */
 export function labelledCommand(label, block, name = false) {
   return h("div", { class: "wb-blk-agd-cmd" }, h("span", { class: name ? "wb-blk-t-small wb-blk-t-name" : "wb-blk-t-small wb-blk-t-muted", text: label }), block);
-}
-
-/**
- * A note: the soft warn block with the triangle (role note), or the soft error block with the alert circle (role alert).
- * @param {"warn" | "error"} tone @param {string} text
- */
-export function note(tone, text) {
-  return h("div", { class: `wb-blk-agd-note pui-soft pui-${tone}`, role: tone === "error" ? "alert" : "note" },
-    icon(tone === "error" ? "circle-alert" : "triangle-alert", 16), h("span", { class: "wb-blk-agd-note-text", text }));
 }
 
 /** A key and value list; a value marked `code` is set in the monospace face. @param {[string, string, boolean?][]} pairs */

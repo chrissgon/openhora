@@ -64,8 +64,8 @@ def test_the_rules_the_boards_set():
     assert rule(".wb-blk-agd-body")["overflow-y"] == "auto" and rule(".wb-blk-agd-body")["min-height"] == "0"
     assert rule(".wb-blk-agd-row")["min-height"] == "var(--wb-control-h)"
     assert rule(".wb-blk-agd-state-badge") == declarations("min-width: 72px; justify-content: center;")
-    assert rule(".wb-blk-agd-command-code")["overflow-wrap"] == "anywhere" and rule(".wb-blk-agd-command-code")["white-space"] == "pre-wrap"
-    assert rule(".wb-blk-agd-copy")["height"] == "28px"
+    for copy in (".wb-blk-agd-command", ".wb-blk-agd-copy", ".wb-blk-agd-note", ".wb-blk-agd-dialog", ".wb-blk-agd-bullets", ".wb-blk-agd-lead", ".wb-blk-agd-check"):
+        assert copy not in ub08_section(), f"{copy}: the drawer draws UB-09's component, not a copy of it"
     assert rule(".wb-blk-agd-composer-text")["resize"] == "none" and rule(".wb-blk-agd-composer-text")["overflow-y"] == "hidden"
     assert rule(".wb-blk-agd-composer-text.is-max")["overflow-y"] == "auto"
     assert rule(".wb-blk-agd-composer:has(.wb-blk-agd-composer-text:focus-visible)") == declarations("outline: 2px solid var(--pui-theme); outline-offset: 2px;")
@@ -252,7 +252,7 @@ def test_the_drawer_its_states_and_its_keys(tmp_path):
     assert l["parts"] == ["pui-card-header wb-blk-agd-head", "pui-card-content wb-blk-agd-body"] and l["text"] == "AdaLoading Ada..."
     x = o["outside"]
     assert x["label"] == "Agent drawer" and x["acts"] == 0 and x["avatar"] == "Clara" and x["marks"] == 0
-    assert "not in the configuration" in x["text"] and 'Clara is not in the configuration. Her open decision still counts in "waiting for you".' in x["text"]
+    assert "not in the configuration" in x["text"] and 'Clara is not in the configuration. Their open decision still counts in "waiting for you".' in x["text"]
     assert "Which banner goes on the guides?" in x["text"]
     assert o["reception"] == ["group", "Reception links", [["Team", "#/team/Reception"], ["Setup guide", "#/guide/Reception"], ["Messages between agents", "#/audit/Reception"]]]
 
@@ -271,22 +271,26 @@ const calls = [];
 const log = (name) => (...args) => calls.push([name, ...args]);
 const ok = commandBlock("openhora run-next --project northwind-site", (t) => { calls.push(["copy", t]); return true; });
 const okBtn = ok.querySelector("button"); okBtn.click(); await tick();
-const copied = [okBtn.attrs["aria-label"], okBtn.textContent, ok.querySelector("p").hidden];
+const copied = [okBtn.attrs["aria-label"], okBtn.textContent, ok.querySelector("p").textContent, ok.querySelector(".wb-blk-command") !== null];
 globalThis.later(); const back = [okBtn.attrs["aria-label"] || null, okBtn.textContent];
 const bad = commandBlock("openhora lane on --project northwind-site", () => { throw new Error("no clipboard"); });
 bad.querySelector("button").click(); await tick();
-const failed = [bad.querySelector("p").hidden, bad.querySelector("p").textContent, bad.querySelector("button").textContent];
+const failed = [bad.querySelector("p").attrs.role, bad.querySelector("p").textContent, bad.querySelector("button").textContent];
 // the dialogs
 const chat = eraseChatDialog({ agent: "Ada", memories: 3, onCancel: log("cancel"), onErase: log("erase") });
-chat.focusCancel(); const focused = document.activeElement.textContent;
+const opener = document.createElement("button");
+chat.open(opener); const focused = document.activeElement.textContent;
 const box = chat.el.querySelector("input"); box.checked = true;
 chat.el.querySelectorAll("button").filter((b) => b.textContent === "Erase")[0].click();
-press(chat.el, "Escape");
+(chat.el.listeners.cancel || []).forEach((fn) => fn({ preventDefault() {} }));
+const titleId = chat.el.attrs["aria-labelledby"];
 const dialogs = {
-  chat: [chat.el.attrs.role, chat.el.attrs["aria-label"], chat.el.textContent], focused,
+  chat: [chat.el.tagName, chat.el.querySelector(`#${titleId}`).textContent, chat.el.textContent], focused, back: document.activeElement === opener, open: chat.el.open,
+  acts: calls.filter((c) => c[0] === "erase" || c[0] === "cancel"),
   none: eraseChatDialog({ agent: "Ada", memories: 0, onCancel: log("c"), onErase: log("e") }).el.querySelectorAll("input").length,
   memory: eraseMemoryDialog({ text: "The prices are listed in pricing-notes.", onCancel: log("c"), onErase: log("e") }).el.textContent,
-  all: eraseAllDialog({ agent: "Ada", count: 4, onCancel: log("c"), onErase: log("e") }).el.querySelector(".wb-blk-agd-lead").textContent,
+  all: [0, 1, 2, 4].map((count) => eraseAllDialog({ agent: "Ada", count, onCancel: log("c"), onErase: log("e") }).el.querySelector(".wb-blk-lead").textContent),
+  chatOne: eraseChatDialog({ agent: "Ada", memories: 1, onCancel: log("c"), onErase: log("e") }).el.querySelector(".wb-blk-lead").textContent,
 };
 const H = { onCopy: () => true, href: () => "#", onSaveProfile: log("save"), onAccept: log("accept"), onReject: log("reject"), onFilter: log("filter"), onEditMemory: log("edit"),
   onEraseMemory: log("erasemem"), onSaveMemory: log("savemem"), onCancelMemory: log("cancelmem"), onEraseChat: log("erasechat"), onEraseAll: log("eraseall"),
@@ -306,7 +310,7 @@ const prof = profileSection({ text: "Ada builds the pages.", error: "Not saved: 
   newVersion: "Ada builds the pages and asks Dana.", proposal: { by: "Clara", state: "idle", text: "Ada builds the pages and checks the copy." } }, H);
 const area = prof.querySelector("textarea"); area.value = "x".repeat(2001); (area.listeners.input || []).forEach((fn) => fn({}));
 prof.querySelectorAll("button").forEach((b) => b.click());
-const profile = { alert: prof.querySelector(".wb-blk-agd-note").attrs.role, count: prof.querySelector("small").textContent, over: prof.querySelector("small").attrs.class,
+const profile = { alert: prof.querySelector(".wb-blk-note").attrs.role, count: prof.querySelector("small").textContent, over: prof.querySelector("small").attrs.class,
   card: prof.querySelector("article").attrs["aria-label"], text: prof.textContent, calls: calls.slice() };
 const stats = statsSection({ meters: [{ label: "Runs today", used: "3", cap: "20", value: "3 / 20", pct: "15%", split: true, parts: [{ share: 10, text: "2 subscription" }, { share: 5, text: "1 metered" }] }],
   cards: [{ icon: "layers", n: 3, word: "slots" }] });
@@ -331,17 +335,21 @@ console.log(JSON.stringify({ copied, back, failed, dialogs, memory, profile, fil
 @needs_node
 def test_the_command_block_the_dialogs_and_the_sections(tmp_path):
     o = run_node(tmp_path, PARTS)
-    assert o["copied"] == ["Copied", "Copied", True] and o["back"] == [None, "Copy"], "Copied for 2 seconds, then Copy again"
-    assert o["failed"] == [False, "Could not copy. Select the command and copy it.", "Copy"]
+    assert o["copied"] == ["Copied", "Copied", "", True] and o["back"] == [None, "Copy"], "UB-09's Copy field: Copied for 2 seconds, then Copy again"
+    assert o["failed"] == ["status", "Could not copy. Select the command and copy it.", "Copy"], "the failure is written into the status, so it is announced"
     d = o["dialogs"]
-    assert d["chat"][:2] == ["dialog", "Erase the chat with Ada"] and d["focused"] == "Cancel"
+    assert d["chat"][:2] == ["DIALOG", "Erase the chat with Ada"] and d["focused"] == "Cancel", "UB-09's native dialog, the focus on Cancel when it opens"
+    assert d["back"] is True and d["open"] is False, "Escape closes it and gives the focus back to the opener"
+    assert d["acts"] == [["erase", True], ["cancel"]], "Erase carries the check box; Escape cancels"
     for words in ("This erases the whole chat with you up to now for good. 3 memories were made from it.", "Erase these memories too", "The erasure does not reach:",
                   "Copies of the text inside messages between agents stay.", "Copies inside review records stay.", "An export made before the erasure is not reached.",
                   "Copies already sent to the model provider in earlier turns are not erased.", "Replies that agents wrote after receiving the text stay.", "CancelErase"):
         assert words in d["chat"][2], words
     assert d["none"] == 0
     assert "Erase “The prices are listed in pricing-notes.” for real." in d["memory"]
-    assert d["all"] == "This erases all 4 memories of Ada for good."
+    assert d["all"] == ["This erases all 0 memories of Ada for good.", "This erases the 1 memory of Ada for good.", "This erases all 2 memories of Ada for good.",
+                        "This erases all 4 memories of Ada for good."]
+    assert d["chatOne"] == "This erases the whole chat with you up to now for good. 1 memory was made from it."
     m = o["memory"]
     assert m["pressed"] == "false" and "24 Nov · source: chat with Dana · written by Ada" in m["text"] and "erased on 23 Nov by Dana" in m["text"]
     assert "from external content" in m["text"] and "Erase the chat with Ada" in m["text"]
@@ -364,6 +372,136 @@ def test_the_command_block_the_dialogs_and_the_sections(tmp_path):
     assert s["autonomyAuto"].startswith("Autonomous workConsent does not apply to an agent on auto") and "Open the holders table" in s["autonomyAuto"]
     assert "no estimate yet" in s["noEstimate"] and "give-consent" not in s["noEstimate"]
     assert s["calls"] == [["mode", "milestones"], ["mode", "supervised"], ["mode", "stopped"], ["consent"], ["model", "auto"]]
+
+
+# --- a redraw keeps what the person did -------------------------------------------------------------------------------------------
+
+REDRAW = r"""
+import { FakeNode } from "@FAKE@";
+import { createAgentDrawer } from "@JS@/blocks/agent-drawer.js";
+// a browser drops the focus of a node taken out of the page; the shared fake document does not, so this script does
+const replace = FakeNode.prototype.replaceChildren;
+FakeNode.prototype.replaceChildren = function (...items) {
+  const at = document.activeElement;
+  if (at && this.children.some((c) => typeof c.contains === "function" && c.contains(at))) document.activeElement = null;
+  return replace.apply(this, items);
+};
+globalThis.setTimeout = () => 1;   // the Copied state stays for the test
+const tick = () => new Promise((r) => setImmediate(r));
+const none = () => {};
+const H = { onClose: none, onFollow: none, onPause: none, onResume: none, onTab: none, onSend: none, onOpenDecision: none, onOpenTask: none, onShowMore: none,
+  onShowReply: none, onSaveProfile: none, onAccept: none, onReject: none, onFilter: none, onEditMemory: none, onEraseMemory: none, onSaveMemory: none,
+  onCancelMemory: none, onEraseChat: none, onEraseAll: none, onMode: none, onModel: none, onConsent: none, onCopy: () => true, href: () => "#" };
+const ADA = { name: "Ada", role: "engineering", state: "working" };
+const textareas = (d, label) => d.el.querySelectorAll("textarea").filter((t) => t.attrs["aria-label"] === label);
+const profile = (extra = {}, memory = { items: [] }) => ({ profile: { text: "Server text", ...extra }, stats: { meters: [], cards: [] }, memory });
+const d = createAgentDrawer(H);
+d.set({ state: "ready", agent: ADA, tab: "Profile", profile: profile() });
+const area = textareas(d, "Profile text")[0];
+area.value = "Person typed a new profile"; (area.listeners.input || []).forEach((fn) => fn({})); area.focus();
+// a poll that changes the head alone: the body is not drawn again
+d.set({ state: "ready", agent: { ...ADA, state: "waiting" }, tab: "Profile", profile: profile() });
+const poll = { same: textareas(d, "Profile text")[0] === area, value: area.value, focus: document.activeElement === area, dropped: area.dropped || 0 };
+// a redraw whose data changed (the save was refused): the same field, the typed text, the focus, and the count of the typed text
+d.set({ state: "ready", agent: ADA, tab: "Profile", profile: profile({ error: "Not saved: the profile changed since you read it." }) });
+const refused = { same: textareas(d, "Profile text")[0] === area, value: area.value, focus: document.activeElement === area,
+  note: d.el.querySelector(".wb-blk-note").textContent, count: d.el.querySelector("small").textContent };
+// the Memory editor: kept while it is open, made again from its item's text once it closed
+d.set({ state: "ready", agent: ADA, tab: "Profile", profile: profile({}, { items: [], editing: { text: "Old memory" } }) });
+const mem = textareas(d, "Memory text")[0];
+mem.value = "New memory"; mem.focus();
+d.set({ state: "ready", agent: ADA, tab: "Profile", profile: profile({}, { items: [], editing: { text: "Old memory", error: "Not saved: the service did not answer." } }) });
+const memory = { same: textareas(d, "Memory text")[0] === mem, value: mem.value, focus: document.activeElement === mem, profileKept: textareas(d, "Profile text")[0] === area };
+d.set({ state: "ready", agent: ADA, tab: "Profile", profile: profile() });
+d.set({ state: "ready", agent: ADA, tab: "Profile", profile: profile({}, { items: [], editing: { text: "Another memory" } }) });
+memory.fresh = [textareas(d, "Memory text")[0] !== mem, textareas(d, "Memory text")[0].value];
+// a field the person did not change follows the service's text; another agent gets its own fields
+document.activeElement = null;
+const e = createAgentDrawer(H);
+e.set({ state: "ready", agent: ADA, tab: "Profile", profile: profile() });
+const first = textareas(e, "Profile text")[0];
+e.set({ state: "ready", agent: ADA, tab: "Profile", profile: profile({ text: "Saved elsewhere" }) });
+const follows = [textareas(e, "Profile text")[0] === first, first.value];
+e.set({ state: "ready", agent: { name: "Bruno", role: "marketing", state: "idle" }, tab: "Profile", profile: profile({ text: "Bruno's profile" }) });
+follows.push(textareas(e, "Profile text")[0] !== first, textareas(e, "Profile text")[0].value);
+// Settings: the open Ended and the Copied state outlive a redraw
+const SETTINGS = (actions) => ({ mode: { mode: "autonomous", description: "d", narrower: [], wider: [], approvals: [{ name: "telegram-posts", covers: true, bounds: "policies/telegram-posts.json",
+  expires: "30 Nov", actions, command: "openhora revoke-policy telegram-posts --agent ada" }], ended: [{ name: "docs-posts", how: "expired", date: "2 Nov" }] },
+  model: { fixed: "auto", chosen: "auto", models: [] }, autonomy: { onAuto: true, holders: "The terminal", project: "Northwind site" } });
+const s = createAgentDrawer(H);
+s.set({ state: "ready", agent: ADA, tab: "Settings", settings: SETTINGS(2) });
+s.el.querySelector("details").open = true;
+const copy = s.el.querySelector(".wb-blk-copy");
+copy.click(); await tick();
+s.set({ state: "ready", agent: { ...ADA, state: "waiting" }, tab: "Settings", settings: SETTINGS(2) });
+const settings = { copied: [s.el.querySelector(".wb-blk-copy") === copy, copy.textContent], openAfterPoll: s.el.querySelector("details").open };
+s.set({ state: "ready", agent: ADA, tab: "Settings", settings: SETTINGS(3) });
+settings.openAfterChange = s.el.querySelector("details").open;
+settings.newText = s.el.textContent.includes("3 actions today");
+s.set({ state: "ready", agent: ADA, tab: "Now", now: { needs: [], now: { state: "working", since: "1 min" }, tasks: [], timeline: { days: [] } } });
+s.set({ state: "ready", agent: ADA, tab: "Settings", settings: SETTINGS(3) });
+settings.closedOnReturn = s.el.querySelector("details").open;
+console.log(JSON.stringify({ poll, refused, memory, follows, settings }));
+"""
+
+
+@needs_node
+def test_a_redraw_keeps_the_typed_text_the_focus_the_open_ended_and_copied(tmp_path):
+    o = run_node(tmp_path, REDRAW)
+    assert o["poll"] == {"same": True, "value": "Person typed a new profile", "focus": True, "dropped": 0}, "a poll of the head leaves the body alone"
+    r = o["refused"]
+    assert r["same"] and r["value"] == "Person typed a new profile" and r["focus"], "the person's text is always kept (UB-08b, errors), and the focus"
+    assert r["note"] == "Not saved: the profile changed since you read it." and r["count"] == "26 / 2,000"
+    m = o["memory"]
+    assert m["same"] and m["value"] == "New memory" and m["focus"] and m["profileKept"]
+    assert m["fresh"] == [True, "Another memory"], "a closed editor is made again from its item's text"
+    assert o["follows"] == [True, "Saved elsewhere", True, "Bruno's profile"], "an untouched field follows the service; each agent has its own"
+    st = o["settings"]
+    assert st["copied"] == [True, "Copied"] and st["openAfterPoll"] is True
+    assert st["openAfterChange"] is True and st["newText"] is True, "the person's open Ended stays open when the data changes"
+    assert st["closedOnReturn"] is False, "back on the tab, Ended is as the model says"
+
+
+REVIEW = r"""
+import "@FAKE@";
+import { createAgentDrawer, outsideWords } from "@JS@/blocks/agent-drawer.js";
+import { timelineEntry } from "@JS@/blocks/agent-now.js";
+import { statsSection } from "@JS@/blocks/agent-profile.js";
+const calls = [];
+const none = () => {};
+const H = { onClose: () => calls.push("close"), onFollow: none, onPause: none, onResume: none, onTab: none, onSend: none, onOpenDecision: none, onOpenTask: none,
+  onShowMore: none, onShowReply: none, onCopy: () => true, href: () => "#" };
+const d = createAgentDrawer(H);
+d.set({ state: "ready", agent: { name: "Ada", role: "engineering", state: "working" }, tab: "Now", now: { needs: [], now: { state: "working", since: "1 min" }, tasks: [], timeline: { days: [] } } });
+const press = (extra) => d.el.listeners.keydown.forEach((fn) => fn({ key: "Escape", target: d.el, ...extra }));
+press({ defaultPrevented: true }); press({ isComposing: true }); press({ target: { closest: (sel) => (sel.includes("dialog") ? {} : null) } });
+const escapes = calls.slice();
+press({});
+escapes.push(...calls.slice(escapes.length));
+const words = [0, 1, 2].map((n) => outsideWords("Bruno", n));
+const b = createAgentDrawer(H);
+b.set({ state: "ready", agent: { name: "Bruno", role: "marketing", inConfig: false }, tab: "Now", now: { needs: [] } });
+const BUILD = { id: 12, title: "Build the pricing page" };
+const marker = (state) => timelineEntry({ agent: "Ada", state, room: "Engineering", time: "10:55", task: BUILD, step: { kind: "running a check", target: "" } }, { href: () => "#" })
+  .children[0];
+const stats = statsSection({ meters: [{ label: "Runs today", used: "3", cap: "20", value: "3 / 20", pct: "15%", split: true, parts: [{ share: 10, text: "2 subscription" }] }],
+  cards: [{ icon: "layers", n: 3, word: "slots" }] });
+console.log(JSON.stringify({ escapes, words, outside: b.el.querySelector(".wb-blk-note").textContent,
+  failed: [marker("failed").attrs.class, marker("failed").children[0].attrs.class], working: marker("working").children[0].attrs.class,
+  groups: stats.querySelectorAll(".wb-blk-agd-meter").map((m) => [m.attrs.role, m.attrs["aria-label"]]) }));
+"""
+
+
+@needs_node
+def test_escape_the_outside_note_the_failed_marker_and_the_named_meters(tmp_path):
+    o = run_node(tmp_path, REVIEW)
+    assert o["escapes"] == ["close"], "a used Escape, a composition's Escape and a dialog's Escape do not close the drawer"
+    assert o["words"] == ["Bruno is not in the configuration.", 'Bruno is not in the configuration. Their open decision still counts in "waiting for you".',
+                          'Bruno is not in the configuration. Their 2 open decisions still count in "waiting for you".'], "no pronoun of the board's agent"
+    assert o["outside"] == "Bruno is not in the configuration."
+    assert o["failed"] == ["pui-checkpoint-icon pui-error pui-soft", "wb-icon wb-icon-circle-x wb-i12"], "a failed entry draws circle-x whatever its step"
+    assert o["working"] == "wb-icon wb-icon-circle-check wb-i12"
+    assert o["groups"] == [["group", "Runs today, 3 of 20, 15%: 2 subscription"], ["group", "Tasks: 3 slots"]], "a named group, so the name reaches the reader"
 
 
 # --- the gallery ------------------------------------------------------------------------------------------------------------------

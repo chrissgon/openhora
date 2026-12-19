@@ -93,8 +93,10 @@ export function createFollowBar({ onPrevious, onNext, onRoom, onStep, requestHre
   // made once: a re-render never takes the focused chip, title or arrow out of the page
   const previous = h("button", { class: "pui-btn pui-surface pui-outline wb-blk-req-step", type: "button", "aria-label": "Previous request", title: "Previous request" }, icon("chevron-left", 12));
   const next = h("button", { class: "pui-btn pui-surface pui-outline wb-blk-req-step", type: "button", "aria-label": "Next request", title: "Next request" }, icon("chevron-right", 12));
-  const chip = h("button", { class: "pui-btn pui-surface pui-outline wb-blk-req-chip", type: "button", "aria-haspopup": "true", "aria-expanded": "false", "aria-controls": menuId, title: "Show the steps" });
-  const select = h("span", { class: "wb-blk-req-select" });
+  // a disclosure (aria-expanded and aria-controls), not a menu button: the steps menu is a region of links, so the chip carries no aria-haspopup
+  const chip = h("button", { class: "pui-btn pui-surface pui-outline wb-blk-req-chip", type: "button", "aria-expanded": "false", "aria-controls": menuId, title: "Show the steps" });
+  // the chip always lives in the select, previous and next hidden while one request is open: a change of the count never moves the chip
+  const select = h("span", { class: "wb-blk-req-select" }, previous, chip, next);
   const title = h("a", { class: "wb-blk-follow-title", href: "#" });
   const count = h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-follow-count" });
   const bar = h("section", { class: "pui-card wb-blk-follow", role: "region", "aria-label": "Follow bar" });
@@ -144,10 +146,12 @@ export function createFollowBar({ onPrevious, onNext, onRoom, onStep, requestHre
     event.stopPropagation();
     close(true);
   });
-  // a press outside the bar and its menu closes the menu; a still picture (the gallery's cells drawn open) passes `outsideClose: false`
+  // a press outside the bar and its menu closes the menu; a still picture (the gallery's cells drawn open) passes `outsideClose: false`. `destroy` removes
+  // the listener, so that a screen that makes the bar again does not keep the old one alive
+  const listening = new AbortController();
   if (outsideClose !== false) document.addEventListener("click", (event) => {
     if (opened && !el.contains(/** @type {Node | null} */ (event.target))) close(false);
-  });
+  }, { signal: listening.signal });
 
   /**
    * @param {import("./follow-bar-model.js").FollowModel} nextModel
@@ -163,20 +167,23 @@ export function createFollowBar({ onPrevious, onNext, onRoom, onStep, requestHre
     el.hidden = false;
     chip.setAttribute("aria-label", chipName(request, model.open, model.steps.length));
     chip.replaceChildren(`#${request.id}`, icon("chevron-down", 12));
-    title.setAttribute("href", requestHref(request.id));
+    const href = requestHref(request.id);
+    if (!href.startsWith("#")) throw new Error("a link on this page is a hash link");   // the rule h() keeps for every other link
+    title.setAttribute("href", href);
     title.setAttribute("title", request.title);
     title.textContent = request.title;
     count.textContent = countWords(model.steps);
     const several = model.open >= 2;
-    if (several) syncChildren(select, [previous, chip, next]);
+    previous.hidden = !several;
+    next.hidden = !several;
     const shown = roomsShown(model.now);
-    // the chip, the title and the count stay in place; the room chips are drawn again, and a focused one hands its focus to the chip at its place
+    // the select, the title and the count stay in place; the room chips are drawn again, and a focused one hands its focus to the chip at its place
     keepFocus(bar, () => {
-      syncChildren(bar, [several ? select : chip, title, count]);
+      syncChildren(bar, [select, title, count]);
       bar.append(...shown.rooms.map((room) => roomChip(room, onRoom)), ...(shown.more ? [moreChip(shown.more)] : []));
     });
     drawMenu();
   }
 
-  return { el, set, open, close: () => close(false), isOpen: () => opened, chip, select };
+  return { el, set, open, close: () => close(false), isOpen: () => opened, chip, select, destroy: () => listening.abort() };
 }

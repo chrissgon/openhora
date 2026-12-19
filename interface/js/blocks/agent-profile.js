@@ -1,10 +1,12 @@
 // @ts-check
 // The Profile tab of the agent drawer (UB-08): Profile (the text and its count, Save, the proposal, the delegations), Stats (the meters and the small cards)
-// and Memory (the filter, the items, the editor, the erase controls), and the three erase dialogs. Each draws and calls its handlers.
+// and Memory (the filter, the items, the editor, the erase controls), and the three erase dialogs (UB-09's dialog and erase body). Each draws and calls its
+// handlers.
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
-import { avatar, nameLink, section, badge, commandBlock, labelledCommand, note } from "./agent-parts.js";
+import { avatar, nameLink, section, badge, commandBlock, labelledCommand } from "./agent-parts.js";
+import { note, createDialog, eraseBody, NOT_REACHED_ALL } from "./dialog.js";
 import { meterName, cardsName, profileCount } from "./agent-model.js";
 
 /** @typedef {import("./agent-parts.js").LookOf} LookOf */
@@ -20,12 +22,52 @@ import { meterName, cardsName, profileCount } from "./agent-model.js";
  *   onCopy: (text: string) => boolean | Promise<boolean>, href: HrefOf, lookOf?: LookOf }} ProfileHandlers
  */
 
-/** A text field with the line under it (a count or a help), in a library field group. @param {string} label @param {string} text @param {number} rows @param {string} help */
-function field(label, text, rows, help) {
+/**
+ * A text field with the line under it (the count against 2,000 with `counted`, else a fixed help), in a library field group.
+ * @param {string} label @param {string} text @param {number} rows @param {string} help @param {boolean} [counted]
+ */
+function field(label, text, rows, help, counted = false) {
   const area = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-agd-text", "aria-label": label, rows: String(rows), text }));
   area.value = text;
   const small = h("small", { text: help });
-  return { el: h("label", { class: "pui-field-group wb-blk-agd-field" }, area, small), area, small };
+  const count = () => {
+    if (!counted) return;
+    small.textContent = profileCount(area.value);
+    small.classList.toggle("is-over", area.value.length > 2000);
+  };
+  area.addEventListener("input", count);
+  count();
+  return { el: h("label", { class: "pui-field-group wb-blk-agd-field" }, area, small), area, small, count };
+}
+
+/**
+ * The text fields of the Profile tab that outlive a redraw: the Profile text and the Memory editor, made once per key, so that a redraw (a poll, a refusal)
+ * keeps what the person typed. The field follows the model's text only while the person has not changed it and is not in it; a draft stays until it is
+ * saved or the editor closes. The drawer holds one per agent; a section drawn alone (the gallery) gets a fresh one.
+ */
+export function createFieldKeeper() {
+  /** @type {Map<string, ReturnType<typeof field> & { base: string }>} */
+  const fields = new Map();
+  return {
+    /** @param {string} key @param {string} label @param {string} text @param {number} rows @param {string} help @param {boolean} [counted] */
+    field(key, label, text, rows, help, counted = false) {
+      const kept = fields.get(key);
+      if (!kept) {
+        const made = { ...field(label, text, rows, help, counted), base: text };
+        fields.set(key, made);
+        return made;
+      }
+      const untouched = kept.area.value === kept.base;
+      if (text !== kept.base && !(untouched && document.activeElement === kept.area)) {
+        if (untouched) kept.area.value = text;
+        kept.base = text;
+      }
+      kept.count();
+      return kept;
+    },
+    /** @param {string} key */
+    drop(key) { fields.delete(key); },
+  };
 }
 
 /** A row of buttons at the right: each [word, style, handler]. @param {[string, string, () => void][]} buttons */
@@ -37,13 +79,12 @@ function actions(buttons) {
   }));
 }
 
-/** Profile: the refusal when there is one, the text with its count against 2,000, Save, the new version, the open proposal, the delegations line. @param {ProfileData} profile @param {ProfileHandlers} handlers */
-export function profileSection(profile, handlers) {
-  const text = field("Profile text", profile.text, 5, profileCount(profile.text));
-  text.area.addEventListener("input", () => {
-    text.small.textContent = profileCount(text.area.value);
-    text.small.classList.toggle("is-over", text.area.value.length > 2000);
-  });
+/**
+ * Profile: the refusal when there is one, the text with its count against 2,000, Save, the new version, the open proposal, the delegations line.
+ * @param {ProfileData} profile @param {ProfileHandlers} handlers @param {ReturnType<typeof createFieldKeeper>} [keeper] the drawer's, which keeps the draft
+ */
+export function profileSection(profile, handlers, keeper = createFieldKeeper()) {
+  const text = keeper.field("profile", "Profile text", profile.text, 5, profileCount(profile.text), true);
   /** @type {(HTMLElement | null)[]} */
   const parts = [profile.error ? note("error", profile.error) : null, text.el, actions([["Save", "pui-solid pui-theme", () => handlers.onSaveProfile(text.area.value)]])];
   if (profile.newVersion) {
@@ -72,7 +113,7 @@ export function meterRow(meter) {
     return fill;
   });
   const legend = meter.parts.flatMap((part, i) => [h("span", { class: `wb-blk-agd-key ${i === 0 ? "is-ok" : "is-reserved"}`, "aria-hidden": "true" }), part.text]);
-  return h("div", { class: "wb-blk-agd-meter", "aria-label": meterName(meter) },
+  return h("div", { class: "wb-blk-agd-meter", role: "group", "aria-label": meterName(meter) },
     h("div", { class: "wb-blk-agd-meter-line" }, h("span", { class: "wb-blk-t-name", text: meter.label }), h("span", { class: "wb-blk-agd-meter-val", text: meter.value })),
     h("span", { class: "wb-blk-agd-track" }, ...fills),
     h("div", { class: "wb-blk-agd-meter-line wb-blk-agd-meter-sub" }, h("span", {}, ...legend), h("span", { class: "wb-blk-agd-meter-pct", text: meter.pct })));
@@ -80,7 +121,7 @@ export function meterRow(meter) {
 
 /** Stats: the meter rows, then the title "Tasks" with its small cards. @param {StatsData} stats */
 export function statsSection(stats) {
-  const cards = h("div", { class: "wb-blk-agd-meter", "aria-label": cardsName(stats.cards) },
+  const cards = h("div", { class: "wb-blk-agd-meter", role: "group", "aria-label": cardsName(stats.cards) },
     h("div", { class: "wb-blk-agd-meter-line" }, h("span", { class: "wb-blk-t-name", text: "Tasks" })),
     h("div", { class: "wb-blk-agd-cards" }, ...stats.cards.map((c) => h("span", { class: "wb-blk-agd-smallcard", title: `${c.n} ${c.word}` },
       icon(c.icon, 16), h("b", { text: String(c.n) }), h("span", { class: "wb-blk-agd-card-word", text: c.word })))));
@@ -107,11 +148,12 @@ function memoryItem(item, handlers) {
 /**
  * Memory: no memory yet; or the item in edit (with its refusal when there is one); or the filter, the items newest first with the tombstones, and the two
  * erase controls (not drawn while the filter is on).
- * @param {MemoryData} memory @param {{ name: string }} agent @param {ProfileHandlers} handlers
+ * @param {MemoryData} memory @param {{ name: string }} agent @param {ProfileHandlers} handlers @param {ReturnType<typeof createFieldKeeper>} [keeper] the drawer's
  */
-export function memorySection(memory, agent, handlers) {
+export function memorySection(memory, agent, handlers, keeper = createFieldKeeper()) {
+  if (!memory.editing) keeper.drop("memory");   // the next edit starts from its item's text
   if (memory.editing) {
-    const edit = field("Memory text", memory.editing.text, 3, "Saving erases the earlier text for good. No history is kept.");
+    const edit = keeper.field("memory", "Memory text", memory.editing.text, 3, "Saving erases the earlier text for good. No history is kept.");
     /** @type {(HTMLElement | null)[]} */
     const parts = [memory.editing.error ? note("error", memory.editing.error) : null, edit.el,
       actions([["Cancel", "pui-outline pui-surface", handlers.onCancelMemory], ["Save", "pui-solid pui-theme", () => handlers.onSaveMemory(edit.area.value)]])];
@@ -136,53 +178,37 @@ export function memorySection(memory, agent, handlers) {
   return section("Memory", parts);
 }
 
-/** The Profile tab's three sections. @param {{ profile: ProfileData, stats: StatsData, memory: MemoryData }} data @param {{ name: string }} agent @param {ProfileHandlers} handlers */
-export function profileTab(data, agent, handlers) {
-  return [profileSection(data.profile, handlers), statsSection(data.stats), memorySection(data.memory, agent, handlers)];
+/**
+ * The Profile tab's three sections.
+ * @param {{ profile: ProfileData, stats: StatsData, memory: MemoryData }} data @param {{ name: string }} agent @param {ProfileHandlers} handlers
+ * @param {ReturnType<typeof createFieldKeeper>} [keeper] the drawer's, which keeps the drafts across redraws
+ */
+export function profileTab(data, agent, handlers, keeper = createFieldKeeper()) {
+  return [profileSection(data.profile, handlers, keeper), statsSection(data.stats), memorySection(data.memory, agent, handlers, keeper)];
 }
 
-/** What an erasure does not reach, the same five statements in every erase dialog (design system, Dialog). */
-export const NOT_REACHED = Object.freeze([
-  "Copies of the text inside messages between agents stay.",
-  "Copies inside review records stay.",
-  "An export made before the erasure is not reached.",
-  "Copies already sent to the model provider in earlier turns are not erased.",
-  "Replies that agents wrote after receiving the text stay.",
-]);
-
 /**
- * An erase dialog: the title and Close, the lead sentence, the check box when given, what the erasure does not reach as a bulleted list, Cancel and Erase.
- * Escape cancels; `focusCancel` puts the focus on Cancel, where the dialog opens.
- * @param {{ title: string, lead: string, check?: string, onCancel: () => void, onErase: (alsoChecked: boolean) => void }} spec
+ * An erase dialog: UB-09's dialog (dialog.js: the native modal, the focus on Cancel when it opens, Tab kept inside, Escape refused while the erase is in
+ * flight, the focus back to the opener) with UB-09's erase body (the lead, the check box when given, what the erasure does not reach). Cancel, Close and
+ * Escape call `onCancel`; Erase calls `onErase` with the check box's state. The screen then sets `busy` and, on the answer, closes it or sets the failure.
+ * @param {{ title: string, lead: string, memoriesToo?: boolean, onCancel: () => void, onErase: (alsoChecked: boolean) => void }} spec
  */
-function eraseDialog({ title, lead, check, onCancel, onErase }) {
-  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close" }, icon("x", 16));
-  const box = /** @type {HTMLInputElement | null} */ (check ? h("input", { class: "pui-checkbox", type: "checkbox" }) : null);
-  const cancel = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Cancel" });
-  const erase = h("button", { class: "pui-btn pui-solid pui-error", type: "button", text: "Erase" });
-  close.addEventListener("click", () => onCancel());
-  cancel.addEventListener("click", () => onCancel());
-  erase.addEventListener("click", () => onErase(Boolean(box && box.checked)));
-  const el = h("section", { class: "pui-card wb-blk wb-blk-agd-dialog", role: "dialog", "aria-label": title },
-    h("div", { class: "pui-card-header wb-blk-card-head" }, h("h2", { class: "wb-blk-t-title", text: title }), h("span", { class: "wb-blk-head-gap" }), close),
-    h("div", { class: "pui-card-content" }, h("p", { class: "wb-blk-agd-lead", text: lead }),
-      box ? h("label", { class: "wb-blk-agd-check" }, box, h("span", { text: check })) : null,
-      h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-p", text: "The erasure does not reach:" }),
-      h("ul", { class: "wb-blk-agd-bullets wb-blk-t-small" }, ...NOT_REACHED.map((line) => h("li", { text: line }))),
-      h("div", { class: "wb-blk-agd-actions" }, cancel, erase)));
-  el.addEventListener("keydown", (/** @type {{ key: string, stopPropagation?: () => void }} */ event) => {
-    if (event.key !== "Escape") return;
-    if (event.stopPropagation) event.stopPropagation();
-    onCancel();
-  });
-  return { el, focusCancel: () => cancel.focus() };
+function eraseDialog({ title, lead, memoriesToo = false, onCancel, onErase }) {
+  /** @type {HTMLInputElement | null} */
+  let check = null;
+  const dialog = createDialog({ title, safe: "Cancel", act: { word: "Erase", tone: "error", busy: "Erasing..." }, onSafe: onCancel, onClose: onCancel,
+    onAct: () => onErase(Boolean(check && check.checked)) });
+  const body = eraseBody({ lead, memoriesToo, notReached: [...NOT_REACHED_ALL] });
+  check = body.check;
+  dialog.set({ body: body.nodes });
+  return { ...dialog, check };
 }
 
 /** "Erase the chat with Ada": the count of memories made from it and the check box that erases them too (no check box when none was made). @param {{ agent: string, memories: number, onCancel: () => void, onErase: (alsoMemories: boolean) => void }} spec */
 export function eraseChatDialog({ agent, memories, onCancel, onErase }) {
-  // OPEN: the boards give the plural sentence only; the singular ("1 memory was made from it.") is not written anywhere yet
-  const lead = memories > 0 ? `This erases the whole chat with you up to now for good. ${memories} memories were made from it.` : "This erases the whole chat with you up to now for good.";
-  return eraseDialog({ title: `Erase the chat with ${agent}`, lead, check: memories > 0 ? "Erase these memories too" : undefined, onCancel, onErase });
+  const made = memories === 1 ? "1 memory was made from it." : `${memories} memories were made from it.`;
+  const lead = memories > 0 ? `This erases the whole chat with you up to now for good. ${made}` : "This erases the whole chat with you up to now for good.";
+  return eraseDialog({ title: `Erase the chat with ${agent}`, lead, memoriesToo: memories > 0, onCancel, onErase });
 }
 
 /** "Erase this memory": names the item. @param {{ text: string, onCancel: () => void, onErase: () => void }} spec */
@@ -190,7 +216,8 @@ export function eraseMemoryDialog({ text, onCancel, onErase }) {
   return eraseDialog({ title: "Erase this memory", lead: `Erase “${text}” for real.`, onCancel, onErase: () => onErase() });
 }
 
-/** "Erase all memories": names the count. @param {{ agent: string, count: number, onCancel: () => void, onErase: () => void }} spec */
+/** "Erase all memories": names the count ("the 1 memory" for one). @param {{ agent: string, count: number, onCancel: () => void, onErase: () => void }} spec */
 export function eraseAllDialog({ agent, count, onCancel, onErase }) {
-  return eraseDialog({ title: "Erase all memories", lead: `This erases all ${count} memories of ${agent} for good.`, onCancel, onErase: () => onErase() });
+  const lead = count === 1 ? `This erases the 1 memory of ${agent} for good.` : `This erases all ${count} memories of ${agent} for good.`;
+  return eraseDialog({ title: "Erase all memories", lead, onCancel, onErase: () => onErase() });
 }

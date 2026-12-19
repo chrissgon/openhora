@@ -114,6 +114,7 @@ const r = { id: 12, title: "Add the pricing page" };
 console.log(JSON.stringify({
   chip: [m.chipName(r, 1, 5), m.chipName(r, 2, 7), m.chipName(r, 1, 0), m.chipName(r, 3, 1)],
   count: [m.countWords(steps.slice(0, 5)), m.countWords(steps), m.countWords([]), m.countWords(steps.slice(0, 7))],
+  counts: [0, 1, 2].map((n) => m.countWords(steps.slice(2, 2 + n))).concat([m.countWords(steps.slice(0, 1))]),
   rooms: [m.roomsShown(["Engineering"]), m.roomsShown(["Engineering", "Marketing", "Design", "Support", "Finance"]), m.roomsShown([])],
   room: m.roomWords("Engineering"), more: m.moreWords(2), menu: m.menuWords(r),
   names: steps.map(m.stepName), where: steps.map((s) => s.agent + m.stepWhere(s)), avatars: steps.map(m.avatarName),
@@ -129,6 +130,7 @@ def test_the_words_are_the_boards(tmp_path):
     assert o["chip"] == ["Request 12, 5 steps. Show the steps", "Request 12, 2 open, 7 steps. Show the steps", "Request 12, no steps yet. Show the steps",
                          "Request 12, 3 open, 1 step. Show the steps"]
     assert o["count"] == ["2 of 5 steps done", "2 of 6 steps done", "0 of 0 steps done", "2 of 6 steps done"]
+    assert o["counts"] == ["0 of 0 steps done", "0 of 1 step done", "0 of 2 steps done", "1 of 1 step done"], "one step is singular"
     assert o["rooms"] == [{"rooms": ["Engineering"], "more": 0}, {"rooms": ["Engineering", "Marketing", "Design"], "more": 2}, {"rooms": [], "more": 0}]
     assert o["room"] == {"text": "now in Engineering", "name": "now in Engineering, move the camera there"}
     assert o["more"] == "+2 more"
@@ -158,10 +160,13 @@ fb.set({ request: { id: 12, title: "Add the pricing page" }, open: 1, steps, now
 out.root = { cls: fb.el.attrs.class, hidden: fb.el.hidden, kids: fb.el.children.map((c) => c.attrs.class) };
 out.bar = d(bar());
 out.parts = bar().children.map(d);
-const chip = bar().children[0];
+out.chip1 = d(fb.chip);
+out.steps1 = bar().children[0].children.map((n) => [n.attrs["aria-label"], n.hidden]);
+const chip = fb.chip;
 fb.set({ request: { id: 12, title: "Add the pricing page" }, open: 2, steps: @STEPS@.slice(0, 5), now: ["Engineering", "Marketing", "Design", "Support", "Finance"] });
 out.several = bar().children.map(d);
 out.select = bar().children[0].children.map(d);
+out.steps2 = bar().children[0].children.map((n) => n.hidden);
 out.sameChip = bar().children[0].children[1] === chip;
 for (const b of bar().children[0].children) if (b.attrs["aria-label"] !== chip.attrs["aria-label"]) b.click();
 bar().querySelectorAll(".wb-blk-chip-btn").forEach((c) => c.click());
@@ -178,8 +183,11 @@ def test_the_bar_its_parts_in_order_and_its_handlers(tmp_path):
     assert o["hiddenAtFirst"] is True and o["hiddenAfter"] is True, "with no open request the bar is hidden, never an empty bar"
     assert o["root"] == {"cls": "wb-blk wb-blk-follow-host", "hidden": False, "kids": ["pui-card wb-blk-follow", "pui-dropdown wb-blk-steps-menu"]}
     assert o["bar"]["tag"] == "SECTION" and o["bar"]["role"] == "region" and o["bar"]["label"] == "Follow bar"
-    chip, title, count, room = o["parts"]
-    assert chip["tag"] == "BUTTON" and chip["cls"] == "pui-btn pui-surface pui-outline wb-blk-req-chip" and chip["popup"] == "true" and chip["expanded"] == "false"
+    select1, title, count, room = o["parts"]
+    assert select1["cls"] == "wb-blk-req-select" and select1["text"] == "#12", "the chip lives in the select, previous and next hidden while one request is open"
+    assert o["steps1"] == [["Previous request", True], ["Request 12, 5 steps. Show the steps", False], ["Next request", True]] and o["steps2"] == [False, False, False]
+    chip = o["chip1"]
+    assert chip["tag"] == "BUTTON" and chip["cls"] == "pui-btn pui-surface pui-outline wb-blk-req-chip" and chip["popup"] is None and chip["expanded"] == "false"
     assert chip["label"] == "Request 12, 5 steps. Show the steps" and chip["title"] == "Show the steps" and chip["text"] == "#12"
     assert chip["kids"] == ["#text", "wb-icon wb-icon-chevron-down wb-i12"]
     assert title == {**title, "tag": "A", "cls": "wb-blk-follow-title", "href": "#/p/northwind-site/request/12", "title": "Add the pricing page", "text": "Add the pricing page"}
@@ -320,6 +328,42 @@ def test_a_redraw_keeps_the_focus_and_the_open_menu(tmp_path):
     assert o["before"] == o["afterMenu"] == STEP_WORDS[2][0] and o["open"] is True
     assert o["room"] == "now in Design, move the camera there"
     assert o["dropped"] == 0, "the chip stays in the page across redraws"
+
+
+COUNT_CHANGE = r"""
+import "@FAKE@";
+import { createFollowBar } from "@JS@/blocks/follow-bar.js";
+const make = (extra = {}) => createFollowBar({ onPrevious() {}, onNext() {}, onRoom() {}, onStep() {}, requestHref: (id) => "#/p/northwind-site/request/" + id, ...extra });
+const fb = make({ outsideClose: false });
+const model = { request: { id: 12, title: "Add the pricing page" }, open: 1, steps: @STEPS@.slice(0, 5), now: ["Engineering"] };
+fb.set(model);
+fb.chip.focus();
+fb.set({ ...model, open: 2 });
+const up = [fb.chip.dropped || 0, document.activeElement === fb.chip];
+fb.set(model);
+const down = [fb.chip.dropped || 0, document.activeElement === fb.chip];
+// a link that is not a hash link is refused, as h() refuses it
+let refused = null;
+try { make({ outsideClose: false, requestHref: () => "https://northwind.example/request/12" }).set(model); } catch (error) { refused = error.message; }
+// destroy takes the bar's listener off the document
+const listening = [];
+document.addEventListener = (type, fn, options) => {
+  listening.push(fn);
+  if (options && options.signal) options.signal.addEventListener("abort", () => listening.splice(listening.indexOf(fn), 1));
+};
+const live = make();
+const before = listening.length;
+live.destroy();
+console.log(JSON.stringify({ up, down, refused, listeners: [before, listening.length] }));
+"""
+
+
+@needs_node
+def test_a_change_of_the_open_count_never_moves_the_chip_and_the_bar_can_go(tmp_path):
+    o = run_node(tmp_path, COUNT_CHANGE.replace("@STEPS@", STEPS_JS))
+    assert o["up"] == [0, True] and o["down"] == [0, True], "from 1 to 2 open requests and back, the focused chip stays where it is"
+    assert o["refused"] == "a link on this page is a hash link"
+    assert o["listeners"] == [1, 0], "destroy removes the document's listener"
 
 
 # --- the gallery ---------------------------------------------------------------------------------------------------------------
