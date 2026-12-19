@@ -1,0 +1,105 @@
+// @ts-check
+// SCREEN-8, Request and task detail: the building's chrome as the main screen draws it, and over it the detail of one task (UB-16, createTaskDetail) or of
+// one request (UB-16, createRequestDetail). On a computer the detail stands in the frame's 380 px drawer place, at the right under the bars, left of the agent
+// rail, above the feed's closed line; on the phone it opens in the shell's bottom sheet at half, its handle on top. The screen draws what it is given and
+// sends nothing: Retry, Copy, Back, a step's link and the two request links call the caller's handlers; Close (and Escape, and the sheet closing on the
+// phone) takes the detail off the screen and tells the caller.
+// The chrome's own data goes in through the frame's blocks (`frame.top.set(...)`); while the detail is open on a computer the caller gives the toasts
+// `shifted: true`, so that the stack stands left of the drawer as the board draws it.
+
+import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createTaskDetail } from "../blocks/task-detail.js";
+import { createRequestDetail } from "../blocks/request-detail.js";
+
+/** @typedef {import("../blocks/task-detail-model.js").Task} Task */
+/** @typedef {import("../blocks/task-detail-model.js").Request} Request */
+/** @typedef {{ permitted: boolean, status?: "idle" | "sending" | "refused", refusal?: string }} RetryOffer */
+
+/**
+ * The task's own half: the read of one task, the opener's name when it was opened from another drawer content ("Ada", "Engineering"), and whether the page
+ * may retry it.
+ * @typedef {{ kind: "task", state: "ready" | "error", task: Task, back?: string | null, retry?: RetryOffer }} TaskView
+ */
+/**
+ * The request's half: the read of one request with its steps.
+ * @typedef {{ kind: "request", state: "ready" | "error", request: Request, back?: string | null }} RequestView
+ */
+/**
+ * The screen's model: the detail it shows, or null when nothing is open (the building alone).
+ * @typedef {{ detail: TaskView | RequestView | null }} TaskDetailModel
+ */
+
+/**
+ * What the detail's controls call. Every one is optional; a missing one does nothing.
+ * @typedef {{
+ *   onClose?: () => void, onBack?: () => void, onRetry?: (id: string) => void, onCopy?: (command: string) => void,
+ *   stepHref?: (taskId: string) => string, decisionsHref?: string, messagesHref?: string,
+ * }} DetailHandlers
+ */
+/** @typedef {import("./frame.js").FrameHandlers & { detail?: DetailHandlers }} ScreenHandlers */
+
+const none = () => {};
+
+/** The sheet's name of what it holds: "Task t-0415", "Request #12". @param {TaskView | RequestView} view */
+export function sheetName(view) {
+  return view.kind === "task" ? `Task ${view.task.id}` : `Request #${view.request.number}`;
+}
+
+/**
+ * @param {{ layout: import("./frame.js").Layout, backdrop: import("./frame.js").Backdrop, handlers?: ScreenHandlers, agentLook?: import("./frame.js").LookOf }} options
+ */
+export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+  const { detail: given = {}, ...frameHandlers } = handlers;
+  const on = { onClose: none, onBack: none, onRetry: none, onCopy: none, ...given };
+  const phone = layout === "phone";
+  /** @type {"task" | "request" | null} */
+  let shown = null;
+
+  /** The detail left the screen (Close, Escape, the sheet closed): the caller is told once. */
+  function closed() {
+    if (!shown) return;
+    shown = null;
+    on.onClose();
+  }
+
+  const desk = phone ? null : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
+  const pocket = phone ? createPhoneFrame({ backdrop, agentLook, handlers: { ...frameHandlers,
+    phone: { ...frameHandlers.phone, onSheetClose() { if (frameHandlers.phone && frameHandlers.phone.onSheetClose) frameHandlers.phone.onSheetClose(); closed(); } } } }) : null;
+
+  /** Close, from the block's button or its Escape: off the drawer place, or the sheet back to its one line (which tells `closed`). */
+  function close() {
+    if (pocket) { pocket.shell.sheet.close(); return; }
+    if (desk) desk.setOverlay(null);
+    closed();
+  }
+
+  const task = createTaskDetail({ onClose: close, onBack: () => on.onBack(), onRetry: (id) => on.onRetry(id), onCopy: (command) => on.onCopy(command) });
+  const request = createRequestDetail({ onClose: close, onBack: () => on.onBack(), stepHref: on.stepHref || (() => "#"), decisionsHref: on.decisionsHref || "#",
+    messagesHref: on.messagesHref || "#", lookOf: agentLook });
+
+  /** @param {TaskDetailModel} model */
+  function set({ detail }) {
+    if (!detail) {
+      shown = null;
+      if (pocket) { if (pocket.shell.sheet.content()) pocket.shell.sheet.setPosition("collapsed"); } else if (desk) desk.setOverlay(null);
+      return;
+    }
+    if (detail.kind === "task") {
+      task.set({ state: detail.state, task: detail.task, back: detail.back || null, retry: detail.retry || { permitted: true } });
+    } else {
+      request.set({ state: detail.state, request: detail.request, back: detail.back || null });
+    }
+    const el = detail.kind === "task" ? task.el : request.el;
+    shown = detail.kind;
+    if (pocket) {
+      const sheet = pocket.shell.sheet;
+      const now = sheet.content();
+      if (!now || now.el !== el) sheet.open({ el, name: sheetName(detail), kind: "panel", view: `task_detail-${detail.kind}` });
+    } else if (desk && desk.overlay.firstElementChild !== el) {
+      desk.setOverlay(el, "drawer");
+    }
+  }
+
+  const frame = desk || pocket;
+  return { el: /** @type {NonNullable<typeof frame>} */ (frame).el, set, frame, task, request };
+}
