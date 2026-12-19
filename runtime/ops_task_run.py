@@ -41,6 +41,7 @@ import ops_cancel
 import ops_instructions
 import ops_language
 import ops_models
+import ops_reply
 import ops_runs
 import ops_sources
 import changeset
@@ -173,8 +174,9 @@ def _run_body(ctx: dict, started: dict) -> dict:
         if handed and routing["web"] and not drop.WEB_TASK_TAKES_DROP:
             refused = [{"path": rel, "reason": drop.WEB_REFUSAL} for _source, rel in handed]
             handed = []
+        reply = ops_reply.handed(ctx, task)   # PB24: the answer of a reply stop this task depends on
         try:   # decision D29: the newest version of each source the plan chose, as of this start; the rows say which
-            sourced = ops_sources.copies_for(ctx, task, prepared_dir, started.get("unattended", True))
+            sourced = ops_sources.copies_for(ctx, task if reply is None else {**task, "sources": list(dict.fromkeys([*(task.get("sources") or []), *reply["sources"]]))}, prepared_dir, started.get("unattended", True))
         except ops_sources.SourcesRefused as e:
             return fail("internal", str(e))
         try:
@@ -191,7 +193,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         out["entered"] = {"kind": entered["kind"], "agents_md": entered["agents_md"], "files": len(files)}
         base_state = _read(os.path.join(cfg["project"], *path_rule.STATE.split("/")))
         request = core._stored(ctx, store.task_get, task["parent_id"])
-        request_text = request["text"]
+        request_text = request["text"] if reply is None else reply["text"]
         answered = [p for p in core._stored(ctx, store.pending_list, "resolved", task["id"]) if p["resolution"] == "answered"]
         earlier = [r for r in core._stored(ctx, store.task_runs_list, task["id"]) if r["id"] != run_id]
         edited = [rel for rel in documents.imported_since(cfg, earlier[-1]["started_at"] if earlier else None)

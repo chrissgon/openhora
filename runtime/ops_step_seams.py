@@ -30,6 +30,7 @@ module builds those services, once, for the process that runs the task (runtime/
                    publisher:<platform> the project resolves to, the provider's `--check`, and the post as the publishing skill's own script builds it
                    with the provider's dry run of it (what it would send, and what its ledger holds under the key). It reads no credential of its
                    own, publishes nothing and has no way to: the one flag it adds to the provider's `publish` is that dry run
+  published_posts  PublishedPosts (package PB24): `posts(platform, since)`, the provider's read-only verb `posts`: what the publisher's ledger records as published since a time. It reads the ledger file only, and the one verb it starts is that literal
   render           function(format, data) -> {"output", "tool_versions"}: the exporter (class exporter:document), called through the
                    resolver with the minimum environment; it makes a file from a text, on this machine, and changes nothing else
   calendar_read    CalendarReader (package W1): the project's `accounts` (`enabled`, `address`, `target`, `calendar_name`, `calendar_label`), the reference of an event
@@ -108,6 +109,7 @@ import sources  # noqa: E402
 import tasks_document  # noqa: E402
 import tasks_reader  # noqa: E402
 import attachments  # noqa: E402
+import ops_step_posts  # noqa: E402
 import ops_step_week  # noqa: E402
 
 READ_VERBS = ("read", "stat", "table-read", "rows-state")      # the only verbs of the documents provider a step kind can reach
@@ -400,6 +402,11 @@ class PublisherReader:
             return {"post": built.data(), "dry_run": shown, "ledger": ledger, "recorded": answer.get("existing_status", "unreported")}
         finally:
             built.cleanup()
+
+
+def PublishedPosts(cfg: dict, root: str):
+    """The posts the publisher's ledger records as published (PB24): runtime/ops_step_posts.py, over the provider call of `PublisherReader`."""
+    return ops_step_posts.PublishedPosts(PublisherReader(cfg, root)._call)
 
 
 class CalendarReader:
@@ -1184,6 +1191,7 @@ def services(ctx: dict) -> dict:
             "files_read": FilesReader(cfg, root), "file_grant": FileGrant(cfg), "held_files": HeldFiles(cfg), "file_source": FileSources(cfg), "accounts": AccountTargets(cfg), "account_mail": AccountMailReader(ctx), "mailbox_read": MailboxReader(ctx), "tasks_read": TasksReader(ctx),
             "media_store": MediaStore(ctx), "media_engine": MediaEngine(root, MediaStore(ctx).renderer()),
             "tool_check": ToolCheck(root),
+            "published_posts": PublishedPosts(cfg, root),
             "notice": ChatNotice(ctx), "week": WeekPosts(ctx)}
 
 
