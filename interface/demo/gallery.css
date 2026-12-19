@@ -38,6 +38,18 @@
 .wb-gal-h560 { height: 560px; max-height: none; }
 .wb-gal-world { position: relative; box-sizing: border-box; width: 784px; max-width: 100%; height: 416px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
 .wb-gal-wdrawer { position: absolute; top: 0; bottom: 0; right: calc(var(--wb-edge) + 46px + 8px); width: 380px; box-sizing: border-box; padding: 8px 12px; background-color: var(--wb-raised); border-left: 1px solid var(--pui-border); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }
+.wb-gal-w276 { width: 276px; max-width: 100%; }
+.wb-gal-cell .wb-blk-ll-row.is-hover { background-color: var(--wb-sunken); --wb-blk-ll-ring: var(--wb-sunken); }
+.wb-gal-cell .wb-blk-ll-row.is-hover .wb-blk-name-link { text-decoration-thickness: 2px; }
+.wb-gal-cell .wb-blk-inset-focus.is-focus { outline-offset: -2px; }
+.wb-gal-llworld { position: relative; box-sizing: border-box; width: 868px; max-width: 100%; height: 700px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
+.wb-gal-llworld.is-short { height: 352px; }
+.wb-gal-llbar { position: absolute; top: var(--wb-edge); left: var(--wb-edge); right: var(--wb-edge); box-sizing: border-box; height: var(--wb-bar-h); display: flex; align-items: center; padding: 0 12px; font-size: 12px; color: var(--pui-text-muted); }
+.wb-gal-llrail { position: absolute; top: calc(var(--wb-bar-h) + 2 * var(--wb-edge)); right: var(--wb-edge); box-sizing: border-box; width: 46px; height: 180px; display: grid; place-items: center; font-size: 12px; color: var(--pui-text-muted); }
+.wb-gal-llplace { position: absolute; top: calc(var(--wb-bar-h) + 2 * var(--wb-edge)); bottom: var(--wb-edge); left: var(--wb-edge); display: flex; }
+.wb-gal-llhandles { position: relative; width: 120px; height: 56px; }
+.wb-gal-llhandles > :first-child { left: 8px; top: 4px; }
+.wb-gal-llhandles > :last-child { left: 64px; top: 4px; }
 .wb-gal-tworld { position: relative; box-sizing: border-box; width: 868px; max-width: 100%; height: 416px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
 .wb-gal-tworld.is-h500 { height: 500px; }
 .wb-gal-tworld.is-h540 { height: 540px; }

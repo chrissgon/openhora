@@ -56,6 +56,14 @@ EXPECTED_STATES += [
     "ub-01/settings-default", "ub-01/settings-refused", "ub-01/settings-lan", "ub-01/settings-disabled",
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
+]
+EXPECTED_STATES += [  # UB-04 left list
+    "ub-04/rooms", "ub-04/places", "ub-04/no-match", "ub-04/long-name", "ub-04/focus-back", "ub-04/link-places", "ub-04/focus-tab", "ub-04/loading", "ub-04/focus-row",
+    "ub-04/link-rooms", "ub-04/no-match-places", "ub-04/world-open", "ub-04/world-hidden",
+    "ub-04/part-counters", "ub-04/part-toggles", "ub-04/part-area", "ub-04/part-row-waiting", "ub-04/part-row-idle", "ub-04/part-row-hover", "ub-04/part-row-gone",
+    "ub-04/part-back", "ub-04/part-search", "ub-04/part-project", "ub-04/part-place", "ub-04/part-row-selected", "ub-04/part-status", "ub-04/part-tabs", "ub-04/part-handles",
+]
+EXPECTED_STATES += [
     "ub-06/one", "ub-06/three", "ub-06/more", "ub-06/drawer", "ub-06/motion", "ub-06/part-toast", "ub-06/part-more",
 ]
 EXPECTED_STATES += [   # UB-07, the follow bar
