@@ -210,6 +210,9 @@
 
 
 /* --- SCREEN-27 Demo copy frame --- */
+.wb-scr-27-root { --wb-scr-27-h: var(--wb-scr-h, 100vh); position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
+.wb-scr-27-page { position: absolute; inset: 0; }
+.wb-scr-27-page > .wb-scr-desk { --wb-scr-h: calc(var(--wb-scr-27-h) - 44px); }
 
 
 /* --- SCREEN-28 Decisions agents took on a day --- */
