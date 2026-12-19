@@ -1,0 +1,208 @@
+"""The exact-content guards of the long-form panel (package C-7 of the new interface; the plan's section 7.3, paths 3 and 7): a write bound to a hash
+sends the hash the service gave with the content the page drew, never one read at the click (AGENTS.md principle 11; connections-control REQ-39,
+REQ-88).
+
+Path 3, the routines' approval: "Approve this content" sends the sha256 of the `routines` answer whose preview was drawn (the block's `onApprove(name)`
+carries none, so the mount keeps the drawn answer's), and a changed preview refuses: content the service changed after the drawing is refused by the
+service with the drawn hash, and a newer answer the page read but has not drawn yet sends nothing. The routine's own consent sends the warning's
+sha256 given with the warning drawn. A preview whose hash is missing offers no approval.
+
+Path 7, the instructions: a Save sends the base sha256 read with the text drawn, also when a later read brought another file while the person typed
+(the service then refuses, and the person's text stays with the reason); a file that was not there sends the word `none`.
+
+Each path is checked against a planted copy of the mount that reads the hash at the click: the same scenario fails it, so the guard has teeth. No hash
+is drawn in either form (decision 31). Offline: Node, the kit's fake document, the real read cache over a fake client (the harness of
+`test_interface_app_longform.py`).
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_approvals_longform.py
+"""
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from test_interface_app_longform import HASH_A, HASH_B, JS_APP, MOUNT, PID, ROUTINES, WARNING_SHA, instructions_answer, node, preview_of, state_of
+from test_interface_blocks import INTERFACE, needs_node
+
+# The two ways a mount could read the hash at the click instead of keeping the drawn one, planted in a copy of the mount.
+APPROVE_LINE = "await ctx.api.routineApprove(p, shown.id, shown.sha256);"
+APPROVE_PLANT = "const fresh = await ctx.api.routines(p, { id: shown.id }); await ctx.api.routineApprove(p, shown.id, fresh.approve.sha256);"
+BASE_LINE = "const base = model.instructionsBase(ins.answer);"
+BASE_PLANT = "const base = model.instructionsBase(await ctx.api.instructions(p));"
+
+
+def planted(tmp_path, line: str, plant: str):
+    """A copy of the mount, outside the repository, with `line` replaced by `plant` and its imports pointed at the real modules."""
+    source = MOUNT.read_text(encoding="utf-8")
+    assert source.count(line) == 1, f"the mount holds the line the plant replaces: {line}"
+    source = source.replace(line, plant)
+    source = re.sub(r'from "\.\./\.\./', f'from "{(INTERFACE / "js").as_uri()}/', source)
+    source = re.sub(r'from "\.\./', f'from "{JS_APP.as_uri()}/', source)
+    target = tmp_path / "planted" / "longform.js"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(source, encoding="utf-8")
+    return target
+
+
+# --- path 3: the routines' approval -------------------------------------------------------------------------------------------------------------
+
+APPROVE = r"""
+press(rowOf(panel(), "morning"), "Review and approve");
+await settle();
+const drawnText = textOf(panel().querySelector(".wb-blk-pl-preview"));
+// the service's content moves after the drawing; the page has not read it again
+S.answers.routine["1"] = @MOVED@;
+const start = calls.length;
+press(panel().querySelector(".wb-blk-pl-preview"), "Approve this content");
+await settle();
+// the reads made between the click and the approval it sent (a read after the answer is the panel's own)
+const until = calls.findIndex((c, i) => i >= start && c[0] === "routineApprove");
+const readAtClick = calls.slice(start, until < 0 ? calls.length : until).filter((c) => c[0] === "routines").length;
+const first = { sent: sent("routineApprove"), readAtClick, line: textOf(rowOf(panel(), "morning")) };
+// the read after the refusal draws the new content; approving it sends its hash
+const box = panel().querySelector(".wb-blk-pl-preview");
+const second = { preview: textOf(box) };
+if (box) {
+  press(box, "Approve this content");
+  await settle();
+}
+second.sent = sent("routineApprove").slice(1);
+console.log(JSON.stringify({ drawnText, first, second }));
+"""
+
+
+def approve_scenario(tmp_path, mount_path=MOUNT) -> dict:
+    scenario = state_of(tmp_path, "routines", routine={"1": preview_of(ROUTINES[0], HASH_A)})
+    return node(tmp_path, scenario, APPROVE.replace("@MOVED@", json.dumps(preview_of(ROUTINES[0], HASH_B))), mount_path)
+
+
+def check_approve(out: dict) -> None:
+    assert HASH_A not in out["drawnText"] and HASH_A[:12] not in out["drawnText"], "the content's hash is never drawn (decision 31)"
+    assert out["first"]["sent"] == [[PID, 1, HASH_A]], "Approve sends the hash of the preview drawn, never the one the service holds at the click"
+    assert out["first"]["readAtClick"] == 0, "nothing is read at the click"
+    assert "nothing was approved" in out["first"]["line"], "the service refuses the drawn hash of content it changed, and the refusal is drawn"
+    assert out["second"]["sent"] == [[PID, 1, HASH_B]], "once the new content is drawn, its approval sends its hash"
+
+
+@needs_node
+def test_path_3_approve_sends_the_hash_of_the_preview_drawn_and_a_changed_preview_refuses(tmp_path):
+    check_approve(approve_scenario(tmp_path))
+
+
+@needs_node
+def test_path_3_a_mount_that_reads_the_hash_at_the_click_fails_the_guard(tmp_path):
+    out = approve_scenario(tmp_path, planted(tmp_path, APPROVE_LINE, APPROVE_PLANT))
+    with pytest.raises(AssertionError):
+        check_approve(out)
+    assert out["first"]["sent"] == [[PID, 1, HASH_B]], "the planted mount approved content the person never saw: the guard caught it"
+
+
+@needs_node
+def test_path_3_a_newer_answer_not_drawn_yet_sends_nothing(tmp_path):
+    scenario = state_of(tmp_path, "routines", routine={"1": preview_of(ROUTINES[0], HASH_A)})
+    out = node(tmp_path, scenario, r"""
+press(rowOf(panel(), "morning"), "Review and approve");
+await settle();
+const button = named(panel().querySelector(".wb-blk-pl-preview"), "Approve this content")[0];
+// the cache reads the new content, and the page is not drawn again before the click
+hold = true;
+S.answers.routine["1"] = @MOVED@;
+await reads.reload("write");
+await settle();
+button.click();
+await settle();
+const held = { sent: sent("routineApprove"), line: textOf(rowOf(panel(), "morning")), changed: CHANGED };
+hold = false;
+m.update(ctx());
+await settle();
+press(panel().querySelector(".wb-blk-pl-preview"), "Approve this content");
+await settle();
+console.log(JSON.stringify({ held, after: sent("routineApprove") }));
+""".replace("@MOVED@", json.dumps(preview_of(ROUTINES[0], HASH_B))))
+    assert out["held"]["sent"] == [] and out["held"]["changed"] in out["held"]["line"], "content read and not drawn is not approved, and the line says why"
+    assert out["after"] == [[PID, 1, HASH_B]], "drawn, it is approved by its own hash"
+
+
+@needs_node
+def test_path_3_the_routines_consent_sends_the_warning_hash_given_with_the_warning_drawn_and_no_hash_offers_no_approval(tmp_path):
+    consent = preview_of(ROUTINES[0], HASH_A, consent=True)
+    out = node(tmp_path, state_of(tmp_path, "routines", routine={"1": consent}), r"""
+press(rowOf(panel(), "morning"), "Review and approve");
+await settle();
+S.answers.routine["1"].approve.warning_sha256 = "e".repeat(64);      // the service's answer moves; the page has not read it
+press(panel().querySelector(".wb-blk-pl-preview"), "Give this routine's consent");
+await settle();
+const consent = sent("routineChange");
+m.dispose();
+S.answers.routine["1"] = @EMPTY@;
+m = mount(ctx());
+await settle();
+press(rowOf(panel(), "morning"), "Review and approve");
+await settle();
+console.log(JSON.stringify({ consent, preview: Boolean(panel().querySelector(".wb-blk-pl-preview")), approve: named(panel(), "Approve this content").length,
+  approved: sent("routineApprove").length }));
+""".replace("@EMPTY@", json.dumps(preview_of(ROUTINES[0], ""))))
+    assert out["consent"] == [[PID, 1, {"consent": True, "warning_sha256": WARNING_SHA}]], "the consent covers the warning drawn, by the hash given with it"
+    assert out["preview"] is False and out["approve"] == 0 and out["approved"] == 0, "a preview with no hash draws no approval and sends none"
+
+
+# --- path 7: the instructions ---------------------------------------------------------------------------------------------------------------------
+
+SAVE = r"""
+const p = panel();
+const drawnText = textOf(p);
+type(p.querySelector("textarea"), "My own words.");
+// the file changes on disk while the person types, and a reload reads it: the field keeps the person's text and its base
+S.answers.instructions = @MOVED@;
+await reads.reload("write");
+await settle();
+const start = calls.length;
+press(panel(), "Save");
+await settle();
+const until = calls.findIndex((c, i) => i >= start && c[0] === "instructionsSet");
+const readAtClick = calls.slice(start, until < 0 ? calls.length : until).filter((c) => c[0] === "instructions").length;
+console.log(JSON.stringify({ drawnText, sent: sent("instructionsSet"), readAtClick,
+  text: panel().querySelector("textarea").textContent, error: textOf(panel().querySelector(".wb-blk-pl-error")) }));
+"""
+
+
+def save_scenario(tmp_path, mount_path=MOUNT) -> tuple[dict, dict]:
+    scenario = state_of(tmp_path, "instructions")
+    moved = instructions_answer(tmp_path / "moved", "Someone else's words.\n")
+    out = node(tmp_path, scenario, SAVE.replace("@MOVED@", json.dumps(moved)), mount_path)
+    return out, {"drawn": scenario["answers"]["instructions"], "moved": moved}
+
+
+def check_save(out: dict, answers: dict) -> None:
+    drawn = answers["drawn"]
+    assert drawn["sha256"] not in out["drawnText"] and drawn["sha256"][:12] not in out["drawnText"], "the file's hash is never drawn (decision 31)"
+    assert out["sent"] == [[PID, "My own words.", drawn["sha256"]]], "Save sends the base read with the text drawn, never one read later"
+    assert out["readAtClick"] == 0, "nothing is read at the click"
+    assert out["text"] == "My own words." and "changed since you read it" in out["error"], "the service refuses; the text stays with the reason"
+
+
+@needs_node
+def test_path_7_save_sends_the_base_read_with_the_text_drawn(tmp_path):
+    out, answers = save_scenario(tmp_path)
+    check_save(out, answers)
+
+
+@needs_node
+def test_path_7_a_mount_that_reads_the_base_at_the_click_fails_the_guard(tmp_path):
+    out, answers = save_scenario(tmp_path, planted(tmp_path, BASE_LINE, BASE_PLANT))
+    with pytest.raises(AssertionError):
+        check_save(out, answers)
+    assert out["sent"] == [[PID, "My own words.", answers["moved"]["sha256"]]], "the planted mount overwrote a file the person never saw: the guard caught it"
+
+
+@needs_node
+def test_path_7_a_file_that_was_not_there_is_saved_on_the_word_none(tmp_path):
+    out = node(tmp_path, state_of(tmp_path, "instructions", instructions=instructions_answer(tmp_path / "empty", None)), r"""
+type(panel().querySelector("textarea"), "First words.");
+press(panel(), "Save");
+await settle();
+console.log(JSON.stringify({ sent: sent("instructionsSet") }));
+""")
+    assert out["sent"] == [[PID, "First words.", "none"]]
