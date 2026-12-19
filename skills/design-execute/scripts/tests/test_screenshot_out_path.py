@@ -57,7 +57,7 @@ def test_screenshot_checks_out_and_never_installs(tmp_path):
     shot = lambda out: subprocess.run([NODE, str(script), "--html", "a.html", "--out", out, "--width", "10",
                                        "--height", "10"], cwd=work, capture_output=True, text=True, timeout=60,
                                       env=env)
-    for out in ("../x.png", str(tmp_path / "x.png"), "a.jpg", "missing/a.png", "link.png"):
+    for out in ("../x.png", str(tmp_path / "x.png"), "a.gif", "missing/a.png", "link.png"):
         r = shot(out)
         assert r.returncode == 2 and "--out" in r.stderr, (out, r.stderr)
     r = shot("ok.png")
