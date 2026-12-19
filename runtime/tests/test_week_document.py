@@ -250,3 +250,15 @@ def test_every_phrase_the_summary_says_is_in_both_languages_and_takes_its_fields
             for key, fields in week_summary.lines(record(posts=[post], absent=["trends", "analytics"], token={"problem": "not_configured"})):
                 said = {(n[:-4] if n.endswith("_key") else n): (phrases.text(v, {}) if n.endswith("_key") else v) for n, v in fields.items()}
                 assert "{" not in phrases.text(key, {}, **said), key
+
+
+def test_the_summary_names_the_prepared_week_and_never_says_this_week():
+    """The Monday routine prepares the NEXT week: the lines that name the inputs not read say which week, by its ISO week and its Monday."""
+    got = dict(week_summary.lines(record(week="2027-10-18", absent=["trends", "analytics"])))
+    for key in ("WEEK_SUMMARY_ABSENT_TRENDS", "WEEK_SUMMARY_ABSENT_ANALYTICS"):
+        assert got[key]["week_label"] == "2027-W42 (Monday 2027-10-18)"
+    for tag in ("en", "pt-BR"):
+        table = json.loads((st.REPO / "runtime" / "phrases_parts" / f"pb22.{tag}.json").read_text(encoding="utf-8"))["table"]
+        for key, sentence in table.items():
+            assert "this week" not in sentence.lower() and "esta semana" not in sentence.lower(), key
+        assert "{week_label}" in table["WEEK_SUMMARY_ABSENT_TRENDS"] and "{week_label}" in table["WEEK_SUMMARY_ABSENT_ANALYTICS"]

@@ -256,7 +256,7 @@ def test_ac_8_the_summary_has_one_row_per_post_with_slot_first_line_and_image_an
         assert f"{day} 09:00 UTC-03:00: {FIRST[key]}" in text, text
     assert text.count("(image: yes)") == 1 and text.count("(image: no)") == 2
     assert "The week of 2027-10-11 on linkedin: 3 posts." in text
-    assert "No trend scan was read for this week." in text and "The recommendations of the previous week were not read." in text
+    assert "No trend scan was read for the week 2027-W41 (Monday 2027-10-11)." in text and "The recommendations that precede the week 2027-W41 (Monday 2027-10-11) were not read." in text
     assert "Each post is approved on its own card" in text
     assert records(world) == [] and len(records(world, "sent")) == 1, "the record moved to sent/"
     assert deliver(world).sent == [], "a summary is sent once"
@@ -267,7 +267,7 @@ def test_ac_4_with_trends_and_without_analytics_the_summary_says_the_previous_re
     project_file(world, "docs/marketing/trends.md", "# Trends\n\n- a trend\n")
     run_week(world)
     [(chat, text, kw)] = deliver(world).sent
-    assert "The recommendations of the previous week were not read." in text and "No trend scan was read" not in text
+    assert "were not read." in text and "2027-W41" in text and "No trend scan was read" not in text
 
 
 def test_the_analytics_heading_is_what_makes_it_read_and_without_the_heading_it_is_still_said(world):
@@ -280,7 +280,7 @@ def test_the_analytics_heading_is_what_makes_it_read_and_without_the_heading_it_
     project_file(world, "docs/marketing/analytics.md", "# Analytics\n\n## Something else\n")
     run_week(world)
     [(chat, text, kw)] = deliver(world).sent
-    assert "The recommendations of the previous week were not read." in text
+    assert "were not read." in text and "2027-W41" in text
 
 
 def test_the_summary_goes_only_to_the_senders_the_group_pending_is_permitted_for(world):

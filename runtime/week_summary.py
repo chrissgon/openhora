@@ -128,8 +128,10 @@ def lines(record: dict) -> list:
         out.append(("WEEK_SUMMARY_POST_MISSING", {"n": n}))
     for entry in record["attach_refused"]:
         out.append(("WEEK_SUMMARY_ATTACH_REFUSED", dict(entry)))
+    monday = datetime.date.fromisoformat(record["week"])
+    label = "%d-W%02d (Monday %s)" % (*monday.isocalendar()[:2], monday.isoformat())      # the prepared week by name: it is not always the current one
     for name in record["absent"]:
-        out.append(("WEEK_SUMMARY_ABSENT_" + name.upper(), {}))
+        out.append(("WEEK_SUMMARY_ABSENT_" + name.upper(), {"week_label": label}))
     token = record["token"]
     if token.get("problem"):
         out.append(("WEEK_SUMMARY_NOT_CONFIGURED", {}))
