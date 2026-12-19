@@ -100,6 +100,9 @@ def test_on_a_computer_the_top_bar_opens_its_popover_under_settings(tmp_path):
     assert d["groups"] == BOARD_GROUPS, "the three choices with the board's selection"
     assert d["switches"] == BOARD_SWITCHES, "Sound off, Seasons and holidays on"
     assert d["link"] == ["Pair a phone", "#screen-22"], "Pair a phone leads to SCREEN-22 (FLOW-29)"
+    # Open questions of the settings block (UB-01), for the board's owner: the block draws "Forget the token" at its foot, which the s21 boards do not;
+    # and the s21 boards write the Bubbles and Day and night choices in lower case ("all | important | none", "automatic | day | night") where the
+    # block's own board (UB-01 top bar) and the block write them capitalised. The screen composes the block and cannot change either.
     assert d["words"] == ["Forget the token"], "the block's own foot (not on the board: an open question)"
     assert d["focused"], "the focus is on the chosen colour mode"
     assert d["overlay"] is True, "nothing else is opened over the world"
@@ -115,6 +118,53 @@ def test_on_a_computer_the_top_bar_opens_its_popover_under_settings(tmp_path):
     assert o["closed"] == {"expanded": "false", "shown": False, "open": False}
     assert o["still"] is False
     assert o["calls"] == ["mode light", "sound true"], "each choice is told once"
+
+
+# The top bar has no handler for its popover opening or closing, so the computer's screen watches the Settings button's aria-expanded. The fake document
+# has no MutationObserver: this one hears a change of an attribute it watches, after the current task, as a browser's does.
+WATCHED = COMMON + r"""
+import { FakeNode } from "@FAKE@";
+const watched = [];
+globalThis.MutationObserver = class { constructor(fn) { this.fn = fn; } observe(node, options) { watched.push({ node, options, fn: this.fn }); } disconnect() {} };
+const setAttribute = FakeNode.prototype.setAttribute;
+FakeNode.prototype.setAttribute = function (name, value) {
+  const was = this.getAttribute(name);
+  setAttribute.call(this, name, value);
+  for (const w of watched) if (w.node === this && was !== String(value) && (!w.options.attributeFilter || w.options.attributeFilter.includes(name))) {
+    queueMicrotask(() => w.fn([{ type: "attributes", attributeName: name }]));
+  }
+};
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const calls = [];
+const s = createScreen({ layout: "desk", backdrop, handlers: { onOpenChange: (open) => calls.push(`open ${open}`), pairHref: PAIR_HREF }, agentLook });
+dressDesk(s.frame);
+const button = () => s.frame.top.el.querySelector('button[aria-label="Settings"]');
+s.set({ open: true, settings: SETTINGS, top: CHROME.top });
+await tick();
+const bySet = calls.splice(0);
+press(s.frame.top.el, "Escape");   // the bar closes it by itself
+await tick();
+const byEscape = calls.splice(0);
+button().click();   // the person opens it again with Settings
+await tick();
+const byButton = calls.splice(0);
+(document.listeners.click || []).forEach((fn) => fn({ target: s.frame.world }));   // a press elsewhere
+await tick();
+const byOutside = calls.splice(0);
+// the caller's model followed what it heard (open: false): a set with it leaves the popover closed
+s.set({ open: false, settings: SETTINGS });
+await tick();
+console.log(JSON.stringify({ bySet, byEscape, byButton, byOutside, after: { open: s.isOpen(), calls } }));
+"""
+
+
+@needs_node
+def test_on_a_computer_the_caller_hears_the_bar_open_and_close_the_popover(tmp_path):
+    o = node(tmp_path, WATCHED)
+    assert o["bySet"] == [], "what set did is not told back"
+    assert o["byEscape"] == ["open false"], "Escape closes it in the bar: the caller hears it, so its model does not reopen it on the next set"
+    assert o["byButton"] == ["open true"] and o["byOutside"] == ["open false"]
+    assert o["after"] == {"open": False, "calls": []}
 
 
 PHONE = COMMON + r"""

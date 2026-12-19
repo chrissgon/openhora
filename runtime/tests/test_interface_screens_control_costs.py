@@ -57,9 +57,13 @@ const tabs = all(room, "[role=tab]");
 const pager = byLabel(room, "nav", "Pages of runs");
 const agentLinks = all(runTable, "a").map((a) => [txt(a), a.getAttribute("href")]);
 const read = {
-  overlay: desk.frame.overlay.attrs.class, frame: desk.el.attrs.class, panel: desk.panel.el === room,
+  overlay: desk.frame.overlay.attrs.class, frame: desk.el.attrs.class.replace(" wb-scr-18-room", ""), room: desk.el.classList.contains("wb-scr-18-room"),
+  panel: desk.panel.el === room,
   name: room.getAttribute("aria-label"), title: txt(room.querySelector("h2")), sections,
   tabs: tabs.map((t) => [txt(t), t.getAttribute("aria-selected")]), tabpanel: [room.querySelector("[role=tabpanel]").getAttribute("aria-labelledby"), tabs[1].attrs.id],
+  tablist: room.querySelector("[role=tablist]").getAttribute("aria-label"),
+  controls: tabs.map((t) => t.getAttribute("aria-controls")), panelId: room.querySelector("[role=tabpanel]").attrs.id,
+  current: tabs.map((t) => t.getAttribute("aria-current")),
   runsCount: txt(runs.querySelector(".pui-badge")),
   filters: all(runs, "label").map(txt), selects: all(runs, "select").map((s) => all(s, "option").map(txt)),
   dates: txt(runs.querySelector("button[aria-haspopup]")),
@@ -71,18 +75,23 @@ const read = {
   live: all(live, "tbody tr").map((tr) => tr.children.map(txt)), liveHeads: all(live, "thead th").map(txt), notLive: txt(live.children[live.children.length - 1]),
   summary: all(summary, "tbody tr").map((tr) => tr.children.map(txt)),
   days: all(days, "[aria-label]").filter((n) => n.parent && n.parent.attrs.class === "wb-scr-19-meters is-days").map((n) => [n.getAttribute("aria-label"), txt(n)]),
+  dayShares: all(days, "[aria-label]").filter((n) => n.parent && n.parent.attrs.class === "wb-scr-19-meters is-days").map((n) => txt(n.children[n.children.length - 1])),
   caps: all(caps, "[aria-label]").filter((n) => n.parent && n.parent.attrs.class === "wb-scr-19-meters").map((n) => n.getAttribute("aria-label")),
   capsText: txt(caps), totals: all(totals, "dt").map((dt) => [txt(dt), txt(dt.parent.children[dt.parent.children.indexOf(dt) + 1])]),
 };
 
 // the controls
-room.querySelector("button[aria-label=Close]").click();
 tabs[0].click(); tabs[1].click(); tabs[2].click();
+room.querySelector("[role=tablist]").listeners.keydown.forEach((fn) => fn({ key: "Home", preventDefault() {} }));
 const model = all(runs, "select")[1];
 model.value = "example-model-b"; for (const fn of model.listeners.change || []) fn({});
 Array.from(pager.querySelectorAll("button")).find((b) => b.getAttribute("aria-label") === "Page 2").click();
 const perPage = byLabel(pager, "select", "Per page");
 perPage.value = "100"; for (const fn of perPage.listeners.change || []) fn({});
+room.querySelector("button[aria-label=Close]").click();
+read.closed = { overlay: desk.frame.overlay.attrs.class, kids: desk.frame.overlay.children.length, room: desk.el.classList.contains("wb-scr-18-room") };
+desk.set(COSTS);
+read.reopened = { overlay: desk.frame.overlay.attrs.class, room: desk.el.classList.contains("wb-scr-18-room") };
 
 const phone = createScreen({ layout: "phone", backdrop, handlers });
 phone.set(COSTS);
@@ -106,6 +115,11 @@ def test_the_computer_frame_draws_the_control_room_in_the_wide_drawer_on_its_cos
     assert r["name"] == "Control room, Costs" and r["title"] == "Control room"
     assert r["tabs"] == [["Skills", "false"], ["Costs", "true"], ["Connections", "false"]]
     assert r["tabpanel"][0] == r["tabpanel"][1], "the Costs tab names the panel under it"
+    assert r["tablist"] == "Control room", "the Control room's tabs, never the setup guide's"
+    assert r["controls"] == [None, r["panelId"], None], "the open tab controls the tab panel"
+    assert r["current"] == [None, None, None], "a tab is selected, never the current page"
+    assert r["room"], "the frame carries the room's mark: the toasts stand left of the 700 px drawer"
+    assert r["closed"] == {"overlay": "wb-scr-overlay", "kids": 0, "room": False} and r["reopened"] == {"overlay": "wb-scr-overlay is-wide", "room": True}
     assert r["sections"] == ["Live figures", "Runs", "Summary", "Runs per day", "Totals", "Caps"]
 
 
@@ -141,17 +155,24 @@ def test_the_other_sections_draw_the_boards_figures(tmp_path):
         ["day", "30 Nov 2026", "14", "1,204,310", "$2.41", "$2.44", "0"], ["agent", "Ada", "96", "612,030", "$21.80", "$21.95", "0"],
         ["model", "example-model-a", "120", "902,500", "$30.10", "$30.40", "1"], ["adapter", "adapter-a", "150", "1,010,222", "$36.00", "$36.30", "1"]]
     assert [d[0].split(",")[0] for d in r["days"]] == ["27 Nov", "28 Nov", "29 Nov", "30 Nov"]
+    # The board draws a day as its name, its count and its track, with no share under it: the screen gives no share. Open question of the meter row
+    # (UB-08, agent-profile.js meterRow): it always draws the sub line with a key square for each part, so the screen cannot drop the empty key under
+    # a day's track, nor the one under a cap whose sub text is empty (team-plan); the block should skip the key when a part's text is empty, and the sub
+    # line when the share is empty too, and leave the share out of the row's name ("27 Nov, 31 of 31 runs, " ends with a comma today).
+    assert r["dayShares"] == ["", "", "", ""], "no percentage under a day"
     assert all(f"{n} runs" in d[1] for d, n in zip(r["days"], [31, 22, 9, 14]))
     assert r["caps"] == ["main-key, $1.87 of $4.00 today, 47%", "team-plan, 5 of 12 runs today, 42%"]
     assert "$1.87 recorded" in r["capsText"] and "5 of 12 runs" in r["capsText"]
+    # Open question of the agent profile block (UB-08): the board draws Totals as four small cards (an icon, the bold value, a muted word), the stats
+    # section's cards; they are not exported alone (statsSection draws them under its own "Stats" and "Tasks" titles), so the screen draws names and values.
     assert r["totals"] == [["Runs", "183"], ["Duration", "7 h 12 min"], ["Recorded", "$41.27"], ["Recomputed", "$41.80"]]
 
 
 @needs_node
 def test_the_controls_call_the_screens_handlers(tmp_path):
     calls = node(tmp_path, SCREEN)["calls"]
-    assert calls == [["close"], ["tab", "skills"], ["tab", "connections"], ["filter", "model", "example-model-b"], ["page", 2], ["perPage", 100]], \
-        "Close, the two other tabs (Costs is the tab shown), a filter, a page and the rows per page"
+    assert calls == [["tab", "skills"], ["tab", "connections"], ["tab", "skills"], ["filter", "model", "example-model-b"], ["page", 2], ["perPage", 100], ["close"]], \
+        "the two other tabs (Costs is the tab shown) and Home, a filter, a page, the rows per page and Close"
 
 
 @needs_node
@@ -176,14 +197,73 @@ const toasts = Array.from(desk.querySelectorAll("[aria-label]")).find((n) => n.g
 console.log(JSON.stringify({
   ids: Object.keys(got), captions: Object.values(got).map((f) => f.caption), classes: Object.values(got).map((f) => f.el.attrs.class),
   top: desk.textContent.includes("Northwind site") && desk.textContent.includes("Add the pricing page"),
-  shifted: toasts ? toasts.attrs.class : null, phoneRoom: got["s19-p"].el.textContent.includes("Control room"),
+  shifted: toasts ? toasts.attrs.class : null, phoneRoom: got["s19-p"].el.textContent.includes("Control room"), room: desk.classList.contains("wb-scr-18-room"),
 }));
 """)
     assert out["ids"] == ["s19-c", "s19-p"]
     assert out["captions"] == ["1440 px, default", "390 px, default"]
     assert out["classes"][0].startswith("wb-scr-desk") and out["classes"][1] == "wb-scr-phone"
     assert out["top"] and out["phoneRoom"]
-    assert out["shifted"] and "is-beside-panel" in out["shifted"], "the toast stands beside the open drawer"
+    assert out["shifted"] and "is-beside-panel" in out["shifted"] and out["room"], \
+        "the toast stands beside the open drawer: 16 px left of the 700 px drawer by the room's mark (test_interface_screens_control_skills.py checks the rule)"
+
+
+FOCUS = r"""
+import "@FAKE@";
+import { FakeNode } from "@FAKE@";
+import { createScreen } from "@JS@/screens/control_costs.js";
+import { COSTS } from "@DEMO@/screen-control_costs.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const calls = [];
+const phone = createScreen({ layout: "phone", backdrop, handlers: { onClose: () => calls.push("close"), frame: { phone: { onSheetClose: () => calls.push("sheet") } } } });
+phone.set(COSTS);
+const sheet = phone.frame.shell.sheet;
+const opened = { position: sheet.position(), view: sheet.content() && sheet.content().view };
+sheet.setPosition("collapsed");   // a drag down, the handle or the down arrow
+const dragged = calls.splice(0);
+phone.set(COSTS);
+phone.panel.el.listeners.keydown.forEach((fn) => fn({ key: "Escape", preventDefault() {}, stopPropagation() {} }));
+sheet.el.listeners.keydown.forEach((fn) => fn({ key: "Escape", preventDefault() {}, stopPropagation() {} }));
+const escaped = calls.splice(0);
+
+// the focus: a browser drops it from a node taken out of the page, so the fake document does the same
+const leaves = (n) => { const a = document.activeElement; if (a && n && n.contains && n.parent && n.contains(a)) document.activeElement = null; };
+const proto = FakeNode.prototype;
+for (const name of ["append", "replaceChildren"]) {
+  const was = proto[name];
+  proto[name] = function (...items) { if (name === "replaceChildren") this.children.forEach(leaves); items.forEach(leaves); return was.apply(this, items); };
+}
+{ const was = proto.insertBefore; proto.insertBefore = function (node, ref) { leaves(node); return was.call(this, node, ref); }; }
+{ const was = proto.remove; proto.remove = function () { leaves(this); return was.call(this); }; }
+const desk = createScreen({ layout: "desk", backdrop });
+desk.set(COSTS);
+const room = desk.panel.el;
+const kept = {};
+const agent = Array.from(room.querySelectorAll("select"))[0];
+agent.focus(); desk.set({ ...COSTS, runs: { ...COSTS.runs, chosen: { agent: "Ada" } } });
+kept.filter = document.activeElement === Array.from(room.querySelectorAll("select"))[0];
+const next = Array.from(room.querySelectorAll("button")).find((b) => b.getAttribute("aria-label") === "Next page");
+next.focus(); desk.set({ ...COSTS, runs: { ...COSTS.runs, page: 2 } });
+kept.pager = Boolean(document.activeElement) && document.activeElement.getAttribute("aria-label") === "Next page";   // the pager draws its buttons anew
+const dates = Array.from(room.querySelectorAll("button[aria-haspopup]"))[0];
+dates.focus(); desk.set(COSTS);
+kept.dates = document.activeElement === dates;
+console.log(JSON.stringify({ opened, dragged, escaped, kept }));
+"""
+
+
+@needs_node
+def test_on_the_phone_the_sheet_brought_down_tells_the_caller_once(tmp_path):
+    out = node(tmp_path, FOCUS)
+    assert out["opened"] == {"position": "full", "view": "control-room"}, "the position is kept under the name the three tabs share"
+    assert out["dragged"] == ["close", "sheet"], "a drag down tells the screen's onClose, then the caller's own sheet handler"
+    assert out["escaped"] == ["close", "sheet"], "Escape reaches the panel and the sheet: the caller hears it once"
+
+
+@needs_node
+def test_a_redraw_keeps_the_focus_on_the_filter_the_pager_or_the_dates_field(tmp_path):
+    kept = node(tmp_path, FOCUS)["kept"]
+    assert kept == {"filter": True, "pager": True, "dates": True}, "the caller redraws after each onFilter, onPage or onPerPage: the control keeps the focus"
 
 
 def test_the_screens_stylesheet_section_is_one_line_rules_in_its_namespace_with_tokens_only():

@@ -26,7 +26,8 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 
 /**
  * The screen's handlers. `onChange(key, value)` hears each choice (`mode`, `bubbles`, `daylight`, `sound`, `seasons`); `pairHref` is where Pair a phone
- * leads (SCREEN-22); `onForgetToken` hears Forget the token; `onOpenChange` hears the phone's popover open or close (Settings, Escape, a press outside);
+ * leads (SCREEN-22); `onForgetToken` hears Forget the token; `onOpenChange` hears the popover open or close by the person's hand (Settings, Escape, a
+ * press outside), on the phone and on a computer alike, so that the caller's model follows and a later `set` does not open it again unasked;
  * `outsideClose: false` keeps the popover open when the page is pressed elsewhere (a still picture). `frame` is passed to the frame's blocks.
  * @typedef {{
  *   onChange?: (key: string, value: string | boolean) => void, pairHref?: string, onForgetToken?: () => void, onOpenChange?: (open: boolean) => void,
@@ -44,15 +45,17 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const frameHandlers = handlers.frame || {};
   return layout === "phone"
     ? phoneScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, onForgetToken, onOpenChange, outsideClose })
-    : deskScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, onForgetToken, outsideClose });
+    : deskScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, onForgetToken, onOpenChange, outsideClose });
 }
 
 /**
- * The computer: the top bar's own popover, opened by its Settings button.
+ * The computer: the top bar's own popover, opened by its Settings button. The bar opens and closes it by itself (Settings, Escape, a press outside, another
+ * popover opened) and has no handler for it, so the screen watches the Settings button's `aria-expanded` and tells `onOpenChange` of a change it did not
+ * make through `set`.
  * @param {{ backdrop: import("./frame.js").Backdrop, frameHandlers: FrameHandlers, agentLook?: import("./frame.js").LookOf, onChange: (key: string, value: string | boolean) => void,
- *   pairHref: string, onForgetToken: () => void, outsideClose: boolean }} options
+ *   pairHref: string, onForgetToken: () => void, onOpenChange: (open: boolean) => void, outsideClose: boolean }} options
  */
-function deskScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, onForgetToken, outsideClose }) {
+function deskScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, onForgetToken, onOpenChange, outsideClose }) {
   const top = { ...frameHandlers.top, onSettingsChange: onChange, pairHref, onForgetToken, outsideClose };
   const frame = createDesktopFrame({ backdrop, handlers: { ...frameHandlers, top }, agentLook });
   const bar = /** @type {NonNullable<typeof frame.top>} */ (frame.top);
@@ -62,13 +65,25 @@ function deskScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, on
   /** The bar's Settings button: pressing it is how the bar opens and closes its popover. */
   const opener = () => /** @type {HTMLElement | null} */ (bar.el.querySelector('button[aria-label="Settings"]'));
   const isOpen = () => { const b = opener(); return Boolean(b && b.getAttribute("aria-expanded") === "true"); };
+  /** Whether the popover was open when the screen last looked: a change from it that `set` did not make came from the person. */
+  let known = false;
+  const heard = () => {
+    const now = isOpen();
+    if (now === known) return;
+    known = now;
+    onOpenChange(now);
+  };
+  const button = opener();
+  if (button && typeof MutationObserver === "function") new MutationObserver(heard).observe(button, { attributes: true, attributeFilter: ["aria-expanded"] });
 
   /** @param {SettingsScreenModel} model */
   function set(model) {
     if (model.top) topModel = model.top;
     if (topModel) bar.set({ ...topModel, settings: model.settings });
-    if (model.open === isOpen()) return;
-    if (model.open) { const b = opener(); if (b) b.click(); } else bar.closePopovers();
+    if (model.open !== isOpen()) {
+      if (model.open) { const b = opener(); if (b) b.click(); } else bar.closePopovers();
+    }
+    known = isOpen();
   }
 
   return { el: frame.el, set, frame, isOpen };

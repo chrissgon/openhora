@@ -16,7 +16,8 @@ import { tableBox } from "../blocks/table.js";
 import { badge, dash, commandCell } from "../blocks/cells.js";
 import { cutValue } from "../blocks/tip.js";
 import { laneBlock } from "../blocks/guide.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { keepFocus } from "../blocks/children.js";
+import { roomTabs, roomFrame } from "./control_skills-room.js";
 
 /** @typedef {import("./frame.js").FrameHandlers} FrameHandlers */
 /** @typedef {import("../blocks/guide-model.js").Lane} Lane */
@@ -63,35 +64,8 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * }} ConnectionsScreenHandlers
  */
 
-/** The control room's tabs, in the board's order. */
-const TABS = Object.freeze([{ key: "skills", word: "Skills" }, { key: "costs", word: "Costs" }, { key: "connections", word: "Connections" }]);
-
-/** The name the phone sheet keeps the panel's position under. */
-const SHEET_VIEW = "control-room";
-
 /** A class name short enough for the small cut (the board's s, 88 px); a longer one takes the middle size. @param {string} name */
 const classSize = (name) => (name.length <= 15 ? "s" : "m");
-
-/**
- * The control room's three tabs, Connections chosen: Skills and Costs open their own screens, the arrow keys move between the three.
- * @param {(key: string) => void} onChoose
- */
-function controlTabs(onChoose) {
-  const tabs = TABS.map((t) => {
-    const on = t.key === "connections";
-    const tab = h("button", { class: "pui-btn pui-link pui-surface wb-scr-20-tab", type: "button", role: "tab", "aria-selected": on ? "true" : "false",
-      tabindex: on ? "0" : "-1", "aria-current": on ? "page" : undefined, "data-tab": t.key, text: t.word });
-    tab.addEventListener("click", () => onChoose(t.key));
-    return tab;
-  });
-  tabs.forEach((tab, i) => tab.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    const next = tabs[(i + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-    next.focus();
-  }));
-  return h("div", { class: "wb-scr-20-tabs", role: "tablist", "aria-label": "Control room" }, ...tabs);
-}
 
 /** A muted word or line of the screen's own. @param {string} text */
 const muted = (text) => h("span", { class: "wb-scr-20-muted", text });
@@ -181,41 +155,14 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const { onClose, onTab, onPair, onRetry } = handlers;
   const onCopy = (/** @type {string} */ text) => (handlers.onCopy ? handlers.onCopy(text) : undefined);
   const copyLane = (/** @type {string} */ text) => { onCopy(text); };
-  const frameHandlers = handlers.frame || {};
   const phone = layout === "phone";
-  let open = false;
-
-  function closed() {
-    if (!open) return;
-    open = false;
-    if (onClose) onClose();
-  }
-
-  // the phone's sheet tells the screen when what it held was dropped (Close, Escape, a drag down), and the page's own handler hears it too
-  const phoneHandlers = { ...frameHandlers.phone, onSheetClose() {
-    closed();
-    const own = frameHandlers.phone && frameHandlers.phone.onSheetClose;
-    if (own) own();
-  } };
-  const frame = phone
-    ? createPhoneFrame({ backdrop, handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
-    : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
+  const room = roomFrame({ layout, backdrop, frameHandlers: handlers.frame, agentLook, onClose });
+  const frame = room.frame;
   frame.el.classList.add(phone ? "wb-scr-20-phone" : "wb-scr-20-desk");
-
-  function close() {
-    if (!open) return;
-    if (phone) {
-      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.close();   // the sheet's onClose reaches closed()
-      if (open) closed();
-    } else {
-      frame.setOverlay(null);
-      frame.el.classList.remove("is-20-open");
-      closed();
-    }
-  }
+  const close = room.close;
 
   const panel = createPlacePanel({ onClose: close });
-  const tabs = controlTabs((key) => { if (key !== "connections" && onTab) onTab(key === "skills" ? "skills" : "costs"); });
+  const tabs = roomTabs("connections", (key) => { if (key !== "connections" && onTab) onTab(key); });
 
   /** @param {ConnectionsModel} model */
   function body(model) {
@@ -237,15 +184,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   function set(model) {
     const connections = model.connections;
     if (!connections) { close(); return; }
-    panel.set({ title: "Control room", name: "Control room, Connections", under: tabs, body: body(connections), sheet: null });
-    if (open) return;
-    open = true;
-    if (phone) {
-      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.open({ el: panel.el, name: "Control room", kind: "list", view: SHEET_VIEW });
-    } else {
-      frame.setOverlay(panel.el, "wide");
-      frame.el.classList.add("is-20-open");
-    }
+    keepFocus(panel.el, () => panel.set({ title: "Control room", name: "Control room, Connections", under: tabs.el, body: [tabs.panel(...body(connections))], sheet: null }));
+    room.show(panel.el);
   }
 
   return { el: frame.el, set, frame, panel };

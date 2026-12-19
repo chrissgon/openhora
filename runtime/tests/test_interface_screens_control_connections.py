@@ -39,7 +39,7 @@ const named = (root, word) => buttons(root).filter((b) => b.textContent === word
 const text = (n) => (n.isText ? n.data : n.attrs && n.attrs.role === "tooltip" ? "" : n.children.map(text).join(""));
 const tabs = (root) => all(root).filter((n) => n.attrs && n.attrs.role === "tab");
 const tabState = (root) => tabs(root).map((t) => [t.textContent, t.attrs["aria-selected"], t.attrs.tabindex, t.attrs["aria-current"] || null]);
-const body = (panel) => panel.querySelector(".pui-card-content");
+const body = (panel) => panel.querySelector("[role=tabpanel]");   // the tab panel in the place panel's body
 const sections = (panel) => body(panel).children.map((c) => c.tagName === "SECTION" ? c : c.children[0]).map((s) => s.attrs["aria-label"]);
 const sectionOf = (panel, name) => all(body(panel)).find((n) => n.tagName === "SECTION" && n.attrs["aria-label"] === name);
 const head = (sect) => { const h3 = sect.querySelector("h3"); return h3 ? h3.children.map((c) => c.textContent) : null; };
@@ -63,7 +63,8 @@ const tablist = all(drawer).find((n) => n.attrs && n.attrs.role === "tablist");
 const opened = {
   overlay: s.frame.overlay.attrs.class, hidden: s.frame.overlay.hidden, holds: drawer === s.panel.el, region: drawer.attrs["aria-label"], role: drawer.attrs.role,
   title: drawer.querySelector("h2").textContent, head: buttons(cardHead).map((b) => b.attrs["aria-label"] || b.textContent),
-  tablist: tablist.attrs["aria-label"], beforeBody: drawer.children.indexOf(tablist) < drawer.children.indexOf(body(drawer)), tabs: tabState(drawer),
+  tablist: tablist.attrs["aria-label"], beforeBody: drawer.children.indexOf(tablist) < drawer.children.indexOf(drawer.querySelector(".pui-card-content")), tabs: tabState(drawer),
+  panel: [body(drawer).attrs.id, body(drawer).attrs["aria-labelledby"]], controls: tabs(drawer).map((n) => [n.attrs.id, n.attrs["aria-controls"] || null]),
   sections: sections(drawer), cls: s.frame.el.attrs.class,
   chrome: { top: s.frame.top.el.textContent.includes("Northwind site"), follow: s.frame.follow.el.textContent.includes("Add the pricing page"),
     list: s.frame.list.el.textContent.includes("Back to the city"), rail: s.frame.rail.el.classList.contains("is-placed"),
@@ -90,8 +91,10 @@ const parts = {
 for (const b of buttons(drawer).filter((b) => b.textContent === "Copy")) b.click();
 named(drawer, "Pair a phone")[0].click();
 for (const t of tabs(drawer)) t.click();
-press(tabs(drawer)[2], "ArrowRight");
-const focused = tabs(drawer).map((t) => t.focused);
+tabs(drawer)[2].focus();
+press(tablist, "ArrowRight");
+const focused = tabs(drawer).map((t) => document.activeElement === t);
+press(tablist, "End");
 const clicked = calls.splice(0);
 
 // the same tab read again: the drawer stays, the tabs are the same nodes
@@ -131,15 +134,17 @@ console.log(JSON.stringify({ before, opened, parts, clicked, focused, again, emp
 def test_on_a_computer_the_control_room_stands_in_the_wide_drawer_as_the_board_draws_it(tmp_path):
     o = node(tmp_path, DESK)
     assert o["before"]["overlay"] == "wb-scr-overlay" and o["before"]["hidden"] is True, "nothing is open before the tab is set"
-    assert "wb-scr-20-desk" in o["before"]["cls"] and "is-20-open" not in o["before"]["cls"]
+    assert "wb-scr-20-desk" in o["before"]["cls"] and "wb-scr-18-room" not in o["before"]["cls"]
     d = o["opened"]
     assert d["overlay"] == "wb-scr-overlay is-wide" and d["hidden"] is False and d["holds"], "the control room stands in the 700 px drawer"
     assert d["region"] == "Control room, Connections" and d["role"] == "region" and d["title"] == "Control room"
     assert d["head"] == ["Close"]
     assert d["tablist"] == "Control room" and d["beforeBody"], "the tabs stand between the head and the body"
-    assert d["tabs"] == [["Skills", "false", "-1", None], ["Costs", "false", "-1", None], ["Connections", "true", "0", "page"]]
+    assert d["tabs"] == [["Skills", "false", "-1", None], ["Costs", "false", "-1", None], ["Connections", "true", "0", None]], "selected, never the current page"
+    assert d["controls"][2][1] == d["panel"][0] and d["panel"][1] == d["controls"][2][0], "the open tab controls the tab panel, which it labels"
+    assert d["controls"][0][1] is None and d["controls"][1][1] is None
     assert d["sections"] == SECTIONS, "the sections in the board's order"
-    assert "is-20-open" in d["cls"].split()
+    assert "wb-scr-18-room" in d["cls"].split(), "the room's mark: the toasts stand left of the 700 px drawer (the rule is SCREEN-18's, shared by the three tabs)"
     c = d["chrome"]
     assert c["top"] and c["follow"] and c["list"] and c["rail"], "the building's chrome stays around the drawer"
     assert c["toast"] and c["beside"], "Bruno's decision toast stays, beside the drawer"
@@ -213,9 +218,9 @@ def test_the_controls_do_what_the_board_says(tmp_path):
         "copy openhora lane-off --project northwind-site",
         "copy openhora revoke-device dana-phone",
         "copy openhora revoke-device tablet",
-        "pair", "tab skills", "tab costs",
+        "pair", "tab skills", "tab costs", "tab skills",
     ], "each Copy hands its command to the page, Pair a phone opens the pairing, Skills and Costs open their tabs, Connections stays"
-    assert o["focused"] == [True, False, False], "the right arrow from the last tab goes to the first"
+    assert o["focused"] == [True, False, False], "the right arrow from the last tab goes to the first and opens it, as on the Skills and Costs tabs"
     assert o["again"] == {"same": True, "tab": True, "sections": SECTIONS}
 
 
@@ -232,7 +237,7 @@ def test_the_states_of_the_tab(tmp_path):
     assert f["tabs"] == 3, "the tabs stay"
     assert o["message"], "the service's message is shown when it gives one"
     assert o["stateCalls"] == ["pair", "retry"]
-    assert o["afterClose"]["hidden"] is True and o["afterClose"]["kids"] == 0 and "is-20-open" not in o["afterClose"]["cls"].split()
+    assert o["afterClose"]["hidden"] is True and o["afterClose"]["kids"] == 0 and "wb-scr-18-room" not in o["afterClose"]["cls"].split()
     assert o["reopened"] == {"overlay": "wb-scr-overlay is-wide", "sections": SECTIONS}
     assert o["afterEscape"] == {"hidden": True} and o["nulled"] == {"hidden": True}
     assert o["closes"] == ["close", "close", "close"], "Close, Escape and a null model each close it once"
@@ -250,7 +255,7 @@ const opened = {
   title: s.panel.el.querySelector("h2").textContent, tabs: tabState(s.panel.el), sections: sections(s.panel.el),
   grips: buttons(sheet).filter((b) => (b.attrs["aria-label"] || "").startsWith("Panel size")).map((b) => b.attrs["aria-label"]),
   shell: s.frame.shell.el.classList.contains("is-sheet-full"), overlay: s.frame.overlay.hidden, bar: s.frame.shell.el.textContent.includes("Northwind site"),
-  cls: s.frame.el.attrs.class,
+  cls: s.frame.el.attrs.class, view: s.frame.shell.sheet.content().view,
 };
 byName(s.panel.el, "Close").click();
 const closed = { label: sheet.attrs["aria-label"], shell: s.frame.shell.el.classList.contains("is-sheet-full") };
@@ -269,7 +274,8 @@ def test_on_the_phone_the_control_room_fills_the_sheet_at_full(tmp_path):
     p = o["opened"]
     assert p["label"] == "Control room, full" and p["full"] and p["inSheet"] and p["shell"], "the control room fills the sheet at full, the world inert"
     assert p["region"] == "Control room, Connections" and p["title"] == "Control room"
-    assert p["tabs"] == [["Skills", "false", "-1", None], ["Costs", "false", "-1", None], ["Connections", "true", "0", "page"]]
+    assert p["tabs"] == [["Skills", "false", "-1", None], ["Costs", "false", "-1", None], ["Connections", "true", "0", None]]
+    assert p["view"] == "control-room", "the position is kept under the name the three tabs share"
     assert p["sections"] == SECTIONS
     assert p["grips"] == ["Panel size, full"], "one handle, the sheet's"
     assert p["overlay"] is True and p["bar"], "nothing over the column, the icon bar stays"
@@ -312,7 +318,7 @@ def test_the_screen_module_keeps_the_screens_rules():
     assert text.startswith("// @ts-check")
     assert "export function createScreen(" in text
     assert re.findall(r'from "([^"]+)"', text) == ["../dom.js", "../blocks/place-panel.js", "../blocks/table.js", "../blocks/cells.js", "../blocks/tip.js",
-                                                   "../blocks/guide.js", "./frame.js"]
+                                                   "../blocks/guide.js", "../blocks/children.js", "./control_skills-room.js"]
     for word in ("wb-blk", "fetch(", "localStorage", "sessionStorage", "querySelectorAll", "api.js", "transport.js", "token.js"):
         assert word not in text, word
 

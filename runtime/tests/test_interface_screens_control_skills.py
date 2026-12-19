@@ -36,6 +36,9 @@ const handlers = { onClose: () => calls.push(["close"]), onTab: (t) => calls.pus
 const desk = createScreen({ layout: "desk", backdrop, handlers, agentLook });
 desk.set(SKILLS);
 const panel = desk.panel.el;
+const placed = { overlay: desk.frame.overlay.attrs.class, holds: desk.frame.overlay.children[0] === panel, room: desk.el.classList.contains("wb-scr-18-room") };
+const tabpanel = all(panel, '[role="tabpanel"]')[0];
+const tabAria = all(panel, '[role="tab"]').map((t) => [t.attrs.id, t.attrs["aria-controls"] || null, t.attrs["aria-current"] || null]);
 const rows = () => all(panel, "tbody")[0].children.map((r) => [r.attrs.class || "", shown(r.children[0])]);
 const sections = all(panel, "section").filter((s) => s !== panel).map((s) => s.attrs["aria-label"]);
 const tabs = all(panel, '[role="tab"]').map((t) => [t.textContent, t.attrs["aria-selected"], t.attrs.tabindex]);
@@ -53,7 +56,7 @@ const codes = texts(panel, "code");
 all(panel, "button").find((b) => b.attrs["aria-label"] === "Hide the models of build-page").click();
 const closed = rows();
 all(panel, "button").find((b) => b.attrs["aria-label"] === "Show the models of check-links").click();
-const reopened = rows();
+const reopenedRows = rows();
 
 // the filters: Band keeps the skills of that band; the search keeps the names that hold its words; none left shows the empty block
 const selects = all(panel, "select");
@@ -70,11 +73,17 @@ const none = { tables: all(panel, "table").length, empty: texts(panel, '[role="s
 input.value = ""; input.listeners.input[0]();
 
 // the tabs, the arrow keys, Close and Copy
+all(panel, '[role="tab"]')[0].click();
 all(panel, '[role="tab"]')[1].click();
 all(panel, '[role="tablist"]')[0].listeners.keydown[0]({ key: "End", preventDefault() {} });
-all(panel, "button").find((b) => b.attrs["aria-label"] === "Close").click();
 all(panel, "button").find((b) => b.attrs["aria-label"] === "Copy the next command for summarize-notes").click();
 await new Promise((r) => setTimeout(r, 0));
+all(panel, "button").find((b) => b.attrs["aria-label"] === "Close").click();
+const afterClose = { overlay: desk.frame.overlay.attrs.class, kids: desk.frame.overlay.children.length, room: desk.el.classList.contains("wb-scr-18-room") };
+panel.listeners.keydown.forEach((fn) => fn({ key: "Escape", preventDefault() {}, stopPropagation() {} }));
+const closes = calls.filter((c) => c[0] === "close").length;
+desk.set(SKILLS);
+const reopened = { overlay: desk.frame.overlay.attrs.class, holds: desk.frame.overlay.children[0] === panel, room: desk.el.classList.contains("wb-scr-18-room") };
 
 const phone = createScreen({ layout: "phone", backdrop, handlers, agentLook });
 phone.set(SKILLS);
@@ -82,12 +91,13 @@ const sheet = phone.frame.shell.sheet;
 
 const drawn = frames({ backdrop });
 console.log(JSON.stringify({
-  overlay: desk.frame.overlay.attrs.class, holds: desk.frame.overlay.children[0] === panel, panelName: panel.attrs["aria-label"],
+  ...placed, afterClose, closes, reopened, tabAria, tabpanel: tabpanel ? [tabpanel.attrs.id, tabpanel.attrs["aria-labelledby"]] : null,
+  panelName: panel.attrs["aria-label"],
   title: all(panel, "h2")[0].textContent, tabs, tablist: all(panel, '[role="tablist"]')[0].attrs["aria-label"], sections, heads,
   firstRows, modelCells, unmeasured, imported, interp, kv, copies, codes,
   note: all(panel, "p").map((p) => p.textContent).find((t) => t.startsWith("For build-page")),
   legend: texts(panel, '[role="group"] .pui-badge'), proof: texts(panel, '[role="status"]').find((t) => t.startsWith("Proof checks")),
-  closed, reopened, byBand, count, bySearch, keptInput, none, calls,
+  closed, reopenedRows, byBand, count, bySearch, keptInput, none, calls,
   filterFn: visibleSkills(SKILLS.skills, { area: "marketing", band: ALL_BANDS, query: "" }).map((s) => s.name),
   phone: { position: sheet.position(), sheetName: sheet.el.attrs["aria-label"], inSheet: sheet.content().el === phone.panel.el, name: phone.panel.el.attrs["aria-label"],
     tabs: all(phone.panel.el, '[role="tab"]').map((t) => t.textContent), sections: all(phone.panel.el, "section").filter((s) => s !== phone.panel.el).length },
@@ -104,9 +114,15 @@ console.log(JSON.stringify({
 def test_the_desk_frame_puts_the_control_room_in_the_wide_place_with_its_tabs(tmp_path):
     out = node(tmp_path, DRAW)
     assert out["overlay"] == "wb-scr-overlay is-wide" and out["holds"]
+    assert out["room"], "the frame carries the room's mark while the room is in the wide drawer: the toasts stand left of it"
     assert out["panelName"] == "Control room, Skills" and out["title"] == "Control room"
     assert out["tablist"] == "Control room"
     assert out["tabs"] == [["Skills", "true", "0"], ["Costs", "false", "-1"], ["Connections", "false", "-1"]]
+    ids = [a[0] for a in out["tabAria"]]
+    assert all(ids) and len(set(ids)) == 3
+    assert out["tabpanel"] == [out["tabAria"][0][1], ids[0]], "the open tab controls the tab panel, which its tab labels"
+    assert [a[1] is None for a in out["tabAria"]] == [False, True, True], "only the open tab names a panel: the others' bodies are other screens"
+    assert [a[2] for a in out["tabAria"]] == [None, None, None], "a tab is selected, never the current page"
     assert out["sections"] == ["Skills", "Imported", "Interpreter"]
 
 
@@ -144,7 +160,7 @@ def test_the_imported_and_interpreter_sections_draw_the_board(tmp_path):
 def test_the_controls_do_what_the_board_says(tmp_path):
     out = node(tmp_path, DRAW)
     assert [r[1] for r in out["closed"]] == ["build-page", "check-links", "write-post"], "the chevron hides the model rows"
-    assert [r[1] for r in out["reopened"]] == ["build-page", "check-links", "example-model-a", "write-post"]
+    assert [r[1] for r in out["reopenedRows"]] == ["build-page", "check-links", "example-model-a", "write-post"]
     assert [r[1] for r in out["byBand"]] == ["write-post"] and out["count"] == "Skills1"
     assert [r[1] for r in out["bySearch"]] == ["check-links", "example-model-a"] and out["keptInput"], "the search keeps its field across redraws"
     assert out["none"] == {"tables": 2, "empty": True, "head": "Skills0"}
@@ -153,7 +169,11 @@ def test_the_controls_do_what_the_board_says(tmp_path):
     assert ["toggle", "build-page", False] in calls and ["toggle", "check-links", True] in calls
     assert ["filter", {"area": "All areas", "band": "needs a test", "query": ""}] in calls
     assert ["tab", "costs"] in calls and ["tab", "connections"] in calls, "a click and the End key open a tab"
-    assert ["close"] in calls and ["copy", "openhora skill-audit summarize-notes --project northwind-site"] in calls
+    assert ["tab", "skills"] not in calls, "the open tab calls nothing"
+    assert ["copy", "openhora skill-audit summarize-notes --project northwind-site"] in calls
+    assert out["afterClose"] == {"overlay": "wb-scr-overlay", "kids": 0, "room": False}, "Close takes the room away, and the frame's mark with it"
+    assert out["closes"] == 1, "Close tells the caller once; Escape on a closed room tells nothing"
+    assert out["reopened"] == {"overlay": "wb-scr-overlay is-wide", "holds": True, "room": True}, "set opens the room again"
 
 
 @needs_node
@@ -167,8 +187,83 @@ def test_the_phone_puts_the_control_room_in_the_sheet_at_full(tmp_path):
 def test_the_demo_draws_both_frames_with_the_boards_captions(tmp_path):
     out = node(tmp_path, DRAW)
     assert out["frames"] == {"s18-c": "1440 px, default", "s18-p": "390 px, default"}
-    assert out["deskFrame"] == {"cls": "wb-scr-desk has-follow has-panel", "shifted": True, "top": True, "follow": True, "panel": True}
+    assert out["deskFrame"] == {"cls": "wb-scr-desk has-follow has-panel wb-scr-18-room", "shifted": True, "top": True, "follow": True, "panel": True}
     assert out["phoneFrame"]
+
+
+def test_the_toasts_stand_left_of_the_wide_drawer_not_of_a_narrow_one():
+    # The toasts block's `shifted` offsets the stack by the narrow drawer (380 px); the Control room is the 700 px drawer, so the room's mark on the frame
+    # puts the stack 16 px left of it, as the boards s18-c, s19-c and s20-c draw it (the toast at x 332-714, the drawer from x 730). Open question of the
+    # toasts block (UB-06): an offset beside the wide drawer, so that no screen places the stack itself; until then the three tabs share this one rule.
+    from test_interface_blocks import rule
+    css = CSS.read_text(encoding="utf-8")
+    assert rule('.wb-scr-18-room > [role="region"][aria-live]', css) == {"right": "calc(var(--wb-scr-right) + var(--wb-panel-wide) + var(--wb-edge))"}, \
+        "right of the stack: the rail's column, the wide drawer and one edge; no left bound, so the 380 px toast keeps its width"
+    frame = (INTERFACE / "css" / "screens.css").read_text(encoding="utf-8")
+    assert re.search(r"--wb-scr-right: calc\(var\(--wb-edge\) \+ var\(--wb-rail-w\) \+ var\(--wb-rail-gap\)\)", frame), "the drawer's right edge is the rail's column"
+    assert "is-20-open" not in css, "one rule for the three tabs, none of a tab's own"
+
+
+PHONE = r"""
+import "@FAKE@";
+import { FakeNode } from "@FAKE@";
+import { createScreen } from "@JS@/screens/control_skills.js";
+import { SKILLS } from "@DEMO@/screen-control_skills.js";
+import { agentLook } from "@DEMO@/screens-data.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const calls = [];
+const s = createScreen({ layout: "phone", backdrop, agentLook, handlers: { onClose: () => calls.push("close"), frame: { phone: { onSheetClose: () => calls.push("sheet") } } } });
+s.set(SKILLS);
+const sheet = s.frame.shell.sheet;
+const opened = { position: sheet.position(), view: sheet.content() && sheet.content().view };
+sheet.setPosition("collapsed");   // a drag down, the handle or the down arrow
+const dragged = calls.splice(0);
+s.set(SKILLS);
+const again = sheet.position();
+s.panel.el.listeners.keydown.forEach((fn) => fn({ key: "Escape", preventDefault() {}, stopPropagation() {} }));
+sheet.el.listeners.keydown.forEach((fn) => fn({ key: "Escape", preventDefault() {}, stopPropagation() {} }));
+const escaped = calls.splice(0);
+
+// the focus: a browser drops it from a node taken out of the page, so the fake document does the same
+const leaves = (n) => { const a = document.activeElement; if (a && n && n.contains && n.parent && n.contains(a)) document.activeElement = null; };
+const proto = FakeNode.prototype;
+for (const name of ["append", "replaceChildren"]) {
+  const was = proto[name];
+  proto[name] = function (...items) { if (name === "replaceChildren") this.children.forEach(leaves); items.forEach(leaves); return was.apply(this, items); };
+}
+{ const was = proto.insertBefore; proto.insertBefore = function (node, ref) { leaves(node); return was.call(this, node, ref); }; }
+{ const was = proto.remove; proto.remove = function () { leaves(this); return was.call(this); }; }
+const desk = createScreen({ layout: "desk", backdrop, agentLook, handlers: { onFilter: () => {} } });
+desk.set(SKILLS);
+const band = Array.from(desk.panel.el.querySelectorAll("select"))[1];
+band.focus();
+band.value = "watch"; band.listeners.change[0]();
+const bandKept = document.activeElement === band;
+const search = Array.from(desk.panel.el.querySelectorAll('input[type="search"]'))[0];
+search.focus();
+search.value = "b"; search.listeners.input[0]();
+const searchKept = document.activeElement === search;
+desk.set(SKILLS);
+const redrawKept = document.activeElement === search;
+console.log(JSON.stringify({ opened, dragged, again, escaped, bandKept, searchKept, redrawKept }));
+"""
+
+
+@needs_node
+def test_on_the_phone_the_sheet_brought_down_tells_the_caller_once(tmp_path):
+    out = node(tmp_path, PHONE)
+    assert out["opened"] == {"position": "full", "view": "control-room"}, "the room's position is kept under the name the three tabs share"
+    assert out["dragged"] == ["close", "sheet"], "a drag down tells the screen's onClose, then the caller's own sheet handler"
+    assert out["again"] == "full", "set opens the room again"
+    assert out["escaped"] == ["close", "sheet"], "Escape reaches the panel and the sheet: the caller hears it once"
+
+
+@needs_node
+def test_a_filter_keeps_the_focus_across_the_redraw_it_causes(tmp_path):
+    out = node(tmp_path, PHONE)
+    assert out["bandKept"], "the Band filter keeps the focus after its change redraws the tab"
+    assert out["searchKept"], "the search keeps the focus while the person types"
+    assert out["redrawKept"], "a redraw by the caller keeps it too"
 
 
 def section_text() -> str:
