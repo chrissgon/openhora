@@ -57,6 +57,15 @@ EXPECTED_STATES += [
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
+EXPECTED_STATES += [  # UB-17 audit (test_interface_blocks_audit.py)
+    "ub-17/chain-head", "ub-17/chain-back", "ub-17/chain-head-focus", "ub-17/chain-figures", "ub-17/msg-answered", "ub-17/msg-delivery",
+    "ub-17/msg-delegated", "ub-17/msg-waiting", "ub-17/msg-external", "ub-17/msg-gone", "ub-17/msg-long", "ub-17/stop-lines",
+    "ub-17/msg-focus", "ub-17/chain-default", "ub-17/chain-external-waiting", "ub-17/chain-stopped", "ub-17/chain-error", "ub-17/chain-phone",
+    "ub-17/chain-phone-back", "ub-17/filter-buttons", "ub-17/filter-agent-open", "ub-17/filter-kind-open", "ub-17/show-older", "ub-17/filter-chain-open",
+    "ub-17/filter-provenance-open", "ub-17/filter-resolution-open", "ub-17/filter-day-open", "ub-17/filter-level-focus", "ub-17/audit-loading", "ub-17/audit-empty",
+    "ub-17/audit-error", "ub-17/delegation-copied", "ub-17/delegations", "ub-17/rows", "ub-17/row-tip", "ub-17/audit-default",
+    "ub-17/audit-filtered", "ub-17/audit-phone", "ub-17/audit-phone-menu", "ub-17/audit-phone-loading",
+]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:

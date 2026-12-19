@@ -225,6 +225,12 @@ code, .mono {
 .wb-icon-x { -webkit-mask-image: url("../icons/x.svg"); mask-image: url("../icons/x.svg"); }
 .wb-icon-zoom-in { -webkit-mask-image: url("../icons/zoom-in.svg"); mask-image: url("../icons/zoom-in.svg"); }
 .wb-icon-zoom-out { -webkit-mask-image: url("../icons/zoom-out.svg"); mask-image: url("../icons/zoom-out.svg"); }
+/* UB-17 audit: its five icons */
+.wb-icon-arrow-left { -webkit-mask-image: url("../icons/arrow-left.svg"); mask-image: url("../icons/arrow-left.svg"); }
+.wb-icon-play { -webkit-mask-image: url("../icons/play.svg"); mask-image: url("../icons/play.svg"); }
+.wb-icon-route { -webkit-mask-image: url("../icons/route.svg"); mask-image: url("../icons/route.svg"); }
+.wb-icon-file { -webkit-mask-image: url("../icons/file.svg"); mask-image: url("../icons/file.svg"); }
+.wb-icon-octagon-square { -webkit-mask-image: url("../icons/octagon-square.svg"); mask-image: url("../icons/octagon-square.svg"); }
 
 .wb-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background-color: var(--pui-muted); }
 .wb-dot.is-running { background-color: var(--pui-theme); }

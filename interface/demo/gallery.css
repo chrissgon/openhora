@@ -38,3 +38,10 @@
 .wb-gal-h560 { height: 560px; max-height: none; }
 .wb-gal-world { position: relative; box-sizing: border-box; width: 784px; max-width: 100%; height: 416px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
 .wb-gal-wdrawer { position: absolute; top: 0; bottom: 0; right: calc(var(--wb-edge) + 46px + 8px); width: 380px; box-sizing: border-box; padding: 8px 12px; background-color: var(--wb-raised); border-left: 1px solid var(--pui-border); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }
+.wb-gal-au-alone { box-sizing: border-box; width: 380px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 12px 13px; background-color: var(--wb-raised); border: 1px solid var(--pui-border); border-radius: calc(var(--pui-radius) * 1.5); }
+.wb-gal-au-wide { width: 960px; }
+.wb-gal-au-room { padding-bottom: var(--wb-gal-au-room); }
+.wb-gal-w960 { width: 960px; max-width: 100%; }
+.wb-gal-w390 { width: 390px; max-width: 100%; }
+.wb-gal-fill { width: 100%; }
+.wb-gal-h692 { height: 692px; }
