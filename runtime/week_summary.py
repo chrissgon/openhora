@@ -109,6 +109,9 @@ def lines(record: dict) -> list:
     """[(phrase key, fields)] in the order they are said: the head, one line per post, one per calendar row with no content file, one per image that was
     refused, one per input that was not read, the token's line, and the approval line when any post has a card."""
     out = [("WEEK_SUMMARY_HEAD", {"week": record["week"], "platform": record["platform"], "count": len(record["posts"]) + len(record["missing"])})]
+    by_hand = record["mode"] != "publish"
+    if by_hand:      # PB29: a week published by hand says so, and says which of the two ways it came to be
+        out.append(("WEEK_SUMMARY_MANUAL_CHOSEN" if record["mode"] == "manual-chosen" else "WEEK_SUMMARY_MANUAL_NONE", {"platform": record["platform"]}))
     slots = []
     for post in record["posts"]:
         fields = {**_when(post["slot"]), "first_line": post["first_line"]}
@@ -121,6 +124,10 @@ def lines(record: dict) -> list:
             out.append(("WEEK_SUMMARY_POST_LIMIT", {**fields, "what_key": LIMIT_REASONS[post["reason"]], "found": post.get("found", 0), "allowed": post.get("allowed", 0)}))
         elif status == "refused":
             out.append(("WEEK_SUMMARY_POST_REFUSED", {**fields, "reason": post.get("reason", "refused")}))
+        elif status == "handover":
+            out.append(("WEEK_SUMMARY_POST_HANDOVER", {**fields, "image_key": "WEEK_SUMMARY_IMAGE_YES" if post["image"] else "WEEK_SUMMARY_IMAGE_NO", "lead": record["lead_minutes"]}))
+        elif status == "late" and by_hand:
+            out.append(("WEEK_SUMMARY_POST_LATE_MANUAL", fields))
         elif status == "missing_content":
             out.append(("WEEK_SUMMARY_POST_NO_FILE", {"name": post["key"]}))
         else:
@@ -129,6 +136,10 @@ def lines(record: dict) -> list:
         out.append(("WEEK_SUMMARY_POST_MISSING", {"n": n}))
     for entry in record["attach_refused"]:
         out.append(("WEEK_SUMMARY_ATTACH_REFUSED", dict(entry)))
+    if by_hand and record["handover_chats"] == 0:
+        out.append(("WEEK_SUMMARY_HANDOVER_NOBODY", {}))
+    for entry in record["earlier"]:
+        out.append(("WEEK_SUMMARY_EARLIER_MISSED" if entry["status"] == "missed" else "WEEK_SUMMARY_EARLIER_UNMARKED", {**_when(entry["slot"]), "post": entry["key"]}))
     monday = datetime.date.fromisoformat(record["week"])
     label = "%d-W%02d (Monday %s)" % (*monday.isocalendar()[:2], monday.isoformat())      # the prepared week by name: it is not always the current one
     for name in record["absent"]:

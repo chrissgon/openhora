@@ -69,7 +69,7 @@ ORDER = _rows("bridge", (
     ("project-typed", "/project <name>."),
     ("pending-typed", "/pending."),
     ("decision-typed", "/approve, /reject, /release and /answer, typed."),
-    ("reply", "A reply to a card or to a message of the chat: a question card is answered, any other goes to `say`."),
+    ("reply", "A reply to a card or to a message of the chat: a question card is answered, a hand-over of a post published by hand takes the post's address (PB29), any other goes to `say`."),
     ("say", "Every other line goes to `say`. This row always takes the line."),
 )) + _rows("bridge-say", (
     ("delete-refusal-before-queue", "A request to delete a file is answered at once, before any queue, run or model, when the sender may talk and may not move a file to the trash (S14b)."),

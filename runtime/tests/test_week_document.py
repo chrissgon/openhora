@@ -180,7 +180,7 @@ def record(**changes):
                       {"key": "2027-10-13-second", "slot": "2027-10-13T09:00:00-03:00", "status": "refused", "first_line": "Long", "image": False,
                        "reason": "post_characters", "found": 3001, "allowed": 3000}],
             "attach_refused": [{"post": "docs/marketing/content/2027-10-13-second.md", "limit": "image.max_bytes", "found": 9000, "allowed": 5000}],
-            "absent": ["trends"], "token": {"expires_at": "2027-10-12T00:00:00Z"}, "missing": [3], "at": "2027-10-11T08:00:00Z"}
+            "absent": ["trends"], "token": {"expires_at": "2027-10-12T00:00:00Z"}, "missing": [3], "at": "2027-10-11T08:00:00Z", "earlier": [], "lead_minutes": None, "handover_chats": None}
     return {**base, **changes}
 
 

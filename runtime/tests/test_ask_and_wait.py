@@ -510,6 +510,8 @@ def test_the_publisher_reader_is_untouched_and_the_new_service_reads_with_one_ve
     assert public(ops_seams.PublisherReader) == {"provider", "check", "preview"} and public(ops_seams.ops_step_posts.PublishedPosts) == {"posts"}
     seen = []
     reader = ops_seams.PublishedPosts({}, "/tmp")
+    monkeypatch.setattr(reader, "_provider", lambda platform: None)      # PB29: the provider is asked first; the hand ledger (test_ops_handover.py) is empty here
+    monkeypatch.setattr(reader, "_hand", lambda platform, since: [])
     monkeypatch.setattr(reader, "_call", lambda platform, verb, args: seen.append((platform, verb, args)) or
                         {"posts": [post("k", "2026-12-16T09:00:00+00:00"), {"idempotency_key": 3}], "undated": ["u", 4]})
     assert reader.posts(PLATFORM, "2026-12-11T20:00:00+00:00") == {"posts": [post("k", "2026-12-16T09:00:00+00:00")], "undated": ["u"]}

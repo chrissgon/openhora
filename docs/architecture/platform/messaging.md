@@ -453,7 +453,7 @@ The ledger is `<state>/messaging-<platform>.json` (mode 0600), written through a
 |---|---|
 | `platform` | the platform (added by `Ledger.add`; an entry without it is read as this platform's) |
 | `project` | the project's id |
-| `pending_id`, `kind` | the pending decision and its kind |
+| `pending_id`, `kind` | the pending decision and its kind; the kind `handover` (PB29) is a message of a hand-over of a post published by hand: no decision, `pending_id` null, the record's id in `handover`, and a reply to it is the post's address |
 | `attachment_id` | for a card of a file a sender sent (kind `attachment`): the attachment's number; `pending_id` is then null, so no lookup by a decision's number meets it. Its `content_sha256` is `attachments.card_sha256` (the file's hash, its target source, its label) |
 | `content_sha256` | what the card is bound to: a plan's hash, an effect's payload hash, else the sha256 of the decision's text (`messaging_cards.content_sha256`) |
 | `chat` | the chat it was sent to |
@@ -777,6 +777,8 @@ The bridge never imports the service, the MCP mode, the lab or a provider script
 Each rule with the file and line that enforce it. Tests are in `runtime/tests/test_messaging*.py`, `runtime/tests/test_service_messaging.py` and `providers/messenger/tests/` unless a path is given. The decisions that produced the rules follow the table.
 
 Principle 11 of [AGENTS.md](../../../AGENTS.md): what must never happen is prevented by code or structure, not by a prompt or a test.
+
+**A hand-over of a post published by hand (PB29, limit L88).** The bridge's own tick sends a due hand-over (`messaging_handover.py` `Handovers.deliver`) only to a listed sender's private chat whose profile covers approving a post, as separate messages with no button; every message is a ledger record of kind `handover`. A reply to one of them is the post's address (row `reply` of `messaging_turn.py`): a group chat, an unlisted sender or a chat other than the card's is dropped before anything is read; otherwise `ops_handover.handover_mark` checks the grant, the record and the address against the platform data file and writes nothing when any check fails. The image goes only as the exact bytes `attach-image` recorded (`messaging_post_image.send_image` hashes them again). Tests: `runtime/tests/test_messaging_handover.py`.
 
 **Approvals and effects (the hard limits that live in code).**
 
