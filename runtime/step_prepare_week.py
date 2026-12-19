@@ -20,7 +20,11 @@ approval of the week.
           twice is the same task), then writes the summary record (runtime/week_summary.py) that the messaging bridge sends. It then fails when the token
           is expired or the publisher is not set up (`not_configured`), after the summary said so: the person renews it and starts the task again.
 
-Arguments: {"week": "YYYY-Www" or a date of that week, "platform": "<platform>"}. A step's result holds closed words, numbers, project paths, content keys
+Arguments: {"week": "YYYY-Www" or a date of that week, "platform": "<platform>"}, and (PB29, a week published by hand) the optional {"manual": "yes"|"no", "lead_minutes": 5 to 120,
+"account_kind": "<short name of the account>"}. A week runs in manual mode when `manual` is `yes` (`manual-chosen`: the publisher is not even asked) or when no publisher resolves for the
+platform (`manual-none`). In manual mode it opens no decision, adds no `week-post` task, schedules no job and never calls the publisher's `check` or `preview`; each post that is
+neither refused nor more than an hour past gets the status `handover` and a hand-over record (through the `handover` service) that the messaging bridge sends `lead_minutes` before
+the slot. A step's result holds closed words, numbers, project paths, content keys
 and ISO times, never a word of a post: its first line goes only into the summary record.
 
 Standard library only. Runs on Python 3.9.
@@ -36,12 +40,13 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import publish_document  # noqa: E402
 import steps  # noqa: E402
+import manual_document  # noqa: E402
 import week_document  # noqa: E402
 
 NAME = "prepare-week"
 KEYS = ("week", "platform")
-OPTIONAL = ()                       # PB29 adds its routine parameters here
-CHILD = {"publish": "week-post"}    # mode -> the kind of a post's task; PB29 adds its modes
+OPTIONAL = ("manual", "lead_minutes", "account_kind")      # PB29: the routine's parameters of a week published by hand
+CHILD = {"publish": "week-post"}    # mode -> the kind of a post's task; the manual modes (manual_document.MODES) add none
 DEFAULT_PLATFORMS = os.path.normpath(os.path.join(HERE, "..", "shared", "references", "platforms"))
 DATA_MAX = 256 * 1024
 TOKEN_NEXT = ("set up the publisher for this platform, or renew its token (the provider's auth.py, run by you; providers/publisher/README.md), then "
@@ -59,7 +64,16 @@ def check(args) -> dict:
     platform = args["platform"]
     if not isinstance(platform, str) or not publish_document.PLATFORM.fullmatch(platform.strip().lower()):
         raise steps.StepFailure("bad_args", "platform", "", "give the platform's name: lowercase letters, digits and hyphens")
-    return {"week": week, "platform": platform.strip().lower()}
+    out = {"week": week, "platform": platform.strip().lower()}
+    for name, rule, next_ in (("manual", manual_document.manual_arg, "give manual as yes or no"),
+                              ("lead_minutes", manual_document.lead_minutes, "give lead_minutes as a whole number of minutes from 5 to 120"),
+                              ("account_kind", manual_document.account_kind, "give account_kind as a short name of the account, for example a company page")):
+        if name in args:      # a key that is absent stays absent: a PB22 task's checked arguments do not change
+            try:
+                out[name] = rule(args[name])
+            except ValueError:
+                raise steps.StepFailure("bad_args", name, "", next_) from None
+    return out
 
 
 def _service(ctx: steps.Context, name: str):
@@ -77,6 +91,22 @@ def _optional(ctx: steps.Context, rel: str):
         if e.code == "missing":
             return None
         raise
+
+
+def _mode(ctx: steps.Context) -> str:
+    """`manual-chosen` when the routine says `manual` (the publisher is not asked), else `publish` when a publisher resolves, else `manual-none`."""
+    if ctx.args.get("manual", manual_document.NO) == manual_document.YES:
+        return manual_document.mode_of(manual_document.YES, False)
+    try:
+        _service(ctx, "publisher").provider(ctx.args["platform"])
+    except steps.StepFailure:
+        raise
+    except Exception as e:      # a service error carries a closed `code`
+        code = getattr(e, "code", "")
+        if code == "not_configured":
+            return manual_document.mode_of(manual_document.NO, False)
+        raise steps.StepFailure(code if code in ("provider_failed", "refused") else "provider_failed", "publisher", "publisher", "") from None
+    return manual_document.mode_of(manual_document.NO, True)
 
 
 def _read(ctx: steps.Context, state: dict) -> dict:
@@ -105,7 +135,7 @@ def _read(ctx: steps.Context, state: dict) -> dict:
     notes = _optional(ctx, week_document.ANALYTICS)
     if notes is None or week_document.RECOMMENDATIONS not in notes.decode("utf-8", "replace").splitlines():
         absent.append("analytics")
-    return {"week": args["week"], "mode": "publish", "posts": posts, "missing": missing, "absent": absent}
+    return {"week": args["week"], "mode": _mode(ctx), "posts": posts, "missing": missing, "absent": absent}
 
 
 def _rules(ctx: steps.Context, platform: str) -> dict:
@@ -139,6 +169,8 @@ def _text_of(ctx: steps.Context, content: str):
 def _check(ctx: steps.Context, state: dict) -> dict:
     platform, found = ctx.args["platform"], state["steps"]["read"]["result"]
     rules = _rules(ctx, platform)
+    if found["mode"] != "publish":
+        return _check_by_hand(ctx, found, rules)
     reader, week, token = _service(ctx, "publisher"), _service(ctx, "week"), None
     try:
         reader.provider(platform)
@@ -203,6 +235,44 @@ def _check(ctx: steps.Context, state: dict) -> dict:
     return {"token": token, "posts": out}
 
 
+def _check_by_hand(ctx: steps.Context, found: dict, rules: dict) -> dict:
+    """The check of a week published by hand: the posts of PB22's own checks (the content file, blocked, a slot, the platform's limits), then one rule of its own, a slot
+    more than an hour past is `late`, and every other post is `handover`. The publisher is not asked anything and no token is read."""
+    out = []
+    for post in found["posts"]:
+        entry = {"content": post["content"], "key": post["key"], "slot": None, "status": "refused", "image": False}
+        text, refusal = _text_of(ctx, post["content"])
+        if refusal is not None:
+            out.append({**entry, **refusal})
+            continue
+        if publish_document.header_facts(text)["blocked"]:
+            out.append({**entry, "reason": "blocked"})
+            continue
+        try:
+            parsed = week_document.blocks(text)
+        except ValueError:
+            out.append({**entry, "reason": "payload_refused"})
+            continue
+        if parsed["slot"] is None:
+            out.append({**entry, "reason": "slot_unreadable"})
+            continue
+        entry["slot"] = parsed["slot"]
+        over = week_document.over_limit({"post": len(parsed["post"]), "comment": len(parsed["comment"]) if parsed["comment"] else None}, rules)
+        if over is not None:
+            out.append({**entry, **over})
+            continue
+        if manual_document.too_late(parsed["slot"], ctx.now()):
+            out.append({**entry, "status": "late"})
+            continue
+        try:
+            image = manual_document.image_of(text) is not None
+        except ValueError:
+            out.append({**entry, "reason": "payload_refused"})
+            continue
+        out.append({**entry, "status": "handover", "image": image})
+    return {"token": {"expires_at": None}, "posts": out}
+
+
 def _first_line(ctx: steps.Context, content: str) -> str:
     text, refusal = _text_of(ctx, content)
     if refusal is not None:
@@ -216,13 +286,25 @@ def _first_line(ctx: steps.Context, content: str) -> str:
 def _open(ctx: steps.Context, state: dict) -> dict:
     platform, found = ctx.args["platform"], state["steps"]["read"]["result"]
     checked = state["steps"]["check"]["result"]
-    week = _service(ctx, "week")
-    if found["mode"] not in CHILD:
+    week, mode = _service(ctx, "week"), found["mode"]
+    by_hand = mode != "publish"
+    handover = _service(ctx, "handover") if by_hand else ctx.services.get("handover")      # a week with a publisher needs it only for the earlier weeks' summary lines
+    if mode not in CHILD and mode not in manual_document.MODES:
         raise steps.StepFailure("bad_args", "mode")
+    lead = ctx.args.get("lead_minutes", manual_document.LEAD_DEFAULT)
     try:
         for post in checked["posts"]:
-            if post["status"] == "card":
+            if post["status"] == "card" and not by_hand:
                 week.add(post["content"], platform)
+        planned = None
+        if by_hand:      # the hand-over records: no decision, no task, no job; the messaging bridge sends each at its time
+            due = []
+            for post in checked["posts"]:
+                if post["status"] == "handover":
+                    text, _ = _text_of(ctx, post["content"])
+                    due.append({"content": post["content"], "slot": post["slot"], "image": manual_document.image_of(text or "")})
+            planned = handover.plan(ctx.task_id, platform, mode, lead, ctx.args.get("account_kind"), due)
+        earlier = handover.earlier(ctx.task_id, platform, ctx.now()) if handover is not None else []
         refusals = week.refusals()
         posts = []
         for post in checked["posts"]:
@@ -230,10 +312,16 @@ def _open(ctx: steps.Context, state: dict) -> dict:
             for name in ("reason", "found", "allowed"):
                 if name in post:
                     entry[name] = post[name]
+            if by_hand and post["status"] == "handover":
+                entry["image_state"] = planned["images"].get(post["content"])
             posts.append(entry)
-        record = {"version": week_document.VERSION, "task": ctx.task_id, "week": found["week"], "platform": platform, "mode": found["mode"], "posts": posts,
-                  "attach_refused": refusals, "absent": found["absent"], "token": checked["token"], "missing": found["missing"], "at": ctx.now()}
+        record = {"version": week_document.VERSION, "task": ctx.task_id, "week": found["week"], "platform": platform, "mode": mode, "posts": posts,
+                  "attach_refused": refusals, "absent": found["absent"], "token": checked["token"], "missing": found["missing"], "at": ctx.now(),
+                  "earlier": [{"key": e["key"], "slot": e["slot"], "status": e["status"]} for e in earlier],
+                  "lead_minutes": lead if by_hand else None, "handover_chats": planned["chats"] if by_hand else None}
         week.summary(int(state.get("cycle", 0)), record)
+        if earlier:
+            handover.listed(ctx.task_id, [e["id"] for e in earlier])      # named in a summary once: only after that summary was written
     except steps.StepFailure:
         steps.prepare_again(ctx, KIND, state, "check")      # a retry reads the week as it is then (a slot that has passed, a token that has expired), never the check of before
         raise
@@ -243,9 +331,9 @@ def _open(ctx: steps.Context, state: dict) -> dict:
     if "problem" in checked["token"]:
         steps.prepare_again(ctx, KIND, state, "check")      # the person renews the token and starts the task again: it is checked again, not read as before
         raise steps.StepFailure("not_configured", "publisher", "publisher", TOKEN_NEXT)
-    counts = {status: sum(1 for p in checked["posts"] if p["status"] == status) for status in ("card", "refused", "late", "after_token")}
+    counts = {status: sum(1 for p in checked["posts"] if p["status"] == status) for status in ("card", "refused", "late", "after_token", "handover")}
     return {"cards": counts["card"], "refused": counts["refused"], "late": counts["late"], "after_token": counts["after_token"],
-            "missing": len(found["missing"]), "summary": "written"}
+            "missing": len(found["missing"]), "summary": "written", "handovers": counts["handover"], "earlier": len(earlier)}
 
 
 KIND = steps.register(steps.Kind(

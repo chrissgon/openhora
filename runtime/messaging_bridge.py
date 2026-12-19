@@ -23,6 +23,9 @@ Reads. The bridge reads `pending` itself, outside the policy's `read` group, to 
 the card the person saw; `read` only decides what a person may ask for (/pending, `status`, and the like), and a policy
 without it also switches the notices off.
 
+Hand-overs (PB29). A week published by hand has no job: at each tick (`--notice-every`, 60 s by default) the bridge sends each post due `lead_minutes` before its slot to the listed senders
+that may approve a post, as separate messages with no button (runtime/messaging_handover.py), and a reply to one of them is the post's address.
+
 Skip and re-check. A project whose configuration is not accepted, or that lists no sender for the platform, is skipped, not
 a reason to stop: the bridge says why in one log line when the project's state changes, looks again every notice period
 (`recheck`, at the start of each tick), and serves the project from its accepted file the moment it is ready. With every
@@ -172,6 +175,7 @@ import messaging_post_image as post_image
 import messaging_inbound as inbound
 import messaging_provider as provider
 import messaging_publish as publish_notices
+import messaging_handover as handover
 import messaging_remind as remind
 import messaging_turn
 import messaging_typing as indicator
@@ -231,7 +235,7 @@ QUEUE_POLL = 2        # seconds a polling loop waits for the messenger while a l
 QUEUE_STOP_WAIT = 10.0   # seconds, in all, the stop messages may take (they go out together); the runs end after that
 LIST_SECONDS = 600.0   # seconds the numbered list of cards waits for a position: the conversation spec's choice (3.5, LIST_TTL), not measured
 LIST_MAX = 10          # cards the numbered list names (the newest)
-NOT_DECISION = ("reminder", "question", "attachment", "plan-confirm")   # the kinds of ledger record that are not a decision card a word could decide
+NOT_DECISION = ("reminder", "question", "attachment", "plan-confirm", "handover")   # the kinds of ledger record that are not a decision card a word could decide
 RESEND_EVERY = 60.0   # seconds: a decision named in words has its card sent again at most this often to one chat
 SENT_IDS = 50   # message ids of each chat the bridge remembers having sent (memory only): an e-mail stop word must reply to one of them
 PLAN_TEXT = "plan"   # what the typing indicator and the acknowledgement are shown for a confirmed plan, whose line is a bare "yes" (a card word, which neither of them serves)
@@ -337,6 +341,7 @@ class Bridge(shell_kit.Jobs):
         self.attach = attach.Attachments(self)
         self.remind = remind.Reminders(self)
         self.publications = publish_notices.Notices(self)      # PB18: the notices of the job that publishes an approved post at its slot
+        self.handovers = handover.Handovers(self)      # PB29: a week published by hand: the hand-overs at their time, and the address sent back
         self.video = video.Videos(self)      # V1d-1: a video from a messaging app
         self.messenger, self.ledger, self.platform = messenger, ledger, platform
         self.remind.drafts.clear()      # a new bridge starts with no question open: they are lost on a restart (the store of drafts is shared with the operations layer)
@@ -885,6 +890,7 @@ class Bridge(shell_kit.Jobs):
                         self.more[key] = left      # a deferred line is not recorded: it is tried again at the next notice period
         self.remind.deliver()
         self.publications.deliver()
+        self.handovers.deliver()      # PB29: the hand-over of each post of a week published by hand, `lead_minutes` before its slot (this tick is its timer: no scheduler job)
         self.notify_unread()
 
     def hearers(self) -> set:

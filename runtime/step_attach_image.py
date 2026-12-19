@@ -29,7 +29,8 @@ week's summary. The limit is one closed word: `missing`, `bytes`, `type`, `exten
 found and the number allowed where there is one. The step itself is done when every post was judged: a refusal is a result, not a failure.
 A post file that is not there, or a link, fails the step.
 
-The result: {"attached": [{"post", "image"}], "refused": [{"post", "image", "limit", "found", "allowed"}], "text_only": [post]}.
+The result: {"attached": [{"post", "image", "sha256"}], "refused": [{"post", "image", "limit", "found", "allowed"}], "text_only": [post]}.
+`sha256` is the hash of the bytes judged; a week published by hand sends the image only when its bytes still have it (PB29).
 
 Where the line goes: in the header of the content file (the lines above its first fenced block). An `- Image:` line already there is
 replaced by the new one, any other `- Image:` line of the header is dropped, and when there is none the line is added after the header's
@@ -399,14 +400,14 @@ def _attach(ctx: steps.Context, state: dict) -> dict:
             else:
                 raise
         if why is None:
-            pending.append((post, image))
+            pending.append((post, image, publish_document.sha(data)))
         else:
             entry = {"post": post, "image": image, "limit": why[0], "found": why[1], "allowed": why[2]}
             if why[3]:
                 entry["applied"] = why[3]      # the key the size limit came from
             refused.append(entry)
     writes = []
-    for post, image in pending:        # every post file is read before one is written, so a missing one writes nothing
+    for post, image, digest in pending:        # every post file is read before one is written, so a missing one writes nothing
         raw = _read(ctx, post, publish_document.CONTENT_MAX, "post")
         try:
             text = raw.decode("utf-8")
@@ -415,7 +416,7 @@ def _attach(ctx: steps.Context, state: dict) -> dict:
         changed = with_image_line(text, image)
         if changed != text:
             writes.append((post, changed))
-        attached.append({"post": post, "image": image})
+        attached.append({"post": post, "image": image, "sha256": digest})
     if week_form:                      # a refused image post is blocked, so prepare-week never offers it without its image (EDGE-18)
         for entry in refused:
             raw = _read(ctx, entry["post"], publish_document.CONTENT_MAX, "post")

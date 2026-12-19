@@ -69,7 +69,8 @@ def body(say, platform: str, posts: list, undated: int) -> str:
     if posts:
         lines.append(say("ASK_POSTS_HEAD"))
         for post in posts[:MAX_LISTED]:
-            lines.append(say("ASK_POST_LINE", post_key=post["idempotency_key"], date=post["published_at"][:10], url=post["post_url"]))
+            lines.append(say("ASK_POST_LINE", post_key=post["idempotency_key"], date=post["published_at"][:10], url=post["post_url"])
+                         + (say("ASK_POST_BY_HAND") if post.get("by_hand") is True else ""))      # PB29: a post published by hand is said so
         if len(posts) > MAX_LISTED:
             lines.append(say("ASK_POSTS_MORE", count=len(posts) - MAX_LISTED))
         lines.append(say("ASK_POSTS_NUMBERS"))

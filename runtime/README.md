@@ -321,6 +321,12 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `step_week_post.py`: The step kind `week-post` (PB22): one post of a week, `publish-post`'s own preparation and decision with the dispatcher allowed to start it; the approval of its hash schedules that one post.
 
+`manual_document.py`: The pure rules of a week published by hand (PB29): the modes, the lead time, the phases of a hand-over, the check of an address against the platform data file and the one calendar line set to `manual`.
+
+`handover_record.py`: The hand-over records and the ledger of posts published by hand (PB29): closed JSON, atomic, 0600 in 0700.
+
+`ops_step_handover.py`: The service `handover` of the step engine (PB29): the records of a manual week, and the earlier weeks' missed or unmarked hand-overs.
+
 `ops_step_week.py`: The `week` service (PB22): `WeekPosts`, which adds the `week-post` tasks of a running `prepare-week` task to its own request and writes the week's summary record; `ops_step_seams.py` hands it its error class.
 
 `week_document.py`: The pure rules of a week of posts (PB22): the week's rows, a content file read as the publishing skill reads it, the platform's limits, the slot and token checks and the closed form of the summary record.
@@ -435,6 +441,10 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 `publish_notice.py`: The record the job leaves, read and checked (PB18): its closed form, the files waiting, moving one to `sent/`, and the phrase keys of the notices (published with its address, failed with the closed code and the next step, missed with the question).
 
 `messaging_publish.py`: The messaging bridge's part of the notices of a scheduled publication (PB18): at each tick it sends each valid record to the project's listed senders as a message with no button and moves it to `sent/` once every sender was told; a failed send is tried again. From PB22 it also sends the week's summary (`week_summary.py`) as one message with no button.
+
+`ops_handover.py`: Five helpers of the operations layer for the bridge only (PB29): the hand-overs due, one hand-over's parts for a sender, sent, reminded and the address marked (limit L88).
+
+`messaging_handover.py`: The bridge's part of a hand-over of a post published by hand (PB29): the separate messages at each tick, the reminder and the reply that is the post's address.
 
 `mail_address.py`: The rule for a plain e-mail address, written again for the runtime (it imports no provider): `providers/_email.py` holds the same rule, and a test holds the two equal. Used by `project_config.py` (`outbox.from`) and `send_document.py`
 

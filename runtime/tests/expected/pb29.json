@@ -1,0 +1,18 @@
+{
+  "package": "pb29",
+  "add": {
+    "operations_table.PUBLIC_MODULES": [
+      "ops_handover"
+    ],
+    "operations_table.NOT_OPERATIONS": [
+      "handovers_due",
+      "handover_parts",
+      "handover_sent",
+      "handover_reminded",
+      "handover_mark"
+    ],
+    "run_limits.NUMBERS": [
+      88
+    ]
+  }
+}

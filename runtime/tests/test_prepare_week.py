@@ -671,7 +671,7 @@ def test_the_constants_agree():
     assert ops_step_seams.WEEK_CHILD_KIND == step_week_post.NAME == "week-post" and ops_step_seams.WEEK_PARENT_KIND == step_prepare_week.NAME == "prepare-week"
     assert ops_step_seams.ATTACH_KIND == st.load("step_attach_image").KIND.name
     assert "week-post" in publish_withdraw.STEP_KINDS and "publish-post" in publish_withdraw.STEP_KINDS and publish_withdraw.STEP_KIND == "publish-post"
-    assert step_prepare_week.CHILD == {"publish": "week-post"} and week_document.MODES == ("publish",)
+    assert step_prepare_week.CHILD == {"publish": "week-post"} and week_document.MODES == ("publish", "manual-none", "manual-chosen")
 
 
 def test_the_two_kinds_register_once_and_publish_post_is_not_registered_twice():

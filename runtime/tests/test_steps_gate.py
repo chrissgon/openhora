@@ -276,7 +276,7 @@ ALLOWED = {
     "step_output.py": {"output_document", "steps", "table_data", "write_document"},
     "step_send_email.py": {"mail_refs", "phrases", "send_document", "steps"},      # W2: the message a reply answers (pure) and the sentences of the phrase table
     "step_publish_post.py": {"publish_document", "steps"},
-    "step_prepare_week.py": {"publish_document", "steps", "week_document"},      # PB22: the pure week rules and post path; the tasks and the summary through ctx.services["week"]
+    "step_prepare_week.py": {"manual_document", "publish_document", "steps", "week_document"},      # PB29: the pure rules of a week published by hand; PB22: the pure week rules and post path; the tasks and the summary through ctx.services["week"]
     "step_week_post.py": {"publish_document", "step_publish_post", "steps"},      # PB22: publish-post's own prepare and open, unattended
     "step_attach_image.py": {"publish_document", "steps", "topics_document", "week_document"},      # PB21: the post path rule and the content size (pure); the platform's data file is read as a file; PB23: the week form reads the calendar (pure) and the week's rows (pure)
     "step_design_decision.py": {"steps"},      # PB23: the engine only; the tasks through ctx.services["design_decision"]

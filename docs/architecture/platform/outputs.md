@@ -366,6 +366,14 @@ step task "publish-post"                   person                           code
 
 **What code cannot enforce, and the live checks.** What the platform does with a post once it answered; that the skill's scheduled job and this path see one ledger (a scheduler that runs the job with another data folder has another one); how the platform renders what the dry run printed. To verify on first use: [providers/publisher/README.md](../../../providers/publisher/README.md).
 
+### Publishing by hand (PB29)
+
+A project that has no publisher for a platform, or a routine that says `manual=yes`, prepares its week by hand: `prepare-week` (mode `manual-none` or `manual-chosen`) asks no publisher for its check or its dry run, opens no decision, adds no `week-post` task and schedules no job. It writes one hand-over record per post (`<data dir>/handovers/<platform>/<key>.json`: the content file's path, the slot, the lead time, the image's path and the sha256 `attach-image` recorded, never the text) and the week's summary says so.
+
+The timer is the messaging bridge's own tick (60 seconds by default). From the slot minus the lead time (15 minutes unless the routine says 5 to 120) to one hour after the slot, the bridge sends each listed sender whose profile covers approving a post (`approve-effect-publish`) separate messages in the private chat: what to do, the caption, the first comment where the platform takes one, and the image as a document, only when its bytes hash to the recorded sha256 (the operations layer checks them and the bridge again). A slot past its hour is `missed` and is named in the next week's summary. At 21:00 in the slot's own offset (or the end of the hour of grace) one reminder asks for the address if none has come.
+
+A reply in that chat to one of those messages is the post's address. It is recorded only when it is one printable token whose scheme, host and path (cut at its first `?` or `#`) fit the platform data file's `post.url`, from a sender the hand-over was sent to who still holds the grant; then the ledger `<data dir>/published-by-hand/<platform>/<key>.json` and the one status cell of that post's calendar slot (`topic-approved` or `drafted` to `manual`) are written, and `PublishedPosts` lists it with `by_hand` true. Nothing is published, approved or scheduled by the runtime (limit L88). The decision: `docs/decisions/2026-12-19-pb29-manual-publishing-hand-over.md`.
+
 ## Changing the person's own calendar
 
 ```
