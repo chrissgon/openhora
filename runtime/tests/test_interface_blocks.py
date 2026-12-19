@@ -57,6 +57,8 @@ EXPECTED_STATES += [
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
+EXPECTED_STATES += ["ub-22/christmas", "ub-23/halloween", "ub-24/carnival", "ub-25/festa-junina", "ub-26/spring", "ub-27/summer", "ub-28/autumn", "ub-29/winter",
+                    "ub-30/outdoor-pieces", "ub-31/outdoor-building"]   # UB-22: the world's dress, one state for each board
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:

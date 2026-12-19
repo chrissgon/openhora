@@ -266,7 +266,7 @@ def test_the_figures_take_the_pose_of_their_state_walk_four_frames_and_hold_fram
 
 
 def test_every_ported_file_names_its_source_commit_and_licence_keeps_the_notice_and_is_english():
-    files = sorted(ART.rglob("*.js"))
+    files = sorted(p for p in ART.rglob("*.js") if p.parent.name != "decor")  # decor/ (UB-22) is new code, not ported: test_interface_blocks_world_dress.py
     assert [p.relative_to(ART).as_posix() for p in files] == ["api.js", "character/appearance.js", "character/hair.js", "character/render.js", "core/color.js", "core/pixbuf.js", "core/sprite.js"]
     portuguese = re.compile(r"[\u00e3\u00f5\u00e7\u00c3\u00d5\u00c7]|(?<!\w)(?:n\u00e3o|voc\u00ea|is" + "so|p" + r"ra|est\u00e1|tamb\u00e9m)(?!\w)", re.IGNORECASE)
     for path in files:

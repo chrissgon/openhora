@@ -134,3 +134,16 @@
 .wb-blk-wtools .pui-btn { height: var(--wb-control-h); box-sizing: border-box; background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
 .wb-blk-wtools > .wb-blk-wtip { position: absolute; position-area: none; inset: auto; margin: 0; z-index: 4; right: calc(100% + 8px); bottom: calc(var(--wb-control-h) / 2); translate: 0 50%; box-sizing: border-box; width: max-content; max-width: min(20rem, 90vw); white-space: nowrap; background-color: var(--pui-bg); box-shadow: var(--wb-elev); font-size: 12px; line-height: 1.4; border-radius: var(--pui-radius); }
 .wb-blk-wtools > .wb-blk-wtip::after { content: ""; position: absolute; right: -5px; top: 50%; translate: 0 -50%; width: 8px; height: 8px; box-sizing: border-box; background-color: var(--pui-bg); rotate: 45deg; border-right: 1px solid var(--pui-border); border-top: 1px solid var(--pui-border); }
+/* --- UB-22 holiday, season and outdoor pieces --- */
+.wb-blk-dress { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.wb-blk-dress-kicker { margin: 0; font-size: 12px; line-height: 1.5; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pui-text-muted); }
+.wb-blk-dress-title { margin: 0; font-size: 32px; line-height: 1.2; font-weight: 500; letter-spacing: -0.02em; }
+.wb-blk-dress-credit { margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
+.wb-blk-dress-meta { margin: 0; max-width: 1100px; font-size: 14px; line-height: 1.5; }
+.wb-blk-dress-grp { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.wb-blk-dress-h { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; }
+.wb-blk-dress-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--pui-text-muted); }
+.wb-blk-dress-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 24px; min-width: 0; }
+.wb-blk-dress-cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wb-blk-dress-art { display: block; max-width: none; image-rendering: pixelated; }
+.wb-blk-dress-cap { margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
