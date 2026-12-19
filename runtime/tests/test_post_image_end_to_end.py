@@ -149,7 +149,7 @@ def test_a_week_post_card_with_an_image_gets_its_image_first_and_no_button_in_a_
     assert scheduled_jobs(world) == [] and ops.pending(world["path"], item["id"])["status"] == "open"
 
 
-def test_limit_44_a_forged_card_record_in_the_failed_chat_is_refused_by_the_image_check_over_the_real_ops(world, rig):  # noqa: F811
+def test_a_forged_card_record_in_the_failed_chat_is_refused_by_the_image_check_over_the_real_ops(world, rig):  # noqa: F811
     task, item = opened(world)
     rig.bridge.notify_project(rig.project, only_chat=A)
     (rig.folder / "file_fail.json").write_text("true")
