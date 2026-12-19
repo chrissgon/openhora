@@ -1,9 +1,441 @@
 // @ts-check
-// The mount of SCREEN-5, the decision card
-// (`#/p/<id>/card/<decision>`). C-2 owns this file from wave 4 on; until then it is the stub the shell (B-1) left: it draws nothing over the
-// base, so the route opens its base alone, and it registers no read.
+// The mount of SCREEN-5, the decision card (`#/p/<id>/card/<decision>`), and the controller of one decision that the inbox's expanded item shares
+// (`createDecision`, used by `mount/inbox.js`). The controller holds the decision's read (`GET …/pending/{id}`, `api.pendingItem`, registered with
+// `reads.use`), builds the card's model with `models/card.js` and sends what a word of the card asks, and nothing else.
+//
+// The approval is bound to what was drawn (decisions REQ-20, the plan's 7.3 path 1): the block binds the hash to the card in its markup when it draws it
+// and gives it back at the click (`payload.hash`); this controller sends that hash, never one read at the click, and never reads the decision between the
+// click and the request. A plan's or an effect's approval without its hash is never sent (`models/card.js` requestOf). After any answer the card is read
+// again, and a job (202) is followed to its end (`reads.follow`).
+//
+// "Back to <opener>": the shell keeps no opener for a mount to push (its MountContext has none), so the inbox's rows and the day's list name themselves
+// when they open a card (`openCard`); a card opened from a link, a toast or a reload has no opener and shows Close only (the plan's section 2.3).
+
+import { createScreen } from "../../screens/decision_card.js";
+import { agentHash, cardHash } from "../routes.js";
+import { onLoopback } from "../../cards/deliver.js";
+import { cardOf, failureOf, isJobRequest, jobFailureOf, openRows, requestOf } from "../models/card.js";
+import { COPY } from "../../blocks/decision-card-model.js";
+import { lineText } from "../../permissions.js";
+
+/**
+ * @typedef {import("./index.js").MountContext} MountContext
+ * @typedef {import("../reads.js").ReadHandle} ReadHandle
+ * @typedef {import("../models/card.js").PendingItem} PendingItem
+ * @typedef {import("../models/card.js").CardRequest} CardRequest
+ * @typedef {import("../../blocks/decision-card.js").CardModel} CardModel
+ * @typedef {import("../../blocks/decision-card.js").CardHandlers} CardHandlers
+ * @typedef {import("../../blocks/decision-card.js").AnswerPayload} AnswerPayload
+ * @typedef {import("../../blocks/decision-card.js").Failure} Failure
+ * @typedef {{ name: string, hash: string }} Opener
+ */
+
+/** The card routes opened from a list that names itself (the inbox, the day's decisions), by the card's hash: the card's "Back to <name>". */
+const OPENERS = new Map();
+
+/**
+ * Open a decision's card, naming the list it was opened from (its "Back to <name>" returns there), or none.
+ * @param {MountContext} ctx @param {string} project @param {number} id @param {Opener | null} [opener]
+ */
+export function openCard(ctx, project, id, opener = null) {
+  const hash = cardHash(project, id);
+  if (opener) OPENERS.set(hash, opener); else OPENERS.delete(hash);
+  ctx.go(hash);
+}
+
+/** The host of an address `host:port` as the page was opened on it ("127.0.0.1", "[::1]"), or "". @param {string} address */
+export function hostOf(address) {
+  const value = typeof address === "string" ? address : "";
+  if (value.startsWith("[")) return value.slice(0, value.indexOf("]") + 1);
+  return value.split(":")[0] || "";
+}
+
+/**
+ * The state of an agent of a project as the chrome's list draws it (v1: derived from `status` and `agents`, `models/chrome.js` agentStates), or undefined.
+ * @param {MountContext} ctx @param {string} project @param {string} agent
+ */
+export function agentStateIn(ctx, project, agent) {
+  const listed = ctx.chrome && ctx.chrome.list ? ctx.chrome.list.projects || [] : [];
+  const found = listed.find((p) => p.id === project);
+  const areas = (found && found.areas) || [];
+  for (const area of areas) {
+    const row = area.agents.find((a) => (a.id || a.name) === agent);
+    if (row) return row.state;
+  }
+  return undefined;
+}
+
+/** The base64 of a file's bytes (the body of a hand-over), chunked so that a large file does not overflow the call stack. @param {ArrayBuffer} buffer */
+export function base64Of(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(out);
+}
+
+/** Put a text on the clipboard; a refusal leaves it on the screen to select. @param {string} value */
+async function copy(value) {
+  const nav = typeof navigator === "undefined" ? null : navigator;
+  try {
+    if (nav && nav.clipboard) await nav.clipboard.writeText(value);
+  } catch (e) {
+    // the clipboard refused: the text stays on the screen
+  }
+}
+
+/** @param {unknown} value @returns {value is Record<string, any>} */
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * The controller of one decision: its read, its card's model and the requests of its words. `redraw` is the host's (it builds the model again with
+ * `model()` and draws it); `onNext` is what "Next decision (n left)" does there.
+ * @param {{ redraw: () => void, onNext: () => void }} host
+ */
+export function createDecision({ redraw, onNext }) {
+  /** @type {MountContext | null} */
+  let ctx = null;
+  /** @type {string | null} */
+  let project = null;
+  /** @type {number | null} */
+  let id = null;
+  /** @type {ReadHandle | null} */
+  let handle = null;
+  /** @type {ReadHandle | null} */
+  let flowsHandle = null;
+  /** Each aim at a decision, and the dispose, start a new generation: an answer that comes back for an earlier one draws nothing. */
+  let generation = 0;
+  const state = {
+    busy: /** @type {string | null} */ (null), failure: /** @type {Failure | null} */ (null), plain: false, choosing: false,
+    done: /** @type {string | null} */ (null),
+  };
+
+  function release() {
+    if (handle) handle.release();
+    if (flowsHandle) flowsHandle.release();
+    handle = null;
+    flowsHandle = null;
+  }
+
+  /**
+   * Hold the decision `id` of `project` (null: none). The same decision keeps what the person did on it; another starts afresh.
+   * @param {MountContext} next @param {string | null} p @param {number | null} d
+   */
+  function aim(next, p, d) {
+    ctx = next;
+    if (p === project && d === id) return;
+    release();
+    generation += 1;
+    project = p;
+    id = d;
+    state.busy = null; state.failure = null; state.plain = false; state.choosing = false; state.done = null;
+    // a client without the read (a stand-in of a test) draws no card, as a decision not read yet
+    if (p && d !== null && typeof next.api.pendingItem === "function") handle = next.reads.use({ project: p, read: "pending-item" }, next.api.pendingItem, p, d);
+  }
+
+  /** The decision as it was last read, or null. @returns {PendingItem | null} */
+  function item() {
+    const value = handle ? handle.state().value : null;
+    return isObject(value) && typeof value.id === "number" ? /** @type {PendingItem} */ (value) : null;
+  }
+
+  /** The error of the decision's read, or null. */
+  function error() {
+    return handle ? handle.state().error : null;
+  }
+
+  /** @param {string} op @param {string} [kind] */
+  const can = (op, kind) => Boolean(ctx && project && ctx.reads.can(project, op, kind));
+
+  /** The flows to route with, once read: their names, the ones that load. @returns {string[] | null} */
+  function flows() {
+    const s = flowsHandle ? flowsHandle.state() : null;
+    if (!s || !s.loaded || !isObject(s.value) || !Array.isArray(s.value.flows)) return null;
+    return s.value.flows.filter((f) => isObject(f) && typeof f.flow === "string" && f.flow && !f.error).map((f) => /** @type {string} */ (f.flow));
+  }
+
+  /**
+   * The card's model now, or null while the decision is not read.
+   * @param {{ projectName: string, back?: string | null, left: number, now?: Date }} extra
+   * @returns {CardModel | null}
+   */
+  function model(extra) {
+    const it = item();
+    if (!it || !ctx || !project) return null;
+    const p = project;
+    const c = ctx;
+    const listed = flows();
+    const flowsFailed = flowsHandle ? flowsHandle.state().error : null;
+    const reading = state.choosing && listed === null && !flowsFailed;
+    return cardOf(it, {
+      projectName: extra.projectName, now: extra.now || new Date(), lan: !onLoopback(hostOf(c.address)), can,
+      stateOf: (agent) => agentStateIn(c, p, agent), back: extra.back || null, left: extra.left, busy: reading ? "choose-flow" : state.busy,
+      failure: state.failure || (state.choosing && flowsFailed ? failureOf(flowsFailed, "choose-flow") : null), flows: listed, choosing: state.choosing,
+      plain: state.plain, done: state.done,
+    });
+  }
+
+  /**
+   * Send one request of the card: the client's function the word names, for this decision and nothing else.
+   * @param {MountContext} c @param {string} p @param {PendingItem} it @param {CardRequest} request
+   * @returns {Promise<unknown>}
+   */
+  function send(c, p, it, request) {
+    const api = c.api;
+    if (request.call === "approve") {
+      if (request.sha256 === undefined) return api.approve(p, it.id);
+      return request.goAhead ? api.approve(p, it.id, request.sha256, { goAhead: request.goAhead }) : api.approve(p, it.id, request.sha256);
+    }
+    if (request.call === "reject") return api.reject(p, it.id, request.note);
+    if (request.call === "answer") return api.answer(p, it.id, request.text);
+    if (request.call === "release") return api.release(p, it.id);
+    if (request.call === "route") return api.route(p, request.task, { flow: request.flow });
+    return api.cancel(p, request.task);
+  }
+
+  /** Read the decision again (the card after an answer, a failure or an out-of-date click), then draw. @param {number} mine */
+  async function reread(mine) {
+    if (handle) await handle.reload();
+    if (mine === generation) redraw();
+  }
+
+  /**
+   * A word of the card: the one request it asks, sent with the hash the block read back from its own markup (`payload.hash`).
+   * @param {number} cardId @param {string} word @param {AnswerPayload} payload
+   */
+  async function answer(cardId, word, payload) {
+    const it = item();
+    const c = ctx;
+    const p = project;
+    if (!it || !c || !p || it.id !== cardId || state.busy) return;
+    const found = requestOf(it, word, payload, can);
+    if (!found) return;
+    const mine = generation;
+    if ("refusal" in found) {
+      state.failure = { text: found.refusal, word };
+      redraw();
+      if (found.refusal === COPY.outOfDate) await reread(mine);
+      return;
+    }
+    state.busy = word;
+    state.failure = null;
+    redraw();
+    /** @type {Failure | null} */
+    let failure = null;
+    try {
+      const result = await send(c, p, it, found.request);
+      let last = isObject(result) ? result : null;
+      if (isJobRequest(found.request) && last && last.job !== undefined && last.job !== null) {
+        last = await c.reads.follow({ ...last, job: String(last.job), project: p });
+      } else if (last) {
+        last = { state: "done", result: last };
+      }
+      failure = jobFailureOf(last, word);
+    } catch (e) {
+      failure = failureOf(e, word);
+    }
+    if (mine !== generation) return;
+    state.busy = null;
+    state.failure = failure;
+    if (!failure) state.done = word;
+    redraw();
+    await reread(mine);
+  }
+
+  /** "Choose a flow": the flows of the project are read once, then the person picks one; the policy may withhold `route`. */
+  function chooseFlow() {
+    const c = ctx;
+    const p = project;
+    if (!c || !p || state.busy) return;
+    if (!can("route")) {
+      state.failure = { text: lineText(["route"]), word: "choose-flow" };
+      redraw();
+      return;
+    }
+    state.choosing = true;
+    state.failure = null;
+    if (!flowsHandle) flowsHandle = c.reads.use({ project: p, read: "flows" }, c.api.flows, p);
+    redraw();
+  }
+
+  /**
+   * A file handed over to a review's task (`POST …/tasks/{id}/files`).
+   * @param {number} cardId @param {File} file
+   */
+  async function handFile(cardId, file) {
+    const it = item();
+    const c = ctx;
+    const p = project;
+    if (!it || !c || !p || it.id !== cardId || it.kind !== "review" || state.busy) return;
+    if (!can("hand-over")) { state.failure = { text: lineText(["hand-over"]) }; redraw(); return; }
+    const mine = generation;
+    state.busy = "hand-over";
+    state.failure = null;
+    redraw();
+    /** @type {Failure | null} */
+    let failure = null;
+    try {
+      const body = base64Of(await file.arrayBuffer());
+      await c.api.handOver(p, Number(it.task_id), file.name, body);
+    } catch (e) {
+      failure = failureOf(e);
+    }
+    if (mine !== generation) return;
+    state.busy = null;
+    state.failure = failure;
+    await reread(mine);
+  }
+
+  /**
+   * A verdict on the review's run (`POST …/runs/{id}/verdict`).
+   * @param {number} cardId @param {string} word
+   */
+  async function verdict(cardId, word) {
+    const it = item();
+    const c = ctx;
+    const p = project;
+    if (!it || !c || !p || it.id !== cardId || it.kind !== "review" || state.busy || typeof it.run_id !== "number") return;
+    if (!can("verdict")) { state.failure = { text: lineText(["verdict"]) }; redraw(); return; }
+    const mine = generation;
+    state.busy = "verdict";
+    state.failure = null;
+    redraw();
+    /** @type {Failure | null} */
+    let failure = null;
+    try {
+      await c.api.verdict(p, it.run_id, word);
+    } catch (e) {
+      failure = failureOf(e);
+    }
+    if (mine !== generation) return;
+    state.busy = null;
+    state.failure = failure;
+    redraw();
+  }
+
+  /** The card's handlers the controller answers (the host adds Close and Back). */
+  const handlers = {
+    onAnswer: (/** @type {number} */ cardId, /** @type {string} */ word, /** @type {AnswerPayload} */ payload) => { answer(cardId, word, payload); },
+    onStale: () => { reread(generation); },
+    onChooseFlow: () => chooseFlow(),
+    onHandFile: (/** @type {number} */ cardId, /** @type {File} */ file) => { handFile(cardId, file); },
+    onVerdict: (/** @type {number} */ cardId, /** @type {string} */ word) => { verdict(cardId, word); },
+    onPlain: (/** @type {boolean} */ on) => { state.plain = on; redraw(); },
+    onCopy: (/** @type {string} */ value) => { copy(value); },
+    // no document viewer in v1 (Q-3): a returned path is text, and its link copies it
+    onOpenPath: (/** @type {string} */ path) => { copy(path); },
+    onNext: () => onNext(),
+    agentHref: (/** @type {string} */ agent) => (project ? agentHash(project, agent) : "#"),
+  };
+
+  return {
+    aim, item, error, model, handlers,
+    /** The decision held: its project and id. */
+    target: () => ({ project, id }),
+    dispose() {
+      generation += 1;
+      release();
+      ctx = null;
+      project = null;
+      id = null;
+    },
+  };
+}
+
+/**
+ * The open decisions of a project other than `id`, oldest first (the card's "Next decision (n left)").
+ * @param {MountContext} ctx @param {string} project @param {number | null} id
+ */
+export function othersOf(ctx, project, id) {
+  const pending = ctx.reads.pending(project);
+  return openRows(pending ? pending.value : null).filter((row) => row.id !== id);
+}
 
 /** @type {import("./index.js").Mount} */
-export function mount() {
-  return { update() {}, dispose() {} };
+export function mount(first) {
+  /** @type {MountContext} */
+  let ctx = first;
+  let closing = false;
+  let gone = false;
+  /** @type {Opener | null} */
+  let opener = null;
+  /** @type {string | null} the card's route the opener belongs to */
+  let openedAt = null;
+  /** Set while "Next decision" moves the card along: the opener stays with it. */
+  let moving = false;
+
+  const decision = createDecision({ redraw: () => draw(), onNext: () => next() });
+  const screen = createScreen({
+    layout: first.layout, agentLook: first.agentLook, ...(first.frame ? { frame: first.frame } : {}),
+    handlers: { card: { ...decision.handlers, agentLook: first.agentLook, onClose: () => close(), onBack: () => back() } },
+  });
+  // the card's own Escape (Back, or Close) is the card's: the shell does not close a second layer for the same press
+  screen.card.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => { if (event.key === "Escape") event.preventDefault(); });
+
+  /** Close the card to its parent route, once. */
+  function close() {
+    if (closing) return;
+    closing = true;
+    ctx.close();
+  }
+
+  /** "Back to <opener>": the list the card was opened from. */
+  function back() {
+    if (!opener) { close(); return; }
+    closing = true;
+    ctx.replace(opener.hash);
+  }
+
+  /** "Next decision (n left)": the oldest other open decision of the same project, in place of this one. */
+  function next() {
+    const { project, id } = decision.target();
+    if (!project) return;
+    const others = othersOf(ctx, project, id);
+    if (!others.length) return;
+    moving = true;
+    ctx.replace(cardHash(project, others[0].id));
+  }
+
+  function draw() {
+    const { project, id } = decision.target();
+    if (!project || id === null) { screen.set({ card: null }); return; }
+    const err = decision.error();
+    if (!decision.item() && err && err.status === 404 && !gone) {
+      // the decision is not there: the route falls back to its building
+      gone = true;
+      Promise.resolve().then(() => close());
+    }
+    const entry = ctx.reads.project(project);
+    const name = entry && typeof entry.name === "string" && entry.name ? entry.name : project;
+    const model = decision.model({ projectName: name, back: opener ? opener.name : null, left: othersOf(ctx, project, id).length });
+    screen.set({ card: model });
+  }
+
+  /** @param {MountContext} next */
+  function update(next) {
+    ctx = next;
+    const route = next.route;
+    const hash = route.project && route.decision !== null ? cardHash(route.project, route.decision) : null;
+    if (hash !== openedAt) {
+      // a card opened from a list keeps its opener while Next moves it along the same project; any other link takes the one it was opened with
+      const named = hash ? OPENERS.get(hash) : undefined;
+      if (hash) OPENERS.delete(hash);
+      opener = named || (moving ? opener : null);
+      moving = false;
+      openedAt = hash;
+      closing = false;
+      gone = false;
+    }
+    decision.aim(next, route.project, route.decision);
+    draw();
+  }
+
+  update(first);
+
+  return {
+    update,
+    dispose() {
+      decision.dispose();
+      screen.set({ card: null });
+    },
+  };
 }
