@@ -1,9 +1,115 @@
 // @ts-check
-// The mount of SCREEN-24, the setup guide
-// (`#/p/<id>/guide`). C-9 owns this file from wave 4 on; until then it is the stub the shell (B-1) left: it draws nothing over the
-// base, so the route opens its base alone, and it registers no read.
+// The mount of SCREEN-24, the setup guide (`#/p/<id>/guide`, FLOW-31), opened from the top bar's help tool (the icon bar's on the phone) and from the
+// reception's drawer. It stands in the base's frame (D-2): the drawer's place on a computer, the bottom sheet at half on the phone. What it draws is the
+// model's (`models/guide.js`): the project's setup read is not in the service yet (G-7), so the guide registers no read and draws its error state with
+// Try again, which asks the page's reads again; the page switch of G-7 registers the read here and draws its parts.
+// Its controls, as the block gives them: Copy puts a command on the clipboard; a part's link opens the panel that does the step (onboarding REQ-36);
+// an agent's name opens its drawer; "Tour this part" starts the tour of that part (`mount/tour.js`), and when the tour ends the guide is drawn again at
+// that part with the focus on its tour button (REQ-48). Close, Escape in the guide and the sheet going down close the route to the building. The guide
+// sends no write and stores nothing (onboarding REQ-9, REQ-13).
+
+import * as routes from "../routes.js";
+import { shows } from "../../screens/frame.js";
+import { createScreen } from "../../screens/setup_guide.js";
+import { guideOf, linkHash } from "../models/guide.js";
+import { stepsOf } from "../models/tour.js";
+import { startTour } from "./tour.js";
+
+/**
+ * @typedef {import("./index.js").MountContext} MountContext
+ * @typedef {import("./index.js").Mounted} Mounted
+ * @typedef {import("../models/guide.js").GuideData} GuideData
+ */
+
+/** @param {string} text */
+async function copy(text) {
+  try {
+    const nav = typeof navigator === "undefined" ? null : navigator;
+    if (nav && nav.clipboard) await nav.clipboard.writeText(text);
+  } catch (e) {
+    // the clipboard refused: the command stays on the screen to select
+  }
+}
 
 /** @type {import("./index.js").Mount} */
-export function mount() {
-  return { update() {}, dispose() {} };
+export function mount(first) {
+  /** @type {MountContext} */
+  let ctx = first;
+  /** @type {string | null} the part a tour started from: the guide opens on its tab, at it */
+  let at = null;
+  let focus = false;
+  let closing = false;
+  /** while a tour of a part runs over the guide, the guide leaves the frame's place to it (the tour's spotlight stands in the overlay on a computer) */
+  let touring = false;
+
+  const project = () => ctx.route.project || "";
+  /** @type {GuideData} */
+  let data = guideOf(null);
+
+  /** The guide closed by its own hand (Close, Escape in it, the sheet going down): the route goes back to the building. */
+  function onClose() {
+    if (closing) return;
+    closing = true;
+    ctx.close();
+  }
+
+  /** A part's tour button: the tour of that part, over the guide; when it ends, the guide at that part. @param {string} part */
+  function onTour(part) {
+    const steps = stepsOf(part);
+    if (!steps) return;
+    touring = startTour({ part, steps, onEnd: (ended) => { touring = false; at = ended; focus = true; draw(); } });
+  }
+
+  const handlers = {
+    guide: {
+      onCopy: (/** @type {string} */ command) => { copy(command); },
+      onLink: (/** @type {string} */ id) => {
+        const hash = linkHash(project(), id, agentsOf(id));
+        if (hash) ctx.go(hash);
+      },
+      onTour,
+      onRetry: () => ctx.reload(),
+      onClose,
+      agentHref: (/** @type {string} */ agent) => (routes.NAME.test(agent) ? routes.agentHash(project(), agent) : "#"),
+    },
+  };
+
+  /** The agents the profile part lists, from the guide's data. @param {string} id */
+  function agentsOf(id) {
+    const part = (data.parts || []).find((p) => p.id === id);
+    return part && part.agents ? part.agents : null;
+  }
+
+  const frame = first.frame;
+  const screen = frame ? createScreen({ frame, handlers }) : null;
+  // Escape in the guide is closed by the block (its own `onClose`): this press closes nothing more in the shell
+  if (screen) {
+    screen.guide.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => { if (event.key === "Escape") event.preventDefault(); });
+  }
+
+  /** @type {string} what the guide drew last, so that a draw of the page that changes nothing of it leaves it (and the focus in it) alone */
+  let drawn = "";
+
+  function draw() {
+    if (!screen || !frame || closing || touring) return;
+    data = guideOf(null, at);
+    const key = JSON.stringify(data);
+    if (key === drawn && !focus && shows(frame, screen.guide.el)) return;
+    drawn = key;
+    screen.set({ guide: data, focus });
+    focus = false;
+  }
+
+  /** @type {Mounted} */
+  const mounted = {
+    update(next) {
+      ctx = next;
+      draw();
+    },
+    dispose() {
+      closing = true;
+      if (screen) screen.set({ guide: null });
+    },
+  };
+  return mounted;
 }
