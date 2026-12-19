@@ -1,43 +1,87 @@
 // @ts-check
-// The mount of SCREEN-2, the city (`#/`, `#/city`, and the base of `#/inbox`). C-1 owns this file from wave 4 on, with the city's own model
-// (`models/city.js`); until then it is the stub the shell (B-1) left. It draws the city screen with the chrome the shell gives (`ctx.chrome`), the state
-// the shell worked out from the reads (`ctx.service`: loading, empty, unreachable, ready) and one building per project of the list, named as the list
-// names it. It reads nothing of its own: the agents and the waiting signal of each building, and the start line of the empty state, are C-1's.
+// The mount of SCREEN-2, the city (`#/`, `#/city`, and the base of `#/inbox`), on a computer and on a phone. It draws the city screen with the chrome the
+// shell gives (`ctx.chrome`) and the city's model (`models/city.js`): one building per project of the list, named as the list names it, the state the
+// shell worked out from the reads (loading, empty, unreachable) or the canvas not available, and what the twin list says of each building (its agents and
+// whether a decision of it waits). It reads each accepted project's agents for as long as the city is shown, and lets them go when a project leaves the
+// list or the city closes; the pending decisions are the read cache's own read of every project. A building opens its project's building (FLOW-1); Try
+// again asks one reload of every read. The mount sends no write.
+// Grounding (D-4): the empty city draws its sentence with no start command, since the service's start line in the project list (G-4) is not there yet.
 
 import { h } from "../../dom.js";
 import { createScreen } from "../../screens/city_view.js";
+import { agentLook } from "../world.js";
 import { buildingHash } from "../routes.js";
+import { agentReadsOf, cityOf } from "../models/city.js";
+import { canvasWorks } from "./building.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
- * @typedef {import("../../screens/city_view.js").CityState} CityState
+ * @typedef {import("../reads.js").ReadHandle} ReadHandle
+ * @typedef {import("../models/chrome.js").ProjectReads} ProjectReads
  * @typedef {import("../../screens/city_view.js").CityModel} CityModel
  */
-
-/** The city's state for the shell's: the city has no not-accepted and no unknown-project state, so both draw it ready. @param {MountContext} ctx @returns {CityState} */
-function stateOf(ctx) {
-  const state = ctx.service.state;
-  return state === "loading" || state === "empty" || state === "unreachable" ? state : "ready";
-}
 
 /** @type {import("./index.js").Mount} */
 export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
   const handlers = { ...first.handlers, onOpen: (/** @type {string} */ id) => ctx.go(buildingHash(id)), onRetry: () => ctx.reload() };
-  const screen = createScreen({ layout: first.layout, backdrop: () => h("div"), handlers, agentLook: first.agentLook });
+  const screen = createScreen({ layout: first.layout, backdrop: () => h("div"), handlers, agentLook: first.agentLook || agentLook });
+  const canvas = canvasWorks();
+  /** @type {Map<string, ReadHandle>} the agents read of each accepted project */
+  const agents = new Map();
+  /** @type {string | null} */
+  let drawn = null;
+
+  /** Hold the agents of the projects the list holds as accepted, and let the others go. @param {MountContext} next */
+  function hold(next) {
+    const wanted = new Set(agentReadsOf(next.projects));
+    for (const [id, handle] of agents) {
+      if (!wanted.has(id)) { handle.release(); agents.delete(id); }
+    }
+    for (const id of wanted) {
+      if (!agents.has(id)) agents.set(id, next.reads.use({ project: id, read: "agents" }, next.api.agents, id));
+    }
+  }
+
+  /** Every project's answers as the city reads them: its pending decisions and, when held, its agents. @param {MountContext} next */
+  function answers(next) {
+    /** @type {Record<string, ProjectReads>} */
+    const out = {};
+    for (const entry of next.projects) {
+      const id = String(entry.id);
+      /** @type {ProjectReads} */
+      const own = {};
+      const pending = next.reads.pending(id);
+      if (pending && pending.loaded && pending.value) own.pending = /** @type {ProjectReads["pending"]} */ (pending.value);
+      if (pending && pending.error && pending.error.status === 412) own.notAccepted = true;
+      const handle = agents.get(id);
+      const state = handle ? handle.state() : null;
+      if (state && state.error && state.error.status === 412) own.notAccepted = true;
+      if (state && state.loaded && state.value) own.agents = /** @type {ProjectReads["agents"]} */ (state.value);
+      out[id] = own;
+    }
+    return out;
+  }
 
   /** @param {MountContext} next */
   function update(next) {
     ctx = next;
-    const chrome = next.chrome;
+    hold(next);
     /** @type {CityModel} */
-    const model = {
-      state: stateOf(next), projects: next.projects.map((p) => ({ id: p.id, name: p.name || p.id })), address: next.address,
-      top: chrome.top, list: chrome.list, toasts: chrome.toasts, controls: chrome.controls, panel: next.panel, phone: chrome.phone,
-    };
+    const model = cityOf({
+      projects: next.projects, reads: answers(next), service: next.service, canvas, address: next.address, chrome: next.chrome, panel: next.panel,
+    });
+    const key = JSON.stringify(model);
+    if (key === drawn) return;
+    drawn = key;
     screen.set(model);
   }
 
-  return { el: screen.el, frame: screen.frame, update, dispose() {} };
+  function dispose() {
+    for (const handle of agents.values()) handle.release();
+    agents.clear();
+  }
+
+  return { el: screen.el, frame: screen.frame, update, dispose };
 }
