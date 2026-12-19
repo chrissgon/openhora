@@ -190,6 +190,15 @@ EXPECTED_STATES += ["ub-14/" + s for s in (  # UB-14 editor tools, in the order 
     "world-removed", "notice-changed", "notice-config", "notice-base", "notice-check", "notice-unreadable", "mark-grid", "mark-refused", "dialog", "mark-brush",
     "mark-valid", "mark-selected", "in-place", "in-place-placing", "in-place-taken", "in-place-selected", "in-place-painting", "in-place-leave", "in-place-saving",
     "in-place-refused", "in-place-card", "phone")]
+EXPECTED_STATES += [  # UB-17 audit (test_interface_blocks_audit.py)
+    "ub-17/chain-head", "ub-17/chain-back", "ub-17/chain-head-focus", "ub-17/chain-figures", "ub-17/msg-answered", "ub-17/msg-delivery",
+    "ub-17/msg-delegated", "ub-17/msg-waiting", "ub-17/msg-external", "ub-17/msg-gone", "ub-17/msg-long", "ub-17/stop-lines",
+    "ub-17/msg-focus", "ub-17/chain-default", "ub-17/chain-external-waiting", "ub-17/chain-stopped", "ub-17/chain-error", "ub-17/chain-phone",
+    "ub-17/chain-phone-back", "ub-17/filter-buttons", "ub-17/filter-agent-open", "ub-17/filter-kind-open", "ub-17/show-older", "ub-17/filter-chain-open",
+    "ub-17/filter-provenance-open", "ub-17/filter-resolution-open", "ub-17/filter-day-open", "ub-17/filter-level-focus", "ub-17/audit-loading", "ub-17/audit-empty",
+    "ub-17/audit-error", "ub-17/delegation-copied", "ub-17/delegations", "ub-17/rows", "ub-17/row-tip", "ub-17/audit-default",
+    "ub-17/audit-filtered", "ub-17/audit-phone", "ub-17/audit-phone-menu", "ub-17/audit-phone-loading",
+]
 EXPECTED_STATES += [  # UB-20, the demo copy frame (runtime/tests/test_interface_blocks_demo_frame.py)
     "ub-20/ribbon", "ub-20/ribbon-reduced", "ub-20/ribbon-focus", "ub-20/phone-ribbon", "ub-20/phone-ribbon-reduced", "ub-20/phone-ribbon-focus",
     "ub-20/playing", "ub-20/taken-over", "ub-20/reduced", "ub-20/phone-playing", "ub-20/phone-taken-over", "ub-20/phone-reduced",

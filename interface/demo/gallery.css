@@ -227,3 +227,9 @@
 .wb-gal-dm-row { display: flex; align-items: center; gap: 8px; }
 .wb-gal-dm-row > .pui-btn { box-sizing: border-box; height: var(--wb-control-h); gap: 6px; }
 .wb-gal-dm-body { box-sizing: border-box; width: 380px; max-width: 100%; padding: 12px 14px; }
+.wb-gal-au-alone { box-sizing: border-box; width: 380px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 12px 13px; background-color: var(--wb-raised); border: 1px solid var(--pui-border); border-radius: calc(var(--pui-radius) * 1.5); }
+.wb-gal-au-wide { width: 960px; }
+.wb-gal-au-room { padding-bottom: var(--wb-gal-au-room); }
+.wb-gal-w960 { width: 960px; max-width: 100%; }
+.wb-gal-au-fill { width: 100%; }
+.wb-gal-h692 { height: 692px; }

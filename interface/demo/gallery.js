@@ -23,6 +23,7 @@ import { ub13 } from "./gallery-guide_tour.js";
 import { EDITOR_TOOLS } from "./gallery-editor_tools.js";
 import { drawDecisionCard } from "./gallery-decision_card.js";
 import { UB16 } from "./gallery-task_detail.js";
+import { AUDIT_BLOCK } from "./gallery-audit.js";
 import { UB20 } from "./gallery-demo_frame.js";
 
 /** One state: a figure with its caption and the block inside an element of class wb-blk. */
@@ -300,6 +301,7 @@ const BLOCKS = [
   UB16,
 ];
 BLOCKS.push(EDITOR_TOOLS);
+BLOCKS.push(AUDIT_BLOCK);
 BLOCKS.push(UB20);
 
 export function buildGallery(root) {
