@@ -691,6 +691,29 @@ def test_the_transcript_copy_is_made_exclusively_without_following_a_link_and_is
     assert seen["mode"] == 0o644 and seen["folder"] == 0o755
 
 
+@pytest.mark.parametrize("mask", [0o077, 0o027, 0o002])
+def test_the_transcript_copy_modes_do_not_depend_on_the_process_umask(given, monkeypatch, mask):
+    built(given)
+    p = given.provider
+    seen = {}
+
+    def fake_run(argv, name, timeout):
+        mounts = {a.split(":")[1]: a.split(":")[0] for a in (argv[i + 1] for i, x in enumerate(argv) if x == "-v")}
+        seen["mode"] = stat.S_IMODE(os.stat(mounts["/in/transcript.json"]).st_mode)
+        seen["folder"] = stat.S_IMODE(os.stat(os.path.dirname(mounts["/in/transcript.json"])).st_mode)
+        for name_, content in (("prosody.json", json.dumps(container_doc())), ("input_duration.txt", "7.2\n")):
+            with open(os.path.join(mounts["/out"], name_), "w") as f:
+                f.write(content)
+        return 0, "", False
+    monkeypatch.setattr(p, "run_container", fake_run)
+    old = os.umask(mask)
+    try:
+        assert prosody(given) == 0
+    finally:
+        os.umask(old)
+    assert seen["mode"] == 0o644 and seen["folder"] == 0o755
+
+
 def test_the_output_file_is_written_through_a_temporary_file_made_exclusively_and_renamed(tmp_path, monkeypatch, provider):
     opened = flags_of_opens(monkeypatch, provider)
     target = tmp_path / "prosody.json"
