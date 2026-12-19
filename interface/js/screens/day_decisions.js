@@ -1,0 +1,85 @@
+// @ts-check
+// SCREEN-28, Decisions agents took on a day: the building's chrome as the main screen draws it, and over it the day's decisions (UB-16b, createDayDecisions),
+// opened from the feed's day summary line: the lead line, then the reviews approved between agents and the decisions taken under a delegation past the first
+// 10 the feed shows, each section with its count. On a computer the list stands in the frame's 380 px drawer place, at the right under the bars, left of the
+// agent rail, above the feed's closed line; on the phone it opens in the shell's bottom sheet at half, its handle on top. The screen draws what it is given
+// and sends nothing: an item calls the caller's handler with its id (the card it opens is SCREEN-5's); Close (and Escape, and the sheet closing on the phone)
+// takes the list off the screen and tells the caller once.
+// The chrome's own data goes in through the frame's blocks (`frame.top.set(...)`).
+
+import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDayDecisions } from "../blocks/day-decisions.js";
+
+/** @typedef {import("../blocks/task-detail-model.js").DayItem} DayItem */
+/**
+ * The day's read: its state, the day, the reviews approved between agents, the decisions taken under a delegation that the feed does not show (past its
+ * first 10) and the read's total of the day's delegated decisions.
+ * @typedef {{ state: "loading" | "ready" | "error", day: string, reviews?: DayItem[], delegated?: DayItem[], delegatedTotal?: number }} DayView
+ */
+/**
+ * The screen's model: the day it shows, or null when nothing is open (the building alone).
+ * @typedef {{ day: DayView | null }} DayDecisionsModel
+ */
+/**
+ * What the list's controls call. Every one is optional; a missing one does nothing.
+ * @typedef {{ onClose?: () => void, onOpenItem?: (id: number) => void }} DayHandlers
+ */
+/** @typedef {import("./frame.js").FrameHandlers & { day?: DayHandlers }} ScreenHandlers */
+
+const none = () => {};
+
+/** The sheet's name of what it holds: "Decisions agents took on 2026-11-29". @param {DayView} view */
+export function sheetName(view) {
+  return `Decisions agents took on ${view.day}`;
+}
+
+/**
+ * @param {{ layout: import("./frame.js").Layout, backdrop: import("./frame.js").Backdrop, handlers?: ScreenHandlers, agentLook?: import("./frame.js").LookOf }} options
+ */
+export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+  const { day: given = {}, ...frameHandlers } = handlers;
+  const on = { onClose: none, onOpenItem: none, ...given };
+  const phone = layout === "phone";
+  let shown = false;
+
+  /** The list left the screen (Close, Escape, the sheet closed): the caller is told once. */
+  function closed() {
+    if (!shown) return;
+    shown = false;
+    on.onClose();
+  }
+
+  const desk = phone ? null : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
+  const pocket = phone ? createPhoneFrame({ backdrop, agentLook, handlers: { ...frameHandlers,
+    phone: { ...frameHandlers.phone, onSheetClose() { if (frameHandlers.phone && frameHandlers.phone.onSheetClose) frameHandlers.phone.onSheetClose(); closed(); } } } }) : null;
+
+  /** Close, from the block's button or its Escape: off the drawer place, or the sheet back to its one line (which tells `closed`). */
+  function close() {
+    if (pocket) { pocket.shell.sheet.close(); return; }
+    if (desk) desk.setOverlay(null);
+    closed();
+  }
+
+  const list = createDayDecisions({ onClose: close, onOpenItem: (id) => on.onOpenItem(id), lookOf: agentLook });
+
+  /** @param {DayDecisionsModel} model */
+  function set({ day }) {
+    if (!day) {
+      shown = false;
+      if (pocket) { if (pocket.shell.sheet.content()) pocket.shell.sheet.setPosition("collapsed"); } else if (desk) desk.setOverlay(null);
+      return;
+    }
+    list.set({ state: day.state, day: day.day, reviews: day.reviews || [], delegated: day.delegated || [], delegatedTotal: day.delegatedTotal || 0 });
+    shown = true;
+    if (pocket) {
+      const sheet = pocket.shell.sheet;
+      const now = sheet.content();
+      if (!now || now.el !== list.el || now.name !== sheetName(day)) sheet.open({ el: list.el, name: sheetName(day), kind: "panel", view: "day_decisions" });
+    } else if (desk && desk.overlay.firstElementChild !== list.el) {
+      desk.setOverlay(list.el, "drawer");
+    }
+  }
+
+  const frame = desk || pocket;
+  return { el: /** @type {NonNullable<typeof frame>} */ (frame).el, set, frame, list };
+}
