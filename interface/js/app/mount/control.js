@@ -1,9 +1,224 @@
 // @ts-check
-// The mount of SCREEN-18, 19 and 20, the control room
-// (`#/p/<id>/control/<tab>`). C-8 owns this file from wave 4 on; until then it is the stub the shell (B-1) left: it draws nothing over the
-// base, so the route opens its base alone, and it registers no read.
+// The mount of SCREEN-18, 19 and 20, the control room (`#/p/<id>/control`, `#/p/<id>/control/<tab>`; package C-8): the room stands in the building's
+// frame (its wide drawer on a computer, the sheet at full on a phone, D-2), on the tab the route names. Each tab is its own built screen
+// (`control_skills.js`, `control_costs.js`, `control_connections.js`), made once when its tab first opens and given the base's frame; the tab bar moves
+// between them by replacing the route (`#/p/<id>/control/<tab>`), so that Close and Escape go back to the building in one step.
+// The mount registers the reads of the open tab with the read cache (`reads.use`: `skills`; `costs` and `agents`, the same reads the chrome holds, so
+// they are read once; `connections`) and lets the others go. It builds each tab's model with `models/control.js` and draws it; it reaches the service
+// through no write: the room's only controls are its filters, its tabs, Copy, Try again and Close.
+// What the screens cannot draw from their model alone, the mount draws over the tab it drew (the plan's D-4, Q-1): the loading line under the tab bar
+// before the tab's first answer; the failure with the service's sentence and Try again when its read failed (never older data); and, in each part
+// whose read the service does not answer yet (`parts` of the model), the one sentence `UNAVAILABLE` in place of the section's content, adding the
+// section when the screen draws none for it. The Skills screen redraws itself when a filter changes or a skill opens; the mount draws again right after.
+
+import { section, para, failure, emptyBlock } from "../../blocks/place-panel.js";
+import { loadingLine } from "../../blocks/spinner.js";
+import { createScreen as createSkills } from "../../screens/control_skills.js";
+import { createScreen as createCosts } from "../../screens/control_costs.js";
+import { createScreen as createConnections } from "../../screens/control_connections.js";
+import { NAME, agentHash, buildingHash, controlHash, CONTROL_TABS } from "../routes.js";
+import { PLANNING, RECEPTION } from "../models/chrome.js";
+import { LOADING, TAB_READS, costsModel, connectionsModel, skillsModel, tabState } from "../models/control.js";
+
+/**
+ * @typedef {import("./index.js").MountContext} MountContext
+ * @typedef {import("../routes.js").ControlTab} ControlTab
+ * @typedef {import("../models/control.js").Part} Part
+ * @typedef {import("../models/control.js").TabState} TabState
+ * @typedef {import("../reads.js").ReadHandle} ReadHandle
+ * @typedef {import("../../blocks/cells.js").AgentState} AgentState
+ * @typedef {{ el: HTMLElement }} PanelLike
+ * @typedef {{ tab: ControlTab, panel: PanelLike, draw: () => void, close: () => void }} Room
+ */
+
+/** The page's day, YYYY-MM-DD, on the page's clock (the costs read counts by the local day too). */
+function today() {
+  const d = new Date();
+  const two = (/** @type {number} */ n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+/** Copy a command; false when the clipboard refused, so that the Copy button does not say Copied. @param {string} text */
+async function copy(text) {
+  const nav = typeof navigator === "undefined" ? null : navigator;
+  try {
+    if (!nav || !nav.clipboard) return false;
+    await nav.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/** The agents' states now, by service name, as the chrome's rail read them (an agent it does not hold is drawn idle). @param {MountContext} ctx */
+function statesOf(ctx) {
+  /** @type {Record<string, AgentState>} */
+  const out = {};
+  const rail = ctx.chrome && ctx.chrome.rail;
+  for (const agent of (rail && Array.isArray(rail.agents) ? rail.agents : [])) out[String(agent.id)] = agent.state || "idle";
+  return out;
+}
+
+/** The sections a tab panel holds, by their accessible name. @param {Element} panel @returns {Element[]} */
+const sectionsOf = (panel) => Array.from(panel.children).filter((n) => n.tagName === "SECTION");
+
+/**
+ * Draw one part over the tab: its sentence in place of the section's content (its heading stays), or a new section with the sentence where the screen
+ * drew none.
+ * @param {Element} panel @param {Part} part
+ */
+export function coverPart(panel, part) {
+  const line = part.kind === "empty" ? emptyBlock(part.text) : para(part.text, "wb-blk-t-muted");
+  const sections = sectionsOf(panel);
+  const found = sections.find((s) => s.getAttribute("aria-label") === part.section);
+  if (found) {
+    const head = Array.from(found.children).find((n) => /^H[1-6]$/.test(n.tagName));
+    found.replaceChildren(...(head ? [head] : []), line);
+    return;
+  }
+  if (!part.insert) return;
+  const before = part.insert.before ? sections.find((s) => s.getAttribute("aria-label") === /** @type {{ before: string }} */ (part.insert).before) : null;
+  panel.insertBefore(section(part.section, {}, line), before || null);
+}
+
+/**
+ * Draw what the tab's screen cannot draw from its model (see the header): the loading line, the failure, or each part's sentence.
+ * @param {PanelLike} room the screen's place panel @param {ControlTab} tab @param {TabState} state @param {Part[]} parts @param {() => void} retry
+ */
+export function cover(room, tab, state, parts, retry) {
+  const panel = room.el.querySelector('[role="tabpanel"]');
+  if (!panel) return;
+  if (state.state === "loading") { panel.replaceChildren(loadingLine(LOADING[tab])); return; }
+  if (state.state === "error") {
+    if (tab !== "connections") panel.replaceChildren(failure(state.message, retry));   // the Connections screen draws its own failure
+    return;
+  }
+  for (const part of parts) coverPart(panel, part);
+}
 
 /** @type {import("./index.js").Mount} */
-export function mount() {
-  return { update() {}, dispose() {} };
+export function mount(first) {
+  /** @type {MountContext} */
+  let ctx = first;
+  /** @type {string | null} */
+  let project = null;
+  /** @type {Map<string, ReadHandle>} the open tab's reads */
+  let handles = new Map();
+  /** @type {Partial<Record<ControlTab, Room>>} */
+  const rooms = {};
+  /** @type {Room | null} */
+  let shown = null;
+  /** @type {string | null} the skill opened last on the Skills tab: the note on what `auto` would choose names it */
+  let opened = null;
+  /** while the mount itself takes a room away (another tab, the route left), the room's closing is not the person's Close */
+  let quiet = false;
+  /** the person closed the room: nothing is drawn again until the route has left it */
+  let left = false;
+  /** @type {unknown[]} what the last drawing was made from */
+  let drawn = [];
+
+  const tabOf = (/** @type {MountContext} */ c) => /** @type {ControlTab} */ (c.route.tab && CONTROL_TABS.includes(/** @type {ControlTab} */ (c.route.tab)) ? c.route.tab : "skills");
+  const states = () => [...handles.values()].map((h) => h.state());
+  const retry = () => { for (const handle of handles.values()) handle.reload(); };
+  const onClose = () => { if (quiet) return; left = true; ctx.close(); };
+  const onTab = (/** @type {string} */ tab) => { if (project && CONTROL_TABS.includes(/** @type {ControlTab} */ (tab))) ctx.replace(controlHash(project, /** @type {ControlTab} */ (tab))); };
+  /** An agent's drawer: the cells name the planning agent the Reception, as the page does (agents REQ-85). @param {string} name */
+  const agentHref = (name) => {
+    if (!project) return "#";
+    const id = name === RECEPTION.name ? PLANNING : name;
+    return NAME.test(id) ? agentHash(project, id) : buildingHash(project);
+  };
+
+  /** Hold the reads of one tab of one project, and let the others go. @param {string} id @param {ControlTab} tab */
+  function hold(id, tab) {
+    const wanted = TAB_READS[tab];
+    const next = new Map();
+    for (const [name, handle] of handles) {
+      if (project === id && wanted.includes(/** @type {any} */ (name))) next.set(name, handle);
+      else handle.release();
+    }
+    for (const name of wanted) {
+      if (!next.has(name)) next.set(name, ctx.reads.use({ project: id, read: name }, ctx.api[name], id));
+    }
+    handles = next;
+    project = id;
+  }
+
+  /** The value of one held read, or null. @param {string} name */
+  const valueOf = (name) => { const handle = handles.get(name); return handle ? /** @type {any} */ (handle.state().value ?? null) : null; };
+
+  /** The room of a tab, made when it first opens. @param {ControlTab} tab @param {NonNullable<MountContext["frame"]>} frame @returns {Room} */
+  function roomOf(tab, frame) {
+    const made = rooms[tab];
+    if (made) return made;
+    const agentLook = ctx.agentLook;
+    /** @type {Room} */
+    let room;
+    if (tab === "skills") {
+      const again = () => { queueMicrotask(() => { if (shown === room) room.draw(); }); };   // after the screen's own redraw
+      const screen = createSkills({ frame, agentLook, handlers: { onClose, onTab, onCopy: copy, agentHref,
+        onFilter: () => again(), onToggle: (name, open) => { opened = open ? name : (opened === name ? null : opened); again(); } } });
+      room = { tab, panel: screen.panel, close: () => screen.close(), draw() {
+        const state = tabState(states());
+        const { model, parts } = skillsModel({ skills: valueOf("skills"), opened });
+        screen.set(model);
+        cover(screen.panel, tab, state, parts, retry);
+      } };
+    } else if (tab === "costs") {
+      const screen = createCosts({ frame, agentLook, handlers: { onClose, onTab, agentHref } });
+      room = { tab, panel: screen.panel, close: () => screen.close(), draw() {
+        const state = tabState(states());
+        const { model, parts } = costsModel({ costs: valueOf("costs"), agents: valueOf("agents"), states: statesOf(ctx), today: today() });
+        screen.set(model);
+        cover(screen.panel, tab, state, parts, retry);
+      } };
+    } else {
+      const screen = createConnections({ frame, agentLook, handlers: { onClose, onTab, onCopy: copy, onRetry: retry } });
+      room = { tab, panel: screen.panel, close: () => screen.set({ connections: null }), draw() {
+        const state = tabState(states());
+        const { model, parts } = connectionsModel({ connections: valueOf("connections"), state });
+        screen.set({ connections: model });
+        cover(screen.panel, tab, state, parts, retry);
+      } };
+    }
+    rooms[tab] = room;
+    return room;
+  }
+
+  /** @param {MountContext} next */
+  function update(next) {
+    ctx = next;
+    const frame = next.frame;
+    const id = next.route.project;
+    if (left || next.route.name !== "control" || !id || !frame) return;
+    const tab = tabOf(next);
+    if (id !== project || !shown || shown.tab !== tab) hold(id, tab);
+    const room = roomOf(tab, frame);
+    const made = [room, project, opened, JSON.stringify(statesOf(next)), ...[...handles.values()].flatMap((h) => { const s = h.state(); return [s.value, s.error, s.loaded]; })];
+    if (shown === room && made.length === drawn.length && made.every((v, i) => v === drawn[i])) return;
+    drawn = made;
+    const before = shown;
+    shown = room;
+    room.draw();                     // the new tab takes the drawer or the sheet first, so that the one it leaves closes without telling anyone
+    if (before && before !== room) {
+      quiet = true;
+      try { before.close(); } finally { quiet = false; }
+    }
+  }
+
+  function dispose() {
+    quiet = true;
+    try {
+      if (shown) shown.close();
+    } finally {
+      quiet = false;
+    }
+    shown = null;
+    for (const handle of handles.values()) handle.release();
+    handles = new Map();
+    project = null;
+  }
+
+  update(first);
+  return { update, dispose };
 }
