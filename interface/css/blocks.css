@@ -991,10 +991,10 @@
 .wb-blk-ed-row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .wb-blk-ed-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wb-blk-ed-reason { margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
-.wb-blk-ed-reason.is-error { color: var(--pui-error-ink, var(--pui-error)); }
+.wb-blk-ed-reason.is-error { color: var(--pui-error-ink, var(--wb-ink-error)); }
 .wb-blk-ed-fld > label { font-size: calc(var(--pui-font-size) * 0.857); line-height: 1.5; }
 .wb-blk-ed-fld > small { line-height: 1.5; }
-.wb-blk-ed-fld > small.is-error { color: var(--pui-error-ink, var(--pui-error)); }
+.wb-blk-ed-fld > small.is-error { color: var(--pui-error-ink, var(--wb-ink-error)); }
 .wb-blk-ed-input { box-sizing: border-box; width: 100%; height: var(--wb-control-h); --pui-edge: var(--pui-muted); }
 .wb-blk-ed-input[aria-invalid="true"] { --pui-edge: var(--pui-error); }
 .wb-blk-ed-select { box-sizing: border-box; width: 100%; height: var(--wb-control-h); }
@@ -1279,6 +1279,7 @@
 .wb-blk-au-menu:focus-visible { outline: none; }
 .wb-blk-au-filters.is-phone .wb-blk-au-menu { top: auto; left: 4px; right: 4px; width: auto; margin-top: 4px; }
 .wb-blk-au-menu-h { margin: 0; padding: 6px 8px 2px; }
+.wb-blk-au-menu-g { display: flex; flex-direction: column; gap: 2px; }
 .wb-blk-au-opt { box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 32px; padding: 0 8px; border-radius: var(--pui-radius); cursor: pointer; }
 .wb-blk-au-opt:hover { background-color: var(--wb-sunken); }
 .wb-blk-au-opt[aria-selected="true"] { background-color: var(--wb-sunken); font-weight: 600; }

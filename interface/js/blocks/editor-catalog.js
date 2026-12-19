@@ -57,6 +57,8 @@ export function createEditorCatalog({ onSearch, onCategory, onPick }) {
 
   /** @type {Map<string, ReturnType<typeof pieceButton>>} */
   const buttons = new Map();
+  /** @type {Map<string, string>} what each tile was drawn with */
+  const looks = new Map();
 
   /** @param {CatalogModel} model */
   function set({ pieces, query, category: chosen, placingId = null, disabled = false }) {
@@ -68,12 +70,15 @@ export function createEditorCatalog({ onSearch, onCategory, onPick }) {
     category.set({ options: CATEGORIES.map((c) => ({ value: c, label: c })), value: chosen, disabled });
     const shown = matchPieces(pieces, query, chosen);
     count.textContent = String(shown.length);
-    for (const id of [...buttons.keys()]) if (!pieces.some((p) => p.id === id)) buttons.delete(id);
+    for (const id of [...buttons.keys()]) if (!pieces.some((p) => p.id === id)) { buttons.delete(id); looks.delete(id); }
     const wanted = shown.map((piece) => {
+      // a tile is drawn again when what it shows changed: the name, the art's address or whether the art is exported yet
+      const look = JSON.stringify([piece.name, piece.art || "", piece.exported !== false, piece.w]);
       let button = buttons.get(piece.id);
-      if (!button) {
+      if (!button || looks.get(piece.id) !== look) {
         button = pieceButton(piece, onPick);
         buttons.set(piece.id, button);
+        looks.set(piece.id, look);
       }
       button.set({ pressed: piece.id === placingId, disabled });
       return button.el;

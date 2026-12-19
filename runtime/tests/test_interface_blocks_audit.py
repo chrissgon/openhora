@@ -72,6 +72,7 @@ RULES = [
     (".wb-blk-au-menu:focus-visible", "outline: none;"),
     (".wb-blk-au-filters.is-phone .wb-blk-au-menu", "top: auto; left: 4px; right: 4px; width: auto; margin-top: 4px;"),
     (".wb-blk-au-menu-h", "margin: 0; padding: 6px 8px 2px;"),
+    (".wb-blk-au-menu-g", "display: flex; flex-direction: column; gap: 2px;"),  # a group of the chain menu (Requests, Chains): its options stand as the menu's do
     (".wb-blk-au-opt", "box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 32px; padding: 0 8px; border-radius: var(--pui-radius); cursor: pointer;"),
     (".wb-blk-au-opt:hover", "background-color: var(--wb-sunken);"),
     (".wb-blk-au-opt[aria-selected=\"true\"]", "background-color: var(--wb-sunken); font-weight: 600;"),
@@ -497,7 +498,9 @@ out.escape = [stopped, level.isOpen(), document.activeElement === level.button, 
 // "Any" clears the filter; opening one menu closes the other; a click outside closes it
 agent.open(); agent.menu.children[0].click();
 kind.button.click(); chain.button.click();
-out.one = [kind.isOpen(), chain.isOpen(), opts(chain).map((o) => [o[0], o[4]])];
+out.one = [kind.isOpen(), chain.isOpen(), opts(chain).map((o) => [o[0], o[1], o[4]])];
+out.groups = chain.menu.children.filter((g) => g.attrs.role === "group").map((g) => [g.attrs["aria-labelledby"] === g.children[0].attrs.id, g.children.map((k) => [k.tagName, k.attrs.role, k.textContent])]);
+out.optionIds = chain.menu.querySelectorAll("[role=option]").map((n) => n.attrs.id.split("-").pop());
 const olderButton = el.querySelector(".wb-blk-au-older");
 olderButton.click();
 (el.listeners.click || []).forEach((fn) => fn({ target: olderButton }));  // the fake document does not bubble
@@ -532,7 +535,11 @@ def test_a_filter_menu_and_its_keys(tmp_path):
     assert o["enter"] == [[["agent", "clara"]], False, True, True]
     assert o["escape"] == [True, False, True, []], "Escape closes the menu only"
     assert o["one"][0] is False and o["one"][1] is True
-    assert o["one"][2] == [["DIV", "Any chain or request"], ["P", "Requests"], ["DIV", "#12 · Add the pricing page"], ["P", "Chains"], ["DIV", "From the page, today 10:36"]]
+    # the listbox owns options and groups only: each run of options is a group named by its small muted label (APG's grouped listbox)
+    assert o["one"][2] == [["DIV", "option", "Any chain or request"], ["DIV", "group", "Requests#12 · Add the pricing page"], ["DIV", "group", "ChainsFrom the page, today 10:36"]]
+    assert o["groups"] == [[True, [["P", "presentation", "Requests"], ["DIV", "option", "#12 · Add the pricing page"]]],
+                           [True, [["P", "presentation", "Chains"], ["DIV", "option", "From the page, today 10:36"]]]]
+    assert o["optionIds"] == ["0", "1", "2"], "the options keep their indexes"
     assert o["outside"] is False
     assert o["after"] == [[["agent", "clara"], ["agent", None]], ["older", "close"]]
     assert o["level"] == [["Any level", False], ["N1", False], ["N3", True], ["N4", False]]
@@ -752,3 +759,79 @@ def test_the_gallery_section_is_its_own_module_and_fictional():
     css = (DEMO / "gallery.css").read_text(encoding="utf-8")
     for selector in (".wb-gal-au-alone", ".wb-gal-au-wide", ".wb-gal-au-room", ".wb-gal-w960", ".wb-gal-w390", ".wb-gal-au-fill", ".wb-gal-h692"):
         assert re.search(r"(?m)^" + re.escape(selector) + r" \{ ", css), selector
+
+
+# --- the review's findings (group D) ---------------------------------------------------------------------------------------------
+
+REVIEW = r"""
+import "@FAKE@";
+import { createChainView } from "@JS@/blocks/chain-view.js";
+import { createAuditView, delegationList, messageRows } from "@JS@/blocks/audit.js";
+""" + AUDIT_DATA + r"""
+const out = {};
+const kids = (n) => n.children.map((c) => (c.attrs.class || "").split(" ").filter((x) => x.startsWith("wb-blk-")).pop() || c.tagName);
+// with a filter chosen the bar stays over a read that is loading, failed or found nothing; without one, the state stands alone, as the board draws it
+const body = () => audit.el.children[audit.el.children.length - 1];
+audit.set({ state: "ready", delegations: [], options: OPTIONS, chosen: { agent: "clara" }, days: DAYS });
+const bar = body().querySelector(".wb-blk-au-filters");
+audit.set({ state: "loading", options: OPTIONS, chosen: { agent: "clara" } });
+out.loading = [kids(body()), kids(body().children[0]), body().querySelector(".wb-blk-au-filters") === bar, bar.dropped || 0];
+audit.set({ state: "empty", options: OPTIONS, chosen: { agent: "clara" } });
+out.empty = kids(body().children[0]);
+audit.set({ state: "error", options: OPTIONS, chosen: { agent: "clara" } });
+out.error = kids(body().children[0]);
+audit.set({ state: "empty", options: OPTIONS });
+out.unfiltered = kids(body());
+audit.set({ state: "loading", options: OPTIONS });
+out.first = kids(body());
+// on the phone the views are the sheet at full: the grip on top and the size after the region's name
+const grips = [];
+const chain = createChainView({ onClose: () => {}, onBack: () => {}, onRetry: () => {}, agentHref: () => "#", pathHref: () => "#", size: "full", onGrip: () => grips.push("chain") });
+chain.set({ state: "ready", back: "#13 · Write the launch post", auditHref: "#", chain: CHAIN, messages: [ASK] });
+out.chain = [chain.el.attrs["aria-label"], kids(chain.el), chain.el.children[0].attrs["aria-label"], chain.el.children[0].attrs.title];
+chain.el.children[0].click();
+chain.set({ state: "error", auditHref: "#" });
+out.chainError = chain.el.attrs["aria-label"];
+const sheet = createAuditView({ onClose: () => {}, onFilter: () => {}, onOlder: () => {}, onRetry: () => {}, onCopy: () => true, agentHref: () => "#", size: "full", onGrip: () => grips.push("audit") });
+sheet.set({ state: "loading", phone: true });
+out.audit = [sheet.el.attrs["aria-label"], kids(sheet.el), sheet.el.children[0].attrs["aria-label"]];
+sheet.el.children[0].click();
+out.grips = grips;
+out.drawer = [view.el.attrs["aria-label"], audit.el.attrs["aria-label"], audit.el.querySelectorAll(".wb-blk-tk-grip").length];
+// Copy pressed twice: "Copied" stays 2 seconds after the last press; the first press's timer does not turn it back
+const timers = [];
+const list = delegationList([DELEGATIONS[0]], { onCopy: () => true, later: (fn) => timers.push(fn), agentHref: () => "#" });
+const copy = list.querySelector(".wb-blk-au-copy");
+copy.click(); copy.click();
+timers[0]();
+out.firstTimer = copy.textContent;
+timers[1]();
+out.lastTimer = copy.textContent;
+// the first link of a row is described by the whole text only while the text is cut (measured again on focus)
+const li = messageRows([{ label: "Today", messages: [DELEGATED] }], { agentHref: () => "#" })[1].children[0];
+const link = li.querySelector(".wb-blk-name-link"), text = li.querySelector(".wb-blk-au-cut"), tip = li.querySelector(".wb-blk-au-tip");
+const described = [link.attrs["aria-describedby"] === tip.attrs.id];
+text.scrollWidth = 100; text.clientWidth = 200;
+(link.listeners.focus || []).forEach((fn) => fn({}));
+described.push(link.attrs["aria-describedby"] || null);
+text.scrollWidth = 300;
+(link.listeners.focus || []).forEach((fn) => fn({}));
+described.push(link.attrs["aria-describedby"] === tip.attrs.id);
+out.described = described;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_findings_of_the_review_filters_sheet_copy_and_description(tmp_path):
+    o = run_node(tmp_path, REVIEW)
+    assert o["loading"] == [["wb-blk-au-records"], ["wb-blk-au-filters", "wb-blk-loading"], True, 0], "the bar and its focused button stay in place"
+    assert o["empty"] == ["wb-blk-au-filters", "wb-blk-au-empty"] and o["error"] == ["wb-blk-au-filters", "wb-blk-tfail"], "the filters can be cleared"
+    assert o["unfiltered"] == ["wb-blk-au-empty"] and o["first"] == ["wb-blk-loading"]
+    assert o["chain"] == ["Messages of this chain, full", ["wb-blk-tk-grip", "wb-blk-cv-back", "wb-blk-card-head", "wb-blk-cv-body"], "Panel size, full", "Panel size, full"]
+    assert o["chainError"] == "Messages of this chain, the read failed, full"
+    assert o["audit"] == ["Messages between agents, full", ["wb-blk-tk-grip", "wb-blk-card-head", "wb-blk-au-body"], "Panel size, full"]
+    assert o["grips"] == ["chain", "audit"]
+    assert o["drawer"] == ["Messages of this chain", "Messages between agents", 0], "a computer's drawer has no grip"
+    assert o["firstTimer"] == "Copied" and o["lastTimer"] == "Copy"
+    assert o["described"] == [True, None, True]

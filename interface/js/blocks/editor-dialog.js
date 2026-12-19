@@ -1,7 +1,8 @@
 // @ts-check
 // The editor's one dialog (UB-14): leaving with unsaved changes (Cancel, Escape, "Back to the city" or a link) asks "Discard the changes to the
 // layout?". The safe answer, "Keep editing", is first, solid and holds the focus; then "Discard". Close and Escape keep editing. The focus stays inside
-// the dialog while it is open (Tab and Shift+Tab go round its three controls). The screen draws the backdrop and calls `open` and `close`.
+// the dialog while it is open (Tab and Shift+Tab go round its three controls); once it closes, the focus goes back to the control that had it before it
+// opened. The screen draws the backdrop and calls `open` and `close`.
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
@@ -41,13 +42,23 @@ export function createDiscardDialog({ onKeep, onDiscard }) {
     order[next].focus();
   });
 
+  /** @type {HTMLElement | null} the control that had the focus before the dialog opened */
+  let opener = null;
+
   /** Show the dialog and put the focus on "Keep editing". */
   function open() {
+    const active = /** @type {HTMLElement | null} */ (document.activeElement);
+    if (el.hidden) opener = active && !el.contains(active) ? active : null;
     el.hidden = false;
     keep.focus();
   }
+  /** Hide the dialog and give the focus back to the control that opened it, when it is still in the page. */
   function close_() {
+    const wasOpen = !el.hidden;
     el.hidden = true;
+    const back = opener;
+    opener = null;
+    if (wasOpen && back && back.isConnected && typeof back.focus === "function") back.focus();
   }
   return { el, open, close: close_, buttons: { close, keep, discard } };
 }

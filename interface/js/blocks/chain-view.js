@@ -9,6 +9,7 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { keepFocus, syncChildren } from "./children.js";
 import { bust } from "./bust.js";
+import { gripButton } from "./task-detail-parts.js";
 import { KIND_TONES, PROVENANCE_WORDS, STOP_WORDS, avatarName, chainFigures, markClass, resolutionWords } from "./audit-model.js";
 
 /**
@@ -142,10 +143,12 @@ export function stopLine(stop) {
 
 /**
  * The chain view as a drawer. `onBack` is called by "Back to <opener>" and by Escape when the view was opened from another drawer content; else Escape
- * calls `onClose`, like Close.
- * @param {{ onClose: () => void, onBack: () => void, onRetry: () => void, agentHref: (agent: string) => string, pathHref: (path: string) => string, agentLook?: LookOf, id?: string }} handlers
+ * calls `onClose`, like Close. `size`: null for the drawer of a computer; the sheet's size on the phone ("full"), with its grip on top and the size after
+ * the region's name.
+ * @param {{ onClose: () => void, onBack: () => void, onRetry: () => void, agentHref: (agent: string) => string, pathHref: (path: string) => string, agentLook?: LookOf, id?: string,
+ *   size?: string | null, onGrip?: () => void }} handlers
  */
-export function createChainView({ onClose, onBack, onRetry, agentHref, pathHref, agentLook, id }) {
+export function createChainView({ onClose, onBack, onRetry, agentHref, pathHref, agentLook, id, size = null, onGrip }) {
   /** @type {Links} */
   const links = { agentHref, pathHref, agentLook };
   let hasBack = false;
@@ -163,6 +166,7 @@ export function createChainView({ onClose, onBack, onRetry, agentHref, pathHref,
   const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close" }, icon("x", 16));
   close.addEventListener("click", () => onClose());
   const head = h("div", { class: "pui-card-header wb-blk-card-head" }, h("h2", { class: "wb-blk-t-title", text: "Messages of this chain" }), h("span", { class: "wb-blk-head-gap" }), close);
+  const grip = size ? gripButton(size, onGrip) : null;
 
   /**
    * @param {{ state: "ready" | "error", back?: string | null, auditHref: string, chain?: Chain, messages?: Message[] }} model
@@ -171,7 +175,8 @@ export function createChainView({ onClose, onBack, onRetry, agentHref, pathHref,
   function set({ state, back: opener = null, auditHref, chain, messages = [] }) {
     hasBack = Boolean(opener);
     backLabel.textContent = opener ? `Back to ${opener}` : "";
-    el.setAttribute("aria-label", state === "error" ? "Messages of this chain, the read failed" : "Messages of this chain");
+    const name = state === "error" ? "Messages of this chain, the read failed" : "Messages of this chain";
+    el.setAttribute("aria-label", size ? `${name}, ${size}` : name);
     const body = h("div", { class: "pui-card-content wb-blk-drawer-body wb-blk-cv-body" });
     if (state === "error") {
       const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
@@ -184,7 +189,7 @@ export function createChainView({ onClose, onBack, onRetry, agentHref, pathHref,
       body.append(messageList(messages, links));
       if (chain && chain.stop) body.append(stopLine(chain.stop));
     }
-    keepFocus(el, () => syncChildren(el, [...(opener ? [back] : []), head, body]));
+    keepFocus(el, () => syncChildren(el, [...(grip ? [grip] : []), ...(opener ? [back] : []), head, body]));
   }
   return { el, set };
 }

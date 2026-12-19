@@ -630,3 +630,61 @@ def test_the_gallery_places_the_drawer_and_the_sheet():
     assert "height: 50%;" in re.search(r"^\.wb-gal-tk-half \{ (.*) \}$", css, re.M).group(1)
     js = (INTERFACE / "demo" / "gallery.js").read_text(encoding="utf-8")
     assert js.count("gallery-task_detail.js") == 1 and js.count("UB16") == 2, "one import line and one entry"
+
+
+# --- the review's findings (group D) ---------------------------------------------------------------------------------------------
+
+REVIEW = r"""
+import "@FAKE@";
+import { createTaskDetail, taskHead } from "@JS@/blocks/task-detail.js";
+import { createDayDecisions, createDecidedCard, dayRow } from "@JS@/blocks/day-decisions.js";
+const out = {};
+// a task read without a title keeps its state and "held" badges; only a failed read drops them
+const t = createTaskDetail({ onClose: () => {}, onRetry: () => {}, onCopy: () => {} });
+const untitled = { id: "t-0415", title: null, state: "blocked", held: { reason: "Waiting for the budget.", commands: [] }, runs: [] };
+t.set({ state: "ready", task: untitled });
+const badges = () => t.el.querySelectorAll(".wb-blk-tk-state .pui-badge").map((b) => b.textContent);
+out.untitled = [t.el.querySelector(".wb-blk-tk-title").textContent, badges()];
+t.set({ state: "error", task: { id: "t-0415" } });
+out.failed = badges();
+out.alone = taskHead({ task: { id: "t-0416", state: "failed" } }).querySelectorAll(".wb-blk-tk-state .pui-badge").map((b) => b.textContent);
+// the refusal under Retry is kept while its words stay the same (a new alert node is announced again); new words are a new note
+const failed = { id: "t-0415", title: "Build the preview", state: "failed", runs: [] };
+const refused = (refusal) => t.set({ state: "ready", task: failed, retry: { permitted: true, status: "refused", refusal } });
+refused("A run of this task is in progress.");
+const note = t.el.querySelector(".wb-blk-tk-actions .wb-blk-note");
+refused("A run of this task is in progress.");
+out.retryNote = [t.el.querySelector(".wb-blk-tk-actions .wb-blk-note") === note, note.dropped || 0];
+refused("The task was removed.");
+out.retryNew = t.el.querySelector(".wb-blk-tk-actions .wb-blk-note") !== note;
+// the same for the refusal under Reopen
+const card = createDecidedCard({ onBack: () => {}, onClose: () => {}, onReopen: () => {}, agentHref: (a) => `#/p/northwind-site/agent/${a}` });
+const decided = { kind: "question", asker: "Bruno", askerState: "waiting for you", project: "Northwind site", age: "2 h", title: "Which plan is the default?",
+  outcome: "answered", agent: "Ada", agentState: "working", delegation: "pricing-reviews" };
+card.set({ card: decided, reopen: "refused", refusal: "Task 31 is running." });
+const reopenNote = card.el.querySelector(".wb-blk-note");
+card.set({ card: decided, reopen: "refused", refusal: "Task 31 is running." });
+out.reopenNote = [card.el.querySelector(".wb-blk-note") === reopenNote, reopenNote.dropped || 0];
+// a day row is described by its tooltip only while its title is cut: its name already holds the whole title
+const li = dayRow({ id: 51, kind: "review", title: "Review the pricing page copy", time: "11:40", task: "#12 · Build the pricing page" }, () => {});
+const row = li.querySelector(".wb-blk-tk-row"), title = li.querySelector(".wb-blk-tk-row-title");
+const fire = (type) => (row.listeners[type] || []).forEach((fn) => fn({}));
+const described = [row.attrs["aria-describedby"] || null];
+fire("focus"); described.push(row.attrs["aria-describedby"] || null);
+title.scrollWidth = 420; title.clientWidth = 260;
+fire("focus"); described.push(row.attrs["aria-describedby"] === li.querySelector(".wb-blk-tk-tip").attrs.id);
+title.scrollWidth = 200;
+fire("mouseenter"); described.push(row.attrs["aria-describedby"] || null);
+out.described = described;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_findings_of_the_review_state_refusals_and_descriptions(tmp_path):
+    o = run_node(tmp_path, REVIEW)
+    assert o["untitled"] == ["Task t-0415", ["blocked", "held"]], "a task read without a title keeps its state line"
+    assert o["failed"] == [] and o["alone"] == ["failed"]
+    assert o["retryNote"] == [True, 0] and o["retryNew"] is True, "the same refusal is not inserted again"
+    assert o["reopenNote"] == [True, 0]
+    assert o["described"] == [None, None, True, None], "described by the tooltip only while the title is cut"

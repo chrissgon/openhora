@@ -52,7 +52,8 @@ export function createEditorTab(handlers) {
     if (action === "leave") handlers.onLeave();
     else if (action === "ask") handlers.onAskDiscard();
   };
-  const head = createEditorHead({ onBack: leave, onTab: (key) => handlers.onTab(key), panelId });
+  // while saving nothing leaves: a tab chosen by a click or an arrow key is not passed on (the header stays drawn as the board draws it)
+  const head = createEditorHead({ onBack: leave, onTab: (key) => { if (!model || model.phase !== "saving") handlers.onTab(key); }, panelId });
   const bar = createEditorBar({ onUndo: () => handlers.onUndo(), onRedo: () => handlers.onRedo(), onCancel: leave, onSave: () => handlers.onSave() });
   const notice = createEditorNotice({ onLoad: () => handlers.onLoad(), onCopy: (command) => handlers.onCopy(command) });
   const selected = createEditorSelected({

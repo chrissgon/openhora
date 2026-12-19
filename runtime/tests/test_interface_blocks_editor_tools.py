@@ -38,7 +38,8 @@ RULES = {
     ".wb-blk-ed-sec": "display: flex; flex-direction: column; gap: 10px; padding: 12px; border-top: 1px solid var(--pui-border); min-width: 0;",  # 1110
     ".wb-blk-ed-row2": "display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;",  # 1114
     ".wb-blk-ed-reason": "margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted);",  # 1116
-    ".wb-blk-ed-reason.is-error": "color: var(--pui-error-ink, var(--pui-error));",  # 1117 (the vendored library has no ink token yet: OPEN-4)
+    ".wb-blk-ed-reason.is-error": "color: var(--pui-error-ink, var(--wb-ink-error));",  # 1117 (the vendored library has no ink token yet: OPEN-4; the fallback is the error ink of every block)
+    ".wb-blk-ed-fld > small.is-error": "color: var(--pui-error-ink, var(--wb-ink-error));",
     ".wb-blk-ed-items": "display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;",  # 1123
     ".wb-blk-ed-item": "box-sizing: border-box; height: auto; min-height: 112px; min-width: 0; padding: 8px 6px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; white-space: normal; text-align: center;",  # 1124
     ".wb-blk-ed-item-miss": "box-sizing: border-box; height: 84px; width: 100%; display: flex; align-items: center; justify-content: center; padding: 4px; border: 1px dashed var(--pui-border); border-radius: var(--pui-radius); color: var(--pui-text-muted); font-size: 11px; line-height: 1.3; text-align: center;",  # 1127
@@ -70,7 +71,8 @@ def test_the_section_is_one_line_rules_in_the_namespace_with_no_colour_literal()
         for part in line.split(" {", 1)[0].split(","):
             assert part.strip().startswith(".wb-blk-ed-"), part
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|url\(", section)
-    assert "--wb-ink-" not in section, "the ink tokens are the library's (--pui-*-ink)"
+    # the ink tokens are the library's (--pui-*-ink); the page's ink is only their fallback, as in every other block
+    assert section.count("--wb-ink-") == len(re.findall(r"var\(--pui-[a-z]+-ink, var\(--wb-ink-[a-z]+\)\)", section))
     selectors = [ln.split(" {", 1)[0] for ln in lines]
     assert len(selectors) == len(set(selectors)), "each selector once"
 
@@ -712,3 +714,88 @@ def test_the_gallery_module_is_fictional_and_wired_by_one_import_and_one_call():
     assert gallery.count("gallery-editor_tools.js") == 1 and gallery.count("EDITOR_TOOLS") == 2 and "  EDITOR_TOOLS,\n" in gallery
     people = set(re.findall(r"\b(Ada|Bruno|Clara|Dana|Northwind)\b", text))
     assert people <= {"Ada", "Bruno", "Northwind"}
+
+
+# --- the review's findings (group D) ---------------------------------------------------------------------------------------------
+
+REVIEW = r"""
+import "@FAKE@";
+import { createDiscardDialog } from "@JS@/blocks/editor-dialog.js";
+import { createEditorTab } from "@JS@/blocks/editor-tab.js";
+import { createEditorNotice } from "@JS@/blocks/editor-notice.js";
+import { numberField } from "@JS@/blocks/editor-fields.js";
+import { createEditorCatalog } from "@JS@/blocks/editor-catalog.js";
+const out = {};
+// the discard dialog gives the focus back to the control that opened it, once it closes
+const opener = document.createElement("button");
+opener.focus();
+const d = createDiscardDialog({ onKeep: () => d.close(), onDiscard: () => {} });
+d.open();
+out.inside = document.activeElement === d.buttons.keep;
+d.buttons.keep.click();
+out.back = [d.el.hidden, document.activeElement === opener];
+d.open();
+d.el.listeners.keydown.forEach((fn) => fn({ key: "Escape", preventDefault() {}, stopPropagation() {} }));
+out.escBack = document.activeElement === opener;
+// while saving, a tab chosen by a click or an arrow key is not passed on; the header stays drawn enabled, as the board draws it
+const calls = [];
+const names = ["onLeave", "onAskDiscard", "onTab", "onUndo", "onRedo", "onSave", "onLoad", "onCopy", "onStopPlacing", "onMove", "onRotate", "onColour", "onRemove", "onPlace",
+  "onSearch", "onCategory", "onPick", "onFloorKind", "onFloorColour", "onPaint", "onWallColour", "onSize", "onSlot"];
+const t = createEditorTab(Object.fromEntries(names.map((n) => [n, (...a) => calls.push([n, ...a])])));
+const room = { name: "Engineering", floorKind: "Marble", floorColour: "#C9D1DC", paint: false, wallColour: "#EEF1F4", width: 16, depth: 12, slot: "4", slots: [{ value: "4", label: "Slot 4 (Engineering)" }] };
+const base = { phase: "saving", undo: 1, redo: 0, notice: null, selected: { mode: "none" }, catalog: { pieces: [], query: "", category: "All categories" }, room };
+const arrow = () => t.parts.head.el.querySelector(".wb-blk-ed-tabs").listeners.keydown.forEach((fn) => fn({ key: "ArrowLeft", preventDefault() {} }));
+t.set(base);
+t.parts.head.tabs[0].click(); arrow();
+out.savingTabs = [calls.filter((c) => c[0] === "onTab").length, t.parts.head.tabs[0].disabled];
+t.set({ ...base, phase: "dirty" });
+t.parts.head.tabs[0].click();
+out.dirtyTabs = calls.filter((c) => c[0] === "onTab");
+// the same notice set again keeps its alert node: it is not announced again; another notice is
+const n = createEditorNotice({ onLoad: () => {}, onCopy: () => {} });
+n.set({ kind: "changed" });
+const alert = n.el.children[0];
+n.set({ kind: "changed" });
+out.sameAlert = [n.el.children[0] === alert, alert.dropped || 0];
+n.set({ kind: "base" });
+out.otherAlert = n.el.children[0] !== alert && n.el.children[0].attrs.role === "alert";
+n.set(null); n.set({ kind: "changed" });
+out.again = n.el.children[0] !== alert && !n.el.hidden;
+// an emptied number field sends nothing and shows the value it was given again; a number is sent rounded
+const sent = [];
+const f = numberField("Width", (v) => sent.push(v));
+f.set({ value: 16 });
+for (const typed of ["", "  ", "12.6"]) { f.input.value = typed; f.input.listeners.change.forEach((fn) => fn({})); }
+out.field = [sent, f.input.value];
+f.input.value = ""; f.input.listeners.change.forEach((fn) => fn({}));
+out.restored = f.input.value;
+// a tile is drawn again when the piece's art, its exported flag or its name changes under the same id
+const c = createEditorCatalog({ onSearch: () => {}, onCategory: () => {}, onPick: () => {} });
+const desk = { id: "desk", name: "Desk", category: "Desks and seats", w: 2, h: 1, exported: false };
+c.set({ pieces: [desk], query: "", category: "All categories" });
+const first = c.parts.items.children[0];
+out.missing = [first.textContent, first.disabled];
+c.set({ pieces: [desk], query: "", category: "All categories", placingId: "desk" });
+out.kept = c.parts.items.children[0] === first;
+c.set({ pieces: [{ ...desk, exported: true, art: "blob:desk" }], query: "", category: "All categories" });
+const drawn = c.parts.items.children[0];
+out.art = [drawn !== first, drawn.querySelector("img") ? drawn.querySelector("img").attrs.src : null, drawn.disabled];
+c.set({ pieces: [{ ...desk, exported: true, art: "blob:desk", name: "Standing desk" }], query: "", category: "All categories" });
+out.renamed = c.parts.items.children[0].textContent;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_findings_of_the_review_focus_saving_notices_fields_and_tiles(tmp_path):
+    o = run_node(tmp_path, REVIEW)
+    assert o["inside"] is True and o["back"] == [True, True], "Keep editing closes the dialog and gives the focus back to its opener"
+    assert o["escBack"] is True, "Escape too"
+    assert o["savingTabs"] == [0, False], "while saving no tab is passed on; the header stays drawn enabled, as the board draws it"
+    assert o["dirtyTabs"] == [["onTab", "rooms"]]
+    assert o["sameAlert"] == [True, 0], "the same notice is not inserted again (a new alert node is announced again)"
+    assert o["otherAlert"] is True and o["again"] is True
+    assert o["field"] == [[13], "12.6"] and o["restored"] == "16", "an emptied field sends nothing (Number('') is 0) and shows the given value again"
+    assert o["missing"] == ["No picture yetDesk", True] and o["kept"] is True
+    assert o["art"] == [True, "blob:desk", False], "art that arrives on a later read is drawn"
+    assert o["renamed"] == "Standing desk"
