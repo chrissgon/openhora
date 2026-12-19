@@ -112,7 +112,7 @@ console.log(JSON.stringify({ open, calls, keyBack: keyBack.length, closed, reope
 def test_the_timelapse_draws_its_boards_and_its_controls_call_their_handlers(tmp_path):
     out = node(tmp_path, PROBE)
     o = out["open"]
-    assert o["deskCls"] == "wb-scr-desk has-follow has-panel is-panel-open", "the replay's panel is the bottom panel; the list and the rail stand above it"
+    assert o["deskCls"] == "wb-scr-desk has-follow wb-scr-11-desk has-panel is-panel-open", "the replay's panel is the bottom panel; the list and the rail stand above it"
     assert o["kids"][0] == "wb-scr-world" and o["kids"][-2:] == ["wb-scr-panel wb-scr-11-panel", "wb-scr-overlay"]
     assert o["world"] == ["ground is-desk", "wb-blk wb-blk-rp-tint", "wb-scr-11-badge"], "the tint and the badge over the world only"
     assert o["badge"] == "Replay 09:30"
@@ -134,7 +134,7 @@ def test_the_timelapse_draws_its_boards_and_its_controls_call_their_handlers(tmp
     assert ["tab", "team"] in out["calls"] and ["tab", "replay"] not in out["calls"], "Feed and Team end the replay; Replay is the tab already"
     assert out["calls"].count(["back"]) == 2, "Escape ends the replay as Back to live does"
     c = out["closed"]
-    assert c["deskCls"] == "wb-scr-desk has-follow has-panel"
+    assert c["deskCls"] == "wb-scr-desk has-follow wb-scr-11-desk has-panel"
     assert c["card"] == ["pui-card wb-scr-11-card", "Replay, closed"] and c["tabs"] == [["Feed", "false"], ["Team", "false"], ["Replay", "true"]]
     assert c["mini"] and c["noTrack"], "closed: the tabs and the mini player, no day, speeds or track"
     assert c["handle"] == ["Show the feed", "false"]
@@ -175,6 +175,107 @@ def test_the_demo_returns_the_four_frames_with_the_boards_words(tmp_path):
     assert out["paused"], "pause turns the button into Play"
 
 
+KEEPS = r"""
+import "@FAKE@";
+import { createScreen } from "@JS@/screens/timelapse.js";
+import { frames, REPLAY } from "@DEMO@/screen-timelapse.js";
+import { agentLook, dressDesk } from "@DEMO@/screens-data.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const q = (root, sel) => root.querySelector(sel);
+const all = (root, sel) => Array.from(root.querySelectorAll(sel));
+const named = (root, name) => all(root, "button").find((b) => b.attrs["aria-label"] === name || b.textContent === name);
+const calls = [];
+const log = (name) => (...args) => calls.push([name, ...args]);
+const handlers = { onBack: log("back"), onView: log("view") };
+
+// the computer: a plain set (a tick of the clock, a control) takes no node of the panel out of the page, so the focus stays where the person put it
+const desk = createScreen({ layout: "desk", backdrop, handlers, agentLook });
+dressDesk(desk.frame);
+desk.set({ view: "open", replay: REPLAY });
+const panel = q(desk.el, ".wb-scr-11-panel");
+const card = panel.children[0], handle = panel.children[1];
+const kept = [card, ...card.children, handle];
+const before = kept.map((n) => n.dropped || 0);
+named(card, "Pause").focus();
+for (const minute of [571, 572, 573]) desk.set({ view: "open", replay: { ...REPLAY, minute } });
+desk.set({ view: "open", replay: { ...REPLAY, minute: 574, playback: "paused", speed: 60 } });
+const deskKeeps = { dropped: kept.map((n, i) => (n.dropped || 0) - before[i]), same: panel.children[1] === handle && card.children[0] === kept[1],
+  badge: q(desk.el, ".wb-scr-11-badge").textContent };
+// the handle still closes the panel; the new handle keeps the focus
+handle.focus();
+handle.click();
+const closedHandle = panel.children[1];
+const afterToggle = { focused: document.activeElement === closedHandle, expanded: closedHandle.attrs["aria-expanded"], kids: panel.children.length };
+
+// Escape: an Escape the top bar closed a popover with, or one a part marked handled, is not the replay's
+const esc = (target, extra = {}) => desk.el.listeners.keydown.forEach((fn) => fn({ key: "Escape", target, defaultPrevented: false, ...extra }));
+esc(desk.frame.top.el.children[1]);
+esc(desk.frame.top.el);
+esc(card, { defaultPrevented: true });
+const escTop = calls.filter((c) => c[0] === "back").length;
+esc(card);
+const escCard = calls.filter((c) => c[0] === "back").length;
+
+// the phone: where the person puts the sheet stays where it is through the next set
+const mark = calls.length;
+const phone = createScreen({ layout: "phone", backdrop, handlers, agentLook });
+phone.set({ view: "open", replay: REPLAY });
+const sheet = phone.frame.shell.sheet;
+sheet.setPosition("collapsed");   // the grip, a drag or Escape
+phone.set({ view: "open", replay: { ...REPLAY, minute: 571 } });
+const afterGrip = sheet.position();
+const viewCalls = calls.slice(mark).filter((c) => c[0] === "view");
+phone.set({ view: "closed", replay: { ...REPLAY, minute: 572 } });
+const line = q(phone.el, ".wb-scr-11-head.is-line");
+line.listeners.click.forEach((fn) => fn({ target: line }));
+const tapped = sheet.position();
+const viewAfterTap = calls.filter((c) => c[0] === "view").slice(-1)[0];
+
+// the demo's phone frames, which hand back the model they are told
+const drawn = frames({ backdrop });
+const mini = drawn["s11-p-mini"].el;
+const miniSheet = q(mini, ".wb-blk-psheet");
+const miniLine = q(mini, ".wb-scr-11-head.is-line");
+miniLine.listeners.click.forEach((fn) => fn({ target: miniLine }));
+const miniTapped = miniSheet.classList.contains("is-half");
+named(mini, "Pause").click();
+const miniAfterPause = miniSheet.classList.contains("is-half");
+const half = drawn["s11-p"].el;
+const halfSheet = q(half, ".wb-blk-psheet");
+halfSheet.listeners.keydown.forEach((fn) => fn({ key: "Escape", target: halfSheet, stopPropagation() {}, preventDefault() {} }));
+const halfDown = halfSheet.classList.contains("is-half");
+named(half, "Pause").click();
+const halfAfterPause = halfSheet.classList.contains("is-half");
+console.log(JSON.stringify({ deskKeeps, afterToggle, escTop, escCard, afterGrip, viewCalls, tapped, viewAfterTap, miniTapped, miniAfterPause, halfDown, halfAfterPause }));
+"""
+
+
+@needs_node
+def test_a_plain_set_leaves_the_panel_in_place_so_the_keyboard_keeps_its_focus(tmp_path):
+    out = node(tmp_path, KEEPS)
+    k = out["deskKeeps"]
+    assert k["dropped"] == [0, 0, 0, 0], "the card, its head, the replay's body and the handle stay in the page through every set"
+    assert k["same"] and k["badge"] == "Replay 09:34"
+    assert out["afterToggle"] == {"focused": True, "expanded": "false", "kids": 2}, "the handle still toggles the view and keeps the focus"
+
+
+@needs_node
+def test_an_escape_the_top_bar_or_a_part_handled_does_not_end_the_replay(tmp_path):
+    out = node(tmp_path, KEEPS)
+    assert out["escTop"] == 0, "an Escape from the top bar closes its popover; one marked handled is not the replay's"
+    assert out["escCard"] == 1, "an Escape anywhere else ends the replay"
+
+
+@needs_node
+def test_on_the_phone_the_sheet_stays_where_the_person_put_it(tmp_path):
+    out = node(tmp_path, KEEPS)
+    assert out["afterGrip"] == "collapsed" and out["viewCalls"] == [["view", "closed"]], \
+        "the sheet brought down by the person stays down on the next set, and the caller is told"
+    assert out["tapped"] == "half" and out["viewAfterTap"] == ["view", "open"], "a tap on the line opens the sheet and tells the caller"
+    assert out["miniTapped"] and out["miniAfterPause"], "opened from the mini player's line, the sheet stays at half when the replay is paused"
+    assert not out["halfDown"] and not out["halfAfterPause"], "brought down with Escape, the sheet stays down when the replay is paused"
+
+
 def section() -> str:
     text = CSS.read_text(encoding="utf-8")
     return text.split("/* --- SCREEN-11 Timelapse --- */\n", 1)[1].split("/* --- SCREEN-12", 1)[0]
@@ -188,6 +289,12 @@ def test_its_section_of_the_stylesheet_is_one_line_rules_in_its_namespace_with_t
         for selector in line.split(" {", 1)[0].split(","):
             assert ".wb-scr-11-" in selector, selector
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(|wb-blk", line), line
+
+
+def test_the_open_panel_stands_at_the_boards_height_and_the_tabs_ring_sits_inside():
+    body = section()
+    assert ".wb-scr-desk.wb-scr-11-desk { --wb-scr-feed-h: 208px; }" in body, "board s11-c pins the open replay panel at 208 px"
+    assert ".wb-scr-11-head > :first-child > :focus-visible { outline-offset: -2px; }" in body, "the tab's focus ring sits as the feed's does"
 
 
 def test_the_screen_composes_the_blocks_and_copies_none():

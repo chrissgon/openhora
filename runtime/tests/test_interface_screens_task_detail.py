@@ -227,3 +227,59 @@ def test_its_section_of_the_stylesheet_is_present_in_its_namespace_with_tokens_o
         assert re.fullmatch(r"[^{}]+ \{ [^{}]* \}", line), f"one rule per line: {line!r}"
         assert all(".wb-scr-08-" in s for s in line.split(" {", 1)[0].split(",")), line
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(|\.wb-blk", line), line
+
+
+# --- where the focus goes when the detail closes (UB-17: Escape closes it and the focus returns to the feed's line) -----------------
+
+FOCUS = r"""
+import "@FAKE@";
+import { createScreen } from "@JS@/screens/task_detail.js";
+import { TASK } from "@DEMO@/screen-task_detail.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+import { dressDesk } from "@DEMO@/screens-data.js";
+const handlers = { detail: {} };
+const closeOf = (el) => el.querySelector(".wb-blk-icon-sm");
+const esc = (el) => el.listeners.keydown.forEach((fn) => fn({ key: "Escape", target: el, preventDefault() {}, stopPropagation() {} }));
+
+// the computer: Close gives the focus back to what opened the drawer; with nothing to go back to, Escape gives it to the feed's selected tab
+const desk = createScreen({ layout: "desk", backdrop, handlers });
+const frame = desk.frame;
+dressDesk(frame);
+const opener = [...frame.top.el.walk()].find((n) => n.tagName === "BUTTON");
+opener.focus();
+desk.set({ detail: { kind: "task", state: "ready", task: TASK } });
+const drawer = () => frame.overlay.children[0];
+closeOf(drawer()).focus();
+closeOf(drawer()).click();
+const toOpener = { opener: document.activeElement === opener, inDrawer: frame.overlay.contains(document.activeElement), hidden: frame.overlay.hidden };
+document.activeElement = null;
+desk.set({ detail: { kind: "task", state: "ready", task: TASK } });
+const shown = drawer();
+closeOf(shown).focus();
+esc(shown);
+const tab = frame.panel.tabs.tabs.find((t) => t.attrs["aria-selected"] === "true") || frame.panel.tabs.tabs[0];
+const toFeed = { tab: document.activeElement === tab, tabText: document.activeElement && document.activeElement.textContent, hidden: frame.overlay.hidden };
+
+// the phone: Close and Escape put the sheet down and the focus on its handle, never left on a button in the hidden body
+const phone = createScreen({ layout: "phone", backdrop, handlers });
+const sheet = phone.frame.shell.sheet;
+phone.set({ detail: { kind: "task", state: "ready", task: TASK } });
+closeOf(sheet.content().el).focus();
+closeOf(sheet.content().el).click();
+const phoneClose = { grip: document.activeElement === sheet.grip, position: sheet.position() };
+phone.set({ detail: { kind: "task", state: "ready", task: TASK } });
+const body = sheet.content().el;
+closeOf(body).focus();
+esc(body);
+const phoneEsc = { grip: document.activeElement === sheet.grip, position: sheet.position() };
+console.log(JSON.stringify({ toOpener, toFeed, phoneClose, phoneEsc }));
+"""
+
+
+@needs_node
+def test_closing_the_detail_never_leaves_the_focus_on_the_page_body_or_in_a_hidden_sheet(tmp_path):
+    out = node(tmp_path, FOCUS)
+    assert out["toOpener"] == {"opener": True, "inDrawer": False, "hidden": True}, "Close gives the focus back to what opened the drawer"
+    assert out["toFeed"]["tab"] and out["toFeed"]["hidden"], "with no opener, the focus goes to the feed's selected tab"
+    assert out["phoneClose"] == {"grip": True, "position": "collapsed"}, "Close puts the sheet down and the focus on its handle"
+    assert out["phoneEsc"] == {"grip": True, "position": "collapsed"}, "Escape too"

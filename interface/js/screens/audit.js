@@ -96,8 +96,14 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     if (handlers.onFilter) handlers.onFilter(chosen, routeOf(model.project, chosen));
   }
 
-  // the view's Close and Escape: on the phone they put the sheet down, which tells the screen once (the sheet's own Escape then finds it collapsed)
-  const closeView = () => { if (phone && frame) /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.close(); else onClose(); };
+  // the view's Close and Escape: on the phone they put the sheet down, which tells the screen once (the sheet's own Escape then finds it collapsed), and the
+  // focus goes to the sheet's handle rather than stay on a button in the hidden body
+  const closeView = () => {
+    if (!phone || !frame) { onClose(); return; }
+    const sheet = /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet;
+    sheet.close();
+    sheet.grip.focus({ preventScroll: true });
+  };
 
   const view = createAuditView({
     onClose: () => closeView(),

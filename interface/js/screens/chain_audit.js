@@ -37,6 +37,35 @@ const none = () => {};
 const nowhere = () => "#";
 
 /**
+ * The drawer leaves the computer frame. When it held the focus, the focus goes back to what opened it, else to the feed's selected tab (UB-17: Escape closes
+ * it and the focus returns to the feed's line), else to the frame itself, never to the page's body.
+ * @param {ReturnType<typeof createDesktopFrame>} frame
+ * @param {HTMLElement | null} opener
+ */
+function focusBack(frame, opener) {
+  const at = document.activeElement;
+  if (!at || !frame.overlay.contains(at)) return;
+  const usable = (/** @type {HTMLElement | null | undefined} */ node) => Boolean(node) && frame.el.contains(/** @type {Node} */ (node)) && !frame.overlay.contains(/** @type {Node} */ (node));
+  const tabs = frame.panel && !frame.el.classList.contains("is-panel-hidden") ? frame.panel.tabs.tabs : [];
+  const tab = tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0];
+  /** @type {HTMLElement} */
+  let target = frame.el;
+  if (usable(opener)) target = /** @type {HTMLElement} */ (opener);
+  else if (usable(tab)) target = tab;
+  else frame.el.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+}
+
+/**
+ * What has the focus as a drawer opens, when it is in the frame and not in the drawer place: where the focus goes back when the drawer closes.
+ * @param {ReturnType<typeof createDesktopFrame>} frame
+ */
+function openerIn(frame) {
+  const at = /** @type {HTMLElement | null} */ (document.activeElement);
+  return at && frame.el.contains(at) && !frame.overlay.contains(at) ? at : null;
+}
+
+/**
  * Build SCREEN-9 in one layout. The frame's parts are the board's: on the computer every part of the chrome, the bottom panel closed; on the phone the shell
  * with the follow bar, the agents' row and the feed's line, and no toast (the phone boards draw none).
  * @param {{ layout: "desk" | "phone", backdrop: Backdrop, handlers?: ScreenHandlers, agentLook?: LookOf }} options
@@ -86,15 +115,21 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     frame.el.classList.add("wb-scr-09");
     const show = () => frame.shell.sheet.open({ el: view.el, name: SHEET_NAME, kind: "list" });
     const hide = () => frame.shell.sheet.close();
-    // Close brings the sheet down; the sheet's close, however it comes (Close, its handle, a drag, Escape), reaches onSheetClose above, which tells the caller once
-    close = () => { if (shown) hide(); else chainOn.onClose(); };
+    // Close brings the sheet down and puts the focus on its handle; the sheet's close, however it comes (Close, its handle, a drag, Escape), reaches
+    // onSheetClose above, which tells the caller once
+    close = () => {
+      if (shown) hide(); else chainOn.onClose();
+      frame.shell.sheet.grip.focus({ preventScroll: true });
+    };
     return { el: frame.el, frame, view, set: setter(show, hide) };
   }
 
   const frame = createDesktopFrame({ backdrop, agentLook, handlers });
   frame.el.classList.add("wb-scr-09");
-  const show = () => frame.setOverlay(view.el, "drawer");
-  const hide = () => frame.setOverlay(null);
+  /** @type {HTMLElement | null} */
+  let opener = null;
+  const show = () => { opener = openerIn(frame); frame.setOverlay(view.el, "drawer"); };
+  const hide = () => { focusBack(frame, opener); frame.setOverlay(null); };
   close = () => {
     shown = false;
     hide();
