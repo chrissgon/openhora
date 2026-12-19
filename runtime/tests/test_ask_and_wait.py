@@ -1,5 +1,5 @@
 """Tests of the step kind `ask-and-wait` and the Friday numbers flow (package PB24: runtime/step_ask_and_wait.py, runtime/ask_document.py, runtime/ops_reply.py, the reply stop of
-runtime/steps.py, `ops_steps.lapse_waits`, the store's `pending_lapse`, flows/social-numbers.json). The ledger and the chats are stand-ins, the clock is the test's, every name is invented
+runtime/steps.py, `ops_runs._lapse_waits`, the store's `pending_lapse`, flows/social-numbers.json). The ledger and the chats are stand-ins, the clock is the test's, every name is invented
 (Northwind), and no model, platform or provider is called.
 
 What is held, by the issue's own cases: AC-19 (the message lists the past seven days' posts and asks for the numbers, never a screenshot), AC-20 (the typed answer and the CSV a listed sender
@@ -27,6 +27,7 @@ lab = st.load("lab")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
 ops_steps = st.load("ops_steps")
+ops_runs = st.load("ops_runs")
 ops_reply = st.load("ops_reply")
 ops_seams = st.load("ops_step_seams")
 ask_document = st.load("ask_document")
@@ -88,6 +89,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(ops_seams, "services", lambda ctx: {**real_services(ctx), "published_posts": ledger, "notice": notice})
     monkeypatch.setattr(ops_steps, "_now", lambda: clock["now"])
     monkeypatch.setattr(ops_reply, "_now", lambda: clock["now"])
+    monkeypatch.setattr(ops_runs, "_now_iso", lambda: clock["now"])
     yield {**built, "path": str(project), "tmp": tmp_path, "ledger": ledger, "notice": notice, "clock": clock}
 
 
@@ -121,7 +123,7 @@ def run(world, task, at=None):
 
 def tick(world, at):
     world["clock"]["now"] = at
-    return ops_steps.lapse_waits(ctx_of(world))
+    return ops_runs._lapse_waits(ctx_of(world))
 
 
 def state_of(world, task):
@@ -315,7 +317,7 @@ def tree_text(root, skip=()):
                 continue
 
 
-def test_ac20_no_file_written_by_this_item_holds_a_number_from_the_answer(world):
+def test_limit_87_an_answer_to_a_reply_question_is_kept_only_with_its_decision_and_reaches_a_model_only_as_the_next_tasks_request_text(world):
     state_file = Path(world["path"], "docs", "workbench", "state.md")
     before = state_file.read_bytes()
     keys = add_flow(world)

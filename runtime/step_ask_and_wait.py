@@ -10,7 +10,7 @@ A reply ends the wait and is the input of the task that depends on this one (run
           and records how many, never which: the window (`since`, `until`) and two counts.
   reply   a reply stop (runtime/steps.py): the question is one decision on the task, a card on every listed chat, with the posts, the account's numbers and how to send them
           (typed, a CSV file or a spreadsheet; never a screenshot). Any non-empty answer ends the stop. A question nobody answers lapses by code after 24 hours
-          (`ops_steps.lapse_waits`), and the next run asks once more with a reminder line before the question; a second lapse ends the stop unanswered. The answer is the decision's,
+          (`ops_runs._lapse_waits`), and the next run asks once more with a reminder line before the question; a second lapse ends the stop unanswered. The answer is the decision's,
           kept in the store alone: this step's result holds `answered`, the decision's id, the number of questions asked and the time of the first.
   close   when the reply ended answered, the step is done. When it ended unanswered, the `notice` service tells the listed chats "no numbers this week" and the task ends
           `failed` with the code `no_reply`, so that the task after it never starts (the zero-slot precedent of `topics-card`); the failure is a closed word, and R25 will

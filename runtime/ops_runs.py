@@ -902,9 +902,24 @@ def _fire_routines(ctx: dict) -> list:
 
 
 def _lapse_waits(ctx: dict) -> list:
-    """The reply questions whose time has passed (runtime/ops_steps.py `lapse_waits`). A failure is recorded as a line, never raised."""
+    """The reply questions (runtime/steps.py `reply`) whose `lapse_at` has passed, resolved `lapsed` by code (store pending_lapse), so that their task runs again: it asks
+    once more or ends its stop (PB24). Returns the ids lapsed; a question a person answered meanwhile is skipped. A failure is recorded as a line, never raised."""
     try:
-        return importlib.import_module("ops_steps").lapse_waits(ctx)
+        now = _now_iso()
+        due = datetime.datetime.fromisoformat(now)
+        lapsed = []
+        for item in core._stored(ctx, ctx["store"].pending_list, "open"):
+            payload = item.get("payload") or {}
+            if item.get("kind") != "question" or payload.get("reply") is not True or not isinstance(payload.get("lapse_at"), str):
+                continue
+            try:
+                if datetime.datetime.fromisoformat(payload["lapse_at"]) > due:
+                    continue
+                core._stored(ctx, ctx["store"].pending_lapse, item["id"], now=now)
+            except (ValueError, core.OpsError):
+                continue
+            lapsed.append(item["id"])
+        return lapsed
     except Exception as e:
         return [{"error": f"{type(e).__name__}: {e}"[:300]}]
 
