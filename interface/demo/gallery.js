@@ -24,6 +24,7 @@ import { EDITOR_TOOLS } from "./gallery-editor_tools.js";
 import { drawDecisionCard } from "./gallery-decision_card.js";
 import { UB16 } from "./gallery-task_detail.js";
 import { AUDIT_BLOCK } from "./gallery-audit.js";
+import { PHONE_SHELL_BLOCK } from "./gallery-phone_shell.js";
 import { UB20 } from "./gallery-demo_frame.js";
 
 /** One state: a figure with its caption and the block inside an element of class wb-blk. */
@@ -302,6 +303,7 @@ const BLOCKS = [
 ];
 BLOCKS.push(EDITOR_TOOLS);
 BLOCKS.push(AUDIT_BLOCK);
+BLOCKS.push(PHONE_SHELL_BLOCK);
 BLOCKS.push(UB20);
 
 export function buildGallery(root) {

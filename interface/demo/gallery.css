@@ -209,6 +209,24 @@
 .wb-gal-tk-pbar { top: 8px; left: 8px; right: 8px; height: 52px; }
 .wb-gal-tk-prow { right: var(--wb-edge); bottom: calc(50% + var(--wb-edge)); width: 200px; height: 46px; }
 .wb-gal-tk-half { flex: none; height: 50%; }
+.wb-gal-pgrid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
+.wb-gal-pgrid > .wb-gal-cell { width: min-content; max-width: 100%; }
+.wb-gal-palone { position: relative; box-sizing: border-box; width: 390px; height: 68px; }
+.wb-gal-palone.is-auto { height: auto; }
+.wb-gal-palone.is-pad { padding: 0 8px; }
+.wb-gal-palone.is-w358 { width: 358px; }
+.wb-gal-top8 { top: 8px; }
+.wb-gal-pframe { position: relative; box-sizing: border-box; width: 390px; height: 760px; overflow: hidden; outline: 1px solid var(--pui-border); }
+.wb-gal-pframe.is-land { width: 800px; height: 360px; }
+.wb-gal-pground { position: absolute; inset: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 140px 24px 72px; background-color: var(--pui-bg-emphasis); }
+.wb-gal-pground-label { font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); text-align: center; }
+.wb-gal-slot { box-sizing: border-box; display: flex; min-width: 0; padding: 4px; }
+.wb-gal-slot > span { flex: 1 1 auto; box-sizing: border-box; min-width: 0; padding: 8px 10px; border: 1px dashed var(--pui-muted); border-radius: var(--pui-radius); background-color: var(--wb-raised); font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); overflow: hidden; }
+.wb-gal-slot.is-line > span { min-height: 58px; }
+.wb-gal-slot.is-rail { padding: 0; }
+.wb-gal-slot.is-rail > span { width: 180px; height: 44px; display: flex; align-items: center; padding: 0 8px; }
+.wb-gal-needs { box-sizing: border-box; width: 320px; padding: 12px; border: 1px dashed var(--pui-muted); border-radius: var(--pui-radius); font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
+.wb-gal-cell .is-focus.is-inset { outline-offset: -2px; }
 /* UB-20 demo copy frame: the ribbon alone on a band of ground, the 900 px computer frame and the 390 x 760 px phone frame around ground stand-ins of the other blocks' screens */
 .wb-gal-dm-alone { box-sizing: border-box; max-width: 100%; padding-bottom: 16px; overflow: hidden; border-radius: var(--pui-radius); background-color: var(--wb-ground); }
 .wb-gal-dm-w900 { width: 900px; max-width: 100%; }

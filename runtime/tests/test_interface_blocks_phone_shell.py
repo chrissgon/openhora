@@ -1,0 +1,500 @@
+"""Tests of the phone shell block (UB-19 and UB-19b): the icon bar with its list of projects, the spend-today row and the meters, the bottom sheet's three
+positions, its handle, keys and drag, the shell's places, its full and dimmed states and its notice, the entry gate, its rules and its section of the gallery.
+Offline: Node and the shared fake document, and the stylesheet's text.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_blocks_phone_shell.py
+"""
+from __future__ import annotations
+
+import re
+
+from test_interface_blocks import BLOCKS, CSS, EXPECTED_STATES, INTERFACE, declarations, needs_node, rule, run_node, strip_comments
+
+MODULES = ["phone-bar.js", "phone-sheet.js", "phone-shell.js", "phone-spend.js"]
+
+# Every rule of the UB-19 section, in order. The canvas's rules each stands for: openhora-bridge.css 1031-1033, 1070-1073, 1532-1592, 1776-1779, 1802-1803,
+# 1916-1934, 1992-2022, 2068.
+RULES = [
+    ".wb-blk-phone", ".wb-blk-pstand", ".wb-blk-pworld", ".wb-blk-pbar", ".wb-blk-pbar > .pui-btn", ".wb-blk-pbar > .wb-blk-pname", ".wb-blk-pname-text",
+    ".wb-blk-pplist", '.wb-blk-pplist [role="listbox"]', ".wb-blk-pplist .wb-blk-opt", ".wb-blk-pplist .wb-blk-opt-gap",
+    ".wb-blk-pspend", ".wb-blk-pspend-btn", ".wb-blk-pspend-line", ".wb-blk-pspend-total", ".wb-blk-pspend-worst", ".wb-blk-pspend-name", ".wb-blk-pspend-pct",
+    ".wb-blk-pspend-btn > .wb-blk-meter-track", ".wb-blk-ptop", ".wb-blk-pnotice", ".wb-blk-pcommand", ".wb-blk-pcommand-code", ".wb-blk-pcopy",
+    ".wb-blk-pdrawer", ".wb-blk-pdrawer > *", ".wb-blk-prail", ".wb-blk-pzoom", ".wb-blk-pzoom .pui-btn", ".wb-blk-pzoom .pui-btn::before",
+    ".wb-blk-ptoasts", ".wb-blk-ptoasts > *", ".wb-blk-psheet", ".wb-blk-psheet.is-half", ".wb-blk-psheet.is-full", ".wb-blk-psheet.is-drag",
+    ".wb-blk-grip", ".wb-blk-grip::before", ".wb-blk-grip-bar", ".wb-blk-psheet-line", ".wb-blk-psheet-body", ".wb-blk-psheet-body > *",
+    ".wb-blk-pmeters", ".wb-blk-pmeters-body",
+    ".wb-blk-phone.is-sheet-full .wb-blk-pspend, .wb-blk-phone.is-sheet-full .wb-blk-pzoom, .wb-blk-phone.is-sheet-full .wb-blk-ptoasts, .wb-blk-phone.is-sheet-full .wb-blk-prail",
+    ".wb-blk-phone.is-dragging .wb-blk-pzoom, .wb-blk-phone.is-dragging .wb-blk-prail",
+    ".wb-blk-phone.is-dim .wb-blk-pworld, .wb-blk-phone.is-dim .wb-blk-pspend, .wb-blk-phone.is-dim .wb-blk-psheet, .wb-blk-phone.is-dim .wb-blk-pzoom, .wb-blk-phone.is-dim .wb-blk-prail",
+    ".wb-blk-pgate", ".wb-blk-pgate > *",
+    ".wb-blk-phone input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), .wb-blk-phone textarea, .wb-blk-phone select",
+]
+
+
+def ub19_section() -> str:
+    css = CSS.read_text(encoding="utf-8")
+    start = css.index("/* --- UB-19 phone shell --- */")
+    rest = css[start + 1:]
+    end = rest.find("/* --- UB-")
+    return css[start:] if end < 0 else css[start:start + 1 + end]
+
+
+# --- the rules -----------------------------------------------------------------------------------------------------------------
+
+
+def test_the_phone_shell_rules():
+    section = strip_comments(ub19_section())
+    lines = [ln for ln in section.splitlines() if ln.strip()]
+    assert [ln.split(" {", 1)[0] for ln in lines] == RULES, "the section holds exactly the rules of the list, in order, one line each"
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|url\(", section)
+    # the boards' measures: the icon bar 8 px from the edges and 52 px high; the spend row under it; the follow bar or the notice at 128 px
+    assert rule(".wb-blk-pbar") == declarations("position: absolute; top: 8px; left: 8px; right: 8px; box-sizing: border-box; height: 52px; padding: 0 6px; display: flex; align-items: center; gap: 4px;")
+    assert rule(".wb-blk-pspend")["top"] == "68px" and rule(".wb-blk-pspend")["height"] == "52px"
+    assert rule(".wb-blk-ptop")["top"] == "128px"
+    # the sheet: half is 50 %, full all the height under the bars (692 px of 760), its top corners 15 px; the handle a 24 px strip, a 40 by 4 px bar, and an
+    # invisible hit area 20 px above it (44 px in all)
+    assert rule(".wb-blk-psheet.is-half") == {"height": "var(--wb-drawer-half)"}
+    assert rule(".wb-blk-psheet.is-full") == {"height": "calc(100% - 68px)"}
+    assert rule(".wb-blk-psheet")["border-radius"] == "calc(var(--pui-radius) * 1.5) calc(var(--pui-radius) * 1.5) 0 0"
+    assert rule(".wb-blk-grip")["height"] == "24px"
+    assert rule(".wb-blk-grip::before") == declarations('content: ""; position: absolute; left: 0; right: 0; top: -20px; height: 20px;')
+    assert rule(".wb-blk-grip-bar") == declarations("display: block; width: 40px; height: 4px; border-radius: 2px; background-color: var(--pui-muted);")
+    # the list of projects, 220 px, its end edge under the name's end edge (the list, the feed and the inbox to its right: 3 controls and 3 gaps, and the padding)
+    assert rule(".wb-blk-pplist")["right"] == "calc(6px + 3 * var(--wb-control-h) + 3 * 4px)" and rule(".wb-blk-pplist")["width"] == "220px"
+    # the zoom buttons at the world's bottom-right corner, each with an invisible 44 px hit area; the agents' row on their line, left of them
+    assert rule(".wb-blk-pzoom")["right"] == "var(--wb-edge)" and rule(".wb-blk-pzoom")["bottom"] == "var(--wb-edge)"
+    assert rule(".wb-blk-pzoom .pui-btn::before") == declarations('content: ""; position: absolute; inset: -4px;')
+    assert rule(".wb-blk-prail")["bottom"] == "var(--wb-edge)"
+    # the list drawer from under the icon bar to 8 px above the row
+    assert rule(".wb-blk-pdrawer")["top"] == "68px" and rule(".wb-blk-pdrawer")["bottom"] == "calc(var(--wb-edge) + var(--wb-control-h) + 8px)"
+
+
+def test_the_modules_draw_with_icon_files_and_reach_nothing():
+    for name in MODULES:
+        text = (BLOCKS / name).read_text(encoding="utf-8")
+        assert text.startswith("// @ts-check"), name
+        assert "<svg" not in text and "innerHTML" not in text, name
+        assert "location" not in text and "localStorage" not in text and "sessionStorage" not in text, name
+        for target in re.findall(r"""from\s+["']([^"']+)["']""", text):
+            assert target in {"../dom.js", "../frame/icons.js", "./inbox-button.js", "./children.js", "./spend-model.js", "./phone-bar.js", "./phone-spend.js", "./phone-sheet.js"}, (name, target)
+    listed = (INTERFACE / "js" / "frame" / "icons.js").read_text(encoding="utf-8")
+    used = set()
+    for name in MODULES:
+        used |= set(re.findall(r"""icon\(\s*["']([a-z0-9-]+)["']""", (BLOCKS / name).read_text(encoding="utf-8")))
+        used |= set(re.findall(r"""icon: ["']([a-z0-9-]+)["']""", (BLOCKS / name).read_text(encoding="utf-8")))
+    assert used >= {"circle-help", "settings", "maximize", "arrow-left-right", "list", "message-square", "chevron-down", "zoom-in", "zoom-out", "check", "plus", "log-out", "x", "circle-alert"}
+    for glyph in used:
+        assert f'"{glyph}"' in listed, f"{glyph} is an icon of icons/"
+
+
+# --- the sheet's model ---------------------------------------------------------------------------------------------------------
+
+MODEL = r"""
+import "@FAKE@";
+import { POSITIONS, DRAG_MIN, openPosition, afterTap, afterKey, afterDrag } from "@JS@/blocks/phone-sheet.js";
+const H = { collapsed: 91, half: 380, full: 692 };
+console.log(JSON.stringify({
+  positions: POSITIONS, min: DRAG_MIN,
+  kinds: ["conversation", "list", "form", "card", "feed", "panel"].map(openPosition),
+  tap: POSITIONS.map(afterTap),
+  keys: POSITIONS.map((p) => ["Enter", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "Escape", "a"].map((k) => afterKey(p, k))),
+  drag: [afterDrag("half", -312, H), afterDrag("half", 30, H), afterDrag("half", -10, H), afterDrag("collapsed", -24, H), afterDrag("collapsed", -23, H),
+    afterDrag("collapsed", -600, H), afterDrag("full", 600, H), afterDrag("full", 24, null), afterDrag("full", 23, null), afterDrag("collapsed", -40, null), afterDrag("full", -40, null)],
+}));
+"""
+
+
+@needs_node
+def test_the_positions_the_taps_the_keys_and_the_drags(tmp_path):
+    o = run_node(tmp_path, MODEL)
+    assert o["positions"] == ["collapsed", "half", "full"] and o["min"] == 24
+    # phone REQ-57: a conversation, a long list, a form and a card at full; the feed and every other panel at half
+    assert o["kinds"] == ["full", "full", "full", "full", "half", "half"]
+    # a tap: collapsed to half, half to full, full to half (phone REQ-13; the boards: "A tap on the handle goes back to half")
+    assert o["tap"] == ["half", "full", "half"]
+    # Enter or Space as a tap, the arrows one position, any other key left to the page
+    assert o["keys"] == [
+        ["half", "half", "half", "collapsed", None, None, None],
+        ["full", "full", "full", "collapsed", None, None, None],
+        ["half", "half", "full", "half", None, None, None],
+    ]
+    # the nearest position, and a drag of 24 px or more always moves at least one (AC-14: half, dragged down 30 px, goes one position down)
+    assert o["drag"] == ["full", "collapsed", "half", "half", "collapsed", "full", "collapsed", "half", "full", "half", "full"]
+
+
+# --- the sheet -----------------------------------------------------------------------------------------------------------------
+
+SHEET = r"""
+import "@FAKE@";
+import { createPhoneSheet } from "@JS@/blocks/phone-sheet.js";
+const calls = [];
+const s = createPhoneSheet({ onPosition: (p) => calls.push(["position", p]), onDrag: (d) => calls.push(["drag", d]), onClose: () => calls.push(["close"]) });
+const mk = (text) => { const n = document.createElement("div"); n.textContent = text; return n; };
+const line = mk("line"), feed = mk("feed"), inbox = mk("inbox"), chat = mk("chat");
+s.setLine({ el: line, name: "Feed" }, { el: feed, name: "Feed" });
+const seen = [];
+const snap = () => seen.push({ grip: s.grip.attrs["aria-label"], title: s.grip.attrs.title, region: s.el.attrs["aria-label"], cls: s.el.attrs.class,
+  shows: [s.el.children[1].hidden ? null : s.el.children[1].textContent, s.el.children[2].hidden ? null : s.el.children[2].textContent] });
+const key = (k, target = s.grip) => { let stopped = false, prevented = false; const ev = { key: k, target, stopPropagation() { stopped = true; }, preventDefault() { prevented = true; } };
+  (target.listeners.keydown || []).forEach((fn) => fn(ev)); if (target !== s.el && !stopped) (s.el.listeners.keydown || []).forEach((fn) => fn(ev)); return { stopped, prevented }; };
+snap();
+s.grip.click(); snap();
+s.grip.click(); snap();
+s.grip.click(); snap();
+const down = key("ArrowDown"); snap();
+const up = key("ArrowUp"); key("ArrowUp"); key("ArrowUp"); snap();
+document.activeElement = null;
+const esc = key("Escape"); snap();
+const focusBack = document.activeElement === s.grip;
+const escCollapsed = key("Escape");
+// what opens in the sheet takes the position of its kind, and the view keeps its last position in memory
+s.open({ el: inbox, name: "Waiting for you", kind: "list", view: "inbox" }); snap();
+s.setPosition("half"); snap();
+s.close();
+s.open({ el: chat, name: "Ada, agent drawer, Chat", kind: "conversation", view: "chat" }); snap();
+s.close();
+s.open({ el: inbox, name: "Waiting for you", kind: "list", view: "inbox" }); snap();
+s.close(); snap();
+// the drag: the sheet follows the finger and shows what it opens as it rises; on release it ends at the nearest position
+s.dragTo(230); snap();
+const dragH = s.el.style.props["--wb-drawer-drag"];
+s.release(-50); snap();
+let threw = null;
+try { s.setPosition("open"); } catch (e) { threw = e.message; }
+console.log(JSON.stringify({ seen, calls, down, up, esc, escCollapsed, focusBack, dragH, threw }));
+"""
+
+
+@needs_node
+def test_the_sheet_its_handle_its_names_and_what_it_holds(tmp_path):
+    o = run_node(tmp_path, SHEET)
+    seen = o["seen"]
+    # the handle is named "Panel size, <position>" in every position, the collapsed one included; the region "<what it holds>, <position word>"
+    assert [s["grip"] for s in seen] == ["Panel size, collapsed", "Panel size, half", "Panel size, full", "Panel size, half", "Panel size, collapsed",
+                                          "Panel size, full", "Panel size, collapsed", "Panel size, full", "Panel size, half", "Panel size, full", "Panel size, half",
+                                          "Panel size, collapsed", "Panel size, collapsed", "Panel size, half"]
+    assert all(s["grip"] == s["title"] for s in seen)
+    assert [s["region"] for s in seen] == ["Feed, one line", "Feed, half", "Feed, full", "Feed, half", "Feed, one line", "Feed, full", "Feed, one line",
+                                            "Waiting for you, full", "Waiting for you, half", "Ada, agent drawer, Chat, full", "Waiting for you, half", "Feed, one line",
+                                            "Feed, dragging", "Feed, half"]
+    # collapsed shows the line, any other position what was opened, or the feed
+    assert seen[0]["shows"] == ["line", None] and seen[1]["shows"] == [None, "feed"] and seen[7]["shows"] == [None, "inbox"] and seen[12]["shows"] == [None, "feed"]
+    assert seen[0]["cls"] == "wb-blk-psheet" and "is-half" in seen[1]["cls"] and "is-full" in seen[2]["cls"] and "is-drag" in seen[12]["cls"] and "is-drag" not in seen[13]["cls"]
+    assert o["down"]["prevented"] and o["up"]["prevented"]
+    # Escape closes what the sheet holds and stops there; collapsed, it goes on to the page; the focus is on the handle
+    assert o["esc"]["stopped"] and o["focusBack"] and not o["escCollapsed"]["stopped"]
+    assert ["close"] in o["calls"] and ["drag", True] in o["calls"] and ["drag", False] in o["calls"]
+    assert o["dragH"] == "230px"
+    assert o["threw"] == "a sheet position is collapsed, half or full, not open"
+
+
+# --- the icon bar --------------------------------------------------------------------------------------------------------------
+
+BAR = r"""
+import "@FAKE@";
+import { createPhoneBar } from "@JS@/blocks/phone-bar.js";
+const calls = [];
+const on = (k) => (...a) => calls.push([k, ...a]);
+const b = createPhoneBar({ onHelp: on("help"), onSettings: on("settings"), onFit: on("fit"), onNext: on("next"), onChoose: on("choose"), onAdd: on("add"), onLeave: on("leave"),
+  onList: on("list"), onFeed: on("feed"), onInbox: on("inbox") });
+const P = [{ id: "northwind-site", name: "Northwind site" }, { id: "harbor-app", name: "Harbor app" }, { id: "atlas-docs", name: "Atlas docs" }];
+const d = (n) => ({ tag: n.tagName, cls: n.attrs.class, label: n.attrs["aria-label"] || null, title: n.attrs.title || null, expanded: n.attrs["aria-expanded"] || null,
+  popup: n.attrs["aria-haspopup"] || null, tabindex: n.attrs.tabindex || null, text: n.textContent, icon: n.children.map((c) => c.attrs ? c.attrs.class : null).filter((c) => c && c.startsWith("wb-icon")) });
+b.set({ projects: P, selected: "northwind-site", inbox: { state: "ready", count: 4 } });
+const three = b.el.children.filter((n) => n.tagName === "BUTTON").map(d);
+const root = { cls: b.el.attrs.class, role: b.el.attrs.role, label: b.el.attrs["aria-label"] };
+const keep = b.buttons.list;
+for (const n of b.el.children.filter((n) => n.tagName === "BUTTON" && n !== b.buttons.name)) n.click();
+b.set({ projects: P.slice(0, 1), selected: "northwind-site", inbox: { state: "ready", count: 0 }, listOpen: true });
+const one = b.el.children.filter((n) => n.tagName === "BUTTON").map(d);
+const kept = b.buttons.list === b.el.children[4] && keep.dropped === undefined;
+b.set({ projects: P, selected: "northwind-site", inbox: { state: "loading", count: 0 } });
+const loading = d(b.buttons.inbox);
+// the list of projects: it opens from the name, the chosen project ticked, Add and Leave at its foot, the listbox's keys
+const listBox = b.list.children[0];
+const before = { hidden: b.list.hidden, expanded: b.buttons.name.attrs["aria-expanded"] };
+b.buttons.name.click();
+const opened = { hidden: b.list.hidden, expanded: b.buttons.name.attrs["aria-expanded"], focus: document.activeElement === listBox, active: listBox.attrs["aria-activedescendant"],
+  options: listBox.children.map((o) => [o.attrs.role, o.attrs["aria-selected"], o.textContent, o.children[0].attrs.class]),
+  listName: listBox.attrs["aria-label"], foot: b.list.children[1].children.map((n) => n.textContent), footName: b.list.children[1].attrs["aria-label"] };
+const key = (k) => listBox.listeners.keydown.forEach((fn) => fn({ key: k, preventDefault() {}, stopPropagation() {} }));
+key("ArrowDown"); key("ArrowDown"); key("ArrowDown");
+const at = listBox.attrs["aria-activedescendant"];
+key("Enter");
+const chosen = { hidden: b.list.hidden, focus: document.activeElement === b.buttons.name };
+b.buttons.name.click(); key("Escape");
+const escaped = { hidden: b.list.hidden, focus: document.activeElement === b.buttons.name };
+b.buttons.name.click(); b.list.children[1].children[0].click(); b.list.children[1].children[1].click();
+console.log(JSON.stringify({ root, three, one, kept, loading, before, opened, at, chosen, escaped, calls }));
+"""
+
+LABELS = ["Help", "Settings", "Fit the world", "Go to the next project", None, "Show the list", "Show the feed", "Waiting for you, 4 decisions"]
+GLYPHS = ["circle-help", "settings", "maximize", "arrow-left-right", "chevron-down", "list", "message-square", "inbox"]
+
+
+@needs_node
+def test_the_icon_bar_its_order_names_and_states(tmp_path):
+    o = run_node(tmp_path, BAR)
+    assert o["root"] == {"cls": "wb-blk wb-blk-panel wb-blk-pbar", "role": "group", "label": "Icon bar"}
+    three = o["three"]
+    # left to right: help, settings, fit, the swap button, the name, the list, the feed, the inbox at the right end; the focus order is the order seen
+    assert [b["label"] for b in three] == LABELS
+    assert [b["title"] for b in three] == [*LABELS[:4], "Northwind site", *LABELS[5:]]
+    assert [b["icon"][0].split()[1] for b in three[:-1]] == [f"wb-icon-{g}" for g in GLYPHS[:-1]]
+    assert all(b["tabindex"] is None for b in three)
+    assert three[1]["popup"] == "dialog" and three[1]["expanded"] == "false"
+    assert three[4]["text"] == "Northwind site" and three[4]["popup"] == "listbox" and three[4]["cls"] == "pui-btn pui-outline pui-surface wb-blk-pname"
+    assert three[5]["expanded"] == "false" and three[6]["expanded"] is None
+    assert all(b["cls"] == "pui-btn pui-outline pui-surface wb-blk-icon-btn" for i, b in enumerate(three[:7]) if i != 4)
+    assert three[7]["cls"] == "pui-btn pui-link pui-muted wb-blk-inbox" and three[7]["text"] == "4"
+    # one project: no swap button; the name still opens the list; nothing waits: the plain inbox icon
+    assert [b["label"] for b in o["one"]] == [*LABELS[:3], None, *LABELS[5:7], "Waiting for you, nothing waits"]
+    assert o["one"][3]["text"] == "Northwind site" and o["one"][3]["popup"] == "listbox"
+    assert o["one"][4]["expanded"] == "true" and o["one"][6]["text"] == ""
+    assert o["kept"], "a re-render keeps the buttons in place"
+    assert o["loading"]["label"] == "Waiting for you, loading" and o["loading"]["text"] == ""
+    assert [c[0] for c in o["calls"][:7]] == ["help", "settings", "fit", "next", "list", "feed", "inbox"]
+
+
+@needs_node
+def test_the_list_of_projects_opens_from_the_name(tmp_path):
+    o = run_node(tmp_path, BAR)
+    assert o["before"] == {"hidden": True, "expanded": "false"}
+    op = o["opened"]
+    assert op["hidden"] is False and op["expanded"] == "true" and op["focus"] and op["active"].endswith("-0")
+    assert op["listName"] == "Projects" and op["footName"] == "Projects"
+    assert [x[:3] for x in op["options"]] == [["option", "true", "Northwind site"], ["option", "false", "Harbor app"], ["option", "false", "Atlas docs"]]
+    assert op["options"][0][3] == "wb-icon wb-icon-check wb-i16" and op["options"][1][3] == "wb-blk-opt-gap"
+    assert op["foot"] == ["Add", "Leave"]
+    assert o["at"].endswith("-2"), "the arrows stop at the last project"
+    assert ["choose", "atlas-docs"] in o["calls"] and o["chosen"] == {"hidden": True, "focus": True}
+    assert o["escaped"] == {"hidden": True, "focus": True}
+    assert o["calls"][-2:] == [["add"], ["leave"]]
+
+
+# --- the spend row and the meters ----------------------------------------------------------------------------------------------
+
+SPEND = r"""
+import "@FAKE@";
+import { createPhoneSpend, createPhoneMeters } from "@JS@/blocks/phone-spend.js";
+const sets = {
+  warn: [{ name: "main-key", unit: "usd", usdRecorded: 3.4, usdReserved: 0, runs: 0, limit: 4 }, { name: "team-plan", unit: "runs", usdRecorded: 0.22, usdReserved: 0, runs: 5, limit: 12 }],
+  ok: [{ name: "main-key", unit: "usd", usdRecorded: 1.87, usdReserved: 0, runs: 0, limit: 4 }, { name: "team-plan", unit: "runs", usdRecorded: 0.54, usdReserved: 0, runs: 5, limit: 12 },
+    { name: "night-key", unit: "usd", usdRecorded: 0, usdReserved: 0, runs: 0, limit: 5 }],
+  limit: [{ name: "main-key", unit: "usd", usdRecorded: 4, usdReserved: 0, runs: 0, limit: 4 }, { name: "team-plan", unit: "runs", usdRecorded: 0.12, usdReserved: 0, runs: 0, limit: 0 }],
+};
+let opened = 0;
+const out = {};
+for (const [k, set] of Object.entries(sets)) {
+  const s = createPhoneSpend({ onOpen: () => { opened += 1; } });
+  s.set(set);
+  s.button.click();
+  const line = s.button.children[0], track = s.button.children[1];
+  out[k] = { wrap: s.el.attrs.class, cls: s.button.attrs.class, label: s.button.attrs["aria-label"], title: s.button.attrs.title, icon: line.children[0].attrs.class,
+    total: line.children[1].textContent, worst: line.children[2].children.map((c) => c.textContent), chevron: line.children[3].attrs.class,
+    track: track.attrs.class, hidden: track.attrs["aria-hidden"], fill: track.children.map((f) => [f.attrs.class, f.style.props["--wb-share"]]) };
+}
+let closed = 0;
+const m = createPhoneMeters({ onClose: () => { closed += 1; }, meterHref: (name) => `#/control/costs/${name}` });
+m.set(sets.ok);
+const head = m.el.children[0];
+head.children[3].click();
+const rows = m.el.children[1].children[0].children.map((r) => ({ tag: r.tagName, href: r.attrs.href, label: r.attrs["aria-label"], text: r.textContent }));
+console.log(JSON.stringify({ out, opened, name: m.name, head: head.children.map((c) => c.textContent), closeLabel: head.children[3].attrs["aria-label"], closed, rows }));
+"""
+
+
+@needs_node
+def test_the_spend_row_in_the_colour_of_the_most_critical_credential(tmp_path):
+    o = run_node(tmp_path, SPEND)
+    out = o["out"]
+    assert out["warn"]["wrap"] == "wb-blk-pspend"
+    # the boards' three buttons, word for word
+    assert out["warn"]["label"] == "Spend today $3.62; main-key at 85%. Show every meter" and out["warn"]["title"] == "Spend today $3.62; main-key at 85%"
+    assert out["ok"]["label"] == "Spend today $2.41; main-key at 47%. Show every meter" and out["ok"]["title"] == "Spend today $2.41; main-key at 47%"
+    assert out["limit"]["label"] == "Spend today $4.12; main-key at 100%. Show every meter" and out["limit"]["title"] == "Spend today $4.12; main-key at 100%"
+    assert [out[k]["cls"] for k in ("warn", "ok", "limit")] == [f"pui-btn pui-soft pui-{t} wb-blk-pspend-btn" for t in ("warn", "success", "error")]
+    assert [out[k]["icon"] for k in ("warn", "ok", "limit")] == [f"wb-icon wb-icon-{g} wb-i16" for g in ("triangle-alert", "circle-dollar-sign", "circle-alert")]
+    assert [out[k]["total"] for k in ("warn", "ok", "limit")] == ["$3.62 today", "$2.41 today", "$4.12 today"]
+    # the share is always written, so the colour never carries it alone
+    assert [out[k]["worst"] for k in ("warn", "ok", "limit")] == [["main-key", "85%"], ["main-key", "47%"], ["main-key", "100%"]]
+    assert out["ok"]["chevron"] == "wb-icon wb-icon-chevron-down wb-i16"
+    assert out["warn"]["track"] == "wb-blk-meter-track" and out["warn"]["hidden"] == "true"
+    assert out["warn"]["fill"] == [["wb-blk-fill wb-blk-tone-warn", "85%"]] and out["ok"]["fill"] == [["wb-blk-fill wb-blk-tone-ok", "47%"]]
+    assert out["limit"]["fill"] == [["wb-blk-fill wb-blk-tone-error", "100%"]]
+    assert o["opened"] == 3
+
+
+@needs_node
+def test_every_meter_at_half(tmp_path):
+    o = run_node(tmp_path, SPEND)
+    assert o["name"] == "Spend today"
+    assert o["head"] == ["Spend today", "$2.41", "", ""] and o["closeLabel"] == "Close" and o["closed"] == 1
+    rows = o["rows"]
+    assert [r["tag"] for r in rows] == ["A"] * 3 and [r["href"] for r in rows] == ["#/control/costs/main-key", "#/control/costs/team-plan", "#/control/costs/night-key"]
+    assert rows[0]["label"] == "main-key, $1.87 of $4.00 today, 47%" and rows[1]["label"] == "team-plan, 5 of 12 runs today, 42%"
+    assert rows[0]["text"] == "main-key$1.87 of $4.00$1.87 recorded47%" and rows[1]["text"] == "team-plan5 of 12 runs42%"
+
+
+# --- the shell -----------------------------------------------------------------------------------------------------------------
+
+SHELL = r"""
+import "@FAKE@";
+import { createPhoneShell, createPhoneGate, PHONE_ZOOM } from "@JS@/blocks/phone-shell.js";
+const calls = [];
+const on = (k) => (...a) => calls.push([k, ...a]);
+const shell = createPhoneShell({ onHelp: on("help"), onSettings: on("settings"), onFit: on("fit"), onNext: on("next"), onChoose: on("choose"), onAdd: on("add"), onLeave: on("leave"),
+  onList: on("list"), onFeed: on("feed"), onInbox: on("inbox"), onSpend: on("spend"), onZoomOut: on("out"), onZoomIn: on("in"), onCopy: on("copy"), onFullChange: on("full"), onSheetClose: on("closed") });
+shell.set({ projects: [{ id: "northwind-site", name: "Northwind site" }], selected: "northwind-site", inbox: { state: "ready", count: 4 },
+  credentials: [{ name: "main-key", unit: "usd", usdRecorded: 1.87, usdReserved: 0, runs: 0, limit: 4 }] });
+const mk = (t) => { const n = document.createElement("div"); n.textContent = t; return n; };
+shell.sheet.setLine({ el: mk("line"), name: "Feed" }, { el: mk("feed"), name: "Feed" });
+const stand = shell.el.children[0];
+const places = () => stand.children.map((n) => [n.attrs.class, n.hidden, n.textContent.slice(0, 12)]);
+const root = { cls: shell.el.attrs.class, role: shell.el.attrs.role, label: shell.el.attrs["aria-label"], kids: shell.el.children.map((n) => n.attrs.class) };
+const empty = places();
+shell.put("world", mk("world")); shell.put("rail", mk("rail")); shell.put("follow", mk("follow")); shell.put("toasts", mk("toast")); shell.put("drawer", mk("drawer"));
+const filled = places();
+shell.put("drawer", null);
+const drawerGone = stand.children[4].hidden;
+const zoom = { role: shell.zoom.attrs.role, label: shell.zoom.attrs["aria-label"], buttons: shell.zoom.children.map((b) => [b.attrs["aria-label"], b.attrs.title, b.children[0].attrs.class]) };
+shell.zoom.children.forEach((b) => b.click());
+// full: the world and what floats over it inert, the icon bar not
+shell.sheet.open({ el: mk("inbox"), name: "Waiting for you", kind: "list" });
+const full = { cls: shell.el.attrs.class, inert: stand.children.map((n) => "inert" in n.attrs) };
+shell.sheet.setPosition("half");
+const half = { cls: shell.el.attrs.class, inert: stand.children.map((n) => "inert" in n.attrs) };
+shell.sheet.close();
+shell.sheet.dragTo(200);
+const dragging = shell.el.attrs.class;
+shell.sheet.release(0);
+// the notices: they take the follow bar's place and dim what the page last read
+shell.setNotice({ kind: "unreachable", address: "192.0.2.10:8443" });
+const unreachable = { cls: shell.el.attrs.class, text: stand.children[3].textContent, role: stand.children[3].children[0].children[0].attrs.role, box: stand.children[3].children[0].attrs.class };
+shell.setNotice({ kind: "not-accepted", command: "openhora accept-config --project northwind-site" });
+const cmd = stand.children[3].children[0].children[1];
+cmd.children[1].click();
+const notAccepted = { text: stand.children[3].children[0].children[0].textContent, code: cmd.children[0].tagName + ":" + cmd.children[0].textContent, copy: [cmd.children[1].textContent, cmd.children[1].attrs["aria-label"]] };
+shell.setNotice(null);
+const after = { cls: shell.el.attrs.class, top: stand.children[3].textContent };
+const gate = createPhoneGate();
+gate.set(mk("pairing"));
+console.log(JSON.stringify({ root, empty, filled, drawerGone, zoom, table: PHONE_ZOOM.map((z) => z.label), full, half, dragging, unreachable, notAccepted, after,
+  gate: { cls: gate.el.attrs.class, role: gate.el.attrs.role, label: gate.el.attrs["aria-label"], text: gate.el.textContent }, calls }));
+"""
+
+
+@needs_node
+def test_the_shell_its_places_full_and_its_notices(tmp_path):
+    o = run_node(tmp_path, SHELL)
+    assert o["root"] == {"cls": "wb-blk wb-blk-phone", "role": "group", "label": "Phone layout", "kids": ["wb-blk-pstand", "wb-blk-psheet"]}
+    order = ["wb-blk-pworld", "wb-blk wb-blk-panel wb-blk-pbar", "wb-blk-pspend", "wb-blk-ptop", "wb-blk-pdrawer", "wb-blk-prail", "pui-group-row wb-blk-pzoom", "wb-blk-ptoasts"]
+    assert [p[0] for p in o["empty"]] == order
+    assert [p[1] for p in o["empty"]] == [False, False, False, True, True, True, False, True], "an empty place is hidden"
+    assert [p[2] for p in o["filled"]][3:6] == ["follow", "drawer", "rail"] and o["filled"][0][2] == "world" and o["filled"][7][2] == "toast"
+    assert o["drawerGone"] is True
+    # the phone's zoom: zoom out and zoom in only; fit is in the icon bar and there is no edit control
+    assert o["zoom"] == {"role": "group", "label": "World controls", "buttons": [["Zoom out", "Zoom out", "wb-icon wb-icon-zoom-out wb-i16"], ["Zoom in", "Zoom in", "wb-icon wb-icon-zoom-in wb-i16"]]}
+    assert o["table"] == ["Zoom out", "Zoom in"]
+    # at full: the world, the spend row, the follow bar, the agents' row, the zoom and the toasts are inert; the icon bar and the list drawer are not
+    assert "is-sheet-full" in o["full"]["cls"]
+    assert o["full"]["inert"] == [True, False, True, True, False, True, True, True]
+    assert "is-sheet-full" not in o["half"]["cls"] and not any(o["half"]["inert"])
+    assert ["full", True] in o["calls"] and ["full", False] in o["calls"] and o["calls"].count(["full", True]) == 1
+    assert "is-dragging" in o["dragging"]
+    # the boards' sentences, word for word
+    assert o["unreachable"]["text"] == "Cannot reach the service at 192.0.2.10:8443." and "is-dim" in o["unreachable"]["cls"]
+    assert o["unreachable"]["role"] == "alert" and o["unreachable"]["box"] == "wb-blk-panel wb-blk-pnotice"
+    assert o["notAccepted"]["text"] == "The project’s configuration is not accepted yet. Accept it in the terminal."
+    assert o["notAccepted"]["code"] == "CODE:openhora accept-config --project northwind-site"
+    assert o["notAccepted"]["copy"] == ["Copy", "Copy: accept the configuration"]
+    assert ["copy", "openhora accept-config --project northwind-site"] in o["calls"]
+    assert "is-dim" not in o["after"]["cls"] and o["after"]["top"] == "follow", "without a notice the follow bar is back"
+    assert ["out"] in o["calls"] and ["in"] in o["calls"]
+    assert o["gate"] == {"cls": "wb-blk wb-blk-phone wb-blk-pgate", "role": "group", "label": "Entry gate", "text": "pairing"}
+
+
+# --- the gallery ---------------------------------------------------------------------------------------------------------------
+
+STATES = [
+    "ub-19/bar", "ub-19/bar-nothing-waits", "ub-19/bar-inbox-loading", "ub-19/bar-focus-list", "ub-19/bar-one-project", "ub-19/spend-warn", "ub-19/spend-ok",
+    "ub-19/spend-limit", "ub-19/follow", "ub-19/toast", "ub-19/line", "ub-19/line-still", "ub-19/line-focus", "ub-19/zoom", "ub-19/narrow", "ub-19/collapsed",
+    "ub-19/inbox-full", "ub-19/list", "ub-19/dragging", "ub-19/card-full", "ub-19/meters-half", "ub-19/feed-half", "ub-19/agent-half", "ub-19/city",
+    "ub-19/projects", "ub-19/next", "ub-19/tracked", "ub-19/lan-card", "ub-19/inbox-empty", "ub-19/gate-ended", "ub-19/unreachable", "ub-19/keyboard",
+    "ub-19/inbox-loading", "ub-19/not-accepted", "ub-19/replay", "ub-19/gate", "ub-19/landscape",
+]
+
+# the region each frame's sheet carries and its handle's name, as the boards draw them
+REGIONS = {
+    "ub-19/collapsed": ("Feed, one line", "collapsed"), "ub-19/inbox-full": ("Waiting for you, full", "full"), "ub-19/dragging": ("Feed, dragging", "collapsed"),
+    "ub-19/card-full": ("Decision of Bruno, full", "full"), "ub-19/meters-half": ("Spend today, half", "half"), "ub-19/feed-half": ("Feed, half", "half"),
+    "ub-19/agent-half": ("Ada, agent drawer, half", "half"), "ub-19/keyboard": ("Ada, agent drawer, Chat, full", "full"), "ub-19/replay": ("Replay, one line", "collapsed"),
+    "ub-19/inbox-empty": ("Waiting for you, full", "full"), "ub-19/inbox-loading": ("Waiting for you, full", "full"), "ub-19/lan-card": ("Decision of Bruno, full", "full"),
+}
+INBOX = {"ub-19/tracked": "Waiting for you, 5 decisions", "ub-19/inbox-empty": "Waiting for you, nothing waits", "ub-19/inbox-loading": "Waiting for you, loading",
+         "ub-19/bar-nothing-waits": "Waiting for you, nothing waits", "ub-19/bar-inbox-loading": "Waiting for you, loading", "ub-19/collapsed": "Waiting for you, 4 decisions"}
+
+GALLERY = r"""
+import "@FAKE@";
+import { buildGallery } from "@DEMO@/gallery.js";
+const main = document.createElement("main");
+buildGallery(main);
+const section = main.querySelector("#ub-19");
+const out = { title: section.children[0].textContent, cells: {} };
+const lab = (n) => n ? n.attrs["aria-label"] || null : null;
+for (const mode of ["wb-gal-dark", "wb-gal-light"]) {
+  out.cells[mode] = section.querySelectorAll(`.${mode} .wb-gal-cell`).map((cell) => ({
+    state: cell.attrs["data-state"], caption: cell.querySelector("figcaption").textContent,
+    phone: cell.querySelector(".wb-blk-phone") ? cell.querySelector(".wb-blk-phone").attrs.class : null,
+    region: lab(cell.querySelector(".wb-blk-psheet")), grip: lab(cell.querySelector(".wb-blk-grip")), inbox: lab(cell.querySelector(".wb-blk-inbox")),
+    name: cell.querySelector(".wb-blk-pname") ? cell.querySelector(".wb-blk-pname").attrs.title : null,
+    swap: cell.querySelectorAll(".wb-blk-pbar .wb-blk-icon-btn").map(lab).includes("Go to the next project"),
+    spend: lab(cell.querySelector(".wb-blk-pspend-btn")), plist: cell.querySelector(".wb-blk-pplist") ? !cell.querySelector(".wb-blk-pplist").hidden : null,
+    notice: cell.querySelector(".wb-blk-pnotice") ? cell.querySelector(".wb-blk-pnotice").textContent : null,
+    focus: cell.querySelectorAll(".is-focus").map((n) => lab(n)), slots: cell.querySelectorAll(".wb-gal-slot").length,
+    frame: cell.querySelector(".wb-gal-pframe") ? cell.querySelector(".wb-gal-pframe").attrs.class : null, text: cell.textContent,
+  }));
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
+    assert [s for s in EXPECTED_STATES if s.startswith("ub-19/")] == STATES
+    o = run_node(tmp_path, GALLERY.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
+    assert o["title"] == "UB-19 · Phone shell"
+    for mode in ("wb-gal-dark", "wb-gal-light"):
+        cells = {c["state"]: c for c in o["cells"][mode]}
+        assert list(cells) == STATES
+        for state, (region, position) in REGIONS.items():
+            assert cells[state]["region"] == region and cells[state]["grip"] == f"Panel size, {position}", state
+        for state, label in INBOX.items():
+            assert cells[state]["inbox"] == label, state
+        assert cells["ub-19/bar"]["swap"] and not cells["ub-19/bar-one-project"]["swap"]
+        assert cells["ub-19/bar-focus-list"]["focus"] == ["Show the list"] and cells["ub-19/line-focus"]["focus"] == ["Panel size, collapsed"]
+        assert cells["ub-19/spend-warn"]["spend"] == "Spend today $3.62; main-key at 85%. Show every meter"
+        assert cells["ub-19/spend-ok"]["spend"] == "Spend today $2.41; main-key at 47%. Show every meter"
+        assert cells["ub-19/spend-limit"]["spend"] == "Spend today $4.12; main-key at 100%. Show every meter"
+        assert cells["ub-19/projects"]["plist"] is True and cells["ub-19/collapsed"]["plist"] is False
+        assert cells["ub-19/next"]["name"] == "Harbor app" and cells["ub-19/collapsed"]["name"] == "Northwind site"
+        assert cells["ub-19/unreachable"]["notice"] == "Cannot reach the service at 192.0.2.10:8443." and "is-dim" in cells["ub-19/unreachable"]["phone"]
+        assert cells["ub-19/not-accepted"]["notice"].startswith("The project’s configuration is not accepted yet. Accept it in the terminal.") and "is-dim" in cells["ub-19/not-accepted"]["phone"]
+        for state in ("ub-19/inbox-full", "ub-19/card-full", "ub-19/keyboard", "ub-19/inbox-empty", "ub-19/inbox-loading", "ub-19/lan-card"):
+            assert "is-sheet-full" in cells[state]["phone"], state
+        assert "is-dragging" in cells["ub-19/dragging"]["phone"]
+        assert cells["ub-19/landscape"]["frame"] == "wb-gal-pframe is-land" and cells["ub-19/collapsed"]["frame"] == "wb-gal-pframe"
+        assert cells["ub-19/gate"]["phone"] == "wb-blk wb-blk-phone wb-blk-pgate" and cells["ub-19/gate-ended"]["phone"] == "wb-blk wb-blk-phone wb-blk-pgate"
+        # the inbox at full is UB-02's drawer itself, its first decision expanded with "Approve this content"
+        assert "Approve this content" in cells["ub-19/inbox-full"]["text"] and "Nothing waits for you." in cells["ub-19/inbox-empty"]["text"]
+        # the parts other blocks build are labelled slots, and the board's open question shows as one
+        assert cells["ub-19/narrow"]["text"].startswith("NEEDS-USER: what the icon bar keeps below 344 px (phone OPEN-26)")
+        assert cells["ub-19/card-full"]["slots"] >= 1 and cells["ub-19/list"]["slots"] >= 1
+        assert cells["ub-19/collapsed"]["caption"].startswith("SCREEN-26, the default: the sheet collapsed.")
+
+
+def test_the_gallery_module_is_fictional_and_one_line_in_the_shared_files():
+    text = (INTERFACE / "demo" / "gallery-phone_shell.js").read_text(encoding="utf-8")
+    assert "https://" not in text and "http://" not in text and "@" not in text
+    gallery = (INTERFACE / "demo" / "gallery.js").read_text(encoding="utf-8")
+    assert gallery.count("gallery-phone_shell.js") == 1 and gallery.count("PHONE_SHELL_BLOCK") == 2
