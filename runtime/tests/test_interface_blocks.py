@@ -122,6 +122,14 @@ EXPECTED_STATES += [
     "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact",
     "ub-15/computer", "ub-15/phone", "ub-15/phone-question", "ub-15/phone-resolved",
 ]
+EXPECTED_STATES += ["ub-14/" + s for s in (  # UB-14 editor tools, in the order of its boards (test_interface_blocks_editor_tools.py holds their captions)
+    "tab-focus", "bar-clean", "bar-saved", "entry", "bar-edited", "bar-saving", "head", "bar-undone", "save-focus",
+    "search", "item-placing", "category", "item-wall", "search-none", "catalog", "item", "item-focus", "item-wide", "search-focus", "search-text", "category-focus",
+    "item-tall", "item-missing", "catalog-filtered", "selected-none", "selected-functional", "placing-cut-off", "selected", "placing", "selected-rotated", "placing-taken",
+    "room", "room-paint", "room-size-error", "world", "world-taken", "world-selected", "world-rotated", "world-painting", "world-valid", "world-cut-off", "world-moving",
+    "world-removed", "notice-changed", "notice-config", "notice-base", "notice-check", "notice-unreadable", "mark-grid", "mark-refused", "dialog", "mark-brush",
+    "mark-valid", "mark-selected", "in-place", "in-place-placing", "in-place-taken", "in-place-selected", "in-place-painting", "in-place-leave", "in-place-saving",
+    "in-place-refused", "in-place-card", "phone")]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:

@@ -14,6 +14,7 @@ export const ICONS = Object.freeze([
   "calendar", "circle", "power",   // UB-10 (its circle-check, circle-x and search are listed above)
   "pause", "play", "radio", "skip-back", "skip-forward", "users",
   "arrow-left", "arrow-right", "rotate-ccw", "upload",
+  "grid-3x3", "redo-2", "rotate-cw", "undo-2",   // UB-14 (its arrow-left, search and trash-2 are listed above)
 ]);
 
 /** An icon of `name` at `size` pixels (12, 14, 16 or 18). */

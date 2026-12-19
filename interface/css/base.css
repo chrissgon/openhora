@@ -252,6 +252,10 @@ code, .mono {
 .wb-icon-arrow-right { -webkit-mask-image: url("../icons/arrow-right.svg"); mask-image: url("../icons/arrow-right.svg"); }
 .wb-icon-rotate-ccw { -webkit-mask-image: url("../icons/rotate-ccw.svg"); mask-image: url("../icons/rotate-ccw.svg"); }
 .wb-icon-upload { -webkit-mask-image: url("../icons/upload.svg"); mask-image: url("../icons/upload.svg"); }
+.wb-icon-grid-3x3 { -webkit-mask-image: url("../icons/grid-3x3.svg"); mask-image: url("../icons/grid-3x3.svg"); }
+.wb-icon-redo-2 { -webkit-mask-image: url("../icons/redo-2.svg"); mask-image: url("../icons/redo-2.svg"); }
+.wb-icon-rotate-cw { -webkit-mask-image: url("../icons/rotate-cw.svg"); mask-image: url("../icons/rotate-cw.svg"); }
+.wb-icon-undo-2 { -webkit-mask-image: url("../icons/undo-2.svg"); mask-image: url("../icons/undo-2.svg"); }
 
 .wb-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background-color: var(--pui-muted); }
 .wb-dot.is-running { background-color: var(--pui-theme); }
