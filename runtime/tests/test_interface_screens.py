@@ -104,7 +104,7 @@ const MODULES = {
   editor: { frames: () => { throw new Error("no editor yet"); } },
   guided_tour: {},
 };
-const load = (slug) => slug in MODULES ? Promise.resolve(MODULES[slug]) : (slug === "audit" ? loadScreen(slug) : Promise.reject(new Error("missing")));
+const load = (slug) => slug in MODULES ? Promise.resolve(MODULES[slug]) : (slug === "timelapse" ? loadScreen(slug) : Promise.reject(new Error("missing")));
 await buildScreens(main, { load, backdrop });
 const frame = (id) => main.querySelector(`[data-frame="${id}"]`);
 const read = (id) => ({ cls: frame(id).attrs.class, text: frame(id).textContent });
@@ -114,7 +114,7 @@ console.log(JSON.stringify({
   frames: [...main.querySelectorAll(".wb-spg-frame")].map((f) => f.attrs["data-frame"]),
   boxes: ["s3-c", "s3-p", "s4-p-chat"].map((id) => frame(id).querySelector(".wb-spg-box").attrs.class),
   built: read("s29-c"), drawnText: frame("s29-c").querySelector(".drawn").textContent, other: read("s29-p"), failed: read("s23-c"), empty: read("s25-c"),
-  stub: read("s10-c"), missing: read("s1-c"),
+  stub: read("s11-c"), missing: read("s1-c"),
   groups: [...main.querySelector("#screen-03").querySelectorAll(".wb-spg-group-label")].map((g) => g.textContent),
 }));
 """
