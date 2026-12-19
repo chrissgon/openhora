@@ -56,6 +56,7 @@ EXPECTED_STATES += [
     "ub-01/settings-default", "ub-01/settings-refused", "ub-01/settings-lan", "ub-01/settings-disabled",
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
+    "ub-06/one", "ub-06/three", "ub-06/more", "ub-06/drawer", "ub-06/motion", "ub-06/part-toast", "ub-06/part-more",
 ]
 EXPECTED_STATES += [   # UB-07, the follow bar
     "ub-07/default", "ub-07/several", "ub-07/long", "ub-07/focus-room", "ub-07/focus-title",

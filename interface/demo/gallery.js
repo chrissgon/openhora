@@ -10,6 +10,7 @@ import { createInbox } from "../js/blocks/inbox.js";
 import { createInboxButton } from "../js/blocks/inbox-button.js";
 import { createWorldControls } from "../js/blocks/world-controls.js";
 import { SCALE, TOPBAR, INBOX, LIVE_INBOX, LOOKS } from "./gallery-data.js";
+import { ub06 } from "./gallery-toasts.js";
 import { ub07 } from "./gallery-follow_bar.js";
 import { drawDecisionCard } from "./gallery-decision_card.js";
 
@@ -274,6 +275,7 @@ const BLOCKS = [
   { id: "ub-01", title: "UB-01 · The top bar", draw: ub01 },
   { id: "ub-02", title: "UB-02 · Inbox", draw: ub02 },
   { id: "ub-03", title: "UB-03 · World controls", draw: ub03 },
+  { id: "ub-06", title: "UB-06 · Toasts", draw: ub06 },
   { id: "ub-07", title: "UB-07 · Follow bar", draw: ub07 },
   { id: "ub-15", title: "UB-15 · Decision card", draw: (col) => drawDecisionCard(col, cell) },
 ];
