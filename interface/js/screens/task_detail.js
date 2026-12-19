@@ -40,6 +40,35 @@ import { createRequestDetail } from "../blocks/request-detail.js";
 
 const none = () => {};
 
+/**
+ * The drawer leaves the computer frame. When it held the focus, the focus goes back to what opened it, else to the feed's selected tab (UB-17: Escape closes
+ * it and the focus returns to the feed's line), else to the frame itself, never to the page's body.
+ * @param {ReturnType<typeof createDesktopFrame>} frame
+ * @param {HTMLElement | null} opener
+ */
+function focusBack(frame, opener) {
+  const at = document.activeElement;
+  if (!at || !frame.overlay.contains(at)) return;
+  const usable = (/** @type {HTMLElement | null | undefined} */ node) => Boolean(node) && frame.el.contains(/** @type {Node} */ (node)) && !frame.overlay.contains(/** @type {Node} */ (node));
+  const tabs = frame.panel && !frame.el.classList.contains("is-panel-hidden") ? frame.panel.tabs.tabs : [];
+  const tab = tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0];
+  /** @type {HTMLElement} */
+  let target = frame.el;
+  if (usable(opener)) target = /** @type {HTMLElement} */ (opener);
+  else if (usable(tab)) target = tab;
+  else frame.el.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+}
+
+/**
+ * What has the focus as a drawer opens, when it is in the frame and not in the drawer place: where the focus goes back when the drawer closes.
+ * @param {ReturnType<typeof createDesktopFrame>} frame
+ */
+function openerIn(frame) {
+  const at = /** @type {HTMLElement | null} */ (document.activeElement);
+  return at && frame.el.contains(at) && !frame.overlay.contains(at) ? at : null;
+}
+
 /** The sheet's name of what it holds: "Task t-0415", "Request #12". @param {TaskView | RequestView} view */
 export function sheetName(view) {
   return view.kind === "task" ? `Task ${view.task.id}` : `Request #${view.request.number}`;
@@ -54,6 +83,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const phone = layout === "phone";
   /** @type {"task" | "request" | null} */
   let shown = null;
+  /** @type {HTMLElement | null} */
+  let opener = null;
 
   /** The detail left the screen (Close, Escape, the sheet closed): the caller is told once. */
   function closed() {
@@ -68,8 +99,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
 
   /** Close, from the block's button or its Escape: off the drawer place, or the sheet back to its one line (which tells `closed`). */
   function close() {
-    if (pocket) { pocket.shell.sheet.close(); return; }
-    if (desk) desk.setOverlay(null);
+    if (pocket) { pocket.shell.sheet.close(); pocket.shell.sheet.grip.focus({ preventScroll: true }); return; }
+    if (desk) { focusBack(desk, opener); desk.setOverlay(null); }
     closed();
   }
 
@@ -81,7 +112,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   function set({ detail }) {
     if (!detail) {
       shown = null;
-      if (pocket) { if (pocket.shell.sheet.content()) pocket.shell.sheet.setPosition("collapsed"); } else if (desk) desk.setOverlay(null);
+      if (pocket) { if (pocket.shell.sheet.content()) pocket.shell.sheet.setPosition("collapsed"); } else if (desk) { focusBack(desk, opener); desk.setOverlay(null); }
       return;
     }
     if (detail.kind === "task") {
@@ -96,6 +127,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       const now = sheet.content();
       if (!now || now.el !== el) sheet.open({ el, name: sheetName(detail), kind: "panel", view: `task_detail-${detail.kind}` });
     } else if (desk && desk.overlay.firstElementChild !== el) {
+      if (!desk.overlay.firstElementChild) opener = openerIn(desk);
       desk.setOverlay(el, "drawer");
     }
   }

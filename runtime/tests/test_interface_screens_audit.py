@@ -202,14 +202,18 @@ const sheet = screen.el.querySelector("section[role=region]");
 const before = sheet.attrs.class;
 const view = sheet.querySelector(".wb-blk-au-view");
 const esc = { key: "Escape", preventDefault() {}, stopPropagation() {} };
+const close = Array.from(view.querySelectorAll("button")).find((b) => b.attrs["aria-label"] === "Close");
+close.focus();
 view.listeners.keydown.forEach((fn) => fn(esc));
 sheet.listeners.keydown.forEach((fn) => fn(esc));   // the event goes on up to the sheet, which finds itself put down already
 const after = { cls: sheet.attrs.class, label: sheet.attrs["aria-label"], full: screen.el.children[0].attrs.class };
-console.log(JSON.stringify({ before, after, calls, name: SHEET_NAME }));
+const grip = document.activeElement === screen.frame.shell.sheet.grip;
+console.log(JSON.stringify({ before, after, calls, name: SHEET_NAME, grip, close: Boolean(close) }));
 """)
     assert "is-full" in out["before"]
     assert "is-full" not in out["after"]["cls"] and "is-sheet-full" not in out["after"]["full"]
     assert out["calls"] == [["close"]], "Escape on the phone puts the sheet down and tells the screen once"
+    assert out["close"] and out["grip"], "the focus goes from Close in the hidden body to the sheet's handle"
     assert out["name"] == "Messages between agents"
 
 

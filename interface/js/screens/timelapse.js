@@ -113,41 +113,73 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     pframe.shell.put("world", h("div", { class: "wb-scr-11-world" }, pframe.world, tint, badge));
     const sheetTab = h("div", { class: "wb-scr-11-sheet" }, openHead, body.el);
     pframe.shell.sheet.setLine({ el: lineHead, name: WORDS.open }, { el: sheetTab, name: WORDS.open });
+    const sheet = pframe.shell.sheet;
+    // the position the screen last put the sheet at, or last saw it at: a position that differs is the person's own (the grip, a drag, Escape), and the
+    // screen takes it as the view instead of forcing the sheet back (the next set, on every tick of the clock, keeps where the person put it)
+    /** @type {string | null} */
+    let applied = null;
+    const seen = () => {
+      const position = sheet.position();
+      if (applied === null || position === applied) return false;
+      applied = position;
+      toView(position === "collapsed" ? "closed" : "open");
+      return true;
+    };
+    // the sheet moves itself on its grip, a drag and Escape: the screen hears it as the event leaves the sheet, after the sheet's own handlers
+    for (const type of ["click", "keydown", "pointerup", "pointercancel"]) sheet.el.addEventListener(type, () => { seen(); });
     // a tap on the line outside its buttons opens the sheet on its Replay tab
     lineHead.addEventListener("click", (/** @type {Event} */ event) => {
-      if (event.target === lineHead || event.target === lineTabs.el) pframe.shell.sheet.setPosition("half");
+      if (event.target !== lineHead && event.target !== lineTabs.el) return;
+      seen();
+      toView("open");
     });
     drawPanel = () => {
-      if (!model) return;
-      const position = pframe.shell.sheet.position();
-      if (model.view === "closed" && position !== "collapsed") pframe.shell.sheet.setPosition("collapsed");
-      if (model.view === "open" && position === "collapsed") pframe.shell.sheet.setPosition("half");
+      if (!model || seen()) return;
+      const position = sheet.position();
+      if (model.view === "closed" && position !== "collapsed") sheet.setPosition("collapsed");
+      if (model.view === "open" && position === "collapsed") sheet.setPosition("half");
+      applied = sheet.position();
     };
   } else {
     const dframe = createDesktopFrame({ backdrop, parts: { panel: false }, handlers: handlers.frame, agentLook });
     frame = dframe;
     dframe.world.append(tint, badge);
+    dframe.el.classList.add("wb-scr-11-desk");   // the replay's open panel stands at the board's height (its section of screens.css)
     const card = h("section", { class: "pui-card wb-scr-11-card", role: "region" });
     const panel = h("div", { class: "wb-scr-panel wb-scr-11-panel" }, card);
     dframe.el.insertBefore(panel, dframe.overlay);
     dframe.el.classList.add("has-panel");   // the replay's panel is the bottom panel: the list, the rail, the toasts and the controls stand above it
+    /** @type {"open" | "closed" | null} */
+    let drawnView = null;
+    /** @type {HTMLElement | null} */
+    let handle = null;
+    // the card's children and the handle change only with the view: a plain set (every tick of the clock, every control) updates the blocks in place and
+    // leaves every node where it is, so the focus stays on the control the person is using
     drawPanel = () => {
-      if (!model) return;
-      const open = model.view === "open";
+      if (!model || model.view === drawnView) return;
+      const view = model.view;
+      const open = view === "open";
+      drawnView = view;
       card.setAttribute("class", `pui-card wb-scr-11-card${open ? " is-open" : ""}`);
       card.setAttribute("aria-label", open ? WORDS.open : WORDS.closed);
       card.replaceChildren(...(open ? [openHead, body.el] : [lineHead]));
-      const old = panel.children[1];
+      const old = handle;
       const focused = Boolean(old) && document.activeElement === old;
-      const handle = feedHandle(open ? "open" : "closed", () => toView(open ? "closed" : "open"));
-      panel.replaceChildren(card, handle);
-      if (focused) handle.focus();
-      dframe.setPanel(open ? "open" : "closed");
+      const next = feedHandle(view, () => toView(open ? "closed" : "open"));
+      handle = next;
+      if (old) old.remove();
+      panel.append(next);
+      if (focused) next.focus();
+      dframe.setPanel(view);
     };
   }
 
-  // Escape ends the replay, as "Back to live" does (a part that handles Escape itself, the sheet or a tooltip, stops it first)
+  // Escape ends the replay, as "Back to live" does. A part that handles Escape itself stops it first (the sheet, a tooltip) or marks it handled (a menu);
+  // an Escape from the top bar is the top bar's (it closes the open switcher, spend or settings popover), never the replay's
+  const top = "top" in frame && frame.top ? frame.top.el : null;
   frame.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if (top && event.target && top.contains(/** @type {Node} */ (event.target))) return;
     if (replayKeyOf(event) === "back") on.onBack();
   });
 
