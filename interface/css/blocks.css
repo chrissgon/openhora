@@ -134,3 +134,10 @@
 .wb-blk-wtools .pui-btn { height: var(--wb-control-h); box-sizing: border-box; background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
 .wb-blk-wtools > .wb-blk-wtip { position: absolute; position-area: none; inset: auto; margin: 0; z-index: 4; right: calc(100% + 8px); bottom: calc(var(--wb-control-h) / 2); translate: 0 50%; box-sizing: border-box; width: max-content; max-width: min(20rem, 90vw); white-space: nowrap; background-color: var(--pui-bg); box-shadow: var(--wb-elev); font-size: 12px; line-height: 1.4; border-radius: var(--pui-radius); }
 .wb-blk-wtools > .wb-blk-wtip::after { content: ""; position: absolute; right: -5px; top: 50%; translate: 0 -50%; width: 8px; height: 8px; box-sizing: border-box; background-color: var(--pui-bg); rotate: 45deg; border-right: 1px solid var(--pui-border); border-top: 1px solid var(--pui-border); }
+/* --- UB-20 demo copy frame --- */
+.wb-blk-dm-frame { box-sizing: border-box; display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.wb-blk-dm-page { position: relative; flex: 1 1 auto; min-height: 0; }
+.wb-blk-dm-ribbon { box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 44px; padding: 0 8px; background-color: var(--wb-raised); border-bottom: var(--pui-border-width) solid var(--pui-border); color: var(--pui-text); font-size: 13px; line-height: 1.5; }
+.wb-blk-dm-ribbon > .pui-badge { flex: none; white-space: nowrap; }
+.wb-blk-dm-ribbon > .pui-btn { flex: none; box-sizing: border-box; height: var(--wb-control-h); padding: 0 12px; white-space: nowrap; }
+.wb-blk-dm-frame.is-phone > .wb-blk-dm-ribbon > .pui-badge { font-size: 13.7px; }

@@ -57,6 +57,11 @@ EXPECTED_STATES += [
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
+EXPECTED_STATES += [  # UB-20, the demo copy frame (runtime/tests/test_interface_blocks_demo_frame.py)
+    "ub-20/ribbon", "ub-20/ribbon-reduced", "ub-20/ribbon-focus", "ub-20/phone-ribbon", "ub-20/phone-ribbon-reduced", "ub-20/phone-ribbon-focus",
+    "ub-20/playing", "ub-20/taken-over", "ub-20/reduced", "ub-20/phone-playing", "ub-20/phone-taken-over", "ub-20/phone-reduced",
+    "ub-20/error-write", "ub-20/error-long", "ub-20/error-write-computer", "ub-20/error-hash-computer", "ub-20/error-hash", "ub-20/error-write-phone", "ub-20/error-hash-phone",
+]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
