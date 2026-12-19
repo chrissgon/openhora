@@ -201,7 +201,8 @@
 /* The parts the Control room's three tabs share (control_skills-room.js: SCREEN-18, 19 and 20): the tab bar under the panel's head (Skills, Costs,
    Connections), the tab panel that holds a tab's body (it keeps the spacing the panel's body gives its own children), and, while the room stands in the
    700 px drawer, the decision toasts 16 px left of it. The toasts block offsets an open drawer by the narrow drawer's width only: until it has an offset
-   beside the wide drawer (an open question of the toasts block), the room's mark on the frame places the stack. Then the small parts of the Skills tab
+   beside the wide drawer (an open question of the toasts block), the room's mark on the frame places the stack, only while the wide drawer stands (in a
+   frame the live page hosts the room in, another screen may take the drawer place before the room clears its mark). Then the small parts of the Skills tab
    no block draws: the note with its words in code, the sub-headings, the bulleted lists, the muted words after a value and the band cell's marks. */
 .wb-scr-18-tabs { box-sizing: border-box; display: flex; align-items: center; gap: 2px; flex: none; width: 100%; padding: 0 8px; border-bottom: 1px solid var(--pui-border); }
 .wb-scr-18-tab { box-sizing: border-box; flex: 1 1 0; min-width: 0; height: var(--wb-control-h); justify-content: center; margin-bottom: -1px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--pui-text-muted); text-decoration: none; }
@@ -211,7 +212,7 @@
 .wb-scr-18-panel { display: flex; flex-direction: column; min-width: 0; }
 .wb-scr-18-panel > * { min-width: 0; }
 .wb-scr-18-panel > :not(section) + * { margin-top: 12px; }
-.wb-scr-18-room > [role="region"][aria-live] { right: calc(var(--wb-scr-right) + var(--wb-panel-wide) + var(--wb-edge)); }
+.wb-scr-18-room:has(> .wb-scr-overlay.is-wide) > [role="region"][aria-live] { right: calc(var(--wb-scr-right) + var(--wb-panel-wide) + var(--wb-edge)); }
 .wb-scr-18-note, .wb-scr-18-sub, .wb-scr-18-para { margin: 0; font-size: 12px; line-height: 1.5; font-weight: 400; color: var(--pui-text-muted); }
 .wb-scr-18-sub { font-weight: 600; }
 .wb-scr-18-code { font-family: var(--wb-font-mono); font-size: 12px; line-height: 1.5; }

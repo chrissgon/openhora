@@ -9,6 +9,8 @@
 // with the command that revokes each and "Pair a phone". The tables are UB-10's. A read that failed shows the failure and Try again and nothing older; no
 // phone paired is the sentence and "Pair a phone" in the Phones section (UB-10b).
 // The screen draws and calls its handlers: it reaches no service, copies nothing itself and holds no data but what `set` gives it.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the room stands in that frame's wide drawer
+// or sheet, the frame's handlers stay the host's, and the screen takes away only the room it put there (control_skills-room.js, `roomFrame`).
 
 import { h } from "../dom.js";
 import { createPlacePanel, section, kv, command, button, emptyBlock, failure } from "../blocks/place-panel.js";
@@ -149,16 +151,19 @@ function phonesSection(phones, onCopy, onPair) {
 }
 
 /**
- * @param {{ layout: "desk" | "phone", backdrop: import("./frame.js").Backdrop, handlers?: ConnectionsScreenHandlers, agentLook?: import("./frame.js").LookOf }} options
+ * `frame`, when given, is the host's frame the room opens in (its layout is the frame's; `backdrop` and `handlers.frame` are then not used), and the screen
+ * puts no mark of its own on it.
+ * @param {{ layout?: "desk" | "phone", backdrop?: import("./frame.js").Backdrop, handlers?: ConnectionsScreenHandlers, agentLook?: import("./frame.js").LookOf,
+ *   frame?: import("./frame.js").Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   const { onClose, onTab, onPair, onRetry } = handlers;
   const onCopy = (/** @type {string} */ text) => (handlers.onCopy ? handlers.onCopy(text) : undefined);
   const copyLane = (/** @type {string} */ text) => { onCopy(text); };
-  const phone = layout === "phone";
-  const room = roomFrame({ layout, backdrop, frameHandlers: handlers.frame, agentLook, onClose });
+  const phone = host ? "shell" in host : layout === "phone";
+  const room = roomFrame({ layout, backdrop, frameHandlers: handlers.frame, agentLook, onClose, frame: host });
   const frame = room.frame;
-  frame.el.classList.add(phone ? "wb-scr-20-phone" : "wb-scr-20-desk");
+  if (!host) frame.el.classList.add(phone ? "wb-scr-20-phone" : "wb-scr-20-desk");
   const close = room.close;
 
   const panel = createPlacePanel({ onClose: close });

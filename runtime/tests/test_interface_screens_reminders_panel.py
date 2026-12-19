@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
-from test_interface_screens import DEMO
+from test_interface_screens import DEMO, check_hosted, hosted
 
 CSS = INTERFACE / "css" / "screens.css"
 SCREEN = INTERFACE / "js" / "screens" / "reminders_panel.js"
@@ -350,3 +350,13 @@ def test_its_section_of_the_stylesheet_is_present_in_its_namespace_with_tokens_o
 def test_a_panel_the_person_opens_takes_the_focus_and_gives_it_back(tmp_path):
     from test_interface_screens import check_panel_focus, panel_focus
     check_panel_focus(panel_focus(tmp_path, "reminders_panel", "reminders", "REMINDERS"))
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-2) ------------------------------------------
+
+
+@needs_node
+def test_given_a_frame_the_screen_builds_none_and_stands_in_its_overlay_or_sheet(tmp_path):
+    out = hosted(tmp_path, "reminders_panel", 'import { REMINDERS } from "@DEMO@/screen-reminders_panel.js";', '{ reminders: REMINDERS }', '{ reminders: null }', "s.panel.el",
+                 '{ onClose: () => calls.push("close") }')
+    check_hosted(out, phone_place="full")

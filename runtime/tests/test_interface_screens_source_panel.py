@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
-from test_interface_screens import DEMO
+from test_interface_screens import DEMO, check_hosted, hosted
 
 CSS = INTERFACE / "css" / "screens.css"
 HEADING = "/* --- SCREEN-14 Source panel --- */"
@@ -292,3 +292,52 @@ def test_the_screen_module_names_no_block_class_and_reaches_no_service():
 def test_a_panel_the_person_opens_takes_the_focus_and_gives_it_back(tmp_path):
     from test_interface_screens import check_panel_focus, panel_focus
     check_panel_focus(panel_focus(tmp_path, "source_panel", "source", "BRAND_GUIDE"))
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-2) ------------------------------------------
+
+
+@needs_node
+def test_given_a_frame_the_screen_builds_none_and_stands_in_its_overlay_or_sheet(tmp_path):
+    out = hosted(tmp_path, "source_panel", 'import { BRAND_GUIDE } from "@DEMO@/screen-source_panel.js";', '{ source: BRAND_GUIDE }', '{ source: null }', "s.panel.el",
+                 '{ onClose: () => { calls.push("close"); s.set({ source: null }); } }')
+    check_hosted(out)
+
+
+HOSTED_ESCAPE = r"""
+import "@FAKE@";
+import { createPhoneFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/source_panel.js";
+import { BRAND_GUIDE } from "@DEMO@/screen-source_panel.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const bubble = (node, key) => { let stopped = false; const ev = { key, target: node, preventDefault() {}, stopPropagation() { stopped = true; } };
+  for (let at = node; at && !stopped; at = at.parent) (at.listeners.keydown || []).forEach((fn) => fn(ev)); };
+const host = createPhoneFrame({ backdrop });
+const calls = [];
+// the caller closes the panel later (a route change), never inside onClose
+const s = createScreen({ frame: host, handlers: { onClose: () => calls.push("close"), onBack: () => calls.push("back") } });
+const sheet = host.shell.sheet;
+const closeButton = () => [...s.panel.el.walk()].find((n) => n.tagName === "BUTTON" && n.attrs["aria-label"] === "Close");
+s.set({ source: BRAND_GUIDE });
+closeButton().focus();
+bubble(closeButton(), "Escape");
+const back = { calls: calls.splice(0), label: sheet.el.attrs["aria-label"] };
+s.set({ source: { ...BRAND_GUIDE, back: null } });
+closeButton().focus();
+bubble(closeButton(), "Escape");
+const escaped = { calls: calls.splice(0), label: sheet.el.attrs["aria-label"] };
+s.set({ source: null });
+s.set({ source: BRAND_GUIDE });
+sheet.close();
+const dragged = { calls: calls.splice(0), label: sheet.el.attrs["aria-label"] };
+console.log(JSON.stringify({ back, escaped, dragged }));
+"""
+
+
+@needs_node
+def test_hosted_on_the_phone_escape_and_the_sheet_tell_the_caller_once(tmp_path):
+    out = node(tmp_path, HOSTED_ESCAPE)
+    assert out["back"] == {"calls": ["back"], "label": "Source brand-guide, half"}, "Escape goes back to the Archive first and the host's sheet stays open"
+    assert out["escaped"] == {"calls": ["close"], "label": "Feed, one line"}, \
+        "with no opener, Escape tells the caller once: the panel's Close told it, so the host's sheet going down after it tells nothing more"
+    assert out["dragged"] == {"calls": ["close"], "label": "Feed, one line"}, "the host's sheet brought down with the panel tells the caller once"

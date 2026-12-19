@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
-from test_interface_screens import DEMO
+from test_interface_screens import DEMO, check_hosted, hosted
 
 CSS = INTERFACE / "css" / "screens.css"
 
@@ -197,8 +197,10 @@ def test_the_toasts_stand_left_of_the_wide_drawer_not_of_a_narrow_one():
     # toasts block (UB-06): an offset beside the wide drawer, so that no screen places the stack itself; until then the three tabs share this one rule.
     from test_interface_blocks import rule
     css = CSS.read_text(encoding="utf-8")
-    assert rule('.wb-scr-18-room > [role="region"][aria-live]', css) == {"right": "calc(var(--wb-scr-right) + var(--wb-panel-wide) + var(--wb-edge))"}, \
-        "right of the stack: the rail's column, the wide drawer and one edge; no left bound, so the 380 px toast keeps its width"
+    assert rule('.wb-scr-18-room:has(> .wb-scr-overlay.is-wide) > [role="region"][aria-live]', css) == \
+        {"right": "calc(var(--wb-scr-right) + var(--wb-panel-wide) + var(--wb-edge))"}, \
+        "right of the stack: the rail's column, the wide drawer and one edge; no left bound, so the 380 px toast keeps its width; and only while the wide " \
+        "drawer stands, so that a mark left on a hosting frame whose drawer place another screen took moves nothing (H-2)"
     frame = (INTERFACE / "css" / "screens.css").read_text(encoding="utf-8")
     assert re.search(r"--wb-scr-right: calc\(var\(--wb-edge\) \+ var\(--wb-rail-w\) \+ var\(--wb-rail-gap\)\)", frame), "the drawer's right edge is the rail's column"
     assert "is-20-open" not in css, "one rule for the three tabs, none of a tab's own"
@@ -290,3 +292,47 @@ def test_the_screen_module_names_no_block_class_and_wraps_node_lists():
     text = (INTERFACE / "js" / "screens" / "control_skills.js").read_text(encoding="utf-8")
     assert text.startswith("// @ts-check") and "wb-blk" not in text
     assert "querySelectorAll" not in text or "Array.from" in text
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-2) ------------------------------------------
+
+
+@needs_node
+def test_given_a_frame_the_screen_builds_none_and_stands_in_its_overlay_or_sheet(tmp_path):
+    out = hosted(tmp_path, "control_skills", 'import { SKILLS } from "@DEMO@/screen-control_skills.js";', 'SKILLS', 'null', "s.panel.el",
+                 '{ onClose: () => calls.push("close") }')
+    check_hosted(out, desk_place="wb-scr-overlay is-wide", phone_place="full")
+
+
+HOSTED_MARK = r"""
+import "@FAKE@";
+import { createDesktopFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/control_skills.js";
+import { SKILLS } from "@DEMO@/screen-control_skills.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const host = createDesktopFrame({ backdrop });
+const calls = [];
+const s = createScreen({ frame: host, handlers: { onClose: () => calls.push("close") } });
+const mark = () => host.el.classList.contains("wb-scr-18-room");
+s.set(SKILLS);
+const shown = { mark: mark(), place: host.overlay.attrs.class };
+const other = document.createElement("section");
+host.setOverlay(other, "drawer");
+s.set(null);
+const taken = { mark: mark(), kept: host.overlay.children[0] === other, calls: calls.slice() };
+s.set(SKILLS);
+const again = { mark: mark(), holds: host.overlay.children[0] === s.panel.el, place: host.overlay.attrs.class };
+s.panel.el.querySelectorAll("button").find((b) => b.attrs["aria-label"] === "Close").click();
+const closed = { mark: mark(), empty: host.overlay.children.length === 0, calls: calls.slice() };
+console.log(JSON.stringify({ shown, taken, again, closed }));
+"""
+
+
+@needs_node
+def test_hosted_on_a_computer_the_rooms_mark_follows_the_room_on_the_hosting_frame(tmp_path):
+    out = node(tmp_path, HOSTED_MARK)
+    assert out["shown"] == {"mark": True, "place": "wb-scr-overlay is-wide"}, "the room stands in the host's wide drawer and marks the host's frame"
+    assert out["taken"] == {"mark": False, "kept": True, "calls": []}, \
+        "another screen took the drawer place: closing the room leaves that screen's content, takes the mark off and tells nobody"
+    assert out["again"] == {"mark": True, "holds": True, "place": "wb-scr-overlay is-wide"}, "set again, the room stands in the wide drawer again"
+    assert out["closed"] == {"mark": False, "empty": True, "calls": ["close"]}, "Close takes the room and its mark away and tells the caller once"

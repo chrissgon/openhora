@@ -7,7 +7,7 @@
 // `onClose` hears it once.
 
 import { h } from "../dom.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast } from "./frame.js";
 
 /** @typedef {"skills" | "costs" | "connections"} RoomTab */
 
@@ -64,11 +64,17 @@ export function roomTabs(current, onTab) {
  * The frame of a Control room screen and the room's place in it. `show(el)` puts the room's panel in the wide drawer (computer) or in the sheet (phone)
  * when it is not there; `close()` takes it away and tells `onClose` once. The phone's sheet brought down by a drag, its handle or Escape tells `onClose`
  * once too, then the caller's own `frame.phone.onSheetClose`.
- * @param {{ layout: "desk" | "phone", backdrop: import("./frame.js").Backdrop, frameHandlers?: import("./frame.js").FrameHandlers,
- *   agentLook?: import("./frame.js").LookOf, onClose?: () => void }} options
+ * Given a frame (`frame`, the live page's one frame per base screen), it builds none: the room stands in that frame's wide drawer or sheet, the frame's
+ * handlers stay the host's (the sheet going down with the room tells `onClose` through the frame's hook), and the room takes away only the panel it put
+ * there. When another screen of the hosting frame took the place, `close()` only marks the room closed and tells nothing, and the computer frame's mark is
+ * taken off then.
+ * @param {{ layout?: "desk" | "phone", backdrop?: import("./frame.js").Backdrop, frameHandlers?: import("./frame.js").FrameHandlers,
+ *   agentLook?: import("./frame.js").LookOf, onClose?: () => void, frame?: import("./frame.js").Frame }} options
  */
-export function roomFrame({ layout, backdrop, frameHandlers = {}, agentLook, onClose }) {
+export function roomFrame({ layout = "desk", backdrop, frameHandlers = {}, agentLook, onClose, frame: host }) {
   let open = false;
+  /** @type {HTMLElement | null} the room's panel, once shown */
+  let held = null;
   function closed() {
     if (!open) return;
     open = false;
@@ -79,13 +85,19 @@ export function roomFrame({ layout, backdrop, frameHandlers = {}, agentLook, onC
     closed();
     if (own && own.onSheetClose) own.onSheetClose();
   } };
-  const phone = layout === "phone" ? createPhoneFrame({ backdrop, handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook }) : null;
-  const desk = phone ? null : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
-  const frame = /** @type {NonNullable<typeof desk> | NonNullable<typeof phone>} */ (desk || phone);
+  /** @type {import("./frame.js").Frame} */
+  const frame = host || (layout === "phone" ? createPhoneFrame({ backdrop: backdropOf(backdrop), handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
+    : createDesktopFrame({ backdrop: backdropOf(backdrop), handlers: frameHandlers, agentLook }));
+  const phone = "shell" in frame ? frame : null;
+  const desk = "shell" in frame ? null : frame;
+  // hosted, the room hears the sheet go down through the frame's hook, and only when the sheet held its panel
+  if (host && phone) phone.onSheetClose(() => { if (held && heldLast(phone, held)) closed(); });
 
   /** @param {HTMLElement} el the room's panel */
   function show(el) {
-    if (open) return;
+    held = el;
+    // put in its place again too when another screen of the hosting frame took it meanwhile
+    if (open && shows(frame, el)) return;
     open = true;
     if (phone) phone.shell.sheet.open({ el, name: "Control room", kind: "list", view: ROOM_VIEW });   // a long list opens the sheet at full
     else if (desk) { desk.setOverlay(el, "wide"); desk.el.classList.add(ROOM_OPEN); }
@@ -93,6 +105,12 @@ export function roomFrame({ layout, backdrop, frameHandlers = {}, agentLook, onC
 
   function close() {
     if (!open) return;
+    // another screen of the hosting frame holds the place now: the room is already off the screen, so it is only marked closed and nobody is told
+    if (!held || !shows(frame, held)) {
+      open = false;
+      if (desk) desk.el.classList.remove(ROOM_OPEN);
+      return;
+    }
     if (phone) {
       phone.shell.sheet.close();   // the sheet's onClose reaches closed()
       closed();
