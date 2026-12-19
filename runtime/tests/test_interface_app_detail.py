@@ -57,7 +57,8 @@ import * as routes from "@JS@/app/routes.js";
 import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
 import { chromeOf } from "@JS@/app/models/chrome.js";
 import { values as prefValues } from "@JS@/app/prefs.js";
-import { CLOSED } from "@JS@/app/mount/feed.js";
+// the closed panel B-1's feed stub gave the bases; C-4's feed mount no longer exports it, so the kit carries it
+const CLOSED = Object.freeze({ view: "closed", tab: "feed", newCount: 0, feed: { state: "error", days: [], day: "", lines: [] }, team: { items: [], canSend: false } });
 const FIX = @FIXTURES@;
 const FAILING = @FAILING@;
 const PID = FIX.projects.projects[0].id;
