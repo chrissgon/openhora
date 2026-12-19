@@ -73,6 +73,23 @@
 
 
 /* --- SCREEN-02 City view --- */
+.wb-scr-02-city { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-ground); color: var(--pui-text); }
+.wb-scr-02-cap { position: absolute; z-index: 1; left: 360px; top: 96px; box-sizing: border-box; width: max-content; max-width: calc(100% - 48px); padding: 2px 10px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); }
+.wb-scr-02-city.is-phone > .wb-scr-02-cap { left: 50%; top: 134px; translate: -50% 0; }
+.wb-scr-02-blds { position: absolute; inset: 0; }
+.wb-scr-02-bld { position: absolute; left: var(--wb-x); top: var(--wb-y); box-sizing: border-box; width: var(--wb-scr-02-w); height: var(--wb-scr-02-h); padding: 0; border: 1px dashed var(--pui-text-muted); border-radius: var(--pui-radius); background-color: color-mix(in srgb, var(--wb-raised) 60%, transparent); color: var(--pui-text); font: inherit; cursor: pointer; }
+.wb-scr-02-bld:hover, .wb-scr-02-bld.is-pointed { background-color: var(--wb-sunken); }
+.wb-scr-02-bld:focus-visible { outline: 2px solid var(--pui-theme); outline-offset: 2px; }
+.wb-scr-02-bld > * { z-index: 1; }
+.wb-scr-02-twin { position: absolute; z-index: 3; top: var(--wb-scr-top); left: calc(2 * var(--wb-edge) + var(--wb-list-w)); }
+.wb-scr-02-state { position: absolute; z-index: 3; top: 240px; left: calc(2 * var(--wb-edge) + var(--wb-list-w)); }
+.wb-scr-02-city[data-state="no-canvas"] > .wb-scr-02-state { top: var(--wb-scr-top); }
+.wb-scr-02-city.is-phone > .wb-scr-02-twin, .wb-scr-02-city.is-phone > .wb-scr-02-state { top: 120px; left: var(--wb-edge); right: var(--wb-edge); }
+.wb-scr-02-cap[hidden], .wb-scr-02-twin[hidden], .wb-scr-02-state[hidden] { display: none; }
+.wb-scr-desk.wb-scr-02-banded { --wb-scr-top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px + var(--wb-control-h) + 8px); }
+.wb-scr-02-band { position: absolute; top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px); left: var(--wb-edge); right: var(--wb-edge); box-sizing: border-box; height: var(--wb-control-h); display: flex; align-items: stretch; gap: 8px; }
+.wb-scr-02-band > :first-child { flex: 1 1 auto; min-width: 0; }
+.wb-scr-02-band > :last-child { flex: 0 0 auto; background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
 
 
 /* --- SCREEN-03 Building view, the main screen --- */
