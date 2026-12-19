@@ -11,5 +11,6 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["../../interface/js/office/**/*.js", "../../interface/js/blocks/**/*.js"]
+  "include": ["../../interface/js/office/**/*.js", "../../interface/js/blocks/**/*.js", "../../interface/js/screens/**/*.js", "../../interface/demo/screens.js",
+              "../../interface/demo/screens-data.js", "../../interface/demo/screen-*.js"]
 }

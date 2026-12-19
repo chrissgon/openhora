@@ -1,0 +1,114 @@
+/* The screens of the interface (SCREEN-1 to SCREEN-29): the frames they share, then one section per screen in screen order. Every rule is in the wb-scr- namespace,
+   one line each, design tokens only. A screen's own rules go in its section and nowhere else; it composes the blocks (css/blocks.css) and never restyles one by
+   its classes. The only names of the blocks used here are the custom properties a block reads for its placing (--wb-blk-rail-top, --wb-blk-rail-bottom,
+   --wb-blk-wtools-bottom, --wb-blk-feed-h), set on the frame. */
+
+/* --- FRAME The chrome the screens share (js/screens/frame.js) --- */
+.wb-scr-desk { --wb-scr-h: 100vh; --wb-scr-top: calc(var(--wb-bar-h) + 2 * var(--wb-edge)); --wb-scr-bot: calc(var(--wb-edge) + var(--wb-control-h) + 30px); --wb-scr-right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-rail-gap)); --wb-scr-feed-h: calc((var(--wb-scr-h) - var(--wb-bar-h) - 3 * var(--wb-edge)) / 2); --wb-blk-rail-top: var(--wb-scr-top); --wb-blk-rail-bottom: var(--wb-scr-bot); --wb-blk-wtools-bottom: var(--wb-scr-bot); --wb-blk-feed-h: var(--wb-scr-feed-h); position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; background-color: var(--wb-ground); color: var(--pui-text); }
+.wb-scr-desk.has-follow { --wb-scr-top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px + var(--wb-control-h) + 8px); }
+.wb-scr-desk:not(.has-panel) { --wb-scr-bot: var(--wb-edge); }
+.wb-scr-desk.is-panel-open { --wb-scr-bot: calc(var(--wb-edge) + var(--wb-scr-feed-h) + 30px); }
+.wb-scr-world { position: absolute; inset: 0; overflow: hidden; }
+.wb-scr-top { position: absolute; z-index: 5; top: var(--wb-edge); left: var(--wb-edge); right: var(--wb-edge); }
+.wb-scr-follow { position: absolute; z-index: 4; top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px); left: var(--wb-edge); right: var(--wb-edge); }
+.wb-scr-list { position: absolute; z-index: 2; top: var(--wb-scr-top); bottom: var(--wb-scr-bot); left: var(--wb-edge); display: flex; }
+.wb-scr-panel { position: absolute; z-index: 2; left: var(--wb-edge); right: var(--wb-edge); bottom: var(--wb-edge); }
+.wb-scr-overlay { position: absolute; z-index: 4; inset: 0; pointer-events: none; }
+.wb-scr-overlay[hidden] { display: none; }
+.wb-scr-overlay > * { pointer-events: auto; }
+.wb-scr-overlay.is-drawer > *, .wb-scr-overlay.is-wide > * { position: absolute; top: var(--wb-scr-top); right: var(--wb-scr-right); bottom: var(--wb-scr-bot); box-sizing: border-box; width: var(--wb-panel-narrow); max-height: none; }
+.wb-scr-overlay.is-wide > * { width: var(--wb-panel-wide); }
+.wb-scr-overlay.is-full > * { position: absolute; top: calc(var(--wb-bar-h) + 2 * var(--wb-edge)); left: var(--wb-edge); right: var(--wb-edge); bottom: var(--wb-edge); box-sizing: border-box; width: auto; max-height: none; }
+.wb-scr-overlay.is-dialog { z-index: 7; display: grid; place-items: center; pointer-events: auto; background-color: color-mix(in srgb, var(--wb-shadow-ink) 45%, transparent); }
+.wb-scr-phone { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
+.wb-scr-ptoasts > * { position: static; }
+.wb-scr-phone > .wb-scr-overlay.is-drawer > *, .wb-scr-phone > .wb-scr-overlay.is-wide > *, .wb-scr-phone > .wb-scr-overlay.is-full > * { top: 0; left: 0; right: 0; bottom: 0; width: auto; }
+
+
+/* --- SCREEN-01 Entry gate --- */
+
+
+/* --- SCREEN-02 City view --- */
+
+
+/* --- SCREEN-03 Building view, the main screen --- */
+
+
+/* --- SCREEN-04 Agent drawer --- */
+
+
+/* --- SCREEN-05 Decision card --- */
+
+
+/* --- SCREEN-06 Activity feed, the bottom panel's Feed tab opened --- */
+
+
+/* --- SCREEN-07 Team channel, the bottom panel's Team tab --- */
+
+
+/* --- SCREEN-08 Request and task detail --- */
+
+
+/* --- SCREEN-09 Chain audit view --- */
+
+
+/* --- SCREEN-10 Audit screen --- */
+
+
+/* --- SCREEN-11 Timelapse --- */
+
+
+/* --- SCREEN-12 Channel panel --- */
+
+
+/* --- SCREEN-13 Archive panel --- */
+
+
+/* --- SCREEN-14 Source panel --- */
+
+
+/* --- SCREEN-15 Room board --- */
+
+
+/* --- SCREEN-16 Long-form panel (instructions, held files, routines, videos) --- */
+
+
+/* --- SCREEN-17 Reminders panel --- */
+
+
+/* --- SCREEN-18 Control room, Skills tab --- */
+
+
+/* --- SCREEN-19 Control room, Costs tab --- */
+
+
+/* --- SCREEN-20 Control room, Connections tab --- */
+
+
+/* --- SCREEN-21 Settings popover --- */
+
+
+/* --- SCREEN-22 Pair a phone dialog --- */
+
+
+/* --- SCREEN-23 Editor --- */
+
+
+/* --- SCREEN-24 Setup guide --- */
+
+
+/* --- SCREEN-25 Guided tour --- */
+
+
+/* --- SCREEN-26 Phone layout --- */
+
+
+/* --- SCREEN-27 Demo copy frame --- */
+
+
+/* --- SCREEN-28 Decisions agents took on a day --- */
+
+
+/* --- SCREEN-29 Inbox --- */
+
+

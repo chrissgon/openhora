@@ -152,6 +152,8 @@ DOMAINS = {"northwind.example", "code.example", "prices.example"}
 DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|ai|co|example|test|local|edu|gov)\b")
 EMAIL = re.compile(r"[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+")
 HANDLE = re.compile(r"(?<![\w.])@[A-Za-z0-9_]{2,}")
+# the type checker's pragma and the JSDoc tags of the type-checked modules (the screens page's) are words of the language, not handles
+JSDOC = re.compile(r"(?<![\w.])@(?:ts-check|typedef|type|param|returns|template|property|callback|satisfies)\b")
 # the words a real project or person would leave: built from pieces so that this file is not itself a hit
 REAL = re.compile("|".join(["open" + "hora-brand", "bt" + "j", "tel" + "ar", "kyr" + "ios", "chris" + "sgon", "/Us" + "ers/", "/ho" + "me/(?!demo)"]), re.I)
 
@@ -167,7 +169,7 @@ def test_everything_in_the_demo_is_fictional():
         assert not REAL.search(text), f"{path.relative_to(INTERFACE)} names a real project, person or path"
         for domain in {m.group(0) for m in DOMAIN.finditer(text)}:
             assert domain in DOMAINS and domain.endswith((".example", ".test")), f"{path.relative_to(INTERFACE)}: the domain {domain} is not on the list of fictional ones"
-        assert not EMAIL.findall(text) and (path.suffix == ".css" or not HANDLE.findall(text)), f"{path.relative_to(INTERFACE)} holds an address or a handle"
+        assert not EMAIL.findall(text) and (path.suffix == ".css" or not HANDLE.findall(JSDOC.sub("", text))), f"{path.relative_to(INTERFACE)} holds an address or a handle"
     # the only person is "Demo Person"; the projects are the three fictional ones
     content = (DEMO / "content.js").read_text(encoding="utf-8")
     assert 'PERSON = "Demo Person"' in content

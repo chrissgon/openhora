@@ -250,7 +250,7 @@ def test_the_page_is_one_policy_safe_html_document_with_the_library_and_its_own_
     assert re.search(r'href="\./vendor/[a-z]+/[a-z]+\.css"', html) and 'src="./js/main.js"' in html
     assert not (INTERFACE / "package.json").exists() and not (INTERFACE / "node_modules").exists(), "no build step, no package"
     linked = [path.name for path in css_paths()]
-    assert linked == ["base.css", "frame.css", "token.css", "city.css", "building.css", "floor.css", "lobby.css", "control.css", "office.css", "blocks.css"], "the page's stylesheets are linked in the cascade's order: the shared ones, the frame, then one file per screen"
+    assert linked == ["base.css", "frame.css", "token.css", "city.css", "building.css", "floor.css", "lobby.css", "control.css", "office.css", "blocks.css", "screens.css"], "the page's stylesheets are linked in the cascade's order: the shared ones, the frame, then one file per screen"
     assert sorted(path.name for path in (INTERFACE / "css").glob("*.css")) == sorted(linked), "every stylesheet of interface/css is linked, and nothing else is there"
     assert html.index('href="./css/' + linked[-1] + '"') < html.index('href="./scene.css"'), "the scene's own stylesheet loads after the page's"
     assert not (INTERFACE / "style.css").exists(), "the one stylesheet was split by screen: no file of that name is left behind"

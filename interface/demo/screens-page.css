@@ -1,0 +1,25 @@
+/* The screens page's own layout: the contents, one section per screen, each frame in a box of its board's size (1440 x 900 or 390 x 760), and the
+   placeholder world. A screen's own rules are never here: they are in its section of css/screens.css. */
+.wb-spg-head { display: flex; align-items: center; gap: 16px; padding: 16px 24px 0; }
+.wb-spg-head > h1 { margin: 0; font-size: 20px; }
+.wb-spg-link { color: var(--wb-link); }
+.wb-spg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 24px; }
+.wb-spg-dark { color-scheme: dark; }
+.wb-spg-light { color-scheme: light; }
+.wb-spg-contents ol { columns: 3; margin: 0; padding-left: 24px; font-size: 13px; }
+.wb-spg-contents a { color: var(--wb-link); }
+.wb-spg-screen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; padding: 16px; border-radius: var(--pui-radius); background-color: var(--wb-ground); color: var(--pui-text); }
+.wb-spg-screen > h2 { margin: 0; font-size: 18px; }
+.wb-spg-group { display: grid; gap: 8px; min-width: 0; }
+.wb-spg-group-label { margin: 0; font-size: 13px; color: var(--pui-text-muted); }
+.wb-spg-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; min-width: 0; overflow-x: auto; }
+.wb-spg-frame { display: grid; gap: 8px; margin: 0; }
+.wb-spg-box { position: relative; box-sizing: content-box; overflow: hidden; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-ground); }
+.wb-spg-box.is-desk { width: 1440px; height: 900px; }
+.wb-spg-box.is-desk > * { --wb-scr-h: 900px; }
+.wb-spg-box.is-phone { width: 390px; height: 760px; }
+.wb-spg-frame:is(.is-missing, .is-failed) > .wb-spg-box { height: 96px; }
+.wb-spg-caption { font-size: 12px; color: var(--pui-text-muted); }
+.wb-spg-missing { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--pui-text-muted); font-size: 14px; }
+.wb-spg-frame.is-failed .wb-spg-missing { color: var(--pui-error); }
+.wb-spg-backdrop { position: absolute; inset: 0; display: grid; place-items: center; background-color: var(--pui-bg-emphasis); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }

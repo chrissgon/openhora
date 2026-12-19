@@ -273,10 +273,10 @@ def strip_comments(css: str) -> str:
 # --- the namespace and the tokens ------------------------------------------------------------------------------------------------
 
 
-def test_the_blocks_stylesheet_is_linked_last_before_the_scene():
-    assert css_paths()[-1].name == "blocks.css"
+def test_the_blocks_stylesheet_is_linked_last_before_the_screens_and_the_scene():
+    assert [p.name for p in css_paths()][-2:] == ["blocks.css", "screens.css"]
     html = (INTERFACE / "index.html").read_text(encoding="utf-8")
-    assert html.index('href="./css/office.css"') < html.index('href="./css/blocks.css"') < html.index('href="./scene.css"')
+    assert html.index('href="./css/office.css"') < html.index('href="./css/blocks.css"') < html.index('href="./css/screens.css"') < html.index('href="./scene.css"')
 
 
 def test_every_selector_of_the_blocks_stylesheet_is_in_the_namespace():
@@ -301,7 +301,10 @@ def test_every_selector_of_the_blocks_stylesheet_is_in_the_namespace():
 def test_no_other_file_names_a_block_class():
     for path in (INTERFACE / "css").glob("*.css"):
         if path.name != "blocks.css":
-            assert "wb-blk" not in path.read_text(encoding="utf-8"), path.name
+            text = path.read_text(encoding="utf-8")
+            if path.name == "screens.css":   # the screens' frame sets the custom properties a block reads for its placing (--wb-blk-rail-top...), and no class
+                text = re.sub(r"--wb-blk-[a-z-]+", "", text)
+            assert "wb-blk" not in text, path.name
     for path in (INTERFACE / "js").rglob("*.js"):
         if BLOCKS not in path.parents:
             assert "wb-blk" not in path.read_text(encoding="utf-8"), str(path)
