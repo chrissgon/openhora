@@ -146,7 +146,7 @@ function parts(col) {
       "Agent name link: rest, hover, focus-visible. The name keeps its own weight, in the one link colour (--wb-link: #1A56C4 light, #A8C7FA dark) with a solid 1 px underline in the same colour, 2 px below; hover thickens the underline to 2 px; focus-visible draws the ring; a visited name has no other colour. Every other text link (the request link, task titles, Show the whole reply) uses the same colour and underline; buttons, tabs, chips and badges never do. In a row that is already a button the name is a span with the same look and the row stays the one target; in a sentence each name is its own link and the arrow is not. The avatar before it is not part of the link.",
       h("div", { class: "wb-blk-panel wb-gal-fpanel" },
         nameRow("rest", nameLink("Ada")),
-        nameRow("hover", nameLink("Ada", " wb-gal-hover")),
+        nameRow("hover", nameLink("Ada", " wb-gal-fhover")),
         nameRow("focus-visible", nameLink("Ada", " is-focus")),
         nameRow("inside a button row: a span, the row is the target", h("span", { class: "wb-blk-t-name wb-blk-name-link", text: "Ada" })),
         h("div", { class: "wb-gal-frow" }, feedAvatar("Ada", "working", { agentLook }), nameLink("Ada"), h("span", { class: "wb-blk-t-name", text: "→" }),
