@@ -236,14 +236,17 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   }
 
   if (layout === "phone") {
-    const frame = createPhoneFrame({ backdrop: keep, handlers: frameHandlers, agentLook });
+    // on a phone the list is a drawer the frame opens from the icon bar and its handle closes, so the handle never folds the list away; the spend row opens
+    // every meter in the sheet (the frame's `opens`, as SCREEN-26 draws them)
+    const phoneHandlers = { ...frameHandlers, list: { ...listHandlers, onToggleList: () => { if (handlers.list && handlers.list.onToggleList) handlers.list.onToggleList(); } } };
+    const frame = createPhoneFrame({ backdrop: keep, handlers: phoneHandlers, agentLook, opens: true });
     listBlock = frame.list;
     const el = frame.el;
     el.classList.add("wb-scr-03-screen");
     /** @param {BuildingModel} model */
     const set = (model) => {
-      list = { ...model.list };
-      frame.shell.set(model.phone);
+      list = { ...model.list, open: true };
+      frame.setPhone(model.phone);
       if (frame.follow) frame.follow.set(model.follow);
       drawList();
       if (frame.rail) frame.rail.set(model.rail);

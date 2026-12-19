@@ -192,12 +192,13 @@ export function createScreen({ layout, handlers = {}, agentLook }) {
   const copier = { ...(handlers.copy ? { copy: handlers.copy } : {}), ...(handlers.later ? { later: handlers.later } : {}) };
 
   if (layout === "phone") {
-    const frame = createPhoneFrame({ backdrop: cityBackdrop, parts: { follow: false, rail: false, toasts: false }, handlers, agentLook });
+    // the icon bar's List button opens the list as a drawer and the spend row every meter in the sheet (the frame's `opens`, as SCREEN-26 draws them)
+    const frame = createPhoneFrame({ backdrop: cityBackdrop, parts: { follow: false, rail: false, toasts: false }, handlers, agentLook, opens: true });
     frame.el.classList.add("wb-scr-02-phone");
     /** @param {CityModel} model */
     function set(model) {
-      frame.shell.set(model.phone);
-      if (frame.list) frame.list.set(model.list);
+      frame.setPhone(model.phone);
+      if (frame.list) frame.list.set({ ...model.list, open: true });
       if (frame.panel) frame.panel.set(model.panel);
       frame.shell.setNotice(model.state === "unreachable" ? { kind: "unreachable", address: model.address || "" } : null);
       city.set(model, copier);

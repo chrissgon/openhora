@@ -5,7 +5,8 @@
 // UB-05) along the foot, and one overlay slot for what a screen opens over it all (a drawer, a panel, a popover, a dialog).
 // The phone frame (390 px boards): the phone shell (UB-19) with the world, the follow bar, the agents' row, the toasts and the feed's line in its sheet, and
 // the same overlay slot over the column.
-// A frame stores nothing and reaches no service: its data is given to the blocks it returns, by the screen that made it. The world is the caller's backdrop.
+// A frame reaches no service and stores nothing but, on a phone frame that wires its icon bar (`opens`), which of the drawer and the meters stands open: its
+// data is given to the blocks it returns, by the screen that made it. The world is the caller's backdrop.
 
 import { h } from "../dom.js";
 import { createTopBar } from "../blocks/topbar.js";
@@ -16,6 +17,7 @@ import { createToasts } from "../blocks/toasts.js";
 import { createWorldControls } from "../blocks/world-controls.js";
 import { createFeed } from "../blocks/feed.js";
 import { createPhoneShell } from "../blocks/phone-shell.js";
+import { createPhoneMeters } from "../blocks/phone-spend.js";
 
 /**
  * The world a screen is drawn over. The caller gives it: the screens page passes a plain placeholder, the live page the building (SCREEN-3).
@@ -146,28 +148,137 @@ export function createDesktopFrame({ backdrop, parts = {}, handlers = {}, agentL
 }
 
 /**
+ * What stands open over the phone's column from its icon bar: nothing, the left list as a drawer from the left (`list`), or every meter in the sheet at half
+ * (`spend`). One at a time: opening one closes the other.
+ * @typedef {"none" | "list" | "spend"} PhoneOpen
+ * @typedef {Parameters<ReturnType<typeof createPhoneShell>["set"]>[0]} PhoneModel
+ */
+
+/** The first control of the drawer, which takes the focus when a press opens it. */
+const FIRST_CONTROL = "a,button,input";
+
+/**
  * The phone frame: the phone shell with the world in it, the follow bar, the agents' row and the toasts put in their places, and the feed's line in its sheet;
  * the left list is made and put in the shell's drawer place only when the screen opens it (`frame.shell.put("drawer", frame.list.el)`). What a screen opens in
  * the sheet goes through `frame.shell.sheet`; a dialog or anything over the whole column goes in the overlay slot.
- * @param {{ backdrop: Backdrop, parts?: DeskParts, handlers?: FrameHandlers, agentLook?: LookOf }} options
+ * With `opens: true` the frame wires the icon bar itself, as SCREEN-26 draws it: the List button opens and closes the list as a drawer (the follow bar is put
+ * away while it is open; the list's handle and Escape close it), and the spend-today row opens every meter in the sheet at half (Close, Escape or the sheet
+ * moved to its line close it). A press that opens the drawer moves the focus to its first control; one that closes it from inside gives the focus back to
+ * the List button. The screen then draws the shell through `setPhone(model)` (so that the List button says whether the drawer is open), may put the follow
+ * bar away with `showFollow(false)`, opens a view from its model with `open(next)` (which moves no focus and tells nothing), and hears every change a press
+ * makes through `onOpen`. A screen that holds the sheet itself leaves `opens` off: the List and spend buttons then reach only its handlers.
+ * @param {{ backdrop: Backdrop, parts?: DeskParts, handlers?: FrameHandlers, agentLook?: LookOf, opens?: boolean, meterHref?: (name: string) => string,
+ *   onOpen?: (open: PhoneOpen) => void }} options
  */
-export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLook }) {
+export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLook, opens = false, meterHref = nowhere, onOpen = none }) {
   const on = (/** @type {keyof DeskParts} */ key) => parts[key] !== false;
-  const shell = createPhoneShell({ ...phoneHandlers(), ...handlers.phone });
+  const phone = handlers.phone || {};
+  const listOwn = handlers.list || {};
+  /** @type {PhoneOpen} */
+  let opened = "none";
+  /** @type {PhoneModel | null} */
+  let phoneModel = null;
+  let followWanted = true;
+  /** @type {{ drawer: boolean, follow: boolean }} */
+  const placed = { drawer: false, follow: false };
+
+  const wired = opens ? {
+    onList() { press(opened === "list" ? "none" : "list"); if (phone.onList) phone.onList(); },
+    onSpend() { press(opened === "spend" ? "none" : "spend"); if (phone.onSpend) phone.onSpend(); },
+    // the sheet went back to its line (Close, Escape, the arrow down or a drag): the meters it held are closed
+    onSheetClose() { if (opened === "spend") press("none"); if (phone.onSheetClose) phone.onSheetClose(); },
+  } : {};
+  const shell = createPhoneShell({ ...phoneHandlers(), ...phone, ...wired });
   const follow = on("follow") ? createFollowBar({ ...followHandlers(agentLook), ...handlers.follow }) : null;
-  const list = on("list") ? createLeftList({ ...listHandlers(agentLook), ...handlers.list }) : null;
+  // on the phone the list's handle closes the drawer
+  const listWired = opens ? { onToggleList() { press("none"); if (listOwn.onToggleList) listOwn.onToggleList(); } } : {};
+  const list = on("list") ? createLeftList({ ...listHandlers(agentLook), ...listOwn, ...listWired }) : null;
   const rail = on("rail") ? createAgentRail({ ...railHandlers(agentLook), layout: "row", touch: true, ...handlers.rail }) : null;
   const toasts = on("toasts") ? createToasts({ ...toastHandlers(agentLook), ...handlers.toasts }) : null;
   const panel = on("panel") ? createFeed({ ...panelHandlers(agentLook), ...handlers.panel }) : null;
   const overlay = overlaySlot();
+  const meters = opens ? createPhoneMeters({ onClose: () => press("none"), meterHref }) : null;
 
   const world = backdrop("phone");
   shell.put("world", world);
-  if (follow) shell.put("follow", follow.el);
+  if (follow) { shell.put("follow", follow.el); placed.follow = true; }
   if (rail) shell.put("rail", rail.el);
   if (toasts) shell.put("toasts", h("div", { class: "wb-scr-ptoasts" }, toasts.el));   // the stack stands in the shell's place at the column's width
   if (panel) shell.sheet.setLine({ el: panel.el, name: "Feed" });
+  if (list && opens) {
+    list.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
+      if (event.key !== "Escape" || opened !== "list") return;
+      event.preventDefault();
+      event.stopPropagation();
+      press("none");
+    });
+  }
 
   const el = h("div", { class: "wb-scr-phone" }, shell.el, overlay.el);
-  return { el, world, shell, follow, list, rail, toasts, panel, overlay: overlay.el, setOverlay: overlay.set };
+
+  /** Is the sheet holding the meters? */
+  const metersOpen = () => {
+    const content = shell.sheet.content();
+    return Boolean(meters && content && content.el === meters.el);
+  };
+
+  /** Put what stands open in its places; a place is filled again only when what it holds changes, so a focused control is never taken out by a redraw. */
+  function draw() {
+    const listOpen = opened === "list";
+    if (phoneModel) shell.set({ ...phoneModel, listOpen });
+    if (list && placed.drawer !== listOpen) { shell.put("drawer", listOpen ? list.el : null); placed.drawer = listOpen; }
+    const followOn = Boolean(follow) && followWanted && !listOpen;
+    if (follow && placed.follow !== followOn) { shell.put("follow", followOn ? follow.el : null); placed.follow = followOn; }
+    if (!meters) return;
+    if (opened === "spend" && !metersOpen()) shell.sheet.open({ el: meters.el, name: meters.name, kind: "panel", view: "spend" });
+    else if (opened !== "spend" && metersOpen()) shell.sheet.close();
+  }
+
+  /**
+   * Open `next` from the model: no focus moves, nothing is told.
+   * @param {PhoneOpen} next
+   */
+  function open(next) {
+    if (next === opened) return;
+    opened = next;
+    draw();
+  }
+
+  /**
+   * Open `next` after a press: the focus follows the drawer, and `onOpen` hears it.
+   * @param {PhoneOpen} next
+   */
+  function press(next) {
+    if (next === opened) return;
+    const focusInDrawer = Boolean(list && opened === "list" && list.el.contains(/** @type {Node | null} */ (document.activeElement)));
+    open(next);
+    if (list && next === "list") {
+      const first = /** @type {HTMLElement | null} */ (list.el.querySelector(FIRST_CONTROL));
+      if (first) first.focus();
+    } else if (focusInDrawer) {
+      shell.bar.buttons.list.focus();
+    }
+    onOpen(next);
+  }
+
+  /**
+   * Draw the shell's icon bar and spend row (and the meters, with `opens`), the List button saying whether the drawer is open.
+   * @param {PhoneModel} model
+   */
+  function setPhone(model) {
+    phoneModel = model;
+    shell.set({ ...model, listOpen: opened === "list" });
+    if (meters) meters.set(model.credentials);
+  }
+
+  /**
+   * Put the follow bar in its place under the spend row (true, the default) or away (false); it is away anyway while the drawer is open.
+   * @param {boolean} shown
+   */
+  function showFollow(shown) {
+    followWanted = shown;
+    draw();
+  }
+
+  return { el, world, shell, follow, list, rail, toasts, panel, overlay: overlay.el, setOverlay: overlay.set, setPhone, showFollow, open, opened: () => opened, meters };
 }

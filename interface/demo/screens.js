@@ -1,8 +1,8 @@
 // @ts-check
 // The screens page: the 29 screens of the boards in order, each in its section "SCREEN-N · Name", its computer frame (1440 x 900) and its phone frame
 // (390 x 760) side by side, then its view frames and its holiday frames. Each screen's frames come from its demo module, ./screen-<slug>.js, loaded when the
-// page opens; a module that exports no `frames` yet, or that cannot be loaded, is shown as "not built yet", so that a screen is added by writing its own
-// module and never by editing this file. The world behind a screen is the backdrop this page passes: SCREEN-3's building (Northwind site in day light,
+// page opens; a module that exports no `frames` yet, or a screen with no module, is shown as "not built yet", so that a screen is added by writing its own
+// module and never by editing this file. A module that fails to load (a syntax error, a bad import) or to draw is shown as "could not be drawn". The world behind a screen is the backdrop this page passes: SCREEN-3's building (Northwind site in day light,
 // as the boards draw it behind every screen from SCREEN-4 on); a screen with a world of its own (the city, the entry gate) does not draw it. The page loads its own files and nothing that reaches the network; it is served by the demo build, never by the service.
 
 import { h } from "../js/dom.js";
@@ -137,19 +137,24 @@ function sectionId(n) {
   return `screen-${String(n).padStart(2, "0")}`;
 }
 
+/** @param {unknown} error */
+const messageOf = (error) => (error instanceof Error ? error.message : String(error));
+
 /**
- * Fill a screen's slots from what its module drew; a frame it did not draw is "not built yet".
+ * Fill a screen's slots from what its module drew; a frame it did not draw is "not built yet", and every frame of a module that failed to load (`loadError`)
+ * or to draw "could not be drawn".
  * @param {Map<string, ReturnType<typeof slot>>} slots
  * @param {ScreenModule | null} module
  * @param {Backdrop} backdrop
+ * @param {unknown} [loadError]
  */
-function fill(slots, module, backdrop) {
+function fill(slots, module, backdrop, loadError) {
   /** @type {Record<string, DrawnFrame>} */
   let drawn = {};
   /** @type {string | null} */
-  let failed = null;
+  let failed = loadError === undefined ? null : messageOf(loadError);
   if (module && typeof module.frames === "function") {
-    try { drawn = module.frames({ backdrop }) || {}; } catch (error) { failed = error instanceof Error ? error.message : String(error); }
+    try { drawn = module.frames({ backdrop }) || {}; } catch (error) { failed = messageOf(error); }
   }
   for (const [id, place] of slots) {
     const frame = drawn[id];
@@ -182,7 +187,8 @@ export function buildScreens(root, { load = loadScreen, backdrop = worldBackdrop
     root.append(h("section", { class: "wb-spg-screen", id: sectionId(screen.n), "data-slug": screen.slug },
       h("h2", { text: `SCREEN-${screen.n} · ${screen.name}` }),
       group("", pick(screen.frames)), group("Views", pick(screen.views)), group("Holidays", pick(screen.holidays))));
-    return load(screen.slug).catch(() => null).then((module) => fill(slots, module, backdrop));
+    // a screen with no module is not built yet; a module that is listed and fails to load is a failure, shown as one
+    return load(screen.slug).then((module) => fill(slots, module, backdrop), (error) => fill(slots, null, backdrop, screen.slug in LOADERS ? error : undefined));
   });
   return Promise.all(pending).then(() => undefined);
 }

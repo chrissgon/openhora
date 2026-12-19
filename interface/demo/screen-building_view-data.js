@@ -16,7 +16,11 @@ const MARKETING = { x: 670, y: 0 };
 /** Bruno at the Marketing board, left of the first desk. */
 const AT_THE_BOARD = { x: 672, y: 36 };
 
-/** The cameras: the default frame's tabs where s3-c draws them (the break room's at 386, 338), the holidays' where their boards do (428, 470), the phone's with Marketing in its column. */
+/**
+ * The cameras: the default frame's break room tab where s3-c draws it (386, 338), the holidays' where their boards do (428, 470), the phone's with Marketing
+ * in its column. Only the break room's tab is placed by the boards: Marketing's tab and Bruno follow the ported art's own geometry (Marketing from art x 670,
+ * at 2 times), so they stand right of where the boards' mock-up rooms put them (s3-c: the tab at 777 px, Bruno at 897 px).
+ */
 const CAMERA = { desk: { x: -234, y: 338 }, phone: { x: -1110, y: 324 } };
 const HOLIDAY_CAMERA = { desk: { x: -192, y: 470 }, phone: { x: -1110, y: 324 } };
 
@@ -92,17 +96,18 @@ export const NORTHWIND = { ...CHROME, world: NORTHWIND_WORLD, open: null };
 
 const HARBOR_ID = PROJECTS[1].id;
 
-/** Harbor app, the next project (s3-c-next): its own agents, spend, list, rail, toast and feed; no tracked request. */
+/** Harbor app's spend today: $0.64, main-key at 47 %. */
+const HARBOR_CREDENTIALS = [
+  { name: "main-key", unit: /** @type {const} */ ("usd"), usdRecorded: 0.47, usdReserved: 0, runs: 0, limit: 1 },
+  { name: "team-plan", unit: /** @type {const} */ ("runs"), usdRecorded: 0.17, usdReserved: 0, runs: 5, limit: 12 },
+];
+
+/** Harbor app, the next project (s3-c-next): its own agents, spend, list, rail, toast and feed; no tracked request. The phone's shell names it and its spend too. */
 /** @type {BuildingModel} */
 export const HARBOR = {
   ...CHROME,
-  top: {
-    ...CHROME.top, selected: HARBOR_ID,
-    credentials: [
-      { name: "main-key", unit: "usd", usdRecorded: 0.47, usdReserved: 0, runs: 0, limit: 1 },
-      { name: "team-plan", unit: "runs", usdRecorded: 0.17, usdReserved: 0, runs: 5, limit: 12 },
-    ],
-  },
+  top: { ...CHROME.top, selected: HARBOR_ID, credentials: HARBOR_CREDENTIALS },
+  phone: { ...CHROME.phone, selected: HARBOR_ID, credentials: HARBOR_CREDENTIALS },
   follow: { request: null, open: 0, steps: [], now: [] },
   list: {
     ...CHROME.list, chosen: HARBOR_ID, counters: { rooms: 7, agents: 3, working: 1 },

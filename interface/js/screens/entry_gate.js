@@ -19,7 +19,7 @@ export const WORDS = Object.freeze({
   meta: "local service · ",
   loopback: Object.freeze({ eyebrow: "01 · service token", title: "Paste the openhora service token", run: "1 · Run this in a terminal", copyName: "Copy the command",
     paste: "2 · Paste the token", field: "Access token", help: "It is kept in this browser tab until you close it, and sent only to this service.", go: "Continue" }),
-  lan: Object.freeze({ eyebrow: "01 · pair this phone", open: "Open on the phone", copyName: "Copy the address" }),
+  lan: Object.freeze({ eyebrow: "01 · pair this phone", title: "Pair this phone", open: "Open on the phone", copyName: "Copy the address" }),
 });
 
 /** The colour mode's icon and its word in the button's name ("Colour mode: System"). */
@@ -65,19 +65,26 @@ function bar(model, handlers, markOf) {
 }
 
 /**
+ * A command block with its Copy, kept across redraws while what it shows is the same, so that its Copy keeps its state and the focus it holds.
+ * @typedef {ReturnType<typeof createTokenCommand>} Command
+ * @typedef {(spec: Parameters<typeof createTokenCommand>[0]) => Command} KeepCommand
+ */
+
+/**
  * The loopback page's body: the token command, the field with Continue, the owl at the right.
  * @param {LoopbackModel} model
  * @param {EntryHandlers} handlers
  * @param {Layout} layout
  * @param {MarkOf | undefined} markOf
+ * @param {KeepCommand} keepCommand
  */
-function loopbackBody(model, handlers, layout, markOf) {
+function loopbackBody(model, handlers, layout, markOf, keepCommand) {
   const w = WORDS.loopback;
   const send = () => { if (handlers.continue) handlers.continue(String(field.control.value)); };
   const field = createField({ label: w.field, kind: "password", help: w.help, value: model.value, error: model.error, onEnter: send });
   const go = h("button", { type: "button", class: "pui-btn pui-solid pui-theme wb-scr-01-go", text: w.go });
   go.addEventListener("click", send);
-  const command = createTokenCommand({ label: w.run, command: model.command, name: w.copyName, system: model.system, copy: handlers.copy, later: handlers.later });
+  const command = keepCommand({ label: w.run, command: model.command, name: w.copyName, system: model.system, copy: handlers.copy, later: handlers.later });
   const main = h("section", { class: "wb-scr-01-main" },
     h("span", { class: "wb-scr-01-eyebrow", text: w.eyebrow }),
     h("p", { class: "wb-scr-01-title", role: "heading", "aria-level": "1", text: w.title }),
@@ -85,25 +92,27 @@ function loopbackBody(model, handlers, layout, markOf) {
     h("div", { class: "wb-scr-01-form" }, h("span", { class: "wb-scr-01-label", text: w.paste }), h("div", { class: "wb-scr-01-entry" }, field.el, go)));
   const crosses = layout === "desk" ? ["is-tl", "is-tr", "is-bl", "is-br"].map((at) => h("span", { class: `wb-scr-01-cross ${at}`, "aria-hidden": "true" })) : [];
   const side = layout === "desk" ? h("aside", { class: "wb-scr-01-side" }, mark(markOf, 160, "wb-scr-01-owl")) : null;
-  return { body: h("div", { class: "wb-scr-01-body" }, ...crosses, main, side), parts: { field, go, command } };
+  return { body: h("div", { class: "wb-scr-01-body" }, ...crosses, main, side), parts: { field, go, command }, first: field.control };
 }
 
 /**
- * The LAN page's body: the eyebrow with the owl, the pairing sheet, "Open on the phone" with this page's address.
+ * The LAN page's body: the eyebrow, the title (the page's heading) with the owl, the pairing sheet, "Open on the phone" with this page's address.
  * @param {LanModel} model
  * @param {EntryHandlers} handlers
  * @param {MarkOf | undefined} markOf
+ * @param {KeepCommand} keepCommand
  */
-function lanBody(model, handlers, markOf) {
+function lanBody(model, handlers, markOf, keepCommand) {
   const w = WORDS.lan;
   const sheet = createPairSheet({ check: model.check, codeValue: model.codeValue, codeError: model.codeError, label: model.label, sessionEnded: model.sessionEnded,
     onPair: (code, label) => { if (handlers.pair) handlers.pair(code, label); } });
-  const open = createTokenCommand({ label: w.open, command: model.address, name: w.copyName, copy: handlers.copy, later: handlers.later });
+  const open = keepCommand({ label: w.open, command: model.address, name: w.copyName, copy: handlers.copy, later: handlers.later });
   const main = h("section", { class: "wb-scr-01-main" },
-    h("div", { class: "wb-scr-01-titlerow" }, h("span", { class: "wb-scr-01-eyebrow", text: w.eyebrow }), mark(markOf, 60, "wb-scr-01-owl")),
+    h("span", { class: "wb-scr-01-eyebrow", text: w.eyebrow }),
+    h("div", { class: "wb-scr-01-titlerow" }, h("p", { class: "wb-scr-01-title", role: "heading", "aria-level": "1", text: w.title }), mark(markOf, 60, "wb-scr-01-owl")),
     h("div", { class: "wb-scr-01-pair" }, sheet.el),
     h("div", { class: "wb-scr-01-cmd" }, open.el));
-  return { body: h("div", { class: "wb-scr-01-body" }, main), parts: { sheet, open } };
+  return { body: h("div", { class: "wb-scr-01-body" }, main), parts: { sheet, open }, first: sheet.code.control };
 }
 
 /**
@@ -115,14 +124,34 @@ export function createScreen({ layout, handlers = {}, mark: markOf }) {
   const el = h("div", { class: `wb-scr-01 is-${layout}` });
   /** @type {Record<string, any>} */
   let parts = {};
+  /** @type {Map<string, Command>} */
+  let commands = new Map();
+  /** @type {Map<string, Command>} */
+  let kept = new Map();
+  /** @type {KeepCommand} */
+  const keepCommand = (spec) => {
+    const key = JSON.stringify([spec.label, spec.command, spec.name, spec.system || ""]);
+    const made = commands.get(key) || createTokenCommand(spec);
+    kept.set(key, made);
+    return made;
+  };
   /** @param {EntryModel} model */
   function set(model) {
-    const drawn = model.page === "lan" ? lanBody(model, handlers, markOf) : loopbackBody(model, handlers, layout, markOf);
+    // a redraw makes the field and Continue again: the focus the page held in the sheet goes back to the control it was on if that one is kept (a command's
+    // Copy), or else to the field, as it does when a refusal is drawn under the field after the first draw
+    const active = /** @type {HTMLElement | null} */ (document.activeElement);
+    const focused = Boolean(active && el.contains(active));
+    const refusal = el.children.length > 0 && Boolean(model.page === "lan" ? model.codeError : model.error);
+    kept = new Map();
+    const drawn = model.page === "lan" ? lanBody(model, handlers, markOf, keepCommand) : loopbackBody(model, handlers, layout, markOf, keepCommand);
+    commands = kept;
     parts = drawn.parts;
     // the foot: the two steps of a page whose service gave a command; the LAN page's three steps are not a block yet (no foot is drawn there)
     const foot = model.page === "lan" ? null : h("div", { class: "wb-scr-01-foot" }, tokenSteps(true));
     el.setAttribute("data-page", model.page);
     fill(el, h("div", { class: "wb-scr-01-frame" }, bar(model, handlers, markOf), drawn.body, foot));
+    if (focused && active && el.contains(active)) active.focus();
+    else if (focused || refusal) drawn.first.focus();
   }
   return { el, set, frame: null, get parts() { return parts; } };
 }

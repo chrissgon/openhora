@@ -149,7 +149,8 @@ def test_the_page_draws_a_section_per_screen_and_shows_what_is_not_built(tmp_pat
     assert out["empty"]["cls"] == "wb-spg-frame is-missing", "a module with no frames is not built yet"
     if stub:
         assert out["stub"]["cls"] == "wb-spg-frame is-missing", "the stub module of a screen not built yet"
-    assert out["missing"] == {"cls": "wb-spg-frame is-missing", "text": "not built yets1-c"}, "a module that cannot be loaded is not built yet"
+    assert out["missing"] == {"cls": "wb-spg-frame is-failed", "text": "could not be drawn: missings1-c"}, \
+        "a listed module that fails to load (a syntax error, a bad import) is a failure, never read as not built yet"
     assert out["groups"] == ["Views", "Holidays"]
 
 
@@ -222,6 +223,17 @@ def test_the_stylesheet_has_the_frame_then_one_section_per_screen_in_order():
     sections = re.split(r"(?m)^/\* --- .*? --- \*/\n", text)[1:]
     for heading, body in zip(headings, sections):
         assert body.endswith("\n\n") and (not body.strip() or body.endswith("\n\n\n")), f"{heading}: a section ends with two blank lines"
+
+
+def test_every_state_the_frame_sets_on_the_computer_has_its_rule():
+    text = CSS.read_text(encoding="utf-8")
+    frame = text.split("/* --- FRAME ", 1)[1].split("/* --- SCREEN-01 ", 1)[0]
+    code = (SCREENS_JS / "frame.js").read_text(encoding="utf-8")
+    states = set(re.findall(r'classList\.toggle\("((?:has|is)-[a-z-]+)"', code))
+    assert {"has-follow", "has-panel", "is-panel-open", "is-panel-hidden"} <= states
+    for state in states:
+        assert f".wb-scr-desk.{state} " in frame or f".wb-scr-desk:not(.{state}) " in frame, f"no rule of the FRAME section reads {state}"
+    assert ".wb-scr-desk.is-panel-hidden { --wb-scr-bot: calc(var(--wb-edge) + 30px); }" in frame, "a hidden panel leaves room for its handle alone"
 
 
 def test_every_rule_of_the_stylesheet_is_one_line_in_the_namespace_with_tokens_only():

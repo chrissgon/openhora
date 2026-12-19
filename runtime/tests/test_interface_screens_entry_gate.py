@@ -89,6 +89,7 @@ await new Promise((r) => setTimeout(r, 0));
 const phoneOut = {
   cls: p.attrs.class, page: p.attrs["data-page"], meta: q(p, ".wb-scr-01-meta").textContent, eyebrow: q(p, ".wb-scr-01-eyebrow").textContent,
   titlerow: q(p, ".wb-scr-01-titlerow").children.map((c) => c.tagName), owl: q(p, ".wb-scr-01-titlerow img").attrs.width,
+  title: q(p, ".wb-scr-01-title").textContent, heading: [q(p, ".wb-scr-01-title").attrs.role, q(p, ".wb-scr-01-title").attrs["aria-level"]],
   order: q(p, ".wb-scr-01-main").children.map((c) => c.attrs.class),
   sheetText: q(p, ".wb-scr-01-pair").textContent, labels: texts(q(p, ".wb-scr-01-pair"), "label"), button: sheet.button.textContent,
   open: texts(q(p, ".wb-scr-01-cmd"), "span"), address: q(q(p, ".wb-scr-01-cmd"), "code").textContent, openName,
@@ -133,8 +134,9 @@ def test_the_lan_page_draws_board_s1_p(tmp_path):
     p = out["phone"]
     assert p["cls"] == "wb-scr-01 is-phone" and p["page"] == "lan"
     assert p["meta"] == "local service · 192.0.2.10:8443" and p["eyebrow"] == "01 · pair this phone"
-    assert p["titlerow"] == ["SPAN", "IMG"] and p["owl"] == "60"
-    assert p["order"] == ["wb-scr-01-titlerow", "wb-scr-01-pair", "wb-scr-01-cmd"], "the pairing sheet, then Open on the phone, as the board"
+    assert p["titlerow"] == ["P", "IMG"] and p["owl"] == "60", "the title with the owl beside it"
+    assert p["title"] == "Pair this phone" and p["heading"] == ["heading", "1"], "the LAN page's title is its level-1 heading, as the loopback page's"
+    assert p["order"] == ["wb-scr-01-eyebrow", "wb-scr-01-titlerow", "wb-scr-01-pair", "wb-scr-01-cmd"], "the eyebrow, the title, the pairing sheet, then Open on the phone, as the board"
     for words in ("Pair this phone", "Check code", "YX4 4K2", "Type the code only if this check code matches the one on the computer.", "Pair a phone only on a network you trust."):
         assert words in p["sheetText"], words
     assert p["labels"] == ["One-time code", "Label for this phone"] and p["button"] == "Pair this phone"
@@ -167,8 +169,59 @@ def test_the_demo_draws_both_frames_with_the_boards_captions(tmp_path):
     out = node(tmp_path, DRAW)
     assert out["demo"] == {
         "s1-c": {"caption": "1440 px, default (the loopback page)", "cls": "wb-scr-01 is-desk", "page": "loopback"},
-        "s1-p": {"caption": "390 px, default (the LAN page)", "cls": "wb-scr-01 is-phone", "page": "lan"},
+        "s1-p": {"caption": "390 px, default (the LAN page); not drawn yet: the foot's three steps (not a block yet)", "cls": "wb-scr-01 is-phone", "page": "lan"},
     }
+
+
+FOCUS = r"""
+import "@FAKE@";
+import { createScreen } from "@JS@/screens/entry_gate.js";
+import { LOOPBACK, LAN } from "@DEMO@/screen-entry_gate.js";
+const handlers = { copy: async () => true, later: () => {} };
+const out = {};
+// the first draw takes no focus: the screens page draws many frames at once
+const desk = createScreen({ layout: "desk", handlers });
+document.activeElement = null;
+desk.set(LOOPBACK);
+out.first = document.activeElement === null;
+// Continue pressed, then the caller answers with the refusal: the focus goes to the new field
+desk.parts.go.focus();
+desk.set({ ...LOOPBACK, error: "That does not look like the token." });
+out.refused = document.activeElement === desk.parts.field.control;
+// the colour mode pressed: the bar is drawn again, the focus stays in the sheet, on the field
+desk.el.querySelector(".wb-scr-01-mode").focus();
+desk.set({ ...LOOPBACK, mode: "dark" });
+out.mode = document.activeElement === desk.parts.field.control;
+// Copy pressed, then a redraw: the command block is kept, with its Copy state and the focus
+desk.parts.command.button.click();
+await new Promise((r) => setTimeout(r, 0));
+const command = desk.parts.command;
+command.button.focus();
+desk.set({ ...LOOPBACK, mode: "light" });
+out.copy = { kept: desk.parts.command === command, label: command.button.attrs["aria-label"], focused: document.activeElement === command.button };
+// a refusal drawn while the focus is elsewhere on the page still goes to the field (it answers a press)
+document.activeElement = null;
+desk.set({ ...LOOPBACK, error: "Refused again." });
+out.refusedAgain = document.activeElement === desk.parts.field.control;
+// the LAN page: a refused code focuses the code field
+const phone = createScreen({ layout: "phone", handlers });
+phone.set(LAN);
+phone.parts.sheet.button.focus();
+phone.set({ ...LAN, codeError: "Wrong code. 3 tries left." });
+out.code = document.activeElement === phone.parts.sheet.code.control;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_redraw_keeps_the_focus_in_the_sheet(tmp_path):
+    out = node(tmp_path, FOCUS)
+    assert out["first"], "the first draw takes no focus"
+    assert out["refused"], "a refused token puts the focus on the field, not on the body"
+    assert out["mode"], "a colour-mode change keeps the focus in the sheet"
+    assert out["copy"] == {"kept": True, "label": "Copied", "focused": True}, "the command and its Copy are kept across a redraw"
+    assert out["refusedAgain"]
+    assert out["code"], "a refused code puts the focus on the code field"
 
 
 def test_the_screen_composes_the_blocks_and_copies_none():

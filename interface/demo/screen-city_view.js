@@ -13,7 +13,8 @@ export function frames({ backdrop }) {
   const phone = createScreen({ layout: "phone", backdrop, agentLook });
   phone.set(cityModel("ready"));
   return {
-    "s2-c": { el: desk.el, caption: "1440 px, default" },
+    // the left list always draws "Back to the city", which the board leaves out in the city: the block has no option to drop it yet
+    "s2-c": { el: desk.el, caption: "1440 px, default; not drawn yet: the list without \"Back to the city\" (the left list has no such option)" },
     "s2-p": { el: phone.el, caption: "390 px, default (phone layout of SCREEN-26)" },
   };
 }
