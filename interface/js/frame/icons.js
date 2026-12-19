@@ -8,6 +8,7 @@ export const ICONS = Object.freeze([
   "clock", "copy", "credit-card", "file-text", "folder-minus", "folder-plus", "inbox", "info", "key-round", "list", "log-out", "maximize", "message-square",
   "minus", "monitor", "moon", "pencil", "plus", "send", "server", "settings", "smartphone", "sun", "triangle-alert", "x", "zoom-in", "zoom-out",
   "circle-x",
+  "arrow-left", "arrow-right", "rotate-ccw", "upload",
 ]);
 
 /** An icon of `name` at `size` pixels (12, 14, 16 or 18). */

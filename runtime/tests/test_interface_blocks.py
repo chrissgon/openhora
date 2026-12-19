@@ -62,6 +62,17 @@ EXPECTED_STATES += [   # UB-07, the follow bar
     "ub-07/menu-open", "ub-07/menu-failed", "ub-07/menu-focus-step", "ub-07/menu-long-step", "ub-07/menu-empty",
     "ub-07/part-chip", "ub-07/part-chip-steps", "ub-07/part-room", "ub-07/part-more", "ub-07/part-menu",
 ]
+# UB-15, the decision card (its states are listed in test_interface_blocks_decision_card.py too)
+EXPECTED_STATES += [
+    "ub-15/head", "ub-15/head-back-agent", "ub-15/head-back-inbox", "ub-15/head-back-day", "ub-15/head-reception", "ub-15/head-long-project",
+    "ub-15/exact", "ub-15/exact-focus", "ub-15/plain", "ub-15/note", "ub-15/answer-focus", "ub-15/actions-focus", "ub-15/in-flight", "ub-15/failure",
+    "ub-15/withheld-part", "ub-15/resolved-part", "ub-15/resolved-delegation-part",
+    "ub-15/effect", "ub-15/question", "ub-15/acceptance", "ub-15/your-document", "ub-15/plan", "ub-15/route", "ub-15/route-choose", "ub-15/review", "ub-15/delivery",
+    "ub-15/error-write", "ub-15/error-elsewhere", "ub-15/drop-over", "ub-15/drop-refused", "ub-15/error-stale", "ub-15/error-config", "ub-15/resolved",
+    "ub-15/resolved-last", "ub-15/resolved-colleague", "ub-15/resolved-delegation", "ub-15/resolved-peers", "ub-15/withheld", "ub-15/lan", "ub-15/reopened",
+    "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact",
+    "ub-15/computer", "ub-15/phone", "ub-15/phone-question", "ub-15/phone-resolved",
+]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
