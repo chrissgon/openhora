@@ -1277,6 +1277,7 @@ def cmd_prosody(args):
         copy = os.path.join(given, "transcript.json")
         fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)   # read by a user that is not this one inside the container
         with os.fdopen(fd, "wb") as f:
+            os.fchmod(f.fileno(), 0o644)   # the open's mode is cut by the process umask: set it, so another user can read the copy whatever the umask
             f.write(transcript_bytes)
         os.chmod(given, 0o755)
         argv = prosody_container_argv(name, image["id"], in_path, copy, work, max_seconds=max_seconds, memory_mb=memory_mb, cpus=cpus,

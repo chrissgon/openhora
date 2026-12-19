@@ -37,6 +37,8 @@ file cannot reach.
 The kind is not `unattended`: a post goes out when the person starts it and ends at the person's approval. It writes no file of the project (its
 footprint is empty).
 
+`prepare_post` and `open_post` are also the executor and the gate of `week-post` (runtime/step_week_post.py, PB22).
+
 Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
@@ -106,7 +108,7 @@ def _read(ctx: steps.Context, rel: str, limit: int, field: str, what: str) -> by
         raise steps.StepFailure(code, field, "", "write the file first, then start this task" if code.endswith("_missing") else "") from None
 
 
-def _prepare(ctx: steps.Context, state: dict) -> dict:
+def prepare_post(ctx: steps.Context, state: dict) -> dict:
     args = ctx.args
     reader, files = _service(ctx, "publisher"), _service(ctx, "effect_files")
     platform, content = args["platform"], args["post"]
@@ -151,7 +153,7 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
     return {"effect_sha256": written, "characters": len(doc["text"]), "first_comment": doc["comment"] is not None, "image": image is not None}
 
 
-def _open(ctx: steps.Context, state: dict) -> dict:
+def open_post(ctx: steps.Context, state: dict) -> dict:
     """The effect decision of the gate: the effect document read back by the hash `prepare` recorded, its preview, its hash."""
     recorded = state["steps"]["prepare"]["result"]["effect_sha256"]
     doc = _service(ctx, "effect_files").read(ctx.task_id, int(state.get("cycle", 0)), recorded)
@@ -160,11 +162,15 @@ def _open(ctx: steps.Context, state: dict) -> dict:
             "payload": {"effect": publish_document.summary(doc)}}
 
 
+_prepare = prepare_post
+_open = open_post
+
+
 KIND = steps.register(steps.Kind(
     name="publish-post",
     order=("prepare", GATE_STEP),
-    executors={"prepare": _prepare},
-    gates={GATE_STEP: steps.Gate(word=publish_document.WORD, open=_open, redo="prepare")},
+    executors={"prepare": prepare_post},
+    gates={GATE_STEP: steps.Gate(word=publish_document.WORD, open=open_post, redo="prepare")},
     footprint=lambda args: (),
     check=check,
     unattended=False,
