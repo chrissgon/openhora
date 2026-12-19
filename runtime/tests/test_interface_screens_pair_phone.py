@@ -120,8 +120,8 @@ def test_the_computer_frame_draws_the_dialog_over_the_chrome_as_the_board_does(t
 def test_the_dim_leaves_the_inbox_open_measured_in_the_frames_pixels(tmp_path):
     out = node(tmp_path, SCREEN)
     assert out["measured"] is True
-    assert out["hole"] == {"--wb-scr-22-l": "1296px", "--wb-scr-22-t": "26px", "--wb-scr-22-r": "1332px", "--wb-scr-22-b": "62px"}, "the board's hole on s22-c"
-    assert out["phoneHole"] == {"--wb-scr-22-l": "339px", "--wb-scr-22-t": "16px", "--wb-scr-22-r": "375px", "--wb-scr-22-b": "52px"}, "the board's hole on s22-p"
+    assert out["hole"] == {"--wb-x": "1296px", "--wb-y": "26px"}, "the board's hole on s22-c"
+    assert out["phoneHole"] == {"--wb-x": "339px", "--wb-y": "16px"}, "the board's hole on s22-p"
 
 
 @needs_node
@@ -185,7 +185,7 @@ def test_the_stylesheet_section_is_one_line_rules_in_the_screens_namespace_with_
         for selector in line.split(" {", 1)[0].split(","):
             assert ".wb-scr-22-" in selector, selector
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(|\.wb-blk", line), line
-    assert "clip-path: polygon(evenodd" in body and "var(--wb-scr-22-l)" in body, "the dim's hole is cut from the measured custom properties"
+    assert "clip-path: polygon(evenodd" in body and "var(--wb-x) var(--wb-y)" in body and "calc(var(--wb-x) + var(--wb-control-h))" in body, "the dim's hole is cut at the measured corner, the size of the inbox button"
     assert re.search(r"\.wb-scr-22-above \{[^}]*z-index: 8", body), "the toasts stand over the dialog's overlay (z-index 7)"
 
 

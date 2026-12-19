@@ -2,10 +2,13 @@
 // The screens page: the 29 screens of the boards in order, each in its section "SCREEN-N · Name", its computer frame (1440 x 900) and its phone frame
 // (390 x 760) side by side, then its view frames and its holiday frames. Each screen's frames come from its demo module, ./screen-<slug>.js, loaded when the
 // page opens; a module that exports no `frames` yet, or that cannot be loaded, is shown as "not built yet", so that a screen is added by writing its own
-// module and never by editing this file. The world behind a screen is the backdrop this page passes: a plain placeholder until the building (SCREEN-3)
-// is drawn by its own module. The page loads its own files and nothing that reaches the network; it is served by the demo build, never by the service.
+// module and never by editing this file. The world behind a screen is the backdrop this page passes: SCREEN-3's building (Northwind site in day light,
+// as the boards draw it behind every screen from SCREEN-4 on); a screen with a world of its own (the city, the entry gate) does not draw it. The page loads its own files and nothing that reaches the network; it is served by the demo build, never by the service.
 
 import { h } from "../js/dom.js";
+import { buildingBackdrop } from "../js/screens/building_view.js";
+import { paintBuilding } from "./screen-building_view.js";
+import { NORTHWIND_WORLD } from "./screen-building_view-data.js";
 
 /** @typedef {import("../js/screens/frame.js").Backdrop} Backdrop */
 /** @typedef {import("../js/screens/frame.js").Layout} Layout */
@@ -99,7 +102,13 @@ export function layoutOf(id) {
 }
 
 /**
- * The placeholder world: a plain ground that says what will stand there. SCREEN-3's module replaces it with the building.
+ * The world behind the screens: SCREEN-3's building, Northwind site as the boards' default (s3-c), painted once by the art's code for the whole page.
+ * @type {Backdrop}
+ */
+export const worldBackdrop = buildingBackdrop({ world: NORTHWIND_WORLD, paint: paintBuilding });
+
+/**
+ * A plain ground that says what stands there, for a page drawn without the art (a test of the page).
  * @type {Backdrop}
  */
 export function placeholderBackdrop(layout) {
@@ -161,7 +170,7 @@ function fill(slots, module, backdrop) {
  * @param {HTMLElement} root
  * @param {{ load?: (slug: string) => Promise<ScreenModule>, backdrop?: Backdrop }} [options]
  */
-export function buildScreens(root, { load = loadScreen, backdrop = placeholderBackdrop } = {}) {
+export function buildScreens(root, { load = loadScreen, backdrop = worldBackdrop } = {}) {
   const contents = h("nav", { class: "wb-spg-contents", "aria-label": "Screens" },
     h("ol", {}, ...SCREENS.map((s) => h("li", {}, h("a", { href: `#${sectionId(s.n)}`, text: `SCREEN-${s.n} · ${s.name}` })))));
   root.append(contents);

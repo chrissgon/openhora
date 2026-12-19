@@ -110,12 +110,19 @@ function createCity(layout, { onOpen }) {
    */
   function building(project, slot) {
     const box = h("button", { type: "button", class: "wb-scr-02-bld", tabindex: "-1", "aria-label": `Open ${project.name}`, title: project.name });
-    box.style.setProperty("--wb-scr-02-w", `${slot.w}px`);
-    box.style.setProperty("--wb-scr-02-h", `${slot.h}px`);
     box.addEventListener("click", () => onOpen(project.id));
     box.addEventListener("mouseenter", () => point(project.id));
     box.addEventListener("mouseleave", () => point(null));
     return placeAt(box, slot.x, slot.y);
+  }
+
+  /**
+   * What gives a building's dashed place its size: an empty canvas inside the 1 px border (its own width and height attributes: the script writes no size
+   * to a style), so that the whole place is the slot's size.
+   * @param {{ w: number, h: number }} slot
+   */
+  function sizer(slot) {
+    return h("canvas", { class: "wb-scr-02-sizer", width: Math.max(0, slot.w - 2), height: Math.max(0, slot.h - 2), "aria-hidden": "true" });
   }
 
   /** Each building's label, with the theme edge and the brackets on the one pointed at; the boxes stay, so the pointer never leaves one by a redraw. */
@@ -123,7 +130,7 @@ function createCity(layout, { onOpen }) {
     for (const { box, project, slot } of drawnBuildings.values()) {
       const marked = pointed === project.id;
       box.classList.toggle("is-pointed", marked);
-      box.replaceChildren(placeAt(buildingLabel({ name: project.name, selected: marked }), slot.w / 2, -2), ...(marked ? [brackets()] : []));
+      box.replaceChildren(sizer(slot), placeAt(buildingLabel({ name: project.name, selected: marked }), slot.w / 2, -2), ...(marked ? [brackets()] : []));
     }
   }
 

@@ -129,11 +129,13 @@ export function createBuildingWorld({ layout, paint, handlers = {} }) {
 
     const notes = (world.notes || []).map((note) => {
       const point = at(note.at);
-      const box = h("div", { class: note.size ? "wb-scr-03-gap" : "wb-scr-03-note" }, missingArt(note.text));
-      if (note.size) {
-        box.style.setProperty("--wb-scr-03-w", `${note.size.w * world.scale}px`);
-        box.style.setProperty("--wb-scr-03-h", `${note.size.h * world.scale}px`);
-      }
+      // a gap is sized by an empty canvas inside its 1 px dashed border (the canvas's own width and height attributes: the script writes no size to a
+      // style), so that the whole place is the missing art's size; the caption is laid over it
+      const size = note.size;
+      const inner = (/** @type {number} */ n) => Math.max(0, Math.round(n * world.scale) - 2);
+      const sizer = size ? h("canvas", { class: "wb-scr-03-sizer", width: inner(size.w), height: inner(size.h), "aria-hidden": "true" }) : null;
+      const caption = size ? h("div", { class: "wb-scr-03-caption" }, missingArt(note.text)) : missingArt(note.text);
+      const box = h("div", { class: size ? "wb-scr-03-gap" : "wb-scr-03-note" }, sizer, caption);
       return placeAt(box, point.x, point.y);
     });
 

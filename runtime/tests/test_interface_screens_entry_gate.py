@@ -26,10 +26,12 @@ def node(tmp_path, body: str) -> dict:
 DRAW = r"""
 import "@FAKE@";
 import { createScreen, WORDS } from "@JS@/screens/entry_gate.js";
+import { markImage } from "@JS@/brand.js";
 import { frames, LOOPBACK, LAN } from "@DEMO@/screen-entry_gate.js";
 const q = (root, sel) => root.querySelector(sel);
 const qa = (root, sel) => Array.from(root.querySelectorAll(sel));
 const texts = (root, sel) => qa(root, sel).map((n) => n.textContent).filter((t) => t !== "");
+const mark = (size) => markImage(size, "");   // the brand module's mark, as the page gives it
 const heard = [];
 const copied = [];
 const handlers = {
@@ -38,7 +40,7 @@ const handlers = {
 };
 
 // s1-c, the loopback page at 1440 px
-const desk = createScreen({ layout: "desk", handlers });
+const desk = createScreen({ layout: "desk", handlers, mark });
 desk.set(LOOPBACK);
 const d = desk.el;
 const field = desk.parts.field;
@@ -74,7 +76,7 @@ desk.set({ ...LOOPBACK, mode: "dark" });
 const dark = q(desk.el, ".wb-scr-01-mode").attrs["aria-label"];
 
 // s1-p, the LAN page at 390 px
-const phone = createScreen({ layout: "phone", handlers });
+const phone = createScreen({ layout: "phone", handlers, mark });
 phone.set(LAN);
 const p = phone.el;
 const sheet = phone.parts.sheet;

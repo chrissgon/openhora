@@ -71,7 +71,7 @@ BOARD_DRAWER = {
     "name": "Waiting for you, 4 decisions", "title": "Waiting for you", "badge": "4",
     "groups": ["Northwind site", "Harbor app", "Atlas docs"],
     "cards": ["effect from Bruno in Northwind site"],
-    "exact": "Telegram · Northwind channel\nThe pricing page is live: three plans, one clear price list. https://northwind.example/pricing",
+    "exact": "Telegram · Northwind channel\nThe pricing page is live: three plans, one clear price list. northwind.example/pricing",
     "rows": ["question, Which plans go on the pricing page?, Northwind site, 3 minutes", "review, Review the release notes for 2.4, Harbor app, 2 hours",
              "plan, Move the guides to the new layout, Atlas docs, 25 minutes"],
     "close": True,

@@ -34,7 +34,7 @@ const make = (layout, state) => { const s = createScreen({ layout, backdrop, han
 const all = (root, sel) => Array.from(root.querySelectorAll(sel));
 const cls = (n) => n.attrs.class;
 const bld = (s) => all(s.el, ".wb-scr-02-bld").map((b) => ({ label: b.attrs["aria-label"], cls: cls(b), name: b.textContent,
-  x: b.style.props["--wb-x"], y: b.style.props["--wb-y"], w: b.style.props["--wb-scr-02-w"], h: b.style.props["--wb-scr-02-h"],
+  x: b.style.props["--wb-x"], y: b.style.props["--wb-y"], w: `${Number(b.querySelector(".wb-scr-02-sizer").attrs.width) + 2}px`, h: `${Number(b.querySelector(".wb-scr-02-sizer").attrs.height) + 2}px`,   // the sizer inside the 1 px border
   marked: all(b, ".wb-blk-wp-ring").length, selected: all(b, ".wb-blk-wp-blabel").map(cls) }));
 const city = (s) => s.el.querySelector(".wb-scr-02-city");
 """
@@ -255,5 +255,5 @@ def test_the_stylesheet_section_is_one_line_rules_in_the_namespace_with_tokens_o
             assert ".wb-scr-02-" in selector, f"{selector.strip()!r} is not in the screen's namespace"
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(", line), f"a colour literal: {line!r}"
         assert ".wb-blk" not in line
-    assert any(ln.startswith(".wb-scr-02-bld {") and "var(--wb-scr-02-w)" in ln and "dashed" in ln for ln in lines), "the building's dashed place"
+    assert any(ln.startswith(".wb-scr-02-bld {") and "dashed" in ln for ln in lines), "the building's dashed place"
     assert any(ln.startswith(".wb-scr-02-band {") and "var(--wb-control-h)" in ln for ln in lines) and any(ln.startswith(".wb-scr-desk.wb-scr-02-banded {") for ln in lines)

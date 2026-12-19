@@ -2,7 +2,8 @@
 // The screens page's demo of SCREEN-29 Inbox (boards s29-c and s29-p): "Waiting for you" open over the Northwind site building, four decisions in three
 // projects, the chosen project's group first with its oldest decision, Bruno's effect, expanded to its exact content. The chrome is the building view's
 // default, with the top bar's inbox icon shown open; the board draws no decision toast (the one toast's decision is the card open in the drawer). Every name
-// is made up and every domain is .example; nothing is fetched.
+// is made up and every domain is .example; the exact content's address is written without its scheme, as the blocks' gallery writes it (no file of the
+// demo holds an absolute address); nothing is fetched.
 
 import { createScreen } from "../js/screens/inbox.js";
 import { CHROME, PROJECT, PROJECTS, agentLook, dressDesk, dressPhone } from "./screens-data.js";
@@ -20,7 +21,7 @@ export const ITEMS = [
     id: 41, project: PROJECT.id, projectName: PROJECT.name, kind: "effect", title: "Post the pricing launch on Telegram", agent: "bruno", createdAt: "2026-12-17T11:00:00Z",
     content: {
       label: "Exact content", name: "Exact content",
-      text: "Telegram · Northwind channel\nThe pricing page is live: three plans, one clear price list. https://northwind.example/pricing",
+      text: "Telegram · Northwind channel\nThe pricing page is live: three plans, one clear price list. northwind.example/pricing",
       actions: [["approved", "Approve"], ["rejected", "Reject"]],
     },
   },

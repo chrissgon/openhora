@@ -148,7 +148,7 @@ def test_the_service_never_serves_the_demos_files():
 
 # --- what is in the demo is fictional ---------------------------------------------------------------------------------------------------
 
-DOMAINS = {"northwind.example", "code.example", "prices.example"}
+DOMAINS = {"northwind.example", "code.example", "prices.example", "notes-tools.example"}   # notes-tools.example: the imported skill's origin on board s18-c
 DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|ai|co|example|test|local|edu|gov)\b")
 EMAIL = re.compile(r"[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+")
 HANDLE = re.compile(r"(?<![\w.])@[A-Za-z0-9_]{2,}")

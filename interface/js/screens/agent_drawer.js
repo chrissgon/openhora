@@ -137,11 +137,14 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
 
   /** @type {string} */
   let dialogShown = "";
+  /** @type {ReturnType<typeof eraseChatDialog> | null} the erase dialog open now (UB-09's native modal), shut before it is taken out */
+  let openDialog = null;
   function drawDialog() {
     const spec = model.dialog || null;
     const key = spec ? JSON.stringify(spec) : "";
     if (key === dialogShown) return;
     dialogShown = key;
+    if (openDialog) { const was = openDialog; openDialog = null; was.shut(); }
     if (!spec || !model.drawer) {
       if (layer) { layer.replaceChildren(); layer.hidden = true; } else frame.setOverlay(null);
       return;
@@ -157,7 +160,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       : spec.kind === "memory" ? eraseMemoryDialog({ text: spec.text, onCancel: cancel, onErase: () => erase(false) })
         : eraseAllDialog({ agent: name, count: spec.count, onCancel: cancel, onErase: () => erase(false) });
     if (layer) { layer.replaceChildren(made.el); layer.hidden = false; } else frame.setOverlay(made.el, "dialog");
-    made.focusCancel();
+    openDialog = made;
+    made.open();
   }
 
   /** The tab the phone's sheet was opened for, so that a re-render on the same tab leaves the sheet where the person moved it. */

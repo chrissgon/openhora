@@ -20,13 +20,13 @@ import { createGuide } from "../blocks/guide.js";
 /**
  * What the guide draws: the setup read's state, its parts and the quick conversation block; `at` is the part a tour started from (the guide opens on its
  * tab), `tab` names the open tab directly.
- * @typedef {{ state: "ready" | "loading" | "error", parts?: Part[], lane?: Lane | null, at?: string | null, tab?: string }} GuideModel
+ * @typedef {{ state: "ready" | "loading" | "error", parts?: Part[], lane?: Lane | null, at?: string | null, tab?: string }} GuideData
  */
 
 /**
  * The screen's model. `guide` null: the guide is closed (the building view, SCREEN-3). `focus`: put the focus on the tour button of the part `guide.at`
  * names, as the end of a tour asks (FLOW-31).
- * @typedef {{ guide: GuideModel | null, focus?: boolean }} SetupGuideModel
+ * @typedef {{ guide: GuideData | null, focus?: boolean }} SetupScreenModel
  */
 
 /**
@@ -45,9 +45,9 @@ const none = () => {};
 export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const desk = layout === "desk";
   const own = handlers.guide || {};
-  /** @type {SetupGuideModel} */
+  /** @type {SetupScreenModel} */
   let model = { guide: null };
-  /** The guide last drawn, which the help tool opens again. @type {GuideModel | null} */
+  /** The guide last drawn, which the help tool opens again. @type {GuideData | null} */
   let last = null;
   let open = false;
 
@@ -80,7 +80,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
 
   const el = h("div", { class: `wb-scr-24 is-${layout}` }, frame.el);
 
-  /** @param {SetupGuideModel} next */
+  /** @param {SetupScreenModel} next */
   function set(next) {
     model = next;
     const g = model.guide;

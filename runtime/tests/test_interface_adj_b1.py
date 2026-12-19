@@ -1021,8 +1021,9 @@ def test_every_font_face_loads_a_same_origin_file_of_the_vendored_folder_and_the
     assert re.search(r"--wb-font-mono:\s*\"JetBrains Mono\", ui-monospace,", css), "code, hashes and commands: JetBrains Mono, then the system monospace"
     assert re.search(r"--wb-font-brand:\s*\"Space Grotesk\",", css)
     brand_uses = re.findall(r"([^{}]+)\{[^{}]*font-family:\s*var\(--wb-font-brand\)", css)
-    # the scale's wordmark role (UB-00) is the same face at 20 px, which `.wb-wordmark` (24 px, 18 px on the token prompt) does not give: the one other use
-    assert [u.strip() for u in brand_uses] == [".wb-wordmark", ".wb-blk-t-wordmark"], f"Space Grotesk is for the wordmark only: {brand_uses}"
+    # the scale's wordmark role (UB-00) is the same face at 20 px, which `.wb-wordmark` (24 px, 18 px on the token prompt) does not give; the entry gate's
+    # wordmark (SCREEN-1, 18 px in its sheet's bar) is the third: a screen styles only its own classes, and the screens page loads no frame.css
+    assert [u.strip() for u in brand_uses] == [".wb-wordmark", ".wb-blk-t-wordmark", ".wb-scr-01-wordmark"], f"Space Grotesk is for the wordmark only: {brand_uses}"
     html = (INTERFACE / "index.html").read_text(encoding="utf-8")
     assert "preload" not in html and "woff2" not in html, "index.html preloads nothing"
     assert service.TYPES[".woff2"] == "font/woff2", "the service serves the files with their type"

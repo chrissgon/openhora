@@ -55,8 +55,9 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   }
 
   /**
-   * Cut the dim's hole over the inbox button, measured in the frame's own pixels (the screens page draws a frame scaled down to its box). Without a layout
-   * (no box measured) the dim stays whole.
+   * Cut the dim's hole over the inbox button: its top left corner, measured in the frame's own pixels (the screens page draws a frame scaled down to its
+   * box), written as the dim's position properties; the hole's size is the button's, the control height of the style. Without a layout (no box measured)
+   * the dim stays whole.
    */
   function measure() {
     const button = inbox();
@@ -66,13 +67,16 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     if (!box.width || !at.width) return false;
     const scale = root.offsetWidth ? box.width / root.offsetWidth : 1;
     const px = (/** @type {number} */ n) => `${Math.round(n / scale)}px`;
-    dim.style.setProperty("--wb-scr-22-l", px(at.left - box.left));
-    dim.style.setProperty("--wb-scr-22-t", px(at.top - box.top));
-    dim.style.setProperty("--wb-scr-22-r", px(at.right - box.left));
-    dim.style.setProperty("--wb-scr-22-b", px(at.bottom - box.top));
+    dim.style.setProperty("--wb-x", px(at.left - box.left));
+    dim.style.setProperty("--wb-y", px(at.top - box.top));
     return true;
   }
-  if (typeof ResizeObserver === "function") new ResizeObserver(() => measure()).observe(root);
+  // measured again when the frame changes size and when the dim is laid out (shown in the overlay)
+  if (typeof ResizeObserver === "function") {
+    const watch = new ResizeObserver(() => measure());
+    watch.observe(root);
+    watch.observe(dim);
+  }
 
   let shown = false;
 
@@ -81,7 +85,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     shown = true;
     frame.setOverlay(stage, "dialog");
     if (!dialog.el.open) { if (typeof dialog.el.show === "function") dialog.el.show(); else dialog.el.setAttribute("open", ""); }
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => measure());
+    measure();
   }
 
   /** Close, the cross and Escape: the dialog leaves the screen and the handler is told (the boards go back to the building). */
