@@ -63,7 +63,10 @@ console.log(JSON.stringify({
 @needs_node
 def test_the_demo_draws_both_boards_with_their_captions(tmp_path):
     out = node(tmp_path, FRAMES)
-    assert out["ids"] == ["s23-c", "s23-p"] and out["captions"] == ["1440 px, default", "390 px, default"]
+    assert out["ids"] == ["s23-c", "s23-p"] and out["captions"][1] == "390 px, default"
+    desk = out["captions"][0]
+    assert desk.startswith("1440 px, default; ") and "where the board puts Engineering" in desk and "Break room" in desk, \
+        "the caption says that the grid falls on the Break room, Engineering's art not being exported"
 
 
 @needs_node
@@ -99,7 +102,7 @@ def test_s23_c_the_edit_tab_as_the_board_draws_it(tmp_path):
 
 
 @needs_node
-def test_s23_c_the_grid_stands_over_the_engineering_room(tmp_path):
+def test_s23_c_the_grid_stands_where_the_board_puts_the_engineering_room(tmp_path):
     m = node(tmp_path, FRAMES)["desk"]["marks"]
     assert m["box"] == {"--wb-x": "622px", "--wb-y": "248px", "--wb-c": "512px", "--wb-d": "384px"}
     assert len(m["lines"]) == 1, "the grid alone: nothing selected, nothing placed"

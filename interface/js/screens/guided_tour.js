@@ -83,9 +83,12 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       return;
     }
     tour.set({ step: step.step, count: step.count, text: step.text, side: phone ? "below" : "below-end", phone });
+    const starts = !shown;
     const opened = !shown || shown.step !== step.step;
     shown = step;
-    frame.setOverlay(spot, "free");
+    // the spot goes into the overlay once, when the tour starts: placing it again would take it out of the page and back, and drop the focus of a
+    // keyboard user on Back, Next or Close whenever the chrome changes under the same step
+    if (starts) frame.setOverlay(spot, "free");
     // a step that opens moves the focus into the bubble, on its text
     if (opened) tour.focusText();
   }

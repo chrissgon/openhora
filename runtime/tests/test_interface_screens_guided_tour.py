@@ -122,6 +122,46 @@ def test_the_bubble_calls_the_handlers_and_the_tour_ends_with_no_step(tmp_path):
     assert out["frameIsEl"] is True
 
 
+KEPT = r"""
+import "@FAKE@";
+import { createScreen } from "@JS@/screens/guided_tour.js";
+import { CHROME, agentLook } from "@DEMO@/screens-data.js";
+const backdrop = () => document.createElement("div");
+const STEP = { step: 2, count: 5, text: "Everything that waits for you is counted here.", target: "inbox" };
+const out = {};
+for (const layout of ["desk", "phone"]) {
+  const screen = createScreen({ layout, backdrop, agentLook });
+  screen.set({ ...CHROME, tour: STEP });
+  const spot = screen.frame.overlay.children[0];
+  const placed = spot.dropped || 0;
+  screen.tour.parts.next.focus();
+  // the chrome changes under the same step: a toast leaves, the inbox count moves
+  screen.set({ ...CHROME, toasts: { ...CHROME.toasts, items: [] }, tour: STEP });
+  screen.set({ ...CHROME, tour: { ...STEP } });
+  const same = { dropped: (spot.dropped || 0) - placed, next: document.activeElement === screen.tour.parts.next, kept: screen.frame.overlay.children[0] === spot };
+  // the next step keeps the spot in place too, and moves the focus onto the text
+  screen.set({ ...CHROME, tour: { ...STEP, step: 3, text: "Your agents stand here." } });
+  const next = { dropped: (spot.dropped || 0) - placed, text: document.activeElement === screen.tour.parts.text, hidden: screen.frame.overlay.hidden };
+  // a tour that ends and starts again puts the spot back
+  screen.set({ ...CHROME, tour: null });
+  screen.set({ ...CHROME, tour: STEP });
+  const again = { kept: screen.frame.overlay.children[0] === spot, hidden: screen.frame.overlay.hidden, overlay: screen.frame.overlay.attrs.class };
+  out[layout] = { same, next, again };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_set_under_the_same_step_keeps_the_spot_in_the_page_and_the_focus_on_its_button(tmp_path):
+    out = node(tmp_path, KEPT)
+    for layout in ("desk", "phone"):
+        f = out[layout]
+        assert f["same"] == {"dropped": 0, "next": True, "kept": True}, f"{layout}: the spot is never taken out and put back, so Next keeps the focus"
+        assert f["next"] == {"dropped": 0, "text": True, "hidden": False}, f"{layout}: the next step changes the bubble in place and focuses its text"
+        assert f["again"] == {"kept": True, "hidden": False, "overlay": "wb-scr-overlay is-free"}, f"{layout}: a new tour places the spot again"
+
+
 # --- the stylesheet ---------------------------------------------------------------------------------------------------------------
 
 
@@ -150,3 +190,5 @@ def test_the_spotlight_stands_on_the_inbox_icon_and_dims_everything_but_the_toas
     assert '.wb-scr-25-on > [aria-label="Decisions waiting"] { z-index: 7; }' in body, "the toasts stay above the dimming"
     assert "right: calc(var(--wb-edge) + 10px + 2 * var(--wb-control-h) + 8px)" in body, "left of settings and help (their shared border and the bar's own cancel out), past the bar's gap"
     assert ".wb-scr-25-hole { display: block; width: var(--wb-control-h); height: var(--wb-control-h); }" in body, "the box is the icon's size"
+    assert ".wb-scr-25-spot .is-focus { outline: 2px solid var(--pui-theme); outline-offset: 2px; }" in body, \
+        "the still focus ring s25-c draws on the bubble's text, which the screens page shows (the gallery's own rule is scoped to its cells)"

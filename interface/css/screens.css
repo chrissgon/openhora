@@ -261,6 +261,7 @@
 .wb-scr-25-spot [role="dialog"] { pointer-events: auto; }
 .wb-scr-25-spot .wb-scr-25-pb { left: auto; right: 1px; }
 .wb-scr-25-spot .wb-scr-25-pb::before { left: auto; right: 12px; }
+.wb-scr-25-spot .is-focus { outline: 2px solid var(--pui-theme); outline-offset: 2px; }
 
 
 /* --- SCREEN-26 Phone layout --- */
