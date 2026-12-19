@@ -1,0 +1,130 @@
+// @ts-check
+// SCREEN-17, the reminders panel: the project's reminders, opened over the building from the Reception's wall clock or the Reminders row of the Places tab.
+// On a computer the place panel (UB-18) stands in the frame's right drawer, under the top bar and the follow bar, left of the agent rail, over the world;
+// the list, the rail, the world controls and the closed feed stay. On the phone the same panel opens in the phone shell's bottom sheet (UB-19) at full,
+// as a long list does, the world inert under it. The panel's body is the reminders view of UB-18e: the tabs Waiting and Not sent with their counts, the
+// waiting reminders soonest first with Forget, the ones not sent with Restore, and About reminders at the foot; New reminder in the head opens the form
+// of a new reminder as its own view, and Back to reminders returns to the list (FLOW-27: set, forget and restore a reminder). Close, or Escape, closes the
+// panel and goes back to the building.
+// The screen draws and calls its handlers: it reaches no service and holds no data but what `set` gives it. Which view is shown (the list or the form)
+// and the selected tab are the page's own, kept here and never sent.
+
+import { createPlacePanel } from "../blocks/place-panel.js";
+import { remindersView, reminderFormView } from "../blocks/place-reminders.js";
+import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+
+/** @typedef {import("../blocks/place-reminders.js").RemindersModel} RemindersModel */
+/** @typedef {import("../blocks/place-reminders.js").ReminderFormModel} ReminderFormModel */
+/** @typedef {import("./frame.js").FrameHandlers} FrameHandlers */
+
+/**
+ * The screen's model: the project's reminders, or null when the panel is closed (the building as it is). `view` says which view the panel shows: the
+ * list (the default) or the form of a new reminder; `form` is the form's model (its recipients, and what was typed and refused, when the service refused
+ * it). A view or a tab not given keeps the one the person chose.
+ * @typedef {{ reminders: RemindersModel | null, view?: "list" | "form", form?: ReminderFormModel | null }} RemindersScreenModel
+ */
+
+/**
+ * The screen's handlers. `onClose` is called once the panel has closed (Close, Escape, or the phone's sheet brought down); `onNew` when New reminder
+ * opened the form and `onBack` when Back to reminders left it; `onSet` with the form's value when Set reminder is pressed (the caller sends it and sets the
+ * list again with the confirmation line, or the form with the refusal); `onForget` and `onRestore` with a reminder's number; `onTab` with the tab chosen;
+ * `onRetry` reads the reminders again after a failed read. `frame` is passed to the frame's blocks.
+ * @typedef {{
+ *   onClose?: () => void, onNew?: () => void, onBack?: () => void, onSet?: (value: { time: string, text: string, recipient: string }) => void,
+ *   onForget?: (id: number) => void, onRestore?: (id: number) => void, onTab?: (tab: string) => void, onRetry?: () => void, frame?: FrameHandlers,
+ * }} RemindersScreenHandlers
+ */
+
+/** The name the phone sheet keeps the panel's position under. */
+const SHEET_VIEW = "reminders";
+
+/**
+ * @param {{ layout: "desk" | "phone", backdrop: import("./frame.js").Backdrop, handlers?: RemindersScreenHandlers, agentLook?: import("./frame.js").LookOf }} options
+ */
+export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+  const { onClose, onNew, onBack, onSet, onForget, onRestore, onTab, onRetry } = handlers;
+  const frameHandlers = handlers.frame || {};
+  const phone = layout === "phone";
+  let open = false;
+  /** @type {RemindersScreenModel | null} */
+  let current = null;
+  /** @type {"list" | "form"} */
+  let view = "list";
+  /** @type {"waiting" | "notSent"} */
+  let tab = "waiting";
+
+  function closed() {
+    if (!open) return;
+    open = false;
+    view = "list";
+    tab = "waiting";
+    if (onClose) onClose();
+  }
+
+  // the phone's sheet tells the screen when what it held was dropped (Close, Escape, a drag down), and the page's own handler hears it too
+  const phoneHandlers = { ...frameHandlers.phone, onSheetClose() {
+    closed();
+    const own = frameHandlers.phone && frameHandlers.phone.onSheetClose;
+    if (own) own();
+  } };
+  const frame = phone
+    ? createPhoneFrame({ backdrop, handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
+    : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
+
+  function close() {
+    if (!open) return;
+    if (phone) {
+      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.close();   // the sheet's onClose reaches closed()
+      if (open) closed();
+    } else {
+      frame.setOverlay(null);
+      closed();
+    }
+  }
+
+  const panel = createPlacePanel({ onClose: close });
+
+  // the list's own controls: New reminder opens the form here, the tab chosen is kept for the next draw
+  const listHandlers = {
+    onNew() { view = "form"; draw(); if (onNew) onNew(); },
+    onForget, onRestore, onRetry, agentLook,
+    onTab(/** @type {string} */ key) { tab = key === "notSent" ? "notSent" : "waiting"; if (onTab) onTab(key); },
+  };
+  const formHandlers = {
+    onBack() { view = "list"; draw(); if (onBack) onBack(); },
+    onSet(/** @type {{ time: string, text: string, recipient: string }} */ value) { if (onSet) onSet(value); },
+  };
+
+  function draw() {
+    const reminders = current && current.reminders;
+    if (!reminders) return;
+    // the form is offered only where the page's permissions allow writes, and only for a list that was read
+    const formShown = view === "form" && Boolean(reminders.canWrite) && reminders.state !== "error";
+    if (formShown) {
+      const form = (current && current.form) || { recipients: [] };
+      panel.set(reminderFormView({ ...form, sheet: null }, formHandlers));
+    } else {
+      view = "list";
+      panel.set(remindersView({ ...reminders, tab, sheet: null }, listHandlers));
+    }
+  }
+
+  /** @param {RemindersScreenModel} model */
+  function set(model) {
+    const reminders = model.reminders;
+    if (!reminders) { close(); current = null; return; }
+    current = model;
+    if (model.view) view = model.view;
+    if (reminders.tab) tab = reminders.tab;
+    draw();
+    if (open) return;
+    open = true;
+    if (phone) {
+      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.open({ el: panel.el, name: "Reminders", kind: "list", view: SHEET_VIEW });
+    } else {
+      frame.setOverlay(panel.el, "drawer");
+    }
+  }
+
+  return { el: frame.el, set, frame, panel };
+}
