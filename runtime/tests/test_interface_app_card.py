@@ -1,0 +1,405 @@
+"""Tests of the decision card of the new page (package C-2 of the new interface): its model, `interface/js/app/models/card.js`, and its mount,
+`interface/js/app/mount/card.js` (SCREEN-5 at `#/p/<id>/card/<decision>`, FLOW-4, FLOW-5).
+
+The model is checked against the real operations' answers (`interface/demo/fixtures/pending-<kind>.json`, written by `scripts/demo_fixtures.py`): the
+names, ids, hashes and texts a case checks are read from the fixture files, never typed (the plan's section 6, rule 3b). The mount runs under Node in
+the real shell (`js/app/main.js`) over the kit's fake document, with a fake client that answers from the same fixtures and records every call: each
+handler calls the operation the plan's section 4 row 5 names, and nothing else. The exact-content guards of the approval are in
+`test_interface_app_approvals_card.py`.
+
+The prelude this file builds (`app_prelude`) is shared by the inbox's, the day's and the approval guards' tests.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_card.py
+"""
+from __future__ import annotations
+
+import copy
+import json
+
+from test_interface_blocks import INTERFACE, needs_node, run_node
+
+FIXTURES = INTERFACE / "demo" / "fixtures"
+KINDS = ("plan", "effect", "acceptance", "question", "review")
+
+
+def fixture(name: str) -> dict:
+    return json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+PROJECTS = fixture("projects")
+ENTRY = PROJECTS["projects"][0]
+PID = ENTRY["id"]
+PENDING = fixture("pending")
+ITEMS = {kind: fixture(f"pending-{kind}") for kind in KINDS}
+PLAN_HASH = ITEMS["plan"]["payload"]["plan_sha256"]
+EFFECT_HASH = ITEMS["effect"]["payload_sha256"]
+
+
+def other_id(pid: str) -> str:
+    """A second project's id, made from the fixture's (a 12-hex id that differs in its last character)."""
+    return pid[:-1] + ("1" if pid[-1] != "1" else "2")
+
+
+def items_of(*kinds: str, project: str = PID) -> dict:
+    return {project: {str(ITEMS[k]["id"]): copy.deepcopy(ITEMS[k]) for k in kinds}}
+
+
+def app_prelude(start: str, *, projects: dict | None = None, pending: dict | None = None, items: dict | None = None,
+                failing: dict | None = None, job: dict | None = None, host: str = "127.0.0.1:8765") -> str:
+    """The real shell over a fake window, document and client. `pending` maps a project to its `GET …/pending` answer, `items` a project and a
+    decision id to its `GET …/pending/{id}` answer; `failing` maps a client function to [status, word, message, next]; `job` is the state and result
+    every followed job ends with. A write resolves its decision in the fake service and leaves the project's pending list, as the service does."""
+    answers = {name: fixture(name) for name in ("versions", "status", "agents", "costs", "flows")}
+    answers["projects"] = projects or PROJECTS
+    return r"""
+import "@FAKE@";
+import { createApp } from "@JS@/app/main.js";
+import * as routes from "@JS@/app/routes.js";
+const ANSWERS = """ + json.dumps(answers) + r""";
+const PENDING = """ + json.dumps(pending if pending is not None else {PID: PENDING}) + r""";
+const ITEMS = """ + json.dumps(items if items is not None else items_of(*KINDS)) + r""";
+const FAILING = """ + json.dumps(failing or {}) + r""";
+const JOB = """ + json.dumps(job or {"state": "done", "result": {"ok": True}}) + r""";
+const START = """ + json.dumps(start) + r""";
+class ApiError extends Error { constructor(status, word, message, next = null) { super(message); this.name = "ApiError"; this.status = status; this.word = word; this.next = next; } }
+const calls = [];
+let auth = null;
+let writeHook = null;
+let jobs = 0;
+const clone = (v) => structuredClone(v);
+const refuse = (name) => { const f = FAILING[name]; if (!f) return; const e = new ApiError(...f); if (e.status === 401 && auth) auth(); throw e; };
+const RESOLUTION = { approve: "approved", reject: "rejected", answer: "answered", release: "released" };
+const api = { onAuthFailure(fn) { auth = fn; }, onWrite(fn) { writeHook = fn; }, tokenFile: async () => ({ token_file: null, commands: {} }) };
+for (const name of ["projects", "versions", "status", "agents", "costs", "flows"]) {
+  api[name] = async (...args) => { calls.push([name, ...args]); refuse(name); return clone(ANSWERS[name]); };
+}
+api.pending = async (p) => { calls.push(["pending", p]); refuse("pending"); return clone(PENDING[p] || { pending: [] }); };
+api.pendingItem = async (p, id) => {
+  calls.push(["pendingItem", p, id]);
+  refuse("pendingItem");
+  const found = ITEMS[p] && ITEMS[p][String(id)];
+  if (!found) throw new ApiError(404, "not_found", "no such route, project or file");
+  return clone(found);
+};
+const write = (name, { decision = true, job = false } = {}) => async (p, id, ...rest) => {
+  calls.push([name, p, id, ...rest]);
+  try { refuse(name); } finally { if (FAILING[name] && writeHook) writeHook({ method: "POST" }); }
+  if (decision && RESOLUTION[name] && ITEMS[p] && ITEMS[p][String(id)]) Object.assign(ITEMS[p][String(id)], { status: "resolved", resolution: RESOLUTION[name] });
+  if (decision && PENDING[p]) PENDING[p].pending = PENDING[p].pending.filter((row) => row.id !== id);
+  if (writeHook) writeHook({ method: "POST" });
+  if (job) { jobs += 1; return { job: jobs, op: name, project: p, state: "running", result: null, error: null }; }
+  return { ok: true };
+};
+api.approve = write("approve", { job: true });
+api.reject = write("reject");
+api.answer = write("answer");
+api.release = write("release", { job: true });
+api.route = write("route", { decision: false, job: true });
+api.cancel = write("cancel", { decision: false });
+api.handOver = write("handOver", { decision: false });
+api.verdict = write("verdict", { decision: false });
+api.pollJob = async (id) => { calls.push(["pollJob", id]); return { job: id, ...clone(JOB) }; };
+const listeners = {};
+const fire = (type, event) => (listeners[type] || []).slice().forEach((fn) => fn(event || {}));
+const media = { matches: false, fns: [], addEventListener(type, fn) { this.fns.push(fn); }, removeEventListener() {} };
+const entries = [START];
+let index = 0;
+const later = (fn) => Promise.resolve().then(fn);
+const win = {
+  location: {
+    get hash() { return entries[index]; },
+    set hash(v) { entries.splice(index + 1); entries.push(v); index += 1; later(() => fire("hashchange")); },
+    host: """ + json.dumps(host) + r""",
+    replace(v) { entries[index] = v; later(() => fire("hashchange")); },
+  },
+  history: { back() { if (index > 0) { index -= 1; later(() => fire("hashchange")); } } },
+  matchMedia: () => media,
+  addEventListener(type, fn) { (listeners[type] ||= []).push(fn); }, removeEventListener() {},
+  setTimeout: () => 0, clearTimeout() {},
+};
+const doc = { hidden: false, activeElement: null, addEventListener() {}, removeEventListener() {} };
+const token = { getToken: () => "t".repeat(40), clearToken() {} };
+const root = document.createElement("div");
+const app = createApp({ root, window: win, document: doc, api, token });
+const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0)); };
+const all = (sel, node = root) => Array.from(node.querySelectorAll(sel));
+const one = (sel, node = root) => node.querySelector(sel);
+const card = () => one(".wb-blk-dcd");
+const word = (w, node = root) => one(`[data-word="${w}"]`, node);
+const writes = () => calls.filter((c) => ["approve", "reject", "answer", "release", "route", "cancel", "handOver", "verdict"].includes(c[0]));
+const reads = (name) => calls.filter((c) => c[0] === name).length;
+const type = (node, value) => { node.value = value; (node.listeners.input || []).forEach((fn) => fn({ target: node })); };
+"""
+
+
+def node(tmp_path, body: str) -> dict:
+    return run_node(tmp_path, body)
+
+
+# --- the model, against the fixtures ---------------------------------------------------------------------------------------------------------------
+
+
+MODEL = r"""
+import "@FAKE@";
+import * as m from "@JS@/app/models/card.js";
+const ITEMS = """ + json.dumps(ITEMS) + r""";
+const now = new Date(Date.parse(ITEMS.plan.created_at) + 3 * 3600 * 1000);
+const options = { projectName: "P", now };
+"""
+
+
+@needs_node
+def test_the_model_of_each_kind_is_the_services_answer_with_the_hash_of_its_own_field(tmp_path):
+    out = node(tmp_path, MODEL + r"""
+const models = Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, m.cardOf(v, options)]));
+console.log(JSON.stringify({ models, hashes: Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, m.hashOf(v)])) }))
+""")
+    models, plan = out["models"], ITEMS["plan"]
+    assert out["hashes"] == {"plan": PLAN_HASH, "effect": EFFECT_HASH, "acceptance": "", "question": "", "review": ""}, \
+        "a plan's hash is payload.plan_sha256, an effect's payload_sha256, every other kind carries none"
+    for kind in KINDS:
+        got, item = models[kind], ITEMS[kind]
+        assert got["id"] == item["id"] and got["kind"] == item["kind"] and got["title"] == item["title"] and got["actions"] == item["actions"]
+        assert got["projectName"] == "P" and got["age"] == "3 h" and got["withheld"] == [] and "resolved" not in got
+    assert [r["skill"] for r in models["plan"]["plan"]["rows"]] == [t["skill"] for t in plan["payload"]["tasks"]]
+    assert [r["agent"]["key"] for r in models["plan"]["plan"]["rows"]] == [t["agent"] for t in plan["payload"]["tasks"]]
+    assert models["plan"]["plan"]["limits"].endswith(f"Language: {plan['payload']['project_language']}"), "the plan's language line ends the limits line"
+    assert models["plan"]["plan"]["text"] == plan["body"] and models["plan"]["plan"]["waits"] == []
+    assert models["effect"]["effect"] == {"variant": "publish", "text": ITEMS["effect"]["body"]}, "an effect's exact content is its body, whole"
+    review = models["review"]["review"]
+    assert review["returned"] == [p["path"] for p in ITEMS["review"]["payload"]["returned"]] and review["kept"] == [p["path"] for p in ITEMS["review"]["payload"]["kept"]]
+    assert review["taskId"] == ITEMS["review"]["task_id"] and review["ending"] == ITEMS["review"]["payload"]["ending"] and review["maxBytes"] == 25 * 1024 * 1024
+    assert models["question"]["text"] == ITEMS["question"]["body"] and models["question"]["agent"]["key"] == ITEMS["question"]["agent"]
+    assert models["acceptance"]["agent"] == {"key": "planning", "name": "Reception", "state": "idle"}, "a decision with no agent is the reception's"
+
+
+@needs_node
+def test_a_pt_br_plan_draws_its_language_line_at_the_end_of_the_limits_line(tmp_path):
+    out = node(tmp_path, MODEL + r"""
+const plan = structuredClone(ITEMS.plan);
+plan.payload.project_language = "pt-BR";
+const whole = m.cardOf(plan, options).plan.limits;
+const mixed = structuredClone(plan);
+mixed.payload.tasks[1].language = "en";
+const split = m.cardOf(mixed, options).plan.limits;
+const older = structuredClone(plan);
+delete older.payload.project_language;
+console.log(JSON.stringify({ whole, split, older: m.cardOf(older, options).plan.limits }));
+""")
+    assert out["whole"].endswith("Language: pt-BR"), "a pt-BR plan's card names its language in the limits line (section 4 row 5, R3-10)"
+    assert out["split"].endswith("Language: pt-BR for task 1; en (requested) for task 2")
+    assert "Language" not in out["older"], "a plan that predates the field draws no language line"
+
+
+@needs_node
+def test_a_plan_or_an_effect_without_its_hash_draws_no_approve_word_and_an_acceptance_keeps_its_own(tmp_path):
+    out = node(tmp_path, MODEL + r"""
+const plan = structuredClone(ITEMS.plan); plan.payload.plan_sha256 = "";
+const absent = structuredClone(ITEMS.plan); delete absent.payload.plan_sha256;
+const other = structuredClone(ITEMS.plan); other.payload_sha256 = "a".repeat(64); other.payload.plan_sha256 = null;
+const effect = structuredClone(ITEMS.effect); effect.payload_sha256 = null;
+const short = structuredClone(ITEMS.effect); short.payload_sha256 = "abc";
+console.log(JSON.stringify({
+  plan: m.cardOf(plan, options).actions, absent: m.cardOf(absent, options).actions, other: [m.cardOf(other, options).actions, m.hashOf(other)],
+  effect: m.cardOf(effect, options).actions, short: m.cardOf(short, options).actions, acceptance: m.cardOf(ITEMS.acceptance, options).actions,
+}));
+""")
+    assert out["plan"] == ["rejected"] and out["absent"] == ["rejected"] and out["effect"] == ["rejected"] and out["short"] == ["rejected"]
+    assert out["other"] == [["rejected"], ""], "a plan never takes an effect's field for its hash"
+    assert out["acceptance"] == ITEMS["acceptance"]["actions"]
+
+
+@needs_node
+def test_the_policy_withholds_words_a_resolved_decision_draws_its_line_and_an_unrecognised_route_its_choice(tmp_path):
+    out = node(tmp_path, MODEL + r"""
+const can = (op, kind) => !(op === "approve" && kind === "plan");
+const withheld = m.cardOf(ITEMS.plan, { ...options, can }).withheld;
+const effectAsk = m.askOf({ ...ITEMS.effect, effect_word: "create" }, "approved");
+const done = m.cardOf({ ...ITEMS.question, status: "resolved", resolution: "answered" }, { ...options, left: 2 });
+const route = structuredClone(ITEMS.question); route.payload.actions = ["choose-flow", "cancel"];
+const closed = m.cardOf(route, { ...options, flows: null, choosing: true }).route;
+const open = m.cardOf(route, { ...options, flows: ["demo"], choosing: true }).route;
+const routed = m.cardOf({ ...route, status: "resolved", resolution: "answered" }, { ...options, done: "route" }).resolved;
+console.log(JSON.stringify({ withheld, effectAsk, done: [done.actions, done.resolved], closed, open, routed, routeActions: m.cardOf(route, options).actions }));
+""")
+    assert out["withheld"] == ["approved"] and out["effectAsk"] == ["approve", "effect:create"], "an effect's approval is covered by its word (POL-1)"
+    assert out["done"] == [[], {"outcome": "answered", "left": 2}], "a resolved decision offers no word (Reopen waits for G-26)"
+    assert out["closed"]["choosing"] is False and out["open"] == {"reply": ITEMS["question"]["body"], "choosing": True, "flows": ["demo"]}
+    assert out["routed"]["outcome"] == "routed" and out["routeActions"] == []
+
+
+@needs_node
+def test_each_word_asks_one_request_and_a_failure_says_the_services_sentence(tmp_path):
+    out = node(tmp_path, MODEL + r"""
+const P = { hash: m.hashOf(ITEMS.plan) };
+const route = structuredClone(ITEMS.question); route.payload.actions = ["choose-flow", "cancel"];
+console.log(JSON.stringify({
+  plan: m.requestOf(ITEMS.plan, "approved", { ...P, goAhead: ["profile"] }),
+  planPlain: m.requestOf(ITEMS.plan, "approved", P),
+  reject: m.requestOf(ITEMS.plan, "rejected", { ...P, note: "too wide" }),
+  rejectAcceptance: m.requestOf(ITEMS.acceptance, "rejected", { hash: "", note: "x" }),
+  accept: m.requestOf(ITEMS.acceptance, "accepted", { hash: "" }),
+  answer: m.requestOf(ITEMS.question, "answered", { hash: "", answer: "Brazil" }),
+  empty: m.requestOf(ITEMS.question, "answered", { hash: "", answer: "  " }),
+  comment: m.requestOf(ITEMS.review, "answered", { hash: "", comment: "shorter" }),
+  release: m.requestOf(ITEMS.review, "released", { hash: "" }),
+  route: m.requestOf(route, "route", { hash: "", flow: "demo" }),
+  cancel: m.requestOf(route, "cancel-request", { hash: "" }),
+  unknown: m.requestOf(ITEMS.plan, "released", P),
+  withheld: m.requestOf(ITEMS.question, "answered", { hash: "", answer: "a" }, (op) => op !== "answer"),
+  failures: [m.failureOf({ name: "ApiError", status: 412, word: "not_configured", message: "m", next: "openhora accept-config" }, "approved"),
+    m.failureOf({ status: 409, word: "busy" }), m.failureOf({ status: 409, word: "refused", message: "the decision is resolved" }), m.failureOf({ status: 0 })],
+  job: [m.jobFailureOf({ state: "failed", error: { message: "the run failed" } }, "approved"), m.jobFailureOf({ state: "done", result: { routed: false, failure: { reason: "no flow" } } }, "route")],
+}));
+""")
+    assert out["plan"] == {"request": {"call": "approve", "sha256": PLAN_HASH, "goAhead": ["profile"]}}
+    assert out["planPlain"] == {"request": {"call": "approve", "sha256": PLAN_HASH}}
+    assert out["reject"] == {"request": {"call": "reject", "note": "too wide"}} and out["rejectAcceptance"] == {"request": {"call": "reject"}}
+    assert out["accept"] == {"request": {"call": "approve"}}, "an acceptance's approval carries no sha256"
+    assert out["answer"] == {"request": {"call": "answer", "text": "Brazil"}} and out["empty"] is None
+    assert out["comment"] == {"request": {"call": "answer", "text": "shorter"}} and out["release"] == {"request": {"call": "release"}}
+    assert out["route"] == {"request": {"call": "route", "task": ITEMS["question"]["task_id"], "flow": "demo"}}
+    assert out["cancel"] == {"request": {"call": "cancel", "task": ITEMS["question"]["task_id"]}} and out["unknown"] is None
+    assert out["withheld"] == {"refusal": "Turned off for the page: answer. Use the terminal."}
+    f412, busy, refused, lost = out["failures"]
+    assert f412["command"] == "openhora accept-config" and f412["word"] == "approved" and "not accepted" in f412["text"]
+    assert busy["text"].startswith("A model run is already going") and refused["text"] == "the decision is resolved" and "could not be reached" in lost["text"]
+    assert out["job"][0] == {"text": "the run failed", "word": "approved"} and out["job"][1]["text"] == "The router could not run: no flow."
+
+
+# --- the mount, in the shell -----------------------------------------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_the_card_route_draws_the_decision_in_the_drawer_and_reject_sends_reject_with_the_note(tmp_path):
+    plan = ITEMS["plan"]
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{plan['id']}") + r"""
+app.start();
+await settle();
+const exact = all(".wb-blk-dcd-exact").map((n) => n.textContent).join("");
+const drawn = { overlay: app.state().overlay, hash: card().attrs["data-hash"], label: card().attrs["aria-label"], text: card().textContent.split(exact).join(""),
+  exact, words: all("[data-word]", card()).map((b) => b.attrs["data-word"]) };
+type(one(".wb-blk-dcd input"), "too wide");
+word("rejected").click();
+await settle();
+console.log(JSON.stringify({ drawn, writes: writes(), resolved: Boolean(one(".wb-blk-dcd-resolved")), chip: one(".wb-blk-dcd-chip") ? one(".wb-blk-dcd-chip").textContent : "" }));
+""")
+    assert out["drawn"]["overlay"] == "card" and out["drawn"]["hash"] == PLAN_HASH and PLAN_HASH not in out["drawn"]["text"], \
+        "the hash is bound to the card in its markup and never shown by the card (the service's own plan text, drawn whole, is the one place it stands)"
+    assert out["drawn"]["exact"] == plan["body"], "Plan as text is the stored text, whole"
+    assert out["drawn"]["label"] == f"Plan from Reception, {ENTRY['name']}" and set(out["drawn"]["words"]) == set(plan["actions"])
+    assert out["writes"] == [["reject", PID, plan["id"], "too wide"]], "Reject sends reject with the note, and nothing else"
+    assert out["resolved"] and out["chip"] == "Plan rejected", "the card is read again and draws its resolved line"
+
+
+@needs_node
+def test_a_question_sends_its_answer_a_review_its_release_and_its_verdict(tmp_path):
+    q, r = ITEMS["question"], ITEMS["review"]
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{q['id']}") + r"""
+app.start();
+await settle();
+word("answered").click();
+await settle();
+const none = writes().length;
+type(one(".wb-blk-dcd textarea"), "Brazil");
+word("answered").click();
+await settle();
+app.go(routes.cardHash(START.slice(4, 16), """ + str(r["id"]) + r"""));
+await settle();
+const verdict = one('[data-verdict="worked"]');
+verdict.click();
+await settle();
+word("released").click();
+await settle();
+console.log(JSON.stringify({ none, writes: writes(), polled: reads("pollJob") }));
+""")
+    assert out["none"] == 0, "an empty answer sends nothing"
+    assert out["writes"] == [["answer", PID, q["id"], "Brazil"], ["verdict", PID, r["run_id"], "worked"], ["release", PID, r["id"]]]
+    assert out["polled"] == 1, "the release is a job, followed to its end"
+
+
+@needs_node
+def test_an_acceptance_approves_with_no_hash_and_a_412_draws_the_accept_command(tmp_path):
+    a = ITEMS["acceptance"]
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{a['id']}", failing={
+        "approve": [412, "not_configured", "the configuration is not accepted", "openhora accept-config --sha256 0"]}) + r"""
+app.start();
+await settle();
+word("accepted").click();
+await settle();
+console.log(JSON.stringify({ writes: writes(), note: one(".wb-blk-dcd .wb-blk-note") ? one(".wb-blk-dcd .wb-blk-note").textContent : "",
+  command: one(".wb-blk-dcd-command-code") ? one(".wb-blk-dcd-command-code").textContent : "", enabled: !word("accepted").disabled }));
+""")
+    assert out["writes"] == [["approve", PID, a["id"]]], "an acceptance's approval sends no sha256"
+    assert "not accepted" in out["note"] and out["command"] == "openhora accept-config --sha256 0" and out["enabled"], \
+        "the 412 is said above the buttons with the accept command to copy, and the buttons stay enabled"
+
+
+@needs_node
+def test_close_goes_back_to_the_building_and_next_opens_the_oldest_other_decision_of_the_project(tmp_path):
+    first, rows = ITEMS["plan"], PENDING["pending"]
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{first['id']}") + r"""
+app.start();
+await settle();
+word("rejected").click();
+await settle();
+const next = one('.wb-blk-dcd-resolved') ? all("[data-word=next]")[0].textContent : "";
+all("[data-word=next]")[0].click();
+await settle();
+const moved = win.location.hash;
+one('.wb-blk-dcd button[aria-label="Close"]').click();
+await settle();
+console.log(JSON.stringify({ next, moved, closed: win.location.hash, overlay: app.state().overlay }));
+""")
+    others = sorted((r for r in rows if r["id"] != first["id"]), key=lambda r: (r["created_at"], r["id"]))
+    assert out["next"] == f"Next decision ({len(others)} left)"
+    assert out["moved"] == f"#/p/{PID}/card/{others[0]['id']}", "Next opens the oldest other open decision of the same project in place"
+    assert out["closed"] == f"#/p/{PID}" and out["overlay"] is None, "Close goes back to the building"
+
+
+@needs_node
+def test_an_unrecognised_route_reads_the_flows_once_and_routes_with_the_one_chosen(tmp_path):
+    q = copy.deepcopy(ITEMS["question"])
+    q["payload"]["actions"] = ["choose-flow", "cancel"]
+    flows = [f["flow"] for f in fixture("flows")["flows"] if not f.get("error")]
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{q['id']}", items={PID: {str(q["id"]): q}}) + r"""
+app.start();
+await settle();
+const before = reads("flows");
+word("choose-flow").click();
+await settle();
+const options = all(".wb-blk-dcd select option").map((o) => o.attrs.value);
+word("route").click();
+await settle();
+console.log(JSON.stringify({ before, after: reads("flows"), options, writes: writes() }));
+""")
+    assert out["before"] == 0 and out["after"] >= 1, "the flows are read when the person chooses to route, not before"
+    assert out["options"] == flows and out["writes"] == [["route", PID, q["task_id"], {"flow": flows[0]}]]
+
+
+@needs_node
+def test_a_decision_the_service_does_not_hold_falls_back_to_the_building_and_a_link_has_no_opener(tmp_path):
+    missing = max(int(k) for k in items_of(*KINDS)[PID]) + 1
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{missing}") + r"""
+app.start();
+await settle();
+const gone = { hash: win.location.hash, card: Boolean(card()) };
+app.go(routes.cardHash(START.slice(4, 16), """ + str(ITEMS["effect"]["id"]) + r"""));
+await settle();
+console.log(JSON.stringify({ gone, back: all(".wb-blk-dcd-back").length, exact: one(".wb-blk-dcd-exact").textContent }));
+""")
+    assert out["gone"] == {"hash": f"#/p/{PID}", "card": False}, "a 404 is a decision that is not there: the route falls back to its building"
+    assert out["back"] == 0, "a card opened from a link has no opener: Close only"
+    assert out["exact"] == ITEMS["effect"]["body"], "an effect's exact content is drawn whole as a named tab stop"
+
+
+@needs_node
+def test_a_delivery_on_the_local_network_draws_no_approval(tmp_path):
+    e = copy.deepcopy(ITEMS["effect"])
+    e["effect_word"] = "deliver"
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{e['id']}", items={PID: {str(e["id"]): e}}, host="192.168.1.20:8765") + r"""
+app.start();
+await settle();
+console.log(JSON.stringify({ words: all("[data-word]", card()).map((b) => b.attrs["data-word"]), text: card().textContent }));
+""")
+    assert out["words"] == ["rejected"] and "never approved over the local network" in out["text"]

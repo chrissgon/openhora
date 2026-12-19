@@ -1,0 +1,346 @@
+// @ts-check
+// The decision card's model (SCREEN-5, the block `blocks/decision-card.js`), built from the service's answer of one decision (`GET …/pending/{id}`,
+// `api.pendingItem`), and the one request each of its words sends. Pure: no document, no client, no storage; the mounts (`mount/card.js` for the card's
+// route, `mount/inbox.js` for the inbox's expanded decision) call it on every draw and send what `requestOf` says.
+//
+// The hash a card approves (decisions REQ-20, the plan's section 4 row 5 and 7.3 path 1, R3-04), by kind: a plan's is `payload.plan_sha256`; an
+// effect's is `payload_sha256`; an acceptance, a question, a review and an unrecognised route carry none. Each is taken from its own field only, never
+// from the other one, and only when it is a whole sha256 (64 lower-case hex). A plan or an effect whose hash is empty or missing draws no approve word:
+// `runtime/ops.py` approves a plan unchecked when no sha256 is sent, so the page never sends an approval without the hash it drew. At the click the
+// mount sends the hash the block read back from its own markup, and `requestOf` refuses a plan's or an effect's approval whose hash is empty.
+// Every word, title and text of the model is the service's; the fixed sentences are the card's own (`decision-card-model.js` COPY) or the old card's
+// (`floor/cards.js`, `floor/widgets.js`), copied here since those files go with the old page. Nothing is invented: a value the answer lacks is left out.
+
+import * as format from "../../format.js";
+import { can as permitted, lineText } from "../../permissions.js";
+import { languageLine, limitsLine, payloadOf, planText, taskRows } from "../../cards/plan-rows.js";
+import { COPY, OPS } from "../../blocks/decision-card-model.js";
+import { PLANNING, shownName } from "./chrome.js";
+
+/**
+ * @typedef {import("../../blocks/decision-card.js").CardModel} CardModel
+ * @typedef {import("../../blocks/decision-card.js").PlanContent} PlanContent
+ * @typedef {import("../../blocks/decision-card.js").PlanRow} PlanRow
+ * @typedef {import("../../blocks/decision-card.js").PlanWait} PlanWait
+ * @typedef {import("../../blocks/decision-card.js").ReviewContent} ReviewContent
+ * @typedef {import("../../blocks/decision-card.js").RouteContent} RouteContent
+ * @typedef {import("../../blocks/decision-card.js").Failure} Failure
+ * @typedef {import("../../blocks/decision-card.js").AnswerPayload} AnswerPayload
+ * @typedef {import("../../blocks/decision-card-model.js").CardAgent} CardAgent
+ * @typedef {import("../../blocks/decision-card-model.js").AgentState} CardAgentState
+ */
+
+/**
+ * One decision as `GET …/pending/{id}` answers it (`runtime/ops.py` pending_item; the fixtures `demo/fixtures/pending-<kind>.json`). Every field is
+ * optional: an older or a newer service may leave one out, and a missing field reads as nothing.
+ * @typedef {{ id: number, task_id?: number | null, run_id?: number | null, kind?: string, title?: string, body?: string, payload?: Record<string, any> | null,
+ *   payload_sha256?: string | null, status?: string, resolution?: string | null, created_at?: string, agent?: string | null, actions?: string[],
+ *   effect_word?: string | null }} PendingItem
+ */
+
+/**
+ * What a card is drawn with besides the decision: the project's name, the time now, whether the page is on the local network (not this computer's own
+ * address: a delivery is not approved there), the page's policy for the decision's project, the asking agent's state, the opener's name ("Back to <name>"),
+ * how many other decisions stay open, the word in flight, the failure to draw, the flows to route with (null until read) and whether the person is
+ * choosing one, the plain-text choice, and the word that resolved an unrecognised route (its result words are its own).
+ * @typedef {{ projectName: string, now: Date, lan?: boolean, can?: (op: string, kind?: string) => boolean, stateOf?: (agent: string) => string | undefined,
+ *   back?: string | null, left?: number, busy?: string | null, failure?: Failure | null, flows?: string[] | null, choosing?: boolean, plain?: boolean,
+ *   done?: string | null }} CardOptions
+ */
+
+/**
+ * The one request a word sends: the client's function and its arguments, the project and the decision aside (the mount adds them).
+ * @typedef {{ call: "approve", sha256?: string, goAhead?: string[] } | { call: "reject", note?: string } | { call: "answer", text: string }
+ *   | { call: "release" } | { call: "route", task: number, flow: string } | { call: "cancel", task: number }} CardRequest
+ */
+
+/** A whole sha256 as the service writes one. */
+export const SHA256 = /^[0-9a-f]{64}$/;
+
+/** The kinds whose approval is bound to a hash: a plan (`payload.plan_sha256`) and an effect (`payload_sha256`). */
+export const HASHED_KINDS = Object.freeze(["plan", "effect"]);
+
+/** The most a file handed over to a task may weigh (`runtime/drop.py` MAX_BYTES; `runtime/service.py` UPLOAD_BYTES), and its words. */
+export const HAND_OVER = Object.freeze({ maxBytes: 25 * 1024 * 1024, limit: "25 MiB" });
+
+/** The sentences of a failure, as the old card said them (`floor/widgets.js` errorText, `cards/plan-rows.js` BUSY_TEXT). */
+export const FAILURES = Object.freeze({
+  unreachable: "The service could not be reached. Is it still running?",
+  busy: "A model run is already going for this project. Nothing was started; try again when it ends.",
+  gone: "That item is not there any more.",
+  stopping: "The service is stopping.",
+  failed: "The request failed.",
+  jobFailed: "The job failed.",
+});
+
+/** @param {unknown} value @returns {value is Record<string, any>} */
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** @param {unknown} value @returns {string} */
+const text = (value) => (typeof value === "string" ? value : "");
+
+/** @param {unknown} value @returns {any[]} */
+const listOf = (value) => (Array.isArray(value) ? value : []);
+
+/** @param {unknown} value @returns {string} a whole sha256, or "" */
+const hashText = (value) => (typeof value === "string" && SHA256.test(value) ? value : "");
+
+/**
+ * The hash a decision's approval carries, by kind, from its own field only: a plan's `payload.plan_sha256`, an effect's `payload_sha256`, "" for every
+ * other kind and for a hash that is empty, missing or not a whole sha256.
+ * @param {PendingItem | null | undefined} item
+ * @returns {string}
+ */
+export function hashOf(item) {
+  if (!item) return "";
+  if (item.kind === "plan") return hashText(payloadOf(item).plan_sha256);
+  if (item.kind === "effect") return hashText(item.payload_sha256);
+  return "";
+}
+
+/**
+ * Whether a decision is the question of a reply that named no route (the unrecognised route, A-25): a question whose payload's `actions` are the two
+ * words of the runtime, `choose-flow` and `cancel` (`floor/cards.js` isUnrecognised).
+ * @param {PendingItem | null | undefined} item
+ */
+export function isUnrecognised(item) {
+  const words = item && item.kind === "question" && isObject(item.payload) ? listOf(item.payload.actions) : [];
+  return words.includes("choose-flow") && words.includes("cancel");
+}
+
+/** Whether a decision is still open (no `status`, from an older service, reads as open). @param {PendingItem} item */
+export function isOpen(item) {
+  return !item.status || item.status === "open";
+}
+
+/**
+ * The operation of the page's policy a word asks (`js/permissions.js`), with its kind for an approval: an effect is covered by its word (POL-1,
+ * `approve:effect:<word>`), a plan and an acceptance by their kind; the choice of a flow asks `route`. Cancelling a request is a brake: it asks nothing.
+ * @param {PendingItem} item @param {string} word
+ * @returns {[string, string | undefined] | null}
+ */
+export function askOf(item, word) {
+  if (word === "approved" || word === "accepted") {
+    const kind = item.kind === "effect" && text(item.effect_word) ? `effect:${item.effect_word}` : text(item.kind);
+    return ["approve", kind || undefined];
+  }
+  if (word === "route" || word === "choose-flow") return ["route", undefined];
+  if (word === "cancel-request") return null;
+  const op = /** @type {Record<string, string>} */ (OPS)[word];
+  return op ? [op, undefined] : null;
+}
+
+/**
+ * The words of `actions` the card may draw: a plan's or an effect's approval only with its hash; nothing once the decision is resolved (Reopen waits for
+ * the service's reopen, G-26).
+ * @param {PendingItem} item
+ * @returns {string[]}
+ */
+export function actionsOf(item) {
+  if (!isOpen(item)) return [];
+  const words = listOf(item.actions).filter((w) => typeof w === "string" && w);
+  if (HASHED_KINDS.includes(text(item.kind)) && !hashOf(item)) return words.filter((w) => w !== "approved");
+  return words;
+}
+
+/**
+ * The words of `actions` the page's policy withholds: drawn as no button and named in the line under the others (decisions REQ-23).
+ * @param {PendingItem} item @param {string[]} actions @param {(op: string, kind?: string) => boolean} can
+ * @returns {string[]}
+ */
+export function withheldOf(item, actions, can) {
+  return actions.filter((word) => {
+    const ask = askOf(item, word);
+    return ask !== null && !can(ask[0], ask[1]);
+  });
+}
+
+/** The asking agent of a decision as the card shows it: the reception for none. @param {PendingItem} item @param {string | undefined} state @returns {CardAgent} */
+export function agentOf(item, state) {
+  const key = text(item.agent) || PLANNING;
+  /** @type {CardAgentState} */
+  const shown = state === "working" ? "working" : state === "waiting" ? "waiting" : "idle";
+  return { key, name: shownName(key), state: shown };
+}
+
+/**
+ * The tasks a plan will wait for and that the person may tell to go ahead: one entry per task that waits for another task (`payload.waits` with a
+ * `task_id`), in the order of the tasks, with the runtime's reasons as its words (the rule of `cards/plan-waits.js` waitGroups, which goes with the old
+ * page). A wait for a request the person set themselves has no box and is left out.
+ * @param {Record<string, any>} payload
+ * @returns {PlanWait[]}
+ */
+export function planWaits(payload) {
+  const tasks = listOf(payload.tasks).filter(isObject);
+  const titles = new Map(tasks.map((t) => [t.key, text(t.title) || t.key]));
+  const order = tasks.map((t) => t.key);
+  /** @type {Map<string, { key: string, task: string, reasons: string[], derived: boolean }>} */
+  const groups = new Map();
+  for (const w of listOf(payload.waits)) {
+    if (!isObject(w) || !text(w.task_key) || !text(w.reason)) continue;
+    if (!groups.has(w.task_key)) groups.set(w.task_key, { key: w.task_key, task: titles.get(w.task_key) || w.task_key, reasons: [], derived: false });
+    const group = /** @type {{ key: string, task: string, reasons: string[], derived: boolean }} */ (groups.get(w.task_key));
+    group.reasons.push(w.reason);
+    if (w.task_id !== null && w.task_id !== undefined) group.derived = true;
+  }
+  return [...groups.values()].filter((g) => g.derived).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
+    .map((g) => ({ key: g.key, task: g.task, waitsFor: g.reasons.join("; ") }));
+}
+
+/**
+ * A plan's content: the table from `payload.tasks`, the waits, the limits line with the plan's language line at its end (the language is part of what
+ * the plan's hash covers, `cards/plan-rows.js` languageLine; the plan's section 4 row 5, R3-10), and the stored text whole.
+ * @param {PendingItem} item @param {(agent: string) => CardAgentState} stateOf @param {boolean} goAhead whether the policy lets the person tick Go ahead
+ * @returns {PlanContent}
+ */
+export function planOf(item, stateOf, goAhead) {
+  /** @type {PlanRow[]} */
+  const rows = taskRows(item).map((/** @type {Record<string, string>} */ row) => ({
+    n: row.n, title: row.task, skill: row.skill, after: row.after, milestone: row.milestone, web: row.web,
+    agent: row.agent && row.agent !== "-" ? { key: row.agent, name: shownName(row.agent), state: stateOf(row.agent) } : null,
+  }));
+  const limits = [limitsLine(item), languageLine(item)].filter(Boolean).join(" ");
+  return { rows, waits: goAhead ? planWaits(payloadOf(item)) : [], limits, text: planText(item) };
+}
+
+/**
+ * A review's content: the paths it returned and kept, its ending, its task and the limit of a file handed over to that task.
+ * @param {PendingItem} item
+ * @returns {ReviewContent}
+ */
+export function reviewOf(item) {
+  const payload = payloadOf(item);
+  const paths = (/** @type {unknown} */ list) => listOf(list).filter(isObject).map((p) => text(p.path)).filter(Boolean);
+  return { returned: paths(payload.returned), kept: paths(payload.kept), ending: text(payload.ending), taskId: Number(item.task_id) || 0,
+    limit: HAND_OVER.limit, maxBytes: HAND_OVER.maxBytes };
+}
+
+/**
+ * The card's model for a decision as the service answered it, or null when the answer is not a decision.
+ * @param {PendingItem | null | undefined} item
+ * @param {CardOptions} options
+ * @returns {CardModel | null}
+ */
+export function cardOf(item, options) {
+  if (!isObject(item) || typeof item.id !== "number") return null;
+  const can = options.can || (() => true);
+  const states = options.stateOf || (() => undefined);
+  /** @param {string} name @returns {CardAgentState} */
+  const stateOf = (name) => agentOf({ id: 0, agent: name }, states(name)).state;
+  const kind = text(item.kind);
+  const route = isUnrecognised(item);
+  const actions = route ? [] : actionsOf(item);
+  /** @type {CardModel} */
+  const model = {
+    id: item.id, kind, title: text(item.title), hash: hashOf(item), agent: agentOf(item, states(text(item.agent) || PLANNING)),
+    projectName: options.projectName, age: format.age(text(item.created_at), options.now), actions,
+    withheld: withheldOf(item, actions, can), lan: Boolean(options.lan), plain: Boolean(options.plain), back: options.back || null,
+    busy: options.busy || null, failure: options.failure || null,
+  };
+  if (kind === "effect") model.effect = { variant: text(item.effect_word) === "deliver" ? "deliver" : "publish", text: text(item.body) };
+  else if (kind === "plan") model.plan = planOf(item, stateOf, can("approve", "go-ahead"));
+  else if (kind === "review") { model.review = reviewOf(item); model.text = text(item.body); }
+  else if (route) model.route = { reply: text(item.body), choosing: Boolean(options.choosing && options.flows), flows: options.flows || [] };
+  else model.text = text(item.body);
+  if (!isOpen(item)) {
+    const outcome = route && options.done === "route" ? "routed" : route && options.done === "cancel-request" ? "cancelled"
+      : text(item.resolution) || text(item.status);
+    model.resolved = { outcome, left: Math.max(0, options.left || 0) };
+  }
+  return model;
+}
+
+/**
+ * The one request a word of the card sends, from the decision as it was drawn and what the block gives at the click (`payload.hash`, the hash it read
+ * back from its own markup). Null when the word sends nothing (an unknown word, a resolved decision, an empty answer); a refusal when the page must not
+ * send it: an approval of a plan or an effect without its hash (never sent without `sha256`), or a word the policy withholds.
+ * @param {PendingItem} item @param {string} word @param {AnswerPayload} payload @param {(op: string, kind?: string) => boolean} [can]
+ * @returns {{ request: CardRequest } | { refusal: string } | null}
+ */
+export function requestOf(item, word, payload, can = () => true) {
+  if (!isObject(item) || !isOpen(item)) return null;
+  const kind = text(item.kind);
+  const route = isUnrecognised(item);
+  const words = route ? ["route", "cancel-request"] : actionsOf(item);
+  if (!words.includes(word) && !(word === "approved" && HASHED_KINDS.includes(kind))) return null;
+  const ask = askOf(item, word);
+  if (ask && !can(ask[0], ask[1])) return { refusal: lineText([ask[0]]) };
+  const task = Number(item.task_id);
+  if (word === "route") return text(payload.flow) && Number.isInteger(task) ? { request: { call: "route", task, flow: text(payload.flow) } } : null;
+  if (word === "cancel-request") return Number.isInteger(task) ? { request: { call: "cancel", task } } : null;
+  if (word === "approved" && HASHED_KINDS.includes(kind)) {
+    const sha256 = hashText(payload.hash);
+    // the hash the card drew, and the decision as last read still carries it (the block checks the same before it calls)
+    if (!sha256 || sha256 !== hashOf(item) || !words.includes("approved")) return { refusal: COPY.outOfDate };
+    if (kind === "plan" && Array.isArray(payload.goAhead) && payload.goAhead.length) return { request: { call: "approve", sha256, goAhead: [...payload.goAhead] } };
+    return { request: { call: "approve", sha256 } };
+  }
+  if (word === "accepted") return { request: { call: "approve" } };
+  if (word === "rejected") return { request: kind === "acceptance" || !text(payload.note).trim() ? { call: "reject" } : { call: "reject", note: text(payload.note) } };
+  if (word === "released") return { request: { call: "release" } };
+  if (word === "answered") {
+    const typed = kind === "review" ? text(payload.comment) : text(payload.answer);
+    return typed.trim() ? { request: { call: "answer", text: typed } } : null;
+  }
+  return null;
+}
+
+/** The words whose request is a job of the service (202): the mount follows it to its end. @param {CardRequest} request */
+export function isJobRequest(request) {
+  return request.call === "approve" || request.call === "release" || request.call === "route";
+}
+
+/**
+ * The failure a refused or failed request draws above the control that sent it: the service's own sentence, with the sentences the card gives a lost
+ * connection, a busy project, a decision gone, an internal error and a service stopping; a 412 carries the accept command to copy.
+ * @param {unknown} error an `ApiError` (`api.js`) or any error
+ * @param {string} [word] the word whose request failed
+ * @returns {Failure}
+ */
+export function failureOf(error, word) {
+  const e = /** @type {{ name?: string, status?: number, word?: string, message?: string, next?: string | null }} */ (isObject(error) ? error : {});
+  /** @type {Failure} */
+  let failure;
+  if (e.status === 412) failure = e.next ? { text: COPY.notAccepted, command: e.next } : { text: COPY.notAccepted };
+  else if (e.status === 0) failure = { text: FAILURES.unreachable };
+  else if (e.status === 409 && e.word === "busy") failure = { text: FAILURES.busy };
+  else if (e.status === 404) failure = { text: FAILURES.gone };
+  else if (e.status === 500) failure = { text: COPY.internal };
+  else if (e.status === 503) failure = { text: FAILURES.stopping };
+  else failure = { text: text(e.message) || FAILURES.failed };
+  return word ? { ...failure, word } : failure;
+}
+
+/**
+ * The failure of a job that ended `failed` (its error's message), or of an unrecognised route the router could not plan; null when it went well.
+ * @param {{ state?: string, error?: unknown, result?: unknown } | null | undefined} job @param {string} word
+ * @returns {Failure | null}
+ */
+export function jobFailureOf(job, word) {
+  if (!job) return null;
+  if (job.state === "failed") {
+    const error = isObject(job.error) ? job.error : {};
+    return { text: text(error.message) || FAILURES.jobFailed, word };
+  }
+  const result = isObject(job.result) ? job.result : null;
+  if (word === "route" && result && result.routed === false) {
+    const reason = isObject(result.failure) ? text(result.failure.reason) : "";
+    return { text: reason ? `The router could not run: ${reason}.` : "The request could not be planned.", word };
+  }
+  return null;
+}
+
+/**
+ * The open decisions of a project's `pending` answer in the inbox's order (oldest first, then by id), for "Next decision (n left)".
+ * @param {unknown} answer
+ * @returns {{ id: number, created_at?: string }[]}
+ */
+export function openRows(answer) {
+  const rows = isObject(answer) ? listOf(answer.pending).filter((r) => isObject(r) && typeof r.id === "number") : [];
+  return rows.sort((a, b) => (text(a.created_at) < text(b.created_at) ? -1 : text(a.created_at) > text(b.created_at) ? 1 : a.id - b.id));
+}
+
+/** The policy of a project's entry of `GET /projects` as a `can`. @param {unknown} entry @returns {(op: string, kind?: string) => boolean} */
+export function canOf(entry) {
+  return (op, kind) => Boolean(entry && permitted(entry, op, kind));
+}
