@@ -125,16 +125,25 @@ export function createPhoneSheet({ onPosition, onDrag, onClose, measure } = {}) 
     el.setAttribute("aria-label", name ? `${name}, ${word}` : word);
   }
 
-  /** @param {SheetPosition} next */
-  function setPosition(next) {
+  /**
+   * Move the sheet to `next`. Collapsed drops what was opened in it, however the sheet got there (Escape, the down arrow, a drag), and onClose tells the
+   * screen so. Returns whether it dropped something.
+   * @param {SheetPosition} next
+   */
+  function moveTo(next) {
     if (!POSITIONS.includes(next)) throw new Error(`a sheet position is collapsed, half or full, not ${next}`);
     const changed = next !== position;
+    const dropped = next === "collapsed" && content !== null;
     position = next;
     if (next === "collapsed") content = null;
     if (content && content.view) memory.set(content.view, next);
     draw();
     if (changed && onPosition) onPosition(next);
+    if (dropped && onClose) onClose();
+    return dropped;
   }
+  /** @param {SheetPosition} next */
+  function setPosition(next) { moveTo(next); }
 
   /** @param {SheetContent} next */
   function open(next) {
@@ -146,8 +155,7 @@ export function createPhoneSheet({ onPosition, onDrag, onClose, measure } = {}) 
   /** Close what the sheet holds: the sheet goes back to its one line. Nothing happens when it is collapsed already. */
   function close() {
     if (position === "collapsed") return;
-    setPosition("collapsed");
-    if (onClose) onClose();
+    if (!moveTo("collapsed") && onClose) onClose();
   }
 
   // a tap, or Enter or Space (the button's own click), on the handle; a drag that moved swallows the click that follows it
@@ -233,6 +241,8 @@ export function createPhoneSheet({ onPosition, onDrag, onClose, measure } = {}) 
     if (drag && drag.moved) release(0);
     drag = null;
   });
+  // a touch drag may end with no click at all: the next press anywhere in the sheet starts afresh, so a drag never swallows a later tap or key
+  for (const type of ["pointerdown", "keydown"]) el.addEventListener(type, () => { swallow = false; }, true);
   // a click that ends a drag started on the line is the drag's, not the line's
   el.addEventListener("click", (/** @type {Event} */ event) => {
     if (swallow && event.target !== grip) { swallow = false; event.stopPropagation(); event.preventDefault(); }

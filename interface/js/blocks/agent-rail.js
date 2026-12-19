@@ -228,7 +228,8 @@ export function createAgentRail({ onOpen, agentHref, taskHref, agentLook, layout
   function showCard(id) {
     if (row) return;
     const agent = agentOf(id);
-    if (!agent || model.selected === id) return;
+    if (!agent) return;
+    if (model.selected === id) { hideCard(); return; }   // the selected avatar has its drawer open and no card: another agent's card closes too
     showTimer = stopTimer(showTimer);
     closeTimer = stopTimer(closeTimer);
     if (shown && shown !== id) { const before = buttons.get(shown); if (before) before.removeAttribute("aria-describedby"); }

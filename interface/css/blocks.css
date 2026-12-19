@@ -646,7 +646,7 @@
 .wb-blk-avatar.is-s > .wb-blk-avatar-art { width: 20px; height: 20px; }
 .wb-blk-avatar-mark.is-working { background-color: var(--pui-success); }
 .wb-blk-avatar-mark.is-failed { background-color: var(--pui-error); }
-.wb-blk-avatar-mark.is-held { background-color: var(--wb-raised); border: 2px solid var(--pui-warn); }
+:is(.wb-blk-who, .wb-blk-tl-who, .wb-blk-tl-with, .wb-blk-step-sub) > .wb-blk-avatar > .wb-blk-avatar-mark.is-held { background-color: var(--wb-raised); border: 2px solid var(--pui-warn); }
 .wb-blk-avatar-mark.is-loading { background-color: var(--wb-raised); border: 2px solid var(--pui-muted); }
 .wb-blk-state-badge { min-width: 72px; justify-content: center; }
 .wb-blk-fig-atleast { cursor: help; }
@@ -1541,7 +1541,7 @@
 .wb-blk-grip { position: relative; box-sizing: border-box; display: flex; flex: none; align-items: center; justify-content: center; width: 100%; height: 24px; padding: 0; border-radius: 0; touch-action: none; }
 .wb-blk-grip::before { content: ""; position: absolute; left: 0; right: 0; top: -20px; height: 20px; }
 .wb-blk-grip-bar { display: block; width: 40px; height: 4px; border-radius: 2px; background-color: var(--pui-muted); }
-.wb-blk-psheet-line { flex: none; min-width: 0; }
+.wb-blk-psheet-line { flex: none; min-width: 0; touch-action: none; }
 .wb-blk-psheet-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .wb-blk-psheet-body > * { flex: 1 1 auto; min-height: 0; box-sizing: border-box; width: 100%; height: auto; max-height: none; border: 0; border-radius: 0; box-shadow: none; background-color: transparent; }
 .wb-blk-pmeters { display: flex; flex-direction: column; }

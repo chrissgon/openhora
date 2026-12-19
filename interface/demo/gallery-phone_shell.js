@@ -125,7 +125,7 @@ function line({ focus = false, text = null } = {}) {
 function frame({ model = {}, open = null, position = null, follow = false, toast = false, drawer = false, notice = null, world = "World · the Northwind site building at 2x, Bruno waiting (stand-in)", lineText = null, land = false, projectsOpen = false, drag = null, rail = true } = {}) {
   const shell = createPhoneShell({
     onHelp: none, onSettings: none, onFit: none, onNext: none, onChoose: none, onAdd: none, onLeave: none, onList: none, onFeed: none, onInbox: none,
-    onSpend: none, onZoomOut: none, onZoomIn: none, onCopy: none,
+    onSpend: none, onZoomOut: none, onZoomIn: none, onCopy: none, outsideClose: false,
   });
   shell.set({ ...barModel(), credentials: PHONE.sets.default, listOpen: drawer, ...model });
   shell.put("world", h("div", { class: "wb-gal-pground" }, h("span", { class: "wb-gal-pground-label", text: world })));

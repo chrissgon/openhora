@@ -151,7 +151,7 @@ const TELEGRAM = {
   command: START, leave: LEAVE, never: NEVER, senders: SENDERS, widening: WIDENING, interpreter: true,
 };
 const channel = (changes, focus) => panel(channelView({ ...TELEGRAM, ...changes }, {}), focus);
-const linkNamed = (word) => (el) => el.querySelectorAll(".wb-blk-pl-link").find((b) => b.textContent === word);
+const linkNamed = (word) => (el) => Array.from(el.querySelectorAll(".wb-blk-pl-link")).find((b) => b.textContent === word);
 
 // --- the Archive ----------------------------------------------------------------------------------------------------------------
 
@@ -426,7 +426,7 @@ const DRAW = {
   "ub-18/reminders-empty": () => reminders({ waiting: [] }),
   "ub-18/reminders-refused": () => panel(reminderFormView({ time: "in 30m", text: "Send the pricing review to Dana.", recipient: RECIPIENTS[0], recipients: RECIPIENTS,
     error: "The chat of owner on Telegram already has 30 reminders for today." }, {}, ids())),
-  "ub-18/reminders-focus-forget": () => reminders({ waiting: [R7] }, (el) => el.querySelectorAll("button").find((b) => b.textContent === "Forget")),
+  "ub-18/reminders-focus-forget": () => reminders({ waiting: [R7] }, (el) => Array.from(el.querySelectorAll("button")).find((b) => b.textContent === "Forget")),
   "ub-18/reminders-restore-error": () => reminders({ tab: "notSent", notSent: [{ id: 6, text: "#6 · Call the printer", meta: "cancelled by You 9 min ago",
     error: "Too late to restore: its time is less than a minute away." }] }),
   "ub-18/reminders-withheld": () => reminders({ canWrite: false }),

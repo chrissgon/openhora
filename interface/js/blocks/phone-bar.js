@@ -1,7 +1,8 @@
 // @ts-check
 // The phone's icon bar (UB-19): one row over the world, left to right help, settings, fit, the swap button (only with two projects or more), the project's
 // name with its chevron (it opens the list of projects), the list, the feed and, at the right end nearest the finger, the inbox icon with its count. The page's
-// focus order is the order seen. The name opens the floating list of projects under it: the chosen project ticked, then Add and Leave at its foot.
+// focus order is the order seen. The name opens the floating list of projects under it: the chosen project ticked, then Add and Leave at its foot. While it
+// is open, Tab goes round the projects, Add and Leave; Escape or a project chosen closes it, and so does a click outside the list and the name.
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
@@ -21,9 +22,10 @@ export const BAR_BUTTONS = Object.freeze({
 });
 
 /**
- * @param {{ onHelp: () => void, onSettings: () => void, onFit: () => void, onNext: () => void, onChoose: (id: string) => void, onAdd: () => void, onLeave: () => void, onList: () => void, onFeed: () => void, onInbox: () => void }} handlers
+ * `outsideClose: false` is for a static display (the gallery's cells that are drawn open), where no click closes the list.
+ * @param {{ onHelp: () => void, onSettings: () => void, onFit: () => void, onNext: () => void, onChoose: (id: string) => void, onAdd: () => void, onLeave: () => void, onList: () => void, onFeed: () => void, onInbox: () => void, outsideClose?: boolean }} handlers
  */
-export function createPhoneBar({ onHelp, onSettings, onFit, onNext, onChoose, onAdd, onLeave, onList, onFeed, onInbox }) {
+export function createPhoneBar({ onHelp, onSettings, onFit, onNext, onChoose, onAdd, onLeave, onList, onFeed, onInbox, outsideClose = true }) {
   counter += 1;
   const listId = `wb-blk-pplist-${counter}`;
   /** @type {{ id: string, name: string }[]} */
@@ -100,14 +102,30 @@ export function createPhoneBar({ onHelp, onSettings, onFit, onNext, onChoose, on
       event.stopPropagation();
       closeList(true);
       return;
-    } else if (event.key === "Tab") {
-      closeList(false);
-      return;
     } else return;
     event.preventDefault();
     mark();
   });
+  // the list keeps the focus while it is open: Tab and Shift+Tab go round the projects, Add and Leave; Escape on Add or Leave closes it as on the projects
+  pop.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeList(true);
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const stops = [box, add, leave];
+    const at = Math.max(0, stops.indexOf(/** @type {HTMLElement} */ (event.target)));
+    event.preventDefault();
+    stops[(at + (event.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
+  });
   name.addEventListener("click", () => { if (opened) closeList(false); else openList(); });
+  // a click outside the list and the name closes it, as the computer's top bar closes its popovers
+  if (outsideClose) document.addEventListener("click", (event) => {
+    const target = /** @type {Node | null} */ (event.target);
+    if (opened && !pop.contains(target) && !name.contains(target)) closeList(false);
+  });
   add.addEventListener("click", () => onAdd());
   leave.addEventListener("click", () => onLeave());
 
