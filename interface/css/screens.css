@@ -44,6 +44,12 @@
 
 
 /* --- SCREEN-07 Team channel, the bottom panel's Team tab --- */
+.wb-scr-07-pcard { display: flex; flex-direction: column; min-height: 0; }
+.wb-scr-07-phead { box-sizing: border-box; flex: none; display: flex; align-items: stretch; gap: 8px; height: calc(var(--wb-control-h) - 2 * var(--pui-border-width)); padding: 0 8px; border-bottom: var(--pui-border-width) solid var(--pui-border); background-color: transparent; }
+.wb-scr-07-phead > * { margin-bottom: -1px; }
+.wb-scr-07-phead > * > * { height: 100%; }
+.wb-scr-07-pteam { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.wb-scr-07-pteam > * { flex: 1 1 auto; min-height: 0; }
 
 
 /* --- SCREEN-08 Request and task detail --- */
