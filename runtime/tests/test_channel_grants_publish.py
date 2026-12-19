@@ -3,13 +3,15 @@ The world is test_publish_post.py's: a stand-in publisher provider and a stand-i
 
   * a post without an image is approved on a messaging app once the accepted configuration grants `approve-effect-publish`, with the hash of the
     exact text, and is published once;
-  * a post with an image is never approvable from a card, the group granted or not: the hash covers the image, which the card cannot carry; the
-    operations layer refuses it, the card draws no approve action, and the terminal still publishes it.
+  * a post with an image is on a card (PB19): the bridge sends the image first, as a file, and approves only in a chat where the provider confirmed it
+    (runtime/messaging_post_image.py; tests in test_messaging_post_image.py); the operations layer admits the granted approval and the terminal
+    still schedules it. Without the grant nothing is approvable from messaging.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_channel_grants_publish.py
 """
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -17,7 +19,7 @@ import pytest
 import phrase_kit as pk
 import standin_tree as st
 from test_channel_grants import accept
-from test_publish_post import CONTENT, approve, confirmed, content_file, fire, opened, posts, scheduled_jobs, world  # noqa: F401  (the post world of test_publish_post.py)
+from test_publish_post import CONTENT, PNG, approve, confirmed, content_file, fire, opened, posts, scheduled_jobs, world  # noqa: F401  (the post world of test_publish_post.py)
 
 ops = st.load("ops")
 operations = st.load("operations")
@@ -64,21 +66,18 @@ def test_a_post_without_an_image_is_approved_on_messaging_after_the_grant_with_i
     assert fire(world) == 0 and len(confirmed(world)) == 1 and len(posts(world)) == 1, "the job at the slot published it once"
 
 
-def test_a_post_with_an_image_is_not_approvable_on_messaging_even_with_the_group_granted(world):  # noqa: F811
+def test_a_post_with_an_image_is_on_cards_at_the_ops_layer_and_approvable_from_messaging_only_with_the_grant(world):  # noqa: F811
     task, item = opened(world)                                       # the default content file has an image
     full = ops.pending(world["path"], item["id"])
-    assert full["effect_word"] == "publish" and full["effect_on_cards"] is False
+    assert full["effect_word"] == "publish" and full["effect_on_cards"] is True and full["effect_image_sha256"] == hashlib.sha256(PNG).hexdigest()
+    with pytest.raises(ops.OpsError):
+        approve(world, item, "messaging")                            # no grant yet
+    assert confirmed(world) == [] and posts(world) == []
     accept(world["path"], {"messaging": ["read", "approve-effect-publish"]})
-    card = card_of(world, item)
-    assert not has_label(card) and card["approvable"] is False and cards.EFFECT_LINE in card["message"]["text"]
-    with pytest.raises(ops.OpsError) as no:
-        approve(world, item, "messaging")
-    assert "more than a card can show" in str(no.value) and confirmed(world) == [] and posts(world) == []
     for channel in ("chat", "mcp", None):
         with pytest.raises(ops.OpsError):
             approve(world, item, channel)
-    for channel in ("messaging", "chat"):
-        assert ops.say(world["path"], f"/approve {item['id']} {item['payload_sha256']}", channel=channel, sender=("telegram:830461975213" if channel == "messaging" else None))["reply"].startswith("error: ")
+    assert ops.say(world["path"], f"/approve {item['id']} {item['payload_sha256']}", channel="chat")["reply"].startswith("error: ")
     assert posts(world) == [] and ops.pending(world["path"], item["id"])["status"] == "open"
     done = approve(world, item, "terminal")
     assert done["task_state"] == "done" and posts(world) == [] and len(scheduled_jobs(world)) == 1

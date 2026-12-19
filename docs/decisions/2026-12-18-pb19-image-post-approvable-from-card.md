@@ -1,0 +1,35 @@
+## 2026-12-18: A post with an image is approvable from a messaging card once the chat has the image (PB19; limit L44 changes; adds to 2026-12-09-pb18-approval-schedules-the-job-publishes.md)
+
+This is a hard-limit change (principle 11): it moves what a messaging card may approve. Before it, `effect_publish.on_cards` refused every post with an image a card, because the hash of the post covers the image and a card could not carry it, so such a post was approved only in the terminal or on the page. Feature A of the weekly social routine (REQ-14, AC-12, EDGE-9) needs the person to approve a week of posts from a phone. PB18's decision (approving schedules one job; the job publishes the approved snapshot at the slot, and the image in the project is hashed again at scheduling and at firing) is unchanged and is not repeated here.
+
+### The decision
+
+1. **The image goes first, as a file of its own.** Each time a card of a post with an image is sent (a tick, `/pending`, `resend`, `renew`), the bridge first asks the operations layer for the image (`ops_post_image.post_image`) and sends it to that chat as a file of kind `document`, never a `photo`, so that the bytes the person receives are the bytes the hash covers. The card follows.
+2. **Approval is per chat.** The card offers the button, and is recorded `whole`, with `image_sha256` set to the image's sha256, only in a chat where the provider confirmed that file (`Sent.document_failed is False`). In any other case (no file capability, a refusal, other bytes, a file over the app's limit, an unconfirmed or failed send) the card has no approval, says to approve the post on the page or to send `/pending`, and is recorded with `blocked` "image" and `image_sha256` None. A tick does not send a blocked card again; `/pending` does, image first.
+3. **The effect's own kind says it.** `effect_publish.card_image(doc)` gives the sha256 a card must have delivered (None for a post with no image and for the reply's document); `on_cards(doc)` is true for an image post whose document has a valid image sha256, and fails closed (false) otherwise. `ops.pending` shows `effect_image_sha256`.
+4. **Q1 (the maintainer, 2026-12-18): the grant is the consent.** The existing grant `approve-effect-publish` is also the consent for the post's image to pass through the messaging provider's servers; its text (`operations.GRANT_TEXT`) is widened to say so. No new consent word and no new grant. The image is content that is meant to be published. `ops_media_consent` is about data derived from recordings and is not asked. The assumption that no project has accepted the grant under the old text ("never one with an image") is recorded: a project that did is widened without re-acceptance.
+5. **Q2: no ops-layer enforcement of the per-chat rule.** The operations layer's `approve` with `channel="messaging"` would schedule an image post with no per-chat check (verified). The rule lives in the bridge, the only caller of `approve` with that channel, as decision 14 does for the delivery preview. See I8.
+6. **Q3: a long post with an image sends up to three messages** (the image, the text file, the card). Accepted; nothing changes.
+
+### What code enforces (each is a test)
+
+- **I1, send-time gate.** A card record has `approvable` or `whole` true only if, in the same `_send_card` call and before that card, `deliver_file` returned `document_failed is False` for a document whose bytes hash to the decision's `effect_image_sha256`.
+- **I2, approval-time gate, independent of I1.** `approve_effect` makes no `approve` call unless the card record's `image_sha256` equals the decision's `effect_image_sha256`, whatever `whole`, `approvable` and the offers say: a forged or legacy record, a record of another chat and a record from before the image changed approve nothing. Taps, typed `/approve` and card words all reach it.
+- **I3, exact bytes.** `ops_post_image` reads the project file with `effect_send.read_project_file` (no link on the way, a regular file, at most `IMAGE_MAX`) and compares its hash with the document's `image.sha256`; the bridge hashes the bytes again and compares them with the decision's hash and with the answer's own `sha256` before sending. A mismatch at either sends nothing.
+- **I4, who receives it.** Only the channel `messaging`, only a sender for whom `ops_actor.guard(ctx, "approve", channel, sender, kind="effect:publish")` passes, and only when the card drawn for that sender is approvable. A sender without the grant gets no image, and `post_image` is not asked.
+- **I5, publishes exactly the shown hash (PB18, unchanged).** The tap approves with the card's hash, which must equal `payload_sha256`; `execute` hashes the image again (`stale`), and so does the job at the slot. An image changed after a confirmed card publishes nothing.
+- **I6, every send sends the image again.** The image is sent inside `_send_card`, which every card send goes through; each record carries the `image_sha256` of its own send.
+- **I7, fail-closed.** For every publish document with an image, `on_cards` and `card_image` agree; a `card_image` that raises gives `effect_on_cards` false and no `effect_image_sha256`, so there is no card approval at all. A text-only post is as before.
+
+### What code does not enforce
+
+- **I8.** The operations layer alone does not know which chat received the image. The per-chat rule is the bridge's (I1, I2), and the only caller of `approve` with `channel="messaging"` is the bridge's `approve_effect`; a second caller would have to be reviewed for the same rule. The independent review checks that no other caller reaches the operations layer's approval with that channel.
+- The provider's confirmation of delivery is trusted (as for the delivery preview). What the messaging provider keeps of the image after delivery is outside this workbench; the grant's text says the image passes through its servers.
+
+### Reuse (PB22, PB29)
+
+`image_sha256` in the bridge's ledger (per card, per chat) and `effect_image_sha256` in the decision view are the record; PB22's per-post cards are decisions of the effect word `publish` with documents `publish_document.check` accepts, so they get the image, the per-chat button and the check with no further change as long as the gate word stays `publish` and the document is readable by `ops_grants.effect_document`. `ops_post_image.read_image` is the checked read, and `messaging_post_image.send_image` the send, for PB29's hand-over, each behind that package's own guard.
+
+### Tests
+
+`runtime/tests/test_messaging_post_image.py` (the bridge: two chats, resend and `/pending`, changed image, document kind and exact bytes, mismatching bytes, no file capability, size limit, deferral, no grant, a text-only post, forged and stale records, card words, ticks), `runtime/tests/test_ops_post_image.py` (the operations layer's half), `runtime/tests/test_post_image_end_to_end.py` (AC-12 through the real bridge over the real operations layer), and the edited `test_channel_grants_publish.py` and `test_publish_post.py`.

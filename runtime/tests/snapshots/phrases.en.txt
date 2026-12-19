@@ -893,6 +893,9 @@ PLAN_REPLY_HOW_EMAIL: Reply yes to this message to confirm.
 PLAN_STEP: step 2
 PLAN_STORED: (a plan was shown and waits for an OK)
 PLAN_TWO_OPEN: Two questions wait for your answer: a card and “Shall I go ahead?”. Reply to the message you mean.
+POST_IMAGE: The image of the post below, as a file (3.5 KiB, sha256 <sha12>...): the exact bytes its approval covers.
+POST_IMAGE_LINE: The post's image did not arrive in this chat, so this card cannot be approved here: approve it on the platform's page, or send /pending to try the image again.
+POST_IMAGE_NOT_HERE: This post's image did not arrive in this chat with this card, so it is not approved from here: approve it on the platform's page, or send /pending to get the image and the card again.
 PQ_LABEL_NEXT: Next
 PQ_LABEL_QUESTION: Question
 PQ_LABEL_RECOMMENDED: Recommended
@@ -1322,6 +1325,27 @@ WD_SUN: Sun
 WD_THU: Thu
 WD_TUE: Tue
 WD_WED: Wed
+WEEK_SUMMARY_ABSENT_ANALYTICS: The recommendations that precede the week <week_label> were not read.
+WEEK_SUMMARY_ABSENT_TRENDS: No trend scan was read for the week <week_label>.
+WEEK_SUMMARY_APPROVE: Each post is approved on its own card, before its slot. Nothing is published without it.
+WEEK_SUMMARY_ATTACH_REFUSED: The image of <post> was not attached: <limit> is <found>, allowed <allowed>.
+WEEK_SUMMARY_HEAD: The week of <week> on social-x: 3 posts.
+WEEK_SUMMARY_IMAGE_NO: no
+WEEK_SUMMARY_IMAGE_YES: yes
+WEEK_SUMMARY_NOT_CONFIGURED: The publisher is not set up or its token has expired. Renew it (the provider's auth.py, run by you), then start this step again.
+WEEK_SUMMARY_NO_DAY: no slot
+WEEK_SUMMARY_POST_AFTER_TOKEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. After the token's expiry: no card.
+WEEK_SUMMARY_POST_ALREADY_OPEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Its card from an earlier preparation is still open: no second card.
+WEEK_SUMMARY_POST_CARD: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line> (image: <image>). Its approval card follows.
+WEEK_SUMMARY_POST_LATE: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Its slot has passed or is too near: no card.
+WEEK_SUMMARY_POST_LIMIT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Refused, no card: move the review to Friday has <found> characters, more than <allowed>.
+WEEK_SUMMARY_POST_MISSING: Calendar row 3: no content file yet, so no card.
+WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. No card: the publisher is not ready.
+WEEK_SUMMARY_POST_NO_FILE: Ana Lima: its content file is not there yet, so no card.
+WEEK_SUMMARY_POST_REFUSED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Refused, no card: the file is too large.
+WEEK_SUMMARY_TOKEN: The publisher's token expires on 21/10/2026, before the week's last slot. Renew it (the provider's auth.py, run by you), then run the week's preparation again.
+WEEK_SUMMARY_WHAT_COMMENT: the first comment
+WEEK_SUMMARY_WHAT_POST: the post
 WHOLE: (the whole text follows as a document)
 WHOLE_ABOVE: (the whole text is in the file above)
 WITHHELD: The answer was withheld: you may no longer ask on this channel.

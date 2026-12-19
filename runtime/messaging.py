@@ -42,7 +42,9 @@ What it does. Every notice period, each decision that waits gets one card in the
 platform-neutral message: header, body, actions), once per content. A tap or a typed command is bound to the card
 the person saw; free text goes to the planning agent (`say`). Who may write is the accepted configuration's list; any
 other sender, and any chat that is not private, is dropped. What the channel may do is the table's ceiling narrowed by the
-project's policy (`channels.messaging`, closed by default: read, talk, answer); an effect is never approved from here.
+project's policy (`channels.messaging`, closed by default: read, talk, answer); an effect is approved from here only when the project's
+accepted policy grants its word (`approve-effect-<word>`), from a card that carried the whole effect (a post's image as a file
+the provider confirmed in that chat, PB19), with the card's hash.
 
 A project whose configuration is not accepted, or whose accepted configuration lists no sender for the platform, is skipped
 (one log line naming it and why, when its state changes) and looked at again every notice period; it is served from its

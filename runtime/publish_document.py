@@ -308,7 +308,7 @@ def body(doc: dict, digest: str) -> str:
         lines += ["Image: (none)", ""]
     else:
         lines += [f"Image: {image['name']}, {image['bytes']} bytes, sha256 {image['sha256']} (a copy of {image['source']}, published only if the file in the project is "
-                  "still the same when the job fires)", "The image itself is not on this card: look at it in the project before you approve.", ""]
+                  "still the same when the job fires)", "On a messaging app the image comes first, as a file of its own, and the card can be approved only in a chat where that file arrived; elsewhere, look at it in the project before you approve.", ""]
     lines += ["----- what the provider's dry run says it will send (the ledger's own lines left out) -----",
               json.dumps(doc["dry_run"], indent=1, sort_keys=True, ensure_ascii=False), "----- end of the dry run -----", "",
               f"Hash of this effect (it covers the text, the first comment, the image, the ledger and the dry run): {digest}",
