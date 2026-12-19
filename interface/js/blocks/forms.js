@@ -105,7 +105,8 @@ export function createField(spec) {
   if (spec.onEnter && kind !== "textarea") {
     const send = spec.onEnter;
     control.addEventListener("keydown", (/** @type {Event} */ event) => {
-      if (/** @type {KeyboardEvent} */ (event).key !== "Enter") return;
+      const key = /** @type {KeyboardEvent} */ (event);
+      if (key.key !== "Enter" || key.isComposing || key.keyCode === 229) return;   // the Enter that commits an input method's composition sends nothing
       event.preventDefault();
       send(String(control.value));
     });

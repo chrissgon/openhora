@@ -364,7 +364,7 @@
 .wb-blk-agd-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 0; padding: 12px; scrollbar-width: thin; scrollbar-color: var(--pui-text-muted) transparent; }
 .wb-blk-agd-body.is-chat { flex-direction: column-reverse; }
 .wb-blk-agd-body > * { min-width: 0; }
-.wb-blk-agd-body > .wb-blk-agd-note + .wb-blk-agd-sect { margin-top: 12px; border-top: 0; }
+.wb-blk-agd-body > .wb-blk-note + .wb-blk-agd-sect { margin-top: 12px; border-top: 0; }
 .wb-blk-agd-foot { box-sizing: border-box; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 12px; }
 .wb-blk-agd-sect { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 0; border-top: 1px solid var(--pui-border); }
 .wb-blk-agd-sect:first-child { border-top: 0; padding-top: 0; }
@@ -436,11 +436,6 @@
 .wb-blk-agd-tl-with { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; }
 .wb-blk-agd-linkbtn { box-sizing: border-box; height: 24px; padding: 0; font-size: 12px; align-self: flex-start; color: var(--wb-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .wb-blk-agd-linkrow { box-sizing: border-box; height: var(--wb-control-h); padding: 0 8px 0 0; gap: 6px; align-self: flex-start; color: var(--wb-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
-.wb-blk-agd-command { box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 6px 6px 6px 10px; border-radius: var(--pui-radius); background-color: var(--wb-sunken); }
-.wb-blk-agd-command-code { flex: 1 1 auto; min-width: 0; margin: 0; padding-top: 3px; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
-.wb-blk-agd-copy { box-sizing: border-box; height: 28px; padding: 0 10px; gap: 4px; font-size: 12px; flex: none; }
-.wb-blk-agd-cmdbox { display: contents; }
-.wb-blk-agd-copy-status { margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-error-ink, color-mix(in oklab, var(--pui-error), var(--pui-text) 25%)); }
 .wb-blk-agd-cmd { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .wb-blk-agd-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .wb-blk-agd-btn { box-sizing: border-box; height: var(--wb-control-h); }
@@ -448,10 +443,6 @@
 .wb-blk-agd-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .wb-blk-agd-actions > .pui-btn { box-sizing: border-box; height: var(--wb-control-h); }
 .wb-blk-agd-wide { align-self: flex-start; box-sizing: border-box; height: var(--wb-control-h); }
-.wb-blk-agd-note { box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: var(--pui-radius); font-size: 13px; line-height: 1.5; color: var(--pui-text); }
-.wb-blk-agd-note > .wb-icon { margin-top: 3px; flex: none; color: var(--pui-warn-ink, color-mix(in oklab, var(--pui-warn), var(--pui-text) 25%)); }
-.wb-blk-agd-note.pui-error > .wb-icon { color: var(--pui-error-ink, color-mix(in oklab, var(--pui-error), var(--pui-text) 25%)); }
-.wb-blk-agd-note-text { min-width: 0; overflow-wrap: anywhere; }
 .wb-blk-agd-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 13px; line-height: 1.5; }
 .wb-blk-agd-kv > dt { font-size: 12px; color: var(--pui-text-muted); }
 .wb-blk-agd-kv > dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -538,14 +529,6 @@
 .wb-blk-agd-model-band { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .wb-blk-agd-model-band > .pui-badge { flex: none; }
 .wb-blk-agd-model-band > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wb-blk-agd-dialog { box-sizing: border-box; width: var(--wb-panel-narrow); max-width: 100%; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); }
-.wb-blk-agd-dialog > .pui-card-header { background-color: transparent; color: var(--pui-text); }
-.wb-blk-agd-dialog > .pui-card-content { gap: 12px; }
-.wb-blk-agd-lead { margin: 0; font-size: 14px; line-height: 1.5; }
-.wb-blk-agd-check { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 1.5; }
-.wb-blk-agd-bullets { display: block; margin: 0; padding: 0 0 0 18px; list-style: disc; }
-.wb-blk-agd-bullets > li + li { margin-top: 5px; }
-.wb-blk-agd-bullets > li::marker { color: var(--pui-text-muted); }
 /* --- UB-09 forms and dialogs --- */
 .wb-blk-field { min-width: 0; }
 .wb-blk-field > label { font-size: calc(var(--pui-font-size) * 0.857); line-height: 1.5; }
