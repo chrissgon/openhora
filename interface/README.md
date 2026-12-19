@@ -158,9 +158,12 @@ Every state of the round's `city.html` is reachable with real data. **Loading**:
   text nodes only, so a tag, a comment or a script inside a document or a reply is shown as typed.
 - **No import map.** The service's policy (`default-src 'self'`) forbids an inline script, and an import map is one, so a
   module imports another by a relative path (the 3D library by `js/three.js`).
-- **The styling library's images are blocked by the policy.** Perfect UI draws the mark of a checkbox, a radio and a
-  select as an inline `data:` image, which `default-src 'self'` does not allow. A panel that needs one of these controls
-  draws its mark in a stylesheet of `css/` or uses another element, until the service's policy is widened in a package of its own.
+- **The styling library's images are blocked by the policy.** Perfect UI draws the tick of a checked `pui-checkbox` as an
+  inline `data:` image, which `img-src 'self'` does not allow (its radio, its indeterminate bar, its switch and its select's
+  arrow are gradients, which the policy allows). `css/base.css` draws that tick from `icons/check-mark.svg`, the library's own
+  mark in a file of this folder (its one colour, the library's white, is the file's own: a background image does not read the
+  page's tokens), so the policy stays as it is; a new control of the library that draws a `data:` image gets the same
+  treatment, and `runtime/tests/test_interface_blocks_guards.py` fails on a `data:` image in a stylesheet of the page.
 
 `runtime/tests/test_interface_files.py` keeps these rules: the routes the client calls are routes of the service, nothing
 is loaded from another host, no inline script or forbidden call is in a page file, and every vendored file has the hash its

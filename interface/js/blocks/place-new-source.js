@@ -64,7 +64,7 @@ function shortRow(name, short, onEditShort) {
 function oneFields(one, prefix) {
   const short = h("input", { class: "pui-input", type: "text", value: one.short });
   /** @type {HTMLInputElement} */ (short).value = one.short;
-  const about = h("textarea", { class: "pui-textarea", rows: "3", text: one.description || "" });
+  const about = h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "3", text: one.description || "" });
   return {
     short, about,
     nodes: [

@@ -339,7 +339,7 @@ def test_the_tokens_the_blocks_need_are_on_root_and_ink_success_is_not():
 
 
 TYPE_RULES = {
-    ".wb-blk": "font-family: var(--wb-font-system); font-size: 14px; line-height: 1.5; color: var(--pui-text);",
+    ".wb-blk": "font-family: var(--wb-font-system); font-size: 14px; line-height: 1.5; color: var(--pui-text); --pui-font-size: 0.875rem;",
     ".wb-blk-t-title": "font-family: var(--wb-font-title); font-size: 16px; line-height: 1.5; font-weight: 600; margin: 0;",
     ".wb-blk-t-wordmark": "font-family: var(--wb-font-brand); font-size: 1.25rem; line-height: 1.25; font-weight: 500; letter-spacing: -0.02em;",
     ".wb-blk-t-section": "font-size: 15px; line-height: 1.5; font-weight: 600;",
