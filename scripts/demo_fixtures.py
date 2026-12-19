@@ -5,7 +5,7 @@ The demo (interface/demo/) answers every route the page calls from an in-memory 
 service's own, so this script seeds a scratch project the way the runtime tests do (the stand-in tree of
 runtime/tests/standin_tree.py: invented skills, a stand-in adapter, no model call, no network), drives the real operations of
 runtime/ops.py through a small story (a request, a plan, a question, a review, an effect, an acceptance, a task that runs, a
-request a router run holds), writes down what each read operation answered, rewrites the scratch names to fictional ones
+request a router run holds; last, a source, an agent's profile with a proposal and two reminders), writes down what each read operation answered, rewrites the scratch names to fictional ones
 (`northwind-shop`, `Demo Person`) and writes one JSON file for each kind of answer. The world clones those answers as
 templates, so a key the operations add shows up here first.
 
@@ -67,7 +67,18 @@ GIT = ["git", "-c", "user.name=Demo Person", "-c", "user.email=demo@example.test
 # The file each fixture is written to, and the order they are listed in.
 NAMES = ("projects", "versions", "version", "status", "status-routing", "status-live", "pending", "pending-plan", "pending-question",
          "pending-review", "pending-effect", "pending-acceptance", "task", "task-live", "agents", "conversation", "skills",
-         "costs", "connections", "artifacts", "artifact", "commands", "flows", "progress", "job", "errors", "writes")
+         "costs", "connections", "artifacts", "artifact", "commands", "flows", "progress", "job", "errors", "writes", "profile", "sources",
+         "reminders")
+# The places' reads (package A-4): a source imported from a file, an agent's profile with a proposal open, a reminder that waits and one that went
+# unsent, made after every other answer was taken so that none of those changes. The clock of the reminders is fixed, so the answer is the same each run.
+SOURCE = {"id": "price-list", "file": "price-list.csv", "description": "The spring price list of the shop.",
+          "text": "item,price\nlinen apron,24.00\nclay mug,12.50\n"}
+PROFILE_AGENT = "planning"
+PROFILE = "# Iris\n\n## Role\nPlans the work of the shop and asks before anything leaves it.\n\n## How it speaks\nShort replies, plain words.\n"
+PROPOSAL = PROFILE + "\n## Never\nPromises a delivery date the shop has not confirmed.\n"
+SENDER_ID = "4040404040"                 # a listed messaging sender, invented
+REMINDERS = (("in 2h", "Call the supplier about the spring order."), ("in 1d", "Send the new price list to the shop."))
+REMINDER_CLOCK = "2026-10-01T09:00:00+00:00"
 
 
 class Monkey:
@@ -232,11 +243,50 @@ def seed(scratch: Path) -> dict:
         writes["set-mode-down"] = ops.set_mode(path, "design", "stopped", channel="page")
         writes["set-mode-up"] = ops.set_mode(path, "engineering", "autonomous", channel="page")
         out["writes"] = writes
+        out.update(places(mp, st, ops, ops_core, path, config, scratch))
 
         out["_scratch"] = {"project": path, "tree": str(tree["tree"]), "data": str(tree["data"]), "root": str(scratch)}
         return out
     finally:
         mp.restore()
+
+
+def places(mp, st, ops, ops_core, path: str, config: Path, scratch: Path) -> dict:
+    """The answers of `profile`, `sources` and `reminders`, from the real operations: a source added and imported from a file (the
+    converter is the tests' stand-in), the planning agent's profile written by the page and a change an agent proposed to it, and two
+    reminders for a listed sender (the configuration is accepted again with the sender and the group `reminders`), the second ended
+    as missed the way the bridge ends one. Called last, so that no answer taken before changes."""
+    import datetime  # noqa: PLC0415
+    from sources_fixture import standin_convert  # noqa: PLC0415  (the tests' stand-in for the converter: no container is started)
+    sources = st.load("sources")
+    ops_profiles = st.load("ops_profiles")
+    ops_reminders = st.load("ops_reminders")
+    mp.setattr(sources, "provider_convert", lambda cfg, call=None: standin_convert)
+    clock = datetime.datetime.fromisoformat(REMINDER_CLOCK)
+    mp.setattr(ops_reminders, "now", lambda: clock)
+    mp.setattr(ops_reminders, "local_at", lambda naive: naive.replace(tzinfo=clock.tzinfo))
+    mp.setattr(ops_reminders, "local_of", lambda instant: instant.astimezone(clock.tzinfo))
+    raw = json.loads(config.read_text())
+    raw.update(policies={"staff": ["read", "talk", "reminders"]}, channels={"messaging": "staff"},
+               messaging={"senders": {"telegram": [SENDER_ID]}})
+    config.write_text(json.dumps(raw))
+    shown = ops.config(path)
+    ops.accept_config(path, shown["sha256"], widen=shown["widening_sha256"])
+
+    incoming = scratch / "incoming"
+    incoming.mkdir()
+    (incoming / SOURCE["file"]).write_text(SOURCE["text"], encoding="utf-8")
+    ops.source_add(path, SOURCE["id"], "file", SOURCE["file"], SOURCE["description"], channel="page")
+    ops.source_import(path, SOURCE["id"], file=str(incoming / SOURCE["file"]))
+
+    written = ops.profile_set(path, PROFILE_AGENT, PROFILE, "none", channel="page")
+    ops_profiles.propose(ops_core.context(path), PROFILE_AGENT, PROPOSAL, written["sha256"], f"agent:{PROFILE_AGENT}")
+
+    made = [ops.remind(path, when, text, f"telegram:{SENDER_ID}", channel="page")["reminder"]["id"] for when, text in REMINDERS]
+    ctx = ops_core.context(path)
+    ctx["store"].reminder_end(ctx["conn"], made[-1], "missed", why="late", at=ops_reminders._iso(clock))
+    return {"profile": ops.profile_read(path, PROFILE_AGENT), "sources": ops.sources_catalog(path),
+            "reminders": ops.reminders_read(path, channel="page")}
 
 
 def inventory_rows() -> tuple:
@@ -307,7 +357,8 @@ class Rewriter:
         self.pairs = []
         for r in sorted(roots, key=len, reverse=True):
             self.pairs += [(os.path.join(r, "project"), f"{HOME}/{PROJECT_NAME}"), (os.path.join(r, "bench-tree"), f"{HOME}/openhora"),
-                           (os.path.join(r, "data"), f"{HOME}/.openhora/data/{PROJECT_NAME}"), (os.path.join(r, "store"), f"{HOME}/.openhora/store"), (r, f"{HOME}/scratch")]
+                           (os.path.join(r, "data"), f"{HOME}/.openhora/data/{PROJECT_NAME}"), (os.path.join(r, "sources"), f"{HOME}/sources/{PROJECT_NAME}"),
+                           (os.path.join(r, "incoming"), f"{HOME}/Downloads"), (os.path.join(r, "store"), f"{HOME}/.openhora/store"), (r, f"{HOME}/scratch")]
         self.pairs += [(k, v) for k, v in SKILLS.items()]
         self.hashes = {}
 
