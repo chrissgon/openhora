@@ -41,6 +41,18 @@
 
 
 /* --- SCREEN-06 Activity feed, the bottom panel's Feed tab opened --- */
+.wb-scr-06-pfeed { display: flex; flex-direction: column; min-height: 0; overflow: hidden; color: var(--pui-text); }
+.wb-scr-06-phead { box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 8px; height: calc(var(--wb-control-h) - 2 * var(--pui-border-width)); padding: 0 8px; border-bottom: var(--pui-border-width) solid var(--pui-border); background-color: transparent; color: var(--pui-text); }
+.wb-scr-06-phead > :first-child { align-self: stretch; margin-bottom: calc(-1 * var(--pui-border-width)); }
+.wb-scr-06-phead > :first-child > * { height: 100%; }
+.wb-scr-06-phead > :first-child > :focus-visible { outline-offset: -2px; }
+.wb-scr-06-gap { flex: 1 1 auto; }
+.wb-scr-06-ptools { flex: none; }
+.wb-scr-06-pbody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: 4px 8px 8px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--pui-text-muted) transparent; }
+.wb-scr-06-pday { flex: none; margin: 0 0 4px; padding: 0 4px; font-size: 12px; line-height: 1.5; font-weight: 600; color: var(--pui-text-muted); }
+.wb-scr-06-plines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
+.wb-scr-06-plines > * { min-width: 0; padding: 0; }
+.wb-scr-06-pnote { margin: 8px; font-size: 13px; line-height: 1.5; color: var(--pui-text-muted); }
 
 
 /* --- SCREEN-07 Team channel, the bottom panel's Team tab --- */

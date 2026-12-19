@@ -1,0 +1,213 @@
+"""Tests of SCREEN-6 Activity feed, the bottom panel's Feed tab opened (interface/js/screens/activity_feed.js, its demo interface/demo/screen-activity_feed.js
+and its section of interface/css/screens.css): the two frames of its boards (s6-c, the computer's frame with the bottom panel open at half on the Feed tab and
+the Team column beside it; s6-p, the phone shell with its sheet at half holding the Feed column alone), the blocks each composes, the board's text, and that
+the screen's controls do what the board says (each line opens what it names, the summary the day's decisions of FLOW-34; the tabs, the pill, the day picker
+and the handle call their handlers). Offline: Node and the shared fake document, and the files' text.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_screens_activity_feed.py
+"""
+from __future__ import annotations
+
+import re
+
+from test_interface_blocks import INTERFACE, needs_node, run_node
+from test_interface_screens import DEMO
+
+SCREEN = INTERFACE / "js" / "screens" / "activity_feed.js"
+CSS = INTERFACE / "css" / "screens.css"
+HEADING = "/* --- SCREEN-06 Activity feed, the bottom panel's Feed tab opened --- */"
+
+LINE_IDS = [f"l{n}" for n in range(1, 10)]
+TARGETS = {"l1": "task", "l2": "decision", "l3": "chain", "l4": "chain", "l5": "chain", "l6": "chain", "l7": "task", "l8": "task", "l9": "day-decisions"}
+
+
+def node(tmp_path, body: str) -> dict:
+    return run_node(tmp_path, body.replace("@DEMO@", DEMO.as_uri()))
+
+
+FRAMES = r"""
+import "@FAKE@";
+import { frames, CAPTIONS } from "@DEMO@/screen-activity_feed.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); n.textContent = `world ${layout}`; return n; };
+const drawn = frames({ backdrop });
+const desk = drawn["s6-c"].el, phone = drawn["s6-p"].el;
+const tabs = (root) => root.querySelectorAll(".wb-blk-feed-tabs [role=tab]").map((t) => [t.textContent, t.attrs["aria-selected"]]);
+const lines = (root) => root.querySelectorAll("button[data-line]").map((b) => b.attrs["data-line"]);
+const regions = (root) => root.querySelectorAll("[role=region]").map((r) => r.attrs["aria-label"]);
+const sheet = phone.querySelector(".wb-blk-psheet");
+const column = phone.querySelector(".wb-scr-06-pfeed");
+console.log(JSON.stringify({
+  ids: Object.keys(drawn), captions: Object.fromEntries(Object.entries(drawn).map(([k, v]) => [k, v.caption])), CAPTIONS,
+  desk: {
+    cls: desk.attrs.class, world: desk.querySelector(".ground").attrs.class, regions: regions(desk), tabs: tabs(desk), lines: lines(desk),
+    names: desk.querySelectorAll("button[data-line]").map((b) => b.attrs["aria-label"]),
+    pill: desk.querySelectorAll("button").filter((b) => (b.attrs["aria-label"] || "").endsWith("jump to the newest")).map((b) => b.textContent),
+    days: desk.querySelectorAll("select option").map((o) => o.textContent), text: desk.textContent,
+    handle: desk.querySelector(".wb-blk-feed-handle").attrs["aria-label"], overlayHidden: desk.querySelector(".wb-scr-overlay").hidden,
+    toasts: desk.querySelectorAll("article").length,
+  },
+  phone: {
+    cls: phone.attrs.class, sheet: sheet.attrs.class, sheetName: sheet.attrs["aria-label"], grip: sheet.querySelector("button").attrs["aria-label"],
+    columnIn: sheet.contains(column), columnName: column.attrs["aria-label"], tabs: tabs(column), lines: lines(column),
+    lineHidden: sheet.querySelector(".wb-blk-psheet-line").hidden, bodyHidden: sheet.querySelector(".wb-blk-psheet-body").hidden,
+    pill: column.querySelectorAll("button").filter((b) => (b.attrs["aria-label"] || "").endsWith("jump to the newest")).map((b) => b.textContent),
+    days: column.querySelectorAll("select option").map((o) => o.textContent), heading: column.querySelector("[role=heading]").textContent,
+    search: column.querySelector("input").attrs.placeholder, text: phone.textContent, rowAgents: phone.querySelectorAll("[role=toolbar]").length,
+  },
+}));
+"""
+
+
+@needs_node
+def test_the_demo_draws_both_frames_of_the_board_with_their_captions(tmp_path):
+    out = node(tmp_path, FRAMES)
+    assert out["ids"] == ["s6-c", "s6-p"]
+    assert out["captions"] == {"s6-c": "1440 px, the bottom panel open at half", "s6-p": "390 px, the sheet at half"} == out["CAPTIONS"]
+
+
+@needs_node
+def test_the_computer_frame_opens_the_bottom_panel_on_the_feed_with_the_team_beside_it(tmp_path):
+    desk = node(tmp_path, FRAMES)["desk"]
+    assert "wb-scr-desk" in desk["cls"] and "is-panel-open" in desk["cls"] and "has-follow" in desk["cls"] and "wb-scr-06-desk" in desk["cls"]
+    assert desk["world"] == "ground is-desk", "the world is the backdrop the page passes"
+    for region in ("Follow bar", "Agents and places", "Decisions waiting", "Feed and Team", "Feed", "Team"):
+        assert any(region == r or (r or "").startswith(region) for r in desk["regions"]), region
+    assert desk["tabs"] == [["Feed", "true"], ["Team", "false"], ["Replay", "false"]], "the bottom panel's tabs, the Feed selected"
+    assert desk["pill"] == ["3 new"]
+    assert desk["days"] == ["Today", "Yesterday"]
+    assert desk["lines"] == LINE_IDS, "the day's nine lines, newest first, the summary last"
+    assert desk["names"][0] == "10:42, Ada, Engineering: writing site/pricing.html"
+    assert desk["names"][2] == "10:38, Ada, Engineering → Clara, question: Which grid does the pricing page use?"
+    assert desk["names"][8] == "Decisions agents took today: 2 reviews approved, 12 decided under a delegation"
+    for words in ("opened · effect · Post the pricing launch on Telegram", "Pricing cards in three sizes", "Add the launch date to the pricing page",
+                  "The pricing page is staged on the preview", "Write the pricing copy · done", "×3", "#12 Add the pricing page · created", "Today",
+                  "add the Pro plan to the pricing page, and ask ", "for the cards in three sizes.", "10:05 · plan approved",
+                  "10:12 · task done · Write the pricing copy", "keep the price list to one line per plan.", "queued",
+                  "Add the pricing page", "2 of 5 steps done", "Northwind site", "Back to the city", "needs you in Northwind site"):
+        assert words in desk["text"], words
+    assert desk["handle"] == "Hide the feed"
+    assert desk["overlayHidden"], "nothing opens over the world"
+    assert desk["toasts"] == 1, "the one decision toast of the default chrome stands above the panel"
+
+
+@needs_node
+def test_the_phone_frame_holds_the_feed_column_alone_in_the_sheet_at_half(tmp_path):
+    phone = node(tmp_path, FRAMES)["phone"]
+    assert "wb-scr-phone" in phone["cls"] and "wb-scr-06-phone" in phone["cls"]
+    assert "is-half" in phone["sheet"] and phone["sheetName"] == "Feed, half" and phone["grip"] == "Panel size, half"
+    assert phone["columnIn"] and phone["columnName"] == "Feed"
+    assert phone["lineHidden"] and not phone["bodyHidden"], "at half the sheet shows the column, not its one line"
+    assert phone["tabs"] == [["Feed", "true"], ["Team", "false"], ["Replay", "false"]]
+    assert phone["pill"] == ["3 new"] and phone["days"] == ["Today", "Yesterday"] and phone["heading"] == "Today"
+    assert phone["search"] == "Search the feed"
+    assert phone["lines"] == LINE_IDS
+    assert "Write to the team" not in phone["text"] and "keep the price list" not in phone["text"], "the phone's sheet shows the Feed alone"
+    assert "needs you in Northwind site" not in phone["text"], "the board draws no toast on the phone"
+    assert "Add the pricing page" in phone["text"] and "2 of 5 steps done" in phone["text"], "the follow bar stays under the spend row"
+    assert phone["rowAgents"] >= 1, "the agents' row stays above the sheet"
+
+
+CONTROLS = r"""
+import "@FAKE@";
+import { createDeskScreen, createPhoneScreen, createScreen, lineTarget, LINE_TARGETS } from "@JS@/screens/activity_feed.js";
+import { MODEL } from "@DEMO@/screen-activity_feed.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const calls = [];
+const handlers = {
+  onOpen: (target, line) => calls.push(["open", target, line.id]),
+  panel: {
+    onOpenLine: (id) => calls.push(["line", id]), onTab: (tab) => calls.push(["tab", tab]), onJumpNew: () => calls.push(["jump"]),
+    onHandle: () => calls.push(["handle"]), onDay: (day) => calls.push(["day", day]), onSearch: (text) => calls.push(["search", text]),
+  },
+};
+const press = (root) => {
+  for (const b of root.querySelectorAll("button[data-line]")) b.click();
+  for (const t of root.querySelectorAll(".wb-blk-feed-tabs [role=tab]")) t.click();
+  root.querySelectorAll("button").filter((b) => (b.attrs["aria-label"] || "").endsWith("jump to the newest"))[0].click();
+  const day = root.querySelector("select");
+  day.value = "yesterday";
+  for (const fn of day.listeners.change) fn({});
+  const input = root.querySelector("input");
+  input.value = "pricing";
+  for (const fn of input.listeners.input) fn({});
+};
+const desk = createDeskScreen({ backdrop, handlers });
+desk.set(MODEL);
+press(desk.el);
+desk.el.querySelector(".wb-blk-feed-handle").click();
+const deskCalls = calls.splice(0);
+const phone = createPhoneScreen({ backdrop, handlers });
+phone.set(MODEL);
+press(phone.column.el);
+const phoneCalls = calls.splice(0);
+const picked = [createScreen({ layout: "desk", backdrop }).frame.el.attrs.class, createScreen({ layout: "phone", backdrop }).frame.el.attrs.class];
+const states = {};
+for (const [name, feed] of Object.entries({
+  loading: { ...MODEL.feed, state: "loading", lines: [] }, error: { ...MODEL.feed, state: "error", lines: [] }, empty: { ...MODEL.feed, lines: [] },
+  noMatch: { ...MODEL.feed, search: "grid", lines: [] }, older: { ...MODEL.feed, older: true, heading: "Mon 24 Nov", lines: MODEL.feed.lines.slice(6, 8) },
+})) {
+  phone.set({ ...MODEL, newCount: 0, feed });
+  const body = phone.column.el.querySelector(".wb-scr-06-pbody");
+  states[name] = { text: body.textContent, busy: body.attrs["aria-busy"] || null, lines: body.querySelectorAll("button[data-line]").length,
+    pill: phone.column.el.querySelectorAll("button").filter((b) => (b.attrs["aria-label"] || "").endsWith("jump to the newest")).length };
+}
+console.log(JSON.stringify({ deskCalls, phoneCalls, picked, states, targets: LINE_TARGETS, summary: lineTarget(MODEL.feed.lines[8]) }));
+"""
+
+
+@needs_node
+def test_the_controls_do_what_the_board_says(tmp_path):
+    out = node(tmp_path, CONTROLS)
+    opened = [c for c in out["deskCalls"] if c[0] == "open"]
+    assert opened == [["open", TARGETS[i], i] for i in LINE_IDS], "each line opens what it names: detail, card, chain, the day's decisions"
+    assert [c for c in out["deskCalls"] if c[0] == "line"] == [["line", i] for i in LINE_IDS], "the panel's own handler hears the line's id too"
+    rest = [c for c in out["deskCalls"] if c[0] not in ("open", "line")]
+    assert rest == [["tab", "feed"], ["tab", "team"], ["tab", "replay"], ["jump"], ["day", "yesterday"], ["search", "pricing"], ["handle"]]
+    assert [c for c in out["phoneCalls"] if c[0] == "open"] == opened, "the phone's column opens the same targets"
+    assert [c for c in out["phoneCalls"] if c[0] not in ("open", "line")] == rest[:-1]
+    assert out["summary"] == "day-decisions", "FLOW-34 starts here: the summary opens the day's decisions"
+    assert out["targets"] == {"doing": "task", "task": "task", "request": "task", "decision": "decision", "message": "chain", "summary": "day-decisions"}
+    assert "wb-scr-desk" in out["picked"][0] and "wb-scr-phone" in out["picked"][1], "createScreen picks the frame by its layout"
+
+
+@needs_node
+def test_the_phone_column_draws_the_feed_states_in_its_one_column(tmp_path):
+    states = node(tmp_path, CONTROLS)["states"]
+    assert states["loading"]["text"] == "Loading the feed..." and states["loading"]["busy"] == "true"
+    assert states["error"]["text"] == "The feed could not be read." and states["error"]["busy"] is None
+    assert states["empty"]["text"] == "Nothing happened on this day."
+    assert states["noMatch"]["text"] == "No line matches."
+    assert states["older"]["text"].startswith("Mon 24 Nov" + "Doing-now lines are kept for today and yesterday.") and states["older"]["lines"] == 2
+    assert all(s["pill"] == 0 for s in states.values()), "no pill when nothing new arrived"
+
+
+# --- the module's text and its stylesheet section ----------------------------------------------------------------------------------
+
+
+def test_the_screen_composes_the_blocks_and_names_none_of_their_classes():
+    text = SCREEN.read_text(encoding="utf-8")
+    assert text.startswith("// @ts-check")
+    assert "wb-blk" not in text
+    for name in ('from "../blocks/feed.js"', 'from "../blocks/feed-line.js"', 'from "./frame.js"'):
+        assert name in text, name
+    assert "createFeed(" not in text, "the bottom panel is the frame's: the screen gives it its data and never makes a second one"
+
+
+def section() -> str:
+    text = CSS.read_text(encoding="utf-8")
+    start = text.index(HEADING) + len(HEADING) + 1
+    end = text.index("/* --- SCREEN-07 ", start)
+    return text[start:end]
+
+
+def test_its_stylesheet_section_is_one_line_rules_in_its_namespace_with_tokens_only():
+    body = section()
+    assert body.endswith("\n\n\n") and body.strip(), "the section holds rules and ends with two blank lines"
+    for line in (ln for ln in body.splitlines() if ln.strip()):
+        assert re.fullmatch(r"[^{}]+ \{ [^{}]* \}", line), f"one rule per line: {line!r}"
+        for selector in line.split(" {", 1)[0].split(","):
+            assert ".wb-scr-06-" in selector, f"{selector.strip()!r} is not in the screen's namespace"
+        assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(", line), f"a colour literal: {line!r}"
+        assert ".wb-blk" not in line
+        for colour in re.findall(r"(?:color|background-color|border[a-z-]*):\s*([^;]+);", line):
+            assert "var(--" in colour or colour.strip() in ("transparent", "none", "0"), f"a colour that is not a token: {line!r}"
