@@ -701,6 +701,7 @@
 .wb-blk-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wb-blk-cal-head > h4 { margin: 0; }
 .wb-blk-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px 0; justify-items: stretch; align-items: center; }
+.wb-blk-cal-row { display: contents; }
 .wb-blk-cal-dow { font-size: 11px; line-height: 1.3; color: var(--pui-text-muted); text-align: center; }
 .wb-blk-dc { --wb-blk-band: color-mix(in oklab, var(--pui-theme) 15%, transparent); display: flex; justify-content: center; height: 32px; min-width: 0; }
 .wb-blk-dc.is-band { background-color: var(--wb-blk-band); }

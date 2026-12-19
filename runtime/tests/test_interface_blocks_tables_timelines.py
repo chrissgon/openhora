@@ -225,6 +225,67 @@ def test_the_date_range_field_picks_a_start_then_an_end_and_returns_the_focus(tm
     assert out["disabled"] == [True, False, True]
 
 
+DATES_BUBBLE = r"""
+import "@FAKE@";
+import { createDateRange } from "@JS@/blocks/date-range.js";
+const d = createDateRange({ id: "dates", today: "2026-11-29", onApply() {} });
+const outside = document.createElement("main");
+document.append(d.el, outside);
+// a browser's click: its path is fixed before any listener runs, then it goes up from the target to the document
+const send = (target) => {
+  const path = [];
+  for (let x = target; x; x = x.parent) path.push(x);
+  const event = { target, composedPath: () => path, preventDefault() {}, stopPropagation() {} };
+  for (const node of path) for (const fn of node.listeners.click || []) fn(event);
+};
+const cal = d.el.querySelector(".wb-blk-cal");
+const day = (n) => cal.querySelectorAll(".wb-blk-day").find((b) => b.textContent === String(n));
+const out = {};
+send(d.field);
+out.opened = d.isOpen();
+const first = day(19);
+send(first);
+out.afterStart = { open: d.isOpen(), hidden: cal.hidden, hint: cal.querySelector(".wb-blk-cal-hint")?.textContent || null, redrawn: !d.el.contains(first) };
+send(day(26));
+out.afterEnd = { open: d.isOpen(), field: d.field.textContent };
+send(outside);
+out.outside = d.isOpen();
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_picking_a_day_keeps_the_popover_open_when_a_click_outside_closes_it(tmp_path):
+    out = run_node(tmp_path, DATES_BUBBLE)
+    assert out["opened"] is True
+    assert out["afterStart"] == {"open": True, "hidden": False, "hint": "Pick the end day.", "redrawn": True}, \
+        "the picked day's button is redrawn away before the click reaches the document, and the click was still inside the popover"
+    assert out["afterEnd"] == {"open": True, "field": "19 Nov 2026 – 26 Nov 2026"}
+    assert out["outside"] is False, "a click outside the field and the popover closes it"
+
+
+CAL_ROWS = r"""
+import "@FAKE@";
+import { createDateRange } from "@JS@/blocks/date-range.js";
+const d = createDateRange({ id: "dates", today: "2026-11-29", onApply() {}, outsideClose: false });
+d.open();
+const grid = d.el.querySelector(".wb-blk-cal-grid");
+console.log(JSON.stringify({ rows: grid.children.map((r) => [r.attrs.role, r.attrs.class, r.children.map((c) => c.attrs.role || null)]),
+  hidden: grid.querySelectorAll(".wb-blk-cal-dow").filter((x) => "aria-hidden" in x.attrs).length }));
+"""
+
+
+@needs_node
+def test_the_calendar_grid_holds_rows_of_cells_under_a_row_of_column_heads(tmp_path):
+    out = run_node(tmp_path, CAL_ROWS)
+    rows = out["rows"]
+    assert all(role == "row" and cls == "wb-blk-cal-row" for role, cls, _ in rows), "every child of the grid is a row"
+    assert rows[0][2] == ["columnheader"] * 7 and out["hidden"] == 0, "the weekdays are the columns' heads, read by a screen reader"
+    assert [len(cells) for _, _, cells in rows[1:]] == [7, 7, 7, 7, 7, 1], "November 2026: six leading blanks, then 30 days, a row a week"
+    assert all(set(cells) == {"gridcell"} for _, _, cells in rows[1:])
+    assert rule(".wb-blk-cal-row") == {"display": "contents"}, "a row adds no box: the cells stay in the grid's seven columns"
+
+
 # --- the tooltip ---------------------------------------------------------------------------------------------------------------
 
 

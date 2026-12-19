@@ -45,9 +45,10 @@ export function createDateRange({ id, today, onApply, label = "Dates", phone = f
     event.stopPropagation();
     close(true);
   });
+  // the path is fixed when the click is sent: a picked day's redraw takes its button out of the page before the click reaches here, and it was still inside
   if (outsideClose) document.addEventListener("click", (event) => {
-    const target = /** @type {Node | null} */ (event.target);
-    if (opened && !el.contains(target)) close(false);
+    const path = typeof event.composedPath === "function" ? event.composedPath() : [];
+    if (opened && !path.includes(el) && !el.contains(/** @type {Node | null} */ (event.target))) close(false);
   });
 
   /** The range drawn: a hovered preset's, else the draft. */
@@ -119,10 +120,13 @@ export function createDateRange({ id, today, onApply, label = "Dates", phone = f
     const { lead, days } = model.monthCells(month.y, month.m);
     if (!days.includes(focusDay)) focusDay = days[0];
     dayButtons = new Map();
+    // a row for the weekdays' heads, then one row a week (the rows add no box: the cells stay in the grid's seven columns)
+    const cells = [...Array.from({ length: lead }, () => h("span", { role: "gridcell" })), ...days.map(dayCell)];
+    const weeks = [];
+    for (let i = 0; i < cells.length; i += 7) weeks.push(h("div", { class: "wb-blk-cal-row", role: "row" }, ...cells.slice(i, i + 7)));
     const grid = h("div", { class: "wb-blk-cal-grid", role: "grid", "aria-label": name },
-      ...model.WEEKDAYS.map((d) => h("span", { class: "wb-blk-cal-dow", "aria-hidden": "true", text: d })),
-      ...Array.from({ length: lead }, () => h("span", {})),
-      ...days.map(dayCell));
+      h("div", { class: "wb-blk-cal-row", role: "row" }, ...model.WEEKDAYS.map((d) => h("span", { class: "wb-blk-cal-dow", role: "columnheader", text: d }))),
+      ...weeks);
     grid.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
       const to = model.moveDay(focusDay, event.key);
       if (!to) return;

@@ -114,7 +114,7 @@ const CAPTIONS = {
 // --- the helpers -------------------------------------------------------------------------------------------------------------------------------------
 
 const none = () => {};
-const HANDLERS = { onCopy: none, onLink: none, onTour: none, agentHref: () => "#", agentLook: (agent) => LOOKS[agent], pictureOf: () => null };
+const HANDLERS = { onCopy: none, onLink: none, onTour: none, agentHref: () => "#", agentLook: (agent) => LOOKS[agent], agentState: () => "idle", pictureOf: () => null };
 
 function cell(state, ...content) {
   return h("figure", { class: "wb-gal-cell", "data-state": state }, h("div", { class: "wb-blk" }, ...content), h("figcaption", { text: CAPTIONS[state] }));

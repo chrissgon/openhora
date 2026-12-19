@@ -261,6 +261,40 @@ def test_the_body_holds_the_controls_in_the_boards_order_and_disables_what_canno
     assert o["calls"] == ["pause", "previous", "next", 600, "back", "play"]
 
 
+HELD = r"""
+import "@FAKE@";
+import { createTimeBar } from "@JS@/blocks/time-bar.js";
+import { createReplayBody } from "@JS@/blocks/replay-body.js";
+const lanes = [{ agent: "Ada", stretches: [{ state: "working", from: 390, to: 730 }], tasks: [{ id: "t-12", n: 12, title: "Build the pricing page", from: 520, to: 730 }] }];
+const b = createTimeBar({ onSeek() {} });
+b.set({ status: "ready", span: 960, minute: 570, lanes, gaps: [] });
+const seg = b.segmentOf("t-12");
+const tips = b.el.querySelector(".wb-blk-rp-tips");
+const fire = (n, type, ev = {}) => (n.listeners[type] || []).forEach((fn) => fn(ev));
+const out = {};
+document.activeElement = null;   // the pointer's click, in a browser that does not focus a clicked button
+fire(seg, "click");
+out.click = { focus: document.activeElement === seg, pinned: tips.children.length === 1 && tips.children[0].cls().includes("is-pinned") };
+fire(b.el, "focusout", { relatedTarget: document.createElement("main") });
+out.away = tips.children.length;
+// with more than 5 agents and no choice given, the lanes are the day's 5 most active
+const lane = (agent, work) => ({ agent, stretches: [{ state: "working", from: 0, to: work }], tasks: [] });
+const twelve = ["Ada", "Bruno", "Clara", "Dario", "Elena", "Farid", "Gina", "Hugo", "Iris", "Jonas", "Kira", "Lena"].map((a, i) => lane(a, 10 * (i + 1)));
+const body = createReplayBody({ onPlay() {}, onPause() {}, onPrevious() {}, onNext() {}, onDay() {}, onSpeed() {}, onBack() {}, onSeek() {}, onAgents() {} });
+body.set({ status: "ready", playback: "paused", day: "today", speed: 180, span: 960, minute: 570, lanes: twelve, gaps: [] });
+out.lanes = body.el.querySelectorAll(".wb-blk-rp-lane").map((l) => l.attrs["aria-label"].split(":")[0]);
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_clicked_tooltip_takes_the_focus_and_the_first_lanes_are_the_most_active(tmp_path):
+    o = run_node(tmp_path, HELD)
+    assert o["click"] == {"focus": True, "pinned": True}, "the click focuses the segment, so that the focus leaving it or Esc closes the held tooltip in every browser"
+    assert o["away"] == 0, "the focus leaving the segment and the tooltip closes it"
+    assert o["lanes"] == ["Hugo", "Iris", "Jonas", "Kira", "Lena"], "board UB-12c: the first choice of lanes is the day's 5 most active agents"
+
+
 # --- the Agents filter -----------------------------------------------------------------------------------------------------------
 
 FILTER = r"""
