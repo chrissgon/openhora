@@ -1,0 +1,120 @@
+// @ts-check
+// SCREEN-15, the room board: one room's real task list (a room's board in the world, or its row of the Places tab) opened over the building. On a computer
+// the place panel (UB-18) stands in the frame's right drawer, under the top bar and the follow bar, left of the agent rail, over the world; the list, the rail,
+// the toasts (shifted left of the drawer by the caller's toasts model), the world controls and the closed feed stay. On the phone the same panel opens in
+// the phone shell's bottom sheet (UB-19) at half, the world live above it. The panel's body is the board view of UB-18: the waiting rows first, then To do,
+// In progress and Done (today only), each with its count; a held row carries the pin, its reason and its command. A waiting row opens its decision's card
+// (SCREEN-5), any other row the task's detail (SCREEN-8), FLOW-25. Close, or Escape, closes the panel and goes back to the building.
+// The screen draws and calls its handlers: it reaches no service and holds no data but what `set` gives it.
+
+import { createPlacePanel } from "../blocks/place-panel.js";
+import { boardView } from "../blocks/place-board.js";
+import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+
+/** @typedef {import("../blocks/place-board.js").BoardModel} BoardModel */
+/** @typedef {import("./frame.js").FrameHandlers} FrameHandlers */
+
+/**
+ * The screen's model: the room's board shown in the panel, or null when the panel is closed (the building as it is).
+ * @typedef {{ board: BoardModel | null }} RoomBoardModel
+ */
+
+/**
+ * The screen's handlers. `onClose` is called once the panel has closed (Close, Escape, or the phone's sheet brought down); `onOpenCard` opens the decision
+ * card of a waiting row (SCREEN-5) and `onOpenTask` the detail of any other row (SCREEN-8), each with the row's task id; `onCopy` copies a held row's
+ * command and answers false when it could not (without it the screen writes to the clipboard itself); `onRetry` reads the board again after a failed read.
+ * `frame` is passed to the frame's blocks.
+ * @typedef {{
+ *   onClose?: () => void, onOpenCard?: (id: string) => void, onOpenTask?: (id: string) => void, onCopy?: (text: string) => unknown, onRetry?: () => void,
+ *   frame?: FrameHandlers,
+ * }} RoomBoardHandlers
+ */
+
+/**
+ * Copy a command with the page's clipboard; false when there is none or the write fails, so that the Copy button stays as it was.
+ * @param {string} text
+ * @returns {Promise<boolean>}
+ */
+async function clipboardCopy(text) {
+  try {
+    const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    if (!clip) return false;
+    await clip.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The name the phone sheet keeps the panel's position under: one per room.
+ * @param {BoardModel} board
+ */
+function sheetView(board) {
+  return `board/${board.room.toLowerCase()}`;
+}
+
+/**
+ * @param {{ layout: "desk" | "phone", backdrop: import("./frame.js").Backdrop, handlers?: RoomBoardHandlers, agentLook?: import("./frame.js").LookOf }} options
+ */
+export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+  const { onClose, onOpenCard, onOpenTask, onRetry } = handlers;
+  const onCopy = handlers.onCopy || clipboardCopy;
+  const frameHandlers = handlers.frame || {};
+  const phone = layout === "phone";
+  let open = false;
+  /** @type {Set<string>} the ids of the rows that wait for the person: they open a decision's card */
+  let waiting = new Set();
+
+  function closed() {
+    if (!open) return;
+    open = false;
+    if (onClose) onClose();
+  }
+
+  // the phone's sheet tells the screen when what it held was dropped (Close, Escape, a drag down), and the page's own handler hears it too
+  const phoneHandlers = { ...frameHandlers.phone, onSheetClose() {
+    closed();
+    const own = frameHandlers.phone && frameHandlers.phone.onSheetClose;
+    if (own) own();
+  } };
+  const frame = phone
+    ? createPhoneFrame({ backdrop, handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
+    : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
+
+  function close() {
+    if (!open) return;
+    if (phone) {
+      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.close();   // the sheet's onClose reaches closed()
+      if (open) closed();
+    } else {
+      frame.setOverlay(null);
+      closed();
+    }
+  }
+
+  const panel = createPlacePanel({ onClose: close });
+
+  /** @param {string} id */
+  function openRow(id) {
+    if (waiting.has(id)) { if (onOpenCard) onOpenCard(id); } else if (onOpenTask) onOpenTask(id);
+  }
+
+  /** @param {RoomBoardModel} model */
+  function set(model) {
+    const board = model.board;
+    if (!board) { close(); return; }
+    waiting = new Set((board.waiting || []).map((task) => task.id));
+    // the phone's handle is the sheet's own, so the panel is drawn as in the drawer and the shell gives it the sheet
+    panel.set(boardView({ ...board, sheet: null }, { onOpenTask: openRow, onCopy, onRetry, agentLook }));
+    if (open) return;
+    open = true;
+    if (phone) {
+      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.open({ el: panel.el, name: `${board.room} board`, kind: "panel", view: sheetView(board) });
+    } else {
+      frame.setOverlay(panel.el, "drawer");
+    }
+  }
+
+  return { el: frame.el, set, frame, panel };
+}
