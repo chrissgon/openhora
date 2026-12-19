@@ -63,6 +63,23 @@ EXPECTED_STATES += [   # UB-07, the follow bar
     "ub-07/menu-open", "ub-07/menu-failed", "ub-07/menu-focus-step", "ub-07/menu-long-step", "ub-07/menu-empty",
     "ub-07/part-chip", "ub-07/part-chip-steps", "ub-07/part-room", "ub-07/part-more", "ub-07/part-menu",
 ]
+# UB-11 world pieces: its own list is test_interface_blocks_world_pieces.STATES
+EXPECTED_STATES += [
+    "ub-11/fig-working", "ub-11/fig-type-frames", "ub-11/fig-wait-stages", "ub-11/fig-failed", "ub-11/fig-walk-frames", "ub-11/fig-owl-wing", "ub-11/fig-waiting",
+    "ub-11/fig-hand-frames", "ub-11/fig-queued", "ub-11/fig-idle-wander", "ub-11/fig-idle-seat", "ub-11/fig-off", "ub-11/fig-held", "ub-11/fig-not-accepted",
+    "ub-11/fig-raised-over", "ub-11/fig-reception",
+    "ub-11/label-working", "ub-11/label-reception", "ub-11/label-waiting", "ub-11/label-held", "ub-11/label-not-accepted", "ub-11/label-long",
+    "ub-11/bubble-held", "ub-11/bubble-writing", "ub-11/bubble-command", "ub-11/bubble-no-target", "ub-11/bubble-reading", "ub-11/bubble-redacted",
+    "ub-11/bubble-looking-up", "ub-11/bubble-reviewing", "ub-11/bubble-generic", "ub-11/bubble-asking",
+    "ub-11/setting-all", "ub-11/setting-none", "ub-11/setting-important", "ub-11/figure-hover", "ub-11/figure-click", "ub-11/figure-focus",
+    "ub-11/room-lit", "ub-11/tab-selected", "ub-11/room-empty", "ub-11/break-room", "ub-11/tab-hover", "ub-11/room-focus",
+    "ub-11/tab-alone", "ub-11/tab-selected-alone", "ub-11/tab-long", "ub-11/tab-dot", "ub-11/tab-hover-alone", "ub-11/tab-reception", "ub-11/tab-empty",
+    "ub-11/city-default", "ub-11/city-hover", "ub-11/city-focus", "ub-11/blabel-alone", "ub-11/blabel-selected", "ub-11/blabel-long",
+    "ub-11/part-clara", "ub-11/part-ada", "ub-11/part-bruno", "ub-11/part-not-accepted", "ub-11/part-brackets", "ub-11/part-marker", "ub-11/part-empty-card",
+    "ub-11/part-owl", "ub-11/part-twin-rows", "ub-11/part-twin-list",
+    "ub-11/city-no-project", "ub-11/city-one-building", "ub-11/city-no-canvas", "ub-11/building-no-area-agent", "ub-11/building-not-accepted",
+    "ub-11/office-no-canvas", "ub-11/more-than-24", "ub-11/reception-no-channel", "ub-11/archive-no-source",
+]
 EXPECTED_STATES += ["ub-12/play", "ub-12/pause", "ub-12/play-again", "ub-12/play-disabled", "ub-12/previous", "ub-12/next", "ub-12/next-disabled", "ub-12/day-today", "ub-12/day-yesterday", "ub-12/day-focus", "ub-12/speed-60", "ub-12/speed-180", "ub-12/speed-600", "ub-12/speed-focus", "ub-12/speed-disabled", "ub-12/back", "ub-12/tab-selected", "ub-12/tab-focus", "ub-12/head-live", "ub-12/head-replay", "ub-12/mini", "ub-12/mini-focus", "ub-12/progress", "ub-12/badge", "ub-12/tint", "ub-12/track-today", "ub-12/track-gap", "ub-12/track-rest", "ub-12/track-no-record", "ub-12/track-drag", "ub-12/track-loading", "ub-12/track-focus", "ub-12/open-playing", "ub-12/open-paused", "ub-12/open-drag", "ub-12/open-gap", "ub-12/open-no-record", "ub-12/open-end", "ub-12/open-loading", "ub-12/open-reduced", "ub-12/open-focus-tab", "ub-12/open-focus-day", "ub-12/open-focus-speed", "ub-12/open-focus-bar", "ub-12/phone-closed", "ub-12/phone-loading", "ub-12/phone-open", "ub-12/phone-closed-reduced", "ub-12/phone-gap", "ub-12/phone-closed-end", "ub-12/phone-reduced", "ub-12/closed-playing", "ub-12/closed-paused", "ub-12/closed-reduced", "ub-12/closed-end", "ub-12/task-hover", "ub-12/task-focus", "ub-12/task-clicked", "ub-12/task-gap", "ub-12/filter-tab", "ub-12/filter-closed", "ub-12/filter-open-5", "ub-12/filter-focus", "ub-12/filter-open-4", "ub-12/filter-row-focus"]   # UB-12
 # UB-15, the decision card (its states are listed in test_interface_blocks_decision_card.py too)
 EXPECTED_STATES += [

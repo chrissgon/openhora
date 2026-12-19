@@ -1,0 +1,50 @@
+// @ts-check
+// An agent's figure in the world (UB-11): the renderer's figure in its state's pose (js/office/poses.js: working types, queued waits, off and idle sit at the
+// seat, idle stands away from it, waiting raises its hand at the board, any state walks on its way, held waits), with, over its head, the bubble and the
+// name label the bubble setting draws (world-labels.js), the corner brackets while it is under the pointer, focused through the twin list or followed, and
+// half its opacity while the project is not accepted. The figure is one target: a click opens the agent's drawer, a double-click follows it; the label is
+// part of it. The keyboard reaches the figure through the twin list, never here. The art's own icons over the head (the waiting stage, the decision mark,
+// the rain cloud, the lock) are not in the port yet: a screen captions them with `missingArt`.
+
+import { fill, h } from "../dom.js";
+import { figureCanvas, hairRow } from "./pixel-art.js";
+import { bubbleOf, nameLabel, showsLabel } from "./world-labels.js";
+import { brackets } from "./world-marks.js";
+
+/**
+ * @typedef {import("./world-labels.js").WorldFigure} WorldFigure
+ * @typedef {import("./world-labels.js").BubbleSetting} BubbleSetting
+ * @typedef {import("./pixel-art.js").FigureFrame} FigureFrame
+ * @typedef {import("./pixel-art.js").Paint} Paint
+ * @typedef {WorldFigure & FigureFrame & { look: import("../office/art/character/appearance.js").Appearance, scale?: number, setting?: BubbleSetting, marked?: boolean, dim?: boolean }} FigureModel
+ */
+
+/**
+ * @param {{ onOpen?: () => void, onFollow?: () => void, onPoint?: (over: boolean) => void, paint?: Paint }} [handlers]
+ */
+export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint = () => {}, paint } = {}) {
+  const el = h("div", { class: "wb-blk wb-blk-wp-fig" });
+  el.addEventListener("click", () => onOpen());
+  el.addEventListener("dblclick", () => onFollow());
+  el.addEventListener("mouseenter", () => onPoint(true));
+  el.addEventListener("mouseleave", () => onPoint(false));
+
+  /**
+   * Draw the figure. `setting` is the bubble setting (all by default here; the page's default is important); `marked` draws the brackets; `dim` is the
+   * not-accepted look (the idle figure at half opacity).
+   * @param {FigureModel} model
+   */
+  function set(model) {
+    const { look, pose, dir, frame = 0, held, seated, scale = 3, setting = "all", marked = false, dim = false } = model;
+    const art = figureCanvas(look, { pose, dir, frame, held, seated }, scale, paint ? { paint } : {});
+    if (dim) art.classList.add("is-dim");
+    const label = showsLabel(setting, model) ? nameLabel(model) : null;
+    const bubble = bubbleOf(setting, model);
+    const head = label || bubble ? h("div", { class: "wb-blk-wp-head" }, bubble, label) : null;
+    // the label's foot (or the bubble's, with no label) stands 4 px above the hair: the stack ends at the hair's top row, and its padding is the 4 px
+    if (head) head.style.setProperty("--wb-y", `${hairRow(pose, seated) * scale}px`);
+    el.classList.toggle("is-marked", marked);
+    fill(el, art, head, marked ? brackets() : null);
+  }
+  return { el, set };
+}

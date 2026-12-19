@@ -8,6 +8,7 @@ export const ICONS = Object.freeze([
   "clock", "copy", "credit-card", "file-text", "folder-minus", "folder-plus", "inbox", "info", "key-round", "list", "log-out", "maximize", "message-square",
   "minus", "monitor", "moon", "pencil", "plus", "send", "server", "settings", "smartphone", "sun", "triangle-alert", "x", "zoom-in", "zoom-out",
   "circle-x",
+  "circle-check", "eye", "message-circle", "search",
   "pause", "play", "radio", "skip-back", "skip-forward", "users",
   "arrow-left", "arrow-right", "rotate-ccw", "upload",
 ]);

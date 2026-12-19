@@ -1,0 +1,363 @@
+// The gallery's section of the world pieces (UB-11, UB-11b, UB-11c): its fictional data and every state the boards draw, built once and drawn for the dark
+// column and again for the light one. The figures are the renderer's own art (js/office/art); the art the port does not hold yet (rooms, desks, the icons
+// over a head, the confetti, the rain cloud, the owl, the lock, the buildings) is never drawn by hand: its place is captioned as missing.
+
+import { h } from "../js/dom.js";
+import { figureCanvas, keyFrames } from "../js/blocks/pixel-art.js";
+import { createFigure } from "../js/blocks/world-figure.js";
+import { buildingLabel, heldBubble, nameLabel, roomTab, stepBubble } from "../js/blocks/world-labels.js";
+import { WORLD_WORDS, boardHint, brackets, emptyCard, marker, missingArt, placeAt, worldHint } from "../js/blocks/world-marks.js";
+import { canvasFallback, noProjectCard } from "../js/blocks/world-states.js";
+import { createWorldTwin } from "../js/blocks/world-twin.js";
+import { LOOKS } from "./gallery-data.js";
+
+// --- the fictional data -----------------------------------------------------------------------------------------------------------
+
+const WHO = {
+  ada: { name: "Ada", look: LOOKS.ada },
+  bruno: { name: "Bruno", look: LOOKS.bruno },
+  clara: { name: "Clara", look: LOOKS.clara },
+};
+
+const WRITING = { kind: "writing", target: "site/pricing.html" };
+
+// The missing art's captions: the boards' own words where they give them ("building art: not drawn yet", "new art, not drawn yet",
+// "drawn by the scene, not exported yet"), the same words for the pieces the port does not hold yet.
+const MISSING = {
+  desk: "desk art: not drawn yet",
+  room: "room art: not drawn yet",
+  building: "building art: not drawn yet",
+  owl: "owl: new art, not drawn yet",
+  lock: "lock icon: new art, not drawn yet",
+  icons: "icons over the head and confetti: not drawn yet",
+  hourglass: "hourglass icon: not drawn yet",
+  cloud: "rain cloud: not drawn yet",
+  mark: "decision mark: drawn by the scene, not exported yet",
+  cityArt: "city art: not exported yet",
+  areaRooms: "the empty area rooms: art not exported yet",
+};
+
+const ROOM = (id, name, agents, waiting = false) => ({ kind: "room", id, name, agents, waiting });
+const FIG = (id, name, state, room, decisions = 0, look = null) => ({ kind: "figure", id, name, state, room, decisions, look });
+const OBJ = (id, hint) => ({ kind: "object", id, hint });
+
+// The building's twin list in the default layout's order: each room, then its figures, then its objects.
+const BUILDING_TWIN = [
+  ROOM("reception", "Reception", 1),
+  FIG("reception", "Reception", "idle", "Reception"),
+  OBJ("channel-telegram", "Open the Telegram channel"),
+  OBJ("archive", "Open the Archive"),
+  OBJ("control", "Open the control room"),
+  ROOM("engineering", "Engineering", 1, true),
+  FIG("ada", "Ada", "working", "Engineering", 1, LOOKS.ada),
+  OBJ("board-engineering", boardHint("Engineering")),
+  ROOM("marketing", "Marketing", 1, true),
+  FIG("bruno", "Bruno", "waiting", "Marketing", 1, LOOKS.bruno),
+];
+
+const PROJECTS = [
+  { kind: "project", id: "northwind-site", name: "Northwind site", agents: 4, waiting: true },
+  { kind: "project", id: "harbor-app", name: "Harbor app", agents: 3, waiting: true },
+  { kind: "project", id: "atlas-docs", name: "Atlas docs", agents: 2, waiting: true },
+];
+
+// --- the gallery's parts ----------------------------------------------------------------------------------------------------------
+
+function cell(state, caption, ...content) {
+  return h("figure", { class: "wb-gal-cell", "data-state": state }, h("div", { class: "wb-blk" }, ...content), h("figcaption", { text: caption }));
+}
+
+function sized(node, w, hgt) {
+  node.style.setProperty("--wb-gal-w", `${w}px`);
+  node.style.setProperty("--wb-gal-h", `${hgt}px`);
+  return node;
+}
+
+/** A ground behind the pieces, w x hgt px, that clips them. */
+function stage(w, hgt, ...pieces) {
+  return sized(h("div", { class: "wb-gal-stage" }, ...pieces), w, hgt);
+}
+
+/** The place of a piece the art lacks (a room, a desk, a building): a dashed box with its caption; brackets go inside it. */
+function area(x, y, w, hgt, caption, ...inside) {
+  return placeAt(sized(h("div", { class: "wb-gal-area" }, caption ? missingArt(caption) : null, ...inside), w, hgt), x, y);
+}
+
+function strip(...pieces) {
+  return h("div", { class: "wb-gal-strip" }, ...pieces);
+}
+
+function figure(who, pose, dir, model = {}) {
+  const made = createFigure();
+  made.set({ ...WHO[who], pose, dir, scale: 3, setting: "all", state: "idle", ...model });
+  return made.el;
+}
+
+function at(node, x, y) {
+  return placeAt(node, x, y);
+}
+
+/** Key frames of a pose at 4 times, each captioned with its frame and the time it starts. */
+function frames(who, pose, dir, captionOf) {
+  const { frames: list, cycleMs } = keyFrames(pose);
+  return h("div", { class: "wb-gal-frames" }, ...list.map(({ frame, ms }) =>
+    h("figure", { class: "wb-gal-frame" }, figureCanvas(WHO[who].look, { pose, dir, frame }, 4), h("p", { text: captionOf(frame, ms, cycleMs, list.length) }))));
+}
+
+const timed = (frame, ms) => `frame ${frame} · ${ms} ms`;
+
+function drawerStandin(text) {
+  return h("div", { class: "wb-gal-sdrawer", text });
+}
+
+function twin(title, entries, { focus = null, wrap = false } = {}) {
+  const made = createWorldTwin({ onOpen: () => {}, clipped: false });
+  made.set({ title, entries, wrap });
+  if (focus) made.buttonOf(focus).classList.add("is-focus", "wb-gal-inset");
+  return made.el;
+}
+
+// --- UB-11: the figure in each state --------------------------------------------------------------------------------------------
+
+function figures(col) {
+  col.append(
+    cell("ub-11/fig-working", "Working · pose type, at its seat, faces up (its back to the room), screen code · with its name label and its step bubble (setting all)",
+      stage(264, 264, at(figure("ada", "type", "up", { state: "working", step: WRITING }), 96, 120), at(missingArt(MISSING.desk), 52, 236))),
+    cell("ub-11/fig-type-frames", "Key frames of type, Ada facing up: 4 frames × 120 ms (render.js POSE_DURATION.type), then frame 0 again at 480 ms; under reduced motion frame 0 only",
+      frames("ada", "type", "up", timed)),
+    cell("ub-11/fig-wait-stages", "The waiting animation as key frames: the stage changes with the time waited (agents REQ-14), each stage over the wait pose's 2 frames × 480 ms (design system, Motion); the wait's end plays the confetti; under reduced motion a still image of the stage and no confetti",
+      h("div", { class: "wb-gal-frames" },
+        h("figure", { class: "wb-gal-frame" }, figureCanvas(LOOKS.clara, { pose: "wait", dir: "up" }, 3), h("p", { text: "hourglass · from 0" })),
+        h("figure", { class: "wb-gal-frame" }, figureCanvas(LOOKS.clara, { pose: "wait", dir: "up", held: "popcorn" }, 3), h("p", { text: "popcorn · from 3 min" })),
+        h("figure", { class: "wb-gal-frame" }, figureCanvas(LOOKS.clara, { pose: "sleep", dir: "up" }, 3), h("p", { text: "doze · from 25 min" })),
+        h("figure", { class: "wb-gal-frame" }, figureCanvas(LOOKS.clara, { pose: "raise_hand", dir: "up", seated: true }, 3), h("p", { text: "the end: Clara raises her hand, the star, and the confetti 500 ms in" }))),
+      missingArt(MISSING.icons)),
+    cell("ub-11/fig-failed", "After a failed run · the figure keeps its state's pose, screen alert; the rain cloud over it for a few seconds is the renderer's art; the label sits above it",
+      stage(264, 264, at(figure("ada", "sit", "up", { state: "idle" }), 96, 120), at(missingArt(MISSING.cloud), 64, 236))),
+    cell("ub-11/fig-walk-frames", "Walking, in any state · pose walk, the way it walks (here down), 4 tiles a second along its path: 4 frames × 140 ms (POSE_DURATION.walk)",
+      frames("ada", "walk", "down", timed)),
+    cell("ub-11/fig-owl-wing", "The owl's raised wing while a decision of the reception waits: the same amber mark as the raised hand · new art: the raise-wing frame of the owl's sprite, its right wing up beside its head",
+      stage(264, 264, area(54, 120, 156, 99, MISSING.owl), at(nameLabel({ name: "Reception", state: "waiting" }), 132, 116))),
+    cell("ub-11/fig-waiting", "Waiting for you · pose raise_hand, standing at the room's board, faces down (towards the person) · no bubble until OPEN-23 is answered",
+      stage(264, 264, at(figure("bruno", "raise_hand", "down", { state: "waiting" }), 96, 120))),
+    cell("ub-11/fig-hand-frames", "Key frames of raise_hand, Bruno facing down: 2 frames × 320 ms (POSE_DURATION.raise_hand), the arm raised then waving",
+      frames("bruno", "raise_hand", "down", (frame, ms, cycle, n) => (frame === n - 1 ? `${timed(frame, ms)}, then frame 0 at ${cycle} ms` : timed(frame, ms)))),
+    cell("ub-11/fig-queued", "Queued · pose wait, at its seat, faces up, screen progress · the waiting stage's icon over the head is the renderer's own art, shown in every setting (agents REQ-100); the label sits above it",
+      stage(264, 264, at(figure("clara", "wait", "up", { state: "queued" }), 96, 120), at(missingArt(MISSING.hourglass), 58, 236))),
+    cell("ub-11/fig-idle-wander", "Idle, wandering in the break room · pose stand, faces down, by the sofa · frame 0, still; walks there and back with walk",
+      stage(264, 264, at(figure("clara", "stand", "down", { state: "idle" }), 96, 120))),
+    cell("ub-11/fig-idle-seat", "Idle · pose sit, at its seat, faces up, screen idle · frame 0, still",
+      stage(264, 264, at(figure("clara", "sit", "up", { state: "idle" }), 96, 120), at(missingArt(MISSING.desk), 52, 236))),
+    cell("ub-11/fig-off", "Off · pose sit, at a dark desk (screen off)",
+      stage(264, 264, at(figure("ada", "sit", "up", { state: "off" }), 96, 120), at(missingArt(MISSING.desk), 52, 236))),
+    cell("ub-11/fig-held", "Held · pose wait, at its seat · the “!” bubble with the held word is the interface's speech bubble (settings all and important)",
+      stage(264, 264, at(figure("ada", "wait", "up", { state: "held" }), 96, 120))),
+    cell("ub-11/fig-not-accepted", "Not accepted (the project's state) · the real idle figure at half opacity (opacity 0.5) and the pixel lock icon beside its head (new art in the world icons' own style, 3x; agents REQ-17, decided 2026-11-29)",
+      stage(264, 264, at(figure("clara", "sit", "up", { state: "not-accepted", dim: true }), 96, 120), at(missingArt(MISSING.lock), 40, 236))),
+    cell("ub-11/fig-raised-over", "The raised hand over another state · Ada works and has 1 open decision: pose type, the word working; the decision mark (3 × 3 art px, amber) is drawn by the scene: not exported yet",
+      stage(264, 264, at(figure("ada", "type", "up", { state: "working", step: WRITING }), 96, 120), at(missingArt(MISSING.mark), 16, 236))),
+    cell("ub-11/fig-reception", "The reception: the owl seated at the Reception desk, never walking; it blinks and glances in an 8 s cycle (still under reduced motion) · the desk is the renderer's; the owl is new art, drawn in the renderer's icon format with the avatar's head: its idle frame, behind the desk (blink, glance left and glance right are frames of the same 26 × 24 sprite)",
+      stage(264, 264, area(54, 120, 156, 99, MISSING.owl), at(nameLabel({ name: "Reception", state: "idle" }), 132, 116))),
+  );
+}
+
+// --- UB-11: the name label and the short bubble ------------------------------------------------------------------------------
+
+function labels(col) {
+  col.append(
+    cell("ub-11/label-working", "Working", strip(nameLabel({ ...WHO.ada, state: "working" }))),
+    cell("ub-11/label-reception", "The reception's label: the owl's avatar (new art) and “Reception”", strip(nameLabel({ name: "Reception", state: "idle" }))),
+    cell("ub-11/label-waiting", "Waiting for you", strip(nameLabel({ ...WHO.bruno, state: "waiting" }))),
+    cell("ub-11/label-held", "Held", strip(nameLabel({ ...WHO.clara, state: "held" }))),
+    cell("ub-11/label-not-accepted", "Not accepted", strip(nameLabel({ ...WHO.ada, state: "not-accepted" }))),
+    cell("ub-11/label-long", "A long name: cut with an ellipsis at the label's 160 px; the whole name is in the twin list's entry",
+      strip(nameLabel({ name: "Clara-the-design-and-accessibility-reviewer", look: LOOKS.clara, state: "idle" }))),
+  );
+}
+
+function bubbles(col) {
+  col.append(
+    cell("ub-11/bubble-held", "Held: “!” and the held word, the interface's speech bubble", strip(heldBubble())),
+    cell("ub-11/bubble-writing", "Writing a file", strip(stepBubble(WRITING))),
+    cell("ub-11/bubble-command", "A command, cut with an ellipsis at the bubble's 240 px (the runtime already cut it at 80 characters)",
+      strip(stepBubble({ kind: "running a check", target: "npm test -- --reporter=dot --grep 'pricing and plans' site/pricing site/plans site/checkout" }))),
+    cell("ub-11/bubble-no-target", "No target (waiting for a reply)", strip(stepBubble({ kind: "waiting for a reply" }))),
+    cell("ub-11/bubble-reading", "Reading a file", strip(stepBubble({ kind: "reading", target: "docs/brief.md" }))),
+    cell("ub-11/bubble-redacted", "A command after the credential scan: the secret reads as the scan's marker", strip(stepBubble({ kind: "running a check", target: "./check.sh --key <redacted model API key>" }))),
+    cell("ub-11/bubble-looking-up", "Looking up, with no file or command", strip(stepBubble({ kind: "looking up" }))),
+    cell("ub-11/bubble-reviewing", "Reviewing a file", strip(stepBubble({ kind: "reviewing", target: "docs/plan.md" }))),
+    cell("ub-11/bubble-generic", "A kind outside the closed list: the generic word", strip(stepBubble({ kind: "drafting", target: "site/pricing.html" }))),
+    cell("ub-11/bubble-asking", "No target (asking a colleague): the kind alone", strip(stepBubble({ kind: "asking a colleague" }))),
+  );
+}
+
+// --- UB-11: the bubble setting, and choosing a figure ---------------------------------------------------------------------------
+
+/** Three rooms of the default layout, each shown by its desk scene: Ada working in Engineering, Bruno waiting at the Marketing board, Clara queued in Design. */
+function threeRooms(setting) {
+  return stage(592, 250,
+    area(16, 42, 144, 192, MISSING.room), at(roomTab({ name: "Engineering", agents: 1 }), 16, 42),
+    area(200, 42, 192, 192, MISSING.room), at(roomTab({ name: "Marketing", agents: 1, waiting: true }), 200, 42),
+    area(432, 42, 144, 192, MISSING.room), at(roomTab({ name: "Design", agents: 1 }), 432, 42),
+    at(figure("ada", "type", "up", { state: "working", step: WRITING, setting }), 52, 120),
+    at(figure("bruno", "raise_hand", "down", { state: "waiting", setting }), 260, 100),
+    at(figure("clara", "wait", "up", { state: "queued", setting }), 468, 120));
+}
+
+function settings(col) {
+  col.append(
+    cell("ub-11/setting-all", "all: every name label and every bubble; Bruno has no bubble until OPEN-23 is answered; Clara's hourglass is the renderer's art and shows in every setting", threeRooms("all")),
+    cell("ub-11/setting-none", "none: no name label and no bubble; the room tabs, the poses and the art's icons stay", threeRooms("none")),
+    cell("ub-11/setting-important", "important (the default at every width): only the figures that wait for you, are held, had a failed run or are the reception on a step (a held figure's “!” bubble shows here, drawn in the figure states)", threeRooms("important")),
+  );
+}
+
+function engineering(x, { marked = false, tab = {} } = {}) {
+  return [area(x, 42, 144, 192, MISSING.room), at(roomTab({ name: "Engineering", agents: 1, ...tab }), x, 42),
+    at(figure("ada", "type", "up", { state: "working", setting: "none", marked }), x + 36, 120)];
+}
+
+function choosing(col) {
+  col.append(
+    cell("ub-11/figure-hover", "1 · The pointer over Ada: the cursor becomes a pointer and the figure wears the brackets (the interface's selection mark)",
+      stage(264, 250, ...engineering(60, { marked: true }))),
+    cell("ub-11/figure-click", "2 · A click on Ada (anywhere but a raised hand) opens her drawer at the right; the figure stays as it was",
+      stage(668, 250, ...engineering(60), drawerStandin("Ada’s drawer (Block 8), 380 px"))),
+    cell("ub-11/figure-focus", "Focus-visible on a figure: Tab reaches the world's twin list (drawn here, since it holds the focus); Up and Down move between its entries in the default layout's order: each room, then its figures, then its objects (Reception, the owl, its objects, Archive, control room, Engineering, Ada, ...); the focused entry has the ring and its figure the brackets; Enter opens the drawer. The entry's accessible name is “Ada, working, in Engineering”",
+      stage(552, 440, ...engineering(340, { marked: true }), at(twin("Northwind site", BUILDING_TWIN, { focus: BUILDING_TWIN[6] }), 16, 16))),
+  );
+}
+
+// --- UB-11b: a room and its tab --------------------------------------------------------------------------------------------------
+
+function rooms(col) {
+  const room = (x, y, w, hgt, ...inside) => area(x, y, w, hgt, MISSING.room, ...inside);
+  col.append(
+    cell("ub-11/room-lit", "A lit room, the renderer's sample room in day light: four desks along the top wall (one for each parallel slot), the board, a break-room corner; the export's sample seats three figures in it (Ada working, Bruno waiting for you at the board, Clara queued), while the product draws one figure per agent at the first desk of its room (design system, figures drawn); the tab: name, 3 agents, the amber dot (Bruno waits)",
+      stage(608, 442, room(16, 42, 576, 384), at(roomTab({ name: "Engineering", agents: 3, waiting: true }), 16, 42),
+        at(figure("ada", "type", "up", { state: "working", setting: "none" }), 80, 150),
+        at(figure("bruno", "raise_hand", "down", { state: "waiting", setting: "none" }), 268, 110),
+        at(figure("clara", "wait", "up", { state: "queued", setting: "none" }), 420, 150))),
+    cell("ub-11/tab-selected", "A room's tab selected: its board is open in the drawer; the tab's edge takes the theme colour",
+      stage(668, 250, ...engineering(60, { tab: { selected: true } }), drawerStandin("Engineering board (SCREEN-15), 380 px"))),
+    cell("ub-11/room-empty", "An empty room (here as if Design had none): the renderer's room theme 3 with its desk and chair and nobody, the dashed marker where the agent would sit and the empty state's card; its lights are off, and the lights-off shadow is from the renderer, not exported yet",
+      stage(224, 262, room(16, 42, 192, 204), at(marker(), 88, 192), at(emptyCard(WORLD_WORDS.emptyRoom), 40, 60), at(roomTab({ name: "Design", agents: 0 }), 16, 42))),
+    cell("ub-11/break-room", "The break room: idle agents wander here (Clara by the sofa); its tab opens nothing, so it has no hover and no hint",
+      stage(224, 298, room(16, 42, 192, 240), at(roomTab({ name: "Break room", agents: 1, opens: false, hover: true }), 16, 42),
+        at(figure("clara", "stand", "down", { state: "idle", setting: "none" }), 76, 140))),
+    cell("ub-11/tab-hover", "A room's tab under the pointer: the sunken fill, the hint, and brackets round the room",
+      stage(264, 288, room(60, 80, 144, 192, brackets()), at(roomTab({ name: "Engineering", agents: 1, hover: true }), 60, 80),
+        at(figure("ada", "type", "up", { state: "working", setting: "none" }), 96, 158), at(worldHint(boardHint("Engineering")), 132, 46))),
+    cell("ub-11/room-focus", "A room with the keyboard's focus: the focus is on the room's entry in the twin list (shown, since it holds the focus); the room wears the brackets and the hint",
+      stage(552, 440, room(340, 80, 144, 192, brackets()), at(roomTab({ name: "Engineering", agents: 1 }), 340, 80),
+        at(figure("ada", "type", "up", { state: "working", setting: "none" }), 376, 158), at(worldHint(boardHint("Engineering")), 412, 46),
+        at(twin("Northwind site", BUILDING_TWIN, { focus: BUILDING_TWIN[5] }), 16, 16))),
+    cell("ub-11/tab-alone", "Tab alone: name and count", strip(roomTab({ name: "Engineering", agents: 1 }))),
+    cell("ub-11/tab-selected-alone", "Selected", strip(roomTab({ name: "Engineering", agents: 1, selected: true }))),
+    cell("ub-11/tab-long", "A long room name: cut with an ellipsis at the tab's 200 px; the whole name in the twin list (world-layout EDGE-4)",
+      strip(roomTab({ name: "Customer Success and Documentation", agents: 2, waiting: true }))),
+    cell("ub-11/tab-dot", "With the amber dot", strip(roomTab({ name: "Marketing", agents: 1, waiting: true }))),
+    cell("ub-11/tab-hover-alone", "Under the pointer", strip(roomTab({ name: "Engineering", agents: 1, hover: true }))),
+    cell("ub-11/tab-reception", "The Reception's tab", strip(roomTab({ name: "Reception", agents: 1 }))),
+    cell("ub-11/tab-empty", "An empty room's tab", strip(roomTab({ name: "Design", agents: 0 }))),
+  );
+}
+
+// --- UB-11b: the building in the city -----------------------------------------------------------------------------------------
+
+function city(selected, { width = 632, left = 0, withTwin = false } = {}) {
+  const names = ["Northwind site", "Harbor app", "Atlas docs"];
+  const pieces = names.map((name, i) => {
+    const x = left + 24 + i * 200;
+    return [area(x, 90, 160, 100, MISSING.building, selected === name ? brackets() : null), at(buildingLabel({ name, selected: selected === name }), x + 80, 80)];
+  }).flat();
+  const focus = withTwin ? PROJECTS.find((p) => p.name === selected) : null;
+  return stage(width, 232, h("p", { class: "wb-gal-stage-label", text: MISSING.cityArt }), ...pieces,
+    withTwin ? at(twin(WORLD_WORDS.projects, PROJECTS.map(({ kind, id, name }) => ({ kind, id, name })), { focus: { kind: focus.kind, id: focus.id } }), 16, 16) : null);
+}
+
+function buildings(col) {
+  col.append(
+    cell("ub-11/city-default", "Default: one building per project, labelled with its name", city(null)),
+    cell("ub-11/city-hover", "Under the pointer: Harbor app's label takes the theme edge and its building the brackets; a click moves the camera in and opens its building (world-layout REQ-56)", city("Harbor app")),
+    cell("ub-11/city-focus", "With the keyboard's focus: the city's twin list “Projects” (today's words) shows while it holds the focus; Atlas docs is focused, so its label and building are marked; Enter opens it",
+      city("Atlas docs", { width: 904, left: 272, withTwin: true })),
+    cell("ub-11/blabel-alone", "Label alone", strip(buildingLabel({ name: "Northwind site" }))),
+    cell("ub-11/blabel-selected", "Under the pointer or the focus", strip(buildingLabel({ name: "Harbor app", selected: true }))),
+    cell("ub-11/blabel-long", "A long project name, cut at 200 px", strip(buildingLabel({ name: "Northwind site for the spring launch and the partner portal" }))),
+  );
+}
+
+// --- UB-11b: each part alone ----------------------------------------------------------------------------------------------------
+
+function parts(col) {
+  const still = (who) => figureCanvas(LOOKS[who], { pose: "stand", dir: "down" }, 4);
+  const hovered = twin("", [ROOM("marketing", "Marketing", 1, true), FIG("bruno", "Bruno", "waiting", "Marketing", 1, LOOKS.bruno),
+    OBJ("board-engineering", boardHint("Engineering")), FIG("ada", "Ada", "working", "Engineering", 1, LOOKS.ada)]);
+  const rows = [...hovered.querySelectorAll("button")];
+  rows[3].classList.add("wb-gal-hover");
+  col.append(
+    cell("ub-11/part-clara", "Clara · stand, down, frame 0", still("clara")),
+    cell("ub-11/part-ada", "Ada · stand, down, frame 0", still("ada")),
+    cell("ub-11/part-bruno", "Bruno · stand, down, frame 0", still("bruno")),
+    cell("ub-11/part-not-accepted", "Not accepted: the idle figure at half opacity and the pixel lock icon (new art, 3x)",
+      stage(140, 160, at(figure("clara", "sit", "up", { state: "not-accepted", dim: true, scale: 4, setting: "none" }), 22, 16), at(missingArt(MISSING.lock), 0, 136))),
+    cell("ub-11/part-brackets", "Brackets: the interface's selection mark", stage(140, 168, at(figure("ada", "stand", "down", { scale: 4, setting: "none", marked: true }), 22, 16))),
+    cell("ub-11/part-marker", "Dashed marker", stage(80, 80, at(marker(), 16, 16))),
+    cell("ub-11/part-empty-card", "Empty state card", strip(emptyCard(WORLD_WORDS.emptyRoom))),
+    cell("ub-11/part-owl", "The owl", strip(missingArt(MISSING.owl))),
+    cell("ub-11/part-twin-rows", "Twin rows alone: a room, a figure with a decision, an object, under the pointer", h("div", { class: "wb-gal-w260" }, ...rows)),
+    cell("ub-11/part-twin-list", "The twin list alone, focus on Ada", twin("Northwind site", BUILDING_TWIN, { focus: BUILDING_TWIN[6] })),
+  );
+}
+
+// --- UB-11c: the world's states -------------------------------------------------------------------------------------------------
+
+function world(...pieces) {
+  return h("div", { class: "wb-gal-world" }, ...pieces);
+}
+
+function states(col) {
+  const officeTwin = [FIG("reception", "Reception", "idle", "Reception"), FIG("ada", "Ada", "working", "Engineering", 1, LOOKS.ada),
+    FIG("bruno", "Bruno", "waiting", "Marketing", 1, LOOKS.bruno), FIG("clara", "Clara", "idle", "Design", 0, LOOKS.clara), OBJ("archive", "Open the Archive"), OBJ("control", "Open the control room")];
+  const crowd = [{ kind: "building", id: "northwind-site", name: "Northwind site", agents: 26, notDrawn: 2 }, FIG("reception", "Reception", "idle", "Reception"),
+    FIG("ada", "Ada", "working", "Engineering", 1, LOOKS.ada), FIG("bruno", "Bruno", "waiting", "Marketing", 1, LOOKS.bruno)];
+  const tab = (name, agents) => at(roomTab({ name, agents }), 40, 120);
+  col.append(
+    cell("ub-11/city-no-project", "Empty, no project: “The service has no project. Start it with --project <folder>.” with the service’s start line and Copy; no guide is drawn, the top bar keeps only the brand, the inbox icon (“Waiting for you, nothing waits”), settings and help",
+      world(h("p", { class: "wb-gal-stage-label", text: MISSING.cityArt }), at(noProjectCard({ command: "openhora serve --project northwind-site", onCopy: () => {} }), 162, 120))),
+    cell("ub-11/city-one-building", "One building: the one project the service holds, labelled with its name; the list holds it alone, and the swap button “Go to the next project” is not drawn (one project)",
+      world(h("p", { class: "wb-gal-stage-label", text: MISSING.cityArt }), area(272, 150, 240, 170, MISSING.building), at(buildingLabel({ name: "Northwind site" }), 392, 140))),
+    cell("ub-11/city-no-canvas", "Error, canvas not available: a line, “This browser cannot draw the city. Every project is listed below.”, and the twin list “Projects” with one entry for each building (Up and Down move between them, Enter opens one)",
+      world(at(canvasFallback("city", twin(WORLD_WORDS.projects, PROJECTS, { focus: PROJECTS[0] })), 132, 24))),
+    cell("ub-11/building-no-area-agent", "Empty, no area agent: the corridor, Reception, Archive, control room and break room alone, dashed markers where the area rooms would stand, and the sentence “This project has no area agents in its configuration.”; the rail and the list hold the Reception alone; no command fills this place, so the sentence stands alone. (This state’s art is not exported yet: the building shown is the full one)",
+      world(h("p", { class: "wb-gal-stage-label", text: MISSING.areaRooms }), at(roomTab({ name: "Reception", agents: 1 }), 40, 90), at(roomTab({ name: "Break room", agents: 0, opens: false }), 40, 300),
+        at(marker(), 420, 80), at(marker(), 560, 80), at(marker(), 420, 260), at(emptyCard(WORLD_WORDS.noAreaAgent), 400, 160))),
+    cell("ub-11/building-not-accepted", "Not accepted: the world last read dimmed, the band “The project’s configuration is not accepted yet. Accept it in the terminal.” with the accept command and Copy, and no accept control; every state mark takes the not-accepted mark, the room tabs and figure labels are not drawn, and “Edit the office” is not drawn (UB-19b draws the same band on the phone)",
+      world(h("div", { class: "wb-blk-wp-dim" },
+        at(figure("ada", "type", "up", { state: "not-accepted", setting: "none" }), 160, 150),
+        at(figure("bruno", "raise_hand", "down", { state: "not-accepted", setting: "none" }), 360, 130),
+        at(figure("clara", "sit", "up", { state: "not-accepted", setting: "none" }), 560, 150)))),
+    cell("ub-11/office-no-canvas", "Error, canvas not available: a line, “This browser cannot draw the office. Every agent is listed below.”, and the twin list with one entry for each agent and each place",
+      world(at(canvasFallback("office", twin("Northwind site", officeTwin, { focus: officeTwin[0] })), 132, 24))),
+    cell("ub-11/more-than-24", "More than 24 agents: the first 24 are drawn and the rooms of the others are drawn empty; the twin list is open on the building’s entry, which says “2 more agents are not drawn; they are listed below.”",
+      world(at(twin("Northwind site", crowd, { focus: crowd[0], wrap: true }), 200, 24))),
+    cell("ub-11/reception-no-channel", "The Reception with no channel: a dashed marker where the channel object would stand and the card “No channel is set up yet.” in the room (the channel objects are not exported yet)",
+      world(tab("Reception", 1), at(marker(), 380, 260), at(emptyCard(WORLD_WORDS.noChannel), 320, 150))),
+    cell("ub-11/archive-no-source", "The Archive with no source: a dashed marker where the source object would stand and the card “No source yet. Add one with New source.” in the room (the Archive room is not exported yet; the camera is on the room beside the Reception)",
+      world(tab("Archive", 0), at(marker(), 380, 260), at(emptyCard(WORLD_WORDS.noSource), 310, 150))),
+  );
+}
+
+/** The section's states, in order: the figure states, the labels, the bubbles, the setting, choosing a figure, the rooms, the city, each part alone, the world's states. */
+export function ub11(col) {
+  figures(col);
+  labels(col);
+  bubbles(col);
+  settings(col);
+  choosing(col);
+  rooms(col);
+  buildings(col);
+  parts(col);
+  states(col);
+}

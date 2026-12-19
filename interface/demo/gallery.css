@@ -45,6 +45,16 @@
 .wb-gal-fb-tall { height: 560px; }
 .wb-gal-fb-top { position: absolute; top: var(--wb-edge); left: var(--wb-edge); right: var(--wb-edge); box-sizing: border-box; height: var(--wb-bar-h); display: flex; align-items: center; padding: 0 12px; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
 .wb-gal-fb-follow { position: absolute; left: var(--wb-edge); right: var(--wb-edge); top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px); }
+.wb-gal-stage { position: relative; box-sizing: border-box; flex: none; width: var(--wb-gal-w, 264px); max-width: 100%; height: var(--wb-gal-h, 264px); border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
+.wb-gal-area { box-sizing: border-box; width: var(--wb-gal-w); height: var(--wb-gal-h); display: grid; place-items: end center; padding: 6px; border: 1px dashed var(--pui-text-muted); border-radius: var(--pui-radius); }
+.wb-gal-stage-label { position: absolute; left: 12px; bottom: 6px; margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
+.wb-gal-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 40px; padding: 8px 12px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); }
+.wb-gal-frames { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.wb-gal-frame { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 234px; margin: 0; font-size: 12px; color: var(--pui-text-muted); }
+.wb-gal-sdrawer { position: absolute; top: 0; right: 0; bottom: 0; width: 380px; box-sizing: border-box; padding: 8px 12px; background-color: var(--wb-raised); border-left: 1px solid var(--pui-border); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }
+.wb-gal-cell .wb-gal-inset.is-focus { outline-offset: -2px; }
+.wb-gal-hover { background-color: var(--wb-sunken); }
+.wb-gal-w260 { width: 260px; max-width: 100%; display: flex; flex-direction: column; }
 /* UB-12 replay tab: a stand-in for the feed panel (UB-05) that holds the tab, its header line and its tabs row; room for the floating tooltip and menu */
 .wb-gal-rp-panel { position: relative; box-sizing: border-box; display: flex; flex-direction: column; max-width: 100%; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
 .wb-gal-rp-head { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px; background-color: transparent; color: var(--pui-text); }
