@@ -4,9 +4,11 @@
 // the bottom sheet, at half on the Now tab and at full on the Chat tab. The screen holds the view states the boards and their flows move between (the open
 // tab, a reply shown whole, the memory filter and the item in edit, the erase dialogs) and hands every other control to its caller's handlers: it sends
 // nothing, reads nothing and stores nothing. The chrome's data goes in through the frame's blocks (`frame.top.set(...)`), the drawer's through `set`.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the drawer stands in that frame's drawer place
+// or sheet, the frame's handlers stay the host's, the erase dialogs dim that frame, and the screen takes away only what it put there.
 
 import { h } from "../dom.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast } from "./frame.js";
 import { createAgentDrawer } from "../blocks/agent-drawer.js";
 import { eraseChatDialog, eraseMemoryDialog, eraseAllDialog } from "../blocks/agent-profile.js";
 
@@ -15,6 +17,7 @@ import { eraseChatDialog, eraseMemoryDialog, eraseAllDialog } from "../blocks/ag
 /** @typedef {import("./frame.js").Backdrop} Backdrop */
 /** @typedef {import("./frame.js").LookOf} LookOf */
 /** @typedef {import("./frame.js").FrameHandlers} FrameHandlers */
+/** @typedef {import("./frame.js").Frame} Frame */
 /** @typedef {import("../blocks/agent-profile.js").MemoryItem} MemoryItem */
 
 /**
@@ -47,18 +50,20 @@ export function sheetKind(tab) {
 const none = () => {};
 
 /**
- * @param {{ layout: "desk" | "phone", backdrop: Backdrop, handlers?: AgentDrawerHandlers, agentLook?: LookOf }} options
+ * `frame`, when given, is the host's frame the drawer opens in (its layout is the frame's; `backdrop` and the frame's handlers are then not used); without
+ * it the screen builds its own over `backdrop`.
+ * @param {{ layout?: "desk" | "phone", backdrop?: Backdrop, handlers?: AgentDrawerHandlers, agentLook?: LookOf, frame?: Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
-  const desk = layout === "desk";
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
+  const desk = host ? !("shell" in host) : layout === "desk";
   const own = handlers.drawer || {};
   /** @type {AgentDrawerModel} */
   let model = { drawer: null };
 
-  const phoneHandlers = { ...handlers.phone, onSheetClose: () => { if (model.drawer) close(); if (handlers.phone && handlers.phone.onSheetClose) handlers.phone.onSheetClose(); } };
   // the phone boards draw no toast over the world while the sheet holds the drawer
-  const frame = desk ? createDesktopFrame({ backdrop, handlers, agentLook })
-    : createPhoneFrame({ backdrop, parts: { toasts: false }, handlers: { ...handlers, phone: phoneHandlers }, agentLook });
+  /** @type {Frame} */
+  const frame = host || (desk ? createDesktopFrame({ backdrop: backdropOf(backdrop), handlers, agentLook })
+    : createPhoneFrame({ backdrop: backdropOf(backdrop), parts: { toasts: false }, handlers, agentLook }));
 
   /** @param {Partial<DrawerModel>} change */
   function redraw(change) {
@@ -130,15 +135,29 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     },
   });
 
+  // the sheet went down (its handle, a drag, Escape): the drawer closes and the caller hears it, when the sheet held this drawer
+  if ("shell" in frame) frame.onSheetClose(() => { if (model.drawer && heldLast(frame, drawer.el)) close(); });
+
   // on a computer the frame's one overlay holds the drawer, so an erase dialog stands in a dim layer of the screen's own over the whole frame; on the phone the
-  // drawer is in the sheet and the dialog goes in the frame's overlay
+  // drawer is in the sheet and the dialog goes in the frame's overlay. In a host's frame the layer is put over that frame only while a dialog is open.
   const layer = desk ? h("div", { class: "wb-scr-04-dialog", hidden: true }) : null;
-  const el = h("div", { class: `wb-scr-04 is-${layout}` }, frame.el, layer);
+  const el = host ? host.el : h("div", { class: `wb-scr-04 is-${desk ? "desk" : "phone"}` }, frame.el, layer);
+  /** Show the layer with `node` in it, or empty and hide it (null). @param {HTMLElement | null} node */
+  function putLayer(node) {
+    if (!layer) return;
+    if (node) layer.replaceChildren(node); else layer.replaceChildren();
+    layer.hidden = !node;
+    if (!host) return;
+    if (node && !host.el.contains(layer)) host.el.append(layer);
+    if (!node) layer.remove();
+  }
 
   /** @type {string} */
   let dialogShown = "";
   /** @type {ReturnType<typeof eraseChatDialog> | null} the erase dialog open now (UB-09's native modal), shut before it is taken out */
   let openDialog = null;
+  /** @type {HTMLElement | null} the element of the erase dialog put in the phone frame's overlay, taken out only while it is still there */
+  let made = null;
   function drawDialog() {
     const spec = model.dialog || null;
     const key = spec ? JSON.stringify(spec) : "";
@@ -146,7 +165,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     dialogShown = key;
     if (openDialog) { const was = openDialog; openDialog = null; was.shut(); }
     if (!spec || !model.drawer) {
-      if (layer) { layer.replaceChildren(); layer.hidden = true; } else frame.setOverlay(null);
+      if (layer) putLayer(null); else if (made && frame.overlay.children[0] === made) frame.setOverlay(null);
+      made = null;
       return;
     }
     const name = model.drawer.agent.name;
@@ -156,12 +176,13 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       set({ ...model, dialog: null });
       if (handlers.onErase) handlers.onErase(spec, also);
     };
-    const made = spec.kind === "chat" ? eraseChatDialog({ agent: name, memories: spec.memories, onCancel: cancel, onErase: erase })
+    const dialog = spec.kind === "chat" ? eraseChatDialog({ agent: name, memories: spec.memories, onCancel: cancel, onErase: erase })
       : spec.kind === "memory" ? eraseMemoryDialog({ text: spec.text, onCancel: cancel, onErase: () => erase(false) })
         : eraseAllDialog({ agent: name, count: spec.count, onCancel: cancel, onErase: () => erase(false) });
-    if (layer) { layer.replaceChildren(made.el); layer.hidden = false; } else frame.setOverlay(made.el, "dialog");
-    openDialog = made;
-    made.open();
+    if (layer) putLayer(dialog.el); else frame.setOverlay(dialog.el, "dialog");
+    made = dialog.el;
+    openDialog = dialog;
+    dialog.open();
   }
 
   /** The tab the phone's sheet was opened for, so that a re-render on the same tab leaves the sheet where the person moved it. */
@@ -178,6 +199,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     const d = model.drawer;
     if (d) drawer.set(d);
     if ("setPanel" in frame) {
+      // put in the drawer place when it opens, and again if a hosting frame's drawer place was given to another screen meanwhile
+      if (d && open && !shows(frame, drawer.el)) frame.setOverlay(drawer.el, "drawer");
       if (Boolean(d) !== open) {
         open = Boolean(d);
         const active = /** @type {HTMLElement | null} */ (document.activeElement);
@@ -187,7 +210,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
           frame.setOverlay(drawer.el, "drawer");
         } else {
           const lost = !active || active === document.body || drawer.el.contains(active);
-          frame.setOverlay(null);
+          if (shows(frame, drawer.el)) frame.setOverlay(null);
           const back = opener && opener.isConnected && !drawer.el.contains(opener) ? opener : null;
           opener = null;
           if (lost && back) back.focus();
@@ -198,14 +221,14 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       if (d) {
         const tab = d.tab || "Now";
         const view = `${d.agent.name} ${tab}`;
-        if (view !== sheetFor || sheet.content() === null) {
+        if (view !== sheetFor || !shows(frame, drawer.el)) {
           sheetFor = view;
           sheet.open({ el: drawer.el, name: `${d.agent.name}, agent drawer`, kind: sheetKind(tab) });
         }
         if (model.sheet && sheet.position() !== model.sheet) sheet.setPosition(model.sheet);
       } else if (sheetFor) {
         sheetFor = "";
-        sheet.close();
+        if (shows(frame, drawer.el)) sheet.close();
       }
     }
     drawDialog();

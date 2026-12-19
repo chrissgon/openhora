@@ -1,6 +1,8 @@
 // @ts-check
 // The inbox drawer, "Waiting for you" (UB-02): the head, the groups by project, the expanded first decision, the collapsed rows, and the loading and error states.
 // It draws and calls its handlers: it sends nothing, reads nothing and holds nothing. Every word that came from data is set as text.
+// `hosted`, optional: the expanded decision is drawn by an element its caller gives (the live page's decision card, which answers by the exact content it
+// drew) in place of the block's own card, so the block draws no action button of its own there.
 
 import * as format from "../format.js";
 import { syncChildren, keepFocus } from "./children.js";
@@ -56,9 +58,25 @@ function card(item, now, { onAnswer, agentHref, onCollapse, agentLook }) {
 }
 
 /**
- * @param {{ onClose: () => void, onOpenItem: (id: number) => void, onAnswer: (id: number, value: string) => void, onRetry: () => void, agentHref: (agent: string) => string, onCollapse?: (id: number) => void, agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined, id?: string }} handlers
+ * The decision the drawer expands when a caller hosts its own element there: `expandedId` names it (undefined: the first group's first decision; null: none),
+ * whether it carries the block's content or not.
+ * @param {import("./inbox-model.js").InboxGroup[]} groups
+ * @param {number | null | undefined} id
+ * @returns {import("./inbox-model.js").InboxItem | null}
  */
-export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref, onCollapse, agentLook, id }) {
+function hostedTarget(groups, id) {
+  if (id === null || !groups.length) return null;
+  if (id === undefined) return groups[0].items[0];
+  for (const g of groups) for (const item of g.items) if (item.id === id) return item;
+  return null;
+}
+
+/**
+ * `hosted`, optional: given the id of the decision the drawer expands, the element to draw in its place, or null for the block's own card. A decision the
+ * caller hosts is expanded even when it carries no content of the block's.
+ * @param {{ onClose: () => void, onOpenItem: (id: number) => void, onAnswer: (id: number, value: string) => void, onRetry: () => void, agentHref: (agent: string) => string, onCollapse?: (id: number) => void, agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined, id?: string, hosted?: (id: number) => HTMLElement | null }} handlers
+ */
+export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref, onCollapse, agentLook, id, hosted }) {
   const el = h("section", { class: "wb-blk pui-card wb-blk-drawer", role: "region", ...(id ? { id } : {}) });
   el.addEventListener("keydown", (/** @type {{ key: string }} */ event) => { if (event.key === "Escape") onClose(); });
 
@@ -71,7 +89,7 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
 
   /**
    * @param {{ state: "ready" | "loading" | "error", items: import("./inbox-model.js").InboxItem[], chosen: string | null, now: Date, expandedId?: number | null }} model
-   * `expandedId`: undefined expands the first decision when it has content; an id expands that decision; null expands none.
+   * `expandedId`: undefined expands the first decision when it has content (or when the caller hosts it); an id expands that decision; null expands none.
    */
   function set({ state, items, chosen, now, expandedId }) {
     const count = state === "ready" ? items.length : 0;
@@ -93,10 +111,14 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
       body.append(h("p", { class: "wb-blk-empty", text: "Nothing waits for you." }));
     } else {
       const groups = inboxGroups(items, chosen);
-      const expanded = expandedOf(groups, expandedId);
+      let expanded = expandedOf(groups, expandedId);
+      // the caller's element for the expanded decision, in place of the block's card (and its answer buttons)
+      const target = hosted ? hostedTarget(groups, expandedId) : null;
+      const slot = target && hosted ? hosted(target.id) : null;
+      if (slot) expanded = target;
       groups.forEach((group) => {
         body.append(h("div", { class: "wb-blk-group-label", role: "heading", "aria-level": "3", text: group.projectName }));
-        if (expanded && group.items.includes(expanded)) body.append(card(expanded, now, { onAnswer, agentHref, onCollapse, agentLook }));
+        if (expanded && group.items.includes(expanded)) body.append(slot || card(expanded, now, { onAnswer, agentHref, onCollapse, agentLook }));
         const left = group.items.filter((item) => item !== expanded);
         if (!left.length) return;
         body.append(h("ul", { class: "pui-list wb-blk-rows" }, ...left.map((item) => {

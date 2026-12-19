@@ -321,13 +321,19 @@ const mode = modeSection({ mode: "autonomous", description: "d", narrower: ["mil
   ended: [{ name: "docs-posts", how: "expired", date: "2 Nov" }] }, H);
 mode.querySelectorAll(".wb-blk-agd-mode").forEach((b) => b.click());
 const models = [{ id: "example-model-c", band: "needs a test", cost: "$0.01" }];
-const consent = modelSection({ fixed: "example-model-a", chosen: "example-model-c", models, consent: { model: "example-model-c", command: "openhora give-consent ada --model example-model-c" } }, H);
+const WARNING = "Each run of this agent on its fixed model <b>is</b> recorded as autonomy by consent.";
+const given = { model: "example-model-c", command: "openhora give-consent ada --model example-model-c", warning: WARNING };
+const consent = modelSection({ fixed: "example-model-a", chosen: "example-model-c", models, consent: { ...given, button: true } }, H);
 consent.querySelectorAll("button").filter((b) => b.textContent === "I consent")[0].click();
 (consent.querySelectorAll("input")[0].listeners.change || []).forEach((fn) => fn({}));
+const noButton = modelSection({ fixed: "example-model-a", chosen: "example-model-c", models, consent: { ...given, button: false } }, H);
+const drawn = (section) => ({ notes: section.querySelectorAll(".wb-blk-note-text").map((n) => n.textContent), buttons: section.querySelectorAll("button").map((b) => b.textContent),
+  command: section.textContent.includes("openhora give-consent ada --model example-model-c") });
+const consentDrawn = { withButton: drawn(consent), without: drawn(noButton) };
 const settings = { mode: mode.textContent, ended: [mode.querySelector("details").open || "open" in mode.querySelector("details").attrs, mode.querySelector(".wb-blk-agd-ended-row").attrs["aria-label"]],
   group: mode.querySelector("[role]").attrs.role, consent: consent.textContent, radios: consent.querySelectorAll("input").map((i) => [i.attrs["aria-label"], "checked" in i.attrs]),
   auto: modelSection({ fixed: "auto", chosen: "auto", models }, H).textContent, autonomyAuto: autonomySection({ onAuto: true, holders: "The terminal", project: "Northwind site" }, H).textContent,
-  noEstimate: autonomySection({ holders: "The terminal", project: "Northwind site" }, H).textContent, calls: calls.slice() };
+  noEstimate: autonomySection({ holders: "The terminal", project: "Northwind site" }, H).textContent, calls: calls.slice(), consentDrawn };
 console.log(JSON.stringify({ copied, back, failed, dialogs, memory, profile, fills, settings }));
 """
 
@@ -366,7 +372,13 @@ def test_the_command_block_the_dialogs_and_the_sections(tmp_path):
                   "Ended1", "Standing approvals this agent no longer holds", "expired · 2 Nov"):
         assert words in s["mode"], words
     assert s["ended"] == [False, "Ended standing approval docs-posts"], "Ended is closed by default"
-    assert "Runs of this agent on example-model-c, of a skill not proven on it, are released without a review by you." in s["consent"] and "I consent" in s["consent"]
+    # the Model section draws the warning it is given, verbatim and as text, and no sentence of its own (H-1: the consent covers the text the person read)
+    warning = "Each run of this agent on its fixed model <b>is</b> recorded as autonomy by consent."
+    c = s["consentDrawn"]
+    assert c["withButton"]["notes"] == [warning] and "I consent" in c["withButton"]["buttons"] and c["withButton"]["command"]
+    assert "Runs of this agent on example-model-c" not in s["consent"] and "I consent" in s["consent"]
+    # where the page cannot hash what it drew (no crypto.subtle), the block draws no consent button, only the command
+    assert c["without"]["notes"] == [warning] and "I consent" not in c["without"]["buttons"] and c["without"]["command"]
     assert s["radios"] == [["auto", False], ["default, auto", False], ["example-model-c", True]]
     assert "Consent does not apply to an agent on auto: only proof releases its plans." in s["auto"] and "I consent" not in s["auto"]
     assert s["autonomyAuto"].startswith("Autonomous workConsent does not apply to an agent on auto") and "Open the holders table" in s["autonomyAuto"]

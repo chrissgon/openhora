@@ -64,6 +64,7 @@ const CAPTIONS = {
   "ub-19/replay": "A replay on: the sheet’s collapsed line is the mini player, with the handle on top (UB-12b’s markup): play or pause, “previous change” and “next change” joined in a group, the replay’s time (“Replay HH:MM”), “Back to live” at the right end, and the progress line; the “Replay 09:30” badge stands over the world. A tap outside its buttons opens the sheet on its Replay tab",
   "ub-19/gate": "The entry gate on the phone (SCREEN-1, LAN page): before any route opens, the pairing sheet of UB-09b in place, with the owl beside “Pair this phone” (phone REQ-56), one column on the ground: the check code, its two statements as a bulleted list, then the code and label fields; no icon bar, no world. Enter sends",
   "ub-19/landscape": "Landscape (800 by 360 px, still 899 px or less): the same phone layout, the sheet opening collapsed (phone EDGE-32); the icon bar spans the width and the spend-today button spans it",
+  "ub-19/inbox-hosted": "The inbox at full on the live page: the expanded decision is the decision card itself (UB-15), put by the page in place of the drawer’s own card, so an answer sends the hash bound to the content the card drew; the drawer draws no answer button of its own there, and the other decisions stay rows",
 };
 
 /** The states, in the boards' order. */
@@ -82,8 +83,9 @@ const LINE_TEXT = "UB-05 · the feed’s closed line: the Feed, Team and Replay 
 const LINE = (text = LINE_TEXT, name = "Feed") => ({ el: slot(text, "is-line"), name });
 const FEED = () => ({ el: slot("UB-05 · the feed with its history by day", "is-fill"), name: "Feed" });
 
-function inboxDrawer(model) {
-  const inbox = createInbox({ onClose: none, onOpenItem: none, onAnswer: none, onRetry: none, agentHref: () => "#", agentLook: (agent) => LOOKS[agent] });
+/** The inbox drawer with `model`; `hosted`, when given, puts the caller's element in place of the expanded decision's card (the live page's decision card). */
+function inboxDrawer(model, hosted = undefined) {
+  const inbox = createInbox({ onClose: none, onOpenItem: none, onAnswer: none, onRetry: none, agentHref: () => "#", agentLook: (agent) => LOOKS[agent], ...(hosted ? { hosted } : {}) });
   inbox.set({ chosen: INBOX.chosen, now: new Date(INBOX.now), items: [], ...model });
   return inbox.el;
 }
@@ -194,6 +196,9 @@ function draw(col) {
     cell("ub-19/replay", frame({ lineText: "UB-12b · the mini player: play or pause, previous change and next change, Replay 09:30, Back to live, the progress line", world: "World · the replay at 09:30, its badge over the world (stand-in)" })),
     cell("ub-19/gate", gate("UB-09b · the pairing sheet: the owl beside “Pair this phone”, the check code, its two statements, the code and label fields")),
     cell("ub-19/landscape", frame({ land: true })),
+    cell("ub-19/inbox-hosted", frame({ open: { el: inboxDrawer({ state: "ready", items: INBOX.items },
+      () => slot("UB-15 · the decision card of the expanded decision, its exact content, the note and its answer words, put in place by the page", "is-fill")),
+    name: "Waiting for you", kind: "list" } })),
   );
   col.append(grid);
 }

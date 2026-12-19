@@ -223,18 +223,25 @@ export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLoo
   /** @type {{ drawer: boolean, follow: boolean }} */
   const placed = { drawer: false, follow: false };
 
+  /** The screens hosted in this frame that hear the sheet go down (`onSheetClose`), in the order they asked. @type {Set<() => void>} */
+  const closeHooks = new Set();
   const wired = opens ? {
     onList() { press(opened === "list" ? "none" : "list"); if (phone.onList) phone.onList(); },
     onSpend() { press(opened === "spend" ? "none" : "spend"); if (phone.onSpend) phone.onSpend(); },
-    // the sheet went back to its line (Close, Escape, the arrow down or a drag): the meters it held are closed
-    onSheetClose() { if (opened === "spend") press("none"); if (phone.onSheetClose) phone.onSheetClose(); },
   } : {};
+  // the sheet went back to its line (Close, Escape, the arrow down or a drag): the meters it held are closed, then the caller's handler hears it, then every
+  // screen hosted in the frame
+  function sheetClosed() {
+    if (opens && opened === "spend") press("none");
+    if (phone.onSheetClose) phone.onSheetClose();
+    for (const hook of [...closeHooks]) hook();
+  }
   // the world is lifted while the sheet stands at half, and set down again at its line or at full (where the sheet covers it)
   const lifted = lift > 0 ? {
     /** @param {"collapsed" | "half" | "full"} position */
     onSheetPosition(position) { el.classList.toggle("is-lifted", position === "half"); if (phone.onSheetPosition) phone.onSheetPosition(position); },
   } : {};
-  const shell = createPhoneShell({ ...phoneHandlers(), ...phone, ...wired, ...lifted });
+  const shell = createPhoneShell({ ...phoneHandlers(), ...phone, ...wired, ...lifted, onSheetClose: sheetClosed });
   const follow = on("follow") ? createFollowBar({ ...followHandlers(agentLook), ...handlers.follow }) : null;
   // on the phone the list's handle closes the drawer
   const listWired = opens ? { onToggleList() { press("none"); if (listOwn.onToggleList) listOwn.onToggleList(); } } : {};
@@ -331,5 +338,56 @@ export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLoo
     draw();
   }
 
-  return { el, world, shell, follow, list, rail, toasts, panel, overlay: overlay.el, setOverlay: overlay.set, setPhone, showFollow, open, opened: () => opened, meters };
+  /**
+   * The hook of a screen hosted in this frame (one that did not build it, so gave it no handler): `hook` is called each time the sheet goes back to its
+   * line, however it got there (Close, Escape, the handle, a drag, or `shell.sheet.close()`), after the frame's own handler. Returns what takes the hook away.
+   * @param {() => void} hook
+   * @returns {() => void}
+   */
+  function onSheetClose(hook) {
+    closeHooks.add(hook);
+    return () => { closeHooks.delete(hook); };
+  }
+
+  return { el, world, shell, follow, list, rail, toasts, panel, overlay: overlay.el, setOverlay: overlay.set, setPhone, showFollow, open, opened: () => opened, meters,
+    onSheetClose };
+}
+
+/**
+ * The backdrop of a screen that builds its own frame: the one given, or an error that says it is missing (a screen given a frame needs none).
+ * @param {Backdrop | undefined} backdrop
+ * @returns {Backdrop}
+ */
+export function backdropOf(backdrop) {
+  if (!backdrop) throw new Error("a screen that builds its own frame needs a backdrop");
+  return backdrop;
+}
+
+/**
+ * A frame a screen stands in: the one it builds, or the host's it is given (`createScreen({ frame })`, decision D-2 of the interface plan).
+ * @typedef {ReturnType<typeof createDesktopFrame> | ReturnType<typeof createPhoneFrame>} Frame
+ */
+
+/**
+ * Whether `node` is what `frame` shows now over its world: in the overlay slot on a computer, in the sheet on the phone. A screen hosted in a frame it did
+ * not build takes away only what it put there, never what another screen opened since.
+ * @param {Frame} frame
+ * @param {HTMLElement} node
+ */
+export function shows(frame, node) {
+  if ("shell" in frame) {
+    const content = frame.shell.sheet.content();
+    return Boolean(content && content.el === node);
+  }
+  return frame.overlay.children[0] === node;
+}
+
+/**
+ * Whether `node` was the last thing the phone frame's sheet held: true while it holds it, and still true just after the sheet went down with it, until
+ * another content is opened in the sheet. A hosted screen's sheet hook asks it, so that the sheet going down with another screen's content tells it nothing.
+ * @param {ReturnType<typeof createPhoneFrame>} frame
+ * @param {HTMLElement} node
+ */
+export function heldLast(frame, node) {
+  return frame.shell.sheet.el.contains(node);
 }

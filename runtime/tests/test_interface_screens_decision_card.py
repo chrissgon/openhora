@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
-from test_interface_screens import DEMO
+from test_interface_screens import DEMO, check_hosted, hosted
 
 CSS = INTERFACE / "css" / "screens.css"
 PUBLISH = "Telegram · Northwind channel\nThe pricing page is live: three plans, one clear price list. northwind.example/pricing"
@@ -266,3 +266,13 @@ def test_the_screen_module_keeps_the_screens_rules():
     assert "createDecisionCard" in text and "createDesktopFrame" in text and "createPhoneFrame" in text, "it composes the card and the frames"
     for word in ("wb-blk", "fetch(", "api.js", "transport.js", "token.js", "localStorage"):
         assert word not in text, word
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-1) ------------------------------------------
+
+
+@needs_node
+def test_given_a_frame_the_screen_builds_none_and_stands_in_its_overlay_or_sheet(tmp_path):
+    out = hosted(tmp_path, "decision_card", 'import { EFFECT } from "@DEMO@/screen-decision_card.js";', '{ card: EFFECT }', '{ card: null }', "s.card.el",
+                 '{ card: { onClose: () => calls.push("close") } }')
+    check_hosted(out, phone_place="full")

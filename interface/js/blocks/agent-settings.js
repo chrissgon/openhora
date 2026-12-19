@@ -6,7 +6,7 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { section, badge, commandBlock, labelledCommand, kv, muted, reading, linkRow } from "./agent-parts.js";
 import { note } from "./dialog.js";
-import { BAND_TONES, approvalLine, consentWarning, chainsSentence } from "./agent-model.js";
+import { BAND_TONES, approvalLine, chainsSentence } from "./agent-model.js";
 
 /** @typedef {import("./agent-parts.js").HrefOf} HrefOf */
 /**
@@ -14,7 +14,10 @@ import { BAND_TONES, approvalLine, consentWarning, chainsSentence } from "./agen
  * @typedef {{ name: string, how: string, date: string }} Ended
  * @typedef {{ mode: string, description: string, narrower: string[], wider: { mode: string, command: string }[], approvals: Approval[], approveCommand?: string, ended: Ended[], endedOpen?: boolean }} ModeData
  * @typedef {{ id: string, band: string, cost: string, recommended?: boolean }} ModelRow
- * @typedef {{ fixed: string, chosen: string, models: ModelRow[], consent?: { model: string, command: string } }} ModelData
+ * The consent a model choice needs (agents REQ-31, REQ-32): `warning` is the service's own warning, drawn verbatim and never a sentence of the block's, since
+ * the consent covers the text the person read; `button` false draws no "I consent" button, only the command (a page that cannot hash the warning it drew).
+ * @typedef {{ model: string, command: string, warning: string, button: boolean }} ConsentData
+ * @typedef {{ fixed: string, chosen: string, models: ModelRow[], consent?: ConsentData }} ModelData
  * @typedef {{ onAuto?: boolean, estimate?: { cost: string, prices: string, reviewer: string, tiebreaker: string, rounds: number, skills: string, command: string },
  *   peer?: { on: boolean, command: string }, holders: string, project: string }} AutonomyData
  * @typedef {{ onMode: (mode: string) => void, onModel: (id: string) => void, onConsent: () => void, onCopy: (text: string) => boolean | Promise<boolean>, href: HrefOf }} SettingsHandlers
@@ -91,9 +94,13 @@ export function modelSection(model, handlers) {
   const parts = [kv([["Fixed model", model.fixed, true]]), h("div", { class: "wb-blk-agd-models", role: "radiogroup", "aria-label": "Model" }, ...rows)];
   if (model.chosen === "auto") parts.push(muted("Consent does not apply to an agent on auto: only proof releases its plans."));
   else if (model.consent) {
-    const consent = h("button", { class: "pui-btn pui-solid pui-theme wb-blk-agd-wide", type: "button", text: "I consent" });
-    consent.addEventListener("click", () => handlers.onConsent());
-    parts.push(note("warn", consentWarning(model.consent.model)), consent, commandBlock(model.consent.command, handlers.onCopy));
+    parts.push(note("warn", model.consent.warning));
+    if (model.consent.button) {
+      const consent = h("button", { class: "pui-btn pui-solid pui-theme wb-blk-agd-wide", type: "button", text: "I consent" });
+      consent.addEventListener("click", () => handlers.onConsent());
+      parts.push(consent);
+    }
+    parts.push(commandBlock(model.consent.command, handlers.onCopy));
   } else parts.push(muted("A model you name runs even where it has no reliable evidence; its deliveries then wait for you. auto picks the cheapest model with proof."));
   return section("Model", parts);
 }

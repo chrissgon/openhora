@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
-from test_interface_screens import DEMO
+from test_interface_screens import DEMO, check_hosted, hosted
 
 CSS = INTERFACE / "css" / "screens.css"
 
@@ -325,3 +325,13 @@ def test_the_section_holds_one_line_rules_in_the_screens_namespace_with_tokens_o
             assert ".wb-scr-24" in selector, f"{selector.strip()!r} is not in the screen's namespace"
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(", line), f"a colour literal: {line!r}"
         assert ".wb-blk" not in line
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-1) ------------------------------------------
+
+
+@needs_node
+def test_given_a_frame_the_screen_builds_none_and_stands_in_its_overlay_or_sheet(tmp_path):
+    out = hosted(tmp_path, "setup_guide", 'import { PARTS, LANE } from "@DEMO@/screen-setup_guide-data.js";', '{ guide: { state: "ready", parts: PARTS, lane: LANE } }', '{ guide: null }', "s.guide.el",
+                 '{ guide: { onClose: () => calls.push("close") } }')
+    check_hosted(out)

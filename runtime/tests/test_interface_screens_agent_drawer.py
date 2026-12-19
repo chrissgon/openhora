@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
-from test_interface_screens import DEMO
+from test_interface_screens import DEMO, check_hosted, hosted
 
 CSS = INTERFACE / "css" / "screens.css"
 
@@ -299,3 +299,37 @@ def test_the_screen_module_composes_blocks_and_names_none_of_their_classes():
     assert 'from "../blocks/agent-drawer.js"' in text and 'from "./frame.js"' in text
     demo = (DEMO / "screen-agent_drawer.js").read_text(encoding="utf-8") + (DEMO / "screen-agent_drawer-data.js").read_text(encoding="utf-8")
     assert not re.findall(r"https?://", demo), "the demo names no host"
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-1) ------------------------------------------
+
+
+@needs_node
+def test_given_a_frame_the_screen_builds_none_and_stands_in_its_overlay_or_sheet(tmp_path):
+    out = hosted(tmp_path, "agent_drawer", 'import { adaDrawer } from "@DEMO@/screen-agent_drawer-data.js";', '{ drawer: adaDrawer("Now") }', '{ drawer: null }', "s.drawer.el",
+                 '{ drawer: { onClose: () => calls.push("close") } }')
+    check_hosted(out)
+
+
+@needs_node
+def test_in_a_host_frame_the_erase_dialog_dims_that_frame_while_it_is_open(tmp_path):
+    out = run_node(tmp_path, r"""
+import "@FAKE@";
+import { createDesktopFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/agent_drawer.js";
+import { adaDrawer, CHAT_MEMORIES } from "@DEMO@/screen-agent_drawer-data.js";
+const frame = createDesktopFrame({ backdrop: () => document.createElement("div") });
+const erased = [];
+const s = createScreen({ frame, handlers: { onErase: (dialog, also) => erased.push([dialog.kind, also]) } });
+const layers = () => frame.el.querySelectorAll(".wb-scr-04-dialog");
+s.set({ drawer: adaDrawer("Profile"), chatMemories: CHAT_MEMORIES });
+const before = layers().length;
+s.set({ drawer: adaDrawer("Profile"), chatMemories: CHAT_MEMORIES, dialog: { kind: "chat", memories: CHAT_MEMORIES } });
+const open = layers().map((l) => [l.hidden, l.querySelector("h2") ? l.querySelector("h2").textContent : null]);
+const drawerStays = frame.overlay.children[0] === s.drawer.el;
+s.set({ drawer: adaDrawer("Profile"), chatMemories: CHAT_MEMORIES, dialog: null });
+console.log(JSON.stringify({ before, open, drawerStays, after: layers().length, lastChild: frame.el.children[frame.el.children.length - 1].attrs.class }));
+""".replace("@DEMO@", DEMO.as_uri()))
+    assert out["before"] == 0, "no layer is put in the host's frame before a dialog opens"
+    assert out["open"] == [[False, "Erase the chat with Ada"]] and out["drawerStays"], "the dialog dims the host's frame, over the drawer it leaves in place"
+    assert out["after"] == 0 and out["lastChild"] == "wb-scr-overlay is-drawer", "closed, the layer leaves the host's frame as it was"

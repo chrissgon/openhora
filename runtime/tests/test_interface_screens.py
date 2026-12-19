@@ -255,6 +255,59 @@ def test_the_frames_options_lift_the_world_lay_out_the_list_and_pass_the_live_ra
     assert "/min" not in out["noLive"]
 
 
+HOOK = r"""
+import "@FAKE@";
+import { createDesktopFrame, createPhoneFrame, shows, heldLast, backdropOf } from "@JS@/screens/frame.js";
+import { CHROME, agentLook } from "@DEMO@/screens-data.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const said = [];
+const phone = createPhoneFrame({ backdrop, agentLook, handlers: { phone: { onSheetClose: () => said.push("handler") } } });
+const off = phone.onSheetClose(() => said.push("hook a"));
+phone.onSheetClose(() => said.push("hook b"));
+const sheet = phone.shell.sheet;
+const mine = document.createElement("div"), theirs = document.createElement("div");
+sheet.open({ el: mine, name: "Mine", kind: "panel" });
+const open = { shows: shows(phone, mine), other: shows(phone, theirs), held: heldLast(phone, mine) };
+sheet.close();
+const closed = { said: said.slice(), shows: shows(phone, mine), held: heldLast(phone, mine) };
+said.length = 0;
+sheet.open({ el: mine, name: "Mine", kind: "panel" });
+sheet.open({ el: theirs, name: "Theirs", kind: "panel" });
+const replaced = { mine: heldLast(phone, mine), theirs: heldLast(phone, theirs) };
+off();
+sheet.setPosition("collapsed");
+const afterOff = said.slice();
+said.length = 0;
+const opens = createPhoneFrame({ backdrop, agentLook, opens: true });
+opens.onSheetClose(() => said.push(`hook ${opens.opened()}`));
+opens.setPhone(CHROME.phone);
+opens.open("spend");
+opens.shell.sheet.close();
+const desk = createDesktopFrame({ backdrop, agentLook });
+const node = document.createElement("section");
+desk.setOverlay(node, "drawer");
+const deskShows = [shows(desk, node), shows(desk, theirs)];
+desk.setOverlay(null);
+deskShows.push(shows(desk, node));
+let missing = "";
+try { backdropOf(undefined); } catch (error) { missing = error.message; }
+console.log(JSON.stringify({ open, closed, replaced, afterOff, meters: said.slice(), deskShows, missing, same: backdropOf(backdrop) === backdrop }));
+"""
+
+
+@needs_node
+def test_the_phone_frame_tells_its_hosted_screens_when_the_sheet_goes_down(tmp_path):
+    out = node(tmp_path, HOOK)
+    assert out["open"] == {"shows": True, "other": False, "held": True}
+    assert out["closed"]["said"] == ["handler", "hook a", "hook b"], "the frame's own handler first, then every hook in the order they asked (H-1)"
+    assert out["closed"]["shows"] is False and out["closed"]["held"] is True, "just after the sheet went down, it still says what it held last"
+    assert out["replaced"] == {"mine": False, "theirs": True}, "once another content is opened, the first is no longer what the sheet held"
+    assert out["afterOff"] == ["handler", "hook b"], "a hook taken away hears nothing more"
+    assert out["meters"] == ["hook none"], "with `opens`, the meters the sheet held are closed before the hooks hear it"
+    assert out["deskShows"] == [True, False, False], "on a computer, `shows` reads the overlay slot"
+    assert out["missing"] == "a screen that builds its own frame needs a backdrop" and out["same"]
+
+
 PANEL_FOCUS = r"""
 import "@FAKE@";
 import { createScreen } from "@JS@/screens/@SLUG@.js";
@@ -299,6 +352,63 @@ def check_panel_focus(out: dict) -> None:
         assert o["redrawn"], f"{layout}: a redraw of the open panel keeps the focus in it"
     assert out["desk"]["back"], "closed on a computer, the panel gives the focus back to what opened it"
     assert out["phone"]["grip"], "closed on the phone, the focus stands on the sheet's handle"
+
+
+HOSTED = r"""
+import "@FAKE@";
+import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/@SLUG@.js";
+@IMPORT@
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const OPEN = () => (@OPEN@), CLOSED = () => (@CLOSED@);
+const out = {};
+for (const layout of ["desk", "phone"]) {
+  const frame = layout === "desk" ? createDesktopFrame({ backdrop }) : createPhoneFrame({ backdrop });
+  const calls = [];
+  const s = createScreen({ frame, handlers: @HANDLERS@ });
+  const content = () => @CONTENT@;
+  const holding = () => (layout === "desk" ? frame.overlay.children[0] || null : (frame.shell.sheet.content() || { el: null }).el);
+  const nested = frame.el.querySelectorAll(".wb-scr-desk").length + frame.el.querySelectorAll(".wb-scr-phone").length;
+  s.set(OPEN());
+  const placed = { holds: holding() === content(), place: layout === "desk" ? frame.overlay.attrs.class : frame.shell.sheet.position(), calls: calls.slice() };
+  // another screen of the host takes the place: the sheet going down with its content and a closed model leave it alone
+  const other = document.createElement("section");
+  const putOther = () => (layout === "desk" ? frame.setOverlay(other, "drawer") : frame.shell.sheet.open({ el: other, name: "Other", kind: "panel" }));
+  putOther();
+  if (layout === "phone") frame.shell.sheet.close();
+  const othersClose = calls.slice();
+  putOther();
+  s.set(CLOSED());
+  const kept = holding() === other;
+  // opened again, then closed by the person: the caller hears it once
+  s.set(OPEN());
+  const again = holding() === content();
+  if (layout === "phone") frame.shell.sheet.close();
+  else content().querySelectorAll("button").find((b) => b.attrs["aria-label"] === "Close" || b.textContent === "Close").click();
+  out[layout] = { same: s.frame === frame && s.el === frame.el, nested, placed, othersClose, kept, again, closed: calls.slice(), empty: holding() === null };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+def hosted(tmp_path, slug: str, imports: str, opened: str, closed: str, content: str, handlers: str) -> dict:
+    """Build a screen in a frame it is given (decision D-2 of the interface plan, package H-1) on a computer and on the phone, and report what it did."""
+    body = HOSTED
+    for key, value in (("@SLUG@", slug), ("@IMPORT@", imports), ("@OPEN@", opened), ("@CLOSED@", closed), ("@CONTENT@", content), ("@HANDLERS@", handlers)):
+        body = body.replace(key, value)
+    return node(tmp_path, body)
+
+
+def check_hosted(out: dict, desk_place: str = "wb-scr-overlay is-drawer", phone_place: str = "half") -> None:
+    """Given a frame, the screen builds no second one, stands in its overlay or sheet, takes away only what it put there, and tells the caller once."""
+    for layout, place in (("desk", desk_place), ("phone", phone_place)):
+        o = out[layout]
+        assert o["same"] and o["nested"] == 0, f"{layout}: given a frame, the screen builds none and returns the frame it was given"
+        assert o["placed"]["holds"] and o["placed"]["place"] == place, f"{layout}: the content stands in the frame's overlay or sheet"
+        assert o["placed"]["calls"] == [] and o["othersClose"] == [], f"{layout}: the sheet going down with another screen's content tells this one nothing"
+        assert o["kept"], f"{layout}: a closed model takes away only what this screen put there, never another screen's content"
+        assert o["again"], f"{layout}: opened again, it stands in its place again"
+        assert o["closed"] == ["close"] and o["empty"], f"{layout}: closed by the person, the place is empty and the caller hears it once"
 
 
 # --- the stylesheet --------------------------------------------------------------------------------------------------------------

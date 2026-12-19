@@ -105,11 +105,6 @@ export function approvalLine(approval) {
   return `${approval.bounds} · expires ${approval.expires} · ${approval.actions} actions today`;
 }
 
-/** The warning of a model choice that needs a consent (agents REQ-31). @param {string} model */
-export function consentWarning(model) {
-  return `Runs of this agent on ${model}, of a skill not proven on it, are released without a review by you. Each is recorded as autonomy by consent, never as proven.`;
-}
-
 /** The agent-chains sentence of Autonomous work. @param {string} holders @param {string} project */
 export function chainsSentence(holders, project) {
   return `${holders} hold agent-chains in ${project}. Plans are released only in chains whose starter holds it, and external effects still need the approval of their exact content.`;

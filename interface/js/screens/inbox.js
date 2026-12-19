@@ -5,8 +5,12 @@
 // at full, under the icon bar; the board draws no follow bar, no agents' row and no toasts there. The screen composes the frame and the drawer and adds
 // nothing of its own: the decisions come in through `set`, and what the person does goes out through the handlers (Close, a row, the answer buttons, the
 // agent's link, Try again); the screen sends nothing.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the drawer stands in that frame's drawer place
+// or sheet, the frame's handlers stay the host's (its inbox icon included, which the host wires to the route), and the screen takes away only the drawer it
+// put there. The host may put an element of its own in place of the expanded decision's card (`handlers.inbox.hosted`, the inbox block's option): the
+// live page puts the decision card there, so that an answer sends the hash bound to what was drawn.
 
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast } from "./frame.js";
 import { createInbox } from "../blocks/inbox.js";
 
 /**
@@ -14,6 +18,7 @@ import { createInbox } from "../blocks/inbox.js";
  * @typedef {import("./frame.js").Layout} Layout
  * @typedef {import("./frame.js").LookOf} LookOf
  * @typedef {import("./frame.js").FrameHandlers} FrameHandlers
+ * @typedef {import("./frame.js").Frame} Frame
  * @typedef {import("../blocks/inbox-model.js").InboxItem} InboxItem
  * @typedef {Parameters<ReturnType<typeof createInbox>["set"]>[0]} InboxModel
  */
@@ -30,9 +35,10 @@ import { createInbox } from "../blocks/inbox.js";
  * opens that decision's card, SCREEN-5); `onAnswer` for the expanded card's buttons; `onRetry` for Try again; `agentHref` gives the agent's link (SCREEN-4).
  * The top bar's model is the caller's, so the caller keeps its inbox icon true to the drawer: in `onOpen` it sets the top bar again with `inboxOpen: true`
  * (and then this screen's `set` with `open: true`), and in `onClose` with `inboxOpen: false`, so the icon's aria-expanded follows the drawer. On the phone
- * the same goes for the icon bar's inbox icon, through the phone model's `inboxOpen` (`frame.setPhone` or the shell's `set`).
+ * the same goes for the icon bar's inbox icon, through the phone model's `inboxOpen` (`frame.setPhone` or the shell's `set`). `hosted` is passed to the
+ * inbox block as it is: given an id, the element to draw in place of that expanded decision's card, or null for the block's own card.
  * @typedef {{ onOpen?: () => void, onClose?: () => void, onOpenItem?: (id: number) => void, onAnswer?: (id: number, value: string) => void, onRetry?: () => void,
- *   onCollapse?: (id: number) => void, agentHref?: (agent: string) => string }} InboxHandlers
+ *   onCollapse?: (id: number) => void, agentHref?: (agent: string) => string, hosted?: (id: number) => HTMLElement | null }} InboxHandlers
  */
 
 /** @typedef {{ frame?: FrameHandlers, inbox?: InboxHandlers }} InboxScreenHandlers */
@@ -41,10 +47,12 @@ const none = () => {};
 let made = 0;
 
 /**
- * @param {{ layout: Layout, backdrop: Backdrop, handlers?: InboxScreenHandlers, agentLook?: LookOf }} options
+ * `frame`, when given, is the host's frame the drawer opens in (its layout is the frame's; `backdrop` and `handlers.frame` are then not used, and the host
+ * wires its own inbox icon); without it the screen builds its own over `backdrop`.
+ * @param {{ layout?: Layout, backdrop?: Backdrop, handlers?: InboxScreenHandlers, agentLook?: LookOf, frame?: Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
-  const phone = layout === "phone";
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
+  const phone = host ? "shell" in host : layout === "phone";
   const frameHandlers = handlers.frame || {};
   const own = handlers.inbox || {};
   // the drawer's id, so that the top bar's inbox icon names what it opens (aria-controls); one per screen made, since a page may draw several
@@ -69,25 +77,25 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     if (open) hide(); else (own.onOpen || none)();
   }
 
-  const mobile = phone ? createPhoneFrame({
-    backdrop, agentLook, parts: { follow: false, rail: false, toasts: false },
-    handlers: { ...frameHandlers, phone: { ...frameHandlers.phone, onInbox: icon, onSheetClose() {
-      closed();
-      if (frameHandlers.phone && frameHandlers.phone.onSheetClose) frameHandlers.phone.onSheetClose();
-    } } },
-  }) : null;
-  const desk = phone ? null : createDesktopFrame({ backdrop, agentLook, handlers: { ...frameHandlers, top: { ...frameHandlers.top, onInbox: icon, inboxControls: id } } });
+  const built = host || (phone ? createPhoneFrame({
+    backdrop: backdropOf(backdrop), agentLook, parts: { follow: false, rail: false, toasts: false },
+    handlers: { ...frameHandlers, phone: { ...frameHandlers.phone, onInbox: icon } },
+  }) : createDesktopFrame({ backdrop: backdropOf(backdrop), agentLook, handlers: { ...frameHandlers, top: { ...frameHandlers.top, onInbox: icon, inboxControls: id } } }));
+  const mobile = "shell" in built ? built : null;
+  const desk = "shell" in built ? null : built;
 
   const inbox = createInbox({
     onOpenItem: own.onOpenItem || none, onAnswer: own.onAnswer || none, onRetry: own.onRetry || none, agentHref: own.agentHref || (() => "#"),
-    ...(own.onCollapse ? { onCollapse: own.onCollapse } : {}), agentLook, id,
+    ...(own.onCollapse ? { onCollapse: own.onCollapse } : {}), ...(own.hosted ? { hosted: own.hosted } : {}), agentLook, id,
     onClose() { hide(); },
   });
+  // the sheet went down (its handle, a drag, Escape, or Close below): the caller hears it once, when it held this drawer
+  if (mobile) mobile.onSheetClose(() => { if (heldLast(mobile, inbox.el)) closed(); });
 
   function hide() {
     if (!open) return;
-    if (mobile) mobile.shell.sheet.close();   // the sheet's onSheetClose tells the caller
-    if (desk) {
+    if (mobile && shows(mobile, inbox.el)) mobile.shell.sheet.close();   // the sheet's hook tells the caller
+    if (desk && shows(desk, inbox.el)) {
       // the focus was in the drawer, or nowhere: it goes back to what opened the drawer, or to the inbox icon, never to the page's body
       const active = /** @type {HTMLElement | null} */ (document.activeElement);
       const lost = !active || active === document.body || inbox.el.contains(active);
@@ -101,14 +109,15 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   }
 
   function show() {
-    if (open) return;
-    open = true;
-    if (mobile) mobile.shell.sheet.open({ el: inbox.el, name: "Waiting for you", kind: "list" });
-    if (desk) {
+    // put in its place when it opens, and again if a hosting frame's place was given to another screen meanwhile
+    if (open && (mobile ? shows(mobile, inbox.el) : shows(/** @type {NonNullable<typeof desk>} */ (desk), inbox.el))) return;
+    if (desk && !open) {
       const active = /** @type {HTMLElement | null} */ (document.activeElement);
       opener = active && active !== document.body ? active : null;
-      desk.setOverlay(inbox.el, "drawer");
     }
+    open = true;
+    if (mobile) mobile.shell.sheet.open({ el: inbox.el, name: "Waiting for you", kind: "list" });
+    if (desk) desk.setOverlay(inbox.el, "drawer");
   }
 
   /** @param {InboxScreen} model */
@@ -122,6 +131,5 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     }
   }
 
-  const frame = /** @type {ReturnType<typeof createDesktopFrame> | ReturnType<typeof createPhoneFrame>} */ (desk || mobile);
-  return { el: frame.el, set, frame, inbox };
+  return { el: built.el, set, frame: built, inbox, id };
 }

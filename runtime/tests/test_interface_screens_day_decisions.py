@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
-from test_interface_screens import DEMO
+from test_interface_screens import DEMO, check_hosted, hosted
 
 CSS = INTERFACE / "css" / "screens.css"
 LEAD = "Reviews approved between agents, and the decisions taken under a delegation beyond the first 10 shown in the feed."
@@ -282,3 +282,13 @@ def test_closing_the_day_list_never_leaves_the_focus_on_the_page_body_or_in_a_hi
     assert out["toFeed"]["tab"] and out["toFeed"]["hidden"], "with no opener, the focus goes to the feed's selected tab"
     assert out["phoneClose"] == {"grip": True, "position": "collapsed"}, "Close puts the sheet down and the focus on its handle"
     assert out["phoneEsc"] == {"grip": True, "position": "collapsed"}, "Escape too"
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-1) ------------------------------------------
+
+
+@needs_node
+def test_given_a_frame_the_screen_builds_none_and_stands_in_its_overlay_or_sheet(tmp_path):
+    out = hosted(tmp_path, "day_decisions", 'import { MODEL } from "@DEMO@/screen-day_decisions.js";', 'MODEL', '{ day: null }', "s.list.el",
+                 '{ day: { onClose: () => calls.push("close") } }')
+    check_hosted(out)
