@@ -99,6 +99,7 @@ ASK_NO_POST: No post went out in the past 7 days.
 ASK_POSTS_HEAD: Posts published in the past 7 days:
 ASK_POSTS_MORE: ...and 3 more.
 ASK_POSTS_NUMBERS: For each post, send the numbers the platform shows on it (for example impressions, reactions, comments, shares, clicks), with the post's key.
+ASK_POST_BY_HAND:  (published by hand)
 ASK_POST_LINE: - <post_key> (21/10/2026): https://page.example/p/1
 ASK_REPLY_LINE: Reply to this message with the numbers typed. To send a CSV file or a spreadsheet, send the file first, choose to add it to the project when asked, then reply here.
 ASK_STALE: This question is closed: no answer came in time. Answer the newer question instead.
@@ -513,6 +514,34 @@ GREET_ORGANIZE: - tidy your mailbox (drafts, archive, move, mark, trash), after 
 GREET_OWN_WORDS: - you can ask in your own words, in any of six languages
 GREET_REMIND: - set reminders
 GREET_SEND: - draft and send e-mails, each one only after you approve it
+HANDOVER_COUNT_ONLY: This app gets counts only, so the post is not sent here: take the caption and the image from the project on this computer's page, then reply to this message with the post's address.
+HANDOVER_HEAD: To post by hand: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4.
+HANDOVER_IMAGE: The image of the post above, as a file (3.5 KiB, sha256 <sha12>...).
+HANDOVER_IMAGE_NOT_SENT: The image is not sent here: it is the only free slot. Take it from the project on this computer's page.
+HANDOVER_LATE: Late: this post's slot, 13:00, has passed.
+HANDOVER_NO_TEXT: The post's text could not be read from a short note: take it from the project.
+HANDOVER_PIECE_FAILED: A part of this hand-over could not be sent: take the post from the project on this computer's page.
+HANDOVER_RECORDED: Recorded: ana@mail.example. Its calendar slot is now manual.
+HANDOVER_RECORDED_CALENDAR_UNREADABLE: Recorded: ana@mail.example. The calendar could not be changed: set its slot by hand.
+HANDOVER_RECORDED_KEPT: Recorded: ana@mail.example. Its calendar slot stays pending.
+HANDOVER_RECORDED_NO_ROW: Recorded: ana@mail.example. The calendar has no slot for this post.
+HANDOVER_REFUSED_HOST: That address is not on the platform's own site: open the post in the app and copy its link.
+HANDOVER_REFUSED_NOT_AN_ADDRESS: That is not one address: send only the post's address, as the app's Copy link gives it.
+HANDOVER_REFUSED_NO_FORM: The platform's data file has no form for a post's address, so no address can be recorded.
+HANDOVER_REFUSED_PATH: That address is not a post's address: open the post itself and copy its link.
+HANDOVER_REFUSED_SCHEME: The address must be a secure web address (https).
+HANDOVER_REMIND: No address yet for the post of Wed 21/10/2026 13:00 America/Sao_Paulo on Room 4. If it is published, reply to its hand-over with the post's address.
+HANDOVER_REPLACED: It replaces Wed 21/10/2026 13:00.
+HANDOVER_STEP_CAPTION: 1. Post the caption below.
+HANDOVER_STEP_CAPTION_IMAGE: 1. Post the caption below with the image below.
+HANDOVER_STEP_COMMENT: 2. Post the first comment below as the post's first comment.
+HANDOVER_STEP_REPLY: 3. Reply to this message with the post's address.
+HANDOVER_WHERE_ACCOUNT: social-x, <account_kind>
+HANDOVER_WHY_APP: this app could not take it
+HANDOVER_WHY_CHANGED: it changed after it was attached
+HANDOVER_WHY_MISSING: it is missing from the project
+HANDOVER_WHY_NOT_ATTACHED: this week's image step did not attach it
+HANDOVER_WHY_OTHER_IMAGE: the post names another image than the one attached
 HAND_CHANGED: The newest version of a source for this question is a file you changed by hand: it is read only by a question asked in the terminal. Ask there, or import a new file for the source. Nothing was run.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · file #42
@@ -1344,15 +1373,22 @@ WEEK_SUMMARY_ABSENT_ANALYTICS: The recommendations that precede the week <week_l
 WEEK_SUMMARY_ABSENT_TRENDS: No trend scan was read for the week <week_label>.
 WEEK_SUMMARY_APPROVE: Each post is approved on its own card, before its slot. Nothing is published without it.
 WEEK_SUMMARY_ATTACH_REFUSED: The image of <post> was not attached: <limit> is <found>, allowed <allowed>.
+WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): its hand-over was not sent (this computer was off or asleep).
+WEEK_SUMMARY_EARLIER_UNMARKED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): handed over, and no address came back. If it was published, reply to its hand-over with the address.
+WEEK_SUMMARY_HANDOVER_NOBODY: No chat may receive the hand-overs: a listed sender needs approve-effect-publish.
 WEEK_SUMMARY_HEAD: The week of <week> on social-x: 3 posts.
 WEEK_SUMMARY_IMAGE_NO: no
 WEEK_SUMMARY_IMAGE_YES: yes
+WEEK_SUMMARY_MANUAL_CHOSEN: manual: chosen for social-x.
+WEEK_SUMMARY_MANUAL_NONE: manual: no publisher for social-x.
 WEEK_SUMMARY_NOT_CONFIGURED: The publisher is not set up or its token has expired. Renew it (the provider's auth.py, run by you), then start this step again.
 WEEK_SUMMARY_NO_DAY: no slot
 WEEK_SUMMARY_POST_AFTER_TOKEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. After the token's expiry: no card.
 WEEK_SUMMARY_POST_ALREADY_OPEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Its card from an earlier preparation is still open: no second card.
 WEEK_SUMMARY_POST_CARD: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line> (image: <image>). Its approval card follows.
+WEEK_SUMMARY_POST_HANDOVER: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line> (image: <image>). Handed over here <lead> minutes before its slot, to post by hand.
 WEEK_SUMMARY_POST_LATE: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Its slot has passed or is too near: no card.
+WEEK_SUMMARY_POST_LATE_MANUAL: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Its slot passed more than an hour ago: no hand-over.
 WEEK_SUMMARY_POST_LIMIT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Refused, no card: move the review to Friday has <found> characters, more than <allowed>.
 WEEK_SUMMARY_POST_MISSING: Calendar row 3: no content file yet, so no card.
 WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. No card: the publisher is not ready.
