@@ -41,8 +41,17 @@ const TOASTS = { ...CHROME.toasts, items: [] };
 
 /** @type {import("./screens.js").FramesOf} */
 export function frames({ backdrop }) {
-  const desk = createScreen({ layout: "desk", backdrop, agentLook });
-  dressDesk(/** @type {import("./screens-data.js").DesktopFrame} */ (desk.frame), { top: TOP, toasts: TOASTS });
+  /** @type {import("./screens-data.js").DesktopFrame | null} */
+  let deskFrame = null;
+  // the top bar's inbox icon follows the drawer: open while it stands, closed once it goes (the screen tells, the demo re-sets the top bar)
+  /** @param {boolean} inboxOpen */
+  const icon = (inboxOpen) => { if (deskFrame && deskFrame.top) deskFrame.top.set({ ...TOP, inboxOpen }); };
+  const desk = createScreen({ layout: "desk", backdrop, agentLook, handlers: { inbox: {
+    onOpen() { icon(true); desk.set(model()); },
+    onClose() { icon(false); },
+  } } });
+  deskFrame = /** @type {import("./screens-data.js").DesktopFrame} */ (desk.frame);
+  dressDesk(deskFrame, { top: TOP, toasts: TOASTS });
   desk.set(model());
 
   const phone = createScreen({ layout: "phone", backdrop, agentLook });

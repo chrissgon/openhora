@@ -121,7 +121,8 @@ const card = body.children[0];
 console.log(JSON.stringify({
   shell: frame.shell.el.attrs.class, sheet: sheet.attrs.class, region: sheet.getAttribute("aria-label"), position: frame.shell.sheet.position(),
   grip: sheet.children[0].getAttribute("aria-label"), lineHidden: sheet.children[1].hidden, bodyHidden: body.hidden,
-  card: [card.attrs.class, card.getAttribute("aria-label"), card.children.length], head: card.children[0].attrs.class,
+  card: [card.attrs.class, card.getAttribute("aria-label"), card.getAttribute("role"), card.children.length], head: card.children[0].attrs.class,
+  regions: [sheet, ...body.querySelectorAll("[role=region]")].map((r) => r.getAttribute("aria-label")),
   tabs: tabsOf(card.children[0]), feedColumn: Boolean(card.querySelector("select")), team: teamOf(card),
   zoomInert: "inert" in frame.shell.zoom.attrs, world: frame.world.attrs.class,
   bar: frame.shell.bar.el.textContent.includes("Northwind site"),
@@ -130,7 +131,8 @@ console.log(JSON.stringify({
     assert "is-sheet-full" in out["shell"] and "is-full" in out["sheet"] and out["position"] == "full"
     assert out["region"] == "Team, full" and out["grip"] == "Panel size, full"
     assert out["lineHidden"] and not out["bodyHidden"], "at full the sheet shows what it holds, not its one line"
-    assert out["card"] == ["pui-card wb-scr-07-pcard", "Team", 2] and out["head"] == "pui-card-header wb-scr-07-phead"
+    assert out["card"] == ["pui-card wb-scr-07-pcard", None, None, 2] and out["head"] == "pui-card-header wb-scr-07-phead"
+    assert out["regions"] == ["Team, full", "Team"], "the sheet's region and the team block's: the screen's card adds no third landmark named Team"
     assert out["tabs"] == [["Feed", "false"], ["Team", "true"], ["Replay", "false"]]
     assert not out["feedColumn"], "the phone draws the Team alone, no feed column"
     team = out["team"]

@@ -168,6 +168,9 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   let sheetFor = "";
   // the drawer is put in the overlay once, when it opens: putting it again on every re-render would take the focus out of it
   let open = false;
+  /** On a computer, what held the focus when the drawer opened. */
+  /** @type {HTMLElement | null} */
+  let opener = null;
 
   /** @param {AgentDrawerModel} next */
   function set(next) {
@@ -175,7 +178,21 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     const d = model.drawer;
     if (d) drawer.set(d);
     if ("setPanel" in frame) {
-      if (Boolean(d) !== open) { open = Boolean(d); frame.setOverlay(d ? drawer.el : null, "drawer"); }
+      if (Boolean(d) !== open) {
+        open = Boolean(d);
+        const active = /** @type {HTMLElement | null} */ (document.activeElement);
+        if (open) {
+          // what held the focus when the drawer opened (the rail's avatar, a line's name) is given it back when the drawer closes, never the page's body
+          opener = active && active !== document.body ? active : null;
+          frame.setOverlay(drawer.el, "drawer");
+        } else {
+          const lost = !active || active === document.body || drawer.el.contains(active);
+          frame.setOverlay(null);
+          const back = opener && opener.isConnected && !drawer.el.contains(opener) ? opener : null;
+          opener = null;
+          if (lost && back) back.focus();
+        }
+      }
     } else {
       const sheet = frame.shell.sheet;
       if (d) {

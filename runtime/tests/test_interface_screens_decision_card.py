@@ -178,6 +178,65 @@ def test_on_the_phone_the_card_closes_with_the_sheet(tmp_path):
     assert o["phoneNull"] == {"said": [], "position": "collapsed"}
 
 
+FOCUS = r"""
+import "@FAKE@";
+import { createScreen } from "@JS@/screens/decision_card.js";
+import { EFFECT } from "@DEMO@/screen-decision_card.js";
+const backdrop = () => document.createElement("div");
+const said = [];
+const handlers = { card: { onClose: () => said.push("close") } };
+const key = (node, k) => (node.listeners.keydown || []).forEach((fn) => fn({ key: k, target: node, stopPropagation() {}, preventDefault() {} }));
+
+// a computer: the toast's Answer opened the card; Close and Escape give the focus back to it, never to the page's body
+const desk = createScreen({ layout: "desk", backdrop, handlers });
+const answer = document.createElement("button");
+answer.focus();
+desk.set({ card: EFFECT });
+const close = desk.card.el.querySelector("button[aria-label=Close]");
+close.focus();
+close.click();
+const byClose = document.activeElement === answer;
+answer.focus();
+desk.set({ card: EFFECT });
+desk.card.el.querySelector("button[aria-label=Close]").focus();
+key(desk.card.el, "Escape");
+const byEscape = document.activeElement === answer;
+// the focus was elsewhere when the card went: it stays there
+answer.focus();
+desk.set({ card: EFFECT });
+const elsewhere = document.createElement("button");
+elsewhere.focus();
+desk.set({ card: null });
+const kept = document.activeElement === elsewhere;
+const deskSaid = said.splice(0);
+
+// the phone: the sheet's name follows the decision drawn in the open card, and keeps where the person left the sheet
+const phone = createScreen({ layout: "phone", backdrop, handlers });
+const sheet = phone.frame.shell.sheet;
+phone.set({ card: EFFECT });
+const first = sheet.el.attrs["aria-label"];
+sheet.setPosition("half");
+phone.set({ card: { ...EFFECT, id: 42, kind: "question", agent: { key: "ada", name: "Ada", state: "working" } } });
+const next = { name: sheet.el.attrs["aria-label"], position: sheet.position(), said: said.splice(0) };
+phone.card.el.querySelector("button[aria-label=Close]").click();
+phone.set({ card: EFFECT });
+const again = { name: sheet.el.attrs["aria-label"], position: sheet.position() };
+console.log(JSON.stringify({ byClose, byEscape, kept, deskSaid, first, next, again }));
+"""
+
+
+@needs_node
+def test_closing_the_card_gives_the_focus_back_and_the_phone_sheet_is_named_for_the_card_it_holds(tmp_path):
+    o = node(tmp_path, FOCUS)
+    assert o["byClose"] and o["byEscape"], "Close and Escape give the focus back to what opened the card"
+    assert o["kept"], "a card taken away while the focus is elsewhere leaves the focus where it is"
+    assert o["deskSaid"] == ["close", "close"]
+    assert o["first"] == "Effect from Bruno, Northwind site, full"
+    assert o["next"] == {"name": "Question from Ada, Northwind site, half", "position": "half", "said": []}, (
+        "another decision in the open card renames the sheet, keeps its position and is not a close")
+    assert o["again"] == {"name": "Effect from Bruno, Northwind site, full", "position": "full"}, "after a close the next card opens the sheet again"
+
+
 # --- the stylesheet --------------------------------------------------------------------------------------------------------------
 
 

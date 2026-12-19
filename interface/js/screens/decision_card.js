@@ -42,8 +42,14 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   let open = false;
   /** Set while the screen itself takes the card away (a model with no card), so that the caller is not told of its own act. */
   let quiet = false;
+  /** On the phone, the name the sheet's region was last opened with. */
+  let sheetName = "";
+  /** On a computer, what held the focus when the card opened, given the focus back when it closes. */
+  /** @type {HTMLElement | null} */
+  let opener = null;
 
   function closed() {
+    sheetName = "";   // the sheet dropped the card: the next one opens it again
     if (!open) return;
     open = false;
     if (!quiet) (own.onClose || none)();
@@ -63,17 +69,37 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   function hide() {
     if (!open) return;
     if (mobile) mobile.shell.sheet.close();   // the sheet's onSheetClose tells the caller
-    if (desk) desk.setOverlay(null);
+    if (desk) {
+      // the focus was in the card, or nowhere: it goes back to what opened the card (the toast's Answer, a row of the list), never to the page's body
+      const active = /** @type {HTMLElement | null} */ (document.activeElement);
+      const lost = !active || active === document.body || card.el.contains(active);
+      desk.setOverlay(null);
+      const back = opener && opener.isConnected && !card.el.contains(opener) ? opener : null;
+      opener = null;
+      if (lost && back) back.focus();
+    }
     closed();
   }
 
   /** @param {CardModel} model */
   function show(model) {
     card.set({ ...model, phone });
+    const name = cardName(model.kind, model.agent.name, model.projectName);
     if (!open) {
       open = true;
-      if (mobile) mobile.shell.sheet.open({ el: card.el, name: cardName(model.kind, model.agent.name, model.projectName), kind: "card" });
-      if (desk) desk.setOverlay(card.el, "drawer");
+      if (desk) {
+        const active = /** @type {HTMLElement | null} */ (document.activeElement);
+        opener = active && active !== document.body ? active : null;
+        desk.setOverlay(card.el, "drawer");
+      }
+    }
+    // the sheet's region carries the card's name: opened again when another decision comes into the open card (after Next decision), so the name follows it
+    if (mobile && name !== sheetName) {
+      const sheet = mobile.shell.sheet;
+      const at = sheetName ? sheet.position() : "collapsed";   // where the person left the open card, kept for the next one
+      sheetName = name;
+      sheet.open({ el: card.el, name, kind: "card" });
+      if (at !== "collapsed" && sheet.position() !== at) sheet.setPosition(at);
     }
     // once the card stands in the page, a cut title or project takes its tooltip
     setTimeout(() => card.measure(), 0);

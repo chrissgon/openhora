@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 from test_interface_blocks import INTERFACE, needs_node, run_node
 from test_interface_screens import DEMO
 
@@ -174,11 +176,60 @@ def test_the_controls_do_what_the_board_says(tmp_path):
 def test_the_phone_column_draws_the_feed_states_in_its_one_column(tmp_path):
     states = node(tmp_path, CONTROLS)["states"]
     assert states["loading"]["text"] == "Loading the feed..." and states["loading"]["busy"] == "true"
-    assert states["error"]["text"] == "The feed could not be read." and states["error"]["busy"] is None
+    assert states["error"]["text"].startswith("The feed could not be read.") and states["error"]["busy"] is None
     assert states["empty"]["text"] == "Nothing happened on this day."
     assert states["noMatch"]["text"] == "No line matches."
     assert states["older"]["text"].startswith("Mon 24 Nov" + "Doing-now lines are kept for today and yesterday.") and states["older"]["lines"] == 2
     assert all(s["pill"] == 0 for s in states.values()), "no pill when nothing new arrived"
+
+
+LINKS = r"""
+import "@FAKE@";
+import { frames, TEAM } from "@DEMO@/screen-activity_feed.js";
+import { MESSAGES } from "@DEMO@/screen-team_channel.js";
+const backdrop = () => document.createElement("div");
+const desk = frames({ backdrop })["s6-c"].el;
+const hrefs = (items) => items.flatMap((m) => [...(m.href ? [[m.text, m.href]] : []), ...(m.parts || []).filter((p) => typeof p === "object" && p.link).map((p) => [p.link, p.href])]);
+const drawn = ["one plan", "10:05 · plan approved", "10:12 · task done · Write the pricing copy"]
+  .map((words) => [words, (desk.querySelectorAll("a").filter((a) => a.textContent.includes(words))[0] || { attrs: {} }).attrs.href || null]);
+console.log(JSON.stringify({ feed: hrefs(TEAM), team: hrefs(MESSAGES), drawn }));
+"""
+
+
+@needs_node
+def test_the_team_column_links_the_plan_to_its_card_and_the_system_lines_to_the_chain(tmp_path):
+    out = node(tmp_path, LINKS)
+    want = [["one plan", "#/p/northwind-site/decision/40"], ["10:05 · plan approved", "#/p/northwind-site/chain/12"],
+            ["10:12 · task done · Write the pricing copy", "#/p/northwind-site/chain/12"]]
+    assert out["feed"] == want, "s6-c links the plan to the decision card (s5-c) and the two system lines to the chain (s9-c)"
+    assert out["feed"] == out["team"], "the same channel links the same way on SCREEN-6 and SCREEN-7"
+    assert out["drawn"] == want
+
+
+BLOCK_COLUMN = r"""
+import "@FAKE@";
+import { createPhoneScreen } from "@JS@/screens/activity_feed.js";
+import { MODEL } from "@DEMO@/screen-activity_feed.js";
+const backdrop = () => document.createElement("div");
+const said = [];
+const phone = createPhoneScreen({ backdrop, handlers: { panel: { onRetry: () => said.push("retry") } } });
+const error = { ...MODEL, feed: { ...MODEL.feed, state: "error", lines: [] } };
+phone.set(error);
+const alert = () => phone.el.querySelectorAll("[role=alert]")[0] || null;
+const first = alert();
+phone.set(error);
+const retry = phone.el.querySelectorAll("button").filter((b) => b.textContent === "Try again")[0];
+if (retry) retry.click();
+console.log(JSON.stringify({ kept: first !== null && first === alert(), retry: Boolean(retry), said }));
+"""
+
+
+@pytest.mark.xfail(strict=True, reason="block gap (R2-1, R2-2): feed.js exports no Feed column of its own, so the phone's column is a reduced copy with "
+                   "no Try again and a role=alert note made again on every redraw; this passes once the screen shows the block's column")
+@needs_node
+def test_the_phone_column_is_the_blocks_own_with_its_error_state(tmp_path):
+    out = node(tmp_path, BLOCK_COLUMN)
+    assert out == {"kept": True, "retry": True, "said": ["retry"]}, "the block's error state: one kept alert note, and Try again calls onRetry"
 
 
 # --- the module's text and its stylesheet section ----------------------------------------------------------------------------------
