@@ -57,6 +57,24 @@ EXPECTED_STATES += [
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
 ]
+# UB-18, the place panels: its states are listed in runtime/tests/test_interface_blocks_place_panels.py too, in the boards' order
+EXPECTED_STATES += [
+    "ub-18/head", "ub-18/head-back", "ub-18/long-title", "ub-18/focus-close", "ub-18/section", "ub-18/leaves", "ub-18/command", "ub-18/read-failed",
+    "ub-18/withheld", "ub-18/phone-sheet", "ub-18/in-place-channel", "ub-18/in-place-archive", "ub-18/in-place-phone-half", "ub-18/in-place-phone-full",
+    "ub-18/channel-running", "ub-18/channel-long-focus", "ub-18/channel-stopped", "ub-18/channel-paused", "ub-18/channel-not-started", "ub-18/channel-not-by-service",
+    "ub-18/channel-empty", "ub-18/channel-error", "ub-18/archive-default", "ub-18/archive-empty", "ub-18/archive-no-new-source", "ub-18/archive-search",
+    "ub-18/archive-no-match", "ub-18/archive-added", "ub-18/archive-more-than-24", "ub-18/archive-removed-open", "ub-18/archive-after-remove", "ub-18/archive-all-removed",
+    "ub-18/new-source-where", "ub-18/new-source-files", "ub-18/new-source-one-file", "ub-18/new-source-refused", "ub-18/new-source-phone", "ub-18/drive-two",
+    "ub-18/drive-one", "ub-18/drive-not-connected", "ub-18/drive-read-failed", "ub-18/drive-phone", "ub-18/onedrive-two", "ub-18/onedrive-not-connected",
+    "ub-18/notion", "ub-18/notion-not-connected", "ub-18/new-source-already", "ub-18/board-default", "ub-18/board-focus", "ub-18/board-held", "ub-18/board-error",
+    "ub-18/board-empty", "ub-18/board-reception", "ub-18/instructions", "ub-18/held-files", "ub-18/routines-empty", "ub-18/instructions-error", "ub-18/videos",
+    "ub-18/routines-withheld", "ub-18/held-files-empty", "ub-18/videos-lan", "ub-18/routines-default", "ub-18/source-ok", "ub-18/source-edit", "ub-18/source-error",
+    "ub-18/source-empty", "ub-18/source-changed", "ub-18/source-upload-open", "ub-18/source-upload-type", "ub-18/source-upload-refused", "ub-18/source-notion",
+    "ub-18/source-stale", "ub-18/source-missing", "ub-18/source-version-gone", "ub-18/source-open-refused", "ub-18/source-withheld", "ub-18/drop-idle",
+    "ub-18/drop-over", "ub-18/drop-chosen", "ub-18/drop-too-large", "ub-18/drop-type", "ub-18/drop-recording", "ub-18/drop-several", "ub-18/reminders-default",
+    "ub-18/reminders-empty", "ub-18/reminders-refused", "ub-18/reminders-focus-forget", "ub-18/reminders-restore-error", "ub-18/reminders-withheld",
+    "ub-18/reminders-after-save", "ub-18/reminders-not-sent", "ub-18/reminders-about-open", "ub-18/reminders-form",
+]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
