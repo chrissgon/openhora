@@ -32,6 +32,12 @@
 
 
 /* --- SCREEN-03 Building view, the main screen --- */
+.wb-scr-03-world { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-ground); }
+.wb-scr-03-art { line-height: 0; pointer-events: none; }
+.wb-scr-03-twin { z-index: 1; }
+.wb-scr-03-gap { box-sizing: border-box; display: grid; place-items: end center; width: var(--wb-scr-03-w); height: var(--wb-scr-03-h); padding: 8px; border: 1px dashed var(--pui-border); border-radius: var(--pui-radius); }
+.wb-scr-03-gap > * { max-width: 320px; }
+.wb-scr-03-note { box-sizing: border-box; max-width: 280px; padding: 4px 8px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); }
 
 
 /* --- SCREEN-04 Agent drawer --- */
