@@ -209,3 +209,21 @@
 .wb-gal-tk-pbar { top: 8px; left: 8px; right: 8px; height: 52px; }
 .wb-gal-tk-prow { right: var(--wb-edge); bottom: calc(50% + var(--wb-edge)); width: 200px; height: 46px; }
 .wb-gal-tk-half { flex: none; height: 50%; }
+/* UB-20 demo copy frame: the ribbon alone on a band of ground, the 900 px computer frame and the 390 x 760 px phone frame around ground stand-ins of the other blocks' screens */
+.wb-gal-dm-alone { box-sizing: border-box; max-width: 100%; padding-bottom: 16px; overflow: hidden; border-radius: var(--pui-radius); background-color: var(--wb-ground); }
+.wb-gal-dm-w900 { width: 900px; max-width: 100%; }
+.wb-gal-dm-w390 { width: 390px; max-width: 100%; }
+.wb-gal-dm-comp { width: 900px; max-width: 100%; height: 684px; overflow: hidden; border-radius: var(--pui-radius); background-color: var(--wb-ground); }
+.wb-gal-dm-phone { width: 390px; max-width: 100%; height: 760px; overflow: hidden; background-color: var(--wb-ground); }
+.wb-gal-dm-world { position: relative; box-sizing: border-box; height: 100%; overflow: hidden; background-color: var(--pui-bg-emphasis); }
+.wb-gal-dm-label { margin: 0; padding: 12px; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
+.wb-gal-dm-static { padding: 0; }
+.wb-gal-dm-under { padding-top: 64px; }
+.wb-gal-dm-pbar { position: absolute; top: 8px; left: 8px; right: 8px; box-sizing: border-box; height: 44px; display: flex; align-items: center; padding: 0 12px; border-radius: var(--pui-radius); background-color: var(--wb-raised); box-shadow: var(--wb-elev); font-size: 12px; color: var(--pui-text-muted); }
+.wb-gal-dm-drawer { position: absolute; top: var(--wb-edge); bottom: var(--wb-edge); right: calc(var(--wb-edge) + 46px + 8px); width: 380px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; overflow-y: auto; border-radius: calc(var(--pui-radius) * 1.5); background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); }
+.wb-gal-dm-sheet { position: absolute; top: 60px; left: 0; right: 0; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; border-radius: calc(var(--pui-radius) * 1.5) calc(var(--pui-radius) * 1.5) 0 0; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); }
+.wb-gal-dm-end { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column-reverse; overflow-y: auto; padding: 14px 16px 16px; scrollbar-width: thin; }
+.wb-gal-dm-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wb-gal-dm-row { display: flex; align-items: center; gap: 8px; }
+.wb-gal-dm-row > .pui-btn { box-sizing: border-box; height: var(--wb-control-h); gap: 6px; }
+.wb-gal-dm-body { box-sizing: border-box; width: 380px; max-width: 100%; padding: 12px 14px; }

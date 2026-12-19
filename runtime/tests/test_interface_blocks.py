@@ -190,6 +190,11 @@ EXPECTED_STATES += ["ub-14/" + s for s in (  # UB-14 editor tools, in the order 
     "world-removed", "notice-changed", "notice-config", "notice-base", "notice-check", "notice-unreadable", "mark-grid", "mark-refused", "dialog", "mark-brush",
     "mark-valid", "mark-selected", "in-place", "in-place-placing", "in-place-taken", "in-place-selected", "in-place-painting", "in-place-leave", "in-place-saving",
     "in-place-refused", "in-place-card", "phone")]
+EXPECTED_STATES += [  # UB-20, the demo copy frame (runtime/tests/test_interface_blocks_demo_frame.py)
+    "ub-20/ribbon", "ub-20/ribbon-reduced", "ub-20/ribbon-focus", "ub-20/phone-ribbon", "ub-20/phone-ribbon-reduced", "ub-20/phone-ribbon-focus",
+    "ub-20/playing", "ub-20/taken-over", "ub-20/reduced", "ub-20/phone-playing", "ub-20/phone-taken-over", "ub-20/phone-reduced",
+    "ub-20/error-write", "ub-20/error-long", "ub-20/error-write-computer", "ub-20/error-hash-computer", "ub-20/error-hash", "ub-20/error-write-phone", "ub-20/error-hash-phone",
+]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
