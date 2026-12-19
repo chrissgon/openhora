@@ -45,6 +45,21 @@
 .wb-gal-fb-tall { height: 560px; }
 .wb-gal-fb-top { position: absolute; top: var(--wb-edge); left: var(--wb-edge); right: var(--wb-edge); box-sizing: border-box; height: var(--wb-bar-h); display: flex; align-items: center; padding: 0 12px; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
 .wb-gal-fb-follow { position: absolute; left: var(--wb-edge); right: var(--wb-edge); top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px); }
+/* UB-12 replay tab: a stand-in for the feed panel (UB-05) that holds the tab, its header line and its tabs row; room for the floating tooltip and menu */
+.wb-gal-rp-panel { position: relative; box-sizing: border-box; display: flex; flex-direction: column; max-width: 100%; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
+.wb-gal-rp-head { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px; background-color: transparent; color: var(--pui-text); }
+.wb-gal-rp-panel.is-open > .wb-gal-rp-head { border-bottom: 1px solid var(--pui-border); }
+.wb-gal-rp-tabs { display: flex; align-items: center; gap: 2px; align-self: stretch; margin-bottom: -1px; }
+.wb-gal-rp-w390 { width: 390px; max-width: 100%; }
+.wb-gal-rp-standin { font-size: 12px; color: var(--pui-text-muted); }
+.wb-gal-rp-stack { display: grid; gap: 12px; }
+.wb-gal-rp-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.wb-gal-rp-bar { width: 868px; max-width: 100%; }
+.wb-gal-rp-tipspace { width: 868px; max-width: 100%; padding-top: 84px; }
+.wb-gal-rp-menuspace { padding-bottom: 370px; }
+.wb-gal-rp-world { position: relative; width: 280px; height: 136px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
+.wb-gal-rp-world > .wb-blk-rp-badge { position: absolute; z-index: 2; top: 12px; left: 50%; translate: -50% 0; }
+.wb-gal-cell .wb-blk-rp-task.is-focus { outline-offset: 1px; }
 .wb-gal-dcd-alone { box-sizing: border-box; width: var(--wb-panel-narrow); max-width: 100%; background-color: var(--wb-raised); border: 1px solid var(--pui-border); border-radius: calc(var(--pui-radius) * 1.5); color: var(--pui-text); }
 .wb-gal-dcd-alone.has-tip { margin-bottom: 44px; }
 .wb-gal-dcd-nb { border-bottom: 0; }
