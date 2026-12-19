@@ -113,7 +113,8 @@ closed it, C0.10 of the plan in force):
     [contract-placeholder] a declared path uses only the placeholders of the contract's vocabulary and no
     other wildcard (*, {}, #, a bare NNNN), and one artifact is spelled with the same placeholders everywhere;
     [contract-cycle] the graph "owner of a path -> skill that reads it" has no cycle (a skill that reads
-    its own artifact is not one);
+    its own artifact is not one; an input the contract's table "Inputs from an earlier round" lists for its
+    reader gives no edge, and a row of that table whose reader does not list the path in inputs is an error);
     [contract-owner-table] the contract's generated table of owning skills equals the frontmatters
     (fix: python3 scripts/owner_table.py)
   - the flow files (flows/<name>.json, read by runtime/flow_files.py of the tree; a tree without either is a
@@ -258,6 +259,7 @@ REQUIRED_META = ("inputs", "outputs", "updates", "requires", "side_effects", "ve
 ARTIFACT_FIELDS = ("inputs", "outputs", "updates")
 LAYOUT = "contracts/project-layout.md"
 SLOTS_HEADING = "Slots no built skill writes"
+EARLIER_ROUND_HEADING = "Inputs from an earlier round"
 PLACEHOLDER_RE = re.compile(r"<[^<>]*>")
 PATH_OK_RE = re.compile(r"^[A-Za-z0-9._/<>-]+$")  # no *, {}, # (a section of a file) or space
 SIDE_EFFECTS = ("publish", "send", "schedule", "deploy", "create", "push", "dismiss", "deliver", "topics", "write", "calendar", "mailbox", "files", "tasks")  # contracts/environment.md
@@ -1233,7 +1235,8 @@ def load_owner_table_script(report, root=ROOT):
 
 def load_layout(report, root=ROOT):
     """What the rules read in contracts/project-layout.md: {"vocabulary": set of placeholders, "slots":
-    [(path, provided by)], "owned": set of artifact keys the table of owning skills gives an owner}; None,
+    [(path, provided by)], "owned": set of artifact keys the table of owning skills gives an owner,
+    "earlier": [(reader, path)]}; None,
     with a note, when the contract is not in this tree."""
     path = os.path.join(root, LAYOUT)
     if not os.path.isfile(path):
@@ -1243,6 +1246,7 @@ def load_layout(report, root=ROOT):
         text = f.read()
     vocabulary = markdown_table(text, "Placeholder")
     slots = markdown_table(text, "Path", after=SLOTS_HEADING)
+    earlier = markdown_table(text, "Reader", after=EARLIER_ROUND_HEADING)
     if vocabulary is None:
         report.note(f"[contract-placeholder] skipped: {LAYOUT} has no table whose first column is Placeholder")
     owned = set()
@@ -1252,7 +1256,8 @@ def load_layout(report, root=ROOT):
         if m and m.group(2) not in ("", "-"):
             owned.add(artifact_key(m.group(1)))
     return {"vocabulary": None if vocabulary is None else {r[0] for r in vocabulary if PLACEHOLDER_RE.fullmatch(r[0])},
-            "slots": [(r[0], r[1] if len(r) > 1 else "") for r in slots or []], "owned": owned}
+            "slots": [(r[0], r[1] if len(r) > 1 else "") for r in slots or []], "owned": owned,
+            "earlier": [(r[0], r[1]) for r in earlier or [] if len(r) > 1]}
 
 
 def cycles(edges):
@@ -1358,9 +1363,16 @@ def check_contract(skills, report, root=ROOT):
         if problem:
             report.warn(LAYOUT, f"slot {path}: {problem}", "contract-inputs")
 
+    earlier = {(reader, artifact_key(path)) for reader, path in (layout["earlier"] if layout else [])}
+    reads = {(s["name"], artifact_key(path)) for s in skills for path in s["inputs"]}
+    for reader, key in sorted(earlier - reads):
+        report.warn(LAYOUT, f"input from an earlier round {key} of {reader}: {reader} does not list it in inputs: "
+                    "remove the row", "contract-cycle")
     edges = {}
     for s in skills:
         for path in s["inputs"]:
+            if (s["name"], artifact_key(path)) in earlier:
+                continue  # read from the round before: it gives no order (the contract's table)
             for owner in owners.get(artifact_key(path), []):
                 if owner != s["name"]:
                     edges.setdefault(owner, set()).add(s["name"])
