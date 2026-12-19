@@ -346,10 +346,11 @@ const out = {};
   await advance(60000);
   const afterOne = [posts.length, routes.length, timers.length];
   await ap.play();
-  await ap.goto(5);
+  await ap.goto(3);
   const snap = (await summary(world))["northwind-site"];
+  const cardRoute = routes[routes.length - 1];
   await ap.goto(STEPS.length - 1);
-  out.reduced = { idle, afterOne, ids: posts.map((m) => m.type + ":" + m.id), goto5: snap, timers: timers.length, status: ap.status, last: routes[routes.length - 1] };
+  out.reduced = { idle, afterOne, ids: posts.map((m) => m.type + ":" + m.id), goto3: snap, goto3Route: cardRoute, timers: timers.length, status: ap.status, last: routes[routes.length - 1] };
 }
 
 // 4. the approvals: a hash that is not the content's is refused, the content's own is taken, an earlier approval covers nothing new
@@ -447,18 +448,20 @@ const out = {};
   const routes = [];
   const ap = createAutopilot({ world, setRoute: (h) => routes.push(h), schedule, cancel, post: () => {} });
   await ap.play();
-  await advance(7000);                      // the City step takes 6 s: now in the Lobby step, before the story types its request
+  await advance(7000);                      // the office step takes 6 s: now in the team step, before the story sends its message
   out.visitorTook = ap.takeOver();
   const sent = await post(world, `/projects/${P}/conversation`, { text: "Hello there" });
   await get(world, `/jobs/${sent.body.job}`);
   const mine = (await get(world, `/projects/${P}/conversation`)).messages.filter((m) => m.task_id).pop().task_id;
-  await ap.play();                          // resumes the Lobby step
-  await advance(14000);                     // through the plan step and its approval
+  await ap.play();                          // resumes the team step
+  await advance(14000);                     // through the team step: the message, its plan card and the plan's approval
   const d = await world.dump();
   const P1 = d.projects[P];
   const story = P1.tasks.find((t) => t.parent_id === null && t.title === "Add the pricing page");
+  const storyPlan = P1.pending.find((i) => i.kind === "plan" && story && i.task_id === story.id);
   out.visitor = {
-    mine, story: story && story.id, routing: P1.routing, plan: routes.filter((r) => r.includes("/request/")).pop(),
+    mine, story: story && story.id, routing: P1.routing, plan: routes.filter((r) => r.includes("/card/")).pop(), storyPlan: storyPlan && storyPlan.id,
+    otherPlans: P1.pending.filter((i) => i.kind === "plan" && i !== storyPlan).map((i) => i.id),
     visitorRuns: P1.runs.filter((r) => r.task_id === mine).map((r) => r.status),
     visitorState: P1.tasks.find((t) => t.id === mine).state,
     storyTasks: P1.tasks.filter((t) => t.parent_id === (story && story.id)).map((t) => t.state),
@@ -493,7 +496,7 @@ const out = {};
   send({ origin: "https://site.example", source: parent, data: "play" });
   send({ origin: "https://site.example", source: parent, data: null });
   send({ origin: "https://site.example", source: parent, data: { type: "goto", step: "3" } });
-  bridge.post({ type: "ready", steps: 9 });
+  bridge.post({ type: "ready", steps: STEPS.length });
   const alone = createBridge({ win, parent: win, origin: "https://site.example", autopilot: ap });
   alone.post({ type: "ready" });
   const opaque = createBridge({ win, parent, origin: "null", autopilot: ap });
@@ -562,20 +565,36 @@ def run(tmp_path_factory):
     return json.loads(done.stdout.strip().splitlines()[-1])
 
 
-STEP_IDS = ["city", "lobby", "plan", "building", "floor", "review", "effect", "request-done", "control-room"]
+STEP_IDS = ["office", "team", "agent", "card", "reception", "archive", "control-room", "spend"]
+P = "3f9a1c07d2b4"
 
 
 @needs_node
-def test_the_story_has_the_storyboards_nine_steps_in_order_with_its_durations_and_a_caption_key_each(run):
+def test_the_story_has_onboardings_eight_steps_in_order_with_their_durations_and_a_caption_key_each(run):
+    # onboarding REQ-38 over the new screens; the agent-to-agent feed line waits for its read (G-33), so eight steps play (the plan's Q-6)
     scenario = (DEMO / "scenario.js").read_text(encoding="utf-8")
     assert re.findall(r'\{\s*id: "([a-z-]+)", seconds: (\d+), caption: "tour\.([a-z-]+)"', scenario) == [
-        (i, s, i) for i, s in zip(STEP_IDS, ["6", "6", "7", "6", "6", "6", "8", "6", "6"])]
+        (i, s, i) for i, s in zip(STEP_IDS, ["6", "11", "6", "8", "8", "6", "6", "6"])]
     posts = run["posts"]
     assert [m["id"] for m in posts if m["type"] == "step"] == STEP_IDS
-    assert [m["step"] for m in posts if m["type"] == "step"] == list(range(9)) and posts[-1]["type"] == "ended" and posts[-1]["id"] == "control-room"
+    assert [m["step"] for m in posts if m["type"] == "step"] == list(range(8)) and posts[-1]["type"] == "ended" and posts[-1]["id"] == "spend"
     assert all(m["caption"] == f"tour.{m['id']}" for m in posts)
-    assert 56 <= run["ticks"] <= 58, "about a minute: 57 seconds"
-    assert run["routes"][0] == "#/city" and run["routes"][-1].endswith("/control/skills")
+    assert 56 <= run["ticks"] <= 58, "within 60 seconds: 57"
+
+
+@needs_node
+def test_the_story_shows_the_new_screens_routes_and_names_each_decision_by_its_number(run):
+    # the office, the team channel and the plan card it opens, Ada's drawer, Bruno's post card, the Reception's board and the acceptance card,
+    # the Archive, the control room and its spend meters: every route a route of js/app/routes.js, a decision named by the number the world gave it
+    d = run["routes"]
+    assert d[0] == f"#/p/{P}" and d[-1] == f"#/p/{P}/control/costs"
+    cards = [r for r in d if "/card/" in r]
+    assert d == [f"#/p/{P}", f"#/p/{P}/team", cards[0], f"#/p/{P}/agent/ada", cards[1], f"#/p/{P}/object/board/reception", cards[2],
+                 f"#/p/{P}/object/archive/sources", f"#/p/{P}/control/skills", f"#/p/{P}/control/costs"]
+    assert all(re.fullmatch(rf"#/p/{P}/card/[0-9]+", r) for r in cards) and len(set(cards)) == 3
+    by = {s["at"]: s["state"] for s in run["snaps"]}
+    pending = {p["id"]: p["kind"] for s in by.values() for p in s["pending"]}
+    assert [pending[int(r.rsplit("/", 1)[1])] for r in cards] == ["plan", "effect", "acceptance"]
 
 
 @needs_node
@@ -583,20 +602,22 @@ def test_the_story_moves_the_world_through_valid_states_and_ends_with_the_reques
     by = {s["at"]: s["state"] for s in run["snaps"]}
     spring = lambda s: next(r for r in s["requests"] if r[1] == "Add the pricing page")  # noqa: E731
     tasks = lambda s: [t[3] for t in s["tasks"] if t[1] == spring(s)[0]]  # noqa: E731
-    assert not any(r[1] == "Add the pricing page" for r in by["step:city"]["requests"]), "the City shows the project before the request"
-    assert spring(by["step:plan"])[2] == "requested" and any(p["kind"] == "plan" and p["status"] == "open" for p in by["step:plan"]["pending"])
-    assert (spring(by["step:building"])[2], tasks(by["step:building"])) == ("planned", ["running", "planned"])
-    assert tasks(by["step:floor"]) == ["running", "planned"]
-    assert tasks(by["step:review"]) == ["waiting", "planned"] and any(p["kind"] == "review" and p["status"] == "open" for p in by["step:review"]["pending"])
-    assert tasks(by["step:effect"]) == ["done", "running"], "the marketing task starts when the review is released"
-    assert tasks(by["end:effect"]) == ["done", "done"] and any(p["kind"] == "effect" and p["status"] == "resolved" for p in by["end:effect"]["pending"]), "the effect is approved by the end of its step"
-    assert tasks(by["step:request-done"]) == ["done", "done"] and any(p["kind"] == "acceptance" and p["status"] == "open" for p in by["step:request-done"]["pending"])
-    assert any(p["kind"] == "effect" for p in by["end:effect"]["pending"]) and spring(by["step:request-done"])[2] == "planned", "all tasks done, the request waits for its acceptance"
-    last = by["step:control-room"]
-    assert spring(last)[2] == "done" and not [p for p in last["pending"] if p["status"] == "open"], "the request is done and nothing waits in the project"
-    assert not [t for t in last["tasks"] if t[3] in ("running", "waiting", "ready")]
+    assert not any(r[1] == "Add the pricing page" for r in by["step:office"]["requests"]), "the office shows the project before the request"
+    assert not any(r[1] == "Add the pricing page" for r in by["step:team"]["requests"]), "the team message is sent inside the step"
+    plans = [p for p in by["end:team"]["pending"] if p["kind"] == "plan"]
+    assert plans and plans[-1]["status"] == "resolved", "the plan card opened by the message is approved by the end of its step"
+    assert (spring(by["end:team"])[2], tasks(by["end:team"])) == ("planned", ["running", "planned"])
+    assert tasks(by["step:agent"]) == ["running", "planned"], "Ada builds the page while her drawer is shown"
+    assert tasks(by["step:card"]) == ["done", "waiting"] and any(p["kind"] == "effect" and p["status"] == "open" for p in by["step:card"]["pending"]), \
+        "the build is reviewed and released, and the post stops at its gate"
+    assert tasks(by["end:card"]) == ["done", "done"] and any(p["kind"] == "effect" and p["status"] == "resolved" for p in by["end:card"]["pending"]), "the effect is approved by the end of its step"
+    assert spring(by["step:reception"])[2] == "planned" and any(p["kind"] == "acceptance" and p["status"] == "open" for p in by["step:reception"]["pending"]), \
+        "all tasks done, the request waits for its acceptance on the Reception's board"
+    for step in ("step:archive", "step:control-room", "step:spend"):
+        assert spring(by[step])[2] == "done" and not [p for p in by[step]["pending"] if p["status"] == "open"], f"{step}: the request is done and nothing waits"
+    assert not [t for t in by["step:spend"]["tasks"] if t[3] in ("running", "waiting", "ready")]
     assert run["changed"] and run["replayEqual"], "replay returns the world to its first state"
-    assert run["replayStatus"][1] == 0 and run["replayStatus"][2] == "#/city"
+    assert run["replayStatus"][1] == 0 and run["replayStatus"][2] == f"#/p/{P}"
 
 
 @needs_node
@@ -635,7 +656,7 @@ def test_an_approval_is_checked_against_the_hash_of_the_exact_content(run):
 def test_a_visitors_own_request_does_not_break_the_story(run):
     v = run["visitor"]
     assert run["visitorTook"] is True and v["mine"] == 4 and v["story"] == 5, "the visitor's request took the number the story had assumed"
-    assert v["plan"].endswith("/request/5"), "the plan step opens the story's request, found by its title"
+    assert v["storyPlan"] and v["plan"] == f"#/p/{P}/card/{v['storyPlan']}", "the team step opens the plan card of the story's request, found by its title"
     assert v["routing"] is None and v["visitorRuns"] == ["ok"] and v["visitorState"] == "requested", "the visitor's router run ended; their request waits for its route"
     assert v["storyTasks"] == ["running", "planned"] and v["running"] == [6], "the story went on to its plan and its approval, and its first task runs"
     held, routing, runs = run["cancelled"]
@@ -655,18 +676,115 @@ def test_under_reduced_motion_the_autopilot_does_not_advance_by_itself(run):
     r = run["reduced"]
     assert r["idle"] == 0, "nothing at all until the parent moves it"
     assert r["afterOne"][0] == 1 and r["afterOne"][2] == 0, "play shows one step and leaves no timer"
-    assert r["ids"][:2] == ["step:city", "step:lobby"] and r["ids"][-2:] == ["step:control-room", "ended:control-room"]
-    assert r["timers"] == 0 and r["status"] == "ended" and r["last"].endswith("/control/skills")
-    spring = next(t for t in r["goto5"]["tasks"] if t[2] == "build-page")
-    assert spring[3] == "waiting", "goto the review step: the changes before it are there"
+    assert r["ids"][:2] == ["step:office", "step:team"] and r["ids"][-2:] == ["step:spend", "ended:spend"]
+    assert r["timers"] == 0 and r["status"] == "ended" and r["last"].endswith("/control/costs")
+    states = {t[2]: t[3] for t in r["goto3"]["tasks"] if t[2] in ("build-page", "launch-post")}
+    assert states == {"build-page": "done", "launch-post": "done"}, "goto the card step: its changes and those before it are there"
+    effect = next(p for p in r["goto3"]["pending"] if p["kind"] == "effect")
+    assert r["goto3Route"] == f"#/p/{P}/card/{effect['id']}", "the step is shown on the route it ends on, its card named by number"
 
 
 @needs_node
 def test_the_bridge_hears_only_the_same_origin_and_the_window_that_frames_the_demo(run):
     heard = run["bridge"]["heard"]
-    assert heard == ["play", "goto3", ["out", {"type": "ready", "steps": 9}, "https://site.example"]]
+    assert heard == ["play", "goto3", ["out", {"type": "ready", "steps": len(STEP_IDS)}, "https://site.example"]]
     assert run["bridge"]["plain"] == [{"type": "pause"}, None]
     assert run["opaque"] == [3, False, True], "an opaque origin hears nobody and says nothing; the bridge that heard a command says so"
+
+
+# --- the ribbon: boot.js mounts SCREEN-27's ribbon frame around the page ---------------------------------------------------------------
+
+BOOT = r"""
+class Text { constructor(t) { this.data = String(t); this.parent = null; } get textContent() { return this.data; } }
+class El {
+  constructor(tag) { this.tagName = tag.toUpperCase(); this.attrs = {}; this.children = []; this.parent = null; this.listeners = {}; this.disabled = false;
+    const me = this;
+    this.classList = { contains: (n) => me.cls().includes(n), toggle: (n, on) => { const s = new Set(me.cls()); (on === undefined ? !s.has(n) : on) ? s.add(n) : s.delete(n); me.attrs.class = [...s].join(" "); } }; }
+  cls() { return (this.attrs.class || "").split(/\s+/).filter(Boolean); }
+  get id() { return this.attrs.id || ""; }
+  setAttribute(n, v) { this.attrs[n] = String(v); }
+  getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; }
+  addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  detach(n) { if (n.parent) n.parent.children = n.parent.children.filter((c) => c !== n); }
+  append(...items) { for (const it of items) { const n = it instanceof El || it instanceof Text ? it : new Text(it); this.detach(n); n.parent = this; this.children.push(n); } }
+  prepend(n) { this.detach(n); n.parent = this; this.children.unshift(n); }
+  insertBefore(n, ref) { this.detach(n); n.parent = this; this.children.splice(this.children.indexOf(ref), 0, n); }
+  remove() { this.detach(this); this.parent = null; }
+  contains(n) { for (let x = n; x; x = x.parent) if (x === this) return true; return false; }
+  set textContent(v) { this.children = [new Text(v)]; }
+  get textContent() { return this.children.map((c) => c.textContent).join(""); }
+  *walk() { yield this; for (const c of this.children) if (c instanceof El) yield* c.walk(); }
+  querySelector(sel) { const names = sel.split(",").map((s) => s.trim().replace(/^\./, "")); return [...this.walk()].find((n) => n !== this && names.some((c) => n.cls().includes(c))) || null; }
+  click() { for (const fn of this.listeners.click || []) fn({}); }
+}
+globalThis.Node = El;
+const body = new El("body");
+const app = new El("div");
+app.setAttribute("id", "app");
+app.setAttribute("class", "wb-scr-app");
+body.append(app);
+const listeners = [];
+let tick = null;
+const document = { readyState: "interactive", body, activeElement: null, createElement: (t) => new El(t), createElementNS: (ns, t) => new El(t),
+  getElementById: (id) => [...body.walk()].find((n) => n.id === id) || null, querySelectorAll: () => [], addEventListener() {} };
+globalThis.document = document;
+const reduced = @REDUCED@;
+const win = { location: { hash: "", origin: "https://site.example" }, matchMedia: (q) => ({ matches: q.includes("reduced-motion") ? reduced : false, addEventListener() {} }),
+  addEventListener: (type, fn, options) => listeners.push([type, Boolean(options && options.capture)]), removeEventListener() {},
+  setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => { tick = null; }, setTimeout: () => 0, clearTimeout() {},      // the story's own timers never fire here
+  sessionStorage: { setItem() {}, getItem() { return null; }, removeItem() {} } };
+win.parent = win;
+globalThis.window = win;
+await import("@DEMO@/boot.js");
+const frame = body.children[0];
+const ribbon = frame.children[0];
+const out = {
+  first: frame.cls(), order: frame.children.map((c) => c.cls()), page: frame.children[1].children.map((c) => c.id), bodyKids: body.children.length,
+  ribbon: ribbon.cls(), role: ribbon.getAttribute("role"), label: ribbon.getAttribute("aria-label"), parts: ribbon.children.map((c) => [c.tagName, c.textContent]),
+  listeners, hashBefore: win.location.hash,
+};
+tick();                                                  // the page has not drawn yet: the autopilot waits
+out.waited = [win.location.hash, Boolean(tick)];
+app.append(Object.assign(new El("div"), { attrs: { class: "wb-scr-desk" } }));
+tick();                                                  // the page drew its frame: the story starts on its first step (reduced motion: it waits)
+for (let i = 0; i < 50 && !win.location.hash; i++) await new Promise((r) => setTimeout(r, 10));
+out.started = [win.location.hash, tick === null];
+const startOver = ribbon.children.find((c) => c.textContent === "Start over");
+win.location.hash = "#/elsewhere";
+startOver.click();
+for (let i = 0; i < 200 && win.location.hash === "#/elsewhere"; i++) await new Promise((r) => setTimeout(r, 10));
+out.afterStartOver = win.location.hash;
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def run_boot(tmp_path: Path, reduced: bool) -> dict:
+    script = tmp_path / f"boot-{reduced}.mjs"
+    script.write_text(BOOT.replace("@DEMO@", DEMO.as_uri()).replace("@REDUCED@", "true" if reduced else "false"), encoding="utf-8")
+    done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+@needs_node
+def test_boot_puts_the_page_in_screen_27s_ribbon_frame_with_the_strip_first(tmp_path):
+    played = run_boot(tmp_path, reduced=False)
+    assert played["bodyKids"] == 1 and "wb-blk-dm-frame" in played["first"], "the ribbon frame of blocks/ribbon-frame.js holds the page"
+    assert [c[0] for c in played["order"]] == ["wb-blk", "wb-blk-dm-page"] and "wb-blk-dm-ribbon" in played["ribbon"], "the strip first, so Tab reaches it first"
+    assert played["page"] == ["app"], "the page's own element stands in the height the strip leaves"
+    assert played["role"] == "note" and played["label"] == "This is a demo with fictional data"
+    assert played["parts"] == [["SPAN", "Demo · fictional data"], ["BUTTON", "Start over"]], "no Next step while motion is not reduced"
+    assert {tuple(x) for x in played["listeners"]} >= {(t, True) for t in ("pointerdown", "wheel", "keydown", "touchstart")}, "the visitor's input takes over"
+    assert played["waited"] == ["", True], "nothing plays before the page drew its frame"
+    assert played["started"] == [f"#/p/{P}", True] and played["afterStartOver"] == f"#/p/{P}", "the story starts on the office, and Start over plays it again"
+    reduced = run_boot(tmp_path, reduced=True)
+    assert reduced["parts"] == [["SPAN", "Demo · fictional data"], ["BUTTON", "Next step"], ["BUTTON", "Start over"]], "Next step between the badge and Start over"
+    assert reduced["started"] == ["", True], "under reduced motion the story waits for play"
+    css = (DEMO / "demo.css").read_text(encoding="utf-8")
+    boot = (DEMO / "boot.js").read_text(encoding="utf-8")
+    assert "wb-demo-ribbon" not in css + boot and 'from "../js/blocks/ribbon-frame.js"' in boot, "the demo draws the block's ribbon, never its own"
+    assert all(line.count("{") == line.count("}") <= 1 for line in css.splitlines() if "{" in line), "one-line rules"
 
 
 @needs_node
