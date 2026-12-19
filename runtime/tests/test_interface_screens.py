@@ -104,7 +104,7 @@ const MODULES = {
   editor: { frames: () => { throw new Error("no editor yet"); } },
   guided_tour: {},
 };
-const load = (slug) => slug in MODULES ? Promise.resolve(MODULES[slug]) : (slug === "timelapse" ? loadScreen(slug) : Promise.reject(new Error("missing")));
+const load = (slug) => slug in MODULES ? Promise.resolve(MODULES[slug]) : (slug === "@STUB@" ? loadScreen(slug) : Promise.reject(new Error("missing")));
 await buildScreens(main, { load, backdrop });
 const frame = (id) => main.querySelector(`[data-frame="${id}"]`);
 const read = (id) => ({ cls: frame(id).attrs.class, text: frame(id).textContent });
@@ -114,15 +114,27 @@ console.log(JSON.stringify({
   frames: [...main.querySelectorAll(".wb-spg-frame")].map((f) => f.attrs["data-frame"]),
   boxes: ["s3-c", "s3-p", "s4-p-chat"].map((id) => frame(id).querySelector(".wb-spg-box").attrs.class),
   built: read("s29-c"), drawnText: frame("s29-c").querySelector(".drawn").textContent, other: read("s29-p"), failed: read("s23-c"), empty: read("s25-c"),
-  stub: read("s11-c"), missing: read("s1-c"),
+  stub: "@STUB@" ? read("s@STUB_N@-c") : null, missing: read("s1-c"),
   groups: [...main.querySelector("#screen-03").querySelectorAll(".wb-spg-group-label")].map((g) => g.textContent),
 }));
 """
 
 
+def stub_screen() -> tuple[int, str] | None:
+    """The first screen whose demo module is still the stub (no code but `export {};`) and that the page test does not fake, or None once every
+    screen is built. Read from the files, so that each screen's merge does not have to move the case by hand."""
+    faked = {"entry_gate", "inbox", "editor", "guided_tour"}
+    for n, slug, _ in SCREENS:
+        code = re.sub(r"/\*.*?\*/|//[^\n]*", "", (DEMO / f"screen-{slug}.js").read_text(encoding="utf-8"), flags=re.S)
+        if slug not in faked and code.strip() == "export {};":
+            return n, slug
+    return None
+
+
 @needs_node
 def test_the_page_draws_a_section_per_screen_and_shows_what_is_not_built(tmp_path):
-    out = node(tmp_path, PAGE)
+    stub = stub_screen()
+    out = node(tmp_path, PAGE.replace("@STUB_N@", str(stub[0]) if stub else "0").replace("@STUB@", stub[1] if stub else ""))
     assert out["sections"] == [[f"screen-{n:02d}", slug, f"SCREEN-{n} · {name}"] for n, slug, name in SCREENS]
     assert out["contents"] == [[f"#screen-{n:02d}", f"SCREEN-{n} · {name}"] for n, slug, name in SCREENS]
     expected = []
@@ -135,7 +147,8 @@ def test_the_page_draws_a_section_per_screen_and_shows_what_is_not_built(tmp_pat
     assert out["other"] == {"cls": "wb-spg-frame is-missing", "text": "not built yets29-p"}, "a frame the module does not draw is not built yet"
     assert out["failed"] == {"cls": "wb-spg-frame is-failed", "text": "could not be drawn: no editor yets23-c"}
     assert out["empty"]["cls"] == "wb-spg-frame is-missing", "a module with no frames is not built yet"
-    assert out["stub"]["cls"] == "wb-spg-frame is-missing", "the stub module of a screen not built yet"
+    if stub:
+        assert out["stub"]["cls"] == "wb-spg-frame is-missing", "the stub module of a screen not built yet"
     assert out["missing"] == {"cls": "wb-spg-frame is-missing", "text": "not built yets1-c"}, "a module that cannot be loaded is not built yet"
     assert out["groups"] == ["Views", "Holidays"]
 
