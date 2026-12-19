@@ -83,6 +83,16 @@
 
 
 /* --- SCREEN-20 Control room, Connections tab --- */
+.wb-scr-20-tabs { display: flex; flex: none; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--pui-border); }
+.wb-scr-20-tabs > .wb-scr-20-tab { box-sizing: border-box; flex: 1 1 0; min-width: 0; height: var(--wb-control-h); justify-content: center; margin-bottom: -1px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--pui-text-muted); }
+.wb-scr-20-tabs > .wb-scr-20-tab[aria-selected="true"] { border-bottom-color: var(--pui-theme); color: var(--pui-text); font-weight: 600; }
+.wb-scr-20-tabs > .wb-scr-20-tab:hover { background-color: var(--wb-sunken); color: var(--pui-text); text-decoration: none; }
+.wb-scr-20-tabs > .wb-scr-20-tab:focus-visible { outline: 2px solid var(--pui-theme); outline-offset: -2px; }
+.wb-scr-20-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
+.wb-scr-20-muted { color: var(--pui-text-muted); }
+.wb-scr-20-lane { min-width: 0; border-top: 1px solid var(--pui-border); }
+.wb-scr-20-pair { display: flex; justify-content: flex-start; }
+.wb-scr-20-desk.is-20-open > [role="region"][aria-live] { left: calc(var(--wb-edge) + var(--wb-list-w) + 30px); right: calc(var(--wb-scr-right) + var(--wb-panel-wide) + var(--wb-edge)); align-items: flex-end; }
 
 
 /* --- SCREEN-21 Settings popover --- */
