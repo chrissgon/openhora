@@ -276,6 +276,8 @@ code, .mono {
 .wb-icon-route { -webkit-mask-image: url("../icons/route.svg"); mask-image: url("../icons/route.svg"); }
 .wb-icon-file { -webkit-mask-image: url("../icons/file.svg"); mask-image: url("../icons/file.svg"); }
 .wb-icon-octagon-square { -webkit-mask-image: url("../icons/octagon-square.svg"); mask-image: url("../icons/octagon-square.svg"); }
+/* the checked box's mark: the library's own tick (viewBox 20, path m6 10 3 3 6-6, stroke 3) redrawn on 24; the file sets its own white, the library's colour, because a background image does not read the page's tokens (a mask reads no colour at all) */
+.wb-icon-check-mark { -webkit-mask-image: url("../icons/check-mark.svg"); mask-image: url("../icons/check-mark.svg"); }
 
 .wb-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background-color: var(--pui-muted); }
 .wb-dot.is-running { background-color: var(--pui-theme); }
@@ -447,6 +449,8 @@ textarea.wb-field-input { min-height: 76px; resize: vertical; }
 .wb-checkbox:checked { border-color: var(--pui-theme); box-shadow: inset 0 0 0 3px var(--pui-bg), inset 0 0 0 12px var(--pui-theme); }
 .wb-checkbox:focus-visible { outline: 2px solid var(--pui-theme); outline-offset: 2px; }
 .wb-checkbox:disabled { cursor: not-allowed; opacity: 0.5; }
+/* the library's own checkbox (pui-checkbox) draws its tick with a data: image too, which the policy refuses (img-src 'self' blob:): the same tick from a file of icons/, as a background so the focus ring is not clipped; an indeterminate box keeps the library's bar, a gradient the policy allows */
+.pui-checkbox:checked:not(:indeterminate) { background-image: url("../icons/check-mark.svg"); }
 
 .wb-viewer-figure { display: grid; justify-items: center; padding: 8px; border-radius: var(--pui-radius); background-color: var(--wb-sunken); }
 .wb-viewer-image { display: block; max-width: 100%; height: auto; }

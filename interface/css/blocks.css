@@ -1,6 +1,7 @@
 /* blocks.css: the blocks of the interface (UB-00 to UB-22, the last for the boards UB-22 to UB-31), in block order, every rule in the wb-blk namespace, one rule per line. No live screen uses them yet; the demo's gallery shows them. Values come from the page's tokens and the library's; nothing here is a colour literal. */
 /* --- UB-00 the scale --- */
-.wb-blk { font-family: var(--wb-font-system); font-size: 14px; line-height: 1.5; color: var(--pui-text); }
+/* the library's base size stays its own 0.875 rem (14 px) inside a block: the scale's Control is 14 / 1.25 at every width, and the page's phone rule (base.css, DEVIATION-16: 1 rem under 900 px) made every button, list row, chip and badge of a block 16 px; a field keeps its 16 px under 900 px by base.css's own rule on input, textarea and select */
+.wb-blk { font-family: var(--wb-font-system); font-size: 14px; line-height: 1.5; color: var(--pui-text); --pui-font-size: 0.875rem; }
 .wb-blk-t-title { font-family: var(--wb-font-title); font-size: 16px; line-height: 1.5; font-weight: 600; margin: 0; }
 .wb-blk-t-wordmark { font-family: var(--wb-font-brand); font-size: 1.25rem; line-height: 1.25; font-weight: 500; letter-spacing: -0.02em; }
 .wb-blk-t-section { font-size: 15px; line-height: 1.5; font-weight: 600; }
@@ -891,7 +892,7 @@
 .wb-blk-rp-mini.is-phone .wb-blk-rp-steps > .wb-blk-icon-sm:first-child::before { content: ""; position: absolute; inset: -5px 0 -5px -4px; }
 .wb-blk-rp-mini.is-phone .wb-blk-rp-steps > .wb-blk-icon-sm:last-child::before { content: ""; position: absolute; inset: -5px -10px -5px 0; }
 .wb-blk-rp-mini.is-phone .wb-blk-rp-back-sm::before { content: ""; position: absolute; inset: -3px 0; }
-.wb-blk-rp-badge { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wb-blk-rp-badge { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: calc(var(--pui-font-size) * 0.857); line-height: 1.25; }
 .wb-blk-rp-tint { position: absolute; inset: 0; background-color: color-mix(in oklab, var(--pui-theme) 16%, transparent); pointer-events: none; }
 /* --- UB-13 guide and tour --- */
 .wb-blk-gd-tabs { box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 2px; width: 100%; padding: 0 8px; border-bottom: 1px solid var(--pui-border); }
@@ -1365,7 +1366,7 @@
 .wb-blk-pl-cut { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wb-blk-pl-grp { display: block; white-space: normal; overflow-wrap: anywhere; }
 .wb-blk-pl-grp + .wb-blk-pl-grp { margin-top: 2px; }
-.wb-blk-pl-items, .wb-blk-pl-list, .wb-blk-pl-tasks, .wb-blk-pl-files, .wb-blk-pl-rems { margin: 0; padding: 0; }
+.wb-blk-pl-items, .wb-blk-pl-list, .wb-blk-pl-tasks, .wb-blk-pl-files, .wb-blk-pl-rems { margin: 0; padding: 0; list-style: none; }
 .wb-blk-pl-item { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; min-width: 0; font-size: 13px; line-height: 1.5; }
 .wb-blk-pl-item-l { min-width: 0; overflow-wrap: anywhere; }
 .wb-blk-pl-search { width: 100%; box-sizing: border-box; height: var(--wb-control-h); margin: 0; }
@@ -1418,7 +1419,7 @@
 .wb-blk-pl-error { font-size: 12px; line-height: 1.5; color: var(--wb-ink-error); overflow-wrap: anywhere; }
 .wb-blk-pl-fld .pui-input, .wb-blk-pl-select { box-sizing: border-box; width: 100%; min-height: var(--wb-control-h); }
 .wb-blk-pl-fld.is-invalid .pui-input { border-color: var(--pui-error); }
-.wb-blk-pl-textarea { resize: vertical; font: inherit; line-height: 1.5; }
+.wb-blk-pl-textarea { resize: vertical; line-height: 1.5; }
 .wb-blk-pl-drop { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 112px; padding: 16px; border: 2px dashed var(--pui-muted); border-radius: var(--pui-radius); background-color: var(--wb-sunken); color: var(--pui-text); text-align: center; cursor: pointer; }
 .wb-blk-pl-drop-in { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .wb-blk-pl-drop > .wb-blk-pl-drop-ic { width: 24px; height: 24px; color: var(--pui-text-muted); }
