@@ -61,7 +61,7 @@ export function runsBlock(runs, onCopy) {
  */
 export function taskHead({ task, back = null, onBack = () => {}, onClose = () => {} }) {
   const head = createHead(onClose, onBack);
-  head.set({ heading: task.title ? title(task.title) : title("Task ", task.id), opener: back, state: task.title ? stateLine(task) : null });
+  head.set({ heading: task.title ? title(task.title) : title("Task ", task.id), opener: back, state: stateLine(task) });
   return head.el;
 }
 
@@ -107,6 +107,8 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
   const body = h("div", { class: "pui-card-content wb-blk-tk-body" });
   const actions = h("div", { class: "wb-blk-tk-actions" });
   const retry = retryButton("", "idle");
+  /** The refusal under Retry, kept while its words stay the same: a new alert node would be announced again on every set. */
+  let refusal = { text: "", note: /** @type {HTMLElement | null} */ (null) };
   retry.addEventListener("click", () => { if (!sending) onRetry(current.id); });
   el.append(head.el, body);
 
@@ -120,9 +122,9 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
     current = task;
     hasBack = Boolean(opener);
     el.setAttribute("aria-label", taskRegionName(state, task, size));
-    const named = state === "ready" && task.title;
-    const heading = named ? title(/** @type {string} */ (task.title)) : title("Task ", task.id);
-    head.set({ heading, opener, state: named ? stateLine(task) : null });
+    // the title names the task when the read gave one; the state is drawn for every task read, with a title or without
+    const heading = state === "ready" && task.title ? title(task.title) : title("Task ", task.id);
+    head.set({ heading, opener, state: state === "ready" ? stateLine(task) : null });
 
     /** @type {HTMLElement[]} */
     const wanted = [];
@@ -134,7 +136,10 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
         sending = status === "sending";
         if (offer.permitted) {
           retryButton(task.id, status, retry);
-          syncChildren(actions, status === "refused" && offer.refusal ? [retry, errorNote(offer.refusal)] : [retry]);
+          if (status === "refused" && offer.refusal) {
+            if (offer.refusal !== refusal.text || !refusal.note) refusal = { text: offer.refusal, note: errorNote(offer.refusal) };
+          } else refusal = { text: "", note: null };
+          syncChildren(actions, refusal.note ? [retry, refusal.note] : [retry]);
         } else {
           syncChildren(actions, [withheldLine(WORDS.retryWithheld)]);
         }

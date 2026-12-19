@@ -13,7 +13,7 @@ import * as format from "../format.js";
 
 /**
  * @typedef {import("./toasts-model.js").ToastItem} ToastItem
- * @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} LookOf
+ * @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} LookOf  called with the agent's id, unchanged
  * @typedef {{ onAnswer: (item: ToastItem) => void, onClose: (item: ToastItem) => void, agentHref: (agent: string, project: string) => string, agentLook?: LookOf }} ToastHandlers
  */
 
@@ -80,12 +80,28 @@ function focusables(root) {
   return found;
 }
 
-/** A toast that joins the stack rises 8 px and fades in once (none under reduced motion, by the stylesheet); a toast that stays never plays it again. @param {HTMLElement} node */
+/** The end of each node's arrival still waiting for its animation: a node that joins again (the "+N" toast) ends the earlier one first. */
+/** @type {WeakMap<HTMLElement, () => void>} */
+const arrivals = new WeakMap();
+
+/**
+ * A toast that joins the stack rises 8 px and fades in once (none under reduced motion, by the stylesheet); a toast that stays never plays it again. The end
+ * removes both of its listeners, so a node never gathers them, even where no animation runs to end them.
+ * @param {HTMLElement} node
+ */
 function arriving(node) {
+  const earlier = arrivals.get(node);
+  if (earlier) earlier();
   node.classList.add("is-arriving");
-  const done = () => node.classList.remove("is-arriving");
-  node.addEventListener("animationend", done, { once: true });
-  node.addEventListener("animationcancel", done, { once: true });
+  const done = () => {
+    node.classList.remove("is-arriving");
+    node.removeEventListener("animationend", done);
+    node.removeEventListener("animationcancel", done);
+    arrivals.delete(node);
+  };
+  arrivals.set(node, done);
+  node.addEventListener("animationend", done);
+  node.addEventListener("animationcancel", done);
   return node;
 }
 

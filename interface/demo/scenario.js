@@ -39,7 +39,7 @@ export const STEPS = Object.freeze([
     at: [
       { t: 0, op: "release-build" },
       { t: 600, op: "open-effect" },
-      { t: 6200, ui: [{ do: "click", selector: "button.wb-card-button", label: "Approve this exact content" }], op: "approve-effect" },
+      { t: 6200, ui: [{ do: "click", selector: "button.wb-card-button", label: "Approve this content" }], op: "approve-effect" },
     ],
   },
   {

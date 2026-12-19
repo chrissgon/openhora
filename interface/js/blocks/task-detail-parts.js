@@ -24,13 +24,19 @@ export function panel({ size = null, onGrip, onEscape, extra = "" }) {
     event.preventDefault();
     onEscape();
   });
-  let grip = null;
-  if (size) {
-    grip = h("button", { class: "pui-btn pui-link pui-surface wb-blk-tk-grip", type: "button", "aria-label": gripName(size), title: gripName(size) }, h("span", { class: "wb-blk-tk-bar" }));
-    grip.addEventListener("click", () => { if (onGrip) onGrip(); });
-    el.append(grip);
-  }
+  const grip = size ? gripButton(size, onGrip) : null;
+  if (grip) el.append(grip);
   return { el, grip };
+}
+
+/**
+ * The grip on top of a bottom sheet ("Panel size, half"): the library's link-style button holding the bar; a click calls `onGrip`.
+ * @param {string} size @param {() => void} [onGrip]
+ */
+export function gripButton(size, onGrip) {
+  const grip = h("button", { class: "pui-btn pui-link pui-surface wb-blk-tk-grip", type: "button", "aria-label": gripName(size), title: gripName(size) }, h("span", { class: "wb-blk-tk-bar" }));
+  grip.addEventListener("click", () => { if (onGrip) onGrip(); });
+  return grip;
 }
 
 /** The Close button of a head (the library's link-style icon button). @param {() => void} onClose */

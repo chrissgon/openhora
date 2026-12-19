@@ -4,7 +4,8 @@
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
-import { section, badge, commandBlock, labelledCommand, note, kv, muted, reading, linkRow } from "./agent-parts.js";
+import { section, badge, commandBlock, labelledCommand, kv, muted, reading, linkRow } from "./agent-parts.js";
+import { note } from "./dialog.js";
 import { BAND_TONES, approvalLine, consentWarning, chainsSentence } from "./agent-model.js";
 
 /** @typedef {import("./agent-parts.js").HrefOf} HrefOf */

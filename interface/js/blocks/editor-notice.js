@@ -16,14 +16,20 @@ export function createEditorNotice({ onLoad, onCopy }) {
   const el = h("div", { class: "wb-blk-ed-notice", hidden: true });
   /** @type {string} */
   let command = "";
+  /** @type {string} the notice drawn: the same notice set again keeps its alert node, so it is not announced again */
+  let shown = "";
 
   /** @param {Notice | null} notice */
   function set(notice) {
     if (!notice) {
+      shown = "";
       el.hidden = true;
       el.replaceChildren();
       return;
     }
+    const key = JSON.stringify(notice);
+    if (key === shown) return;
+    shown = key;
     const { tone, text, action } = noticeOf(notice);
     /** @type {HTMLElement[]} */
     const parts = [h("div", { class: `wb-blk-note pui-soft pui-${tone}`, role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text }))];

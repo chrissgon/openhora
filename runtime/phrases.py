@@ -126,7 +126,7 @@ _CORE_EN = (
         "LABEL_SAVE_GOOGLE": "Save to Google Drive",
         "LABEL_SAVE_MICROSOFT": "Save to OneDrive",
         "LABEL_DISCARD": "Discard",
-        "EFFECT_LABEL": "Approve this exact content",
+        "EFFECT_LABEL": "Approve this content",
         "PAGE_LABEL": "Open the page",
         "CUT": "(continues on the page)",
         "WHOLE": "(the whole text follows as a document)",

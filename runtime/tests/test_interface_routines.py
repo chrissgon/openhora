@@ -87,7 +87,7 @@ out.content = tag(preview, "dd").map(textOf);
 out.preview = { hidden: preview.hidden, hash: textOf(byClass(preview, "wb-hash")[0]), warning: textOf(tag(preview, "p").find((p) => p.attrs["data-key"] === "warning")), buttons: tag(preview, "button").map(textOf) };
 click(labelled(preview, "Give this routine's consent")); await settle();
 out.afterConsent = { calls: calls.slice(), warning: tag(byClass(section.el, "wb-rt-preview")[0], "p").some((p) => p.attrs["data-key"] === "warning") };
-click(labelled(byClass(section.el, "wb-rt-preview")[0], "Approve this exact content")); await settle();
+click(labelled(byClass(section.el, "wb-rt-preview")[0], "Approve this content")); await settle();
 out.afterApprove = { calls: calls.slice(1), hidden: byClass(section.el, "wb-rt-preview")[0].hidden };
 calls.length = 0;
 click(labelled(byClass(section.el, "wb-rt-item")[1], "Pause")); await settle();

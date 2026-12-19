@@ -29,10 +29,10 @@ export function feedLine(line, { onOpen, agentLook }) {
   const parts = [h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-feed-time", text: line.time })];
   if (line.agent && line.kind !== "summary") {
     const state = line.state || "loading";
-    parts.push(feedAvatar(line.agent, state, { agentLook }));
+    parts.push(feedAvatar(line.agent, state, { agentLook, id: line.agentId }));
     const who = h("span", { class: "wb-blk-feed-who" }, rowName(line.agent), h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-row-title wb-blk-feed-area", text: line.area || "" }));
     if (line.kind === "message" && line.to) {
-      who.append(h("span", { class: "wb-blk-t-name wb-blk-feed-arrow", text: "→" }), feedAvatar(line.to.agent, line.to.state, { agentLook }), rowName(line.to.agent));
+      who.append(h("span", { class: "wb-blk-t-name wb-blk-feed-arrow", text: "→" }), feedAvatar(line.to.agent, line.to.state, { agentLook, id: line.to.id }), rowName(line.to.agent));
     }
     parts.push(who);
   }
@@ -41,7 +41,8 @@ export function feedLine(line, { onOpen, agentLook }) {
   text.append(h("span", { class: "wb-blk-feed-say", text: line.text }));
   if (line.repeat && line.repeat > 1) text.append(h("span", { class: "pui-badge pui-soft pui-muted", "aria-label": repeatName(line.repeat), text: `×${line.repeat}` }));
   parts.push(text);
-  const button = h("button", { class: "wb-blk-feed-line wb-blk-inset-focus", type: "button", "aria-label": lineName(line), "data-line": line.id }, ...parts);
+  // the key gives the focus back to the same line when the list is redrawn with a newer line on top
+  const button = h("button", { class: "wb-blk-feed-line wb-blk-inset-focus", type: "button", "aria-label": lineName(line), "data-line": line.id, "data-key": `line:${line.id}` }, ...parts);
   button.addEventListener("click", () => onOpen(line.id));
   return h("li", { class: "pui-list-item" }, button);
 }
@@ -54,9 +55,10 @@ export function feedLine(line, { onOpen, agentLook }) {
  * @returns {HTMLElement}
  */
 export function marquee(line, { agentHref, agentLook }) {
-  const el = h("span", { class: "wb-blk-marquee", "aria-label": marqueeName(line) }, h("span", { class: "wb-blk-t-muted", text: line.time }), " ");
+  // a group, so that its name is allowed (a span with no role is a generic, which may not be named)
+  const el = h("span", { class: "wb-blk-marquee", role: "group", "aria-label": marqueeName(line) }, h("span", { class: "wb-blk-t-muted", text: line.time }), " ");
   if (line.agent && line.kind !== "summary") {
-    el.append(feedAvatar(line.agent, line.state || "loading", { agentLook, small: true }), " ",
+    el.append(feedAvatar(line.agent, line.state || "loading", { agentLook, id: line.agentId, small: true }), " ",
       h("a", { class: "wb-blk-name-link", href: agentHref(line.agent) }, h("strong", { text: line.agent })), " ",
       h("span", { class: "wb-blk-t-muted", text: line.area || "" }), ` · ${line.text}`);
   } else {

@@ -45,11 +45,13 @@ export function createDateRange({ id, today, onApply, label = "Dates", phone = f
     event.stopPropagation();
     close(true);
   });
-  // the path is fixed when the click is sent: a picked day's redraw takes its button out of the page before the click reaches here, and it was still inside
+  // the path is fixed when the click is sent: a picked day's redraw takes its button out of the page before the click reaches here, and it was still inside.
+  // `destroy` takes this listener off the document, for a screen that drops the field
+  const listening = new AbortController();
   if (outsideClose) document.addEventListener("click", (event) => {
     const path = typeof event.composedPath === "function" ? event.composedPath() : [];
     if (opened && !path.includes(el) && !el.contains(/** @type {Node | null} */ (event.target))) close(false);
-  });
+  }, { signal: listening.signal });
 
   /** The range drawn: a hovered preset's, else the draft. */
   const shown = () => preview || draft;
@@ -199,5 +201,5 @@ export function createDateRange({ id, today, onApply, label = "Dates", phone = f
     draw();
   }
 
-  return { el, field, set, open, close: () => close(true), isOpen: () => opened };
+  return { el, field, set, open, close: () => close(true), isOpen: () => opened, destroy: () => listening.abort() };
 }

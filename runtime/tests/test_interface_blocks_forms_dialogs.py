@@ -168,6 +168,8 @@ const sent = [];
 const code = createField({ label: "One-time code", mono: true, onEnter: (v) => sent.push(v) });
 code.control.value = "K7M2QX";
 code.control.listeners.keydown.forEach((fn) => fn({ key: "a", preventDefault() {} }));
+code.control.listeners.keydown.forEach((fn) => fn({ key: "Enter", isComposing: true, preventDefault() {} }));
+code.control.listeners.keydown.forEach((fn) => fn({ key: "Enter", keyCode: 229, preventDefault() {} }));
 code.control.listeners.keydown.forEach((fn) => fn({ key: "Enter", preventDefault() {} }));
 out.sent = sent;
 out.code = d(code.control);
@@ -216,7 +218,7 @@ def test_a_field_has_its_label_above_its_help_under_and_the_error_in_place_of_th
 @needs_node
 def test_enter_in_a_field_sends_and_the_code_is_monospace(tmp_path):
     o = run_node(tmp_path, FIELDS)
-    assert o["sent"] == ["K7M2QX"]
+    assert o["sent"] == ["K7M2QX"], "the Enter that commits an input method's composition sends nothing"
     assert o["code"]["cls"] == "pui-input wb-blk-input wb-blk-edge wb-blk-mono" and o["code"]["type"] == "text"
 
 
@@ -415,6 +417,39 @@ def test_the_focus_opens_on_the_safe_action_stays_inside_and_goes_back(tmp_path)
     assert o["escaped"] == [False, True, ["act", "close"]], "Escape closes it and the focus returns to the opener"
     assert o["cancelled"] == [False, True, ["act", "close", "safe"]]
     assert o["closed"] == [False, True, ["act", "close", "safe", "close"]]
+
+
+BROWSER_CLOSE = r"""
+import "@FAKE@";
+import { createDialog } from "@JS@/blocks/dialog.js";
+const calls = [];
+const opener = document.createElement("button");
+const make = () => createDialog({ title: "Erase this memory", safe: "Cancel", act: { word: "Erase", tone: "error", busy: "Erasing..." }, onClose: () => calls.push("close") });
+// the browser closes the dialog itself (a repeated Escape whose cancel cannot be refused): the block hears its close event
+const browserClose = (d) => { d.el.close(); (d.el.listeners.close || []).forEach((fn) => fn({})); };
+const idle = make();
+idle.open(opener); document.activeElement = null;
+browserClose(idle);
+const out = { idle: [idle.el.open, document.activeElement === opener, calls.slice()] };
+const busy = make();
+busy.open(opener); busy.set({ busy: true });
+browserClose(busy);
+out.busy = [busy.el.open, calls.slice()];
+// a close the block made itself is not told twice
+const own = make();
+own.open(opener); own.safe.click();
+(own.el.listeners.close || []).forEach((fn) => fn({}));
+out.own = calls.slice();
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_close_the_browser_makes_gives_the_focus_back_or_reopens_in_flight(tmp_path):
+    o = run_node(tmp_path, BROWSER_CLOSE)
+    assert o["idle"] == [False, True, ["close"]], "the focus goes back to the opener and onClose is told"
+    assert o["busy"] == [True, ["close"]], "in flight the dialog opens again: never closed while its erase is sent"
+    assert o["own"] == ["close", "close"], "safe without onSafe calls onClose once; the close event that follows adds nothing"
 
 
 @needs_node

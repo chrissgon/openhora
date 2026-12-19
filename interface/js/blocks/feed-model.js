@@ -9,9 +9,11 @@
 
 /**
  * One line of the feed. `kind`: a doing-now line, a decision, a message between agents, a task, a request, or the day's summary of the decisions agents took.
- * A message carries `to` (the recipient) and `word` (its kind word). `repeat` counts identical lines folded into one.
- * @typedef {{ id: string, time: string, kind: "doing" | "decision" | "message" | "task" | "request" | "summary", text: string, agent?: string, area?: string,
- *   state?: AgentState, to?: { agent: string, state: AgentState }, word?: "question" | "delivery" | "request" | "notice", repeat?: number }} FeedLine
+ * A message carries `to` (the recipient) and `word` (its kind word). `repeat` counts identical lines folded into one. `agentId` and `to.id`: the agents' ids as
+ * the service gives them, the key of the avatar's look (the name when not given).
+ * @typedef {{ id: string, time: string, kind: "doing" | "decision" | "message" | "task" | "request" | "summary", text: string, agent?: string, agentId?: string,
+ *   area?: string, state?: AgentState, to?: { agent: string, id?: string, state: AgentState }, word?: "question" | "delivery" | "request" | "notice",
+ *   repeat?: number }} FeedLine
  */
 
 /** The word a screen reader hears after an agent's name, for each state (the canvas's labels). */
@@ -47,14 +49,16 @@ export function avatarName(agent, state) {
 }
 
 /**
- * The line's accessible name: "10:42, Ada, Engineering: writing site/pricing.html"; a message "10:38, Ada, Engineering → Clara, question: ..."; the summary its text alone.
+ * The line's accessible name: "10:42, Ada, Engineering: writing site/pricing.html"; a message "10:38, Ada, Engineering → Clara, question: ..."; the summary its text
+ * alone; ", 3 identical lines" at the end of a folded line. A part that is not given (the area, a message's word) is left out with its comma.
  * @param {FeedLine} line
  */
 export function lineName(line) {
-  if (line.kind === "summary" || !line.agent) return line.text;
-  const who = `${line.time}, ${line.agent}, ${line.area || ""}`;
-  if (line.kind === "message" && line.to) return `${who} → ${line.to.agent}, ${line.word}: ${line.text}`;
-  return `${who}: ${line.text}`;
+  const repeat = line.repeat && line.repeat > 1 ? `, ${repeatName(line.repeat)}` : "";
+  if (line.kind === "summary" || !line.agent) return `${line.text}${repeat}`;
+  const who = [line.time, line.agent, line.area].filter(Boolean).join(", ");
+  if (line.kind === "message" && line.to) return `${who} → ${[line.to.agent, line.word].filter(Boolean).join(", ")}: ${line.text}${repeat}`;
+  return `${who}: ${line.text}${repeat}`;
 }
 
 /**
@@ -62,7 +66,7 @@ export function lineName(line) {
  * @param {FeedLine} line
  */
 export function marqueeName(line) {
-  return line.agent ? `Newest line: ${line.agent}, ${line.area || ""}, ${line.text}` : `Newest line: ${line.text}`;
+  return `Newest line: ${[line.agent, line.area, line.text].filter(Boolean).join(", ")}`;
 }
 
 /**

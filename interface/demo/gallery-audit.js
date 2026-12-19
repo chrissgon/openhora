@@ -125,8 +125,8 @@ function alone(content, { wide = false, room = "" } = {}) {
   return box;
 }
 
-function chainView(model, size = "") {
-  const view = createChainView({ onClose: none, onBack: none, onRetry: none, agentHref: links.agentHref, pathHref: links.pathHref, agentLook: look });
+function chainView(model, size = "", sheet = null) {
+  const view = createChainView({ onClose: none, onBack: none, onRetry: none, agentHref: links.agentHref, pathHref: links.pathHref, agentLook: look, size: sheet, onGrip: none });
   view.set({ state: "ready", auditHref: "#", ...model });
   if (size) size.split(" ").forEach((c) => view.el.classList.add(c));
   return view.el;
@@ -145,8 +145,8 @@ function filter(key, chosen = null, open = false, at = undefined) {
   return control;
 }
 
-function auditView(model, { size = "", open = null } = {}) {
-  const view = createAuditView({ onClose: none, onFilter: none, onOlder: none, onRetry: none, onCopy: () => true, agentHref: () => "#", agentLook: look, later: none });
+function auditView(model, { size = "", open = null, sheet = null } = {}) {
+  const view = createAuditView({ onClose: none, onFilter: none, onOlder: none, onRetry: none, onCopy: () => true, agentHref: () => "#", agentLook: look, later: none, size: sheet, onGrip: none });
   view.set({ state: "ready", delegations: DELEGATIONS, options: OPTIONS, days: DAYS, older: true, ...model });
   if (open) view.openFilter(open);
   if (size) size.split(" ").forEach((c) => view.el.classList.add(c));
@@ -168,8 +168,8 @@ function chainCells(col) {
     cell("chain-external-waiting", chainView(CHAINS.routine, "wb-gal-h796")),
     cell("chain-stopped", chainView(CHAINS.terminal, "wb-gal-h796")),
     cell("chain-error", chainView({ state: "error" }, "wb-gal-h796")),
-    cell("chain-phone", h("div", { class: "wb-gal-w390" }, chainView(CHAINS.page, "wb-gal-au-fill wb-gal-h692"))),
-    cell("chain-phone-back", h("div", { class: "wb-gal-w390" }, chainView({ ...CHAINS.routine, back: LAUNCH }, "wb-gal-au-fill wb-gal-h692"))),
+    cell("chain-phone", h("div", { class: "wb-gal-w390" }, chainView(CHAINS.page, "wb-gal-au-fill wb-gal-h692", "full"))),
+    cell("chain-phone-back", h("div", { class: "wb-gal-w390" }, chainView({ ...CHAINS.routine, back: LAUNCH }, "wb-gal-au-fill wb-gal-h692", "full"))),
   );
 }
 
@@ -204,9 +204,9 @@ function auditCells(col) {
     cell("row-tip", alone(tipRows, { wide: true, room: "72px" })),
     cell("audit-default", h("div", { class: "wb-gal-w960" }, auditView({}, { size: "wb-gal-h796" }))),
     cell("audit-filtered", h("div", { class: "wb-gal-w960" }, auditView({ chosen: { agent: "clara", kind: "delivery" }, days: FILTERED, older: false }, { size: "wb-gal-h796", open: "kind" }))),
-    cell("audit-phone", h("div", { class: "wb-gal-w390" }, auditView({ phone: true }, { size: "wb-gal-h692" }))),
-    cell("audit-phone-menu", h("div", { class: "wb-gal-w390" }, auditView({ phone: true }, { size: "wb-gal-h692", open: "agent" }))),
-    cell("audit-phone-loading", h("div", { class: "wb-gal-w390" }, auditView({ state: "loading", phone: true }, { size: "wb-gal-h692" }))),
+    cell("audit-phone", h("div", { class: "wb-gal-w390" }, auditView({ phone: true }, { size: "wb-gal-h692", sheet: "full" }))),
+    cell("audit-phone-menu", h("div", { class: "wb-gal-w390" }, auditView({ phone: true }, { size: "wb-gal-h692", open: "agent", sheet: "full" }))),
+    cell("audit-phone-loading", h("div", { class: "wb-gal-w390" }, auditView({ state: "loading", phone: true }, { size: "wb-gal-h692", sheet: "full" }))),
   );
 }
 

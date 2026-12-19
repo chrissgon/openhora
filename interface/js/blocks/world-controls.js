@@ -41,8 +41,9 @@ export function createWorldControls({ onZoomOut, onZoomIn, onFit, onEdit }) {
   const tipId = `wb-blk-wtip-${counter}`;
   /** @type {Record<string, () => void>} */
   const handlers = { zoomOut: onZoomOut, zoomIn: onZoomIn, fit: onFit, edit: onEdit };
+  // the edit control has no title: the library's tooltip shows its name, and the browser's own tooltip would stand beside it
   const buttons = WORLD_CONTROLS.map((control) => {
-    const button = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-icon-btn", type: "button", "aria-label": control.label, title: control.label }, icon(control.icon, 16));
+    const button = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-icon-btn", type: "button", "aria-label": control.label, ...(control.key === "edit" ? {} : { title: control.label }) }, icon(control.icon, 16));
     button.addEventListener("click", () => handlers[control.key]());
     return button;
   });

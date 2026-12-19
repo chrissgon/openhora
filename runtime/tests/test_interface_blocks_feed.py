@@ -166,7 +166,7 @@ f.set({ ...base, tab: "team" });
 out.teamFirst = [A(q(".wb-blk-feed"), "class"), q(".wb-blk-feed-cols").children.map((c) => A(c, "class")), qa(".wb-blk-feed-tab").map((t) => [A(t, "aria-selected"), A(t, "tabindex")])];
 f.set({ ...base, view: "closed", newCount: 0 });
 out.closed = [A(q(".wb-blk-feed"), "class"), A(q(".wb-blk-feed"), "aria-label"), qa(".wb-blk-feed-cols").length, qa(".wb-blk-feed-pill").length, qa(".wb-blk-feed-tab").length,
-  A(q(".wb-blk-marquee"), "aria-label"), q(".wb-blk-marquee").textContent, A(q(".wb-blk-marquee .wb-blk-fav"), "class"), A(q(".wb-blk-marquee a"), "href"),
+  A(q(".wb-blk-marquee"), "role"), A(q(".wb-blk-marquee"), "aria-label"), q(".wb-blk-marquee").textContent, A(q(".wb-blk-marquee .wb-blk-fav"), "class"), A(q(".wb-blk-marquee a"), "href"),
   A(q(".wb-blk-feed-handle"), "aria-label"), A(q(".wb-blk-feed-handle"), "aria-expanded"), A(q(".wb-blk-feed-handle"), "class"), A(q(".wb-blk-feed-handle").children[0], "class")];
 f.set({ ...base, view: "hidden" });
 out.hidden = [A(f.el, "class"), f.el.children.map((c) => A(c, "class")), A(q(".wb-blk-feed-handle"), "aria-label")];
@@ -196,7 +196,7 @@ def test_the_open_panel_its_tabs_lines_and_handlers(tmp_path):
         "10:36, Clara, Design → Ada, delivery: Pricing cards in three sizes",
         "10:31, Bruno, Marketing → Ada, request: Add the launch date to the pricing page",
         "10:24, Ada, Engineering → Bruno, notice: The pricing page is staged on the preview",
-        "10:12, Ada, Engineering: Write the pricing copy · done",
+        "10:12, Ada, Engineering: Write the pricing copy · done, 3 identical lines",
         "10:05, Reception, Reception: #12 Add the pricing page · created",
         "Decisions agents took today: 2 reviews approved, 12 decided under a delegation",
     ]
@@ -215,7 +215,7 @@ def test_the_open_panel_its_tabs_lines_and_handlers(tmp_path):
     assert o["teamFirst"][1] == ["wb-blk-feed-col wb-blk-team", "wb-blk-feed-div", "wb-blk-feed-col wb-blk-feedcol"]
     assert o["teamFirst"][2] == [["false", "-1"], ["true", "0"], ["false", "-1"]]
     # closed: one line, the tabs, no pill at 0, the newest line as a still marquee with the 20 px avatar; the handle shows the feed
-    assert o["closed"] == ["pui-card wb-blk-feed", "Feed, closed", 0, 0, 3, "Newest line: Ada, Engineering, writing site/pricing.html",
+    assert o["closed"] == ["pui-card wb-blk-feed", "Feed, closed", 0, 0, 3, "group", "Newest line: Ada, Engineering, writing site/pricing.html",
                            "10:42  Ada Engineering · writing site/pricing.html", "wb-blk-avatar wb-blk-fav is-20", "#/p/x/agent/ada",
                            "Show the feed", "false", "pui-btn pui-outline pui-surface wb-blk-feed-handle is-attached", "wb-icon wb-icon-chevron-up wb-i16"]
     # hidden: the handle alone, 6 px above the world's bottom edge
@@ -248,6 +248,7 @@ out.searchKept = f.tools.input.value;
 out.emptyDay = show({ day: "yesterday", heading: "Yesterday", lines: [] });
 out.daySelected = f.tools.day.value;
 body().querySelector(".wb-blk-feed-btn").click();
+out.emptyToday = show({ day: "today", lines: [] });
 out.filtered = show({ filter: "waiting for you", lines: [] });
 out.older = show({ days: FEED.olderDays, day: "2026-11-24", heading: "Mon 24 Nov", older: true, lines: FEED.older });
 out.olderDays = f.tools.day.children.map((o) => o.textContent);
@@ -268,6 +269,8 @@ def test_the_feed_states_carry_the_boards_copy(tmp_path):
                                   {"cls": "wb-blk-feed-empty", "role": None, "text": "Try again"}]
     assert o["noMatch"]["kids"] == [{"cls": "wb-blk-feed-empty", "role": "status", "text": "No line matches."}] and o["searchKept"] == "pricing grid"
     assert o["emptyDay"]["kids"] == [{"cls": "wb-blk-feed-empty", "role": "status", "text": "Nothing happened on this day.Back to today"}] and o["daySelected"] == "yesterday"
+    assert o["emptyToday"]["kids"] == [{"cls": "wb-blk-feed-empty", "role": "status", "text": "Nothing happened on this day."}], \
+        "today itself empty: no Back to today, a button that would do nothing"
     assert o["filtered"]["kids"] == [{"cls": "wb-blk-note pui-soft pui-muted", "role": "status", "text": "Without waiting for you (side list filter)"}]
     older = o["older"]["kids"]
     assert [k["cls"] for k in older] == ["wb-blk-group-label", "wb-blk-note pui-soft pui-muted", "pui-list wb-blk-feed-list"]
@@ -399,7 +402,7 @@ const looks = { ada: { skin: "#7a4a2b", hair: "#1d1d22", hairStyle: "side_part",
 const d = (a) => [a.attrs.class, a.attrs["aria-label"], a.attrs.title, a.children[0].tagName, a.children[0].attrs.class, a.children[1].attrs.class, a.children[1].attrs["aria-hidden"]];
 const states = ["working", "waiting", "held", "queued", "idle", "off", "not-accepted", "loading"];
 console.log(JSON.stringify({
-  ada: d(feedAvatar("Ada", "working", { agentLook: (n) => looks[n] })),
+  ada: d(feedAvatar("Ada", "working", { agentLook: (n) => looks[n], id: "ada" })),
   owl: d(feedAvatar("Reception", "idle", { agentLook: (n) => looks[n] })),
   small: feedAvatar("Ada", "working", { small: true, sunken: true }).attrs.class,
   names: states.map((s) => feedAvatar("Clara", s).attrs["aria-label"]),
@@ -486,3 +489,125 @@ def test_the_gallery_feed_data_is_fictional():
         for word in re.findall(r"\b[A-Z][a-z]+\b", value):
             assert word in ALLOWED_NAMES or value.split()[0] == word or word in {"Mon", "Nov", "Today", "Yesterday", "Write", "Add", "Which", "Pricing", "The",
                                                                              "Decisions", "Post", "Clara", "Mon"}, f"{word!r} in {value!r} is not a known fictional name"
+
+
+# --- review fixes: the alerts kept, the focus by line, the look's key, the names ------------------------------------------------
+
+ALERTS = r"""
+import "@FAKE@";
+import { createFeed } from "@JS@/blocks/feed.js";
+import { FEED, TEAM } from "@DEMO@/gallery-feed.js";
+const none = () => {};
+const f = createFeed({ onTab: none, onJumpNew: none, onHandle: none, onDay: none, onSearch: none, onOpenLine: none, onBackToToday: none, onRetry: none, onCopy: none,
+  onErase: none, onSend: none, agentHref: (a) => `#${a}` });
+const feed = (extra) => ({ state: "ready", days: FEED.days, day: "today", heading: "Today", lines: FEED.lines, ...extra });
+const set = (fd, team, newCount = 0) => f.set({ view: "open", tab: "feed", newCount, feed: fd, team });
+const alerts = () => f.el.querySelectorAll('[role="alert"]');
+const out = {};
+// the read failure stands while the panel redraws (a pill count changes): the same alert node, never taken out of the page
+set(feed({ state: "error", lines: [] }), { items: TEAM.items });
+const failed = alerts()[0], failedDrops = failed.dropped || 0;
+set(feed({ state: "error", lines: [] }), { items: TEAM.items }, 2);
+out.readFailed = [alerts().length, alerts()[0] === failed, (failed.dropped || 0) === failedDrops];
+// the configuration not accepted while a line arrives
+set(feed({ lines: FEED.lines.slice(1, 3), notAccepted: { command: FEED.command } }), { items: TEAM.items });
+const na = alerts()[0], naDrops = na.dropped || 0;
+set(feed({ lines: FEED.lines.slice(0, 3), notAccepted: { command: FEED.command } }), { items: TEAM.items });
+out.notAccepted = [alerts().length, alerts()[0] === na, (na.dropped || 0) === naDrops];
+// the team's error while a message arrives; a new node when the error changes, none when it clears
+set(feed({}), { items: TEAM.notSent, error: "not-sent" });
+const team = alerts()[0], teamDrops = team.dropped || 0;
+set(feed({}), { items: [...TEAM.notSent, ...TEAM.notSent], error: "not-sent" });
+out.team = [alerts().length, alerts()[0] === team, (team.dropped || 0) === teamDrops];
+set(feed({}), { items: TEAM.notSent, error: "too-long" });
+out.teamChanged = [alerts().length, alerts()[0] !== team, alerts()[0].textContent];
+set(feed({}), { items: TEAM.notSent });
+out.teamCleared = alerts().length;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_an_alert_that_stands_is_kept_and_never_announced_again(tmp_path):
+    o = run_node(tmp_path, ALERTS.replace("@DEMO@", DEMO.as_uri()))
+    assert o["readFailed"] == [1, True, True], "the read failure's alert is the same node, left in place, across redraws"
+    assert o["notAccepted"] == [1, True, True], "the not-accepted alert is the same node, left in place, when a line arrives"
+    assert o["team"] == [1, True, True], "the team's error alert is the same node while the error stands"
+    assert o["teamChanged"][:2] == [1, True] and o["teamChanged"][2].startswith("Too long"), "a new error is a new alert"
+    assert o["teamCleared"] == 0
+
+
+FOCUS_LINE = r"""
+import "@FAKE@";
+import { createFeed } from "@JS@/blocks/feed.js";
+import { FEED, TEAM } from "@DEMO@/gallery-feed.js";
+const none = () => {};
+const f = createFeed({ onTab: none, onJumpNew: none, onHandle: none, onDay: none, onSearch: none, onOpenLine: none, onBackToToday: none, onRetry: none, onCopy: none,
+  onErase: none, onSend: none, agentHref: (a) => `#${a}` });
+const set = (lines) => f.set({ view: "open", tab: "feed", newCount: 0, feed: { state: "ready", days: FEED.days, day: "today", heading: "Today", lines }, team: { items: TEAM.items } });
+const lines = () => Array.from(f.el.querySelectorAll(".wb-blk-feed-line"));
+set(FEED.lines.slice(1));
+lines()[2].focus();   // the person is on line l4
+const before = document.activeElement.attrs["data-line"];
+// a newer line arrives on top: the list is redrawn newest first, so every line moves one place down
+set(FEED.lines);
+const after = document.activeElement;
+console.log(JSON.stringify({ before, after: after.attrs["data-line"], inList: lines().includes(after), key: after.attrs["data-key"] }));
+"""
+
+
+@needs_node
+def test_the_focus_stays_on_its_line_when_a_newer_line_arrives(tmp_path):
+    o = run_node(tmp_path, FOCUS_LINE.replace("@DEMO@", DEMO.as_uri()))
+    assert o["before"] == "l4"
+    assert o["after"] == "l4" and o["inList"], "the focus follows the line by its key, not the place it held"
+    assert o["key"] == "line:l4"
+
+
+LOOK_KEY = r"""
+import "@FAKE@";
+import { feedAvatar } from "@JS@/blocks/feed-avatar.js";
+import { feedLine, marquee } from "@JS@/blocks/feed-line.js";
+import { createTeam } from "@JS@/blocks/team.js";
+const asked = [];
+const agentLook = (key) => { asked.push(key); return undefined; };
+feedAvatar("Ada", "working", { agentLook, id: "ada-7" });
+feedAvatar("Ada", "working", { agentLook });
+feedLine({ id: "x", time: "10:38", kind: "message", agent: "Ada", agentId: "ada-7", area: "Engineering", state: "working", to: { agent: "Clara", id: "clara-2", state: "idle" },
+  word: "question", text: "t" }, { onOpen() {}, agentLook });
+marquee({ id: "y", time: "10:42", kind: "doing", agent: "Ada", agentId: "ada-7", area: "Engineering", state: "working", text: "t" }, { agentHref: () => "#", agentLook });
+createTeam({ onErase() {}, onSend() {}, agentHref: () => "#", agentLook }).set({ items: [{ kind: "agent", agent: "Reception", agentId: "reception-1", state: "idle", time: "10:02", parts: ["hi"] }] });
+console.log(JSON.stringify({ asked }));
+"""
+
+
+@needs_node
+def test_the_look_is_asked_by_the_agents_id_unchanged(tmp_path):
+    o = run_node(tmp_path, LOOK_KEY)
+    # one key in every block, the one the inbox and the toasts pass: the agent's id as the service gives it, never a lowercased name
+    assert o["asked"] == ["ada-7", "Ada", "ada-7", "clara-2", "ada-7", "reception-1"]
+
+
+NAMES = r"""
+import { lineName, marqueeName } from "@JS@/blocks/feed-model.js";
+console.log(JSON.stringify({
+  noArea: lineName({ id: "a", time: "10:42", kind: "doing", agent: "Ada", text: "writing" }),
+  noWord: lineName({ id: "b", time: "10:38", kind: "message", agent: "Ada", area: "Engineering", to: { agent: "Clara", state: "idle" }, text: "hi" }),
+  bare: lineName({ id: "c", time: "10:38", kind: "message", agent: "Ada", to: { agent: "Clara", state: "idle" }, text: "hi" }),
+  repeat: lineName({ id: "d", time: "10:12", kind: "task", agent: "Ada", area: "Engineering", text: "done", repeat: 3 }),
+  once: lineName({ id: "e", time: "10:12", kind: "task", agent: "Ada", area: "Engineering", text: "done", repeat: 1 }),
+  marqueeNoArea: marqueeName({ id: "f", time: "10:42", kind: "doing", agent: "Ada", text: "writing" }),
+  marqueeSummary: marqueeName({ id: "g", time: "Today", kind: "summary", text: "Decisions" }),
+}));
+"""
+
+
+@needs_node
+def test_a_name_leaves_out_the_parts_not_given_and_says_the_repeat(tmp_path):
+    o = run_node(tmp_path, NAMES)
+    assert o["noArea"] == "10:42, Ada: writing", "no empty slot between commas"
+    assert o["noWord"] == "10:38, Ada, Engineering → Clara: hi", "a message without its kind word never reads undefined"
+    assert o["bare"] == "10:38, Ada → Clara: hi"
+    assert o["repeat"] == "10:12, Ada, Engineering: done, 3 identical lines", "the folded count reaches a screen reader through the row's name"
+    assert o["once"] == "10:12, Ada, Engineering: done"
+    assert o["marqueeNoArea"] == "Newest line: Ada, writing" and o["marqueeSummary"] == "Newest line: Decisions"

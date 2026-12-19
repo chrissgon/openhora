@@ -36,15 +36,19 @@ export function dayRow(item, onOpen, lookOf) {
     ? h("span", { class: "wb-blk-tk-row-meta" }, avatar({ agent: item.agent || "", state: item.agentState || "", lookOf }),
       h("span", { class: "wb-blk-name-link", text: item.agent || "" }), h("span", { text: underDelegation(item.delegation) }))
     : h("span", { class: "wb-blk-tk-row-meta" }, h("span", { text: item.task || "" }));
-  const row = h("button", { class: "wb-blk-tk-row wb-blk-inset-focus", type: "button", "aria-label": dayItemName(item), "aria-describedby": tipId },
+  const row = h("button", { class: "wb-blk-tk-row wb-blk-inset-focus", type: "button", "aria-label": dayItemName(item) },
     h("span", { class: "pui-badge pui-soft pui-muted", text: kindLower(item.kind) }),
     h("span", { class: "wb-blk-tk-row-main" }, titleEl, meta),
     h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-tk-time", text: item.time }),
     icon("chevron-right", 16));
   row.addEventListener("click", () => onOpen(item.id));
   const tip = h("span", { class: "pui-tooltip wb-blk-tk-tip", role: "tooltip", id: tipId, hidden: true, text: item.title });
-  /** @param {boolean} shown */
-  const show = (shown) => { tip.hidden = !(shown && isCut(titleEl)); };
+  /** The tooltip, and the row's description by it, only while the title is cut: the row's name already holds the whole title. @param {boolean} shown */
+  const show = (shown) => {
+    const cut = isCut(titleEl);
+    if (cut) row.setAttribute("aria-describedby", tipId); else row.removeAttribute("aria-describedby");
+    tip.hidden = !(shown && cut);
+  };
   const keyboard = () => {
     try { return typeof row.matches !== "function" || row.matches(":focus-visible"); } catch { return true; }
   };
@@ -121,6 +125,8 @@ export function createDecidedCard({ onBack, onClose, onReopen, agentHref, lookOf
   reopen.addEventListener("click", () => onReopen());
   const actions = h("div", { class: "wb-blk-tk-actions" });
   const inner = h("div", { class: "wb-blk-tk-cd-body" });
+  /** The refusal under Reopen, kept while its words stay the same: a new alert node would be announced again on every set. */
+  let refused = { text: "", note: /** @type {HTMLElement | null} */ (null) };
   body.append(inner);
   el.append(head, body);
 
@@ -142,8 +148,11 @@ export function createDecidedCard({ onBack, onClose, onReopen, agentHref, lookOf
       h("p", { class: "wb-blk-tk-res-by" }, "decided by ", avatar({ agent: card.agent, state: card.agentState, lookOf }),
         h("a", { class: "wb-blk-name-link", href: agentHref(card.agent), text: card.agent }), ` ${underDelegation(card.delegation)}`),
       status === "reopened" ? h("p", { class: "wb-blk-tk-reversal", text: reversalLine(card.kind) }) : null);
+    if (status === "refused" && refusal) {
+      if (refusal !== refused.text || !refused.note) refused = { text: refusal, note: errorNote(refusal) };
+    } else refused = { text: "", note: null };
     if (status === "offer") syncChildren(actions, [reopen]);
-    else if (status === "refused") syncChildren(actions, refusal ? [reopen, errorNote(refusal)] : [reopen]);
+    else if (status === "refused") syncChildren(actions, refused.note ? [reopen, refused.note] : [reopen]);
     else if (status === "withheld") syncChildren(actions, [withheldLine(WORDS.reopenWithheld)]);
     keepFocus(body, () => syncChildren(inner, status === "reopened" ? [resolved] : [resolved, actions]));
   }

@@ -91,12 +91,14 @@ export function createDialog({ title, safe, act, onSafe, onAct, onClose }) {
   const el = /** @type {HTMLDialogElement} */ (h("dialog", { class: "wb-blk pui-modal", "aria-labelledby": titleId }, card));
 
   let busy = false;
+  let shown = false;   // opened by `open` and not yet closed by `shut` or by the browser
   /** @type {HTMLElement | null} */
   let opener = null;
 
   /** Close the dialog and give the focus back to what opened it; refused while the request is in flight. */
   function shut() {
     if (busy) return false;
+    shown = false;
     if (el.open) el.close();
     const back = opener;
     opener = null;
@@ -111,6 +113,17 @@ export function createDialog({ title, safe, act, onSafe, onAct, onClose }) {
   el.addEventListener("cancel", (/** @type {Event} */ event) => {
     event.preventDefault();
     if (shut() && onClose) onClose();
+  });
+  // a close this block did not make: the browser closes a dialog on a repeated Escape whose cancel it no longer lets be refused. In flight the dialog opens
+  // again; otherwise the focus goes back to the opener and `onClose` is told, as `shut` would
+  el.addEventListener("close", () => {
+    if (!shown) return;
+    if (busy) { if (!el.open) el.showModal(); return; }
+    shown = false;
+    const back = opener;
+    opener = null;
+    if (back && typeof back.focus === "function") back.focus();
+    if (onClose) onClose();
   });
   // Tab and Shift+Tab stay inside the dialog (the native dialog would let the focus out to the browser's own controls)
   el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
@@ -147,6 +160,7 @@ export function createDialog({ title, safe, act, onSafe, onAct, onClose }) {
    */
   function open(from = null) {
     opener = from || /** @type {HTMLElement | null} */ (document.activeElement);
+    shown = true;
     if (!el.open) el.showModal();
     safeButton.focus();
   }

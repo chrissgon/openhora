@@ -40,7 +40,7 @@ export const FEED_WORDS = Object.freeze({
 /**
  * The feed column's model. `state`: "ready" draws the lines (or the empty, no-match and filtered states), "loading" the loading line, "error" the read failure.
  * `older`: an older day than yesterday is shown (no doing-now line, the note says so). `filter`: the state word of the side list's filter while it hides lines.
- * `notAccepted`: the project's configuration is not accepted: the last lines dimmed and the band with the command.
+ * `notAccepted`: the project's configuration is not accepted: the last lines dimmed and the band with the command. `days`: the picker's options, today first.
  * @typedef {{ state: "ready" | "loading" | "error", days: { value: string, label: string }[], day: string, search?: string, heading?: string,
  *   lines: import("./feed-model.js").FeedLine[], older?: boolean, filter?: string | null, notAccepted?: { command: string } | null }} FeedModel
  */
@@ -180,6 +180,9 @@ export function createFeed(handlers) {
   const team = createTeam(handlers);
   const cols = h("div", { class: "wb-blk-feed-cols" });
   const handle = feedHandle("open", onHandle);
+  // the error notes are made once and stay in place while their state stands: a new node with role alert would be announced again on every redraw
+  const readFailed = note("error", FEED_WORDS.readFailed, "div");
+  const notAccepted = note("error", FEED_WORDS.notAccepted, "div");
 
   /** @param {FeedModel} feed */
   function feedContent(feed) {
@@ -189,7 +192,7 @@ export function createFeed(handlers) {
     if (feed.state === "error") {
       const retry = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-btn", type: "button", text: FEED_WORDS.tryAgain });
       retry.addEventListener("click", () => onRetry());
-      return [note("error", FEED_WORDS.readFailed, "div"), h("div", { class: "wb-blk-feed-empty" }, retry)];
+      return [readFailed, h("div", { class: "wb-blk-feed-empty" }, retry)];
     }
     const list = () => {
       const ul = h("ul", { class: `pui-list wb-blk-feed-list${feed.notAccepted ? " is-dim" : ""}`, "aria-label": FEED_WORDS.lines },
@@ -203,7 +206,7 @@ export function createFeed(handlers) {
       const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-copy", type: "button", text: FEED_WORDS.copy });
       copy.addEventListener("click", () => onCopy(command));
       if (feed.lines.length) out.push(heading(), list());
-      out.push(note("error", FEED_WORDS.notAccepted, "div"), h("div", { class: "wb-blk-feed-cmd" }, h("code", { class: "wb-blk-t-code wb-blk-feed-cmd-code", text: command }), copy));
+      out.push(notAccepted, h("div", { class: "wb-blk-feed-cmd" }, h("code", { class: "wb-blk-t-code wb-blk-feed-cmd-code", text: command }), copy));
       return out;
     }
     if (feed.filter) out.push(note("muted", filterNote(feed.filter)));
@@ -215,9 +218,12 @@ export function createFeed(handlers) {
     }
     if (feed.filter) return out;   // the filter hides every line: its note takes the place of the empty state
     if (feed.search) return [h("div", { class: "wb-blk-feed-empty", role: "status" }, h("p", { text: FEED_WORDS.noMatch }))];
+    const empty = h("div", { class: "wb-blk-feed-empty", role: "status" }, h("p", { text: FEED_WORDS.emptyDay }));
+    if (feed.days.length && feed.day === feed.days[0].value) return [empty];   // today itself is empty: there is no day to go back to
     const back = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-btn", type: "button", text: FEED_WORDS.backToToday });
     back.addEventListener("click", () => onBackToToday());
-    return [h("div", { class: "wb-blk-feed-empty", role: "status" }, h("p", { text: FEED_WORDS.emptyDay }), back)];
+    empty.append(back);
+    return [empty];
   }
 
   /** @param {PanelModel} model */
@@ -229,7 +235,7 @@ export function createFeed(handlers) {
     keepFocus(head, () => syncChildren(head, [tabs.el, ...(pill ? [pill] : []), line || gap]));
     tools.set(feed);
     team.set(teamModel);
-    keepFocus(body, () => body.replaceChildren(...feedContent(feed)));
+    keepFocus(body, () => syncChildren(body, feedContent(feed)));   // a kept error note stays in place; a line keeps the focus by its key
     if (feed.state === "loading") body.setAttribute("aria-busy", "true"); else body.removeAttribute("aria-busy");
     // the selected tab's column comes first, in the page's order as on screen, so the focus order is the order seen
     syncChildren(cols, tab === "team" ? [team.el, divider, feedCol] : [feedCol, divider, team.el]);

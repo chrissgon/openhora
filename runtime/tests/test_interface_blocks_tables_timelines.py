@@ -250,6 +250,16 @@ send(day(26));
 out.afterEnd = { open: d.isOpen(), field: d.field.textContent };
 send(outside);
 out.outside = d.isOpen();
+// destroy takes the field's listener off the document
+const listening = [];
+document.addEventListener = (type, fn, options) => {
+  listening.push(fn);
+  if (options && options.signal) options.signal.addEventListener("abort", () => listening.splice(listening.indexOf(fn), 1));
+};
+const live = createDateRange({ id: "live", today: "2026-11-29", onApply() {} });
+const before = listening.length;
+live.destroy();
+out.listeners = [before, listening.length];
 console.log(JSON.stringify(out));
 """
 
@@ -262,6 +272,7 @@ def test_picking_a_day_keeps_the_popover_open_when_a_click_outside_closes_it(tmp
         "the picked day's button is redrawn away before the click reaches the document, and the click was still inside the popover"
     assert out["afterEnd"] == {"open": True, "field": "19 Nov 2026 – 26 Nov 2026"}
     assert out["outside"] is False, "a click outside the field and the popover closes it"
+    assert out["listeners"] == [1, 0], "destroy removes the document's listener"
 
 
 CAL_ROWS = r"""

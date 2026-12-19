@@ -12,6 +12,7 @@ import { keepFocus, syncChildren } from "./children.js";
 import { loadingLine } from "./spinner.js";
 import { bust } from "./bust.js";
 import { avatar, nameOf, arrow, kindBadge, metaParts, waitingLine } from "./chain-view.js";
+import { gripButton } from "./task-detail-parts.js";
 import { FILTERS, FIXED_OPTIONS, CHAIN_GROUPS, KIND_TONES, anyWord, dayListName } from "./audit-model.js";
 
 /**
@@ -114,12 +115,19 @@ export function createFilter(def, { onChoose, onOpen, agentLook }) {
     /** @type {HTMLElement[]} */
     const nodes = [optionNode(null, 0)];
     let group = "";
+    /** @type {HTMLElement | null} each run of options of one group is a group named by its small muted label (a listbox owns options and groups only) */
+    let box = null;
     options.forEach((option, i) => {
       if (def.key === "chain" && option.group && option.group !== group) {
         group = option.group;
-        nodes.push(h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-au-menu-h", role: "presentation", text: CHAIN_GROUPS[option.group] }));
-      }
-      nodes.push(optionNode(option, i + 1));
+        const labelId = `${listId}-g-${group}`;
+        const named = h("div", { class: "wb-blk-au-menu-g", role: "group", "aria-labelledby": labelId },
+          h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-au-menu-h", id: labelId, role: "presentation", text: CHAIN_GROUPS[option.group] }));
+        nodes.push(named);
+        box = named;
+      } else if (def.key !== "chain" || !option.group) box = null;
+      const node = optionNode(option, i + 1);
+      if (box) box.append(node); else nodes.push(node);
     });
     menu.replaceChildren(...nodes);
     if (opened) mark();
@@ -207,13 +215,16 @@ export function delegationList(delegations, { phone = false, onCopy, later = (fn
   return h("ul", { class: phone ? "wb-blk-au-dels is-phone" : "wb-blk-au-dels" }, ...delegations.map((d) => {
     const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-au-copy", type: "button", "aria-label": "Copy: Remove this delegation", text: "Copy" });
     const failed = h("p", { class: "wb-blk-t-small wb-blk-au-copy-fail", role: "status", hidden: true, text: "Could not copy. Select the command and copy it." });
+    let copies = 0;   // only the latest copy's timer turns the button back: "Copied" stays 2 seconds after the last click
     /** @param {boolean} ok */
     const done = (ok) => {
       if (!ok) { failed.hidden = false; return; }
       failed.hidden = true;
       copy.setAttribute("aria-label", "Copied");
       copy.replaceChildren(icon("check", 12), "Copied");
+      const mine = ++copies;
       later(() => {
+        if (mine !== copies) return;
         copy.setAttribute("aria-label", "Copy: Remove this delegation");
         copy.replaceChildren("Copy");
       }, COPIED_MS);
@@ -254,8 +265,10 @@ export function messageRow(message, links) {
   textBox.addEventListener("mouseenter", () => show(true));
   textBox.addEventListener("mouseleave", () => { if (!firstLink || document.activeElement !== firstLink) show(false); });
   if (firstLink) {
-    firstLink.setAttribute("aria-describedby", tipId);
-    firstLink.addEventListener("focus", () => { if (keyboardFocus(firstLink)) show(true); });
+    // described by the whole text while it is cut (measured again when the link takes the focus); a text shown whole needs no description
+    const describe = () => { if (isCut(text)) firstLink.setAttribute("aria-describedby", tipId); else firstLink.removeAttribute("aria-describedby"); };
+    describe();
+    firstLink.addEventListener("focus", () => { describe(); if (keyboardFocus(firstLink)) show(true); });
     firstLink.addEventListener("blur", () => show(false));
     firstLink.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
       if (event.key === "Escape" && !tip.hidden) { show(false); event.stopPropagation(); }
@@ -309,10 +322,13 @@ export function olderButton(onOlder) {
 
 /**
  * The audit screen as a full view. Escape closes the open menu first, else the view (`onClose`, like Close); a click outside an open menu closes it.
- * @param {{ onClose: () => void, onFilter: (key: FilterKey, value: string | null) => void, onOlder: () => void, onRetry: () => void, onCopy: CopyHandler, agentHref: (agent: string) => string, agentLook?: LookOf, later?: Later, id?: string }} handlers
+ * `size`: null on a computer; the sheet's size on the phone ("full"), with its grip on top and the size after the region's name.
+ * @param {{ onClose: () => void, onFilter: (key: FilterKey, value: string | null) => void, onOlder: () => void, onRetry: () => void, onCopy: CopyHandler, agentHref: (agent: string) => string, agentLook?: LookOf, later?: Later, id?: string,
+ *   size?: string | null, onGrip?: () => void }} handlers
  */
-export function createAuditView({ onClose, onFilter, onOlder, onRetry, onCopy, agentHref, agentLook, later, id }) {
-  const el = h("section", { class: "wb-blk wb-blk-audit pui-card wb-blk-drawer wb-blk-au-view", role: "region", "aria-label": "Messages between agents", ...(id ? { id } : {}) });
+export function createAuditView({ onClose, onFilter, onOlder, onRetry, onCopy, agentHref, agentLook, later, id, size = null, onGrip }) {
+  const el = h("section", { class: "wb-blk wb-blk-audit pui-card wb-blk-drawer wb-blk-au-view", role: "region", "aria-label": size ? `Messages between agents, ${size}` : "Messages between agents", ...(id ? { id } : {}) });
+  const grip = size ? gripButton(size, onGrip) : null;
   const filters = FILTERS.map((def) => createFilter(def, { onChoose: onFilter, agentLook, onOpen: (key) => filters.forEach((f) => { if (f.key !== key) f.close(); }) }));
   const anyOpen = () => filters.some((f) => f.isOpen());
   el.addEventListener("keydown", (/** @type {{ key: string, defaultPrevented?: boolean }} */ event) => {
@@ -343,10 +359,16 @@ export function createAuditView({ onClose, onFilter, onOlder, onRetry, onCopy, a
       const fixed = /** @type {Record<string, FilterOption[]>} */ (FIXED_OPTIONS)[f.key];
       f.set({ options: fixed || options[f.key] || [], chosen: chosen[f.key] || null });
     });
+    // with a filter chosen the bar stays over a read that is loading, failed or found nothing, so the filters can be changed or cleared; the bar-less
+    // states are the first read's and the unfiltered record's (the board draws them alone)
+    const filtered = Object.values(chosen).some(Boolean);
     keepFocus(el, () => {
       if (state !== "ready") {
         filters.forEach((f) => f.close());
-        syncChildren(body, [auditState(state, onRetry)]);
+        if (filtered) {
+          syncChildren(records, [bar, auditState(state, onRetry)]);
+          syncChildren(body, [records]);
+        } else syncChildren(body, [auditState(state, onRetry)]);
       } else {
         const sect = delegations.length
           ? h("section", { class: "wb-blk-au-sect", "aria-label": "Delegations" }, h("h3", { class: "wb-blk-t-section wb-blk-au-sect-h", text: "Delegations" }),
@@ -355,7 +377,7 @@ export function createAuditView({ onClose, onFilter, onOlder, onRetry, onCopy, a
         syncChildren(records, [bar, ...messageRows(days, { agentHref, agentLook, phone }), ...(older ? [olderButton(onOlder)] : [])]);
         syncChildren(body, [...(sect ? [sect] : []), records]);
       }
-      syncChildren(el, [head, body]);
+      syncChildren(el, [...(grip ? [grip] : []), head, body]);
     });
   }
 

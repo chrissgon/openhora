@@ -81,13 +81,8 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 ## Publishing
 
-- PB1: Scheduling a post from the approval path (#895, `backlog: publishing`)
-- PB2: A batch of posts in one approval (#896, `backlog: publishing`)
 - PB3: Starting a post from a phone (#897, `backlog: publishing`)
-- PB18: Approving a post schedules it; the job publishes a snapshot at the slot (hard limit) (#1047, `backlog: publishing`)
 - PB19: A post with an image is approvable from a messaging card once the chat has the image (hard limit) (#1048, `backlog: publishing`)
-- PB20: Step kind `topics-card`: the week's topics approved in the chat, and the contract line for approval fields (#1049, `backlog: publishing`)
-- PB21: Step kind `attach-image`: a checked image named on a post's content file (#1050, `backlog: publishing`)
 - PB22: Step kind `prepare-week`: every post of the week prepared, one approval each, and the week's summary card (#1051, `backlog: publishing`)
 - PB23: Flow `social-week` and its Monday routine: plan, topics, copy, image, preparation (#1052, `backlog: publishing`)
 - PB24: Step kind `ask-and-wait` and the Friday numbers flow: scan, ask for the week's numbers, analyse (#1053, `backlog: publishing`)
@@ -101,14 +96,11 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 ## Brand skills and the social agent
 
-- PB6: Skill `mkt-engage`: the e-mail parser (#902, `backlog: brand and social`)
 - PB15: A weekly post vote becomes a published post (#903, `backlog: brand and social`)
 - PB16: A weekly routine that lists what was published (#904, `backlog: brand and social`)
 - PB17: `brand-profile` in the task runtime, and a flow for a person's brand (#905, `backlog: brand and social`)
 - PB25: A comment link sent in the chat starts `mkt-engage`, which runs as a task (#1054, `backlog: brand and social`)
 - PB26: The platform reference gains "Numbers a member sees", after the first real week (#1055, `backlog: brand and social`)
-- PB27: Research: how paid social analytics aggregators get post analytics for member accounts (#1056, `backlog: brand and social`)
-- PB28: `mkt-social-copy` 4.0.0: the baselines that leave it in `needs a test` on three lab models (#1057, `backlog: brand and social`)
 
 ## Skills from outside
 
@@ -137,7 +129,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - NS3: Flow `flow-launch` (#922, `backlog: next skills`)
 - NS8: Flow `flow-business-plan` (#923, `backlog: next skills`)
 - NS9: Flow `flow-design` (#924, `backlog: next skills`)
-- NS10: Flow `flow-social-post`: the copy and asset steps (#925, `backlog: next skills`)
 - NS11: Flow `flow-new-product` (#926, `backlog: next skills`)
 - NS12: Agent `explorer` (#927, `backlog: next skills`)
 - NS13: The next version of `design-system` (#928, `backlog: next skills`)
@@ -146,17 +137,8 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - AIV1: AI video from start to end: script, generation, editing and voice (#983, `backlog: next skills`)
 - AIV2: The person's own voice, generated: a local voice-cloning model reads the script (#984, `backlog: next skills`)
 - AIV3: The presenter's image, generated: a face that speaks the script (#985, `backlog: next skills`)
-- NS41: Skill `mkt-trend-scan`: what is rising in the person's field, from the open web (#1041, `backlog: next skills`)
-- NS42: Skill `mkt-analytics`: the figures the person sends, the week's comparison, three recommendations (#1042, `backlog: next skills`)
 - NS43: `mkt-content-plan` reads the trend scan and the week's recommendations (#1043, `backlog: next skills`)
-- NS44: `design-brief` reads a post's content file, for the images of a week's posts (#1044, `backlog: next skills`)
-- NS45: The router's row of `mkt-analytics` says what the narrowed skill does (#1045, `backlog: next skills`)
-- VQ-P5: The short video gets sound: a music bed with ducking, sound effects by event, and loudness at -14 LUFS (#1062, `backlog: next skills`)
 - VQ-P7: The video identity: a skill that measures reference and published videos and writes a style sheet for video (#1063, `backlog: next skills`)
-- VQ-P8: The director agent `mkt-video-animations` builds the whole edit from the script, the transcript and its intonation (#1064, `backlog: next skills`)
-- VQ-P9b: The rendered video is scanned for text and QR codes before delivery (#1065, `backlog: next skills`)
-- VQ-P10: Grade presets for the short video, and a recording checklist (#1066, `backlog: next skills`)
-- VQ-P11: A fast draft video of the proposed edit, before the render (#1067, `backlog: next skills`)
 
 ## Found by the audit of 2026-10-02
 

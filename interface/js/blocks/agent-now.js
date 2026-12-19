@@ -92,7 +92,9 @@ export function tasksSection(tasks, onOpen) {
 export function timelineEntry(entry, { href, lookOf }) {
   const look = (/** @type {string} */ agent) => (lookOf ? lookOf(agent) : undefined);
   const failed = entry.state === "failed";
-  const marker = entry.step ? /** @type {Record<string, string>} */ (STEP_ICONS)[entry.step.kind] || "activity" : /** @type {Record<string, string>} */ (STATE_ICONS)[entry.state] || "circle";
+  // a failed entry draws circle-x whatever its step was (the board's failed entry ran a check); any other entry draws its step's icon, else its state's
+  const marker = failed ? STATE_ICONS.failed
+    : entry.step ? /** @type {Record<string, string>} */ (STEP_ICONS)[entry.step.kind] || "activity" : /** @type {Record<string, string>} */ (STATE_ICONS)[entry.state] || "circle";
   const line = h("div", { class: "wb-blk-agd-tl-line" },
     h("span", { class: "wb-blk-agd-tl-who" }, avatar({ name: entry.agent, state: entry.state, look: look(entry.agent) }), nameLink(entry.agent, href("agent", entry.agent))),
     h("span", { class: `wb-blk-t-small wb-blk-agd-tl-state is-${entry.state}` }, h("span", { class: "wb-blk-agd-tl-word", text: stateWord(entry.state) })),
