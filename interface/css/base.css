@@ -71,6 +71,8 @@
   /* The closed list (design system, Colour): no Perfect UI source, so they stay as values. Nothing else in the page's stylesheets is a colour literal. */
   --wb-link: light-dark(#1A56C4, #A8C7FA);         /* openhora only: the one link colour */
   --wb-kind-doing: light-dark(#0092CD, #07B6F0);   /* openhora only: the library's default blue, kept for the world's "doing" kind */
+  --wb-rail-w: calc(var(--wb-control-h) + 8px + 2 * var(--pui-border-width));   /* UB-21: the agent rail, 46 px: one 36 px avatar button, 4 px of padding on each side, the border (design system, Layout) */
+  --wb-rail-gap: 8px;                /* UB-21: between the rail and its hover card, the open right-side panel, or on the phone the zoom group (design system, Layout) */
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -225,6 +227,7 @@ code, .mono {
 .wb-icon-x { -webkit-mask-image: url("../icons/x.svg"); mask-image: url("../icons/x.svg"); }
 .wb-icon-zoom-in { -webkit-mask-image: url("../icons/zoom-in.svg"); mask-image: url("../icons/zoom-in.svg"); }
 .wb-icon-zoom-out { -webkit-mask-image: url("../icons/zoom-out.svg"); mask-image: url("../icons/zoom-out.svg"); }
+.wb-icon-circle-check { -webkit-mask-image: url("../icons/circle-check.svg"); mask-image: url("../icons/circle-check.svg"); }
 
 .wb-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background-color: var(--pui-muted); }
 .wb-dot.is-running { background-color: var(--pui-theme); }

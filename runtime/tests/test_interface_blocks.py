@@ -56,6 +56,13 @@ EXPECTED_STATES += [
     "ub-01/settings-default", "ub-01/settings-refused", "ub-01/settings-lan", "ub-01/settings-disabled",
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
+    "ub-21/default", "ub-21/not-accepted", "ub-21/states-not-read", "ub-21/max", "ub-21/max-live", "ub-21/phone-row", "ub-21/phone-row-max",
+    "ub-21/avatar-default", "ub-21/avatar-working", "ub-21/avatar-hover", "ub-21/avatar-waiting", "ub-21/avatar-focus", "ub-21/avatar-held", "ub-21/avatar-selected",
+    "ub-21/avatar-queued", "ub-21/avatar-selected-focus", "ub-21/avatar-idle", "ub-21/avatar-selected-hover", "ub-21/avatar-off", "ub-21/avatar-touch",
+    "ub-21/avatar-not-accepted", "ub-21/avatar-not-read",
+    "ub-21/card-ada", "ub-21/card-long", "ub-21/card-bruno", "ub-21/card-keyboard", "ub-21/card-flipped", "ub-21/card-idle", "ub-21/card-tab",
+    "ub-21/place-default", "ub-21/place-hover", "ub-21/place-keyboard", "ub-21/place-drawer", "ub-21/place-many",
+    "ub-21/phone-default", "ub-21/phone-many", "ub-21/phone-tap", "ub-21/phone-full", "ub-21/phone-list",
 ]
 
 
