@@ -279,28 +279,55 @@ def test_the_page_is_one_policy_safe_html_document_with_the_library_and_its_own_
 # --- what the screens call, and when they read ---------------------------------------------------------------------------------
 
 
+# The writes of the client are derived from api.js itself (B-1, the plan's D-3 and R3-06): every exported function whose body sends a POST. A POST that
+# only reads goes on this list, with its reason, and only the page-switch package that adds that function adds it here.
+POST_READS: dict[str, str] = {}
+# Today's writes the guard named by hand before it was derived (16), and the 10 POST functions of G-3 that A-4 added (test_interface_app_client.py):
+# the derived set must hold every one of them.
+KNOWN_WRITES = {"answer", "release", "approve", "reject", "request", "route", "cancel", "retry", "handOver", "verdict", "setMode", "setModel", "giveConsent",
+                "say", "sync", "dispatch"}
+G3_WRITES = {"profileSet", "profileAccept", "profileReject", "sourceAdd", "sourceImport", "sourceRefresh", "sourceDescribe", "remind", "reminderForget",
+             "reminderRestore"}
+
+
+def client_writes() -> set[str]:
+    """The names of the client's exported functions whose body calls `send("POST"`, less the POSTs that only read (POST_READS)."""
+    source = CLIENT.read_text(encoding="utf-8")
+    out = set()
+    for part in re.split(r"(?m)^(?=export )", source):
+        found = re.match(r"export (?:async )?function (\w+)", part)
+        if found and re.search(r'\bsend\(\s*"POST"', part):
+            out.add(found.group(1))
+    return out - set(POST_READS)
+
+
 def test_every_client_function_the_screens_call_exists_and_the_city_only_reads():
     exported = set(re.findall(r"^export (?:async )?function (\w+)", CLIENT.read_text(encoding="utf-8"), re.M))
-    writes = {"answer", "release", "approve", "reject", "request", "route", "cancel", "retry", "handOver", "verdict", "setMode", "setModel", "giveConsent", "say", "sync", "dispatch"}
+    writes = client_writes()
+    assert KNOWN_WRITES <= writes and G3_WRITES <= writes, f"the derived writes miss {sorted((KNOWN_WRITES | G3_WRITES) - writes)}"
+    assert set(POST_READS) <= exported and all(reason.strip() for reason in POST_READS.values()), "every POST that only reads is a function of api.js, with its reason"
     used = {}
     used_outside_floor = {}
+    mounts = INTERFACE / "js" / "app" / "mount"
     for path in own_files():
         if path.suffix != ".js" or path == CLIENT:
             continue
         for name in re.findall(r"\bapi\.(\w+)\(", path.read_text(encoding="utf-8")):
             used.setdefault(name, set()).add(path.name)
-            if "floor" not in path.relative_to(INTERFACE / "js").parts[:-1]:
+            if "floor" not in path.relative_to(INTERFACE / "js").parts[:-1] and path.parent != mounts:
                 used_outside_floor.setdefault(name, set()).add(path.name)
     assert {"projects", "status", "agents", "task"} <= set(used), "the City reads the project list, the status, the agents and one task"
     for name, files in used.items():
-        assert name in exported or name == "onAuthFailure", f"{sorted(files)} call api.{name}, which api.js does not export"
+        assert name in exported or name in ("onAuthFailure", "onWrite"), f"{sorted(files)} call api.{name}, which api.js does not export"
     # WP-9.3b: the decision cards, the Agent tab and the request line send the page's writes, and they live in js/floor/ (their
     # client is handed to them through their environment); the City, the Building, the frame and the views only read.
     # L-1: the long-form modules (js/longform/, moved from js/views/ with their writes) send theirs through the client their environment hands them.
+    # B-1: in the new page only the mounts (js/app/mount/*.js) call a write; no screen, no block, no model and no other module of js/app/ does (D-3).
     LOBBY_WRITERS = {p.name for p in (INTERFACE / "js" / "views").glob("lobby*.js")} | {p.name for p in (INTERFACE / "js" / "cards").glob("*.js")} \
         | {p.name for p in (INTERFACE / "js" / "longform").glob("*.js")}
     lobby_only = {n: {f for f in files if f not in LOBBY_WRITERS} for n, files in used_outside_floor.items()}
-    assert not ({n for n, files in lobby_only.items() if files} & writes), f"only js/floor/ and the Lobby's modules write: {sorted(n for n, f in lobby_only.items() if f and n in writes)}"
+    assert not ({n for n, files in lobby_only.items() if files} & writes), \
+        f"only js/floor/, the Lobby's modules and the new page's mounts write: {sorted(n for n, f in lobby_only.items() if f and n in writes)}"
 
 
 def test_the_page_is_kept_current_by_the_watcher_and_asks_nothing_while_hidden():
@@ -339,7 +366,8 @@ def test_the_screens_keep_no_state_in_a_global_and_the_token_stays_in_the_token_
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"\bwindow\.__|\bglobalThis\.\w+\s*=", text), f"{rel(path)} keeps state in a global"
         # the demo's boot module is the one other place that sets a token: the fictional one of the demo copy, which has no service (R4-D1)
-        if path.name not in ("token.js", "api.js", "main.js") and rel(path) != "interface/demo/boot.js":
+        # B-1: the new page's entry gate (js/app/mount/entry.js) keeps the token the person pastes, as the old page's main.js does
+        if path.name not in ("token.js", "api.js", "main.js") and rel(path) not in ("interface/demo/boot.js", "interface/js/app/mount/entry.js"):
             assert not re.search(r"\b(?:getToken|setToken)\(", text), f"{rel(path)} touches the token"
 
 
