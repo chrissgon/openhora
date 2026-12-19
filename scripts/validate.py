@@ -1236,7 +1236,7 @@ def load_owner_table_script(report, root=ROOT):
 def load_layout(report, root=ROOT):
     """What the rules read in contracts/project-layout.md: {"vocabulary": set of placeholders, "slots":
     [(path, provided by)], "owned": set of artifact keys the table of owning skills gives an owner,
-    "earlier": [(reader, path)], "earlier_thin": [rows of that table with an empty or missing loop cell]}; None,
+    "earlier": [(reader, path)], "earlier_thin": [rows of that table with an empty or missing loop cell], "named": {skills the owner table names}}; None,
     with a note, when the contract is not in this tree."""
     path = os.path.join(root, LAYOUT)
     if not os.path.isfile(path):
@@ -1249,14 +1249,17 @@ def load_layout(report, root=ROOT):
     earlier = markdown_table(text, "Reader", after=EARLIER_ROUND_HEADING)
     if vocabulary is None:
         report.note(f"[contract-placeholder] skipped: {LAYOUT} has no table whose first column is Placeholder")
-    owned = set()
+    owned, named = set(), set()
     block = re.search(r"<!-- owner-table:begin -->(.*?)<!-- owner-table:end -->", text, re.S)
     for line in (block.group(1) if block else "").splitlines():
         m = re.match(r"\|\s*`([^`]+)`\s*\|\s*([^|]*?)\s*\|", line)
         if m and m.group(2) not in ("", "-"):
             owned.add(artifact_key(m.group(1)))
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 3 and cells[0].startswith("`"):
+            named.update(n.strip() for n in (cells[1] + "," + cells[2]).split(",") if n.strip() not in ("", "-"))
     return {"vocabulary": None if vocabulary is None else {r[0] for r in vocabulary if PLACEHOLDER_RE.fullmatch(r[0])},
-            "slots": [(r[0], r[1] if len(r) > 1 else "") for r in slots or []], "owned": owned,
+            "slots": [(r[0], r[1] if len(r) > 1 else "") for r in slots or []], "owned": owned, "named": named,
             "earlier": [(r[0], r[1]) for r in earlier or [] if len(r) > 1],
             "earlier_thin": [r[0] + (" " + r[1] if len(r) > 1 else "") for r in earlier or [] if len(r) < 3 or not r[2]]}
 
@@ -1369,7 +1372,11 @@ def check_contract(skills, report, root=ROOT):
         report.warn(LAYOUT, f"row of \"Inputs from an earlier round\" ({row}): it needs a Reader, a Path and a non-empty "
                     "\"The loop\" cell saying why the read is of an earlier round", "contract-earlier-round")
     reads = {(s["name"], artifact_key(path)) for s in skills for path in s["inputs"]}
+    present = {s["name"] for s in skills}
+    named = layout["named"] if layout else set()
     for reader, key in sorted(earlier - reads):
+        if reader not in present and reader in named:
+            continue  # a partial tree (a case folder): the reader is a skill of the contract's own table, not here
         report.warn(LAYOUT, f"input from an earlier round {key} of {reader}: {reader} does not list it in inputs: "
                     "remove the row", "contract-cycle")
     edges = {}

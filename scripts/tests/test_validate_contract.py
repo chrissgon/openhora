@@ -332,3 +332,21 @@ def test_a_row_of_the_earlier_round_table_without_its_loop_is_a_warning(tmp_path
     report = validate.Report()
     validate.check_contract(skills, report, root=str(root))
     assert [w["rule"] for w in report.warnings] == ["contract-earlier-round"] and report.errors == []
+
+
+def test_a_reader_of_the_earlier_round_table_that_is_not_in_a_partial_tree_is_skipped_but_an_unknown_one_is_not(tmp_path):
+    full = [skill("eng-a", inputs=["docs/b.md"], outputs=["docs/a.md"]), skill("eng-b", outputs=["docs/b.md"])]
+    (tmp_path / "partial").mkdir()
+    (tmp_path / "typo").mkdir()
+    root = tree(tmp_path / "partial", layout=EARLIER)
+    owner_table.write(full, str(root))  # the contract names eng-a, as the committed one names every skill
+    report = validate.Report()
+    validate.check_contract([skill("eng-b", outputs=["docs/b.md"])], report, root=str(root))
+    assert found(report, "contract-cycle") == []
+    root = tree(tmp_path / "typo", layout=EARLIER.replace("| eng-a |", "| eng-zzz |"))
+    owner_table.write(full, str(root))
+    report = validate.Report()
+    validate.check_contract(full, report, root=str(root))
+    assert [m for _, m in found(report, "contract-cycle")] == [
+        "[contract-cycle] input from an earlier round docs/b.md of eng-zzz: eng-zzz does not list it in inputs: "
+        "remove the row"]
