@@ -1,0 +1,88 @@
+// @ts-check
+// Pixel art in the page (UB-11, shared with the other world blocks): an art buffer painted once on a canvas of its own size in art pixels and shown at a
+// whole-number scale with crisp pixels (2, 3 or 4 times; the stylesheet zooms the canvas, `image-rendering: pixelated`). Nothing is drawn by hand here:
+// the figure is the renderer's own (js/office/art/character/render.js), as the office's sprites and UB-01's bust draw it. A piece the port does not hold
+// yet is not drawn at all: its place is captioned as missing (world-marks.js `missingArt`).
+
+import { CHAR_H, CHAR_W, POSE_DURATION, POSE_FRAMES, SEAT_DROP, isSeated, renderCharacter } from "../office/art/character/render.js";
+
+/**
+ * @typedef {import("../office/art/character/appearance.js").Appearance} Appearance
+ * @typedef {import("../office/art/character/render.js").Pose} Pose
+ * @typedef {import("../office/art/character/render.js").CharacterFrameRequest["dir"]} Dir
+ * @typedef {import("../office/art/core/pixbuf.js").PixelBuf} PixelBuf
+ * @typedef {(canvas: HTMLCanvasElement, buf: { data: Uint8ClampedArray<ArrayBuffer>, w: number, h: number }) => void} Paint
+ * @typedef {{ pose: Pose, dir: Dir, frame?: number, held?: string, seated?: boolean }} FigureFrame
+ */
+
+/** The whole-number scales a piece is shown at: 3 by default in the world, 4 for a small piece alone, 2 for a large one. */
+export const SCALES = Object.freeze([2, 3, 4]);
+
+/** The figure's size in art pixels (the renderer's sheet). */
+export const FIGURE_W = CHAR_W;
+export const FIGURE_H = CHAR_H;
+
+/** The row of the figure's sheet where the hair starts when it stands (the office scene's HAIR_ROW); seated, the body drops SEAT_DROP rows. */
+export const HAIR_ROW = 5;
+
+/**
+ * The row where the hair starts for a pose: a label or a bubble stands over the head, never over the empty rows above it.
+ * @param {Pose} pose
+ * @param {boolean} [seated]
+ * @returns {number}
+ */
+export function hairRow(pose, seated) {
+  return isSeated(pose, seated) ? HAIR_ROW + SEAT_DROP : HAIR_ROW;
+}
+
+/**
+ * The key frames of a pose, from the renderer's POSE_FRAMES and POSE_DURATION: each frame and the time it starts, and the time the cycle comes back to frame 0.
+ * @param {Pose} pose
+ * @returns {{ frames: { frame: number, ms: number }[], cycleMs: number }}
+ */
+export function keyFrames(pose) {
+  const n = POSE_FRAMES[pose];
+  const each = POSE_DURATION[pose];
+  return { frames: Array.from({ length: n }, (_, frame) => ({ frame, ms: frame * each })), cycleMs: n * each };
+}
+
+/**
+ * A canvas holding `buf` at one canvas pixel per art pixel, shown at `scale`. Decorative: the twin list names what it shows.
+ * `paint` puts the buffer on the canvas and is the one thing a test replaces.
+ * @param {{ data: Uint8ClampedArray<ArrayBuffer>, w: number, h: number }} buf
+ * @param {number} scale
+ * @param {{ paint?: Paint }} [deps]
+ * @returns {HTMLCanvasElement}
+ */
+export function artCanvas(buf, scale, { paint = paintOnCanvas } = {}) {
+  if (!SCALES.includes(scale)) throw new Error("a piece is shown at 2, 3 or 4 times its size");
+  const canvas = document.createElement("canvas");
+  canvas.setAttribute("class", `wb-blk-art is-x${scale}`);
+  canvas.setAttribute("width", String(buf.w));
+  canvas.setAttribute("height", String(buf.h));
+  canvas.setAttribute("aria-hidden", "true");
+  paint(canvas, buf);
+  return canvas;
+}
+
+/**
+ * One frame of the renderer's figure for a look, as a canvas at `scale`. A frame past the pose's last wraps round, as in the renderer.
+ * @param {Appearance} look
+ * @param {FigureFrame} request
+ * @param {number} scale
+ * @param {{ paint?: Paint }} [deps]
+ * @returns {HTMLCanvasElement}
+ */
+export function figureCanvas(look, { pose, dir, frame = 0, held, seated }, scale, deps = {}) {
+  const n = POSE_FRAMES[pose];
+  const f = ((Math.floor(frame) % n) + n) % n;
+  // `held` and `seated` are the renderer's own optional fields (render.js reads req.held and req.seated); the contract's typedef names the four others only
+  const request = /** @type {import("../office/art/character/render.js").CharacterFrameRequest} */ (/** @type {unknown} */ ({ appearance: look, dir, pose, frame: f, held, seated }));
+  return artCanvas(renderCharacter(request).buf, scale, deps);
+}
+
+/** @type {Paint} */
+function paintOnCanvas(canvas, buf) {
+  const ctx = canvas.getContext ? canvas.getContext("2d") : null;
+  if (ctx) ctx.putImageData(new ImageData(buf.data, buf.w, buf.h), 0, 0);
+}

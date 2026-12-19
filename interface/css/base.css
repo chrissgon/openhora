@@ -71,6 +71,8 @@
   /* The closed list (design system, Colour): no Perfect UI source, so they stay as values. Nothing else in the page's stylesheets is a colour literal. */
   --wb-link: light-dark(#1A56C4, #A8C7FA);         /* openhora only: the one link colour */
   --wb-kind-doing: light-dark(#0092CD, #07B6F0);   /* openhora only: the library's default blue, kept for the world's "doing" kind */
+  --wb-rail-w: calc(var(--wb-control-h) + 8px + 2 * var(--pui-border-width));   /* UB-21: the agent rail, 46 px: one 36 px avatar button, 4 px of padding on each side, the border (design system, Layout) */
+  --wb-rail-gap: 8px;                /* UB-21: between the rail and its hover card, the open right-side panel, or on the phone the zoom group (design system, Layout) */
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -199,29 +201,83 @@ code, .mono {
 .wb-icon-circle-dollar-sign { -webkit-mask-image: url("../icons/circle-dollar-sign.svg"); mask-image: url("../icons/circle-dollar-sign.svg"); }
 .wb-icon-circle-help { -webkit-mask-image: url("../icons/circle-help.svg"); mask-image: url("../icons/circle-help.svg"); }
 .wb-icon-clock { -webkit-mask-image: url("../icons/clock.svg"); mask-image: url("../icons/clock.svg"); }
+.wb-icon-cloud { -webkit-mask-image: url("../icons/cloud.svg"); mask-image: url("../icons/cloud.svg"); }
 .wb-icon-copy { -webkit-mask-image: url("../icons/copy.svg"); mask-image: url("../icons/copy.svg"); }
 .wb-icon-credit-card { -webkit-mask-image: url("../icons/credit-card.svg"); mask-image: url("../icons/credit-card.svg"); }
+.wb-icon-external-link { -webkit-mask-image: url("../icons/external-link.svg"); mask-image: url("../icons/external-link.svg"); }
 .wb-icon-file-text { -webkit-mask-image: url("../icons/file-text.svg"); mask-image: url("../icons/file-text.svg"); }
+.wb-icon-folder { -webkit-mask-image: url("../icons/folder.svg"); mask-image: url("../icons/folder.svg"); }
 .wb-icon-folder-minus { -webkit-mask-image: url("../icons/folder-minus.svg"); mask-image: url("../icons/folder-minus.svg"); }
 .wb-icon-folder-plus { -webkit-mask-image: url("../icons/folder-plus.svg"); mask-image: url("../icons/folder-plus.svg"); }
+.wb-icon-hard-drive { -webkit-mask-image: url("../icons/hard-drive.svg"); mask-image: url("../icons/hard-drive.svg"); }
 .wb-icon-inbox { -webkit-mask-image: url("../icons/inbox.svg"); mask-image: url("../icons/inbox.svg"); }
 .wb-icon-info { -webkit-mask-image: url("../icons/info.svg"); mask-image: url("../icons/info.svg"); }
 .wb-icon-key-round { -webkit-mask-image: url("../icons/key-round.svg"); mask-image: url("../icons/key-round.svg"); }
 .wb-icon-list { -webkit-mask-image: url("../icons/list.svg"); mask-image: url("../icons/list.svg"); }
 .wb-icon-log-out { -webkit-mask-image: url("../icons/log-out.svg"); mask-image: url("../icons/log-out.svg"); }
+.wb-icon-mail { -webkit-mask-image: url("../icons/mail.svg"); mask-image: url("../icons/mail.svg"); }
 .wb-icon-maximize { -webkit-mask-image: url("../icons/maximize.svg"); mask-image: url("../icons/maximize.svg"); }
 .wb-icon-message-square { -webkit-mask-image: url("../icons/message-square.svg"); mask-image: url("../icons/message-square.svg"); }
 .wb-icon-minus { -webkit-mask-image: url("../icons/minus.svg"); mask-image: url("../icons/minus.svg"); }
 .wb-icon-monitor { -webkit-mask-image: url("../icons/monitor.svg"); mask-image: url("../icons/monitor.svg"); }
 .wb-icon-moon { -webkit-mask-image: url("../icons/moon.svg"); mask-image: url("../icons/moon.svg"); }
+.wb-icon-pencil { -webkit-mask-image: url("../icons/pencil.svg"); mask-image: url("../icons/pencil.svg"); }
+.wb-icon-pin { -webkit-mask-image: url("../icons/pin.svg"); mask-image: url("../icons/pin.svg"); }
 .wb-icon-plus { -webkit-mask-image: url("../icons/plus.svg"); mask-image: url("../icons/plus.svg"); }
+.wb-icon-refresh-cw { -webkit-mask-image: url("../icons/refresh-cw.svg"); mask-image: url("../icons/refresh-cw.svg"); }
 .wb-icon-send { -webkit-mask-image: url("../icons/send.svg"); mask-image: url("../icons/send.svg"); }
 .wb-icon-server { -webkit-mask-image: url("../icons/server.svg"); mask-image: url("../icons/server.svg"); }
 .wb-icon-settings { -webkit-mask-image: url("../icons/settings.svg"); mask-image: url("../icons/settings.svg"); }
 .wb-icon-smartphone { -webkit-mask-image: url("../icons/smartphone.svg"); mask-image: url("../icons/smartphone.svg"); }
+.wb-icon-sparkles { -webkit-mask-image: url("../icons/sparkles.svg"); mask-image: url("../icons/sparkles.svg"); }
 .wb-icon-sun { -webkit-mask-image: url("../icons/sun.svg"); mask-image: url("../icons/sun.svg"); }
 .wb-icon-triangle-alert { -webkit-mask-image: url("../icons/triangle-alert.svg"); mask-image: url("../icons/triangle-alert.svg"); }
 .wb-icon-x { -webkit-mask-image: url("../icons/x.svg"); mask-image: url("../icons/x.svg"); }
+.wb-icon-zoom-in { -webkit-mask-image: url("../icons/zoom-in.svg"); mask-image: url("../icons/zoom-in.svg"); }
+.wb-icon-zoom-out { -webkit-mask-image: url("../icons/zoom-out.svg"); mask-image: url("../icons/zoom-out.svg"); }
+.wb-icon-archive { -webkit-mask-image: url("../icons/archive.svg"); mask-image: url("../icons/archive.svg"); }
+.wb-icon-bell { -webkit-mask-image: url("../icons/bell.svg"); mask-image: url("../icons/bell.svg"); }
+.wb-icon-layout-dashboard { -webkit-mask-image: url("../icons/layout-dashboard.svg"); mask-image: url("../icons/layout-dashboard.svg"); }
+.wb-icon-lock { -webkit-mask-image: url("../icons/lock.svg"); mask-image: url("../icons/lock.svg"); }
+.wb-icon-repeat { -webkit-mask-image: url("../icons/repeat.svg"); mask-image: url("../icons/repeat.svg"); }
+.wb-icon-sliders-horizontal { -webkit-mask-image: url("../icons/sliders-horizontal.svg"); mask-image: url("../icons/sliders-horizontal.svg"); }
+.wb-icon-video { -webkit-mask-image: url("../icons/video.svg"); mask-image: url("../icons/video.svg"); }
+.wb-icon-circle-x { -webkit-mask-image: url("../icons/circle-x.svg"); mask-image: url("../icons/circle-x.svg"); }
+/* UB-08 agent drawer: its icons */
+.wb-icon-book-open { -webkit-mask-image: url("../icons/book-open.svg"); mask-image: url("../icons/book-open.svg"); }
+.wb-icon-circle-pause { -webkit-mask-image: url("../icons/circle-pause.svg"); mask-image: url("../icons/circle-pause.svg"); }
+.wb-icon-layers { -webkit-mask-image: url("../icons/layers.svg"); mask-image: url("../icons/layers.svg"); }
+.wb-icon-circle-check { -webkit-mask-image: url("../icons/circle-check.svg"); mask-image: url("../icons/circle-check.svg"); }
+.wb-icon-eye { -webkit-mask-image: url("../icons/eye.svg"); mask-image: url("../icons/eye.svg"); }
+.wb-icon-message-circle { -webkit-mask-image: url("../icons/message-circle.svg"); mask-image: url("../icons/message-circle.svg"); }
+.wb-icon-search { -webkit-mask-image: url("../icons/search.svg"); mask-image: url("../icons/search.svg"); }
+.wb-icon-trash-2 { -webkit-mask-image: url("../icons/trash-2.svg"); mask-image: url("../icons/trash-2.svg"); }
+/* UB-10: the icons of the tables and timelines */
+.wb-icon-calendar { -webkit-mask-image: url("../icons/calendar.svg"); mask-image: url("../icons/calendar.svg"); }
+.wb-icon-circle { -webkit-mask-image: url("../icons/circle.svg"); mask-image: url("../icons/circle.svg"); }
+.wb-icon-power { -webkit-mask-image: url("../icons/power.svg"); mask-image: url("../icons/power.svg"); }
+.wb-icon-pause { -webkit-mask-image: url("../icons/pause.svg"); mask-image: url("../icons/pause.svg"); }
+.wb-icon-play { -webkit-mask-image: url("../icons/play.svg"); mask-image: url("../icons/play.svg"); }
+.wb-icon-radio { -webkit-mask-image: url("../icons/radio.svg"); mask-image: url("../icons/radio.svg"); }
+.wb-icon-skip-back { -webkit-mask-image: url("../icons/skip-back.svg"); mask-image: url("../icons/skip-back.svg"); }
+.wb-icon-skip-forward { -webkit-mask-image: url("../icons/skip-forward.svg"); mask-image: url("../icons/skip-forward.svg"); }
+.wb-icon-users { -webkit-mask-image: url("../icons/users.svg"); mask-image: url("../icons/users.svg"); }
+.wb-icon-arrow-left { -webkit-mask-image: url("../icons/arrow-left.svg"); mask-image: url("../icons/arrow-left.svg"); }
+.wb-icon-arrow-right { -webkit-mask-image: url("../icons/arrow-right.svg"); mask-image: url("../icons/arrow-right.svg"); }
+.wb-icon-rotate-ccw { -webkit-mask-image: url("../icons/rotate-ccw.svg"); mask-image: url("../icons/rotate-ccw.svg"); }
+.wb-icon-upload { -webkit-mask-image: url("../icons/upload.svg"); mask-image: url("../icons/upload.svg"); }
+.wb-icon-compass { -webkit-mask-image: url("../icons/compass.svg"); mask-image: url("../icons/compass.svg"); }
+.wb-icon-grid-3x3 { -webkit-mask-image: url("../icons/grid-3x3.svg"); mask-image: url("../icons/grid-3x3.svg"); }
+.wb-icon-redo-2 { -webkit-mask-image: url("../icons/redo-2.svg"); mask-image: url("../icons/redo-2.svg"); }
+.wb-icon-rotate-cw { -webkit-mask-image: url("../icons/rotate-cw.svg"); mask-image: url("../icons/rotate-cw.svg"); }
+.wb-icon-undo-2 { -webkit-mask-image: url("../icons/undo-2.svg"); mask-image: url("../icons/undo-2.svg"); }
+.wb-icon-undo { -webkit-mask-image: url("../icons/undo.svg"); mask-image: url("../icons/undo.svg"); }
+/* UB-17 audit: its five icons */
+.wb-icon-route { -webkit-mask-image: url("../icons/route.svg"); mask-image: url("../icons/route.svg"); }
+.wb-icon-file { -webkit-mask-image: url("../icons/file.svg"); mask-image: url("../icons/file.svg"); }
+.wb-icon-octagon-square { -webkit-mask-image: url("../icons/octagon-square.svg"); mask-image: url("../icons/octagon-square.svg"); }
+/* the checked box's mark: the library's own tick (viewBox 20, path m6 10 3 3 6-6, stroke 3) redrawn on 24; the file sets its own white, the library's colour, because a background image does not read the page's tokens (a mask reads no colour at all) */
+.wb-icon-check-mark { -webkit-mask-image: url("../icons/check-mark.svg"); mask-image: url("../icons/check-mark.svg"); }
 
 .wb-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background-color: var(--pui-muted); }
 .wb-dot.is-running { background-color: var(--pui-theme); }
@@ -393,6 +449,8 @@ textarea.wb-field-input { min-height: 76px; resize: vertical; }
 .wb-checkbox:checked { border-color: var(--pui-theme); box-shadow: inset 0 0 0 3px var(--pui-bg), inset 0 0 0 12px var(--pui-theme); }
 .wb-checkbox:focus-visible { outline: 2px solid var(--pui-theme); outline-offset: 2px; }
 .wb-checkbox:disabled { cursor: not-allowed; opacity: 0.5; }
+/* the library's own checkbox (pui-checkbox) draws its tick with a data: image too, which the policy refuses (img-src 'self' blob:): the same tick from a file of icons/, as a background so the focus ring is not clipped; an indeterminate box keeps the library's bar, a gradient the policy allows */
+.pui-checkbox:checked:not(:indeterminate) { background-image: url("../icons/check-mark.svg"); }
 
 .wb-viewer-figure { display: grid; justify-items: center; padding: 8px; border-radius: var(--pui-radius); background-color: var(--wb-sunken); }
 .wb-viewer-image { display: block; max-width: 100%; height: auto; }

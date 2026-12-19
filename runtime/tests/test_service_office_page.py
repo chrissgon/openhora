@@ -62,7 +62,7 @@ def test_the_service_serves_the_office_files_with_the_page_policy(run):
         expected = main[1]["content-type"] if path.endswith(".js") else "text/css; charset=utf-8"
         assert got_headers["content-type"] == expected, path
         assert got_headers["cache-control"] == "no-store" and got_headers["x-content-type-options"] == "nosniff", path
-    assert len(OFFICE_FILES) == 2 + 10 + 7, "the stylesheet, the view, the ten modules of the office and the seven files of its art are there"
+    assert len(OFFICE_FILES) == 2 + 10 + 7 + 7, "the stylesheet, the view, the ten modules of the office, the seven files of its art and the seven of its decor are there"
 
 
 def test_every_module_the_office_imports_is_served(run):
