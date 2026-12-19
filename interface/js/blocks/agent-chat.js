@@ -1,0 +1,121 @@
+// @ts-check
+// The Chat tab of the agent drawer (UB-08): the conversation with the agent and nothing else, and at the tab's foot the lane's one line and the composer.
+// It draws and calls its handlers; a message's text is set as text.
+
+import { h } from "../dom.js";
+import { icon } from "../frame/icons.js";
+import { avatar, nameLink, section, rowList, commandBlock } from "./agent-parts.js";
+import { decisionRow } from "./agent-now.js";
+
+/** @typedef {import("./agent-parts.js").LookOf} LookOf */
+/** @typedef {import("./agent-parts.js").HrefOf} HrefOf */
+/**
+ * @typedef {{ id: number, from: "person", text: string, time: string, status?: "queued" | "not sent" }
+ *   | { id: number, from: "agent", text: string, time: string, clamped?: boolean, decision?: import("./agent-now.js").Decision }
+ *   | { id: number, from: "system", text: string }} Message
+ */
+/** @typedef {{ text: string, command?: string }} Lane */
+/** @typedef {{ onShowReply: (id: number) => void, onOpenDecision: (id: number) => void, href: HrefOf, lookOf?: LookOf }} ChatHandlers */
+
+/** The lines a composer grows to before it scrolls inside. */
+export const COMPOSER_MAX_ROWS = 6;
+
+/**
+ * One message: the person's own line as a right-aligned bubble with a hidden "You", an agent's line with its avatar and name link, or a muted centred system line.
+ * @param {Message} message @param {{ name: string, state?: string }} agent @param {ChatHandlers} handlers
+ */
+export function messageLine(message, agent, handlers) {
+  if (message.from === "system") return h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-msg-system", text: message.text });
+  if (message.from === "person") {
+    const status = message.status ? h("span", { class: message.status === "not sent" ? "wb-blk-agd-msg-state is-error" : "wb-blk-agd-msg-state" },
+      icon(message.status === "not sent" ? "circle-alert" : "clock", 12), h("span", { text: message.status })) : null;
+    return h("div", { class: "wb-blk-agd-msg is-person", role: "group", "aria-label": "You" }, h("span", { class: "wb-blk-agd-sr", text: "You:" }),
+      h("p", { class: "wb-blk-agd-msg-text", text: message.text }), h("div", { class: "wb-blk-agd-msg-foot" }, status, h("span", { text: message.time })));
+  }
+  const look = handlers.lookOf ? handlers.lookOf(agent.name) : undefined;
+  /** @type {(HTMLElement | null)[]} */
+  const parts = [
+    h("div", { class: "wb-blk-agd-msg-head" }, avatar({ name: agent.name, state: agent.state, look }), nameLink(agent.name, handlers.href("agent", agent.name), { title: false }),
+      h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: message.time })),
+    h("p", { class: message.clamped ? "wb-blk-agd-msg-text is-clamped" : "wb-blk-agd-msg-text", text: message.text }),
+  ];
+  if (message.clamped) {
+    const whole = h("button", { class: "pui-btn pui-link pui-theme wb-blk-agd-linkbtn", type: "button", text: "Show the whole reply" });
+    whole.addEventListener("click", () => handlers.onShowReply(message.id));
+    parts.push(whole);
+  }
+  if (message.decision) parts.push(rowList([decisionRow(message.decision, handlers.onOpenDecision)]));
+  return h("div", { class: "wb-blk-agd-msg" }, ...parts);
+}
+
+/** The Chat tab's one section: the messages newest last, or the empty line. @param {Message[]} messages @param {{ name: string, state?: string }} agent @param {ChatHandlers} handlers */
+export function chatSection(messages, agent, handlers) {
+  const content = messages.length
+    ? h("ul", { class: "pui-list wb-blk-agd-chat" }, ...messages.map((m) => h("li", { class: m.from === "person" ? "pui-list-item wb-blk-agd-li is-person" : "pui-list-item wb-blk-agd-li" }, messageLine(m, agent, handlers))))
+    : h("div", { class: "wb-blk-agd-empty" }, h("p", { class: "wb-blk-agd-p", text: `No message with ${agent.name} yet.` }));
+  return section("Chat", [content], { heading: false });
+}
+
+/**
+ * Set the field's rows to its text: one line high while short, growing with no scrollbar, at most COMPOSER_MAX_ROWS, then scrolling inside.
+ * Reads the field's own height; where there is no layout (a test document) it leaves the field as it is.
+ * @param {HTMLTextAreaElement} field
+ */
+export function growField(field) {
+  if (typeof field.scrollHeight !== "number" || typeof getComputedStyle !== "function") return;
+  field.setAttribute("rows", "1");
+  field.classList.remove("is-grown", "is-max");
+  const style = getComputedStyle(field);
+  const line = parseFloat(style.lineHeight) || 19.5;
+  const pad = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+  const lines = Math.max(1, Math.round((field.scrollHeight - pad) / line));
+  setRows(field, lines);
+}
+
+/** @param {HTMLTextAreaElement} field @param {number} lines */
+function setRows(field, lines) {
+  const rows = Math.min(COMPOSER_MAX_ROWS, Math.max(1, lines));
+  field.setAttribute("rows", String(rows));
+  field.classList.toggle("is-grown", lines > 1 && lines <= COMPOSER_MAX_ROWS);
+  field.classList.toggle("is-max", lines > COMPOSER_MAX_ROWS);
+}
+
+/**
+ * The composer: one rounded sunken field holding the text input "Message to <agent>" and, at its bottom right, the icon-only Send, disabled while the field is empty.
+ * Enter sends and Shift+Enter starts a new line (assumed until agents OPEN-22 is answered). `rows` draws the field at a height at once (the gallery's still pictures).
+ * @param {{ name: string, onSend: (text: string) => void, text?: string, rows?: number }} spec
+ * @returns {{ el: HTMLElement, field: HTMLTextAreaElement, send: HTMLButtonElement, clear: () => void }}
+ */
+export function createComposer({ name, onSend, text = "", rows }) {
+  const field = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-agd-composer-text", "aria-label": `Message to ${name}`, placeholder: `Message ${name}`, rows: "1", text }));
+  if (text) field.value = text;
+  const send = /** @type {HTMLButtonElement} */ (h("button", { class: "pui-btn pui-solid pui-theme wb-blk-agd-send", type: "button", "aria-label": "Send", title: "Send" }, icon("send", 16)));
+  const sync = () => { send.disabled = !field.value.trim(); };
+  const submit = () => {
+    const value = field.value;
+    if (!value.trim()) return;
+    onSend(value);
+  };
+  field.addEventListener("input", () => { sync(); growField(field); });
+  field.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    submit();
+  });
+  send.addEventListener("click", submit);
+  if (rows) setRows(field, rows);
+  sync();
+  const el = h("div", { class: "wb-blk-agd-composer", role: "group", "aria-label": `Write to ${name}` }, field, send);
+  return { el, field, send, clear: () => { field.value = ""; sync(); setRows(field, 1); } };
+}
+
+/** The lane's one line above the composer, with its ready command when it has one. @param {Lane} lane @param {(text: string) => boolean | Promise<boolean>} onCopy */
+export function laneLines(lane, onCopy) {
+  return [h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-lane" }, icon("info", 12), h("span", { text: lane.text })), lane.command ? commandBlock(lane.command, onCopy) : null]
+    .filter((x) => x !== null).map((x) => /** @type {HTMLElement} */ (x));
+}
+
+/** The Chat tab's foot: the lane's line while the lane does not answer, then the composer. @param {Lane | null | undefined} lane @param {HTMLElement} composer @param {(text: string) => boolean | Promise<boolean>} onCopy */
+export function chatFoot(lane, composer, onCopy) {
+  return h("div", { class: "wb-blk-agd-foot" }, ...(lane ? laneLines(lane, onCopy) : []), composer);
+}

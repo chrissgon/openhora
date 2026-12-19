@@ -9,6 +9,7 @@ export const ICONS = Object.freeze([
   "minus", "monitor", "moon", "pencil", "plus", "send", "server", "settings", "smartphone", "sun", "triangle-alert", "x", "zoom-in", "zoom-out",
   "archive", "bell", "layout-dashboard", "lock", "repeat", "sliders-horizontal", "video",   // UB-04 left list (its arrow-left, search and users are listed below)
   "circle-x",
+  "book-open", "circle-pause", "layers",   // UB-08 (its arrow-right, circle, circle-check, circle-x, eye, pause, play, trash-2 and users are listed elsewhere)
   "circle-check", "eye", "message-circle", "search",
   "trash-2",   // UB-09 (its search is listed above)
   "calendar", "circle", "power",   // UB-10 (its circle-check, circle-x and search are listed above)

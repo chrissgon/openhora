@@ -14,6 +14,7 @@ import { ub04 } from "./gallery-left_list.js";
 import { ub05 } from "./gallery-feed.js";
 import { ub06 } from "./gallery-toasts.js";
 import { ub07 } from "./gallery-follow_bar.js";
+import { ub08 } from "./gallery-agent_drawer.js";
 import { FORMS_DIALOGS_BLOCK } from "./gallery-forms_dialogs.js";
 import { TABLES_TIMELINES } from "./gallery-tables_timelines.js";
 import { ub11 } from "./gallery-world_pieces.js";
@@ -286,6 +287,7 @@ const BLOCKS = [
   { id: "ub-05", title: "UB-05 · Feed", draw: ub05 },
   { id: "ub-06", title: "UB-06 · Toasts", draw: ub06 },
   { id: "ub-07", title: "UB-07 · Follow bar", draw: ub07 },
+  { id: "ub-08", title: "UB-08 · Agent drawer", draw: ub08 },
   FORMS_DIALOGS_BLOCK,
   TABLES_TIMELINES,
   { id: "ub-11", title: "UB-11 · World pieces", draw: ub11 },
