@@ -1,0 +1,94 @@
+// @ts-check
+// SCREEN-25 Guided tour: the building view's chrome with the tour over it, as the boards s25-c and s25-p draw it. The owl's bubble (UB-13) speaks a step
+// beside a spotlight on the real element, here the inbox icon with its count: the top bar's (UB-01) on a computer, the phone icon bar's (UB-19) on the
+// phone. The top bar keeps its inbox inside itself, so the screen does not move it: it puts its own empty box of the icon's size over the icon, lit by the
+// block's spotlight (the ring dims everything else, and the real icon shows through the hole), and hangs the bubble under it. The screen keeps no step of
+// its own and writes nothing: Back, Next, Finish and Close call the handlers, and the caller draws the next step, or ends the tour with `tour: null`.
+
+import { h } from "../dom.js";
+import { createTour, spotlight } from "../blocks/tour.js";
+import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+
+/**
+ * One step of the tour. `target` is the element the step lights: the boards draw the inbox icon (step 2 of 5).
+ * @typedef {{ step: number, count: number, text: string, target: "inbox" }} TourStep
+ */
+
+/**
+ * The screen's model: the chrome's parts (each drawn by its block's own `set`, those given only) and the tour's step, or null when no tour runs.
+ * `phone` is the phone shell's model and is read on the phone only; `top`, `list` and `controls` on a computer only.
+ * @typedef {{
+ *   top?: Parameters<ReturnType<typeof import("../blocks/topbar.js").createTopBar>["set"]>[0],
+ *   list?: Parameters<ReturnType<typeof import("../blocks/left-list.js").createLeftList>["set"]>[0],
+ *   follow?: import("../blocks/follow-bar-model.js").FollowModel,
+ *   rail?: Parameters<ReturnType<typeof import("../blocks/agent-rail.js").createAgentRail>["set"]>[0],
+ *   toasts?: Parameters<ReturnType<typeof import("../blocks/toasts.js").createToasts>["set"]>[0],
+ *   controls?: Parameters<ReturnType<typeof import("../blocks/world-controls.js").createWorldControls>["set"]>[0],
+ *   panel?: import("../blocks/feed.js").PanelModel,
+ *   phone?: Parameters<ReturnType<typeof import("../blocks/phone-shell.js").createPhoneShell>["set"]>[0],
+ *   tour: TourStep | null,
+ * }} GuidedTourModel
+ */
+
+/**
+ * The tour's handlers: Back, Next, Finish (Next on the last step) and Close (or Escape in the bubble). Close opens the setup guide again (SCREEN-24).
+ * @typedef {{ onBack: () => void, onNext: () => void, onFinish: () => void, onClose: () => void }} TourHandlers
+ * @typedef {import("./frame.js").FrameHandlers & { tour?: Partial<TourHandlers> }} GuidedTourHandlers
+ */
+
+const none = () => {};
+
+/**
+ * @param {{ layout: import("./frame.js").Layout, backdrop: import("./frame.js").Backdrop, handlers?: GuidedTourHandlers, agentLook?: import("./frame.js").LookOf }} options
+ */
+export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+  const phone = layout === "phone";
+  const desk = phone ? null : createDesktopFrame({ backdrop, handlers, agentLook });
+  const mobile = phone ? createPhoneFrame({ backdrop, handlers, agentLook }) : null;
+  const frame = /** @type {NonNullable<typeof desk> | NonNullable<typeof mobile>} */ (desk || mobile);
+
+  const tour = createTour({ onBack: none, onNext: none, onFinish: none, onClose: none, ...handlers.tour });
+  // on the phone the bubble takes the screen's width less the gutters, so it is moved along the icon to the column's right gutter
+  if (phone) tour.el.classList.add("wb-scr-25-pb");
+  // the box over the inbox icon, the spotlight round it and the bubble under it; the screen's section places it at the icon of its layout
+  const hole = h("span", { class: "wb-scr-25-hole", "aria-hidden": "true" });
+  const lit = spotlight(hole);
+  lit.append(tour.el);
+  const spot = h("div", { class: phone ? "wb-scr-25-spot is-phone" : "wb-scr-25-spot is-desk" }, lit);
+
+  const el = frame.el;
+  let shown = /** @type {TourStep | null} */ (null);
+
+  /** @param {GuidedTourModel} model */
+  function set(model) {
+    if (desk) {
+      if (desk.top && model.top) desk.top.set(model.top);
+      if (desk.list && model.list) desk.list.set(model.list);
+      if (desk.controls && model.controls) desk.controls.set(model.controls);
+      if (desk.panel && model.panel) { desk.panel.set(model.panel); desk.setPanel(model.panel.view); }
+    }
+    if (mobile) {
+      if (model.phone) mobile.shell.set(model.phone);
+      if (mobile.panel && model.panel) mobile.panel.set(model.panel);
+    }
+    if (frame.follow && model.follow) frame.follow.set(model.follow);
+    if (frame.rail && model.rail) frame.rail.set(model.rail);
+    if (frame.toasts && model.toasts) frame.toasts.set(model.toasts);
+
+    const step = model.tour;
+    frame.el.classList.toggle("wb-scr-25-on", Boolean(step));
+    if (!step) {
+      shown = null;
+      frame.setOverlay(null);
+      return;
+    }
+    tour.set({ step: step.step, count: step.count, text: step.text, side: phone ? "below" : "below-end", phone });
+    const opened = !shown || shown.step !== step.step;
+    shown = step;
+    frame.setOverlay(spot, "free");
+    // a step that opens moves the focus into the bubble, on its text
+    if (opened) tour.focusText();
+  }
+
+  return { el, set, frame, tour };
+}
