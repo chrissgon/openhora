@@ -1,5 +1,5 @@
 // The caption review's pure part (package V1c-2): which words are selected, the closed edit objects the dialog sends (the objects of runtime/captions.py), the fields of
-// a catalogue block's parameters and the rules that check what a person typed there. No DOM, no client and no state: views/lobby-captions.js draws and sends. The page
+// a catalogue block's parameters and the rules that check what a person typed there. No DOM, no client and no state: longform/lobby-captions.js draws and sends. The page
 // only builds the shapes the service accepts; the service (captions-edit) decides again, and its sentence for a refusal is shown as it came.
 
 /** The word of a view's `words` with this `index` (the list is in order, but an index is a number the service gave, not a position), or undefined. */

@@ -51,7 +51,7 @@ def test_the_service_has_a_route_for_each_and_the_rows_are_the_pages_to_call_and
 
 SECTION = r"""
 import { byClass, click, textOf } from "@FAKE@";
-import { createAttachments, sizeWords, fromWords, becomesWords, decidedWords, HEAD, LEAD } from "@JS@/views/lobby-attachments.js";
+import { createAttachments, sizeWords, fromWords, becomesWords, decidedWords, HEAD, LEAD } from "@JS@/longform/lobby-attachments.js";
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const tag = (root, name) => [...root.walk()].filter((n) => n.tagName === name.toUpperCase());
 const labelled = (root, text) => tag(root, "button").find((b) => textOf(b) === text);
@@ -138,7 +138,7 @@ def test_the_section_lists_the_held_files_adds_or_discards_one_and_shows_a_refus
 
 
 def test_the_module_is_text_only_stores_nothing_and_loads_nothing_from_another_host():
-    source = (INTERFACE / "js" / "views" / "lobby-attachments.js").read_text(encoding="utf-8")
+    source = (INTERFACE / "js" / "longform" / "lobby-attachments.js").read_text(encoding="utf-8")
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|localStorage|sessionStorage|\.style\b|https?://", source)
     assert "permissions.js" in source and re.search(r"\bmay\(", source)
     assert "attachmentAdd" in source and "attachmentDiscard" in source

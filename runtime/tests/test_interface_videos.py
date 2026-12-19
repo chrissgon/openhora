@@ -113,7 +113,7 @@ def test_every_call_is_a_route_of_the_service_with_the_same_method(tmp_path):
 # --- the model -----------------------------------------------------------------------------------------------------------------------------
 
 MODEL = r"""
-import * as m from "@JS@/views/lobby-video-model.js";
+import * as m from "@JS@/longform/lobby-video-model.js";
 import * as d from "@JS@/cards/deliver.js";
 
 const out = {};
@@ -173,7 +173,7 @@ def test_the_model_names_each_state_the_posts_the_size_limit_and_the_loopback_ho
 
 SECTION = r"""
 import { byClass, click, textOf } from "@FAKE@";
-import { createVideos } from "@JS@/views/lobby-videos.js";
+import { createVideos } from "@JS@/longform/lobby-videos.js";
 
 const realSet = globalThis.setTimeout;
 const revokers = [];
@@ -375,6 +375,38 @@ def test_the_policy_decides_which_controls_are_drawn(tmp_path):
     assert got["bare"] == []
 
 
+INBOX_HREF = r"""
+import { byClass, textOf } from "@FAKE@";
+import { createVideos } from "@JS@/longform/lobby-videos.js";
+
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
+const R = (media, task) => ({ media, created_at: "2026-10-02T09:00:00Z", updated_at: "2026-10-02T09:20:00Z", size: 1000, type: "video/mp4", raw_kept: true, task, task_state: "waiting", delivered_at: null });
+const api = {
+  mediaList: async () => ({ recordings: [R("e2000000aaaaaaaa", 2), R("f3000000aaaaaaaa", 3)], used_bytes: 0, quota_bytes: 8589934592 }),
+  artifacts: async () => ({ artifacts: [] }),
+  videoChecklist: async () => ({ version: 1, title: "Before you record", items: [], advice: "" }),
+};
+const asked = [];
+const section = createVideos({ api, project: "p", entry: () => null, refresh: async () => {}, host: () => "127.0.0.1", openReview: () => {},
+  inboxHref: (project, pending) => { asked.push([project, pending === undefined ? null : pending]); return `#/p/${project}/object/inbox/${pending}`; } });
+section.update({ status: { pending: [{ id: 50, kind: "question", task_id: 2 }, { id: 51, kind: "effect", task_id: 3 }] } }, true, 1);
+await settle();
+const walk = (node, found) => { if (!node || !node.children) return found; if (node.tagName === "A") found.push([textOf(node), node.attrs.href]); node.children.forEach((c) => walk(c, found)); return found; };
+console.log(JSON.stringify({ links: byClass(section.el, "wb-vd-item").map((n) => walk(n, [])), asked }));
+"""
+
+
+@needs_node
+def test_the_links_to_the_inbox_come_from_the_given_builder_and_default_to_the_old_page_hash(tmp_path):
+    """L-1: the module takes an optional `inboxHref(project, pending)`, so the new page links its own route; without it the old page's Lobby hash stays
+    (the section test above). X-1 removes the default and the router import."""
+    got = run_node(tmp_path, INBOX_HREF)
+    assert set(map(tuple, got["asked"])) == {("p", 50), ("p", 51)}, "asked once per draw, for the two decisions"
+    assert sorted(link for links in got["links"] for link in map(tuple, links)) == [("Open the decision", "#/p/p/object/inbox/50"), ("Open the delivery card", "#/p/p/object/inbox/51")]
+    source = (INTERFACE / "js" / "longform" / "lobby-videos.js").read_text(encoding="utf-8")
+    assert source.count("router.lobbyHash(") == 1 and "inboxHref(env.project" in source, "every inbox link goes through the one builder"
+
+
 # --- the deliver card ----------------------------------------------------------------------------------------------------------------------
 
 CARD = r"""
@@ -528,17 +560,17 @@ def test_the_demos_three_answers_have_only_keys_the_real_operations_give_and_eve
 # --- text only -----------------------------------------------------------------------------------------------------------------------------
 
 def test_the_new_modules_are_text_only_store_nothing_and_name_no_host():
-    for name in ("views/lobby-videos.js", "views/lobby-video-model.js", "views/video-checklist.js", "cards/deliver.js"):
+    for name in ("longform/lobby-videos.js", "longform/lobby-video-model.js", "longform/video-checklist.js", "cards/deliver.js"):
         source = (JS / name).read_text(encoding="utf-8")
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|localStorage|sessionStorage|\.style\b|cssText|https?://", source), name
         assert not re.search(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b|\b(?:rgba?|hsla?)\(", source), name
         assert source.startswith("// "), f"{name} starts with a comment that says what it is"
-    section = (JS / "views" / "lobby-videos.js").read_text(encoding="utf-8")
+    section = (JS / "longform" / "lobby-videos.js").read_text(encoding="utf-8")
     assert "permissions.js" in section and re.search(r"\bmay\(", section) and "videoNew" in section and "mediaIn" in section
 
 
 @needs_node
 def test_node_check_passes_on_the_new_modules():
-    for name in ("views/lobby-videos.js", "views/lobby-video-model.js", "views/video-checklist.js", "cards/deliver.js", "api.js", "floor/cards.js"):
+    for name in ("longform/lobby-videos.js", "longform/lobby-video-model.js", "longform/video-checklist.js", "cards/deliver.js", "api.js", "floor/cards.js"):
         done = subprocess.run([NODE, "--check", str(JS / name)], capture_output=True, text=True, timeout=60)
         assert done.returncode == 0, f"{name}: {done.stderr}"

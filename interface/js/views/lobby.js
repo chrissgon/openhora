@@ -26,7 +26,7 @@ import { createComposer } from "./lobby-composer.js";
 import { createLobbyDesk, createLobbyViewer } from "./lobby-desk.js";
 import { createForm } from "./lobby-form.js";
 import { createLobbyInbox } from "./lobby-inbox.js";
-import { createProposal } from "./lobby-instructions.js";
+import { createProposal } from "../longform/lobby-instructions.js";
 import {
   NOT_ACCEPTED_TEXT, QUEUED_NOTICE, cancelCount, canvasLabel, hasQueued, inboxParts, isNamed, lobbyDecisions, mergeMessages, noticeFor, notRoutedNotice, placeBlocks,
   RESOLVED_LINES, TABS, inboxBodies, pollInterval, readAfter, roomModel, runNote, signatureOf, tabOf, wantedBodies,

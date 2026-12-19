@@ -50,7 +50,7 @@ def test_the_service_has_a_route_for_each_of_the_three_and_the_writes_are_rows_t
 
 SECTION = r"""
 import { byClass, click, textOf } from "@FAKE@";
-import { createInstructions, countOf, countWords, baseOf, HEAD, LEAD } from "@JS@/views/lobby-instructions.js";
+import { createInstructions, countOf, countWords, baseOf, HEAD, LEAD } from "@JS@/longform/lobby-instructions.js";
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const tag = (root, name) => [...root.walk()].filter((n) => n.tagName === name.toUpperCase());
 const labelled = (root, text) => tag(root, "button").find((b) => textOf(b) === text);
@@ -139,7 +139,7 @@ def test_the_instructions_section_shows_the_file_counts_it_and_saves_it_with_the
 
 PROPOSAL = r"""
 import { byClass, click, textOf } from "@FAKE@";
-import { createProposal } from "@JS@/views/lobby-instructions.js";
+import { createProposal } from "@JS@/longform/lobby-instructions.js";
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const tag = (root, name) => [...root.walk()].filter((n) => n.tagName === name.toUpperCase());
 const labelled = (root, text) => tag(root, "button").find((b) => textOf(b) === text);
@@ -187,7 +187,7 @@ def test_a_live_proposal_is_offered_with_add_to_instructions_and_nothing_else_is
 
 
 def test_the_module_is_text_only_stores_nothing_and_loads_nothing_from_another_host():
-    source = (INTERFACE / "js" / "views" / "lobby-instructions.js").read_text(encoding="utf-8")
+    source = (INTERFACE / "js" / "longform" / "lobby-instructions.js").read_text(encoding="utf-8")
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|localStorage|sessionStorage|\.style\b|https?://", source)
     assert "permissions.js" in source and re.search(r"\bmay\(", source)
     assert "instructionsSet" in source and "instructionsAdd" in source
