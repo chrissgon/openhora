@@ -533,9 +533,12 @@ def test_no_phone_rule_of_the_stylesheet_is_beaten_by_a_later_rule_of_the_same_s
         if not any("max-width: 899px" in m for m in media):   # M-3: the phone is up to 899 px
             continue
         for prop, value in decls.items():
-            for media2, sel2, decls2 in rules[n + 1:]:
-                if sel2 == sel and prop in decls2 and decls2[prop] != value and _on_phone(media2) and not any("max-width: 899px" in m for m in media2):
-                    beaten.append((sel, prop, value, decls2[prop]))
+            for m, (media2, sel2, decls2) in enumerate(rules[n + 1:], start=n + 1):
+                if sel2 == sel and prop in decls2 and decls2[prop] != value and _on_phone(media2) and not any("max-width: 899px" in m2 for m2 in media2):
+                    # L-1: css/longform.css repeats a sheet's rule and its phone rule after it, so the phone value is set again further on
+                    restored = any(sel3 == sel and decls3.get(prop) == value and any("max-width: 899px" in m3 for m3 in media3) for media3, sel3, decls3 in rules[m + 1:])
+                    if not restored:
+                        beaten.append((sel, prop, value, decls2[prop]))
     assert beaten == [], f"a phone rule that a later top-level rule beats never applies: move it after that rule: {beaten}"
 
 

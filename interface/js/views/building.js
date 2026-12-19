@@ -21,12 +21,12 @@ import { floorCardNode, rowNode } from "../scene/plates.js";
 import { worldModel } from "../world-model.js";
 import { cancelCount } from "./lobby-model.js";
 import { createCancelDialog } from "./lobby-request.js";
-import { createAttachments } from "./lobby-attachments.js";
-import { createInstructions } from "./lobby-instructions.js";
-import { createRoutines } from "./lobby-routines.js";
+import { createAttachments } from "../longform/lobby-attachments.js";
+import { createInstructions } from "../longform/lobby-instructions.js";
+import { createRoutines } from "../longform/lobby-routines.js";
 import { createStepsBrake } from "./lobby-steps-brake.js";
-import { createVideos } from "./lobby-videos.js";
-import { createCaptionReview } from "./lobby-captions.js";
+import { createVideos } from "../longform/lobby-videos.js";
+import { createCaptionReview } from "../longform/lobby-captions.js";
 
 export const PLATE_GAP_X = 14;
 export const PLATE_SHIFT = 28;     // the plates stand this far from the column the scene puts them in (css/building.css: `.wb-plate { margin-left }`), where building.html draws them
@@ -86,17 +86,17 @@ export function createBuildingView(frame, env) {
   // the brake of the step tasks (views/lobby-steps-brake.js): a state line and one button, drawn only when the agents read carried the brake
   const stepsBrake = createStepsBrake({ api, get project() { return projectId; }, refresh: async () => { if (env && env.refresh) await env.refresh(); },
     entry: () => (last && last.snapshot ? (last.snapshot.projects || []).find((p) => p.id === projectId) || null : null) });
-  // the routines of the project (views/lobby-routines.js): the list, the approval by hash, the brakes; drawn when the project is accepted
+  // the routines of the project (longform/lobby-routines.js): the list, the approval by hash, the brakes; drawn when the project is accepted
   const routines = createRoutines({ api, get project() { return projectId; }, refresh: async () => { if (env && env.refresh) await env.refresh(); },
     entry: () => (last && last.snapshot ? (last.snapshot.projects || []).find((p) => p.id === projectId) || null : null) });
-  // the project's standing instructions (views/lobby-instructions.js): the text, its count against the cap, Save; drawn when the project is accepted
+  // the project's standing instructions (longform/lobby-instructions.js): the text, its count against the cap, Save; drawn when the project is accepted
   const instructions = createInstructions({ api, get project() { return projectId; }, refresh: async () => { if (env && env.refresh) await env.refresh(); },
     entry: () => (last && last.snapshot ? (last.snapshot.projects || []).find((p) => p.id === projectId) || null : null) });
-  // the files people sent through a messaging app (views/lobby-attachments.js): held for an answer, added as a source or discarded; drawn when there is one
+  // the files people sent through a messaging app (longform/lobby-attachments.js): held for an answer, added as a source or discarded; drawn when there is one
   const attachments = createAttachments({ api, get project() { return projectId; }, refresh: async () => { if (env && env.refresh) await env.refresh(); },
     entry: () => (last && last.snapshot ? (last.snapshot.projects || []).find((p) => p.id === projectId) || null : null) });
-  // the new videos of the project (views/lobby-videos.js): the form, the recordings with their state, download of a delivered one; drawn when the project is accepted
-  // the caption review of a new video (views/lobby-captions.js): a dialog the Videos section opens, placed in the document once and taken out on dispose
+  // the new videos of the project (longform/lobby-videos.js): the form, the recordings with their state, download of a delivered one; drawn when the project is accepted
+  // the caption review of a new video (longform/lobby-captions.js): a dialog the Videos section opens, placed in the document once and taken out on dispose
   const review = createCaptionReview({ api, get project() { return projectId; }, refresh: async () => { if (env && env.refresh) await env.refresh(); },
     entry: () => (last && last.snapshot ? (last.snapshot.projects || []).find((p) => p.id === projectId) || null : null) });
   if (document.body) document.body.append(review.el);

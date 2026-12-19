@@ -198,7 +198,7 @@ def test_the_client_asks_for_the_watch_route_as_video_and_gets_a_blob(tmp_path):
 
 SECTION = r"""
 import { byClass, click, textOf } from "@FAKE@";
-import { createVideos } from "@JS@/views/lobby-videos.js";
+import { createVideos } from "@JS@/longform/lobby-videos.js";
 
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 const made = [];

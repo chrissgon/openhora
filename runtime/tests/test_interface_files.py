@@ -267,7 +267,7 @@ def test_the_page_is_one_policy_safe_html_document_with_the_library_and_its_own_
     assert re.search(r'href="\./vendor/[a-z]+/[a-z]+\.css"', html) and 'src="./js/main.js"' in html
     assert not (INTERFACE / "package.json").exists() and not (INTERFACE / "node_modules").exists(), "no build step, no package"
     linked = [path.name for path in css_paths()]
-    assert linked == ["base.css", "frame.css", "token.css", "city.css", "building.css", "floor.css", "lobby.css", "control.css", "office.css", "blocks.css", "screens.css"], "the page's stylesheets are linked in the cascade's order: the shared ones, the frame, then one file per screen"
+    assert linked == ["base.css", "frame.css", "token.css", "city.css", "building.css", "floor.css", "lobby.css", "control.css", "office.css", "longform.css", "blocks.css", "screens.css"], "the page's stylesheets are linked in the cascade's order: the shared ones, the frame, then one file per screen, then the long-form modules' rules before the blocks' and the screens'"
     assert sorted(path.name for path in (INTERFACE / "css").glob("*.css")) == sorted(linked), "every stylesheet of interface/css is linked, and nothing else is there"
     assert html.index('href="./css/' + linked[-1] + '"') < html.index('href="./scene.css"'), "the scene's own stylesheet loads after the page's"
     assert not (INTERFACE / "style.css").exists(), "the one stylesheet was split by screen: no file of that name is left behind"
@@ -296,7 +296,9 @@ def test_every_client_function_the_screens_call_exists_and_the_city_only_reads()
         assert name in exported or name == "onAuthFailure", f"{sorted(files)} call api.{name}, which api.js does not export"
     # WP-9.3b: the decision cards, the Agent tab and the request line send the page's writes, and they live in js/floor/ (their
     # client is handed to them through their environment); the City, the Building, the frame and the views only read.
-    LOBBY_WRITERS = {p.name for p in (INTERFACE / "js" / "views").glob("lobby*.js")} | {p.name for p in (INTERFACE / "js" / "cards").glob("*.js")}
+    # L-1: the long-form modules (js/longform/, moved from js/views/ with their writes) send theirs through the client their environment hands them.
+    LOBBY_WRITERS = {p.name for p in (INTERFACE / "js" / "views").glob("lobby*.js")} | {p.name for p in (INTERFACE / "js" / "cards").glob("*.js")} \
+        | {p.name for p in (INTERFACE / "js" / "longform").glob("*.js")}
     lobby_only = {n: {f for f in files if f not in LOBBY_WRITERS} for n, files in used_outside_floor.items()}
     assert not ({n for n, files in lobby_only.items() if files} & writes), f"only js/floor/ and the Lobby's modules write: {sorted(n for n, f in lobby_only.items() if f and n in writes)}"
 
@@ -326,7 +328,7 @@ def test_every_screen_that_reads_takes_the_reload_stamp_and_none_polls_on_its_ow
     for name in ("lobby-desk.js", "lobby-agent.js"):
         assert re.search(r"reload\(\) \{", (views / name).read_text(encoding="utf-8")), f"{name} marks what it holds stale on a reload"
     assert "visibilitychange" not in (views / "control.js").read_text(encoding="utf-8"), "the page reloads on return; the control room does not read by itself"
-    for path in sorted(views.glob("*.js")):
+    for path in sorted(views.glob("*.js")) + sorted((INTERFACE / "js" / "longform").glob("*.js")):      # L-1: the long-form modules left js/views/, not the rule
         assert "setInterval" not in path.read_text(encoding="utf-8"), path.name
 
 
@@ -503,7 +505,7 @@ def test_the_lobbys_tabs_link_only_through_the_router_and_the_floors_modules_cha
 
 def test_no_lobby_module_takes_a_write_out_of_the_client_by_name_or_by_destructuring():
     writes = {"answer", "release", "approve", "reject", "request", "route", "cancel", "retry", "handOver", "verdict", "setMode", "setModel", "giveConsent", "say", "sync", "dispatch"}
-    for path in sorted((INTERFACE / "js" / "views").glob("lobby*.js")):
+    for path in sorted((INTERFACE / "js" / "views").glob("lobby*.js")) + sorted((INTERFACE / "js" / "longform").glob("*.js")):      # L-1: the moved ones too
         text = path.read_text(encoding="utf-8")
         for names in re.findall(r"import\s*\{([^}]*)\}\s*from\s*[\"'][./]*api\.js[\"']", text):
             assert not ({n.strip().split(" as ")[0] for n in names.split(",")} & writes), f"{path.name} imports a write of the client by name"

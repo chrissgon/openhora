@@ -1,5 +1,5 @@
 """The page's part of the licensed pictures of a video (package V9b-3a): the pure model (the closed edits of the media set, the words rule, the layouts' fields) and the Pictures section of
-the caption review dialog (views/lobby-captions-model.js, views/lobby-captions.js) under a fake document with a stand-in client: the words, the search that sends nothing until the
+the caption review dialog (longform/lobby-captions-model.js, longform/lobby-captions.js) under a fake document with a stand-in client: the words, the search that sends nothing until the
 person confirms, the candidates with their licence and the page address as plain text, the picks, the fetch, the set to read and approve, the credits, a layout added with its words,
 the local network and the policy. Run with Node over the real modules. No browser, no service, no library. Every name below is invented.
 
@@ -13,7 +13,7 @@ from test_interface_captions import PRELUDE
 from interface_kit import INTERFACE, needs_node, run_floor_node, run_lobby_node as run_node  # noqa: F401
 
 MODEL = r"""
-import * as m from "@JS@/views/lobby-captions-model.js";
+import * as m from "@JS@/longform/lobby-captions-model.js";
 const out = {};
 out.edits = [m.slotStockEdit("beat7"), m.slotSearchEdit("beat7", "shop front", "clip"), m.slotSearchEdit("beat7", "shop front", "video"), m.slotAssetEdit("beat7", "shelf:item-1"),
   m.clearPickEdit("beat7"), m.addLayout("oh:cutaway", { fit: "cover" }, { from: 1, to: 2 }, "a busy market", "market stall", "image"),
@@ -52,7 +52,7 @@ def test_the_model_builds_the_closed_edits_of_the_media_set_and_checks_the_words
 
 
 DIALOG = PRELUDE + r"""
-import { MEDIA_LAN, MEDIA_CREDIT_LINE } from "@JS@/views/lobby-captions.js";
+import { MEDIA_LAN, MEDIA_CREDIT_LINE } from "@JS@/longform/lobby-captions.js";
 const HASH = "a".repeat(64);
 const CAND = (n, extra) => ({ pick: `shelf:item-${n}`, source: "shelf", item: `item-${n}`, kind: "image", licence: "cc-by-4.0", author: "Bram Hollow", title: `A shop ${n}`,
   page: `https://shelf.example/p/item-${n}`, width: 1600, height: 1200, seconds: null, preview: true, col: n, ...extra });
@@ -348,7 +348,7 @@ def test_a_layout_is_added_with_its_words_and_no_picture_and_a_bad_search_sends_
 
 
 WEB_MODEL = r"""
-import * as m from "@JS@/views/lobby-captions-model.js";
+import * as m from "@JS@/longform/lobby-captions-model.js";
 const web = { pick: "web:q-1", source: "web", item: "q-1", kind: "image", licence: "unverified", author: "", title: "A stall", page: "https://pages.example/g/1", width: null, height: null, seconds: null,
   preview: true, col: 1, licence_claim: "free to use, says the page", site_terms: "Share with a credit.", resolution: "1200x800", screen_work: true, page_host: "pages.example" };
 const out = {};

@@ -1,5 +1,5 @@
 // The caption review of a new video (package V1c-2), a dialog the Videos section opens: the words by caption chunk, the retakes, the beats and the animations of the
-// video, and "Add an animation" from the catalogue. Each action sends exactly one closed edit (views/lobby-captions-model.js builds it) with the revision the page read;
+// video, and "Add an animation" from the catalogue. Each action sends exactly one closed edit (longform/lobby-captions-model.js builds it) with the revision the page read;
 // a stale revision is read again and said, and nothing is queued or retried by itself. At the review, "Continue" answers the review decision and runs the video; at the
 // delivery card an edit already answered it by code and "Render again" runs the video. The page decides nothing: the service checks every edit, and its sentence for a
 // refusal is shown as it came. No animation is drawn here (the sample of a block is text). The still comes only from this computer's own page and is shown from a blob

@@ -40,7 +40,7 @@ def test_the_client_has_one_call_for_each_routine_verb(tmp_path):
 
 SECTION = r"""
 import { byClass, click, textOf } from "@FAKE@";
-import { createRoutines, scheduleWords, stateWords, fireWords } from "@JS@/views/lobby-routines.js";
+import { createRoutines, scheduleWords, stateWords, fireWords } from "@JS@/longform/lobby-routines.js";
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const tag = (root, name) => [...root.walk()].filter((n) => n.tagName === name.toUpperCase());
 const labelled = (root, text) => tag(root, "button").find((b) => textOf(b) === text);

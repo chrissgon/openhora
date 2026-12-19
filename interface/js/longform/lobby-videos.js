@@ -22,9 +22,11 @@ const REVOKE_MS = 60000;      // the address of a saved video is given back this
 
 /**
  * env: {api (the client), project (getter), entry() (the GET /projects entry, for the policy), refresh(), host() (optional: the page's host, for a test),
- * openReview(task, mode) (optional: opens the caption review; without it the review is not offered)}. Returns {el, update(detail, shown, stamp)}.
+ * openReview(task, mode) (optional: opens the caption review; without it the review is not offered), inboxHref(project, pending) (optional: the link to the
+ * project's inbox, at decision `pending` when one is given; without it, the old page's Lobby hash of js/router.js)}. Returns {el, update(detail, shown, stamp)}.
  */
 export function createVideos(env) {
+  const inboxHref = typeof env.inboxHref === "function" ? env.inboxHref : (project, pending) => router.lobbyHash(project, "inbox", pending);
   const head = h("h3", { class: "wb-steps-head", text: HEAD });
   const lead = h("p", { class: "wb-steps-line", text: LEAD });
   const list = h("ul", { class: "wb-vd-list", "aria-label": "Videos, newest first" });
@@ -273,10 +275,10 @@ export function createVideos(env) {
       if (may("video-run")) out.push(button(`${key}:run`, "Run", () => run(record, `${key}:run`)));
     } else if (state === "review") {
       out.push(reviewButton(record, "review", key));
-      if (held) out.push(link("Open the decision", router.lobbyHash(env.project, "inbox", held.id)));
+      if (held) out.push(link("Open the decision", inboxHref(env.project, held.id)));
     } else if (state === "draft") {
       out.push(button(`${key}:review`, "Look at the draft", () => env.openReview(record.task, "draft")));
-      if (held) out.push(link("Open the decision", router.lobbyHash(env.project, "inbox", held.id)));
+      if (held) out.push(link("Open the decision", inboxHref(env.project, held.id)));
     } else if (state === "deliver") {
       out.push(reviewButton(record, "gate", key));
       if (may("video-watch") && here()) {
@@ -284,9 +286,9 @@ export function createVideos(env) {
           ? button(`${key}:unwatch`, "Close the video", () => { stopWatching(); draw(); })
           : button(`${key}:watch`, "Watch the video", () => watch(record, `${key}:watch`)));
       }
-      if (held) out.push(link("Open the delivery card", router.lobbyHash(env.project, "inbox", held.id)));
+      if (held) out.push(link("Open the delivery card", inboxHref(env.project, held.id)));
     } else if (state === "waiting") {
-      out.push(link("Open the Inbox", router.lobbyHash(env.project, "inbox")));
+      out.push(link("Open the Inbox", inboxHref(env.project)));
     } else if (state === "done") {
       if (may("video-download")) {
         out.push(here() ? button(`${key}:download`, "Download", () => download(record, `${key}:download`)) : h("p", { class: "wb-steps-note wb-vd-lan", text: LAN_MEDIA }));

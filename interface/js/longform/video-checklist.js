@@ -1,6 +1,6 @@
 // The recording checklist (package VQ-P10c), a part of the Videos section: the advice to read before recording a video, as a folded block above the upload. The service
 // writes the sentences in the project's language (the operation `video-checklist`); this draws them as text. It is advice: nothing is checked or refused, and the block
-// never stands in the way of the upload. The page stores nothing: whether the block is open is the section's decision (js/views/lobby-videos.js), for as long as the page lives.
+// never stands in the way of the upload. The page stores nothing: whether the block is open is the section's decision (js/longform/lobby-videos.js), for as long as the page lives.
 // No network, no storage and no policy here.
 
 import { h } from "../dom.js";
