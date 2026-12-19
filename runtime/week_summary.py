@@ -36,7 +36,8 @@ PER_TICK = 20
 RECORD_KEYS = week_document.RECORD_KEYS
 WEEKDAY_KEYS = ("WD_MON", "WD_TUE", "WD_WED", "WD_THU", "WD_FRI", "WD_SAT", "WD_SUN")      # runtime/phrases.py WEEKDAY_KEYS (a test holds them equal)
 LIMIT_REASONS = {"post_characters": "WEEK_SUMMARY_WHAT_POST", "comment_characters": "WEEK_SUMMARY_WHAT_COMMENT"}
-STATUS_KEYS = {"late": "WEEK_SUMMARY_POST_LATE", "after_token": "WEEK_SUMMARY_POST_AFTER_TOKEN", "not_configured": "WEEK_SUMMARY_POST_NOT_CONFIGURED"}
+STATUS_KEYS = {"late": "WEEK_SUMMARY_POST_LATE", "after_token": "WEEK_SUMMARY_POST_AFTER_TOKEN", "not_configured": "WEEK_SUMMARY_POST_NOT_CONFIGURED",
+               "already_open": "WEEK_SUMMARY_POST_ALREADY_OPEN"}
 
 
 def folder(data_dir: str) -> str:

@@ -107,7 +107,7 @@ def test_i3_the_length_of_the_post_and_the_comment_is_the_one_the_payload_builde
         from pathlib import Path
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "post.md"
-            path.write_text(text, encoding="utf-8", newline="")
+            path.write_bytes(text.encode("utf-8"))      # bytes: no newline translation, and write_text has no `newline` argument before Python 3.10
             parsed = payload.parse(path)
         mine = week_document.blocks(text)
         assert mine["post"] == parsed["post"] and mine["comment"] == parsed["comment"] and mine["slot"] == parsed["at"]

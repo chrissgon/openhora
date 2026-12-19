@@ -139,7 +139,7 @@ def _text_of(ctx: steps.Context, content: str):
 def _check(ctx: steps.Context, state: dict) -> dict:
     platform, found = ctx.args["platform"], state["steps"]["read"]["result"]
     rules = _rules(ctx, platform)
-    reader, token = _service(ctx, "publisher"), None
+    reader, week, token = _service(ctx, "publisher"), _service(ctx, "week"), None
     try:
         reader.provider(platform)
         ready = reader.check(platform)
@@ -180,6 +180,9 @@ def _check(ctx: steps.Context, state: dict) -> dict:
         if "problem" in token:
             out.append({**entry, "status": "not_configured"})
             continue
+        if week.live(post["content"]):
+            out.append({**entry, "status": "already_open"})
+            continue
         if token["expires_at"] and week_document.after_token(parsed["slot"], token["expires_at"]):
             out.append({**entry, "status": "after_token"})
             continue
@@ -219,8 +222,8 @@ def _open(ctx: steps.Context, state: dict) -> dict:
     try:
         for post in checked["posts"]:
             if post["status"] == "card":
-                week.add(ctx.task_id, post["content"], platform)
-        refusals = week.refusals(ctx.task_id)
+                week.add(post["content"], platform)
+        refusals = week.refusals()
         posts = []
         for post in checked["posts"]:
             entry = {"key": post["key"], "slot": post["slot"], "status": post["status"], "first_line": _first_line(ctx, post["content"]), "image": post["image"]}
@@ -230,10 +233,12 @@ def _open(ctx: steps.Context, state: dict) -> dict:
             posts.append(entry)
         record = {"version": week_document.VERSION, "task": ctx.task_id, "week": found["week"], "platform": platform, "mode": found["mode"], "posts": posts,
                   "attach_refused": refusals, "absent": found["absent"], "token": checked["token"], "missing": found["missing"], "at": ctx.now()}
-        week.summary(ctx.task_id, int(state.get("cycle", 0)), record)
+        week.summary(int(state.get("cycle", 0)), record)
     except steps.StepFailure:
+        steps.prepare_again(ctx, KIND, state, "check")      # a retry reads the week as it is then (a slot that has passed, a token that has expired), never the check of before
         raise
     except Exception as e:      # the service's errors carry a closed code
+        steps.prepare_again(ctx, KIND, state, "check")
         raise steps.StepFailure(getattr(e, "code", "") or "provider_failed", "week", "", "") from None
     if "problem" in checked["token"]:
         steps.prepare_again(ctx, KIND, state, "check")      # the person renews the token and starts the task again: it is checked again, not read as before

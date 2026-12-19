@@ -566,28 +566,48 @@ def test_break_a_late_slot_at_preparation_gets_no_card(world):
 def test_the_week_service_adds_only_week_posts_to_the_callers_own_request(world):
     write_week(world)
     ctx = ops_core.context(world["path"])
-    week = ops_step_seams.WeekPosts(ctx)
-    assert {n for n in dir(week) if not n.startswith("_")} == {"add", "added", "refusals", "summary"}
+    unbound = ops_step_seams.WeekPosts(ctx)
+    assert {n for n in dir(unbound) if not n.startswith("_")} == {"add", "added", "bound", "live", "refusals", "summary"}
     task, request = week_task(world)
     other = steps.add_task(ctx["store"], ctx["conn"], "publish-post", ARGS, key="publish", title="p", text="x")["task"]
-    for caller in (other, task, 99999):      # a publish-post task; a prepare-week task that is not running; no task
+    for caller in (None, other, task, 99999):      # no task at all; a publish-post task; a prepare-week task that is not running; no such task
+        week = unbound if caller is None else unbound.bound(caller)
         with pytest.raises(ops_step_seams.StepServiceError) as refused:
-            week.add(caller, path_of("2027-10-11-launch"), "linkedin")
+            week.add(path_of("2027-10-11-launch"), "linkedin")
         assert refused.value.code == "refused"
     assert children(world, request) == []
     ctx["store"].step_task_move(ctx["conn"], task, state="running")
+    week = unbound.bound(task)
     for bad in ("docs/other/x.md", "../x", 5):
         with pytest.raises(ops_step_seams.StepServiceError):
-            week.add(task, bad, "linkedin")
-    made = week.add(task, path_of("2027-10-11-launch"), "linkedin")
+            week.add(bad, "linkedin")
+    made = week.add(path_of("2027-10-11-launch"), "linkedin")
     assert made["added"] is True and made["state"] in ("planned", "ready")
-    again = week.add(task, path_of("2027-10-11-launch"), "linkedin")
+    again = week.add(path_of("2027-10-11-launch"), "linkedin")
     assert again["added"] is False and again["task"] == made["task"]
     with pytest.raises(ops_step_seams.StepServiceError) as conflict:
-        week.add(task, path_of("2027-10-11-launch"), "other")
+        week.add(path_of("2027-10-11-launch"), "other")
     assert conflict.value.code == "post_conflict"
     [kid] = children(world, request)
-    assert kid["parent_id"] == request and week.added(task) == [{"task": kid["id"], "key": kid["key"], "content": path_of("2027-10-11-launch"), "state": kid["state"]}]
+    assert kid["parent_id"] == request and week.added() == [{"task": kid["id"], "key": kid["key"], "content": path_of("2027-10-11-launch"), "state": kid["state"]}]
+
+
+def test_the_service_of_a_context_is_bound_to_the_task_that_runs(world):
+    """The task id comes from the Context, never from an argument: a step of another kind that asks the `week` service gets a refusal, and the service
+    of a running prepare-week task writes into that task's own request only."""
+    write_week(world)
+    ctx = ops_core.context(world["path"])
+    other = steps.add_task(ctx["store"], ctx["conn"], "publish-post", ARGS, key="publish", title="p", text="x")["task"]
+    task, request = week_task(world)
+    ctx["store"].step_task_move(ctx["conn"], task, state="running")
+    for_other = ops_steps._context(ctx, ctx["store"].task_get(ctx["conn"], other)).services["week"]
+    with pytest.raises(ops_step_seams.StepServiceError):
+        for_other.add(path_of("2027-10-11-launch"), "linkedin")
+    with pytest.raises(TypeError):
+        for_other.add(task, path_of("2027-10-11-launch"), "linkedin", "extra")
+    mine = ops_steps._context(ctx, ctx["store"].task_get(ctx["conn"], task)).services["week"]
+    assert mine.add(path_of("2027-10-11-launch"), "linkedin")["added"] is True
+    assert [k["parent_id"] for k in children(world, request)] == [request]
 
 
 def test_open_twice_adds_no_second_task(world, monkeypatch):
@@ -654,3 +674,48 @@ def test_the_constants_agree():
 def test_the_two_kinds_register_once_and_publish_post_is_not_registered_twice():
     names = steps.load_builtin()
     assert names.count("publish-post") == 1 and names.count("week-post") == 1 and names.count("prepare-week") == 1
+
+
+# --- review of PR #1222 ------------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_retry_after_a_failed_open_reads_the_week_again_and_gives_a_post_that_is_now_late_no_card(world, monkeypatch):
+    write_week(world)
+    real = ops_step_seams.WeekPosts.add
+    state = {"fail": True}
+
+    def flaky(self, *args):
+        if state["fail"]:
+            state["fail"] = False
+            raise ops_step_seams.StepServiceError("refused")
+        return real(self, *args)
+    monkeypatch.setattr(ops_step_seams.WeekPosts, "add", flaky)
+    task, request = week_task(world)
+    first = run_parent(world, task)
+    assert first["ok"] is False and children(world, request) == []
+    write_content(world, "2027-10-11-launch", slot="2026-01-05T09:00:00-03:00")      # the slot has passed since the first try
+    again = run_parent(world, task)
+    assert again["ok"] is True
+    assert [k["key"] for k in children(world, request)] == [week_document.child_key(k) for k in SLOTS if k != "2027-10-11-launch"]
+    [record] = records(world)
+    assert {p["key"]: p["status"] for p in record["posts"]}["2027-10-11-launch"] == "late"
+
+
+def test_a_second_preparation_of_a_week_opens_no_second_card_for_a_post_whose_card_is_open(world):
+    write_week(world)
+    task, request, out = run_week(world)
+    assert out["ok"] is True and len(open_decisions(world)) == 3
+    second, second_request = week_task(world)
+    out = run_parent(world, second)
+    assert out["ok"] is True and children(world, second_request) == [] and len(open_decisions(world)) == 3
+    latest = records(world)[-1]
+    assert [p["status"] for p in latest["posts"]] == ["already_open"] * 3
+    assert [key for key, _ in week_summary.lines(latest)].count("WEEK_SUMMARY_POST_ALREADY_OPEN") == 3
+
+
+def test_the_token_line_says_what_the_person_does_in_both_languages():
+    for tag in ("en", "pt-BR"):
+        table = json.loads((st.REPO / "runtime" / "phrases_parts" / f"pb22.{tag}.json").read_text(encoding="utf-8"))["table"]
+        for sentence in (table["WEEK_SUMMARY_TOKEN"],):
+            assert "this step" not in sentence and "este passo" not in sentence
+        assert "again" in table["WEEK_SUMMARY_TOKEN"] or "de novo" in table["WEEK_SUMMARY_TOKEN"]

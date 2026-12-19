@@ -43,7 +43,7 @@ POSTS_MAX = 14
 LEAD_SECONDS = 120                              # equal to publish_schedule.LEAD_SECONDS (a test holds them equal; publish_schedule imports effects)
 FIRST_LINE_MAX = 100
 MODES = ("publish",)                            # PB29 adds its manual modes
-STATUSES = ("card", "refused", "after_token", "late", "missing_content", "not_configured")
+STATUSES = ("card", "refused", "after_token", "late", "missing_content", "not_configured", "already_open")
 REASONS = ("post_characters", "comment_characters", "no_comment_here", "slot_unreadable", "blocked", "payload_refused",
            "already_published", "outcome_unknown", "ledger_differs", "provider_failed", "post_not_text", "post_too_large")
 ABSENT = ("trends", "analytics")

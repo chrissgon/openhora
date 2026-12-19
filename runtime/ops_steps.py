@@ -122,10 +122,14 @@ def _context(ctx: dict, task: dict) -> steps.Context:
         return [{"id": d["id"], "status": d["status"], "resolution": d.get("resolution"), "answer": d.get("answer"),
                  "actor": d.get("actor"), "payload": d.get("payload") or {}} for d in core._stored(ctx, store.pending_list, "all", task_id)]
 
+    services = ops_step_seams.services(ctx)
+    week = services.get("week")
+    if hasattr(week, "bound"):      # the `week` service writes into the request of the task that runs, never another's (PB22)
+        services["week"] = week.bound(task_id)
     return steps.Context(task_id=task_id, request_id=task["parent_id"], project=ctx["cfg"]["project"],
                          args=task.get("step_args") or {}, move=move, save=save, alive=alive, decisions=decisions, now=_now,
                          footprint=tuple(task.get("step_footprint") or ()), protected=lambda path: sources.inside(ctx["cfg"], path),
-                         services=ops_step_seams.services(ctx))
+                         services=services)
 
 
 def _start(ctx: dict, task_id: int, unattended: bool = False) -> dict:

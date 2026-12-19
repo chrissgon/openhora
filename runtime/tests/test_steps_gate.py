@@ -8,6 +8,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_steps_gate.py
 """
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 
 import pytest
@@ -186,6 +187,20 @@ def assert_unattended_kind_is_allowed(name, kind):
         assert_unattended_gated_kind_is_harmless(name, kind)
 
 
+def kind_differences(kind, base, args):
+    """The fields of a step kind that differ from `base`'s, except `name` and `unattended`; `footprint` is compared by its result for `args`."""
+    out = []
+    for field in dataclasses.fields(kind):
+        if field.name in ("name", "unattended"):
+            continue
+        a, b = getattr(kind, field.name), getattr(base, field.name)
+        if field.name == "footprint":
+            a, b = a(args), b(args)
+        if a != b:
+            out.append(field.name)
+    return out
+
+
 def assert_unattended_publish_kind_is_bound(name, kind):
     """The one exception to the rule below (PB22, REQ-28; narrowing limit L30 for this kind alone, decision of PB22): `week-post` is started by the
     dispatcher although the effect of its gate's word (`publish`) resolves a provider and a policy path exists. It is allowed because it is bound: its
@@ -199,6 +214,8 @@ def assert_unattended_publish_kind_is_bound(name, kind):
     assert list(kind.gates) == ["publish"] and kind.gates["publish"].word == "publish" and kind.gates["publish"].redo == "prepare", name
     module = effects.module_for("publish")
     assert module.STEP is True and module.GATE is False, f"{name}: the effect of the word `publish` is a step effect, run only on an approval"
+    base = st.load("steps").REGISTRY["publish-post"]
+    assert kind_differences(kind, base, {"post": "docs/social/posts/2027-10-11-launch.md", "platform": "linkedin"}) == [], f"{name}: a field of the kind is not publish-post's own"
     assert kind.executors == {"prepare": step_publish_post.prepare_post} and kind.executors["prepare"] is step_publish_post.prepare_post, name
     assert kind.gates["publish"].open is step_publish_post.open_post, name
     assert local_imports(st.REPO / "runtime" / "step_publish_post.py") <= {"steps", "publish_document"}
@@ -325,3 +342,16 @@ def test_limit_30_the_documents_service_a_step_kind_is_given_can_only_read_and_s
 
 def test_the_source_id_pattern_of_the_write_back_is_the_sources():
     assert st.load("step_write_back").SOURCE_ID.pattern == st.load("sources").SOURCE_ID.pattern
+
+
+def test_a_week_post_kind_with_an_extra_hook_or_another_field_fails_the_binding():
+    """Every field of `week-post` equals `publish-post`'s except its name and `unattended`: a cleanup, a `prepared`, another `check` or a footprint fails."""
+    steps = st.load("steps")
+    base, kind = steps.REGISTRY["publish-post"], steps.REGISTRY["week-post"]
+    args = {"post": "docs/social/posts/2027-10-11-launch.md", "platform": "linkedin"}
+    assert kind_differences(kind, base, args) == []
+    for field, value in (("cleanup", {"prepare": lambda ctx, state: None}), ("prepared", lambda ctx, state, start: None), ("check", lambda args: None),
+                         ("footprint", lambda args: ("docs/x.md",)), ("side_steps", ("prepare",))):
+        assert kind_differences(dataclasses.replace(kind, **{field: value}), base, args) == [field], field
+    with pytest.raises(AssertionError):
+        assert_unattended_publish_kind_is_bound("week-post", dataclasses.replace(kind, cleanup={"prepare": lambda ctx, state: None}))

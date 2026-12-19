@@ -13,6 +13,8 @@ This is a hard-limit package (principle 11): it adds a way for the dispatcher to
 
 7. **Two structural notes.** (a) The layer map (`scripts/tests/test_layer_map.py`) gains one arrow, `runtime/messaging_publish.py -> runtime/week_summary.py`, next to PB18's `publish_notice.py`: both are pure closed-record readers that the bridge sends as a notice; approved by the supervisor. (b) `WeekPosts` lives in `runtime/ops_step_week.py` (the size budget of `ops_step_seams.py`), which is handed the seam's error class; `services()` still builds it in `ops_step_seams.py`.
 
+8. **Review of the pull request.** (a) Any failure of `open` prepares `check` again before it ends, so a retry reads the week as it is then (a slot that has passed, a token that has expired). (b) The test of `week-post`'s binding compares every field of the kind with `publish-post`'s, except `name` and `unattended`, so an extra hook fails it. (c) The `week` service is bound to the task that runs (`bound`, set where the Context is built in `runtime/ops_steps.py`): no method takes a task id. (d) A post for which another request holds a live `week-post` or `publish-post` task gets no card (status `already_open`, said in the summary). (e) The token line tells the person what to do. The first line of a post in the summary is read from the content file at `open` time, so a file edited between the check and the open shows its new first line.
+
 ### Alternatives rejected
 
 - **One decision for the whole week.** It would approve every post on one hash, so the person would approve posts they have not read one at a time, and one stale post would void the others' approval. Rejected for REQ-28.

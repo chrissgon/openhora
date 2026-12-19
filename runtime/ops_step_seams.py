@@ -1172,8 +1172,8 @@ class ChatNotice:
 class WeekPosts(ops_step_week.WeekPosts):
     """The posts of a week (package PB22): runtime/ops_step_week.py, with this module's error class."""
 
-    def __init__(self, ctx: dict):
-        super().__init__(ctx, StepServiceError)
+    def __init__(self, ctx: dict, task_id=None):
+        super().__init__(ctx, StepServiceError, task_id)
 
 
 def services(ctx: dict) -> dict:
