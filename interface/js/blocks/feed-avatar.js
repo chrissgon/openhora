@@ -7,16 +7,17 @@ import { h } from "../dom.js";
 import { bust } from "./bust.js";
 import { avatarName } from "./feed-model.js";
 
-/** @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} LookOf */
+/** @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} LookOf  called with the agent's id, unchanged (the inbox's and the toasts' key) */
 
 /**
  * @param {string} agent the agent's name as shown
  * @param {import("./feed-model.js").AgentState} state
- * @param {{ agentLook?: LookOf, small?: boolean, sunken?: boolean }} [options] `small`: the 20 px avatar; `sunken`: the ring takes the sunken fill
+ * @param {{ agentLook?: LookOf, id?: string, small?: boolean, sunken?: boolean }} [options] `id`: the agent's id, the key of `agentLook` (the name when not
+ *   given); `small`: the 20 px avatar; `sunken`: the ring takes the sunken fill
  * @returns {HTMLElement}
  */
-export function feedAvatar(agent, state, { agentLook, small = false, sunken = false } = {}) {
-  const look = agentLook ? agentLook(agent.toLowerCase()) : undefined;
+export function feedAvatar(agent, state, { agentLook, id, small = false, sunken = false } = {}) {
+  const look = agentLook ? agentLook(id || agent) : undefined;
   const name = avatarName(agent, state);
   const cls = ["wb-blk-avatar", "wb-blk-fav", small ? "is-20" : "", sunken ? "is-sunken" : ""].filter(Boolean).join(" ");
   return h("span", { class: cls, role: "img", "aria-label": name, title: name },

@@ -27,7 +27,8 @@ ICONS = {
     "pencil": '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>',
 }
 
-# The boards' words, verbatim: the accessible names (equal to the titles) in order, the group's name and the tooltip.
+# The boards' words, verbatim: the accessible names in order (equal to the titles; the edit control has no title, its tooltip is the library's), the group's
+# name and the tooltip.
 LABELS = ["Zoom out", "Zoom in", "Fit", "Edit the office"]
 GLYPHS = ["zoom-out", "zoom-in", "maximize", "pencil"]
 
@@ -119,7 +120,8 @@ def test_the_stack_its_order_names_and_the_edit_control_only_with_can_edit(tmp_p
         assert [b["label"] for b in state] == LABELS[:3]
     assert o["withoutText"] == ""
     buttons = o["withEdit"][:4]
-    assert [b["label"] for b in buttons] == LABELS and [b["title"] for b in buttons] == LABELS
+    assert [b["label"] for b in buttons] == LABELS
+    assert [b["title"] for b in buttons] == LABELS[:3] + [None], "the edit control carries no title: the browser's tooltip would stand beside the library's"
     for b, glyph in zip(buttons, GLYPHS):
         assert b["tag"] == "BUTTON" and b["type"] == "button" and b["cls"] == "pui-btn pui-outline pui-surface wb-blk-icon-btn"
         assert b["icon"] == f"wb-icon wb-icon-{glyph} wb-i16" and b["iconHidden"] == "true"
@@ -237,6 +239,7 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
 def test_the_gallery_places_the_drawer_left_of_the_column():
     css = (INTERFACE / "demo" / "gallery.css").read_text(encoding="utf-8")
     drawer = re.search(r"^\.wb-gal-wdrawer \{ (.*) \}$", css, re.M).group(1)
-    assert "right: calc(var(--wb-edge) + 46px + 8px);" in drawer and "width: 380px;" in drawer, "the drawer opens 8 px left of the 46 px column, 70 px from the edge"
+    assert "right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-rail-gap));" in drawer and "width: 380px;" in drawer, \
+        "the drawer opens the rail's gap (8 px) left of the 46 px column, 70 px from the edge, by the page's tokens"
     world = re.search(r"^\.wb-gal-world \{ (.*) \}$", css, re.M).group(1)
     assert "position: relative;" in world and "width: 784px;" in world and "height: 416px;" in world and "overflow: hidden;" in world

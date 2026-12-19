@@ -11,11 +11,11 @@ import re
 from test_interface_blocks import BLOCKS, CSS, EXPECTED_STATES, INTERFACE, declarations, needs_node, rule, run_node, strip_comments
 
 # Every rule of the UB-06 section, in order: (selector, declarations). The canvas's rule each stands for: openhora-bridge.css 323-333 and 2361-2362
-# (the stack's place beside the column: 16 px + the column's 46 px (the rail's width, 36 + 8 + 2 x the border) + 16 px = 78 px from the right; beside a
-# 380 px drawer that opens 8 px left of the column: 70 + 380 + 16 = 466 px), and the design system's Motion row "toast arrival".
+# (the stack's place beside the column: 16 px + the column's 46 px (the page's --wb-rail-w, 36 + 8 + 2 x the border) + 16 px = 78 px from the right;
+# beside a 380 px drawer that opens --wb-rail-gap (8 px) left of the column: 70 + 380 + 16 = 466 px), and the design system's Motion row "toast arrival".
 RULES = [
-    ('.wb-blk-toasts', '--wb-blk-toasts-col: calc(var(--wb-control-h) + 8px + 2 * var(--pui-border-width)); position: absolute; z-index: 3; right: calc(var(--wb-edge) + var(--wb-blk-toasts-col) + var(--wb-edge)); bottom: var(--wb-blk-wtools-bottom, var(--wb-edge)); display: flex; flex-direction: column; gap: 8px;'),
-    ('.wb-blk-toasts.is-beside-panel', 'right: calc(var(--wb-edge) + var(--wb-blk-toasts-col) + 8px + var(--wb-panel-narrow) + var(--wb-edge));'),
+    ('.wb-blk-toasts', 'position: absolute; z-index: 3; right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-edge)); bottom: var(--wb-blk-wtools-bottom, var(--wb-edge)); display: flex; flex-direction: column; gap: 8px;'),
+    ('.wb-blk-toasts.is-beside-panel', 'right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-rail-gap) + var(--wb-panel-narrow) + var(--wb-edge));'),
     ('.wb-blk-toast', 'box-sizing: border-box; width: var(--wb-panel-narrow); max-width: 100%; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text);'),
     ('.wb-blk-toast-body', 'display: flex; flex-direction: column; gap: 12px; padding: 12px;'),
     ('.wb-blk-toast-row', 'flex-direction: row; align-items: center; justify-content: space-between;'),
@@ -325,8 +325,47 @@ def test_the_gallery_world_is_the_boards_868_px_area():
     assert "position: relative;" in world and "width: 868px;" in world and "height: 416px;" in world and "overflow: hidden;" in world
     assert ".wb-gal-tworld.is-h500 { height: 500px; }" in css and ".wb-gal-tworld.is-h540 { height: 540px; }" in css
     # the drawer stand-in is UB-03's: it opens 8 px left of the column, 70 px from the right edge, as the stack's shifted place assumes
-    assert "right: calc(var(--wb-edge) + 46px + 8px);" in re.search(r"^\.wb-gal-wdrawer \{ (.*) \}$", css, re.M).group(1)
+    assert "right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-rail-gap));" in re.search(r"^\.wb-gal-wdrawer \{ (.*) \}$", css, re.M).group(1)
     data = (INTERFACE / "demo" / "gallery-toasts.js").read_text(encoding="utf-8")
     assert "@" not in data and "https://" not in data and "http://" not in data
     assert set(re.findall(r'agent: "([a-z]+)"', data)) == {"ada", "bruno", "clara"}
     assert set(re.findall(r'projectName: "([^"]+)"', data)) == {"Northwind site", "Harbor app", "Atlas docs"}
+
+
+def test_the_column_and_the_gap_are_the_pages_tokens():
+    """The stack stands beside the rail's column by the page's own tokens (base.css), never by a copy of their formula or a literal 46 or 8 px."""
+    section = ub06_section()
+    assert "--wb-blk-toasts-col" not in CSS.read_text(encoding="utf-8")
+    assert "var(--wb-rail-w)" in rule(".wb-blk-toasts")["right"] and "var(--wb-rail-gap)" in rule(".wb-blk-toasts.is-beside-panel")["right"]
+    assert not re.search(r"\b(46|8)px\b", " ".join(rule(s)["right"] for s in (".wb-blk-toasts", ".wb-blk-toasts.is-beside-panel"))), section
+
+
+ARRIVAL = r"""
+import { FakeNode } from "@FAKE@";
+import { createToasts } from "@JS@/blocks/toasts.js";
+// the fake document forgets nothing on removeEventListener: here it removes, as a browser does
+FakeNode.prototype.removeEventListener = function (type, fn) { this.listeners[type] = (this.listeners[type] || []).filter((f) => f !== fn); };
+const item = (id) => ({ id, project: "northwind-site", projectName: "Northwind site", kind: "effect", agent: "bruno", createdAt: "2026-12-17T11:50:00Z" });
+const five = [41, 42, 43, 44, 45].map(item), three = five.slice(0, 3);
+const t = createToasts({ onAnswer: () => {}, onClose: () => {}, agentHref: () => "#" });
+const counts = [];
+let more = null;
+// "+N more waiting" joins and leaves the stack again and again; under reduced motion no animation ends its arrival
+for (let i = 0; i < 4; i++) {
+  t.set({ items: five });
+  more = t.el.children[0];
+  counts.push([(more.listeners.animationend || []).length, (more.listeners.animationcancel || []).length]);
+  t.set({ items: three });
+}
+t.set({ items: five });
+more.listeners.animationend.slice().forEach((fn) => fn({}));
+const ended = [more.classList.contains("is-arriving"), more.listeners.animationend.length, more.listeners.animationcancel.length];
+console.log(JSON.stringify({ counts, ended }));
+"""
+
+
+@needs_node
+def test_a_toast_that_joins_again_never_gathers_listeners(tmp_path):
+    o = run_node(tmp_path, ARRIVAL)
+    assert o["counts"] == [[1, 1]] * 4, "each arrival of the reused +N node holds one pair of listeners, the earlier pair is removed"
+    assert o["ended"] == [False, 0, 0], "the end of the animation removes the class and both listeners"

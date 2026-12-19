@@ -4,7 +4,8 @@
 
 /**
  * @typedef {"working" | "waiting" | "queued" | "held" | "idle" | "off" | "not-accepted" | "loading"} AgentState
- * @typedef {{ name: string, state: AgentState, activity?: string | null, decisions?: number, runs?: number | null, cap?: number | null, reception?: boolean, inConfig?: boolean, role?: string }} Agent
+ * @typedef {{ name: string, id?: string, state: AgentState, activity?: string | null, decisions?: number, runs?: number | null, cap?: number | null, reception?: boolean, inConfig?: boolean, role?: string }} Agent
+ *   `id`: the agent's id as the service gives it, the key `agentLook` is called with (the inbox's and the toasts' key); the name when not given.
  *   `activity`: the newest step's words ("writing site/pricing.html"); none shows the state word. `inConfig: false`: an agent the configuration no longer
  *   lists (agents EDGE-5). `runs` and `cap`: the agent's meter ("runs 2 of 4"); none draws no meter.
  *   `role`: the word of the agent's area beside its name; the area's name when not given (agents REQ-2).
@@ -106,7 +107,9 @@ const has = (text, query) => text.toLowerCase().includes(query);
 /**
  * The groups of the open tab: the projects the project filters leave (all with none on), the chosen one first and expanded with its rows, the
  * others as headers; on Rooms the areas keep the agents the search and the state filters leave (an area left empty is dropped), on Places the
- * places whose name holds the search. `count` is the rows the tab shows; `other` is what the other tab would show for the same search.
+ * places whose name holds the search. `count` is the rows the tab shows, those of the expanded project (of every project the filters leave when
+ * none is expanded): a search that matches only in a collapsed project draws the empty state, never an expanded project with nothing under it;
+ * `other` is what the other tab would show for the same search, counted the same way.
  * @param {{ tab: Tab, query?: string, stateFilters?: string[], projectFilters?: string[], projects: Project[], chosen?: string | null }} model
  * @returns {{ groups: Group[], count: number, other: number }}
  */
@@ -122,8 +125,10 @@ export function listView({ tab, query = "", stateFilters = [], projectFilters = 
   })).filter((area) => area.agents.length > 0);
   /** @param {Project} project */
   const placesOf = (project) => (project.places || []).filter((place) => !q || has(place.name, q));
-  const countRooms = ordered.reduce((n, p) => n + roomsOf(p).reduce((m, a) => m + a.agents.length, 0), 0);
-  const countPlaces = ordered.reduce((n, p) => n + placesOf(p).length, 0);
+  const expanded = ordered.filter((p) => p.id === chosen);
+  const counted = expanded.length ? expanded : ordered;
+  const countRooms = counted.reduce((n, p) => n + roomsOf(p).reduce((m, a) => m + a.agents.length, 0), 0);
+  const countPlaces = counted.reduce((n, p) => n + placesOf(p).length, 0);
   const groups = ordered.map((project) => {
     const expanded = project.id === chosen;
     return { project, expanded, areas: expanded && tab === "rooms" ? roomsOf(project) : [], places: expanded && tab === "places" ? placesOf(project) : [] };

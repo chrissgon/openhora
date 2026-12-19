@@ -576,3 +576,135 @@ def test_the_gallery_module_is_one_import_and_one_entry():
     assert gallery.count("gallery-left_list.js") == 1 and '{ id: "ub-04", title: "UB-04 · Left list", draw: ub04 },' in gallery
     own = (INTERFACE / "demo" / "gallery-left_list.js").read_text(encoding="utf-8")
     assert "https://" not in own and "http://" not in own and "@" not in own, "no address and no handle in a gallery file"
+
+
+# --- review fixes: the count of the open project, the focus by key, the look's key, what keepFocus counts --------------------------
+
+OTHER_MATCH = r"""
+import "@FAKE@";
+import { listView } from "@JS@/blocks/left-list-model.js";
+import { createLeftList } from "@JS@/blocks/left-list.js";
+""" + DATA + r"""
+const HARBOR = { id: "harbor-app", name: "Harbor app", areas: [{ name: "Engineering", agents: [{ name: "Dan", state: "working" }] }], places: [{ key: "dock", name: "Dock board" }] };
+const projects = [NORTHWIND, HARBOR, { id: "atlas-docs", name: "Atlas docs" }];
+const none = () => {};
+const list = createLeftList({ onBack: none, onCounter: none, onTab: none, onSearch: none, onStateFilter: none, onProjectFilter: none, onClear: none, onProject: none,
+  onAgent: none, onDecision: none, onPlace: none, onToggleList: none });
+const view = (changes) => { const r = listView({ ...BASE, projects, ...changes }); return [r.count, r.other, r.groups.map((g) => [g.project.id, g.expanded, g.areas.length])]; };
+list.set({ ...BASE, projects, query: "dan" });
+const drawn = [list.el.querySelectorAll(".wb-blk-ll-empty").length, list.el.querySelectorAll(".wb-blk-ll-project").length, list.el.querySelector(".wb-blk-ll-body").textContent];
+list.set({ ...BASE, projects, chosen: "atlas-docs" });
+const emptyProject = [list.el.querySelectorAll(".wb-blk-ll-empty").length, list.el.querySelectorAll(".wb-blk-ll-project").length];
+console.log(JSON.stringify({ drawn, emptyProject,
+  dan: view({ query: "dan" }), harbor: view({ query: "harbor" }), dock: view({ query: "dock" }), none: view({ chosen: null }),
+}));
+"""
+
+
+@needs_node
+def test_a_match_only_in_a_collapsed_project_draws_the_empty_state(tmp_path):
+    o = run_node(tmp_path, OTHER_MATCH)
+    # "dan" matches only an agent of Harbor app, a collapsed header: the open project shows nothing, so the tab counts nothing
+    assert o["dan"][0] == 0 and o["harbor"][0] == 0, "the count is the rows of the expanded project, never those of a collapsed one"
+    assert o["dock"][:2] == [0, 0], "the other tab is counted the same way"
+    assert o["drawn"] == [1, 0, "no agent matchesClear search and filters"], "never an expanded project with nothing under it and no message"
+    assert o["none"][0] == 5, "with no project expanded the headers stand for every project the filters leave"
+    assert o["emptyProject"] == [0, 3], "a chosen project that holds nothing, with nothing narrowed, keeps the headers: another can be chosen"
+
+
+FOCUS_PROJECT = r"""
+import "@FAKE@";
+import { createLeftList } from "@JS@/blocks/left-list.js";
+""" + DATA + r"""
+const HARBOR = { id: "harbor-app", name: "Harbor app", areas: [{ name: "Engineering", agents: [{ name: "Dan", state: "working" }] }] };
+const projects = [NORTHWIND, HARBOR, { id: "atlas-docs", name: "Atlas docs" }];
+let model = { ...BASE, projects };
+const none = () => {};
+// the screen keeps the chosen project: a press on a header chooses it and draws the list again, the chosen project first
+const list = createLeftList({ onBack: none, onCounter: none, onTab: none, onSearch: none, onStateFilter: none, onProjectFilter: none, onClear: none,
+  onProject: (id) => { model = { ...model, chosen: id }; list.set(model); }, onAgent: none, onDecision: none, onPlace: none, onToggleList: none });
+list.set(model);
+const header = (name) => Array.from(list.el.querySelectorAll(".wb-blk-ll-project")).find((n) => n.textContent === name);
+const harbor = header("Harbor app");
+harbor.focus();
+harbor.click();
+const now = document.activeElement;
+const focused = [now.textContent, now.attrs["data-key"], list.el.contains(now), now !== harbor];
+const row = list.el.querySelector(".wb-blk-ll-row").attrs["data-key"];
+const atlas = header("Atlas docs");
+atlas.focus();
+list.set({ ...model, chosen: "atlas-docs" });
+console.log(JSON.stringify({
+  focused,
+  atlas: [document.activeElement.textContent, document.activeElement.attrs["aria-expanded"]],
+  keys: Array.from(list.el.querySelectorAll("[data-key]")).map((n) => n.attrs["data-key"]),
+  row,
+}));
+"""
+
+
+@needs_node
+def test_a_pressed_project_header_keeps_the_focus_when_it_moves_to_the_top(tmp_path):
+    o = run_node(tmp_path, FOCUS_PROJECT)
+    assert o["focused"] == ["Harbor app", "project:harbor-app", True, True], "the focus follows the pressed header to its new place, by its key"
+    assert o["atlas"] == ["Atlas docs", "true"]
+    assert o["keys"] == ["project:atlas-docs", "project:northwind-site", "project:harbor-app"]
+    assert o["row"] == "agent:harbor-app/Dan", "an agent row's key: its project and its id (the name when no id is given)"
+
+
+KEEP_FOCUS = r"""
+import "@FAKE@";
+import { h } from "@JS@/dom.js";
+import { keepFocus, syncChildren } from "@JS@/blocks/children.js";
+const out = {};
+// a textarea, a select and a summary take the focus: they count in the place the focus is given back to
+for (const tag of ["textarea", "select", "summary"]) {
+  const root = h("div", {});
+  root.append(h("button", { type: "button", text: "first" }), h(tag, { "data-n": "old" }));
+  root.children[1].focus();
+  keepFocus(root, () => root.replaceChildren(h("button", { type: "button", text: "first" }), h(tag, { "data-n": "new" })));
+  out[tag] = document.activeElement.tagName.toLowerCase() + ":" + document.activeElement.attrs["data-n"];
+}
+// a node the rebuild keeps but moves keeps the focus, never the node that takes its old place
+const root = h("div", {});
+const a = h("button", { type: "button", text: "a" }), b = h("button", { type: "button", text: "b" }), c = h("button", { type: "button", text: "c" });
+root.append(a, b, c);
+b.focus();
+keepFocus(root, () => { syncChildren(root, [c, a, b]); document.activeElement = null; });   // a browser drops the focus of a moved node
+out.moved = document.activeElement === b;
+// a key wins over the place; with no key, the place
+const keyed = h("div", {});
+keyed.append(h("button", { type: "button", "data-key": "x", text: "x" }), h("button", { type: "button", "data-key": "y", text: "y" }));
+keyed.children[1].focus();
+keepFocus(keyed, () => keyed.replaceChildren(h("button", { type: "button", "data-key": "y", text: "y2" }), h("button", { type: "button", "data-key": "x", text: "x2" })));
+out.byKey = document.activeElement.textContent;
+keyed.children[1].focus();
+keepFocus(keyed, () => keyed.replaceChildren(h("button", { type: "button", "data-key": "z", text: "z" }), h("button", { type: "button", text: "w" })));
+out.byPlace = document.activeElement.textContent;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_keep_focus_counts_every_focusable_and_follows_the_node_or_its_key(tmp_path):
+    o = run_node(tmp_path, KEEP_FOCUS)
+    assert [o["textarea"], o["select"], o["summary"]] == ["textarea:new", "select:new", "summary:new"]
+    assert o["moved"] is True, "a node kept by the rebuild gets the focus back, wherever it moved"
+    assert o["byKey"] == "y2" and o["byPlace"] == "w"
+
+
+LOOK_KEY = r"""
+import "@FAKE@";
+import { agentRow } from "@JS@/blocks/left-list.js";
+const asked = [];
+const agentLook = (key) => { asked.push(key); return undefined; };
+agentRow({ name: "Ada", id: "ada-7", state: "working" }, "Engineering", { selected: false, agentLook, onAgent() {}, onDecision() {} });
+agentRow({ name: "Ada", state: "working" }, "Engineering", { selected: false, agentLook, onAgent() {}, onDecision() {} });
+console.log(JSON.stringify({ asked }));
+"""
+
+
+@needs_node
+def test_the_look_is_asked_by_the_agents_id_unchanged(tmp_path):
+    o = run_node(tmp_path, LOOK_KEY)
+    assert o["asked"] == ["ada-7", "Ada"], "the agent's id, the key the inbox and the toasts pass; the name, unchanged, when no id is given"
