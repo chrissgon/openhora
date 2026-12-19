@@ -259,3 +259,19 @@
 .wb-gal-sheet-half { height: 50%; }
 .wb-gal-sheet-full { height: 92%; }
 .wb-gal-tipgap { padding-top: 40px; }
+.wb-gal-rail-pair { position: relative; display: flex; justify-content: flex-end; align-items: flex-start; width: 340px; max-width: 100%; min-height: 340px; }
+.wb-gal-rail-pair.is-tight { min-height: 0; margin-top: 64px; }
+.wb-gal-rail-max { --wb-blk-rail-max: 566px; }
+.wb-gal-row-max { --wb-blk-row-max: 279px; }
+.wb-gal-cell .wb-blk-rail-btn.is-hover:not([aria-expanded="true"]) { --wb-blk-ring: var(--wb-sunken); background-color: var(--wb-sunken); }
+.wb-gal-rworld { --wb-blk-rail-top: var(--wb-edge); position: relative; box-sizing: border-box; width: 784px; max-width: 100%; height: 560px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
+.wb-gal-rlist, .wb-gal-rdrawer, .wb-gal-plist { position: absolute; box-sizing: border-box; padding: 8px 12px; background-color: var(--wb-raised); border: 1px solid var(--pui-border); border-radius: var(--pui-radius); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }
+.wb-gal-rlist { top: var(--wb-edge); bottom: var(--wb-edge); left: var(--wb-edge); width: var(--wb-list-w); }
+.wb-gal-rdrawer { top: var(--wb-edge); bottom: var(--wb-edge); right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-rail-gap)); width: var(--wb-panel-narrow); }
+.wb-gal-phone { --wb-gal-sheet: 59px; --wb-blk-row-max: 279px; position: relative; box-sizing: border-box; width: 390px; max-width: 100%; height: 420px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
+.wb-gal-phone.is-half { --wb-gal-sheet: 220px; }
+.wb-gal-phone.is-full { --wb-gal-sheet: 100%; }
+.wb-gal-psheet { position: absolute; left: 0; right: 0; bottom: 0; height: var(--wb-gal-sheet); box-sizing: border-box; padding: 8px 12px; background-color: var(--wb-raised); border-top: 1px solid var(--pui-border); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }
+.wb-gal-pzoom { position: absolute; right: var(--wb-edge); bottom: calc(var(--wb-gal-sheet) + var(--wb-edge)); }
+.wb-gal-prow { position: absolute; right: calc(var(--wb-edge) + 71px + var(--wb-rail-gap)); top: calc(100% - var(--wb-gal-sheet) - var(--wb-edge) - var(--wb-control-h)); }
+.wb-gal-plist { left: 8px; right: 8px; top: 8px; bottom: calc(var(--wb-gal-sheet) + var(--wb-edge) + var(--wb-control-h) + var(--wb-rail-gap)); }

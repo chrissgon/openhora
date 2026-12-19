@@ -200,6 +200,15 @@ EXPECTED_STATES += [
     "ub-18/reminders-empty", "ub-18/reminders-refused", "ub-18/reminders-focus-forget", "ub-18/reminders-restore-error", "ub-18/reminders-withheld",
     "ub-18/reminders-after-save", "ub-18/reminders-not-sent", "ub-18/reminders-about-open", "ub-18/reminders-form",
 ]
+EXPECTED_STATES += [  # UB-21 agent rail (runtime/tests/test_interface_blocks_agent_rail.py)
+    "ub-21/default", "ub-21/not-accepted", "ub-21/states-not-read", "ub-21/max", "ub-21/max-live", "ub-21/phone-row", "ub-21/phone-row-max",
+    "ub-21/avatar-default", "ub-21/avatar-working", "ub-21/avatar-hover", "ub-21/avatar-waiting", "ub-21/avatar-focus", "ub-21/avatar-held", "ub-21/avatar-selected",
+    "ub-21/avatar-queued", "ub-21/avatar-selected-focus", "ub-21/avatar-idle", "ub-21/avatar-selected-hover", "ub-21/avatar-off", "ub-21/avatar-touch",
+    "ub-21/avatar-not-accepted", "ub-21/avatar-not-read",
+    "ub-21/card-ada", "ub-21/card-long", "ub-21/card-bruno", "ub-21/card-keyboard", "ub-21/card-flipped", "ub-21/card-idle", "ub-21/card-tab",
+    "ub-21/place-default", "ub-21/place-hover", "ub-21/place-keyboard", "ub-21/place-drawer", "ub-21/place-many",
+    "ub-21/phone-default", "ub-21/phone-many", "ub-21/phone-tap", "ub-21/phone-full", "ub-21/phone-list",
+]
 EXPECTED_STATES += ["ub-22/christmas", "ub-23/halloween", "ub-24/carnival", "ub-25/festa-junina", "ub-26/spring", "ub-27/summer", "ub-28/autumn", "ub-29/winter",
                     "ub-30/outdoor-pieces", "ub-31/outdoor-building"]   # UB-22: the world's dress, one state for each board
 EXPECTED_STATES += ["ub-14/" + s for s in (  # UB-14 editor tools, in the order of its boards (test_interface_blocks_editor_tools.py holds their captions)

@@ -27,6 +27,7 @@ import { AUDIT_BLOCK } from "./gallery-audit.js";
 import { PHONE_SHELL_BLOCK } from "./gallery-phone_shell.js";
 import { UB20 } from "./gallery-demo_frame.js";
 import { ub18 } from "./gallery-place_panels.js";
+import { ub21 } from "./gallery-agent_rail.js";
 import { WORLD_DRESS_BLOCK } from "./gallery-world_dress.js";
 
 /** One state: a figure with its caption and the block inside an element of class wb-blk. */
@@ -303,6 +304,7 @@ const BLOCKS = [
   { id: "ub-15", title: "UB-15 · Decision card", draw: (col) => drawDecisionCard(col, cell) },
   UB16,
   { id: "ub-18", title: "UB-18 · Place panels", draw: ub18 },
+  { id: "ub-21", title: "UB-21 · Agent rail", draw: ub21 },
   WORLD_DRESS_BLOCK,
 ];
 BLOCKS.push(EDITOR_TOOLS);
