@@ -4,6 +4,7 @@
    --wb-blk-wtools-bottom, --wb-blk-feed-h), set on the frame. */
 
 /* --- FRAME The chrome the screens share (js/screens/frame.js) --- */
+.wb-scr-app { height: 100vh; height: 100dvh; }
 .wb-scr-desk { --wb-scr-h: 100vh; --wb-scr-top: calc(var(--wb-bar-h) + 2 * var(--wb-edge)); --wb-scr-bot: calc(var(--wb-edge) + var(--wb-control-h) + 30px); --wb-scr-right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-rail-gap)); --wb-scr-feed-h: calc((var(--wb-scr-h) - var(--wb-bar-h) - 3 * var(--wb-edge)) / 2); --wb-blk-rail-top: var(--wb-scr-top); --wb-blk-rail-bottom: var(--wb-scr-bot); --wb-blk-wtools-bottom: var(--wb-scr-bot); --wb-blk-feed-h: var(--wb-scr-feed-h); position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; background-color: var(--wb-ground); color: var(--pui-text); }
 .wb-scr-desk.has-follow { --wb-scr-top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px + var(--wb-control-h) + 8px); }
 .wb-scr-desk:not(.has-panel) { --wb-scr-bot: var(--wb-edge); }

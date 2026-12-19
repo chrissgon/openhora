@@ -110,6 +110,8 @@
 .wb-blk-group-label:first-child { margin-top: 0; }
 .wb-blk-rows { margin: 0; padding: 0; list-style: none; }
 .wb-blk-dcard + .wb-blk-rows { margin-top: 4px; }
+.wb-blk-drawer-body > .wb-blk-dcd { flex: none; width: auto; max-height: none; box-shadow: none; }
+.wb-blk-dcd + .wb-blk-rows { margin-top: 4px; }
 .wb-blk-row-item { padding: 0; }
 .wb-blk-inbox-row { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: var(--wb-control-h); padding: 8px; border: 1px solid transparent; border-radius: var(--pui-radius); background: transparent; color: var(--pui-text); font: inherit; text-align: left; cursor: pointer; }
 .wb-blk-inbox-row:hover { background-color: var(--wb-sunken); }

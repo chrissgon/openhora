@@ -21,8 +21,9 @@ import * as layers from "./layers.js";
 import * as realPrefs from "./prefs.js";
 import { createReads } from "./reads.js";
 import * as routes from "./routes.js";
+import { agentLook } from "./world.js";
 import { agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, nextRequest, placeHash, trackedRequest } from "./models/chrome.js";
-import { BASES, ENTRY, OVERLAYS, PARTS, baseKey, overlayKey } from "./mount/index.js";
+import { BASES, ENTRY, OVERLAYS, PARTS, baseKey, besideDrawer, overlayKey } from "./mount/index.js";
 import { REFUSED } from "./mount/entry.js";
 
 /**
@@ -449,6 +450,7 @@ export function createApp(env) {
       memory: {
         tab: memory.tab, query: memory.query, stateFilters: memory.stateFilters, projectFilters: memory.projectFilters, open: memory.open,
         selected: route.name === "agent" ? route.agent : null, inboxOpen: route.name === "inbox", follow: memory.follow, baseline, closed: memory.closed,
+        shifted: besideDrawer(route, layout),
       },
       prefs: prefs.values(),
     });
@@ -463,7 +465,7 @@ export function createApp(env) {
     /** @param {MountContext["frame"]} frame @returns {MountContext} */
     const ctxOf = (frame) => ({
       route, layout, reads: /** @type {NonNullable<typeof reads>} */ (reads), api, prefs, service, chrome: /** @type {ChromeModel} */ (chrome), panel,
-      projects: answer ? answer.projects || [] : [], address: win.location.host || "", frame, handlers, agentLook: undefined,
+      projects: answer ? answer.projects || [] : [], address: win.location.host || "", frame, handlers, agentLook,
       go, replace, close, reload: () => { if (reads) reads.reload("retry"); },
       can: (op, kind) => Boolean(reads && route.project && reads.can(route.project, op, kind)),
     });
@@ -565,7 +567,7 @@ export function createApp(env) {
     const first = {
       route, layout, reads: cache, api, prefs, service: { state: "loading", command: null, message: null },
       chrome: chromeOf({ projects: null, prefs: prefs.values() }), panel: NO_PANEL, projects: [], address: win.location.host || "", frame: null,
-      handlers, agentLook: undefined, go, replace, close, reload: () => { cache.reload("retry"); }, can: () => false,
+      handlers, agentLook, go, replace, close, reload: () => { cache.reload("retry"); }, can: () => false,
     };
     for (const name of /** @type {PartKey[]} */ (Object.keys(partMounts))) parts[name] = partMounts[name](first);
     draw();

@@ -50,7 +50,10 @@ def test_the_page_links_the_four_sheets_in_order_and_loads_one_module():
     assert scripts == ['<script type="module" src="./js/app/main.js">'], "one module script, the shell; the library's script is not needed (Q-9)"
     assert not re.search(r"<script\b[^>]*>[^<]+</script>", html), "no inline script"
     assert not re.search(r"<style\b|\sstyle\s*=|\son[a-z]+\s*=", html), "no inline style and no event attribute"
-    assert '<div id="app">' in html and "<noscript>" in html and 'href="./favicon.svg"' in html and "<title>openhora</title>" in html
+    assert '<div id="app" class="wb-scr-app">' in html and "<noscript>" in html and 'href="./favicon.svg"' in html and "<title>openhora</title>" in html
+    css = (INTERFACE / "css" / "screens.css").read_text(encoding="utf-8")
+    assert ".wb-scr-app { height: 100vh; height: 100dvh; }" in css.splitlines(), \
+        "the page's root holds the window's height: every base screen is height: 100% of it, and drew nothing in a browser without it"
     for ref in re.findall(r'(?:href|src)="\./([^"]+)"', html):
         assert (INTERFACE / ref).is_file(), ref
 
@@ -257,6 +260,41 @@ console.log(JSON.stringify({ base: s.base, state: one(".wb-scr-03-screen").attrs
 """)
     assert out["base"] == "building" and out["state"] == "ready" and out["chosen"] == PID and out["selected"] == PID
     assert sorted(set(out["read"])) == sorted(f"{name} {PID}" for name in ("agents", "costs", "status")), "the route's project's status, agents and costs"
+
+
+@needs_node
+def test_the_toasts_stand_beside_the_narrow_drawer_and_the_chrome_draws_the_agents_looks(tmp_path):
+    card = fixture("pending")["pending"][0]["id"]
+    out = node(tmp_path, prelude(f"#/p/{PID}/audit") + r"""
+app.start();
+await settle();
+// the audit screen has no world of its own: the rail's busts come from the looks the shell gives every mount (a browser drew empty slots without them)
+const busts = all(root, ".wb-blk-bust").length;
+const seen = {};
+const ROUTES = """ + json.dumps({"building": f"#/p/{PID}", "agent": f"#/p/{PID}/agent/design", "card": f"#/p/{PID}/card/{card}",
+                                 "inbox": f"#/p/{PID}/inbox", "day": f"#/p/{PID}/agent-decisions/2026-12-01", "control": f"#/p/{PID}/control/costs"}) + r""";
+for (const [name, hash] of Object.entries(ROUTES)) {
+  win.location.hash = hash;
+  await settle();
+  seen[name] = [app.state().chrome.toasts.shifted, Boolean(one(".wb-blk-toasts") && one(".wb-blk-toasts").attrs.class.includes("is-beside-panel"))];
+}
+media.matches = true;
+media.fns.forEach((fn) => fn());
+win.location.hash = ROUTES.agent;
+await settle();
+seen.phone = app.state().chrome.toasts.shifted;
+const { besideDrawer } = await import("@JS@/app/mount/index.js");
+const panel = ["team", "timelapse"].map((tail) => besideDrawer(routes.parse(`${ROUTES.building}/${tail}`), "desk"));
+console.log(JSON.stringify({ busts, seen, panel }));
+""")
+    assert out["busts"] > 0, "the shell gives the mounts the world's agent looks (js/app/world.js), so a rail, a drawer head or a toast draws the figure's bust"
+    seen = out["seen"]
+    for name in ("agent", "card", "inbox", "day"):
+        assert seen[name] == [True, True], f"{name}: a narrow right drawer is open, so the toasts stand left of it"
+    for name in ("building", "control"):
+        assert seen[name] == [False, False], f"{name}: no narrow drawer (the control room's wide drawer places the stack by its own rule)"
+    assert seen["phone"] is False, "on the phone every overlay opens in the sheet"
+    assert out["panel"] == [False, False], "the bottom panel's Team and Replay open no drawer"
 
 
 @needs_node

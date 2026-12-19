@@ -169,3 +169,21 @@ export function overlayKey(route) {
   if (route.name === "object") return route.kind ? OBJECT_MOUNTS[route.kind] : null;
   return OVERLAY_OF[route.name] || null;
 }
+
+/**
+ * The overlays a computer draws in the frame's narrow right drawer. The decision toasts stand left of an open one (UB-06's `shifted`); the control room's
+ * wide drawer places the stack by its own rule (css/screens.css, SCREEN-18), and the bottom panel's tabs (team, replay) open no drawer.
+ * @type {ReadonlySet<OverlayKey>}
+ */
+const NARROW_DRAWERS = new Set(/** @type {OverlayKey[]} */ (["inbox", "drawer", "card", "guide", "detail", "chain", "day", "places", "board", "longform"]));
+
+/**
+ * Whether the route opens the narrow right drawer at this layout, so that the toasts stand beside it (never on the phone, whose overlays open in the sheet).
+ * @param {Route} route
+ * @param {Layout} layout
+ * @returns {boolean}
+ */
+export function besideDrawer(route, layout) {
+  const key = overlayKey(route);
+  return layout === "desk" && key !== null && NARROW_DRAWERS.has(key);
+}
