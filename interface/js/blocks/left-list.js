@@ -19,7 +19,7 @@ import {
  * @typedef {import("./left-list-model.js").Project} Project
  * @typedef {import("./left-list-model.js").Tab} Tab
  * @typedef {import("./left-list-model.js").Counters} Counters
- * @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} AgentLook
+ * @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} AgentLook  called with the agent's id, unchanged
  * @typedef {{
  *   state?: "ready" | "loading", open?: boolean, tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[],
  *   projects: Project[], chosen?: string | null, counters?: Counters, selected?: string | null,
@@ -47,7 +47,7 @@ export function statusSquare(state, word) {
  * @returns {HTMLElement}
  */
 function avatar(agent, agentLook) {
-  const look = agentLook ? agentLook(agent.name) : undefined;
+  const look = agentLook ? agentLook(agent.id || agent.name) : undefined;
   const name = avatarName(agent);
   const mark = agent.inConfig === false ? "idle" : agent.state;
   return h("span", { class: "wb-blk-avatar", role: "img", "aria-label": name, title: name },
@@ -63,7 +63,9 @@ function tone(runs, cap) {
 
 /**
  * One agent row: the avatar with its mark, the name (an agent name's look; the row is the one control, so no link is nested), the area, the
- * activity line, the meter and the decision count. A press on the count opens the agent's oldest decision; anywhere else, its drawer.
+ * activity line, the meter and the decision count. A press on the count opens the agent's oldest decision; anywhere else, its drawer. The count is a
+ * pointer shortcut only, as the board draws it (a badge inside the row's one button): Enter or Space on the row opens the drawer, and the keyboard reaches the
+ * decision there or in the inbox; the row's name says the count.
  * @param {Agent} agent
  * @param {string} area
  * @param {{ selected: boolean, agentLook?: AgentLook, onAgent: (name: string) => void, onDecision: (name: string) => void }} opts
@@ -279,19 +281,26 @@ export function createLeftList(handlers) {
     const tab = model.tab || "rooms";
     if (model.state === "loading") return [loadingLine("Loading the agents...")];
     const view = listView({ tab, query: model.query, stateFilters: model.stateFilters, projectFilters: model.projectFilters, projects: model.projects, chosen: model.chosen });
-    if (view.count === 0) return [emptyState(tab, view.other)];
+    // the empty state when the search or a state filter leaves the open project nothing (a match in a collapsed project does not count); a project that
+    // holds nothing with nothing narrowed keeps its header and the others, so another can be chosen
+    const narrowed = !!(model.query || "").trim() || (tab === "rooms" && (model.stateFilters || []).length > 0);
+    if (view.count === 0 && (narrowed || !view.groups.length)) return [emptyState(tab, view.other)];
     /** @type {HTMLElement[]} */
     const parts = [];
+    // each project header, agent row and place row carries a key: the chosen project moves to the top, so the focus is given back by key, not by place
+    /** @template {HTMLElement} T @param {T} node @param {string} key @returns {T} */
+    const keyed = (node, key) => { node.setAttribute("data-key", key); return node; };
     for (const group of view.groups) {
-      parts.push(projectHeader(group.project, group.expanded, () => onProject(group.project.id)));
+      const id = group.project.id;
+      parts.push(keyed(projectHeader(group.project, group.expanded, () => onProject(id)), `project:${id}`));
       for (const area of group.areas) {
         parts.push(areaHeader(area.name, area.agents.length));
         parts.push(h("ul", { class: "pui-list wb-blk-rows" }, ...area.agents.map((agent) => h("li", { class: "pui-list-item wb-blk-row-item" },
-          agentRow(agent, area.name, { selected: !!model.selected && model.selected === agent.name, agentLook, onAgent, onDecision })))));
+          keyed(agentRow(agent, area.name, { selected: !!model.selected && model.selected === agent.name, agentLook, onAgent, onDecision }), `agent:${id}/${agent.id || agent.name}`)))));
       }
       if (group.places.length) {
         parts.push(h("ul", { class: "pui-list wb-blk-rows" }, ...group.places.map((place) => h("li", { class: "pui-list-item wb-blk-row-item" },
-          placeRow(place, () => onPlace(group.project.id, place.key))))));
+          keyed(placeRow(place, () => onPlace(id, place.key)), `place:${id}/${place.key}`)))));
       }
     }
     return parts;

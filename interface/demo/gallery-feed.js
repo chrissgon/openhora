@@ -11,31 +11,31 @@ import { LOOKS } from "./gallery-data.js";
 
 const AT = "@";
 const agentHref = (agent) => `#/p/northwind-site/agent/${agent.toLowerCase()}`;
-const agentLook = (agent) => LOOKS[agent];
+const agentLook = (id) => LOOKS[id];   // the agent's id, as the inbox and the toasts pass it
 
 export const FEED = {
   days: [{ value: "today", label: "Today" }, { value: "yesterday", label: "Yesterday" }],
   olderDays: [{ value: "today", label: "Today" }, { value: "yesterday", label: "Yesterday" }, { value: "2026-11-24", label: "Mon 24 Nov" }],
   lines: [
-    { id: "l1", time: "10:42", kind: "doing", agent: "Ada", area: "Engineering", state: "working", text: "writing site/pricing.html" },
-    { id: "l2", time: "10:41", kind: "decision", agent: "Bruno", area: "Marketing", state: "waiting", text: "opened · effect · Post the pricing launch on Telegram" },
-    { id: "l3", time: "10:38", kind: "message", agent: "Ada", area: "Engineering", state: "working", to: { agent: "Clara", state: "idle" }, word: "question", text: "Which grid does the pricing page use?" },
-    { id: "l4", time: "10:36", kind: "message", agent: "Clara", area: "Design", state: "idle", to: { agent: "Ada", state: "working" }, word: "delivery", text: "Pricing cards in three sizes" },
-    { id: "l5", time: "10:31", kind: "message", agent: "Bruno", area: "Marketing", state: "waiting", to: { agent: "Ada", state: "working" }, word: "request", text: "Add the launch date to the pricing page" },
-    { id: "l6", time: "10:24", kind: "message", agent: "Ada", area: "Engineering", state: "working", to: { agent: "Bruno", state: "waiting" }, word: "notice", text: "The pricing page is staged on the preview" },
-    { id: "l7", time: "10:12", kind: "task", agent: "Ada", area: "Engineering", state: "working", text: "Write the pricing copy · done", repeat: 3 },
-    { id: "l8", time: "10:05", kind: "request", agent: "Reception", area: "Reception", state: "idle", text: "#12 Add the pricing page · created" },
+    { id: "l1", time: "10:42", kind: "doing", agent: "Ada", agentId: "ada", area: "Engineering", state: "working", text: "writing site/pricing.html" },
+    { id: "l2", time: "10:41", kind: "decision", agent: "Bruno", agentId: "bruno", area: "Marketing", state: "waiting", text: "opened · effect · Post the pricing launch on Telegram" },
+    { id: "l3", time: "10:38", kind: "message", agent: "Ada", agentId: "ada", area: "Engineering", state: "working", to: { agent: "Clara", id: "clara", state: "idle" }, word: "question", text: "Which grid does the pricing page use?" },
+    { id: "l4", time: "10:36", kind: "message", agent: "Clara", agentId: "clara", area: "Design", state: "idle", to: { agent: "Ada", id: "ada", state: "working" }, word: "delivery", text: "Pricing cards in three sizes" },
+    { id: "l5", time: "10:31", kind: "message", agent: "Bruno", agentId: "bruno", area: "Marketing", state: "waiting", to: { agent: "Ada", id: "ada", state: "working" }, word: "request", text: "Add the launch date to the pricing page" },
+    { id: "l6", time: "10:24", kind: "message", agent: "Ada", agentId: "ada", area: "Engineering", state: "working", to: { agent: "Bruno", id: "bruno", state: "waiting" }, word: "notice", text: "The pricing page is staged on the preview" },
+    { id: "l7", time: "10:12", kind: "task", agent: "Ada", agentId: "ada", area: "Engineering", state: "working", text: "Write the pricing copy · done", repeat: 3 },
+    { id: "l8", time: "10:05", kind: "request", agent: "Reception", agentId: "reception", area: "Reception", state: "idle", text: "#12 Add the pricing page · created" },
     { id: "l9", time: "Today", kind: "summary", text: "Decisions agents took today: 2 reviews approved, 12 decided under a delegation" },
   ],
   older: [
-    { id: "o1", time: "16:20", kind: "task", agent: "Clara", area: "Design", state: "idle", text: "Pricing cards in three sizes · done" },
-    { id: "o2", time: "09:05", kind: "request", agent: "Reception", area: "Reception", state: "idle", text: "#11 Write the pricing copy · created" },
+    { id: "o1", time: "16:20", kind: "task", agent: "Clara", agentId: "clara", area: "Design", state: "idle", text: "Pricing cards in three sizes · done" },
+    { id: "o2", time: "09:05", kind: "request", agent: "Reception", agentId: "reception", area: "Reception", state: "idle", text: "#11 Write the pricing copy · created" },
   ],
   command: "openhora accept-config --project northwind-site",
 };
 
 const PERSON_FIRST = { kind: "person", parts: [{ mention: "Ada" }, " add the Pro plan to the pricing page, and ask ", { mention: "Clara" }, " for the cards in three sizes."], time: "10:02" };
-const PLAN_LINE = { kind: "agent", agent: "Reception", state: "idle", time: "10:02",
+const PLAN_LINE = { kind: "agent", agent: "Reception", agentId: "reception", state: "idle", time: "10:02",
   parts: ["I made ", { link: "one plan", href: "#/p/northwind-site/request/12" }, " for request #12, Add the pricing page: a task for Ada. Clara is not in the plan: it has no design task."] };
 const ADD_PRO = [{ mention: "Ada" }, " add the Pro plan to the pricing page."];
 const LONG = "add the Pro plan to the pricing page, with three sizes of card, a launch date, a short line for every plan and one more line for the footer, and ";
@@ -57,11 +57,11 @@ export const TEAM = {
   notSent: [{ kind: "person", parts: ADD_PRO, time: "10:42", status: "not-sent" }],
   refused: [
     { kind: "person", parts: [{ mention: "Ada" }, " publish the pricing page."], time: "10:42" },
-    { kind: "agent", agent: "Reception", state: "idle", time: "10:42", parts: ["I did not start a request for this message: the reception may not start one now."] },
+    { kind: "agent", agent: "Reception", agentId: "reception", state: "idle", time: "10:42", parts: ["I did not start a request for this message: the reception may not start one now."] },
   ],
   unmatched: [
     { kind: "person", parts: [`${AT}Dora add the Pro plan to the pricing page.`], time: "10:42" },
-    { kind: "agent", agent: "Reception", state: "idle", time: "10:42", parts: ["I found no agent named Dora in this project, so I made no plan. The mention stayed as plain text."] },
+    { kind: "agent", agent: "Reception", agentId: "reception", state: "idle", time: "10:42", parts: ["I found no agent named Dora in this project, so I made no plan. The mention stayed as plain text."] },
   ],
   hidden: [{ kind: "person", parts: ADD_PRO, time: "10:42" }],
   drafts: {
@@ -113,7 +113,7 @@ function lineList(lines) {
 }
 
 function nameRow(word, link) {
-  return h("div", { class: "wb-gal-frow" }, feedAvatar("Ada", "working", { agentLook }), link, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: word }));
+  return h("div", { class: "wb-gal-frow" }, feedAvatar("Ada", "working", { agentLook, id: "ada" }), link, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: word }));
 }
 
 function nameLink(agent, extra = "") {
@@ -121,7 +121,7 @@ function nameLink(agent, extra = "") {
 }
 
 function markRow(agent, state, word) {
-  return h("div", { class: "wb-gal-frow" }, feedAvatar(agent, state, { agentLook }), h("span", { class: "wb-blk-t-name wb-blk-name-link", text: agent }),
+  return h("div", { class: "wb-gal-frow" }, feedAvatar(agent, state, { agentLook, id: agent.toLowerCase() }), h("span", { class: "wb-blk-t-name wb-blk-name-link", text: agent }),
     word === undefined ? stateWord(state) : h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: word }));
 }
 
@@ -149,8 +149,8 @@ function parts(col) {
         nameRow("hover", nameLink("Ada", " wb-gal-fhover")),
         nameRow("focus-visible", nameLink("Ada", " is-focus")),
         nameRow("inside a button row: a span, the row is the target", h("span", { class: "wb-blk-t-name wb-blk-name-link", text: "Ada" })),
-        h("div", { class: "wb-gal-frow" }, feedAvatar("Ada", "working", { agentLook }), nameLink("Ada"), h("span", { class: "wb-blk-t-name", text: "→" }),
-          feedAvatar("Clara", "working", { agentLook }), nameLink("Clara"), h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: "in a sentence" })))),
+        h("div", { class: "wb-gal-frow" }, feedAvatar("Ada", "working", { agentLook, id: "ada" }), nameLink("Ada"), h("span", { class: "wb-blk-t-name", text: "→" }),
+          feedAvatar("Clara", "working", { agentLook, id: "clara" }), nameLink("Clara"), h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: "in a sentence" })))),
     cell("ub-05/part-avatar-mark",
       "Avatar state mark (32 px, the size where the avatar leads a row; a name in a meta line uses the 20 px avatar; the bust is the renderer's 20 × 20 avatar with its bottom rounded in the art, at 30 px (1.5x, crisp on a 2x screen) with no frame, centred in the 32 px box, never clipped): a small square over the avatar's top-right corner, 8 px, at the head's top-right corner, radius 2 px, in the status square's colour for the agent's state now: working --pui-success, waiting for you solid --pui-warn, held and not accepted the outline style in --pui-warn, queued, idle and off --pui-muted, and a muted outline while the state is not read yet. A 2 px ring in the surface behind it (--wb-raised, or --wb-sunken on a hovered or selected row) keeps it readable in both themes. The avatar is named \"<agent>, <state>\" for screen readers and has a tooltip; colour is never the only carrier. It is on every avatar, in a drawer's timeline entries too, where it shows the state the entry records, the same as the state word, which stands in its colour with no square before it. Owl: its own 20 × 20 bust, new art: the mascot's bust (ear tufts, dark wings, lighter belly with wave marks, small yellow beak) with the favicon's ringed eyes and a rounded bottom, at 2x in the same frame with a neutral tint.",
       h("div", { class: "wb-gal-stack" },
@@ -158,7 +158,7 @@ function parts(col) {
           markRow("Ada", "working"), markRow("Bruno", "waiting"), markRow("Clara", "held"), markRow("Ada", "queued"), markRow("Clara", "idle"), markRow("Bruno", "off"),
           markRow("Ada", "not-accepted", "not accepted (the project's state, not an agent's)"), markRow("Clara", "loading")),
         h("div", { class: "wb-blk-panel wb-gal-fpanel wb-gal-sunken" },
-          h("div", { class: "wb-gal-frow" }, feedAvatar("Ada", "working", { agentLook, sunken: true }), h("span", { class: "wb-blk-t-name wb-blk-name-link", text: "Ada" }),
+          h("div", { class: "wb-gal-frow" }, feedAvatar("Ada", "working", { agentLook, id: "ada", sunken: true }), h("span", { class: "wb-blk-t-name wb-blk-name-link", text: "Ada" }),
             h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: "working, on the sunken fill of a hovered row: the ring takes that fill" }))))),
   );
 }

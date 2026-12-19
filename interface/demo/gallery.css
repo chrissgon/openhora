@@ -37,7 +37,7 @@
 .wb-gal-live-drawer[hidden] { display: none; }
 .wb-gal-h560 { height: 560px; max-height: none; }
 .wb-gal-world { position: relative; box-sizing: border-box; width: 784px; max-width: 100%; height: 416px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
-.wb-gal-wdrawer { position: absolute; top: 0; bottom: 0; right: calc(var(--wb-edge) + 46px + 8px); width: 380px; box-sizing: border-box; padding: 8px 12px; background-color: var(--wb-raised); border-left: 1px solid var(--pui-border); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }
+.wb-gal-wdrawer { position: absolute; top: 0; bottom: 0; right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-rail-gap)); width: 380px; box-sizing: border-box; padding: 8px 12px; background-color: var(--wb-raised); border-left: 1px solid var(--pui-border); color: var(--pui-text-muted); font-size: 12px; line-height: 1.5; }
 .wb-gal-w276 { width: 276px; max-width: 100%; }
 .wb-gal-cell .wb-blk-ll-row.is-hover { background-color: var(--wb-sunken); --wb-blk-ll-ring: var(--wb-sunken); }
 .wb-gal-cell .wb-blk-ll-row.is-hover .wb-blk-name-link { text-decoration-thickness: 2px; }

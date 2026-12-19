@@ -289,8 +289,8 @@
 .wb-blk .wb-blk-tcomp-text:focus-visible { outline: none; }
 .wb-blk-tcomp .wb-blk-tcomp-send { flex: none; width: 32px; height: 32px; margin: 0; }
 /* --- UB-06 toasts --- */
-.wb-blk-toasts { --wb-blk-toasts-col: calc(var(--wb-control-h) + 8px + 2 * var(--pui-border-width)); position: absolute; z-index: 3; right: calc(var(--wb-edge) + var(--wb-blk-toasts-col) + var(--wb-edge)); bottom: var(--wb-blk-wtools-bottom, var(--wb-edge)); display: flex; flex-direction: column; gap: 8px; }
-.wb-blk-toasts.is-beside-panel { right: calc(var(--wb-edge) + var(--wb-blk-toasts-col) + 8px + var(--wb-panel-narrow) + var(--wb-edge)); }
+.wb-blk-toasts { position: absolute; z-index: 3; right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-edge)); bottom: var(--wb-blk-wtools-bottom, var(--wb-edge)); display: flex; flex-direction: column; gap: 8px; }
+.wb-blk-toasts.is-beside-panel { right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-rail-gap) + var(--wb-panel-narrow) + var(--wb-edge)); }
 .wb-blk-toast { box-sizing: border-box; width: var(--wb-panel-narrow); max-width: 100%; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); }
 .wb-blk-toast-body { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
 .wb-blk-toast-row { flex-direction: row; align-items: center; justify-content: space-between; }

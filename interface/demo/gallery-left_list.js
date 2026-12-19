@@ -7,10 +7,10 @@ import { LOOKS } from "./gallery-data.js";
 
 // --- the fictional data: Northwind site is chosen, Harbor app and Atlas docs follow -------------------------------------------
 
-const RECEPTION = { name: "Reception", state: "idle", reception: true, runs: 0, cap: 4 };
-const ADA = { name: "Ada", state: "working", activity: "writing site/pricing.html", decisions: 1, runs: 2, cap: 4 };
-const BRUNO = { name: "Bruno", state: "waiting", activity: "waiting for a reply", decisions: 1, runs: 3, cap: 4 };
-const CLARA = { name: "Clara", state: "idle", runs: 1, cap: 4 };
+const RECEPTION = { name: "Reception", id: "reception", state: "idle", reception: true, runs: 0, cap: 4 };
+const ADA = { name: "Ada", id: "ada", state: "working", activity: "writing site/pricing.html", decisions: 1, runs: 2, cap: 4 };
+const BRUNO = { name: "Bruno", id: "bruno", state: "waiting", activity: "waiting for a reply", decisions: 1, runs: 3, cap: 4 };
+const CLARA = { name: "Clara", id: "clara", state: "idle", runs: 1, cap: 4 };
 
 const PLACES = [
   { key: "instructions", name: "Instructions", icon: "file-text" },
@@ -52,7 +52,7 @@ const BASE = { state: "ready", tab: "rooms", query: "", stateFilters: [], projec
   counters: { rooms: 7, agents: 4, working: 1 }, selected: null, open: true };
 
 const none = () => {};
-const look = (name) => LOOKS[name.toLowerCase()];
+const look = (id) => LOOKS[id];   // the agent's id, as the inbox and the toasts pass it
 
 // --- the drawing -------------------------------------------------------------------------------------------------------------
 
@@ -149,7 +149,7 @@ export function ub04(col) {
     cell("ub-04/part-row-hover", "Agent row: hover (the neutral fill of the selected row, the name underlined; the pointer is over the row, which is not open)",
       rowAlone(ADA, "Engineering", { cls: "is-hover" })),
     cell("ub-04/part-row-gone", "Agent row: an agent the configuration no longer lists, under its area: marked \"not in the configuration\", with its decision count (agents EDGE-5, decisions EDGE-2); no raised hand in the world",
-      rowAlone({ name: "Clara", state: "idle", decisions: 1, inConfig: false }, "Design")),
+      rowAlone({ name: "Clara", id: "clara", state: "idle", decisions: 1, inConfig: false }, "Design")),
     cell("ub-04/part-back", "Back to the city (Perfect UI link-style button, full width of the header, 36 px high)", h("div", { class: "wb-gal-w276" }, parts.querySelector(".wb-blk-ll-back"))),
     cell("ub-04/part-search", "Search field (Perfect UI input group, an addon and an input)", h("div", { class: "wb-gal-w300" }, parts.querySelector(".wb-blk-ll-search"))),
     cell("ub-04/part-project", "Project header: expanded, collapsed (the name and its chevron only, no fill)",

@@ -15,9 +15,9 @@ import { feedAvatar } from "./feed-avatar.js";
  */
 
 /**
- * One row of the channel.
+ * One row of the channel. An agent's row: `agentId`, the agent's id as the service gives it, the key of the avatar's look (the name when not given).
  * @typedef {{ kind: "person", parts: TextPart[], time: string, status?: "queued" | "not-sent" }
- *   | { kind: "agent", agent: string, state: import("./feed-model.js").AgentState, time: string, parts: TextPart[] }
+ *   | { kind: "agent", agent: string, agentId?: string, state: import("./feed-model.js").AgentState, time: string, parts: TextPart[] }
  *   | { kind: "system", text: string, href?: string }
  *   | { kind: "tomb", text: string }} TeamItem
  */
@@ -74,7 +74,7 @@ function row(item, { agentHref, agentLook }) {
   }
   if (item.kind === "agent") {
     return h("li", { class: "pui-list-item" }, h("div", { class: "wb-blk-tmsg" },
-      h("div", { class: "wb-blk-tmsg-head" }, feedAvatar(item.agent, item.state, { agentLook }),
+      h("div", { class: "wb-blk-tmsg-head" }, feedAvatar(item.agent, item.state, { agentLook, id: item.agentId }),
         h("a", { class: "wb-blk-t-name wb-blk-name-link", href: agentHref(item.agent), text: item.agent }), h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: item.time })),
       h("p", { class: "wb-blk-tmsg-text" }, ...textOf(item.parts, agentHref))));
   }
@@ -107,6 +107,9 @@ export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }) {
   const body = h("div", { class: "pui-card-content wb-blk-feed-body wb-blk-team-body" });
   el.append(head, body, foot);
   sync();
+  // the error note is made once per error and kept while the error stands: a new node with role alert would be announced again on every redraw
+  /** @type {{ error: string, node: HTMLElement } | null} */
+  let alert = null;
 
   /** One line high while empty, growing with its text up to MAX_ROWS lines, then scrolling inside. Measures only once the field is in a page. */
   function grow() {
@@ -131,7 +134,11 @@ export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }) {
     keepFocus(body, () => body.replaceChildren(content));
     if (draft !== undefined && field.value !== draft) field.value = draft;
     sync();
-    const note = error ? h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: TEAM_WORDS.errors[error] })) : null;
+    if (!error) alert = null;
+    else if (!alert || alert.error !== error) {
+      alert = { error, node: h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: TEAM_WORDS.errors[error] })) };
+    }
+    const note = alert ? alert.node : null;
     syncChildren(foot, canSend ? [...(note ? [note] : []), composer] : [withheld]);
     grow();
   }
