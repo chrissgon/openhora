@@ -363,3 +363,19 @@ def test_the_acceptance_card_of_a_delivery_routed_again_after_its_brief_shows_th
     accept = ops.pending(path, after["pending_id"])
     assert "Language: es (requested)" in accept["body"].splitlines()
     assert [t.get("language") for t in accept["payload"]["tasks"]] == ["es", "es"]
+
+
+def test_the_acceptance_card_of_a_delivery_routed_again_shows_the_task_whose_draft_passes(tree):
+    flow = tree["tree"] / "flows" / "demo.json"
+    data = json.loads(flow.read_text(encoding="utf-8"))
+    data["tasks"][0]["draft_passes"] = True      # PB23: only a skill task may say it
+    flow.write_text(json.dumps(data), encoding="utf-8")
+    reply(tree, CLARIFY)
+    reply(tree, FLOW, "reroute-reply.md")
+    path = str(tree["project"])
+    out = ops.route(path, ops.request(path, "Make the invented studio known.", title="Invented request")["request"])
+    approve(tree, out["pending_id"])
+    accept = ops.pending(path, run_and_release(tree)["after"]["reroute"]["pending_id"])
+    assert [t.get("draft_passes") for t in accept["payload"]["tasks"]] == [True, None]
+    assert plan.passes_line(accept["payload"]["tasks"]) in accept["body"].splitlines()
+    assert plan.passes_line([{"title": "x"}]) == ""

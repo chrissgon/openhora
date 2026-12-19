@@ -35,6 +35,13 @@ Where the line goes: in the header of the content file (the lines above its firs
 replaced by the new one, any other `- Image:` line of the header is dropped, and when there is none the line is added after the header's
 last non-blank line. Nothing else in the file changes.
 
+The week form (PB23): `{"platform", "week"}` with `week` an ISO week `YYYY-Www`.
+- At run time it reads the week's posts from the calendar: PB22's `week_document.week_rows`, the rows of that week whose status is `topic-approved` or `drafted` and that have a content file.
+- It reads their images from `docs/design/results/social-<week>.md`.
+- A post whose calendar row's `Material and source` cell says `text only` is text only.
+- Any other post is an image post. Its image is the one file named in the results document under `docs/design/results/social-<week>/` whose name without its extension is the post's content key, with an extension of `png`, `jpg`, `jpeg` or `gif`. None is the limit `missing`; more than one is the limit `ambiguous`.
+- An image post whose image is refused gets `- Status: blocked (image <limit>)` in its header, so `prepare-week` refuses it as `blocked` and no card offers it without its image (EDGE-18).
+
 The kind is `unattended`: a routine or a round may start it without the person, because it has no external effect. It reads files and writes only
 its footprint (the posts it attaches an image to) through the engine's `write_file`, and reads only through the engine's `read_file`.
 
@@ -53,10 +60,20 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import publish_document  # noqa: E402  (the post path rule and the content file's size, pure)
 import steps  # noqa: E402
+import topics_document  # noqa: E402  (the calendar's rows, pure)
+import week_document  # noqa: E402  (the week's rows, pure)
 
 KEYS = ("platform", "posts")
 POST_KEYS = ("post", "image")
 POSTS_MAX = 20
+WEEK_KEYS = ("platform", "week")
+WEEK_LABEL = re.compile(r"\d{4}-W(0[1-9]|[1-4]\d|5[0-3])")
+RESULTS = "docs/design/results/social-{week}.md"
+RESULTS_DIR = "docs/design/results/social-{week}/"
+RESULTS_MAX = 256 * 1024
+TEXT_ONLY = "text only"
+WEEK_IMAGE = r"docs/design/results/social-{week}/([A-Za-z0-9._-]+)\.(png|jpe?g|gif)(?![A-Za-z0-9._/-])"
+STATUS_HEADER = re.compile(r"^\s*-\s*Status:")
 IMAGE_PATH = re.compile(r"docs/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
 FENCE = re.compile(r"^```[\w-]*\s*$")
 IMAGE_LINE = re.compile(r"^\s*-\s*Image:")
@@ -71,11 +88,20 @@ IMAGE_TYPES = ("png", "jpg", "gif")      # the types whose header this module ca
 
 def check(args) -> dict:
     """The arguments of an attach-image, checked and normalised (the platform in lowercase)."""
-    if not isinstance(args, dict) or set(args) != set(KEYS):
-        raise steps.StepFailure("bad_args", "args", "", "give the platform and the posts")
+    if not isinstance(args, dict) or set(args) not in (set(KEYS), set(WEEK_KEYS)):
+        raise steps.StepFailure("bad_args", "args", "", "give the platform and the posts, or the platform and the week")
     platform = args.get("platform")
     if not isinstance(platform, str) or not publish_document.PLATFORM.fullmatch(platform.strip().lower()):
         raise steps.StepFailure("bad_args", "platform", "", "give the platform's name: lowercase letters, digits and hyphens")
+    if set(args) == set(WEEK_KEYS):
+        week = args["week"]
+        if not isinstance(week, str) or not WEEK_LABEL.fullmatch(week):
+            raise steps.StepFailure("bad_args", "week", "", "give the week as YYYY-Www")
+        try:
+            week_document.monday(week)
+        except ValueError:
+            raise steps.StepFailure("bad_args", "week", "", "give the week as YYYY-Www") from None
+        return {"platform": platform.strip().lower(), "week": week}
     posts = args.get("posts")
     if not isinstance(posts, list) or not 1 <= len(posts) <= POSTS_MAX:
         raise steps.StepFailure("bad_args", "posts", "", f"give from 1 to {POSTS_MAX} posts")
@@ -268,6 +294,79 @@ def with_image_line(text: str, image: str) -> str:
     return "\n".join(kept + lines[end:])
 
 
+def with_blocked_status(text: str, limit: str):
+    """The content text with the first `- Status:` line of its header (the lines above the first fenced block) replaced by
+    `- Status: blocked (image <limit>)`; None when the header has no such line."""
+    lines = text.split("\n")
+    end = next((i for i, line in enumerate(lines) if FENCE.match(line)), len(lines))
+    for i in range(end):
+        if STATUS_HEADER.match(lines[i]):
+            lines[i] = f"- Status: blocked (image {limit})"
+            return "\n".join(lines)
+    return None
+
+
+def week_images(results_text: str, week: str) -> dict:
+    """{stem: [paths]}: every image path the results document names under `docs/design/results/social-<week>/`, de-duplicated, in the order found,
+    grouped by the file's name without its extension."""
+    out = {}
+    for found in re.finditer(WEEK_IMAGE.format(week=re.escape(week)), results_text):
+        path = found.group(0)
+        if not IMAGE_PATH.fullmatch(path) or any(p in (".", "..") for p in path.split("/")):
+            continue
+        paths = out.setdefault(found.group(1), [])
+        if path not in paths:
+            paths.append(path)
+    return out
+
+
+def _text_of(ctx: steps.Context, rel: str, limit: int, what: str):
+    """The decoded text of a file of the project, or None when it is not there; StepFailure `<what>_not_text` for bytes that are not UTF-8."""
+    try:
+        raw = steps.read_file(ctx, rel, limit)
+    except steps.StepFailure as e:
+        if e.code == "missing":
+            return None
+        raise
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise steps.StepFailure(f"{what}_not_text", what, "", "") from None
+
+
+def _week_posts(ctx: steps.Context) -> list:
+    """[{"post", "image" or None, "refusal" or None}] for the week's posts, in calendar order (the week form)."""
+    args = ctx.args
+    calendar = _text_of(ctx, topics_document.CALENDAR, publish_document.CONTENT_MAX, "calendar")
+    if calendar is None:
+        raise steps.StepFailure("calendar_missing", "calendar", "", "the plan's calendar is written by mkt-content-plan: run it first")
+    net = week_document.network_of(calendar)
+    if net is not None and net != args["platform"]:
+        raise steps.StepFailure("platform_differs", "platform", "", "")
+    try:
+        posts, _missing = week_document.week_rows(calendar, week_document.monday(args["week"]))
+        material = {s["n"]: s["material"] for s in topics_document.parse_calendar(calendar)["slots"]}
+    except ValueError as e:
+        if str(e) == "too_many_posts":
+            raise steps.StepFailure("too_many_posts", "calendar", "", "") from None
+        raise steps.StepFailure("calendar_unreadable", "calendar", "", "") from None
+    results = _text_of(ctx, RESULTS.format(week=args["week"]), RESULTS_MAX, "results")
+    images = week_images(results, args["week"]) if results is not None else {}
+    out = []
+    for post in posts:
+        if TEXT_ONLY in (material.get(post["n"]) or "").lower():
+            out.append({"post": post["content"], "image": None, "refusal": None})
+            continue
+        found = images.get(post["key"], [])
+        if not found:
+            out.append({"post": post["content"], "image": None, "refusal": {"limit": "missing", "found": 0, "allowed": 1}})
+        elif len(found) > 1:
+            out.append({"post": post["content"], "image": None, "refusal": {"limit": "ambiguous", "found": len(found), "allowed": 1}})
+        else:
+            out.append({"post": post["content"], "image": found[0], "refusal": None})
+    return out
+
+
 def _read(ctx: steps.Context, rel: str, limit: int, what: str) -> bytes:
     try:
         return steps.read_file(ctx, rel, limit)
@@ -279,8 +378,13 @@ def _read(ctx: steps.Context, rel: str, limit: int, what: str) -> bytes:
 def _attach(ctx: steps.Context, state: dict) -> dict:
     limits = _limits(ctx, ctx.args["platform"])
     attached, refused, text_only, pending = [], [], [], []
-    for item in ctx.args["posts"]:
+    week_form = "week" in ctx.args
+    items = _week_posts(ctx) if week_form else ctx.args["posts"]
+    for item in items:
         post, image = item["post"], item["image"]
+        if week_form and item["refusal"] is not None:     # no image, or two: the post is refused with no image to judge
+            refused.append({"post": post, "image": None, **item["refusal"]})
+            continue
         if image is None:
             text_only.append(post)
             continue
@@ -301,6 +405,7 @@ def _attach(ctx: steps.Context, state: dict) -> dict:
             if why[3]:
                 entry["applied"] = why[3]      # the key the size limit came from
             refused.append(entry)
+    writes = []
     for post, image in pending:        # every post file is read before one is written, so a missing one writes nothing
         raw = _read(ctx, post, publish_document.CONTENT_MAX, "post")
         try:
@@ -309,8 +414,22 @@ def _attach(ctx: steps.Context, state: dict) -> dict:
             raise steps.StepFailure("post_not_text", "post") from None
         changed = with_image_line(text, image)
         if changed != text:
-            steps.write_file(ctx, post, changed.encode("utf-8"))
+            writes.append((post, changed))
         attached.append({"post": post, "image": image})
+    if week_form:                      # a refused image post is blocked, so prepare-week never offers it without its image (EDGE-18)
+        for entry in refused:
+            raw = _read(ctx, entry["post"], publish_document.CONTENT_MAX, "post")
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                raise steps.StepFailure("post_not_text", "post") from None
+            blocked = with_blocked_status(text, entry["limit"])
+            if blocked is None:
+                raise steps.StepFailure("status_unwritable", "post")
+            if blocked != text:
+                writes.append((entry["post"], blocked))
+    for post, changed in writes:
+        steps.write_file(ctx, post, changed.encode("utf-8"))
     return {"attached": attached, "refused": refused, "text_only": text_only}
 
 
@@ -321,7 +440,8 @@ def _check_posts_exist(ctx: steps.Context) -> None:
 
 
 def _run(ctx: steps.Context, state: dict) -> dict:
-    _check_posts_exist(ctx)
+    if "week" not in ctx.args:         # the week form reads what exists (_week_posts)
+        _check_posts_exist(ctx)
     return _attach(ctx, state)
 
 
@@ -329,7 +449,8 @@ KIND = steps.register(steps.Kind(
     name="attach-image",
     order=(STEP,),
     executors={STEP: _run},
-    footprint=lambda args: tuple(sorted({p["post"] for p in args["posts"] if p["image"] is not None})),
+    footprint=lambda args: ("docs/marketing/content/<post>.md",) if "week" in args else
+    tuple(sorted({p["post"] for p in args["posts"] if p["image"] is not None})),
     check=check,
     unattended=True,
 ))

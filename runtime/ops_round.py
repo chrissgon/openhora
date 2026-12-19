@@ -167,7 +167,8 @@ def _reroute(ctx: dict, task: dict, returned: list, k: int, delivery: dict, appr
         lines = [f"Delivery {k} ({delivery['item']}) was routed again after its brief ({briefs[0]}): {read['line']}.",
                  "Accept to add these tasks to request " + str(request["id"]) + ":", ""]
         lines += [f"- {t['key']}: {t['title']} ({t.get('skill') or 'step ' + t['step']}, agent {t['agent'] or 'none'})" for t in tasks]
-        lines += ["", language_rules.payload_line({"tasks": tasks, "project_language": ops_language.project_of(ctx["cfg"])})]
+        lines += [""] + ([plan.passes_line(tasks), ""] if plan.passes_line(tasks) else [])
+        lines += [language_rules.payload_line({"tasks": tasks, "project_language": ops_language.project_of(ctx["cfg"])})]
         decision = {"kind": "acceptance", "title": f"Accept the tasks of delivery {k}, routed after its brief",
                     "body": "\n".join(lines), "payload": {"what": "subtasks", "delivery": k, "brief": briefs[0],
                                                           "route": read["line"], "tasks": tasks, **call["common"]}}

@@ -200,7 +200,7 @@ def test_the_split_flow_plans_as_a_manual_request_with_a_parameter_bound_the_dat
     assert tasks["market"]["web"] is False and tasks["market"]["web_off"] is True and tasks["market"]["sources"] == ["survey"]
     assert tasks["ingest-survey"]["agent"] == "runtime" and tasks["market"]["depends_on"] == ["ingest-survey", "market-research"]
     assert item["payload"]["bound"] == {"params": {"topic": "dental clinics"}, "files": {},
-                                        "dates": {"today": "2026-10-15", "week": "2026-W42", "zone": "BRT (UTC-03:00)"}}
+                                        "dates": {"today": "2026-10-15", "week": "2026-W42", "next_week": "2026-W43", "next_monday": "2026-10-19", "zone": "BRT (UTC-03:00)"}}
     body = item["body"]
     assert "Parameter topic: dental clinics" in body and "Dates: today 2026-10-15, week 2026-W42, in the time zone BRT (UTC-03:00)." in body
     assert "Runs without the web although its skill requires it: Size the market." in body
