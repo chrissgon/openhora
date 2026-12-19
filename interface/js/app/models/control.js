@@ -1,6 +1,6 @@
 // @ts-check
 // The control room's models (SCREEN-18 Skills, SCREEN-19 Costs, SCREEN-20 Connections; package C-8 of the new interface): pure functions from the
-// service's answers to each tab's `set()` model, with no document and no network, so that they run under a test over the demo fixtures.
+// service's answers to each tab's `set()` model, with no document and no network, so that they run under a test over the fixtures of the operations' answers.
 //
 // What each tab reads today (the plan's section 4, rows 18 to 20): Skills the `skills` read (the skills in scope with their proof on each model, the two
 // checks, the model `auto` would choose for each skill and the project's recommended model); Costs the `costs` read (the runs by day, agent, model and

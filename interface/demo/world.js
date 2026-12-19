@@ -1,18 +1,24 @@
 // The demo world: the service, in memory. `handle(method, path, body)` answers a route the page calls with the status and the JSON body the
 // service would give (the same keys: the rows are filled from the fixtures), `apply(change)` makes a change of the autopilot's story,
-// and `reset()` returns the world to its first state. It has no network, no timer of its own but the one it is given (`later`), and no
-// clock but the one it is given (`now`), so a test runs it headless with both fixed.
+// and `reset()` returns the world to its first state. The routes of the long-form panels (instructions, held files, routines, videos and
+// the media they read) answer 404 `not_mocked` (connections-control decision 28): those panels open on the running service, never here.
+// It has no network, no timer of its own but the one it is given (`later`), and no clock but the one it is given (`now`), so a test runs
+// it headless with both fixed.
 
 import { F } from "./fixtures.js";
 import { buildState } from "./world-state.js";
 import * as reads from "./world-reads.js";
 import * as writes from "./world-writes.js";
+import * as places from "./world-places.js";
 import { applyStory, storyRequestId } from "./world-story.js";
 import { Refusal, clone, fill, notFound, notInDemo } from "./util.js";
 
 const PREFIX = "/api/v1";
 const ROUTE = /^\/projects\/([0-9a-f]{12})(?:\/(.*))?$/;
 const JOB_FIELDS = F.job;
+/** The first part of every route of the long-form panels: the demo does not carry them, whatever the method. */
+const LONG_FORMS = new Set(["instructions", "attachments", "routines", "media", "videos", "video-catalogue", "video-checklist", "video-storyboard"]);
+const notMocked = () => new Refusal(404, "not_mocked", "The demo has no answer for this route: its panel opens on the running service.");
 
 export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTimeout(fn, ms), cancelLater = (id) => clearTimeout(id) } = {}) {
   let state = null;
@@ -96,6 +102,7 @@ export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTim
   async function projectRoute(P, method, rest, query, body) {
     const parts = rest.split("/");
     const key = `${method} ${parts[0]}`;
+    if (LONG_FORMS.has(parts[0])) throw notMocked();
     if (!P.accepted) throw reads.unacceptedRefusal(P);
     const get = (value) => ({ status: 200, body: value });
     if (method === "GET") {
@@ -114,23 +121,14 @@ export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTim
           case "progress": return get(reads.progress(ctx, P));
           case "version": return get(reads.version(state, P));
           case "commands": return get(clone(F.commands));
-          case "instructions": return get(reads.instructions());
-          case "attachments": return get(reads.attachments());
-          case "media": return get(reads.mediaList(P));
-          case "video-catalogue": return get(reads.videoCatalogue());
-          case "video-checklist": return get(reads.videoChecklist());
-          case "video-storyboard": reads.videoStoryboard();
+          case "sources": return get(places.sources(P));
+          case "reminders": return get(places.reminders(ctx, P));
           default: break;
         }
       }
       if (parts[0] === "pending" && parts.length === 2) return get(reads.pendingItem(P, idOf(parts[1])));
       if (parts[0] === "tasks" && parts.length === 2) return get(reads.task(P, idOf(parts[1])));
-      if (parts[0] === "videos" && parts.length === 3) {
-        if (parts[2] === "captions") return get(reads.captionsRead(P, idOf(parts[1])));
-        if (parts[2] === "still") reads.videoStill();
-        if (parts[2] === "download") reads.videoDownload();
-      }
-      if (parts[0] === "video-storyboard" && parts.length === 3) reads.videoStoryboard();
+      if (parts[0] === "agents" && parts.length === 3 && parts[2] === "profile") return get(await places.profile(P, parts[1]));
       if (parts[0] === "artifact" && parts[1] === "raw") reads.artifactRaw();
       throw notFound("no such route, project or file");
     }
@@ -162,11 +160,25 @@ export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTim
     if (parts[0] === "agents" && parts[2] === "mode") return plain(P, async () => writes.setMode(ctx, P, parts[1], body));
     if (parts[0] === "agents" && parts[2] === "model") return plain(P, async () => writes.setModel(ctx, P, parts[1], body));
     if (parts[0] === "agents" && parts[2] === "consent") return plain(P, async () => writes.giveConsent(ctx, P, parts[1], body));
+    if (parts[0] === "agents" && parts[2] === "profile" && parts.length === 3) return plain(P, async () => places.profileSet(P, parts[1], body));
+    if (parts[0] === "agents" && parts[2] === "profile" && parts.length === 4) {
+      if (parts[3] === "accept") return plain(P, async () => places.profileAccept(P, parts[1], body));
+      if (parts[3] === "reject") return plain(P, async () => places.profileReject(P, parts[1], body));
+      if (parts[3] === "propose") throw places.REFUSED.propose();
+    }
+    if (key === "POST sources" && parts.length === 1) throw places.REFUSED.sourceAdd();
+    if (parts[0] === "sources" && parts.length >= 3) {
+      if (parts[2] === "description" && parts.length === 3) return plain(P, async () => places.sourceDescribe(ctx, P, parts[1], body));
+      // a file and a page import alike (`import` in backquotes: the interface files guard reads a quoted word import as an import statement)
+      if (parts[2] === "files" || parts[2] === `import`) throw places.REFUSED.sourceImport();
+      if (parts[2] === "refresh") throw places.REFUSED.sourceRefresh();
+    }
+    if (key === "POST reminders" && parts.length === 1) throw places.REFUSED.remind();
+    if (parts[0] === "reminders" && parts.length === 3) {
+      if (parts[2] === "forget") throw places.REFUSED.reminderForget();
+      if (parts[2] === "restore") throw places.REFUSED.reminderRestore();
+    }
     if (key === "POST conversation") return job(P, "say", async () => writes.say(ctx, P, body));
-    if (parts[0] === "instructions") throw notInDemo("Writing the project's instructions");
-    if (parts[0] === "attachments") throw notInDemo("Adding or discarding a file sent from a messaging app");
-    if (key === "POST media") throw notInDemo("Uploading a recording");
-    if (parts[0] === "videos") throw notInDemo("Starting, running or editing a video");
     if (key === "POST sync") throw notInDemo("Syncing with the platform");
     if (key === "POST dispatch") throw notInDemo("Running the next task");
     throw notFound("no such route, project or file");

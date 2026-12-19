@@ -395,6 +395,7 @@ def test_no_file_of_the_page_keeps_the_old_one_task_at_a_time_rule():
 # --- the demo ---------------------------------------------------------------------------------------------------------------------------
 
 DEMO = r"""
+// the demo world's northwind-site: Clara (design, three slots) and Ada (engineering, two slots); "marketing" is an agent the project does not have
 import { buildState } from "@DEMO@/world-state.js";
 import { dispatch } from "@DEMO@/world-writes.js";
 import * as reads from "@DEMO@/world-reads.js";
@@ -410,38 +411,38 @@ const states = () => Object.fromEntries(P.tasks.filter((t) => t.id >= 100).map((
 const heldOf = () => reads.status(P).held.map((h) => [h.task_id, h.reason]);
 
 // two ready tasks of two agents start in one round
-P.tasks.push(make(100, "design", "d", "design-handoff"), make(101, "marketing", "m", "mkt-social-copy"));
-out.two = [dispatch(ctx, P), states(), reads.projectsList({ projects: { [P.id]: P }, generation: 0 }).projects.find((p) => p.name === "northwind-shop").running_tasks];
+P.tasks.push(make(100, "clara", "d", "design-handoff"), make(101, "marketing", "m", "mkt-social-copy"));
+out.two = [dispatch(ctx, P), states(), reads.projectsList({ projects: { [P.id]: P }, generation: 0 }).projects.find((p) => p.name === "northwind-site").running_tasks];
 out.statusRows = reads.status(P).requests.flatMap((r) => r.tasks).filter((t) => t.id >= 100).map((t) => [t.id, t.holds_slot]);
 reset();
 
 // a floor with max_parallel 1: the second task of the floor waits and says why
-P.agents.find((a) => a.name === "design").maxParallel = 1;
-P.tasks.push(make(100, "design", "d1", "design-handoff"), make(101, "design", "d2", "design-system"));
+P.agents.find((a) => a.name === "clara").maxParallel = 1;
+P.tasks.push(make(100, "clara", "d1", "design-handoff"), make(101, "clara", "d2", "design-system"));
 out.slot = [dispatch(ctx, P), states(), heldOf()];
-out.agent = reads.agents(P).agents.filter((a) => a.name === "design").map((a) => [a.max_parallel, a.max_parallel_ceiling, a.slots_held, a.holders]);
+out.agent = reads.agents(P).agents.filter((a) => a.name === "clara").map((a) => [a.max_parallel, a.max_parallel_ceiling, a.slots_held, a.holders]);
 reset();
 
 // a floor with two slots starts two; the third waits; the same skill never runs twice at once
-const eng = P.agents.find((a) => a.name === "engineering");
+const eng = P.agents.find((a) => a.name === "ada");
 eng.maxParallel = 2;
-P.tasks.push(make(100, "engineering", "e1", "eng-implement"), make(101, "engineering", "e2", "eng-docs"), make(102, "engineering", "e3", "eng-unit-tests"));
+P.tasks.push(make(100, "ada", "e1", "eng-implement"), make(101, "ada", "e2", "eng-docs"), make(102, "ada", "e3", "eng-unit-tests"));
 out.two_slots = [dispatch(ctx, P), states(), heldOf()];
-out.engine = reads.agents(P).agents.filter((a) => a.name === "engineering").map((a) => [a.max_parallel, a.slots_held, a.holders]);
+out.engine = reads.agents(P).agents.filter((a) => a.name === "ada").map((a) => [a.max_parallel, a.slots_held, a.holders]);
 reset();
-P.tasks.push(make(100, "engineering", "e1", "eng-docs"), make(101, "design", "d1", "eng-docs"));
+P.tasks.push(make(100, "ada", "e1", "eng-docs"), make(101, "clara", "d1", "eng-docs"));
 out.same_skill = [dispatch(ctx, P), states(), heldOf()];
 reset();
 
 // the project's limit: four ready tasks of four agents, three start
 P.agents.push({ name: "ops", pack: "ops", enabled: true, mode: "supervised", maxRuns: 6, maxUsd: 0, runs: 0, usd: 0 });
-P.tasks.push(make(100, "design", "a", "design-handoff"), make(101, "marketing", "b", "mkt-social-copy"), make(102, "engineering", "c", "eng-docs"), make(103, "ops", "d", "ops-pull-request"));
+P.tasks.push(make(100, "clara", "a", "design-handoff"), make(101, "marketing", "b", "mkt-social-copy"), make(102, "ada", "c", "eng-docs"), make(103, "ops", "d", "ops-pull-request"));
 out.limit = [dispatch(ctx, P), states(), heldOf()];
 reset();
 
 // a router run holds a request: it takes no slot and stops no task
 P.routing = { request: 1, run_id: 99, skill: "core-orchestrator", started_at: "x" };
-P.tasks.push(make(100, "design", "a", "design-handoff"));
+P.tasks.push(make(100, "clara", "a", "design-handoff"));
 out.routing = [dispatch(ctx, P), states()];
 P.routing = null;
 console.log(JSON.stringify(out));

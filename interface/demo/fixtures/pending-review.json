@@ -27,7 +27,7 @@
         "reason": "the runtime's configuration never enters a run"
       }
     ],
-    "response_file": "/home/demo/.openhora/data/northwind-shop/task-runs/2/outputs/response.md",
+    "response_file": "/home/demo/.openhora/data/northwind-site/task-runs/2/outputs/response.md",
     "returned": [
       {
         "class": "machine",
@@ -75,7 +75,7 @@
       "source": "lab",
       "web": false
     },
-    "run_dir": "/home/demo/.openhora/data/northwind-shop/task-runs/2",
+    "run_dir": "/home/demo/.openhora/data/northwind-site/task-runs/2",
     "state": {
       "accepted": 1,
       "rejected": []

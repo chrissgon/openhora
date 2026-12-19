@@ -563,17 +563,6 @@ def test_a_merge_of_long_words_or_a_text_with_a_space_is_refused_when_it_is_made
     assert cap.harden_word("x" * 40, "w") and cap.harden_word("é", "w") == "é"
 
 
-def test_the_demos_retake_row_has_every_key_of_the_views_retake_row():
-    import re
-    from pathlib import Path
-    edl, beats = proposal_documents()
-    edited, review = fresh()
-    keys = set(cap.view(edited, review, edl, beats, {"beat7": None})["retakes"][0])
-    demo = (Path(__file__).resolve().parents[2] / "interface" / "demo" / "world-reads.js").read_text(encoding="utf-8")
-    row = re.search(r"retakes: \[\{(.*?)\}\],", demo).group(1)
-    assert keys == set(re.findall(r"(\w+):", row))
-
-
 def test_a_new_review_has_the_two_effect_keys_and_an_old_one_reads_with_them_empty():
     review = cap.new_review()
     assert review["effects"] == [] and review["dropped_punches"] == []

@@ -28,6 +28,9 @@ import progress from "./fixtures/progress.json" with { type: "json" };
 import job from "./fixtures/job.json" with { type: "json" };
 import errors from "./fixtures/errors.json" with { type: "json" };
 import writes from "./fixtures/writes.json" with { type: "json" };
+import profile from "./fixtures/profile.json" with { type: "json" };
+import sources from "./fixtures/sources.json" with { type: "json" };
+import reminders from "./fixtures/reminders.json" with { type: "json" };
 
 export const F = Object.freeze({
   "projects": projects,
@@ -57,4 +60,7 @@ export const F = Object.freeze({
   "job": job,
   "errors": errors,
   "writes": writes,
+  "profile": profile,
+  "sources": sources,
+  "reminders": reminders,
 });

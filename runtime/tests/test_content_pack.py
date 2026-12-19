@@ -85,8 +85,9 @@ def test_no_skill_is_in_two_packs_of_the_demos_enabled_agents():
     held = {name: sorted(demo.PACKS.get(entry["pack"], [])) for name, entry in demo.AGENTS.items()}
     twice = {s: a for s, a in owners(held).items() if len([x for x in a if x != plan.PLANNING]) > 1}
     assert twice == {}, twice
-    assert demo.AGENTS["content"]["pack"] == "content" and "marketing" not in demo.AGENTS
+    # the demo's agents are the screens' people (Ada, Bruno, Clara beside the planning agent); the one that writes the posts is on the content pack
+    assert demo.AGENTS["bruno"]["pack"] == "content" and "marketing" not in {entry["pack"] for entry in demo.AGENTS.values()}
     fixture = json.loads((st.REPO / "interface" / "demo" / "fixtures" / "agents.json").read_text(encoding="utf-8"))
     packs = [(a["name"], a["pack"]) for a in fixture["agents"]]
-    assert ("content", "content") in packs and all(n == p for n, p in packs if n in ("content", "planning"))
+    assert ("bruno", "content") in packs and ("planning", "planning") in packs and "marketing" not in {p for _, p in packs}
     assert len({pack for _, pack in packs}) == len(packs), "one agent for each pack"

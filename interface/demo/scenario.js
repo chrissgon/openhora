@@ -21,7 +21,7 @@ export const STEPS = Object.freeze([
     id: "lobby", seconds: 6, caption: "tour.lobby", route: lobby,
     at: [
       { t: 1000, ui: [{ do: "type", selector: "#wb-say", text: "/" }] },
-      { t: 3400, ui: [{ do: "type", selector: "#wb-say", text: "Spring sale page" }, { do: "submit", selector: "form.wb-composer" }], op: "type-request" },
+      { t: 3400, ui: [{ do: "type", selector: "#wb-say", text: "Add the pricing page" }, { do: "submit", selector: "form.wb-composer" }], op: "type-request" },
     ],
   },
   {
@@ -32,10 +32,10 @@ export const STEPS = Object.freeze([
     ],
   },
   { id: "building", seconds: 6, caption: "tour.building", route: `#/p/${P}`, at: [] },
-  { id: "floor", seconds: 6, caption: "tour.floor", route: `#/p/${P}/floor/engineering/agent`, at: [] },
-  { id: "review", seconds: 6, caption: "tour.review", route: `#/p/${P}/floor/engineering/inbox`, at: [{ t: 0, op: "finish-build" }] },
+  { id: "floor", seconds: 6, caption: "tour.floor", route: `#/p/${P}/floor/ada/agent`, at: [] },
+  { id: "review", seconds: 6, caption: "tour.review", route: `#/p/${P}/floor/ada/inbox`, at: [{ t: 0, op: "finish-build" }] },
   {
-    id: "effect", seconds: 8, caption: "tour.effect", route: `#/p/${P}/floor/content/inbox`,
+    id: "effect", seconds: 8, caption: "tour.effect", route: `#/p/${P}/floor/bruno/inbox`,
     at: [
       { t: 0, op: "release-build" },
       { t: 600, op: "open-effect" },
