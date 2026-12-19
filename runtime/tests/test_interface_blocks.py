@@ -56,6 +56,7 @@ EXPECTED_STATES += [
     "ub-01/settings-default", "ub-01/settings-refused", "ub-01/settings-lan", "ub-01/settings-disabled",
     "ub-02/default", "ub-02/empty", "ub-02/loading", "ub-02/error",
     "ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip",
+    *(f"ub-16/{s}" for s in ("head-feed", "head-back", "head-room", "head-long", "head-back-focus", "open-16", "run-done", "run-running", "run-cancelled", "read-failed", "run-failed", "run-failed-no-command", "copy-focus", "retry", "retry-sending", "retry-refused", "retry-withheld", "held", "failed", "held-drawer", "done", "error", "cancelled", "withheld", "blocked", "after-retry", "running", "request", "request-head-back", "steps", "steps-hover-focus", "links-focus", "request-error", "in-place-computer", "in-place-phone", "day-lead", "day-section-head", "day-item-review", "day-item-delegated", "day-item-hover", "day-item-focus", "day-item-long", "card-reopen-refused", "day-past-ten", "card-head", "card-back-focus", "card-reopen-focus", "card-reopened", "card-reopen-withheld", "day-list", "day-loading", "day-empty", "day-error", "day-in-place-computer", "day-in-place-phone")),
 ]
 
 
