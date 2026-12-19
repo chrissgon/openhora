@@ -309,3 +309,69 @@ def test_the_stylesheet_section_of_screen_7_is_one_line_rules_in_its_namespace_w
     js = (INTERFACE / "js" / "screens" / "team_channel.js").read_text(encoding="utf-8")
     for name in re.findall(r"wb-scr-07-[a-z]+", js):
         assert f".{name} " in body, f"{name} is laid out in the section"
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-3) ------------------------------------------
+
+HOSTED = r"""
+import "@FAKE@";
+import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/team_channel.js";
+import { boardModel, ERASE } from "@DEMO@/screen-team_channel.js";
+import { CHROME, dressDesk, dressPhone, agentLook } from "@DEMO@/screens-data.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const nested = (frame) => frame.el.querySelectorAll(".wb-scr-desk").length + frame.el.querySelectorAll(".wb-scr-phone").length;
+const selected = (frame) => frame.panel.tabs.tabs.filter((t) => t.attrs["aria-selected"] === "true").map((t) => t.attrs["data-tab"]);
+const out = {};
+for (const layout of ["desk", "phone"]) {
+  const calls = [];
+  const frame = layout === "desk" ? dressDesk(createDesktopFrame({ backdrop, agentLook })) : dressPhone(createPhoneFrame({ backdrop, agentLook }));
+  const s = createScreen({ frame, handlers: { onClose: () => calls.push("close"), erase: { onCancel: () => calls.push("cancel") } } });
+  const sheet = layout === "phone" ? frame.shell.sheet : null;
+  const holding = () => (sheet ? (sheet.content() || { el: null }).el : null);
+  const card = () => (s.team.el.parent ? s.team.el.parent.parent : null);
+  s.set(boardModel());
+  const placed = layout === "desk"
+    ? { open: frame.el.classList.contains("is-panel-open"), tab: selected(frame), team: s.team === frame.panel.team }
+    : { holds: holding() === card() && holding() !== null, position: sheet.position() };
+  // the erase dialog stands in the host's overlay; another screen's content there is never taken away
+  s.set({ ...boardModel(), erase: ERASE });
+  const dialog = { place: frame.overlay.attrs.class, holds: frame.overlay.children[0] === s.dialog().el };
+  const other = document.createElement("section");
+  frame.setOverlay(other, "dialog");
+  s.set(boardModel());
+  const dialogKept = frame.overlay.children[0] === other;
+  frame.setOverlay(null);
+  if (layout === "desk") frame.panel.set({ ...CHROME.panel, view: "open", tab: "feed" });
+  else { sheet.open({ el: other, name: "Other", kind: "panel" }); sheet.close(); sheet.open({ el: other, name: "Other", kind: "panel" }); }
+  const othersClose = calls.slice();
+  s.set(null);
+  const kept = layout === "desk" ? { open: frame.el.classList.contains("is-panel-open"), tab: selected(frame) } : holding() === other;
+  s.set(boardModel());
+  s.set(null);
+  const closed = layout === "desk" ? { open: frame.el.classList.contains("is-panel-open"), tab: selected(frame) } : holding() === null;
+  let byPerson = null;
+  if (sheet) { s.set(boardModel()); sheet.close(); byPerson = { calls: calls.slice(), empty: holding() === null }; }
+  out[layout] = { same: s.frame === frame && s.el === frame.el, nested: nested(frame), placed, dialog, dialogKept, othersClose, kept, closed, byPerson,
+    calls: calls.slice() };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_given_a_frame_the_channel_opens_the_frames_own_panel_or_stands_in_its_sheet(tmp_path):
+    out = node(tmp_path, HOSTED)
+    for layout in ("desk", "phone"):
+        o = out[layout]
+        assert o["same"] and o["nested"] == 0, f"{layout}: given a frame, the screen builds none and returns the frame it was given"
+        assert o["dialog"] == {"place": "wb-scr-overlay is-dialog", "holds": True}, f"{layout}: the erase dialog stands in the host's overlay"
+        assert o["dialogKept"], f"{layout}: dropping the dialog leaves another screen's content in the overlay"
+        assert o["othersClose"] == [], f"{layout}: another screen's content going away tells this one nothing"
+    desk, phone = out["desk"], out["phone"]
+    assert desk["placed"] == {"open": True, "tab": ["team"], "team": True}, "on a computer the host's own panel opens on Team"
+    assert desk["kept"] == {"open": True, "tab": ["feed"]}, "taking the channel away leaves the panel another screen opened on Feed"
+    assert desk["closed"] == {"open": False, "tab": ["team"]} and desk["calls"] == [], "set(null) puts the panel back to its line and tells nothing"
+    assert phone["placed"] == {"holds": True, "position": "full"}, "on the phone the tabs and the channel stand in the host's sheet at full"
+    assert phone["kept"] is True and phone["closed"] is True, "set(null) takes away only the channel, never another screen's content"
+    assert phone["byPerson"] == {"calls": ["close"], "empty": True}, "the sheet going down with the channel tells the caller once"

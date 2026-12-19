@@ -4,11 +4,14 @@
 // or the service's refusal when no code is made; Close at the foot). The dim leaves two things live, as the boards draw them: the decision toasts stand
 // over it, and a hole is cut where the inbox button stands, so that a decision that arrives while a phone is paired can still be reached.
 // The screen stores nothing and reaches no service: the code comes in through `set`, and Close, the cross and Escape call the screen's handler.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the dialog stands in that frame's overlay, the
+// frame's handlers stay the host's, and the toasts are lifted over the dim in place (a class on the frame) instead of being moved. `set(null)` takes the
+// dialog away, and every class the screen put on the frame, without telling the handler; the overlay is emptied only while it still holds the dialog.
 
 import { h } from "../dom.js";
 import { createDialog } from "../blocks/dialog.js";
 import { pairBody, PAIR_TITLE } from "../blocks/pairing.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf } from "./frame.js";
 
 /**
  * The screen's model: the code the service made, or the refusal it gave when it made none (phone access off, too many phones paired).
@@ -26,19 +29,26 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 const INBOX_NAME = "Waiting for you";
 
 /**
- * @param {{ layout: import("./frame.js").Layout, backdrop: import("./frame.js").Backdrop, handlers?: PairPhoneHandlers,
- *   agentLook?: import("./frame.js").LookOf }} options
+ * `frame`, when given, is the host's frame the dialog opens in (its layout is the frame's; `backdrop` and the frame's handlers are then not used); without
+ * it the screen builds its own over `backdrop`. In a host's frame the model may be null, which takes the dialog away.
+ * @param {{ layout?: import("./frame.js").Layout, backdrop?: import("./frame.js").Backdrop, handlers?: PairPhoneHandlers,
+ *   agentLook?: import("./frame.js").LookOf, frame?: import("./frame.js").Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   const pair = handlers.pair || {};
-  const desk = layout === "desk" ? createDesktopFrame({ backdrop, handlers, agentLook }) : null;
-  const phone = desk ? null : createPhoneFrame({ backdrop, handlers, agentLook });
-  const frame = /** @type {NonNullable<typeof desk> | NonNullable<typeof phone>} */ (desk || phone);
+  const built = host || (layout === "desk" ? createDesktopFrame({ backdrop: backdropOf(backdrop), handlers, agentLook })
+    : createPhoneFrame({ backdrop: backdropOf(backdrop), handlers, agentLook }));
+  const desk = "shell" in built ? null : built;
+  const phone = "shell" in built ? built : null;
+  const frame = built;
   const root = frame.el;
-  root.classList.add("wb-scr-22-root", `wb-scr-22-${layout}`);
+  /** The classes the screen puts on the frame: for good on its own frame, only while the dialog is shown on a host's. */
+  const marks = ["wb-scr-22-root", `wb-scr-22-${phone ? "phone" : "desk"}`, ...(host && desk ? ["wb-scr-22-lift"] : [])];
+  if (!host) root.classList.add(...marks);
 
-  // the toasts stand over the dim (the boards' "is-above-dim"): their stack is moved into a layer of this screen above the overlay
-  if (desk && desk.toasts) root.append(h("div", { class: "wb-scr-22-above" }, desk.toasts.el));
+  // the toasts stand over the dim (the boards' "is-above-dim"): their stack is moved into a layer of this screen above the overlay. A host's toasts stay
+  // where the host put them, lifted by the class `wb-scr-22-lift` while the dialog is shown
+  if (!host && desk && desk.toasts) root.append(h("div", { class: "wb-scr-22-above" }, desk.toasts.el));
 
   const dialog = createDialog({ title: PAIR_TITLE, safe: "Close", onClose: close, onSafe: close });
   const dim = h("div", { class: "wb-scr-22-dim", "aria-hidden": "true" });
@@ -86,26 +96,38 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   dialog.el.setAttribute("aria-modal", "true");
 
   function show() {
-    if (shown) return;
+    // put in the overlay when it opens, and again if another screen of the host was given the overlay meanwhile
+    if (shown && frame.overlay.children[0] === stage) return;
     shown = true;
+    if (host) root.classList.add(...marks);
     frame.setOverlay(stage, "dialog");
     if (!dialog.el.open) { if (typeof dialog.el.show === "function") dialog.el.show(); else dialog.el.setAttribute("open", ""); }
     measure();
     focus();
   }
 
+  /** The dialog leaves the screen: the overlay emptied while it still holds it, and the classes put on a host's frame taken away. */
+  function hide() {
+    shown = false;
+    if (frame.overlay.children[0] === stage) frame.setOverlay(null);
+    if (host) root.classList.remove(...marks);
+  }
+
   /** Close, the cross and Escape: the dialog leaves the screen and the handler is told (the boards go back to the building). */
   function close() {
-    shown = false;
-    frame.setOverlay(null);
+    hide();
     if (pair.onClose) pair.onClose();
   }
 
   /**
-   * Draw the dialog over the chrome: the code with its state, or the refusal.
-   * @param {PairPhoneModel} model
+   * Draw the dialog over the chrome: the code with its state, or the refusal. Null (in a host's frame) takes the dialog away and tells no handler.
+   * @param {PairPhoneModel | null} model
    */
   function set(model) {
+    if (!model) {
+      if (shown) hide();
+      return;
+    }
     dialog.set({ body: pairBody({ code: model.code, refusal: model.refusal, copy: pair.copy }) });
     show();
   }

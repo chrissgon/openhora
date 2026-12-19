@@ -302,3 +302,96 @@ def test_the_screen_composes_the_blocks_and_copies_none():
     for block in ("../blocks/feed.js", "../blocks/replay-body.js", "../blocks/mini-player.js", "../blocks/replay-tab.js", "./frame.js"):
         assert f'from "{block}"' in text, block
     assert "wb-blk" not in text and "querySelectorAll" not in text
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-3) ------------------------------------------
+
+HOSTED = r"""
+import "@FAKE@";
+import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/timelapse.js";
+import { REPLAY } from "@DEMO@/screen-timelapse.js";
+import { agentLook, dressDesk, dressPhone } from "@DEMO@/screens-data.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const cls = (n) => (n && n.attrs.class) || "";
+const nested = (frame) => frame.el.querySelectorAll(".wb-scr-desk").length + frame.el.querySelectorAll(".wb-scr-phone").length;
+const calls = [];
+const handlers = { onBack: () => calls.push("back"), onView: (v) => calls.push(["view", v]) };
+
+// a computer: the replay's panel in place of the host's bottom panel, put away until the replay ends
+const desk = dressDesk(createDesktopFrame({ backdrop, agentLook }));
+const kids = () => desk.el.children.map(cls);
+const hostPanel = desk.el.children.find((n) => n.contains(desk.panel.el));
+const before = { kids: kids(), cls: cls(desk.el), world: desk.world.children.length };
+const s = createScreen({ frame: desk, handlers });
+const idle = { kids: kids(), cls: cls(desk.el) };
+s.set({ view: "open", replay: REPLAY });
+const ours = desk.el.querySelector(".wb-scr-11-panel");
+const on = { same: s.frame === desk && s.el === desk.el, nested: nested(desk), hostHidden: hostPanel.hidden, ours: Boolean(ours),
+  order: kids().indexOf("wb-scr-panel wb-scr-11-panel") === kids().indexOf("wb-scr-overlay") - 1, cls: cls(desk.el),
+  world: desk.world.children.map(cls).slice(1), badge: desk.el.querySelector(".wb-scr-11-badge").textContent };
+// Escape: from the host's chrome (a drawer's field, the list) it is the host's; from the replay's own panel it ends the replay
+const esc = (target) => desk.el.listeners.keydown.forEach((fn) => fn({ key: "Escape", target, defaultPrevented: false }));
+esc(desk.list.el);
+const fromHost = calls.slice();
+esc(ours.children[0]);
+const fromReplay = calls.slice();
+s.set({ view: "closed", replay: REPLAY });
+const closedView = cls(desk.el).includes("is-panel-open");
+s.set(null);
+const after = { kids: kids(), cls: cls(desk.el), world: desk.world.children.length, hostHidden: hostPanel.hidden, ours: desk.el.querySelector(".wb-scr-11-panel") };
+calls.length = 0;
+esc(ours.children[0]);
+const escOff = calls.slice();
+s.set({ view: "open", replay: REPLAY });
+const again = { ours: Boolean(desk.el.querySelector(".wb-scr-11-panel")), open: cls(desk.el).includes("is-panel-open"), card: cls(desk.el.querySelector(".wb-scr-11-card")) };
+s.set(null);
+
+// a phone: the replay's line and tab in the host's sheet, the tint and the badge over the host's world
+const phone = dressPhone(createPhoneFrame({ backdrop, agentLook }));
+const sheet = phone.shell.sheet;
+const world = phone.world;
+const p = createScreen({ frame: phone, handlers });
+p.set({ view: "open", replay: REPLAY });
+const ptint = phone.el.querySelector(".wb-scr-11-world");
+const pon = { same: p.frame === phone && p.el === phone.el, nested: nested(phone), position: sheet.position(), content: sheet.content(),
+  shows: Boolean(phone.el.querySelector(".wb-scr-11-sheet")), world: ptint ? ptint.children.map(cls) : null, holdsWorld: Boolean(ptint && ptint.contains(world)) };
+// another screen opens its content in the sheet: the replay waits under it, and its moves are not the replay's
+calls.length = 0;
+const other = document.createElement("section");
+sheet.open({ el: other, name: "Other", kind: "card" });
+p.set({ view: "open", replay: REPLAY });
+const under = { content: sheet.content() && sheet.content().el === other, position: sheet.position(), calls: calls.slice() };
+sheet.close();
+p.set({ view: "closed", replay: REPLAY });
+p.set(null);
+const pafter = { tint: phone.el.querySelector(".wb-scr-11-world"), worldBack: Boolean(world.parent) && !phone.el.querySelector(".wb-scr-11-world"),
+  position: sheet.position(), line: phone.el.querySelector(".wb-scr-11-head") === null || !sheet.el.contains(phone.el.querySelector(".wb-scr-11-head")),
+  feedLine: sheet.el.contains(phone.panel.el) };
+console.log(JSON.stringify({ before, idle, on, fromHost, fromReplay, closedView, after, escOff, again, pon, under, pafter }));
+"""
+
+
+@needs_node
+def test_given_a_frame_the_replay_stands_in_it_and_gives_it_back_as_it_was(tmp_path):
+    out = node(tmp_path, HOSTED)
+    assert out["idle"]["kids"] == out["before"]["kids"] and out["idle"]["cls"] == out["before"]["cls"], "made with a frame, the screen changes nothing yet"
+    on = out["on"]
+    assert on["same"] and on["nested"] == 0, "given a frame, the screen builds none"
+    assert on["hostHidden"] and on["ours"] and on["order"], "the replay's panel stands in the bottom panel's place; the host's is put away"
+    assert "wb-scr-11-desk" in on["cls"] and "is-panel-open" in on["cls"] and "has-panel" in on["cls"]
+    assert on["world"] == ["wb-blk wb-blk-rp-tint", "wb-scr-11-badge"] and on["badge"] == "Replay 09:30", "the tint and the badge over the host's world"
+    assert out["fromHost"] == [] and out["fromReplay"] == ["back"], "Escape ends the replay only from its own parts in a host's frame"
+    assert out["closedView"] is False
+    after = out["after"]
+    assert after["kids"] == out["before"]["kids"] and after["cls"] == out["before"]["cls"], "ended, the frame is as it stood before the replay"
+    assert after["world"] == out["before"]["world"] and after["hostHidden"] is False and after["ours"] is None
+    assert out["escOff"] == [], "once the replay ended, Escape is no longer its"
+    assert out["again"] == {"ours": True, "open": True, "card": "pui-card wb-scr-11-card is-open"}, "started again, it stands in its place again"
+    pon = out["pon"]
+    assert pon["same"] and pon["nested"] == 0 and pon["position"] == "half" and pon["content"] is None and pon["shows"], "the replay's tab in the sheet"
+    assert pon["holdsWorld"] and pon["world"] == ["ground is-phone", "wb-blk wb-blk-rp-tint", "wb-scr-11-badge"], "the host's world, the tint and the badge"
+    assert out["under"] == {"content": True, "position": "full", "calls": []}, "another screen's content in the sheet is left alone"
+    pafter = out["pafter"]
+    assert pafter["tint"] is None and pafter["worldBack"] and pafter["position"] == "collapsed", "ended, the world is the host's again, the sheet at its line"
+    assert pafter["feedLine"] and pafter["line"], "the sheet's line is the frame's feed line again, the mini player gone"

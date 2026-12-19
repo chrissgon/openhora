@@ -6,12 +6,18 @@
 // The control that erases the channel calls its handler; while the model carries `erase`, the erase dialog of UB-09 ("Erase the team channel") stands over
 // the screen, and its Cancel, Close, Escape and Erase call the erase handlers (FLOW-35). The screen draws and calls its handlers: it sends nothing, reads
 // nothing and stores nothing.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: on a computer it opens that frame's own bottom
+// panel on its Team tab (the panel's handlers stay the host's); on a phone the tabs and the team channel stand in that frame's sheet at full. The erase
+// dialog stands in the frame's overlay. `set(null)` takes away only what the screen put there: the panel back to its line while it still stands open on
+// Team, the channel out of the sheet while the sheet still holds it, and its own dialog.
 
 import { h } from "../dom.js";
 import { createTabs } from "../blocks/feed.js";
 import { createTeam } from "../blocks/team.js";
 import { createDialog, eraseBody } from "../blocks/dialog.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast } from "./frame.js";
+
+/** @typedef {import("./frame.js").Frame} Frame */
 
 /** The screen's own words: the erase dialog's (UB-09, "Destructive: erase the team channel") and the name of the phone's sheet. */
 export const TEAM_CHANNEL_WORDS = Object.freeze({
@@ -46,19 +52,20 @@ export function eraseLead(messages, memories) {
  */
 
 /**
- * The frame's handlers, and the erase dialog's: `onCancel` (Cancel, Close or Escape) and `onConfirm` (Erase, with whether the memories go too).
- * @typedef {import("./frame.js").FrameHandlers & { erase?: { onCancel?: () => void, onConfirm?: (alsoMemories: boolean) => void } }} TeamChannelHandlers
+ * The frame's handlers, and the erase dialog's: `onCancel` (Cancel, Close or Escape) and `onConfirm` (Erase, with whether the memories go too). In a host's
+ * frame, `onClose` hears the person close the channel on the phone (the sheet went down with it); on a computer the panel's handle is the host's.
+ * @typedef {import("./frame.js").FrameHandlers & { erase?: { onCancel?: () => void, onConfirm?: (alsoMemories: boolean) => void }, onClose?: () => void }} TeamChannelHandlers
  */
 
 const none = () => {};
 
 /**
  * The erase dialog over a frame: made when the model asks for it, its body redrawn only when what it says changes (so the check box keeps its state and the
- * focus), taken away when the model drops it.
- * @param {(node: HTMLElement | null, place?: import("./frame.js").OverlayPlace) => void} setOverlay
+ * focus), taken away when the model drops it; the frame's overlay is emptied only while it still holds this dialog.
+ * @param {Frame} frame
  * @param {{ onCancel?: () => void, onConfirm?: (alsoMemories: boolean) => void }} handlers
  */
-function eraseDialog(setOverlay, handlers) {
+function eraseDialog(frame, handlers) {
   const onCancel = handlers.onCancel || none;
   const onConfirm = handlers.onConfirm || none;
   /** @type {{ dialog: ReturnType<typeof createDialog>, check: HTMLInputElement | null, said: string } | null} */
@@ -70,7 +77,7 @@ function eraseDialog(setOverlay, handlers) {
     open = null;
     dialog.set({ busy: false });
     dialog.shut();
-    setOverlay(null);
+    if (frame.overlay.children[0] === dialog.el) frame.setOverlay(null);
   }
 
   function cancelled() {
@@ -86,7 +93,7 @@ function eraseDialog(setOverlay, handlers) {
         act: { word: TEAM_CHANNEL_WORDS.erase, tone: "error", busy: TEAM_CHANNEL_WORDS.erasing },
         onSafe: cancelled, onClose: cancelled, onAct: () => onConfirm(Boolean(open && open.check && open.check.checked)) });
       open = { dialog, check: null, said: "" };
-      setOverlay(dialog.el, "dialog");
+      frame.setOverlay(dialog.el, "dialog");
       dialog.open();
     }
     const said = JSON.stringify([erase.messages, erase.memories, erase.failure || null]);
@@ -105,16 +112,41 @@ function eraseDialog(setOverlay, handlers) {
 }
 
 /**
- * SCREEN-7. `layout` "desk" draws the computer frame (s7-c), "phone" the phone frame (s7-p).
- * @param {{ layout: "desk" | "phone", backdrop: import("./frame.js").Backdrop, handlers?: TeamChannelHandlers, agentLook?: import("./frame.js").LookOf }} options
+ * Whether a computer frame's bottom panel stands open on `tab` now: what a screen hosted in it opened, and has not been changed by another since.
+ * @param {ReturnType<typeof createDesktopFrame>} frame
+ * @param {string} tab
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
-  if (layout === "phone") return phoneScreen({ backdrop, handlers, agentLook });
-  const frame = createDesktopFrame({ backdrop, handlers, agentLook });
-  const erase = eraseDialog(frame.setOverlay, handlers.erase || {});
+function panelOn(frame, tab) {
+  if (!frame.panel || !frame.el.classList.contains("is-panel-open")) return false;
+  return frame.panel.tabs.tabs.some((t) => t.getAttribute("data-tab") === tab && t.getAttribute("aria-selected") === "true");
+}
 
-  /** @param {TeamChannelModel} model */
-  function set({ newCount, feed, team, erase: eraseModel = null }) {
+/**
+ * SCREEN-7. `layout` "desk" draws the computer frame (s7-c), "phone" the phone frame (s7-p). `frame`, when given, is the host's frame the channel opens in
+ * (its layout is the frame's, and `backdrop` is not used); the model may then be null, which takes the channel away.
+ * @param {{ layout?: "desk" | "phone", backdrop?: import("./frame.js").Backdrop, handlers?: TeamChannelHandlers, agentLook?: import("./frame.js").LookOf,
+ *   frame?: Frame }} options
+ */
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
+  if (host ? "shell" in host : layout === "phone") return phoneScreen({ backdrop, handlers, agentLook, host: host && "shell" in host ? host : undefined });
+  const frame = host && !("shell" in host) ? host : createDesktopFrame({ backdrop: backdropOf(backdrop), handlers, agentLook });
+  const erase = eraseDialog(frame, handlers.erase || {});
+  /** @type {TeamChannelModel | null} */
+  let last = null;
+
+  /** @param {TeamChannelModel | null} model */
+  function set(model) {
+    const was = last;
+    last = model;
+    if (!model) {
+      erase.set(null);
+      if (host && was && frame.panel && panelOn(frame, "team")) {
+        frame.panel.set({ view: "closed", tab: "team", newCount: was.newCount, feed: was.feed, team: was.team });
+        frame.setPanel("closed");
+      }
+      return;
+    }
+    const { newCount, feed, team, erase: eraseModel = null } = model;
     if (frame.panel) {
       frame.panel.set({ view: "open", tab: "team", newCount, feed, team });
       frame.setPanel("open");
@@ -126,11 +158,12 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
 }
 
 /**
- * The phone frame: the sheet at full with the tabs and the team channel's column.
- * @param {{ backdrop: import("./frame.js").Backdrop, handlers: TeamChannelHandlers, agentLook?: import("./frame.js").LookOf }} options
+ * The phone frame: the sheet at full with the tabs and the team channel's column; in the host's frame when one is given.
+ * @param {{ backdrop?: import("./frame.js").Backdrop, handlers: TeamChannelHandlers, agentLook?: import("./frame.js").LookOf,
+ *   host?: ReturnType<typeof createPhoneFrame> }} options
  */
-function phoneScreen({ backdrop, handlers, agentLook }) {
-  const frame = createPhoneFrame({ backdrop, handlers, agentLook });
+function phoneScreen({ backdrop, handlers, agentLook, host }) {
+  const frame = host || createPhoneFrame({ backdrop: backdropOf(backdrop), handlers, agentLook });
   const panel = handlers.panel || {};
   const tabs = createTabs((tab) => (panel.onTab || none)(tab));
   // the board draws no "Team" row under the tabs: the erase control stands at the right end of the tab row
@@ -139,15 +172,39 @@ function phoneScreen({ backdrop, handlers, agentLook }) {
   // no landmark of its own: the sheet's region ("Team, full") and the team block's ("Team") already name it, a third would only repeat the name
   const card = h("section", { class: "pui-card wb-scr-07-pcard" },
     h("div", { class: "pui-card-header wb-scr-07-phead" }, tabs.el, h("span", { class: "wb-scr-07-gap" }), team.erase), h("div", { class: "wb-scr-07-pteam" }, team.el));
-  frame.shell.sheet.open({ el: card, name: TEAM_CHANNEL_WORDS.sheet, kind: "conversation" });
-  const erase = eraseDialog(frame.setOverlay, handlers.erase || {});
+  const open = () => frame.shell.sheet.open({ el: card, name: TEAM_CHANNEL_WORDS.sheet, kind: "conversation" });
+  if (!host) open();
+  const erase = eraseDialog(frame, handlers.erase || {});
+  /** Whether the channel stands in the host's sheet by this screen's last `set`. */
+  let placed = false;
+  let quiet = false;
+  // the sheet went down (its handle, a drag, Escape) while it held the channel: the dialog goes, and the caller hears it once
+  if (host) host.onSheetClose(() => {
+    if (!placed || !heldLast(host, card)) return;
+    placed = false;
+    erase.set(null);
+    if (!quiet && handlers.onClose) handlers.onClose();
+  });
 
-  /** @param {TeamChannelModel} model */
-  function set({ newCount, feed, team: teamModel, erase: eraseModel = null }) {
-    // the sheet's one line, shown again when the sheet is closed: the feed's closed line
-    if (frame.panel) frame.panel.set({ view: "closed", tab: "team", newCount, feed, team: teamModel });
+  /** @param {TeamChannelModel | null} model */
+  function set(model) {
+    if (!model) {
+      erase.set(null);
+      if (host && placed) {
+        quiet = true;
+        try { if (shows(host, card)) host.shell.sheet.close(); } finally { quiet = false; }
+        placed = false;
+      }
+      return;
+    }
+    const { newCount, feed, team: teamModel, erase: eraseModel = null } = model;
+    // the sheet's one line, shown again when the sheet is closed: the feed's closed line (the host's own, in a host's frame)
+    if (!host && frame.panel) frame.panel.set({ view: "closed", tab: "team", newCount, feed, team: teamModel });
     tabs.select("team");
     team.set(teamModel);
+    // put in the host's sheet when it opens, and again if another screen of the host was given the sheet meanwhile
+    if (host && !shows(host, card)) open();
+    placed = Boolean(host);
     erase.set(eraseModel);
   }
 

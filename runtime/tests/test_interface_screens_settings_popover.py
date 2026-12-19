@@ -282,3 +282,75 @@ def test_its_section_of_the_stylesheet_is_present_in_its_namespace_with_tokens_o
         for selector in line.split(" {", 1)[0].split(","):
             assert ".wb-scr-21-" in selector, f"{selector.strip()!r} is not in the screen's namespace"
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(|\.wb-blk", line), line
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-3) ------------------------------------------
+
+HOSTED = r"""
+import "@FAKE@";
+import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/settings_popover.js";
+import { SETTINGS } from "@DEMO@/screen-settings_popover.js";
+import { CHROME, dressDesk, dressPhone, agentLook } from "@DEMO@/screens-data.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const nested = (frame) => frame.el.querySelectorAll(".wb-scr-desk").length + frame.el.querySelectorAll(".wb-scr-phone").length;
+const all = (root) => [...root.walk()].filter((n) => n !== root);
+const dialog = (root) => all(root).find((n) => n.attrs && n.attrs.role === "dialog" && n.attrs["aria-label"] === "Settings") || null;
+const shown = (n) => { for (let x = n; x; x = x.parent) if (x.hidden) return false; return true; };
+const pick = (pop) => all(pop).find((n) => n.attrs && n.attrs.role === "radio" && n.attrs["aria-checked"] === "false");
+const heard = [];
+
+// a computer: the host's top bar popover, whose handlers are the host's
+let s = null;
+const desk = dressDesk(createDesktopFrame({ backdrop, agentLook, handlers: { top: { outsideClose: false, onSettingsChange: (k) => heard.push(["host", k]) } } }));
+s = createScreen({ frame: desk, handlers: { onChange: (k) => heard.push(["screen", k]) } });
+const settingsButton = Array.from(desk.top.el.querySelectorAll("button")).find((b) => b.attrs["aria-label"] === "Settings");
+s.set({ open: true, settings: SETTINGS, top: CHROME.top });
+const deskOpen = { same: s.frame === desk && s.el === desk.el, nested: nested(desk), open: s.isOpen(), shown: Boolean(dialog(desk.el)) && shown(dialog(desk.el)),
+  expanded: settingsButton.attrs["aria-expanded"] };
+pick(dialog(desk.el)).click();
+const deskHeard = heard.slice();
+s.set({ open: false, settings: SETTINGS });
+const deskClosed = { open: s.isOpen(), expanded: settingsButton.attrs["aria-expanded"] };
+
+// a phone: the settings block in the host's overlay; the icon bar's Settings button is the host's, which calls toggle()
+heard.length = 0;
+const told = [];
+let p = null;
+const phone = dressPhone(createPhoneFrame({ backdrop, agentLook, handlers: { phone: { onSettings: () => p.toggle() } } }));
+p = createScreen({ frame: phone, handlers: { outsideClose: false, onChange: (k) => heard.push(["screen", k]), onOpenChange: (o) => told.push(o) } });
+p.set({ open: false, settings: SETTINGS, phone: CHROME.phone });
+const idle = { overlay: phone.overlay.hidden, open: p.isOpen() };
+phone.shell.bar.buttons.settings.click();
+const pop = phone.overlay.children[0];
+const pressed = { same: p.frame === phone && p.el === phone.el, nested: nested(phone), place: phone.overlay.attrs.class, open: p.isOpen(), told: told.slice(),
+  shown: Boolean(dialog(pop)) && shown(dialog(pop)), focus: Boolean(document.activeElement) && pop.contains(document.activeElement) };
+pick(pop).click();
+const phoneHeard = heard.slice();
+// another screen's content in the overlay is never taken away by closing the popover
+const other = document.createElement("section");
+phone.setOverlay(other, "dialog");
+p.set({ open: false, settings: SETTINGS });
+const kept = phone.overlay.children[0] === other;
+phone.setOverlay(null);
+p.set({ open: true, settings: SETTINGS });
+const reopened = phone.overlay.children[0] === pop;
+(pop.listeners.keydown || []).forEach((fn) => fn({ key: "Escape" }));
+const escaped = { open: p.isOpen(), empty: phone.overlay.hidden && phone.overlay.children.length === 0, told: told.slice() };
+console.log(JSON.stringify({ deskOpen, deskHeard, deskClosed, idle, pressed, phoneHeard, kept, reopened, escaped }));
+"""
+
+
+@needs_node
+def test_given_a_frame_the_popover_opens_in_its_top_bar_or_its_overlay(tmp_path):
+    out = node(tmp_path, HOSTED)
+    assert out["deskOpen"] == {"same": True, "nested": 0, "open": True, "shown": True, "expanded": "true"}, "the host's top bar opens its own popover"
+    assert out["deskHeard"] and all(who == "host" for who, _ in out["deskHeard"]), "on a computer a choice reaches the host's top bar handler"
+    assert out["deskClosed"] == {"open": False, "expanded": "false"}
+    assert out["idle"] == {"overlay": True, "open": False}
+    pressed = out["pressed"]
+    assert pressed["same"] and pressed["nested"] == 0 and pressed["place"] == "wb-scr-overlay is-free", "on the phone the block stands in the host's overlay"
+    assert pressed["open"] and pressed["shown"] and pressed["focus"] and pressed["told"] == [True], "the host's button calls toggle: open, focused, told"
+    assert out["phoneHeard"] and all(who == "screen" for who, _ in out["phoneHeard"]), "on the phone the block is the screen's own"
+    assert out["kept"] and out["reopened"], "closing leaves another screen's content in the overlay; opened again, it stands there again"
+    assert out["escaped"] == {"open": False, "empty": True, "told": [True, False]}, "Escape closes it and tells the caller"
