@@ -41,7 +41,7 @@ export const BUTTONS = Object.freeze({
   acceptance: [["accepted", "Accept", "Accepting..."], ["rejected", "Reject", "Rejecting..."]],
   review: [["released", "Release (stays a draft)", "Releasing..."], ["answered", "Send back with a comment", "Sending..."]],
   plan: [["approved", "Approve this plan", "Approving..."], ["rejected", "Reject", "Rejecting..."]],
-  effect: [["approved", "Approve this exact content", "Approving..."], ["rejected", "Reject", "Rejecting..."]],
+  effect: [["approved", "Approve this content", "Approving..."], ["rejected", "Reject", "Rejecting..."]],
 });
 
 const RESOLVED = { approved: "approved", accepted: "accepted", rejected: "rejected", answered: "answered", released: "released" };
@@ -317,7 +317,7 @@ export function createCard(item, env) {
         soundsBlock(it),
         scanBlock(it),
         h("div", { class: "wb-card-hint", text: "Hash of the delivery document" }), hash,
-        h("p", { class: "wb-card-line", text: onLoopback(hostOf(env)) ? "Nothing is marked downloadable before you approve this exact content." : LAN_APPROVE }),
+        h("p", { class: "wb-card-line", text: onLoopback(hostOf(env)) ? "Nothing is marked downloadable before you approve this content." : LAN_APPROVE }),
         can("reject") ? noteInput() : null, message(), buttons(),
       ];
     }
@@ -326,7 +326,7 @@ export function createCard(item, env) {
       h("div", { class: "wb-card-hint", text: "Exact content of the publish (what will be sent):" }),
       h("pre", { class: "wb-pre", tabindex: "0", "aria-label": "Exact content of the publish" }, it.body || ""),
       h("div", { class: "wb-card-hint", text: "Hash of this content" }), hash,
-      h("p", { class: "wb-card-line", text: "Nothing is sent before you approve this exact content." }),
+      h("p", { class: "wb-card-line", text: "Nothing is sent before you approve this content." }),
       can("reject") ? noteInput() : null, message(), buttons(),
     ];
   }

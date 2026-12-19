@@ -1,0 +1,164 @@
+// @ts-check
+// The long-form panels (UB-18c, SCREEN-16): today's long forms carried into the drawer, each opened from its world object: the project's standing
+// instructions, the held files, the routines and the videos. Views for the place panel's shell: they draw and call their handlers, and every word that
+// came from data is set as text. No hash is shown: the screen sends today's hash with each operation.
+
+import { h } from "../dom.js";
+import { icon } from "../frame/icons.js";
+import { section, kv, button, failure, emptyBlock, note, field } from "./place-panel.js";
+import { dropZone } from "./dropzone.js";
+
+/** The longest text the instructions take. */
+export const INSTRUCTIONS_MAX = 4000;
+
+/**
+ * @typedef {{ state: "ready" | "error", error?: string | null, text: string, refused?: string | null, sheet?: "half" | "full" | null }} InstructionsModel
+ */
+
+/**
+ * The project's standing instructions: the text, its count against 4,000 and Save.
+ * @param {InstructionsModel} model
+ * @param {{ onSave?: (text: string) => void, onRetry?: () => void }} handlers
+ * @param {string} [prefix]
+ * @returns {import("./place-panel.js").PanelView}
+ */
+export function instructionsView(model, { onSave, onRetry }, prefix = "wb-blk-ins") {
+  const base = { title: "Instructions", name: "Instructions", sheet: model.sheet };
+  if (model.state === "error") return { ...base, body: [failure(model.error, onRetry)] };
+  const area = h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "8", maxlength: String(INSTRUCTIONS_MAX), text: model.text });
+  const counted = (/** @type {string} */ t) => `${t.length} of ${INSTRUCTIONS_MAX} characters`;
+  const made = field({ label: "Standing instructions of the project", control: area, error: model.refused || null, count: counted(model.text), id: `${prefix}-text` });
+  const count = /** @type {HTMLElement} */ (made.querySelector(".wb-blk-pl-count"));
+  area.addEventListener("input", () => { count.textContent = counted(/** @type {HTMLTextAreaElement} */ (area).value); });
+  return { ...base, body: [
+    h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: "Every model run of this project receives this text. It never replaces a skill's stop rules, a confirmation gate or an approval." }),
+    made,
+    h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, button("Save", () => { if (onSave) onSave(/** @type {HTMLTextAreaElement} */ (area).value); }, { kind: "solid" })),
+  ] };
+}
+
+/**
+ * @typedef {{ id: string, name: string, what: string, line: string }} HeldFile
+ * @typedef {{ state: "ready" | "error", error?: string | null, files: HeldFile[], decisions: string[], sheet?: "half" | "full" | null }} HeldModel
+ */
+
+/**
+ * The held files: each with what it is, the source it would become and when it expires, Discard and Add as a source; then the latest decisions.
+ * @param {HeldModel} model
+ * @param {{ onDiscard?: (id: string) => void, onAdd?: (id: string) => void, onRetry?: () => void }} handlers
+ * @returns {import("./place-panel.js").PanelView}
+ */
+export function heldFilesView(model, { onDiscard, onAdd, onRetry }) {
+  const base = { title: "Held files", name: "Held files", sheet: model.sheet };
+  if (model.state === "error") return { ...base, body: [failure(model.error, onRetry)] };
+  if (!model.files.length && !model.decisions.length) {
+    return { ...base, body: [emptyBlock("No file is held. A file sent from a messaging app waits here until you add it as a source or discard it.")] };
+  }
+  const files = model.files.length ? section("Files waiting for your answer", { count: model.files.length },
+    h("ul", { class: "pui-list wb-blk-pl-files" }, ...model.files.map((f) => h("li", { class: "pui-list-item wb-blk-pl-filerow" },
+      h("p", { class: "wb-blk-pl-file-name" }, h("b", { text: f.name }), " ", h("span", { class: "wb-blk-t-muted", text: f.what })),
+      h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-file-l", text: f.line }),
+      h("div", { class: "wb-blk-actions wb-blk-pl-btns" },
+        button("Discard", () => { if (onDiscard) onDiscard(f.id); }), button("Add as a source", () => { if (onAdd) onAdd(f.id); }, { kind: "solid" })))))) : null;
+  const decisions = model.decisions.length ? section("Latest decisions", { count: model.decisions.length, note: "What was decided about held files, newest first." },
+    h("ul", { class: "wb-blk-pl-bullets" }, ...model.decisions.map((d) => h("li", { text: d })))) : null;
+  return { ...base, body: [
+    h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: "A file sent from a messaging app waits here until you add it as a source or discard it. It is not read by any task until you add it." }),
+    files, decisions,
+  ] };
+}
+
+/**
+ * @typedef {{ name: string, flow: string, schedule: string, state: string, lastFire: string, paused?: boolean, draft?: boolean }} RoutineRow
+ * @typedef {{ name: string, schedule: string, flow: string, model: string, covers: Array<[string, string]>, warning?: string | null }} RoutinePreview
+ * @typedef {{ state: "ready" | "error", error?: string | null, routines: RoutineRow[], preview?: RoutinePreview | null, canWrite?: boolean, sheet?: "half" | "full" | null }} RoutinesModel
+ */
+
+/**
+ * The routines: each with its state and last fire, Cancel and Pause (or Resume, or Review and approve), the approval of one routine's exact content,
+ * and New routine. Pause and Cancel are brakes and are never withheld; Review and approve, Resume and New routine need the write permission.
+ * @param {RoutinesModel} model
+ * @param {{ onCancel?: (name: string) => void, onPause?: (name: string) => void, onResume?: (name: string) => void, onReview?: (name: string) => void,
+ *   onApprove?: (name: string) => void, onConsent?: (name: string) => void, onClosePreview?: () => void, onRetry?: () => void, newRoutine?: HTMLElement | null }} handlers
+ * @returns {import("./place-panel.js").PanelView}
+ */
+export function routinesView(model, handlers) {
+  const base = { title: "Routines", name: "Routines", sheet: model.sheet };
+  if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
+  const canWrite = Boolean(model.canWrite);
+  const newRoutine = canWrite ? h("details", { class: "wb-blk-pl-new" }, h("summary", {}, icon("chevron-right", 16), h("span", { text: "New routine" })), handlers.newRoutine || null) : null;
+  if (!model.routines.length) {
+    return { ...base, body: [emptyBlock("No routine yet. A routine starts a flow on a schedule, after you approve its exact content."), newRoutine] };
+  }
+  const call = (/** @type {((name: string) => void) | undefined} */ fn, /** @type {string} */ name) => () => { if (fn) fn(name); };
+  const rows = model.routines.map((r) => {
+    const buttons = [button("Cancel", call(handlers.onCancel, r.name))];
+    if (r.draft) { if (canWrite) buttons.push(button("Review and approve", call(handlers.onReview, r.name))); }
+    else if (r.paused) { if (canWrite) buttons.push(button("Resume", call(handlers.onResume, r.name))); }
+    else buttons.push(button("Pause", call(handlers.onPause, r.name)));
+    return h("li", { class: "pui-list-item wb-blk-pl-filerow" },
+      h("p", { class: "wb-blk-pl-file-name" }, h("b", { text: r.name }), " ", h("span", { class: "wb-blk-t-muted", text: `· ${r.flow} · ${r.schedule}` })),
+      h("p", { class: "wb-blk-t-small wb-blk-pl-rt-s", text: r.state }),
+      h("p", { class: "wb-blk-t-small wb-blk-t-muted", text: r.lastFire }),
+      h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, ...buttons));
+  });
+  const p = canWrite ? model.preview || null : null;
+  const preview = p ? h("div", { class: "wb-blk-pl-preview", role: "group", "aria-label": `Approve ${p.name}` },
+    h("p", { class: "wb-blk-pl-preview-t" }, h("b", { text: `Approve ${p.name}` })),
+    h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: `${p.schedule} · flow ${p.flow} · model ${p.model}` }),
+    h("p", { class: "wb-blk-pl-sub", text: "What the approval covers" }),
+    kv(p.covers),
+    p.warning ? note("warn", p.warning) : null,
+    h("div", { class: "wb-blk-actions wb-blk-pl-btns is-wrap" },
+      button("Close", handlers.onClosePreview), button("Give this routine's consent", call(handlers.onConsent, p.name)),
+      button("Approve this content", call(handlers.onApprove, p.name), { kind: "solid" }))) : null;
+  return { ...base, body: [h("ul", { class: "pui-list wb-blk-pl-files" }, ...rows), preview, newRoutine] };
+}
+
+/**
+ * @typedef {{ title: string, state: string, waiting?: boolean, actions: string[] }} VideoRow
+ * @typedef {{ state: "ready" | "error", error?: string | null, posts: string[], videos: VideoRow[], lan?: boolean, recording?: import("./dropzone.js").DropFile | null,
+ *   recordingError?: string | null, sheet?: "half" | "full" | null }} VideosModel
+ */
+
+/** The sentence that stands for the upload and the download on the LAN page. */
+export const LAN_LINE = "A recording, its still and the video are sent only through this computer's own page (127.0.0.1).";
+
+/**
+ * The videos: a new video from a recording and a post, then each video with its state and what it offers. On the LAN page the upload and the download
+ * are replaced by their sentence.
+ * @param {VideosModel} model
+ * @param {{ onRecording?: (files: FileList | File[]) => void, onRemoveRecording?: (name: string) => void, onStart?: (post: string) => void,
+ *   onVideoAction?: (title: string, action: string) => void, onRetry?: () => void }} handlers
+ * @param {string} [prefix]
+ * @returns {import("./place-panel.js").PanelView}
+ */
+export function videosView(model, handlers, prefix = "wb-blk-vid") {
+  const base = { title: "Videos", name: "Videos", sheet: model.sheet };
+  if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
+  const lanLine = () => h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-lan", text: LAN_LINE });
+  const select = h("select", { class: "pui-input wb-blk-pl-select" }, ...model.posts.map((p) => h("option", { text: p })), h("option", { value: "", text: "Choose a post" }));
+  const post = field({ label: "Post", control: select, id: `${prefix}-post` });
+  const start = button("Upload and start", () => { if (handlers.onStart) handlers.onStart(/** @type {HTMLSelectElement} */ (select).value); }, { kind: "solid" });
+  const recording = model.recording || null;
+  const newVideo = section("New video", {},
+    model.lan ? lanLine() : dropZone({ id: `${prefix}-rec`, label: "Recording", hint: "MP4 or MOV · up to 1 GiB", files: recording ? [recording] : [],
+      error: model.recordingError || null, onFiles: handlers.onRecording, onRemove: handlers.onRemoveRecording }),
+    post, model.lan ? null : h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, start));
+  /** @param {string} action */
+  const sendsFile = (action) => action === "Download";
+  const list = model.videos.length ? section("Videos, newest first", { count: model.videos.length },
+    h("ul", { class: "pui-list wb-blk-pl-files" }, ...model.videos.map((v) => {
+      const offered = model.lan ? v.actions.filter((a) => !sendsFile(a) && a !== "Watch the video") : v.actions;
+      const buttons = offered.map((a) => button(a, () => { if (handlers.onVideoAction) handlers.onVideoAction(v.title, a); }));
+      return h("li", { class: "pui-list-item wb-blk-pl-filerow" },
+        h("p", { class: "wb-blk-pl-file-name" }, h("b", { text: v.title })),
+        v.waiting ? h("p", { class: "wb-blk-t-small" }, h("span", { class: "wb-blk-pl-sw is-waiting", text: v.state })) : h("p", { class: "wb-blk-t-small wb-blk-t-muted", text: v.state }),
+        buttons.length ? h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, ...buttons) : null,
+        model.lan && offered.length < v.actions.length ? lanLine() : null);
+    }))) : null;
+  return { ...base, body: [
+    h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: "A new video starts from a recording and a post. It stops for you twice: to check the captions, and to approve the delivery." }),
+    newVideo, list,
+  ] };
+}

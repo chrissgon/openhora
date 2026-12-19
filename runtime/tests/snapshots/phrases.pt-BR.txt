@@ -400,7 +400,7 @@ DONE_STATE_CANCELLED: encerrado sem aprovação, nada foi feito
 DONE_STATE_OPEN: esperando sua aprovação
 DONE_STATE_REJECTED: rejeitado, nada foi feito
 DONE_STATE_REPLACED: substituído por um card mais novo, nada foi feito
-EFFECT_LABEL: Aprovar este conteúdo exato
+EFFECT_LABEL: Aprovar este conteúdo
 EFFECT_LINE: Aprove na página da plataforma.
 EFFECT_REPLY: Um efeito é aprovado onde o texto inteiro aparece, on the platform's page
 EMPTY_REPLY: (resposta vazia)

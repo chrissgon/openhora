@@ -8,7 +8,27 @@ import { createTopBar } from "../js/blocks/topbar.js";
 import { createSettings } from "../js/blocks/settings.js";
 import { createInbox } from "../js/blocks/inbox.js";
 import { createInboxButton } from "../js/blocks/inbox-button.js";
+import { createWorldControls } from "../js/blocks/world-controls.js";
 import { SCALE, TOPBAR, INBOX, LIVE_INBOX, LOOKS } from "./gallery-data.js";
+import { ub04 } from "./gallery-left_list.js";
+import { ub05 } from "./gallery-feed.js";
+import { ub06 } from "./gallery-toasts.js";
+import { ub07 } from "./gallery-follow_bar.js";
+import { ub08 } from "./gallery-agent_drawer.js";
+import { FORMS_DIALOGS_BLOCK } from "./gallery-forms_dialogs.js";
+import { TABLES_TIMELINES } from "./gallery-tables_timelines.js";
+import { ub11 } from "./gallery-world_pieces.js";
+import { ub12 } from "./gallery-replay_tab.js";
+import { ub13 } from "./gallery-guide_tour.js";
+import { EDITOR_TOOLS } from "./gallery-editor_tools.js";
+import { drawDecisionCard } from "./gallery-decision_card.js";
+import { UB16 } from "./gallery-task_detail.js";
+import { AUDIT_BLOCK } from "./gallery-audit.js";
+import { PHONE_SHELL_BLOCK } from "./gallery-phone_shell.js";
+import { UB20 } from "./gallery-demo_frame.js";
+import { ub18 } from "./gallery-place_panels.js";
+import { ub21 } from "./gallery-agent_rail.js";
+import { WORLD_DRESS_BLOCK } from "./gallery-world_dress.js";
 
 /** One state: a figure with its caption and the block inside an element of class wb-blk. */
 function cell(state, caption, ...content) {
@@ -149,6 +169,32 @@ function ub02(col) {
 
 
 /**
+ * One world area of the canvas's frame (784 x 416): the stand-in ground where the building is drawn, the stack in the column at its right edge and, with
+ * `drawer`, the 380 px drawer stand-in opening 8 px left of the column. `focus` marks a button with the still focus ring; `tip` shows the edit control's tooltip.
+ */
+function world({ canEdit = true, drawer = false, focus = null, tip = false } = {}) {
+  const none = () => {};
+  const controls = createWorldControls({ onZoomOut: none, onZoomIn: none, onFit: none, onEdit: none });
+  controls.set({ canEdit });
+  if (focus) [...controls.el.children].find((b) => b.getAttribute("aria-label") === focus).classList.add("is-focus");
+  if (tip) controls.el.querySelector(".wb-blk-wtip").hidden = false;
+  return h("div", { class: "wb-gal-world" }, drawer ? h("div", { class: "wb-gal-wdrawer", text: "drawer, 380 px" }) : null, controls.el);
+}
+
+function ub03(col) {
+  col.append(
+    cell("ub-03/default", "Default: the vertical stack in the column at the right edge: zoom out, zoom in, fit, then \"Edit the office\" as a pencil icon, last", world()),
+    cell("ub-03/focus-zoom-in", "Focus-visible on \"Zoom in\" (keyboard)", world({ focus: "Zoom in" })),
+    cell("ub-03/no-layout-write", "Without layout-write: the edit button is not drawn, nothing says so", world({ canEdit: false })),
+    cell("ub-03/drawer-open", "A 380 px drawer open: the drawer opens 8 px left of the column and never under it; the stack stays in its column and does not move", world({ drawer: true })),
+    cell("ub-03/drawer-focus", "The stack in its column beside the drawer: focus-visible on \"Zoom in\" (keyboard)", world({ drawer: true, focus: "Zoom in" })),
+    cell("ub-03/drawer-edit-tip", "The stack in its column beside the drawer: \"Edit the office\", focused by keyboard or hovered, shows the library's tooltip to its left",
+      world({ drawer: true, focus: "Edit the office", tip: true })),
+  );
+}
+
+
+/**
  * The live section: the top bar and the inbox drawer wired together with the gallery's fictional data, in memory. All the wiring is here, through the blocks'
  * handlers; the blocks reach nothing. `section` holds the heading row; the stage is added under it.
  */
@@ -244,6 +290,26 @@ const BLOCKS = [
   { id: "ub-00", title: "UB-00 · The scale", draw: ub00 },
   { id: "ub-01", title: "UB-01 · The top bar", draw: ub01 },
   { id: "ub-02", title: "UB-02 · Inbox", draw: ub02 },
+  { id: "ub-03", title: "UB-03 · World controls", draw: ub03 },
+  { id: "ub-04", title: "UB-04 · Left list", draw: ub04 },
+  { id: "ub-05", title: "UB-05 · Feed", draw: ub05 },
+  { id: "ub-06", title: "UB-06 · Toasts", draw: ub06 },
+  { id: "ub-07", title: "UB-07 · Follow bar", draw: ub07 },
+  { id: "ub-08", title: "UB-08 · Agent drawer", draw: ub08 },
+  FORMS_DIALOGS_BLOCK,
+  TABLES_TIMELINES,
+  { id: "ub-11", title: "UB-11 · World pieces", draw: ub11 },
+  { id: "ub-12", title: "UB-12 · Replay tab", draw: ub12 },
+  { id: "ub-13", title: "UB-13 · Guide and tour", draw: ub13 },
+  EDITOR_TOOLS,
+  { id: "ub-15", title: "UB-15 · Decision card", draw: (col) => drawDecisionCard(col, cell) },
+  UB16,
+  AUDIT_BLOCK,
+  { id: "ub-18", title: "UB-18 · Place panels", draw: ub18 },
+  PHONE_SHELL_BLOCK,
+  UB20,
+  { id: "ub-21", title: "UB-21 · Agent rail", draw: ub21 },
+  WORLD_DRESS_BLOCK,
 ];
 
 export function buildGallery(root) {
