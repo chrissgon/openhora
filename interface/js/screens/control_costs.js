@@ -3,15 +3,15 @@
 // list, the agent rail, the decision toast beside the drawer, the world controls and the closed feed) with the control room in the 700 px drawer at the
 // right. On the phone: the icon bar over the world and the control room in the bottom sheet at full.
 // The control room is the place panel's shell (UB-18): the title "Control room" and Close, the tabs Skills, Costs and Connections under the head (the tab
-// bar of UB-13), and the Costs tab's sections, each a section of UB-10: Live figures (a table of the agents' live rates and the runs not counted live),
+// bar the three tabs share, control_skills-room.js), and the Costs tab's sections, each a section of UB-10: Live figures (a table of the agents' live rates and the runs not counted live),
 // Runs (the four filters and the "Dates" field, the per-run table with its totals foot, the pager), Summary (a table by day, agent, model and adapter),
 // Runs per day and Caps (meter rows, UB-08's), Totals (names and their values). The screen composes the blocks and gives them its data: it reads,
 // sends and stores nothing, and every control calls a handler.
 
 import { h } from "../dom.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { roomTabs, roomFrame, ROOM_TABS } from "./control_skills-room.js";
 import { createPlacePanel } from "../blocks/place-panel.js";
-import { guideTabBar } from "../blocks/guide.js";
+import { keepFocus } from "../blocks/children.js";
 import { section, toolbar, selectField, tableBox, keyValues } from "../blocks/table.js";
 import { agentCell, badge, atLeast, unknownFigure, noFigure, price } from "../blocks/cells.js";
 import { cutValue } from "../blocks/tip.js";
@@ -80,9 +80,7 @@ import { meterOf, liveOf } from "../blocks/spend-model.js";
  */
 
 /** The three tabs of the control room, in the boards' order. */
-export const CONTROL_TABS = Object.freeze(/** @type {ReadonlyArray<{ key: ControlTab, label: string }>} */ ([
-  { key: "skills", label: "Skills" }, { key: "costs", label: "Costs" }, { key: "connections", label: "Connections" },
-]));
+export const CONTROL_TABS = Object.freeze(/** @type {ReadonlyArray<{ key: ControlTab, label: string }>} */ (ROOM_TABS.map(([key, label]) => ({ key, label }))));
 
 /** The per-run table's columns, as the board heads them. */
 export const RUN_COLUMNS = Object.freeze(/** @type {Column[]} */ ([
@@ -123,10 +121,9 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const phone = layout === "phone";
   const agentHref = handlers.agentHref || ((/** @type {string} */ name) => `#/agent/${encodeURIComponent(name.toLowerCase())}`);
 
-  const panel = createPlacePanel({ onClose: handlers.onClose || none, id: `${prefix}-room` });
-  const tabs = guideTabBar(CONTROL_TABS.map((t) => ({ ...t, parts: [], notDone: 0 })), "costs", (key) => {
-    if (key !== "costs" && handlers.onTab) handlers.onTab(/** @type {ControlTab} */ (key));
-  }, prefix);
+  const room = roomFrame({ layout, backdrop, frameHandlers: handlers.frame, agentLook, onClose: handlers.onClose });
+  const panel = createPlacePanel({ onClose: () => room.close(), id: `${prefix}-room` });
+  const tabs = roomTabs("costs", (key) => { if (handlers.onTab) handlers.onTab(key); });
   const pager = createPager({ label: "Pages of runs", onPage: handlers.onPage || none, onPerPage: handlers.onPerPage || none });
   /** @type {ReturnType<typeof createDateRange> | null} */
   let dates = null;
@@ -193,7 +190,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     const most = Math.max(1, ...days.map((d) => d.runs));
     return section("Runs per day", {}, h("div", { class: "wb-scr-19-meters is-days" }, ...days.map((d) => {
       const share = Math.round((d.runs / most) * 100);
-      return meterRow({ label: d.day, used: String(d.runs), cap: `${most} runs`, value: `${d.runs} runs`, pct: `${share}%`, parts: [{ share, text: "" }] });
+      return meterRow({ label: d.day, used: String(d.runs), cap: `${most} runs`, value: `${d.runs} runs`, pct: "", parts: [{ share, text: "" }] });
     })));
   }
 
@@ -212,22 +209,17 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     })));
   }
 
-  const body = h("div", { class: "wb-scr-19-body", role: "tabpanel", id: `${prefix}-panel`, "aria-labelledby": `${prefix}-tab-costs` });
-
-  /** @param {CostsModel} model */
+  /**
+   * Draw the tab; the room opens again when it was closed. The whole rebuild runs inside keepFocus: the filters, the Dates field and the pager are kept
+   * nodes moved into new sections, and a node moved out of the page loses the focus, so the control the person was on gets it back.
+   * @param {CostsModel} model
+   */
   function set(model) {
-    body.replaceChildren(liveSection(model.live), runsSection(model.runs), summarySection(model.summary), daysSection(model.days),
-      totalsSection(model.totals), capsSection(model.caps));
-    panel.set({ title: "Control room", name: "Control room, Costs", under: tabs, body: [body] });
+    keepFocus(panel.el, () => panel.set({ title: "Control room", name: "Control room, Costs", under: tabs.el, body: [tabs.panel(liveSection(model.live),
+      runsSection(model.runs), summarySection(model.summary), daysSection(model.days), totalsSection(model.totals), capsSection(model.caps))] }));
+    room.show(panel.el);
   }
 
-  if (phone) {
-    const frame = createPhoneFrame({ backdrop, handlers: handlers.frame, agentLook });
-    frame.shell.sheet.open({ el: panel.el, name: "Control room", kind: "panel" });
-    frame.shell.sheet.setPosition("full");
-    return { el: frame.el, set, frame, panel };
-  }
-  const frame = createDesktopFrame({ backdrop, handlers: handlers.frame, agentLook });
-  frame.setOverlay(panel.el, "wide");
-  return { el: frame.el, set, frame, panel };
+  const frame = room.frame;
+  return { el: frame.el, set, frame, panel, close: room.close };
 }

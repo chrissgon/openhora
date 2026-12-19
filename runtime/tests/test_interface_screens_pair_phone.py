@@ -52,6 +52,7 @@ const drawn = {
   top: desk.frame.top.el.textContent.includes("Northwind site"), follow: desk.frame.follow.el.textContent.includes("Add the pricing page"),
   list: desk.frame.list.el.textContent.includes("Clara"), rail: desk.frame.rail.el.classList.contains("is-placed"), panel: desk.el.classList.contains("is-panel-open"),
   inbox: inboxButton ? inboxButton.attrs["aria-label"] : null,
+  modal: dialog.el.attrs["aria-modal"] || null, focus: document.activeElement === dialog.safe, safe: dialog.safe.textContent,
 };
 
 // the hole over the inbox: measured in the frame's own pixels, the frame drawn at half its size
@@ -65,8 +66,10 @@ const hole = { ...desk.frame.overlay.children[0].children[0].style.props };
 // Close at the foot, then the cross, then Escape: each takes the dialog away and tells the handler
 card.querySelector(".wb-blk-actions button").click();
 const afterClose = { overlay: overlay.attrs.class, hidden: overlay.hidden, kids: overlay.children.length, shown: desk.isShown(), closed: [...closed] };
+document.activeElement = null;
 desk.set({ code: { ...CODE, qr: [...CODE.qr] } });
 const again = overlay.attrs.class;
+const focusAgain = document.activeElement === dialog.safe;
 dialog.close.click();
 desk.set({ code: { ...CODE, qr: [...CODE.qr] } });
 let prevented = false;
@@ -93,7 +96,7 @@ phone.el.offsetWidth = 390;
 phone.frame.shell.bar.buttons.inbox.getBoundingClientRect = box(339, 16, 36, 36);
 phone.measure();
 const phoneHole = { ...phone.frame.overlay.children[0].children[0].style.props };
-console.log(JSON.stringify({ drawn, measured, hole, afterClose, again, afterEscape, refusal, phoneDrawn, phoneHole }));
+console.log(JSON.stringify({ drawn, measured, hole, afterClose, again, focusAgain, afterEscape, refusal, phoneDrawn, phoneHole }));
 """
 
 
@@ -114,6 +117,8 @@ def test_the_computer_frame_draws_the_dialog_over_the_chrome_as_the_board_does(t
     assert d["buttons"] == ["Close", "Close"], "the cross in the head and Close at the foot, nothing that acts"
     assert d["toastsAbove"] == "wb-scr-22-above" and d["toastsKept"], "the toasts stand over the dim (is-above-dim on the board)"
     assert d["inbox"] == "Waiting for you, 4 decisions"
+    assert d["modal"] == "true", "named modal, as the board marks it"
+    assert d["focus"] and d["safe"] == "Close", "the focus is on Close, the safe action, never on the head's cross"
 
 
 @needs_node
@@ -128,7 +133,7 @@ def test_the_dim_leaves_the_inbox_open_measured_in_the_frames_pixels(tmp_path):
 def test_close_the_cross_and_escape_take_the_dialog_away_and_tell_the_handler(tmp_path):
     out = node(tmp_path, SCREEN)
     assert out["afterClose"] == {"overlay": "wb-scr-overlay", "hidden": True, "kids": 0, "shown": False, "closed": ["close"]}
-    assert out["again"] == "wb-scr-overlay is-dialog", "set draws the dialog again"
+    assert out["again"] == "wb-scr-overlay is-dialog" and out["focusAgain"], "set draws the dialog again, the focus on Close"
     assert out["afterEscape"] == {"hidden": True, "closed": ["close", "close", "close"]}
 
 

@@ -80,12 +80,18 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
 
   let shown = false;
 
+  // The dialog is opened with the native show(), not the block's open() (showModal): a modal dialog makes everything else inert, and the boards keep the
+  // toasts and the inbox live above the dim. It is still named modal, as the board marks it, and the focus goes to Close, the safe action, as open() does.
+  // A dialog block that opens modal for its own content but leaves chosen parts of the page live is an open question of the dialog block (UB-09).
+  dialog.el.setAttribute("aria-modal", "true");
+
   function show() {
     if (shown) return;
     shown = true;
     frame.setOverlay(stage, "dialog");
     if (!dialog.el.open) { if (typeof dialog.el.show === "function") dialog.el.show(); else dialog.el.setAttribute("open", ""); }
     measure();
+    focus();
   }
 
   /** Close, the cross and Escape: the dialog leaves the screen and the handler is told (the boards go back to the building). */
@@ -104,9 +110,9 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     show();
   }
 
-  /** Give the focus to Close, the safe action, as the dialog does when it opens over the live page. */
+  /** Give the focus to Close, the safe action, as the dialog block does when it opens; `show` calls it each time the dialog appears. */
   function focus() {
-    dialog.safe.focus();
+    dialog.safe.focus({ preventScroll: true });
   }
 
   return { el: root, set, frame, dialog, focus, measure, isShown: () => shown };

@@ -8,8 +8,9 @@
 // the page's own state, kept in this module while it lives.
 
 import { h } from "../dom.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { roomTabs, roomFrame, ROOM_TABS } from "./control_skills-room.js";
 import { createPlacePanel, section, command, emptyBlock } from "../blocks/place-panel.js";
+import { keepFocus } from "../blocks/children.js";
 import { toolbar, selectField, searchField, legend, tableBox, proofNotice, keyValues, skillName, modelName } from "../blocks/table.js";
 import { badge, agentCell, noFigure, price } from "../blocks/cells.js";
 import { cutValue } from "../blocks/tip.js";
@@ -60,8 +61,8 @@ import { cutValue } from "../blocks/tip.js";
  * @typedef {{ area: string, band: string, query: string }} Filters
  */
 
-/** The three tabs of the Control room, in order: [key, word]. */
-export const TABS = Object.freeze(/** @type {const} */ ([["skills", "Skills"], ["costs", "Costs"], ["connections", "Connections"]]));
+/** The three tabs of the Control room, in order: [key, word] (control_skills-room.js holds the tab bar the three tabs share). */
+export const TABS = ROOM_TABS;
 /** The words of the two filters that keep every skill. */
 export const ALL_AREAS = "All areas";
 export const ALL_BANDS = "All bands";
@@ -129,42 +130,16 @@ const sub = (text) => h("p", { class: "wb-scr-18-sub", text });
 const after = (text) => h("span", { class: "wb-scr-18-muted", text });
 
 /**
- * The tab bar under the panel's head: Skills, Costs, Connections. The open tab is the one Tab stop; the arrow keys, Home and End move among them and open
- * the tab they reach, as a click does.
- * @param {string} current
- * @param {(tab: string) => void} onTab
- */
-function tabBar(current, onTab) {
-  const keys = TABS.map(([key]) => /** @type {string} */ (key));
-  const tabs = TABS.map(([key, word]) => {
-    const on = key === current;
-    const tab = h("button", { class: "pui-btn pui-link pui-surface wb-scr-18-tab", type: "button", role: "tab", "aria-selected": on ? "true" : "false",
-      "aria-current": on ? "page" : null, tabindex: on ? "0" : "-1", "data-tab": key, text: word });
-    tab.addEventListener("click", () => onTab(key));
-    return tab;
-  });
-  const bar = h("div", { class: "wb-scr-18-tabs", role: "tablist", "aria-label": "Control room" }, ...tabs);
-  bar.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
-    const at = keys.indexOf(current);
-    const to = event.key === "ArrowRight" ? (at + 1) % keys.length : event.key === "ArrowLeft" ? (at + keys.length - 1) % keys.length
-      : event.key === "Home" ? 0 : event.key === "End" ? keys.length - 1 : -1;
-    if (to < 0) return;
-    event.preventDefault();
-    tabs[to].focus();
-    onTab(keys[to]);
-  });
-  return bar;
-}
-
-/**
- * SCREEN-18. `options.layout` picks the computer frame (the panel in the overlay's wide place) or the phone frame (the panel in the sheet, at full). The
- * frame is returned for the caller to dress its chrome (on a computer, the toasts stand beside the open drawer: `shifted`).
+ * SCREEN-18. `options.layout` picks the computer frame (the panel in the overlay's wide place, the toasts left of it) or the phone frame (the panel in the
+ * sheet, at full). The frame is returned for the caller to dress its chrome. `onClose` hears the room close once, however it closed (Close, Escape, the
+ * phone's sheet brought down); `set` opens it again.
  * @param {{ layout: "desk" | "phone", backdrop: Backdrop, handlers?: ScreenHandlers & { frame?: FrameHandlers }, agentLook?: LookOf }} options
  */
 export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const { onClose = () => {}, onTab = () => {}, onToggle, onFilter, onCopy, agentHref = () => "#" } = handlers;
-  const panel = createPlacePanel({ onClose });
-  const tabs = tabBar("skills", onTab);
+  const room = roomFrame({ layout, backdrop, frameHandlers: handlers.frame, agentLook, onClose });
+  const panel = createPlacePanel({ onClose: () => room.close() });
+  const tabs = roomTabs("skills", onTab);
 
   /** @type {SkillsModel | null} */
   let model = null;
@@ -254,31 +229,25 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       command("", it.command, { onCopy, name: "Copy the command for the interpreter" }));
   }
 
+  // the whole rebuild runs inside keepFocus: the filters are kept nodes moved into new sections, and a node moved out of the page loses the focus
   function draw() {
-    if (!model) return;
-    panel.set({ title: "Control room", name: "Control room, Skills", under: tabs,
-      body: [skillsSection(model), importedSection(model), interpreterSection(model.interpreter)] });
+    const m = model;
+    if (!m) return;
+    keepFocus(panel.el, () => panel.set({ title: "Control room", name: "Control room, Skills", under: tabs.el,
+      body: [tabs.panel(skillsSection(m), importedSection(m), interpreterSection(m.interpreter))] }));
   }
 
-  /** @type {ReturnType<typeof createDesktopFrame> | ReturnType<typeof createPhoneFrame>} */
-  let frame;
-  if (layout === "phone") {
-    const phone = createPhoneFrame({ backdrop, handlers: handlers.frame, agentLook });
-    phone.shell.sheet.open({ el: panel.el, name: "Control room", kind: "list", view: "control" });   // a long list opens the sheet at full
-    frame = phone;
-  } else {
-    const desk = createDesktopFrame({ backdrop, handlers: handlers.frame, agentLook });
-    desk.setOverlay(panel.el, "wide");
-    frame = desk;
-  }
-
-  /** @param {SkillsModel} next */
+  /**
+   * Draw the tab; the room opens again when it was closed.
+   * @param {SkillsModel} next
+   */
   function set(next) {
     if (!model) open = new Set(next.open || []);
     model = next;
     draw();
+    room.show(panel.el);
   }
 
-  const el = frame.el;
-  return { el, set, frame, panel, filters: () => ({ ...filters }) };
+  const frame = room.frame;
+  return { el: frame.el, set, frame, panel, close: room.close, filters: () => ({ ...filters }) };
 }
