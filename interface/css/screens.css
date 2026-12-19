@@ -89,6 +89,15 @@
 
 
 /* --- SCREEN-22 Pair a phone dialog --- */
+.wb-scr-22-root > .wb-scr-overlay.is-dialog { background-color: transparent; pointer-events: none; }
+.wb-scr-22-root .wb-scr-22-stage { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.wb-scr-22-root .wb-scr-22-dim { position: absolute; inset: 0; pointer-events: auto; background-color: color-mix(in srgb, var(--wb-shadow-ink) 50%, transparent); clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--wb-scr-22-l) var(--wb-scr-22-t), var(--wb-scr-22-l) var(--wb-scr-22-b), var(--wb-scr-22-r) var(--wb-scr-22-b), var(--wb-scr-22-r) var(--wb-scr-22-t), var(--wb-scr-22-l) var(--wb-scr-22-t), 0 0); }
+.wb-scr-22-root .wb-scr-22-dialog { position: relative; z-index: 1; box-sizing: border-box; display: flex; max-width: calc(100% - 2 * var(--wb-edge)); max-height: calc(100% - 2 * var(--wb-edge)); pointer-events: auto; }
+.wb-scr-22-root .wb-scr-22-dialog > * { position: static; max-width: 100%; max-height: 100%; }
+.wb-scr-22-phone .wb-scr-22-dialog { width: calc(100% - 2 * var(--wb-edge)); }
+.wb-scr-22-phone .wb-scr-22-dialog > * { width: 100%; }
+.wb-scr-22-root > .wb-scr-22-above { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+.wb-scr-22-root > .wb-scr-22-above > * { pointer-events: auto; }
 
 
 /* --- SCREEN-23 Editor --- */
