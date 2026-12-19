@@ -186,6 +186,52 @@ def test_on_the_phone_the_panel_opens_in_the_sheet_at_full(tmp_path):
     assert o["calls"] == ["close", "sheet", "close", "sheet"], "each close is told once, and the page's own sheet handler hears it"
 
 
+
+# The review's fixes: a new read of the open instructions keeps the person's unsaved draft, until Save or a close; on the phone a close leaves the focus
+# on the sheet's handle, never on a control of the hidden sheet.
+DRAFT = COMMON + r"""
+const bubble = (node, key) => { let stopped = false; const ev = { key, target: node, preventDefault() {}, stopPropagation() { stopped = true; } };
+  for (let at = node; at && !stopped; at = at.parent) (at.listeners.keydown || []).forEach((fn) => fn(ev)); };
+const saved = [];
+const s = createScreen({ layout: "desk", backdrop, handlers: { onSave: (t) => saved.push(t) }, agentLook });
+dressDesk(s.frame, { toasts: { ...CHROME.toasts, items: [] } });
+s.set({ form: FORM });
+const type = (text) => { const area = s.panel.el.querySelector("textarea"); area.value = text; (area.listeners.input || []).forEach((fn) => fn({})); };
+const text = () => s.panel.el.querySelector("textarea").textContent;
+type("Draft");
+s.set({ form: FORM });
+const kept = text();
+{ const area = s.panel.el.querySelector("textarea"); area.value = area.textContent; }   // a browser's textarea starts with the value it was drawn with
+named(s.panel.el, "Save")[0].click();
+s.set({ form: { kind: "instructions", model: { state: "ready", text: "Saved text." } } });
+const afterSave = text();
+type("Another draft");
+byName(s.panel.el, "Close").click();
+s.set({ form: FORM });
+const afterClose = text();
+
+const p = createScreen({ layout: "phone", backdrop, agentLook });
+dressPhone(p.frame, { toasts: { ...CHROME.toasts, items: [] } });
+const sheet = p.frame.shell.sheet;
+p.set({ form: FORM });
+const close = byName(p.panel.el, "Close");
+close.focus();
+bubble(close, "Escape");
+const escaped = { label: sheet.el.attrs["aria-label"], onGrip: document.activeElement === sheet.grip };
+console.log(JSON.stringify({ kept, saved, afterSave, afterClose, escaped }));
+"""
+
+
+@needs_node
+def test_a_new_read_keeps_the_unsaved_draft_and_a_phone_close_gives_the_focus_to_the_handle(tmp_path):
+    o = node(tmp_path, DRAFT)
+    assert o["kept"] == "Draft", "a new read of the same form keeps what the person typed"
+    assert o["saved"] == ["Draft"]
+    assert o["afterSave"] == "Saved text.", "after Save the caller's text is drawn"
+    assert o["afterClose"] == "Write in plain English. Every page links back to the pricing page. Never publish a post without Dana's review.", \
+        "a close drops the draft"
+    assert o["escaped"] == {"label": "Feed, one line", "onGrip": True}, "Escape closes the sheet and the focus stands on its handle"
+
 FRAMES = r"""
 import "@FAKE@";
 import { frames } from "@DEMO@/screen-long_form_panel.js";

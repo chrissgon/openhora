@@ -7,6 +7,10 @@
 // (SCREEN-5), any other row the task's detail (SCREEN-8), FLOW-25. Close, or Escape, closes the panel and goes back to the building.
 // The screen draws and calls its handlers: it reaches no service and holds no data but what `set` gives it.
 
+// Open question for the board view's owner (UB-18c), with its recommendation: stateLook gives the green mark only to "running", so the waiting row's agent
+// "working" (the boards' word) is drawn with the idle mark and word colour where both boards draw them green. Recommendation: let stateLook give "working"
+// the look of "running".
+
 import { createPlacePanel } from "../blocks/place-panel.js";
 import { boardView } from "../blocks/place-board.js";
 import { createDesktopFrame, createPhoneFrame } from "./frame.js";
@@ -63,6 +67,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const frameHandlers = handlers.frame || {};
   const phone = layout === "phone";
   let open = false;
+  /** the view the phone's sheet holds the panel under while it is open */
+  let shownView = "";
   /** @type {Set<string>} the ids of the rows that wait for the person: they open a decision's card */
   let waiting = new Set();
 
@@ -85,7 +91,11 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   function close() {
     if (!open) return;
     if (phone) {
-      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.close();   // the sheet's onClose reaches closed()
+      const sheet = /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet;
+      // a focus left in the panel would stand on a control of the hidden sheet: it goes to the sheet's handle, where the sheet's own Escape puts it
+      const held = panel.el.contains(document.activeElement);
+      sheet.close();   // the sheet's onClose reaches closed()
+      if (held) sheet.grip.focus({ preventScroll: true });
       if (open) closed();
     } else {
       frame.setOverlay(null);
@@ -107,10 +117,13 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     waiting = new Set((board.waiting || []).map((task) => task.id));
     // the phone's handle is the sheet's own, so the panel is drawn as in the drawer and the shell gives it the sheet
     panel.set(boardView({ ...board, sheet: null }, { onOpenTask: openRow, onCopy, onRetry, agentLook }));
-    if (open) return;
+    const view = sheetView(board);
+    // another room shown in the open sheet takes the sheet again: its name, and the position kept under its own view
+    if (open && (!phone || view === shownView)) return;
     open = true;
     if (phone) {
-      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.open({ el: panel.el, name: `${board.room} board`, kind: "panel", view: sheetView(board) });
+      shownView = view;
+      /** @type {ReturnType<typeof createPhoneFrame>} */ (frame).shell.sheet.open({ el: panel.el, name: `${board.room} board`, kind: "panel", view });
     } else {
       frame.setOverlay(panel.el, "drawer");
     }

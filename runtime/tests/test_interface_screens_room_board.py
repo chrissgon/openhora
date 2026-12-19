@@ -19,7 +19,7 @@ SCREEN = INTERFACE / "js" / "screens" / "room_board.js"
 
 SECTIONS = ["Waiting for you", "To do", "In progress", "Done"]
 ROWS = [
-    "Which plans go on the pricing page?, Ada, waiting for you",
+    "Which plans go on the pricing page?, Ada, working",
     "Check the links of the pricing page, Ada, ready",
     "Write the plan cards, Ada, planned",
     "Build the pricing table, Ada, running",
@@ -63,6 +63,7 @@ const opened = {
   overlay: s.frame.overlay.attrs.class, hidden: s.frame.overlay.hidden, holds: drawer === s.panel.el, region: drawer.attrs["aria-label"], role: drawer.attrs.role,
   title: drawer.querySelector("h2").textContent, sections: sections(drawer).map((x) => x.attrs["aria-label"]), counts: counts(drawer), notes: notes(drawer),
   rows: rows(drawer).map((b) => b.attrs["aria-label"]), waitingAccent: rows(drawer).map((b) => b.classList.contains("is-waiting")),
+  waitingWord: rows(drawer)[0].querySelector(".wb-blk-pl-sw").textContent,
   extra: rows(drawer)[0].textContent.includes("waits for you: question"),
   held: held.textContent.includes("held: slots full"), code: drawer.querySelector("code").textContent, copyName: byName(drawer, "Copy: the held task") !== null,
   close: byName(drawer, "Close") !== null, back: drawer.textContent.includes("Back to"), grip: buttons(drawer).some((b) => (b.attrs["aria-label"] || "").startsWith("Panel size")),
@@ -118,7 +119,8 @@ def test_on_a_computer_the_board_stands_in_the_right_drawer_over_the_chrome(tmp_
     assert d["counts"] == [["Waiting for you", "1"], ["To do", "2"], ["In progress", "2"], ["Done", "1"]], "In progress counts the waiting task too"
     assert d["notes"] == [None, None, "The waiting task above is in progress too.", "Today only, by the runtime's clock."]
     assert d["rows"] == ROWS
-    assert d["waitingAccent"] == [True, False, False, False, False], "the waiting row is in the accent"
+    assert d["waitingWord"] == "working", "the waiting row says its agent is working, as both boards draw it"
+    assert d["waitingAccent"] == [False, False, False, False, False], "the boards draw no row in the waiting accent: Ada is working on it"
     assert d["extra"], "the waiting row says what it waits for"
     assert d["held"] and d["code"] == "openhora tasks --held --project northwind-site" and d["copyName"], "the held row carries its reason and its command"
     assert d["close"] and not d["back"] and not d["grip"], "the board's drawer has Close, no Back and no handle"
@@ -189,6 +191,37 @@ def test_on_the_phone_the_board_opens_in_the_sheet_at_half(tmp_path):
     assert o["escaped"] == {"label": "Feed, one line"}
     assert o["calls"] == ["card t31", "task t34", "close", "sheet", "close", "sheet"], "rows open their card or detail; each close is told once"
 
+
+
+# The review's fixes on the phone: a close leaves the focus on the sheet's handle, never on a control of the hidden sheet; another room shown in the open
+# sheet takes the sheet's name and its own position key.
+PHONE_FOCUS = COMMON + r"""
+const bubble = (node, key) => { let stopped = false; const ev = { key, target: node, preventDefault() {}, stopPropagation() { stopped = true; } };
+  for (let at = node; at && !stopped; at = at.parent) (at.listeners.keydown || []).forEach((fn) => fn(ev)); };
+const s = createScreen({ layout: "phone", backdrop, agentLook });
+dressPhone(s.frame, { toasts: { ...CHROME.toasts, items: [] } });
+const sheet = s.frame.shell.sheet;
+s.set({ board: ENGINEERING });
+s.set({ board: { ...ENGINEERING, room: "Design" } });
+const swapped = { label: sheet.el.attrs["aria-label"], view: sheet.content().view, title: s.panel.el.querySelector("h2").textContent };
+const close = byName(s.panel.el, "Close");
+close.focus();
+bubble(close, "Escape");
+const escaped = { label: sheet.el.attrs["aria-label"], onGrip: document.activeElement === sheet.grip };
+s.set({ board: ENGINEERING });
+byName(s.panel.el, "Close").focus();
+byName(s.panel.el, "Close").click();
+const clicked = { label: sheet.el.attrs["aria-label"], onGrip: document.activeElement === sheet.grip };
+console.log(JSON.stringify({ swapped, escaped, clicked }));
+"""
+
+
+@needs_node
+def test_on_the_phone_a_close_gives_the_focus_to_the_handle_and_another_room_takes_the_sheet(tmp_path):
+    o = node(tmp_path, PHONE_FOCUS)
+    assert o["swapped"] == {"label": "Design board, half", "view": "board/design", "title": "Design"}, "the sheet names the room shown"
+    assert o["escaped"] == {"label": "Feed, one line", "onGrip": True}, "Escape closes the sheet and the focus stands on its handle"
+    assert o["clicked"] == {"label": "Feed, one line", "onGrip": True}, "Close too"
 
 FRAMES = r"""
 import "@FAKE@";

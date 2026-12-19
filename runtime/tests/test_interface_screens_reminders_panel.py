@@ -239,6 +239,64 @@ def test_on_the_phone_the_panel_fills_the_sheet_at_full(tmp_path):
     assert o["calls"] == ["new", "close", "sheet", "close", "sheet"], "each close is told once, and the page's own sheet handler hears it"
 
 
+# The review's fixes: a new read with no form keeps the form open and what was typed in it, and a form given is drawn as it is; each screen's fields have
+# ids of their own; on the phone a close leaves the focus on the sheet's handle, never on a control of the hidden sheet.
+KEPT = COMMON + r"""
+const bubble = (node, key) => { let stopped = false; const ev = { key, target: node, preventDefault() {}, stopPropagation() { stopped = true; } };
+  for (let at = node; at && !stopped; at = at.parent) (at.listeners.keydown || []).forEach((fn) => fn(ev)); };
+const s = createScreen({ layout: "desk", backdrop, agentLook });
+s.set({ reminders: REMINDERS, form: FORM });
+named(s.panel.el, "New reminder")[0].click();
+fill(s.panel.el, "in 5m", "Typed", "owner, WhatsApp");
+s.set({ reminders: { ...REMINDERS } });
+const read = (root) => ({ region: root.attrs["aria-label"], time: root.querySelector("input").attrs.value || "", text: root.querySelector("textarea").textContent,
+  options: root.querySelectorAll("option").map((o) => o.textContent), chosen: root.querySelectorAll("option").filter((o) => o.attrs.selected !== undefined).map((o) => o.textContent),
+  disabled: named(root, "Set reminder")[0].attrs.disabled !== undefined });
+const kept = read(s.panel.el);
+s.set({ reminders: REMINDERS, form: { ...FORM, time: "in 30m", text: "Refused text.", recipient: "owner, Telegram", error: "Refused." } });
+const given = read(s.panel.el);
+named(s.panel.el, "Back to reminders")[0].click();
+named(s.panel.el, "New reminder")[0].click();
+s.set({ reminders: REMINDERS });
+const again = read(s.panel.el);
+
+const other = createScreen({ layout: "desk", backdrop, agentLook });
+other.set({ reminders: REMINDERS, form: FORM });
+named(other.panel.el, "New reminder")[0].click();
+const ids = [s.panel.el, other.panel.el].map((root) => ["input", "textarea", "select"].map((tag) => root.querySelector(tag).attrs.id));
+const labels = [s.panel.el, other.panel.el].map((root) => root.querySelectorAll("label").map((l) => l.attrs.for));
+
+const p = createScreen({ layout: "phone", backdrop, agentLook });
+dressPhone(p.frame, { toasts: { ...CHROME.toasts, items: [] } });
+const sheet = p.frame.shell.sheet;
+p.set({ reminders: REMINDERS, form: FORM });
+const close = byName(p.panel.el, "Close");
+close.focus();
+bubble(close, "Escape");
+const escaped = { label: sheet.el.attrs["aria-label"], onGrip: document.activeElement === sheet.grip };
+p.set({ reminders: REMINDERS, form: FORM });
+byName(p.panel.el, "Close").focus();
+byName(p.panel.el, "Close").click();
+const clicked = { label: sheet.el.attrs["aria-label"], onGrip: document.activeElement === sheet.grip };
+console.log(JSON.stringify({ kept, given, again, ids, labels, escaped, clicked }));
+"""
+
+
+@needs_node
+def test_a_new_read_keeps_the_form_and_what_was_typed_and_each_screen_has_its_own_field_ids(tmp_path):
+    o = node(tmp_path, KEPT)
+    assert o["kept"] == {"region": "Reminders, new reminder", "time": "in 5m", "text": "Typed", "options": ["owner, Telegram", "owner, WhatsApp"],
+                         "chosen": ["owner, WhatsApp"], "disabled": False}, "a read with no form keeps the form, its recipients and what was typed"
+    assert o["given"]["text"] == "Refused text." and o["given"]["time"] == "in 30m" and o["given"]["chosen"] == ["owner, Telegram"], "a form given is drawn as it is"
+    assert o["again"]["text"] == "Refused text." and o["again"]["options"] == ["owner, Telegram", "owner, WhatsApp"], "the form kept is the last one given"
+    first, second = o["ids"]
+    assert len(set(first + second)) == 6, "the two screens' fields have ids of their own"
+    assert all(i.startswith("wb-scr-17-") for i in first + second)
+    assert o["labels"][0] == first and o["labels"][1] == second, "each label points at its own screen's field"
+    assert o["escaped"] == {"label": "Feed, one line", "onGrip": True}, "Escape closes the sheet and the focus stands on its handle"
+    assert o["clicked"] == {"label": "Feed, one line", "onGrip": True}, "Close too"
+
+
 FRAMES = r"""
 import "@FAKE@";
 import { frames } from "@DEMO@/screen-reminders_panel.js";

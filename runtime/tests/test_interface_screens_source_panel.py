@@ -227,6 +227,45 @@ def test_the_controls_do_what_the_boards_say(tmp_path):
     assert out["reopened"] == "Source brand-guide, half", "a source opens at half again"
 
 
+# The review's fixes on the phone: Escape, bubbling as in a browser, goes back to the Archive and leaves the sheet open (UB-18: Escape goes back to the
+# opener first); a close with the focus in the panel leaves it on the sheet's handle, never on a control of the hidden sheet.
+PHONE_ESCAPE = r"""
+import "@FAKE@";
+import { createScreen } from "@JS@/screens/source_panel.js";
+import { BRAND_GUIDE } from "@DEMO@/screen-source_panel.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const bubble = (node, key) => { let stopped = false; const ev = { key, target: node, preventDefault() {}, stopPropagation() { stopped = true; } };
+  for (let at = node; at && !stopped; at = at.parent) (at.listeners.keydown || []).forEach((fn) => fn(ev)); };
+const calls = [];
+const s = createScreen({ layout: "phone", backdrop, handlers: { onClose: () => calls.push("close"), onBack: () => calls.push("back"),
+  frame: { phone: { onSheetClose: () => calls.push("sheetClose") } } } });
+const sheet = s.frame.shell.sheet;
+s.set({ source: BRAND_GUIDE });
+const close = [...s.panel.el.walk()].find((n) => n.tagName === "BUTTON" && n.attrs["aria-label"] === "Close");
+close.focus();
+bubble(close, "Escape");
+const back = { calls: calls.splice(0), label: sheet.el.attrs["aria-label"] };
+close.click();
+s.set({ source: null });
+const closed = { calls: calls.splice(0), label: sheet.el.attrs["aria-label"], onGrip: document.activeElement === sheet.grip };
+s.set({ source: { ...BRAND_GUIDE, back: null } });
+const lone = [...s.panel.el.walk()].find((n) => n.tagName === "BUTTON" && n.attrs["aria-label"] === "Close");
+lone.focus();
+bubble(lone, "Escape");
+const noBack = { calls: calls.splice(0), label: sheet.el.attrs["aria-label"] };
+console.log(JSON.stringify({ back, closed, noBack }));
+"""
+
+
+@needs_node
+def test_on_the_phone_escape_goes_back_first_and_a_close_gives_the_focus_to_the_handle(tmp_path):
+    out = node(tmp_path, PHONE_ESCAPE)
+    assert out["back"] == {"calls": ["back"], "label": "Source brand-guide, half"}, "Escape goes back to the Archive and the sheet stays open"
+    assert out["closed"] == {"calls": ["close", "sheetClose"], "label": "Feed, one line", "onGrip": True}, \
+        "closed by the caller with the focus on Close, the sheet gives the focus to its handle"
+    assert out["noBack"] == {"calls": ["close", "sheetClose"], "label": "Feed, one line"}, "with no opener, Escape closes the panel and the sheet"
+
+
 def test_the_screen_s_section_of_the_stylesheet_is_in_its_namespace_with_tokens_only():
     text = CSS.read_text(encoding="utf-8")
     assert text.count(HEADING) == 1
