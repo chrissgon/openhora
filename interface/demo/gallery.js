@@ -19,6 +19,7 @@ import { FORMS_DIALOGS_BLOCK } from "./gallery-forms_dialogs.js";
 import { TABLES_TIMELINES } from "./gallery-tables_timelines.js";
 import { ub11 } from "./gallery-world_pieces.js";
 import { ub12 } from "./gallery-replay_tab.js";
+import { ub13 } from "./gallery-guide_tour.js";
 import { EDITOR_TOOLS } from "./gallery-editor_tools.js";
 import { drawDecisionCard } from "./gallery-decision_card.js";
 
@@ -292,6 +293,7 @@ const BLOCKS = [
   TABLES_TIMELINES,
   { id: "ub-11", title: "UB-11 · World pieces", draw: ub11 },
   { id: "ub-12", title: "UB-12 · Replay tab", draw: ub12 },
+  { id: "ub-13", title: "UB-13 · Guide and tour", draw: ub13 },
   { id: "ub-15", title: "UB-15 · Decision card", draw: (col) => drawDecisionCard(col, cell) },
 ];
 BLOCKS.push(EDITOR_TOOLS);
