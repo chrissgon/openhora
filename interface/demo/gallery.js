@@ -14,6 +14,7 @@ import { ub04 } from "./gallery-left_list.js";
 import { ub06 } from "./gallery-toasts.js";
 import { ub07 } from "./gallery-follow_bar.js";
 import { FORMS_DIALOGS_BLOCK } from "./gallery-forms_dialogs.js";
+import { TABLES_TIMELINES } from "./gallery-tables_timelines.js";
 import { ub11 } from "./gallery-world_pieces.js";
 import { ub12 } from "./gallery-replay_tab.js";
 import { drawDecisionCard } from "./gallery-decision_card.js";
@@ -283,6 +284,7 @@ const BLOCKS = [
   { id: "ub-06", title: "UB-06 · Toasts", draw: ub06 },
   { id: "ub-07", title: "UB-07 · Follow bar", draw: ub07 },
   FORMS_DIALOGS_BLOCK,
+  TABLES_TIMELINES,
   { id: "ub-11", title: "UB-11 · World pieces", draw: ub11 },
   { id: "ub-12", title: "UB-12 · Replay tab", draw: ub12 },
   { id: "ub-15", title: "UB-15 · Decision card", draw: (col) => drawDecisionCard(col, cell) },

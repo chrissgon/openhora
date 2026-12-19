@@ -11,6 +11,7 @@ export const ICONS = Object.freeze([
   "circle-x",
   "circle-check", "eye", "message-circle", "search",
   "trash-2",   // UB-09 (its search is listed above)
+  "calendar", "circle", "power",   // UB-10 (its circle-check, circle-x and search are listed above)
   "pause", "play", "radio", "skip-back", "skip-forward", "users",
   "arrow-left", "arrow-right", "rotate-ccw", "upload",
 ]);

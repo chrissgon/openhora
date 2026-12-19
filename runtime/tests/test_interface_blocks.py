@@ -80,6 +80,13 @@ EXPECTED_STATES += [   # UB-09 forms and dialogs (its own list: test_interface_b
     "ub-09/consent", "ub-09/consent-auto", "ub-09/phone-sheet", "ub-09/phone-sheet-refused", "ub-09/phone-dialog",
     "ub-09/token-macos", "ub-09/token-macos-copied", "ub-09/token-other-systems", "ub-09/token-lan", "ub-09/token-steps",
 ]
+EXPECTED_STATES += [f"ub-10/{s}" for s in (  # UB-10: board 10, then board 10b
+    "costs", "cell-kinds", "loading", "empty", "refused-range", "read-failed", "no-first-load", "live-missing", "tip-hover", "tip-focus", "hover-focus",
+    "pager-first", "pager-middle", "pager-last", "per-page-focus", "per-page-open", "pager-focus", "pager-busy",
+    "tip-above-short", "tip-above-long", "tip-below-long", "tip-below-short", "tip-ground", "dates-default", "dates-range", "dates-focus", "dates-disabled", "dates-refused",
+    "cal-start", "cal-one-row", "cal-rows", "cal-single", "cal-november", "cal-december", "cal-preset-hover", "phone-costs", "phone-holders", "phone-timeline",
+    "skills", "senders", "proof-checks", "skills-empty", "interpreter-off", "skills-error", "holders", "phones-empty", "connections-error",
+    "steps", "timeline-states", "markers", "waits-on", "entries", "line", "head-line", "body-lines")]
 # UB-11 world pieces: its own list is test_interface_blocks_world_pieces.STATES
 EXPECTED_STATES += [
     "ub-11/fig-working", "ub-11/fig-type-frames", "ub-11/fig-wait-stages", "ub-11/fig-failed", "ub-11/fig-walk-frames", "ub-11/fig-owl-wing", "ub-11/fig-waiting",
