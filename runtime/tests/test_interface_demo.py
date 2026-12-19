@@ -49,27 +49,26 @@ def built(tmp_path_factory) -> Path:
 
 
 def js_files(root: Path, skip=()):
-    """The .js files under `root` except those under a skipped folder: each skip is the first parts of a path, such as ("vendor", "three")."""
+    """The .js files under `root` except those under a skipped folder: each skip is the first parts of a path, such as ("vendor",)."""
     return [p for p in sorted(root.rglob("*.js")) if not any(p.relative_to(root).parts[:len(prefix)] == prefix for prefix in skip)]
 
 
 # --- the built page makes no network call ---------------------------------------------------------------------------------------------
 
-THREE = ("vendor", "three")      # the one exemption of the scan, by path (the reason is in the first test below)
 NETWORK = re.compile(r"\bfetch\(|XMLHttpRequest|\bWebSocket\b|\bEventSource\b|sendBeacon|\bnew\s+Request\b|https?://|\bimport\(\s*[^\s\"'`]")
 
 
 def test_the_built_tree_holds_no_network_call_and_its_transport_is_the_demos(built):
-    # vendor/three/ is the one exception, by path: the 3D library carries loaders (file, image) that call the network and `http://` namespace
-    # names; the page loads no model, texture or file with it (the scene is built in code), and the browser's request log in the package's
-    # report shows the page asking for nothing but its own files. Every other JS file, the page's own and the demo's, holds none of these.
+    # Every JS file of the built tree, the page's own, the vendored library's and the demo's, holds none of these (the 3D library that was the one
+    # exception, vendor/three/, left with the old page at the switch, X-1).
+    assert not (built / "vendor" / "three").exists(), "the built tree carries no 3D library"
     offenders = []
-    for path in js_files(built, skip=(THREE,)):
+    for path in js_files(built):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if NETWORK.search(line):
                 offenders.append(f"{path.relative_to(built)}:{number}: {line.strip()[:80]}")
     # the same for the built page's styles and documents: no absolute URL, but the SVG namespace name that the vendored library's own data URIs hold
-    for path in sorted(p for p in built.rglob("*") if p.suffix in (".css", ".html") and p.relative_to(built).parts[:len(THREE)] != THREE):
+    for path in sorted(p for p in built.rglob("*") if p.suffix in (".css", ".html")):
         text = path.read_text(encoding="utf-8")
         found = re.findall(r"https?:[^\s'\"]*", text)
         allowed = path.relative_to(built).parts[:2] == ("vendor", "perfectui") and all(f == "http://www.w3.org/2000/svg" for f in found)
@@ -80,7 +79,8 @@ def test_the_built_tree_holds_no_network_call_and_its_transport_is_the_demos(bui
     # the page's policy stays default-src 'self': no inline script, no inline style, no handler attribute in the page
     page = (built / "index.html").read_text(encoding="utf-8")
     assert not re.search(r"<script(?![^>]*\ssrc=)", page) and "style=" not in page and not re.search(r"\son[a-z]+=", page)
-    assert page.index("./demo/boot.js") < page.index("./js/main.js"), "boot.js runs before main.js"
+    assert page.index("./demo/boot.js") < page.index("./js/app/main.js"), "boot.js runs before the shell (js/app/main.js)"
+    assert page.index('href="./css/screens.css"') < page.index('href="./demo/demo.css"'), "the demo's sheet follows the page's last one"
     assert '<link rel="stylesheet" href="./demo/demo.css">' in page
 
 
@@ -222,7 +222,7 @@ def test_the_build_script_prints_its_sizes_refuses_a_full_folder_and_replaces_on
     done = subprocess.run([sys.executable, str(REPO / "scripts" / "build_demo.py"), "--out", str(out)], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
     report = json.loads(done.stdout)
-    assert report["total_bytes"] > report["vendor_three_bytes"] > 1_000_000 and report["files"] > 100 and report["out"] == str(out.resolve())
+    assert set(report) == {"out", "files", "total_bytes"} and report["total_bytes"] > 1_000_000 and report["files"] > 100 and report["out"] == str(out.resolve())
     again = subprocess.run([sys.executable, str(REPO / "scripts" / "build_demo.py"), "--out", str(out)], capture_output=True, text=True, timeout=60)
     assert again.returncode == 1 and "not empty" in again.stderr and again.stdout == ""
     assert subprocess.run([sys.executable, str(REPO / "scripts" / "build_demo.py"), "--out", str(out), "--replace"], capture_output=True, text=True, timeout=60).returncode == 0

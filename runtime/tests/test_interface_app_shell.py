@@ -1,4 +1,5 @@
-"""Tests of the new page's shell (package B-1 of the new interface): `interface/app.html`, `interface/js/app/main.js`, the registry of mounts
+"""Tests of the new page's shell (package B-1 of the new interface): `interface/index.html` (built beside the old page as `app.html`, and
+renamed at the switch, X-1), `interface/js/app/main.js`, the registry of mounts
 (`interface/js/app/mount/index.js`) with the stubs it imports, and the entry gate's mount (`interface/js/app/mount/entry.js`).
 
 The page's document is read as text: its stylesheets in the cascade's order, one module script and nothing inline. The modules of `js/app/` are read
@@ -6,8 +7,8 @@ as text for what the policy forbids. Then the shell runs under Node over the kit
 with a fake window and a fake client that answers from the demo fixtures (`interface/demo/fixtures/`, the real operations' answers): it asks the token
 while it holds none, draws the city frame with its chrome from the project list, draws the service unreachable, a 401, a project not accepted and an
 unknown project as the plan's section 3.5 says, switches to the phone layout at 899 px, and closes one layer per press of Escape. The names and ids a
-case checks are read from the fixture files, never typed (the plan's section 6, rule 3b). Last, the real service serves `/app.html` with the page's
-policy, and every module the shell imports.
+case checks are read from the fixture files, never typed (the plan's section 6, rule 3b). Last, the real service serves the page at `/` and
+`/index.html` with the page's policy, and every module the shell imports.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_shell.py
 """
@@ -21,7 +22,7 @@ import pytest
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
-APP = INTERFACE / "app.html"
+APP = INTERFACE / "index.html"      # the page (X-1 renamed app.html)
 JS_APP = INTERFACE / "js" / "app"
 MOUNTS = JS_APP / "mount"
 FIXTURES = INTERFACE / "demo" / "fixtures"
@@ -467,9 +468,11 @@ def served(tmp_path_factory):
 
 def test_the_service_serves_the_new_page_with_the_policy_and_every_module_it_imports(served):
     from test_service_office_page import POLICY, get
-    status, headers, body = get(served, "/app.html")
-    assert status == 200 and headers["content-security-policy"] == POLICY and headers["content-type"].startswith("text/html")
-    assert body == APP.read_bytes()
+    for page in ("/", "/index.html"):
+        status, headers, body = get(served, page)
+        assert status == 200 and headers["content-security-policy"] == POLICY and headers["content-type"].startswith("text/html"), page
+        assert body == APP.read_bytes(), f"{page} is the new page"
+    assert get(served, "/app.html")[0] == 404, "the page was renamed at the switch: no second copy of it is served"
     seen, todo = set(), ["js/app/main.js"]
     while todo:
         path = todo.pop()

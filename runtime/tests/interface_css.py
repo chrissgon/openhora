@@ -1,8 +1,8 @@
 """The page's own stylesheets, read the way the browser reads them (R4-S).
 
 The page links `interface/css/*.css` from index.html, in an order: the order is the cascade. A test that looks at "the stylesheet" reads all of them
-in that order, through `interface_css()`; a test of one screen can read one file with `css_file("lobby")`. `stylesheets()` is the same text with the
-`read_text` of a Path, for a module that keeps a `CSS` constant. `scene.css` and the library's stylesheet are not part of it: they have their own tests.
+in that order, through `interface_css()`; a test of one sheet can read one file with `css_file("blocks")`. `stylesheets()` is the same text with the
+`read_text` of a Path, for a module that keeps a `CSS` constant. The library's stylesheet is not part of it: it has its own tests.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def interface_css() -> str:
 
 
 def css_file(name: str) -> str:
-    """The text of one stylesheet by its name without the extension (`css_file("lobby")`)."""
+    """The text of one stylesheet by its name without the extension (`css_file("blocks")`)."""
     return (INTERFACE / "css" / f"{name}.css").read_text(encoding="utf-8")
 
 

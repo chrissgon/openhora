@@ -12,11 +12,11 @@ What it does, with the standard library only (no minifier, no package install):
   3. overwrites <dir>/js/transport.js (the browser's own request function) with interface/demo/transport.js, which answers every
      request of the client from memory, so that nothing in the copy can reach a network;
   4. adds demo/demo.css and demo/boot.js to <dir>/index.html (a module script, no inline script: the page's policy stays
-     `default-src 'self'`). boot.js runs before js/main.js.
+     `default-src 'self'`). boot.js runs before js/app/main.js.
 Every URL in the copy is relative, so the folder can be served from any path, as static files: `python3 -m http.server`.
 The interface the service serves is not changed by this: it never serves demo/ (runtime/service.py), and its js/transport.js is the real one.
 
-Prints one JSON line to stdout: {"out", "files", "total_bytes", "vendor_three_bytes"}. Diagnostics go to stderr.
+Prints one JSON line to stdout: {"out", "files", "total_bytes"}. Diagnostics go to stderr.
 Exit codes: 0 built, 1 the build failed (the output folder is not usable), 2 usage error.
 """
 from __future__ import annotations
@@ -32,9 +32,9 @@ SOURCE = REPO / "interface"
 MARKER = Path("demo") / "boot.js"
 SKIP_TOP = {"demo", "README.md"}
 SKIP_ANY = {"tests", "__pycache__", ".DS_Store"}
-STYLE_AFTER = '<link rel="stylesheet" href="./scene.css">'
+STYLE_AFTER = '<link rel="stylesheet" href="./css/screens.css">'      # the page's last stylesheet: the demo's own follows it
 STYLE_LINE = '<link rel="stylesheet" href="./demo/demo.css">'
-MAIN_LINE = '<script type="module" src="./js/main.js"></script>'
+MAIN_LINE = '<script type="module" src="./js/app/main.js"></script>'
 BOOT_LINE = '<script type="module" src="./demo/boot.js"></script>'
 
 
@@ -74,8 +74,7 @@ def build(out: Path, replace: bool = False) -> dict:
     copy_interface(out)
     shutil.copyfile(SOURCE / "demo" / "transport.js", out / "js" / "transport.js")
     patch_index(out)
-    return {"out": str(out), "files": sum(1 for p in out.rglob("*") if p.is_file()), "total_bytes": size_of(out),
-            "vendor_three_bytes": size_of(out / "vendor" / "three")}
+    return {"out": str(out), "files": sum(1 for p in out.rglob("*") if p.is_file()), "total_bytes": size_of(out)}
 
 
 def main(argv=None) -> int:

@@ -627,7 +627,7 @@ const clickDemo = async (sel) => {
   await page.mouseClick(x, y);
 };
 // The visitor takes over by clicking the ribbon's badge: nothing the autopilot does can open or move something over it, and it does nothing itself.
-const BADGE = ".wb-demo-ribbon .pui-badge";
+const BADGE = ".wb-blk-dm-ribbon .pui-badge";
 
 describe("interface: the tour frame", () => {
   const open = async (size = WIDTHS[0], mode = "light", opts = {}) => { await page.setup(size, mode, opts); await page.goto(base + "/interface"); };
@@ -665,11 +665,11 @@ describe("interface: the tour frame", () => {
     await page.eval(`${TOUR}.scrollIntoView({ block: "center" })`);
     await page.eval(`${TOUR}.querySelector("[data-tour-start]").click()`);
     assert.ok(await page.waitFor(`${TOUR}.dataset.state === "playing"`), `the tour did not reach "playing" (state ${await page.eval(`${TOUR}.dataset.state`)})`);
-    assert.ok(await page.waitFor(`!!${TOUR}.querySelector("iframe").contentDocument?.querySelector(".wb-demo-ribbon")`), "the demo did not draw");
+    assert.ok(await page.waitFor(`!!${TOUR}.querySelector("iframe").contentDocument?.querySelector(".wb-blk-dm-ribbon")`), "the demo did not draw");
     await clickDemo(BADGE);
     assert.ok(await page.waitFor(`${TOUR}.dataset.state === "takeover"`), "a visitor's click inside the demo did not put the frame in the takeover state");
     assert.equal(await page.eval(`!!${TOUR}.querySelector(".tour-takeover") || /story is paused|You have the controls/i.test(${TOUR}.textContent)`), false, "a take-over message appears after a click inside the demo");
-    await clickDemo(".wb-demo-ribbon button:last-child");
+    await clickDemo(".wb-blk-dm-ribbon button:last-child");
     assert.ok(await page.waitFor(`${TOUR}.dataset.state === "playing"`), "the demo's own Start over did not put the frame back to playing");
   });
 
@@ -761,7 +761,7 @@ describe("headers: every page and the tour run under the deploy's Content-Securi
     await page.eval(`window.__violations = []`);
     await page.eval(`${TOUR}.scrollIntoView({ block: "center" })`);
     await page.eval(`${TOUR}.querySelector("[data-tour-start]").click()`);
-    assert.ok(await page.waitFor(`!!${TOUR}.querySelector("iframe").contentDocument?.querySelector(".wb-demo-ribbon")`), "the demo did not draw under the policy");
+    assert.ok(await page.waitFor(`!!${TOUR}.querySelector("iframe").contentDocument?.querySelector(".wb-blk-dm-ribbon")`), "the demo did not draw under the policy");
     await new Promise((r) => setTimeout(r, 4000));
     assert.deepEqual(await page.eval("window.__violations.slice()"), [], "policy violations in the tour");
   });
@@ -778,7 +778,7 @@ describe("interface: the tour frame is scaled", () => {
     await page.eval(`${TOUR}.scrollIntoView({ block: "center" })`);
     await page.eval(`${TOUR}.querySelector("[data-tour-start]").click()`);
     assert.ok(await page.waitFor(`${TOUR}.dataset.state === "playing"`), `the tour did not reach "playing" at ${width} px`);
-    assert.ok(await page.waitFor(`!!${TOUR}.querySelector("iframe").contentDocument?.querySelector(".wb-demo-ribbon")`), `the demo did not draw at ${width} px`);
+    assert.ok(await page.waitFor(`!!${TOUR}.querySelector("iframe").contentDocument?.querySelector(".wb-blk-dm-ribbon")`), `the demo did not draw at ${width} px`);
   };
   const FRAME = `(() => { const fr = ${TOUR}.querySelector("iframe"), s = ${TOUR}.querySelector(".tour-screen"), r = fr.getBoundingClientRect(), d = fr.contentDocument.documentElement;
     return { w: fr.offsetWidth, h: fr.offsetHeight, vw: r.width, vh: r.height, left: r.left - s.getBoundingClientRect().left, top: r.top - s.getBoundingClientRect().top,
@@ -840,7 +840,7 @@ describe("interface: the tour frame is scaled", () => {
       const [hit] = await page.eval("window.__hits");
       assert.ok(hit, "the demo heard no pointer");
       near(hit[0], want[0], "the pointer's x in the demo's own pixels"); near(hit[1], want[1], "the pointer's y in the demo's own pixels");
-      await clickDemo(".wb-demo-ribbon button:last-child");
+      await clickDemo(".wb-blk-dm-ribbon button:last-child");
       assert.ok(await page.waitFor(`${TOUR}.dataset.state === "playing"`), "the demo's own Start over, clicked through the scale, did not play again");
     });
   }
@@ -850,7 +850,7 @@ describe("interface: the tour frame is scaled", () => {
     await page.eval(`${TOUR}.querySelector("iframe").contentWindow.focus()`);
     await page.key("Tab", "Tab", 9);
     assert.ok(await page.waitFor(`${TOUR}.dataset.state === "takeover"`), "a key inside the demo did not take over");
-    await page.eval(`${TOUR}.querySelector("iframe").contentDocument.querySelector(".wb-demo-ribbon button:last-child").focus()`);
+    await page.eval(`${TOUR}.querySelector("iframe").contentDocument.querySelector(".wb-blk-dm-ribbon button:last-child").focus()`);
     await page.key("Enter", "Enter", 13);
     assert.ok(await page.waitFor(`${TOUR}.dataset.state === "playing"`), "Enter on the demo's Start over did not play again");
   });
