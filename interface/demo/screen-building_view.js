@@ -1,5 +1,6 @@
 // @ts-check
-// SCREEN-3's frames on the screens page: the building view on a computer (s3-c) and a phone (s3-p), its four views (the list of projects open, the next
+// SCREEN-3's frames on the screens page: the building view on a computer (s3-c) and a phone (s3-p), its six states on a computer (loading, no area
+// agent, not accepted, the service unreachable, the canvas not available, an unknown project), its four views (the list of projects open, the next
 // project, the spend popover open, the list on its Places tab) and its eight holiday frames. The world is this screen's own building, painted by the art's
 // code (js/office/art/decor/): the page's placeholder backdrop is not used here. In the default frames the controls work in memory: the project switcher,
 // the next-project button and a project's header in the list draw that project's building (Northwind site or Harbor app), and the list's tabs and handle
@@ -9,12 +10,12 @@ import { buildingBackdrop, createScreen } from "../js/screens/building_view.js";
 import { outside } from "../js/office/art/decor/scenes.js";
 import { paintPiece } from "../js/office/art/decor/pieces.js";
 import { CHROME, agentLook } from "./screens-data.js";
-import { BY_PROJECT, HARBOR, HOLIDAYS, NORTHWIND, holidayWorld } from "./screen-building_view-data.js";
+import { BY_PROJECT, HARBOR, HOLIDAYS, NORTHWIND, STATES, holidayWorld } from "./screen-building_view-data.js";
 
 /** @typedef {import("../js/screens/building_view.js").BuildingModel} BuildingModel */
 /** @typedef {import("../js/screens/building_view.js").BuildingWorld} BuildingWorld */
 /** @typedef {import("../js/screens/building_view.js").BuildingPainter} BuildingPainter */
-/** @typedef {import("../js/screens/frame.js").FrameHandlers} FrameHandlers */
+/** @typedef {import("../js/screens/building_view.js").BuildingHandlers} BuildingHandlers */
 
 /** @type {Map<string, ReturnType<BuildingPainter>>} */
 const painted = new Map();
@@ -34,7 +35,7 @@ export function paintBuilding(dress) {
  * One frame of the screen, drawn with `model`.
  * @param {"desk" | "phone"} layout
  * @param {BuildingModel} model
- * @param {FrameHandlers} [handlers]
+ * @param {BuildingHandlers} [handlers]
  */
 function draw(layout, model, handlers = {}) {
   const world = /** @type {BuildingWorld} */ (model.world);
@@ -60,7 +61,7 @@ function liveFrame(layout, first, adapt = (m) => m) {
     screen.set(adapt(next));
   };
   const nextId = () => (current === NORTHWIND ? HARBOR : NORTHWIND).top.selected || "";
-  /** @type {FrameHandlers} */
+  /** @type {BuildingHandlers} */
   const handlers = {
     top: { onChoose: show, onSwap: () => show(nextId()) },
     list: { onProject: show },
@@ -83,11 +84,14 @@ export function frames() {
   const out = {
     "s3-c": { el: liveFrame("desk", NORTHWIND), caption: "1440 px, default" },
     "s3-p": { el: liveFrame("phone", NORTHWIND, onPhone), caption: "390 px, default" },
+  };
+  for (const [id, caption, model] of STATES) out[id] = { el: draw("desk", model).el, caption };
+  Object.assign(out, {
     "s3-c-projects": { el: draw("desk", { ...NORTHWIND, open: "projects" }, still).el, caption: "1440 px, the list of projects open" },
     "s3-c-next": { el: draw("desk", HARBOR).el, caption: "1440 px, the next project (Harbor app)" },
     "s3-c-spend": { el: draw("desk", { ...NORTHWIND, open: "spend" }, still).el, caption: "1440 px, the spend popover open" },
     "s3-c-places": { el: draw("desk", { ...NORTHWIND, list: { ...NORTHWIND.list, tab: "places" } }).el, caption: "1440 px, the list on its Places tab" },
-  };
+  });
   for (const [id, dress, name, costume] of HOLIDAYS) {
     out[id] = { el: draw("desk", { ...NORTHWIND, world: holidayWorld(dress, name, costume) }).el, caption: `1440 px · ${name}` };
   }

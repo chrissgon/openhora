@@ -1,6 +1,6 @@
 // @ts-check
 // The screens page: the 29 screens of the boards in order, each in its section "SCREEN-N · Name", its computer frame (1440 x 900) and its phone frame
-// (390 x 760) side by side, then its view frames and its holiday frames. Each screen's frames come from its demo module, ./screen-<slug>.js, loaded when the
+// (390 x 760) side by side, then its state frames, its view frames and its holiday frames. Each screen's frames come from its demo module, ./screen-<slug>.js, loaded when the
 // page opens; a module that exports no `frames` yet, or a screen with no module, is shown as "not built yet", so that a screen is added by writing its own
 // module and never by editing this file. A module that fails to load (a syntax error, a bad import) or to draw is shown as "could not be drawn". The world behind a screen is the backdrop this page passes: SCREEN-3's building (Northwind site in day light,
 // as the boards draw it behind every screen from SCREEN-4 on); a screen with a world of its own (the city, the entry gate) does not draw it. The page loads its own files and nothing that reaches the network; it is served by the demo build, never by the service.
@@ -16,14 +16,15 @@ import { NORTHWIND_WORLD } from "./screen-building_view-data.js";
 /** @typedef {{ el: HTMLElement, caption: string }} DrawnFrame */
 /** @typedef {(context: ScreenContext) => Record<string, DrawnFrame>} FramesOf */
 /** @typedef {{ frames?: FramesOf }} ScreenModule */
-/** @typedef {{ n: number, slug: string, name: string, frames: string[], views: string[], holidays: string[] }} ScreenEntry */
+/** @typedef {{ n: number, slug: string, name: string, frames: string[], states?: string[], views: string[], holidays: string[] }} ScreenEntry */
 
-/** The screens of the index board, in order: the two frames of each, then its view frames and its holiday frames. */
+/** The screens of the index board, in order: the two frames of each, then its state frames (a screen that draws its states as frames), its view frames and
+ * its holiday frames. */
 /** @type {ReadonlyArray<ScreenEntry>} */
 export const SCREENS = Object.freeze([
   { n: 1, slug: "entry_gate", name: "Entry gate", frames: ["s1-c", "s1-p"], views: [], holidays: [] },
   { n: 2, slug: "city_view", name: "City view", frames: ["s2-c", "s2-p"], views: [], holidays: [] },
-  { n: 3, slug: "building_view", name: "Building view, the main screen", frames: ["s3-c", "s3-p"], views: ["s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places"], holidays: ["s3-c-christmas", "s3-c-halloween", "s3-c-carnival", "s3-c-junina", "s3-c-spring", "s3-c-summer", "s3-c-autumn", "s3-c-winter"] },
+  { n: 3, slug: "building_view", name: "Building view, the main screen", frames: ["s3-c", "s3-p"], states: ["s3-c-loading", "s3-c-empty", "s3-c-not-accepted", "s3-c-unreachable", "s3-c-no-canvas", "s3-c-unknown"], views: ["s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places"], holidays: ["s3-c-christmas", "s3-c-halloween", "s3-c-carnival", "s3-c-junina", "s3-c-spring", "s3-c-summer", "s3-c-autumn", "s3-c-winter"] },
   { n: 4, slug: "agent_drawer", name: "Agent drawer", frames: ["s4-c", "s4-p"], views: ["s4-c-chat", "s4-p-chat"], holidays: [] },
   { n: 5, slug: "decision_card", name: "Decision card", frames: ["s5-c", "s5-p"], views: [], holidays: [] },
   { n: 6, slug: "activity_feed", name: "Activity feed, the bottom panel's Feed tab opened", frames: ["s6-c", "s6-p"], views: [], holidays: [] },
@@ -182,11 +183,12 @@ export function buildScreens(root, { load = loadScreen, backdrop = worldBackdrop
   const pending = SCREENS.map((screen) => {
     /** @type {Map<string, ReturnType<typeof slot>>} */
     const slots = new Map();
-    for (const id of [...screen.frames, ...screen.views, ...screen.holidays]) slots.set(id, slot(id));
+    const states = screen.states || [];
+    for (const id of [...screen.frames, ...states, ...screen.views, ...screen.holidays]) slots.set(id, slot(id));
     const pick = (/** @type {string[]} */ ids) => ids.map((id) => /** @type {ReturnType<typeof slot>} */ (slots.get(id)));
     root.append(h("section", { class: "wb-spg-screen", id: sectionId(screen.n), "data-slug": screen.slug },
       h("h2", { text: `SCREEN-${screen.n} · ${screen.name}` }),
-      group("", pick(screen.frames)), group("Views", pick(screen.views)), group("Holidays", pick(screen.holidays))));
+      group("", pick(screen.frames)), group("States", pick(states)), group("Views", pick(screen.views)), group("Holidays", pick(screen.holidays))));
     // a screen with no module is not built yet; a module that is listed and fails to load is a failure, shown as one
     return load(screen.slug).then((module) => fill(slots, module, backdrop), (error) => fill(slots, null, backdrop, screen.slug in LOADERS ? error : undefined));
   });

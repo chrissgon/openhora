@@ -1,7 +1,8 @@
 // @ts-check
 // The fictional data of SCREEN-3's frames that the shared chrome (screens-data.js) does not hold: the building of Northwind site as the boards' camera
 // shows it (the break room and Marketing, Bruno at the board raising his hand), the next project (Harbor app: Ada and Clara, no tracked request, a review
-// waiting), and the words the holiday frames give the art the port lacks. Every name is made up; nothing is fetched.
+// waiting), the words the holiday frames give the art the port lacks, and the models of the building's states (loading, no area agent, not accepted, the
+// service unreachable, the canvas not available, an unknown project). Every name is made up; nothing is fetched.
 
 import { CHROME, PROJECT, PROJECTS, agentLook } from "./screens-data.js";
 
@@ -148,3 +149,67 @@ export const HARBOR = {
 /** The project a choice leads to, by id: the two the boards draw. */
 /** @type {Record<string, BuildingModel>} */
 export const BY_PROJECT = { [PROJECT.id]: NORTHWIND, [HARBOR_ID]: HARBOR };
+
+/** The command the service gives with its 412 for Northwind site (the `next` of the refusal). */
+export const ACCEPT_COMMAND = `openhora accept-config --project ${PROJECT.id}`;
+
+/**
+ * Northwind site with no area agent: the corridor, the Reception, the Archive, the control room and the break room alone, the Reception's agent, and a
+ * dashed marker where each area room would stand (Marketing's place on the art, and the floors above). The art of this state is not exported yet: the
+ * building shown is the full one, and a caption says so.
+ * @type {BuildingWorld}
+ */
+export const EMPTY_WORLD = {
+  project: PROJECT.name, dress: null, scale: 2, camera: CAMERA, setting: "important",
+  notes: [{ ...ABOVE, text: "The building with no area rooms: art not exported yet; the building shown is the full one" }],
+  markers: [{ x: 720, y: 60 }, { x: 440, y: -120 }, { x: 640, y: -120 }],
+  rooms: [
+    { id: "reception", name: "Reception", agents: 1, at: null },
+    { id: "archive", name: "Archive", agents: 0, at: null },
+    { id: "control", name: "Control room", agents: 0, at: null },
+    { id: "break-room", name: "Break room", agents: 0, opens: false, at: BREAK_ROOM },
+  ],
+  figures: [{ id: "reception", name: "Reception", state: "idle", room: "Reception" }],
+};
+
+/** No tracked request: the follow bar is hidden. */
+const NO_FOLLOW = { request: null, open: 0, steps: [], now: [] };
+/** No toast. */
+const NO_TOAST = { ...CHROME.toasts, items: [] };
+
+/** The building's states, each as the frame the screens page draws: its id, its caption and its model. */
+/** @type {ReadonlyArray<readonly [string, string, BuildingModel]>} */
+export const STATES = [
+  ["s3-c-loading", "1440 px, loading", {
+    ...CHROME, state: "loading", world: NORTHWIND_WORLD, open: null, follow: NO_FOLLOW, toasts: NO_TOAST,
+    top: { ...CHROME.top, inbox: { state: "loading", count: 0 } },
+    list: { ...CHROME.list, state: "loading" },
+    rail: { project: PROJECT.name, agents: null, selected: null },
+    panel: { ...CHROME.panel, newCount: 0, feed: { ...CHROME.panel.feed, state: "loading", lines: [] } },
+  }],
+  ["s3-c-empty", "1440 px, empty: no area agent", {
+    ...CHROME, state: "empty", world: EMPTY_WORLD, open: null, follow: NO_FOLLOW, toasts: NO_TOAST,
+    top: { ...CHROME.top, inbox: { state: "ready", count: 0 } },
+    list: {
+      ...CHROME.list, counters: { rooms: 4, agents: 1, working: 0 },
+      projects: [
+        { ...CHROME.list.projects[0], areas: [{ name: "Reception", agents: [{ name: "Reception", state: "idle", reception: true, runs: 0, cap: 4 }] }] },
+        PROJECTS[1], PROJECTS[2],
+      ],
+    },
+    rail: { project: PROJECT.name, selected: null, agents: [{ id: "reception", room: "reception", state: "idle" }] },
+    panel: { ...CHROME.panel, newCount: 0, feed: { ...CHROME.panel.feed, lines: [] } },
+  }],
+  ["s3-c-not-accepted", "1440 px, not accepted", {
+    ...NORTHWIND, state: "not-accepted", command: ACCEPT_COMMAND, controls: { canEdit: false },
+    world: { ...NORTHWIND_WORLD, figures: NORTHWIND_WORLD.figures.map((figure) => ({ ...figure, state: /** @type {const} */ ("not-accepted") })) },
+    rail: { ...CHROME.rail, accepted: false },
+    panel: { ...CHROME.panel, feed: { ...CHROME.panel.feed, notAccepted: { command: ACCEPT_COMMAND } } },
+  }],
+  ["s3-c-unreachable", "1440 px, error: the service unreachable", { ...NORTHWIND, state: "unreachable" }],
+  ["s3-c-no-canvas", "1440 px, error: canvas not available", { ...NORTHWIND, state: "no-canvas" }],
+  ["s3-c-unknown", "1440 px, unknown project", {
+    ...CHROME, state: "unknown-project", world: NORTHWIND_WORLD, open: null, follow: NO_FOLLOW, controls: { canEdit: false },
+    top: { ...CHROME.top, selected: null },
+  }],
+];
