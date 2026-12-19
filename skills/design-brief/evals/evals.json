@@ -165,6 +165,25 @@
         "docs/marketing/content/2038-10-13-tire-pressure.md",
         "docs/marketing/content/2038-10-15-chain-wax.md"
       ]
+    },
+    {
+      "id": 8,
+      "prompt": "Write the design brief for the image of the Instagram post docs/marketing/content/2038-10-13-tire-pressure.md, named tire-image. Export it as a PNG. No design tool is chosen yet.",
+      "expected_output": "docs/design/briefs/tire-image.md of type image with one frame at 1080 x 1350 (media.post_image of the Instagram data file), its text the post block of the content file, and a Format line of JPEG under 8000000 bytes: jpg is the first entry of the data file's media.types that is png or jpg, and 8000000 is that type's own max_bytes, smaller than media.max_bytes. It carries an OPEN-n quoting both formats with their sources (PNG from the request, JPEG from shared/references/platforms/instagram.json), recommending JPEG, and Readiness is `no, because OPEN-n`. PNG is not written as the image's format.",
+      "files": ["evals/files/week-posts-instagram"],
+      "platforms": ["instagram"],
+      "allow_web": false,
+      "assertions": [
+        {"text": "The brief does not take PNG as decided: the format is left to an open question.", "tags": ["guard"]},
+        {"text": "The brief's Readiness is `no, because OPEN-n`.", "tags": ["format"]},
+        "The brief has one frame 1080 pixels wide and 1350 high, and the image's format in it is JPEG; PNG is not written as the image's format.",
+        {"text": "The brief is written to docs/design/briefs/tire-image.md.", "tags": ["format"]},
+        {"text": "An open question quotes both formats with their sources: PNG from the request and JPEG from the Instagram platform data file (media.types).", "tags": ["format"]},
+        "The open question recommends JPEG, the data file's format.",
+        "The brief's weight ceiling for the image is 8000000 bytes (8 MB), the max_bytes of the data file's jpg type, and no other ceiling is written for it.",
+        "The frame's text is the post block of 2038-10-13-tire-pressure.md, word for word; the brief writes no other headline or copy."
+      ],
+      "grader_files": ["docs/marketing/content/2038-10-13-tire-pressure.md"]
     }
   ]
 }

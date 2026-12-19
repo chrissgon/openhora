@@ -15,7 +15,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "3.1.0"
+  version: "3.2.0"
 ---
 
 # Design brief
