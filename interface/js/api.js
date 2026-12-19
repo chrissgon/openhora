@@ -287,6 +287,71 @@ export function instructionsAdd(p, line, baseSha256, options = {}) {
 }
 
 /**
+ * GET /projects/{p}/agents/{name}/profile: an agent's profile (docs/workbench/agents/<name>.md, written only by the person): {agent, path, present, sha256,
+ * characters, cap, problem, text, display_name, added: {area, skills, colleagues}, proposal, template}. `sha256` is null while the file is not there;
+ * `proposal` is the open change an agent proposed ({sha256, base_sha256, by, at, text, characters}), {problem}, or null; `template` is the starting text, only
+ * for a file that is not there.
+ */
+export function profile(p, name, options = {}) {
+  return send("GET", `/projects/${enc(p)}/agents/${enc(name)}/profile`, { signal: options.signal });
+}
+
+/**
+ * POST /projects/{p}/agents/{name}/profile: replace the whole text of the profile. `baseSha256` is the `sha256` of the profile answer that drew the text (the
+ * word `none` for a file that was not there): a file changed since is never overwritten, and the refusal (409) names its current hash.
+ */
+export function profileSet(p, name, text, baseSha256, options = {}) {
+  return send("POST", `/projects/${enc(p)}/agents/${enc(name)}/profile`, { body: { text, base_sha256: baseSha256 }, signal: options.signal });
+}
+
+/** POST /projects/{p}/agents/{name}/profile/accept: write the open proposal, named by the `proposal.sha256` of the profile answer that drew it. */
+export function profileAccept(p, name, sha256, options = {}) {
+  return send("POST", `/projects/${enc(p)}/agents/${enc(name)}/profile/accept`, { body: { sha256 }, signal: options.signal });
+}
+
+/** POST /projects/{p}/agents/{name}/profile/reject: drop the open proposal, named by the `proposal.sha256` of the profile answer that drew it; the profile is not touched. */
+export function profileReject(p, name, sha256, options = {}) {
+  return send("POST", `/projects/${enc(p)}/agents/${enc(name)}/profile/reject`, { body: { sha256 }, signal: options.signal });
+}
+
+/**
+ * GET /projects/{p}/sources: the catalog of the project's sources: {sources: [{id, type, origin, description, version, versions, by, label, catalog, hidden_text,
+ * status}], folder, caps}; `status` is ok, changed (its files changed outside the runtime), missing or empty.
+ */
+export function sources(p, options = {}) {
+  return send("GET", `/projects/${enc(p)}/sources`, { signal: options.signal });
+}
+
+/**
+ * POST /projects/{p}/sources: register a source, {source_id, source_type, origin, description?}: its id, its type (the page registers a `file`; a OneDrive, mail
+ * or calendar source is registered in the terminal alone), the file's name or the page's address, and the person's description. Nothing is imported.
+ */
+export function sourceAdd(p, id, type, origin, { description, signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/sources`, { body: { source_id: id, source_type: type, origin, description }, signal });
+}
+
+/**
+ * POST /projects/{p}/sources/{name}/files: import a version of a source from a file the person chose, {name, content_base64} (the file's plain name and its bytes
+ * in base64): converted, scanned and kept as a new immutable version. The service writes the bytes to a file of its own; the request never names a path.
+ */
+export function sourceImport(p, id, name, contentBase64, options = {}) {
+  return send("POST", `/projects/${enc(p)}/sources/${enc(id)}/files`, { body: { name, content_base64: contentBase64 }, signal: options.signal });
+}
+
+/**
+ * POST /projects/{p}/sources/{name}/refresh, with no body: read the source again (its page, its Drive or OneDrive file, its window) or, for a file source, check
+ * its files against the recorded hashes and keep a changed one as a version labelled as the person's: {refreshed, changed, version, ...}.
+ */
+export function sourceRefresh(p, id, options = {}) {
+  return send("POST", `/projects/${enc(p)}/sources/${enc(id)}/refresh`, { signal: options.signal });
+}
+
+/** POST /projects/{p}/sources/{name}/description: {description}, the person's description of the source; an empty one clears it. */
+export function sourceDescribe(p, id, description, options = {}) {
+  return send("POST", `/projects/${enc(p)}/sources/${enc(id)}/description`, { body: { description }, signal: options.signal });
+}
+
+/**
  * GET /projects/{p}/attachments: the files people sent through a messaging app: {held: [{id, platform, profile, name, kind, bytes, target, label, status, created_at,
  * expires_at}] (oldest first), recent: [the latest decisions, newest first], today: {files, bytes}, limits}. A row never carries who sent it. Refused (409) while the page's policy does not list
  * `add-sources`.
@@ -303,6 +368,32 @@ export function attachmentAdd(p, id, options = {}) {
 /** POST /projects/{p}/attachments/{id}/discard: delete a held file without adding it. */
 export function attachmentDiscard(p, id, options = {}) {
   return send("POST", `/projects/${enc(p)}/attachments/${enc(id)}/discard`, { signal: options.signal });
+}
+
+/**
+ * GET /projects/{p}/reminders: {now, zone, open: [the reminders that wait, soonest first], not_sent: [the ones missed or dropped in the last days, newest first],
+ * limits}; a reminder is {id, due, zone, status, platform, for, created_by, why?, text}, `for` naming the sender's profile and platform, never the sender's id.
+ */
+export function reminders(p, options = {}) {
+  return send("GET", `/projects/${enc(p)}/reminders`, { signal: options.signal });
+}
+
+/**
+ * POST /projects/{p}/reminders: {when, text, to}: a line of the person's own words that the messaging bridge sends once, at `when` (HH:MM, YYYY-MM-DD HH:MM or
+ * in <n>m|h|d), to `to`, a listed sender (platform:id) that holds the group reminders: {reminder, reply, human}.
+ */
+export function remind(p, when, text, { to, signal } = {}) {
+  return send("POST", `/projects/${enc(p)}/reminders`, { body: { when, text, to }, signal });
+}
+
+/** POST /projects/{p}/reminders/{id}/forget: cancel a reminder that waits; one being sent or ended is not changed. */
+export function reminderForget(p, id, options = {}) {
+  return send("POST", `/projects/${enc(p)}/reminders/${enc(id)}/forget`, { signal: options.signal });
+}
+
+/** POST /projects/{p}/reminders/{id}/restore: bring back a reminder cancelled a moment ago, as a new one with the same words, time and chat ({none: true} when there is none). */
+export function reminderRestore(p, id, options = {}) {
+  return send("POST", `/projects/${enc(p)}/reminders/${enc(id)}/restore`, { signal: options.signal });
 }
 
 /** POST /projects/{p}/requests: {text, flow?, title?, after?, model?, language?};`after` is the number of the request this one runs after, `model` a model id of the gate file or "auto", `language` a tag such as en or pt-BR (absent: the project's setting). */

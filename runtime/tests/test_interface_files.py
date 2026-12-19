@@ -141,7 +141,8 @@ def references(path: Path, text: str):
         out += [("css import", m.group(1)) for m in re.finditer(r'@import\s+(?:url\()?\s*["\']?([^"\')\s;]+)', text)]
         out += [("css url", m.group(1)) for m in re.finditer(r'url\(\s*["\']?([^"\')]+)', text)]
     if path.suffix == ".js":
-        out += [("js import", m.group(1)) for m in re.finditer(r'\bimport\s*(?:[^"\';()]*?\sfrom\s*)?["\']([^"\']+)["\']', text)]
+        # an import statement never follows a hyphen: the operation name "source-import" in a string (permissions.js) is not one
+        out += [("js import", m.group(1)) for m in re.finditer(r'(?<!-)\bimport\s*(?:[^"\';()]*?\sfrom\s*)?["\']([^"\']+)["\']', text)]
         out += [("js export from", m.group(1)) for m in re.finditer(r'\bexport\s[^"\';]*?\sfrom\s*["\']([^"\']+)["\']', text)]
         out += [("js dynamic import", m.group(1)) for m in re.finditer(r'\bimport\(\s*["\']([^"\']+)["\']', text)]
         out += [("js fetch", m.group(1)) for m in re.finditer(r'\bfetch\(\s*["\'`]([^"\'`]+)', text)]

@@ -59,6 +59,16 @@ export const OPS = Object.freeze({
   verdict: "verdict",
   say: "say",
   giveConsent: "give-consent",
+  profileSet: "profile-set",
+  profileAccept: "profile-accept",
+  profileReject: "profile-reject",
+  sourceAdd: "source-add",
+  sourceImport: "source-import",
+  sourceRefresh: "source-refresh",
+  sourceDescribe: "source-describe",
+  remind: "remind",
+  reminderForget: "reminder-forget",
+  reminderRestore: "reminder-restore",
 });
 
 /** The write functions of api.js that are never withheld, or that the page has no control for, each with its reason. */

@@ -1,0 +1,35 @@
+{
+  "now": "2026-10-01 09:00",
+  "zone": "UTC",
+  "open": [
+    {
+      "id": 1,
+      "due": "2026-10-01 11:00",
+      "zone": "UTC",
+      "status": "open",
+      "platform": "telegram",
+      "for": "staff on telegram",
+      "created_by": "page",
+      "text": "Call the supplier about the spring order."
+    }
+  ],
+  "not_sent": [
+    {
+      "id": 2,
+      "due": "2026-10-01 09:00",
+      "zone": "UTC",
+      "status": "missed",
+      "platform": "telegram",
+      "for": "staff on telegram",
+      "created_by": "page",
+      "why": "late",
+      "text": "Send the new price list to the shop."
+    }
+  ],
+  "limits": {
+    "open": 100,
+    "per_chat_per_day": 30,
+    "text_characters": 300,
+    "late_window_hours": 6
+  }
+}
