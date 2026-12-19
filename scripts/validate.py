@@ -1236,7 +1236,7 @@ def load_owner_table_script(report, root=ROOT):
 def load_layout(report, root=ROOT):
     """What the rules read in contracts/project-layout.md: {"vocabulary": set of placeholders, "slots":
     [(path, provided by)], "owned": set of artifact keys the table of owning skills gives an owner,
-    "earlier": [(reader, path)]}; None,
+    "earlier": [(reader, path)], "earlier_thin": [rows of that table with an empty or missing loop cell]}; None,
     with a note, when the contract is not in this tree."""
     path = os.path.join(root, LAYOUT)
     if not os.path.isfile(path):
@@ -1257,7 +1257,8 @@ def load_layout(report, root=ROOT):
             owned.add(artifact_key(m.group(1)))
     return {"vocabulary": None if vocabulary is None else {r[0] for r in vocabulary if PLACEHOLDER_RE.fullmatch(r[0])},
             "slots": [(r[0], r[1] if len(r) > 1 else "") for r in slots or []], "owned": owned,
-            "earlier": [(r[0], r[1]) for r in earlier or [] if len(r) > 1]}
+            "earlier": [(r[0], r[1]) for r in earlier or [] if len(r) > 1],
+            "earlier_thin": [r[0] + (" " + r[1] if len(r) > 1 else "") for r in earlier or [] if len(r) < 3 or not r[2]]}
 
 
 def cycles(edges):
@@ -1364,6 +1365,9 @@ def check_contract(skills, report, root=ROOT):
             report.warn(LAYOUT, f"slot {path}: {problem}", "contract-inputs")
 
     earlier = {(reader, artifact_key(path)) for reader, path in (layout["earlier"] if layout else [])}
+    for row in (layout["earlier_thin"] if layout else []):
+        report.warn(LAYOUT, f"row of \"Inputs from an earlier round\" ({row}): it needs a Reader, a Path and a non-empty "
+                    "\"The loop\" cell saying why the read is of an earlier round", "contract-earlier-round")
     reads = {(s["name"], artifact_key(path)) for s in skills for path in s["inputs"]}
     for reader, key in sorted(earlier - reads):
         report.warn(LAYOUT, f"input from an earlier round {key} of {reader}: {reader} does not list it in inputs: "

@@ -312,3 +312,23 @@ def test_a_row_of_the_earlier_round_table_whose_reader_does_not_read_the_path_is
     assert found(report, "contract-cycle") == [
         ("contracts/project-layout.md", "[contract-cycle] input from an earlier round docs/b.md of eng-a: eng-a does "
                                         "not list it in inputs: remove the row")]
+
+
+def test_a_real_loop_is_still_reported_when_the_earlier_round_table_has_rows(tmp_path):
+    skills = [skill("eng-a", inputs=["docs/b.md"], outputs=["docs/a.md"]),
+              skill("eng-b", inputs=["docs/a.md"], outputs=["docs/b.md"]),
+              skill("eng-c", inputs=["docs/d.md"], outputs=["docs/c.md"]),
+              skill("eng-d", inputs=["docs/c.md"], outputs=["docs/d.md"])]
+    assert found(check(tree(tmp_path, layout=EARLIER), skills), "contract-cycle") == [
+        ("skills", "[contract-cycle] the graph \"owner of a path -> skill that reads it\" has a cycle of 2 skills, "
+                   "so it gives no order: eng-c, eng-d")]
+
+
+def test_a_row_of_the_earlier_round_table_without_its_loop_is_a_warning(tmp_path):
+    layout = EARLIER.replace("| eng-a | `docs/b.md` | b's report of the last round feeds a's next plan |", "| eng-a | `docs/b.md` | |")
+    skills = [skill("eng-a", inputs=["docs/b.md"], outputs=["docs/a.md"]), skill("eng-b", outputs=["docs/b.md"])]
+    root = tree(tmp_path, layout=layout)
+    owner_table.write(skills, str(root))
+    report = validate.Report()
+    validate.check_contract(skills, report, root=str(root))
+    assert [w["rule"] for w in report.warnings] == ["contract-earlier-round"] and report.errors == []

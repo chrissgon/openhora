@@ -108,6 +108,11 @@ def test_a_scan_dated_after_the_planning_date_is_a_usage_error(tmp_path):
     assert code == 2 and out is None and "after the planning date" in err
 
 
+def test_a_scan_with_a_malformed_date_is_a_usage_error(tmp_path):
+    code, out, err = run(tmp_path, scan().replace("- Date: 2038-10-04", "- Date: last week"))
+    assert code == 2 and out is None and "is not a date" in err
+
+
 def test_a_scan_without_a_date_line_is_a_usage_error(tmp_path):
     code, out, err = run(tmp_path, scan().replace("- Date: 2038-10-04\n", ""))
     assert code == 2 and "no `- Date:` line" in err
