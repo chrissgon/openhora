@@ -39,9 +39,10 @@ def test_the_config_checks_only_the_office_with_strict_types_and_emits_nothing()
     options = config["compilerOptions"]
     assert options["allowJs"] is True and options["noEmit"] is True and options["strict"] is True and options["module"] == "es2022"
     assert config["include"] == ["../../interface/js/office/**/*.js", "../../interface/js/blocks/**/*.js", "../../interface/js/screens/**/*.js", "../../interface/demo/screens.js",
-                                 "../../interface/demo/screens-data.js", "../../interface/demo/screen-*.js"]  # the blocks (UB-00) and the screens are checked like the office modules
+                                 "../../interface/demo/screens-data.js", "../../interface/demo/screen-*.js",
+                                 "../../interface/js/app/**/*.js"]  # the blocks (UB-00), the screens and the app's own modules are checked like the office modules
     assert not (REPO / "interface" / "package.json").exists() and not (REPO / "package.json").exists() and not (REPO / "node_modules").exists(), "no package, no lock file, no modules"
-    for path in (REPO / "interface" / "js" / "office").rglob("*.js"):
+    for path in [*(REPO / "interface" / "js" / "office").rglob("*.js"), *(REPO / "interface" / "js" / "app").rglob("*.js")]:  # checkJs is off: a module without the pragma is not checked
         leading = []
         for line in path.read_text(encoding="utf-8").split("\n"):    # the compiler honours the pragma only among the leading comments
             if not (line.startswith("//") or not line.strip()):
