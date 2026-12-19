@@ -221,6 +221,11 @@ FORBIDDEN_IN_MODULES = (
     (r"\bindexedDB\b", "indexedDB"),
 )
 
+# The modules that may touch sessionStorage: the token's (js/token.js) and the five preferences' (js/app/prefs.js, world-layout NFR-9).
+PREFS = INTERFACE / "js" / "app" / "prefs.js"
+SESSION_STORAGE_MODULES = {INTERFACE / "js" / "token.js", PREFS}
+PREF_KEYS = ("openhora.pref.mode", "openhora.pref.bubbles", "openhora.pref.daylight", "openhora.pref.sound", "openhora.pref.seasons")
+
 
 def test_the_page_sets_no_inline_script_and_no_token_in_a_url_or_storage_other_than_session():
     html = (INTERFACE / "index.html").read_text(encoding="utf-8")
@@ -235,10 +240,21 @@ def test_the_page_sets_no_inline_script_and_no_token_in_a_url_or_storage_other_t
         text = path.read_text(encoding="utf-8")
         for pattern, name in FORBIDDEN_IN_MODULES:
             assert not re.search(pattern, text), f"{rel(path)} uses {name}"
-        if path.name != "token.js":
-            assert "sessionStorage" not in text, f"{rel(path)}: the token module is the only one that touches sessionStorage"
+        if path not in SESSION_STORAGE_MODULES:
+            assert "sessionStorage" not in text, f"{rel(path)}: only the token module and the preferences module touch sessionStorage"
     token = (INTERFACE / "js" / "token.js").read_text(encoding="utf-8")
     assert "sessionStorage" in token and "document.cookie" not in token
+    # NFR-9: besides the token, sessionStorage holds the five preferences of the settings popover, each under its own `openhora.pref.` key, and
+    # js/app/prefs.js is the one module that writes them. It names no other key, reads and writes only through its table of keys, and never the token.
+    prefs = PREFS.read_text(encoding="utf-8")
+    keys = re.findall(r"""["'`](openhora\.[^"'`]*|workbench\.[^"'`]*)["'`]""", prefs)
+    assert sorted(set(keys)) == sorted(PREF_KEYS) and all(key.startswith("openhora.pref.") for key in keys), \
+        f"{rel(PREFS)} names the keys {sorted(set(keys))}; NFR-9 allows it the five openhora.pref. keys only"
+    calls = re.findall(r"\.(?:getItem|setItem|removeItem|key)\(\s*([^,)]*)", prefs)
+    assert calls and all(re.fullmatch(r"KEYS(?:\.\w+|\[\w+\])", arg.strip()) for arg in calls), \
+        f"{rel(PREFS)} reaches sessionStorage only through its table of keys: {calls}"
+    assert not re.search(r"\bclear\(\)|token\.js|getToken|setToken|clearToken", re.sub(r"^\s*//.*$", "", prefs, flags=re.M)), \
+        f"{rel(PREFS)} never clears the storage and never touches the token"
     # Text of the service is put in the page as text: the builder never takes markup, and refuses a style or an event attribute.
     dom = (INTERFACE / "js" / "dom.js").read_text(encoding="utf-8")
     assert "textContent" in dom and "FORBIDDEN" in dom
