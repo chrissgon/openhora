@@ -95,6 +95,8 @@
 
 
 /* --- SCREEN-24 Setup guide --- */
+.wb-scr-24 { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
+.wb-scr-24 > * { width: 100%; height: 100%; }
 
 
 /* --- SCREEN-25 Guided tour --- */
