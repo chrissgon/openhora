@@ -12,6 +12,12 @@ import { CLEAN, MARKS } from "./screen-editor-data.js";
 /** @typedef {import("./screens-data.js").DesktopFrame} DesktopFrame */
 /** @typedef {import("./screens-data.js").PhoneFrame} PhoneFrame */
 
+/**
+ * The computer frame's caption. The grid stands where the board puts Engineering; the backdrop has no art for Engineering yet (its own note says so), so
+ * the grid falls on the Break room's floor, which the caption says.
+ */
+export const GRID_CAPTION = "1440 px, default; the grid stands where the board puts Engineering, whose art is not exported yet, so it falls on the Break room";
+
 /** @type {import("./screens.js").FramesOf} */
 export function frames({ backdrop }) {
   const desk = createScreen({ layout: "desk", backdrop, agentLook });
@@ -23,7 +29,7 @@ export function frames({ backdrop }) {
   phone.set({ editor: CLEAN, marks: MARKS });
 
   return {
-    "s23-c": { el: desk.el, caption: "1440 px, default" },
+    "s23-c": { el: desk.el, caption: GRID_CAPTION },
     "s23-p": { el: phone.el, caption: "390 px, default" },
   };
 }

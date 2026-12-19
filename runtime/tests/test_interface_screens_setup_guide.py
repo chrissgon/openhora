@@ -232,6 +232,75 @@ def test_on_the_phone_close_and_the_sheet_going_down_close_the_guide_and_help_op
     assert out["sheetDown"] == {"position": "collapsed", "bodyHidden": True, "reopen": "half"}, "the sheet going down closed the guide; help opens it"
 
 
+FOCUS = r"""
+import "@FAKE@";
+import { createScreen } from "@JS@/screens/setup_guide.js";
+import { CHROME, dressDesk, dressPhone, agentLook } from "@DEMO@/screens-data.js";
+import { PARTS, LANE } from "@DEMO@/screen-setup_guide-data.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const named = (root, name) => Array.from(root.querySelectorAll("button")).find((b) => b.attrs["aria-label"] === name);
+const escape = (target) => { for (const fn of target.listeners.keydown || []) fn({ key: "Escape", target, preventDefault() {}, stopPropagation() {} }); };
+const GUIDE = { state: "ready", parts: PARTS, lane: LANE };
+const where = (screen, help) => {
+  const a = document.activeElement;
+  return { help: a === help, inGuide: Boolean(a) && screen.guide.el.contains(a), label: a ? a.attrs["aria-label"] || null : null };
+};
+
+// the computer: a guide the caller opened with nothing focused gives the focus to the help tool, never to the page's body
+const desk = createScreen({ layout: "desk", backdrop, agentLook });
+dressDesk(desk.frame);
+const help = named(desk.frame.top.el, "Help");
+document.activeElement = null;
+desk.set({ guide: GUIDE });
+named(desk.guide.el, "Close").focus();
+named(desk.guide.el, "Close").click();
+const deskNoOpener = where(desk, help);
+// the help tool opens the guide again and gets the focus back from Close and from Escape
+help.focus();
+help.click();
+named(desk.guide.el, "Close").focus();
+named(desk.guide.el, "Close").click();
+const deskClose = where(desk, help);
+help.focus();
+help.click();
+named(desk.guide.el, "Basics").focus();
+escape(desk.guide.el);
+const deskEscape = where(desk, help);
+
+// the phone: the icon bar's help tool gets the focus back, never a control of the collapsed sheet
+const phone = createScreen({ layout: "phone", backdrop, agentLook });
+dressPhone(phone.frame);
+const phoneHelp = phone.frame.shell.bar.buttons.help;
+document.activeElement = null;
+phone.set({ guide: GUIDE });
+named(phone.guide.el, "Close").focus();
+named(phone.guide.el, "Close").click();
+const phoneClose = where(phone, phoneHelp);
+phoneHelp.click();
+named(phone.guide.el, "Connections, 2 not done").focus();
+escape(phone.guide.el);
+const phoneEscape = where(phone, phoneHelp);
+// the sheet's handle takes the sheet down: its focus stays on the handle
+phoneHelp.click();
+phone.frame.shell.sheet.grip.focus();
+phone.frame.shell.sheet.close();
+const grip = { stays: document.activeElement === phone.frame.shell.sheet.grip, position: phone.frame.shell.sheet.position() };
+console.log(JSON.stringify({ deskClose, deskEscape, deskNoOpener, phoneClose, phoneEscape, grip }));
+"""
+
+
+@needs_node
+def test_closing_the_guide_gives_the_focus_back_to_the_help_tool(tmp_path):
+    out = node(tmp_path, FOCUS)
+    back = {"help": True, "inGuide": False, "label": "Help"}
+    assert out["deskClose"] == back, "Close gives the focus back to the help tool that opened the guide"
+    assert out["deskEscape"] == back, "so does Escape on a tab"
+    assert out["deskNoOpener"] == back, "with no opener, the top bar's help tool takes the focus"
+    assert out["phoneClose"] == back, "on the phone the icon bar's help tool, never the collapsed sheet's hidden Close"
+    assert out["phoneEscape"] == back, "nor the hidden tab Escape was pressed on"
+    assert out["grip"] == {"stays": True, "position": "collapsed"}, "a focus outside the guide, on the sheet's handle, is left where it is"
+
+
 # --- the stylesheet --------------------------------------------------------------------------------------------------------------
 
 

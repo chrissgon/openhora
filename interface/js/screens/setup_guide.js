@@ -5,6 +5,8 @@
 // tab of the part a tour started from. The screen keeps one view state, whether the guide is open: Close, Escape and the sheet going down close it, and
 // the help tool of the top bar (the icon bar on the phone) opens it again with the guide it last drew. Every other control (Copy, the link to the panel that
 // does the step, "Tour this part", Try again) goes to the caller's handlers: the screen copies nothing, opens no panel, starts no tour and reads nothing.
+// Closing gives the focus back to what opened the guide, or to the help tool. Open gap: the phone board moves the world up for the sheet at half, and
+// the frame has no camera shift for it (a backdrop is drawn once, for its layout), so here the world stays where the building view without a sheet puts it.
 
 import { h } from "../dom.js";
 import { createDesktopFrame, createPhoneFrame } from "./frame.js";
@@ -50,10 +52,29 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   /** The guide last drawn, which the help tool opens again. @type {GuideData | null} */
   let last = null;
   let open = false;
+  /** The element that had the focus when the guide opened (the help tool, most often), which gets it back when the guide closes. @type {HTMLElement | null} */
+  let opener = null;
+
+  /** The help tool that opens the guide again: the top bar's on a computer, the icon bar's on the phone. @returns {HTMLElement | null} */
+  function helpTool() {
+    if ("shell" in frame) return frame.shell.bar.buttons.help;
+    if (!frame.top) return null;
+    return Array.from(frame.top.el.querySelectorAll("button")).find((b) => b.getAttribute("aria-label") === "Help") || null;
+  }
 
   function close() {
     if (!model.guide) return;
+    // closing takes the guide out of the page (the drawer place) or hides it (the collapsed sheet): a focus that was in it goes back to the element that
+    // opened it, or to the help tool, never to the page's body or a hidden control; a focus outside it (the sheet's handle, which drags the sheet down)
+    // stays where it is
+    const active = /** @type {HTMLElement | null} */ (document.activeElement);
+    const lost = !active || active === document.body || guide.el.contains(active);
     set({ guide: null });
+    if (lost) {
+      const back = opener && opener.isConnected && !guide.el.contains(opener) ? opener : helpTool();
+      if (back) back.focus();
+    }
+    opener = null;
     if (own.onClose) own.onClose();
   }
 
@@ -87,6 +108,10 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     if (g) { last = g; guide.set(g); }
     if (Boolean(g) !== open) {
       open = Boolean(g);
+      if (g) {
+        const active = /** @type {HTMLElement | null} */ (document.activeElement);
+        opener = active && active !== document.body && !guide.el.contains(active) ? active : null;
+      }
       if ("setPanel" in frame) frame.setOverlay(g ? guide.el : null, "drawer");
       else if (g) frame.shell.sheet.open({ el: guide.el, name: "Setup guide", kind: "panel" });
       else frame.shell.sheet.close();
