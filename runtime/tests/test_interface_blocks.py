@@ -200,6 +200,8 @@ EXPECTED_STATES += [
     "ub-18/reminders-empty", "ub-18/reminders-refused", "ub-18/reminders-focus-forget", "ub-18/reminders-restore-error", "ub-18/reminders-withheld",
     "ub-18/reminders-after-save", "ub-18/reminders-not-sent", "ub-18/reminders-about-open", "ub-18/reminders-form",
 ]
+EXPECTED_STATES += ["ub-22/christmas", "ub-23/halloween", "ub-24/carnival", "ub-25/festa-junina", "ub-26/spring", "ub-27/summer", "ub-28/autumn", "ub-29/winter",
+                    "ub-30/outdoor-pieces", "ub-31/outdoor-building"]   # UB-22: the world's dress, one state for each board
 EXPECTED_STATES += ["ub-14/" + s for s in (  # UB-14 editor tools, in the order of its boards (test_interface_blocks_editor_tools.py holds their captions)
     "tab-focus", "bar-clean", "bar-saved", "entry", "bar-edited", "bar-saving", "head", "bar-undone", "save-focus",
     "search", "item-placing", "category", "item-wall", "search-none", "catalog", "item", "item-focus", "item-wide", "search-focus", "search-text", "category-focus",
