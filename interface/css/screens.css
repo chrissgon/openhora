@@ -26,6 +26,50 @@
 
 
 /* --- SCREEN-01 Entry gate --- */
+.wb-scr-01 { box-sizing: border-box; position: relative; display: flex; justify-content: center; width: 100%; height: 100%; overflow: hidden; background-color: var(--wb-ground); background-image: radial-gradient(circle at 1px 1px, light-dark(color-mix(in srgb, var(--pui-text) 28%, transparent), color-mix(in srgb, var(--pui-text) 20%, transparent)) 0.9px, transparent 1.5px); background-size: 32px 32px; color: var(--pui-text); }
+.wb-scr-01-frame { box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: 1040px; height: 100%; border-inline: 1px solid var(--pui-border); background-color: var(--wb-ground); }
+.wb-scr-01-bar { box-sizing: border-box; display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 28px; border-bottom: 1px solid var(--pui-border); }
+.wb-scr-01-brand { display: flex; align-items: center; gap: 8px; }
+.wb-scr-01-mark { display: block; width: 20px; height: 20px; }
+.wb-scr-01-wordmark { font-family: var(--wb-font-brand); font-size: 1.125rem; line-height: 1.25; font-weight: 500; letter-spacing: -0.02em; }
+.wb-scr-01-meta, .wb-scr-01-eyebrow, .wb-scr-01-label { font-family: var(--wb-font-mono); font-size: 11px; line-height: 1.5; letter-spacing: 0.12em; text-transform: uppercase; color: var(--pui-text-muted); }
+.wb-scr-01-meta { margin-left: auto; }
+.wb-scr-01-mode { box-shadow: none; }
+.wb-scr-01-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: center; min-height: 0; }
+.wb-scr-01-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: center; min-width: 0; padding: 48px 56px 48px 64px; }
+.wb-scr-01-main > *, .wb-scr-01-form > * { min-width: 0; }
+.wb-scr-01-title { margin: 0; max-width: 14ch; font-size: 52px; font-weight: 600; line-height: 1.04; letter-spacing: -0.03em; }
+.wb-scr-01-cmd { max-width: 520px; margin-top: 8px; }
+.wb-scr-01-form { display: grid; gap: 8px; max-width: 520px; margin-top: 6px; }
+.wb-scr-01-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; }
+.wb-scr-01-entry > :first-child { display: contents; }
+.wb-scr-01-entry > :first-child > label { grid-column: 1 / -1; grid-row: 1; }
+.wb-scr-01-entry > :first-child > input { grid-column: 1; grid-row: 2; }
+.wb-scr-01-entry > :first-child > small { grid-column: 1 / -1; grid-row: 3; }
+.wb-scr-01-go { grid-column: 2; grid-row: 2; height: var(--wb-control-h); padding-inline: 20px; font-weight: 600; }
+.wb-scr-01-side { display: grid; place-content: center; justify-items: center; align-self: stretch; }
+.wb-scr-01-owl { display: block; width: 160px; height: 160px; }
+.wb-scr-01-cross { position: absolute; z-index: 1; width: 13px; height: 13px; }
+.wb-scr-01-cross::before, .wb-scr-01-cross::after { content: ""; position: absolute; background-color: var(--pui-text); }
+.wb-scr-01-cross::before { top: 0; left: 6px; width: 1px; height: 13px; }
+.wb-scr-01-cross::after { top: 6px; left: 0; width: 13px; height: 1px; }
+.wb-scr-01-cross.is-tl { top: -7px; left: -7px; }
+.wb-scr-01-cross.is-tr { top: -7px; right: -7px; }
+.wb-scr-01-cross.is-bl { bottom: -7px; left: -7px; }
+.wb-scr-01-cross.is-br { bottom: -7px; right: -7px; }
+.wb-scr-01-foot { padding: 0 28px 28px; }
+.wb-scr-01.is-phone .wb-scr-01-foot { padding: 0 16px 16px; }
+.wb-scr-01.is-phone .wb-scr-01-frame { width: 100%; border-inline: 0; }
+.wb-scr-01.is-phone .wb-scr-01-bar { flex-wrap: wrap; gap: 0 12px; height: auto; padding: 0 16px 8px; }
+.wb-scr-01.is-phone .wb-scr-01-brand { height: 48px; }
+.wb-scr-01.is-phone .wb-scr-01-mode { margin-left: auto; }
+.wb-scr-01.is-phone .wb-scr-01-meta { order: 3; flex: 0 0 100%; margin: 0; font-size: 12px; letter-spacing: 0.06em; }
+.wb-scr-01.is-phone .wb-scr-01-body { grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; overflow-y: auto; }
+.wb-scr-01.is-phone .wb-scr-01-main { align-content: start; gap: 12px; padding: 16px; }
+.wb-scr-01.is-phone .wb-scr-01-eyebrow, .wb-scr-01.is-phone .wb-scr-01-label { font-size: 12px; }
+.wb-scr-01-titlerow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wb-scr-01.is-phone .wb-scr-01-owl { flex: none; width: 60px; height: 60px; }
+.wb-scr-01.is-phone .wb-scr-01-cmd { max-width: 100%; margin-top: 0; }
 
 
 /* --- SCREEN-02 City view --- */
