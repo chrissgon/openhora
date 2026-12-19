@@ -17,8 +17,8 @@ calls nothing.
            (operations.permitted, decision M-8): approved and accepted are `approve`, rejected `reject`, released
            `release`. An effect is offered an approval only when ALL of these hold (POL-1; each one is code, none is a prompt):
            the accepted policy grants the messaging channel the effect's word (`approve-effect-<word>`), the notices carry
-           text, the decision says the whole effect can be on a card (`effect_on_cards`: not an e-mail with an attachment, not a
-           post with an image), and the card carried the whole text (the body uncut, or the whole text as the attached
+           text, the decision says the whole effect can be on a card (`effect_on_cards`: not an e-mail with an attachment; a post
+           with an image is on a card, its image sent first as a file the bridge has the provider confirm in that chat: PB19), and the card carried the whole text (the body uncut, or the whole text as the attached
            document). Otherwise its card says to approve it on the platform's page (no command and no hash: a phone has no terminal, limit L62) and, when only the
            length stops it, the line "Too long to approve here". The result carries `whole`, which the bridge records in the
            ledger: an approval is taken only from a card that says it was whole. A question is answered by replying to its card (when
@@ -211,12 +211,13 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
           delivery: str | None = None, _blocked: str | None = None, sender: str | None = None, cfg=None, _typed: bool = False) -> dict:
     """The card of one open decision. Returns {"message": the neutral message without action ids (each action is
     {"op", "label"}), "content_sha256", "kind", "pending_id", "whole", "approvable", "offers", "gated", "blocked"} ("approvable": the card offers an approval, as a
-    button, a typed line or, on a platform with no buttons, the word that approves; "offers": every act it offers, a list of operation names; "gated": its approval needs the whole text; "blocked": "document" when its file did not arrive). `operations` is the table module (operations.py).
+    button, a typed line or, on a platform with no buttons, the word that approves; "offers": every act it offers, a list of operation names; "gated": its approval needs the whole text; "blocked": "document" when its file did not arrive, "image" when its post's image did not). `operations` is the table module (operations.py).
     A card never carries a command or a path of this machine (limit L62): the page is named instead. `whole` is true when the
     message carries the decision's whole text: the body uncut, or the whole text as a document that was DELIVERED. The document of a
     card the approval of which needs it is sent first, as a message of its own (messaging_bridge.send_card), and `delivery` says what
     happened: "sent" (the provider confirmed the document: the card cites it and is whole) or "failed" (it did not arrive: the card is not
-    whole, offers no approval and says so); None is a card not yet sent, whose document, if it has one, travels in the message.
+    whole, offers no approval and says so); "image-failed" (PB19): the image of a post with an image did not arrive in this chat, so the card is not
+    whole, offers no approval and says to approve the post on the page or to send /pending (`blocked` "image"); None is a card not yet sent, whose document, if it has one, travels in the message.
     `_blocked` is the second pass of a card whose first pass was not whole.
     `sender` (POL-2) is the sender the card is for (`<platform>:<sender id>`, operations.sender_key): what a button offers is what THAT sender's profile
     permits, so a card drawn for a limited profile has fewer buttons than the same decision's card for the owner. "actionable" says whether the card
@@ -228,7 +229,7 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
     words = list(item.get("actions") or [])
     allowed, refused = [], False
     needs_whole = gated(item)
-    blocked = _blocked or ("document" if delivery == "failed" else None)
+    blocked = _blocked or ("document" if delivery == "failed" else "image" if delivery == "image-failed" else None)
     approval_ok = False
     private = reads_private(policy, sender, operations)
     groups = private_groups(policy, sender, operations)
@@ -282,7 +283,7 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
     if reply:
         footer.append(t("REPLY_LINE"))
     if needs_whole and blocked:
-        footer.append(t("DOCUMENT_LINE") if blocked == "document" else t("TOO_LONG_LINE"))
+        footer.append(t("DOCUMENT_LINE") if blocked == "document" else t("POST_IMAGE_LINE") if blocked == "image" else t("TOO_LONG_LINE"))
     if kind == "effect" and approval_ok:
         footer.append(t("APPROVES_LINE", sha=item.get("payload_sha256") or ""))
     elif kind == "effect":
@@ -308,7 +309,7 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
     limit = int(caps.get("max_text") or 4096)
     room_for_body = limit - len(header) - 2 - len(tail)
     if notices != "count" and len(body) > room_for_body:
-        if delivery == "failed" or not caps.get("documents"):
+        if delivery in ("failed", "image-failed") or not caps.get("documents"):
             body = _cut(body, room_for_body, t("CUT"))
         elif delivery == "sent":
             body = _cut(body, room_for_body, t("WHOLE_ABOVE"))
@@ -330,7 +331,7 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
         message["footer"] = list(footer)      # the lines this function appended, handed over so that a provider never has to infer them (e-mail)
     return {"message": message, "content_sha256": content_sha256(item), "kind": kind, "pending_id": pending_id, "whole": whole,
             "approvable": "approve" in allowed, "offers": list(allowed), "gated": needs_whole, "actionable": bool(allowed) or bool(reply),
-            "blocked": "document" if (needs_whole and blocked == "document") else None}
+            "blocked": blocked if (needs_whole and blocked in ("document", "image")) else None}
 
 
 def document_message(project_name: str, item: dict, document: dict, cfg=None) -> dict:

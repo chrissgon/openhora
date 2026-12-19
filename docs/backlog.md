@@ -82,7 +82,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 ## Publishing
 
 - PB3: Starting a post from a phone (#897, `backlog: publishing`)
-- PB19: A post with an image is approvable from a messaging card once the chat has the image (hard limit) (#1048, `backlog: publishing`)
 
 ## Project language
 

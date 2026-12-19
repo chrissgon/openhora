@@ -542,6 +542,8 @@ def pending(project: str, pending_id: int | None = None, channel: str | None = N
         known = ops_grants.effect_facts(ctx, item) if item["kind"] == "effect" else None   # POL-1: the word the policy is asked about, and whether a card can hold all of it
         return {**ops_grants.private_view(ctx, ops_actor.shown(item), channel, sender), "agent": agents.get(item["task_id"]), "actions": _actions(ctx["store"], item),
                 **({"effect_word": known["word"], "effect_on_cards": known["on_cards"]} if known else {}),
+                # PB19: the sha256 of the image a card of this decision must have delivered in its chat before it offers the approval
+                **({"effect_image_sha256": known["image_sha256"]} if known and "image_sha256" in known else {}),
                 **(ops_grants.save_facts(ctx, item, reader) if known else {}),      # W4a: booleans for the card of a save of a held file; never the sender's id
                 **({"plan_networked": bool(ops_waits.networked_steps(item))} if item["kind"] == "plan" else {})}   # a plan with a networked step needs a whole card to be approved off the terminal and the page
     return {"pending": [_listed(item, ctx["store"], agents) for item in core._stored(ctx, ctx["store"].pending_list)]}
@@ -1527,6 +1529,7 @@ import ops_steps  # noqa: E402  (the step task's run and its brake; this file re
 from ops_steps import run_step  # noqa: E402,F401
 from ops_media import captions_edit, captions_read, media_in, media_list, video_download, video_new, video_run, video_still  # noqa: E402,F401  (V1b2: the media operations)
 from ops_media_preview import video_preview, video_draft_preview  # noqa: E402,F401  (V1d-2: the preview of a delivery for a messaging app; a helper, not an operation)
+from ops_post_image import post_image, read_image  # noqa: E402,F401  (PB19: the image of a post for a messaging card; helpers, not operations)
 from ops_media_catalogue import video_catalogue  # noqa: E402,F401  (V1b3: the catalogue of animations)
 from ops_media_checklist import video_checklist, video_phone_checklist  # noqa: E402,F401  (VQ-P10c: the recording checklist)
 from ops_media_storyboard import video_storyboard, video_storyboard_file  # noqa: E402,F401  (V5-1: the storyboard of a short-video post)

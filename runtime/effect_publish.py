@@ -15,7 +15,7 @@ has one module for a word, so this module is the registry's row and holds both:
                                 its exact content, scheduled once for its slot, where a job publishes it. The names of runtime/effect_send.py: the document (runtime/
                                 publish_document.py: `document`, `check`, `title`, `body`, `summary`), `describe`, `execute`, and
                                 PROVIDER_CLASS, GATE, POLICY, STEP, NOTHING_DONE, FORGETS_KEYS, `preflight`, `caller`, `idempotency_key`,
-                                `is_long`, `on_cards`, APPROVAL_GROUP.
+                                `is_long`, `on_cards`, `card_image`, APPROVAL_GROUP.
 
 `describe` answers for both documents: a step document has the key `operation` ("post"), a reply's has not. `POLICY` is True for the word and
 `STEP` is True; runtime/ops.py's list of the words a standing approval's bounds may name (`_bounds_words`) drops a word only when it is a STEP kind
@@ -127,9 +127,27 @@ def is_long(doc) -> bool:
     return isinstance(doc, dict)
 
 
+def card_image(doc):
+    """The sha256 of the image a messaging card of this post must have delivered, in the chat the card is in, before the card may offer the
+    approval (package PB19; runtime/messaging_post_image.py, runtime/messaging_bridge.py `approve_effect`); None for a post with no image and
+    for the reply's document. EffectError usage when a post's image has no valid sha256 (effect_facts then fails closed: not on a card)."""
+    if not (isinstance(doc, dict) and doc.get("operation") == publish_document.OPERATION):
+        return None
+    image = doc.get("image")
+    if image is None:
+        return None
+    sha = image.get("sha256") if isinstance(image, dict) else None
+    if not isinstance(sha, str) or not publish_document.SHA256.fullmatch(sha):
+        raise effects.EffectError("usage", "the post's image has no sha256")
+    return sha
+
+
 def on_cards(doc) -> bool:
-    """Whether the whole post can be on a messaging card: the text is, the image is not, and the hash covers it."""
-    return not (isinstance(doc, dict) and doc.get("image"))
+    """Whether the whole post can be on a messaging card: the text is; the image is too, as a file the bridge sends first and the provider
+    confirms in that chat (`card_image`, package PB19). The reply's document (no `operation`) is as before."""
+    if not (isinstance(doc, dict) and doc.get("image")):
+        return True
+    return card_image(doc) is not None
 
 
 def idempotency_key(doc: dict, default: str) -> str:
