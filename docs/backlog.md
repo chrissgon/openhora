@@ -83,7 +83,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 - PB3: Starting a post from a phone (#897, `backlog: publishing`)
 - PB19: A post with an image is approvable from a messaging card once the chat has the image (hard limit) (#1048, `backlog: publishing`)
-- PB22: Step kind `prepare-week`: every post of the week prepared, one approval each, and the week's summary card (#1051, `backlog: publishing`)
 - PB23: Flow `social-week` and its Monday routine: plan, topics, copy, image, preparation (#1052, `backlog: publishing`)
 
 ## Project language

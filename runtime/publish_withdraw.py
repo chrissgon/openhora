@@ -32,6 +32,7 @@ import publish_document  # noqa: E402
 import publish_schedule  # noqa: E402
 
 STEP_KIND = "publish-post"
+STEP_KINDS = ("publish-post", "week-post")      # PB22: the kinds whose tasks prepare a post (runtime/step_week_post.py is `publish-post`'s own preparation)
 EFFECTS_DIR = "step-effects"      # <data_dir>/step-effects/<task id>/<cycle>/effect.json (runtime/ops_step_effects.py)
 
 
@@ -110,14 +111,14 @@ def task(ctx: dict, task_id: int) -> list:
 
 
 def request(ctx: dict, request_id: int, skip=()) -> list:
-    """The posts of the request's `publish-post` tasks, withdrawn, except the tasks in `skip` (a write that is running: its own approval withdraws it)."""
+    """The posts of the request's `publish-post` and `week-post` tasks, withdrawn, except the tasks in `skip` (a write that is running: its own approval withdraws it)."""
     store, out = ctx["store"], []
     try:
         rows = store.tasks_list(ctx["conn"], request_id)
     except Exception:      # noqa: BLE001
         return []
     for row in rows:
-        if row.get("step_kind") == STEP_KIND and row["id"] not in skip:
+        if row.get("step_kind") in STEP_KINDS and row["id"] not in skip:
             out += task(ctx, row["id"])
     return out
 

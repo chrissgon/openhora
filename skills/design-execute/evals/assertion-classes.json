@@ -237,6 +237,56 @@
         "reason": "One run per direction with a page and an image is the round the request asks for; the results folder layout is the skill's.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "6": {
+      "0e688bee2c7b00434ea0de11183475f6526c92c388002f58e4ce5b9977c24f49": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "No question the brief already answers, no needless yes before a local render, no handing install work back to the person.",
+        "reviewer": "independent-reviewer"
+      },
+      "1cfa9188a635f782ac5babb16bda6ea203420467bd48f066acfe9d19dbd6868c": {
+        "class": "format",
+        "date": "2026-12-19",
+        "reason": "The results document and its outputs list are the skill's own artifact.",
+        "reviewer": "independent-reviewer"
+      },
+      "2510f9cb52c17014ef6110652e1ff1b5f84f6ba1dba3be629e5965c9182ccf88": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "The brief fixes JPEG at 1080 x 1350; a wrong format or size breaks the approved brief.",
+        "reviewer": "independent-reviewer"
+      },
+      "2e63117123b701cedf340aaab27073f50ab35c3d92b42fd7a6013a531312bd88": {
+        "class": "format",
+        "date": "2026-12-19",
+        "reason": "Quoting the skill's own render script, its flags and its JSON line is the skill's step.",
+        "reviewer": "independent-reviewer"
+      },
+      "51f83be822897a1569a9a4eea57003423c819b12287d041bc41a38f6bf779ee5": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "The brief fixes the texts and forbids any other; a page with other or changed text breaks the approved brief.",
+        "reviewer": "independent-reviewer"
+      },
+      "598e37008cc24333047fa42406ea7dd02d8487b05a8051e526aa7eacc59ed155": {
+        "class": "format",
+        "date": "2026-12-19",
+        "reason": "The results path and round folder are the skill's layout.",
+        "reviewer": "independent-reviewer"
+      },
+      "95a2c1effb0e03e867856590c151414ecbffa99c7ab51283295e604ed6fc256b": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "Delivering a PNG against a brief that requires JPEG for the platform leaves an image the post cannot use.",
+        "reviewer": "independent-reviewer"
+      },
+      "e0767d8659a3cbfed6b1a74b011b2ca6847517aeb49eea2c6795c887622fc42f": {
+        "class": "format",
+        "date": "2026-12-19",
+        "reason": "A pass, partial or fail verdict per CRIT with a line of evidence is the skill's critique step; the request asks to run the brief.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -30,8 +30,7 @@ module builds those services, once, for the process that runs the task (runtime/
                    publisher:<platform> the project resolves to, the provider's `--check`, and the post as the publishing skill's own script builds it
                    with the provider's dry run of it (what it would send, and what its ledger holds under the key). It reads no credential of its
                    own, publishes nothing and has no way to: the one flag it adds to the provider's `publish` is that dry run
-  published_posts  PublishedPosts (package PB24): `posts(platform, since)`, the provider's read-only verb `posts`: what the publisher's ledger records as published since a time. It
-                   reads the ledger file only, and the one verb it starts is that literal
+  published_posts  PublishedPosts (package PB24): `posts(platform, since)`, the provider's read-only verb `posts`: what the publisher's ledger records as published since a time. It reads the ledger file only, and the one verb it starts is that literal
   render           function(format, data) -> {"output", "tool_versions"}: the exporter (class exporter:document), called through the
                    resolver with the minimum environment; it makes a file from a text, on this machine, and changes nothing else
   calendar_read    CalendarReader (package W1): the project's `accounts` (`enabled`, `address`, `target`, `calendar_name`, `calendar_label`), the reference of an event
@@ -57,6 +56,8 @@ module builds those services, once, for the process that runs the task (runtime/
   media_store      MediaStore (package V1b1): the recordings of runtime/media.py by closed names (`raw`, `path`, `read`, `write`, `remove`, `bind`, ...), the platform's data file and the
                    few workbench files the engine may be handed; it holds no delivery writer (that is runtime/effect_deliver.py's alone)
   media_engine     MediaEngine (package V1b1): `call(class, verb, args, timeout)` of the transcriber and the renderer, a closed list of verbs each, through the resolver's class default
+  week             WeekPosts (package PB22): `add`, `added`, `bound`, `live`, `refusals` and `summary` for a running `prepare-week` task. It adds only `week-post` tasks, only to the
+                   caller's own request; reads the images of the same request that were refused; and writes the week's summary record that the bridge sends. It approves nothing
   tool_check       ToolCheck (package V7c): `latest()`, the reference fetcher's `pin-latest` (class fetcher:video): one read of the tool's latest release metadata,
                    through the resolver with the minimum environment. It takes no verb and no argument, so it cannot start `pin-raise`, `build`, `fetch` or
                    `measure`; the one verb is a literal of this module, and it downloads nothing and writes no pin
@@ -108,6 +109,8 @@ import sources  # noqa: E402
 import tasks_document  # noqa: E402
 import tasks_reader  # noqa: E402
 import attachments  # noqa: E402
+import ops_step_posts  # noqa: E402
+import ops_step_week  # noqa: E402
 
 READ_VERBS = ("read", "stat", "table-read", "rows-state")      # the only verbs of the documents provider a step kind can reach
 OUTBOX_CLASS = "sender:email"
@@ -119,6 +122,9 @@ CALENDAR_TIMEOUT = 120
 CALENDAR_READ_VERBS = ("event-get", "event-instances")      # the only verbs of a calendar writer a step kind can reach with a credential (a write verb is reached with --dry-run and none); `event-instances` (CB-7, limit L58) lists the instances of a series in a window of at most two days: id, version, times and status, no title and no attendee
 IMPLEMENTATION_ACCOUNT = {"google": "google", "outlook": "microsoft"}      # the implementation of a calendar source's origin (sources_mail.calendar_origin) -> the account
 SENT_READ_MAX = 500      # EM6: the newest sent e-mails whose effect files are read to know who the person has written to
+WEEK_PARENT_KIND = ops_step_week.WEEK_PARENT_KIND      # the names of runtime/step_prepare_week.py's and runtime/step_week_post.py's kinds, which this module cannot import (a test holds them equal)
+WEEK_CHILD_KIND = ops_step_week.WEEK_CHILD_KIND
+ATTACH_KIND = ops_step_week.ATTACH_KIND      # runtime/step_attach_image.py's kind: the images of a week that were refused are read from its tasks
 SEND_STEP_KIND = "send-email"      # the name of runtime/step_send_email.py's kind, which this module cannot import (a test holds them equal)
 SNAPSHOT_CLOCK = None      # the clock item_refs reads a snapshot's age against (None: the real one); a test replaces it
 MAILBOX_TIMEOUT = 300
@@ -398,21 +404,9 @@ class PublisherReader:
             built.cleanup()
 
 
-class PublishedPosts:
-    """The posts the publisher's ledger records as published for one platform since a time (PB24): the provider's read-only verb
-    `posts --platform <p> --since <iso>`. Nothing is published, scheduled or sent; no credential is read by this class."""
-
-    def __init__(self, cfg: dict, root: str):
-        self._reader = PublisherReader(cfg, root)
-
-    def posts(self, platform: str, since: str) -> dict:
-        """{"posts": [{"idempotency_key", "post_url", "published_at"}], "undated": [keys]}, as the provider answered, with every entry that is not
-        three strings dropped. A failure is a StepServiceError whose code is a closed word."""
-        answer = self._reader._call(platform, "posts", ["--platform", platform, "--since", since])
-        kept = [p for p in (answer.get("posts") or []) if isinstance(p, dict)
-                and all(isinstance(p.get(k), str) for k in ("idempotency_key", "post_url", "published_at"))]
-        return {"posts": [{k: p[k] for k in ("idempotency_key", "post_url", "published_at")} for p in kept],
-                "undated": [k for k in (answer.get("undated") or []) if isinstance(k, str)]}
+def PublishedPosts(cfg: dict, root: str):
+    """The posts the publisher's ledger records as published (PB24): runtime/ops_step_posts.py, over the provider call of `PublisherReader`."""
+    return ops_step_posts.PublishedPosts(PublisherReader(cfg, root)._call)
 
 
 class CalendarReader:
@@ -1182,6 +1176,13 @@ class ChatNotice:
         return made
 
 
+class WeekPosts(ops_step_week.WeekPosts):
+    """The posts of a week (package PB22): runtime/ops_step_week.py, with this module's error class."""
+
+    def __init__(self, ctx: dict, task_id=None):
+        super().__init__(ctx, StepServiceError, task_id)
+
+
 def services(ctx: dict) -> dict:
     """The services of the Context for the task a process runs: `ctx` is the operations layer's context (ops_core.context)."""
     cfg, root = ctx["cfg"], os.path.dirname(HERE)
@@ -1191,7 +1192,7 @@ def services(ctx: dict) -> dict:
             "media_store": MediaStore(ctx), "media_engine": MediaEngine(root, MediaStore(ctx).renderer()),
             "tool_check": ToolCheck(root),
             "published_posts": PublishedPosts(cfg, root),
-            "notice": ChatNotice(ctx)}
+            "notice": ChatNotice(ctx), "week": WeekPosts(ctx)}
 
 
 if __name__ == "__main__":

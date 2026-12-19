@@ -507,10 +507,10 @@ def test_the_modules_import_only_what_they_may_and_name_no_effect_verb():
 
 def test_the_publisher_reader_is_untouched_and_the_new_service_reads_with_one_verb(monkeypatch):
     public = lambda cls: {n for n in vars(cls) if not n.startswith("_")}
-    assert public(ops_seams.PublisherReader) == {"provider", "check", "preview"} and public(ops_seams.PublishedPosts) == {"posts"}
+    assert public(ops_seams.PublisherReader) == {"provider", "check", "preview"} and public(ops_seams.ops_step_posts.PublishedPosts) == {"posts"}
     seen = []
     reader = ops_seams.PublishedPosts({}, "/tmp")
-    monkeypatch.setattr(reader._reader, "_call", lambda platform, verb, args: seen.append((platform, verb, args)) or
+    monkeypatch.setattr(reader, "_call", lambda platform, verb, args: seen.append((platform, verb, args)) or
                         {"posts": [post("k", "2026-12-16T09:00:00+00:00"), {"idempotency_key": 3}], "undated": ["u", 4]})
     assert reader.posts(PLATFORM, "2026-12-11T20:00:00+00:00") == {"posts": [post("k", "2026-12-16T09:00:00+00:00")], "undated": ["u"]}
     assert seen == [(PLATFORM, "posts", ["--platform", PLATFORM, "--since", "2026-12-11T20:00:00+00:00"])]
