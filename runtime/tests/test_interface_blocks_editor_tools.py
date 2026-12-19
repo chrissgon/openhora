@@ -709,6 +709,6 @@ def test_the_gallery_module_is_fictional_and_wired_by_one_import_and_one_call():
     text = (DEMO / "gallery-editor_tools.js").read_text(encoding="utf-8")
     assert "https://" not in text and "http://" not in text and "@" not in text
     gallery = (DEMO / "gallery.js").read_text(encoding="utf-8")
-    assert gallery.count("gallery-editor_tools.js") == 1 and gallery.count("BLOCKS.push(EDITOR_TOOLS);") == 1
+    assert gallery.count("gallery-editor_tools.js") == 1 and gallery.count("EDITOR_TOOLS") == 2 and "  EDITOR_TOOLS,\n" in gallery
     people = set(re.findall(r"\b(Ada|Bruno|Clara|Dana|Northwind)\b", text))
     assert people <= {"Ada", "Bruno", "Northwind"}

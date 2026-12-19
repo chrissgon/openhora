@@ -232,7 +232,7 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
 def test_the_gallery_imports_the_section_with_one_line_and_one_call():
     gallery = (DEMO / "gallery.js").read_text(encoding="utf-8")
     assert gallery.count("gallery-demo_frame.js") == 1 and gallery.count("UB20") == 2
-    assert 'import { UB20 } from "./gallery-demo_frame.js";' in gallery and "BLOCKS.push(UB20);" in gallery
+    assert 'import { UB20 } from "./gallery-demo_frame.js";' in gallery and "  UB20,\n" in gallery
 
 
 def test_the_gallery_section_is_fictional():

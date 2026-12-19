@@ -301,16 +301,16 @@ const BLOCKS = [
   { id: "ub-11", title: "UB-11 · World pieces", draw: ub11 },
   { id: "ub-12", title: "UB-12 · Replay tab", draw: ub12 },
   { id: "ub-13", title: "UB-13 · Guide and tour", draw: ub13 },
+  EDITOR_TOOLS,
   { id: "ub-15", title: "UB-15 · Decision card", draw: (col) => drawDecisionCard(col, cell) },
   UB16,
+  AUDIT_BLOCK,
   { id: "ub-18", title: "UB-18 · Place panels", draw: ub18 },
+  PHONE_SHELL_BLOCK,
+  UB20,
   { id: "ub-21", title: "UB-21 · Agent rail", draw: ub21 },
   WORLD_DRESS_BLOCK,
 ];
-BLOCKS.push(EDITOR_TOOLS);
-BLOCKS.push(AUDIT_BLOCK);
-BLOCKS.push(PHONE_SHELL_BLOCK);
-BLOCKS.push(UB20);
 
 export function buildGallery(root) {
   for (const block of BLOCKS) {

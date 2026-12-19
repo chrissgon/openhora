@@ -48,7 +48,7 @@ document.createElement = (tag) => { const n = makeElement(tag); n.style = { prop
 }
 """
 
-# The states of the gallery, in order, each once per mode. T-ub-1, T-ub-2 and UB-03 extend the list.
+# The states of the gallery, in block order (UB-00 to UB-22), each once per mode; each block extends the list.
 EXPECTED_STATES = ["ub-00/type", "ub-00/colour", "ub-00/space", "ub-00/motion", "ub-00/focus"]
 EXPECTED_STATES += [
     "ub-01/default", "ub-01/spend-open", "ub-01/one-project", "ub-01/long-name", "ub-01/nothing-waits", "ub-01/inbox-loading", "ub-01/inbox-one", "ub-01/inbox-open",
@@ -168,6 +168,14 @@ EXPECTED_STATES += [  # UB-13
     "ub-13/end-skipped",
     "ub-13/end-finished",
 ]
+EXPECTED_STATES += ["ub-14/" + s for s in (  # UB-14 editor tools, in the order of its boards (test_interface_blocks_editor_tools.py holds their captions)
+    "tab-focus", "bar-clean", "bar-saved", "entry", "bar-edited", "bar-saving", "head", "bar-undone", "save-focus",
+    "search", "item-placing", "category", "item-wall", "search-none", "catalog", "item", "item-focus", "item-wide", "search-focus", "search-text", "category-focus",
+    "item-tall", "item-missing", "catalog-filtered", "selected-none", "selected-functional", "placing-cut-off", "selected", "placing", "selected-rotated", "placing-taken",
+    "room", "room-paint", "room-size-error", "world", "world-taken", "world-selected", "world-rotated", "world-painting", "world-valid", "world-cut-off", "world-moving",
+    "world-removed", "notice-changed", "notice-config", "notice-base", "notice-check", "notice-unreadable", "mark-grid", "mark-refused", "dialog", "mark-brush",
+    "mark-valid", "mark-selected", "in-place", "in-place-placing", "in-place-taken", "in-place-selected", "in-place-painting", "in-place-leave", "in-place-saving",
+    "in-place-refused", "in-place-card", "phone")]
 # UB-15, the decision card (its states are listed in test_interface_blocks_decision_card.py too)
 EXPECTED_STATES += [
     "ub-15/head", "ub-15/head-back-agent", "ub-15/head-back-inbox", "ub-15/head-back-day", "ub-15/head-reception", "ub-15/head-long-project",
@@ -179,8 +187,17 @@ EXPECTED_STATES += [
     "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact",
     "ub-15/computer", "ub-15/phone", "ub-15/phone-question", "ub-15/phone-resolved",
 ]
-EXPECTED_STATES += [  # UB-16 task detail and the day's decisions, drawn after UB-15 (UB-14 is pushed last)
+EXPECTED_STATES += [  # UB-16 task detail and the day's decisions, drawn after UB-15
     *(f"ub-16/{s}" for s in ("head-feed", "head-back", "head-room", "head-long", "head-back-focus", "open-16", "run-done", "run-running", "run-cancelled", "read-failed", "run-failed", "run-failed-no-command", "copy-focus", "retry", "retry-sending", "retry-refused", "retry-withheld", "held", "failed", "held-drawer", "done", "error", "cancelled", "withheld", "blocked", "after-retry", "running", "request", "request-head-back", "steps", "steps-hover-focus", "links-focus", "request-error", "in-place-computer", "in-place-phone", "day-lead", "day-section-head", "day-item-review", "day-item-delegated", "day-item-hover", "day-item-focus", "day-item-long", "card-reopen-refused", "day-past-ten", "card-head", "card-back-focus", "card-reopen-focus", "card-reopened", "card-reopen-withheld", "day-list", "day-loading", "day-empty", "day-error", "day-in-place-computer", "day-in-place-phone")),
+]
+EXPECTED_STATES += [  # UB-17 audit (test_interface_blocks_audit.py)
+    "ub-17/chain-head", "ub-17/chain-back", "ub-17/chain-head-focus", "ub-17/chain-figures", "ub-17/msg-answered", "ub-17/msg-delivery",
+    "ub-17/msg-delegated", "ub-17/msg-waiting", "ub-17/msg-external", "ub-17/msg-gone", "ub-17/msg-long", "ub-17/stop-lines",
+    "ub-17/msg-focus", "ub-17/chain-default", "ub-17/chain-external-waiting", "ub-17/chain-stopped", "ub-17/chain-error", "ub-17/chain-phone",
+    "ub-17/chain-phone-back", "ub-17/filter-buttons", "ub-17/filter-agent-open", "ub-17/filter-kind-open", "ub-17/show-older", "ub-17/filter-chain-open",
+    "ub-17/filter-provenance-open", "ub-17/filter-resolution-open", "ub-17/filter-day-open", "ub-17/filter-level-focus", "ub-17/audit-loading", "ub-17/audit-empty",
+    "ub-17/audit-error", "ub-17/delegation-copied", "ub-17/delegations", "ub-17/rows", "ub-17/row-tip", "ub-17/audit-default",
+    "ub-17/audit-filtered", "ub-17/audit-phone", "ub-17/audit-phone-menu", "ub-17/audit-phone-loading",
 ]
 # UB-18, the place panels: its states are listed in runtime/tests/test_interface_blocks_place_panels.py too, in the boards' order
 EXPECTED_STATES += [
@@ -200,34 +217,6 @@ EXPECTED_STATES += [
     "ub-18/reminders-empty", "ub-18/reminders-refused", "ub-18/reminders-focus-forget", "ub-18/reminders-restore-error", "ub-18/reminders-withheld",
     "ub-18/reminders-after-save", "ub-18/reminders-not-sent", "ub-18/reminders-about-open", "ub-18/reminders-form",
 ]
-EXPECTED_STATES += [  # UB-21 agent rail (runtime/tests/test_interface_blocks_agent_rail.py)
-    "ub-21/default", "ub-21/not-accepted", "ub-21/states-not-read", "ub-21/max", "ub-21/max-live", "ub-21/phone-row", "ub-21/phone-row-max",
-    "ub-21/avatar-default", "ub-21/avatar-working", "ub-21/avatar-hover", "ub-21/avatar-waiting", "ub-21/avatar-focus", "ub-21/avatar-held", "ub-21/avatar-selected",
-    "ub-21/avatar-queued", "ub-21/avatar-selected-focus", "ub-21/avatar-idle", "ub-21/avatar-selected-hover", "ub-21/avatar-off", "ub-21/avatar-touch",
-    "ub-21/avatar-not-accepted", "ub-21/avatar-not-read",
-    "ub-21/card-ada", "ub-21/card-long", "ub-21/card-bruno", "ub-21/card-keyboard", "ub-21/card-flipped", "ub-21/card-idle", "ub-21/card-tab",
-    "ub-21/place-default", "ub-21/place-hover", "ub-21/place-keyboard", "ub-21/place-drawer", "ub-21/place-many",
-    "ub-21/phone-default", "ub-21/phone-many", "ub-21/phone-tap", "ub-21/phone-full", "ub-21/phone-list",
-]
-EXPECTED_STATES += ["ub-22/christmas", "ub-23/halloween", "ub-24/carnival", "ub-25/festa-junina", "ub-26/spring", "ub-27/summer", "ub-28/autumn", "ub-29/winter",
-                    "ub-30/outdoor-pieces", "ub-31/outdoor-building"]   # UB-22: the world's dress, one state for each board
-EXPECTED_STATES += ["ub-14/" + s for s in (  # UB-14 editor tools, in the order of its boards (test_interface_blocks_editor_tools.py holds their captions)
-    "tab-focus", "bar-clean", "bar-saved", "entry", "bar-edited", "bar-saving", "head", "bar-undone", "save-focus",
-    "search", "item-placing", "category", "item-wall", "search-none", "catalog", "item", "item-focus", "item-wide", "search-focus", "search-text", "category-focus",
-    "item-tall", "item-missing", "catalog-filtered", "selected-none", "selected-functional", "placing-cut-off", "selected", "placing", "selected-rotated", "placing-taken",
-    "room", "room-paint", "room-size-error", "world", "world-taken", "world-selected", "world-rotated", "world-painting", "world-valid", "world-cut-off", "world-moving",
-    "world-removed", "notice-changed", "notice-config", "notice-base", "notice-check", "notice-unreadable", "mark-grid", "mark-refused", "dialog", "mark-brush",
-    "mark-valid", "mark-selected", "in-place", "in-place-placing", "in-place-taken", "in-place-selected", "in-place-painting", "in-place-leave", "in-place-saving",
-    "in-place-refused", "in-place-card", "phone")]
-EXPECTED_STATES += [  # UB-17 audit (test_interface_blocks_audit.py)
-    "ub-17/chain-head", "ub-17/chain-back", "ub-17/chain-head-focus", "ub-17/chain-figures", "ub-17/msg-answered", "ub-17/msg-delivery",
-    "ub-17/msg-delegated", "ub-17/msg-waiting", "ub-17/msg-external", "ub-17/msg-gone", "ub-17/msg-long", "ub-17/stop-lines",
-    "ub-17/msg-focus", "ub-17/chain-default", "ub-17/chain-external-waiting", "ub-17/chain-stopped", "ub-17/chain-error", "ub-17/chain-phone",
-    "ub-17/chain-phone-back", "ub-17/filter-buttons", "ub-17/filter-agent-open", "ub-17/filter-kind-open", "ub-17/show-older", "ub-17/filter-chain-open",
-    "ub-17/filter-provenance-open", "ub-17/filter-resolution-open", "ub-17/filter-day-open", "ub-17/filter-level-focus", "ub-17/audit-loading", "ub-17/audit-empty",
-    "ub-17/audit-error", "ub-17/delegation-copied", "ub-17/delegations", "ub-17/rows", "ub-17/row-tip", "ub-17/audit-default",
-    "ub-17/audit-filtered", "ub-17/audit-phone", "ub-17/audit-phone-menu", "ub-17/audit-phone-loading",
-]
 # UB-19 (the phone shell) extends the list.
 EXPECTED_STATES += [
     "ub-19/bar", "ub-19/bar-nothing-waits", "ub-19/bar-inbox-loading", "ub-19/bar-focus-list", "ub-19/bar-one-project", "ub-19/spend-warn",
@@ -241,6 +230,17 @@ EXPECTED_STATES += [  # UB-20, the demo copy frame (runtime/tests/test_interface
     "ub-20/playing", "ub-20/taken-over", "ub-20/reduced", "ub-20/phone-playing", "ub-20/phone-taken-over", "ub-20/phone-reduced",
     "ub-20/error-write", "ub-20/error-long", "ub-20/error-write-computer", "ub-20/error-hash-computer", "ub-20/error-hash", "ub-20/error-write-phone", "ub-20/error-hash-phone",
 ]
+EXPECTED_STATES += [  # UB-21 agent rail (runtime/tests/test_interface_blocks_agent_rail.py)
+    "ub-21/default", "ub-21/not-accepted", "ub-21/states-not-read", "ub-21/max", "ub-21/max-live", "ub-21/phone-row", "ub-21/phone-row-max",
+    "ub-21/avatar-default", "ub-21/avatar-working", "ub-21/avatar-hover", "ub-21/avatar-waiting", "ub-21/avatar-focus", "ub-21/avatar-held", "ub-21/avatar-selected",
+    "ub-21/avatar-queued", "ub-21/avatar-selected-focus", "ub-21/avatar-idle", "ub-21/avatar-selected-hover", "ub-21/avatar-off", "ub-21/avatar-touch",
+    "ub-21/avatar-not-accepted", "ub-21/avatar-not-read",
+    "ub-21/card-ada", "ub-21/card-long", "ub-21/card-bruno", "ub-21/card-keyboard", "ub-21/card-flipped", "ub-21/card-idle", "ub-21/card-tab",
+    "ub-21/place-default", "ub-21/place-hover", "ub-21/place-keyboard", "ub-21/place-drawer", "ub-21/place-many",
+    "ub-21/phone-default", "ub-21/phone-many", "ub-21/phone-tap", "ub-21/phone-full", "ub-21/phone-list",
+]
+EXPECTED_STATES += ["ub-22/christmas", "ub-23/halloween", "ub-24/carnival", "ub-25/festa-junina", "ub-26/spring", "ub-27/summer", "ub-28/autumn", "ub-29/winter",
+                    "ub-30/outdoor-pieces", "ub-31/outdoor-building"]   # UB-22: the world's dress, one state for each board
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
