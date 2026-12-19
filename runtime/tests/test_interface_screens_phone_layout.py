@@ -48,6 +48,9 @@ function read(el) {
     line: q(el, ".wb-blk-psheet-line").hidden ? null : q(el, ".wb-blk-psheet-line").textContent,
     sheet: sheet.attrs["aria-label"], sheetCls: sheet.attrs.class, body: q(el, ".wb-blk-psheet-body").hidden ? null : q(el, ".wb-blk-psheet-body").textContent,
     toasts: q(el, ".wb-blk-toasts") ? q(el, ".wb-blk-toasts").children.length : null,
+    building: q(el, ".wb-scr-03-world") ? q(el, ".wb-scr-03-world").attrs["aria-label"] : null,
+    figures: qa(el, "[data-agent]").map((n) => n.attrs["data-agent"]), rooms: qa(el, "[data-room]").map((n) => [n.attrs["data-room"], n.textContent]),
+    art: q(el, ".wb-scr-03-art") ? q(el, ".wb-scr-03-art").attrs["data-dress"] : null, notes: qa(el, ".wb-scr-03-note").map((n) => [n.textContent, parseInt(n.style.props["--wb-x"], 10)]),
     text: el.textContent,
   };
 }
@@ -64,7 +67,10 @@ def test_frames_returns_every_frame_of_the_board_with_its_caption(tmp_path):
     assert out["ids"] == IDS
     assert out["captions"] == out["CAPTIONS"]
     assert out["captions"]["s26-c"] == "1440 px, note frame" and out["captions"]["s26-p"] == "390 px, default"
-    assert out["captions"]["s26-p-next"] == "390 px, the next project (Harbor app)" and out["captions"]["s26-p-spend"] == "390 px, the spend sheet at half"
+    assert out["captions"]["s26-p-next"] == "390 px, the next project (Harbor app)"
+    assert out["captions"]["s26-p-spend"].startswith("390 px, the spend sheet at half; not drawn yet: the live-rate rows"), "the gap of the phone's meters is said"
+    for view in ("s26-p-list", "s26-p-places"):
+        assert out["captions"][view].startswith("390 px, the list drawer open; not drawn yet: the drawer across the whole column"), view
     assert out["captions"]["s26-p-christmas"] == "390 px, Christmas"
 
 
@@ -112,6 +118,9 @@ def test_the_views_draw_their_boards(tmp_path):
     assert "Waiting for you" not in places["drawer"], "no state filter on Places"
 
     nxt = out["s26-p-next"]
+    assert nxt["building"] == "Harbor app, the building" and nxt["world"] is None, "the next project stands over Harbor app's building, not the page's world"
+    assert "bruno" not in nxt["figures"] and ["marketing", "Marketing0"] in nxt["rooms"], "Harbor app's Marketing is empty: no Bruno, no waiting dot"
+    assert "Harbor app's building art not exported yet" in nxt["text"] and "Bruno" not in nxt["text"], "Harbor app's own world, with no Bruno"
     assert nxt["name"] == "Harbor app" and nxt["follow"] is None, "no request is tracked in Harbor app"
     assert nxt["spend"] == "Spend today $0.64; main-key at 47%. Show every meter"
     assert nxt["rail"] == "Agents of Harbor app" and "Bruno" not in " ".join(nxt["railAgents"])
@@ -126,7 +135,10 @@ def test_the_views_draw_their_boards(tmp_path):
     assert spend["follow"] is not None, "the follow bar stays above the sheet at half"
 
     xmas = out["s26-p-christmas"]
-    assert xmas["dress"] == "christmas" and xmas["view"] == "default" and xmas["name"] == "Northwind site" and xmas["follow"] is not None
+    assert xmas["art"] == "christmas", "the building is painted dressed for Christmas"
+    assert any("Christmas dress" in n and "not drawn in the building yet" in n and 0 <= x < 390 for n, x in xmas["notes"]), \
+        "what the art lacks is captioned, in the phone's column"
+    assert xmas["building"] == "Northwind site, the building" and xmas["view"] == "default" and xmas["name"] == "Northwind site" and xmas["follow"] is not None
 
 
 CONTROLS = r"""
@@ -182,6 +194,58 @@ def test_the_controls_open_and_close_what_the_boards_show(tmp_path):
     assert "spend" in calls and "view:spend" in calls and "choose:harbor-app" in calls and calls.count("list") == 3
 
 
+FOCUS = r"""
+import "@FAKE@";
+import { createScreen } from "@JS@/screens/phone_layout.js";
+import { NORTHWIND, HARBOR } from "@DEMO@/screen-phone_layout.js";
+import { agentLook } from "@DEMO@/screens-data.js";
+const views = [];
+const screen = createScreen({ layout: "phone", backdrop: () => document.createElement("div"), agentLook, handlers: { onView: (v) => views.push(v) } });
+screen.set(NORTHWIND);
+const frame = screen.frame;
+const byLabel = (word) => Array.from(screen.el.querySelectorAll("[aria-label]")).find((n) => n.attrs["aria-label"] === word);
+const listButton = byLabel("Show the list");
+const inDrawer = () => frame.list.el.contains(document.activeElement);
+const escape = () => (frame.list.el.listeners.keydown || []).forEach((fn) => fn({ key: "Escape", preventDefault() {}, stopPropagation() {} }));
+const out = {};
+listButton.focus(); listButton.click();
+out.opened = { view: screen.view(), inDrawer: inDrawer(), focused: document.activeElement.textContent };
+byLabel("Hide the list").focus(); byLabel("Hide the list").click();
+out.handle = { view: screen.view(), back: document.activeElement === listButton };
+listButton.click(); escape();
+out.escape = { view: screen.view(), back: document.activeElement === listButton, drawer: !screen.el.querySelector(".wb-blk-pdrawer").hidden };
+escape();
+out.escapeClosed = screen.view();
+screen.set({ ...NORTHWIND, view: "list" });
+out.fromModel = { view: screen.view(), inDrawer: inDrawer() };
+screen.set({ ...HARBOR, view: "list" });
+const drawer = screen.el.querySelector(".wb-blk-pdrawer");
+out.harbor = { text: drawer.textContent, counters: Array.from(drawer.querySelectorAll("[aria-label]")).map((n) => n.attrs["aria-label"]).filter((w) => /^\d+ (rooms?|agents?|working)/.test(w)) };
+out.views = views;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_drawer_takes_the_focus_gives_it_back_and_closes_on_escape(tmp_path):
+    out = node(tmp_path, FOCUS)
+    assert out["opened"]["view"] == "list" and out["opened"]["inDrawer"], "a press that opens the drawer moves the focus into it"
+    assert out["opened"]["focused"] == "Back to the city", "the drawer's first control"
+    assert out["handle"] == {"view": "default", "back": True}, "the list's handle closes the drawer and gives the focus back to the List button"
+    assert out["escape"] == {"view": "default", "back": True, "drawer": False}, "Escape in the drawer closes it and gives the focus back"
+    assert out["escapeClosed"] == "default"
+    assert out["fromModel"] == {"view": "list", "inDrawer": False}, "a view set from the model moves no focus"
+    assert out["views"] == ["list", "default", "list", "default"], "each press is told once"
+
+
+@needs_node
+def test_the_next_projects_drawer_holds_harbor_apps_rooms_and_counters(tmp_path):
+    out = node(tmp_path, FOCUS)["harbor"]
+    assert "Clara" in out["text"] and "writing app/signin.html" in out["text"], "Harbor app's areas and agents"
+    assert "Bruno" not in out["text"]
+    assert out["counters"] == ["7 rooms", "3 agents", "1 working"], "Harbor app's counters, not Northwind site's"
+
+
 @needs_node
 def test_the_desk_layout_builds_no_frame(tmp_path):
     out = node(tmp_path, r"""
@@ -216,6 +280,8 @@ def test_the_css_section_is_present_one_line_rules_in_its_namespace_tokens_only(
         assert "wb-blk" not in line
     for cls in ("wb-scr-26-phone", "wb-scr-26-desk", "wb-scr-26-note"):
         assert f".{cls} " in body, cls
+    note = next(line for line in rules if line.startswith(".wb-scr-26-note {"))
+    assert "max-width: 640px;" in note and "padding: 20px;" in note, "the note's card is the board's 640 px, with room inside (s26-c)"
 
 
 def test_the_screen_module_keeps_the_rules():

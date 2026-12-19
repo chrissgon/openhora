@@ -226,7 +226,8 @@ console.log(JSON.stringify({
 }));
 """)
     assert out["ids"] == out["registered"] == ["s2-c", "s2-p"]
-    assert out["captions"] == {"s2-c": "1440 px, default", "s2-p": "390 px, default (phone layout of SCREEN-26)"}
+    assert out["captions"] == {"s2-c": "1440 px, default; not drawn yet: the list without \"Back to the city\" (the left list has no such option)",
+                               "s2-p": "390 px, default (phone layout of SCREEN-26)"}, "the block gap is said under s2-c"
     assert "wb-scr-desk" in out["cls"]["s2-c"] and "wb-scr-phone" in out["cls"]["s2-p"]
     assert out["texts"] == {"s2-c": True, "s2-p": True}
 
@@ -257,3 +258,30 @@ def test_the_stylesheet_section_is_one_line_rules_in_the_namespace_with_tokens_o
         assert ".wb-blk" not in line
     assert any(ln.startswith(".wb-scr-02-bld {") and "dashed" in ln for ln in lines), "the building's dashed place"
     assert any(ln.startswith(".wb-scr-02-band {") and "var(--wb-control-h)" in ln for ln in lines) and any(ln.startswith(".wb-scr-desk.wb-scr-02-banded {") for ln in lines)
+
+
+PHONE_CONTROLS = r"""
+import "@FAKE@";
+import { frames } from "@DEMO@/screen-city_view.js";
+const el = frames({ backdrop: () => document.createElement("div") })["s2-p"].el;
+const byLabel = (word) => Array.from(el.querySelectorAll("[aria-label]")).find((n) => n.getAttribute("aria-label") === word) || null;
+const q = (s) => el.querySelector(s);
+const state = () => ({ drawer: q(".wb-blk-pdrawer").hidden ? null : q(".wb-blk-pdrawer").textContent, listButton: byLabel("Show the list").getAttribute("aria-expanded"),
+  sheet: q(".wb-blk-psheet").getAttribute("aria-label") });
+const out = { first: state() };
+byLabel("Show the list").click(); out.list = state();
+byLabel("Hide the list").click(); out.handle = state();
+q(".wb-blk-pspend-btn").click(); out.spend = { ...state(), body: q(".wb-blk-psheet-body").textContent };
+q(".wb-blk-psheet-body [aria-label=Close]").click(); out.spendClosed = state();
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_phones_list_and_spend_buttons_open_the_drawer_and_the_meters(tmp_path):
+    out = node(tmp_path, PHONE_CONTROLS)
+    assert out["first"]["drawer"] is None and out["first"]["listButton"] == "false"
+    assert out["list"]["drawer"] is not None and "Northwind site" in out["list"]["drawer"] and out["list"]["listButton"] == "true", "List opens the drawer"
+    assert out["handle"]["drawer"] is None, "the list's handle closes the drawer"
+    assert out["spend"]["sheet"] == "Spend today, half" and "main-key" in out["spend"]["body"], "the spend row opens every meter in the sheet"
+    assert out["spendClosed"]["sheet"] == "Feed, one line"

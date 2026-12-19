@@ -6,11 +6,11 @@
 // bar is put away while it is open), and every meter in the sheet at half (spend). The next project (next) is the same screen with the other project's data;
 // the holiday is the same screen over a dressed world, which the backdrop draws. At 1440 px the phone layout is not used: the computer frame (s26-c) is the
 // board's note, which sends the reader to SCREEN-3.
-// The screen holds which view is open and the list's tab, since the blocks it composes hold neither; every other figure comes from the model, and every
-// press is passed on to the caller's handlers. It reaches no service and stores nothing.
+// The screen holds which view is open and the list's tab, since the blocks it composes hold neither; the phone frame wires the List button, the list's
+// handle, Escape and the spend row (its `opens`), and tells the screen each change. Every other figure comes from the model, and every press is passed on
+// to the caller's handlers. It reaches no service and stores nothing.
 
 import { h } from "../dom.js";
-import { createPhoneMeters } from "../blocks/phone-spend.js";
 import { createPhoneFrame } from "./frame.js";
 
 /**
@@ -92,24 +92,19 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
 
   const phone = handlers.phone || {};
   const list = handlers.list || {};
-  const meters = createPhoneMeters({ onClose: () => go("default"), meterHref: handlers.meterHref || (() => "#") });
 
+  // the frame wires the List button, the list's handle, Escape, the spend row and the sheet's Close (`opens`); the screen hears each change they make
   const frame = createPhoneFrame({
-    backdrop, agentLook,
+    backdrop, agentLook, opens: true, meterHref: handlers.meterHref || (() => "#"),
+    onOpen(open) { change(open === "none" ? "default" : open); },
     handlers: {
       ...handlers,
       phone: {
         ...phone,
-        onList() { go(view === "list" ? "default" : "list"); if (phone.onList) phone.onList(); },
-        onSpend() { go(view === "spend" ? "default" : "spend"); if (phone.onSpend) phone.onSpend(); },
-        onChoose(id) { if (view === "projects") go("default"); if (phone.onChoose) phone.onChoose(id); },
-        // the sheet went back to its line (Close, Escape, the arrow down or a drag): what it held is closed
-        onSheetClose() { if (view === "spend") go("default"); if (phone.onSheetClose) phone.onSheetClose(); },
+        onChoose(id) { if (view === "projects") change("default"); if (phone.onChoose) phone.onChoose(id); },
       },
       list: {
         ...list,
-        // on the phone the list's handle closes the drawer
-        onToggleList() { go("default"); if (list.onToggleList) list.onToggleList(); },
         onTab(tab) { if (model) { model = { ...model, list: { ...model.list, tab } }; draw(); } if (list.onTab) list.onTab(tab); },
       },
     },
@@ -120,31 +115,22 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
    * Open `next` after a press, and tell the caller.
    * @param {View} next
    */
-  function go(next) {
+  function change(next) {
     if (next === view) return;
     view = next;
     draw();
     if (handlers.onView) handlers.onView(next);
   }
 
-  /** Is the sheet holding the meters? */
-  const metersOpen = () => {
-    const content = frame.shell.sheet.content();
-    return Boolean(content && content.el === meters.el);
-  };
-
   function draw() {
     if (!model) return;
-    const listOpen = view === "list";
     el.setAttribute("data-view", view);
-    frame.shell.set({ ...model.phone, listOpen });
-    // the follow bar under the spend row while a request is tracked; the list drawer covers that place, and the board puts the bar away while it is open
+    frame.open(view === "list" || view === "spend" ? view : "none");
+    frame.setPhone(model.phone);
+    // the follow bar under the spend row while a request is tracked; the frame puts it away while the drawer is open, as the board does
     if (frame.follow && model.follow) frame.follow.set(model.follow);
-    frame.shell.put("follow", frame.follow && model.follow && !listOpen ? frame.follow.el : null);
-    if (frame.list) {
-      frame.list.set({ ...model.list, open: true });
-      frame.shell.put("drawer", listOpen ? frame.list.el : null);
-    }
+    frame.showFollow(Boolean(model.follow));
+    if (frame.list) frame.list.set({ ...model.list, open: true });
     if (frame.rail) frame.rail.set(model.rail);
     if (frame.toasts) frame.toasts.set(model.toasts);
     if (frame.panel) frame.panel.set(model.panel);
@@ -152,10 +138,6 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     const bar = frame.shell.bar;
     if (view === "projects" && !bar.isListOpen()) bar.openList();
     else if (view !== "projects" && bar.isListOpen()) bar.closeList();
-
-    meters.set(model.phone.credentials);
-    if (view === "spend" && !metersOpen()) frame.shell.sheet.open({ el: meters.el, name: meters.name, kind: "panel", view: "spend" });
-    else if (view !== "spend" && metersOpen()) frame.shell.sheet.close();
   }
 
   /**

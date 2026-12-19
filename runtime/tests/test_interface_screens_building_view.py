@@ -239,7 +239,8 @@ def test_the_building_is_a_backdrop_every_screen_can_take(tmp_path):
     out = node(tmp_path, BACKDROP)
     assert out["fresh"], "each call returns a new element"
     assert out["cls"] == ["wb-scr-03-world is-desk", "wb-scr-03-world is-phone"]
-    # the boards' camera: the break room's tab at 386, 338 on the computer; Marketing's in the phone's column
+    # the boards' camera places the break room's tab at 386, 338 on the computer (s3-c); Marketing's tab and Bruno follow the ported art's geometry
+    # (Marketing from art x 670 at 2 times), not the boards' mock-up rooms (s3-c draws them at 777 and 897 px); Marketing stands in the phone's column
     assert out["desk"]["breakRoom"] == ["386px", "338px"] and out["desk"]["art"] == ["-234px", "338px"]
     assert out["desk"]["marketing"] == ["1106px", "338px"] and out["desk"]["bruno"] == ["1110px", "410px"]
     assert out["phone"]["marketing"] == ["230px", "324px"] and 0 < int(out["phone"]["bruno"][0][:-2]) < 390
@@ -269,3 +270,45 @@ def test_the_stylesheet_section_is_one_line_rules_in_its_namespace_with_tokens_o
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(", line), line
         assert ".wb-blk" not in line
     assert ".wb-scr-03-world " in section and ".wb-scr-03-note " in section
+
+
+PHONE_CONTROLS = r"""
+import "@FAKE@";
+import { frames } from "@DEMO@/screen-building_view.js";
+const el = frames({ backdrop: () => { throw new Error("the building view draws its own building"); } })["s3-p"].el;
+const byLabel = (word) => Array.from(el.querySelectorAll("[aria-label]")).find((n) => n.getAttribute("aria-label") === word) || null;
+const q = (s) => el.querySelector(s);
+const state = () => ({ name: q(".wb-blk-pname").textContent, spend: q(".wb-blk-pspend-btn").getAttribute("aria-label"),
+  drawer: q(".wb-blk-pdrawer").hidden ? null : q(".wb-blk-pdrawer").textContent, follow: !q(".wb-blk-ptop").hidden,
+  listButton: byLabel("Show the list").getAttribute("aria-expanded"), sheet: q(".wb-blk-psheet").getAttribute("aria-label"),
+  world: q(".wb-scr-03-world").getAttribute("aria-label") });
+const out = { first: state() };
+byLabel("Show the list").click(); out.list = state();
+byLabel("Hide the list").click(); out.handle = state();
+byLabel("Show the list").click(); byLabel("Show the list").click(); out.again = state();
+q(".wb-blk-pspend-btn").click(); out.spend = { ...state(), body: q(".wb-blk-psheet-body").textContent };
+q(".wb-blk-psheet-body [aria-label=Close]").click(); out.spendClosed = state();
+// the next project: the shell names Harbor app and its spend, as the world, the rail and the feed do
+byLabel("Go to the next project").click(); out.next = state();
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_phones_list_and_spend_buttons_open_the_drawer_and_the_meters(tmp_path):
+    out = node(tmp_path, PHONE_CONTROLS)
+    assert out["first"]["drawer"] is None and out["first"]["listButton"] == "false" and out["first"]["follow"]
+    assert out["list"]["drawer"] is not None and "Ada" in out["list"]["drawer"] and out["list"]["listButton"] == "true", "List opens the drawer (FLOW-7)"
+    assert not out["list"]["follow"], "the follow bar is put away while the drawer is open"
+    assert out["handle"]["drawer"] is None and out["handle"]["follow"], "the list's handle closes the drawer"
+    assert out["again"]["drawer"] is None, "the List button toggles the drawer"
+    assert out["spend"]["sheet"] == "Spend today, half" and "main-key" in out["spend"]["body"], "the spend row opens every meter in the sheet"
+    assert out["spendClosed"]["sheet"] == "Feed, one line"
+
+
+@needs_node
+def test_the_phones_next_project_draws_its_shell_too(tmp_path):
+    nxt = node(tmp_path, PHONE_CONTROLS)["next"]
+    assert nxt["world"] == "Harbor app, the building"
+    assert nxt["name"] == "Harbor app", "the shell names the project drawn"
+    assert nxt["spend"] == "Spend today $0.64; main-key at 47%. Show every meter", "Harbor app's spend, not Northwind site's"

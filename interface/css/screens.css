@@ -8,6 +8,7 @@
 .wb-scr-desk.has-follow { --wb-scr-top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px + var(--wb-control-h) + 8px); }
 .wb-scr-desk:not(.has-panel) { --wb-scr-bot: var(--wb-edge); }
 .wb-scr-desk.is-panel-open { --wb-scr-bot: calc(var(--wb-edge) + var(--wb-scr-feed-h) + 30px); }
+.wb-scr-desk.is-panel-hidden { --wb-scr-bot: calc(var(--wb-edge) + 30px); }
 .wb-scr-world { position: absolute; inset: 0; overflow: hidden; }
 .wb-scr-top { position: absolute; z-index: 5; top: var(--wb-edge); left: var(--wb-edge); right: var(--wb-edge); }
 .wb-scr-follow { position: absolute; z-index: 4; top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px); left: var(--wb-edge); right: var(--wb-edge); }
@@ -69,6 +70,7 @@
 .wb-scr-01.is-phone .wb-scr-01-eyebrow, .wb-scr-01.is-phone .wb-scr-01-label { font-size: 12px; }
 .wb-scr-01-titlerow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .wb-scr-01.is-phone .wb-scr-01-owl { flex: none; width: 60px; height: 60px; }
+.wb-scr-01.is-phone .wb-scr-01-title { max-width: none; font-size: 34px; }
 .wb-scr-01.is-phone .wb-scr-01-cmd { max-width: 100%; margin-top: 0; }
 
 
@@ -264,7 +266,7 @@
 /* --- SCREEN-26 Phone layout --- */
 .wb-scr-26-phone { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
 .wb-scr-26-desk { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 0 var(--wb-edge); background-color: var(--wb-ground); }
-.wb-scr-26-note { box-sizing: border-box; padding: 8px 10px; border: var(--pui-border-width) dashed var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); color: var(--pui-text-muted); font-style: italic; font-size: 13px; line-height: 1.5; }
+.wb-scr-26-note { box-sizing: border-box; max-width: 640px; padding: 20px; border: var(--pui-border-width) dashed var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); color: var(--pui-text-muted); font-style: italic; font-size: 13px; line-height: 1.5; }
 .wb-scr-26-line { margin: 0; }
 .wb-scr-26-line + .wb-scr-26-line { margin-top: 8px; }
 .wb-scr-26-link { color: var(--wb-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
