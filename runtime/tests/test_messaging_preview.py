@@ -20,7 +20,7 @@ messaging_preview = st.load("messaging_preview")
 
 HASH = "d" * 64
 GRANTED = [*OPEN_POLICY, "approve-effect-deliver"]
-APPROVE = "Approve this exact content"      # the label of the approve button of an effect card (messaging_cards EFFECT_LABEL)
+APPROVE = "Approve this content"      # the label of the approve button of an effect card (messaging_cards EFFECT_LABEL)
 MP4 = b"\x00\x00\x00\x18ftypmp42" + bytes(64)
 VIDEO_CAPS = {"send_files": True, "max_send_bytes": 1 << 20, "video_types": ["mp4"], "max_video_bytes": 1 << 20}
 

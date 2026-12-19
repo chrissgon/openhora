@@ -145,7 +145,7 @@ export function createRoutines(env) {
       rows.push(h("p", { class: "wb-steps-line", text: "Its model has no evidence for these skills: its tasks wait at their first review. Giving the routine's consent is done in the terminal: routine-change --id " + got.id + " --consent." }));
     }
     if (may("routine-approve")) {
-      rows.push(button("Approve this exact content", () => act(async () => {
+      rows.push(button("Approve this content", () => act(async () => {
         await env.api.routineApprove(env.project, got.id, a.sha256);
         preview.hidden = true;
       }), "wb-rt-approve"));

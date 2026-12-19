@@ -397,7 +397,7 @@ out.planHead = [find(planHead.el, ".wb-card-meta").textContent, find(planHead.el
 
 // an effect: the hash shown whole, the body whole, approve with the displayed hash, only that
 const effect = createCard(item("effect", ["approved", "rejected"], { payload_sha256: HASH, body: "Publish this exactly.\nSecond line." }), env());
-out.effect = { hash: find(effect.el, "[data-hash=effect]").textContent, pre: find(effect.el, "pre").textContent, sentence: !!all(effect.el, "p").find((p) => p.textContent === "Nothing is sent before you approve this exact content.") };
+out.effect = { hash: find(effect.el, "[data-hash=effect]").textContent, pre: find(effect.el, "pre").textContent, sentence: !!all(effect.el, "p").find((p) => p.textContent === "Nothing is sent before you approve this content.") };
 script = { approve: async () => ({ job: 5 }), pollJob: async () => ({ state: "done", result: { commit: "abc123", pull_request: "https://example.test/pr/1", state: "approved" } }) };
 find(effect.el, "button[data-word=approved]").click();
 await settle();
@@ -538,7 +538,7 @@ console.log(JSON.stringify(out));
 def test_a_card_draws_one_button_per_word_of_its_actions_and_shows_the_decisions_text_as_text(tmp_path):
     got = run_node(tmp_path, CARDS)
     assert got["buttons"] == {
-        "effect": ["Approve this exact content", "Reject"], "acceptance": ["Accept", "Reject"], "question": ["Send answer"],
+        "effect": ["Approve this content", "Reject"], "acceptance": ["Accept", "Reject"], "question": ["Send answer"],
         "review": ["Release (stays a draft)", "Send back with a comment"], "plan": ["Approve this plan", "Reject"], "unknownWord": ["Accept"], "none": [],
         "yourDocument": [], "mystery": []}, "a button for each word of `actions` the kind knows, in the drawn order, and none for any other"
     assert got["yourDocument"] == "Delivering a document is not available on this page yet."
