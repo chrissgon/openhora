@@ -21,7 +21,8 @@ RULES = [
     ".wb-blk-pspend-btn > .wb-blk-meter-track", ".wb-blk-ptop", ".wb-blk-pnotice", ".wb-blk-pcommand", ".wb-blk-pcommand-code", ".wb-blk-pcopy",
     ".wb-blk-pdrawer", ".wb-blk-pdrawer > *", ".wb-blk-prail", ".wb-blk-pzoom", ".wb-blk-pzoom .pui-btn", ".wb-blk-pzoom .pui-btn::before",
     ".wb-blk-ptoasts", ".wb-blk-ptoasts > *", ".wb-blk-psheet", ".wb-blk-psheet.is-half", ".wb-blk-psheet.is-full", ".wb-blk-psheet.is-drag",
-    ".wb-blk-grip", ".wb-blk-grip::before", ".wb-blk-grip-bar", ".wb-blk-psheet-line", ".wb-blk-psheet-body", ".wb-blk-psheet-body > *",
+    ".wb-blk-grip", ".wb-blk-grip::before", ".wb-blk-grip-bar", ".wb-blk-psheet-line", ".wb-blk-psheet-line .wb-blk-feed-head",
+    ".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-feed-tabs", ".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-marquee", ".wb-blk-psheet-body", ".wb-blk-psheet-body > *", ".wb-blk-psheet-body .wb-blk-pl-acts > .pui-btn",
     ".wb-blk-pmeters", ".wb-blk-pmeters-body",
     ".wb-blk-phone.is-sheet-full .wb-blk-pspend, .wb-blk-phone.is-sheet-full .wb-blk-pzoom, .wb-blk-phone.is-sheet-full .wb-blk-ptoasts, .wb-blk-phone.is-sheet-full .wb-blk-prail",
     ".wb-blk-phone.is-dragging .wb-blk-pzoom, .wb-blk-phone.is-dragging .wb-blk-prail",
@@ -587,3 +588,71 @@ def test_after_a_review_drags_closes_and_the_list_of_projects(tmp_path):
     assert o["outside"] == {"open": False, "expanded": "false"}
     assert o["still"] is True, "a static display passes outsideClose: false"
     assert rule(".wb-blk-psheet-line")["touch-action"] == "none", "a drag from the line is the sheet's, not a pan of the page"
+
+
+def test_the_sheets_one_line_puts_the_newest_line_on_its_own_row_under_the_tabs():
+    # boards s23-p, s25-p and s27-p: "Feed Team Replay 3 new" on one row and the whole newest line on the row under it (openhora-bridge.css 2580-2582)
+    head = rule(".wb-blk-psheet-line .wb-blk-feed-head")
+    assert head["flex-wrap"] == "wrap" and head["height"] == "auto" and head["row-gap"] == "0"
+    assert rule(".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-marquee") == {"flex": "0 0 100%", "order": "3"}
+    assert rule(".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-feed-tabs")["height"] == "calc(var(--wb-control-h) - 2 * var(--pui-border-width))"
+
+
+SHELL_OPTIONS = r"""
+import "@FAKE@";
+import { createPhoneShell } from "@JS@/blocks/phone-shell.js";
+import { createPhoneMeters } from "@JS@/blocks/phone-spend.js";
+const none = () => {};
+const handlers = { onHelp: none, onSettings: none, onFit: none, onNext: none, onChoose: none, onAdd: none, onLeave: none, onList: none, onFeed: none, onInbox: none,
+  onSpend: none, onZoomOut: none, onZoomIn: none, onCopy: none };
+const heard = [];
+const shell = createPhoneShell({ ...handlers, onSheetPosition: (p) => heard.push(p) });
+shell.sheet.open({ el: document.createElement("div"), name: "Guide", kind: "panel" });
+shell.sheet.setPosition("full");
+shell.sheet.close();
+const quiet = createPhoneShell(handlers);
+quiet.sheet.open({ el: document.createElement("div"), name: "Guide", kind: "panel" });
+const credentials = [{ name: "main-key", unit: "usd", usdRecorded: 1.87, usdReserved: 0, runs: 0, limit: 4 }];
+const m = createPhoneMeters({ onClose: none, meterHref: () => "#" });
+m.set(credentials);
+const without = { text: m.el.textContent, kids: m.el.children[1].children.length };
+const rows = m.el.children[1].children[0];
+m.set(credentials, { usdPerMin: 0.04, tokPerMin: 18000 }, 2);
+const body = m.el.children[1];
+const live = { kids: body.children.map((c) => c.attrs.class), rowsKept: body.children[0] === rows, label: body.querySelector(".wb-blk-live").attrs["aria-label"],
+  text: body.children.slice(1).map((c) => c.textContent) };
+m.set(credentials, { usdPerMin: 0.04, tokPerMin: 18000 }, 0);
+const noneNotLive = m.el.children[1].children.length;
+m.set(credentials, null, 3);
+const back = m.el.children[1].children.length;
+console.log(JSON.stringify({ heard, without, live, noneNotLive, back }));
+"""
+
+
+@needs_node
+def test_the_shell_tells_the_sheets_position_and_the_meters_draw_the_live_rate(tmp_path):
+    o = run_node(tmp_path, SHELL_OPTIONS)
+    assert o["heard"] == ["half", "full", "collapsed"], "onSheetPosition, when given, hears every position the sheet moves to"
+    assert o["without"]["kids"] == 1 and "/min" not in o["without"]["text"], "without a live rate the meters are as before"
+    assert o["live"]["kids"] == ["wb-blk-meters", "wb-blk-live-row", "wb-blk-t-small wb-blk-t-muted"] and o["live"]["rowsKept"], \
+        "the live row and the runs not counted live under the rows, as the popover draws them (s26-p-spend)"
+    assert o["live"]["label"].startswith("Live:") and o["live"]["text"] == ["$0.04/min18k tok/min", "2 running runs not counted live"]
+    assert o["noneNotLive"] == 2 and o["back"] == 1, "no not-live line at 0, no live row without a rate"
+
+
+BAR_INBOX = r"""
+import "@FAKE@";
+import { createPhoneBar } from "@JS@/blocks/phone-bar.js";
+const none = () => {};
+const bar = createPhoneBar({ onHelp: none, onSettings: none, onFit: none, onNext: none, onChoose: none, onAdd: none, onLeave: none, onList: none, onFeed: none, onInbox: none });
+const model = { projects: [{ id: "a", name: "Northwind site" }], selected: "a", inbox: { state: "ready", count: 4 } };
+bar.set(model); const plain = bar.buttons.inbox.attrs["aria-expanded"];
+bar.set({ ...model, inboxOpen: true }); const open = bar.buttons.inbox.attrs["aria-expanded"];
+bar.set(model); const again = bar.buttons.inbox.attrs["aria-expanded"];
+console.log(JSON.stringify({ plain, open, again }));
+"""
+
+
+@needs_node
+def test_the_icon_bars_inbox_icon_says_whether_the_inbox_is_open(tmp_path):
+    assert run_node(tmp_path, BAR_INBOX) == {"plain": "false", "open": "true", "again": "false"}, "inboxOpen, as the top bar's (R2-3)"

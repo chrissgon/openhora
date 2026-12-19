@@ -126,6 +126,8 @@ console.log(JSON.stringify({
   tabs: tabsOf(card.children[0]), feedColumn: Boolean(card.querySelector("select")), team: teamOf(card),
   zoomInert: "inert" in frame.shell.zoom.attrs, world: frame.world.attrs.class,
   bar: frame.shell.bar.el.textContent.includes("Northwind site"),
+  headRow: card.children[0].children.map((c) => c.getAttribute("aria-label") || c.attrs.class),
+  teamFirst: card.children[1].children[0].children[0].attrs.class,
 }));
 """)
     assert "is-sheet-full" in out["shell"] and "is-full" in out["sheet"] and out["position"] == "full"
@@ -136,10 +138,12 @@ console.log(JSON.stringify({
     assert out["tabs"] == [["Feed", "false"], ["Team", "true"], ["Replay", "false"]]
     assert not out["feedColumn"], "the phone draws the Team alone, no feed column"
     team = out["team"]
-    assert team["rows"] == 5 and team["erase"] and team["composer"]
+    assert team["rows"] == 5 and not team["erase"] and team["composer"], "the erase control stands in the tab row, not in the team's column"
     assert "I made one plan for request #12" in team["text"] and "queued" in team["text"]
     assert out["zoomInert"], "at full the world and what floats over it take no focus"
     assert out["world"] == "ground is-phone" and out["bar"]
+    assert out["headRow"] == ["Bottom panel", "wb-scr-07-gap", "Erase the team channel"], "the erase control at the right end of the tab row (R2-5)"
+    assert out["teamFirst"] != "wb-blk-feed-tools wb-blk-team-head", "no second row with \"Team\" under the tabs"
 
 
 FLOW = r"""
@@ -158,8 +162,8 @@ for (const layout of ["desk", "phone"]) {
   screen.set(model);
   const root = screen.el;
   const team = root.querySelectorAll("[role=region]").find((r) => r.getAttribute("aria-label") === "Team" && r.querySelector("textarea"));
-  lab(team, "Erase the team channel").click();
   const scope = layout === "phone" ? root.querySelector(".wb-scr-07-pcard") : root;
+  lab(layout === "phone" ? scope : team, "Erase the team channel").click();
   scope.querySelectorAll("[role=tab]").find((t) => t.textContent === "Feed").click();
   const field = team.querySelector("textarea");
   field.value = "Ada, one line per plan";
@@ -223,7 +227,7 @@ def test_flow_35_erases_the_team_chat_through_the_dialog_on_both_frames(tmp_path
         assert r["failed"]["act"] == "Erase" and not r["failed"]["disabled"] and r["failed"]["checked"] and r["failed"]["open"], "the failure keeps the dialog and the box"
         assert r["erased"]["overlay"] == ["wb-scr-overlay", True] and not r["erased"]["open"]
         assert r["erased"]["tombs"] == 3 and "10:30 · the team channel was erased" in r["erased"]["team"]["text"]
-        assert r["erased"]["team"]["erase"] and r["erased"]["team"]["composer"]
+        assert r["erased"]["team"]["erase"] == (layout == "desk") and r["erased"]["team"]["composer"], "on the phone the erase control is in the tab row"
         assert r["sendEnabled"]
     for layout in ("desk", "phone"):
         mine = [c[1:] for c in out["calls"] if c[0] == layout]
@@ -244,7 +248,7 @@ for (const layout of ["desk", "phone"]) {
   let answer = null;
   const screen = drawScreen(layout, backdrop, (done) => { answer = done; });
   const team = () => screen.el.querySelectorAll("[role=region]").find((r) => r.getAttribute("aria-label") === "Team" && r.querySelector("textarea"));
-  lab(team(), "Erase the team channel").click();
+  lab(layout === "phone" ? screen.el.querySelector(".wb-scr-07-pcard") : team(), "Erase the team channel").click();
   const dialog = screen.dialog();
   const opened = Boolean(dialog && dialog.el.open) && screen.frame.overlay.attrs.class === "wb-scr-overlay is-dialog";
   dialog.act.click();

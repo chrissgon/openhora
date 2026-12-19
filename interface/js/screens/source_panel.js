@@ -5,13 +5,9 @@
 // panels (UB-18d): its summary, its row of actions, Details, Versions, what leaves this machine, the command and Remove from Archive. The screen composes
 // the blocks and sends nothing: every action goes to the caller's handlers.
 
-// Open question for the source view's owner (UB-18d), with its recommendation: on the phone, Open and Upload new version are as wide as their words, where
-// the board s14-p has the two share the row in equal widths. Recommendation: stretch the source view's row of actions on the phone, its buttons sharing
-// the width.
-
 import { createPlacePanel } from "../blocks/place-panel.js";
 import { sourceView } from "../blocks/place-source.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, panelFocus } from "./frame.js";
 
 /**
  * @typedef {import("../blocks/place-source.js").SourceModel} SourceModel
@@ -53,6 +49,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       backdrop, agentLook,
       handlers: { ...frameHandlers, phone: { ...phoneHandlers, onSheetClose() { opened = false; if (phoneHandlers.onSheetClose) phoneHandlers.onSheetClose(); } } },
     });
+    const focus = panelFocus(frame.el);   // a panel the person opens takes the focus
     // added after the panel's own listener, so it runs once the panel has gone back
     panel.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
       if (event.key === "Escape" && hasBack) event.stopPropagation();
@@ -74,21 +71,31 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       const view = sourceView({ ...model.source, sheet: null }, actions, prefix);
       hasBack = Boolean(view.back);
       panel.set({ ...view, sheet: null });
+      const fresh = !opened;
       if (!opened) {
         opened = true;
         sheet.open({ el: panel.el, name: `Source ${model.source.id}`, kind: "panel" });
       }
       sheet.setPosition(model.position || "half");
+      if (fresh) focus.opened(panel.el, panel.focus);
     }
     return { el: frame.el, set, frame, panel };
   }
 
   const frame = createDesktopFrame({ backdrop, handlers: handlers.frame || {}, agentLook });
+  // a panel the person opens takes the focus; closed, it gives it back to what opened it
+  const focus = panelFocus(frame.el);
   /** @param {SourcePanelModel} model */
   function set(model) {
-    if (!model.source) { frame.setOverlay(null); return; }
+    if (!model.source) {
+      if (frame.overlay.children[0] === panel.el) focus.leave(panel.el, () => frame.setOverlay(null)); else frame.setOverlay(null);
+      return;
+    }
     panel.set({ ...sourceView({ ...model.source, sheet: null }, actions, prefix), sheet: null });
-    if (frame.overlay.children[0] !== panel.el) frame.setOverlay(panel.el, "drawer");
+    if (frame.overlay.children[0] !== panel.el) {
+      frame.setOverlay(panel.el, "drawer");
+      focus.opened(panel.el, panel.focus);
+    }
   }
   return { el: frame.el, set, frame, panel };
 }

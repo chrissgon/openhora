@@ -29,7 +29,8 @@ import { createInbox } from "../blocks/inbox.js";
  * or on the phone the sheet's handle bringing it down); `onOpen` when the inbox icon is pressed while it is closed; `onOpenItem` for a collapsed row (it
  * opens that decision's card, SCREEN-5); `onAnswer` for the expanded card's buttons; `onRetry` for Try again; `agentHref` gives the agent's link (SCREEN-4).
  * The top bar's model is the caller's, so the caller keeps its inbox icon true to the drawer: in `onOpen` it sets the top bar again with `inboxOpen: true`
- * (and then this screen's `set` with `open: true`), and in `onClose` with `inboxOpen: false`, so the icon's aria-expanded follows the drawer.
+ * (and then this screen's `set` with `open: true`), and in `onClose` with `inboxOpen: false`, so the icon's aria-expanded follows the drawer. On the phone
+ * the same goes for the icon bar's inbox icon, through the phone model's `inboxOpen` (`frame.setPhone` or the shell's `set`).
  * @typedef {{ onOpen?: () => void, onClose?: () => void, onOpenItem?: (id: number) => void, onAnswer?: (id: number, value: string) => void, onRetry?: () => void,
  *   onCollapse?: (id: number) => void, agentHref?: (agent: string) => string }} InboxHandlers
  */

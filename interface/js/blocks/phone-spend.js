@@ -5,7 +5,8 @@
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
-import { meterOf, spendOf } from "./spend-model.js";
+import { meterOf, spendOf, liveOf } from "./spend-model.js";
+import { syncChildren } from "./children.js";
 
 const TONE_CLASS = { ok: "pui-success", warn: "pui-warn", error: "pui-error", unknown: "pui-muted" };
 
@@ -53,7 +54,8 @@ export function createPhoneSpend({ onOpen }) {
 
 /**
  * Every meter, the content the sheet opens at half: the title "Spend today" with the day's total and Close, then one row per credential, as in the computer's
- * spend popover, each row a link to the control room's Costs tab.
+ * spend popover, each row a link to the control room's Costs tab, and under them the live rate and the running runs not counted live when `set` is given
+ * them (as the popover draws them; without them nothing is drawn there).
  * @param {{ onClose: () => void, meterHref: (name: string) => string }} handlers
  */
 export function createPhoneMeters({ onClose, meterHref }) {
@@ -61,12 +63,17 @@ export function createPhoneMeters({ onClose, meterHref }) {
   close.addEventListener("click", () => onClose());
   const figure = h("span", { class: "wb-blk-t-fig" });
   const rows = h("div", { class: "wb-blk-meters" });
+  const body = h("div", { class: "pui-card-content wb-blk-pmeters-body" }, rows);
   const el = h("div", { class: "wb-blk pui-card wb-blk-pmeters" },
     h("div", { class: "pui-card-header wb-blk-card-head" }, h("h2", { class: "wb-blk-t-title", text: "Spend today" }), figure, h("span", { class: "wb-blk-head-gap" }), close),
-    h("div", { class: "pui-card-content wb-blk-pmeters-body" }, rows));
+    body);
 
-  /** @param {import("./spend-model.js").Credential[]} credentials */
-  function set(credentials) {
+  /**
+   * @param {import("./spend-model.js").Credential[]} credentials
+   * @param {{ usdPerMin: number, tokPerMin: number } | null} [live] the live rate, as the top bar's model holds it; null or left out draws no live row
+   * @param {number} [notLive] the running runs not counted live
+   */
+  function set(credentials, live = null, notLive = 0) {
     figure.textContent = spendOf(credentials).total;
     rows.replaceChildren(...credentials.map((c) => {
       const m = meterOf(c);
@@ -85,6 +92,16 @@ export function createPhoneMeters({ onClose, meterHref }) {
       }
       return h("a", { class: "wb-blk-meter-row", href: meterHref(c.name), "aria-label": m.label }, ...parts);
     }));
+    const figures = liveOf(live, notLive);
+    /** @type {HTMLElement[]} */
+    const tail = [];
+    if (figures) {
+      tail.push(h("div", { class: "wb-blk-live-row" },
+        h("span", { class: "wb-blk-live", "aria-label": figures.label }, h("span", { class: "wb-blk-t-name", text: figures.rate }), h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: figures.tokens })),
+        h("span", { class: "wb-blk-gauge", "aria-hidden": "true" })));
+      if (figures.notLive) tail.push(h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: figures.notLive }));
+    }
+    syncChildren(body, [rows, ...tail]);   // the rows stay in place: only the live lines under them change
   }
   return { el, set, name: "Spend today" };
 }

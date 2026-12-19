@@ -68,6 +68,7 @@ console.log(JSON.stringify({
     inSheet: Boolean(pg), label: pg ? pg.attrs["aria-label"] : null, ...body(pg), toasts: phone.querySelectorAll(".wb-blk-toasts").length,
     overlay: phone.querySelector(".wb-scr-overlay").hidden, rowRail: phone.querySelectorAll(".wb-blk-rail-btn").length,
     follow: phone.textContent.includes("Add the pricing page"), spend: phone.textContent.includes("$2.41"),
+    frame: cls(phone.children[0]), lift: phone.children[0].style.props["--wb-scr-lift"] || null, worldBox: cls(phone.querySelector(".ground").parent),
   },
 }));
 """
@@ -119,6 +120,8 @@ def test_the_phone_frame_holds_the_guide_in_the_sheet_at_half_with_one_handle(tm
     assert p["tabs"] == TABS and p["parts"] == CONNECTIONS and len(p["tours"]) == 4 and len(p["pictures"]) == 4
     assert p["toasts"] == 0 and p["overlay"] is True, "the phone board draws no toast and nothing over the column"
     assert p["rowRail"] == 4 and p["follow"] and p["spend"]
+    assert p["frame"] == "wb-scr-phone is-lifted" and p["lift"] == "118px" and p["worldBox"] == "wb-scr-pworld", \
+        "the world is lifted 118 px while the guide's sheet stands at half, as the s24-p board moves it (R6-5)"
 
 
 CONTROLS = r"""

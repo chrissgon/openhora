@@ -57,9 +57,10 @@ export function remindersView(model, handlers) {
     ? [model.notSent.length > 1 ? h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: "The last 7 days, newest first." }) : null,
       h("ul", { class: "pui-list wb-blk-pl-files" }, ...model.notSent.map((r) => row(r, "notSent")))]
     : [];   // OPEN: the boards draw no empty Not sent tab, so it holds no sentence until its words are given
-  const panels = { waiting: section("Waiting", {}, ...waiting), notSent: section("Not sent", {}, ...notSent) };
-  panels.waiting.setAttribute("role", "tabpanel");
-  panels.notSent.setAttribute("role", "tabpanel");
+  // the tab panels draw no heading of their own: the tab names them (UB-18e), and each keeps its name as the panel's label
+  /** @param {string} title @param {Array<HTMLElement | null>} children */
+  const tabPanel = (title, children) => h("section", { class: "wb-blk-pl-sect", role: "tabpanel", "aria-label": title }, ...children);
+  const panels = { waiting: tabPanel("Waiting", waiting), notSent: tabPanel("Not sent", notSent) };
 
   // the tabs: one Tab stop, the arrow keys between them, the selected tab's panel shown
   const tabs = /** @type {Array<["waiting" | "notSent", string, number]>} */ ([["waiting", "Waiting", model.waiting.length], ["notSent", "Not sent", model.notSent.length]]).map(([key, word, n]) => {

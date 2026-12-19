@@ -267,3 +267,9 @@ def test_its_section_of_the_stylesheet_is_present_in_its_namespace_with_tokens_o
         for selector in line.split(" {", 1)[0].split(","):
             assert ".wb-scr-15-" in selector, f"{selector.strip()!r} is not in the screen's namespace"
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(|\.wb-blk", line), line
+
+
+@needs_node
+def test_a_panel_the_person_opens_takes_the_focus_and_gives_it_back(tmp_path):
+    from test_interface_screens import check_panel_focus, panel_focus
+    check_panel_focus(panel_focus(tmp_path, "room_board", "board", "ENGINEERING"))

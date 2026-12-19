@@ -47,11 +47,11 @@ function noticeOf(notice, onCopy) {
  * @param {{
  *   onHelp: () => void, onSettings: () => void, onFit: () => void, onNext: () => void, onChoose: (id: string) => void, onAdd: () => void, onLeave: () => void,
  *   onList: () => void, onFeed: () => void, onInbox: () => void, onSpend: () => void, onZoomOut: () => void, onZoomIn: () => void, onCopy: (command: string) => void,
- *   onFullChange?: (full: boolean) => void, onSheetClose?: () => void, outsideClose?: boolean,
- * }} handlers
+ *   onFullChange?: (full: boolean) => void, onSheetClose?: () => void, onSheetPosition?: (position: "collapsed" | "half" | "full") => void, outsideClose?: boolean,
+ * }} handlers  `onSheetPosition`, when given, hears every position the sheet moves to (the frame lifts the world while it stands at half)
  */
 export function createPhoneShell(handlers) {
-  const { onSpend, onZoomOut, onZoomIn, onCopy, onFullChange, onSheetClose } = handlers;
+  const { onSpend, onZoomOut, onZoomIn, onCopy, onFullChange, onSheetClose, onSheetPosition } = handlers;
   const bar = createPhoneBar(handlers);
   const spend = createPhoneSpend({ onOpen: onSpend });
 
@@ -81,6 +81,7 @@ export function createPhoneShell(handlers) {
         if (now) node.setAttribute("inert", ""); else node.removeAttribute("inert");
       }
       if (now !== full) { full = now; if (onFullChange) onFullChange(now); }
+      if (onSheetPosition) onSheetPosition(position);
     },
     onDrag(dragging) { el.classList.toggle("is-dragging", dragging); },
     onClose() { if (onSheetClose) onSheetClose(); },
@@ -120,7 +121,9 @@ export function createPhoneShell(handlers) {
   }
 
   /**
-   * @param {{ projects: { id: string, name: string }[], selected: string | null, inbox: { state: "ready" | "loading", count: number }, credentials: import("./spend-model.js").Credential[], listOpen?: boolean, settingsOpen?: boolean }} model
+   * `live` and `notLive` are not drawn here: they are the figures the meters (`createPhoneMeters`) draw under their rows when the spend row opens them.
+   * @param {{ projects: { id: string, name: string }[], selected: string | null, inbox: { state: "ready" | "loading", count: number }, credentials: import("./spend-model.js").Credential[], listOpen?: boolean, settingsOpen?: boolean,
+   *   inboxOpen?: boolean, live?: { usdPerMin: number, tokPerMin: number } | null, notLive?: number }} model
    */
   function set(model) {
     bar.set(model);

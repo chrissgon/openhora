@@ -266,3 +266,26 @@ def test_the_screen_module_names_no_block_class_and_reaches_no_service():
     assert demo.startswith("// @ts-check") and "export function frames" in demo
     for domain in re.findall(r"https?://([^/\s\"]+)", demo):
         assert domain.endswith(".example"), domain
+
+
+PHONE_ICON = r"""
+import "@FAKE@";
+import { frames } from "@DEMO@/screen-inbox.js";
+const el = frames({ backdrop: () => document.createElement("div") })["s29-p"].el;
+const icon = Array.from(el.querySelectorAll("button")).find((b) => (b.attrs["aria-label"] || "").startsWith("Waiting for you"));
+const sheet = el.querySelector(".wb-blk-psheet");
+const out = { start: [icon.attrs["aria-expanded"], sheet.attrs["aria-label"]] };
+icon.click();
+out.closed = [icon.attrs["aria-expanded"], sheet.attrs["aria-label"]];
+icon.click();
+out.reopened = [icon.attrs["aria-expanded"], sheet.attrs["aria-label"]];
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_on_the_phone_the_icon_bars_inbox_icon_follows_the_sheet(tmp_path):
+    out = node(tmp_path, PHONE_ICON)
+    assert out["start"][0] == "true" and out["start"][1].startswith("Waiting for you"), "the inbox fills the sheet: its icon says it is open (R2-3)"
+    assert out["closed"] == ["false", "Feed, one line"], "the icon pressed while it is open closes the inbox, and the icon says so"
+    assert out["reopened"][0] == "true"

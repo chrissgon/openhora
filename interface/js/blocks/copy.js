@@ -1,7 +1,7 @@
 // @ts-check
 // The Copy field of the forms and dialogs block (UB-09): one command on a sunken block, always wrapped and never scrolled sideways, with its Copy button at
 // the right of the first line (28 px, the library's outline button), and the entry sheet's command block (the step label, the system's name, the string
-// in its block with its own Copy, the service's sentence under it) with the sheet's numbered foot steps. Copy reads "Copied" with a check icon for 2
+// in its block with its own Copy, the service's sentence under it) with the sheet's numbered foot steps (the token page's, or the LAN page's three). Copy reads "Copied" with a check icon for 2
 // seconds, announced as the button's name; when the browser refuses the copy the line under the block says so and the command stays selectable.
 // The command is the service's text, verbatim: nothing here builds one, and nothing here sends or reads.
 
@@ -16,6 +16,8 @@ export const COPY_FAILED = "Could not copy. Select the command and copy it.";
 /** The entry sheet's foot: the two steps while the service gave a command, the three the page had before it gave none (today's token prompt's words). */
 export const STEPS_WITH_COMMAND = Object.freeze(["copy the command, run it in a terminal", "paste the token here"]);
 export const STEPS_WITHOUT = Object.freeze(["the service prints token_file", "open that file", "paste its one line"]);
+/** The LAN page's foot (board s1-p): the three steps of pairing a phone. "one\u2011time" keeps its hyphen from breaking, as the board writes it. */
+export const STEPS_LAN = Object.freeze(["compare the check code", "type the one\u2011time code", "open on the phone"]);
 
 /** The system's name and the sentence under its command (today's token prompt's words). */
 export const SYSTEMS = Object.freeze({
@@ -108,12 +110,13 @@ export function createTokenCommand({ label, command, name, system, copy = clipbo
 }
 
 /**
- * The sheet's foot steps, numbered "01", "02"...: the two of a sheet whose service gave a command, else the three.
- * @param {boolean} withCommand
+ * The sheet's foot steps, numbered "01", "02"...: the two of a sheet whose service gave a command (true), the three of one that gave none (false), or the
+ * three of the LAN page, which pairs a phone ("lan").
+ * @param {boolean | "lan"} which
  * @returns {HTMLElement}
  */
-export function tokenSteps(withCommand) {
-  const steps = withCommand ? STEPS_WITH_COMMAND : STEPS_WITHOUT;
+export function tokenSteps(which) {
+  const steps = which === "lan" ? STEPS_LAN : which ? STEPS_WITH_COMMAND : STEPS_WITHOUT;
   return h("footer", { class: steps.length === 3 ? "wb-blk-tok-steps is-three" : "wb-blk-tok-steps" }, ...steps.map((words, i) =>
     h("div", { class: "wb-blk-tok-step" }, h("span", { class: "wb-blk-tok-num", text: String(i + 1).padStart(2, "0") }), h("span", { class: "wb-blk-tok-cap", text: words }))));
 }

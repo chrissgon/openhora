@@ -10,8 +10,6 @@ from __future__ import annotations
 
 import re
 
-import pytest
-
 from test_interface_blocks import INTERFACE, needs_node, run_node
 from test_interface_screens import DEMO
 
@@ -50,7 +48,8 @@ console.log(JSON.stringify({
   },
   phone: {
     cls: phone.attrs.class, sheet: sheet.attrs.class, sheetName: sheet.attrs["aria-label"], grip: sheet.querySelector("button").attrs["aria-label"],
-    columnIn: sheet.contains(column), columnName: column.attrs["aria-label"], tabs: tabs(column), lines: lines(column),
+    columnIn: sheet.contains(column), columnName: column.attrs["aria-label"] || null, regions: regions(column), tabs: tabs(column), lines: lines(column),
+    twoRows: column.querySelectorAll("[role=region]").map((r) => r.attrs.class), linesIn: column.querySelector("[role=region]").querySelectorAll("button[data-line]").length,
     lineHidden: sheet.querySelector(".wb-blk-psheet-line").hidden, bodyHidden: sheet.querySelector(".wb-blk-psheet-body").hidden,
     pill: column.querySelectorAll("button").filter((b) => (b.attrs["aria-label"] || "").endsWith("jump to the newest")).map((b) => b.textContent),
     days: column.querySelectorAll("select option").map((o) => o.textContent), heading: column.querySelector("[role=heading]").textContent,
@@ -97,7 +96,9 @@ def test_the_phone_frame_holds_the_feed_column_alone_in_the_sheet_at_half(tmp_pa
     phone = node(tmp_path, FRAMES)["phone"]
     assert "wb-scr-phone" in phone["cls"] and "wb-scr-06-phone" in phone["cls"]
     assert "is-half" in phone["sheet"] and phone["sheetName"] == "Feed, half" and phone["grip"] == "Panel size, half"
-    assert phone["columnIn"] and phone["columnName"] == "Feed"
+    assert phone["columnIn"] and phone["columnName"] is None and phone["regions"] == ["Feed"], "the one region is the feed block's own column"
+    assert phone["twoRows"] == ["wb-blk-feed-col wb-blk-feedcol"] and phone["linesIn"] == 9, \
+        "the lines stand in the block's column, whose container query lays each line on two rows at the phone's width (R2-1)"
     assert phone["lineHidden"] and not phone["bodyHidden"], "at half the sheet shows the column, not its one line"
     assert phone["tabs"] == [["Feed", "true"], ["Team", "false"], ["Replay", "false"]]
     assert phone["pill"] == ["3 new"] and phone["days"] == ["Today", "Yesterday"] and phone["heading"] == "Today"
@@ -149,7 +150,7 @@ for (const [name, feed] of Object.entries({
   noMatch: { ...MODEL.feed, search: "grid", lines: [] }, older: { ...MODEL.feed, older: true, heading: "Mon 24 Nov", lines: MODEL.feed.lines.slice(6, 8) },
 })) {
   phone.set({ ...MODEL, newCount: 0, feed });
-  const body = phone.column.el.querySelector(".wb-scr-06-pbody");
+  const body = phone.column.column.el.children[1];
   states[name] = { text: body.textContent, busy: body.attrs["aria-busy"] || null, lines: body.querySelectorAll("button[data-line]").length,
     pill: phone.column.el.querySelectorAll("button").filter((b) => (b.attrs["aria-label"] || "").endsWith("jump to the newest")).length };
 }
@@ -212,24 +213,33 @@ import { createPhoneScreen } from "@JS@/screens/activity_feed.js";
 import { MODEL } from "@DEMO@/screen-activity_feed.js";
 const backdrop = () => document.createElement("div");
 const said = [];
-const phone = createPhoneScreen({ backdrop, handlers: { panel: { onRetry: () => said.push("retry") } } });
+const phone = createPhoneScreen({ backdrop, handlers: { panel: { onRetry: () => said.push("retry"), onBackToToday: () => said.push("today"),
+  onCopy: (command) => said.push(["copy", command]) } } });
+const press = (words) => { const b = phone.column.el.querySelectorAll("button").filter((x) => x.textContent === words)[0]; if (b) b.click(); return Boolean(b); };
 const error = { ...MODEL, feed: { ...MODEL.feed, state: "error", lines: [] } };
 phone.set(error);
 const alert = () => phone.el.querySelectorAll("[role=alert]")[0] || null;
 const first = alert();
 phone.set(error);
-const retry = phone.el.querySelectorAll("button").filter((b) => b.textContent === "Try again")[0];
-if (retry) retry.click();
-console.log(JSON.stringify({ kept: first !== null && first === alert(), retry: Boolean(retry), said }));
+const kept = first !== null && first === alert();
+const retry = press("Try again");
+phone.set({ ...MODEL, feed: { ...MODEL.feed, day: MODEL.feed.days[1].value, lines: [] } });
+const back = press("Back to today");
+phone.set({ ...MODEL, feed: { ...MODEL.feed, filter: "waiting" } });
+const filtered = phone.column.el.textContent;
+phone.set({ ...MODEL, feed: { ...MODEL.feed, notAccepted: { command: "openhora accept --project northwind-site" } } });
+const copied = press("Copy");
+console.log(JSON.stringify({ kept, retry, back, copied, said, filtered: filtered.includes("waiting") }));
 """
 
 
-@pytest.mark.xfail(strict=True, reason="block gap (R2-1, R2-2): feed.js exports no Feed column of its own, so the phone's column is a reduced copy with "
-                   "no Try again and a role=alert note made again on every redraw; this passes once the screen shows the block's column")
 @needs_node
-def test_the_phone_column_is_the_blocks_own_with_its_error_state(tmp_path):
+def test_the_phone_column_is_the_blocks_own_with_every_state(tmp_path):
     out = node(tmp_path, BLOCK_COLUMN)
-    assert out == {"kept": True, "retry": True, "said": ["retry"]}, "the block's error state: one kept alert note, and Try again calls onRetry"
+    assert out["kept"] and out["retry"], "the block's error state: one kept alert note, and Try again"
+    assert out["back"] and out["copied"], "an empty earlier day has Back to today, and the not-accepted band its Copy"
+    assert out["said"] == ["retry", "today", ["copy", "openhora accept --project northwind-site"]]
+    assert out["filtered"], "the filter note names the state the side list's filter keeps"
 
 
 # --- the module's text and its stylesheet section ----------------------------------------------------------------------------------
@@ -239,9 +249,10 @@ def test_the_screen_composes_the_blocks_and_names_none_of_their_classes():
     text = SCREEN.read_text(encoding="utf-8")
     assert text.startswith("// @ts-check")
     assert "wb-blk" not in text
-    for name in ('from "../blocks/feed.js"', 'from "../blocks/feed-line.js"', 'from "./frame.js"'):
+    for name in ('from "../blocks/feed.js"', 'from "./frame.js"'):
         assert name in text, name
     assert "createFeed(" not in text, "the bottom panel is the frame's: the screen gives it its data and never makes a second one"
+    assert "createFeedColumn(" in text and "feedLine(" not in text, "the phone's column is the block's own, never a copy of its lines (R2-1, R2-2)"
 
 
 def section() -> str:

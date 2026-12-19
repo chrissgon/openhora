@@ -36,6 +36,6 @@ export function frames() {
   return {
     "s1-c": { el: desk.el, caption: "1440 px, default (the loopback page)" },
     // the LAN page's three steps (compare the check code, type the one-time code, open on the phone) are not a block yet
-    "s1-p": { el: phone.el, caption: "390 px, default (the LAN page); not drawn yet: the foot's three steps (not a block yet)" },
+    "s1-p": { el: phone.el, caption: "390 px, default (the LAN page)" },
   };
 }

@@ -95,7 +95,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
 
   // the frame wires the List button, the list's handle, Escape, the spend row and the sheet's Close (`opens`); the screen hears each change they make
   const frame = createPhoneFrame({
-    backdrop, agentLook, opens: true, meterHref: handlers.meterHref || (() => "#"),
+    // the drawer spans the column, with no handle and no "Back to the city" (s26-p-list, s26-p-places)
+    backdrop, agentLook, opens: true, meterHref: handlers.meterHref || (() => "#"), listLayout: { drawer: true, back: false },
     onOpen(open) { change(open === "none" ? "default" : open); },
     handlers: {
       ...handlers,

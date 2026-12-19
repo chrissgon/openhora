@@ -284,8 +284,8 @@ const state = () => ({ name: q(".wb-blk-pname").textContent, spend: q(".wb-blk-p
   world: q(".wb-scr-03-world").getAttribute("aria-label") });
 const out = { first: state() };
 byLabel("Show the list").click(); out.list = state();
-byLabel("Hide the list").click(); out.handle = state();
-byLabel("Show the list").click(); byLabel("Show the list").click(); out.again = state();
+out.noHandle = byLabel("Hide the list") === null;
+byLabel("Show the list").click(); out.again = state();
 q(".wb-blk-pspend-btn").click(); out.spend = { ...state(), body: q(".wb-blk-psheet-body").textContent };
 q(".wb-blk-psheet-body [aria-label=Close]").click(); out.spendClosed = state();
 // the next project: the shell names Harbor app and its spend, as the world, the rail and the feed do
@@ -300,8 +300,8 @@ def test_the_phones_list_and_spend_buttons_open_the_drawer_and_the_meters(tmp_pa
     assert out["first"]["drawer"] is None and out["first"]["listButton"] == "false" and out["first"]["follow"]
     assert out["list"]["drawer"] is not None and "Ada" in out["list"]["drawer"] and out["list"]["listButton"] == "true", "List opens the drawer (FLOW-7)"
     assert not out["list"]["follow"], "the follow bar is put away while the drawer is open"
-    assert out["handle"]["drawer"] is None and out["handle"]["follow"], "the list's handle closes the drawer"
-    assert out["again"]["drawer"] is None, "the List button toggles the drawer"
+    assert "Back to the city" not in out["list"]["drawer"] and out["noHandle"], "the drawer spans the column with no handle and no way back (s26-p-list)"
+    assert out["again"]["drawer"] is None and out["again"]["follow"], "the List button toggles the drawer, and the follow bar comes back"
     assert out["spend"]["sheet"] == "Spend today, half" and "main-key" in out["spend"]["body"], "the spend row opens every meter in the sheet"
     assert out["spendClosed"]["sheet"] == "Feed, one line"
 

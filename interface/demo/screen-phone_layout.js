@@ -13,22 +13,15 @@ import { HARBOR as HARBOR_BUILDING, HARBOR_WORLD, holidayWorld } from "./screen-
 /** @typedef {import("../js/screens/phone_layout.js").PhoneLayoutModel} PhoneLayoutModel */
 /** @typedef {import("../js/screens/frame.js").Backdrop} Backdrop */
 
-/** What the blocks cannot draw yet, said under the frames that lack it: the left list has no way to span the drawer without its handle, and the phone's
- * meters take no live rate. */
-export const GAPS = Object.freeze({
-  drawer: "not drawn yet: the drawer across the whole column, without the list's handle and its \"Back to the city\" (the left list has no such option)",
-  live: "not drawn yet: the live-rate rows under the meters (the phone's meters take no live rate)",
-});
-
-/** The board's captions, by frame id, and the gaps of the frames that lack part of their board. */
+/** The board's captions, by frame id. */
 export const CAPTIONS = Object.freeze({
   "s26-c": "1440 px, note frame",
   "s26-p": "390 px, default",
   "s26-p-projects": "390 px, the list of projects open",
-  "s26-p-list": `390 px, the list drawer open; ${GAPS.drawer}`,
+  "s26-p-list": "390 px, the list drawer open",
   "s26-p-next": "390 px, the next project (Harbor app)",
-  "s26-p-spend": `390 px, the spend sheet at half; ${GAPS.live}`,
-  "s26-p-places": `390 px, the list drawer open; ${GAPS.drawer}`,   // the board's words, the same as s26-p-list's; its drawer is on Places
+  "s26-p-spend": "390 px, the spend sheet at half",
+  "s26-p-places": "390 px, the list drawer open",   // the board's words, the same as s26-p-list's; its drawer is on Places
   "s26-p-christmas": "390 px, Christmas",
 });
 

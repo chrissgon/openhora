@@ -146,8 +146,8 @@ export function createScreen({ layout, handlers = {}, mark: markOf }) {
     const drawn = model.page === "lan" ? lanBody(model, handlers, markOf, keepCommand) : loopbackBody(model, handlers, layout, markOf, keepCommand);
     commands = kept;
     parts = drawn.parts;
-    // the foot: the two steps of a page whose service gave a command; the LAN page's three steps are not a block yet (no foot is drawn there)
-    const foot = model.page === "lan" ? null : h("div", { class: "wb-scr-01-foot" }, tokenSteps(true));
+    // the foot: the two steps of a page whose service gave a command, or the LAN page's three steps of pairing a phone
+    const foot = h("div", { class: "wb-scr-01-foot" }, tokenSteps(model.page === "lan" ? "lan" : true));
     el.setAttribute("data-page", model.page);
     fill(el, h("div", { class: "wb-scr-01-frame" }, bar(model, handlers, markOf), drawn.body, foot));
     if (focused && active && el.contains(active)) active.focus();

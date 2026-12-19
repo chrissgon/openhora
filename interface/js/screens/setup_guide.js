@@ -5,8 +5,8 @@
 // tab of the part a tour started from. The screen keeps one view state, whether the guide is open: Close, Escape and the sheet going down close it, and
 // the help tool of the top bar (the icon bar on the phone) opens it again with the guide it last drew. Every other control (Copy, the link to the panel that
 // does the step, "Tour this part", Try again) goes to the caller's handlers: the screen copies nothing, opens no panel, starts no tour and reads nothing.
-// Closing gives the focus back to what opened the guide, or to the help tool. Open gap: the phone board moves the world up for the sheet at half, and
-// the frame has no camera shift for it (a backdrop is drawn once, for its layout), so here the world stays where the building view without a sheet puts it.
+// Closing gives the focus back to what opened the guide, or to the help tool. On the phone the world is lifted 118 px while the sheet stands at half, as
+// the s24-p board moves it (the frame's `lift`), so that Bruno and the Marketing tab stay above the agents' row and the sheet.
 
 import { h } from "../dom.js";
 import { createDesktopFrame, createPhoneFrame } from "./frame.js";
@@ -40,6 +40,9 @@ import { createGuide } from "../blocks/guide.js";
 /** @typedef {FrameHandlers & { guide?: GuideHandlers }} SetupGuideHandlers */
 
 const none = () => {};
+
+/** How far the phone board s24-p moves the world up while the guide's sheet stands at half: its art stands at top -854 px, s23-p's (no sheet) at -736 px. */
+export const PHONE_LIFT = 118;
 
 /**
  * @param {{ layout: "desk" | "phone", backdrop: Backdrop, handlers?: SetupGuideHandlers, agentLook?: LookOf }} options
@@ -90,7 +93,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   };
   // the phone board draws no toast over the world while the sheet holds the guide
   const frame = desk ? createDesktopFrame({ backdrop, handlers: { ...handlers, top }, agentLook })
-    : createPhoneFrame({ backdrop, parts: { toasts: false }, handlers: { ...handlers, phone }, agentLook });
+    : createPhoneFrame({ backdrop, parts: { toasts: false }, handlers: { ...handlers, phone }, agentLook, lift: PHONE_LIFT });
 
   // the phone's sheet brings its own handle, so the guide is drawn as the drawer there too, never with the block's sheet handle beside the shell's
   const guide = createGuide({

@@ -107,17 +107,23 @@ function overlaySlot() {
 }
 
 /**
+ * How the left list is laid out (UB-04's layout): `back: false` leaves out "Back to the city" (the city's own list); `drawer` spans the phone's drawer with
+ * no handle. Left out, the list is the building's 300 px pane with its handle and its way back.
+ * @typedef {import("../blocks/left-list.js").ListLayout} ListLayout
+ */
+
+/**
  * The computer frame. Every part is drawn unless `parts` sets it to false; the blocks are returned so that the screen gives them its data with their own
  * `set`. `setPanel` tells the frame how the bottom panel stands, so that the list, the rail, the toasts and the world controls stand above it; `follow` in
- * `parts` puts the list, the rail and the drawer under the follow bar.
- * @param {{ backdrop: Backdrop, parts?: DeskParts, handlers?: FrameHandlers, agentLook?: LookOf }} options
+ * `parts` puts the list, the rail and the drawer under the follow bar. `listLayout` is given to the left list.
+ * @param {{ backdrop: Backdrop, parts?: DeskParts, handlers?: FrameHandlers, agentLook?: LookOf, listLayout?: ListLayout }} options
  */
-export function createDesktopFrame({ backdrop, parts = {}, handlers = {}, agentLook }) {
+export function createDesktopFrame({ backdrop, parts = {}, handlers = {}, agentLook, listLayout = {} }) {
   const on = (/** @type {keyof DeskParts} */ key) => parts[key] !== false;
   const world = h("div", { class: "wb-scr-world" }, backdrop("desk"));
   const top = on("top") ? createTopBar({ ...topHandlers(), ...handlers.top }) : null;
   const follow = on("follow") ? createFollowBar({ ...followHandlers(agentLook), ...handlers.follow }) : null;
-  const list = on("list") ? createLeftList({ ...listHandlers(agentLook), ...handlers.list }) : null;
+  const list = on("list") ? createLeftList({ ...listHandlers(agentLook), ...handlers.list }, listLayout) : null;
   const rail = on("rail") ? createAgentRail({ ...railHandlers(agentLook), ...handlers.rail }) : null;
   const toasts = on("toasts") ? createToasts({ ...toastHandlers(agentLook), ...handlers.toasts }) : null;
   const controls = on("controls") ? createWorldControls({ onZoomOut: none, onZoomIn: none, onFit: none, onEdit: none, ...handlers.controls }) : null;
@@ -148,6 +154,38 @@ export function createDesktopFrame({ backdrop, parts = {}, handlers = {}, agentL
 }
 
 /**
+ * The focus of a panel a screen opens over its frame, the interface's rule: a panel the person opens takes the focus, and closing it gives the focus back
+ * to what opened it. `opened(node, focus)` is called once the node stands in its place: when the focus was in the frame and outside the node (the
+ * person's press on a row, an object, a link), that element is kept as the opener and `focus()` moves the focus into the node; a panel opened with the
+ * focus nowhere (a route, the page's first draw) moves none. `leave(node, remove)` takes the node away with `remove()`: when the focus was in it, or lost
+ * to the page's body, it goes back to the opener, if that one is still in the page and outside the node. A phone sheet gives the focus to its grip
+ * instead, so a phone screen calls only `opened`.
+ * @param {HTMLElement} root the frame's element
+ */
+export function panelFocus(root) {
+  /** @type {HTMLElement | null} */
+  let opener = null;
+  return {
+    /** @param {HTMLElement} node @param {() => void} focus */
+    opened(node, focus) {
+      const at = /** @type {HTMLElement | null} */ (document.activeElement);
+      const pressed = Boolean(at && at !== document.body && root.contains(at) && !node.contains(at));
+      opener = pressed ? at : null;
+      if (pressed) focus();
+    },
+    /** @param {HTMLElement} node @param {() => void} remove */
+    leave(node, remove) {
+      const at = /** @type {HTMLElement | null} */ (document.activeElement);
+      const lost = !at || at === document.body || node.contains(at);
+      remove();
+      const back = opener && opener.isConnected && !node.contains(opener) ? opener : null;
+      opener = null;
+      if (lost && back) back.focus({ preventScroll: true });
+    },
+  };
+}
+
+/**
  * What stands open over the phone's column from its icon bar: nothing, the left list as a drawer from the left (`list`), or every meter in the sheet at half
  * (`spend`). One at a time: opening one closes the other.
  * @typedef {"none" | "list" | "spend"} PhoneOpen
@@ -167,10 +205,13 @@ const FIRST_CONTROL = "a,button,input";
  * the List button. The screen then draws the shell through `setPhone(model)` (so that the List button says whether the drawer is open), may put the follow
  * bar away with `showFollow(false)`, opens a view from its model with `open(next)` (which moves no focus and tells nothing), and hears every change a press
  * makes through `onOpen`. A screen that holds the sheet itself leaves `opens` off: the List and spend buttons then reach only its handlers.
+ * `listLayout` is given to the left list (a drawer across the column with `{ drawer: true }`). `lift`, in pixels, moves the world up by that much while the
+ * sheet stands at half, so that what the camera frames stays above the sheet, as the half-sheet boards draw it (s24-p: 118 px); 0, the default, never
+ * moves it.
  * @param {{ backdrop: Backdrop, parts?: DeskParts, handlers?: FrameHandlers, agentLook?: LookOf, opens?: boolean, meterHref?: (name: string) => string,
- *   onOpen?: (open: PhoneOpen) => void }} options
+ *   onOpen?: (open: PhoneOpen) => void, listLayout?: ListLayout, lift?: number }} options
  */
-export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLook, opens = false, meterHref = nowhere, onOpen = none }) {
+export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLook, opens = false, meterHref = nowhere, onOpen = none, listLayout = {}, lift = 0 }) {
   const on = (/** @type {keyof DeskParts} */ key) => parts[key] !== false;
   const phone = handlers.phone || {};
   const listOwn = handlers.list || {};
@@ -188,11 +229,16 @@ export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLoo
     // the sheet went back to its line (Close, Escape, the arrow down or a drag): the meters it held are closed
     onSheetClose() { if (opened === "spend") press("none"); if (phone.onSheetClose) phone.onSheetClose(); },
   } : {};
-  const shell = createPhoneShell({ ...phoneHandlers(), ...phone, ...wired });
+  // the world is lifted while the sheet stands at half, and set down again at its line or at full (where the sheet covers it)
+  const lifted = lift > 0 ? {
+    /** @param {"collapsed" | "half" | "full"} position */
+    onSheetPosition(position) { el.classList.toggle("is-lifted", position === "half"); if (phone.onSheetPosition) phone.onSheetPosition(position); },
+  } : {};
+  const shell = createPhoneShell({ ...phoneHandlers(), ...phone, ...wired, ...lifted });
   const follow = on("follow") ? createFollowBar({ ...followHandlers(agentLook), ...handlers.follow }) : null;
   // on the phone the list's handle closes the drawer
   const listWired = opens ? { onToggleList() { press("none"); if (listOwn.onToggleList) listOwn.onToggleList(); } } : {};
-  const list = on("list") ? createLeftList({ ...listHandlers(agentLook), ...listOwn, ...listWired }) : null;
+  const list = on("list") ? createLeftList({ ...listHandlers(agentLook), ...listOwn, ...listWired }, listLayout) : null;
   const rail = on("rail") ? createAgentRail({ ...railHandlers(agentLook), layout: "row", touch: true, ...handlers.rail }) : null;
   const toasts = on("toasts") ? createToasts({ ...toastHandlers(agentLook), ...handlers.toasts }) : null;
   const panel = on("panel") ? createFeed({ ...panelHandlers(agentLook), ...handlers.panel }) : null;
@@ -200,7 +246,7 @@ export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLoo
   const meters = opens ? createPhoneMeters({ onClose: () => press("none"), meterHref }) : null;
 
   const world = backdrop("phone");
-  shell.put("world", world);
+  shell.put("world", lift > 0 ? h("div", { class: "wb-scr-pworld" }, world) : world);
   if (follow) { shell.put("follow", follow.el); placed.follow = true; }
   if (rail) shell.put("rail", rail.el);
   if (toasts) shell.put("toasts", h("div", { class: "wb-scr-ptoasts" }, toasts.el));   // the stack stands in the shell's place at the column's width
@@ -215,6 +261,10 @@ export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLoo
   }
 
   const el = h("div", { class: "wb-scr-phone" }, shell.el, overlay.el);
+  if (lift > 0) {
+    el.style.setProperty("--wb-scr-lift", `${lift}px`);
+    el.classList.toggle("is-lifted", shell.sheet.position() === "half");
+  }
 
   /** Is the sheet holding the meters? */
   const metersOpen = () => {
@@ -262,13 +312,14 @@ export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLoo
   }
 
   /**
-   * Draw the shell's icon bar and spend row (and the meters, with `opens`), the List button saying whether the drawer is open.
+   * Draw the shell's icon bar and spend row (and the meters, with `opens`, with the model's live rate and the runs not counted live under them), the List
+   * button saying whether the drawer is open.
    * @param {PhoneModel} model
    */
   function setPhone(model) {
     phoneModel = model;
     shell.set({ ...model, listOpen: opened === "list" });
-    if (meters) meters.set(model.credentials);
+    if (meters) meters.set(model.credentials, model.live || null, model.notLive || 0);
   }
 
   /**

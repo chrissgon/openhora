@@ -19,6 +19,8 @@ INK_SUCCESS = "var(--pui-success-ink, color-mix(in oklab, var(--pui-success), va
 RULES = [
     (".wb-blk-ll-wrap", "position: relative; box-sizing: border-box; width: calc(var(--wb-list-w) + 30px); padding-right: 30px; flex: none; display: flex; flex-direction: column;"),
     (".wb-blk-ll-wrap.is-closed", "pointer-events: none;"),
+    (".wb-blk-ll-wrap.is-drawer", "width: 100%; padding-right: 0;"),
+    (".wb-blk-ll-wrap.is-drawer > .wb-blk-ll", "width: 100%;"),
     (".wb-blk-ll", "box-sizing: border-box; width: var(--wb-list-w); flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text);"),
     (".wb-blk-ll[hidden]", "display: none;"),
     (".wb-blk-ll-head", "flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 12px; background-color: transparent; color: var(--pui-text); border-bottom: 1px solid var(--pui-border);"),
@@ -708,3 +710,32 @@ console.log(JSON.stringify({ asked }));
 def test_the_look_is_asked_by_the_agents_id_unchanged(tmp_path):
     o = run_node(tmp_path, LOOK_KEY)
     assert o["asked"] == ["ada-7", "Ada"], "the agent's id, the key the inbox and the toasts pass; the name, unchanged, when no id is given"
+
+
+LAYOUT = r"""
+import "@FAKE@";
+import { createLeftList } from "@JS@/blocks/left-list.js";
+""" + DATA + r"""
+const none = () => {};
+const handlers = { onBack: none, onCounter: none, onTab: none, onSearch: none, onStateFilter: none, onProjectFilter: none, onClear: none, onProject: none,
+  onAgent: none, onDecision: none, onPlace: none, onToggleList: none };
+const shape = (list) => {
+  list.set({ ...BASE, open: true });
+  const head = list.el.children[0].children[0];
+  return { wrap: list.el.attrs.class, children: list.el.children.length, back: head.querySelectorAll("button").some((b) => b.textContent === "Back to the city"),
+    handle: list.el.querySelectorAll("button").some((b) => (b.attrs["aria-label"] || "").endsWith("the list")), first: head.children[0].attrs.class };
+};
+console.log(JSON.stringify({ plain: shape(createLeftList(handlers)), drawer: shape(createLeftList(handlers, { drawer: true, back: false })),
+  city: shape(createLeftList(handlers, { back: false })), drawerBack: shape(createLeftList(handlers, { drawer: true })) }));
+"""
+
+
+@needs_node
+def test_the_list_lays_out_as_a_drawer_and_leaves_out_the_way_back_when_asked(tmp_path):
+    o = run_node(tmp_path, LAYOUT)
+    assert o["plain"] == {"wrap": "wb-blk wb-blk-ll-wrap", "children": 2, "back": True, "handle": True, "first": "pui-btn pui-link pui-surface wb-blk-ll-back"}, \
+        "without options the list is as before"
+    assert o["drawer"] == {"wrap": "wb-blk wb-blk-ll-wrap is-drawer", "children": 1, "back": False, "handle": False, "first": "wb-blk-ll-counters"}, \
+        "a phone's drawer (s26-p-list): the whole width, no handle, no Back to the city"
+    assert o["city"]["back"] is False and o["city"]["handle"] is True and o["city"]["first"] == "wb-blk-ll-counters", "in the city (s2-c) the list starts with the counters"
+    assert o["drawerBack"]["back"] is True and o["drawerBack"]["handle"] is False

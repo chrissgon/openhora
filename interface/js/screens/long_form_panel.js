@@ -8,13 +8,9 @@
 // The screen draws and calls its handlers: it reaches no service and holds no data but what `set` gives it. No hash is shown: the caller sends today's hash
 // with each operation.
 
-// Open question for the long-form views' owner (UB-18c), with its recommendation: instructionsView puts Save at the left under the field, where the boards
-// s16-c and s16-p put it at the right edge under the character count. Recommendation: give instructionsView's row of actions the end alignment the reminder
-// form's row has (its is-end class).
-
 import { createPlacePanel } from "../blocks/place-panel.js";
 import { instructionsView, heldFilesView, routinesView, videosView } from "../blocks/place-forms.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, panelFocus } from "./frame.js";
 
 /** @typedef {import("../blocks/place-forms.js").InstructionsModel} InstructionsModel */
 /** @typedef {import("../blocks/place-forms.js").HeldModel} HeldModel */
@@ -113,6 +109,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const frame = phone
     ? createPhoneFrame({ backdrop, handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
     : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
+  // a panel the person opens takes the focus; closed on a computer, it gives it back to what opened it
+  const focus = panelFocus(frame.el);
 
   function close() {
     if (shown === null) return;
@@ -124,7 +122,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       if (held) sheet.grip.focus({ preventScroll: true });
       if (shown !== null) closed();
     } else {
-      frame.setOverlay(null);
+      focus.leave(panel.el, () => frame.setOverlay(null));   // the focus goes back to what opened the panel
       closed();
     }
   }
@@ -144,6 +142,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       if (area) area.addEventListener("input", () => { draft = area.value; });
     }
     if (shown === form.kind) return;
+    const fresh = shown === null;
     shown = form.kind;
     if (phone) {
       // a long form opens at full on the phone (phone REQ-57); the sheet keeps each form's own position while the page lives
@@ -151,6 +150,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     } else {
       frame.setOverlay(panel.el, "drawer");
     }
+    if (fresh) focus.opened(panel.el, panel.focus);
   }
 
   return { el: frame.el, set, frame, panel };

@@ -1,17 +1,14 @@
 // @ts-check
 // SCREEN-6 Activity feed, the bottom panel's Feed tab opened (boards s6-c and s6-p). On a computer: the building's chrome (the frame) with the bottom panel
 // (UB-05) open at half, the Feed tab selected: the Feed column first with the day picker, the search field and the day's lines, the Team column beside it.
-// On a phone: the phone shell (UB-19) with its sheet at half, holding the Feed column alone under the sheet's handle: the tabs and the pill, the day picker and
-// the search field, the day's lines; the sheet's one line is the panel's closed line, as on SCREEN-26.
+// On a phone: the phone shell (UB-19) with its sheet at half, holding the Feed column alone under the sheet's handle: the tabs and the pill, then the feed
+// block's own column (the day picker and the search field, the day's lines on two rows each); the sheet's one line is the panel's closed line, as on SCREEN-26.
 // Each line opens what it names: a doing-now line, a task or a request its detail (SCREEN-8), a decision its card (SCREEN-5), a message between agents the
 // chain (SCREEN-9), and the day's summary the decisions agents took that day (SCREEN-28, FLOW-34). The screen draws and calls its handlers: it reaches no
 // service and holds nothing but the model it was last given.
 
 import { h } from "../dom.js";
-import { arrowNav } from "../frame/arrows.js";
-import { createTabs, createTools, newPill, FEED_WORDS } from "../blocks/feed.js";
-import { feedLine } from "../blocks/feed-line.js";
-import { loadingLine } from "../blocks/spinner.js";
+import { createTabs, createFeedColumn, newPill, FEED_WORDS } from "../blocks/feed.js";
 import { syncChildren, keepFocus } from "../blocks/children.js";
 import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 
@@ -55,43 +52,27 @@ export function lineTarget(line) {
 const none = () => {};
 
 /**
- * The Feed column alone, as the phone's sheet holds it at half: the tabs Feed, Team and Replay with the pill, the day picker and the search field, then the
- * day's heading and its lines. Every part is the feed block's own (its tabs, pill, tools and lines); this only stacks them in one column.
+ * The Feed column alone, as the phone's sheet holds it at half: the tabs Feed, Team and Replay with the pill, then the feed block's own column (the day
+ * picker and the search field, the day's heading and its lines, each on two rows at this width, and every state the panel's column draws: Try again,
+ * Back to today, the filter note, the not-accepted band with its Copy). This only puts the tabs above the block's column.
  * @param {{ onTab: (tab: string) => void, onJumpNew: () => void, onDay: (day: string) => void, onSearch: (text: string) => void,
- *   onOpenLine: (id: string) => void, agentLook?: LookOf }} handlers
+ *   onOpenLine: (id: string) => void, onBackToToday: () => void, onRetry: () => void, onCopy: (command: string) => void, agentLook?: LookOf }} handlers
  */
-export function createFeedColumn({ onTab, onJumpNew, onDay, onSearch, onOpenLine, agentLook }) {
+export function createPhoneColumn(handlers) {
+  const { onTab, onJumpNew } = handlers;
   const tabs = createTabs(onTab);
   tabs.select("feed");
   const gap = h("span", { class: "wb-scr-06-gap" });
   const head = h("div", { class: "pui-card-header wb-scr-06-phead" }, tabs.el, gap);
-  const tools = createTools({ onDay, onSearch });
-  const body = h("div", { class: "pui-card-content wb-scr-06-pbody" });
-  const el = h("section", { class: "pui-card wb-scr-06-pfeed", role: "region", "aria-label": FEED_WORDS.feedColumn },
-    head, h("div", { class: "wb-scr-06-ptools" }, tools.el), body);
-
-  /** @param {FeedModel} feed */
-  function content(feed) {
-    if (feed.state === "loading") return [loadingLine(FEED_WORDS.loading)];
-    if (feed.state === "error") return [h("p", { class: "wb-scr-06-pnote", role: "alert", text: FEED_WORDS.readFailed })];
-    if (!feed.lines.length) return [h("p", { class: "wb-scr-06-pnote", role: "status", text: feed.search ? FEED_WORDS.noMatch : FEED_WORDS.emptyDay })];
-    const list = h("ul", { class: "pui-list pui-hoverable wb-scr-06-plines", "aria-label": FEED_WORDS.lines },
-      ...feed.lines.map((line) => feedLine(line, { onOpen: onOpenLine, agentLook })));
-    arrowNav(list, "button[data-line]");
-    const out = [h("div", { class: "wb-scr-06-pday", role: "heading", "aria-level": "3", text: feed.heading || "" })];
-    if (feed.older) out.push(h("p", { class: "wb-scr-06-pnote", role: "status", text: FEED_WORDS.older }));
-    out.push(list);
-    return out;
-  }
+  const column = createFeedColumn(handlers);
+  const el = h("div", { class: "pui-card wb-scr-06-pfeed" }, head, column.el);
 
   /** @param {{ newCount: number, feed: FeedModel }} model */
   function set({ newCount, feed }) {
     keepFocus(head, () => syncChildren(head, newCount > 0 ? [tabs.el, newPill(newCount, onJumpNew), gap] : [tabs.el, gap]));
-    tools.set(feed);
-    keepFocus(body, () => body.replaceChildren(...content(feed)));
-    if (feed.state === "loading") body.setAttribute("aria-busy", "true"); else body.removeAttribute("aria-busy");
+    column.set(feed);
   }
-  return { el, set, tabs, tools };
+  return { el, set, tabs, tools: column.tools, column };
 }
 
 /**
@@ -140,7 +121,8 @@ export function createPhoneScreen({ backdrop, handlers = {}, agentLook }) {
   let model = null;
   const route = routed(handlers, () => model);
   const frame = createPhoneFrame({ backdrop, handlers: route.frame, agentLook });
-  const column = createFeedColumn({ onTab: none, onJumpNew: none, onDay: none, onSearch: none, ...handlers.panel, onOpenLine: route.open, agentLook });
+  const column = createPhoneColumn({ onTab: none, onJumpNew: none, onDay: none, onSearch: none, onBackToToday: none, onRetry: none, onCopy: none, ...handlers.panel,
+    onOpenLine: route.open, agentLook });
   if (frame.panel) frame.shell.sheet.setLine({ el: frame.panel.el, name: FEED_WORDS.feedColumn }, { el: column.el, name: FEED_WORDS.feedColumn });
   frame.shell.sheet.setPosition("half");
   const el = frame.el;

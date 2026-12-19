@@ -93,7 +93,8 @@ const phoneOut = {
   order: q(p, ".wb-scr-01-main").children.map((c) => c.attrs.class),
   sheetText: q(p, ".wb-scr-01-pair").textContent, labels: texts(q(p, ".wb-scr-01-pair"), "label"), button: sheet.button.textContent,
   open: texts(q(p, ".wb-scr-01-cmd"), "span"), address: q(q(p, ".wb-scr-01-cmd"), "code").textContent, openName,
-  crosses: qa(p, ".wb-scr-01-cross").length, side: qa(p, ".wb-scr-01-side").length, foot: qa(p, "footer").length,
+  crosses: qa(p, ".wb-scr-01-cross").length, side: qa(p, ".wb-scr-01-side").length, foot: qa(p, "footer").length, lanSteps: texts(p, "footer span"),
+  lanFoot: q(p, ".wb-scr-01-frame").children.map((c) => c.attrs.class),
   noToken: !p.textContent.includes("Paste the token"),
 };
 phone.set({ ...LAN, codeValue: "K7M2QY", codeError: "Wrong code. 3 tries left.", label: "Dana's phone", sessionEnded: true });
@@ -142,7 +143,8 @@ def test_the_lan_page_draws_board_s1_p(tmp_path):
     assert p["labels"] == ["One-time code", "Label for this phone"] and p["button"] == "Pair this phone"
     assert p["open"] == ["Open on the phone"] and p["address"] == "192.0.2.10:8443/" and p["openName"] == "Copy the address"
     assert p["crosses"] == 0 and p["side"] == 0, "one column on the phone: no crosses, the owl beside the eyebrow"
-    assert p["foot"] == 0, "the LAN page's three steps are not a block yet (an open question of the package)"
+    assert p["foot"] == 1 and p["lanFoot"] == ["wb-scr-01-bar", "wb-scr-01-body", "wb-scr-01-foot"], "the LAN page's foot, under the body (R1-7)"
+    assert p["lanSteps"] == ["01", "compare the check code", "02", "type the one\u2011time code", "03", "open on the phone"]
     assert p["noToken"]
 
 
@@ -169,7 +171,7 @@ def test_the_demo_draws_both_frames_with_the_boards_captions(tmp_path):
     out = node(tmp_path, DRAW)
     assert out["demo"] == {
         "s1-c": {"caption": "1440 px, default (the loopback page)", "cls": "wb-scr-01 is-desk", "page": "loopback"},
-        "s1-p": {"caption": "390 px, default (the LAN page); not drawn yet: the foot's three steps (not a block yet)", "cls": "wb-scr-01 is-phone", "page": "lan"},
+        "s1-p": {"caption": "390 px, default (the LAN page)", "cls": "wb-scr-01 is-phone", "page": "lan"},
     }
 
 

@@ -51,7 +51,8 @@ function read(el) {
     building: q(el, ".wb-scr-03-world") ? q(el, ".wb-scr-03-world").attrs["aria-label"] : null,
     figures: qa(el, "[data-agent]").map((n) => n.attrs["data-agent"]), rooms: qa(el, "[data-room]").map((n) => [n.attrs["data-room"], n.textContent]),
     art: q(el, ".wb-scr-03-art") ? q(el, ".wb-scr-03-art").attrs["data-dress"] : null, notes: qa(el, ".wb-scr-03-note").map((n) => [n.textContent, parseInt(n.style.props["--wb-x"], 10)]),
-    text: el.textContent,
+    text: el.textContent, llwrap: q(el, ".wb-blk-ll-wrap") ? q(el, ".wb-blk-ll-wrap").attrs.class : null,
+    handles: qa(el, "[aria-label]").filter((n) => n.attrs["aria-label"] === "Hide the list").length,
   };
 }
 const out = {};
@@ -68,9 +69,9 @@ def test_frames_returns_every_frame_of_the_board_with_its_caption(tmp_path):
     assert out["captions"] == out["CAPTIONS"]
     assert out["captions"]["s26-c"] == "1440 px, note frame" and out["captions"]["s26-p"] == "390 px, default"
     assert out["captions"]["s26-p-next"] == "390 px, the next project (Harbor app)"
-    assert out["captions"]["s26-p-spend"].startswith("390 px, the spend sheet at half; not drawn yet: the live-rate rows"), "the gap of the phone's meters is said"
+    assert out["captions"]["s26-p-spend"] == "390 px, the spend sheet at half"
     for view in ("s26-p-list", "s26-p-places"):
-        assert out["captions"][view].startswith("390 px, the list drawer open; not drawn yet: the drawer across the whole column"), view
+        assert out["captions"][view] == "390 px, the list drawer open", view
     assert out["captions"]["s26-p-christmas"] == "390 px, Christmas"
 
 
@@ -109,6 +110,8 @@ def test_the_views_draw_their_boards(tmp_path):
     assert rooms["follow"] is None, "the board puts the follow bar away while the drawer is open"
     assert rooms["tabs"][:1] == ["Rooms"] and "Ada" in rooms["drawer"] and "writing site/pricing.html" in rooms["drawer"] and "Harbor app" in rooms["drawer"]
     assert "Waiting for you" in rooms["drawer"], "the state filters are on Rooms"
+    assert "Back to the city" not in rooms["drawer"] and rooms["handles"] == 0 and "is-drawer" in rooms["llwrap"], \
+        "the drawer spans the column with no handle and no way back (R1-8)"
     assert rooms["line"] is not None and rooms["rail"] == "Agents of Northwind site", "the agents' row and the sheet's line stay"
 
     places = out["s26-p-places"]
@@ -132,6 +135,7 @@ def test_the_views_draw_their_boards(tmp_path):
     assert "Spend today" in spend["body"] and "$2.41" in spend["body"]
     assert "main-key" in spend["body"] and "$1.87 of $4.00" in spend["body"] and "$1.87 recorded" in spend["body"]
     assert "team-plan" in spend["body"] and "5 of 12 runs" in spend["body"] and "42%" in spend["body"]
+    assert spend["body"].endswith("$0.04/min18k tok/min2 running runs not counted live"), "the live-rate rows under the meters, as the popover draws them (R1-9)"
     assert spend["follow"] is not None, "the follow bar stays above the sheet at half"
 
     xmas = out["s26-p-christmas"]
@@ -161,7 +165,8 @@ const steps = {};
 byLabel("Show the list").click(); steps.listOpen = state();
 Array.from(screen.el.querySelectorAll("[role=tab]")).find((t) => t.textContent === "Places").click();
 steps.places = { ...state(), selected: Array.from(screen.el.querySelectorAll("[role=tab]")).filter((t) => t.attrs["aria-selected"] === "true").map((t) => t.textContent) };
-byLabel("Hide the list").click(); steps.handleClosed = state();
+steps.noHandle = !byLabel("Hide the list") && !screen.el.querySelector(".wb-blk-pdrawer").textContent.includes("Back to the city");
+byLabel("Show the list").click(); steps.handleClosed = state();
 byLabel("Show the list").click(); byLabel("Show the list").click(); steps.listToggled = state();
 q(".wb-blk-pspend-btn").click(); steps.spendOpen = state();
 steps.meterHref = q(".wb-blk-meter-row").attrs.href;
@@ -180,7 +185,8 @@ def test_the_controls_open_and_close_what_the_boards_show(tmp_path):
     s = out["steps"]
     assert s["listOpen"] == {"view": "list", "data": "list", "drawer": True, "follow": False, "sheet": "Feed, one line", "pop": False}
     assert s["places"]["selected"][:1] == ["Places"] and s["places"]["drawer"], "a tab of the drawer switches its body"
-    assert s["handleClosed"]["view"] == "default" and not s["handleClosed"]["drawer"] and s["handleClosed"]["follow"], "the list's handle closes the drawer"
+    assert s["noHandle"], "the drawer spans the column with no handle and no Back to the city (s26-p-list)"
+    assert s["handleClosed"]["view"] == "default" and not s["handleClosed"]["drawer"] and s["handleClosed"]["follow"], "the List button closes the drawer"
     assert s["listToggled"]["view"] == "default" and not s["listToggled"]["drawer"], "the list button toggles the drawer"
     assert s["spendOpen"]["view"] == "spend" and s["spendOpen"]["sheet"] == "Spend today, half"
     assert s["meterHref"] == "#/control/costs/main-key", "a meter row opens the control room's Costs tab"
@@ -191,7 +197,7 @@ def test_the_controls_open_and_close_what_the_boards_show(tmp_path):
     assert s["unknown"]["view"] == "default"
     calls = out["calls"]
     assert calls[:3] == ["view:list", "list", "tab:places"]
-    assert "spend" in calls and "view:spend" in calls and "choose:harbor-app" in calls and calls.count("list") == 3
+    assert "spend" in calls and "view:spend" in calls and "choose:harbor-app" in calls and calls.count("list") == 4
 
 
 FOCUS = r"""
@@ -209,10 +215,9 @@ const inDrawer = () => frame.list.el.contains(document.activeElement);
 const escape = () => (frame.list.el.listeners.keydown || []).forEach((fn) => fn({ key: "Escape", preventDefault() {}, stopPropagation() {} }));
 const out = {};
 listButton.focus(); listButton.click();
-out.opened = { view: screen.view(), inDrawer: inDrawer(), focused: document.activeElement.textContent };
-byLabel("Hide the list").focus(); byLabel("Hide the list").click();
-out.handle = { view: screen.view(), back: document.activeElement === listButton };
-listButton.click(); escape();
+out.opened = { view: screen.view(), inDrawer: inDrawer(), focused: document.activeElement.attrs["aria-label"] || document.activeElement.textContent };
+out.noHandle = !byLabel("Hide the list");
+escape();
 out.escape = { view: screen.view(), back: document.activeElement === listButton, drawer: !screen.el.querySelector(".wb-blk-pdrawer").hidden };
 escape();
 out.escapeClosed = screen.view();
@@ -230,12 +235,12 @@ console.log(JSON.stringify(out));
 def test_the_drawer_takes_the_focus_gives_it_back_and_closes_on_escape(tmp_path):
     out = node(tmp_path, FOCUS)
     assert out["opened"]["view"] == "list" and out["opened"]["inDrawer"], "a press that opens the drawer moves the focus into it"
-    assert out["opened"]["focused"] == "Back to the city", "the drawer's first control"
-    assert out["handle"] == {"view": "default", "back": True}, "the list's handle closes the drawer and gives the focus back to the List button"
+    assert out["opened"]["focused"] == "7 rooms", "the drawer's first control: the rooms counter (no Back to the city in the drawer)"
+    assert out["noHandle"], "the drawer has no handle: the List button and Escape close it"
     assert out["escape"] == {"view": "default", "back": True, "drawer": False}, "Escape in the drawer closes it and gives the focus back"
     assert out["escapeClosed"] == "default"
     assert out["fromModel"] == {"view": "list", "inDrawer": False}, "a view set from the model moves no focus"
-    assert out["views"] == ["list", "default", "list", "default"], "each press is told once"
+    assert out["views"] == ["list", "default"], "each press is told once"
 
 
 @needs_node

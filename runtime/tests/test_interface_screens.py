@@ -212,6 +212,95 @@ def test_the_frames_compose_the_chrome_with_their_slots(tmp_path):
     assert out["chromeFrozen"]
 
 
+OPTIONS = r"""
+import "@FAKE@";
+import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
+import { CHROME, agentLook } from "@DEMO@/screens-data.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const backIn = (list) => { list.set({ ...CHROME.list, open: true }); return list.el.textContent.includes("Back to the city"); };
+const plain = createPhoneFrame({ backdrop, agentLook });
+const lifted = createPhoneFrame({ backdrop, agentLook, lift: 118 });
+const cls = () => lifted.el.attrs.class;
+const out = { plainWorld: plain.shell.el.querySelector(".ground").parent.attrs.class, liftedWorld: lifted.shell.el.querySelector(".ground").parent.attrs.class,
+  frameWorld: lifted.world.attrs.class, lift: lifted.el.style.props["--wb-scr-lift"], before: cls() };
+const sheet = lifted.shell.sheet;
+const content = document.createElement("div");
+sheet.open({ el: content, name: "Setup guide", kind: "panel" }); out.half = cls();
+sheet.setPosition("full"); out.full = cls();
+sheet.setPosition("half"); out.halfAgain = cls();
+sheet.close(); out.closed = cls();
+plain.shell.sheet.open({ el: document.createElement("div"), name: "x", kind: "panel" }); out.plainHalf = plain.el.attrs.class;
+out.deskBack = [backIn(createDesktopFrame({ backdrop, agentLook }).list), backIn(createDesktopFrame({ backdrop, agentLook, listLayout: { back: false } }).list)];
+const drawer = createPhoneFrame({ backdrop, agentLook, opens: true, listLayout: { drawer: true, back: false } });
+out.phoneList = [drawer.list.el.attrs.class, backIn(drawer.list)];
+drawer.setPhone(CHROME.phone); drawer.open("spend");
+out.live = drawer.meters.el.textContent;
+const bare = createPhoneFrame({ backdrop, agentLook, opens: true });
+bare.setPhone({ ...CHROME.phone, live: null, notLive: 0 }); bare.open("spend");
+out.noLive = bare.meters.el.textContent;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_frames_options_lift_the_world_lay_out_the_list_and_pass_the_live_rate(tmp_path):
+    out = node(tmp_path, OPTIONS)
+    assert out["plainWorld"] == "wb-blk-pworld" and out["plainHalf"] == "wb-scr-phone", "without lift the world is put in the shell as it is, and never moves"
+    assert out["liftedWorld"] == "wb-scr-pworld" and out["frameWorld"] == "ground is-phone" and out["lift"] == "118px"
+    assert (out["before"], out["half"], out["full"], out["halfAgain"], out["closed"]) == (
+        "wb-scr-phone", "wb-scr-phone is-lifted", "wb-scr-phone", "wb-scr-phone is-lifted", "wb-scr-phone"), "the world is lifted only while the sheet stands at half (R6-5)"
+    assert out["deskBack"] == [True, False], "listLayout { back: false } leaves out Back to the city (R1-8)"
+    assert out["phoneList"] == ["wb-blk wb-blk-ll-wrap is-drawer", False]
+    assert out["live"].endswith("$0.04/min18k tok/min2 running runs not counted live"), "setPhone passes the live rate to the meters (R1-9)"
+    assert "/min" not in out["noLive"]
+
+
+PANEL_FOCUS = r"""
+import "@FAKE@";
+import { createScreen } from "@JS@/screens/@SLUG@.js";
+import { @NAME@ } from "@DEMO@/screen-@SLUG@.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const label = () => (document.activeElement && document.activeElement.attrs ? document.activeElement.attrs["aria-label"] || document.activeElement.textContent : null);
+const out = {};
+for (const layout of ["desk", "phone"]) {
+  const s = createScreen({ layout, backdrop });
+  // the page's first draw, with the focus nowhere: the panel opens and takes no focus
+  document.activeElement = null;
+  s.set({ @KEY@: @NAME@ });
+  const first = document.activeElement;
+  s.set({ @KEY@: null });
+  // a press in the frame (a button of the chrome) opens it: the panel takes the focus
+  const opener = s.frame.el.querySelectorAll("button").find((b) => !s.panel.el.contains(b));
+  opener.focus();
+  s.set({ @KEY@: @NAME@ });
+  const opened = { label: label(), inPanel: s.panel.el.contains(document.activeElement) };
+  s.set({ @KEY@: @NAME@ });
+  const redrawn = s.panel.el.contains(document.activeElement);
+  // Close: on a computer the focus goes back to the opener; on the phone the sheet's handle takes it
+  s.panel.el.querySelectorAll("button").find((b) => b.attrs["aria-label"] === "Close").click();
+  if (layout === "desk" || "@SLUG@" === "source_panel") s.set({ @KEY@: null });
+  out[layout] = { first: first === null, opened, redrawn, back: document.activeElement === opener, grip: layout === "phone" && document.activeElement === s.frame.shell.sheet.grip };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+def panel_focus(tmp_path, slug: str, key: str, name: str) -> dict:
+    """Open a place panel the way the person does (a press in the frame) and close it; what the focus does, on a computer and on the phone (R4-5)."""
+    return node(tmp_path, PANEL_FOCUS.replace("@SLUG@", slug).replace("@KEY@", key).replace("@NAME@", name))
+
+
+def check_panel_focus(out: dict) -> None:
+    for layout in ("desk", "phone"):
+        o = out[layout]
+        assert o["first"], f"{layout}: a panel drawn with the focus nowhere (the page's first draw) takes none"
+        assert o["opened"]["inPanel"] and (o["opened"]["label"] == "Close" or o["opened"]["label"].startswith("Back to ")), \
+            f"{layout}: a panel the person opens takes the focus, on its Back to <opener> when it has one, else on Close"
+        assert o["redrawn"], f"{layout}: a redraw of the open panel keeps the focus in it"
+    assert out["desk"]["back"], "closed on a computer, the panel gives the focus back to what opened it"
+    assert out["phone"]["grip"], "closed on the phone, the focus stands on the sheet's handle"
+
+
 # --- the stylesheet --------------------------------------------------------------------------------------------------------------
 
 
@@ -225,15 +314,17 @@ def test_the_stylesheet_has_the_frame_then_one_section_per_screen_in_order():
         assert body.endswith("\n\n") and (not body.strip() or body.endswith("\n\n\n")), f"{heading}: a section ends with two blank lines"
 
 
-def test_every_state_the_frame_sets_on_the_computer_has_its_rule():
+def test_every_state_the_frame_sets_has_its_rule():
     text = CSS.read_text(encoding="utf-8")
     frame = text.split("/* --- FRAME ", 1)[1].split("/* --- SCREEN-01 ", 1)[0]
     code = (SCREENS_JS / "frame.js").read_text(encoding="utf-8")
     states = set(re.findall(r'classList\.toggle\("((?:has|is)-[a-z-]+)"', code))
     assert {"has-follow", "has-panel", "is-panel-open", "is-panel-hidden"} <= states
     for state in states:
-        assert f".wb-scr-desk.{state} " in frame or f".wb-scr-desk:not(.{state}) " in frame, f"no rule of the FRAME section reads {state}"
+        assert f".wb-scr-desk.{state} " in frame or f".wb-scr-desk:not(.{state}) " in frame or f".wb-scr-phone.{state} " in frame, \
+            f"no rule of the FRAME section reads {state}"
     assert ".wb-scr-desk.is-panel-hidden { --wb-scr-bot: calc(var(--wb-edge) + 30px); }" in frame, "a hidden panel leaves room for its handle alone"
+    assert ".wb-scr-phone.is-lifted .wb-scr-pworld { transform: translateY(calc(-1 * var(--wb-scr-lift, 0px))); }" in frame, "the world lifted over a half sheet"
 
 
 def test_every_rule_of_the_stylesheet_is_one_line_in_the_namespace_with_tokens_only():

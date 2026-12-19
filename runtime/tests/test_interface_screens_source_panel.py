@@ -286,3 +286,9 @@ def test_the_screen_module_names_no_block_class_and_reaches_no_service():
         assert word not in text, word
     demo = (DEMO / "screen-source_panel.js").read_text(encoding="utf-8")
     assert demo.startswith("// @ts-check") and "export function frames" in demo
+
+
+@needs_node
+def test_a_panel_the_person_opens_takes_the_focus_and_gives_it_back(tmp_path):
+    from test_interface_screens import check_panel_focus, panel_focus
+    check_panel_focus(panel_focus(tmp_path, "source_panel", "source", "BRAND_GUIDE"))

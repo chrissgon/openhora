@@ -236,10 +236,10 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   }
 
   if (layout === "phone") {
-    // on a phone the list is a drawer the frame opens from the icon bar and its handle closes, so the handle never folds the list away; the spend row opens
-    // every meter in the sheet (the frame's `opens`, as SCREEN-26 draws them)
+    // on a phone the list is a drawer across the column that the frame opens and closes from the icon bar (and Escape), with no handle and no way back
+    // to the city, as SCREEN-26 draws it (s26-p-list); the spend row opens every meter in the sheet (the frame's `opens`)
     const phoneHandlers = { ...frameHandlers, list: { ...listHandlers, onToggleList: () => { if (handlers.list && handlers.list.onToggleList) handlers.list.onToggleList(); } } };
-    const frame = createPhoneFrame({ backdrop: keep, handlers: phoneHandlers, agentLook, opens: true });
+    const frame = createPhoneFrame({ backdrop: keep, handlers: phoneHandlers, agentLook, opens: true, listLayout: { drawer: true, back: false } });
     listBlock = frame.list;
     const el = frame.el;
     el.classList.add("wb-scr-03-screen");

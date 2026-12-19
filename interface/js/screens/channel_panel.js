@@ -9,7 +9,7 @@
 
 import { createPlacePanel } from "../blocks/place-panel.js";
 import { channelView } from "../blocks/place-channel.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, panelFocus } from "./frame.js";
 
 /** @typedef {import("../blocks/place-channel.js").ChannelModel} ChannelModel */
 /** @typedef {import("./frame.js").FrameHandlers} FrameHandlers */
@@ -80,6 +80,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const frame = phone
     ? createPhoneFrame({ backdrop, handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
     : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
+  // a panel the person opens takes the focus; closed on a computer, it gives it back to what opened it
+  const focus = panelFocus(frame.el);
 
   function close() {
     if (!open) return;
@@ -91,7 +93,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       if (held) sheet.grip.focus({ preventScroll: true });
       if (open) closed();
     } else {
-      frame.setOverlay(null);
+      focus.leave(panel.el, () => frame.setOverlay(null));   // the focus goes back to what opened the panel
       closed();
     }
   }
@@ -106,6 +108,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     const view = sheetView(channel);
     // another platform shown in the open sheet takes the sheet again: its name, and the position kept under its own view
     if (open && (!phone || view === shownView)) return;
+    const fresh = !open;
     open = true;
     if (phone) {
       shownView = view;
@@ -113,6 +116,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     } else {
       frame.setOverlay(panel.el, "drawer");
     }
+    if (fresh) focus.opened(panel.el, panel.focus);
   }
 
   return { el: frame.el, set, frame, panel };

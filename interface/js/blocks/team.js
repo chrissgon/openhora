@@ -86,10 +86,12 @@ function row(item, { agentHref, agentLook }) {
 }
 
 /**
- * The team channel's column.
+ * The team channel's column. `head: false` leaves out its head row ("Team" and the erase control): the caller puts the returned `erase` control where its
+ * board draws it (the phone's sheet, at the right end of the tab row, s7-p). Left out, the head is drawn as before.
  * @param {{ onErase: () => void, onSend: (text: string) => void, onDraft?: (text: string) => void, agentHref: (agent: string) => string, agentLook?: import("./feed-avatar.js").LookOf }} handlers
+ * @param {{ head?: boolean }} [layout]
  */
-export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }) {
+export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }, { head: withHead = true } = {}) {
   const el = h("div", { class: "wb-blk-feed-col wb-blk-team", role: "region", "aria-label": TEAM_WORDS.title });
   const erase = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": TEAM_WORDS.erase, title: TEAM_WORDS.erase }, icon("trash-2", 16));
   erase.addEventListener("click", () => onErase());
@@ -105,7 +107,8 @@ export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }) {
   const withheld = h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-team-off", text: TEAM_WORDS.withheld });
   const foot = h("div", { class: "wb-blk-team-foot" });
   const body = h("div", { class: "pui-card-content wb-blk-feed-body wb-blk-team-body" });
-  el.append(head, body, foot);
+  if (withHead) el.append(head);
+  el.append(body, foot);
   sync();
   // the error note is made once per error and kept while the error stands: a new node with role alert would be announced again on every redraw
   /** @type {{ error: string, node: HTMLElement } | null} */
@@ -142,5 +145,5 @@ export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }) {
     syncChildren(foot, canSend ? [...(note ? [note] : []), composer] : [withheld]);
     grow();
   }
-  return { el, set, grow, field, send };
+  return { el, set, grow, field, send, erase };
 }

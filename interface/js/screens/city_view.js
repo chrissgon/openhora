@@ -62,6 +62,8 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 export const UNREACHABLE = "The service could not be reached. Is it still running?";
 /** The caption of the city's art, which the export lacks (the boards' words). */
 export const CITY_ART = "city art: not exported yet";
+/** The phone's list drawer: across the column, no handle, no way back to the city it stands in. */
+const PHONE_LIST = Object.freeze({ drawer: true, back: false });
 
 /**
  * Where the boards draw the buildings, in the city's order, in px of the world: the box's top left corner and size; the label stands centred over the box's
@@ -193,7 +195,8 @@ export function createScreen({ layout, handlers = {}, agentLook }) {
 
   if (layout === "phone") {
     // the icon bar's List button opens the list as a drawer and the spend row every meter in the sheet (the frame's `opens`, as SCREEN-26 draws them)
-    const frame = createPhoneFrame({ backdrop: cityBackdrop, parts: { follow: false, rail: false, toasts: false }, handlers, agentLook, opens: true });
+    // the drawer spans the column with no handle, and the city's list has no way back to the city
+    const frame = createPhoneFrame({ backdrop: cityBackdrop, parts: { follow: false, rail: false, toasts: false }, handlers, agentLook, opens: true, listLayout: PHONE_LIST });
     frame.el.classList.add("wb-scr-02-phone");
     /** @param {CityModel} model */
     function set(model) {
@@ -206,7 +209,8 @@ export function createScreen({ layout, handlers = {}, agentLook }) {
     return { el: frame.el, set, frame, city };
   }
 
-  const frame = createDesktopFrame({ backdrop: cityBackdrop, parts: { follow: false, rail: false }, handlers, agentLook });
+  // in the city the list starts with its counters: "Back to the city" leads nowhere here (s2-c)
+  const frame = createDesktopFrame({ backdrop: cityBackdrop, parts: { follow: false, rail: false }, handlers, agentLook, listLayout: { back: false } });
   frame.el.classList.add("wb-scr-02-desk");
   const retry = h("button", { type: "button", class: "pui-btn pui-outline pui-surface", text: "Try again" });
   retry.addEventListener("click", () => onRetry());

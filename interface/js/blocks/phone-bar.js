@@ -130,7 +130,9 @@ export function createPhoneBar({ onHelp, onSettings, onFit, onNext, onChoose, on
   leave.addEventListener("click", () => onLeave());
 
   /**
-   * @param {{ projects: { id: string, name: string }[], selected: string | null, inbox: { state: "ready" | "loading", count: number }, listOpen?: boolean, settingsOpen?: boolean }} model
+   * `inboxOpen` says whether the inbox stands open in the sheet, so the inbox icon's aria-expanded follows it, as the top bar's does; left out, it is closed.
+   * @param {{ projects: { id: string, name: string }[], selected: string | null, inbox: { state: "ready" | "loading", count: number }, listOpen?: boolean, settingsOpen?: boolean,
+   *   inboxOpen?: boolean }} model
    */
   function set(model) {
     projects = model.projects;
@@ -148,6 +150,7 @@ export function createPhoneBar({ onHelp, onSettings, onFit, onNext, onChoose, on
     list.setAttribute("aria-expanded", String(Boolean(model.listOpen)));
     settings.setAttribute("aria-expanded", String(Boolean(model.settingsOpen)));
     inbox.set(model.inbox);
+    inbox.setExpanded(Boolean(model.inboxOpen));
     // the buttons stay in place across a re-render (a focused one keeps the focus); the swap button is drawn only with two projects or more
     syncChildren(el, [help, settings, fit, ...(projects.length >= 2 ? [next] : []), name, list, feed, inbox.el, pop]);
     if (opened) mark();

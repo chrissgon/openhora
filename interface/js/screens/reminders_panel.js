@@ -9,13 +9,9 @@
 // The screen draws and calls its handlers: it reaches no service and holds no data but what `set` gives it. Which view is shown (the list or the form)
 // and the selected tab are the page's own, kept here and never sent.
 
-// Open question for the reminders view's owner (UB-18e), with its recommendation: the view draws a "Waiting" section heading under the tabs, above
-// "Soonest first.", which neither board s17-c nor s17-p draws. Recommendation: draw the tab panels of remindersView with no section heading, the tab
-// naming them already.
-
 import { createPlacePanel } from "../blocks/place-panel.js";
 import { remindersView, reminderFormView } from "../blocks/place-reminders.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, panelFocus } from "./frame.js";
 
 /** @typedef {import("../blocks/place-reminders.js").RemindersModel} RemindersModel */
 /** @typedef {import("../blocks/place-reminders.js").ReminderFormModel} ReminderFormModel */
@@ -85,6 +81,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const frame = phone
     ? createPhoneFrame({ backdrop, handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
     : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
+  // a panel the person opens takes the focus; closed on a computer, it gives it back to what opened it
+  const focus = panelFocus(frame.el);
 
   function close() {
     if (!open) return;
@@ -96,7 +94,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       if (held) sheet.grip.focus({ preventScroll: true });
       if (open) closed();
     } else {
-      frame.setOverlay(null);
+      focus.leave(panel.el, () => frame.setOverlay(null));   // the focus goes back to what opened the panel
       closed();
     }
   }
@@ -153,6 +151,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     } else {
       frame.setOverlay(panel.el, "drawer");
     }
+    focus.opened(panel.el, panel.focus);
   }
 
   return { el: frame.el, set, frame, panel };

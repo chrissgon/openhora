@@ -222,6 +222,7 @@ code, .mono {
 .wb-icon-monitor { -webkit-mask-image: url("../icons/monitor.svg"); mask-image: url("../icons/monitor.svg"); }
 .wb-icon-moon { -webkit-mask-image: url("../icons/moon.svg"); mask-image: url("../icons/moon.svg"); }
 .wb-icon-pencil { -webkit-mask-image: url("../icons/pencil.svg"); mask-image: url("../icons/pencil.svg"); }
+.wb-icon-notebook { -webkit-mask-image: url("../icons/notebook.svg"); mask-image: url("../icons/notebook.svg"); }
 .wb-icon-pin { -webkit-mask-image: url("../icons/pin.svg"); mask-image: url("../icons/pin.svg"); }
 .wb-icon-plus { -webkit-mask-image: url("../icons/plus.svg"); mask-image: url("../icons/plus.svg"); }
 .wb-icon-refresh-cw { -webkit-mask-image: url("../icons/refresh-cw.svg"); mask-image: url("../icons/refresh-cw.svg"); }

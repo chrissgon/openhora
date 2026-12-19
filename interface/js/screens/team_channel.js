@@ -133,10 +133,12 @@ function phoneScreen({ backdrop, handlers, agentLook }) {
   const frame = createPhoneFrame({ backdrop, handlers, agentLook });
   const panel = handlers.panel || {};
   const tabs = createTabs((tab) => (panel.onTab || none)(tab));
-  const team = createTeam({ onErase: panel.onErase || none, onSend: panel.onSend || none, onDraft: panel.onDraft, agentHref: panel.agentHref || (() => "#"), agentLook });
+  // the board draws no "Team" row under the tabs: the erase control stands at the right end of the tab row
+  const team = createTeam({ onErase: panel.onErase || none, onSend: panel.onSend || none, onDraft: panel.onDraft, agentHref: panel.agentHref || (() => "#"), agentLook },
+    { head: false });
   // no landmark of its own: the sheet's region ("Team, full") and the team block's ("Team") already name it, a third would only repeat the name
   const card = h("section", { class: "pui-card wb-scr-07-pcard" },
-    h("div", { class: "pui-card-header wb-scr-07-phead" }, tabs.el), h("div", { class: "wb-scr-07-pteam" }, team.el));
+    h("div", { class: "pui-card-header wb-scr-07-phead" }, tabs.el, h("span", { class: "wb-scr-07-gap" }), team.erase), h("div", { class: "wb-scr-07-pteam" }, team.el));
   frame.shell.sheet.open({ el: card, name: TEAM_CHANNEL_WORDS.sheet, kind: "conversation" });
   const erase = eraseDialog(frame.setOverlay, handlers.erase || {});
 

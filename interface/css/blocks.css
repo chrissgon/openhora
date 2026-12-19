@@ -138,6 +138,8 @@
 /* --- UB-04 left list --- */
 .wb-blk-ll-wrap { position: relative; box-sizing: border-box; width: calc(var(--wb-list-w) + 30px); padding-right: 30px; flex: none; display: flex; flex-direction: column; }
 .wb-blk-ll-wrap.is-closed { pointer-events: none; }
+.wb-blk-ll-wrap.is-drawer { width: 100%; padding-right: 0; }
+.wb-blk-ll-wrap.is-drawer > .wb-blk-ll { width: 100%; }
 .wb-blk-ll { box-sizing: border-box; width: var(--wb-list-w); flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); }
 .wb-blk-ll[hidden] { display: none; }
 .wb-blk-ll-head { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 12px; background-color: transparent; color: var(--pui-text); border-bottom: 1px solid var(--pui-border); }
@@ -1528,8 +1530,12 @@
 .wb-blk-grip::before { content: ""; position: absolute; left: 0; right: 0; top: -20px; height: 20px; }
 .wb-blk-grip-bar { display: block; width: 40px; height: 4px; border-radius: 2px; background-color: var(--pui-muted); }
 .wb-blk-psheet-line { flex: none; min-width: 0; touch-action: none; }
+.wb-blk-psheet-line .wb-blk-feed-head { height: auto; flex-wrap: wrap; align-items: center; row-gap: 0; padding-bottom: 8px; }
+.wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-feed-tabs { height: calc(var(--wb-control-h) - 2 * var(--pui-border-width)); }
+.wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-marquee { flex: 0 0 100%; order: 3; }
 .wb-blk-psheet-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .wb-blk-psheet-body > * { flex: 1 1 auto; min-height: 0; box-sizing: border-box; width: 100%; height: auto; max-height: none; border: 0; border-radius: 0; box-shadow: none; background-color: transparent; }
+.wb-blk-psheet-body .wb-blk-pl-acts > .pui-btn { flex: 1 1 0; padding-inline: 8px; }
 .wb-blk-pmeters { display: flex; flex-direction: column; }
 .wb-blk-pmeters-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--pui-text-muted) transparent; }
 .wb-blk-phone.is-sheet-full .wb-blk-pspend, .wb-blk-phone.is-sheet-full .wb-blk-pzoom, .wb-blk-phone.is-sheet-full .wb-blk-ptoasts, .wb-blk-phone.is-sheet-full .wb-blk-prail { display: none; }

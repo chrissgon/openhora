@@ -112,7 +112,7 @@ const PANEL = {
 };
 
 /** @type {PhoneModel} */
-const PHONE = { projects: PROJECTS, selected: PROJECT.id, inbox: { state: "ready", count: 4 }, credentials: TOP.credentials };
+const PHONE = { projects: PROJECTS, selected: PROJECT.id, inbox: { state: "ready", count: 4 }, credentials: TOP.credentials, live: TOP.live, notLive: TOP.notLive };
 
 /** The default chrome. A demo module copies the part it changes (`{ ...CHROME.top, inbox: { state: "ready", count: 0 } }`) and never edits it in place. */
 /** @type {Readonly<Chrome>} */

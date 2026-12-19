@@ -54,8 +54,17 @@ export function frames({ backdrop }) {
   dressDesk(deskFrame, { top: TOP, toasts: TOASTS });
   desk.set(model());
 
-  const phone = createScreen({ layout: "phone", backdrop, agentLook });
-  dressPhone(/** @type {import("./screens-data.js").PhoneFrame} */ (phone.frame));
+  /** @type {import("./screens-data.js").PhoneFrame | null} */
+  let phoneFrame = null;
+  // the icon bar's inbox icon follows the sheet the same way
+  /** @param {boolean} inboxOpen */
+  const phoneIcon = (inboxOpen) => { if (phoneFrame) phoneFrame.shell.set({ ...CHROME.phone, inboxOpen }); };
+  const phone = createScreen({ layout: "phone", backdrop, agentLook, handlers: { inbox: {
+    onOpen() { phoneIcon(true); phone.set(model()); },
+    onClose() { phoneIcon(false); },
+  } } });
+  phoneFrame = /** @type {import("./screens-data.js").PhoneFrame} */ (phone.frame);
+  dressPhone(phoneFrame, { phone: { ...CHROME.phone, inboxOpen: true } });
   phone.set(model());
 
   return {

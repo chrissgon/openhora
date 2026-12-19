@@ -8,12 +8,9 @@
 // Escape, closes the panel and goes back to the building.
 // The screen draws and calls its handlers: it reaches no service and holds no data but what `set` gives it and the search the person typed.
 
-// Open question for the Archive view's owner (UB-18b), with its recommendation: a notion source draws the people glyph (place-archive.js maps notion to
-// "users") where the boards s13-c and s13-p draw a notebook. Recommendation: map notion to a notebook glyph, added to the icon set if it lacks one.
-
 import { createPlacePanel } from "../blocks/place-panel.js";
 import { archiveView } from "../blocks/place-archive.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, panelFocus } from "./frame.js";
 
 /** @typedef {import("../blocks/place-archive.js").ArchiveModel} ArchiveModel */
 /** @typedef {import("./frame.js").FrameHandlers} FrameHandlers */
@@ -78,6 +75,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const frame = phone
     ? createPhoneFrame({ backdrop, handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
     : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
+  // a panel the person opens takes the focus; closed on a computer, it gives it back to what opened it
+  const focus = panelFocus(frame.el);
 
   function close() {
     if (!open) return;
@@ -89,7 +88,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       if (held) sheet.grip.focus({ preventScroll: true });
       if (open) closed();
     } else {
-      frame.setOverlay(null);
+      focus.leave(panel.el, () => frame.setOverlay(null));   // the focus goes back to what opened the panel
       closed();
     }
   }
@@ -117,6 +116,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     } else {
       frame.setOverlay(panel.el, "drawer");
     }
+    focus.opened(panel.el, panel.focus);
   }
 
   return { el: frame.el, set, frame, panel };

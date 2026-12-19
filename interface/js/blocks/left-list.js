@@ -1,7 +1,8 @@
 // @ts-check
 // The left list (UB-04): the 300 px list panel of the building, a library card over the world. Its header holds, top to bottom, "Back to the city",
 // the rooms, agents and working counters, the tabs Rooms and Places, the search field and the filters (the state filters on Rooms only); the open
-// tab's body is the card content; a handle on its right edge hides and shows the list. It draws and calls its handlers: it sends nothing, reads
+// tab's body is the card content; a handle on its right edge hides and shows the list. Laid out as a drawer it spans the place it is put in and has no handle,
+// and it may leave out "Back to the city" (`createLeftList(handlers, { drawer, back })`). It draws and calls its handlers: it sends nothing, reads
 // nothing and holds nothing (the tab, the search and the filters are the screen's, given back through `set`). Every word from data is set as text.
 
 import { h } from "../dom.js";
@@ -184,14 +185,23 @@ function setHandle(button, open) {
 }
 
 /**
+ * How the list is laid out, both opt-in: `drawer` draws it across the whole width of the place it is put in (a phone's drawer), with no handle, since the
+ * drawer is closed from its opener; `back: false` leaves out "Back to the city" (the list drawn in the city itself, or a drawer that has no way back).
+ * @typedef {{ drawer?: boolean, back?: boolean }} ListLayout
+ */
+
+/**
  * @param {{
  *   onBack: () => void, onCounter: (key: "rooms" | "agents" | "working") => void, onTab: (tab: Tab) => void, onSearch: (text: string) => void,
  *   onStateFilter: (state: string, on: boolean) => void, onProjectFilter: (id: string, on: boolean) => void, onClear: () => void,
  *   onProject: (id: string) => void, onAgent: (name: string) => void, onDecision: (name: string) => void, onPlace: (projectId: string, key: string) => void,
  *   onToggleList: () => void, agentLook?: AgentLook,
  * }} handlers
+ * @param {ListLayout} [layout]
  */
-export function createLeftList(handlers) {
+export function createLeftList(handlers, layout = {}) {
+  const drawer = layout.drawer === true;
+  const withBack = layout.back !== false;
   const { onBack, onCounter, onTab, onSearch, onStateFilter, onProjectFilter, onClear, onProject, onAgent, onDecision, onPlace, onToggleList, agentLook } = handlers;
   /** @type {ListModel} */
   let current = { projects: [] };
@@ -258,7 +268,7 @@ export function createLeftList(handlers) {
   const card = h("section", { class: "pui-card wb-blk-ll", role: "region", "aria-label": "Agents and places" }, head, body);
   const handle = listHandle(true);
   handle.addEventListener("click", () => onToggleList());
-  const el = h("div", { class: "wb-blk wb-blk-ll-wrap" }, card, handle);
+  const el = h("div", { class: drawer ? "wb-blk wb-blk-ll-wrap is-drawer" : "wb-blk wb-blk-ll-wrap" }, card, drawer ? null : handle);
 
   /**
    * The empty state of the open tab: the link to the other tab when only it has matches, else the sentence; "Clear search and filters" in both.
@@ -350,7 +360,7 @@ export function createLeftList(handlers) {
     });
     for (const id of [...projectChips.keys()]) if (!model.projects.some((p) => p.id === id)) projectChips.delete(id);
     syncChildren(projectRow, [projectLabel, ...chips]);
-    syncChildren(head, [back, counterRow, tabList, search, ...(tab === "rooms" ? [stateRow] : []), projectRow]);
+    syncChildren(head, [...(withBack ? [back] : []), counterRow, tabList, search, ...(tab === "rooms" ? [stateRow] : []), projectRow]);
 
     body.setAttribute("aria-label", tab === "rooms" ? "Rooms" : "Places");
     keepFocus(body, () => body.replaceChildren(...bodyParts(model)));
