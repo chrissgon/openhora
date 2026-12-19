@@ -10,6 +10,7 @@ import { icon } from "../frame/icons.js";
 import { syncChildren } from "./children.js";
 import { loadingLine } from "./spinner.js";
 import { bust } from "./bust.js";
+import { STATE_WORDS } from "./cells.js";
 import { STATES, LANE, guideTabs, openTab, tabName, partName, titleOf, hasText, hasTour, profileLine, guideName } from "./guide-model.js";
 
 let counter = 0;
@@ -18,12 +19,14 @@ let counter = 0;
 /** @typedef {import("./guide-model.js").Lane} Lane */
 /** @typedef {import("./guide-model.js").Command} Command */
 /** @typedef {import("../office/art/character/appearance.js").Appearance} Appearance */
+/** @typedef {import("./cells.js").AgentState} AgentState */
 
 /**
  * The handlers of the parts. `onCopy` gets the command string; `onLink` and `onTour` the part's id. `pictureOf` names the static picture of a part's place
  * (a relative path, one per part and theme), or null while none is shipped: the dashed box stands in its place.
  * @typedef {{ onCopy: (command: string, label: string) => void, onLink: (id: string) => void, onTour: (id: string) => void, agentHref: (agent: string) => string,
- *   agentLook?: (agent: string) => Appearance | undefined, pictureOf?: (id: string) => string | null }} PartHandlers
+ *   agentLook?: (agent: string) => Appearance | undefined, agentState?: (agent: string) => AgentState | undefined, pictureOf?: (id: string) => string | null }} PartHandlers
+ * `agentState` gives an agent's state for its avatar's mark and name; without it the name says no state.
  */
 
 /** The state pill: the runtime's state as its word in the soft badge. @param {import("./guide-model.js").PartState} state */
@@ -77,16 +80,18 @@ export function partPicture(title, src) {
 }
 
 /**
- * An agent with its avatar (the bust when the screen knows its look, else the empty slot) and its name as a link.
+ * An agent with its avatar (the bust when the screen knows its look, else the empty slot) with its state's mark, and its name as a link.
  * @param {string} agent
- * @param {{ agentHref: (agent: string) => string, agentLook?: (agent: string) => Appearance | undefined }} handlers
+ * @param {{ agentHref: (agent: string) => string, agentLook?: (agent: string) => Appearance | undefined, agentState?: (agent: string) => AgentState | undefined }} handlers
  */
-export function agentLine(agent, { agentHref, agentLook }) {
+export function agentLine(agent, { agentHref, agentLook, agentState }) {
   const who = format.agentWord(agent);
   const look = agentLook ? agentLook(agent) : undefined;
+  const state = agentState ? agentState(agent) : undefined;
+  const name = state ? `${who}, ${STATE_WORDS[state]}` : who;
   return h("div", { class: "wb-blk-gd-agent" },
-    h("span", { class: "wb-blk-avatar", role: "img", "aria-label": `${who}, idle`, title: `${who}, idle` }, look ? bust(look) : h("span", { class: "wb-blk-avatar-art" }),
-      h("span", { class: "wb-blk-avatar-mark", "aria-hidden": "true" })),
+    h("span", { class: "wb-blk-avatar", role: "img", "aria-label": name, title: name }, look ? bust(look) : h("span", { class: "wb-blk-avatar-art" }),
+      h("span", { class: state ? `wb-blk-avatar-mark is-${state}` : "wb-blk-avatar-mark", "aria-hidden": "true" })),
     h("a", { class: "wb-blk-name-link", href: agentHref(agent), text: who }));
 }
 

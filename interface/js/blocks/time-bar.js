@@ -173,6 +173,8 @@ export function createTimeBar({ onSeek, taskHref = () => "#", agentLook }) {
     button.addEventListener("pointercancel", release);
     button.addEventListener("click", () => {
       if (dragged) { dragged = false; return; }
+      // a browser that does not focus a clicked button would leave the held tooltip with no focusout and no Esc to close it
+      button.focus({ preventScroll: true });
       tip = { id: task.id, pinned: true };
       drawTip();
       onSeek(task.from);

@@ -8,7 +8,7 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { createTimeBar, setDisabled } from "./time-bar.js";
 import { createAgentsFilter } from "./agents-filter.js";
-import { MAX_LANES, SPEEDS, WORDS, playName } from "./replay-model.js";
+import { MAX_LANES, SPEEDS, WORDS, mostActive, playName } from "./replay-model.js";
 
 /** @typedef {import("./replay-model.js").Lane} Lane */
 /** @typedef {import("./replay-model.js").Task} Task */
@@ -18,7 +18,8 @@ import { MAX_LANES, SPEEDS, WORDS, playName } from "./replay-model.js";
 /**
  * @typedef {{ status: "ready" | "loading" | "empty", playback: Playback, day: "today" | "yesterday", speed: number, span: number, minute: number,
  *   lanes: Lane[], gaps?: Gap[], shown?: string[], dragging?: boolean }} ReplayModel
- * `lanes` holds every agent of the project in the left list's order; with more than 5, `shown` names the lanes drawn and the Agents filter is drawn.
+ * `lanes` holds every agent of the project in the left list's order; with more than 5, `shown` names the lanes drawn (the day's 5 most active when it is
+ *   absent) and the Agents filter is drawn.
  */
 
 /**
@@ -106,7 +107,7 @@ export function createReplayBody({ onPlay, onPause, onPrevious, onNext, onDay, o
     // the Agents filter, after the speeds and before "Back to live", only for a project of more than 5 agents
     const agents = model.lanes.map((l) => l.agent);
     const filtered = agents.length > MAX_LANES;
-    const shown = filtered ? agents.filter((a) => (model.shown || agents.slice(0, MAX_LANES)).includes(a)).slice(0, MAX_LANES) : agents;
+    const shown = filtered ? agents.filter((a) => (model.shown || mostActive(model.lanes)).includes(a)).slice(0, MAX_LANES) : agents;
     if (filtered) {
       if (!row.contains(filter.el)) row.insertBefore(filter.el, flex);
       filter.set({ agents, shown });

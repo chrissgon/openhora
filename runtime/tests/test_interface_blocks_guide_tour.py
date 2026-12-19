@@ -90,7 +90,7 @@ def test_the_two_new_icons_are_files_and_names():
 
 
 def test_the_modules_draw_with_icon_files_and_reach_nothing():
-    allowed = {"../dom.js", "../format.js", "../frame/icons.js", "./children.js", "./spinner.js", "./bust.js", "./guide-model.js"}
+    allowed = {"../dom.js", "../format.js", "../frame/icons.js", "./children.js", "./spinner.js", "./bust.js", "./cells.js", "./guide-model.js"}
     for name in MODULES:
         text = (BLOCKS / name).read_text(encoding="utf-8")
         assert text.startswith("// @ts-check"), name
@@ -258,6 +258,25 @@ def test_the_guide_draws_its_states_tabs_and_parts_in_the_boards_order(tmp_path)
     assert o["calls"] == ["retry", "copy:openhora accept-config --project northwind-site:Accept the configuration", "tour:project", "link:channels", "close", "close", "grip"]
     assert o["focused"] is True and o["ended"] == {"panel": "Connections", "focus": "pui-btn pui-outline pui-surface wb-blk-gd-tour", "part": "channels"}
     assert o["sheet"] == {"label": "Setup guide, half", "cls": "wb-blk pui-card wb-blk-gd-sheet", "grip": ["Panel size, half", "Panel size, half", "wb-blk-gd-grip-bar"], "head": "Setup guide"}
+
+
+AGENT_LINE = r"""
+import "@FAKE@";
+import { agentLine } from "@JS@/blocks/guide.js";
+const states = { ada: "working", clara: "waiting", dario: "idle" };
+const handlers = { agentHref: (a) => `#/agent/${a}`, agentState: (a) => states[a] };
+const avatar = (line) => { const av = line.querySelector(".wb-blk-avatar"); return [av.attrs["aria-label"], av.attrs.title, av.querySelector(".wb-blk-avatar-mark").attrs.class]; };
+console.log(JSON.stringify({ known: ["ada", "clara", "dario"].map((a) => avatar(agentLine(a, handlers))), unknown: avatar(agentLine("bruno", handlers)),
+  none: avatar(agentLine("ada", { agentHref: () => "#" })) }));
+"""
+
+
+@needs_node
+def test_an_agent_line_says_the_agents_own_state_and_never_claims_idle(tmp_path):
+    o = run_node(tmp_path, AGENT_LINE)
+    assert o["known"] == [["Ada, working", "Ada, working", "wb-blk-avatar-mark is-working"], ["Clara, waiting for you", "Clara, waiting for you", "wb-blk-avatar-mark is-waiting"],
+                          ["Dario, idle", "Dario, idle", "wb-blk-avatar-mark is-idle"]]
+    assert o["unknown"] == ["Bruno", "Bruno", "wb-blk-avatar-mark"] and o["none"] == ["Ada", "Ada", "wb-blk-avatar-mark"], "a state not given is not said"
 
 
 # --- the tour ------------------------------------------------------------------------------------------------------------------
