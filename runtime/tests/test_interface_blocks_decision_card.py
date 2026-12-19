@@ -674,3 +674,95 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
         assert "This card is out of date. Nothing was sent; it was loaded again." in cells["ub-15/error-stale"]["text"]
         assert "Reopened by you. A new question waits for you." in cells["ub-15/reopened"]["text"]
         assert "fictional-hash" not in "".join(c["text"] for c in cells.values()), "no hash is drawn"
+
+
+# --- the review's findings (group D) -------------------------------------------------------------------------------------------
+
+REVIEW = r"""
+import "@FAKE@";
+import { createDecisionCard } from "@JS@/blocks/decision-card.js";
+@MODELS@
+const out = {};
+const press = (c, i) => qa(c.el, ".wb-blk-dcd-actions button")[i].click();
+// the same decision read again with another hash and another exact content: the drawn content and its hash stay, and the next click is refused
+let c = createDecisionCard(handlers);
+c.set(effect());
+c.set(effect({ hash: "h-42b", effect: { variant: "publish", text: "Telegram · Northwind channel\nThe launch moved to Friday." } }));
+out.held = [c.el.attrs["data-hash"], q(c.el, ".wb-blk-dcd-exact").textContent.includes("three plans")];
+press(c, 1);
+out.refused = [c.el.attrs["data-hash"], q(c.el, ".wb-blk-dcd-exact").textContent.includes("Friday"), q(c.el, ".wb-blk-note").textContent];
+// the screen reads it again (as onStale asks): the line stays with the content read again; the next click sends the hash now drawn
+c.set(effect({ hash: "h-42b", effect: { variant: "publish", text: "Telegram · Northwind channel\nThe launch moved to Friday." } }));
+out.reread = q(c.el, ".wb-blk-note") ? q(c.el, ".wb-blk-note").textContent : null;
+press(c, 1);
+// only the hash changed, the same: refused
+c = createDecisionCard(handlers);
+c.set(question());
+c.set(question({ hash: "h-44b" }));
+press(c, 0);
+out.question = c.el.attrs["data-hash"];
+// another decision is drawn at once
+c.set(question({ id: 46, hash: "h-46" }));
+out.other = c.el.attrs["data-hash"];
+// an opened disclosure stays open through a redraw; another decision starts closed
+c = createDecisionCard(handlers);
+c.set(route(false));
+let disc = q(c.el, "details");
+disc.open = true; (disc.listeners.toggle || []).forEach((fn) => fn({}));
+c.set(route(false));
+out.open = q(c.el, "details") !== disc && q(c.el, "details").open;
+c.set({ ...route(false), id: 52 });
+out.closed = q(c.el, "details").open;
+// a failure drawn again by a redraw is not announced again; a new one is
+c = createDecisionCard(handlers);
+const fail = { text: "The service had an internal error. The details are in its terminal." };
+c.set(question({ failure: fail }));
+const roles = [q(c.el, ".wb-blk-note").attrs.role || null];
+c.set(question({ failure: fail }));
+roles.push(q(c.el, ".wb-blk-note").attrs.role || null);
+c.set(question({ failure: { text: "Not sent: the decision is no longer waiting." } }));
+roles.push(q(c.el, ".wb-blk-note").attrs.role || null);
+c.set(question());
+c.set(question({ failure: fail }));
+roles.push(q(c.el, ".wb-blk-note").attrs.role || null);
+out.roles = roles;
+// dragging onto the drop zone's own icon or words keeps "Drop to add"; leaving the zone resets it
+c = createDecisionCard(handlers);
+c.set(review());
+const zone = q(c.el, ".wb-blk-dcd-drop");
+const fire = (type, ev = {}) => (zone.listeners[type] || []).forEach((fn) => fn({ preventDefault() {}, ...ev }));
+fire("dragenter");
+fire("dragleave", { relatedTarget: q(zone, ".wb-blk-dcd-drop-t") });
+out.child = [zone.attrs.class, q(zone, ".wb-blk-dcd-drop-t").textContent];
+fire("dragleave", { relatedTarget: null });
+out.left = zone.attrs.class;
+// the unrecognised route: a failure of "Cancel the request" stands above Cancel's row; one of "Route with this flow" above the Route row
+const routeFail = { text: "Not sent: the request is no longer waiting." };
+const order = (el) => q(el, ".wb-blk-dcd-body").children.map((n) => (n.attrs.class || "").split(" ")[0]);
+c = createDecisionCard(handlers);
+c.set(route(true));
+press(c, 0);
+c.set({ ...route(true), failure: routeFail });
+out.cancelFail = order(c.el);
+c.set({ ...route(true), failure: { ...routeFail, word: "route" } });
+out.routeFail = order(c.el);
+out.calls = calls;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_findings_of_the_review_out_of_date_disclosures_alerts_drop_and_failures(tmp_path):
+    o = run_node(tmp_path, REVIEW.replace("@MODELS@", MODELS))
+    # the card is never redrawn under the person with other content: the click checks the drawn hash against the later read and refuses
+    assert o["held"] == ["h-42", True]
+    assert o["refused"] == ["h-42b", True, "This card is out of date. Nothing was sent; it was loaded again."]
+    assert o["reread"] == "This card is out of date. Nothing was sent; it was loaded again.", "the line stays over the card read again"
+    assert o["question"] == "h-44b" and o["other"] == "h-46"
+    assert o["calls"] == [["stale", 42], ["answer", 42, "approved", {"hash": "h-42b"}], ["stale", 44], ["answer", 48, "cancel-request", {"hash": "h-48"}]], \
+        "no click sent a hash the card no longer matched"
+    assert o["open"] is True and o["closed"] is False, "an opened disclosure stays open through a redraw of the same decision"
+    assert o["roles"] == ["alert", None, "alert", "alert"], "the same failure drawn again is not announced again"
+    assert o["child"] == ["wb-blk-dcd-drop is-over", "Drop to add"] and o["left"] == "wb-blk-dcd-drop"
+    assert o["cancelFail"] == ["wb-blk-dcd-title-row", "wb-blk-dcd-text", "wb-blk-dcd-disc", "wb-blk-note", "wb-blk-actions", "pui-field-group", "wb-blk-actions"]
+    assert o["routeFail"] == ["wb-blk-dcd-title-row", "wb-blk-dcd-text", "wb-blk-dcd-disc", "wb-blk-actions", "pui-field-group", "wb-blk-note", "wb-blk-actions"]

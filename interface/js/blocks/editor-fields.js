@@ -41,14 +41,19 @@ export function numberField(label, onChange) {
   const id = fieldId("n");
   const input = h("input", { id, type: "number", class: "pui-input wb-blk-ed-input", inputmode: "numeric" });
   const error = h("small", { id: `${id}-d`, class: "is-error", hidden: true });
+  /** @type {string} the value last given: an emptied field (or one holding text that is no number) goes back to it */
+  let given = "";
   input.addEventListener("change", () => {
-    const value = Number(/** @type {HTMLInputElement} */ (input).value);
-    if (Number.isFinite(value)) onChange(Math.round(value));
+    const raw = /** @type {HTMLInputElement} */ (input).value;
+    const value = Number(raw);
+    if (raw.trim() !== "" && Number.isFinite(value)) onChange(Math.round(value));
+    else /** @type {HTMLInputElement} */ (input).value = given;
   });
   const el = h("div", { class: "pui-field-group wb-blk-fld wb-blk-ed-fld" }, h("label", { for: id, text: label }), input, error);
   /** @param {{ value: number, error?: string | null, disabled?: boolean }} model */
   function set({ value, error: message = null, disabled = false }) {
-    showValue(input, String(value));
+    given = String(value);
+    showValue(input, given);
     setDisabled(input, disabled);
     if (message) {
       input.setAttribute("aria-invalid", "true");

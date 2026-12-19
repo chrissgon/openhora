@@ -4,9 +4,11 @@
 // no fill ("Back to <opener>" above the row when it was opened over a panel; the kind, the agent's avatar and name link, the project, the age, Close), the
 // body (the title on one line with its tooltip and "Plain text", the kind's content, the failure line, the buttons with the first word solid at the right
 // end, the policy line), and the resolved line with "Next decision (n left)" and "Reopen".
-// The hash the card approves is bound to it in its markup (`data-hash`) when it is drawn and read back at the click; it is never shown. A card whose bound
-// hash or exact content changed since it was drawn sends nothing: it says it is out of date and asks to be read again. It draws and calls its handlers:
-// it sends nothing, reads nothing and holds only what the person typed. Every word that came from data is set as text.
+// The hash the card approves is bound to it in its markup (`data-hash`) when it is drawn and read back at the click; it is never shown. The same decision
+// read again with another hash or another exact content is not drawn over what the person is reading: the click checks the hash in the markup and the
+// exact content on the page against that later read, and a card that no longer matches sends nothing, draws the decision as it was read again and says
+// it is out of date (and asks the screen to read it again). It draws and calls its handlers: it sends nothing, reads nothing and holds only what the
+// person typed. Every word that came from data is set as text.
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
@@ -28,7 +30,7 @@ import {
  * @typedef {{ returned: string[], kept: string[], ending: string, taskId: number, limit: string, maxBytes: number, drop?: "idle" | "over" | "refused" }} ReviewContent
  * @typedef {{ how: "agent" | "delegation" | "peers", agent?: CardAgent, delegation?: string }} ResolvedBy
  * @typedef {{ outcome: string, by?: ResolvedBy, reopened?: boolean, left: number }} Resolved
- * @typedef {{ text: string, command?: string }} Failure
+ * @typedef {{ text: string, command?: string, word?: string }} Failure `word`: the word whose request failed (the card knows the last one it sent)
  * @typedef {{
  *   id: number, kind: string, title: string, hash: string, agent: CardAgent, projectName: string, age: string, actions: string[],
  *   back?: string | null, text?: string, effect?: { variant: "publish" | "deliver", text: string }, plan?: PlanContent, route?: RouteContent,
@@ -67,10 +69,19 @@ export function createDecisionCard(handlers) {
   const goAhead = new Set();
   /** @type {"idle" | "over" | "refused"} */
   let drop = "idle";
-  /** @type {Failure | null} the card's own failure (out of date), drawn until the next read */
+  /** @type {Failure | null} the card's own failure (out of date), drawn until the next word is sent or another decision is drawn */
   let ownFailure = null;
-  /** The hash and the exact content bound to the card when it was drawn. */
-  let bound = { hash: "", exact: /** @type {string | null} */ (null) };
+  /** @type {CardModel | null} the decision as the screen last read it: what the click checks the drawn card against */
+  let latest = null;
+  /** @type {string} the last word the card sent: a failure stands above the buttons of the control that sent it */
+  let sent = "";
+  /** @type {Set<string>} the disclosures the person opened: a redraw keeps them open */
+  const opened = new Set();
+  /** @type {string} what the last alert said: a failure already announced is drawn again without being announced again */
+  let alerted = "";
+  /** Whether the drop zone's refusal is new in this drawing (announced), and whether the last drawing showed it. */
+  let refusedAlert = false;
+  let refusedShown = false;
   /** @type {(node: HTMLElement) => boolean} */
   let cutOf = cutByLayout;
   /** @type {Record<string, { node: HTMLElement, tip: HTMLElement, text: string, cut: boolean }>} */
@@ -200,10 +211,21 @@ export function createDecisionCard(handlers) {
     return field(label, control, key === "answer" ? COPY.answerHint : undefined);
   }
 
+  /**
+   * Whether an alert is new: the same words drawn again by a redraw are not announced again (a new alert node is read out each time it is inserted).
+   * @param {string} key
+   */
+  function fresh(key) {
+    const isNew = key !== alerted;
+    alerted = key;
+    return isNew;
+  }
+
   /** @param {Failure | null | undefined} failure */
   function failureOf(failure) {
     if (!failure) return [];
-    const note = h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: failure.text }));
+    const role = fresh(`failure\n${failure.text}\n${failure.command || ""}`) ? "alert" : null;
+    const note = h("div", { class: "wb-blk-note pui-soft pui-error", role }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: failure.text }));
     if (!failure.command) return [note];
     const command = failure.command;
     const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-dcd-copy", type: "button", "aria-label": COPY.copyAccept, text: COPY.copy });
@@ -248,7 +270,10 @@ export function createDecisionCard(handlers) {
 
   /** @param {string} summary @param {HTMLElement} inside */
   function disclosure(summary, inside) {
-    return h("details", { class: "wb-blk-dcd-disc" }, h("summary", {}, icon("chevron-right", 16), h("span", { text: summary })), inside);
+    const node = /** @type {HTMLDetailsElement} */ (h("details", { class: "wb-blk-dcd-disc" }, h("summary", {}, icon("chevron-right", 16), h("span", { text: summary })), inside));
+    if (opened.has(summary)) node.open = true;
+    node.addEventListener("toggle", () => { if (node.open) opened.add(summary); else opened.delete(summary); });
+    return node;
   }
 
   // --- the kinds -------------------------------------------------------------------------------------------------------------
@@ -312,8 +337,10 @@ export function createDecisionCard(handlers) {
     select.disabled = Boolean(busy);
     select.addEventListener("change", () => { typed.flow = select.value; });
     const go = ROUTE_BUTTONS.route;
-    return [titleRow(m), text(m), reply, first, field(COPY.flow, select, COPY.flowHint), ...failureOf(failure),
-      actionsRow([button(go[0], go[1], go[2], "pui-solid pui-theme", busy)], Boolean(busy && isJob(m.kind, busy)))];
+    const routeRow = actionsRow([button(go[0], go[1], go[2], "pui-solid pui-theme", busy)], Boolean(busy && isJob(m.kind, busy)));
+    // a failure stands above the buttons of the control that sent it: Cancel's row, or the Route row
+    if (failure && (failure.word || sent) === cancel[0]) return [titleRow(m), text(m), reply, ...failureOf(failure), first, field(COPY.flow, select, COPY.flowHint), routeRow];
+    return [titleRow(m), text(m), reply, first, field(COPY.flow, select, COPY.flowHint), ...failureOf(failure), routeRow];
   }
 
   /** @param {CardModel} m */
@@ -343,7 +370,8 @@ export function createDecisionCard(handlers) {
     const over = (/** @type {DragEvent} */ event) => { event.preventDefault(); hover(true); };
     zone.addEventListener("dragenter", over);
     zone.addEventListener("dragover", over);
-    zone.addEventListener("dragleave", () => hover(false));
+    // moving onto the zone's own icon or words leaves the zone for a child of it: the file is still over the zone
+    zone.addEventListener("dragleave", (/** @type {DragEvent} */ event) => { if (!(event.relatedTarget && zone.contains(/** @type {Node} */ (event.relatedTarget)))) hover(false); });
     zone.addEventListener("drop", (/** @type {DragEvent} */ event) => {
       event.preventDefault();
       const files = event.dataTransfer ? event.dataTransfer.files : null;
@@ -352,7 +380,7 @@ export function createDecisionCard(handlers) {
     input.addEventListener("change", () => take(input.files && input.files.length ? input.files[0] : null));
     return h("div", { class: "wb-blk-dcd-sec" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: COPY.handOver }),
       h("div", { class: "pui-field-group wb-blk-dcd-fld" }, zone,
-        drop === "refused" ? h("small", { id: errId, class: "wb-blk-dcd-err", role: "alert", text: dropRefusal(review.limit) }) : null));
+        drop === "refused" ? h("small", { id: errId, class: "wb-blk-dcd-err", role: refusedAlert ? "alert" : null, text: dropRefusal(review.limit) }) : null));
   }
 
   /** @param {CardModel} m @param {Failure | null} failure */
@@ -430,16 +458,18 @@ export function createDecisionCard(handlers) {
     el.setAttribute("data-hash", m.hash);   // bound to the card in its markup, never shown (REQ-20)
     el.classList.toggle("is-phone", Boolean(m.phone));
     const failure = ownFailure || m.failure || null;
+    if (!failure) alerted = "";
+    refusedAlert = drop === "refused" ? !refusedShown : false;
+    refusedShown = drop === "refused";
     const parts = m.resolved ? resolvedBody(m, m.resolved, failure) : openBody(m, failure);
     const body = h("div", { class: "pui-card-content wb-blk-dcd-body" }, ...parts);
     keepFocus(el, () => el.replaceChildren(head(m), body));
-    const exact = body.querySelector(".wb-blk-dcd-exact");
-    bound = { hash: m.hash, exact: m.effect && exact ? exact.textContent : null };
     applyCut();
   }
 
   /**
-   * Send one word: the hash is read back from the card's markup at the click; a hash or an exact content that is no longer what was drawn sends nothing.
+   * Send one word: the hash is read back from the card's markup at the click and checked, with the exact content on the page, against the decision as the
+   * screen last read it; a card that no longer matches sends nothing, draws the decision as it was read and says it is out of date.
    * @param {string} word
    */
   function press(word) {
@@ -447,14 +477,18 @@ export function createDecisionCard(handlers) {
     if (!m || m.busy || m.resolved) return;
     if (word === "answered" && m.kind === "question" && (!m.actions.includes("answered") || (m.withheld || []).includes("answered"))) return;
     if (word === ROUTE_BUTTONS.choose[0]) { if (handlers.onChooseFlow) handlers.onChooseFlow(m.id); return; }
+    const now = latest || m;
     const hash = el.getAttribute("data-hash") || "";
     const exact = el.querySelector(".wb-blk-dcd-exact");
-    if (hash !== bound.hash || (bound.exact !== null && (!exact || exact.textContent !== bound.exact))) {
+    if (hash !== now.hash || (now.effect && (!exact || exact.textContent !== now.effect.text))) {
+      model = now;
       ownFailure = { text: COPY.outOfDate };
       render();
       handlers.onStale(m.id);
       return;
     }
+    ownFailure = null;
+    sent = word;
     /** @type {AnswerPayload} */
     const payload = { hash };
     if (word === "rejected" && typed.note) payload.note = typed.note;
@@ -467,23 +501,33 @@ export function createDecisionCard(handlers) {
 
   /**
    * Draw the card for a decision as the screen read it. A new decision (another id) starts with nothing typed; the same decision read again keeps what
-   * the person typed and drops the card's own out-of-date line. When the card turns resolved with the focus inside it, the focus goes to the first button
-   * under the resolved line ("Next decision (n left)" or "Reopen").
+   * the person typed and the card's own out-of-date line. The same open decision read again with another hash or another exact content keeps the
+   * content drawn (and its hash in the markup): the next click is refused as out of date and draws it as read. When the card turns resolved with the
+   * focus inside it, the focus goes to the first button under the resolved line ("Next decision (n left)" or "Reopen").
    * @param {CardModel} next
    */
   function set(next) {
     const wasOpen = Boolean(model && !model.resolved);
-    if (!model || model.id !== next.id) {
+    const same = Boolean(model && model.id === next.id);
+    if (!same) {
       typed.answer = ""; typed.note = ""; typed.comment = ""; typed.flow = "";
       goAhead.clear();
+      opened.clear();
       drop = "idle";
+      sent = "";
     }
-    ownFailure = null;
+    if (!same || next.resolved) ownFailure = null;
     if (next.typed) Object.assign(typed, next.typed);
     if (next.review && next.review.drop) drop = next.review.drop;
     const focused = /** @type {HTMLElement | null} */ (document.activeElement);
     const inside = Boolean(focused && el.contains(focused));
-    model = next;
+    const drawn = model;
+    const changed = Boolean(drawn && same && !drawn.resolved && !next.resolved
+      && (drawn.hash !== next.hash || (drawn.effect ? drawn.effect.text : null) !== (next.effect ? next.effect.text : null)));
+    latest = next;
+    model = drawn && changed
+      ? { ...next, hash: drawn.hash, title: drawn.title, text: drawn.text, effect: drawn.effect, plan: drawn.plan, route: drawn.route, review: drawn.review, actions: drawn.actions }
+      : next;
     render();
     if (wasOpen && next.resolved && inside) {
       const first = /** @type {HTMLElement | null} */ (el.querySelector(".wb-blk-dcd-actions button"));
