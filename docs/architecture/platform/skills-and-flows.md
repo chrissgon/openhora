@@ -51,6 +51,8 @@ The flow files, one row each, with their tasks in order. A flow file is not a fl
 | `publish-post` | Schedule one drafted post for its slot, after you approve its exact text | `publish` (step `publish-post`) |
 | `send-email` | Send an e-mail from the project's outbox, after you approve it | `send` (step `send-email`) |
 | `short-video` | Script and caption of a short video post | `script` (`mkt-social-copy`) |
+| `social-numbers` | Friday's numbers: scan the trends, ask for the week's numbers, and analyse them | `scan` (`mkt-trend-scan`), `ask` (step `ask-and-wait`), `analyse` (`mkt-analytics`) |
+| `social-week` | The week's social posts: plan, topics, copy, images, preparation | `plan` (`mkt-content-plan`), `topics` (step `topics-card`), `copy` (`mkt-social-copy`), `brief` (`design-brief`), `render` (`design-execute`), `attach` (step `attach-image`), `publish` (step `prepare-week`), `decision` (step `design-decision`) |
 | `website` | Website | `prd` (`product-prd`), `spec` (`product-feature-spec`), `flows` (`design-ux-flows`), `system` (`design-system`), `brief` (`design-brief`), `execute` (`design-execute`), `handoff` (`design-handoff`), `implement` (`eng-implement`) |
 <!-- /generated -->
 
