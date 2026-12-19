@@ -86,6 +86,8 @@
 
 
 /* --- SCREEN-21 Settings popover --- */
+.wb-scr-21-ppop { position: absolute; top: 68px; left: 8px; right: 8px; }
+.wb-scr-21-ppop > * { position: static; box-sizing: border-box; width: 100%; max-width: none; }
 
 
 /* --- SCREEN-22 Pair a phone dialog --- */
