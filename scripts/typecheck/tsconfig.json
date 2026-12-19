@@ -12,5 +12,5 @@
     "types": []
   },
   "include": ["../../interface/js/office/**/*.js", "../../interface/js/blocks/**/*.js", "../../interface/js/screens/**/*.js", "../../interface/demo/screens.js",
-              "../../interface/demo/screens-data.js", "../../interface/demo/screen-*.js"]
+              "../../interface/demo/screens-data.js", "../../interface/demo/screen-*.js", "../../interface/js/app/**/*.js"]
 }
