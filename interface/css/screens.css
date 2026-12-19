@@ -35,6 +35,9 @@
 
 
 /* --- SCREEN-04 Agent drawer --- */
+.wb-scr-04 { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
+.wb-scr-04-dialog { position: absolute; z-index: 7; inset: 0; display: grid; place-items: center; background-color: color-mix(in srgb, var(--wb-shadow-ink) 45%, transparent); }
+.wb-scr-04-dialog[hidden] { display: none; }
 
 
 /* --- SCREEN-05 Decision card --- */
