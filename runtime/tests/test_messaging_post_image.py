@@ -22,7 +22,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"the cover image of the release"
 IMAGE_SHA = hashlib.sha256(PNG).hexdigest()
 HASH = "d" * 64
 GRANTED = [*OPEN_POLICY, "approve-effect-publish"]
-APPROVE = "Approve this exact content"      # the label of the approve button of an effect card (messaging_cards EFFECT_LABEL)
+APPROVE = st.load("phrases").en("EFFECT_LABEL")      # the label of the approve button of an effect card (messaging_cards EFFECT_LABEL)
 CAPS = {"send_files": True, "max_send_bytes": 1 << 20, "send_types": ["png"], "buttons": True, "documents": True}
 
 

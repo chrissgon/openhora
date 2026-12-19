@@ -27,7 +27,7 @@ ops = st.load("ops")
 A = "830461975213"
 B = "550011223344"
 WAIT = 20.0
-APPROVE = "Approve this exact content"
+APPROVE = st.load("phrases").en("EFFECT_LABEL")
 
 
 def wait_for(condition, seconds=WAIT):
