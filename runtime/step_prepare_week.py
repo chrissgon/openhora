@@ -237,8 +237,9 @@ def _check(ctx: steps.Context, state: dict) -> dict:
 
 def _check_by_hand(ctx: steps.Context, found: dict, rules: dict) -> dict:
     """The check of a week published by hand: the posts of PB22's own checks (the content file, blocked, a slot, the platform's limits), then one rule of its own, a slot
-    more than an hour past is `late`, and every other post is `handover`. The publisher is not asked anything and no token is read."""
-    out = []
+    more than an hour past is `late`, a post another request still has open or has approved (its task is done: the runtime publishes it) is `already_open`, and every
+    other post is `handover`. The publisher is not asked anything and no token is read."""
+    week, out = _service(ctx, "week"), []
     for post in found["posts"]:
         entry = {"content": post["content"], "key": post["key"], "slot": None, "status": "refused", "image": False}
         text, refusal = _text_of(ctx, post["content"])
@@ -263,6 +264,9 @@ def _check_by_hand(ctx: steps.Context, found: dict, rules: dict) -> dict:
             continue
         if manual_document.too_late(parsed["slot"], ctx.now()):
             out.append({**entry, "status": "late"})
+            continue
+        if week.live(post["content"], True):
+            out.append({**entry, "status": "already_open"})
             continue
         try:
             image = manual_document.image_of(text) is not None

@@ -16,7 +16,7 @@ from test_channel_grants import accept
 from test_messaging_handover import A, B, C, GOOD, ID, IN_WINDOW, ready, record, rig  # noqa: F401
 from test_prepare_week import data_dir, open_decisions
 from test_publish_post import scheduled_jobs
-from test_prepare_week_manual import JPEG, handover_record, manual, ops, ops_handover, prepare, set_clock, world  # noqa: F401
+from test_prepare_week_manual import IMAGE_PATH, JPEG, handover_record, manual, ops, ops_handover, prepare, set_clock, world  # noqa: F401
 
 ops_core = st.load("ops_core")
 ops_step_seams = st.load("ops_step_seams")
@@ -143,3 +143,39 @@ def test_limit_88_a_post_published_by_hand_is_handed_over_and_its_address_record
         mark(rig, "https://evil.example/p/Cabc123xyz/")
     assert untouched(rig) == before
     assert mark(rig, GOOD)["address"] == GOOD and scheduled_jobs(rig.world) == []
+
+
+def test_an_image_that_became_a_link_returns_no_bytes(rig, monkeypatch):
+    prepare(rig.world)
+    set_clock(monkeypatch, IN_WINDOW)
+    image = Path(rig.world["path"]) / IMAGE_PATH
+    elsewhere = Path(rig.world["path"]).parent / "elsewhere.jpg"
+    elsewhere.write_bytes(JPEG)      # the same bytes, behind a link
+    image.unlink()
+    image.symlink_to(elsewhere)
+    parts = ops_handover.handover_parts(rig.world["path"], ID, channel="messaging", sender=SENDER)
+    assert parts["image"] is None and parts["image_problem"] in ("missing", "changed")
+
+
+def test_an_image_changed_after_it_was_attached_returns_no_bytes_and_says_changed(rig, monkeypatch):
+    prepare(rig.world)
+    set_clock(monkeypatch, IN_WINDOW)
+    Path(rig.world["path"], IMAGE_PATH).write_bytes(JPEG + b" changed")
+    parts = ops_handover.handover_parts(rig.world["path"], ID, channel="messaging", sender=SENDER)
+    assert parts["image"] is None and parts["image_problem"] == "changed" and parts["image_sha256"] == hashlib.sha256(JPEG).hexdigest()
+
+
+def test_a_sender_who_was_delisted_but_keeps_the_grant_and_is_in_sent_to_is_refused(rig, monkeypatch):
+    import json
+    sent(rig, monkeypatch)
+    before = untouched(rig)
+    file = Path(rig.world["path"]) / "docs" / "workbench" / "runtime.json"
+    raw = json.loads(file.read_text())
+    raw["messaging"]["senders"] = {"telegram": [B]}      # A is no longer listed; the profile's grant stays
+    file.write_text(json.dumps(raw))
+    accept(rig.world["path"], {"messaging": ["read", "approve-effect-publish"]})
+    with pytest.raises(ops_core.OpsError):
+        mark(rig, GOOD)
+    with pytest.raises(ops_core.OpsError):
+        ops_handover.handover_parts(rig.world["path"], ID, channel="messaging", sender=SENDER)
+    assert untouched(rig) == before

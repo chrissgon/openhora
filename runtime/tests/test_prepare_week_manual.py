@@ -326,3 +326,19 @@ def test_lead_minutes_outside_5_to_120_is_refused_when_the_routine_is_created(ma
         assert "lead_minutes" in str(e.value) and "unknown key" not in str(e.value), bad
     made = ops.routine_create(manual["path"], params=["lead_minutes=15"], **kw)
     assert made["routine"]["flow"] == "week-by-hand" if "routine" in made else made
+
+
+def test_posts_already_open_or_approved_with_a_publisher_get_no_hand_over_when_the_week_is_run_again_by_hand(world, monkeypatch):  # noqa: F811
+    """A week prepared with a publisher (a card per post), two posts approved and scheduled, then the same week run with `manual=yes`: no post of it is handed over, so none is posted twice."""
+    from test_prepare_week import approve, decision_of
+    set_clock(monkeypatch, NOW)
+    write_week(world)
+    run_week(world)
+    for key in ("2027-10-11-launch", "2027-10-15-recap"):
+        approve(world, decision_of(world, key))
+    task, request = week_task(world, {"week": WEEK, "platform": "linkedin", "manual": "yes"})
+    out = run_parent(world, task)
+    assert out["ok"] is True and result_of(world, task, "read")["mode"] == "manual-chosen"
+    assert waiting(world) == [], "the approved posts are scheduled and the third has its card open: none is handed over"
+    [record] = [r for r in records(world) if r["mode"] == "manual-chosen"]
+    assert {p["status"] for p in record["posts"]} == {"already_open"}

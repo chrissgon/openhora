@@ -245,3 +245,26 @@ def test_a_chat_without_the_grant_gets_no_hand_over(rig, monkeypatch):
     rig.bridge.handovers.deliver()
     assert rig.sent() == [] and record(rig)["state"] == "waiting"
 
+
+
+def test_the_caption_goes_byte_for_byte(rig, monkeypatch):
+    from test_prepare_week import write_content
+    prepare(rig.world)
+    caption = "Launch day \u2728 is here, caf\u00e9 #one #two\n\nSecond paragraph, with  two spaces and a line\nbreak.\n\n\u2014 the team"
+    write_content(rig.world, "2027-10-11-launch", text=caption, comment=None, image=IMAGE_PATH)
+    set_clock(monkeypatch, IN_WINDOW)
+    rig.bridge.handovers.deliver()
+    content = (Path(rig.world["path"]) / path_of("2027-10-11-launch")).read_text(encoding="utf-8")
+    assert week_document.blocks(content)["post"] == caption
+    assert rig.texts()[1] == caption
+
+
+def test_a_reply_to_a_message_of_another_chat_goes_to_say(rig, monkeypatch):
+    ready(rig, monkeypatch)
+    said = []
+    monkeypatch.setattr(rig.bridge, "say", lambda project, chat, text: said.append((chat, text)))
+    other_chats_message = rig.cards(A)[0]["message_id"]      # a message of A's chat; B replies to it from B's own chat
+    rig.reply(GOOD, sender=B, to=other_chats_message)
+    assert record(rig)["state"] == "sent" and record(rig)["address"] is None
+    assert not (Path(data_dir(rig.world)) / "published-by-hand").exists()
+    assert said == [(B, GOOD)], "the ledger is chat-scoped: it is no hand-over message here, so it is an ordinary line"
