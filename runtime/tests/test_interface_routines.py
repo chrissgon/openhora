@@ -6,7 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_routines.py
 """
 from __future__ import annotations
 
-from test_interface_lobby import needs_node, run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
+from interface_kit import needs_node, run_lobby_node as run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
 
 API = r"""
 import { setToken } from "@JS@/token.js";

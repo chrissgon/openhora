@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from test_interface_lobby import needs_node, run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
+from interface_kit import needs_node, run_lobby_node as run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
 
 MODEL = r"""
 import { checklistOpen } from "@JS@/views/lobby-video-model.js";

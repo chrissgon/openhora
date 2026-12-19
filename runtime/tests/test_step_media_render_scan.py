@@ -13,8 +13,7 @@ from pathlib import Path
 import pytest
 
 import standin_tree as st
-from test_interface_floor import run_node as run_floor_node
-from test_interface_lobby import needs_node
+from interface_kit import needs_node, run_floor_node
 from media_kit import (flag, media, ops, ops_core, ops_step_seams, ops_steps, sha, step_media, steps, task_row, to_gate, work_file,
                        world)  # noqa: F401  (world is a fixture)
 

@@ -19,7 +19,7 @@ import pytest
 
 import standin_tree as st
 from interface_css import css_paths
-from test_interface_floor import FAKE_DOM
+from interface_kit import FAKE_DOM
 
 INTERFACE = st.REPO / "interface"
 BLOCKS = INTERFACE / "js" / "blocks"

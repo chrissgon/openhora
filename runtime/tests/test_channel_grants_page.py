@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 import standin_tree as st
-from test_interface_floor import INTERFACE, needs_node, run_node
+from interface_kit import INTERFACE, needs_node, run_floor_node as run_node
 
 operations = st.load("operations")
 

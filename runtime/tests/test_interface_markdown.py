@@ -16,14 +16,12 @@ import re
 import pytest
 
 import standin_tree as st
-import test_interface_floor as floor_tests
-import test_interface_lobby as lobby_tests
 from interface_css import interface_css
+from interface_kit import NODE, needs_node, run_floor_node, run_lobby_node
 
 INTERFACE = st.REPO / "interface"
 JS = INTERFACE / "js"
 MARKDOWN = JS / "markdown.js"
-needs_node = floor_tests.needs_node
 
 # --- the harness: a serialiser of the nodes, the safety check, and a naive renderer the check must catch -----------------------------
 
@@ -130,7 +128,7 @@ console.log(JSON.stringify(out));
 
 @needs_node
 def test_a_naive_renderer_fails_every_hostile_case_so_the_safety_check_can_see_the_problem(tmp_path):
-    got = floor_tests.run_node(tmp_path, NAIVE)
+    got = run_floor_node(tmp_path, NAIVE)
     quiet = {name for name, count in got["naive"].items() if count == 0}
     # a fence with a hostile info string and a quoted title are not tags or addresses a regex renderer turns into an element
     assert quiet <= {"fence_class", "title_attr"}, f"the check missed what a naive renderer builds: {sorted(quiet)}"
@@ -140,7 +138,7 @@ def test_a_naive_renderer_fails_every_hostile_case_so_the_safety_check_can_see_t
 
 @needs_node
 def test_hostile_markdown_produces_no_element_of_those_kinds_and_no_attribute_but_class_and_a_route_of_the_page(tmp_path):
-    got = floor_tests.run_node(tmp_path, SECURITY)
+    got = run_floor_node(tmp_path, SECURITY)
     assert got["real"] == {name: [] for name in got["real"]}, "no element outside the subset and no attribute but class or a route of the page"
     assert got["whole"] == [], "nor in one document that holds every sample and the whole subset"
     assert got["noScriptText"] == "a <script>alert(1)</script> b", "raw HTML stays in the page as the text that was typed"
@@ -148,7 +146,7 @@ def test_hostile_markdown_produces_no_element_of_those_kinds_and_no_attribute_bu
 
 @needs_node
 def test_what_cannot_be_an_element_is_still_there_to_read_as_text(tmp_path):
-    got = floor_tests.run_node(tmp_path, SECURITY)
+    got = run_floor_node(tmp_path, SECURITY)
     text = got["text"]
     assert text["script"] == "<script>alert(1)</script>"
     assert text["img_onerror"] == "<img src=x onerror=alert(1)>"
@@ -250,7 +248,7 @@ EXPECTED = {
 
 @needs_node
 def test_each_element_of_the_subset_renders_the_nodes_it_should(tmp_path):
-    got = floor_tests.run_node(tmp_path, SUBSET)
+    got = run_floor_node(tmp_path, SUBSET)
     assert got["rootTag"] == "DIV" and got["rootClass"] == "wb-md" and got["nullInput"] == 0
     wrong = {name: (got[name], want) for name, want in EXPECTED.items() if got[name] != want}
     assert not wrong, "\n".join(f"{name}:\n  got  {a}\n  want {b}" for name, (a, b) in wrong.items())
@@ -338,7 +336,7 @@ console.log(JSON.stringify(out));
 
 @needs_node
 def test_a_document_over_200_kb_renders_its_first_200_kb_and_says_the_rest_is_plain(tmp_path):
-    got = floor_tests.run_node(tmp_path, SIZE)
+    got = run_floor_node(tmp_path, SIZE)
     big = got["big"]
     assert big["limit"] == 200000 and big["length"] > big["limit"]
     assert big["restCount"] == 1 and big["restTag"] == "PRE" and big["restIsTail"], "the rest is one plain block holding exactly the text after the cut, which falls at a line end"
@@ -359,7 +357,7 @@ def test_hostile_shapes_of_200_kb_end_quickly_and_neither_nest_deeply_nor_build_
     shape, against a hang, and 100 ms for the four-paragraph shapes, which the caps of the renderer (MAX_LINKS, MAX_BRACKET, MAX_URL,
     MAX_SPACE) bound, so that a removed cap fails (the work counted is no help there: with the cap gone the work is large at both sizes).
     A loop over the characters by index is not counted; only the absolute bounds see it."""
-    got = floor_tests.run_node(tmp_path, SIZE)
+    got = run_floor_node(tmp_path, SIZE)
     for name, shape in got["shapes"].items():
         assert shape["bad"] == 0, name
         small_chars, large_chars = shape["chars"]
@@ -428,7 +426,7 @@ console.log(JSON.stringify(out));
 
 @needs_node
 def test_the_viewer_renders_a_markdown_document_and_a_plain_text_toggle_shows_the_typed_text_and_is_remembered(tmp_path):
-    got = floor_tests.run_node(tmp_path, VIEWER)
+    got = run_floor_node(tmp_path, VIEWER)
     assert got["first"] == {"md": True, "pre": False, "toggle": ["Plain text", "false"], "strong": 1}
     assert got["preText"], "the plain view is the text exactly as it came"
     assert got["noScript"] == 0
@@ -440,7 +438,7 @@ def test_the_viewer_renders_a_markdown_document_and_a_plain_text_toggle_shows_th
 
 @needs_node
 def test_a_file_that_is_not_markdown_and_a_refusal_stay_plain_text_with_no_toggle(tmp_path):
-    got = floor_tests.run_node(tmp_path, VIEWER)
+    got = run_floor_node(tmp_path, VIEWER)
     assert got["json"]["md"] is None and got["json"]["toggle"] is None and got["json"]["pre"] is True, "a data file is a wrapped block of text"
     assert got["refused"]["toggle"] is None and got["refused"]["md"] is None
     assert got["refused"]["text"].endswith("refused **x**"), "the operation's message is shown as it is"
@@ -481,7 +479,7 @@ console.log(JSON.stringify(out));
 
 @needs_node
 def test_question_review_and_acceptance_bodies_render_as_markdown_and_the_effects_exact_content_stays_plain(tmp_path):
-    got = floor_tests.run_node(tmp_path, CARDS)
+    got = run_floor_node(tmp_path, CARDS)
     for kind in ("question", "acceptance", "review", "mystery"):
         card = got[kind]
         assert card["strong"] == ["bold"], kind
@@ -532,9 +530,9 @@ console.log(JSON.stringify(out));
 """
 
 
-@pytest.mark.skipif(lobby_tests.NODE is None, reason="node is not installed")
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
 def test_the_planning_agents_reply_renders_as_markdown_and_the_persons_message_stays_plain_text(tmp_path):
-    got = lobby_tests.run_node(tmp_path, THREAD)
+    got = run_lobby_node(tmp_path, THREAD)
     assert got["user"]["strong"] == 0 and got["user"]["children"] == 1 and "**this**" in got["user"]["text"], "what the person typed is shown as typed"
     assert got["agent"]["strong"] == ["this"] and got["agent"]["items"] == ["first", "second"]
     assert got["agent"]["bad"] == 0 and got["agent"]["text"], "raw HTML in a reply is text"

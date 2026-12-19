@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 import standin_tree as st
-from test_interface_lobby import INTERFACE, needs_node, run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
+from interface_kit import INTERFACE, needs_node, run_lobby_node as run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
 
 service = st.load("service")
 operations = st.load("operations")

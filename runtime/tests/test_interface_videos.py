@@ -18,8 +18,7 @@ import pytest
 
 import standin_tree as st
 from media_kit import to_review, world  # noqa: F401  (`world` is a fixture)
-from test_interface_floor import run_node as run_floor_node
-from test_interface_lobby import INTERFACE, NODE, needs_node, run_node  # noqa: F401  (the Node runners and the fake documents the Lobby's and the Floor's tests use)
+from interface_kit import INTERFACE, NODE, needs_node, run_floor_node, run_lobby_node as run_node  # noqa: F401  (the Node runners and the fake documents the Lobby's and the Floor's tests use)
 
 service = st.load("service")
 ops = st.load("ops")

@@ -173,7 +173,7 @@ def test_the_module_prints_its_text_on_help_and_exits_2_otherwise():
 
 # --- the page: the client's call and the Watch button ---------------------------------------------------------------------------------------
 
-from test_interface_lobby import needs_node, run_node  # noqa: E402
+from interface_kit import needs_node, run_lobby_node as run_node  # noqa: E402
 
 CLIENT = r"""
 import { setToken } from "@JS@/token.js";

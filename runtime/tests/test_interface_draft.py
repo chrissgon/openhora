@@ -5,7 +5,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_draft.py
 """
 from __future__ import annotations
 
-from test_interface_lobby import INTERFACE, needs_node, run_node  # noqa: F401
+from interface_kit import INTERFACE, needs_node, run_lobby_node as run_node  # noqa: F401
 
 MODEL = r"""
 import * as m from "@JS@/views/lobby-captions-model.js";

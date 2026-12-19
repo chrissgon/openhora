@@ -9,35 +9,18 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
-from pathlib import Path
 
 import pytest
 
-import standin_tree as st
-from test_interface_floor import FAKE_DOM as FLOOR_DOM
 from test_interface_live import CLOCK
 from test_interface_scene import FAKE_DOM as SCENE_DOM
 from interface_css import interface_css
+from interface_kit import INTERFACE, JS, NODE, run_plates_node as run_node  # noqa: F401  (the test kit holds them; other test files import them from here)
 
-INTERFACE = st.REPO / "interface"
-JS = INTERFACE / "js"
-NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed: the modules are tested only by their text")
 P = "0123456789ab"
 ACCEPT = f"python3 /ck/runtime/cli.py accept-config --project /work/shop --sha256 {'a' * 64}"
 REFUSAL = f"the configuration /work/shop/docs/workbench/runtime.json has the hash {'a' * 64} and the accepted one is {'b' * 64}. Read the file; when it is what you want, run: {ACCEPT}"
-
-
-def run_node(tmp_path: Path, body: str, dom: str | None = None) -> dict:
-    """Run `body` (an ES module that prints one JSON line) with Node and return what it printed."""
-    script = tmp_path / "check.mjs"
-    script.write_text(body.replace("@JS@", JS.as_uri()).replace("@FAKE@", (tmp_path / "fake-dom.mjs").as_uri()), encoding="utf-8")
-    (tmp_path / "fake-dom.mjs").write_text(dom or FLOOR_DOM, encoding="utf-8")
-    done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=90)
-    assert done.returncode == 0, done.stderr
-    return json.loads(done.stdout.strip().splitlines()[-1])
 
 
 # --- A-18: the terminal-command component ------------------------------------------------------------------------------------------

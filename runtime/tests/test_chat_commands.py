@@ -13,7 +13,7 @@ import types
 import pytest
 
 import standin_tree as st
-from test_interface_plates_meters import needs_node, run_node
+from interface_kit import needs_node, run_plates_node as run_node
 from test_service import PORT, TOKEN, api, call, world  # noqa: F401  (the service over a stand-in operations object)
 from test_service_conversation import Page, served  # noqa: F401  (the service started over the real operations layer)
 from test_chat import tree  # noqa: F401  (the conversation's stand-in project, its configuration accepted)
