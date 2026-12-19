@@ -1,0 +1,104 @@
+// @ts-check
+// SCREEN-9, the chain audit view: every message of one chain between agents, oldest first, read only. On the computer (s9-c) the chain view (UB-17) is the
+// right drawer of the building's chrome, under the top bar and the follow bar, left of the agent rail, above the closed bottom panel; the list stays open at
+// the left and the decision toasts stand beside the drawer. On the phone (s9-p) the same view fills the bottom sheet at full, over the world, the follow bar
+// and the agents' row. The screen composes the frame and the block and draws the model it is given; it answers, approves and fetches nothing.
+// Close (and Escape when the view was not opened from another drawer content) closes the view where it stands: the drawer leaves the computer frame, the sheet
+// goes back to its one line on the phone; then `onClose` tells the caller, which goes back to the building (SCREEN-3, or SCREEN-26 on the phone).
+
+import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createChainView } from "../blocks/chain-view.js";
+
+/**
+ * @typedef {import("../blocks/audit-model.js").Chain} Chain
+ * @typedef {import("../blocks/audit-model.js").Message} Message
+ * @typedef {import("./frame.js").Backdrop} Backdrop
+ * @typedef {import("./frame.js").LookOf} LookOf
+ * @typedef {import("./frame.js").FrameHandlers} FrameHandlers
+ */
+
+/**
+ * The screen's model: the chain view's, and whether the view is open. `back` is the opener's words ("#12 · Add the pricing page") when the view was opened
+ * from another drawer content, else null; `auditHref` is the drawer link's route to the audit screen with this chain as its filter.
+ * @typedef {{ open?: boolean, state?: "ready" | "error", back?: string | null, auditHref: string, chain?: Chain, messages?: Message[] }} ChainAuditModel
+ */
+
+/**
+ * The chain view's handlers. `onClose` is called after the screen closed the view (Close, Escape, or the phone's sheet brought down); `onBack` by
+ * "Back to <opener>"; `onRetry` by Try again; the hrefs give each agent's drawer and each artifact's viewer.
+ * @typedef {{ onClose: () => void, onBack: () => void, onRetry: () => void, agentHref: (agent: string) => string, pathHref: (path: string) => string }} ChainHandlers
+ * @typedef {FrameHandlers & { chain?: Partial<ChainHandlers> }} ScreenHandlers
+ */
+
+/** The name the phone's sheet gives the view in its region name ("Messages of this chain, full"). */
+export const SHEET_NAME = "Messages of this chain";
+
+const none = () => {};
+const nowhere = () => "#";
+
+/**
+ * Build SCREEN-9 in one layout. The frame's parts are the board's: on the computer every part of the chrome, the bottom panel closed; on the phone the shell
+ * with the follow bar, the agents' row and the feed's line, and no toast (the phone boards draw none).
+ * @param {{ layout: "desk" | "phone", backdrop: Backdrop, handlers?: ScreenHandlers, agentLook?: LookOf }} options
+ */
+export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+  /** @type {ChainHandlers} */
+  const chainOn = { onClose: none, onBack: none, onRetry: none, agentHref: nowhere, pathHref: nowhere, ...handlers.chain };
+  let shown = false;
+  /** What Close and Escape do: the layout sets it below. */
+  let close = none;
+
+  const view = createChainView({
+    onClose: () => close(),
+    onBack: () => chainOn.onBack(),
+    onRetry: () => chainOn.onRetry(),
+    agentHref: (agent) => chainOn.agentHref(agent),
+    pathHref: (path) => chainOn.pathHref(path),
+    agentLook,
+  });
+
+  /**
+   * The screen's set: the view draws the model; an open model opens the view once (a later set redraws it where it stands), a closed one closes it without
+   * calling onClose.
+   * @param {() => void} show
+   * @param {() => void} hide
+   */
+  function setter(show, hide) {
+    /** @param {ChainAuditModel} model */
+    return function set({ open = true, state = "ready", ...rest }) {
+      view.set({ state, ...rest });
+      if (open && !shown) { shown = true; show(); }
+      if (!open && shown) { shown = false; hide(); }
+    };
+  }
+
+  if (layout === "phone") {
+    const phoneOn = handlers.phone || {};
+    const frame = createPhoneFrame({
+      backdrop, agentLook, parts: { toasts: false },
+      handlers: { ...handlers, phone: { ...phoneOn, onSheetClose() {
+        if (phoneOn.onSheetClose) phoneOn.onSheetClose();
+        if (!shown) return;
+        shown = false;
+        chainOn.onClose();
+      } } },
+    });
+    frame.el.classList.add("wb-scr-09");
+    const show = () => frame.shell.sheet.open({ el: view.el, name: SHEET_NAME, kind: "list" });
+    const hide = () => frame.shell.sheet.close();
+    // Close brings the sheet down; the sheet's close, however it comes (Close, its handle, a drag, Escape), reaches onSheetClose above, which tells the caller once
+    close = () => { if (shown) hide(); else chainOn.onClose(); };
+    return { el: frame.el, frame, view, set: setter(show, hide) };
+  }
+
+  const frame = createDesktopFrame({ backdrop, agentLook, handlers });
+  frame.el.classList.add("wb-scr-09");
+  const show = () => frame.setOverlay(view.el, "drawer");
+  const hide = () => frame.setOverlay(null);
+  close = () => {
+    shown = false;
+    hide();
+    chainOn.onClose();
+  };
+  return { el: frame.el, frame, view, set: setter(show, hide) };
+}
