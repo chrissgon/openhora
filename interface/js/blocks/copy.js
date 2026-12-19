@@ -63,16 +63,20 @@ function wireCopy({ button, status, command, draw, copy, later }) {
 }
 
 /**
- * One command and its Copy button; `sentence`, when given, stands above it (the shape the drawer's sections use).
- * @param {{ command: string, sentence?: string, copy?: Copier, later?: Later }} spec
+ * One command and its Copy button; `sentence`, when given, stands above it (the shape the drawer's sections use); `name`, when given, is the Copy
+ * button's accessible name until it reads Copied ("Copy: start the service").
+ * @param {{ command: string, sentence?: string, name?: string, copy?: Copier, later?: Later }} spec
  * @returns {{ el: HTMLElement, button: HTMLButtonElement, status: HTMLElement, setState: (state: CopyState) => void }}
  */
-export function createCopyField({ command, sentence, copy = clipboardCopy, later = setTimeout }) {
+export function createCopyField({ command, sentence, name, copy = clipboardCopy, later = setTimeout }) {
   const button = /** @type {HTMLButtonElement} */ (h("button", { type: "button", class: "pui-btn pui-outline pui-surface wb-blk-copy" }));
   const status = h("p", { class: "wb-blk-copy-status", role: "status" });
   /** @param {boolean} copied */
   const draw = (copied) => {
-    if (copied) { fill(button, icon("check", 12), "Copied"); button.setAttribute("aria-label", "Copied"); } else { fill(button, "Copy"); button.removeAttribute("aria-label"); }
+    if (copied) { fill(button, icon("check", 12), "Copied"); button.setAttribute("aria-label", "Copied"); } else {
+      fill(button, "Copy");
+      if (name) button.setAttribute("aria-label", name); else button.removeAttribute("aria-label");
+    }
   };
   const setState = wireCopy({ button, status, command, draw, copy, later });
   const block = h("div", { class: "wb-blk-command" }, h("code", { class: "wb-blk-t-code wb-blk-command-code", text: command }), button);

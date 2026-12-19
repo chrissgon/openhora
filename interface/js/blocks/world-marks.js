@@ -33,9 +33,15 @@ export function marker() {
   return h("span", { class: "wb-blk-wp-marker", "aria-hidden": "true" });
 }
 
-/** The empty state's card in a room (a library card): one sentence. @param {string} text @returns {HTMLElement} */
-export function emptyCard(text) {
-  return h("div", { class: "pui-card wb-blk-wp-empty" }, h("p", { text }));
+/**
+ * The empty state's card in a room (a library card): one sentence, at most `width` px wide (the boards' widths: 160 for a room, 180, 200 and 220 for the
+ * longer sentences of the Reception, the Archive and the building with no area agent).
+ * @param {string} text
+ * @param {{ width?: 160 | 180 | 200 | 220 }} [opts]
+ * @returns {HTMLElement}
+ */
+export function emptyCard(text, { width = 160 } = {}) {
+  return h("div", { class: width === 160 ? "pui-card wb-blk-wp-empty" : `pui-card wb-blk-wp-empty is-w${width}` }, h("p", { text }));
 }
 
 /** The caption that stands where a piece the art lacks would be drawn: a piece is never drawn by hand. @param {string} text @returns {HTMLElement} */

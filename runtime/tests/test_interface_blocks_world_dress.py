@@ -262,7 +262,9 @@ const edges = [d(2027, 2, 28), d(2027, 3, 1), d(2027, 5, 31), d(2027, 6, 1), d(2
 const junina = dressOn(d(2027, 6, 15), { lang: "pt-BR", hemisphere: "south" });
 const none = dressOn(d(2027, 12, 20), { lang: "pt-BR", hemisphere: "south", setting: "none" });
 const other = dressOn(d(2027, 12, 20), { lang: "fr", hemisphere: "north" });
-console.log(JSON.stringify({ pt, en, carnival, july, edges, junina, none, other, easter: [easter(2027), easter(2024), easter(2025)] }));
+const tags = ["pt-BR", "pt-br", "PT-BR", "pt", "en", "en-US", "en-GB", "EN", "fr", "fr-CA", "ptx", ""];
+const tagged = Object.fromEntries(tags.map((t) => [t, [holidayOn(d(2027, 6, 15), t), holidayOn(d(2027, 10, 15), t), holidayOn(d(2027, 12, 20), t)]]));
+console.log(JSON.stringify({ tagged, pt, en, carnival, july, edges, junina, none, other, easter: [easter(2027), easter(2024), easter(2025)] }));
 """
 
 
@@ -276,6 +278,9 @@ def test_the_dress_of_a_date(tmp_path):
     assert out["edges"] == ["winter", "spring", "spring", "summer", "summer", "autumn", "autumn", "winter"], "seasons start on 1 March, 1 June, 1 September, 1 December"
     assert out["junina"] == "festa-junina", "a holiday and a season never mix: Festa Junina in the southern winter draws no winter (EDGE-33)"
     assert out["none"] is None and out["other"] == "winter", "none draws nothing; a language with no holidays keeps its season"
+    pt, en, none = ["festa-junina", None, "christmas"], [None, "halloween", "christmas"], [None, None, None]
+    assert out["tagged"] == {"pt-BR": pt, "pt-br": pt, "PT-BR": pt, "pt": pt, "en": en, "en-US": en, "en-GB": en, "EN": en,
+                             "fr": none, "fr-CA": none, "ptx": none, "": none}, "a tag counts by its primary subtag, in any case"
     assert out["easter"] == [{"y": 2027, "m": 3, "d": 28}, {"y": 2024, "m": 3, "d": 31}, {"y": 2025, "m": 4, "d": 20}]
 
 
