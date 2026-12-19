@@ -1,6 +1,6 @@
 """The page's part of a new video (package V1c-1): the client's nine calls and the service's routes for them, the pure model (the states of a recording, the
 posts, the size limit, the loopback test), the Videos section of the Building (the list, the form, every result sentence, the local-network rule, the policy),
-the deliver card (its rows, its hash, the approval that is not drawn or sent off this computer), the demo's answers compared with the real operations' keys, and
+the deliver card (its rows, its hash, the approval that is not drawn or sent off this computer), the demo that does not carry the videos (404 not_mocked), and
 the text-only rule of the new modules. Run with Node over the real modules, a fake document and a stand-in client. No browser, no service, no model, no engine.
 Every name below is invented.
 
@@ -8,37 +8,22 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_videos.py
 """
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
 import subprocess
-import sys
 
 import pytest
 
 import standin_tree as st
-from media_kit import to_review, world  # noqa: F401  (`world` is a fixture)
 from interface_kit import INTERFACE, NODE, needs_node, run_floor_node, run_lobby_node as run_node  # noqa: F401  (the Node runners and the fake documents the Lobby's and the Floor's tests use)
 
 service = st.load("service")
-ops = st.load("ops")
-media_animation = st.load("media_animation")
 JS = INTERFACE / "js"
 DEMO = INTERFACE / "demo"
 
 LAN_MEDIA = "A recording, its still and the video are sent only through this computer's own page (127.0.0.1)."
 LAN_APPROVE = "Approve the delivery on this computer's own page (127.0.0.1): a video is never approved over the local network."
 
-
-def load_script(name: str):
-    spec = importlib.util.spec_from_file_location(f"{name}_under_videos", st.REPO / "scripts" / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-demo_fixtures = load_script("demo_fixtures")
 
 # --- the client ----------------------------------------------------------------------------------------------------------------------------
 
@@ -487,74 +472,35 @@ def test_a_deliver_card_shows_the_documents_lines_and_hash_and_is_approved_only_
 
 DEMO_SCRIPT = r"""
 import { createWorld } from "@DEMO@/world.js";
-import * as reads from "@DEMO@/world-reads.js";
 
 const world = createWorld({ now: () => Date.UTC(2026, 9, 11, 12, 0, 0), later: () => 0, cancelLater: () => {} });
 const get = async (path) => world.handle("GET", "/api/v1" + path, new URLSearchParams());
 const post = async (path, body = {}) => world.handle("POST", "/api/v1" + path, new URLSearchParams(), body);
-const projects = (await get("/projects")).body.projects;
-const shop = projects.find((p) => p.name === "northwind-shop").id;
-const other = projects.find((p) => p.name !== "northwind-shop").id;
+const site = (await get("/projects")).body.projects.find((p) => p.name === "northwind-site").id;
 const out = {};
-out.list = (await get(`/projects/${shop}/media`)).body;
-out.listOther = (await get(`/projects/${other}/media`)).body;
-out.captions = (await get(`/projects/${shop}/videos/900/captions`)).body;
-out.captionsOther = (await get(`/projects/${shop}/videos/901/captions`)).status;
-out.catalogue = (await get(`/projects/${shop}/video-catalogue`)).body;
-out.checklist = (await get(`/projects/${shop}/video-checklist`)).body;      // VQ-P10c
-const refusals = {};
-for (const [label, answer] of [["still", await get(`/projects/${shop}/videos/900/still`)], ["download", await get(`/projects/${shop}/videos/900/download`)], ["upload", await post(`/projects/${shop}/media`)],
-  ["new", await post(`/projects/${shop}/videos`, { media_id: "a1b2c3d4e5f60718", post: "docs/marketing/content/x.md" })], ["run", await post(`/projects/${shop}/videos/900/run`)],
-  ["edit", await post(`/projects/${shop}/videos/900/captions`, { revision: 3, edits: "[]" })]]) refusals[label] = [answer.status, answer.body.error, answer.body.message];
-out.refusals = refusals;
+for (const [label, answer] of [["list", await get(`/projects/${site}/media`)], ["captions", await get(`/projects/${site}/videos/900/captions`)],
+  ["catalogue", await get(`/projects/${site}/video-catalogue`)], ["checklist", await get(`/projects/${site}/video-checklist`)],
+  ["still", await get(`/projects/${site}/videos/900/still`)], ["download", await get(`/projects/${site}/videos/900/download`)], ["upload", await post(`/projects/${site}/media`)],
+  ["new", await post(`/projects/${site}/videos`, { media_id: "a1b2c3d4e5f60718", post: "docs/marketing/content/x.md" })], ["run", await post(`/projects/${site}/videos/900/run`)],
+  ["edit", await post(`/projects/${site}/videos/900/captions`, { revision: 3, edits: "[]" })], ["storyboard", await post(`/projects/${site}/video-storyboard`, { post: "x.md" })]]) {
+  out[label] = [answer.status, answer.body.error, answer.body.message];
+}
 console.log(JSON.stringify(out));
 """
 
 
-def within(answer, allowed, where):
-    """Every key of `answer`, at every depth, is a key of `allowed` (a skeleton of the real answer). A leaf or an empty list of the real answer ends the check."""
-    if allowed is None or where.endswith((".params", ".presets")):
-        return
-    if isinstance(answer, dict):
-        assert isinstance(allowed, dict), f"{where}: a table where the real answer has none"
-        for key, value in answer.items():
-            assert key in allowed, f"{where}: the key {key!r} is not one the operation gives"
-            within(value, allowed[key], f"{where}.{key}")
-    elif isinstance(answer, list) and answer and allowed:
-        for element in answer:
-            within(element, allowed[0], f"{where}[]")
-
-
 @needs_node
-def test_the_demos_three_answers_have_only_keys_the_real_operations_give_and_every_video_write_is_refused(world, tmp_path):
+def test_the_demo_does_not_carry_the_videos_so_every_video_route_answers_not_mocked(tmp_path):
+    # the Videos panel is a long form mounted unchanged: it opens on the running service, never in the demo (connections-control decision 28,
+    # word-table key connect.longform.not-mocked.videos), so the demo's world answers every route of the videos and the media 404 not_mocked
     script = tmp_path / "demo.mjs"
     script.write_text(DEMO_SCRIPT.replace("@DEMO@", DEMO.as_uri()), encoding="utf-8")
     done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
     got = json.loads(done.stdout.strip().splitlines()[-1])
-    sk = demo_fixtures.skeleton
-    path = world["path"]
-    task = to_review(world)
-    at_review = ops.captions_read(path, task)
-    listed = ops.media_list(path)
-    real = {"media": sk(listed), "captions": sk(at_review), "catalogue": sk(media_animation.listing(str(st.REPO)))}
-    within(got["list"], real["media"], "media")
-    within(got["listOther"], real["media"], "media")
-    assert got["list"]["recordings"][0]["task_state"] == "done" and got["list"]["recordings"][0]["delivered_at"] and got["listOther"]["recordings"] == []
-    within(got["captions"], real["captions"], "captions")
-    assert got["captions"]["mode"] is None and got["captions"]["still"] is None and got["captionsOther"] == 404
-    # the counts agree with the lists they count
-    view = got["captions"]["view"]
-    assert view["counts"] == {"words": len(view["words"]), "edited": 0, "estimated": 0, "timing_adjusted": 0, "unplaced": len(view["unplaced"]), "retakes": len(view["retakes"]),
-                              "confirmed": sum(1 for r in view["retakes"] if r["confirmed"]), "beats": len(view["beats"]), "below_threshold": sum(1 for b in view["beats"] if b["below_threshold"]),
-                              "animations": len(view["animations"])}
-    assert sorted(w for c in view["chunks"] for w in c["words"]) == [w["index"] for w in view["words"]]
-    within(got["catalogue"], real["catalogue"], "catalogue")
-    within(got["checklist"], sk(ops.video_checklist(path)), "checklist")      # VQ-P10c
-    assert set(got["checklist"]) == set(ops.video_checklist(path)) and got["checklist"]["items"] == ops.video_checklist(path)["items"] and got["checklist"]["text"] == ops.video_checklist(path)["text"]
-    assert [b["name"] for b in got["catalogue"]["blocks"] if not b["addable"]] == ["oh:cutaway"] and got["catalogue"]["blocks"][0]["why"] == "slot"
-    for label, answer in got["refusals"].items():
-        assert answer[:2] == [409, "refused"] and "not part of the demo" in answer[2], label
+    assert len(got) == 11
+    for label, answer in got.items():
+        assert answer[:2] == [404, "not_mocked"] and answer[2], label
 
 
 # --- text only -----------------------------------------------------------------------------------------------------------------------------

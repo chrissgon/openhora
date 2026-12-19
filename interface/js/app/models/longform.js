@@ -61,7 +61,7 @@ export const LATEST = 5;
 export const READ_FAILED = "The read failed.";
 
 /**
- * The sentence each form shows in place of its content where the transport does not carry its routes (the mock and the demo builds answer them 404
+ * The sentence each form shows in place of its content where the transport does not carry its routes (the mock and the preview builds answer them 404
  * `not_mocked`; connections-control decision 28): never the transport's own message, and no write control.
  */
 export const NOT_MOCKED = Object.freeze(/** @type {Record<LongForm["kind"], string>} */ ({

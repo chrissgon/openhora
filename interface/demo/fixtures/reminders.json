@@ -10,7 +10,7 @@
       "platform": "telegram",
       "for": "staff on telegram",
       "created_by": "page",
-      "text": "Call the supplier about the spring order."
+      "text": "Check the pricing page on a phone before the launch."
     }
   ],
   "not_sent": [
@@ -23,7 +23,7 @@
       "for": "staff on telegram",
       "created_by": "page",
       "why": "late",
-      "text": "Send the new price list to the shop."
+      "text": "Send the new prices to the support team."
     }
   ],
   "limits": {

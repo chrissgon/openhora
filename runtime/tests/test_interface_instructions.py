@@ -206,9 +206,8 @@ console.log(JSON.stringify({ read, wrote, added }));
 
 
 @needs_node
-def test_the_demo_answers_the_read_with_the_keys_of_the_operation_and_refuses_the_writes_as_not_part_of_it(tmp_path):
+def test_the_demo_does_not_carry_the_instructions_so_the_read_and_the_writes_answer_not_mocked(tmp_path):
+    # the instructions are a long-form panel: it opens on the running service, never in the demo (connections-control decision 28)
     got = run_node(tmp_path, DEMO_WORLD.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
-    assert got["read"]["status"] == 200 and set(got["read"]["body"]) == {"path", "present", "sha256", "characters", "cap", "problem", "text"}
-    assert got["read"]["body"]["present"] is False and got["read"]["body"]["text"] == ""
-    for key in ("wrote", "added"):
-        assert got[key]["status"] != 200 and "not part of the demo" in got[key]["body"]["message"]
+    for key in ("read", "wrote", "added"):
+        assert got[key]["status"] == 404 and got[key]["body"]["error"] == "not_mocked" and got[key]["body"]["message"], key

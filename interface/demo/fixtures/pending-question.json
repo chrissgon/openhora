@@ -21,7 +21,7 @@
         "reason": "the runtime's configuration never enters a run"
       }
     ],
-    "response_file": "/home/demo/.openhora/data/northwind-shop/task-runs/1/outputs/response.md",
+    "response_file": "/home/demo/.openhora/data/northwind-site/task-runs/1/outputs/response.md",
     "returned": [],
     "routing": {
       "adapter": "h",
@@ -56,7 +56,7 @@
       "source": "lab",
       "web": false
     },
-    "run_dir": "/home/demo/.openhora/data/northwind-shop/task-runs/1",
+    "run_dir": "/home/demo/.openhora/data/northwind-site/task-runs/1",
     "state": null,
     "use": "0123abcd",
     "why": "no file changed and the reply asks"

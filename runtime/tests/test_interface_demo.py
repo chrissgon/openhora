@@ -170,10 +170,17 @@ def test_everything_in_the_demo_is_fictional():
         for domain in {m.group(0) for m in DOMAIN.finditer(text)}:
             assert domain in DOMAINS and domain.endswith((".example", ".test")), f"{path.relative_to(INTERFACE)}: the domain {domain} is not on the list of fictional ones"
         assert not EMAIL.findall(text) and (path.suffix == ".css" or not HANDLE.findall(JSDOC.sub("", text))), f"{path.relative_to(INTERFACE)} holds an address or a handle"
-    # the only person is "Demo Person"; the projects are the three fictional ones
+    # the only person is "Demo Person"; the projects are the screens' three fictional ones (demo/screens-data.js: one dataset, onboarding REQ-39)
     content = (DEMO / "content.js").read_text(encoding="utf-8")
     assert 'PERSON = "Demo Person"' in content
-    assert set(re.findall(r'name: "([a-z0-9-]+-[a-z]+)",\n    folder', content)) == {"northwind-shop", "tinykv-docs", "lumen-notes"}
+    assert set(re.findall(r'name: "([a-z0-9-]+-[a-z]+)",\n    folder', content)) == {"northwind-site", "harbor-app", "atlas-docs"}
+    screens = (DEMO / "screens-data.js").read_text(encoding="utf-8")
+    for project in ("northwind-site", "harbor-app", "atlas-docs"):
+        assert f'id: "{project}"' in screens, f"{project} is a project of the screens' dataset"
+    agents = set(re.findall(r'\{ name: "([a-z]+)", pack: "[a-z]+"', content))
+    assert agents == {"planning", "ada", "bruno", "clara"}, "the Reception and the screens' Ada, Bruno and Clara"
+    for name in ("Ada", "Bruno", "Clara"):
+        assert f'name: "{name}"' in screens and f'profile("{name}",' in content, f"{name}'s profile gives the name the screens show"
 
 
 def test_the_skills_fixture_is_the_workbenchs_own_list_with_its_snapshot_commit():
@@ -293,7 +300,7 @@ const out = {};
   await ap.play();
   for (let i = 0; i < 800 && !posts.some((m) => m.type === "ended"); i++) {
     await advance(100);
-    const state = (await summary(world))["northwind-shop"];
+    const state = (await summary(world))["northwind-site"];
     while (seen < posts.length) {
       const m = posts[seen++];
       if (before && m.type === "step") snaps.push({ at: "end:" + before.id, route: null, state: before.state });
@@ -340,7 +347,7 @@ const out = {};
   const afterOne = [posts.length, routes.length, timers.length];
   await ap.play();
   await ap.goto(5);
-  const snap = (await summary(world))["northwind-shop"];
+  const snap = (await summary(world))["northwind-site"];
   await ap.goto(STEPS.length - 1);
   out.reduced = { idle, afterOne, ids: posts.map((m) => m.type + ":" + m.id), goto5: snap, timers: timers.length, status: ap.status, last: routes[routes.length - 1] };
 }
@@ -379,21 +386,22 @@ const out = {};
   const world = fresh();
   const answers = [];
   const note = (name, answer) => answers.push({ name, status: answer.status, body: answer.body });
-  const read = async (path, query) => { const a = await world.handle("GET", "/api/v1" + path, new URLSearchParams(query || "")); if (a.status === 200) note("GET " + path.replace(/\/p?[0-9a-f]{12}/, "/{p}").replace(/\/[0-9]+$/, "/{id}"), a); return a; };
+  const read = async (path, query) => { const a = await world.handle("GET", "/api/v1" + path, new URLSearchParams(query || "")); if (a.status === 200) note("GET " + path.replace(/\/p?[0-9a-f]{12}/, "/{p}").replace(/\/agents\/[a-z0-9-]+\//, "/agents/{name}/").replace(/\/[0-9]+$/, "/{id}"), a); return a; };
   const write = async (path, body, label) => { const a = await post(world, path, body); note("POST " + (label || path), a); if (a.status === 202) { await get(world, `/jobs/${a.body.job}`); note("GET /jobs/{id}", { status: 200, body: await get(world, `/jobs/${a.body.job}`) }); } return a; };
-  const projectPaths = ["status", "pending", "agents", "conversation", "skills", "costs", "connections", "artifacts", "flows", "progress", "version", "commands", "tasks/2", "tasks/1", "pending/1", "artifact?path=docs/design/alt-text.md"];
+  const projectPaths = ["status", "pending", "agents", "conversation", "skills", "costs", "connections", "artifacts", "flows", "progress", "version", "commands", "tasks/2", "tasks/1", "pending/1", "artifact?path=docs/design/pricing-cards.md",
+    "sources", "reminders", "agents/planning/profile", "agents/clara/profile"];
   const readAll = async () => { await read("/projects"); await read("/versions"); for (const p of ["3f9a1c07d2b4", "a84e6b2f0c19", "5c27d90e81fa"]) for (const path of projectPaths) { const [bare, query] = path.split("?"); await read(`/projects/${p}/${bare}`, query); } };
   await readAll();
   const B = "a84e6b2f0c19";
   const C = "5c27d90e81fa";
-  await write(`/projects/${C}/pending/1/answer`, { text: "Students." }, "answer");
+  await write(`/projects/${C}/pending/1/answer`, { text: "New users." }, "answer");
   await write(`/projects/${B}/pending/1/release`, {}, "release");
-  await write(`/projects/${B}/requests`, { text: "Write the backup page", flow: "write-docs" }, "request-flow");
-  const plain = await write(`/projects/${B}/requests`, { text: "Add a size guide." }, "request");
+  await write(`/projects/${B}/requests`, { text: "Write the sync page", flow: "write-docs" }, "request-flow");
+  const plain = await write(`/projects/${B}/requests`, { text: "Add a crash report screen." }, "request");
   await write(`/projects/${B}/requests/${plain.body.request}/route`, {}, "route");
   await write(`/projects/${B}/conversation`, { text: "Hello there" }, "say");
   await write(`/projects/${B}/conversation`, { text: "/status" }, "say-command");
-  await write(`/projects/${B}/agents/engineering/mode`, { mode: "stopped" }, "mode-down");
+  await write(`/projects/${B}/agents/ada/mode`, { mode: "stopped" }, "mode-down");
   const sayRequest = (await get(world, `/projects/${B}/conversation`)).messages.filter((m) => m.role === "assistant" && m.task_id).pop().task_id;
   await write(`/projects/${B}/requests/${sayRequest}/cancel`, {}, "cancel");
   for (const op of ["type-request", "open-plan"]) await world.apply({ op });
@@ -406,6 +414,12 @@ const out = {};
   await write(`/projects/${P}/pending/${effect.id}/reject`, {}, "reject-effect");
   const runs = (await get(world, `/projects/${P}/tasks/2`)).runs;
   await write(`/projects/${P}/runs/${runs[0].id}/verdict`, { word: "worked" }, "verdict");
+  // the places' writes: a profile written over the text the page read, a proposal rejected by its hash, a source described again
+  const ada = (await get(world, `/projects/${P}/agents/ada/profile`));
+  await write(`/projects/${P}/agents/ada/profile`, { text: ada.text + "- Asks Clara for the sizes before a page is built.\n", base_sha256: ada.sha256 }, "profile-set");
+  const reception = await get(world, `/projects/${P}/agents/planning/profile`);
+  await write(`/projects/${P}/agents/planning/profile/reject`, { sha256: reception.proposal.sha256 }, "profile-reject");
+  await write(`/projects/${P}/sources/pricing-plans/description`, { description: "The plans and their prices." }, "source-describe");
   const refusals = {};
   for (const [label, path, body] of [["answer-empty", `/projects/${P}/pending/${effect.id}/answer`, { text: "" }], ["go-ahead", `/projects/${P}/tasks/3/go-ahead`, {}], ["hand-over", `/projects/${P}/tasks/3/files`, { name: "a.txt", content_base64: "AA==" }],
     ["sync", `/projects/${P}/sync`, {}], ["dispatch", `/projects/${P}/dispatch`, {}], ["retry-ready", `/projects/${P}/tasks/3/retry`, {}], ["unknown-project", "/projects/ffffffffffff/status", null], ["unknown-route", `/projects/${P}/nothing`, null]]) {
@@ -414,7 +428,7 @@ const out = {};
   }
   const raw = await world.handle("GET", `/api/v1/projects/${P}/artifact/raw`, new URLSearchParams("path=docs/x.png"));
   refusals.raw = [raw.status, raw.body.error, raw.body.message];
-  const up = await post(world, `/projects/${P}/agents/engineering/mode`, { mode: "autonomous" });
+  const up = await post(world, `/projects/${P}/agents/ada/mode`, { mode: "autonomous" });
   note("POST mode-up", up);
   const after = await world.handle("GET", `/api/v1/projects/${P}/status`);
   refusals.unaccepted = [after.status, after.body.error, after.body.next && after.body.next.includes("accept-config"), after.body.message.includes("accepted one is")];
@@ -442,7 +456,7 @@ const out = {};
   await advance(14000);                     // through the plan step and its approval
   const d = await world.dump();
   const P1 = d.projects[P];
-  const story = P1.tasks.find((t) => t.parent_id === null && t.title === "Spring sale page");
+  const story = P1.tasks.find((t) => t.parent_id === null && t.title === "Add the pricing page");
   out.visitor = {
     mine, story: story && story.id, routing: P1.routing, plan: routes.filter((r) => r.includes("/request/")).pop(),
     visitorRuns: P1.runs.filter((r) => r.task_id === mine).map((r) => r.status),
@@ -489,6 +503,49 @@ const out = {};
   out.bridge = { heard, plain: [commandOf({ origin: "o", source: parent, data: { type: "pause" } }, "o", parent), commandOf({ origin: "o", source: parent, data: { type: "x" } }, "o", parent)] };
 }
 
+// 8. the long-form panels' routes are not carried (404 not_mocked, whatever the method); the places answer from the world, and their writes are
+// checked against the hash of the exact text the page drew
+{
+  const world = fresh(() => Date.UTC(2026, 9, 11, 12, 0, 0));
+  const status = async (method, path, body = {}) => { const a = await world.handle(method, "/api/v1" + path, new URLSearchParams(), body); return [a.status, a.body.error || null, a.body.message || null]; };
+  const longForms = {};
+  for (const [method, path] of [["GET", "instructions"], ["POST", "instructions"], ["POST", "instructions/add"], ["GET", "attachments"], ["POST", "attachments/1/add"],
+    ["GET", "routines"], ["POST", "routines"], ["POST", "routines/1/approve"], ["GET", "media"], ["POST", "media"], ["GET", "videos/900/captions"], ["POST", "videos"],
+    ["GET", "videos/900/still"], ["GET", "video-catalogue"], ["GET", "video-checklist"], ["POST", "video-storyboard"]]) {
+    longForms[`${method} ${path}`] = await status(method, `/projects/${P}/${path}`);
+  }
+  const refusals = {};
+  for (const [label, path, body] of [["propose", "agents/planning/profile/propose", { text: "x", base_sha256: "none" }], ["source-add", "sources", { source_id: "x", source_type: "file", origin: "x.csv" }],
+    ["source-import", "sources/pricing-plans/files", { name: "x.csv", content_base64: "AA==" }], ["source-refresh", "sources/pricing-plans/refresh", {}],
+    ["remind", "reminders", { when: "in 2h", text: "x", to: "telegram:1" }], ["forget", "reminders/1/forget", {}], ["restore", "reminders/1/restore", {}]]) {
+    refusals[label] = await status("POST", `/projects/${P}/${path}`, body);
+  }
+  const first = await get(world, `/projects/${P}/agents/planning/profile`);
+  const proposal = first.proposal;
+  const guards = {};
+  guards.acceptOther = await status("POST", `/projects/${P}/agents/planning/profile/accept`, { sha256: first.sha256 });
+  guards.acceptNone = await status("POST", `/projects/${P}/agents/planning/profile/accept`, {});
+  guards.setStale = await status("POST", `/projects/${P}/agents/planning/profile`, { text: "# Reception\n", base_sha256: "0".repeat(64) });
+  guards.setBadBase = await status("POST", `/projects/${P}/agents/planning/profile`, { text: "# Reception\n", base_sha256: "yes" });
+  guards.unknownAgent = await status("GET", `/projects/${P}/agents/nobody/profile`);
+  guards.unchanged = (await get(world, `/projects/${P}/agents/planning/profile`)).text === first.text;
+  // the profile changes under the proposal: accepting it now would overwrite that change, so it is refused and the proposal is kept
+  const changed = await world.handle("POST", `/api/v1/projects/${P}/agents/planning/profile`, new URLSearchParams(), { text: first.text + "- One more line.\n", base_sha256: first.sha256 });
+  guards.acceptStale = await status("POST", `/projects/${P}/agents/planning/profile/accept`, { sha256: proposal.sha256 });
+  const kept = await get(world, `/projects/${P}/agents/planning/profile`);
+  out.places = {
+    longForms, refusals, guards, first, changed: [changed.status, changed.body.written, changed.body.sha256 === kept.sha256], keptProposal: kept.proposal && kept.proposal.sha256 === proposal.sha256,
+    sources: await get(world, `/projects/${P}/sources`), reminders: await get(world, `/projects/${P}/reminders`), otherSources: (await get(world, "/projects/a84e6b2f0c19/sources")).sources,
+    ada: await get(world, `/projects/${P}/agents/ada/profile`),
+  };
+  // the proposal accepted by its own hash, over the profile it was made against: the profile is the proposal's text, and no proposal is left
+  await world.reset();
+  const again = await get(world, `/projects/${P}/agents/planning/profile`);
+  const accepted = await world.handle("POST", `/api/v1/projects/${P}/agents/planning/profile/accept`, new URLSearchParams(), { sha256: again.proposal.sha256 });
+  const after = await get(world, `/projects/${P}/agents/planning/profile`);
+  out.places.accepted = { status: accepted.status, body: accepted.body, text: after.text === again.proposal.text, proposal: after.proposal, hash: after.sha256 === again.proposal.sha256 };
+}
+
 console.log(JSON.stringify(out));
 """
 
@@ -524,9 +581,9 @@ def test_the_story_has_the_storyboards_nine_steps_in_order_with_its_durations_an
 @needs_node
 def test_the_story_moves_the_world_through_valid_states_and_ends_with_the_request_done(run):
     by = {s["at"]: s["state"] for s in run["snaps"]}
-    spring = lambda s: next(r for r in s["requests"] if r[1] == "Spring sale page")  # noqa: E731
+    spring = lambda s: next(r for r in s["requests"] if r[1] == "Add the pricing page")  # noqa: E731
     tasks = lambda s: [t[3] for t in s["tasks"] if t[1] == spring(s)[0]]  # noqa: E731
-    assert not any(r[1] == "Spring sale page" for r in by["step:city"]["requests"]), "the City shows the project before the request"
+    assert not any(r[1] == "Add the pricing page" for r in by["step:city"]["requests"]), "the City shows the project before the request"
     assert spring(by["step:plan"])[2] == "requested" and any(p["kind"] == "plan" and p["status"] == "open" for p in by["step:plan"]["pending"])
     assert (spring(by["step:building"])[2], tasks(by["step:building"])) == ("planned", ["running", "planned"])
     assert tasks(by["step:floor"]) == ["running", "planned"]
@@ -571,7 +628,7 @@ def test_an_approval_is_checked_against_the_hash_of_the_exact_content(run):
     assert a["good"] == [202, "done", "done"] and a["again"] == "failed", "approved once, and not again"
     text = re.search(r"Post:\n(.+)\n", a["effectBody"]).group(1)
     import hashlib
-    assert a["effectHash"] == hashlib.sha256(json.dumps({"account": "northwind-shop", "kind": "publish", "text": text}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert a["effectHash"] == hashlib.sha256(json.dumps({"account": "northwind-site", "kind": "publish", "text": text}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 @needs_node
@@ -632,11 +689,13 @@ def test_every_answer_and_write_of_the_world_has_only_keys_the_fixtures_have(run
         "GET /projects/{p}/costs": union("costs"), "GET /projects/{p}/connections": union("connections"), "GET /projects/{p}/artifacts": union("artifacts"),
         "GET /projects/{p}/flows": union("flows"), "GET /projects/{p}/progress": union("progress"), "GET /projects/{p}/version": union("version"),
         "GET /projects/{p}/commands": union("commands"), "GET /projects/{p}/tasks/{id}": {**union("task", "task-live"), "pending": [item]}, "GET /jobs/{id}": union("job"),
-        "GET /projects/{p}/artifact": union("artifact"),
+        "GET /projects/{p}/artifact": union("artifact"), "GET /projects/{p}/sources": union("sources"), "GET /projects/{p}/reminders": union("reminders"),
+        "GET /projects/{p}/agents/{name}/profile": union("profile"),
     }
     writes = fixtures["writes"]
     posts = {"answer": "answer", "release": "release", "request-flow": "request-flow", "request": "request", "route": "route", "say": "say", "say-command": "say",
-             "mode-down": "set-mode-down", "cancel": "cancel", "reject": "reject", "reject-effect": "release", "verdict": "verdict", "mode-up": "set-mode-up"}
+             "mode-down": "set-mode-down", "cancel": "cancel", "reject": "reject", "reject-effect": "release", "verdict": "verdict", "mode-up": "set-mode-up",
+             "profile-set": "profile-set", "profile-reject": "profile-reject", "source-describe": "source-describe"}
 
     def within(answer, allowed, where):
         if allowed is None or where.endswith((".result", ".error", ".by_model", ".by_failure")):
@@ -703,3 +762,53 @@ def test_a_move_down_of_a_mode_applies_and_a_move_up_leaves_the_configuration_un
     assert listed["config"]["accepted"] is False and "message" in listed and "open_pending" not in listed
     assert run["unaccepted"]["versions"] == {"error": "not_configured"} and run["unaccepted"]["keepsOthers"] == 200
     assert run["afterReset"][0] == 200 and run["afterReset"][1] >= 100000, "reset starts the world again, and the change signal keeps growing"
+
+
+@needs_node
+def test_the_long_form_panels_routes_answer_not_mocked_whatever_the_method(run):
+    # the long forms open on the running service, never in the demo: every route of theirs is 404 not_mocked, with a sentence, so that each
+    # panel draws its own sentence and no write control (connections-control decision 28; js/app/models/longform.js NOT_MOCKED)
+    for route, answer in run["places"]["longForms"].items():
+        assert answer[:2] == [404, "not_mocked"] and answer[2], route
+
+
+@needs_node
+def test_the_places_answer_from_the_world_in_the_fixtures_shapes_and_refuse_what_the_demo_cannot_do(run):
+    places = run["places"]
+    for label, answer in places["refusals"].items():
+        assert answer[:2] == [409, "refused"] and "not part of the demo" in answer[2], label
+    fixtures = {name: json.loads((DEMO / "fixtures" / f"{name}.json").read_text(encoding="utf-8")) for name in ("profile", "sources", "reminders")}
+    first = places["first"]
+    assert set(first) == set(fixtures["profile"]) and set(first["proposal"]) == set(fixtures["profile"]["proposal"])
+    assert first["present"] and first["display_name"] == "Reception" and first["template"] is None and first["proposal"]["by"] == "agent:planning"
+    import hashlib
+    assert first["sha256"] == hashlib.sha256(first["text"].encode()).hexdigest(), "the hash is the hash of the exact text the page draws"
+    assert first["proposal"]["sha256"] == hashlib.sha256(first["proposal"]["text"].encode()).hexdigest()
+    assert first["proposal"]["base_sha256"] == first["sha256"] and first["characters"] == len(first["text"])
+    assert [c["agent"] for c in first["added"]["colleagues"]] == ["ada", "bruno", "clara"] and [c["display_name"] for c in first["added"]["colleagues"]] == ["Ada", "Bruno", "Clara"]
+    assert places["ada"]["display_name"] == "Ada" and places["ada"]["proposal"] is None and "eng-implement" in places["ada"]["added"]["skills"]
+    source = places["sources"]["sources"][0]
+    assert source["id"] == "pricing-plans" and source["catalog"]["sheets"][0]["rows"] == 3 and places["otherSources"] == []
+    assert [c["name"] for c in source["catalog"]["sheets"][0]["columns"]] == ["plan", "month", "year"]
+    assert places["sources"]["folder"] == "/home/demo/sources/northwind-site" and set(places["sources"]) == set(fixtures["sources"])
+    reminders = places["reminders"]
+    assert set(reminders) == set(fixtures["reminders"]) and [r["status"] for r in reminders["open"]] == ["open"] and [r["status"] for r in reminders["not_sent"]] == ["missed"]
+    assert reminders["now"] == "2026-10-11 12:00" and reminders["open"][0]["due"] == "2026-10-11 14:00", "the reminders are dated from the world's clock"
+
+
+@needs_node
+def test_a_profile_is_written_only_over_the_text_read_and_a_proposal_only_by_the_hash_of_its_exact_text(run):
+    g = run["places"]["guards"]
+    assert g["acceptOther"][:2] == [409, "refused"] and "changed since you read it" in g["acceptOther"][2], "a hash that is not the proposal's accepts nothing"
+    assert g["acceptNone"][:2] == [409, "refused"]
+    assert g["setStale"][:2] == [409, "refused"] and "nothing was written" in g["setStale"][2], "a profile is written only over the text whose hash the page read"
+    assert g["setBadBase"][:2] == [400, "usage"] and g["unknownAgent"][:2] == [400, "usage"]
+    assert g["unchanged"], "nothing refused changed the profile"
+    assert run["places"]["changed"] == [200, True, True]
+    assert g["acceptStale"][:2] == [409, "refused"] and "the proposal is kept" in g["acceptStale"][2] and run["places"]["keptProposal"], \
+        "a proposal made against an older profile does not overwrite a newer one"
+    accepted = run["places"]["accepted"]
+    assert accepted["status"] == 200 and accepted["body"]["written"] and accepted["body"]["by"] == "agent:planning"
+    writes = json.loads((DEMO / "fixtures" / "writes.json").read_text(encoding="utf-8"))
+    assert set(accepted["body"]) == set(writes["profile-accept"]), "the answer has the keys the operation gives"
+    assert accepted["text"] and accepted["hash"] and accepted["proposal"] is None, "accepted by its own hash: the profile is the proposal's text, and no proposal is left"

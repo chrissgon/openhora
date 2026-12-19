@@ -3,7 +3,7 @@
 // computed here with the browser's crypto; nothing is sent anywhere. What the demo does not support is refused with the service's own shape.
 
 import { F } from "./fixtures.js";
-import { FLOWS, SPRING } from "./content.js";
+import { FLOWS, STORY } from "./content.js";
 import { MAX_RUNNING, configHash, itemRow, iso, runDir, runRow, taskRow } from "./world-state.js";
 import { CLI, holdsSlot, progress, requestsOf } from "./world-reads.js";
 import { MODES, canonical, fill, notFound, notInDemo, refused, sha256Hex, usage } from "./util.js";
@@ -13,15 +13,15 @@ const APPROVAL_WORDS = /^(yes|y|ok|approve|approved|go|proceed|sure)[.!]*$/i;
 
 // The tasks each flow plans (a flow file of the checkout, in the runtime): a key, a skill, the agent that holds it and what it waits for.
 const FLOW_TASKS = {
-  "launch-page": SPRING.planTasks,
+  "launch-page": STORY.planTasks,
   "fix-bug": [
-    { key: "reproduce", skill: "eng-root-cause", agent: "engineering", title: "Reproduce the bug", text: "Find the smallest way to see the bug.", milestone: false, web: false, depends_on: [] },
-    { key: "fix", skill: "eng-implement", agent: "engineering", title: "Fix it", text: "Make the smallest change that fixes it.", milestone: true, web: false, depends_on: ["reproduce"] },
-    { key: "test", skill: "eng-unit-tests", agent: "engineering", title: "Add a test", text: "Add the test that fails without the fix.", milestone: false, web: false, depends_on: ["fix"] },
+    { key: "reproduce", skill: "eng-root-cause", agent: "ada", title: "Reproduce the bug", text: "Find the smallest way to see the bug.", milestone: false, web: false, depends_on: [] },
+    { key: "fix", skill: "eng-implement", agent: "ada", title: "Fix it", text: "Make the smallest change that fixes it.", milestone: true, web: false, depends_on: ["reproduce"] },
+    { key: "test", skill: "eng-unit-tests", agent: "ada", title: "Add a test", text: "Add the test that fails without the fix.", milestone: false, web: false, depends_on: ["fix"] },
   ],
   "write-docs": [
-    { key: "draft", skill: "eng-docs", agent: "engineering", title: "Draft the page", text: "Write the page.", milestone: false, web: false, depends_on: [] },
-    { key: "check", skill: "eng-unit-tests", agent: "engineering", title: "Check the examples", text: "Run the examples of the page.", milestone: false, web: false, depends_on: ["draft"] },
+    { key: "draft", skill: "eng-docs", agent: "ada", title: "Draft the page", text: "Write the page.", milestone: false, web: false, depends_on: [] },
+    { key: "check", skill: "eng-unit-tests", agent: "ada", title: "Check the examples", text: "Run the examples of the page.", milestone: false, web: false, depends_on: ["draft"] },
   ],
 };
 
@@ -68,7 +68,7 @@ export function settle(ctx, P) {
       const open = P.pending.some((p) => p.task_id === request.id && p.status === "open");
       if (P.accept.has(request.id) && !open && !P.pending.some((p) => p.task_id === request.id && p.kind === "acceptance")) {
         P.pending.push(itemRow(ctx, P, "acceptance", {
-          task_id: request.id, title: `Accept request ${request.id}: ${request.title}`, body: SPRING.acceptance.body,
+          task_id: request.id, title: `Accept request ${request.id}: ${request.title}`, body: STORY.acceptance.body,
           payload: { deliveries: [], what: "deliveries" },
         }));
       } else if (!open) {

@@ -1,10 +1,12 @@
 // The state of the demo world: three projects held in memory, built from the fixtures (the shapes the operations give) and content.js
-// (the words). A project holds rows in the shapes the runtime's store gives them; the readers (world-reads.js) turn them into the
-// service's answers and the writers (world-writes.js) change them the way the operations do. Nothing here touches the network.
+// (the words), the places' part of each (its profiles, sources and reminders) by world-places.js. A project holds rows in the shapes the
+// runtime's store gives them; the readers (world-reads.js) turn them into the service's answers and the writers (world-writes.js) change
+// them the way the operations do. Nothing here touches the network.
 
 import { F } from "./fixtures.js";
 import { PROJECTS } from "./content.js";
 import { clone, fill, sha256Hex } from "./util.js";
+import { buildPlaces } from "./world-places.js";
 
 export const MODEL = "reference-model";
 export const MAX_RUNNING = 3;               // the project's limit of tasks at once (runtime.json max_running, default 3)
@@ -121,6 +123,7 @@ export async function buildState(ctx, generation) {
   for (const spec of PROJECTS) {
     const P = buildProject(ctx, spec);
     P.configSha = P.acceptedSha = await configHash(P);
+    await buildPlaces(ctx, P, spec);
     projects[spec.id] = P;
   }
   return { projects, jobs: [], nextJob: 1, generation };

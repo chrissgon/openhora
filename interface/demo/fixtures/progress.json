@@ -3,7 +3,7 @@
     "requests": [
       {
         "id": 4,
-        "title": "Carry the providers",
+        "title": "Publish the pricing page",
         "state": "planned",
         "total": 2,
         "done": 1,
@@ -27,7 +27,7 @@
       },
       {
         "id": 10,
-        "title": "Name the app.",
+        "title": "Name the pricing plans.",
         "state": "requested",
         "total": 0,
         "done": 0,
@@ -39,7 +39,7 @@
       },
       {
         "id": 11,
-        "title": "Look at the market again.",
+        "title": "Compare the plans again.",
         "state": "planned",
         "total": 2,
         "done": 0,
@@ -116,5 +116,5 @@
     "effects_executed": 0,
     "undated": 4
   },
-  "text": "Request 4 \"Carry the providers\": planned, 1 of 2 done, 1 waiting for you, next: none\nRequest 7 \"Two deliveries\": planned, 0 of 2 done, 0 waiting for you, next: none\nRequest 10 \"Name the app.\": requested, 0 of 0 done, 0 waiting for you, next: none\nRequest 11 \"Look at the market again.\": planned, 0 of 2 done, 0 waiting for you, next: none\nWaiting for you: #6 effect \"Pull request: Carry the providers\" (task 6), 0 h; #7 acceptance \"Accept the deliveries\" (task 7), 0 h\nStuck: none\nFrom 2026-10-01 to 2026-10-01: 3 tasks done, 6 runs (6 ok, 0 failed), cost known 0 USD, 6 runs without cost\nDeliveries: task 2 \"Market\" released by user; task 3 \"Profile\" released by user; task 5 \"Change\" released by user\nDecisions: 1 answered, 3 released by you, 0 released by mode, 2 approved, 0 rejected. Effects executed: 0. Undated: 4"
+  "text": "Request 4 \"Publish the pricing page\": planned, 1 of 2 done, 1 waiting for you, next: none\nRequest 7 \"Two deliveries\": planned, 0 of 2 done, 0 waiting for you, next: none\nRequest 10 \"Name the pricing plans.\": requested, 0 of 0 done, 0 waiting for you, next: none\nRequest 11 \"Compare the plans again.\": planned, 0 of 2 done, 0 waiting for you, next: none\nWaiting for you: #6 effect \"Pull request: Carry the providers\" (task 6), 0 h; #7 acceptance \"Accept the deliveries\" (task 7), 0 h\nStuck: none\nFrom 2026-10-01 to 2026-10-01: 3 tasks done, 6 runs (6 ok, 0 failed), cost known 0 USD, 6 runs without cost\nDeliveries: task 2 \"Market\" released by user; task 3 \"Profile\" released by user; task 5 \"Change\" released by user\nDecisions: 1 answered, 3 released by you, 0 released by mode, 2 approved, 0 rejected. Effects executed: 0. Undated: 4"
 }

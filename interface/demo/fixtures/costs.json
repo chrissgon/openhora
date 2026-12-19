@@ -15,31 +15,13 @@
       "price": {
         "source": "https://prices.example/models",
         "accessed": "2026-10-01",
-        "age_days": 78,
+        "age_days": 79,
         "stale": false
       }
     },
     {
       "day": "2026-10-01",
-      "agent": "content",
-      "model": "m",
-      "adapter": "h",
-      "runs": 1,
-      "tokens": 100,
-      "recorded_usd": null,
-      "recomputed_usd": null,
-      "unknown_runs": 1,
-      "lower_bound_runs": 0,
-      "price": {
-        "source": "https://prices.example/models",
-        "accessed": "2026-10-01",
-        "age_days": 78,
-        "stale": false
-      }
-    },
-    {
-      "day": "2026-10-01",
-      "agent": "engineering",
+      "agent": "ada",
       "model": "m",
       "adapter": "h",
       "runs": 2,
@@ -51,7 +33,25 @@
       "price": {
         "source": "https://prices.example/models",
         "accessed": "2026-10-01",
-        "age_days": 78,
+        "age_days": 79,
+        "stale": false
+      }
+    },
+    {
+      "day": "2026-10-01",
+      "agent": "bruno",
+      "model": "m",
+      "adapter": "h",
+      "runs": 1,
+      "tokens": 100,
+      "recorded_usd": null,
+      "recomputed_usd": null,
+      "unknown_runs": 1,
+      "lower_bound_runs": 0,
+      "price": {
+        "source": "https://prices.example/models",
+        "accessed": "2026-10-01",
+        "age_days": 79,
         "stale": false
       }
     },
@@ -69,7 +69,7 @@
       "price": {
         "source": "https://prices.example/models",
         "accessed": "2026-10-01",
-        "age_days": 78,
+        "age_days": 79,
         "stale": false
       }
     }
@@ -87,18 +87,7 @@
       "runs_total_today": 3
     },
     {
-      "agent": "design",
-      "max_runs_per_day": 6,
-      "max_usd_per_day": 3,
-      "runs_today": 0,
-      "usd_today": 0.0,
-      "runs_without_cost": 0,
-      "usd_recorded": 0.0,
-      "usd_reserved": 0.0,
-      "runs_total_today": 0
-    },
-    {
-      "agent": "engineering",
+      "agent": "ada",
       "max_runs_per_day": 8,
       "max_usd_per_day": 4,
       "runs_today": 2,
@@ -109,7 +98,7 @@
       "runs_total_today": 2
     },
     {
-      "agent": "content",
+      "agent": "bruno",
       "max_runs_per_day": 6,
       "max_usd_per_day": 2,
       "runs_today": 1,
@@ -118,6 +107,17 @@
       "usd_recorded": 0.0,
       "usd_reserved": 0.0,
       "runs_total_today": 1
+    },
+    {
+      "agent": "clara",
+      "max_runs_per_day": 6,
+      "max_usd_per_day": 3,
+      "runs_today": 0,
+      "usd_today": 0.0,
+      "runs_without_cost": 0,
+      "usd_recorded": 0.0,
+      "usd_reserved": 0.0,
+      "runs_total_today": 0
     }
   ]
 }

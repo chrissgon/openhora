@@ -31,7 +31,7 @@ import { PLANNING, shownName } from "./chrome.js";
  */
 
 /**
- * One decision as `GET …/pending/{id}` answers it (`runtime/ops.py` pending_item; the fixtures `demo/fixtures/pending-<kind>.json`). Every field is
+ * One decision as `GET …/pending/{id}` answers it (`runtime/ops.py` pending_item; the fixtures `fixtures/pending-<kind>.json` written from it). Every field is
  * optional: an older or a newer service may leave one out, and a missing field reads as nothing.
  * @typedef {{ id: number, task_id?: number | null, run_id?: number | null, kind?: string, title?: string, body?: string, payload?: Record<string, any> | null,
  *   payload_sha256?: string | null, status?: string, resolution?: string | null, created_at?: string, agent?: string | null, actions?: string[],

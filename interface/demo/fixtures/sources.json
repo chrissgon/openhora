@@ -1,41 +1,51 @@
 {
   "sources": [
     {
-      "id": "price-list",
+      "id": "pricing-plans",
       "type": "file",
-      "origin": "price-list.csv",
-      "description": "The spring price list of the shop.",
+      "origin": "pricing-plans.csv",
+      "description": "The three plans and their prices, a month and a year.",
       "version": 1,
       "versions": 1,
       "by": "runtime",
       "label": "import",
       "catalog": {
-        "converted_bytes": 44,
+        "converted_bytes": 55,
         "date": "2026-10-01T09:00:00Z",
         "kind": "csv",
-        "name": "price-list.csv",
-        "original_bytes": 44,
+        "name": "pricing-plans.csv",
+        "original_bytes": 55,
         "sheets": [
           {
             "columns": [
               {
-                "name": "item",
+                "name": "plan",
                 "samples": [
-                  "linen apron",
-                  "clay mug"
+                  "Starter",
+                  "Team",
+                  "Studio"
                 ]
               },
               {
-                "name": "price",
+                "name": "month",
                 "samples": [
-                  "24.00",
-                  "12.50"
+                  "9",
+                  "29",
+                  "79"
+                ]
+              },
+              {
+                "name": "year",
+                "samples": [
+                  "90",
+                  "290",
+                  "790"
                 ]
               }
             ],
             "more_columns": 0,
             "name": "data",
-            "rows": 2
+            "rows": 3
           }
         ],
         "type": "file",
@@ -45,7 +55,7 @@
       "status": "ok"
     }
   ],
-  "folder": "/home/demo/sources/northwind-shop",
+  "folder": "/home/demo/sources/northwind-site",
   "caps": {
     "original_bytes": 26214400,
     "converted_bytes": 1048576,

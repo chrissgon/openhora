@@ -1,16 +1,16 @@
 // The changes the autopilot makes to the world (scenario.js names them): each is a state the runtime really reaches, put there by the same
 // rules the visitor's own writes follow, and each is safe to apply twice or out of order (it looks at the state first and does nothing
-// when its change is already there). The request of the story is "Spring sale page" in northwind-shop.
+// when its change is already there). The request of the story is "Add the pricing page" in northwind-site.
 
 import { F } from "./fixtures.js";
-import { SPRING } from "./content.js";
+import { STORY } from "./content.js";
 import { itemRow, iso, runPayload } from "./world-state.js";
 import { approve, dispatch, newRequest, openPlan, release, settle, upsertDoc } from "./world-writes.js";
 import { canonical, clone, sha256Hex } from "./util.js";
 
 export const STORY_PROJECT = "3f9a1c07d2b4";
 
-const request = (P) => P.tasks.find((t) => t.parent_id === null && t.title === SPRING.title && t.state !== "cancelled") || null;
+const request = (P) => P.tasks.find((t) => t.parent_id === null && t.title === STORY.title && t.state !== "cancelled") || null;
 const taskOf = (P, req, key) => (req ? P.tasks.find((t) => t.parent_id === req.id && t.key === key) || null : null);
 const itemOf = (P, id, kind) => P.pending.find((p) => p.task_id === id && p.kind === kind) || null;
 const runOf = (P, task) => P.runs.filter((r) => r.task_id === task.id && r.status === "running").pop() || null;
@@ -29,14 +29,14 @@ const OPS = {
   /** The person types the request in the Lobby: the line, the planning agent's note and the router run that holds it. */
   async "type-request"(ctx, P) {
     if (request(P)) return;
-    newRequest(ctx, P, { text: SPRING.title, message: true, route: true });
+    newRequest(ctx, P, { text: STORY.title, message: true, route: true });
   },
 
   /** The router's run ends and the plan opens, its hash taken over its tasks. */
   async "open-plan"(ctx, P) {
     const req = request(P);
     if (!req || req.state !== "requested" || itemOf(P, req.id, "plan")) return;
-    await openPlan(ctx, P, req, SPRING.flow, "router");
+    await openPlan(ctx, P, req, STORY.flow, "router");
   },
 
   /** The plan is approved with its own hash, as the page's button sends it. */
@@ -47,7 +47,7 @@ const OPS = {
     await approve(ctx, P, plan.id, { sha256: plan.payload.plan_sha256 });
   },
 
-  /** The engineering task ends: its files are there and a review waits for the person. */
+  /** The build task ends: its files are there and a review waits for the person. */
   async "finish-build"(ctx, P) {
     const req = request(P);
     const task = taskOf(P, req, "build-page");
@@ -57,12 +57,12 @@ const OPS = {
     endRun(ctx, P, run, "done", 31800);
     task.state = "waiting";
     task.updated_at = iso(ctx);
-    const returned = SPRING.review.returned.map(clone);
+    const returned = STORY.review.returned.map(clone);
     P.pending.push(itemRow(ctx, P, "review", {
-      task_id: task.id, run_id: run.id, title: SPRING.review.title, body: SPRING.review.body, agent: task.agent,
+      task_id: task.id, run_id: run.id, title: STORY.review.title, body: STORY.review.body, agent: task.agent,
       payload: runPayload("review", run.id, P, { returned, ending: "done", why: "every declared output is there and nothing is asked" }),
     }));
-    upsertDoc(ctx, P, { path: "docs/engineering/spring-sale-page.md", owner: "eng-implement", agent: "engineering", kind: "markdown", text: SPRING.review.doc });
+    upsertDoc(ctx, P, { path: "docs/engineering/pricing-page.md", owner: "eng-implement", agent: task.agent, kind: "markdown", text: STORY.review.doc });
   },
 
   /** The review is released: the task is done, and the next one starts. */
@@ -74,17 +74,17 @@ const OPS = {
     release(ctx, P, review.id);
   },
 
-  /** The content task stops at its gate: an effect, with the hash of its exact content. */
+  /** The post task stops at its gate: an effect, with the hash of its exact content. */
   async "open-effect"(ctx, P) {
     const req = request(P);
-    const task = taskOf(P, req, "sale-post");
+    const task = taskOf(P, req, "launch-post");
     if (!task || itemOf(P, task.id, "effect")) return;
     const run = running(ctx, P, task);
     if (!run) return;
     endRun(ctx, P, run, "gate", 12400);
     task.state = "waiting";
     task.updated_at = iso(ctx);
-    const doc = { kind: "publish", account: SPRING.effect.account, text: SPRING.effect.text };
+    const doc = { kind: "publish", account: STORY.effect.account, text: STORY.effect.text };
     const digest = await sha256Hex(canonical(doc));
     const dir = run.run_dir;
     const payload = clone(F["pending-effect"].payload);
@@ -98,16 +98,16 @@ const OPS = {
       `Approve exactly this: python3 runtime/cli.py approve --project <project> --id <this pending decision's id> --sha256 ${digest}`,
       "Or answer with what to change, or reject it: nothing is sent until you approve.", "",
     ].join("\n");
-    const item = itemRow(ctx, P, "effect", { task_id: task.id, run_id: run.id, title: SPRING.effect.title, body, payload, payload_sha256: digest, agent: task.agent });
+    const item = itemRow(ctx, P, "effect", { task_id: task.id, run_id: run.id, title: STORY.effect.title, body, payload, payload_sha256: digest, agent: task.agent });
     P.pending.push(item);
     P.effectDocs[item.id] = doc;
-    upsertDoc(ctx, P, { path: "docs/marketing/sale-post.md", owner: "mkt-social-copy", agent: "content", kind: "markdown", text: SPRING.effect.doc });
+    upsertDoc(ctx, P, { path: "docs/marketing/launch-post.md", owner: "mkt-social-copy", agent: task.agent, kind: "markdown", text: STORY.effect.doc });
   },
 
   /** The effect is approved with its own hash; the request waits for the person's acceptance. */
   async "approve-effect"(ctx, P) {
     const req = request(P);
-    const task = taskOf(P, req, "sale-post");
+    const task = taskOf(P, req, "launch-post");
     const effect = task && itemOf(P, task.id, "effect");
     if (!effect || effect.status !== "open") return;
     await approve(ctx, P, effect.id, { sha256: effect.payload_sha256 });
