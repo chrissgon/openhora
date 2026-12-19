@@ -30,6 +30,8 @@ module builds those services, once, for the process that runs the task (runtime/
                    publisher:<platform> the project resolves to, the provider's `--check`, and the post as the publishing skill's own script builds it
                    with the provider's dry run of it (what it would send, and what its ledger holds under the key). It reads no credential of its
                    own, publishes nothing and has no way to: the one flag it adds to the provider's `publish` is that dry run
+  published_posts  PublishedPosts (package PB24): `posts(platform, since)`, the provider's read-only verb `posts`: what the publisher's ledger records as published since a time. It
+                   reads the ledger file only, and the one verb it starts is that literal
   render           function(format, data) -> {"output", "tool_versions"}: the exporter (class exporter:document), called through the
                    resolver with the minimum environment; it makes a file from a text, on this machine, and changes nothing else
   calendar_read    CalendarReader (package W1): the project's `accounts` (`enabled`, `address`, `target`, `calendar_name`, `calendar_label`), the reference of an event
@@ -394,6 +396,23 @@ class PublisherReader:
             return {"post": built.data(), "dry_run": shown, "ledger": ledger, "recorded": answer.get("existing_status", "unreported")}
         finally:
             built.cleanup()
+
+
+class PublishedPosts:
+    """The posts the publisher's ledger records as published for one platform since a time (PB24): the provider's read-only verb
+    `posts --platform <p> --since <iso>`. Nothing is published, scheduled or sent; no credential is read by this class."""
+
+    def __init__(self, cfg: dict, root: str):
+        self._reader = PublisherReader(cfg, root)
+
+    def posts(self, platform: str, since: str) -> dict:
+        """{"posts": [{"idempotency_key", "post_url", "published_at"}], "undated": [keys]}, as the provider answered, with every entry that is not
+        three strings dropped. A failure is a StepServiceError whose code is a closed word."""
+        answer = self._reader._call(platform, "posts", ["--platform", platform, "--since", since])
+        kept = [p for p in (answer.get("posts") or []) if isinstance(p, dict)
+                and all(isinstance(p.get(k), str) for k in ("idempotency_key", "post_url", "published_at"))]
+        return {"posts": [{k: p[k] for k in ("idempotency_key", "post_url", "published_at")} for p in kept],
+                "undated": [k for k in (answer.get("undated") or []) if isinstance(k, str)]}
 
 
 class CalendarReader:
@@ -1171,6 +1190,7 @@ def services(ctx: dict) -> dict:
             "files_read": FilesReader(cfg, root), "file_grant": FileGrant(cfg), "held_files": HeldFiles(cfg), "file_source": FileSources(cfg), "accounts": AccountTargets(cfg), "account_mail": AccountMailReader(ctx), "mailbox_read": MailboxReader(ctx), "tasks_read": TasksReader(ctx),
             "media_store": MediaStore(ctx), "media_engine": MediaEngine(root, MediaStore(ctx).renderer()),
             "tool_check": ToolCheck(root),
+            "published_posts": PublishedPosts(cfg, root),
             "notice": ChatNotice(ctx)}
 
 

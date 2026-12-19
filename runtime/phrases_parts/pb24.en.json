@@ -1,0 +1,19 @@
+{
+ "package": "pb24",
+ "table": {
+  "ASK_TITLE": "This week's numbers",
+  "ASK_NOTICE": "no numbers this week",
+  "ASK_AGAIN": "Reminder: the numbers below were asked for yesterday and no answer came. Without an answer within 24 hours, this week's numbers are skipped.",
+  "ASK_REPLY_LINE": "Reply to this message with the numbers typed. To send a CSV file or a spreadsheet, send the file first, choose to add it to the project when asked, then reply here.",
+  "ASK_INTRO": "Please send the numbers of {platform} for the past 7 days.",
+  "ASK_POSTS_HEAD": "Posts published in the past 7 days:",
+  "ASK_POST_LINE": "- {post_key} ({date}): {url}",
+  "ASK_POSTS_MORE": "...and {count} more.",
+  "ASK_POSTS_NUMBERS": "For each post, send the numbers the platform shows on it (for example impressions, reactions, comments, shares, clicks), with the post's key.",
+  "ASK_NO_POST": "No post went out in the past 7 days.",
+  "ASK_ACCOUNT": "For the account, send the followers and the account's impressions.",
+  "ASK_TYPE": "Type the numbers, or send them as a CSV file or a spreadsheet.",
+  "ASK_UNDATED": "{count} post(s) in the publisher's record have no date and are not listed.",
+  "ASK_STALE": "This question is closed: no answer came in time. Answer the newer question instead."
+ }
+}

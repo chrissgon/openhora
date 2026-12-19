@@ -238,6 +238,26 @@ def held_reason(ctx: dict, task: dict):
     return None if unattended(task.get("step_kind")) else dispatcher.BY_HAND
 
 
+def lapse_waits(ctx: dict) -> list:
+    """The reply questions (runtime/steps.py `reply`) whose `lapse_at` has passed, resolved `lapsed` by code (store pending_lapse), so that their
+    task runs again: it asks once more or ends its stop. Returns the ids lapsed. A question a person answered meanwhile is skipped."""
+    now = _now()
+    due = datetime.datetime.fromisoformat(now)
+    lapsed = []
+    for item in core._stored(ctx, ctx["store"].pending_list, "open"):
+        payload = item.get("payload") or {}
+        if item.get("kind") != "question" or payload.get("reply") is not True or not isinstance(payload.get("lapse_at"), str):
+            continue
+        try:
+            if datetime.datetime.fromisoformat(payload["lapse_at"]) > due:
+                continue
+            core._stored(ctx, ctx["store"].pending_lapse, item["id"], now=now)
+        except (ValueError, core.OpsError):
+            continue
+        lapsed.append(item["id"])
+    return lapsed
+
+
 def annotate(ctx: dict, snapshot: dict) -> None:
     """Add to the dispatcher's snapshot what it needs to decide a step task (runtime/dispatcher.py): `steps_stopped`, and `unattended`
     on every ready step task. The person's own start (run-next, run-step) reads neither."""
