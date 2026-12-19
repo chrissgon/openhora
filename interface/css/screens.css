@@ -252,6 +252,14 @@
 
 
 /* --- SCREEN-26 Phone layout --- */
+.wb-scr-26-phone { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
+.wb-scr-26-desk { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 0 var(--wb-edge); background-color: var(--wb-ground); }
+.wb-scr-26-note { box-sizing: border-box; padding: 8px 10px; border: var(--pui-border-width) dashed var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); color: var(--pui-text-muted); font-style: italic; font-size: 13px; line-height: 1.5; }
+.wb-scr-26-line { margin: 0; }
+.wb-scr-26-line + .wb-scr-26-line { margin-top: 8px; }
+.wb-scr-26-link { color: var(--wb-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.wb-scr-26-link:hover { text-decoration-thickness: 2px; }
+.wb-scr-26-code { font-family: var(--wb-font-mono); font-size: 12px; font-style: normal; }
 
 
 /* --- SCREEN-27 Demo copy frame --- */
