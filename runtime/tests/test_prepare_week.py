@@ -605,6 +605,9 @@ def test_the_service_of_a_context_is_bound_to_the_task_that_runs(world):
         for_other.add(path_of("2027-10-11-launch"), "linkedin")
     with pytest.raises(TypeError):
         for_other.add(task, path_of("2027-10-11-launch"), "linkedin", "extra")
+    with pytest.raises(ops_step_seams.StepServiceError) as again:      # a bound service cannot be bound to another task
+        for_other.bound(task)
+    assert again.value.code == "refused"
     mine = ops_steps._context(ctx, ctx["store"].task_get(ctx["conn"], task)).services["week"]
     assert mine.add(path_of("2027-10-11-launch"), "linkedin")["added"] is True
     assert [k["parent_id"] for k in children(world, request)] == [request]

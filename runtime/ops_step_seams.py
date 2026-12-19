@@ -55,7 +55,7 @@ module builds those services, once, for the process that runs the task (runtime/
   media_store      MediaStore (package V1b1): the recordings of runtime/media.py by closed names (`raw`, `path`, `read`, `write`, `remove`, `bind`, ...), the platform's data file and the
                    few workbench files the engine may be handed; it holds no delivery writer (that is runtime/effect_deliver.py's alone)
   media_engine     MediaEngine (package V1b1): `call(class, verb, args, timeout)` of the transcriber and the renderer, a closed list of verbs each, through the resolver's class default
-  week             WeekPosts (package PB22): `add`, `added`, `refusals` and `summary` for a running `prepare-week` task. It adds only `week-post` tasks, only to the
+  week             WeekPosts (package PB22): `add`, `added`, `bound`, `live`, `refusals` and `summary` for a running `prepare-week` task. It adds only `week-post` tasks, only to the
                    caller's own request; reads the images of the same request that were refused; and writes the week's summary record that the bridge sends. It approves nothing
   tool_check       ToolCheck (package V7c): `latest()`, the reference fetcher's `pin-latest` (class fetcher:video): one read of the tool's latest release metadata,
                    through the resolver with the minimum environment. It takes no verb and no argument, so it cannot start `pin-raise`, `build`, `fetch` or

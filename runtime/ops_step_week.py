@@ -40,6 +40,8 @@ class WeekPosts:
 
     def bound(self, task_id: int) -> "WeekPosts":
         """The same service for the task that runs: the only task whose request it writes into."""
+        if self._task_id is not None:      # binding is made once, where the Context is built: code that holds a bound service cannot bind it to another task
+            raise self._error("refused")
         found = copy.copy(self)
         found._task_id = task_id
         return found
