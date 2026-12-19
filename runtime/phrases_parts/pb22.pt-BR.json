@@ -1,0 +1,26 @@
+{
+ "package": "pb22",
+ "table": {
+  "WEEK_SUMMARY_HEAD": "A semana de {week} em {platform}: {count} posts.",
+  "WEEK_SUMMARY_POST_CARD": "{day} {time} {zone}: {first_line} (imagem: {image}). O cartão de aprovação vem a seguir.",
+  "WEEK_SUMMARY_POST_REFUSED": "{day} {time} {zone}: {first_line}. Recusado, sem cartão: {reason}.",
+  "WEEK_SUMMARY_POST_LIMIT": "{day} {time} {zone}: {first_line}. Recusado, sem cartão: {what} tem {found} caracteres, mais que {allowed}.",
+  "WEEK_SUMMARY_POST_LATE": "{day} {time} {zone}: {first_line}. O horário já passou ou está perto demais: sem cartão.",
+  "WEEK_SUMMARY_POST_AFTER_TOKEN": "{day} {time} {zone}: {first_line}. Depois do vencimento do token: sem cartão.",
+  "WEEK_SUMMARY_POST_NOT_CONFIGURED": "{day} {time} {zone}: {first_line}. Sem cartão: o publicador não está pronto.",
+  "WEEK_SUMMARY_POST_MISSING": "Linha {n} do calendário: ainda sem arquivo de conteúdo, então sem cartão.",
+  "WEEK_SUMMARY_POST_NO_FILE": "{name}: o arquivo de conteúdo ainda não existe, então sem cartão.",
+  "WEEK_SUMMARY_NO_DAY": "sem horário",
+  "WEEK_SUMMARY_ATTACH_REFUSED": "A imagem de {post} não foi anexada: {limit} é {found}, o permitido é {allowed}.",
+  "WEEK_SUMMARY_ABSENT_TRENDS": "Nenhuma busca de tendências foi lida para esta semana.",
+  "WEEK_SUMMARY_ABSENT_ANALYTICS": "As recomendações da semana anterior não foram lidas.",
+  "WEEK_SUMMARY_TOKEN": "O token do publicador vence em {date}, antes do último horário da semana. Renove-o (o auth.py do provedor, executado por você) e inicie este passo de novo.",
+  "WEEK_SUMMARY_NOT_CONFIGURED": "O publicador não está configurado ou o token venceu. Renove-o (o auth.py do provedor, executado por você) e inicie este passo de novo.",
+  "WEEK_SUMMARY_APPROVE": "Cada post é aprovado no seu próprio cartão, antes do horário. Nada é publicado sem isso.",
+  "WEEK_SUMMARY_IMAGE_YES": "sim",
+  "WEEK_SUMMARY_IMAGE_NO": "não",
+  "WEEK_SUMMARY_WHAT_POST": "o post",
+  "WEEK_SUMMARY_WHAT_COMMENT": "o primeiro comentário"
+ },
+ "same_as_english": []
+}

@@ -81,7 +81,7 @@ def parse_calendar(text: str) -> dict:
         if len(cells) != CELLS:
             raise ValueError("a slot row of the calendar has not the ten cells of the plan's template")
         slots.append({"line": i, "n": int(cells[0]), "when": cells[1], "pillar": cells[2], "language": cells[3], "topic": cells[4],
-                      "material": cells[6], "status": cells[9]})
+                      "material": cells[6], "status": cells[9], "content": cells[8]})
     return {"slots": slots, "header": header}
 
 

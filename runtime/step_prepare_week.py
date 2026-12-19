@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = []
+# ///
+"""The step kind `prepare-week` (package PB22, REQ-34, REQ-10, REQ-11, REQ-13, REQ-17, REQ-28): the posts of one week of the plan's calendar, each prepared
+for its own approval, and the week's summary. It has no gate and opens no decision: it is unattended, it reads and asks the publisher's check and dry run,
+and it adds one `week-post` task (runtime/step_week_post.py) per accepted post to its own request. Each of those tasks is `publish-post`'s own
+preparation and opens one `effect` decision bound to the hash of that post's effect document, so a week is approved one post at a time and there is no
+approval of the week.
+
+  read    lists the week's rows of docs/marketing/calendar.md (status topic-approved or drafted, a slot of that Monday-to-Sunday, a content file in the
+          row's Content cell), notes the inputs that were not read (docs/marketing/trends.md, the heading `## Recommendations for next week` of
+          docs/marketing/analytics.md) and the rows that have no content file yet. It fails when the calendar names another network than the platform.
+  check   reads the platform's limits from its data file and the publisher's check once; for each post, in order: the content file is there and is
+          text, it is not blocked, it has one slot, its post and first comment are within the platform's limits (the publisher is not asked for one that
+          is not), its slot is not late and not past the token's expiry, and the publisher's dry run builds it and does not hold its key. Each gets one
+          closed status: card, refused, late, after_token, missing_content or not_configured.
+  open    adds one `week-post` task for each `card` (through the `week` service, which adds only that kind and only to this task's own request; adding
+          twice is the same task), then writes the summary record (runtime/week_summary.py) that the messaging bridge sends. It then fails when the token
+          is expired or the publisher is not set up (`not_configured`), after the summary said so: the person renews it and starts the task again.
+
+Arguments: {"week": "YYYY-Www" or a date of that week, "platform": "<platform>"}. A step's result holds closed words, numbers, project paths, content keys
+and ISO times, never a word of a post: its first line goes only into the summary record.
+
+Standard library only. Runs on Python 3.9.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import publish_document  # noqa: E402
+import steps  # noqa: E402
+import week_document  # noqa: E402
+
+NAME = "prepare-week"
+KEYS = ("week", "platform")
+OPTIONAL = ()                       # PB29 adds its routine parameters here
+CHILD = {"publish": "week-post"}    # mode -> the kind of a post's task; PB29 adds its modes
+DEFAULT_PLATFORMS = os.path.normpath(os.path.join(HERE, "..", "shared", "references", "platforms"))
+DATA_MAX = 256 * 1024
+TOKEN_NEXT = ("set up the publisher for this platform, or renew its token (the provider's auth.py, run by you; providers/publisher/README.md), then "
+              "start the task again")
+
+
+def check(args) -> dict:
+    """The arguments of a prepare-week, checked and normalised: the Monday of the week as a date, the platform in lowercase."""
+    if not isinstance(args, dict) or not set(KEYS) <= set(args) or not set(args) <= set(KEYS + OPTIONAL):
+        raise steps.StepFailure("bad_args", "args", "", "give the week and the platform")
+    try:
+        week = week_document.monday(args["week"])
+    except ValueError:
+        raise steps.StepFailure("bad_args", "week", "", "give the week as YYYY-Www, or a date of it") from None
+    platform = args["platform"]
+    if not isinstance(platform, str) or not publish_document.PLATFORM.fullmatch(platform.strip().lower()):
+        raise steps.StepFailure("bad_args", "platform", "", "give the platform's name: lowercase letters, digits and hyphens")
+    return {"week": week, "platform": platform.strip().lower()}
+
+
+def _service(ctx: steps.Context, name: str):
+    found = ctx.services.get(name)
+    if found is None:
+        raise steps.StepFailure("not_configured", name)
+    return found
+
+
+def _optional(ctx: steps.Context, rel: str):
+    """The bytes of a project file, or None when it is not there."""
+    try:
+        return steps.read_file(ctx, rel, publish_document.CONTENT_MAX)
+    except steps.StepFailure as e:
+        if e.code == "missing":
+            return None
+        raise
+
+
+def _read(ctx: steps.Context, state: dict) -> dict:
+    args = ctx.args
+    try:
+        raw = steps.read_file(ctx, week_document.CALENDAR, publish_document.CONTENT_MAX)
+    except steps.StepFailure as e:
+        if e.code == "missing":
+            raise steps.StepFailure("calendar_missing", "calendar", "", "the plan's calendar is written by mkt-content-plan: run it first") from None
+        raise
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise steps.StepFailure("calendar_not_text", "calendar") from None
+    network = week_document.network_of(text)
+    if network is not None and network != args["platform"]:
+        raise steps.StepFailure("platform_differs", "platform", "", "the calendar is for another network than the one asked for: ask for the calendar's own")
+    try:
+        posts, missing = week_document.week_rows(text, args["week"])
+    except ValueError as e:
+        code = "too_many_posts" if str(e) == "too_many_posts" else "calendar_unreadable"
+        raise steps.StepFailure(code, "calendar", "", "fix the calendar's rows (the plan's template has ten cells), or plan fewer posts for the week") from None
+    absent = []
+    if _optional(ctx, week_document.TRENDS) is None:
+        absent.append("trends")
+    notes = _optional(ctx, week_document.ANALYTICS)
+    if notes is None or week_document.RECOMMENDATIONS not in notes.decode("utf-8", "replace").splitlines():
+        absent.append("analytics")
+    return {"week": args["week"], "mode": "publish", "posts": posts, "missing": missing, "absent": absent}
+
+
+def _rules(ctx: steps.Context, platform: str) -> dict:
+    folder = ctx.services.get("platforms_dir") or DEFAULT_PLATFORMS
+    try:
+        with open(os.path.join(folder, f"{platform}.json"), "rb") as f:
+            raw = f.read(DATA_MAX + 1)
+        if len(raw) > DATA_MAX:
+            raise ValueError("too large")
+        return week_document.limits(json.loads(raw.decode("utf-8")))
+    except (OSError, ValueError):
+        raise steps.StepFailure("platform_unknown", "platform", "", "the platform has no readable data file in shared/references/platforms/") from None
+
+
+def _text_of(ctx: steps.Context, content: str):
+    """(the text of a content file, None) or (None, the status entry's refusal)."""
+    try:
+        raw = steps.read_file(ctx, content, publish_document.CONTENT_MAX)
+    except steps.StepFailure as e:
+        if e.code == "missing":
+            return None, {"status": "missing_content"}
+        if e.code == "too_large":
+            return None, {"status": "refused", "reason": "post_too_large"}
+        raise
+    try:
+        return raw.decode("utf-8"), None
+    except UnicodeDecodeError:
+        return None, {"status": "refused", "reason": "post_not_text"}
+
+
+def _check(ctx: steps.Context, state: dict) -> dict:
+    platform, found = ctx.args["platform"], state["steps"]["read"]["result"]
+    rules = _rules(ctx, platform)
+    reader, token = _service(ctx, "publisher"), None
+    try:
+        reader.provider(platform)
+        ready = reader.check(platform)
+        token = {"expires_at": ready.get("token_expires_at") or None if isinstance(ready, dict) else None}
+    except steps.StepFailure:
+        raise
+    except Exception as e:      # a service error carries a closed `code`
+        code = getattr(e, "code", "")
+        if code != "not_configured":
+            raise steps.StepFailure(code if code in ("provider_failed", "refused") else "provider_failed", "publisher", "publisher", "") from None
+        token = {"problem": "not_configured"}
+    out = []
+    for post in found["posts"]:
+        entry = {"content": post["content"], "key": post["key"], "slot": None, "status": "refused", "image": False}
+        text, refusal = _text_of(ctx, post["content"])
+        if refusal is not None:
+            out.append({**entry, **refusal})
+            continue
+        if publish_document.header_facts(text)["blocked"]:
+            out.append({**entry, "reason": "blocked"})
+            continue
+        try:
+            parsed = week_document.blocks(text)
+        except ValueError:
+            out.append({**entry, "reason": "payload_refused"})
+            continue
+        if parsed["slot"] is None:
+            out.append({**entry, "reason": "slot_unreadable"})
+            continue
+        entry["slot"] = parsed["slot"]
+        over = week_document.over_limit({"post": len(parsed["post"]), "comment": len(parsed["comment"]) if parsed["comment"] else None}, rules)
+        if over is not None:
+            out.append({**entry, **over})
+            continue
+        if week_document.is_late(parsed["slot"], ctx.now()):
+            out.append({**entry, "status": "late"})
+            continue
+        if "problem" in token:
+            out.append({**entry, "status": "not_configured"})
+            continue
+        if token["expires_at"] and week_document.after_token(parsed["slot"], token["expires_at"]):
+            out.append({**entry, "status": "after_token"})
+            continue
+        try:
+            shown = reader.preview(post["content"], platform)
+        except steps.StepFailure:
+            raise
+        except Exception as e:
+            code = getattr(e, "code", "")
+            out.append({**entry, "reason": code if code in week_document.REASONS else "provider_failed"})
+            continue
+        recorded = shown.get("recorded")
+        if recorded in ("published", "pending"):
+            out.append({**entry, "reason": "already_published" if recorded == "published" else "outcome_unknown"})
+            continue
+        built = shown["post"]
+        out.append({**entry, "slot": built["at"], "status": "card", "image": built["image"] is not None})
+    return {"token": token, "posts": out}
+
+
+def _first_line(ctx: steps.Context, content: str) -> str:
+    text, refusal = _text_of(ctx, content)
+    if refusal is not None:
+        return ""
+    try:
+        return week_document.first_line(week_document.blocks(text)["post"])
+    except ValueError:
+        return ""
+
+
+def _open(ctx: steps.Context, state: dict) -> dict:
+    platform, found = ctx.args["platform"], state["steps"]["read"]["result"]
+    checked = state["steps"]["check"]["result"]
+    week = _service(ctx, "week")
+    if found["mode"] not in CHILD:
+        raise steps.StepFailure("bad_args", "mode")
+    try:
+        for post in checked["posts"]:
+            if post["status"] == "card":
+                week.add(ctx.task_id, post["content"], platform)
+        refusals = week.refusals(ctx.task_id)
+        posts = []
+        for post in checked["posts"]:
+            entry = {"key": post["key"], "slot": post["slot"], "status": post["status"], "first_line": _first_line(ctx, post["content"]), "image": post["image"]}
+            for name in ("reason", "found", "allowed"):
+                if name in post:
+                    entry[name] = post[name]
+            posts.append(entry)
+        record = {"version": week_document.VERSION, "task": ctx.task_id, "week": found["week"], "platform": platform, "mode": found["mode"], "posts": posts,
+                  "attach_refused": refusals, "absent": found["absent"], "token": checked["token"], "missing": found["missing"], "at": ctx.now()}
+        week.summary(ctx.task_id, int(state.get("cycle", 0)), record)
+    except steps.StepFailure:
+        raise
+    except Exception as e:      # the service's errors carry a closed code
+        raise steps.StepFailure(getattr(e, "code", "") or "provider_failed", "week", "", "") from None
+    if "problem" in checked["token"]:
+        steps.prepare_again(ctx, KIND, state, "check")      # the person renews the token and starts the task again: it is checked again, not read as before
+        raise steps.StepFailure("not_configured", "publisher", "publisher", TOKEN_NEXT)
+    counts = {status: sum(1 for p in checked["posts"] if p["status"] == status) for status in ("card", "refused", "late", "after_token")}
+    return {"cards": counts["card"], "refused": counts["refused"], "late": counts["late"], "after_token": counts["after_token"],
+            "missing": len(found["missing"]), "summary": "written"}
+
+
+KIND = steps.register(steps.Kind(
+    name=NAME,
+    order=("read", "check", "open"),
+    executors={"read": _read, "check": _check, "open": _open},
+    footprint=lambda args: (),
+    check=check,
+    unattended=True,
+))
+
+
+if __name__ == "__main__":
+    print(__doc__.strip(), file=sys.stdout if sys.argv[1:] in (["--help"], ["-h"]) else sys.stderr)
+    sys.exit(0 if sys.argv[1:] in (["--help"], ["-h"]) else 2)
