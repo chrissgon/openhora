@@ -5,7 +5,6 @@
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
-import { arrowNav } from "../frame/arrows.js";
 import { section, badge, button, command, failure, emptyBlock, statusLine, disclosure } from "./place-panel.js";
 
 /** The icon of each source type. @type {Readonly<Record<string, string>>} */
@@ -84,14 +83,32 @@ export function archiveView(model, handlers) {
       source.isNew ? badge("just added", "theme") : null, badge(source.status, SOURCE_TONES[source.status] || "muted"), source.stale ? badge("stale", "muted") : null,
       h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: source.date }), icon("chevron-right", 16));
     row.addEventListener("click", () => { if (handlers.onOpenSource) handlers.onOpenSource(source.id); });
-    return { source, li: h("li", { class: "pui-list-item wb-blk-pl-li" }, row) };
+    return { source, row, li: h("li", { class: "pui-list-item wb-blk-pl-li" }, row) };
   });
   const list = h("ul", { class: "pui-list pui-hoverable wb-blk-pl-list" }, ...items.map((i) => i.li));
-  arrowNav(list, ".wb-blk-pl-row");
+  // Down and Up move between the rows the search left shown, Home and End jump to the first and the last of them: a hidden row is never a stop
+  list.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const rows = items.filter((i) => !i.li.hidden).map((i) => i.row);
+    if (!rows.length) return;
+    const at = rows.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+    const last = rows.length - 1;
+    const next = event.key === "Home" ? 0 : event.key === "End" ? last : event.key === "ArrowDown" ? Math.min(last, at + 1) : Math.max(0, at - 1);
+    event.preventDefault();
+    rows[next].focus();
+  });
   const noMatchText = h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-nomatch-t", role: "status" });
-  const noMatch = h("div", { class: "wb-blk-pl-nomatch" }, noMatchText, button("Clear search", () => { /** @type {HTMLInputElement} */ (input).value = ""; filter(""); }, { kind: "link", cls: "wb-blk-pl-inline" }));
+  // Clear search hides itself with the line it sits in: the focus goes to the search field
+  const clear = () => {
+    /** @type {HTMLInputElement} */ (input).value = "";
+    filter("");
+    if (handlers.onSearch) handlers.onSearch("");
+    input.focus();
+  };
+  const noMatch = h("div", { class: "wb-blk-pl-nomatch" }, noMatchText, button("Clear search", clear, { kind: "link", cls: "wb-blk-pl-inline" }));
 
-  // the search filters in the page, with no request: the rows that do not match are hidden and the count reads "<shown> of <all>"
+  // the search filters in the page, with no request: the rows that do not match are hidden and the count reads "<shown> of <all>"; the screen hears of a
+  // search the person typed or cleared (onSearch), never of the model's own query the view is built with
   /** @param {string} query */
   function filter(query) {
     let shown = 0;
@@ -103,9 +120,12 @@ export function archiveView(model, handlers) {
     count.textContent = query.trim() ? `${shown} of ${total}` : String(total);
     noMatch.hidden = shown > 0;
     noMatchText.textContent = `No source matches “${query.trim()}”.`;
-    if (handlers.onSearch) handlers.onSearch(query);
   }
-  input.addEventListener("input", () => filter(/** @type {HTMLInputElement} */ (input).value));
+  input.addEventListener("input", () => {
+    const query = /** @type {HTMLInputElement} */ (input).value;
+    filter(query);
+    if (handlers.onSearch) handlers.onSearch(query);
+  });
   filter(model.query || "");
 
   const note = total > ROOM_DRAWS ? `The Archive room draws ${ROOM_DRAWS} of them; all ${total} are listed here.` : null;

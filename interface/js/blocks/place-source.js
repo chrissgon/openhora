@@ -61,12 +61,13 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
     field({ label: "Description", control: area, help: "Agents read this to decide when to open it. An empty text clears it.", id: `${prefix}-desc` }),
     h("div", { class: "wb-blk-actions wb-blk-pl-btns" },
       button("Save", () => { if (handlers.onSaveDescription) handlers.onSaveDescription(/** @type {HTMLTextAreaElement} */ (area).value); }, { kind: "solid" }),
-      button("Cancel", () => edit(false))));
+      button("Cancel", () => { edit(false); if (pencil) pencil.focus(); })));
   /** @param {boolean} open */
   const edit = (open) => { desc.hidden = open; editor.hidden = !open; };
-  if (canWrite) {
-    const pencil = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Edit description", title: "Edit description" }, icon("pencil", 14));
-    pencil.addEventListener("click", () => edit(true));
+  // the pencil and the editor's Cancel each hide themselves: the focus goes to the text, and back to the pencil
+  const pencil = canWrite ? h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Edit description", title: "Edit description" }, icon("pencil", 14)) : null;
+  if (pencil) {
+    pencil.addEventListener("click", () => { edit(true); area.focus(); });
     desc.append(pencil);
   }
   edit(canWrite && Boolean(model.editing));
@@ -85,12 +86,14 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
       upload.warning ? note("warn", upload.warning) : null,
       para("The earlier versions stay. Agents read the newest one.", "wb-blk-t-small wb-blk-t-muted"),
       h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, button("Upload", handlers.onUploadSend, { kind: "solid", disabled: !file || Boolean(upload.error) }),
-        button("Cancel", () => { show(false); if (handlers.onUploadCancel) handlers.onUploadCancel(); })));
+        button("Cancel", () => { show(false); opener.focus(); if (handlers.onUploadCancel) handlers.onUploadCancel(); })));
     const box = /** @type {HTMLElement} */ (uploadBox);
     /** @param {boolean} open */
     const show = (open) => { box.hidden = !open; };
     show(Boolean(upload.open));
-    acts.append(button("Upload new version", () => show(true), { glyph: "upload" }));
+    // the upload's Cancel hides itself with the box: the focus goes back to the button that opened it
+    const opener = button("Upload new version", () => show(true), { glyph: "upload" });
+    acts.append(opener);
   } else if (!isFile) {
     acts.append(button("Check for updates", handlers.onCheck, { glyph: "refresh-cw" }));
   }
@@ -123,7 +126,15 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
   /** @type {HTMLElement | null} */
   let all = null;
   if (versions.length > VERSIONS_SHOWN) {
-    const more = button(`Show all ${versions.length}`, () => { rows.forEach((r) => { r.hidden = false; }); more.remove(); }, { kind: "link", cls: "wb-blk-pl-inline" });
+    // Show all goes once it is pressed: the focus goes to the first version it showed, its Open button or the row itself
+    const more = button(`Show all ${versions.length}`, () => {
+      rows.forEach((r) => { r.hidden = false; });
+      more.remove();
+      const first = rows[VERSIONS_SHOWN];
+      const open = first.querySelector("button");
+      if (open) open.focus();
+      else { first.setAttribute("tabindex", "-1"); first.focus(); }
+    }, { kind: "link", cls: "wb-blk-pl-inline" });
     all = more;
   }
   const versionsSection = section("Versions", {}, versions.length ? list : para("No versions yet.", "wb-blk-t-small wb-blk-t-muted"), all);

@@ -834,3 +834,75 @@ def test_the_gallery_section_is_fictional_and_names_no_address():
         assert domain in {"northwind.example", "code.example", "prices.example"}, domain
     gallery = (INTERFACE / "demo" / "gallery.js").read_text(encoding="utf-8")
     assert gallery.count("gallery-place_panels.js") == 1 and gallery.count("draw: ub18 }") == 1
+
+
+# --- the focus and the search after a review --------------------------------------------------------------------------------------
+
+AFTER_REVIEW = r"""
+import "@FAKE@";
+const byName = (root, name) => [...root.walk()].find((n) => n !== root && n.attrs && n.attrs["aria-label"] === name) || null;
+const byText = (root, text) => [...root.walk()].find((n) => n.tagName === "BUTTON" && n.textContent === text) || null;
+import { archiveView } from "@JS@/blocks/place-archive.js";
+import { sourceView } from "@JS@/blocks/place-source.js";
+const box = (v) => { const b = document.createElement("div"); b.append(...v.body.filter(Boolean)); return b; };
+const out = {};
+// the Archive: the model's own query is applied without a call; the arrows skip the rows the search hid; Clear search gives the focus to the field
+const searched = [];
+const sources = [{ id: "pricing-a", type: "file", status: "ok", date: "1 Nov" }, { id: "brand", type: "file", status: "ok", date: "1 Nov" },
+  { id: "pricing-b", type: "file", status: "ok", date: "1 Nov" }];
+const a = box(archiveView({ state: "ready", sources, query: "pricing" }, { onSearch: (q) => searched.push(q) }));
+out.builtCalls = searched.length;
+const rows = a.querySelectorAll(".wb-blk-pl-row");
+const list = a.querySelector(".wb-blk-pl-list");
+const key = (k) => list.listeners.keydown.forEach((fn) => fn({ key: k, preventDefault() {} }));
+rows[0].focus(); key("ArrowDown");
+out.down = document.activeElement.attrs.title;
+key("ArrowUp");
+out.up = document.activeElement.attrs.title;
+key("End");
+out.end = document.activeElement.attrs.title;
+const input = a.querySelector("input");
+input.value = "nothing"; input.listeners.input.forEach((fn) => fn({}));
+byText(a, "Clear search").click();
+out.clear = { focus: document.activeElement === input, calls: searched };
+// the source: each control that hides itself gives the focus on
+const VERSIONS = [1, 2, 3, 4, 5].map((n) => ({ label: `v${n}`, name: `v${n} guide.pdf` }));
+const s = box(sourceView({ state: "ready", id: "brand-guide", status: "ok", type: "file", canWrite: true, canOpen: true, description: "Logo.", versions: VERSIONS }, {}, "t1"));
+byName(s, "Edit description").click();
+out.pencil = document.activeElement === s.querySelector("textarea");
+byText(s.querySelector(".wb-blk-pl-edit"), "Cancel").click();
+out.editCancel = document.activeElement === byName(s, "Edit description");
+byText(s, "Upload new version").click();
+byText(s.querySelector(".wb-blk-pl-upload"), "Cancel").click();
+out.uploadCancel = document.activeElement === byText(s, "Upload new version");
+byText(s, "Show all 5").click();
+out.showAll = document.activeElement.attrs["aria-label"];
+const gone = box(sourceView({ state: "ready", id: "brand-guide", status: "ok", type: "file", versions: VERSIONS.map((v) => ({ ...v, gone: true })) }, {}, "t2"));
+byText(gone, "Show all 5").click();
+const row = document.activeElement;
+out.showAllRow = [row.tagName, row.attrs.tabindex, row.textContent];
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_archive_search_and_the_focus_of_the_controls_that_hide_themselves(tmp_path):
+    o = run_node(tmp_path, AFTER_REVIEW)
+    assert o["builtCalls"] == 0, "the view is built with the model's query and does not report it back"
+    assert (o["down"], o["up"], o["end"]) == ("pricing-b", "pricing-a", "pricing-b"), "the arrows skip the row the search hid"
+    assert o["clear"] == {"focus": True, "calls": ["nothing", ""]}
+    assert o["pencil"] and o["editCancel"] and o["uploadCancel"]
+    versions_shown = 3
+    assert o["showAll"] == f"Open v{versions_shown + 1} guide.pdf", "Show all gives the focus to the first version it showed"
+    assert o["showAllRow"] == ["LI", "-1", f"v{versions_shown + 1}file missing"]
+
+
+def test_no_other_blocks_held_rule_borders_the_place_panels_mark():
+    css = strip_comments(CSS.read_text(encoding="utf-8"))
+    for selectors, body in re.findall(r"(?m)^([^{}\n]+) \{ ([^}]*) \}$", css):
+        if "border" not in body:
+            continue
+        for selector in re.split(r",\s*(?![^()]*\))", selectors):
+            if selector.strip().endswith(".wb-blk-avatar-mark.is-held"):
+                scope = selector.strip()[: -len(".wb-blk-avatar-mark.is-held")].strip()
+                assert scope and "pl-" not in scope, f"{selector!r} borders every held mark, the 6 px one of the place panels too"

@@ -498,3 +498,92 @@ def test_the_gallery_module_is_fictional_and_one_line_in_the_shared_files():
     assert "https://" not in text and "http://" not in text and "@" not in text
     gallery = (INTERFACE / "demo" / "gallery.js").read_text(encoding="utf-8")
     assert gallery.count("gallery-phone_shell.js") == 1 and gallery.count("PHONE_SHELL_BLOCK") == 2
+
+
+# --- after a review: a drag never swallows a later tap, a drop to collapsed is a close, the list's keys and its outside close ---------
+
+AFTER_REVIEW = r"""
+import "@FAKE@";
+import { createPhoneSheet } from "@JS@/blocks/phone-sheet.js";
+import { createPhoneBar } from "@JS@/blocks/phone-bar.js";
+const out = {};
+const fire = (node, type, ev = {}) => { const e = { target: node, button: 0, clientY: 0, preventDefault() { e.prevented = true; }, stopPropagation() { e.stopped = true; }, ...ev };
+  (node.listeners[type] || []).forEach((fn) => fn(e)); return e; };
+// a touch drag that ends with no click: the next tap on a button of the sheet's content reaches it
+const closes = [];
+const s = createPhoneSheet({ onClose: () => closes.push(s.position()) });
+const mk = (text) => { const n = document.createElement("div"); n.textContent = text; return n; };
+s.setLine({ el: mk("line"), name: "Feed" }, { el: mk("feed"), name: "Feed" });
+fire(s.grip, "pointerdown", { clientY: 500 });
+fire(s.el, "pointermove", { clientY: 320 });
+fire(s.el, "pointerup", { clientY: 320 });
+const button = document.createElement("button");
+fire(s.el, "pointerdown", { target: button });
+const tap = fire(s.el, "click", { target: button });
+out.tap = { position: s.position(), swallowed: Boolean(tap.stopped || tap.prevented) };
+// a mouse drag still swallows the click that ends it
+fire(s.grip, "pointerdown", { clientY: 300 });
+fire(s.el, "pointermove", { clientY: 360 });
+fire(s.el, "pointerup", { clientY: 360 });
+const ending = fire(s.el, "click", { target: s.lineBox });
+out.ending = Boolean(ending.stopped);
+// the down arrow, a drag or Escape that brings an opened content back to collapsed tells the screen, once
+const card = { el: mk("card"), name: "Bruno", kind: "card" };
+s.open(card);
+const arrow = (k) => fire(s.grip, "keydown", { key: k });
+arrow("ArrowDown"); arrow("ArrowDown");
+out.arrow = { position: s.position(), content: s.content(), closes: closes.length };
+s.open(card);
+s.dragTo(40); s.release(400); s.dragTo(40); s.release(400);   // with nothing measured, each drag moves one position: full, half, collapsed
+out.drag = { position: s.position(), closes: closes.length };
+s.open(card);
+fire(s.el, "keydown", { key: "Escape" });
+out.escape = closes.length;
+s.setPosition("half");
+fire(s.el, "keydown", { key: "Escape" });
+out.escapeFeed = closes.length;
+// the phone's list of projects: Tab goes round the projects, Add and Leave and closes nothing; Escape on Add closes it; a click outside closes it
+const b = createPhoneBar({ onHelp() {}, onSettings() {}, onFit() {}, onNext() {}, onChoose() {}, onAdd() {}, onLeave() {}, onList() {}, onFeed() {}, onInbox() {} });
+b.set({ projects: [{ id: "northwind-site", name: "Northwind site" }, { id: "harbor-app", name: "Harbor app" }], selected: "northwind-site", inbox: { state: "ready", count: 0 } });
+b.buttons.name.click();
+const box = b.list.children[0];
+const [add, leave] = b.list.children[1].children;
+const tab = (shift = false) => { const t = document.activeElement; (t.listeners.keydown || []).forEach((fn) => fn({ key: "Tab", shiftKey: shift, target: t, preventDefault() {}, stopPropagation() {} }));
+  return fire(b.list, "keydown", { key: "Tab", shiftKey: shift, target: t }); };
+const where = () => (document.activeElement === box ? "projects" : document.activeElement.textContent);
+const walk = [];
+for (const shift of [false, false, false, true]) { const e = tab(shift); walk.push([where(), b.isListOpen(), Boolean(e.prevented)]); }
+out.walk = walk;
+add.focus();
+fire(b.list, "keydown", { key: "Escape", target: add });
+out.escapeAdd = { open: b.isListOpen(), focus: document.activeElement === b.buttons.name };
+b.buttons.name.click();
+fire(document, "click", { target: leave });
+out.inside = b.isListOpen();
+fire(document, "click", { target: b.buttons.name });
+out.onName = b.isListOpen();
+fire(document, "click", { target: b.buttons.help });
+out.outside = { open: b.isListOpen(), expanded: b.buttons.name.attrs["aria-expanded"] };
+const still = createPhoneBar({ onHelp() {}, onSettings() {}, onFit() {}, onNext() {}, onChoose() {}, onAdd() {}, onLeave() {}, onList() {}, onFeed() {}, onInbox() {}, outsideClose: false });
+still.set({ projects: [{ id: "northwind-site", name: "Northwind site" }], selected: "northwind-site", inbox: { state: "ready", count: 0 } });
+still.openList();
+fire(document, "click", { target: still.buttons.help });
+out.still = still.isListOpen();
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_after_a_review_drags_closes_and_the_list_of_projects(tmp_path):
+    o = run_node(tmp_path, AFTER_REVIEW.replace("s.lineBox", "s.el.children[1]"))
+    assert o["tap"] == {"position": "half", "swallowed": False}, "a touch drag ends with no click: the next tap in the sheet is not swallowed"
+    assert o["ending"] is True, "the click that ends a drag is still the drag's"
+    assert o["arrow"] == {"position": "collapsed", "content": None, "closes": 1}, "the down arrow that drops the card tells the screen"
+    assert o["drag"] == {"position": "collapsed", "closes": 2}, "so does a drag down to collapsed"
+    assert o["escape"] == 3 and o["escapeFeed"] == 4, "Escape tells the screen once, with or without an opened content"
+    assert o["walk"] == [["Add", True, True], ["Leave", True, True], ["projects", True, True], ["Leave", True, True]], "Tab goes round the list and closes nothing"
+    assert o["escapeAdd"] == {"open": False, "focus": True}
+    assert o["inside"] is True and o["onName"] is True, "a click in the list or on the name is not outside"
+    assert o["outside"] == {"open": False, "expanded": "false"}
+    assert o["still"] is True, "a static display passes outsideClose: false"
+    assert rule(".wb-blk-psheet-line")["touch-action"] == "none", "a drag from the line is the sheet's, not a pan of the page"

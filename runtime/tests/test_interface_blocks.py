@@ -487,3 +487,22 @@ def test_the_gallery_data_is_fictional():
     for value in strings:
         for word in re.findall(r"\b[A-Z][a-z]+\b", value):
             assert word in ALLOWED_NAMES | COMMON or value.split()[0] == word, f"{word!r} in {value!r} is not a known fictional name"
+
+
+# A browser's querySelectorAll returns a NodeList and .children an HTMLCollection: neither has find, map, filter, some, every or reduce
+# (an HTMLCollection has no forEach either), while the fake DOM returns arrays, so a direct call passes the tests and throws in a browser.
+# The files under js/scene walk three.js objects, whose children are arrays, so only querySelectorAll is checked there.
+LIST_CALL = r"\s*\.\s*(find|findIndex|findLast|map|filter|some|every|reduce|reduceRight|flatMap|includes|indexOf|slice|at|{extra})\s*\("
+SELECTED = re.compile(r"querySelectorAll\((?:[^()]|\([^()]*\))*\)" + LIST_CALL.format(extra="__none__"))
+CHILDREN = re.compile(r"\.children" + LIST_CALL.format(extra="forEach"))
+
+
+def test_no_array_method_is_called_on_a_node_list():
+    found = []
+    for path in sorted([*(INTERFACE / "js").rglob("*.js"), *DEMO.rglob("*.js")]):
+        text = path.read_text(encoding="utf-8")
+        rules = [SELECTED] if "scene" in path.relative_to(INTERFACE).parts else [SELECTED, CHILDREN]
+        for rule in rules:
+            for match in rule.finditer(text):
+                found.append(f"{path.relative_to(INTERFACE)}:{text.count(chr(10), 0, match.start()) + 1}: {match.group(0)}")
+    assert not found, "spread the list or use Array.from before an array method:\n" + "\n".join(found)

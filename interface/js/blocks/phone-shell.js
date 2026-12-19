@@ -47,7 +47,7 @@ function noticeOf(notice, onCopy) {
  * @param {{
  *   onHelp: () => void, onSettings: () => void, onFit: () => void, onNext: () => void, onChoose: (id: string) => void, onAdd: () => void, onLeave: () => void,
  *   onList: () => void, onFeed: () => void, onInbox: () => void, onSpend: () => void, onZoomOut: () => void, onZoomIn: () => void, onCopy: (command: string) => void,
- *   onFullChange?: (full: boolean) => void, onSheetClose?: () => void,
+ *   onFullChange?: (full: boolean) => void, onSheetClose?: () => void, outsideClose?: boolean,
  * }} handlers
  */
 export function createPhoneShell(handlers) {

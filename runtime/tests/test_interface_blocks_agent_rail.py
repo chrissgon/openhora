@@ -530,3 +530,22 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
             assert c["rail"] == "wb-blk-rail is-row" and c["zoom"] and c["card"] is None, state
         assert cells["ub-21/phone-tap"]["expanded"] == ["Ada"] and "is-half" in cells["ub-21/phone-tap"]["phone"]
         assert cells["ub-21/phone-full"]["rail"] is None and not cells["ub-21/phone-full"]["zoom"], "at full the row hides with the zoom buttons"
+
+
+SELECTED_HOVER = SETUP + r"""
+const r = make();
+r.set({ project: "Northwind site", agents: FOUR, selected: "ada" });
+const [rec, ada, bruno] = btns(r);
+fire(bruno, "mouseenter"); run();
+const open = { hidden: cardOf(r).hidden, label: cardOf(r).label };
+// the pointer moves from Bruno's avatar, his card open, onto Ada's, whose drawer is open
+fire(bruno, "mouseleave"); fire(ada, "mouseenter");
+console.log(JSON.stringify({ open, onSelected: { hidden: cardOf(r).hidden, described: bruno.attrs["aria-describedby"] || null } }));
+"""
+
+
+@needs_node
+def test_the_selected_avatar_closes_another_agents_card(tmp_path):
+    o = run_node(tmp_path, SELECTED_HOVER)
+    assert o["open"] == {"hidden": False, "label": "Bruno, waiting for you, now"}
+    assert o["onSelected"] == {"hidden": True, "described": None}, "hover on the selected avatar shows no card, so the card of the agent before it closes"
