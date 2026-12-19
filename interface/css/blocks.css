@@ -624,9 +624,7 @@
 .wb-blk-fld > label { font-size: calc(var(--pui-font-size) * 0.857); line-height: 1.5; }
 .wb-blk-fld > small { font-size: calc(var(--pui-font-size) * 0.857); line-height: 1.5; }
 .wb-blk-fld > small.is-error { color: var(--pui-error-ink, var(--wb-ink-error)); }
-.wb-blk-select { box-sizing: border-box; width: 100%; max-width: 100%; height: var(--wb-control-h); }
-.wb-blk-search { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; height: var(--wb-control-h); }
-.wb-blk-search > .pui-addon { background-color: var(--wb-sunken); }
+.wb-blk-fld > .wb-blk-search { min-width: 0; }
 .wb-blk-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .wb-blk-tbox { box-sizing: border-box; width: 100%; max-width: 100%; overflow-x: auto; padding-bottom: 12px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); scrollbar-width: thin; scrollbar-color: var(--pui-text-muted) transparent; }
 .wb-blk-table { width: max-content; min-width: 100%; font-size: 12px; line-height: 1.5; }
