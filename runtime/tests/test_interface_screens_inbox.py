@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
-from test_interface_screens import DEMO
+from test_interface_screens import DEMO, check_hosted, hosted
 
 CSS = INTERFACE / "css" / "screens.css"
 
@@ -289,3 +289,32 @@ def test_on_the_phone_the_icon_bars_inbox_icon_follows_the_sheet(tmp_path):
     assert out["start"][0] == "true" and out["start"][1].startswith("Waiting for you"), "the inbox fills the sheet: its icon says it is open (R2-3)"
     assert out["closed"] == ["false", "Feed, one line"], "the icon pressed while it is open closes the inbox, and the icon says so"
     assert out["reopened"][0] == "true"
+
+
+# --- hosted in the live page's frame (decision D-2 of the interface plan, package H-1) ------------------------------------------
+
+
+@needs_node
+def test_given_a_frame_the_screen_builds_none_and_stands_in_its_overlay_or_sheet(tmp_path):
+    out = hosted(tmp_path, "inbox", 'import { model } from "@DEMO@/screen-inbox.js";', 'model()', '{ ...model(), open: false }', "s.inbox.el",
+                 '{ inbox: { onClose: () => calls.push("close") } }')
+    check_hosted(out, phone_place="full")
+
+
+@needs_node
+def test_the_screen_passes_the_hosted_element_to_the_drawer(tmp_path):
+    out = run_node(tmp_path, r"""
+import "@FAKE@";
+import { createDesktopFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/inbox.js";
+import { model } from "@DEMO@/screen-inbox.js";
+const frame = createDesktopFrame({ backdrop: () => document.createElement("div") });
+const card = document.createElement("section");
+const asked = [];
+const s = createScreen({ frame, handlers: { inbox: { hosted: (id) => { asked.push(id); return card; } } } });
+s.set(model());
+console.log(JSON.stringify({ asked, inDrawer: s.inbox.el.contains(card), inOverlay: frame.overlay.contains(card), id: s.id === s.inbox.el.attrs.id,
+  answers: s.inbox.el.querySelectorAll("button").filter((b) => b.textContent === "Approve this content").length }));
+""".replace("@DEMO@", DEMO.as_uri()))
+    assert len(out["asked"]) == 1 and out["inDrawer"] and out["inOverlay"], "the live page's card stands in the expanded slot of the hosted drawer"
+    assert out["answers"] == 0 and out["id"], "no answer button of the drawer's own; the drawer's id is returned for the host's inbox icon"

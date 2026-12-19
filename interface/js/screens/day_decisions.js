@@ -6,8 +6,10 @@
 // and sends nothing: an item calls the caller's handler with its id (the card it opens is SCREEN-5's); Close (and Escape, and the sheet closing on the phone)
 // takes the list off the screen and tells the caller once.
 // The chrome's own data goes in through the frame's blocks (`frame.top.set(...)`).
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the list stands in that frame's drawer place
+// or sheet, the frame's handlers stay the host's, and the screen takes away only the list it put there.
 
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast } from "./frame.js";
 import { createDayDecisions } from "../blocks/day-decisions.js";
 
 /** @typedef {import("../blocks/task-detail-model.js").DayItem} DayItem */
@@ -63,12 +65,15 @@ export function sheetName(view) {
 }
 
 /**
- * @param {{ layout: import("./frame.js").Layout, backdrop: import("./frame.js").Backdrop, handlers?: ScreenHandlers, agentLook?: import("./frame.js").LookOf }} options
+ * `frame`, when given, is the host's frame the list opens in (its layout is the frame's; `backdrop` and the frame's handlers are then not used); without it
+ * the screen builds its own over `backdrop`.
+ * @param {{ layout?: import("./frame.js").Layout, backdrop?: import("./frame.js").Backdrop, handlers?: ScreenHandlers, agentLook?: import("./frame.js").LookOf,
+ *   frame?: import("./frame.js").Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   const { day: given = {}, ...frameHandlers } = handlers;
   const on = { onClose: none, onOpenItem: none, ...given };
-  const phone = layout === "phone";
+  const phone = host ? "shell" in host : layout === "phone";
   let shown = false;
   /** @type {HTMLElement | null} */
   let opener = null;
@@ -80,24 +85,32 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     on.onClose();
   }
 
-  const desk = phone ? null : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
-  const pocket = phone ? createPhoneFrame({ backdrop, agentLook, handlers: { ...frameHandlers,
-    phone: { ...frameHandlers.phone, onSheetClose() { if (frameHandlers.phone && frameHandlers.phone.onSheetClose) frameHandlers.phone.onSheetClose(); closed(); } } } }) : null;
+  const built = host || (phone ? createPhoneFrame({ backdrop: backdropOf(backdrop), agentLook, handlers: frameHandlers })
+    : createDesktopFrame({ backdrop: backdropOf(backdrop), handlers: frameHandlers, agentLook }));
+  const desk = "shell" in built ? null : built;
+  const pocket = "shell" in built ? built : null;
 
   /** Close, from the block's button or its Escape: off the drawer place, or the sheet back to its one line (which tells `closed`). */
   function close() {
-    if (pocket) { pocket.shell.sheet.close(); pocket.shell.sheet.grip.focus({ preventScroll: true }); return; }
-    if (desk) { focusBack(desk, opener); desk.setOverlay(null); }
+    if (pocket) {
+      if (shows(pocket, list.el)) pocket.shell.sheet.close(); else closed();
+      pocket.shell.sheet.grip.focus({ preventScroll: true });
+      return;
+    }
+    if (desk && shows(desk, list.el)) { focusBack(desk, opener); desk.setOverlay(null); }
     closed();
   }
 
   const list = createDayDecisions({ onClose: close, onOpenItem: (id) => on.onOpenItem(id), lookOf: agentLook });
+  // the sheet went down (its handle, a drag, Escape, or Close above): the caller hears it once, when it held this list
+  if (pocket) pocket.onSheetClose(() => { if (heldLast(pocket, list.el)) closed(); });
 
   /** @param {DayDecisionsModel} model */
   function set({ day }) {
     if (!day) {
       shown = false;
-      if (pocket) { if (pocket.shell.sheet.content()) pocket.shell.sheet.setPosition("collapsed"); } else if (desk) { focusBack(desk, opener); desk.setOverlay(null); }
+      if (!shows(built, list.el)) return;
+      if (pocket) pocket.shell.sheet.setPosition("collapsed"); else if (desk) { focusBack(desk, opener); desk.setOverlay(null); }
       return;
     }
     list.set({ state: day.state, day: day.day, reviews: day.reviews || [], delegated: day.delegated || [], delegatedTotal: day.delegatedTotal || 0 });
@@ -112,6 +125,5 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     }
   }
 
-  const frame = desk || pocket;
-  return { el: /** @type {NonNullable<typeof frame>} */ (frame).el, set, frame, list };
+  return { el: built.el, set, frame: built, list };
 }

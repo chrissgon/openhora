@@ -7,14 +7,17 @@
 // does the step, "Tour this part", Try again) goes to the caller's handlers: the screen copies nothing, opens no panel, starts no tour and reads nothing.
 // Closing gives the focus back to what opened the guide, or to the help tool. On the phone the world is lifted 118 px while the sheet stands at half, as
 // the s24-p board moves it (the frame's `lift`), so that Bruno and the Marketing tab stay above the agents' row and the sheet.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the guide stands in that frame's drawer place
+// or sheet, the frame's handlers stay the host's (its help tool and its lift included), and the screen takes away only the guide it put there.
 
 import { h } from "../dom.js";
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast } from "./frame.js";
 import { createGuide } from "../blocks/guide.js";
 
 /** @typedef {import("./frame.js").Backdrop} Backdrop */
 /** @typedef {import("./frame.js").LookOf} LookOf */
 /** @typedef {import("./frame.js").FrameHandlers} FrameHandlers */
+/** @typedef {import("./frame.js").Frame} Frame */
 /** @typedef {import("../blocks/guide-model.js").Part} Part */
 /** @typedef {import("../blocks/guide-model.js").Lane} Lane */
 /** @typedef {import("../blocks/guide.js").PartHandlers} PartHandlers */
@@ -45,10 +48,12 @@ const none = () => {};
 export const PHONE_LIFT = 118;
 
 /**
- * @param {{ layout: "desk" | "phone", backdrop: Backdrop, handlers?: SetupGuideHandlers, agentLook?: LookOf }} options
+ * `frame`, when given, is the host's frame the guide opens in (its layout is the frame's; `backdrop` and the frame's handlers are then not used, and the host
+ * wires its own help tool); without it the screen builds its own over `backdrop`.
+ * @param {{ layout?: "desk" | "phone", backdrop?: Backdrop, handlers?: SetupGuideHandlers, agentLook?: LookOf, frame?: Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
-  const desk = layout === "desk";
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
+  const desk = host ? !("shell" in host) : layout === "desk";
   const own = handlers.guide || {};
   /** @type {SetupScreenModel} */
   let model = { guide: null };
@@ -89,11 +94,11 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const phone = {
     ...handlers.phone,
     onHelp: () => { help(); if (handlers.phone && handlers.phone.onHelp) handlers.phone.onHelp(); },
-    onSheetClose: () => { close(); if (handlers.phone && handlers.phone.onSheetClose) handlers.phone.onSheetClose(); },
   };
   // the phone board draws no toast over the world while the sheet holds the guide
-  const frame = desk ? createDesktopFrame({ backdrop, handlers: { ...handlers, top }, agentLook })
-    : createPhoneFrame({ backdrop, parts: { toasts: false }, handlers: { ...handlers, phone }, agentLook, lift: PHONE_LIFT });
+  /** @type {Frame} */
+  const frame = host || (desk ? createDesktopFrame({ backdrop: backdropOf(backdrop), handlers: { ...handlers, top }, agentLook })
+    : createPhoneFrame({ backdrop: backdropOf(backdrop), parts: { toasts: false }, handlers: { ...handlers, phone }, agentLook, lift: PHONE_LIFT }));
 
   // the phone's sheet brings its own handle, so the guide is drawn as the drawer there too, never with the block's sheet handle beside the shell's
   const guide = createGuide({
@@ -102,22 +107,26 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     onClose: close,
   });
 
-  const el = h("div", { class: `wb-scr-24 is-${layout}` }, frame.el);
+  // the sheet went down (its handle, a drag, Escape): the guide closes and the caller hears it, when the sheet held the guide
+  if ("shell" in frame) frame.onSheetClose(() => { if (heldLast(frame, guide.el)) close(); });
+
+  const el = host ? host.el : h("div", { class: `wb-scr-24 is-${desk ? "desk" : "phone"}` }, frame.el);
 
   /** @param {SetupScreenModel} next */
   function set(next) {
     model = next;
     const g = model.guide;
     if (g) { last = g; guide.set(g); }
-    if (Boolean(g) !== open) {
-      open = Boolean(g);
-      if (g) {
+    // put in its place when it opens, and again if a hosting frame's place was given to another screen meanwhile; taken away only while it is there
+    if (Boolean(g) !== open || (g && !shows(frame, guide.el))) {
+      if (g && !open) {
         const active = /** @type {HTMLElement | null} */ (document.activeElement);
         opener = active && active !== document.body && !guide.el.contains(active) ? active : null;
       }
-      if ("setPanel" in frame) frame.setOverlay(g ? guide.el : null, "drawer");
+      open = Boolean(g);
+      if ("setPanel" in frame) { if (g) frame.setOverlay(guide.el, "drawer"); else if (shows(frame, guide.el)) frame.setOverlay(null); }
       else if (g) frame.shell.sheet.open({ el: guide.el, name: "Setup guide", kind: "panel" });
-      else frame.shell.sheet.close();
+      else if (shows(frame, guide.el)) frame.shell.sheet.close();
     }
     if (g && model.focus && g.at) guide.focusTour(g.at);
   }

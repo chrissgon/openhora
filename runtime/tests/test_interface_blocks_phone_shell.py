@@ -422,7 +422,7 @@ STATES = [
     "ub-19/spend-limit", "ub-19/follow", "ub-19/toast", "ub-19/line", "ub-19/line-still", "ub-19/line-focus", "ub-19/zoom", "ub-19/narrow", "ub-19/collapsed",
     "ub-19/inbox-full", "ub-19/list", "ub-19/dragging", "ub-19/card-full", "ub-19/meters-half", "ub-19/feed-half", "ub-19/agent-half", "ub-19/city",
     "ub-19/projects", "ub-19/next", "ub-19/tracked", "ub-19/lan-card", "ub-19/inbox-empty", "ub-19/gate-ended", "ub-19/unreachable", "ub-19/keyboard",
-    "ub-19/inbox-loading", "ub-19/not-accepted", "ub-19/replay", "ub-19/gate", "ub-19/landscape",
+    "ub-19/inbox-loading", "ub-19/not-accepted", "ub-19/replay", "ub-19/gate", "ub-19/landscape", "ub-19/inbox-hosted",
 ]
 
 # the region each frame's sheet carries and its handle's name, as the boards draw them
@@ -431,6 +431,7 @@ REGIONS = {
     "ub-19/card-full": ("Decision of Bruno, full", "full"), "ub-19/meters-half": ("Spend today, half", "half"), "ub-19/feed-half": ("Feed, half", "half"),
     "ub-19/agent-half": ("Ada, agent drawer, half", "half"), "ub-19/keyboard": ("Ada, agent drawer, Chat, full", "full"), "ub-19/replay": ("Replay, one line", "collapsed"),
     "ub-19/inbox-empty": ("Waiting for you, full", "full"), "ub-19/inbox-loading": ("Waiting for you, full", "full"), "ub-19/lan-card": ("Decision of Bruno, full", "full"),
+    "ub-19/inbox-hosted": ("Waiting for you, full", "full"),
 }
 INBOX = {"ub-19/tracked": "Waiting for you, 5 decisions", "ub-19/inbox-empty": "Waiting for you, nothing waits", "ub-19/inbox-loading": "Waiting for you, loading",
          "ub-19/bar-nothing-waits": "Waiting for you, nothing waits", "ub-19/bar-inbox-loading": "Waiting for you, loading", "ub-19/collapsed": "Waiting for you, 4 decisions"}
@@ -488,6 +489,10 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
         assert cells["ub-19/gate"]["phone"] == "wb-blk wb-blk-phone wb-blk-pgate" and cells["ub-19/gate-ended"]["phone"] == "wb-blk wb-blk-phone wb-blk-pgate"
         # the inbox at full is UB-02's drawer itself, its first decision expanded with "Approve this content"
         assert "Approve this content" in cells["ub-19/inbox-full"]["text"] and "Nothing waits for you." in cells["ub-19/inbox-empty"]["text"]
+        # the live page's inbox: the decision card it hosts stands in the expanded slot, and the drawer draws no answer button of its own there (H-1)
+        hosted = cells["ub-19/inbox-hosted"]
+        assert "UB-15 · the decision card of the expanded decision" in hosted["text"] and "Approve this content" not in hosted["text"]
+        assert "Which plans go on the pricing page?" in hosted["text"], "the other decisions stay rows"
         # the parts other blocks build are labelled slots, and the board's open question shows as one
         assert cells["ub-19/narrow"]["text"].startswith("NEEDS-USER: what the icon bar keeps below 344 px (phone OPEN-26)")
         assert cells["ub-19/card-full"]["slots"] >= 1 and cells["ub-19/list"]["slots"] >= 1

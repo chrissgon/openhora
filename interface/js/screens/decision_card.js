@@ -4,8 +4,10 @@
 // list, the rail, the world controls and the feed stay as the building view draws them. On the phone the same card opens in the shell's bottom sheet at
 // full, which stops under the icon bar. The screen composes the frame and the card and adds nothing of its own: the card's data comes in through `set`, and
 // what the person does goes out through the handlers (Close, Back, the answer words, the agent's link); the screen sends nothing.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the card stands in that frame's drawer place or
+// sheet, the frame's handlers stay the host's, and the screen takes away only the card it put there.
 
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast } from "./frame.js";
 import { createDecisionCard } from "../blocks/decision-card.js";
 import { cardName } from "../blocks/decision-card-model.js";
 
@@ -14,6 +16,7 @@ import { cardName } from "../blocks/decision-card-model.js";
  * @typedef {import("./frame.js").Layout} Layout
  * @typedef {import("./frame.js").LookOf} LookOf
  * @typedef {import("./frame.js").FrameHandlers} FrameHandlers
+ * @typedef {import("./frame.js").Frame} Frame
  * @typedef {import("../blocks/decision-card.js").CardModel} CardModel
  * @typedef {import("../blocks/decision-card.js").CardHandlers} CardHandlers
  */
@@ -32,10 +35,12 @@ import { cardName } from "../blocks/decision-card-model.js";
 const none = () => {};
 
 /**
- * @param {{ layout: Layout, backdrop: Backdrop, handlers?: DecisionCardHandlers, agentLook?: LookOf }} options
+ * `frame`, when given, is the host's frame the card opens in (its layout is the frame's; `backdrop` and `handlers.frame` are then not used); without it the
+ * screen builds its own over `backdrop`.
+ * @param {{ layout?: Layout, backdrop?: Backdrop, handlers?: DecisionCardHandlers, agentLook?: LookOf, frame?: Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
-  const phone = layout === "phone";
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
+  const phone = host ? "shell" in host : layout === "phone";
   const frameHandlers = handlers.frame || {};
   const own = handlers.card || {};
   /** Whether the card is open in the drawer or the sheet. */
@@ -55,11 +60,12 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     if (!quiet) (own.onClose || none)();
   }
 
-  const mobile = phone ? createPhoneFrame({ backdrop, agentLook, handlers: { ...frameHandlers, phone: { ...frameHandlers.phone, onSheetClose() {
-    closed();
-    if (frameHandlers.phone && frameHandlers.phone.onSheetClose) frameHandlers.phone.onSheetClose();
-  } } } }) : null;
-  const desk = phone ? null : createDesktopFrame({ backdrop, agentLook, handlers: frameHandlers });
+  const built = host || (phone ? createPhoneFrame({ backdrop: backdropOf(backdrop), agentLook, handlers: frameHandlers })
+    : createDesktopFrame({ backdrop: backdropOf(backdrop), agentLook, handlers: frameHandlers }));
+  const mobile = "shell" in built ? built : null;
+  const desk = "shell" in built ? null : built;
+  // the sheet went down (its handle, a drag, Escape, or Close below): the caller hears it once, when it held this card
+  if (mobile) mobile.onSheetClose(() => { if (heldLast(mobile, card.el)) closed(); });
 
   const card = createDecisionCard({
     onBack: none, onAnswer: none, onStale: none, agentHref: () => "#", ...own, agentLook: own.agentLook || agentLook,
@@ -68,8 +74,8 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
 
   function hide() {
     if (!open) return;
-    if (mobile) mobile.shell.sheet.close();   // the sheet's onSheetClose tells the caller
-    if (desk) {
+    if (mobile && shows(mobile, card.el)) mobile.shell.sheet.close();   // the sheet's hook tells the caller
+    if (desk && shows(desk, card.el)) {
       // the focus was in the card, or nowhere: it goes back to what opened the card (the toast's Answer, a row of the list), never to the page's body
       const active = /** @type {HTMLElement | null} */ (document.activeElement);
       const lost = !active || active === document.body || card.el.contains(active);
@@ -85,18 +91,19 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   function show(model) {
     card.set({ ...model, phone });
     const name = cardName(model.kind, model.agent.name, model.projectName);
-    if (!open) {
-      open = true;
-      if (desk) {
+    // put in the drawer place when it opens, and again if a hosting frame's drawer place was given to another screen meanwhile
+    if (desk && (!open || !shows(desk, card.el))) {
+      if (!open) {
         const active = /** @type {HTMLElement | null} */ (document.activeElement);
         opener = active && active !== document.body ? active : null;
-        desk.setOverlay(card.el, "drawer");
       }
+      desk.setOverlay(card.el, "drawer");
     }
+    open = true;
     // the sheet's region carries the card's name: opened again when another decision comes into the open card (after Next decision), so the name follows it
-    if (mobile && name !== sheetName) {
+    if (mobile && (name !== sheetName || !shows(mobile, card.el))) {
       const sheet = mobile.shell.sheet;
-      const at = sheetName ? sheet.position() : "collapsed";   // where the person left the open card, kept for the next one
+      const at = sheetName && shows(mobile, card.el) ? sheet.position() : "collapsed";   // where the person left the open card, kept for the next one
       sheetName = name;
       sheet.open({ el: card.el, name, kind: "card" });
       if (at !== "collapsed" && sheet.position() !== at) sheet.setPosition(at);
@@ -112,6 +119,5 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     try { hide(); } finally { quiet = false; }
   }
 
-  const frame = mobile || /** @type {ReturnType<typeof createDesktopFrame>} */ (desk);
-  return { el: frame.el, set, frame, card };
+  return { el: built.el, set, frame: built, card };
 }

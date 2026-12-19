@@ -5,8 +5,10 @@
 // and the agents' row. The screen composes the frame and the block and draws the model it is given; it answers, approves and fetches nothing.
 // Close (and Escape when the view was not opened from another drawer content) closes the view where it stands: the drawer leaves the computer frame, the sheet
 // goes back to its one line on the phone; then `onClose` tells the caller, which goes back to the building (SCREEN-3, or SCREEN-26 on the phone).
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the view stands in that frame's drawer place
+// or sheet, the frame's handlers and classes stay the host's, and the screen takes away only the view it put there.
 
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast } from "./frame.js";
 import { createChainView } from "../blocks/chain-view.js";
 
 /**
@@ -15,6 +17,7 @@ import { createChainView } from "../blocks/chain-view.js";
  * @typedef {import("./frame.js").Backdrop} Backdrop
  * @typedef {import("./frame.js").LookOf} LookOf
  * @typedef {import("./frame.js").FrameHandlers} FrameHandlers
+ * @typedef {import("./frame.js").Frame} Frame
  */
 
 /**
@@ -67,10 +70,11 @@ function openerIn(frame) {
 
 /**
  * Build SCREEN-9 in one layout. The frame's parts are the board's: on the computer every part of the chrome, the bottom panel closed; on the phone the shell
- * with the follow bar, the agents' row and the feed's line, and no toast (the phone boards draw none).
- * @param {{ layout: "desk" | "phone", backdrop: Backdrop, handlers?: ScreenHandlers, agentLook?: LookOf }} options
+ * with the follow bar, the agents' row and the feed's line, and no toast (the phone boards draw none). `frame`, when given, is the host's frame the view
+ * opens in (its layout is the frame's; `backdrop` and the frame's handlers are then not used).
+ * @param {{ layout?: "desk" | "phone", backdrop?: Backdrop, handlers?: ScreenHandlers, agentLook?: LookOf, frame?: Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   /** @type {ChainHandlers} */
   const chainOn = { onClose: none, onBack: none, onRetry: none, agentHref: nowhere, pathHref: nowhere, ...handlers.chain };
   let shown = false;
@@ -88,52 +92,50 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
 
   /**
    * The screen's set: the view draws the model; an open model opens the view once (a later set redraws it where it stands), a closed one closes it without
-   * calling onClose.
+   * calling onClose. An open view whose place a hosting frame gave to another screen meanwhile is put back.
    * @param {() => void} show
    * @param {() => void} hide
+   * @param {() => boolean} held whether the view stands in its place now
    */
-  function setter(show, hide) {
+  function setter(show, hide, held) {
     /** @param {ChainAuditModel} model */
     return function set({ open = true, state = "ready", ...rest }) {
       view.set({ state, ...rest });
-      if (open && !shown) { shown = true; show(); }
+      if (open && (!shown || !held())) { shown = true; show(); }
       if (!open && shown) { shown = false; hide(); }
     };
   }
 
-  if (layout === "phone") {
-    const phoneOn = handlers.phone || {};
-    const frame = createPhoneFrame({
-      backdrop, agentLook, parts: { toasts: false },
-      handlers: { ...handlers, phone: { ...phoneOn, onSheetClose() {
-        if (phoneOn.onSheetClose) phoneOn.onSheetClose();
-        if (!shown) return;
-        shown = false;
-        chainOn.onClose();
-      } } },
+  if (host ? "shell" in host : layout === "phone") {
+    const frame = host && "shell" in host ? host : createPhoneFrame({ backdrop: backdropOf(backdrop), agentLook, parts: { toasts: false }, handlers });
+    if (!host) frame.el.classList.add("wb-scr-09");
+    // the sheet going down, however it comes (Close, its handle, a drag, Escape), tells the caller once, when it held this view
+    frame.onSheetClose(() => {
+      if (!shown || !heldLast(frame, view.el)) return;
+      shown = false;
+      chainOn.onClose();
     });
-    frame.el.classList.add("wb-scr-09");
     const show = () => frame.shell.sheet.open({ el: view.el, name: SHEET_NAME, kind: "list" });
-    const hide = () => frame.shell.sheet.close();
+    const hide = () => { if (shows(frame, view.el)) frame.shell.sheet.close(); };
     // Close brings the sheet down and puts the focus on its handle; the sheet's close, however it comes (Close, its handle, a drag, Escape), reaches
     // onSheetClose above, which tells the caller once
     close = () => {
-      if (shown) hide(); else chainOn.onClose();
+      if (shown && shows(frame, view.el)) hide(); else { shown = false; chainOn.onClose(); }
       frame.shell.sheet.grip.focus({ preventScroll: true });
     };
-    return { el: frame.el, frame, view, set: setter(show, hide) };
+    return { el: frame.el, frame, view, set: setter(show, hide, () => shows(frame, view.el)) };
   }
 
-  const frame = createDesktopFrame({ backdrop, agentLook, handlers });
-  frame.el.classList.add("wb-scr-09");
+  const frame = host && !("shell" in host) ? host : createDesktopFrame({ backdrop: backdropOf(backdrop), agentLook, handlers });
+  if (!host) frame.el.classList.add("wb-scr-09");
   /** @type {HTMLElement | null} */
   let opener = null;
   const show = () => { opener = openerIn(frame); frame.setOverlay(view.el, "drawer"); };
-  const hide = () => { focusBack(frame, opener); frame.setOverlay(null); };
+  const hide = () => { if (!shows(frame, view.el)) return; focusBack(frame, opener); frame.setOverlay(null); };
   close = () => {
     shown = false;
     hide();
     chainOn.onClose();
   };
-  return { el: frame.el, frame, view, set: setter(show, hide) };
+  return { el: frame.el, frame, view, set: setter(show, hide, () => shows(frame, view.el)) };
 }

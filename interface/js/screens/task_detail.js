@@ -6,8 +6,10 @@
 // phone) takes the detail off the screen and tells the caller.
 // The chrome's own data goes in through the frame's blocks (`frame.top.set(...)`); while the detail is open on a computer the caller gives the toasts
 // `shifted: true`, so that the stack stands left of the drawer as the board draws it.
+// Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the detail stands in that frame's drawer place
+// or sheet, the frame's handlers stay the host's, and the screen takes away only the detail it put there.
 
-import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast } from "./frame.js";
 import { createTaskDetail } from "../blocks/task-detail.js";
 import { createRequestDetail } from "../blocks/request-detail.js";
 
@@ -75,12 +77,15 @@ export function sheetName(view) {
 }
 
 /**
- * @param {{ layout: import("./frame.js").Layout, backdrop: import("./frame.js").Backdrop, handlers?: ScreenHandlers, agentLook?: import("./frame.js").LookOf }} options
+ * `frame`, when given, is the host's frame the detail opens in (its layout is the frame's; `backdrop` and the frame's handlers are then not used); without it
+ * the screen builds its own over `backdrop`.
+ * @param {{ layout?: import("./frame.js").Layout, backdrop?: import("./frame.js").Backdrop, handlers?: ScreenHandlers, agentLook?: import("./frame.js").LookOf,
+ *   frame?: import("./frame.js").Frame }} options
  */
-export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   const { detail: given = {}, ...frameHandlers } = handlers;
   const on = { onClose: none, onBack: none, onRetry: none, onCopy: none, ...given };
-  const phone = layout === "phone";
+  const phone = host ? "shell" in host : layout === "phone";
   /** @type {"task" | "request" | null} */
   let shown = null;
   /** @type {HTMLElement | null} */
@@ -93,26 +98,37 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     on.onClose();
   }
 
-  const desk = phone ? null : createDesktopFrame({ backdrop, handlers: frameHandlers, agentLook });
-  const pocket = phone ? createPhoneFrame({ backdrop, agentLook, handlers: { ...frameHandlers,
-    phone: { ...frameHandlers.phone, onSheetClose() { if (frameHandlers.phone && frameHandlers.phone.onSheetClose) frameHandlers.phone.onSheetClose(); closed(); } } } }) : null;
+  const built = host || (phone ? createPhoneFrame({ backdrop: backdropOf(backdrop), agentLook, handlers: frameHandlers })
+    : createDesktopFrame({ backdrop: backdropOf(backdrop), handlers: frameHandlers, agentLook }));
+  const desk = "shell" in built ? null : built;
+  const pocket = "shell" in built ? built : null;
+
+  /** The detail's element in the drawer place or the sheet now, if this screen put it there. */
+  const mine = () => [task.el, request.el].find((el) => shows(built, el)) || null;
 
   /** Close, from the block's button or its Escape: off the drawer place, or the sheet back to its one line (which tells `closed`). */
   function close() {
-    if (pocket) { pocket.shell.sheet.close(); pocket.shell.sheet.grip.focus({ preventScroll: true }); return; }
-    if (desk) { focusBack(desk, opener); desk.setOverlay(null); }
+    if (pocket) {
+      if (mine()) pocket.shell.sheet.close(); else closed();
+      pocket.shell.sheet.grip.focus({ preventScroll: true });
+      return;
+    }
+    if (desk && mine()) { focusBack(desk, opener); desk.setOverlay(null); }
     closed();
   }
 
   const task = createTaskDetail({ onClose: close, onBack: () => on.onBack(), onRetry: (id) => on.onRetry(id), onCopy: (command) => on.onCopy(command) });
   const request = createRequestDetail({ onClose: close, onBack: () => on.onBack(), stepHref: on.stepHref || (() => "#"), decisionsHref: on.decisionsHref || "#",
     messagesHref: on.messagesHref || "#", lookOf: agentLook });
+  // the sheet went down (its handle, a drag, Escape, or Close above): the caller hears it once, when it held this detail
+  if (pocket) pocket.onSheetClose(() => { if (heldLast(pocket, task.el) || heldLast(pocket, request.el)) closed(); });
 
   /** @param {TaskDetailModel} model */
   function set({ detail }) {
     if (!detail) {
       shown = null;
-      if (pocket) { if (pocket.shell.sheet.content()) pocket.shell.sheet.setPosition("collapsed"); } else if (desk) { focusBack(desk, opener); desk.setOverlay(null); }
+      if (!mine()) return;
+      if (pocket) pocket.shell.sheet.setPosition("collapsed"); else if (desk) { focusBack(desk, opener); desk.setOverlay(null); }
       return;
     }
     if (detail.kind === "task") {
@@ -132,6 +148,5 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     }
   }
 
-  const frame = desk || pocket;
-  return { el: /** @type {NonNullable<typeof frame>} */ (frame).el, set, frame, task, request };
+  return { el: built.el, set, frame: built, task, request };
 }

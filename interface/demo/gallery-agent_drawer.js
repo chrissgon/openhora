@@ -124,7 +124,12 @@ const MODELS = [
   { id: "example-model-c", band: "needs a test", cost: "$0.01" },
 ];
 const MODEL = { fixed: "example-model-a", chosen: "example-model-a", models: MODELS };
-const MODEL_CONSENT = { fixed: "example-model-a", chosen: "example-model-c", models: MODELS, consent: { model: "example-model-c", command: "openhora give-consent ada --model example-model-c" } };
+// the warning is the service's own text (runtime/autonomy.py, CONSENT_WARNING), which the block draws as it is given
+const CONSENT_WARNING = "Each run of this agent on its fixed model, of a skill not proven on that model by the lab's evidence or your own tests, will be recorded as " +
+  "autonomy by consent, including a run that a milestone later holds for your review. In this mode those runs' reviews are released without you; skills proven on " +
+  "the model are released by the mode as for any proven model.";
+const MODEL_CONSENT = { fixed: "example-model-a", chosen: "example-model-c", models: MODELS,
+  consent: { model: "example-model-c", command: "openhora give-consent ada --model example-model-c", warning: CONSENT_WARNING, button: true } };
 const MODEL_AUTO = { fixed: "auto", chosen: "auto", models: MODELS };
 const CHAINS = { holders: "The terminal, the page and 1 messaging sender profile", project: "Northwind site" };
 const AUTONOMY = {
