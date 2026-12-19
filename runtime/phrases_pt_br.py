@@ -69,7 +69,7 @@ TABLE = {
     "LABEL_SAVE_GOOGLE": "Salvar no Google Drive",
     "LABEL_SAVE_MICROSOFT": "Salvar no OneDrive",
     "LABEL_DISCARD": "Descartar",
-    "EFFECT_LABEL": "Aprovar este conteúdo exato",
+    "EFFECT_LABEL": "Aprovar este conteúdo",
     "PAGE_LABEL": "Abrir a página",
     "CUT": "(continua na página)",
     "WHOLE": "(o texto inteiro segue como documento)",
