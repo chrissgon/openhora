@@ -197,6 +197,8 @@
 
 
 /* --- SCREEN-19 Control room, Costs tab --- */
+.wb-scr-19-body { display: flex; flex-direction: column; min-width: 0; }
+.wb-scr-19-meters { display: flex; flex-direction: column; min-width: 0; }
 
 
 /* --- SCREEN-20 Control room, Connections tab --- */
