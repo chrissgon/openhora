@@ -98,6 +98,7 @@ export function mount(first) {
     dispose() {
       alive = false;
       holds.release();
+      frame.destroy();     // the frame's listeners leave the document with it (the page builds a new frame per base)
     },
   };
 }

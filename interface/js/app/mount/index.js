@@ -71,14 +71,14 @@ import * as tour from "./tour.js";
 /**
  * The context a mount is given, built again on every draw. `go(hash)` opens a route (a pushed entry); `replace(hash)` opens it in place of the current
  * one; `close()` closes the open overlay to its parent route by the rule of `layers.js` (Back when the trail says the parent is the entry before, else a
- * replace); `reload()` asks one reload of every read (`reads.reload`); `can(op, kind)` answers from the route's project's permissions. `frame` is the
+ * replace), and `close(hash)` goes back to `hash` (the layer's opener) by the same rule; `reload()` asks one reload of every read (`reads.reload`); `can(op, kind)` answers from the route's project's permissions. `frame` is the
  * base's frame (null before the base is built, and for a base itself); `handlers` are the frame's handlers the shell wires (a base passes them to its
  * screen); `chrome` the chrome's models (`models/chrome.js`; their loading forms before the project list answered); `panel` the bottom panel's model from the feed part;
  * `projects` the projects of the last list that answered; `address` the address the page was opened on (`host:port`), which the phone's notice names.
  * @typedef {{
  *   route: Route, layout: Layout, reads: Reads, api: Api, prefs: Prefs, service: ServiceState, chrome: ChromeModel, panel: PanelModel,
  *   projects: ProjectEntry[], address: string, frame: Frame | null, handlers: FrameHandlers, agentLook: LookOf | undefined,
- *   go: (hash: string) => void, replace: (hash: string) => void, close: () => void, reload: () => void, can: (op: string, kind?: string) => boolean,
+ *   go: (hash: string) => void, replace: (hash: string) => void, close: (to?: string) => void, reload: () => void, can: (op: string, kind?: string) => boolean,
  * }} MountContext
  */
 

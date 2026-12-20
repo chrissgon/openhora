@@ -154,5 +154,6 @@ export function mount(first) {
     screen.set(model);
   }
 
-  return { el: screen.el, frame: screen.frame, update, dispose() { held.release(); } };
+  // disposed, the frame's listeners leave the document with it (the page builds a new frame per base)
+  return { el: screen.el, frame: screen.frame, update, dispose() { held.release(); screen.frame.destroy(); } };
 }

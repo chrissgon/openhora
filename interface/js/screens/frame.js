@@ -7,6 +7,8 @@
 // the same overlay slot over the column.
 // A frame reaches no service and stores nothing but, on a phone frame that wires its icon bar (`opens`), which of the drawer and the meters stands open: its
 // data is given to the blocks it returns, by the screen that made it. The world is the caller's backdrop.
+// A frame's `destroy()` takes off the document every listener its blocks put there, and aborts its `signal`, which a screen hosted in it gives the
+// listeners and observers it adds outside the frame's own nodes: the page builds a new frame for each base and drops the old one, which nothing then holds.
 
 import { h } from "../dom.js";
 import { createTopBar } from "../blocks/topbar.js";
@@ -150,7 +152,15 @@ export function createDesktopFrame({ backdrop, parts = {}, handlers = {}, agentL
     el.classList.toggle("is-panel-hidden", view === "hidden");
   }
 
-  return { el, world, top, follow, list, rail, toasts, controls, panel, overlay: overlay.el, setOverlay: overlay.set, setPanel };
+  const life = new AbortController();
+  /** Take the frame's listeners off the document (the top bar's and the follow bar's, and every one given `signal`). */
+  function destroy() {
+    if (top) top.destroy();
+    if (follow) follow.destroy();
+    life.abort();
+  }
+
+  return { el, world, top, follow, list, rail, toasts, controls, panel, overlay: overlay.el, setOverlay: overlay.set, setPanel, signal: life.signal, destroy };
 }
 
 /**
@@ -349,8 +359,17 @@ export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLoo
     return () => { closeHooks.delete(hook); };
   }
 
+  const life = new AbortController();
+  /** Take the frame's listeners off the document (the icon bar's and the follow bar's, and every one given `signal`). */
+  function destroy() {
+    shell.bar.destroy();
+    if (follow) follow.destroy();
+    closeHooks.clear();
+    life.abort();
+  }
+
   return { el, world, shell, follow, list, rail, toasts, panel, overlay: overlay.el, setOverlay: overlay.set, setPhone, showFollow, open, opened: () => opened, meters,
-    onSheetClose };
+    onSheetClose, signal: life.signal, destroy };
 }
 
 /**

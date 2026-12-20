@@ -121,11 +121,12 @@ export function createPhoneBar({ onHelp, onSettings, onFit, onNext, onChoose, on
     stops[(at + (event.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
   });
   name.addEventListener("click", () => { if (opened) closeList(false); else openList(); });
-  // a click outside the list and the name closes it, as the computer's top bar closes its popovers
+  // a click outside the list and the name closes it, as the computer's top bar closes its popovers; `destroy` takes this listener off the document
+  const listening = new AbortController();
   if (outsideClose) document.addEventListener("click", (event) => {
     const target = /** @type {Node | null} */ (event.target);
     if (opened && !pop.contains(target) && !name.contains(target)) closeList(false);
-  });
+  }, { signal: listening.signal });
   add.addEventListener("click", () => onAdd());
   leave.addEventListener("click", () => onLeave());
 
@@ -156,5 +157,6 @@ export function createPhoneBar({ onHelp, onSettings, onFit, onNext, onChoose, on
     if (opened) mark();
   }
 
-  return { el, set, openList, closeList: () => closeList(false), isListOpen: () => opened, buttons: { help, settings, fit, next, name, list, feed, inbox: inbox.el }, list: pop };
+  return { el, set, openList, closeList: () => closeList(false), isListOpen: () => opened, buttons: { help, settings, fit, next, name, list, feed, inbox: inbox.el }, list: pop,
+    destroy: () => listening.abort() };
 }

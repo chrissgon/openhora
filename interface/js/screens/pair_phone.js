@@ -86,6 +86,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     const watch = new ResizeObserver(() => measure());
     watch.observe(root);
     watch.observe(dim);
+    if (frame.signal) frame.signal.addEventListener("abort", () => watch.disconnect());   // let go with the frame
   }
 
   let shown = false;

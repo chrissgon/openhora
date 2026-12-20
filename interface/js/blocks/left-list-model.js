@@ -48,14 +48,17 @@ export function stateWord(state) {
 }
 
 /**
- * A counter's accessible name and tooltip: "7 rooms", "1 working", or "rooms, loading" while its count is not read.
+ * A counter's accessible name and tooltip: "7 rooms", "1 working", "rooms, loading" while its count is not read, or "rooms, no project chosen" while no
+ * project is chosen yet (`chosen` false: the city before any building was opened, decisions REQ-45).
  * @param {"rooms" | "agents" | "working"} key
  * @param {number | null | undefined} count
+ * @param {boolean} [chosen]
  * @returns {string}
  */
-export function counterName(key, count) {
+export function counterName(key, count, chosen = true) {
   const counter = COUNTERS.find((c) => c.key === key);
   if (!counter) throw new Error(`no counter ${key}`);
+  if (!chosen) return `${counter.many}, no project chosen`;
   if (count === null || count === undefined) return `${counter.many}, loading`;
   return `${count} ${count === 1 ? counter.one : counter.many}`;
 }

@@ -336,7 +336,7 @@ console.log(JSON.stringify({ during, last, updates, after: r.jobs().length, orde
 
 
 @needs_node
-def test_a_failed_read_keeps_the_last_answer_and_only_a_lost_connection_or_a_refusal_fails_the_reload(tmp_path):
+def test_a_failed_read_keeps_the_last_answer_and_only_a_lost_connection_or_a_failure_of_the_service_fails_the_reload(tmp_path):
     out = run_node(tmp_path, r"""
 const s = service();
 s.projects = [{ id: P, name: "North", config: { accepted: true } }];
@@ -351,7 +351,13 @@ s.answers[path] = { status: 412, body: { error: "not_configured", message: "The 
 out.notAccepted = { ok: await r.reload("safety"), state: status.state(), kept: JSON.stringify(status.value) === JSON.stringify(first) };
 s.answers[path] = { status: 404, body: { error: "not_found", message: "no such route" } };
 out.missing = { ok: await r.reload("safety"), word: status.state().error.word };
+s.answers[path] = { status: 400, body: { error: "usage", message: "no such agent" } };
+out.usage = { ok: await r.reload("safety"), word: status.state().error.word, failure: r.failure() };
 s.answers[path] = { status: 409, body: { error: "refused", message: "busy reading" } };
+out.conflict = { ok: await r.reload("safety"), word: status.state().error.word, failure: r.failure() };
+s.answers[path] = { status: 429, body: { error: "busy", message: "too many" } };
+out.busy = { ok: await r.reload("safety"), word: status.state().error.word };
+s.answers[path] = { status: 500, body: { error: "internal", message: "it broke" } };
 out.refused = { ok: await r.reload("safety"), word: status.state().error.word, failure: r.failure() };
 s.down = true;
 out.down = { ok: await r.reload("safety"), failure: r.failure(), kept: JSON.stringify(status.value) === JSON.stringify(first) };
@@ -364,7 +370,11 @@ console.log(JSON.stringify(out));
     assert na["ok"] is True and na["kept"] is True, "a 412 is a state the page draws: the reload is done and the last answer stays"
     assert na["state"]["error"] == {"status": 412, "word": "not_configured", "message": "The configuration is not accepted.", "next": "openhora accept-config"}
     assert out["missing"] == {"ok": True, "word": "not_found"}, "a read an older service lacks draws its not-available state"
-    assert out["refused"] == {"ok": False, "word": "refused", "failure": None}, "any other refusal fails the reload; the service was reached"
+    assert out["usage"] == {"ok": True, "word": "usage", "failure": None}, \
+        "a 400 (an agent the configuration no longer holds) is an answer the page draws: one refused read does not fail the whole reload (B5)"
+    assert out["conflict"] == {"ok": True, "word": "refused", "failure": None}, "a 409 too: reading again only repeats it"
+    assert out["busy"] == {"ok": False, "word": "busy"}, "a 429 fails the reload: a later read may pass"
+    assert out["refused"] == {"ok": False, "word": "internal", "failure": None}, "a failure of the service fails the reload; the service was reached"
     assert out["down"]["ok"] is False and out["down"]["kept"] is True
     assert out["down"]["failure"]["status"] == 0 and out["down"]["failure"]["word"] == "network", "the band reads that the service could not be reached"
     assert out["back"] == {"ok": True, "failure": None, "state": {"value": {"requests": []}, "error": None, "loaded": True}}

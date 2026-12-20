@@ -74,5 +74,6 @@ export function mount(first) {
     if (screen.frame && noticeKey !== drawnNotice) { drawnNotice = noticeKey; screen.frame.shell.setNotice(made.notice); }
   }
 
-  return { el: screen.el, frame: screen.frame, update, dispose() { held.release(); } };
+  // disposed, the frame's listeners leave the document with it (the page builds a new frame per base)
+  return { el: screen.el, frame: screen.frame, update, dispose() { held.release(); if (screen.frame) screen.frame.destroy(); } };
 }

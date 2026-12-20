@@ -181,10 +181,13 @@ export function mount(first) {
     ctx.close();
   }
 
-  /** "Back to <opener>": the opener's route. @param {string} hash */
+  /**
+   * "Back to <opener>": the opener's route, reached by the close rule (Back when the entry before is the opener, else a replace), so that the browser's
+   * Back never reopens the panel just left. @param {string} hash
+   */
   function goBack(hash) {
     if (escaping) handled = true;
-    ctx.go(hash);
+    ctx.close(hash);
   }
 
   /** The Escape key, seen before the panel's own listener: what it causes is settled once the shell has seen it too. @param {KeyboardEvent} event */

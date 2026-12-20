@@ -365,6 +365,35 @@ console.log(JSON.stringify({ same, redrawn: m.el.querySelector(".wb-scr-03-art")
 
 
 @needs_node
+def test_a_change_of_the_chrome_alone_keeps_the_open_popover_and_the_worlds_nodes(tmp_path):
+    out = node(tmp_path, r"""
+import { mount } from "@JS@/app/mount/building.js";
+const P = FIX.projects.projects[0].id;
+const m = mount(ctxOf(`#/p/${P}`));
+m.update(ctxOf(`#/p/${P}`));
+const settings = m.el.querySelector('.wb-scr-top [aria-label="Settings"]');
+settings.click();
+const opened = settings.attrs["aria-expanded"];
+const figure = all(m.el, "[data-agent]")[0];
+const tab = all(m.el, "[data-room]")[0];
+// a choice in the settings popover: the shell draws again with the chrome's top bar changed, and nothing else
+const next = ctxOf(`#/p/${P}`);
+next.chrome = { ...next.chrome, top: { ...next.chrome.top, settings: { ...next.chrome.top.settings, mode: "dark" } } };
+m.update(next);
+const kept = { popover: settings.attrs["aria-expanded"], figure: all(m.el, "[data-agent]")[0] === figure, tab: all(m.el, "[data-room]")[0] === tab };
+// the world changed: it is drawn again, and the popover still stands open
+STATES[`${P}|pending`] = answered({ pending: [] });
+m.update(next);
+const world = { popover: settings.attrs["aria-expanded"], figure: all(m.el, "[data-agent]")[0] !== figure };
+console.log(JSON.stringify({ opened, kept, world }));
+""")
+    assert out["opened"] == "true"
+    assert out["kept"] == {"popover": "true", "figure": True, "tab": True}, \
+        "a change of the chrome alone neither closes the popover the person opened nor rebuilds the world's tabs and figures under the focus (B1)"
+    assert out["world"] == {"popover": "true", "figure": True}, "a change of the world redraws the world alone"
+
+
+@needs_node
 def test_the_shell_draws_a_building_route_through_the_mount(tmp_path):
     out = run_node(tmp_path, SHELL.replace("__FIX__", json.dumps({n: fixture(n) for n in ("projects", "versions", "status", "agents", "pending", "costs")}))
                    .replace("__START__", json.dumps(f"#/p/{PID}")) + r"""

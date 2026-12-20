@@ -160,6 +160,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   /** @param {CostsModel["runs"]} runs */
   function runsSection(runs) {
     if (!dates || runs.today !== datesDay) {   // the field is given today when it is made: a new day makes a new field
+      if (dates) dates.destroy();              // the field it replaces takes its document listener with it
       datesDay = runs.today;
       dates = createDateRange({ id: `${prefix}-dates`, today: runs.today, onApply: handlers.onDates || none, phone });
     }
@@ -219,12 +220,18 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
    * @param {CostsModel | null} model
    */
   function set(model) {
-    if (!model) { room.close(); return; }
+    if (!model) { close(); return; }
     keepFocus(panel.el, () => panel.set({ title: "Control room", name: "Control room, Costs", under: tabs.el, body: [tabs.panel(liveSection(model.live),
       runsSection(model.runs), summarySection(model.summary), daysSection(model.days), totalsSection(model.totals), capsSection(model.caps))] }));
     room.show(panel.el);
   }
 
+  /** Close the room, and drop the Dates field with its document listener (the next draw makes a new one). */
+  function close() {
+    room.close();
+    if (dates) { dates.destroy(); dates = null; }
+  }
+
   const frame = room.frame;
-  return { el: frame.el, set, frame, panel, close: room.close };
+  return { el: frame.el, set, frame, panel, close };
 }

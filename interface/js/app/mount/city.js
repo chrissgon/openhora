@@ -95,6 +95,7 @@ export function mount(first) {
     if (list) list.release();
     for (const handle of agents.values()) handle.release();
     agents.clear();
+    screen.frame.destroy();     // the frame's listeners leave the document with it (the page builds a new frame per base)
   }
 
   return { el: screen.el, frame: screen.frame, update, dispose };
