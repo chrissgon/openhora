@@ -1553,6 +1553,11 @@
 .wb-blk-pgate { justify-content: flex-start; padding: 48px var(--wb-edge) 16px; }
 .wb-blk-pgate > * { width: 100%; }
 .wb-blk-phone input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), .wb-blk-phone textarea, .wb-blk-phone select { font-size: 16px; }
+/* One control height on the phone (maintainer, 2026-12-20): every one-line field, select and button is --wb-control-h (36 px) high, the fields keeping their 16 px text, and an icon-only button is 36 px square. The compact controls of the computer (the copy buttons, the pagination, the small select, the small back button, the disclosure, the 24 px close, the 32 px send) take the phone's height here; a control that already stands 36 px with its bar's border (the feed's tabs, the rail's avatars), a link inside a sentence, the sheet's grip, the follow bar's request chip (it stands inside that 36 px bar), the two-line spend meter and a taller button that holds rows keep their own. */
+.wb-blk-phone .pui-input:not(textarea), .wb-blk-phone .wb-blk-select-sm, .wb-blk-phone .wb-blk-pg, .wb-blk-phone .wb-blk-rp-back-sm, .wb-blk-phone .wb-blk-copy, .wb-blk-phone .wb-blk-au-copy, .wb-blk-phone .wb-blk-gd-copy, .wb-blk-phone .wb-blk-pl-copy, .wb-blk-phone .wb-blk-tk-copy { box-sizing: border-box; height: var(--wb-control-h); }
+.wb-blk-phone .wb-blk-select-sm { line-height: normal; }
+.wb-blk-phone .wb-blk-pg { min-width: var(--wb-control-h); }
+.wb-blk-phone .wb-blk-icon-sm, .wb-blk-phone .wb-blk-tdisc, .wb-blk-phone .wb-blk-agd-send, .wb-blk-phone .wb-blk-tcomp .wb-blk-tcomp-send { box-sizing: border-box; width: var(--wb-control-h); height: var(--wb-control-h); }
 /* --- UB-20 demo copy frame --- */
 .wb-blk-dm-frame { box-sizing: border-box; display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .wb-blk-dm-page { position: relative; flex: 1 1 auto; min-height: 0; }
