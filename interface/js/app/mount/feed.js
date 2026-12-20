@@ -7,13 +7,17 @@
 // send. The team channel's mount (`team.js`) and the replay's (`replay.js`) draw the routes of the panel's two other tabs from this panel and its handlers.
 // On a computer the base draws the panel; this part opens the Feed screen in the base's frame while the panel stands open on Feed. On a phone the panel
 // is the sheet's closed line, and the Feed column stands in the frame's sheet at half while the memory says so and no route holds the sheet.
-// The feed's lines are not read (G-15, G-16): the column draws its read-failed state, or the not-accepted band with the service's command (D-4). A team
-// message goes to `say` in the project's conversation (D-10), followed to its end; the erase control does nothing until the team erase lands (G-37).
+// While a project's panel stands (open, or its closed line with the newest line as the marquee) the part holds, through the read cache, the feed day
+// read of the day picked (`feed-day`, G-15; today's with no day argument, so one read stands for today), the runtime's clock (`clock`, G-6) and the
+// day's activity summary (`activity-summary`, G-25, the summary line); a search waits for the typing to pause, then holds the feed search of its words
+// (`feed-search`, G-16), read once for those words. A client without a read (an older service) draws the column's read-failed state with the
+// sentence of decision Q-1, or the not-accepted band with the service's command (D-4). A team message goes to `say` in the project's conversation
+// (D-10), followed to its end; the erase control does nothing until the team erase lands (G-37).
 // Drawing again: the shell draws on every answer, route and write; a choice of the panel that moves no route asks one draw by opening the route that is
 // open (`ctx.go` of the current route only draws again), and a draw whose panel came from an older memory asks one more.
 
 import { build } from "../routes.js";
-import { createHostedScreen } from "../../screens/activity_feed.js";
+import { createHostedScreen, lineTarget } from "../../screens/activity_feed.js";
 import * as feeds from "../models/feed.js";
 import * as teams from "../models/team.js";
 
@@ -28,6 +32,9 @@ import * as teams from "../models/team.js";
  * @typedef {import("../models/team.js").SendError} SendError
  * @typedef {import("../reads.js").ReadHandle} ReadHandle
  */
+
+/** How long the typing in the search field pauses before the search is read, in milliseconds: one read for the words, not one a key. */
+export const SEARCH_PAUSE_MS = 250;
 
 /** Two panels the same for the eye: the text the field is set to once is left out (it is drawn once, then never again). @param {PanelModel} a @param {PanelModel} b */
 export function samePanel(a, b) {
@@ -65,8 +72,16 @@ export function mount(first) {
   let screen = null;
   /** @type {MountContext["frame"]} */
   let screenFrame = null;
-  /** @type {Map<string, { target: LineTarget, ref: LineRef }>} what each line drawn opens, by its id; empty until the feed's lines are read (PS-G15) */
+  /** @type {Map<string, { target: LineTarget, ref: LineRef }>} what each line drawn opens, by its id */
   const lines = new Map();
+  /** @type {{ key: string, read: ReadHandle, clock: ReadHandle | null, summary: ReadHandle | null, summaryDay: string } | null} the feed's reads */
+  let feedHeld = null;
+  /** @type {{ key: string, handle: ReadHandle } | null} the search's read, for the words searched */
+  let searchHeld = null;
+  /** the words the search reads: the field's text once the typing paused */
+  let query = "";
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let typing = null;
 
   /** Draw again: open the route that is open, which only draws again (`main.js` `go`). */
   const redraw = () => ctx.go(build(ctx.route));
@@ -99,15 +114,65 @@ export function mount(first) {
     const state = held && held.project === c.route.project ? held.handle.state() : null;
     return teams.teamModel({
       answer: state && state.loaded ? /** @type {import("../models/team.js").ConversationAnswer} */ (state.value) : null, agents: agentsOf(c),
-      state: teams.receptionState(c.chrome.rail), canSend: mayPost(c), error, draft: draft.seq !== drawn ? draft.text : undefined,
+      state: teams.receptionState(c.chrome.rail), canSend: mayPost(c), error, draft: draft.seq !== drawn ? draft.text : undefined, rail: c.chrome.rail,
     });
+  }
+
+  /** The state a read the client does not have draws: a route the service does not have. @type {import("../models/feed.js").ReadState} */
+  const MISSING = { value: undefined, error: { status: 404, word: "not_found", message: "" }, loaded: true };
+
+  /** Hold the feed's reads while a project's panel stands, for the day picked, and the search's for its words; let go what is not wanted. */
+  function holdFeed() {
+    const c = ctx;
+    const project = c.route.project;
+    const wanted = Boolean(project) && c.service.state === "ready" && memory.view !== "hidden" && typeof c.api.feedDay === "function";
+    const key = wanted ? `${project}\n${memory.day}` : "";
+    if (feedHeld && feedHeld.key !== key) {
+      feedHeld.read.release();
+      if (feedHeld.clock) feedHeld.clock.release();
+      if (feedHeld.summary) feedHeld.summary.release();
+      feedHeld = null;
+    }
+    if (wanted && project && !feedHeld) {
+      feedHeld = {
+        key, read: c.reads.use({ project, read: "feed-day" }, c.api.feedDay, project, ...(memory.day ? [{ day: memory.day }] : [])),
+        clock: typeof c.api.clock === "function" ? c.reads.use({ project: null, read: "clock" }, c.api.clock) : null, summary: null, summaryDay: "",
+      };
+    }
+    if (feedHeld && project && typeof c.api.activitySummary === "function") {
+      // the summary is read for a date: the day picked, or today's as the clock or the feed read gives it
+      const answer = /** @type {any} */ (feedHeld.read.state().value);
+      const today = feeds.clockOf(feedHeld.clock ? feedHeld.clock.state().value : null).today || (answer && typeof answer.day === "string" ? answer.day : "");
+      const day = memory.day || today;
+      if (day && day !== feedHeld.summaryDay) {
+        if (feedHeld.summary) feedHeld.summary.release();
+        feedHeld.summary = c.reads.use({ project, read: "activity-summary" }, c.api.activitySummary, project, day);
+        feedHeld.summaryDay = day;
+      }
+    }
+    const words = wanted && project && query && typeof c.api.feedSearch === "function" ? `${project}\n${query}` : "";
+    if (searchHeld && searchHeld.key !== words) { searchHeld.handle.release(); searchHeld = null; }
+    if (words && project && !searchHeld) searchHeld = { key: words, handle: c.reads.use({ project, read: "feed-search" }, c.api.feedSearch, project, query) };
   }
 
   /** The panel the bases draw. @returns {PanelModel} */
   function panel() {
     const c = ctx;
-    const feed = feeds.feedModel({ state: c.service.state, command: c.service.command, search: memory.search });
-    return feeds.panelOf({ memory, layout: c.layout, feed, team: teamOf(c) });
+    const searched = memory.search.trim();
+    /** @type {import("../models/feed.js").ReadState | null} */
+    let found = null;
+    if (searched && typeof c.api.feedSearch !== "function") found = MISSING;
+    else if (searchHeld && searched === query) found = searchHeld.handle.state();
+    const view = feeds.feedView({
+      state: c.service.state, command: c.service.command, search: memory.search, day: memory.day,
+      read: feedHeld ? feedHeld.read.state() : (typeof c.api.feedDay === "function" ? null : MISSING),
+      summary: feedHeld && feedHeld.summary ? feedHeld.summary.state() : null, found,
+      clock: feedHeld && feedHeld.clock ? feedHeld.clock.state().value : null,
+      agents: c.chrome.rail && Array.isArray(c.chrome.rail.agents) ? c.chrome.rail.agents : [],
+    });
+    lines.clear();
+    for (const line of view.feed.lines) lines.set(line.id, { target: lineTarget(line), ref: view.refs[line.id] || {} });
+    return feeds.panelOf({ memory, layout: c.layout, feed: view.feed, team: teamOf(c) });
   }
 
   /** Hold the project's conversation while the Team column is seen, and let it go when it is not. */
@@ -127,7 +192,7 @@ export function mount(first) {
     /** @type {any} */
     let job;
     try {
-      job = await ctx.api.say(project, text);
+      job = await ctx.api.say(project, text, teams.SAY_OPTIONS);
     } catch (e) {
       sending = false;
       error = teams.sendError(e);
@@ -160,9 +225,18 @@ export function mount(first) {
     onHandle: () => { const toggled = feeds.toggleView(memory, ctx.route); memory = toggled.memory; moveTo(toggled.move); },
     onJumpNew: () => {},
     /** @param {string} day */
-    onDay: (day) => { memory = { ...memory, day }; redraw(); },
-    /** @param {string} text */
-    onSearch: (text) => { memory = { ...memory, search: text }; },
+    onDay: (day) => { memory = { ...memory, day }; holdFeed(); redraw(); },
+    /** The field keeps what is typed; the search is read once the typing paused (`SEARCH_PAUSE_MS`). @param {string} text */
+    onSearch: (text) => {
+      memory = { ...memory, search: text };
+      if (typing !== null) clearTimeout(typing);
+      typing = setTimeout(() => {
+        typing = null;
+        query = memory.search.trim();
+        holdFeed();
+        redraw();
+      }, SEARCH_PAUSE_MS);
+    },
     /** @param {string} id */
     onOpenLine: (id) => {
       const line = lines.get(id);
@@ -170,7 +244,7 @@ export function mount(first) {
       const hash = line && project ? feeds.lineHash(project, line.target, line.ref) : null;
       if (hash) ctx.go(hash);
     },
-    onBackToToday: () => { memory = { ...memory, day: "" }; redraw(); },
+    onBackToToday: () => { memory = { ...memory, day: "" }; holdFeed(); redraw(); },
     onRetry: () => ctx.reload(),
     /** @param {string} command */
     onCopy: (command) => { copyText(command); },
@@ -204,6 +278,7 @@ export function mount(first) {
     routeName = next.route.name;
     memory = feeds.followRoute(memory, before, next.route.name);
     holdConversation();
+    holdFeed();
     if (next.panel.team && next.panel.team.draft !== undefined) drawn = draft.seq;
     placeScreen();
     // the panel of this draw was made before this update: when the memory, the reads or the service moved since, draw once more
@@ -215,6 +290,13 @@ export function mount(first) {
     dispose() {
       if (held) held.handle.release();
       held = null;
+      if (typing !== null) clearTimeout(typing);
+      typing = null;
+      query = "";
+      if (feedHeld) { feedHeld.read.release(); if (feedHeld.clock) feedHeld.clock.release(); if (feedHeld.summary) feedHeld.summary.release(); }
+      feedHeld = null;
+      if (searchHeld) searchHeld.handle.release();
+      searchHeld = null;
       if (screen) screen.set(null);
       screen = null;
     },

@@ -45,6 +45,12 @@ def no_test_reaches_the_real_secret_store(monkeypatch, tmp_path):
     yield
 
 
+# The page's client answers from its mocks (interface/js/mocks/index.js, the mock rule) until each route goes live. Every test of the runtime runs
+# Node with OPENHORA_MOCKS=off, set here for the whole session (a fixture of a wider scope runs Node before any function fixture), so a test of a
+# real route proves the real request; a test of the mocks turns them on for its own run only (test_interface_mocks.py).
+os.environ["OPENHORA_MOCKS"] = "off"
+
+
 # The Python 3.9 job (.github/workflows/checks.yml) tests what the scheduler starts with the system interpreter. The
 # test_interface_*.py files drive Node over JavaScript, CSS and HTML, and Python's version changes nothing for them, so
 # that job sets WB_SKIP_JS_ONLY_TESTS=1 and they are not collected there; every other job and a plain run collect

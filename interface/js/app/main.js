@@ -380,7 +380,7 @@ export function createApp(env) {
 
   // --- the reads ---------------------------------------------------------------------------------------------------------------------------------
 
-  /** Hold the route's project's chrome reads (its status, agents and costs), and let the earlier project's go. @param {string | null} id */
+  /** Hold the route's project's chrome reads (its status, agents and costs, and the gap reads the chrome draws), and let the earlier project's go. @param {string | null} id */
   function holdProject(id) {
     if (!reads || projectReads.project === id) return;
     for (const handle of projectReads.handles.values()) handle.release();
@@ -389,6 +389,13 @@ export function createApp(env) {
     projectReads.handles.set("status", reads.use({ project: id, read: "status" }, api.status, id));
     projectReads.handles.set("agents", reads.use({ project: id, read: "agents" }, api.agents, id));
     projectReads.handles.set("costs", reads.use({ project: id, read: "costs" }, api.costs, id));
+    // the chrome's reads of the routes the service does not have yet (the mock rule of api.js): a 404 leaves the part as v1 drew it (models/chrome.js)
+    // (each only when the client has it: a test's stand-in client may not)
+    for (const [name, read, fn] of /** @type {[string, string, unknown][]} */ ([["agentStates", "agent-states", api.agentStates],
+      ["doingNow", "doing-now", api.doingNow], ["platforms", "platforms", api.platforms], ["credentials", "credentials", api.credentials],
+      ["live", "live", api.live], ["configRead", "config-read", api.configRead]])) {
+      if (typeof fn === "function") projectReads.handles.set(name, reads.use({ project: id, read }, /** @type {import("./reads.js").ReadFunction} */ (fn), id));
+    }
   }
 
   /** Every project's answers as the chrome reads them: the pending decisions of each, and the route's project's status, agents and costs. */

@@ -1,7 +1,7 @@
 """Tests of the inbox of the new page (package C-2 of the new interface): its model, `interface/js/app/models/inbox.js`, and its mount,
 `interface/js/app/mount/inbox.js` (SCREEN-29 at `#/inbox` and `#/p/<id>/inbox`; FLOW-4, FLOW-5, FLOW-30).
 
-The model is checked over the pending decisions of the fixtures (`interface/demo/fixtures/pending.json`) for two projects: the fixtures' project and a
+The model is checked over the pending decisions of the fixtures (`interface/js/mocks/fixtures/pending.json`) for two projects: the fixtures' project and a
 second one made from it, whose decisions carry the same ids, as two real projects' do. The mount runs in the real shell over the kit's fake document
 with the fake client of `test_interface_app_card.py`. The approval guards of the expanded decision are in `test_interface_app_approvals_card.py`.
 

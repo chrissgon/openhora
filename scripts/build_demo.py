@@ -8,7 +8,8 @@ Usage:
 
 What it does, with the standard library only (no minifier, no package install):
   1. copies interface/ into <dir> without demo/, the README and any tests folder;
-  2. writes interface/demo/* into <dir>/demo/ (the world, the story, the bridge, the boot module, the style, the fixtures);
+  2. writes interface/demo/* into <dir>/demo/ (the story, the bridge, the boot module, the style); the world and its fixtures are the page's own mock
+     world, interface/js/mocks/ (the mock rule of js/api.js), copied with the rest of interface/ in step 1, so the demo and the page show one dataset;
   3. overwrites <dir>/js/transport.js (the browser's own request function) with interface/demo/transport.js, which answers every
      request of the client from memory, so that nothing in the copy can reach a network;
   4. adds demo/demo.css and demo/boot.js to <dir>/index.html (a module script, no inline script: the page's policy stays

@@ -1,7 +1,7 @@
 """Tests of the detail of a request or a task (package C-5 of the new interface): its model (`interface/js/app/models/detail.js`) and its mount
 (`interface/js/app/mount/detail.js`) over SCREEN-8, `screens/task_detail.js`.
 
-The model is pure, so it runs under Node over the demo fixtures (`interface/demo/fixtures/`, the real operations' answers): the task read, `status`
+The model is pure, so it runs under Node over the demo fixtures (`interface/js/mocks/fixtures/`, the real operations' answers): the task read, `status`
 and `agents`. Every name, id and count a case checks is read from those files and worked out here in Python, never typed (the plan's section 6, rule
 3b); a run a case changes is a copy of the fixture's own run. The mount runs under Node over the kit's fake document, in a frame built by the screens'
 own `frame.js` (the base's frame, D-2), with a fake read cache and a fake client that answer from the fixtures and record every call: the detail's
@@ -20,7 +20,7 @@ import json
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
-FIXTURES = INTERFACE / "demo" / "fixtures"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 PLANNING = "planning"
 
 
@@ -70,6 +70,10 @@ const answer = (name, value) => async (...args) => {
   return structuredClone(value);
 };
 const known = { status: answer("status", FIX.status), agents: answer("agents", FIX.agents), task: answer("task", FIX.task), retry: answer("retry", { task: FIX.task.task }) };
+// the reads of the routes the service does not have yet (the mock rule of api.js): an older service's 404 unless a test gives their answer
+for (const name of ["agentStates", "clock", "taskHistory", "reopen"]) {
+  known[name] = FIX[name] === undefined ? async (...args) => { calls.push([name, ...args]); throw new ApiError(404, "not_found", "not_found"); } : answer(name, FIX[name]);
+}
 // any other function of the client is recorded as one the mount should not have called
 const api = new Proxy(known, { get(target, key) { return key in target ? target[key] : async (...args) => { calls.push([`unexpected ${String(key)}`, ...args]); return {}; }; } });
 const registered = [];
@@ -95,7 +99,7 @@ function context(hash, { layout = "desk", frame = null, can = () => true, servic
 }
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const esc = (el) => { let prevented = false; (el.listeners.keydown || []).forEach((fn) => fn({ key: "Escape", preventDefault() { prevented = true; }, stopPropagation() {} })); return prevented; };
-const writes = () => calls.filter((c) => !["status", "agents", "task"].includes(c[0]));
+const writes = () => calls.filter((c) => !["status", "agents", "task", "agentStates", "clock", "taskHistory"].includes(c[0]));
 """
 
 

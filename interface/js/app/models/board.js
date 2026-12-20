@@ -3,11 +3,13 @@
 // `agents` answers (the plan's section 4, row 15). Pure: no document, no client, no storage; the mount (`mount/board.js`) calls it on each draw.
 //
 // A room is an area: the Reception (`reception`, the planning agent's room and the room of every task, request or decision with no agent) or the area
-// key an agent stands in (`models/chrome.js` `areaOf`: its pack until the configuration read, G-1). A task is in the room of its agent. The columns:
+// key an agent stands in (`models/chrome.js` `areaOf`: its pack; the configuration read's area, G-1, is the chrome's). A task is in the room of its agent.
+// The columns:
 // - Waiting for you: each open decision of `status.pending` whose agent stands in the room; the row opens its card.
 // - To do: the tasks that are ready, planned, blocked or failed; a held ready task carries the pin, its reason and the command that gets past it.
 // - In progress: the tasks that run, and a task that waits for the person whose decision is not among the open ones read.
-// - Done (today): not drawn. `status` gives a task no time of its state change, so "today" cannot be told (G-22, `task-history`); the board never
+// - Done (today): each done task of the room whose history (G-22, `task-history`) puts its change to done on the runtime's day (the clock read, G-6:
+//   its date at its offset). While the clock or a task's history is not read (an older service answers 404), that task is not drawn: the board never
 //   counts a done task as today's on a guess (D-4 of the interface plan).
 // The held sentences are the runtime's closed list of the dispatcher's reasons (`runtime/dispatcher.py` REASONS), in today's words (the old page's
 // `floor-model.js` HELD_SENTENCES, which the switch deletes): the task detail draws them in its Held block (`models/detail.js`).
@@ -26,6 +28,9 @@ import { PLANNING, RECEPTION, TURN_REASONS, areaOf, shownName } from "./chrome.j
  * @typedef {{ task_id?: number, agent?: string | null, reason?: string, next?: string | null, commands?: HeldCommandRow[] }} HeldRow
  * @typedef {{ requests?: RequestRow[], pending?: PendingRow[], held?: HeldRow[] }} StatusAnswer
  * @typedef {{ status: number, word: string, message: string, next: string | null }} ReadError
+ * @typedef {{ task?: number, from?: string | null, to?: string, at?: string }} HistoryChange
+ * @typedef {{ changes?: HistoryChange[] }} HistoryAnswer
+ * @typedef {{ now?: string, offset_minutes?: number }} ClockAnswer
  */
 
 /** What a held reason means, in today's words; a reason the list does not hold is shown as it came. */
@@ -131,12 +136,51 @@ export function roomKeyOf(name, agents) {
 }
 
 /**
+ * The done tasks of a room (each task's id), whose history the board reads to tell which were done today. Empty while a read is missing.
+ * @param {{ id: string, status: StatusAnswer | null, agents: AgentsAnswer | null }} input
+ * @returns {number[]}
+ */
+export function doneTasksOf({ id, status, agents }) {
+  if (!status || !agents) return [];
+  const room = roomOf(id, agents);
+  if (!room) return [];
+  const out = [];
+  for (const request of listOf(status.requests)) {
+    for (const task of listOf(request.tasks)) {
+      if (task.state === "done" && roomKeyOf(ownerOf(task), agents) === room.key) out.push(task.id);
+    }
+  }
+  return out;
+}
+
+/** The local date (YYYY-MM-DD) of an instant at an offset in minutes, or null. @param {unknown} at @param {number} offset */
+function localDay(at, offset) {
+  const ms = typeof at === "string" ? Date.parse(at) : NaN;
+  return Number.isFinite(ms) ? new Date(ms + offset * 60000).toISOString().slice(0, 10) : null;
+}
+
+/**
+ * Whether a task's history puts its last change to done on the clock's day. False while the clock or the history is not read.
+ * @param {HistoryAnswer | null | undefined} history @param {ClockAnswer | null | undefined} clock
+ */
+export function doneToday(history, clock) {
+  if (!clock || typeof clock.now !== "string") return false;
+  const offset = typeof clock.offset_minutes === "number" ? clock.offset_minutes : 0;
+  const today = localDay(clock.now, offset);
+  const changes = listOf(history && history.changes).filter((c) => c.to === "done");
+  const last = changes[changes.length - 1];
+  return Boolean(today && last && localDay(last.at, offset) === today);
+}
+
+/**
  * One room's board. `status` and `agents` are the answers (null while not read); `errors` are the errors of those two reads, the first that is set
- * drawn. Null while the board cannot be drawn yet (a read not answered and no error): the panel waits closed rather than draw an empty room.
- * @param {{ id: string, status: StatusAnswer | null, agents: AgentsAnswer | null, errors?: (ReadError | null)[] }} input
+ * drawn. Null while the board cannot be drawn yet (a read not answered and no error): the panel waits closed rather than draw an empty room. `clock` and
+ * `histories` (each done task's history by its id, as `doneTasksOf` names them) give the Done column; with either missing a task is not drawn there.
+ * @param {{ id: string, status: StatusAnswer | null, agents: AgentsAnswer | null, errors?: (ReadError | null)[], clock?: ClockAnswer | null,
+ *   histories?: Map<number, HistoryAnswer | null> }} input
  * @returns {BoardModel | null}
  */
-export function boardOf({ id, status, agents, errors = [] }) {
+export function boardOf({ id, status, agents, errors = [], clock = null, histories = new Map() }) {
   const error = errors.find(Boolean) || null;
   const fallback = id === RECEPTION.key ? RECEPTION.name : id;
   if (error && (!status || !agents)) return { state: "error", room: fallback, error: error.message || null };
@@ -159,13 +203,17 @@ export function boardOf({ id, status, agents, errors = [] }) {
   const todo = [];
   /** @type {BoardRow[]} */
   const doing = [];
+  /** @type {BoardRow[]} */
+  const done = [];
   for (const request of listOf(status.requests)) {
     for (const task of listOf(request.tasks)) {
       if (!inRoom(task)) continue;
       const state = String(task.state || "");
       /** @type {BoardRow} */
       const row = { id: `${ROW.task}${task.id}`, title: task.title || `Task ${task.id}`, agent: shownName(ownerOf(task)), state };
-      if (DOING_STATES.includes(state) || (state === "waiting" && !waitingTasks.has(task.id))) {
+      if (state === "done") {
+        if (doneToday(histories.get(task.id), clock)) done.push(row);
+      } else if (DOING_STATES.includes(state) || (state === "waiting" && !waitingTasks.has(task.id))) {
         doing.push(state === "waiting" ? { ...row, state: "waiting for you" } : row);
       } else if (TODO_STATES.includes(state)) {
         const hold = held.get(task.id);
@@ -180,7 +228,7 @@ export function boardOf({ id, status, agents, errors = [] }) {
       }
     }
   }
-  return { state: "ready", room: room.name, waiting, todo, doing, done: [] };
+  return { state: "ready", room: room.name, waiting, todo, doing, done };
 }
 
 /**

@@ -19,7 +19,7 @@ export const ROOM_DRAWS = 24;
  * @typedef {{ id: string, date: string }} RemovedRow
  * @typedef {{
  *   state: "ready" | "error", error?: string | null, sources?: SourceRow[], canWrite?: boolean, query?: string,
- *   added?: string | null, removed?: string | null, removedList?: RemovedRow[], removedOpen?: boolean,
+ *   added?: string | null, removed?: string | null, removedList?: RemovedRow[], removedOpen?: boolean, line?: string | null,
  *   addCommand?: { label: string, text: string }, sheet?: "half" | "full" | null
  * }} ArchiveModel
  */
@@ -67,6 +67,7 @@ export function archiveView(model, handlers) {
   const lines = [
     model.added ? statusLine(`Source added: ${model.added}.`) : null,
     model.removed ? statusLine(`${model.removed} was removed.`, button("Undo", handlers.onUndo, { kind: "link", cls: "wb-blk-pl-inline" })) : null,
+    model.line ? statusLine(model.line) : null,
   ];
   if (!total) {
     const add = model.addCommand || null;

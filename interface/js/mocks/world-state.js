@@ -7,6 +7,7 @@ import { F } from "./fixtures.js";
 import { PROJECTS } from "./content.js";
 import { clone, fill, sha256Hex } from "./util.js";
 import { buildPlaces } from "./world-places.js";
+import { buildGaps, buildPhone } from "./world-gaps.js";
 
 export const MODEL = "reference-model";
 export const MAX_RUNNING = 3;               // the project's limit of tasks at once (runtime.json max_running, default 3)
@@ -124,7 +125,8 @@ export async function buildState(ctx, generation) {
     const P = buildProject(ctx, spec);
     P.configSha = P.acceptedSha = await configHash(P);
     await buildPlaces(ctx, P, spec);
+    await buildGaps(ctx, P);
     projects[spec.id] = P;
   }
-  return { projects, jobs: [], nextJob: 1, generation };
+  return { projects, jobs: [], nextJob: 1, generation, phone: buildPhone(ctx) };
 }

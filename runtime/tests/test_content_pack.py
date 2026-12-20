@@ -87,7 +87,7 @@ def test_no_skill_is_in_two_packs_of_the_demos_enabled_agents():
     assert twice == {}, twice
     # the demo's agents are the screens' people (Ada, Bruno, Clara beside the planning agent); the one that writes the posts is on the content pack
     assert demo.AGENTS["bruno"]["pack"] == "content" and "marketing" not in {entry["pack"] for entry in demo.AGENTS.values()}
-    fixture = json.loads((st.REPO / "interface" / "demo" / "fixtures" / "agents.json").read_text(encoding="utf-8"))
+    fixture = json.loads((st.REPO / "interface" / "js" / "mocks" / "fixtures" / "agents.json").read_text(encoding="utf-8"))
     packs = [(a["name"], a["pack"]) for a in fixture["agents"]]
     assert ("bruno", "content") in packs and ("planning", "planning") in packs and "marketing" not in {p for _, p in packs}
     assert len({pack for _, pack in packs}) == len(packs), "one agent for each pack"

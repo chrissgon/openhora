@@ -81,6 +81,8 @@ export function createDayDecisions({ onClose, onOpenItem, lookOf, onGrip, size =
   const body = h("div", { class: "pui-card-content wb-blk-tk-body" });
   el.append(head.el, body);
   arrowNav(body, ".wb-blk-tk-row");
+  /** The sentence of the error state: the block's own "The read failed.", or the caller's (`sayError`), kept for the next sets. */
+  let failed = /** @type {string} */ (WORDS.readFailed);
 
   /**
    * @param {{ state: "loading" | "ready" | "error", day: string, reviews?: import("./task-detail-model.js").DayItem[],
@@ -95,7 +97,7 @@ export function createDayDecisions({ onClose, onOpenItem, lookOf, onGrip, size =
     /** @type {HTMLElement[]} */
     let wanted;
     if (state === "loading") wanted = [loadingLine(WORDS.dayLoading)];
-    else if (state === "error") wanted = [errorNote(WORDS.readFailed)];
+    else if (state === "error") wanted = [errorNote(failed)];
     else if (empty) wanted = [h("div", { class: "wb-blk-tk-empty" }, h("p", { class: "wb-blk-t-small", text: WORDS.dayEmpty }))];
     else {
       wanted = [h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-tk-lead", text: WORDS.dayLead })];
@@ -104,7 +106,15 @@ export function createDayDecisions({ onClose, onOpenItem, lookOf, onGrip, size =
     }
     keepFocus(body, () => syncChildren(body, wanted));
   }
-  return { el, set, grip };
+  /**
+   * The sentence the error state says from the next set on: a read the service does not have says its own sentence (decision Q-1), not "The read
+   * failed."; "" gives the block's own back.
+   * @param {string} text
+   */
+  function sayError(text) {
+    failed = text || WORDS.readFailed;
+  }
+  return { el, set, grip, sayError };
 }
 
 /**

@@ -1,18 +1,21 @@
 // @ts-check
 // The mount of SCREEN-12, 13, 14 and 17, the channel, archive, source and reminders panels (`#/p/<id>/object/<kind>/<id>`), package C-6 of the new
 // interface. One controller for the four place panels: it puts the screen of the route's kind in the base's frame (D-2: the screen builds no frame of
-// its own), registers the one read that screen needs (`reads.use`: the project list for a channel, whose `messaging` names the bridges; `sources` for
-// the Archive and a source; `reminders`), builds its model with `models/places.js` and wires its handlers to the client:
-//   - the Archive's New source → `source-add`, then `source-import` with the file (`api.sourceAdd`, `api.sourceImport`: `…/sources/{name}/files`), file by
-//     file, one after the other (a source is registered before its file is sent); the New source view (`blocks/place-new-source.js`) is drawn in the
-//     Archive screen's own panel, since the screen draws the list alone; a row → the source's route, with "Back to Archive";
-//   - the source's Upload → `source-import` with the file; Check for updates and Keep as version → `source-refresh` with no body (`…/refresh`); the
-//     description's Save → `source-describe`; Remove from Archive → NEEDS_NEWER (G-28: no operation yet);
-//   - the reminders' Set reminder → `remind`; Forget → `reminder-forget`; Restore → `reminder-restore`;
-//   - the channel's links → the control room's Connections tab.
+// its own), registers the reads that screen needs (`reads.use`), builds its model with `models/places.js` and wires its handlers to the client:
+//   - the channel: `platforms` (G-9), `config-read` (G-1), `what-leaves` (G-10), `interpreter-status` (G-14), and the project list, whose `messaging`
+//     names the bridges for a service that lacks the platforms read; its links → the control room's Connections tab;
+//   - the Archive: `sources` (with its removed sources, G-28); Restore and Undo → `source-restore`; New source → `source-add-and-import` (G-30) file by
+//     file, or for a service that lacks it `source-add` then `source-import` with the file; the Drive, OneDrive and Notion pickers read
+//     `source-connections` and `source-browse` (G-31) and add the items checked by `source-add-and-import`; the New source view
+//     (`blocks/place-new-source.js`) is drawn in the Archive screen's own panel, since the screen draws the list alone; a row → the source's route;
+//   - the source: `sources`, `source-versions` (G-29: Open → the version's original file) and `what-leaves`; Upload → `source-import` with the file;
+//     Check for updates and Keep as version → `source-refresh` with no body; the description's Save → `source-describe`; Remove from Archive →
+//     `source-remove` (G-28), then the Archive with the line and its Undo;
+//   - the reminders: `reminders` (with the recently cancelled, G-12) and `reminder-recipients` (G-11); Set reminder → `remind` with the recipient's
+//     reference (`to` for a service that lacks the recipients read); Forget → `reminder-forget`; Restore → `reminder-restore`.
 // No route of the service is named here: every call goes through the client the shell gives (`ctx.api`), and nothing is written that the person did
 // not press. The refusal of a write is drawn as the service's own sentence where the control stands; a write's answer asks one reload of every read
-// (the client's `onWrite`, which the shell registers).
+// (the client's `onWrite`, which the shell registers). A read is held while its panel shows it and let go when it no longer does (one read per resource).
 //
 // Close and Escape: a panel's Close goes to the route's parent (`ctx.close`). Escape inside a panel reaches the panel first and the shell's key handler
 // after it, and both would close: so a close or a Back that an Escape caused is left to the shell's Escape (this mount's `escape` answers it), and done
@@ -23,7 +26,7 @@ import { createScreen as createArchiveScreen } from "../../screens/archive_panel
 import { createScreen as createSourceScreen } from "../../screens/source_panel.js";
 import { createScreen as createRemindersScreen } from "../../screens/reminders_panel.js";
 import { shows } from "../../screens/frame.js";
-import { newSourceView } from "../../blocks/place-new-source.js";
+import { newSourceView, PICKERS } from "../../blocks/place-new-source.js";
 import { controlHash, objectHash } from "../routes.js";
 import * as M from "../models/places.js";
 
@@ -42,10 +45,6 @@ import * as M from "../models/places.js";
 /** The object kinds this mount draws (`mount/index.js` OBJECT_MOUNTS). */
 export const KINDS = Object.freeze(/** @type {PlaceKind[]} */ (["channel", "archive", "source", "reminders"]));
 
-/** The read each kind holds, by its name in the read cache. */
-const READ_OF = Object.freeze(/** @type {Record<PlaceKind, "projects" | "sources" | "reminders">} */ ({
-  channel: "projects", archive: "sources", source: "sources", reminders: "reminders",
-}));
 
 /**
  * The bytes of a file the person chose, in base64, as `source-import` takes them (`content_base64`).
@@ -74,6 +73,12 @@ const without = (errors, id) => Object.fromEntries(Object.entries(errors).filter
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
+/** Whether a refusal is a route the service does not have (404 with no sentence of its own): an older service. @param {unknown} e */
+function missing(e) {
+  const found = /** @type {{ status?: unknown, word?: unknown, message?: unknown }} */ (e && typeof e === "object" ? e : {});
+  return found.status === 404 && (!found.message || found.message === found.word);
+}
+
 /** @type {import("./index.js").Mount} */
 export function mount(first) {
   let ctx = first;
@@ -91,6 +96,12 @@ export function mount(first) {
   // the panel the route's source was opened from on this page ("Back to Archive"); a deep link opens it with Close alone
   /** @type {string | null} */
   let from = null;
+  // the object URL of the last version opened (G-29), let go when another is opened or the mount goes
+  /** @type {string | null} */
+  let openedUrl = null;
+  // the source removed from its panel a moment ago: the Archive says so with Undo (G-28)
+  /** @type {string | null} */
+  let removedNow = null;
   // the Escape being handled now: a close it caused waits for the shell's own Escape (pending), a Back it caused is done here (handled)
   let escaping = false;
   let pending = false;
@@ -98,31 +109,68 @@ export function mount(first) {
 
   // --- the reads ---------------------------------------------------------------------------------------------------------------------------
 
-  /** The handle of the read `name` for the route's project, registered once. @param {"projects" | "sources" | "reminders"} name */
-  function hold(name) {
-    const found = held.get(name);
+  // the keys a draw touched: a read no draw of the shown panel touches any more is let go when that draw ends
+  /** @type {Set<string> | null} */
+  let touched = null;
+
+  /**
+   * The handle of the read `read` (its client function `fn` with `args`), registered once and held while a draw touches it.
+   * @param {string} read @param {(...args: any[]) => Promise<unknown>} fn @param {unknown[]} args @param {boolean} [global] a read of the whole service
+   */
+  function hold(read, fn, args, global = false) {
+    const key = `${read} ${JSON.stringify(args)}`;
+    if (touched) touched.add(key);
+    const found = held.get(key);
     if (found) return found;
-    const p = /** @type {string} */ (project);
-    const handle = name === "projects" ? ctx.reads.use({ read: "projects" }, ctx.api.projects)
-      : name === "sources" ? ctx.reads.use({ project: p, read: "sources" }, ctx.api.sources, p)
-        : ctx.reads.use({ project: p, read: "reminders" }, ctx.api.reminders, p);
-    held.set(name, handle);
+    const handle = global ? ctx.reads.use({ read }, fn, ...args) : ctx.reads.use({ project: /** @type {string} */ (project), read }, fn, ...args);
+    held.set(key, handle);
     return handle;
   }
 
-  /** Let go of every read but `keep`. @param {string | null} keep */
+  /** The state of a read: its answer (null while not read) and its error. @param {ReadHandle} handle */
+  function stateOf(handle) {
+    const state = handle.state();
+    return { value: state.loaded ? state.value ?? null : null, error: state.error };
+  }
+
+  /** The reads the route's panel uses now, by name. */
+  const R = {
+    projects: () => hold("projects", ctx.api.projects, [], true),
+    sources: () => hold("sources", ctx.api.sources, [project]),
+    reminders: () => hold("reminders", ctx.api.reminders, [project]),
+    recipients: () => hold("reminder-recipients", ctx.api.reminderRecipients, [project]),
+    platforms: () => hold("platforms", ctx.api.platforms, [project]),
+    config: () => hold("config-read", ctx.api.configRead, [project]),
+    leaves: () => hold("what-leaves", ctx.api.whatLeaves, [project]),
+    interpreter: () => hold("interpreter-status", ctx.api.interpreterStatus, [project]),
+    versions: (/** @type {string} */ id) => hold("source-versions", ctx.api.sourceVersions, [project, id]),
+    connections: () => hold("source-connections", ctx.api.sourceConnections, [project]),
+    browse: (/** @type {string} */ provider, /** @type {{ folder?: string, search?: string }} */ where) => hold("source-browse", ctx.api.sourceBrowse, [project, provider, where]),
+  };
+
+  /** Let go of every read whose key is not in `keep` (null: every read). @param {Set<string> | null} keep */
   function releaseBut(keep) {
-    for (const [name, handle] of [...held]) {
-      if (name === keep) continue;
+    for (const [key, handle] of [...held]) {
+      if (keep && keep.has(key)) continue;
       handle.release();
-      held.delete(name);
+      held.delete(key);
     }
   }
 
-  /** @param {"projects" | "sources" | "reminders"} name */
-  const stateOf = (name) => hold(name).state();
-  /** @param {{ loaded: boolean, value: unknown }} state */
-  const valueOf = (state) => (state.loaded ? state.value ?? null : null);
+  /**
+   * Run one draw of the shown panel and let go of the reads it no longer touched (a draw inside a draw is part of it).
+   * @param {() => void} fn
+   */
+  function drawing(fn) {
+    if (touched) { fn(); return; }
+    touched = new Set();
+    try { fn(); } finally {
+      const keep = touched;
+      touched = null;
+      // a draw that touched no read (a panel no longer shown, a write's answer after the route moved) lets nothing go
+      if (keep.size) releaseBut(keep);
+    }
+  }
 
   // --- closing, Back and Escape ----------------------------------------------------------------------------------------------------------
 
@@ -171,7 +219,7 @@ export function mount(first) {
     const f = /** @type {Frame} */ (frame);
     const screen = createChannelScreen({ frame: f, agentLook: ctx.agentLook, handlers: {
       onClose: closed,
-      onRetry: () => { hold("projects").reload(); },
+      onRetry: () => { for (const read of [R.projects(), R.platforms(), R.config(), R.leaves(), R.interpreter()]) read.reload(); },
       onOpenHolders: () => ctx.go(controlHash(/** @type {string} */ (project), "connections")),
       onOpenConnections: () => ctx.go(controlHash(/** @type {string} */ (project), "connections")),
     } });
@@ -179,8 +227,14 @@ export function mount(first) {
     return {
       kind: "channel",
       draw() {
-        const state = stateOf("projects");
-        const model = M.channelModel({ platform: String(ctx.route.objectId || ""), projects: valueOf(state), error: state.error });
+        const list = stateOf(R.projects());
+        const platforms = stateOf(R.platforms());
+        const config = stateOf(R.config());
+        const leaves = stateOf(R.leaves());
+        const interpreter = stateOf(R.interpreter());
+        const model = M.channelModel({ platform: String(ctx.route.objectId || ""), projects: list.value, error: list.error, platforms: platforms.value,
+          platformsError: platforms.error, config: config.value, configError: config.error, leaves: leaves.value, leavesError: leaves.error,
+          interpreter: interpreter.value, interpreterError: interpreter.error });
         if (!model) return;
         const key = JSON.stringify(model);
         if (key === last && shows(f, screen.panel.el)) return;
@@ -204,21 +258,71 @@ export function mount(first) {
     let picked = [];
     /** @type {{ short: string, description: string } | null} */
     let one = null;
+    /** @type {string | null} the refusal of the one item checked in a picker */
+    let pickError = null;
     /** @type {string[]} the ids added on this page, drawn "just added" */
     let added = [];
+    // a picker's place: the folders opened (their ids and names), the search, and the ids checked
+    /** @type {Array<{ id: string, name: string }>} */
+    let path = [];
+    let query = "";
+    /** @type {string[]} */
+    let checked = [];
+    /** @type {string | null} the last restore's line */
+    let line = null;
+    // the person is typing in the picker's search: the view drawn again gives the field the focus back, the caret at its end
+    let searching = false;
     let busy = false;
     let last = "";
 
+    /** Leave the New source view for the list. */
+    function toList() { view = "list"; picked = []; one = null; place = null; path = []; query = ""; checked = []; pickError = null; }
+
+    /** @param {string} id */
+    async function restore(id) {
+      if (busy || !project) return;
+      busy = true;
+      const p = project;
+      try {
+        await ctx.api.sourceRestore(p, id);
+        line = `${id} is back in the Archive.`;
+        if (removedNow === id) removedNow = null;
+      } catch (e) {
+        line = refusal(e);
+      }
+      busy = false;
+      if (disposed || project !== p) return;
+      last = "";
+      draw();
+    }
+
     const screen = createArchiveScreen({ frame: f, agentLook: ctx.agentLook, handlers: {
       onClose: closed,
-      onNewSource: () => { view = "new"; place = null; picked = []; one = null; draw(); },
+      onNewSource: () => { toList(); view = "new"; line = null; draw(); },
       onOpenSource: (id) => { from = "Archive"; ctx.go(objectHash(/** @type {string} */ (project), "source", id)); },
-      onRetry: () => { hold("sources").reload(); },
+      onRestore: (id) => { restore(id); },
+      onUndo: () => { if (removedNow) restore(removedNow); },
+      onRetry: () => { R.sources().reload(); },
     } });
 
+    /** The picker's provider and the folder it lists, for the reads. */
+    const provider = () => (place && place !== "computer" ? M.PROVIDERS[place] : null);
+    const where = () => {
+      /** @type {{ folder?: string, search?: string }} */
+      const out = {};
+      if (path.length) out.folder = path[path.length - 1].id;
+      if (query.trim()) out.search = query.trim();
+      return out;
+    };
+    /** The items of the picker's listing, as read. */
+    const listed = () => {
+      const kind = provider();
+      return kind ? M.browseItems(stateOf(R.browse(kind, where())).value) : [];
+    };
+
     const viewHandlers = {
-      onBack: () => { view = "list"; picked = []; one = null; place = null; draw(); },
-      onPlace: (/** @type {string} */ key) => { place = /** @type {typeof place} */ (key); draw(); },
+      onBack: () => { searching = false; toList(); draw(); },
+      onPlace: (/** @type {string} */ key) => { searching = false; place = /** @type {typeof place} */ (key); path = []; query = ""; checked = []; one = null; pickError = null; draw(); },
       onFiles: (/** @type {FileList | File[]} */ files) => {
         const chosen = /** @type {FileLike[]} */ (Array.from(/** @type {ArrayLike<File>} */ (files)));
         const fresh = chosen.map((file) => ({ name: String(file.name), size: Number(file.size) || 0, file, refused: null }));
@@ -228,19 +332,41 @@ export function mount(first) {
         draw();
       },
       onRemoveFile: (/** @type {string} */ name) => { picked = picked.filter((p) => p.name !== name); one = null; draw(); },
-      onAdd: (/** @type {{ short: string, description: string } | null} */ given) => { add(given); },
+      onAdd: (/** @type {{ short: string, description: string } | null} */ given) => { if (place === "computer") add(given); else addPicked(given); },
+      onOpenFolder: (/** @type {string} */ name) => {
+        const found = listed().find((i) => i.kind === "folder" && i.name === name);
+        if (!found) return;
+        searching = false;
+        path = [...path, { id: found.id, name: found.name }];
+        checked = [];
+        one = null;
+        draw();
+      },
+      onCrumb: (/** @type {number} */ index) => { searching = false; path = path.slice(0, Math.max(0, index)); checked = []; one = null; draw(); },
+      onPick: (/** @type {string} */ name, /** @type {boolean} */ on) => {
+        const found = listed().find((i) => i.name === name && i.kind !== "folder");
+        if (!found) return;
+        searching = false;
+        checked = on ? [...checked.filter((id) => id !== found.id), found.id] : checked.filter((id) => id !== found.id);
+        one = null;
+        pickError = null;
+        draw();
+      },
+      onSearch: (/** @type {string} */ text) => { query = text; checked = []; one = null; searching = true; draw(); },
+      onRetry: () => { R.connections().reload(); const kind = provider(); if (kind) R.browse(kind, where()).reload(); },
     };
 
     /**
-     * Register and import each file the person chose, one after the other: a source is registered before its file is sent, and a file refused (by the
-     * page's checks or by the service) stays in the view with its sentence while the others are added.
+     * Register and import each file the person chose, one after the other: `source-add-and-import` (G-30) registers a source with its first version or
+     * refuses it whole; a service that lacks it gets `source-add` then `source-import`. A file refused (by the page's checks or by the service) stays in
+     * the view with its sentence while the others are added.
      * @param {{ short: string, description: string } | null} given
      */
     async function add(given) {
       if (busy || !project) return;
       busy = true;
       const p = project;
-      const caps = valueOf(stateOf("sources"));
+      const caps = stateOf(R.sources()).value;
       const cap = isObject(caps) && isObject(caps.caps) && typeof caps.caps.original_bytes === "number" ? caps.caps.original_bytes : null;
       const plan = M.addPlan({ files: picked, one: given, cap });
       /** @type {string[]} */
@@ -251,8 +377,18 @@ export function mount(first) {
         const entry = picked[i];
         if (item.refused) { left.push({ ...entry, refused: item.refused }); continue; }
         try {
-          await ctx.api.sourceAdd(p, item.short, "file", item.name, item.description ? { description: item.description } : {});
-          await ctx.api.sourceImport(p, item.short, item.name, await base64Of(entry.file));
+          const content = await base64Of(entry.file);
+          /** @type {Record<string, string>} */
+          const fields = { source_id: item.short, name: item.name, content_base64: content };
+          if (item.description) fields.description = item.description;
+          try {
+            await ctx.api.sourceAddAndImport(p, fields);
+          } catch (e) {
+            if (!missing(e)) throw e;
+            // a service that lacks the one-request add: the source is registered, then its file is sent
+            await ctx.api.sourceAdd(p, item.short, "file", item.name, item.description ? { description: item.description } : {});
+            await ctx.api.sourceImport(p, item.short, item.name, content);
+          }
           done.push(item.short);
         } catch (e) {
           left.push({ ...entry, refused: refusal(e) });
@@ -265,10 +401,49 @@ export function mount(first) {
         picked = left;
         one = given;
       } else {
-        view = "list";
-        picked = [];
-        one = null;
-        place = null;
+        toList();
+      }
+      last = "";
+      draw();
+    }
+
+    /**
+     * Add each item checked in a picker by `source-add-and-import` (G-30) with its provider and its id, under the short name of its name (or the one the
+     * person typed for one item). A refusal keeps the view with the service's sentence.
+     * @param {{ short: string, description: string } | null} given
+     */
+    async function addPicked(given) {
+      const kind = provider();
+      if (busy || !project || !kind) return;
+      busy = true;
+      const p = project;
+      const items = listed().filter((i) => checked.includes(i.id));
+      const plan = M.addPlan({ files: items.map((i) => ({ name: i.name, size: typeof i.bytes === "number" ? i.bytes : 0 })), one: items.length === 1 ? given : null });
+      /** @type {string[]} */
+      const done = [];
+      /** @type {string[]} */
+      const refused = [];
+      for (const [n, item] of plan.entries()) {
+        if (item.refused) { refused.push(item.refused); continue; }
+        /** @type {Record<string, string>} */
+        const fields = { source_id: item.short, provider: kind, item: items[n].id };
+        if (item.description) fields.description = item.description;
+        try {
+          await ctx.api.sourceAddAndImport(p, fields);
+          done.push(item.short);
+        } catch (e) {
+          refused.push(`${items[n].name}: ${refusal(e)}`);
+        }
+      }
+      busy = false;
+      if (disposed || project !== p) return;
+      if (done.length) added = done;
+      if (refused.length) {
+        checked = items.filter((_i, n) => !done.includes(plan[n].short)).map((i) => i.id);
+        one = given;
+        pickError = refused.join(" ");
+      } else {
+        toList();
       }
       last = "";
       draw();
@@ -276,27 +451,50 @@ export function mount(first) {
 
     function draw() {
       if (disposed || !shown || shown.kind !== "archive") return;
-      const state = stateOf("sources");
-      const archive = M.archiveModel({ sources: valueOf(state), error: state.error, canWrite: ctx.can("source-add") && ctx.can("source-import"), added });
-      if (!archive) return;
-      // New source is offered only where the page may add a source and the list was read
-      if (view === "new" && (!archive.canWrite || archive.state === "error")) view = "list";
-      if (view === "new") {
-        const model = M.newSourceModel({ place, files: picked, one });
-        const key = `new ${JSON.stringify(model)}`;
+      drawing(() => {
+        const state = stateOf(R.sources());
+        const archive = M.archiveModel({ sources: state.value, error: state.error, canWrite: ctx.can("source-add") && ctx.can("source-import"), added,
+          removed: removedNow, line });
+        if (!archive) return;
+        if (!ctx.can("source-restore")) archive.removedList = [];
+        // New source is offered only where the page may add a source and the list was read
+        if (view === "new" && (!archive.canWrite || archive.state === "error")) toList();
+        if (view === "new") {
+          const kind = provider();
+          /** @type {NonNullable<import("../../blocks/place-new-source.js").NewSourceModel["picker"]> | null} */
+          let picker = null;
+          /** @type {string[]} */
+          let names = [];
+          if (kind && place && place !== "computer") {
+            const connections = stateOf(R.connections());
+            // the listing is read once the account is known to be connected
+            const listing = connections.value && !connections.error && M.isConnected(connections.value, place) ? stateOf(R.browse(kind, where()))
+              : { value: null, error: null };
+            const root = PICKERS[place].root;
+            picker = M.pickerModel({ place, connections: connections.value, connectionsError: connections.error, browse: listing.value,
+              browseError: listing.error, crumbs: root ? [root, ...path.map((x) => x.name)] : [], query, picked: checked });
+            names = M.browseItems(listing.value).filter((i) => checked.includes(i.id)).map((i) => i.name);
+          }
+          const model = M.newSourceModel({ place, files: picked, one, picker, pickedNames: names, error: pickError });
+          const key = `new ${JSON.stringify(model)}`;
+          if (key === last && shows(f, screen.panel.el)) return;
+          if (!shows(f, screen.panel.el)) screen.set({ archive });
+          last = key;
+          screen.panel.set(newSourceView(model, viewHandlers, "wb-app-ns"));
+          if (searching) {
+            const field = /** @type {HTMLInputElement | null} */ (screen.panel.el.querySelector('input[type="search"]'));
+            if (field) { field.focus(); const end = field.value.length; if (field.setSelectionRange) field.setSelectionRange(end, end); }
+          }
+          return;
+        }
+        const key = `list ${JSON.stringify(archive)}`;
         if (key === last && shows(f, screen.panel.el)) return;
-        if (!shows(f, screen.panel.el)) screen.set({ archive });
         last = key;
-        screen.panel.set(newSourceView(model, viewHandlers, "wb-app-ns"));
-        return;
-      }
-      const key = `list ${JSON.stringify(archive)}`;
-      if (key === last && shows(f, screen.panel.el)) return;
-      last = key;
-      screen.set({ archive });
+        screen.set({ archive });
+      });
     }
 
-    return { kind: "archive", draw, close() { screen.set({ archive: null }); } };
+    return { kind: "archive", draw, close() { removedNow = null; screen.set({ archive: null }); } };
   }
 
   // --- the source panel (SCREEN-14) --------------------------------------------------------------------------------------------------------
@@ -316,12 +514,12 @@ export function mount(first) {
     const id = () => String(ctx.route.objectId || "");
     /** The newest version of the source as the read gives it: its file name and number. */
     function newest() {
-      const found = M.sourcesOf(valueOf(stateOf("sources"))).find((s) => s.id === id());
+      const found = M.sourcesOf(stateOf(R.sources()).value).find((s) => s.id === id());
       return found ? { name: found.catalog && found.catalog.name ? String(found.catalog.name) : "", version: typeof found.version === "number" ? found.version : null } : null;
     }
     /** The service's limit on a file's size, from the read. */
     function cap() {
-      const value = valueOf(stateOf("sources"));
+      const value = stateOf(R.sources()).value;
       return isObject(value) && isObject(value.caps) && typeof value.caps.original_bytes === "number" ? value.caps.original_bytes : null;
     }
 
@@ -379,10 +577,61 @@ export function mount(first) {
           () => ({ line: text.trim() ? "Description saved." : "Description cleared." }),
           (sentence) => ({ ...memory, editing: true, draft: text, line: sentence }));
       },
-      // Remove from Archive has no operation yet (G-28)
-      onRemove: () => { memory = { ...memory, line: M.NEEDS_NEWER }; draw(); },
-      onRetry: () => { hold("sources").reload(); },
+      // Open: the newest version's original file; a version's Open: that version's (G-29)
+      onOpen: () => { const v = M.versionsOf(stateOf(R.versions(id())).value).find((x) => x.kept !== false); if (v) openVersion(v); },
+      onOpenVersion: (/** @type {string} */ name) => {
+        const v = M.versionsOf(stateOf(R.versions(id())).value).find((x) => M.versionName(x) === name);
+        if (v) openVersion(v);
+      },
+      // Remove from Archive (G-28): the Archive then says so, with Undo
+      onRemove: () => {
+        if (busy || !project) return;
+        const p = project;
+        const at = id();
+        busy = true;
+        ctx.api.sourceRemove(p, at).then(() => {
+          busy = false;
+          if (disposed || project !== p) return;
+          removedNow = at;
+          goBack(objectHash(p, "archive", "sources"));
+        }, (e) => {
+          busy = false;
+          if (disposed || at !== id()) return;
+          memory = { ...memory, line: missing(e) ? M.NEEDS_NEWER : refusal(e) };
+          draw();
+        });
+      },
+      onRetry: () => { for (const read of [R.sources(), R.versions(id()), R.leaves()]) read.reload(); },
     };
+
+    /**
+     * Open one version's original file (`source-versions/{n}/file`) in a new tab of the page's own origin (an object URL of the bytes read); a read that
+     * failed says the source could not be opened.
+     * @param {M.VersionEntry} v
+     */
+    async function openVersion(v) {
+      if (!project) return;
+      const p = project;
+      const at = id();
+      try {
+        const blob = /** @type {Blob} */ (await ctx.api.sourceVersionFile(p, at, v.version));
+        if (disposed || at !== id()) return;
+        const url = URL.createObjectURL(blob);
+        // the bytes stay addressable while the tab opens them: the URL is let go when the next one is made, or when the mount goes
+        if (openedUrl) URL.revokeObjectURL(openedUrl);
+        openedUrl = url;
+        const link = document.createElement("a");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.click();
+        if (memory.openRefused) { memory = { ...memory, openRefused: false }; draw(); }
+      } catch (_e) {
+        if (disposed || at !== id()) return;
+        memory = { ...memory, openRefused: true };
+        draw();
+      }
+    }
 
     /** Check for updates, or keep a file changed outside openhora as a version: `source-refresh` with no body. */
     function refresh() {
@@ -400,14 +649,19 @@ export function mount(first) {
     function draw() {
       if (disposed || !shown || shown.kind !== "source") return;
       if (of !== id()) { of = id(); memory = {}; file = null; last = ""; }
-      const state = stateOf("sources");
-      const model = M.sourceModel({ id: id(), sources: valueOf(state), error: state.error, canWrite: ctx.can("source-describe") && ctx.can("source-import")
-        && ctx.can("source-refresh"), back: from, memory });
-      if (!model) return;
-      const key = JSON.stringify(model);
-      if (key === last && shows(f, screen.panel.el)) return;
-      last = key;
-      screen.set({ source: model });
+      drawing(() => {
+        const state = stateOf(R.sources());
+        const versions = stateOf(R.versions(id()));
+        const leaves = stateOf(R.leaves());
+        const model = M.sourceModel({ id: id(), sources: state.value, error: state.error, versions: versions.value, versionsError: versions.error,
+          leaves: leaves.value, leavesError: leaves.error, canWrite: ctx.can("source-describe") && ctx.can("source-import") && ctx.can("source-refresh"),
+          canRemove: ctx.can("source-remove"), back: from, memory });
+        if (!model) return;
+        const key = JSON.stringify(model);
+        if (key === last && shows(f, screen.panel.el)) return;
+        last = key;
+        screen.set({ source: model });
+      });
     }
 
     return { kind: "source", draw, close() { screen.set({ source: null }); } };
@@ -459,7 +713,10 @@ export function mount(first) {
       onSet: (value) => {
         if (!project) return;
         const p = project;
-        write(() => ctx.api.remind(p, value.time, value.text, { to: value.recipient }), (answer) => {
+        // the recipient's reference of `reminder-recipients` (G-11); a service that lacks that read takes the chat as `to`
+        const recipients = stateOf(R.recipients());
+        const by = recipients.error && M.isMissing(recipients.error) ? { to: value.recipient } : { recipient: value.recipient };
+        write(() => ctx.api.remind(p, value.time, value.text, by), (answer) => {
           const a = isObject(answer) ? answer : {};
           const made = isObject(a.reminder) && typeof a.reminder.id === "number" ? a.reminder.id : null;
           saved = typeof a.reply === "string" ? a.reply : null;
@@ -492,24 +749,36 @@ export function mount(first) {
           rowErrors = without(rowErrors, id);
         }, (sentence) => { rowErrors = { ...rowErrors, [String(id)]: sentence }; });
       },
-      onRetry: () => { hold("reminders").reload(); },
+      onRetry: () => { R.reminders().reload(); R.recipients().reload(); },
     } });
+
+    // the recipients the form was last given: when the read answers (or changes) the form is given again
+    let recipientsDrawn = "";
 
     function draw() {
       if (disposed || !shown || shown.kind !== "reminders") return;
-      const state = stateOf("reminders");
-      const reminders = M.remindersModel({ reminders: valueOf(state), error: state.error, canWrite: ctx.can("remind") && ctx.can("reminder-forget")
-        && ctx.can("reminder-restore"), memory: { forgotten, rowErrors, saved, fresh } });
-      if (!reminders) return;
-      const newForm = formVersion !== formDrawn;
-      const key = JSON.stringify(reminders);
-      if (key === last && !newForm && !toList && shows(f, screen.panel.el)) return;
-      last = key;
-      /** @type {Parameters<typeof screen.set>[0]} */
-      const model = { reminders };
-      if (newForm) { model.form = M.reminderFormModel({ sent: form.sent, error: form.error }); formDrawn = formVersion; }
-      if (toList) { model.view = toList; toList = null; }
-      screen.set(model);
+      drawing(() => {
+        const state = stateOf(R.reminders());
+        const recipients = stateOf(R.recipients());
+        const reminders = M.remindersModel({ reminders: state.value, error: state.error, canWrite: ctx.can("remind") && ctx.can("reminder-forget")
+          && ctx.can("reminder-restore"), memory: { forgotten, rowErrors, saved, fresh } });
+        if (!reminders) return;
+        if (!recipients.value && !recipients.error) return;
+        const people = JSON.stringify([recipients.value, recipients.error && recipients.error.word]);
+        if (people !== recipientsDrawn) { recipientsDrawn = people; formVersion += 1; }
+        const newForm = formVersion !== formDrawn;
+        const key = JSON.stringify(reminders);
+        if (key === last && !newForm && !toList && shows(f, screen.panel.el)) return;
+        last = key;
+        /** @type {Parameters<typeof screen.set>[0]} */
+        const model = { reminders };
+        if (newForm) {
+          model.form = M.reminderFormModel({ recipients: recipients.value, recipientsError: recipients.error, sent: form.sent, error: form.error });
+          formDrawn = formVersion;
+        }
+        if (toList) { model.view = toList; toList = null; }
+        screen.set(model);
+      });
     }
 
     return { kind: "reminders", draw, close() { screen.set({ reminders: null }); } };
@@ -538,19 +807,20 @@ export function mount(first) {
       releaseBut(null);
       project = route.project;
       from = null;
+      removedNow = null;
     }
     if (kind !== "source") from = null;
-    hold(READ_OF[kind]);
-    if (!shown || shown.kind !== kind) {
-      const was = shown;
-      shown = controllerOf(kind);
-      shown.draw();
-      // the panel shown before goes once the new one stands in its place (a hosted screen takes away only what it put there)
-      if (was) { quiet = true; try { was.close(); } finally { quiet = false; } }
-    } else {
-      shown.draw();
-    }
-    releaseBut(READ_OF[kind]);
+    drawing(() => {
+      if (!shown || shown.kind !== kind) {
+        const was = shown;
+        shown = controllerOf(kind);
+        shown.draw();
+        // the panel shown before goes once the new one stands in its place (a hosted screen takes away only what it put there)
+        if (was) { const keep = removedNow; quiet = true; try { was.close(); } finally { quiet = false; } if (kind === "archive") removedNow = keep; }
+      } else {
+        shown.draw();
+      }
+    });
   }
 
   draw();
@@ -565,6 +835,7 @@ export function mount(first) {
       closeShown();
       disposed = true;
       releaseBut(null);
+      if (openedUrl) { URL.revokeObjectURL(openedUrl); openedUrl = null; }
       if (frame) frame.el.removeEventListener("keydown", onKeyCapture, true);
     },
     /** One press of Escape: a Back this mount did for it is the whole step; a close it left to the shell lets the shell close to the parent. */

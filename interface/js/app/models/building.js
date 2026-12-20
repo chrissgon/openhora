@@ -9,11 +9,11 @@
 // (the empty state: the Reception, the Archive, the control room and the break room alone, with the dashed markers), or ready.
 //
 // The world is `js/app/world.js`'s (D-12): built from the project's agents, status and pending decisions whenever its agents answered, so that the band of
-// the service unreachable or of a project not accepted stands over the world last read. Its dress is null and its rooms the default layout's until the
-// clock (G-6) and the stored layout (G-27) land.
+// the service unreachable or of a project not accepted stands over the world last read. Its rooms are the default layout's (the art's fixed rooms, whatever
+// the stored layout, G-27, holds); its dress is the clock's (G-6, `dressOf` of world.js) when the clock and the configuration read answered.
 
 import { areasOf } from "./chrome.js";
-import { worldOf } from "../world.js";
+import { dressOf, worldOf } from "../world.js";
 
 /**
  * @typedef {import("../../screens/building_view.js").BuildingModel} BuildingModel
@@ -33,7 +33,7 @@ import { worldOf } from "../world.js";
  */
 export function hasAreaAgent(reads) {
   const agents = reads && reads.agents && Array.isArray(reads.agents.agents) ? reads.agents.agents : [];
-  return areasOf(agents).some((room) => !room.reception);
+  return areasOf(agents, (reads && reads.configRead) || null).some((room) => !room.reception);
 }
 
 /**
@@ -52,13 +52,14 @@ export function buildingStateOf({ service, world, canvas, areas }) {
 
 /**
  * The building screen's model. `entry` is the route's project's entry of the list (null when the list does not hold it); `reads` its answers as the
- * chrome takes them; `setting` the bubbles preference.
+ * chrome takes them; `setting` the bubbles preference; `seasons` the seasons and holidays preference (off: no dress).
  * @param {{ entry: ProjectEntry | null, reads?: ProjectReads | null, service: ServiceState, canvas: boolean, setting?: BubbleSetting, chrome: ChromeModel,
- *   panel: PanelModel }} input
+ *   panel: PanelModel, seasons?: boolean }} input
  * @returns {BuildingModel}
  */
-export function buildingOf({ entry, reads = null, service, canvas, setting = "important", chrome, panel }) {
-  const world = entry ? worldOf({ entry, reads, setting }) : null;
+export function buildingOf({ entry, reads = null, service, canvas, setting = "important", chrome, panel, seasons = true }) {
+  const dress = dressOf({ clock: reads ? reads.clock : null, language: reads && reads.configRead ? reads.configRead.language : null, seasons });
+  const world = entry ? worldOf({ entry, reads, setting, dress }) : null;
   const state = buildingStateOf({ service, world, canvas, areas: hasAreaAgent(reads) });
   /** @type {BuildingModel} */
   const model = {

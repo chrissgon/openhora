@@ -147,6 +147,6 @@ def test_the_module_is_text_only_stores_nothing_and_loads_nothing_from_another_h
 def test_the_demo_does_not_carry_the_held_files_so_their_routes_answer_not_mocked():
     # the held files are a long-form panel: it opens on the running service, never in the demo (connections-control decision 28), so the demo's
     # world answers every route of theirs 404 not_mocked, whatever the method (runtime/tests/test_interface_demo.py runs it)
-    world = (INTERFACE / "demo" / "world.js").read_text(encoding="utf-8")
+    world = (INTERFACE / "js" / "mocks" / "world.js").read_text(encoding="utf-8")
     assert '"attachments"' in re.search(r"const LONG_FORMS = new Set\(\[(.*?)\]\)", world).group(1)
     assert "if (LONG_FORMS.has(parts[0])) throw notMocked();" in world

@@ -4,7 +4,8 @@
 // A tour belongs to one part of the setup guide (REQ-11) and is started by that part's "Tour this part". The steps of each part are page words with an
 // element to light (onboarding design decision 14 and its tour definitions); none is written yet (onboarding OPEN-1), and the built tour screen
 // lights one element, the inbox icon with its count (`screens/guided_tour.js`, TourStep `target`). So `TOURS` holds no part yet: a part with no steps
-// has no tour, and the guide, which draws no part until the setup read lands (G-7), shows no tour button. A tour given steps runs by the rules below.
+// has no tour, and the guide, which draws the parts of the setup read (G-7), shows a part's tour button only when `stepsOf` gives it steps
+// (`models/guide.js` `partOf`). A tour given steps runs by the rules below.
 
 /** @typedef {import("../../screens/guided_tour.js").TourStep} TourStep */
 

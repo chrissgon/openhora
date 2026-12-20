@@ -1,7 +1,7 @@
 """Tests of the decision card of the new page (package C-2 of the new interface): its model, `interface/js/app/models/card.js`, and its mount,
 `interface/js/app/mount/card.js` (SCREEN-5 at `#/p/<id>/card/<decision>`, FLOW-4, FLOW-5).
 
-The model is checked against the real operations' answers (`interface/demo/fixtures/pending-<kind>.json`, written by `scripts/demo_fixtures.py`): the
+The model is checked against the real operations' answers (`interface/js/mocks/fixtures/pending-<kind>.json`, written by `scripts/demo_fixtures.py`): the
 names, ids, hashes and texts a case checks are read from the fixture files, never typed (the plan's section 6, rule 3b). The mount runs under Node in
 the real shell (`js/app/main.js`) over the kit's fake document, with a fake client that answers from the same fixtures and records every call: each
 handler calls the operation the plan's section 4 row 5 names, and nothing else. The exact-content guards of the approval are in
@@ -18,7 +18,7 @@ import json
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
-FIXTURES = INTERFACE / "demo" / "fixtures"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 KINDS = ("plan", "effect", "acceptance", "question", "review")
 
 

@@ -399,7 +399,7 @@ def test_the_links_to_the_inbox_come_from_the_given_builder_alone(tmp_path):
 # --- the demo ------------------------------------------------------------------------------------------------------------------------------
 
 DEMO_SCRIPT = r"""
-import { createWorld } from "@DEMO@/world.js";
+import { createWorld } from "@MOCKS@/world.js";
 
 const world = createWorld({ now: () => Date.UTC(2026, 9, 11, 12, 0, 0), later: () => 0, cancelLater: () => {} });
 const get = async (path) => world.handle("GET", "/api/v1" + path, new URLSearchParams());
@@ -422,7 +422,7 @@ def test_the_demo_does_not_carry_the_videos_so_every_video_route_answers_not_moc
     # the Videos panel is a long form mounted unchanged: it opens on the running service, never in the demo (connections-control decision 28,
     # word-table key connect.longform.not-mocked.videos), so the demo's world answers every route of the videos and the media 404 not_mocked
     script = tmp_path / "demo.mjs"
-    script.write_text(DEMO_SCRIPT.replace("@DEMO@", DEMO.as_uri()), encoding="utf-8")
+    script.write_text(DEMO_SCRIPT.replace("@MOCKS@", (INTERFACE / "js" / "mocks").as_uri()), encoding="utf-8")
     done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
     got = json.loads(done.stdout.strip().splitlines()[-1])

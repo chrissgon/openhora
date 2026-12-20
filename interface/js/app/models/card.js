@@ -34,7 +34,8 @@ import { PLANNING, shownName } from "./chrome.js";
  * One decision as `GET …/pending/{id}` answers it (`runtime/ops.py` pending_item; the fixtures `fixtures/pending-<kind>.json` written from it). Every field is
  * optional: an older or a newer service may leave one out, and a missing field reads as nothing.
  * @typedef {{ id: number, task_id?: number | null, run_id?: number | null, kind?: string, title?: string, body?: string, payload?: Record<string, any> | null,
- *   payload_sha256?: string | null, status?: string, resolution?: string | null, created_at?: string, agent?: string | null, actions?: string[],
+ *   payload_sha256?: string | null, status?: string, resolution?: string | null, resolved_by?: string | null, created_at?: string, agent?: string | null,
+ *   actions?: string[],
  *   effect_word?: string | null }} PendingItem
  */
 
@@ -45,7 +46,7 @@ import { PLANNING, shownName } from "./chrome.js";
  * choosing one, the plain-text choice, and the word that resolved an unrecognised route (its result words are its own).
  * @typedef {{ projectName: string, now: Date, lan?: boolean, can?: (op: string, kind?: string) => boolean, stateOf?: (agent: string) => string | undefined,
  *   back?: string | null, left?: number, busy?: string | null, failure?: Failure | null, flows?: string[] | null, choosing?: boolean, plain?: boolean,
- *   done?: string | null }} CardOptions
+ *   done?: string | null, reopened?: boolean }} CardOptions
  */
 
 /**
@@ -131,8 +132,8 @@ export function askOf(item, word) {
 }
 
 /**
- * The words of `actions` the card may draw: a plan's or an effect's approval only with its hash; nothing once the decision is resolved (Reopen waits for
- * the service's reopen, G-26).
+ * The words of `actions` the card may draw: a plan's or an effect's approval only with its hash; nothing once the decision is resolved (Reopen is the
+ * resolved line's, `resolvedOf`).
  * @param {PendingItem} item
  * @returns {string[]}
  */
@@ -141,6 +142,12 @@ export function actionsOf(item) {
   const words = listOf(item.actions).filter((w) => typeof w === "string" && w);
   if (HASHED_KINDS.includes(text(item.kind)) && !hashOf(item)) return words.filter((w) => w !== "approved");
   return words;
+}
+
+/** The agent that took a resolved decision (`resolved_by` "agent:<name>"), or null: the person, a rule or an older service. @param {PendingItem} item */
+export function resolverOf(item) {
+  const by = text(item.resolved_by);
+  return by.startsWith("agent:") && by.length > "agent:".length ? by.slice("agent:".length) : null;
 }
 
 /**
@@ -229,7 +236,9 @@ export function cardOf(item, options) {
   const stateOf = (name) => agentOf({ id: 0, agent: name }, states(name)).state;
   const kind = text(item.kind);
   const route = isUnrecognised(item);
-  const actions = route ? [] : actionsOf(item);
+  const resolver = isOpen(item) ? null : resolverOf(item);
+  // a decision an agent took offers Reopen (the service's reopen, G-26) until the person reopened it on this card
+  const actions = route ? [] : resolver ? (options.reopened ? [] : ["reopen"]) : actionsOf(item);
   /** @type {CardModel} */
   const model = {
     id: item.id, kind, title: text(item.title), hash: hashOf(item), agent: agentOf(item, states(text(item.agent) || PLANNING)),
@@ -246,6 +255,8 @@ export function cardOf(item, options) {
     const outcome = route && options.done === "route" ? "routed" : route && options.done === "cancel-request" ? "cancelled"
       : text(item.resolution) || text(item.status);
     model.resolved = { outcome, left: Math.max(0, options.left || 0) };
+    if (resolver) model.resolved.by = { how: "agent", agent: agentOf({ id: 0, agent: resolver }, states(resolver)) };
+    if (options.reopened) model.resolved.reopened = true;
   }
   return model;
 }

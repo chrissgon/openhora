@@ -1,18 +1,20 @@
 """Tests of the control room (package C-8 of the new interface): its models (`interface/js/app/models/control.js`) and its mount
 (`interface/js/app/mount/control.js`), SCREEN-18 Skills, SCREEN-19 Costs and SCREEN-20 Connections over the building.
 
-The models are pure, so they run under Node over the demo fixtures (`interface/demo/fixtures/`, the real operations' answers that
+The models are pure, so they run under Node over the demo fixtures (`interface/js/mocks/fixtures/`, the real operations' answers that
 scripts/demo_fixtures.py writes). Every name, id, count and sum a case checks is read from those fixture files and worked out here in Python, never typed
 as a literal (the plan's section 6, rule 3b). The mount runs inside the shell (`js/app/main.js`) over the kit's fake document, with a fake client that
 answers from the same fixtures: the room opens on the route's tab in the building's frame, the tabs replace the route, Close goes back to the building,
-every part whose read the service does not answer yet holds the one sentence of the plan's Q-1 and nothing made up (D-4), a failed read draws the
-failure with Try again and never older data, and the room calls no write of the client.
+every part whose read the service does not answer holds the one sentence of the plan's Q-1 and nothing made up (D-4), each part whose read answers
+(the gaps G-1, G-13, G-14, G-18, G-19, G-34, G-38, G-39, from the mock world of `interface/js/mocks/`) draws its data, a failed read draws the failure
+with Try again and never older data, and the room calls no write of the client.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_control.py
 """
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import math
 
@@ -20,11 +22,17 @@ import pytest
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
-FIXTURES = INTERFACE / "demo" / "fixtures"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 MODEL = INTERFACE / "js" / "app" / "models" / "control.js"
 UNAVAILABLE = "This needs a newer openhora service."
 BANDS = ["reliable", "watch", "needs a test"]
 READS = {"projects", "versions", "pending", "status", "agents", "costs", "skills", "connections"}
+# The client functions of the parts' reads (the routes the service does not have yet: G-13, G-14, G-19, G-18, G-1 and G-39, G-34, G-38).
+# The client's writes: the room calls none of them.
+WRITES = {"answer", "approve", "reject", "release", "setMode", "setModel", "giveConsent", "request", "cancel", "remind", "sourceAdd", "profileSet", "pairCode",
+          "pairing", "layoutSet", "memoryErase", "reopen"}
+PART_FNS = {"importedSkills": "imported", "interpreterStatus": "interpreter", "live": "live", "runs": "runs", "configRead": "config",
+            "chainHolding": "chain-holding", "devices": None}
 
 
 def fixture(name: str) -> dict:
@@ -37,6 +45,31 @@ SKILLS = fixture("skills")
 COSTS = fixture("costs")
 AGENTS = fixture("agents")
 CONNECTIONS = fixture("connections")
+
+
+@functools.lru_cache(maxsize=None)
+def gap_answers_text() -> str:
+    """The answers of the parts' reads, from the mock world (`interface/js/mocks/world.js`, the dataset's one fictional world), for each project."""
+    import tempfile
+    from pathlib import Path
+    body = r"""
+import { createWorld } from "@JS@/mocks/world.js";
+const world = createWorld();
+const projects = (await world.handle("GET", "/api/v1/projects", new URLSearchParams(), null)).body.projects.map((p) => p.id);
+const get = async (path) => { const got = await world.handle("GET", "/api/v1" + path, new URLSearchParams(), null); return got.body; };
+const out = { devices: await get("/devices"), projects: {} };
+for (const id of projects) {
+  out.projects[id] = {};
+  for (const [fn, route] of Object.entries(ROUTES)) if (route) out.projects[id][fn] = await get(`/projects/${id}/${route}`);
+}
+console.log(JSON.stringify(out));
+""".replace("ROUTES", json.dumps(PART_FNS))
+    with tempfile.TemporaryDirectory() as folder:
+        return json.dumps(run_node(Path(folder), body))
+
+
+def gap_answers() -> dict:
+    return json.loads(gap_answers_text())
 
 
 def model(tmp_path, body: str, **values) -> dict:
@@ -268,19 +301,133 @@ out.states = [M.tabState([]), M.tabState([{ value: null, error: null, loaded: fa
     assert [s["state"] for s in out["states"]] == ["ready", "loading", "error"], "an error wins over an older answer"
 
 
+# --- the parts' reads (the gaps), from the mock world ----------------------------------------------------------------------------------------------
+
+
+def world_project(fn: str, test) -> tuple:
+    """The first project of the mock world whose answer of `fn` passes `test`: (id, answer)."""
+    for pid, answers in gap_answers()["projects"].items():
+        if test(answers[fn]):
+            return pid, answers[fn]
+    raise AssertionError(f"no project of the mock world answers {fn} as the case needs")
+
+
+def ok(value) -> dict:
+    return {"value": value, "error": None, "loaded": True}
+
+
+@needs_node
+def test_the_imported_skills_and_the_interpreter_draw_their_reads(tmp_path):
+    _, imported = world_project("importedSkills", lambda a: a["skills"])
+    _, interp = world_project("interpreterStatus", lambda a: a["bands"])
+    out = model(tmp_path, """Object.assign(out, M.skillsModel({ skills: S, reads: { "imported-skills": I, "interpreter-status": N } }));""",
+                S=SKILLS, I=ok(imported), N=ok(interp))
+    assert out["parts"] == [], "both parts draw their data"
+    m = out["model"]
+    assert [x["name"] for x in m["imported"]] == [x["name"] for x in imported["skills"]]
+    for row, skill in zip(m["imported"], imported["skills"]):
+        assert (row["origin"], row["commit"], row["step"], row["area"]) == (skill["origin"], skill["commit"], skill["step"], skill["area"])
+        assert row["audit"]["word"] == (skill["verdict"] or "not audited") and row["owner"]["name"] == skill["agent"]
+        assert row["band"] == {"model": skill["bands"][0]["model"], "band": skill["bands"][0]["band"], "marks": skill["bands"][0]["marks"]}
+        assert row["command"] == skill["next"]["step"]["command"], "the next step's ready line, never one made up"
+    it = m["interpreter"]
+    assert it["status"]["word"] == ("in force" if interp["in_force"] else "not in force")
+    assert it["daily"] == {"model": interp["daily"]["model"], "provider": interp["daily"]["provider"], "retention": interp["daily"]["retention"]}
+    assert it["fallback"]["model"] == interp["fallbacks"][0]["model"]
+    assert [(b["model"], b["route"], b["language"], b["band"]) for b in it["bands"]] == [(b["model"], b["route"], b["language"], b["band"]) for b in interp["bands"]]
+    assert it["profiles"] == [[g, ", ".join(interp["profiles"][g]) or "none"] for g in ("interpret", "interpret-fallback")]
+    assert it["turnOn"] == interp["status_line"] and it["command"] == interp["steps"][0]["command"]
+    assert it["leaves"] == [], "what leaves is the what-leaves read's, not read here: nothing made up"
+
+
+@needs_node
+def test_a_part_read_draws_unavailable_for_a_missing_route_its_failure_and_its_loading_line(tmp_path):
+    out = model(tmp_path, """
+out.route = M.partOf({ value: null, error: { status: 404, word: "not_found", message: "no such route, project or file" }, loaded: true }, "Imported");
+out.bare = M.partOf({ value: null, error: { status: 404, word: "not_found", message: "" }, loaded: true }, "Imported");
+out.project = M.partOf({ value: null, error: { status: 404, word: "not_found", message: "no such project" }, loaded: true }, "Imported");
+out.failed = M.partOf({ value: { skills: [] }, error: { status: 500, word: "internal", message: "The store is locked." }, loaded: true }, "Imported");
+out.loading = M.partOf({ value: null, error: null, loaded: false }, "Groups", { before: "Phones" });
+out.none = M.partOf(null, "Imported");
+out.drawn = M.partOf({ value: { skills: [] }, error: null, loaded: true }, "Imported");
+out.model = M.skillsModel({ skills: S, reads: { "imported-skills": { value: { skills: [] }, error: { status: 500, word: "internal", message: "The store is locked." }, loaded: true } } });
+""", S=SKILLS)
+    assert out["route"] == out["bare"] == out["none"] == {"section": "Imported", "kind": "unavailable", "text": UNAVAILABLE}, "a real 404 still draws the sentence"
+    assert out["project"] == {"section": "Imported", "kind": "error", "text": "no such project"}, "a 404 with its own sentence is a failure"
+    assert out["failed"] == {"section": "Imported", "kind": "error", "text": "The store is locked."}
+    assert out["loading"] == {"section": "Groups", "kind": "loading", "text": "Loading...", "insert": {"before": "Phones"}}
+    assert out["drawn"] is None
+    assert out["model"]["model"]["imported"] == [], "a failed read draws no older data"
+
+
+@needs_node
+def test_the_live_figures_and_the_per_run_table_draw_their_reads_and_the_filters_choose_among_the_rows(tmp_path):
+    _, live = world_project("live", lambda a: a.get("agents"))
+    _, runs = world_project("runs", lambda a: len({r["agent"] for r in a["rows"]}) > 1)
+    agent = runs["rows"][0]["agent"]
+    out = model(tmp_path, """
+out.all = M.costsModel({ costs: C, today: "2026-12-19", reads: { live: L, runs: R } });
+out.one = M.costsModel({ costs: C, today: "2026-12-19", reads: { live: L, runs: R }, chosen: { agent: AGENT } });
+out.idle = M.costsModel({ costs: C, today: "2026-12-19", reads: { live: { value: { schema: 1, live: null }, error: null, loaded: true }, runs: R } });
+""", C=COSTS, L=ok(live), R=ok(runs), AGENT=agent)
+    m = out["all"]["model"]
+    assert out["all"]["parts"] == [] and m["live"]["notLive"] == live["not_counted"]
+    fresh = live["age_seconds"] <= 5
+    assert [(r["agent"]["name"], r["tokPerMin"]) for r in m["live"]["rows"]] == [(a["agent"], a["tokens_per_minute"] if fresh else None) for a in live["agents"]]
+    assert m["runs"]["total"] == len(runs["rows"]) and len(m["runs"]["rows"]) == len(runs["rows"])
+    assert m["runs"]["range"]["from"] == runs["since"]
+    for row, run in zip(m["runs"]["rows"], runs["rows"]):
+        assert row["model"] == run["model"] and row["credential"] == (run["credential"] or "-") and row["billing"] == (run["billing"] or "unknown")
+        assert row["status"] == ("done" if run["status"] == "ok" else run["status"])
+        assert row["recorded"] == (f"${run['cost_usd']:.2f}" if run["cost_usd"] is not None else {"unknown": "this run recorded no cost"}), "an unknown cost is never $0"
+    assert m["runs"]["filters"]["agents"] == ["All agents", *dict.fromkeys(r["agent"] for r in runs["rows"])]
+    assert [r["agent"]["name"] for r in out["one"]["model"]["runs"]["rows"]] == [r["agent"] for r in runs["rows"] if r["agent"] == agent]
+    assert out["idle"]["parts"][0] == {"section": "Live figures", "kind": "empty", "text": "No run is running now."}
+
+
+@needs_node
+def test_the_groups_the_lane_the_holders_and_the_phones_draw_their_reads(tmp_path):
+    answers = gap_answers()
+    pid = next(iter(answers["projects"]))
+    config, holding, devices = answers["projects"][pid]["configRead"], answers["projects"][pid]["chainHolding"], answers["devices"]
+    out = model(tmp_path, """
+out.drawn = M.connectionsModel({ connections: C, reads: { "config-read": G, "chain-holding": H, devices: D } });
+out.waiting = M.connectionsModel({ connections: C, reads: { "config-read": W, "chain-holding": H, devices: D } });
+""", C=CONNECTIONS, G=ok(config), H=ok(holding), D=ok(devices),
+                W=ok(dict(config, accepted=False, widening=config["widening"] or [{"channel": "messaging", "group": "decide", "means": "x"}],
+                          accept={"label": "Accept the file", "command": "accept-config"})))
+    m = out["drawn"]["model"]
+    assert out["drawn"]["parts"] == [], "every part draws its data"
+    assert [g["group"] for g in m["groups"]] == list(config["groups"]) and [g["meaning"] for g in m["groups"]] == list(config["groups"].values())
+    for g in m["groups"]:
+        assert ("page" in g["channels"]) == (g["group"] in config["channels"]["page"]["groups"])
+    assert m["widening"] is None if config["accept"] is None else m["widening"]["command"] == config["accept"]["command"], "a widening waits only while not accepted"
+    w = out["waiting"]["model"]["widening"]
+    assert w["command"] == "accept-config" and [i["group"] for i in w["items"]] == [x["group"] for x in (config["widening"] or [{"group": "decide"}])]
+    lane = config["lane"]
+    assert m["lane"]["route"] == lane["route"] and m["lane"]["model"] == lane["model"] and m["lane"]["leaves"] == [lane["leaves"]]
+    assert m["lane"]["state"] == ("answering" if lane["answering"] else "off" if lane["switch"] == "off" else "not-measured")
+    assert [(h["holds"], h["command"]) for h in m["holders"]] == [(x["holds"], None if x["holds"] else x["command"]["command"]) for x in holding["starters"]]
+    shown = [d for d in devices["devices"] if d["state"] != "revoked"]
+    assert [(p["label"], p["state"], p["command"]) for p in m["phones"]] == [(d["label"], d["state"], d["revoke_command"]["command"]) for d in shown]
+
+
 # --- the mount, inside the shell -------------------------------------------------------------------------------------------------------------------
 
 
-def prelude(start: str, *, matches: bool = False, failing: dict | None = None, hanging: tuple = ()) -> str:
+def prelude(start: str, *, matches: bool = False, failing: dict | None = None, hanging: tuple = (), parts: dict | None = None) -> str:
     """The fake window, document and client, as the shell's own test builds them, with the control room's reads too. `failing` maps a read's name to
-    [status, word, message, next]; a read named in `hanging` never answers."""
+    [status, word, message, next]; a read named in `hanging` never answers. `parts` gives the client functions of the parts' reads with their answers
+    (none given: the client has no such function, as a client of an older service)."""
     answers = {name: fixture(name) for name in ("projects", "versions", "pending", "status", "agents", "costs", "skills", "connections")}
+    answers.update(parts or {})
     return r"""
 import "@FAKE@";
 import { createApp } from "@JS@/app/main.js";
 const ANSWERS = """ + json.dumps(answers) + r""";
 const FAILING = """ + json.dumps(failing or {}) + r""";
 const HANGING = """ + json.dumps(list(hanging)) + r""";
+const WRITES = """ + json.dumps(sorted(WRITES)) + r""";
 const START = """ + json.dumps(start) + r""";
 class ApiError extends Error { constructor(status, word, message, next = null) { super(message); this.name = "ApiError"; this.status = status; this.word = word; this.next = next; } }
 const calls = [];
@@ -294,10 +441,15 @@ for (const name of Object.keys(ANSWERS)) {
     return structuredClone(ANSWERS[name]);
   };
 }
-// every other function of the real client, so that a call of any of them is seen
-for (const name of ["answer", "approve", "reject", "release", "setMode", "setModel", "giveConsent", "request", "cancel", "remind", "sourceAdd", "profileSet"]) {
+// the writes of the real client, so that a call of any of them is seen
+for (const name of WRITES) {
   api[name] = async (...args) => { calls.push([name, ...args]); return {}; };
 }
+// any other function of the client is a route an older service lacks: it answers the service's 404 (the chrome's reads of the gaps too)
+const client = new Proxy(api, { get(target, name) {
+  if (name in target || typeof name !== "string") return target[name];
+  return async (...args) => { calls.push([name, ...args]); throw new ApiError(404, "not_found", "no such route, project or file"); };
+} });
 const listeners = {};
 const fire = (type, event) => (listeners[type] || []).slice().forEach((fn) => fn(event || {}));
 const media = { matches: """ + json.dumps(matches) + r""", fns: [], addEventListener(type, fn) { this.fns.push(fn); }, removeEventListener() {} };
@@ -319,7 +471,7 @@ const win = {
 const doc = { hidden: false, activeElement: null, addEventListener() {}, removeEventListener() {} };
 const token = { getToken: () => "t".repeat(40), clearToken() {} };
 const root = document.createElement("div");
-const app = createApp({ root, window: win, document: doc, api, token });
+const app = createApp({ root, window: win, document: doc, api: client, token });
 const settle = async () => { for (let i = 0; i < 16; i++) await new Promise((r) => setTimeout(r, 0)); };
 const all = (node, sel) => Array.from(node.querySelectorAll(sel));
 const one = (sel) => root.querySelector(sel);
@@ -350,7 +502,7 @@ console.log(JSON.stringify({ base: s.base, overlay: s.overlay, hash: win.locatio
     for part in ("imported", "interpreter"):
         assert UNAVAILABLE in out[part] and "No imported skill yet." not in out[part], "the part whose read is missing holds the sentence alone"
     assert out["read"] and all(args == [PID] for args in out["read"]), "the skills of the route's project"
-    assert set(out["called"]) <= READS, "the room calls no write"
+    assert not set(out["called"]) & WRITES, "the room calls no write"
 
 
 @needs_node
@@ -418,7 +570,7 @@ console.log(JSON.stringify({ depth, costs, conn, back: { hash: win.location.hash
     assert "No phone is paired." not in k["text"] and "Pair a phone" not in k["text"], "no phone state is made up without the devices read"
     assert k["classes"] == len(CONNECTIONS["classes"]) and k["secrets"] == len(CONNECTIONS["secrets"])
     assert out["back"] == {"hash": f"#/p/{PID}/control/skills", "skills": len(SKILLS["skills"])}
-    assert set(out["called"]) <= READS, "the room calls no write"
+    assert not set(out["called"]) & WRITES, "the room calls no write"
 
 
 @needs_node
@@ -508,3 +660,70 @@ console.log(JSON.stringify({ base: app.state().base, overlay: app.state().overla
 """)
     assert out["base"] == "phone" and out["overlay"] == "control"
     assert UNAVAILABLE in out["live"] and "Caps" in out["sections"]
+
+
+def part_answers() -> dict:
+    """The parts' reads as the mock world answers them, for the room's project: the first world project with an imported skill, and a live read with
+    running agents from whichever project has one."""
+    answers = gap_answers()
+    pid = next(p for p, a in answers["projects"].items() if a["importedSkills"]["skills"])
+    out = {fn: answers["projects"][pid][fn] for fn in PART_FNS if fn != "devices"}
+    out["live"] = next(a["live"] for a in answers["projects"].values() if a["live"].get("agents"))
+    out["devices"] = answers["devices"]
+    return out
+
+
+@needs_node
+def test_each_tab_draws_its_parts_reads_reading_each_once(tmp_path):
+    parts = part_answers()
+    out = run_node(tmp_path, prelude(f"#/p/{PID}/control", parts=parts) + r"""
+app.start();
+await settle();
+const skills = { imported: sectionText("Imported"), interpreter: sectionText("Interpreter"), sections: sectionsOf() };
+tab("costs").click();
+await settle();
+const costs = { live: sectionText("Live figures"), runs: sectionText("Runs"), rows: panel().children.find((c) => c.attrs["aria-label"] === "Runs").querySelectorAll("tbody tr").length };
+tab("connections").click();
+await settle();
+const laneEl = panel().children.find((c) => c.attrs && c.attrs.class === "wb-scr-20-lane") || null;   // the screen's own block, beside the sections
+const conn = { sections: sectionsOf(), groups: sectionText("Groups"), holders: sectionText("Holders of agent-chains"), lane: laneEl ? laneEl.textContent : null,
+  phones: sectionText("Phones"), laneBeforePhones: panel().textContent.indexOf(laneEl ? laneEl.textContent : "-") < panel().textContent.lastIndexOf("Phones") };
+const counts = {};
+for (const c of calls) counts[c[0]] = (counts[c[0]] || 0) + 1;
+console.log(JSON.stringify({ skills, costs, conn, counts, devicesArgs: calls.filter((c) => c[0] === "devices").map((c) => c.slice(1)),
+  configArgs: calls.filter((c) => c[0] === "configRead").map((c) => c.slice(1)), called: called() }));
+""")
+    s, c, k = out["skills"], out["costs"], out["conn"]
+    for text in (s["imported"], s["interpreter"], c["live"], c["runs"], k["groups"], k["holders"], k["lane"], k["phones"]):
+        assert text and UNAVAILABLE not in text and "Loading..." not in text, ("each part draws its read's data", s, c, k)
+    assert all(x["name"] in s["imported"] for x in parts["importedSkills"]["skills"])
+    assert parts["interpreterStatus"]["daily"]["model"] in s["interpreter"] and parts["interpreterStatus"]["status_line"] in s["interpreter"]
+    assert all(a["agent"] in c["live"] for a in parts["live"]["agents"]) and c["rows"] == len(parts["runs"]["rows"])
+    assert all(g in k["groups"] for g in parts["configRead"]["groups"]) and parts["configRead"]["lane"]["route"] in k["lane"]
+    assert all(d["label"] in k["phones"] for d in parts["devices"]["devices"] if d["state"] != "revoked")
+    assert k["laneBeforePhones"], "the quick conversation stands before the phones (the screen's own block)"
+    assert all(out["counts"][fn] == 1 for fn in PART_FNS), out["counts"]
+    assert out["devicesArgs"] == [[]] and out["configArgs"] == [[PID]], "the phones are the service's, the configuration the project's"
+    assert not set(out["called"]) & WRITES, "the room calls no write"
+
+
+@needs_node
+def test_a_part_whose_route_the_service_lacks_draws_the_sentence_and_a_failed_one_its_failure_with_try_again(tmp_path):
+    parts = part_answers()
+    out = run_node(tmp_path, prelude(f"#/p/{PID}/control/skills", parts=parts, failing={
+        "importedSkills": [404, "not_found", "no such route, project or file", None], "interpreterStatus": [500, "internal", "The interpreter cannot be read.", None]}) + r"""
+app.start();
+await settle();
+const imported = sectionText("Imported");
+const interpreter = sectionText("Interpreter");
+const before = calls.filter((c) => c[0] === "interpreterStatus").length;
+const skillsBefore = calls.filter((c) => c[0] === "skills").length;
+panel().children.find((c) => c.attrs["aria-label"] === "Interpreter").querySelectorAll("button").find((b) => b.textContent === "Try again").click();
+await settle();
+console.log(JSON.stringify({ imported, interpreter, again: calls.filter((c) => c[0] === "interpreterStatus").length - before,
+  skillsAgain: calls.filter((c) => c[0] === "skills").length - skillsBefore, rows: all(root, ".wb-blk-trow-skill").length }));
+""")
+    assert UNAVAILABLE in out["imported"], "a real 404 of a route the service lacks keeps the not-available sentence"
+    assert "The interpreter cannot be read." in out["interpreter"] and "Try again" in out["interpreter"] and UNAVAILABLE not in out["interpreter"]
+    assert out["again"] == 1 and out["skillsAgain"] == 0, "Try again reads the failed read again, and only it"
+    assert out["rows"] == len(SKILLS["skills"]), "a part's failure leaves the rest of the tab drawn"

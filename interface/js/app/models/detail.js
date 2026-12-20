@@ -10,7 +10,8 @@
 // text). The read gives no command per run, so none is drawn (the page builds none, decisions REQ-35). Retry is offered on a failed or blocked task
 // (the block's rule) only while the page's permissions allow `retry`.
 // A request: `status` gives the request, its tasks (the steps, oldest first) and the decisions open on it; `agents` gives each step's room and its
-// agent's state word (v1: `models/chrome.js` `agentStates`, until the live state read G-21). The request's own lines (G-17) are not read yet.
+// agent's state word (`models/chrome.js` `agentStates`: the live state read's, G-21, when it answered, else derived as v1 did). The request's own lines
+// (G-17) are drawn by the team channel under the message that started the request (conversations REQ-53), not here.
 
 import { PLANNING, agentStates, areaOf, shownName } from "./chrome.js";
 import { heldBlock, onlyItsTurn } from "./board.js";
@@ -128,15 +129,17 @@ const markWord = (word) => (word === "waiting" ? "waiting for you" : word || "id
 /**
  * A request's detail from `status` (its row and tasks, the decisions open on it) and `agents` (rooms and states). Null while `status` is not read; the
  * error state when the read failed or does not hold the request.
- * @param {{ id: number, status: StatusAnswer | null, agents?: AgentsAnswer | null, error?: { message?: string } | null, accepted?: boolean }} input
+ * `liveStates` is the live state read (G-21) when it answered.
+ * @param {{ id: number, status: StatusAnswer | null, agents?: AgentsAnswer | null, error?: { message?: string } | null, accepted?: boolean,
+ *   liveStates?: import("./chrome.js").AgentStatesAnswer | null }} input
  * @returns {RequestView | null}
  */
-export function requestView({ id, status, agents = null, error = null, accepted = true }) {
+export function requestView({ id, status, agents = null, error = null, accepted = true, liveStates = null }) {
   const request = listOf(status && status.requests).find((r) => r.id === id) || null;
   if (!request) return status || error ? { kind: "request", state: "error", request: { number: id } } : null;
   const rows = /** @type {ChromeAgentRow[]} */ (listOf(agents && agents.agents));
   /** @type {import("./chrome.js").ProjectReads} */
-  const reads = /** @type {import("./chrome.js").ProjectReads} */ (/** @type {unknown} */ ({ status, agents }));
+  const reads = /** @type {import("./chrome.js").ProjectReads} */ (/** @type {unknown} */ ({ status, agents, agentStates: liveStates }));
   const states = agents ? agentStates(reads, accepted) : new Map();
   const tasks = [...listOf(request.tasks)].sort((a, b) => a.id - b.id);
   const own = new Set([request.id, ...tasks.map((t) => t.id)]);

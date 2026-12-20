@@ -11,7 +11,7 @@ An approval sends the hash the service gave with the content the page drew, neve
 A mount that fetched the hash at the click (a read of the decision between the click and the request) fails these guards. They take over what the old
 page's guard pinned (`test_interface_files.py`, `test_a_card_sends_the_hash_it_shows_read_back_from_its_own_text_and_nothing_decides_for_the_person`).
 
-The hashes, ids and texts are read from the fixtures (`interface/demo/fixtures/`), never typed.
+The hashes, ids and texts are read from the fixtures (`interface/js/mocks/fixtures/`), never typed.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_approvals_card.py
 """

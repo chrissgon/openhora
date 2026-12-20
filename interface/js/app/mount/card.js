@@ -106,7 +106,7 @@ export function createDecision({ redraw, onNext }) {
   let generation = 0;
   const state = {
     busy: /** @type {string | null} */ (null), failure: /** @type {Failure | null} */ (null), plain: false, choosing: false,
-    done: /** @type {string | null} */ (null),
+    done: /** @type {string | null} */ (null), reopened: false,
   };
 
   function release() {
@@ -127,7 +127,7 @@ export function createDecision({ redraw, onNext }) {
     generation += 1;
     project = p;
     id = d;
-    state.busy = null; state.failure = null; state.plain = false; state.choosing = false; state.done = null;
+    state.busy = null; state.failure = null; state.plain = false; state.choosing = false; state.done = null; state.reopened = false;
     // a client without the read (a stand-in of a test) draws no card, as a decision not read yet
     if (p && d !== null && typeof next.api.pendingItem === "function") handle = next.reads.use({ project: p, read: "pending-item" }, next.api.pendingItem, p, d);
   }
@@ -185,7 +185,7 @@ export function createDecision({ redraw, onNext }) {
       projectName: extra.projectName, now: extra.now || new Date(), lan: !onLoopback(hostOf(c.address)), can,
       stateOf: (agent) => agentStateIn(c, p, agent), back: extra.back || null, left: extra.left, busy: reading ? "choose-flow" : state.busy,
       failure: state.failure || (state.choosing && flowsFailed ? failureOf(flowsFailed, "choose-flow") : null), flows: listed, choosing: state.choosing,
-      plain: state.plain, done: state.done,
+      plain: state.plain, done: state.done, reopened: state.reopened,
     });
   }
 
@@ -327,6 +327,34 @@ export function createDecision({ redraw, onNext }) {
     redraw();
   }
 
+  /**
+   * Reopen a decision an agent took (`POST …/pending/{id}/reopen`, G-26): the resolved line then says a new decision waits; a refusal stands under it.
+   * @param {number} cardId
+   */
+  async function reopen(cardId) {
+    const it = item();
+    const c = ctx;
+    const p = project;
+    if (!it || !c || !p || it.id !== cardId || state.busy || state.reopened) return;
+    if (!can("answer")) { state.failure = { text: lineText(["answer"]), word: "reopen" }; redraw(); return; }
+    const mine = generation;
+    state.busy = "reopen";
+    state.failure = null;
+    redraw();
+    /** @type {Failure | null} */
+    let failure = null;
+    try {
+      await c.api.reopen(p, it.id);
+    } catch (e) {
+      failure = failureOf(e, "reopen");
+    }
+    if (mine !== generation) return;
+    state.busy = null;
+    state.failure = failure;
+    if (!failure) state.reopened = true;
+    redraw();
+  }
+
   /** The card's handlers the controller answers (the host adds Close and Back). */
   const handlers = {
     onAnswer: (/** @type {number} */ cardId, /** @type {string} */ word, /** @type {AnswerPayload} */ payload) => { answer(cardId, word, payload); },
@@ -339,6 +367,7 @@ export function createDecision({ redraw, onNext }) {
     // no document viewer in v1 (Q-3): a returned path is text, and its link copies it
     onOpenPath: (/** @type {string} */ path) => { copy(path); },
     onNext: () => onNext(),
+    onReopen: (/** @type {number} */ cardId) => { reopen(cardId); },
     agentHref: (/** @type {string} */ agent) => (project ? agentHash(project, agent) : "#"),
   };
 

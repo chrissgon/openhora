@@ -1,8 +1,9 @@
 // @ts-check
 // The mount of SCREEN-24, the setup guide (`#/p/<id>/guide`, FLOW-31), opened from the top bar's help tool (the icon bar's on the phone) and from the
 // reception's drawer. It stands in the base's frame (D-2): the drawer's place on a computer, the bottom sheet at half on the phone. What it draws is the
-// model's (`models/guide.js`): the project's setup read is not in the service yet (G-7), so the guide registers no read and draws its error state with
-// Try again, which asks the page's reads again; the page switch of G-7 registers the read here and draws its parts.
+// model's (`models/guide.js`): it registers the project's setup read (`GET /projects/{p}/setup`, G-7, `api.setup`) with the read cache and draws its
+// parts and the lane; while the read is not answered, its loading state; a read that failed (an older service's 404 among them), its error state with
+// Try again, which asks the page's reads again.
 // Its controls, as the block gives them: Copy puts a command on the clipboard; a part's link opens the panel that does the step (onboarding REQ-36);
 // an agent's name opens its drawer; "Tour this part" starts the tour of that part (`mount/tour.js`), and when the tour ends the guide is drawn again at
 // that part with the focus on its tour button (REQ-48). Close, Escape in the guide and the sheet going down close the route to the building. The guide
@@ -45,6 +46,20 @@ export function mount(first) {
   const project = () => ctx.route.project || "";
   /** @type {GuideData} */
   let data = guideOf(null);
+  /** @type {import("../reads.js").ReadHandle | null} the setup read of the held project */
+  let handle = null;
+  /** @type {string | null} */
+  let held = null;
+
+  /** Hold the setup read of the route's project (one registration per project; a client without the read registers none). */
+  function hold() {
+    const id = ctx.route.project || null;
+    if (id === held) return;
+    if (handle) handle.release();
+    handle = null;
+    held = id;
+    if (id && ctx.reads && typeof ctx.api.setup === "function") handle = ctx.reads.use({ project: id, read: "setup" }, ctx.api.setup, id);
+  }
 
   /** The guide closed by its own hand (Close, Escape in it, the sheet going down): the route goes back to the building. */
   function onClose() {
@@ -71,6 +86,7 @@ export function mount(first) {
       onRetry: () => ctx.reload(),
       onClose,
       agentHref: (/** @type {string} */ agent) => (routes.NAME.test(agent) ? routes.agentHash(project(), agent) : "#"),
+      agentLook: (/** @type {string} */ agent) => (ctx.agentLook ? ctx.agentLook(agent) : undefined),
     },
   };
 
@@ -92,7 +108,8 @@ export function mount(first) {
 
   function draw() {
     if (!screen || !frame || closing || touring) return;
-    data = guideOf(null, at);
+    hold();
+    data = guideOf(handle ? handle.state() : null, at);
     const key = JSON.stringify(data);
     if (key === drawn && !focus && shows(frame, screen.guide.el)) return;
     drawn = key;
@@ -108,6 +125,8 @@ export function mount(first) {
     },
     dispose() {
       closing = true;
+      if (handle) handle.release();
+      handle = null;
       if (screen) screen.set({ guide: null });
     },
   };

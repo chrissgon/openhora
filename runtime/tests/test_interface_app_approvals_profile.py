@@ -4,7 +4,7 @@
 hash (`blocks/agent-profile.js`), so the mount keeps the drawn answer's.
 
 The mount runs under Node over the kit's fake document with the real read cache and a fake client (the harness of test_interface_app_drawer.py). The
-names and hashes are read from the demo fixture `interface/demo/fixtures/profile.json` (the real operation's answer). After the section is drawn the
+names and hashes are read from the demo fixture `interface/js/mocks/fixtures/profile.json` (the real operation's answer). After the section is drawn the
 client's answer changes (another sha256, another proposal), so that a hash read at the click differs from the drawn one. The same guard is run over a
 planted mount that reads the profile again at the click and sends its hashes, and must fail on it.
 

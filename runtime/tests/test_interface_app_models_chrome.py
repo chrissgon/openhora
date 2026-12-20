@@ -1,6 +1,6 @@
 """Tests of the chrome's models (`interface/js/app/models/chrome.js`, package A-6 of the new interface): the top bar, the left list (Rooms and Places, its
 counters), the follow bar, the agent rail, the decision toasts, the world controls and the phone shell, built from the service's answers. The module is
-pure, so it runs under Node over the demo fixtures (`interface/demo/fixtures/`, the real operations' answers that scripts/demo_fixtures.py writes).
+pure, so it runs under Node over the demo fixtures (`interface/js/mocks/fixtures/`, the real operations' answers that scripts/demo_fixtures.py writes).
 Every name, id and count a case checks is read from those fixture files and worked out here in Python, never typed as a literal (the plan's section 6,
 rule 3b), so that a new dataset of the fixtures leaves these tests green. The cases of the state precedence (activity REQ-42) change copies of the
 fixtures' own answers. One case draws the models in the blocks of a computer frame over the fake document.
@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parents[2]
 INTERFACE = REPO / "interface"
 CHROME = INTERFACE / "js" / "app" / "models" / "chrome.js"
 ROUTES = INTERFACE / "js" / "app" / "routes.js"
-FIXTURES = INTERFACE / "demo" / "fixtures"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
 

@@ -1,7 +1,7 @@
 """Tests of the building's model and mount (package C-1 of the new interface): `interface/js/app/models/building.js` and
 `interface/js/app/mount/building.js`, SCREEN-3 on a computer, fed from the service's answers.
 
-The model is pure, so it runs under Node over the demo fixtures (`interface/demo/fixtures/`, the real operations' answers): the building's state for each
+The model is pure, so it runs under Node over the demo fixtures (`interface/js/mocks/fixtures/`, the real operations' answers): the building's state for each
 state of the service and of the browser (the plan's section 3.5; flows.md SCREEN-3 "States"), and its world (`js/app/world.js`) over the project's agents.
 The mount runs under Node over the kit's fake document with a fake context: a fake read cache that records what the mount holds and lets go, and a fake
 client that records every call, so that a case sees the mount read the project's status and agents and nothing else, and send no write. Its handlers are
@@ -22,7 +22,7 @@ from pathlib import Path
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
 JS_APP = INTERFACE / "js" / "app"
-FIXTURES = INTERFACE / "demo" / "fixtures"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 PLANNING = "planning"
 # the client functions a mount may call: the reads of the plan's section 4 rows 2, 3 and 26; nothing else, and no write
 READS = ("projects", "versions", "status", "agents", "pending", "costs")

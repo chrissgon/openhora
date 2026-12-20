@@ -4,7 +4,7 @@ renamed at the switch, X-1), `interface/js/app/main.js`, the registry of mounts
 
 The page's document is read as text: its stylesheets in the cascade's order, one module script and nothing inline. The modules of `js/app/` are read
 as text for what the policy forbids. Then the shell runs under Node over the kit's fake document (`interface_kit.FAKE_DOM`, through the blocks' runner)
-with a fake window and a fake client that answers from the demo fixtures (`interface/demo/fixtures/`, the real operations' answers): it asks the token
+with a fake window and a fake client that answers from the demo fixtures (`interface/js/mocks/fixtures/`, the real operations' answers): it asks the token
 while it holds none, draws the city frame with its chrome from the project list, draws the service unreachable, a 401, a project not accepted and an
 unknown project as the plan's section 3.5 says, switches to the phone layout at 899 px, and closes one layer per press of Escape. The names and ids a
 case checks are read from the fixture files, never typed (the plan's section 6, rule 3b). Last, the real service serves the page at `/` and
@@ -25,7 +25,7 @@ from test_interface_blocks import INTERFACE, needs_node, run_node
 APP = INTERFACE / "index.html"      # the page (X-1 renamed app.html)
 JS_APP = INTERFACE / "js" / "app"
 MOUNTS = JS_APP / "mount"
-FIXTURES = INTERFACE / "demo" / "fixtures"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 WAVE_FOUR = {"city", "building", "phone", "card", "inbox", "day", "drawer", "feed", "team", "replay", "detail", "board", "chain", "audit", "places",
              "longform", "control", "settings", "guide", "tour", "pair"}
 
@@ -480,6 +480,9 @@ def test_the_service_serves_the_new_page_with_the_policy_and_every_module_it_imp
             continue
         seen.add(path)
         got_status, got_headers, got_body = get(served, "/" + path)
+        if path.endswith(".json"):      # the mock world's fixtures (js/mocks/fixtures/), JSON modules imported `with { type: "json" }`
+            assert got_status == 200 and got_headers["content-type"].startswith("application/json"), path
+            continue
         assert got_status == 200 and got_headers["content-type"].startswith("text/javascript"), path
         for first, second in IMPORT.findall(got_body.decode("utf-8")):
             ref = first or second

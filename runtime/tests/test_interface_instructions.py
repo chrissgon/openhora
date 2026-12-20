@@ -194,7 +194,7 @@ def test_the_module_is_text_only_stores_nothing_and_loads_nothing_from_another_h
 
 
 DEMO_WORLD = r"""
-import { createWorld } from "@DEMO@/world.js";
+import { createWorld } from "@MOCKS@/world.js";
 const timers = [];
 const world = createWorld({ now: () => Date.UTC(2026, 9, 11, 12, 0, 0), later: (fn, ms) => timers.push([fn, ms]) || timers.length, cancelLater: () => {} });
 const P = "3f9a1c07d2b4";
@@ -208,6 +208,6 @@ console.log(JSON.stringify({ read, wrote, added }));
 @needs_node
 def test_the_demo_does_not_carry_the_instructions_so_the_read_and_the_writes_answer_not_mocked(tmp_path):
     # the instructions are a long-form panel: it opens on the running service, never in the demo (connections-control decision 28)
-    got = run_node(tmp_path, DEMO_WORLD.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
+    got = run_node(tmp_path, DEMO_WORLD.replace("@MOCKS@", (INTERFACE / "js" / "mocks").as_uri()))
     for key in ("read", "wrote", "added"):
         assert got[key]["status"] == 404 and got[key]["body"]["error"] == "not_mocked" and got[key]["body"]["message"], key

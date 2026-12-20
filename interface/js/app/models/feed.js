@@ -4,11 +4,15 @@
 // What the panel shows is memory only (activity REQ-1): open, closed or hidden, on its Feed or its Team tab, the day picked and the text searched. Two
 // routes open it on their own: the team route (`#/p/<id>/team`) opens it on Team, and leaving that route by anything but the Feed tab closes it again
 // (world-layout REQ-19, step 3); the replay route (`#/p/<id>/timelapse`) puts its own panel in its place and leaves the memory as it stood.
-// The feed's lines are not read in v1: the service has no feed read yet (G-15, `GET …/feed`; G-16, `POST …/feed/search`), so the Feed column draws its
-// read-failed state, never an invented line (D-4); a project whose configuration is not accepted draws the not-accepted band with the service's command
-// instead, which is what the service answers for every read of it. The page switch PS-G15 turns the lines on here.
+// The feed's lines are the feed day read (`feed-day`, G-15, `GET …/feed`: today's when no day is picked, so the read of today is one read whatever the
+// clock says) and the day's summary line is the activity summary read (`activity-summary`, G-25); a search is the feed search (`feed-search`, G-16,
+// `POST …/feed/search`), its results grouped by day, newest day first. The days of the picker and the times of the lines are in the runtime's zone,
+// from the clock read (G-6). Every text a line shows comes from the read (D-4); a read the service does not have (a 404 with no sentence of its own)
+// draws the read-failed state with the sentence of decision Q-1; a project whose configuration is not accepted draws the not-accepted band with the
+// service's command instead, which is what the service answers for every read of it.
 
 import { cardHash, chainHash, dayHash, requestHash, taskHash, teamHash, timelapseHash } from "../routes.js";
+import { NEWER, clockTime, missingRoute } from "./day.js";
 
 /**
  * @typedef {import("../../blocks/feed.js").FeedModel} FeedModel
@@ -20,6 +24,9 @@ import { cardHash, chainHash, dayHash, requestHash, taskHash, teamHash, timelaps
  * @typedef {"desk" | "phone"} Layout
  * @typedef {"open" | "closed" | "hidden"} PanelView
  * @typedef {"feed" | "team"} PanelTab
+ * @typedef {import("../../blocks/feed-model.js").FeedLine} FeedLine
+ * @typedef {import("../../blocks/agent-rail-model.js").RailAgent} RailAgent
+ * @typedef {import("./day.js").ReadState} ReadState
  */
 
 /**
@@ -91,21 +98,193 @@ export function toggleView(memory, route) {
   return { memory: { ...memory, view: "open" }, move: null };
 }
 
+/** How many days the picker offers, today first. */
+export const PICKER_DAYS = 7;
+
+/** @param {unknown} v @returns {v is Record<string, any>} */
+const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The day `n` days before `day` (`YYYY-MM-DD`). @param {string} day @param {number} n */
+export function daysBefore(day, n) {
+  return new Date(Date.parse(`${day}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
+}
+
 /**
- * The Feed column's model. The service has no feed read yet (G-15), so the column is the block's read-failed state; a project whose configuration is not
- * accepted, with the service's command to accept it, draws the not-accepted band instead. The day picker holds no day (no day's lines were read) and the
- * search field keeps the text the person typed.
- * @param {{ state: string, command?: string | null, search?: string }} input `state` and `command` are the shell's service state for the route
+ * The runtime's day and zone from the clock read (`GET /clock`): today's date in the runtime's zone and its offset in minutes; `today` is "" while the
+ * clock is not read.
+ * @param {unknown} clock
+ * @returns {{ today: string, offset: number }}
+ */
+export function clockOf(clock) {
+  if (!isObject(clock)) return { today: "", offset: 0 };
+  const offset = Number(clock.offset_minutes) || 0;
+  const now = typeof clock.now === "string" ? Date.parse(clock.now) : NaN;
+  return { today: Number.isFinite(now) ? new Date(now + offset * 60000).toISOString().slice(0, 10) : "", offset };
+}
+
+/** The word of a day: "Today", "Yesterday", else the date. @param {string} day @param {string} today */
+export function dayWord(day, today) {
+  if (!today || day === today) return "Today";
+  return day === daysBefore(today, 1) ? "Yesterday" : day;
+}
+
+/**
+ * The day picker's options: today (value "", the read of today) and the days before it, while the clock is read; the day picked is kept even when the
+ * list does not hold it.
+ * @param {string} today @param {string} picked
+ * @returns {{ value: string, label: string }[]}
+ */
+export function pickerDays(today, picked) {
+  if (!today) return picked ? [{ value: "", label: "Today" }, { value: picked, label: picked }] : [];
+  const days = [{ value: "", label: "Today" }];
+  for (let n = 1; n < PICKER_DAYS; n += 1) { const d = daysBefore(today, n); days.push({ value: d, label: dayWord(d, today) }); }
+  if (picked && !days.some((d) => d.value === picked)) days.push({ value: picked, label: picked });
+  return days;
+}
+
+/** The step kind's word ("running_check" → "running check"). @param {unknown} step */
+const stepWord = (step) => String(step || "").replace(/_/g, " ");
+
+/**
+ * One line of the feed read as the feed draws it, and what it opens. `id` is unique in the day: the kind, the event, what it is about and its time.
+ * @param {Record<string, any>} l a line of `feed-day` or `feed-search`
+ * @param {{ offset: number, agents: Map<string, RailAgent>, day: string }} context
+ * @returns {{ line: FeedLine, ref: LineRef }}
+ */
+export function lineOf(l, { offset, agents, day }) {
+  const kinds = /** @type {Record<string, FeedLine["kind"]>} */ ({ request: "request", task: "task", decision: "decision", message: "message", "doing-now": "doing" });
+  const kind = kinds[String(l.kind)] || "task";
+  const title = l.title === null || l.title === undefined ? "" : String(l.title);
+  const id = `${l.kind}:${l.event}:${l.id}:${l.pending_id ?? ""}:${l.at}`;
+  /** @type {string} */
+  let text;
+  /** @type {LineRef} */
+  let ref = {};
+  if (kind === "doing") { text = [stepWord(l.step), l.target ? String(l.target) : ""].filter(Boolean).join(" "); }
+  else if (kind === "decision") {
+    const event = l.resolving_agent ? `${l.event} by ${l.resolving_agent}` : String(l.event);
+    text = [event, l.decision_kind ? String(l.decision_kind) : "", title].filter(Boolean).join(" · ");
+    ref = { decision: typeof l.pending_id === "number" ? l.pending_id : null, task: typeof l.id === "number" ? l.id : null };
+  } else if (kind === "message") { text = title; ref = { chain: typeof l.chain_id === "number" ? l.chain_id : null }; }
+  else if (kind === "request") { text = `#${l.id} ${title} · ${l.event}`; ref = { request: typeof l.id === "number" ? l.id : null }; }
+  else { text = `${title} · ${l.event}`; ref = { task: typeof l.id === "number" ? l.id : null }; }
+  /** @type {FeedLine} */
+  const line = { id, time: clockTime(l.at, offset), kind, text };
+  if (typeof l.agent === "string" && l.agent) {
+    const rail = agents.get(l.agent);
+    line.agent = l.agent;
+    line.agentId = l.agent;
+    if (rail && rail.area) line.area = rail.area;
+    line.state = /** @type {FeedLine["state"]} */ ((rail && rail.state) || "loading");
+  }
+  if (kind === "message") {
+    const words = ["question", "delivery", "request", "notice"];
+    if (words.includes(String(l.message_kind))) line.word = /** @type {FeedLine["word"]} */ (String(l.message_kind));
+    if (typeof l.receiver === "string" && l.receiver) {
+      const to = agents.get(l.receiver);
+      line.to = { agent: l.receiver, id: l.receiver, state: /** @type {FeedLine["state"] & string} */ ((to && to.state) || "loading") };
+    }
+  }
+  return { line, ref: { ...ref, day } };
+}
+
+/**
+ * The lines of a read, newest first, a run of the same line one after another folded into one with its count (`repeat`), and what each line opens.
+ * @param {unknown[]} rows @param {{ offset: number, agents: Map<string, RailAgent>, day: string }} context
+ * @returns {{ lines: FeedLine[], refs: Record<string, LineRef> }}
+ */
+export function linesOf(rows, context) {
+  /** @type {FeedLine[]} */
+  const lines = [];
+  /** @type {Record<string, LineRef>} */
+  const refs = {};
+  for (const row of rows.filter(isObject).slice().reverse()) {
+    const { line, ref } = lineOf(row, context);
+    const last = lines[lines.length - 1];
+    if (last && last.kind === line.kind && last.agent === line.agent && last.text === line.text) { last.repeat = (last.repeat || 1) + 1; continue; }
+    if (refs[line.id]) line.id = `${line.id}:${lines.length}`;
+    lines.push(line);
+    refs[line.id] = ref;
+  }
+  return { lines, refs };
+}
+
+/**
+ * The day's summary line of the decisions agents took (activity REQ-41), from the activity summary read: none when they took none that day.
+ * @param {unknown} summary @param {string} today
+ * @returns {{ line: FeedLine, ref: LineRef } | null}
+ */
+export function summaryLineOf(summary, today) {
+  if (!isObject(summary) || typeof summary.day !== "string") return null;
+  const reviews = Array.isArray(summary.reviews_approved) ? summary.reviews_approved.length : 0;
+  const delegated = Number(summary.delegated_total) || 0;
+  if (!reviews && !delegated) return null;
+  const word = dayWord(summary.day, today);
+  const when = word === "Today" || word === "Yesterday" ? word.toLowerCase() : `on ${word}`;
+  const text = `Decisions agents took ${when}: ${reviews} ${reviews === 1 ? "review" : "reviews"} approved, ${delegated} decided under a delegation`;
+  return { line: { id: `summary:${summary.day}`, time: word, kind: "summary", text }, ref: { day: summary.day } };
+}
+
+/**
+ * The Feed column's model and what each line opens. `read` is the feed day read's state for the day picked (null while it is not asked yet: loading),
+ * `summary` the day's activity summary, `found` the search's (null while it is not asked yet), `clock` the clock read's answer, `agents`
+ * the rail's agents (each line's area and state mark). A project whose configuration is not accepted, with the service's command, draws the band.
+ * @param {{ state: string, command?: string | null, search?: string, day?: string, read?: ReadState | null, summary?: ReadState | null,
+ *   found?: ReadState | null, clock?: unknown, agents?: RailAgent[] }} input `state` and `command` are the shell's service state for the route
+ * @returns {{ feed: FeedModel, refs: Record<string, LineRef> }}
+ */
+export function feedView({ state, command = null, search = "", day = "", read = null, summary = null, found = null, clock = null, agents = [] }) {
+  const { today, offset } = clockOf(clock);
+  const answer = read && isObject(read.value) ? read.value : null;
+  const shownDay = day || today || (answer && typeof answer.day === "string" ? answer.day : "");
+  const days = pickerDays(today || (answer && !day && typeof answer.day === "string" ? answer.day : ""), day);
+  const base = { days, day, search };
+  const byName = new Map(agents.map((a) => [String(a.id), a]));
+  const context = { offset, agents: byName, day: shownDay };
+  const drawn = answer ? linesOf(Array.isArray(answer.lines) ? answer.lines : [], context) : { lines: [], refs: {} };
+  const sum = summary && !summary.error ? summaryLineOf(summary.value, today || shownDay) : null;
+  if (sum) { drawn.lines.push(sum.line); drawn.refs[sum.line.id] = sum.ref; }
+  const heading = shownDay ? dayWord(shownDay, today || shownDay) : "Today";
+  if (state === "not-accepted" && command) return { feed: { state: "ready", ...base, lines: drawn.lines, heading, notAccepted: { command } }, refs: drawn.refs };
+  /** @param {ReadState | null} r @returns {FeedModel | null} */
+  const failed = (r) => {
+    if (!r || (!r.loaded && !r.error)) return { state: "loading", ...base, lines: [] };
+    if (r.error && !isObject(r.value)) return { state: "error", ...base, lines: [], ...(missingRoute(r.error) ? { error: NEWER } : {}) };
+    return null;
+  };
+  if (search.trim()) {
+    const notYet = failed(found);
+    if (notYet) return { feed: notYet, refs: {} };
+    const value = /** @type {Record<string, any>} */ (found && found.value);
+    /** @type {{ heading: string, lines: FeedLine[] }[]} */
+    const groups = [];
+    /** @type {Record<string, LineRef>} */
+    const refs = {};
+    for (const group of (Array.isArray(value.days) ? value.days : []).filter(isObject)) {
+      const got = linesOf(Array.isArray(group.lines) ? group.lines : [], { ...context, day: String(group.day) });
+      groups.push({ heading: dayWord(String(group.day), today || shownDay), lines: got.lines });
+      Object.assign(refs, got.refs);
+    }
+    return { feed: { state: "ready", ...base, lines: groups.flatMap((g) => g.lines), groups }, refs };
+  }
+  const notYet = failed(read);
+  if (notYet) return { feed: notYet, refs: {} };
+  const older = Boolean(today && shownDay && shownDay < daysBefore(today, 1));
+  return { feed: { state: "ready", ...base, heading, lines: drawn.lines, ...(older ? { older: true } : {}) }, refs: drawn.refs };
+}
+
+/**
+ * The Feed column's model alone (`feedView` without what the lines open).
+ * @param {Parameters<typeof feedView>[0]} input
  * @returns {FeedModel}
  */
-export function feedModel({ state, command = null, search = "" }) {
-  if (state === "not-accepted" && command) return { state: "ready", days: [], day: "", search, lines: [], notAccepted: { command } };
-  return { state: "error", days: [], day: "", search, lines: [] };
+export function feedModel(input) {
+  return feedView(input).feed;
 }
 
 /**
  * The panel the base draws. On a phone the panel is always its closed line (the phone's sheet holds the open column, SCREEN-6 phone); on a computer it
- * stands as the memory says. `newCount` is 0 while no line is read.
+ * stands as the memory says. `newCount` counts no line yet: the page draws a read's lines as they come.
  * @param {{ memory: PanelMemory, layout: Layout, feed: FeedModel, team: TeamModel, newCount?: number }} input
  * @returns {PanelModel}
  */

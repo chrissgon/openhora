@@ -6,7 +6,8 @@ loopback one) replaces the Pair a phone link with the sentence that pairing is a
 document, in a frame the test builds as a base would, with a context like the shell's: on a computer the popover is the top bar's own, and the mount
 takes the press of Pair a phone (which opens the pairing dialog, never a route) and the Escape pressed in it; on the phone the icon bar's Settings
 opens it in the frame's overlay and each choice goes to the same handler as the top bar's. Last, the shell itself (`js/app/main.js`) runs with the
-real parts: one Escape closes the popover and nothing under it. Nothing of the service is called by any of it. The project ids and names are read from
+real parts: one Escape closes the popover and nothing under it. Nothing of the service is called by the popover; the pairing dialog it opens reads its
+own (`mount/pair.js`, tested in test_interface_app_pair.py). The project ids and names are read from
 the demo fixtures, never typed (the plan's section 6, rule 3b).
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_settings.py
@@ -19,8 +20,12 @@ import re
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
 JS_APP = INTERFACE / "js" / "app"
-FIXTURES = INTERFACE / "demo" / "fixtures"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 PARTS = ("settings", "pair", "guide", "tour")
+# The parts that call no client function: the pairing dialog and the setup guide read theirs since the mocks (G-38, G-7).
+QUIET = ("settings", "tour")
+# The client functions the pairing dialog calls when it opens (G-38): the settings popover calls none of its own.
+PAIR_FNS = {"pairCode", "phoneAccess", "pairingCheck", "devices"}
 
 
 def fixture(name: str) -> dict:
@@ -161,8 +166,8 @@ console.log(JSON.stringify({ prevented: press.defaultPrevented, popover: parts.s
 """)
     assert out["prevented"] is True, "the link's own address is never followed: the press opens the dialog"
     assert out["popover"] == [] and out["pair"] == [{"kind": "dialog"}], "the popover closes and the pairing dialog stands open"
-    assert "Pair a phone" in out["dialog"] and "This needs a newer openhora service." in out["dialog"], "the dialog with the sentence of a missing read"
-    assert out["elsewhere"] is False and out["go"] == [] and out["api"] == []
+    assert "Pair a phone" in out["dialog"], "the pairing dialog (its content is the pairing's own test)"
+    assert out["elsewhere"] is False and out["go"] == [] and {c[1] for c in out["api"]} <= PAIR_FNS, "the popover calls nothing; the dialog its own reads"
 
 
 @needs_node
@@ -242,9 +247,10 @@ def test_the_parts_reach_no_service_and_store_nothing():
         for path in (JS_APP / "mount" / f"{name}.js", JS_APP / "models" / f"{name}.js"):
             text = path.read_text(encoding="utf-8")
             assert text.startswith("// @ts-check\n"), path.name
-            assert not re.search(r"\bctx\.api\b|\.api\.|from \"(?:\.\./)+api\.js\"", text), f"{path.name} calls the client"
+            if name in QUIET:
+                assert not re.search(r"\bctx\.api\b|\.api\.|from \"(?:\.\./)+api\.js\"", text), f"{path.name} calls the client"
             assert not re.search(r"\b(?:sessionStorage|localStorage|document\.cookie)\b", text), f"{path.name} stores"
         model = (JS_APP / "models" / f"{name}.js").read_text(encoding="utf-8")
         imports = re.findall(r'^import .* from "([^"]+)";$', model, re.M)
-        assert set(imports) <= {"../routes.js", "./settings.js"}, f"models/{name}.js is pure: {imports}"
+        assert all(i == "../routes.js" or re.fullmatch(r"\./[a-z-]+\.js", i) for i in imports), f"models/{name}.js is pure: {imports}"   # the app's own models
         assert not re.search(r"\b(?:document|window|navigator)\.", model), f"models/{name}.js reaches no document"

@@ -1,7 +1,7 @@
 """Tests of the city's model and mount (package C-1 of the new interface): `interface/js/app/models/city.js` and `interface/js/app/mount/city.js`,
 SCREEN-2 on a computer and on a phone, fed from the service's answers.
 
-The model is pure and runs under Node over the demo fixtures (`interface/demo/fixtures/`): one building per project of the list, named as the list names
+The model is pure and runs under Node over the demo fixtures (`interface/js/mocks/fixtures/`): one building per project of the list, named as the list names
 it, with its agents and its waiting signal for the twin list, and the city's state for the service's and the browser's. The mount runs over the fake
 context of `test_interface_app_building.py` (a fake read cache and a fake client that record what the mount reads): it reads each accepted project's
 agents and nothing else, lets them go when a project leaves the list or the city closes, opens a building's route, and asks one reload on Try again. Last,
@@ -92,10 +92,10 @@ console.log(JSON.stringify({ state: m.el.querySelector(".wb-scr-02-city").attrs[
     first, second = listing["projects"]
     assert out["state"] == "ready" and out["labels"] == [f"Open {NAMES[0]}", f"Open {second['name']}"], "one building per project, named as the list names it"
     assert out["goes"] == [out["building"]], "a building opens its project's building (FLOW-1)"
-    assert out["usedFirst"] == [f"{first['id']}|agents"], "the agents of the accepted project only"
+    assert out["usedFirst"] == ["|projects", f"{first['id']}|agents"], "the agents of the accepted project only, and the list's own read (G-4's start line)"
     assert out["releasedOnLeave"] == [f"{first['id']}|agents"], "a project that leaves the list lets its read go"
-    assert out["released"] == [f"{first['id']}|agents", f"{first['id']}|agents"], "the city closing lets every read go"
-    assert set(out["calls"]) == {f"agents {first['id']}"} and out["writes"] == [], "the mount reads the agents and sends no write"
+    assert sorted(out["released"]) == sorted(["|projects", f"{first['id']}|agents", f"{first['id']}|agents"]), "the city closing lets every read go"
+    assert set(out["calls"]) == {f"agents {first['id']}", "projects"} and out["writes"] == [], "the mount reads the agents and sends no write"
 
 
 @needs_node

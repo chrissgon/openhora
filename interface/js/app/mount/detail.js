@@ -63,8 +63,8 @@ export function createHolds(context) {
     /** Start a draw: the reads named after it are the ones kept. */
     begin() { wanted = new Set(); },
     /**
-     * The handle of a read of `project`, registered on its first use.
-     * @param {string} project @param {string} read @param {import("../reads.js").ReadFunction} fn @param {...unknown} args
+     * The handle of a read of `project` (null: a read of the service, not of one project), registered on its first use.
+     * @param {string | null} project @param {string} read @param {import("../reads.js").ReadFunction} fn @param {...unknown} args
      * @returns {ReadHandle}
      */
     use(project, read, fn, ...args) {
@@ -72,7 +72,8 @@ export function createHolds(context) {
       wanted.add(id);
       let handle = held.get(id);
       if (!handle) {
-        handle = context().reads.use({ project, read }, fn, ...args);
+        // a client with no function for the read (an older page's client, a test's stand-in) draws what a route the service lacks draws
+        handle = typeof fn === "function" ? context().reads.use({ project, read }, fn, ...args) : missingHandle();
         held.set(id, handle);
       }
       return handle;
@@ -87,6 +88,12 @@ export function createHolds(context) {
       held.clear();
     },
   };
+}
+
+/** The handle of a read the client has no function for: loaded, with the 404 of a route the service does not have, and nothing to release. @returns {ReadHandle} */
+function missingHandle() {
+  const state = { value: undefined, error: { status: 404, word: "not_found", message: "", next: null }, loaded: true };
+  return /** @type {ReadHandle} */ (/** @type {unknown} */ ({ id: "", project: null, read: "", value: undefined, state: () => state, reload: async () => true, release() {}, ready: Promise.resolve(true) }));
 }
 
 /** The value of a read that answered, else null. @param {ReadHandle} handle */
@@ -186,9 +193,11 @@ export function mount(first) {
       });
     } else if (route.name === "request" && route.request !== null) {
       const agents = holds.use(project, "agents", api.agents, project);
+      const live = typeof api.agentStates === "function" ? holds.use(project, "agent-states", api.agentStates, project) : null;
       detail = requestView({
         id: route.request, status: statusAnswer, agents: /** @type {AgentsAnswer | null} */ (valueOf(agents)), error: status.state().error,
         accepted: ctx.service.state !== "not-accepted",
+        liveStates: live ? /** @type {import("../models/chrome.js").AgentStatesAnswer | null} */ (valueOf(live)) : null,
       });
     }
     holds.end();

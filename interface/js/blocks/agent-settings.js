@@ -12,14 +12,16 @@ import { BAND_TONES, approvalLine, chainsSentence } from "./agent-model.js";
 /**
  * @typedef {{ name: string, covers: boolean, bounds: string, expires: string, actions: number, why?: string, command: string }} Approval
  * @typedef {{ name: string, how: string, date: string }} Ended
- * @typedef {{ mode: string, description: string, narrower: string[], wider: { mode: string, command: string }[], approvals: Approval[], approveCommand?: string, ended: Ended[], endedOpen?: boolean }} ModeData
+ * `approvalsNote`, when given, is said in place of the standing approvals (their read failed or is under way), never "No standing approval is active."
+ * @typedef {{ mode: string, description: string, narrower: string[], wider: { mode: string, command: string }[], approvals: Approval[], approveCommand?: string, ended: Ended[], endedOpen?: boolean, approvalsNote?: string }} ModeData
  * @typedef {{ id: string, band: string, cost: string, recommended?: boolean }} ModelRow
  * The consent a model choice needs (agents REQ-31, REQ-32): `warning` is the service's own warning, drawn verbatim and never a sentence of the block's, since
  * the consent covers the text the person read; `button` false draws no "I consent" button, only the command (a page that cannot hash the warning it drew).
  * @typedef {{ model: string, command: string, warning: string, button: boolean }} ConsentData
  * @typedef {{ fixed: string, chosen: string, models: ModelRow[], consent?: ConsentData }} ModelData
  * @typedef {{ onAuto?: boolean, estimate?: { cost: string, prices: string, reviewer: string, tiebreaker: string, rounds: number, skills: string, command: string },
- *   peer?: { on: boolean, command: string }, holders: string, project: string }} AutonomyData
+ *   peer?: { on: boolean, command: string }, holders: string, project: string, estimateNote?: string }} AutonomyData
+ * `estimateNote`, when given, is said in place of "no estimate yet" (the estimate's read failed or is under way).
  * @typedef {{ onMode: (mode: string) => void, onModel: (id: string) => void, onConsent: () => void, onCopy: (text: string) => boolean | Promise<boolean>, href: HrefOf }} SettingsHandlers
  */
 
@@ -60,6 +62,7 @@ export function modeSection(mode, handlers) {
   mode.wider.forEach((w) => parts.push(labelledCommand(w.mode, commandBlock(w.command, handlers.onCopy), true)));
   parts.push(h("div", { class: "wb-blk-group-label wb-blk-agd-sub", role: "heading", "aria-level": "4", text: "Standing approvals" }));
   if (mode.approvals.length) parts.push(h("div", { class: "wb-blk-agd-appr-list" }, ...mode.approvals.map((a) => approvalRow(a, handlers))));
+  else if (mode.approvalsNote) parts.push(muted(mode.approvalsNote));
   else {
     parts.push(muted("No standing approval is active."));
     if (mode.approveCommand) parts.push(commandBlock(mode.approveCommand, handlers.onCopy));
@@ -118,7 +121,7 @@ export function autonomySection(auto, handlers) {
         ["Review rounds", `${e.rounds} before a tiebreak`], ["Review skill", e.skills]]));
       parts.push(labelledCommand("Consent, given in the terminal", commandBlock(e.command, handlers.onCopy)));
       if (auto.peer) parts.push(kv([["Peer review of proven runs", auto.peer.on ? "on" : "off"]]), commandBlock(auto.peer.command, handlers.onCopy));
-    } else parts.push(muted("no estimate yet"));
+    } else parts.push(muted(auto.estimateNote || "no estimate yet"));
   }
   parts.push(reading(chainsSentence(auto.holders, auto.project)), linkRow("Open the holders table", handlers.href("holders", auto.project)));
   return section("Autonomous work", parts);

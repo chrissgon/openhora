@@ -23,6 +23,7 @@ import standin_tree as st
 REPO = st.REPO
 INTERFACE = REPO / "interface"
 DEMO = INTERFACE / "demo"
+MOCKS = INTERFACE / "js" / "mocks"
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed: the demo's modules are tested only by their text")
 service = st.load("service")
@@ -129,8 +130,16 @@ def test_the_real_interface_has_one_transport_which_is_the_browsers_and_no_switc
     for path in js_files(INTERFACE, skip=(("vendor",), ("demo",))):
         if path.name != "transport.js":
             assert not re.search(r"\bfetch\(|XMLHttpRequest|\bWebSocket\b|\bEventSource\b|sendBeacon", path.read_text(encoding="utf-8")), path.name
-        if path.name != "transport.js":      # its comment says what the build does; its code is checked above
+        # its comment says what the build does; the mock world (js/mocks/, the mock rule of api.js) is the demo's world too and says so
+        if path.name != "transport.js" and path.relative_to(INTERFACE).parts[:2] != ("js", "mocks"):
             assert "demo" not in path.read_text(encoding="utf-8").lower().replace("demonstrat", ""), f"{path.name} names the demo"
+    # the mocks reach the client through one door: api.js imports the mock table, and only the table and the demo's own files hold the world
+    importers = sorted(p.relative_to(INTERFACE).as_posix() for p in js_files(INTERFACE, skip=(("vendor",),))
+                       if re.search(r"""from\s+["'][^"']*mocks/index\.js["']""", p.read_text(encoding="utf-8")))
+    assert importers == ["js/api.js"], importers
+    holders = sorted(p.relative_to(INTERFACE).as_posix() for p in js_files(INTERFACE, skip=(("vendor",),))
+                     if re.search(r"""from\s+["'][^"']*instance\.js["']""", p.read_text(encoding="utf-8")))
+    assert holders == ["demo/boot.js", "demo/transport.js", "js/mocks/index.js"], holders
     page = (INTERFACE / "index.html").read_text(encoding="utf-8")
     assert "demo" not in page.lower(), "the real page does not load the demo"
 
@@ -171,7 +180,7 @@ def test_everything_in_the_demo_is_fictional():
             assert domain in DOMAINS and domain.endswith((".example", ".test")), f"{path.relative_to(INTERFACE)}: the domain {domain} is not on the list of fictional ones"
         assert not EMAIL.findall(text) and (path.suffix == ".css" or not HANDLE.findall(JSDOC.sub("", text))), f"{path.relative_to(INTERFACE)} holds an address or a handle"
     # the only person is "Demo Person"; the projects are the screens' three fictional ones (demo/screens-data.js: one dataset, onboarding REQ-39)
-    content = (DEMO / "content.js").read_text(encoding="utf-8")
+    content = (MOCKS / "content.js").read_text(encoding="utf-8")
     assert 'PERSON = "Demo Person"' in content
     assert set(re.findall(r'name: "([a-z0-9-]+-[a-z]+)",\n    folder', content)) == {"northwind-site", "harbor-app", "atlas-docs"}
     screens = (DEMO / "screens-data.js").read_text(encoding="utf-8")
@@ -184,7 +193,7 @@ def test_everything_in_the_demo_is_fictional():
 
 
 def test_the_skills_fixture_is_the_workbenchs_own_list_with_its_snapshot_commit():
-    fixture = json.loads((DEMO / "fixtures" / "skills.json").read_text(encoding="utf-8"))
+    fixture = json.loads((MOCKS / "fixtures" / "skills.json").read_text(encoding="utf-8"))
     inventory = (REPO / "docs" / "inventory.md").read_text(encoding="utf-8")
     commit = re.search(r"Generated at commit `([0-9a-f]+)`", inventory).group(1)
     assert fixture["snapshot"]["commit"] == commit, "regenerate the fixtures: python3 scripts/demo_fixtures.py --write"
@@ -199,7 +208,7 @@ def test_the_skills_fixture_is_the_workbenchs_own_list_with_its_snapshot_commit(
 
 def test_the_fixtures_have_the_keys_the_real_operations_answer_now():
     fixtures = demo_fixtures.build()
-    assert demo_fixtures.differences(DEMO / "fixtures", fixtures) == [], "run: python3 scripts/demo_fixtures.py --write"
+    assert demo_fixtures.differences(MOCKS / "fixtures", fixtures) == [], "run: python3 scripts/demo_fixtures.py --write"
     # the shapes the page reads are really there: every kind of decision, a request a router run holds, a task that runs
     kinds = {fixtures[f"pending-{k}"]["kind"] for k in ("plan", "question", "review", "effect", "acceptance")}
     assert kinds == {"plan", "question", "review", "effect", "acceptance"}
@@ -239,7 +248,7 @@ def test_the_build_script_prints_its_sizes_refuses_a_full_folder_and_replaces_on
 # --- the world, the story and the bridge, headless --------------------------------------------------------------------------------------
 
 HARNESS = r"""
-import { createWorld } from "@DEMO@/world.js";
+import { createWorld } from "@MOCKS@/world.js";
 import { createAutopilot, STEPS } from "@DEMO@/scenario.js";
 import { createBridge, commandOf } from "@DEMO@/bridge.js";
 
@@ -517,12 +526,7 @@ const out = {};
     ["GET", "videos/900/still"], ["GET", "video-catalogue"], ["GET", "video-checklist"], ["POST", "video-storyboard"]]) {
     longForms[`${method} ${path}`] = await status(method, `/projects/${P}/${path}`);
   }
-  const refusals = {};
-  for (const [label, path, body] of [["propose", "agents/planning/profile/propose", { text: "x", base_sha256: "none" }], ["source-add", "sources", { source_id: "x", source_type: "file", origin: "x.csv" }],
-    ["source-import", "sources/pricing-plans/files", { name: "x.csv", content_base64: "AA==" }], ["source-refresh", "sources/pricing-plans/refresh", {}],
-    ["remind", "reminders", { when: "in 2h", text: "x", to: "telegram:1" }], ["forget", "reminders/1/forget", {}], ["restore", "reminders/1/restore", {}]]) {
-    refusals[label] = await status("POST", `/projects/${P}/${path}`, body);
-  }
+  const refusals = { propose: await status("POST", `/projects/${P}/agents/planning/profile/propose`, { text: "x", base_sha256: "none" }) };
   const first = await get(world, `/projects/${P}/agents/planning/profile`);
   const proposal = first.proposal;
   const guards = {};
@@ -541,6 +545,15 @@ const out = {};
     sources: await get(world, `/projects/${P}/sources`), reminders: await get(world, `/projects/${P}/reminders`), otherSources: (await get(world, "/projects/a84e6b2f0c19/sources")).sources,
     ada: await get(world, `/projects/${P}/agents/ada/profile`),
   };
+  // the places' writes the page sends change the world (the mock rule: a flow runs end to end), read after the answers above
+  const placeWrites = {};
+  for (const [label, path, body] of [["source-add", "sources", { source_id: "faq", source_type: "file", origin: "faq.csv" }],
+    ["source-import", "sources/faq/files", { name: "faq.csv", content_base64: "cSxhCg==" }], ["source-refresh", "sources/pricing-plans/refresh", {}],
+    ["remind", "reminders", { when: "in 2h", text: "x", to: "telegram:1" }], ["forget", "reminders/1/forget", {}], ["restore", "reminders/1/restore", {}]]) {
+    placeWrites[label] = await status("POST", `/projects/${P}/${path}`, body);
+  }
+  out.places.writes = placeWrites;
+  out.places.afterWrites = { sources: (await get(world, `/projects/${P}/sources`)).sources.map((x) => x.id), reminders: await get(world, `/projects/${P}/reminders`) };
   // the proposal accepted by its own hash, over the profile it was made against: the profile is the proposal's text, and no proposal is left
   await world.reset();
   const again = await get(world, `/projects/${P}/agents/planning/profile`);
@@ -559,7 +572,7 @@ def run(tmp_path_factory):
         pytest.skip("node is not installed")
     folder = tmp_path_factory.mktemp("harness")
     script = folder / "harness.mjs"
-    script.write_text(HARNESS.replace("@DEMO@", DEMO.as_uri()), encoding="utf-8")
+    script.write_text(HARNESS.replace("@DEMO@", DEMO.as_uri()).replace("@MOCKS@", MOCKS.as_uri()), encoding="utf-8")
     done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=300)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout.strip().splitlines()[-1])
@@ -632,7 +645,7 @@ def test_every_open_decision_has_the_action_words_of_its_kind_as_the_runtime_giv
             real = ops._actions(store, {"kind": item["kind"], "status": item["status"]})
             assert item["actions"] == real, (snap["at"], item["kind"], item["status"])
             seen.add(item["kind"])
-    assert seen == {"plan", "review", "effect", "acceptance"}
+    assert seen == {"plan", "review", "effect", "acceptance", "question"}     # the question an agent answered under a delegation (world-gaps.js)
     for answer in run["answers"]:
         body = answer["body"]
         if answer["name"].startswith("GET /projects/{p}/pending") and isinstance(body, dict) and "kind" in body:
@@ -789,7 +802,7 @@ def test_boot_puts_the_page_in_screen_27s_ribbon_frame_with_the_strip_first(tmp_
 
 @needs_node
 def test_every_answer_and_write_of_the_world_has_only_keys_the_fixtures_have(run):
-    fixtures = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (DEMO / "fixtures").glob("*.json")}
+    fixtures = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (MOCKS / "fixtures").glob("*.json")}
     sk = demo_fixtures.skeleton
     merged = demo_fixtures.merge
 
@@ -800,6 +813,10 @@ def test_every_answer_and_write_of_the_world_has_only_keys_the_fixtures_have(run
         return out
 
     item = union(*[f"pending-{k}" for k in ("plan", "question", "review", "effect", "acceptance")])
+    # what the gaps add to two answers of today's routes (world-gaps.js): when each source was last checked and the removed sources (G-28)
+    sources_shape = union("sources")
+    sources_shape["sources"] = [{**sources_shape["sources"][0], "last_checked": None}]
+    sources_shape["removed"] = None
     shapes = {
         "GET /projects": union("projects"), "GET /versions": union("versions"), "GET /projects/{p}/status": {**union("status", "status-routing", "status-live"), "pending": union("pending")["pending"]},   # the same rows as `pending` (ops._listed)
         "GET /projects/{p}/pending": union("pending"), "GET /projects/{p}/pending/{id}": item, "GET /projects/{p}/agents": union("agents"),
@@ -807,7 +824,7 @@ def test_every_answer_and_write_of_the_world_has_only_keys_the_fixtures_have(run
         "GET /projects/{p}/costs": union("costs"), "GET /projects/{p}/connections": union("connections"), "GET /projects/{p}/artifacts": union("artifacts"),
         "GET /projects/{p}/flows": union("flows"), "GET /projects/{p}/progress": union("progress"), "GET /projects/{p}/version": union("version"),
         "GET /projects/{p}/commands": union("commands"), "GET /projects/{p}/tasks/{id}": {**union("task", "task-live"), "pending": [item]}, "GET /jobs/{id}": union("job"),
-        "GET /projects/{p}/artifact": union("artifact"), "GET /projects/{p}/sources": union("sources"), "GET /projects/{p}/reminders": union("reminders"),
+        "GET /projects/{p}/artifact": union("artifact"), "GET /projects/{p}/sources": sources_shape, "GET /projects/{p}/reminders": {**union("reminders"), "recently_cancelled": None},   # G-12
         "GET /projects/{p}/agents/{name}/profile": union("profile"),
     }
     writes = fixtures["writes"]
@@ -858,12 +875,13 @@ def test_every_answer_and_write_of_the_world_has_only_keys_the_fixtures_have(run
 @needs_node
 def test_what_the_demo_does_not_support_is_refused_in_the_services_own_shape(run):
     refusals = run["refusals"]
-    for label in ("go-ahead", "hand-over", "sync", "dispatch", "raw"):
+    for label in ("hand-over", "sync", "dispatch", "raw"):
         assert refusals[label][:2] == [409, "refused"], label
+    assert refusals["go-ahead"][0] == 200, "a go-ahead changes the mock world (the mock rule)"
     assert "not part of the demo" in refusals["raw"][2]
     assert refusals["answer-empty"][:2] == [400, "usage"] and refusals["retry-ready"][:2] == [409, "refused"]
     assert refusals["unknown-project"][:2] == [404, "not_found"] and refusals["unknown-route"][:2] == [404, "not_found"]
-    errors = json.loads((DEMO / "fixtures" / "errors.json").read_text(encoding="utf-8"))
+    errors = json.loads((MOCKS / "fixtures" / "errors.json").read_text(encoding="utf-8"))
     assert set(errors["refused"]) == {"error", "message"}
     word = {"refused": "refused", "usage": "usage", "not_found": "not_found"}
     assert all(errors[k]["error"] == word[k] for k in word)
@@ -895,7 +913,12 @@ def test_the_places_answer_from_the_world_in_the_fixtures_shapes_and_refuse_what
     places = run["places"]
     for label, answer in places["refusals"].items():
         assert answer[:2] == [409, "refused"] and "not part of the demo" in answer[2], label
-    fixtures = {name: json.loads((DEMO / "fixtures" / f"{name}.json").read_text(encoding="utf-8")) for name in ("profile", "sources", "reminders")}
+    # the places' writes change the mock world (the mock rule): a source added is listed, a reminder forgotten is in the recently cancelled
+    assert all(answer[0] == 200 for answer in places["writes"].values()), places["writes"]
+    assert places["afterWrites"]["sources"] == ["pricing-plans", "faq"]
+    assert [r["id"] for r in places["afterWrites"]["reminders"]["recently_cancelled"]] == []        # forgotten, then restored at once
+    assert len(places["afterWrites"]["reminders"]["open"]) == 2           # the one set, and the one restored as a new reminder
+    fixtures = {name: json.loads((MOCKS / "fixtures" / f"{name}.json").read_text(encoding="utf-8")) for name in ("profile", "sources", "reminders")}
     first = places["first"]
     assert set(first) == set(fixtures["profile"]) and set(first["proposal"]) == set(fixtures["profile"]["proposal"])
     assert first["present"] and first["display_name"] == "Reception" and first["template"] is None and first["proposal"]["by"] == "agent:planning"
@@ -908,9 +931,9 @@ def test_the_places_answer_from_the_world_in_the_fixtures_shapes_and_refuse_what
     source = places["sources"]["sources"][0]
     assert source["id"] == "pricing-plans" and source["catalog"]["sheets"][0]["rows"] == 3 and places["otherSources"] == []
     assert [c["name"] for c in source["catalog"]["sheets"][0]["columns"]] == ["plan", "month", "year"]
-    assert places["sources"]["folder"] == "/home/demo/sources/northwind-site" and set(places["sources"]) == set(fixtures["sources"])
+    assert places["sources"]["folder"] == "/home/demo/sources/northwind-site" and set(places["sources"]) - {"removed"} == set(fixtures["sources"])
     reminders = places["reminders"]
-    assert set(reminders) == set(fixtures["reminders"]) and [r["status"] for r in reminders["open"]] == ["open"] and [r["status"] for r in reminders["not_sent"]] == ["missed"]
+    assert set(reminders) - {"recently_cancelled"} == set(fixtures["reminders"]) and [r["status"] for r in reminders["open"]] == ["open"] and [r["status"] for r in reminders["not_sent"]] == ["missed"]
     assert reminders["now"] == "2026-10-11 12:00" and reminders["open"][0]["due"] == "2026-10-11 14:00", "the reminders are dated from the world's clock"
 
 
@@ -927,6 +950,6 @@ def test_a_profile_is_written_only_over_the_text_read_and_a_proposal_only_by_the
         "a proposal made against an older profile does not overwrite a newer one"
     accepted = run["places"]["accepted"]
     assert accepted["status"] == 200 and accepted["body"]["written"] and accepted["body"]["by"] == "agent:planning"
-    writes = json.loads((DEMO / "fixtures" / "writes.json").read_text(encoding="utf-8"))
+    writes = json.loads((MOCKS / "fixtures" / "writes.json").read_text(encoding="utf-8"))
     assert set(accepted["body"]) == set(writes["profile-accept"]), "the answer has the keys the operation gives"
     assert accepted["text"] and accepted["hash"] and accepted["proposal"] is None, "accepted by its own hash: the profile is the proposal's text, and no proposal is left"

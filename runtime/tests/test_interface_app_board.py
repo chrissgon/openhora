@@ -1,7 +1,7 @@
 """Tests of the room board (package C-5 of the new interface): its model (`interface/js/app/models/board.js`) and its mount
 (`interface/js/app/mount/board.js`) over SCREEN-15, `screens/room_board.js` (FLOW-25).
 
-The model is pure, so it runs under Node over the demo fixtures' `status` and `agents` (`interface/demo/fixtures/`). Every room, title and count a case
+The model is pure, so it runs under Node over the demo fixtures' `status` and `agents` (`interface/js/mocks/fixtures/`). Every room, title and count a case
 checks is worked out here in Python from those files, never typed (the plan's section 6, rule 3b): a room is the Reception or an agent's area, a task
 is in the room of its agent, a waiting row is an open decision of an agent of the room. "Done (today)" is never drawn: `status` gives no time of a
 task's state change (G-22). The mount runs under Node in a frame built by `frame.js`, with the shared fake read cache and client of
@@ -154,8 +154,10 @@ console.log(JSON.stringify({ seen, opened, escaped, afterEscape, registered, wri
     want = {f"#/p/{PID}/card/{r['id'].split(':')[1]}" for r in board["waiting"]} | {f"#/p/{PID}/task/{r['id'].split(':')[1]}" for r in other}
     assert {h for _, h in out["opened"]} == want and all(k == "go" for k, _ in out["opened"]), "a waiting row opens its card, any other row its task (FLOW-25)"
     assert out["escaped"] is True and out["afterEscape"] == [["close"]], "Escape closes the panel once and tells the shell it was taken"
-    assert sorted(map(tuple, out["registered"])) == [(PID, "agents", PID), (PID, "status", PID)] and out["writes"] == [], "the board reads and sends nothing"
-    assert sorted(map(tuple, out["released"])) == [(PID, "agents"), (PID, "status")] and out["gone"] == 0
+    held = sorted(tuple(r) for r in out["registered"] if r[0] is not None)
+    assert held[:2] == [(PID, "agents", PID), (PID, "status", PID)] and all(r[1] == "task-history" for r in held[2:]) and out["writes"] == [], "the board reads and sends nothing"
+    assert [r for r in out["registered"] if r[0] is None] == [[None, "clock"]], "the runtime's clock, for the Done column (G-6)"
+    assert sorted(tuple(r) for r in out["released"] if r[0] is not None and r[1] != "task-history") == [(PID, "agents"), (PID, "status")] and out["gone"] == 0
 
 
 @needs_node
