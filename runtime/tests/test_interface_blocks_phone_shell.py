@@ -29,6 +29,10 @@ RULES = [
     ".wb-blk-phone.is-dim .wb-blk-pworld, .wb-blk-phone.is-dim .wb-blk-pspend, .wb-blk-phone.is-dim .wb-blk-psheet, .wb-blk-phone.is-dim .wb-blk-pzoom, .wb-blk-phone.is-dim .wb-blk-prail",
     ".wb-blk-pgate", ".wb-blk-pgate > *",
     ".wb-blk-phone input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), .wb-blk-phone textarea, .wb-blk-phone select",
+    ".wb-blk-phone .pui-input:not(textarea), .wb-blk-phone .wb-blk-select-sm, .wb-blk-phone .wb-blk-pg, .wb-blk-phone .wb-blk-rp-back-sm, .wb-blk-phone .wb-blk-copy, "
+    ".wb-blk-phone .wb-blk-au-copy, .wb-blk-phone .wb-blk-gd-copy, .wb-blk-phone .wb-blk-pl-copy, .wb-blk-phone .wb-blk-tk-copy",
+    ".wb-blk-phone .wb-blk-select-sm", ".wb-blk-phone .wb-blk-pg",
+    ".wb-blk-phone .wb-blk-icon-sm, .wb-blk-phone .wb-blk-tdisc, .wb-blk-phone .wb-blk-agd-send, .wb-blk-phone .wb-blk-tcomp .wb-blk-tcomp-send",
 ]
 
 
@@ -611,6 +615,22 @@ def test_the_sheets_line_is_one_container_with_the_sheets_grip_alone():
     # board s3-p: the line is one card (wb-feed wb-sheet) whose grip is its only handle; the feed block's own card and its chevron handle do not stand in it
     assert rule(".wb-blk-psheet-line .wb-blk-feed") == {"border": "0", "border-radius": "0", "box-shadow": "none", "background-color": "transparent"}
     assert rule(".wb-blk-psheet-line .wb-blk-feed-handle") == {"display": "none"}
+
+
+def test_every_one_line_control_of_the_phone_is_one_control_high():
+    # the maintainer, 2026-12-20: on the phone every field and button is the standard height, 36 px, the fields keeping their 16 px text; the computer's
+    # compact controls (28 px copy buttons, pagination and small select, the 24 px close, the 32 px send) take it, and an icon-only one is 36 px square
+    lines = [ln.split(" {", 1)[0] for ln in strip_comments(ub19_section()).splitlines() if ln.strip()]
+    tall = next(ln for ln in lines if ln.startswith(".wb-blk-phone .pui-input:not(textarea)"))
+    assert rule(tall) == {"box-sizing": "border-box", "height": "var(--wb-control-h)"}
+    for name in ("select-sm", "pg", "rp-back-sm", "copy", "au-copy", "gd-copy", "pl-copy", "tk-copy"):
+        assert f".wb-blk-phone .wb-blk-{name}" in tall.split(", "), name
+    square = next(ln for ln in lines if ln.startswith(".wb-blk-phone .wb-blk-icon-sm"))
+    assert rule(square) == {"box-sizing": "border-box", "width": "var(--wb-control-h)", "height": "var(--wb-control-h)"}
+    assert rule(".wb-blk-phone .wb-blk-pg") == {"min-width": "var(--wb-control-h)"}
+    assert rule(".wb-blk-phone .wb-blk-select-sm") == {"line-height": "normal"}
+    # the text of a field stays 16 px, so a phone's browser does not zoom into it
+    assert rule(".wb-blk-phone input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), .wb-blk-phone textarea, .wb-blk-phone select") == {"font-size": "16px"}
 
 
 def test_a_header_in_the_sheet_stands_on_the_sheets_own_ground():
