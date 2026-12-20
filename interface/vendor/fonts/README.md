@@ -39,4 +39,4 @@ The six font files together are 112,872 bytes.
 1. Take the new woff2 latin subset of the same weight from the font's own project or its npm package; keep the file names.
 2. Replace the file, rewrite its row (`shasum -a 256 <file>`) and the version in the table above, and keep the licence file of its family
    current with the copyright line the new file carries.
-3. Run `pytest -q runtime/tests/test_interface_files.py runtime/tests/test_interface_adj_b1.py`.
+3. Run `pytest -q runtime/tests/test_interface_files.py`.
