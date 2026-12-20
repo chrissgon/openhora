@@ -7,12 +7,13 @@
 // The hash the card approves is bound to it in its markup (`data-hash`) when it is drawn and read back at the click; it is never shown. The same decision
 // read again with another hash or another exact content is not drawn over what the person is reading: the click checks the hash in the markup and the
 // exact content on the page against that later read, and a card that no longer matches sends nothing, draws the decision as it was read again and says
-// it is out of date (and asks the screen to read it again). It draws and calls its handlers: it sends nothing, reads nothing and holds only what the
-// person typed. Every word that came from data is set as text.
+// it is out of date (and asks the screen to read it again). A card drawn before its decision is read (`loading`: the head and the title the list gave)
+// shows a loading line in place of its content and no word to press; the read that follows draws the content in its place. It draws and calls its
+// handlers: it sends nothing, reads nothing and holds only what the person typed. Every word that came from data is set as text.
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
-import { spinner } from "./spinner.js";
+import { loadingLine, spinner } from "./spinner.js";
 import { bust } from "./bust.js";
 import { keepFocus } from "./children.js";
 import { kindLower } from "./inbox-model.js";
@@ -35,7 +36,7 @@ import {
  *   id: number, kind: string, title: string, hash: string, agent: CardAgent, projectName: string, age: string, actions: string[],
  *   back?: string | null, text?: string, effect?: { variant: "publish" | "deliver", text: string }, plan?: PlanContent, route?: RouteContent,
  *   review?: ReviewContent, busy?: string | null, failure?: Failure | null, withheld?: string[], lan?: boolean, plain?: boolean,
- *   resolved?: Resolved | null, phone?: boolean, typed?: { answer?: string, note?: string, comment?: string },
+ *   resolved?: Resolved | null, phone?: boolean, typed?: { answer?: string, note?: string, comment?: string }, loading?: boolean,
  * }} CardModel
  * @typedef {{ hash: string, note?: string, answer?: string, comment?: string, goAhead?: string[], flow?: string }} AnswerPayload
  * @typedef {{
@@ -43,8 +44,10 @@ import {
  *   agentHref: (agent: string) => string, onPlain?: (on: boolean) => void, onCopy?: (text: string) => void, onOpenPath?: (path: string) => void,
  *   onChooseFlow?: (id: number) => void, onHandFile?: (id: number, file: File) => void, onVerdict?: (id: number, word: string) => void,
  *   onNext?: () => void, onReopen?: (id: number) => void,
- *   agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined,
+ *   agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined, bare?: boolean,
  * }} CardHandlers
+ * `bare`: the card stands inside another panel that names its project and closes it (the inbox's expanded decision, board s29): its head draws no
+ * project and no Close.
  */
 
 let counter = 0;
@@ -150,12 +153,13 @@ export function createDecisionCard(handlers) {
     const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": COPY.close, title: COPY.close }, icon("x", 16));
     close.addEventListener("click", () => handlers.onClose());
     const project = h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-proj", text: `· ${m.projectName}` });
+    const bare = Boolean(handlers.bare);
     const row = h("div", { class: "wb-blk-dcd-id" },
       h("span", { class: "pui-badge pui-soft pui-warn wb-blk-dcd-kind", text: kindLower(m.kind) }),
       h("span", { class: "wb-blk-dcd-who" }, avatar(m.agent), nameLink(m.agent),
-        withTip("project", project, m.projectName, "wb-blk-dcd-proj-host", " is-end")),
+        bare ? null : withTip("project", project, m.projectName, "wb-blk-dcd-proj-host", " is-end")),
       h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-age", text: m.age }),
-      close);
+      bare ? null : close);
     let back = null;
     if (m.back) {
       back = h("button", { class: "pui-btn pui-link pui-surface wb-blk-dcd-back", type: "button" }, icon("arrow-left", 16), h("span", { text: `Back to ${m.back}` }));
@@ -409,6 +413,11 @@ export function createDecisionCard(handlers) {
 
   /** @param {CardModel} m @param {Failure | null} failure */
   function openBody(m, failure) {
+    // not read yet: what the list gave (the title) and a loading line; no content, so no word to press
+    if (m.loading) {
+      const title = h("div", { class: "wb-blk-dcd-title-row" }, h("h3", { class: "wb-blk-dcd-title", title: m.title, text: m.title }));
+      return failure ? [title, ...failureOf(failure)] : [title, loadingLine(COPY.loading)];
+    }
     if (m.kind === "effect" && m.effect) return effectBody(m, failure);
     if (m.kind === "plan" && m.plan) return planBody(m, failure);
     if (m.kind === "question" && m.route) return routeBody(m, failure);
@@ -474,7 +483,7 @@ export function createDecisionCard(handlers) {
    */
   function press(word) {
     const m = model;
-    if (!m || m.busy || m.resolved) return;
+    if (!m || m.busy || m.resolved || m.loading) return;
     if (word === "answered" && m.kind === "question" && (!m.actions.includes("answered") || (m.withheld || []).includes("answered"))) return;
     if (word === ROUTE_BUTTONS.choose[0]) { if (handlers.onChooseFlow) handlers.onChooseFlow(m.id); return; }
     const now = latest || m;
@@ -522,7 +531,7 @@ export function createDecisionCard(handlers) {
     const focused = /** @type {HTMLElement | null} */ (document.activeElement);
     const inside = Boolean(focused && el.contains(focused));
     const drawn = model;
-    const changed = Boolean(drawn && same && !drawn.resolved && !next.resolved
+    const changed = Boolean(drawn && same && !drawn.resolved && !next.resolved && !drawn.loading && !next.loading
       && (drawn.hash !== next.hash || (drawn.effect ? drawn.effect.text : null) !== (next.effect ? next.effect.text : null)));
     latest = next;
     model = drawn && changed

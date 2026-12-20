@@ -561,6 +561,7 @@ export function createApp(env) {
     root.replaceChildren();
     const cache = createReads({ api });
     reads = cache;
+    cache.defer();   // what the first draw registers is read by the first reload, not once alone before it and again by it
     projectsHandle = cache.use({ read: "projects" }, api.projects);
     unsubscribe = cache.subscribe(() => schedule());
     /** @type {MountContext} */

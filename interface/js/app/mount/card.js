@@ -14,7 +14,7 @@
 import { createScreen } from "../../screens/decision_card.js";
 import { agentHash, cardHash } from "../routes.js";
 import { onLoopback } from "../../cards/deliver.js";
-import { cardOf, failureOf, isJobRequest, jobFailureOf, openRows, requestOf } from "../models/card.js";
+import { cardOf, failureOf, isJobRequest, jobFailureOf, loadingCardOf, openRows, requestOf } from "../models/card.js";
 import { COPY } from "../../blocks/decision-card-model.js";
 import { lineText } from "../../permissions.js";
 
@@ -153,13 +153,28 @@ export function createDecision({ redraw, onNext }) {
     return s.value.flows.filter((f) => isObject(f) && typeof f.flow === "string" && f.flow && !f.error).map((f) => /** @type {string} */ (f.flow));
   }
 
+  /** The decision's row of its project's pending list, as the shell's cache holds it, or null. */
+  function row() {
+    if (!ctx || !project || id === null) return null;
+    const pending = ctx.reads.pending(project);
+    return openRows(pending ? pending.value : null).find((r) => r.id === id) || null;
+  }
+
   /**
-   * The card's model now, or null while the decision is not read.
+   * The card's model now: the decision as read; before it is read, its row of the pending list with a loading line (a click never waits for the read
+   * to show the card); null when neither is there.
    * @param {{ projectName: string, back?: string | null, left: number, now?: Date }} extra
    * @returns {CardModel | null}
    */
   function model(extra) {
     const it = item();
+    if (!it && ctx && project) {
+      const c = ctx;
+      const p = project;
+      const err = error();
+      return loadingCardOf(row(), { projectName: extra.projectName, now: extra.now || new Date(), back: extra.back || null,
+        stateOf: (agent) => agentStateIn(c, p, agent), failure: err && err.status !== 404 ? failureOf(err) : null });
+    }
     if (!it || !ctx || !project) return null;
     const p = project;
     const c = ctx;
@@ -362,6 +377,8 @@ export function mount(first) {
   let openedAt = null;
   /** Set while "Next decision" moves the card along: the opener stays with it. */
   let moving = false;
+  /** @type {string} the card's last model, as text: a redraw that changed nothing in it, with the card still in the page, leaves it as it is */
+  let shape = "";
 
   const decision = createDecision({ redraw: () => draw(), onNext: () => next() });
   const screen = createScreen({
@@ -397,7 +414,7 @@ export function mount(first) {
 
   function draw() {
     const { project, id } = decision.target();
-    if (!project || id === null) { screen.set({ card: null }); return; }
+    if (!project || id === null) { shape = ""; screen.set({ card: null }); return; }
     const err = decision.error();
     if (!decision.item() && err && err.status === 404 && !gone) {
       // the decision is not there: the route falls back to its building
@@ -407,6 +424,9 @@ export function mount(first) {
     const entry = ctx.reads.project(project);
     const name = entry && typeof entry.name === "string" && entry.name ? entry.name : project;
     const model = decision.model({ projectName: name, back: opener ? opener.name : null, left: othersOf(ctx, project, id).length });
+    const now = model ? JSON.stringify(model) : "";
+    if (model && now === shape && screen.card.el.isConnected) return;
+    shape = now;
     screen.set({ card: model });
   }
 

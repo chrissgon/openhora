@@ -50,6 +50,7 @@ export const COPY = Object.freeze({
   plain: "Plain text",
   documentLine: "Delivering a document is not available on this page yet.",
   working: "Working...",
+  loading: "Loading the decision...",
   internal: "The service had an internal error. The details are in its terminal.",
   outOfDate: "This card is out of date. Nothing was sent; it was loaded again.",
   notAccepted: "Not sent: the project's configuration is not accepted yet. Accept it in the terminal.",

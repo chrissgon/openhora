@@ -251,6 +251,25 @@ export function cardOf(item, options) {
 }
 
 /**
+ * The card of a decision not read yet, from its row of the project's pending list (`GET …/pending`: id, kind, title, agent, created_at): the head and the
+ * title at once, a loading line in place of the content, no word to press and no hash (`loading`). `failure`: the read failed, said in place of the
+ * loading line. Null when the row is not a decision.
+ * @param {unknown} row
+ * @param {{ projectName: string, now: Date, back?: string | null, stateOf?: (agent: string) => string | undefined, failure?: Failure | null }} options
+ * @returns {CardModel | null}
+ */
+export function loadingCardOf(row, options) {
+  if (!isObject(row) || typeof row.id !== "number") return null;
+  const states = options.stateOf || (() => undefined);
+  const item = /** @type {PendingItem} */ (row);
+  return {
+    id: row.id, kind: text(row.kind), title: text(row.title), hash: "", agent: agentOf(item, states(text(row.agent) || PLANNING)),
+    projectName: options.projectName, age: format.age(text(row.created_at), options.now), actions: [], withheld: [], back: options.back || null,
+    busy: null, failure: options.failure || null, loading: true,
+  };
+}
+
+/**
  * The one request a word of the card sends, from the decision as it was drawn and what the block gives at the click (`payload.hash`, the hash it read
  * back from its own markup). Null when the word sends nothing (an unknown word, a resolved decision, an empty answer); a refusal when the page must not
  * send it: an approval of a plan or an effect without its hash (never sent without `sha256`), or a word the policy withholds.
