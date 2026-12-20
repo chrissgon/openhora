@@ -533,6 +533,13 @@ def reply(bridge, turn) -> bool:
     if turn.kind != "reply":
         return False
     card = turn.record(turn.intent["reply_to"])
+    if card and card.get("kind") == "handover":      # PB29: the address of a post published by hand, sent back as a reply to its hand-over
+        target = next((p for p in bridge.projects if p["id"] == card["project"]), None)
+        if target is None or card.get("chat") != turn.chat or not bridge.listed_in(target, turn.sender):
+            bridge.log(bridge.DROPPED)
+            return True
+        bridge.handovers.replied(target, turn.chat, card, turn.first_line)
+        return True
     target = next((p for p in bridge.projects if p["id"] == card["project"]), turn.project) if card and card["kind"] in ("question", "effect") else None
     if target is not None and not bridge.listed_in(target, turn.sender):
         bridge.log(bridge.DROPPED)

@@ -1,0 +1,17 @@
+{
+  "script": "lint_brief.py",
+  "date": "2038-10-10",
+  "arguments": {
+    "--file": "docs/design/briefs/tire-image.md",
+    "--type": "image",
+    "--values": "inline"
+  },
+  "ok": true,
+  "summary": "lint_brief ok: 0 errors; 6 hex colours, 1 directions, 6 criteria",
+  "errors": [],
+  "counts": {
+    "hex_colours": 6,
+    "directions": 1,
+    "criteria": 6
+  }
+}

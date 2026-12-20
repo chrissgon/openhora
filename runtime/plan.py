@@ -404,6 +404,8 @@ def from_flow(flow: dict, root: str, pack) -> list:
         for limit in ("max_cost_usd", "timeout_seconds"):   # the task's own limits (R24): the plan shows them, the hash covers them, the store keeps them
             if limit in t:
                 one[limit] = t[limit]
+        if t.get("draft_passes") is True:   # PB23: the plan shows it, the hash covers it, the store keeps it
+            one["draft_passes"] = True
         tasks.append(one)
     return tasks
 
@@ -520,7 +522,8 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
                          for k, v in (bound.get("params") or {}).items()]
         lines += [f"File {k}: {v['name']} (sha256 {v['sha256']})" for k, v in (bound.get("files") or {}).items()]
         if bound.get("dates"):
-            lines += [f"Dates: today {bound['dates']['today']}, week {bound['dates']['week']}, in the time zone {bound['dates']['zone']}."]
+            lines += [f"Dates: today {bound['dates']['today']}, week {bound['dates']['week']}, in the time zone {bound['dates']['zone']}."
+                      f" Next week {bound['dates']['next_week']}, from {bound['dates']['next_monday']}."]
     owned = [t for t in tasks if t.get("agent_why")]
     if owned:   # who owns the task of a skill from outside, and why: the person's key, the area of its name, or the planning agent
         lines += ["", "Owner of a skill from outside: " + "; ".join(f"{t['title']}: {t['agent']} ({t['agent_why']})" for t in owned) + "."]
@@ -532,6 +535,8 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
             f"{t['title']}: " + ", ".join(x for x in (f"at most ${t['max_cost_usd']} a run" if t.get("max_cost_usd") is not None else "",
                                                    f"at most {t['timeout_seconds']} s a run" if t.get("timeout_seconds") is not None else "") if x)
             for t in limited) + "."]
+    if passes_line(tasks):
+        lines += ["", passes_line(tasks)]
     pace = f"Up to {limits['max_running']} tasks at a time; each" if limits.get("max_running") else "Each"
     lines += ["", f"{pace} run at most {limits.get('timeout_seconds')} s, retried at most "
                   f"{limits.get('retries')} times. At least {runs} runs.",
@@ -618,7 +623,7 @@ def derive(nodes: list, facts: dict, exists, *, after_of=None, open_requests=(),
 
     nodes     every task that is not final, as {"ref", "request", "skill", "candidate", "depends_on": [refs]}: ref is
               the task's id (or any other hashable name for a task of a plan not created yet), request the id of its
-              request (or a name for a plan's), candidate whether it can still wait (it is planned or ready)
+              request (or a name for a plan's), candidate whether it can still wait (it is planned or ready); an optional "stuck"
     facts     skill_facts()
     exists    exists(path) -> whether the project has the file
     after_of  {request: the request it is to run after} (the person's override)
@@ -628,7 +633,9 @@ def derive(nodes: list, facts: dict, exists, *, after_of=None, open_requests=(),
 
     A candidate waits, for each declared input the project does not have, for the oldest task of another request whose
     skill owns that input (the artifact contract); an input a task of its own request writes is that flow's business;
-    an input nothing writes makes no wait, and when its skill requires it, a `missing` entry; a skill that reads its
+    an input nothing writes makes no wait, and when its skill requires it, a `missing` entry; an input the skill does not
+    require makes no wait for a writer that is stuck (a node with `stuck` true: planned behind a task that failed or was
+    cancelled, PB23); a skill that reads its
     own output (a plan it keeps up, a log it appends to) waits for no one and misses nothing for that path: it starts it. A wait that would close a
     circle with the dependencies and the waits already made (candidates are taken oldest first) is not made and is
     listed in `cycles`.
@@ -675,7 +682,8 @@ def derive(nodes: list, facts: dict, exists, *, after_of=None, open_requests=(),
                 continue  # the skill reads what it writes itself: no task waits for another of its own skill
             if any(m["skill"] in owners and m["request"] == n["request"] and m["ref"] != ref for m in nodes):
                 continue
-            writers = sorted((m for m in nodes if m["skill"] in owners and m["request"] != n["request"]),
+            writers = sorted((m for m in nodes if m["skill"] in owners and m["request"] != n["request"]
+                              and (path in meta["required"] or not m.get("stuck"))),
                              key=lambda m: _order(m["ref"]))
             if writers:
                 free = [m for m in writers if not reaches(m["ref"], ref)]
@@ -727,6 +735,13 @@ def split(text: str) -> dict:
                          "of the router; split it into several requests")
     preamble = "\n".join(line for line in lines if not line.lstrip().startswith("- ")).strip()
     return {"preamble": preamble, "items": items}
+
+
+def passes_line(tasks: list) -> str:
+    """The line of a plan card that names the tasks whose draft with questions passes to the next task (`draft_passes`, PB23), or "" when none does.
+    The plan card and the acceptance card of a delivery routed again after its brief both show it."""
+    passing = [t["title"] for t in tasks if t.get("draft_passes")]
+    return "A draft with questions passes to the next task: " + ", ".join(passing) + "." if passing else ""
 
 
 def delivery_tasks(route: dict, k: int, flows: dict, root: str, pack, prefix: bool) -> list:

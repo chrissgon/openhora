@@ -387,7 +387,8 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
     1. not a review: hold (a question, a plan, an effect, an acceptance always reach the person);
     1b. the run was of an imported skill (its routing says so): hold, whatever the proof, the consent or the mode: the cases of a
        skill from outside are the person's own and nobody else read them (decision I2). No later mode releases it;
-    2. its run's ending is not `done` (a draft with questions, an unclassified reply, a gate): hold;
+    2. its run's ending is not `done` (a draft with questions, unless its task carries `draft_passes` (PB23, a flow key); an
+       unclassified reply; a gate): hold;
     3. a `done` whose reason says no file changed: hold;
     4. its change set is blocked: hold;
     5. the pair that ran is not proven and the person gave no consent for it: hold. proven is lab or local evidence on the
@@ -402,7 +403,8 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
     payload = pending.get("payload") or {}
     if (payload.get("routing") or {}).get("imported"):
         return "hold"
-    if payload.get("ending") != "done":
+    ending = payload.get("ending")
+    if ending != "done" and not (ending == "draft_with_questions" and task.get("draft_passes")):
         return "hold"
     if str(payload.get("why") or "").startswith(NO_CHANGE):
         return "hold"

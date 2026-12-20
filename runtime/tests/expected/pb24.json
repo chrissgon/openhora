@@ -1,0 +1,8 @@
+{
+  "package": "pb24",
+  "add": {
+    "run_limits.NUMBERS": [
+      87
+    ]
+  }
+}

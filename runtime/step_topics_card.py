@@ -23,7 +23,7 @@ Two steps, as in a write-back:
 
 Arguments (checked when the task is planned): none, `{}`, or `{"week": "YYYY-MM-DD"}`, optional, a date of the week the routine prepares (its Monday is
 what the zero-slot notice names; without it the notice names the Monday after the run day). The week of the topics is what the calendar holds as `proposed`
-from the run day on; the kind needs no name of it, so a routine can start it with nobody present. It writes the two files the effect writes and says so as its footprint (the admission rule weighs it against other tasks).
+from the run day on; with the argument `week`, only that week's rows are offered (PB23); the kind needs no name of it, so a routine can start it with nobody present. It writes the two files the effect writes and says so as its footprint (the admission rule weighs it against other tasks).
 
 The kind is `unattended`: it only prepares a decision and, at the zero-slot end, sends a notice; what it writes, it writes only on the person's approval.
 
@@ -128,7 +128,7 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
     if calendar is None:
         _zero(ctx)
     try:
-        slots, left_out, week = topics_document.proposed(calendar, ctx.now())
+        slots, left_out, week = topics_document.proposed(calendar, ctx.now(), monday_of(ctx.args["week"]) if (ctx.args or {}).get("week") else None)
         has_proposed = bool(slots or left_out)
     except ValueError:
         raise steps.StepFailure("calendar_unreadable", "calendar", "", "a row of the calendar has not the ten cells of the plan's template, or a proposed "

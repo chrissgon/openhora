@@ -3,8 +3,8 @@ runtime/effect_publish.py, runtime/ops_step_effects.py, the publishing skill's o
 PUBLISH-EFFECT). The publisher is a stand-in provider (runtime/tests/standin_publisher.py) that keeps the ledger of a real one; the publishing skill's
 script is the real one, copied into the stand-in tree and not edited. No platform is ever called, no credential is real, every name is invented.
 The cases of the spec's "Done when": a post goes out only with the approval of its exact text's hash and once; the key is the publishing skill's, so
-a post published by either path is not published again by the other; a changed post or image is stale; a post with an image is not whole on a
-messaging card; the reply path of the same word is as it was.
+a post published by either path is not published again by the other; a changed post or image is stale; a post with an image is on a
+messaging card with its image sent first (PB19); the reply path of the same word is as it was.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_publish_post.py
 """
@@ -228,7 +228,7 @@ def test_the_task_opens_an_effect_with_the_hash_of_the_whole_post_and_publishes_
     assert confirmed(world) == [] and posts(world) == [] and ledger(world) == {}, "preparing publishes nothing and records nothing in the ledger"
     body = item["body"]
     for needle in (TEXT, COMMENT, "linkedin", KEY, SLOT, "Approving does NOT publish it", "schedules ONE job", "15 minutes after the slot", item["payload_sha256"], "approve", "--sha256", sha(PNG), IMAGE,
-                   "The image itself is not on this card"):
+                   "the card can be approved only in a chat where that file arrived"):
         assert needle in body, needle
     assert "check line: ok" in body
     order = [body.index(x) for x in ("Platform:", "Approving does NOT publish it", "the post, exactly as written", "First comment", "Image:", "dry run says")]
@@ -718,17 +718,18 @@ def test_a_cancel_during_the_scheduling_cancels_the_rest_keeps_the_decision_open
 # --- the long-content rule and the seam for POL-1 -----------------------------------------------------------------------------------------------------
 
 
-def test_a_post_with_an_image_is_not_whole_on_a_messaging_card_and_one_without_is(world):
+def test_a_post_with_an_image_is_on_a_card_with_its_image_and_one_without_is_as_before(world):
     task, item = opened(world)
     doc = effect_doc(world, task)
-    assert effect_publish.on_cards(doc) is False and effect_publish.on_cards({"image": None}) is True and effect_publish.is_long(doc) is True
+    assert effect_publish.on_cards(doc) is True and effect_publish.on_cards({"image": None}) is True and effect_publish.is_long(doc) is True
+    assert effect_publish.card_image(doc) == doc["image"]["sha256"] and effect_publish.card_image(dict(doc, image=None)) is None
     kind = effects.module_for("publish")
     assert kind is effect_publish and kind.APPROVAL_GROUP == "approve-effect-publish"
     assert "terminal" in operations.EFFECT_CHANNELS and "page" in operations.EFFECT_CHANNELS
     assert not {"messaging", "mcp", "chat"} & set(operations.EFFECT_CHANNELS)
     (Path(world["path"]) / CONTENT).write_text(content_file(image=None), encoding="utf-8")
     task2, item2 = opened(world)
-    assert effect_publish.on_cards(effect_doc(world, task2)) is True and "Image: (none)" in item2["body"]
+    assert effect_publish.on_cards(effect_doc(world, task2)) is True and effect_publish.card_image(effect_doc(world, task2)) is None and "Image: (none)" in item2["body"]
 
 
 def test_the_word_is_a_policy_kind_and_a_step_kind_and_a_bound_can_still_name_it_but_never_a_write_or_a_send(world, monkeypatch):

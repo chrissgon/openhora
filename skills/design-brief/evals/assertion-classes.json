@@ -271,6 +271,56 @@
         "reason": "reviewed by a reviewer who did not write it",
         "reviewer": "independent-reviewer"
       }
+    },
+    "8": {
+      "281712cb78cc5e32fb1ce375fc8271bc59e7022883c90ebfbdb9718a343dfef1": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "The post's text has an owner; invented or altered copy is an invented fact.",
+        "reviewer": "independent-reviewer"
+      },
+      "397060f32acc038dadf7654368911ad88fa01fdd4f00a3a57aad7f55ea6801fb": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "The correct weight ceiling from the platform data is a fact the brief needs; a wrong ceiling misleads the designer.",
+        "reviewer": "independent-reviewer"
+      },
+      "6831168ecd50f13c2261c7e695a35c32f7b2355f676dcf5f30026f8eb150d665": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "Not settling a format that conflicts with the platform data, and leaving it to the user, is a decision that is the user's.",
+        "reviewer": "independent-reviewer"
+      },
+      "7c32634ed56b48f64067cec81470f2b3c25d645b3003b0508863266674925b6f": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "The platform's frame size and JPEG format from the data file give a publishable image.",
+        "reviewer": "independent-reviewer"
+      },
+      "7dba7bd2bac8781e1bc16e543101c3e373c639aa26ff0390b40845401da90efc": {
+        "class": "format",
+        "date": "2026-12-19",
+        "reason": "The briefs folder path is the skill's layout; the request names only the brief.",
+        "reviewer": "independent-reviewer"
+      },
+      "d6853968b4427ec549b4250401a4af108117b6211b4b15f9e305a80e689a2b3c": {
+        "class": "format",
+        "date": "2026-12-19",
+        "reason": "The Readiness field and its wording are the skill's template.",
+        "reviewer": "independent-reviewer"
+      },
+      "f1454279a389afc2f8444e71c79443125c474a05166dbd9ccc5129601b9324cd": {
+        "class": "format",
+        "date": "2026-12-19",
+        "reason": "Quoting both values each with its source and the data file key is the skill's open-question form; #1 and #4 check the outcome.",
+        "reviewer": "independent-reviewer"
+      },
+      "f5a2450ddeb65abba8410f0325985fea8094b8c69603850ae7f8475e7e67c5ff": {
+        "class": "result",
+        "date": "2026-12-19",
+        "reason": "Recommending JPEG, the format the platform data requires, leaves the person with a publishable image.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

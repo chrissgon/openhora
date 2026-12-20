@@ -60,7 +60,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 BUSY_TIMEOUT_SECONDS = 10
 PATH_ENV = "STORE_SQLITE_PATH"
 
@@ -707,6 +707,11 @@ MIGRATIONS = {
     22: ("a skill task's own cost limit and time limit", [
         "ALTER TABLE tasks ADD COLUMN max_cost_usd REAL CHECK (max_cost_usd IS NULL OR (max_cost_usd >= 0.01 AND max_cost_usd <= 1000))",
         "ALTER TABLE tasks ADD COLUMN timeout_seconds INTEGER CHECK (timeout_seconds IS NULL OR (timeout_seconds >= 1 AND timeout_seconds <= 86400))",
+    ]),
+    # PB23: a skill task of a flow that lets a draft with questions pass to the next task like a done one. The plan's hash covers it;
+    # the release rule reads this column only (runtime/autonomy.py review_action rule 2), never the file. NULL: the rule as before.
+    23: ("a skill task whose draft with questions passes", [
+        "ALTER TABLE tasks ADD COLUMN draft_passes INTEGER CHECK (draft_passes IS NULL OR draft_passes = 1)",
     ]),
 }
 
@@ -1978,6 +1983,8 @@ def _plan_items(tasks, *, empty_text: bool = False, known=()) -> list:
                 raise StoreError(f"task {key!r}: a step task has no web to switch off", EXIT_USAGE)
             if item.get("max_cost_usd") is not None or item.get("timeout_seconds") is not None:
                 raise StoreError(f"task {key!r}: a step task has no cost or time limit of its own", EXIT_USAGE)
+            if item.get("draft_passes"):
+                raise StoreError(f"task {key!r}: a step task has no draft to pass", EXIT_USAGE)
             agent, skill = STEP_OWNER, None
             step = {"step_kind": _step_kind_arg(item["step"]), "step_args": _step_args_arg(item.get("args")),
                     "step_footprint": _step_footprint_arg(item.get("footprint"))}
@@ -1990,7 +1997,8 @@ def _plan_items(tasks, *, empty_text: bool = False, known=()) -> list:
                      "sources": _sources_arg(item.get("sources")),
                      "web_off": 1 if item.get("web_off") else None,
                      "max_cost_usd": _task_limit_arg(item.get("max_cost_usd"), "max_cost_usd", 0.01, 1000, False),
-                     "timeout_seconds": _task_limit_arg(item.get("timeout_seconds"), "timeout_seconds", 1, 86400, True), **step})
+                     "timeout_seconds": _task_limit_arg(item.get("timeout_seconds"), "timeout_seconds", 1, 86400, True),
+                     "draft_passes": 1 if item.get("draft_passes") is True else None, **step})
     return plan
 
 
@@ -2003,12 +2011,12 @@ def _insert_plan(conn: sqlite3.Connection, request_id: int, flow: str | None, pl
     for item in plan:
         ids[item["key"]] = conn.execute(
             "INSERT INTO tasks (parent_id, flow, key, skill, agent, title, text, state, depends_on, milestone, "
-            "model, language, sources, step_kind, step_args, step_footprint, web_off, max_cost_usd, timeout_seconds, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "model, language, sources, step_kind, step_args, step_footprint, web_off, max_cost_usd, timeout_seconds, draft_passes, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (request_id, flow, item["key"], item["skill"], item["agent"], item["title"], item["text"],
              json.dumps([ids[d] for d in item["depends_on"]]), item["milestone"], item.get("model"), item.get("language"),
              json.dumps(item["sources"]) if item["sources"] else None, item.get("step_kind"), item.get("step_args"),
-             item.get("step_footprint"), item["web_off"], item.get("max_cost_usd"), item.get("timeout_seconds"), now, now)).lastrowid
+             item.get("step_footprint"), item["web_off"], item.get("max_cost_usd"), item.get("timeout_seconds"), item.get("draft_passes"), now, now)).lastrowid
         added.append(ids[item["key"]])
     return added
 
@@ -2174,6 +2182,47 @@ def pending_resolve(conn: sqlite3.Connection, pending_id: int, *, resolution: st
         ready, completed = _refresh(conn, now)
     return {"pending_id": pending_id, "task_id": row["task_id"], "task_state": state, "ready": ready,
             "completed": completed}
+
+
+def pending_lapse(conn: sqlite3.Connection, pending_id: int, *, now: str) -> dict:
+    """Code's end of a reply question nobody answered by its `lapse_at` (PB24, runtime/steps.py `reply`): resolved `lapsed`, with no answer,
+    by `runtime`, and its task, which must be waiting, made ready so that its next run asks again or ends the stop. Never a person's word:
+    `pending_resolve` refuses `lapsed`. Returns {"pending_id", "task_id", "task_state": "ready", "ready", "completed"}."""
+    try:
+        moment = datetime.fromisoformat(str(now))
+    except ValueError:
+        raise StoreError("now must be an ISO time with its zone", EXIT_USAGE) from None
+    if moment.tzinfo is None:
+        raise StoreError("now must be an ISO time with its zone", EXIT_USAGE)
+    stamp = iso(utcnow())
+    with write(conn):
+        row = conn.execute("SELECT task_id, kind, status, payload FROM pending_decisions WHERE id = ?", (pending_id,)).fetchone()
+        if row is None:
+            raise StoreError(f"no pending decision {pending_id}")
+        if row["status"] != "open" or row["kind"] != "question":
+            raise StoreError(f"pending decision {pending_id} is a {row['status']} {row['kind']}: only an open question lapses")
+        try:
+            payload = json.loads(row["payload"] or "null")
+        except ValueError:
+            payload = None
+        lapse_at = payload.get("lapse_at") if isinstance(payload, dict) and payload.get("reply") is True else None
+        try:
+            due = datetime.fromisoformat(lapse_at) if isinstance(lapse_at, str) else None
+        except ValueError:
+            due = None
+        if due is None or due.tzinfo is None:
+            raise StoreError(f"pending decision {pending_id} is not a reply question with a time to lapse")
+        if due > moment:
+            raise StoreError(f"pending decision {pending_id} does not lapse before {lapse_at}")
+        changed = conn.execute("UPDATE pending_decisions SET status = 'resolved', resolution = 'lapsed', answer = NULL, resolved_at = ?, "
+                               "resolved_by = 'runtime', actor = NULL WHERE id = ? AND status = 'open'", (stamp, pending_id)).rowcount
+        if not changed:
+            raise StoreError(f"pending decision {pending_id} was answered meanwhile")
+        moved = conn.execute("UPDATE tasks SET state = 'ready', updated_at = ? WHERE id = ? AND state = 'waiting'", (stamp, row["task_id"])).rowcount
+        if not moved:
+            raise StoreError(f"task {row['task_id']} is not waiting: the decision is not recorded")
+        ready, completed = _refresh(conn, stamp)
+    return {"pending_id": pending_id, "task_id": row["task_id"], "task_state": "ready", "ready": ready, "completed": completed}
 
 
 def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None) -> dict:

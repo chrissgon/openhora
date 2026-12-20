@@ -1758,14 +1758,14 @@ def stored_gain(skill_dir, cfg, events, in_gate, pool, stored, until, skill):
         means = load_measure().gate_passes(stored["with"], stored["baseline"], cfg.get("threshold", 0.8), cfg.get("tolerance", 0))
         return {**out, **figures, "passed": gate_result(stored["with"], stored["baseline"], cfg.get("threshold", 0.8),
                                                         cfg.get("tolerance", 0), figures, None) if means else False}
+    if min_gain is None:
+        return out
     if "result_gain" in stored:  # recorded by the test: its verdict already includes the gain
         judged = stored.get("result_gain") is not None and stored.get("base_result") is not None
         ceiling = judged and stored["base_result"] >= load_measure().RESULT_CEILING - load_measure().FLOAT_SLACK
         return {**out, "result_gain": stored["result_gain"], "base_result": stored.get("base_result"),
                 "min_result_gain": stored.get("min_result_gain", min_gain), "gain_cases": stored.get("gain_cases"),
                 "gain_judged": (not ceiling) if judged else None, "gain_note": GAIN_NOTE if ceiling else None}
-    if min_gain is None:
-        return out
     earlier = baseline_lines(skill_dir, cfg, events, until)
     if all(earlier.get(cid) for cid in in_gate):
         figures, applied = gain_figures(skill_cases(skill_dir), in_gate, [l for l in pool if str(l["case"]) in in_gate], earlier, min_gain)

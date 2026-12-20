@@ -81,7 +81,7 @@ def parse_calendar(text: str) -> dict:
         if len(cells) != CELLS:
             raise ValueError("a slot row of the calendar has not the ten cells of the plan's template")
         slots.append({"line": i, "n": int(cells[0]), "when": cells[1], "pillar": cells[2], "language": cells[3], "topic": cells[4],
-                      "material": cells[6], "status": cells[9]})
+                      "material": cells[6], "status": cells[9], "content": cells[8]})
     return {"slots": slots, "header": header}
 
 
@@ -105,11 +105,12 @@ def monday_of_day(day) -> str:
     return (day - datetime.timedelta(days=day.weekday())).isoformat()
 
 
-def proposed(text: str, now: str) -> tuple:
+def proposed(text: str, now: str, week: "str | None" = None) -> tuple:
     """(slots with a topic, rows still proposed that have none, the Monday of their week or None), in the order of the calendar. `now` is the engine's clock
     (ISO 8601, UTC). Only the rows still `proposed` and dated today or later are taken, "today" being the day it is NOW IN THE SLOT'S OWN TIME ZONE (a slot
     carries its offset: just after midnight UTC it can still be the evening before there), and of those only the week of the earliest date: a slot of an older
-    week that nobody answered stays as it is, and a later week waits for its own run. ValueError for a proposed slot whose date is not one."""
+    week that nobody answered stays as it is, and a later week waits for its own run. With `week` (a Monday, YYYY-MM-DD), only the rows of that
+    week are taken (PB23). ValueError for a proposed slot whose date is not one."""
     moment = _aware(datetime.datetime.fromisoformat(now.strip().replace("Z", "+00:00")))
     found = []
     for s in parse_calendar(text)["slots"]:
@@ -122,6 +123,8 @@ def proposed(text: str, now: str) -> tuple:
         local_today = moment.astimezone(stamp.tzinfo).date() if stamp.tzinfo else moment.date()
         if day >= local_today:
             found.append((s, day))
+    if week is not None:      # the step's week (PB23): only the rows of that week, never an older week's leftovers
+        found = [(s, day) for s, day in found if monday_of_day(day) == week]
     if not found:
         return [], [], None
     week = monday_of_day(min(day for _, day in found))

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Render an HTML file to PNG with a headless browser.
+// Render an HTML file to a PNG or a JPEG image with a headless browser.
 //
-// Usage: node screenshot.mjs --html <file.html> --out <file.png> --width <w> --height <h>
-//                            [--full-page] [--scale <n>] [--dark] [--reduced-motion] [--wait <ms>]
+// Usage: node screenshot.mjs --html <file.html> --out <file.png|file.jpg|file.jpeg> --width <w> --height <h>
+//                            [--max-bytes <n>] [--full-page] [--scale <n>] [--dark] [--reduced-motion] [--wait <ms>]
 //                            [--browser <path or name>]
 //
 // What it renders: the local file given with --html, opened as a file:// URL, and whatever that page
@@ -32,9 +32,10 @@
 // their own). A page script that reads the viewport height while loading may see a smaller value than
 // --height in some builds; the layout that is captured uses the full --width x --height.
 //
-// --out must be a .png inside the working directory.
+// --out must be a .png, .jpg or .jpeg inside the working directory, and the type follows the extension: PNG, or JPEG at
+// JPEG_QUALITY below. --max-bytes <n>: an image of more than n bytes is a render error and nothing is written.
 // Prints JSON {ok, out, width, height, pixel_width, pixel_height, bytes} on stdout: width and height are the
-// CSS size asked, pixel_width and pixel_height the size of the PNG as written, read from the file (with
+// CSS size asked, pixel_width, pixel_height and bytes those of the image as written, read from the file (with
 // --scale 2 they are twice the CSS size). A system browser that writes an image of another size than
 // asked (some builds ignore a --scale below 0.5) is a render error: nothing is written, exit 1; to check
 // a thumbnail, render at the thumbnail's own --width and --height instead. Diagnostics go to stderr.
@@ -49,6 +50,11 @@ import { spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 
 const PLAYWRIGHT_VERSION = "1.63.0";
+// The image type follows the extension of --out.
+const FORMATS = { ".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg" };
+// The JPEG quality, out of 100. The playwright engine sets it. A browser's headless command line has no switch for it and
+// writes its own: about 80 in Chrome 159 (its quantization tables, read on 2026-12-18), so both engines give the same.
+const JPEG_QUALITY = 80;
 const INSTALL_HINT =
   `npm install --no-save playwright@${PLAYWRIGHT_VERSION} && npx playwright@${PLAYWRIGHT_VERSION} install chromium`;
 const BROWSER_NAMES = ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"];
@@ -62,14 +68,17 @@ const PROBE_SCRIPT =
   `<script>addEventListener("load",function(){var d=document.documentElement,b=document.body;` +
   `d.setAttribute("${PROBE_ATTR}",Math.max(d.scrollHeight,b?b.scrollHeight:0))})</script>`;
 const USAGE =
-  "Usage: node screenshot.mjs --html <file.html> --out <file.png> --width <w> --height <h> " +
-  "[--full-page] [--scale <n>] [--dark] [--reduced-motion] [--wait <ms>] [--browser <path or name>]\n" +
-  "Renders the local HTML file to a PNG inside the working directory. Uses the playwright package when it\n" +
+  "Usage: node screenshot.mjs --html <file.html> --out <file.png|file.jpg|file.jpeg> --width <w> --height <h> " +
+  "[--max-bytes <n>] [--full-page] [--scale <n>] [--dark] [--reduced-motion] [--wait <ms>] [--browser <path or name>]\n" +
+  "Renders the local HTML file to an image inside the working directory. The type follows the extension of --out:\n" +
+  `PNG for .png, JPEG for .jpg or .jpeg at quality ${JPEG_QUALITY} (a browser's headless command line writes its own,\n` +
+  "about the same). --max-bytes: an image larger than that is a render error and nothing is written.\n" +
+  "Uses the playwright package when it\n" +
   "is resolvable; otherwise a browser already on the machine (--browser, then CHROME_BIN, then PATH:\n" +
   `${BROWSER_NAMES.join(", ")}, then the macOS application paths) through its headless command line.\n` +
   "--browser forces that browser. Installs nothing. Prints JSON {ok, out, width, height, pixel_width,\n" +
-  "pixel_height, bytes}: the CSS size asked and the real size of the PNG written; an image of another size\n" +
-  "than asked is a render error. The engine used and warnings go to stderr.\n" +
+  "pixel_height, bytes}: the CSS size asked and the real size and bytes of the image written; an image of\n" +
+  "another size than asked is a render error. The engine used and warnings go to stderr.\n" +
   "Exit codes: 0 ok, 1 render error, 2 usage error or no engine.";
 
 const argv = process.argv.slice(2);
@@ -91,6 +100,11 @@ if (!html || !out || !width || !height) {
 }
 const scale = Number(get("--scale", "1"));
 const wait = Number(get("--wait", "0"));
+const maxBytes = argv.includes("--max-bytes") ? Number(get("--max-bytes")) : null;
+if (maxBytes !== null && !(Number.isInteger(maxBytes) && maxBytes > 0)) {
+  console.error("Error: --max-bytes must be a positive whole number of bytes. See --help.");
+  process.exit(2);
+}
 if (!(scale > 0) || !(wait >= 0)) {
   console.error("Error: --scale must be a positive number and --wait a number of milliseconds. See --help.");
   process.exit(2);
@@ -103,7 +117,7 @@ const reducedMotion = argv.includes("--reduced-motion");
 const outError = (() => {
   const cwd = realpathSync(process.cwd());
   const target = resolve(cwd, out);
-  if (extname(target).toLowerCase() !== ".png") return "must end in .png";
+  if (!Object.hasOwn(FORMATS, extname(target).toLowerCase())) return "must end in .png, .jpg or .jpeg";
   let parent;
   try {
     parent = realpathSync(dirname(target));
@@ -123,6 +137,7 @@ if (outError) {
   console.error(`Error: --out ${JSON.stringify(out)} ${outError}. See --help.`);
   process.exit(2);
 }
+const format = FORMATS[extname(out).toLowerCase()];
 const pageUrl = pathToFileURL(resolve(html)).href;
 
 // ---------- engine 1: the playwright package ----------
@@ -152,8 +167,9 @@ async function renderWithPlaywright(browser) {
   await page.goto(pageUrl, { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(wait);
-  await page.screenshot({ path: out, fullPage });
+  const image = await page.screenshot({ fullPage, type: format, ...(format === "jpeg" ? { quality: JPEG_QUALITY } : {}) });
   await browser.close();
+  return image;
 }
 
 // ---------- engine 2: a browser on the machine, through its headless command line ----------
@@ -249,6 +265,28 @@ function pngSize(png) {
   return { w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
 }
 
+// The size in a JPEG's start-of-frame segment, read the way the runtime's attach-image step reads it.
+function jpegSize(jpg) {
+  if (jpg.length < 4 || jpg[0] !== 0xff || jpg[1] !== 0xd8 || jpg[2] !== 0xff) throw new Error("the browser's output is not a JPEG");
+  let i = 2;
+  while (i + 4 <= jpg.length) {
+    if (jpg[i] !== 0xff) { i += 1; continue; }
+    const marker = jpg[i + 1];
+    if (marker === 0xff) { i += 1; continue; }
+    if (marker === 0x01 || marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue; }
+    if (marker === 0xd9) break;
+    const length = jpg.readUInt16BE(i + 2);
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      if (i + 9 > jpg.length) break;
+      return { w: jpg.readUInt16BE(i + 7), h: jpg.readUInt16BE(i + 5) };
+    }
+    i += 2 + length;
+  }
+  throw new Error("the browser's JPEG has no readable size");
+}
+
+const imageSize = (image) => (format === "jpeg" ? jpegSize(image) : pngSize(image));
+
 // A copy of the page that reports its own size, in the temporary folder; relative links keep resolving
 // against the original folder through a <base> element.
 function measuringCopy(dir) {
@@ -267,7 +305,7 @@ function measuringCopy(dir) {
 async function renderWithSystemBrowser(bin) {
   const dir = mkdtempSync(join(tmpdir(), "screenshot-"));
   try {
-    const shot = join(dir, "shot.png");
+    const shot = join(dir, format === "jpeg" ? "shot.jpg" : "shot.png");
     const timeoutMs = 60000 + wait;
     let noSandbox = false;
     const pass = async (windowHeight, extra, url, ready) => {
@@ -318,8 +356,8 @@ async function renderWithSystemBrowser(bin) {
     };
     const capture = await pass(target, [`--screenshot=${shot}`], pageUrl, written);
     if (!capture.ok) throw new Error(`the browser wrote no screenshot (${capture.why}). ${tail(capture)}`);
-    const png = readFileSync(shot);
-    const got = pngSize(png);
+    const image = readFileSync(shot);
+    const got = imageSize(image);
     const want = { w: Math.round(width * scale), h: Math.round(target * scale) };
     if (got.w !== want.w || got.h !== want.h) {
       throw new Error(
@@ -327,7 +365,7 @@ async function renderWithSystemBrowser(bin) {
           (scale < 0.5 ? ". This browser does not apply a --scale below 0.5: render at the smaller --width and --height instead" : ""),
       );
     }
-    writeFileSync(resolve(out), png);
+    return image;
   } finally {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -340,7 +378,7 @@ async function renderWithSystemBrowser(bin) {
 // ---------- main ----------
 
 try {
-  let done = false;
+  let image = null;
   const pw = argv.includes("--browser") ? null : await loadPlaywright();
   if (pw) {
     if (pw.version && pw.version !== PLAYWRIGHT_VERSION) {
@@ -357,11 +395,10 @@ try {
     }
     if (browser) {
       console.error(`Engine: playwright${pw.version ? " " + pw.version : ""}`);
-      await renderWithPlaywright(browser);
-      done = true;
+      image = await renderWithPlaywright(browser);
     }
   }
-  if (!done) {
+  if (!image) {
     const found = findBrowser();
     if (!found) {
       console.error(
@@ -372,9 +409,16 @@ try {
       process.exit(2);
     }
     console.error(`Engine: system browser ${found.path} (from ${found.source}), headless command line`);
-    await renderWithSystemBrowser(found.path);
+    image = await renderWithSystemBrowser(found.path);
   }
-  const written = pngSize(readFileSync(resolve(out)));
+  imageSize(image);
+  if (maxBytes !== null && image.length > maxBytes) {
+    throw new Error(
+      `the ${format === "jpeg" ? "JPEG" : "PNG"} image is ${image.length} bytes, more than --max-bytes ${maxBytes}, so nothing was written`,
+    );
+  }
+  writeFileSync(resolve(out), image);
+  const written = imageSize(readFileSync(resolve(out)));
   console.log(JSON.stringify({
     ok: true, out, width, height, pixel_width: written.w, pixel_height: written.h, bytes: statSync(out).size,
   }));

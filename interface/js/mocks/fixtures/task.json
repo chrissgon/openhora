@@ -29,6 +29,7 @@
     "language": null,
     "max_cost_usd": null,
     "timeout_seconds": null,
+    "draft_passes": null,
     "after": null,
     "waiting_for": []
   },
