@@ -4,21 +4,26 @@
 // (`control_skills.js`, `control_costs.js`, `control_connections.js`), made once when its tab first opens and given the base's frame; the tab bar moves
 // between them by replacing the route (`#/p/<id>/control/<tab>`), so that Close and Escape go back to the building in one step.
 // The mount registers the reads of the open tab with the read cache (`reads.use`: `skills`; `costs` and `agents`, the same reads the chrome holds, so
-// they are read once; `connections`) and lets the others go. It builds each tab's model with `models/control.js` and draws it; it reaches the service
-// through no write: the room's only controls are its filters, its tabs, Copy, Try again and Close.
+// they are read once; `connections`), and the reads of its parts (`PART_READS` of the model: `imported-skills` and `interpreter-status`; `live` and
+// `runs`; `config-read`, `chain-holding` and the service's `devices`), and lets the others go. It builds each tab's model with `models/control.js` and
+// draws it; it reaches the service through no write: the room's only controls are its filters, its tabs, Copy, Try again, Pair a phone and Close. The
+// runs' filters choose among the rows of the page the runs read gave (no read is made again for a filter).
 // What the screens cannot draw from their model alone, the mount draws over the tab it drew (the plan's D-4, Q-1): the loading line under the tab bar
-// before the tab's first answer; the failure with the service's sentence and Try again when its read failed (never older data); and, in each part
-// whose read the service does not answer yet (`parts` of the model), the one sentence `UNAVAILABLE` in place of the section's content, adding the
-// section when the screen draws none for it. The Skills screen redraws itself when a filter changes or a skill opens; the mount draws again right after.
+// before the tab's first answer; the failure with the service's sentence and Try again when its read failed (never older data); and in each part
+// whose read cannot draw (`parts` of the model): its loading line, its failure with Try again, or, for a route the service does not have, the one
+// sentence `UNAVAILABLE` in place of the section's content, adding the section when the screen draws none for it. The Skills screen redraws itself
+// when a filter changes or a skill opens; the mount draws again right after.
 
-import { section, para, failure, emptyBlock } from "../../blocks/place-panel.js";
+import { section, failure, emptyBlock } from "../../blocks/place-panel.js";
+import { mutedPara } from "../../blocks/table.js";
 import { loadingLine } from "../../blocks/spinner.js";
 import { createScreen as createSkills } from "../../screens/control_skills.js";
 import { createScreen as createCosts } from "../../screens/control_costs.js";
 import { createScreen as createConnections } from "../../screens/control_connections.js";
 import { NAME, agentHash, buildingHash, controlHash, CONTROL_TABS } from "../routes.js";
 import { PLANNING, RECEPTION } from "../models/chrome.js";
-import { LOADING, TAB_READS, costsModel, connectionsModel, skillsModel, tabState } from "../models/control.js";
+import { LOADING, PART_READS, TAB_READS, costsModel, connectionsModel, skillsModel, tabState } from "../models/control.js";
+import { openPair } from "./pair.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -64,11 +69,12 @@ const sectionsOf = (panel) => Array.from(panel.children).filter((n) => n.tagName
 
 /**
  * Draw one part over the tab: its sentence in place of the section's content (its heading stays), or a new section with the sentence where the screen
- * drew none.
- * @param {Element} panel @param {Part} part
+ * drew none. A part still loading draws the loading line, one whose read failed the failure with Try again (`retry`).
+ * @param {Element} panel @param {Part} part @param {() => void} [retry]
  */
-export function coverPart(panel, part) {
-  const line = part.kind === "empty" ? emptyBlock(part.text) : para(part.text, "wb-blk-t-muted");
+export function coverPart(panel, part, retry) {
+  const line = part.kind === "empty" ? emptyBlock(part.text) : part.kind === "loading" ? loadingLine(part.text)
+    : part.kind === "error" ? failure(part.text, retry) : mutedPara(part.text);
   const sections = sectionsOf(panel);
   const found = sections.find((s) => s.getAttribute("aria-label") === part.section);
   if (found) {
@@ -93,7 +99,7 @@ export function cover(room, tab, state, parts, retry) {
     if (tab !== "connections") panel.replaceChildren(failure(state.message, retry));   // the Connections screen draws its own failure
     return;
   }
-  for (const part of parts) coverPart(panel, part);
+  for (const part of parts) coverPart(panel, part, retry);
 }
 
 /** @type {import("./index.js").Mount} */
@@ -104,6 +110,10 @@ export function mount(first) {
   let project = null;
   /** @type {Map<string, ReadHandle>} the open tab's reads */
   let handles = new Map();
+  /** @type {Map<string, ReadHandle>} the reads of the open tab's parts, by read name */
+  let partHandles = new Map();
+  /** @type {Partial<Record<"agent" | "model" | "billing" | "status", string>>} the runs' filters chosen */
+  let chosen = {};
   /** @type {Partial<Record<ControlTab, Room>>} */
   const rooms = {};
   /** @type {Room | null} */
@@ -119,7 +129,8 @@ export function mount(first) {
 
   const tabOf = (/** @type {MountContext} */ c) => /** @type {ControlTab} */ (c.route.tab && CONTROL_TABS.includes(/** @type {ControlTab} */ (c.route.tab)) ? c.route.tab : "skills");
   const states = () => [...handles.values()].map((h) => h.state());
-  const retry = () => { for (const handle of handles.values()) handle.reload(); };
+  const partStates = () => Object.fromEntries([...partHandles].map(([name, h]) => [name, h.state()]));
+  const retry = () => { for (const handle of [...handles.values(), ...partHandles.values()]) if (handle.state().error) handle.reload(); };
   const onClose = () => { if (quiet) return; left = true; ctx.close(); };
   const onTab = (/** @type {string} */ tab) => { if (project && CONTROL_TABS.includes(/** @type {ControlTab} */ (tab))) ctx.replace(controlHash(project, /** @type {ControlTab} */ (tab))); };
   /** An agent's drawer: the cells name the planning agent the Reception, as the page does (agents REQ-85). @param {string} name */
@@ -140,7 +151,22 @@ export function mount(first) {
     for (const name of wanted) {
       if (!next.has(name)) next.set(name, ctx.reads.use({ project: id, read: name }, ctx.api[name], id));
     }
+    const parts = PART_READS[tab];
+    const nextParts = new Map();
+    for (const [name, handle] of partHandles) {
+      const kept = parts.find((p) => p.read === name);
+      if (kept && (kept.service || project === id)) nextParts.set(name, handle);
+      else handle.release();
+    }
+    for (const part of parts) {
+      const fn = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (ctx.api))[part.fn];
+      if (nextParts.has(part.read) || typeof fn !== "function") continue;     // a client with no such function: the part is a route the service lacks
+      nextParts.set(part.read, part.service ? ctx.reads.use({ project: null, read: part.read }, /** @type {any} */ (fn))
+        : ctx.reads.use({ project: id, read: part.read }, /** @type {any} */ (fn), id));
+    }
     handles = next;
+    partHandles = nextParts;
+    if (project !== id) chosen = {};
     project = id;
   }
 
@@ -160,23 +186,27 @@ export function mount(first) {
         onFilter: () => again(), onToggle: (name, open) => { opened = open ? name : (opened === name ? null : opened); again(); } } });
       room = { tab, panel: screen.panel, close: () => screen.close(), draw() {
         const state = tabState(states());
-        const { model, parts } = skillsModel({ skills: valueOf("skills"), opened });
+        const { model, parts } = skillsModel({ skills: valueOf("skills"), opened, reads: partStates(), states: statesOf(ctx) });
         screen.set(model);
         cover(screen.panel, tab, state, parts, retry);
       } };
     } else if (tab === "costs") {
-      const screen = createCosts({ frame, agentLook, handlers: { onClose, onTab, agentHref } });
+      const onFilter = (/** @type {"agent" | "model" | "billing" | "status"} */ name, /** @type {string} */ value) => {
+        chosen = { ...chosen, [name]: value };
+        queueMicrotask(() => { if (shown === room) room.draw(); });
+      };
+      const screen = createCosts({ frame, agentLook, handlers: { onClose, onTab, agentHref, onFilter } });
       room = { tab, panel: screen.panel, close: () => screen.close(), draw() {
         const state = tabState(states());
-        const { model, parts } = costsModel({ costs: valueOf("costs"), agents: valueOf("agents"), states: statesOf(ctx), today: today() });
+        const { model, parts } = costsModel({ costs: valueOf("costs"), agents: valueOf("agents"), states: statesOf(ctx), today: today(), reads: partStates(), chosen });
         screen.set(model);
         cover(screen.panel, tab, state, parts, retry);
       } };
     } else {
-      const screen = createConnections({ frame, agentLook, handlers: { onClose, onTab, onCopy: copy, onRetry: retry } });
+      const screen = createConnections({ frame, agentLook, handlers: { onClose, onTab, onCopy: copy, onRetry: retry, onPair: () => openPair() } });
       room = { tab, panel: screen.panel, close: () => screen.set({ connections: null }), draw() {
         const state = tabState(states());
-        const { model, parts } = connectionsModel({ connections: valueOf("connections"), state });
+        const { model, parts } = connectionsModel({ connections: valueOf("connections"), state, reads: partStates() });
         screen.set({ connections: model });
         cover(screen.panel, tab, state, parts, retry);
       } };
@@ -194,7 +224,8 @@ export function mount(first) {
     const tab = tabOf(next);
     if (id !== project || !shown || shown.tab !== tab) hold(id, tab);
     const room = roomOf(tab, frame);
-    const made = [room, project, opened, JSON.stringify(statesOf(next)), ...[...handles.values()].flatMap((h) => { const s = h.state(); return [s.value, s.error, s.loaded]; })];
+    const made = [room, project, opened, JSON.stringify(chosen), JSON.stringify(statesOf(next)),
+      ...[...handles.values(), ...partHandles.values()].flatMap((h) => { const s = h.state(); return [s.value, s.error, s.loaded]; })];
     if (shown === room && made.length === drawn.length && made.every((v, i) => v === drawn[i])) return;
     drawn = made;
     const before = shown;
@@ -214,8 +245,9 @@ export function mount(first) {
       quiet = false;
     }
     shown = null;
-    for (const handle of handles.values()) handle.release();
+    for (const handle of [...handles.values(), ...partHandles.values()]) handle.release();
     handles = new Map();
+    partHandles = new Map();
     project = null;
   }
 

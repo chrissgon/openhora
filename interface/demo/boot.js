@@ -7,7 +7,7 @@ import { setToken } from "../js/token.js";
 import { createRibbon, createRibbonFrame } from "../js/blocks/ribbon-frame.js";
 import { createBridge } from "./bridge.js";
 import { createAutopilot, STEPS } from "./scenario.js";
-import { world } from "./instance.js";
+import { world } from "../js/mocks/instance.js";
 
 // A string of the shape of the service's token (32 to 512 printable characters). It opens nothing: the demo has no service.
 const DEMO_TOKEN = "demo-token-not-a-secret-fictional-0000";   // security-scan: allow secret-assignment -- a fictional string of the right shape; the demo has no service to open

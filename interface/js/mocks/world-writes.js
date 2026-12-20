@@ -318,6 +318,30 @@ export function retry(ctx, P, id) {
   return fill(WORDS.retry, { task_id: id, state: "ready", previous });
 }
 
+/** POST …/tasks/{id}/stop: a running task stops; what its run used is spent, and the task is blocked, for `retry` (runtime/ops_cancel.py stop_task). */
+export function stopTask(ctx, P, id) {
+  const task = taskOf(P, id);
+  if (!task || task.parent_id === null) throw notFound(`no task ${id}`);
+  if (task.state !== "running") throw refused(`task ${id} is ${task.state}: only a running task is stopped`);
+  task.state = "blocked";
+  task.note = "stopped by the person";
+  task.updated_at = iso(ctx);
+  for (const run of P.runs.filter((r) => r.task_id === id && r.status === "running")) Object.assign(run, { status: "cancelled", ended_at: iso(ctx) });
+  return { task_id: id, state: "blocked", stopped: true };
+}
+
+/** POST …/tasks/{id}/go-ahead: the person's go-ahead ends the task's derived waits (runtime/ops_waits.py go_ahead). */
+export function goAhead(ctx, P, id, body) {
+  const task = taskOf(P, id);
+  if (!task || task.parent_id === null) throw notFound(`no task ${id}`);
+  const dropped = (task.waiting_for || []).map((w) => (typeof w === "string" ? w : w.reason || "wait"));
+  task.waiting_for = [];
+  task.updated_at = iso(ctx);
+  const ready = settle(ctx, P);
+  dispatch(ctx, P);
+  return { task_id: id, state: task.state, dropped, waiting_for: [], decision: { written: true }, ready, drop_after: Boolean(body && body.drop_after) };
+}
+
 export function verdict(ctx, P, id, body) {
   if (!["worked", "corrected", "failed"].includes(body.word)) throw usage("a verdict is one of worked, corrected, failed");
   if (!P.runs.some((r) => r.id === id && r.status === "ok")) throw refused(`run ${id} has no recorded use`);

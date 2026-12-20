@@ -21,6 +21,16 @@ import { canvasWorks } from "./building.js";
  * @typedef {import("../../screens/city_view.js").CityModel} CityModel
  */
 
+/**
+ * The projects answer's `service_start` (G-4), or null when it gives none.
+ * @param {unknown} answer
+ * @returns {{ label?: string, command?: string } | null}
+ */
+export function startOf(answer) {
+  const start = answer && typeof answer === "object" ? /** @type {{ service_start?: unknown }} */ (answer).service_start : null;
+  return start && typeof start === "object" ? /** @type {{ label?: string, command?: string }} */ (start) : null;
+}
+
 /** @type {import("./index.js").Mount} */
 export function mount(first) {
   /** @type {MountContext} */
@@ -32,6 +42,8 @@ export function mount(first) {
   const agents = new Map();
   /** @type {string | null} */
   let drawn = null;
+  // the shell's own projects read (the cache holds one entry for it): the city reads its `service_start` (G-4) for the empty state's start line
+  const list = typeof first.api.projects === "function" ? first.reads.use({ read: "projects" }, first.api.projects) : null;
 
   /** Hold the agents of the projects the list holds as accepted, and let the others go. @param {MountContext} next */
   function hold(next) {
@@ -71,6 +83,7 @@ export function mount(first) {
     /** @type {CityModel} */
     const model = cityOf({
       projects: next.projects, reads: answers(next), service: next.service, canvas, address: next.address, chrome: next.chrome, panel: next.panel,
+      start: list ? startOf(list.state().value) : null,
     });
     const key = JSON.stringify(model);
     if (key === drawn) return;
@@ -79,6 +92,7 @@ export function mount(first) {
   }
 
   function dispose() {
+    if (list) list.release();
     for (const handle of agents.values()) handle.release();
     agents.clear();
   }

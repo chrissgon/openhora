@@ -1,9 +1,12 @@
 """Tests of the agent drawer's model and mount (`interface/js/app/models/drawer.js` and `interface/js/app/mount/drawer.js`, package C-3 of the new
 interface): SCREEN-4 drawn from the service's answers, and its handlers wired to the client. The model is pure and runs under Node over the demo fixtures
-(`interface/demo/fixtures/`, the real operations' answers that scripts/demo_fixtures.py writes); every name, id and count a case checks is read from those
+(`interface/js/mocks/fixtures/`, the real operations' answers that scripts/demo_fixtures.py writes); every name, id and count a case checks is read from those
 files and worked out here in Python, never typed as a literal (the plan's section 6, rule 3b). The mount runs under Node over the kit's fake document, in
 a computer frame, with the real read cache over a fake client that records every call: Resume sends nothing (agents REQ-80), the Mode section offers
-only the narrower modes and sends only those, and the Chat tab of any agent but the planning agent sends nothing (D-15). The two exact-content guards of
+only the narrower modes and sends only those, and the Chat tab of every agent sends to its own conversation (G-32). The parts of the routes the service
+does not have yet (the timeline G-23, memory G-37, standing approvals G-2, autonomous work G-35, delegations G-36, holders of agent-chains G-34, the
+live states G-21) draw the answers in their designs' shapes (`GAPS` below, built from the fixtures' names), and draw the one sentence of a missing read
+when the service answers 404 or the client has no function for them. Memory's edit and erase send the hash of the item drawn. The two exact-content guards of
 the drawer (the consent and the profile, paths 5 and 6 of the plan's section 7.3) are in test_interface_app_approvals_consent.py and
 test_interface_app_approvals_profile.py, over the harness of this file.
 
@@ -17,11 +20,11 @@ from pathlib import Path
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
-FIXTURES = INTERFACE / "demo" / "fixtures"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 PLANNING = "planning"
 MODES = ["stopped", "supervised", "milestones", "autonomous", "autonomous-with-policy"]
 NOT_AVAILABLE = "This needs a newer openhora service."
-WRITES = ["setMode", "setModel", "giveConsent", "profileSet", "profileAccept", "profileReject", "say"]
+WRITES = ["setMode", "setModel", "giveConsent", "profileSet", "profileAccept", "profileReject", "say", "memoryEdit", "memoryErase", "memoryEraseAll", "threadErase"]
 
 
 def fixture(name: str) -> dict:
@@ -37,6 +40,56 @@ CONVERSATION = fixture("conversation")
 PID = PROJECTS["projects"][0]["id"]
 NAMES = [a["name"] for a in AGENTS["agents"]]
 OTHER = next(n for n in NAMES if n != PLANNING)
+
+
+# The answers of the routes the service does not have yet, in their designs' shapes (js/mocks/world-gaps.js answers the same keys), with the fixtures'
+# names: `OTHER` and the planning agent each hold some of each.
+TODAY_UTC = "2026-10-01"
+GAPS = {
+    "timeline": {"schema": 1, "project": PID, "day": TODAY_UTC,
+                 "opening": [{"agent": OTHER, "state": "idle", "room": "area:engineering", "since": "2026-10-01T00:00:00Z"}],
+                 "entries": [{"id": 1, "agent": OTHER, "state": "queued", "at": "2026-10-01T08:00:00Z", "step_kind": None, "step_target": None, "room": "area:engineering"},
+                             {"id": 2, "agent": OTHER, "state": "working", "at": "2026-10-01T08:05:00Z", "step_kind": "writing", "step_target": "docs/a.md",
+                              "room": "area:engineering"}], "next_after": None},
+    "memories": {"schema": 1, "agent": OTHER, "items": [
+        {"id": 7, "agent": OTHER, "state": "live", "text": "Check a change on a phone.", "sha256": "a" * 64, "characters": 26,
+         "source": {"kind": "task", "ref": "task:2", "run": 1}, "derived_from": None, "written_by": f"agent:{OTHER}", "written_at": "2026-10-01T07:30:00Z",
+         "from_external_content": True, "erased_at": None},
+        {"id": 6, "agent": OTHER, "state": "live", "text": "Summary of the chat.", "sha256": "b" * 64, "characters": 20,
+         "source": {"kind": "thread-summary", "ref": None, "run": None}, "derived_from": {"conversation": f"agent:{OTHER}", "first": 1, "last": 4},
+         "written_by": "review", "written_at": "2026-10-01T06:30:00Z", "from_external_content": False, "erased_at": None},
+        {"id": 5, "agent": OTHER, "state": "erased", "text": None, "sha256": None, "source": None, "derived_from": None, "written_by": f"agent:{OTHER}",
+         "written_at": "2026-09-30T06:30:00Z", "from_external_content": False, "erased_at": "2026-10-01T09:00:00Z"}],
+        "next_before": None, "counts": {"live": 2, "erased": 1, "external": 1}},
+    "standingList": {"schema": 1, "day": TODAY_UTC, "agents": [
+        {"agent": OTHER, "mode": "milestones", "active": [
+            {"id": 1, "policy": "open-pull-request", "bounds_file": "docs/bounds.md", "approval_sha256": "c" * 64, "expires_at": "2026-10-05T00:00:00Z",
+             "covers_now": True, "why": "covers", "actions_today": 2, "end": {"label": "End", "command": "openhora standing-end --id 1"}},
+            {"id": 3, "policy": "post-note", "bounds_file": "docs/note.md", "approval_sha256": "d" * 64, "expires_at": "2026-10-09T00:00:00Z",
+             "covers_now": False, "why": "the bounds name another folder", "actions_today": 0, "end": {"label": "End", "command": "openhora standing-end --id 3"}}],
+         "ended": [{"id": 2, "policy": "post-telegram", "status": "revoked", "ended_at": "2026-09-28T00:00:00Z", "cause": "ended-by-person", "replaced_by": None}]},
+        {"agent": PLANNING, "mode": "supervised", "active": [], "ended": []}]},
+    "autonomousWork": {"agent": OTHER, "on_auto": False, "warning_text": "w", "warning_sha256": "e" * 64,
+                       "estimate": {"price_table_date": "2026-09-01", "by_kind": [
+                           {"kind": "code", "usd": 0.42, "reviewer_model": "model-r", "tiebreaker_model": "model-t"},
+                           {"kind": "other", "usd": 0.1, "reviewer_model": "model-r", "tiebreaker_model": None}]},
+                       "review_rounds": 2, "review_skill_by_kind": {"code": "eng-code-review", "other": "core-work-review"},
+                       "fixed_models": {"reviewer": None, "tiebreaker": None},
+                       "opt_in": {"on": False, "command": {"label": "Opt in", "command": "openhora autonomous-opt-in"}},
+                       "consent_command": {"label": "Consent", "command": "openhora consent --agent x"}, "consent": None},
+    "delegations": {"delegations": [{"id": "d-1", "agent": OTHER, "words": "Answer a question about sizes.", "in_force": True,
+                                     "remove_command": {"label": "Remove", "command": "openhora delegation-remove --id d-1"}},
+                                    {"id": "d-2", "agent": OTHER, "words": "Not in force.", "in_force": False, "remove_command": None}],
+                    "match_state": "ready", "add_commands": {OTHER: {"label": "Add", "command": "openhora delegation-add --agent x"}}},
+    "chainHolding": {"project": PID, "starters": [{"starter": "page", "name": None, "holds": True, "command": None},
+                                                  {"starter": "terminal", "name": None, "holds": True, "command": None},
+                                                  {"starter": "messaging", "name": "staff", "holds": False, "command": None}]},
+    "agentStates": {"schema": 1, "project": PID, "agents": [{"agent": OTHER, "state": "working", "since": "2026-10-01T07:30:00Z", "room": "area:engineering",
+                                                             "open_decisions": 0, "newest_step": None}]},
+}
+# each gap answer's model input and the client's read name it is held under
+GAP_INPUTS = {"timeline": "timeline", "memories": "memories", "standingList": "standing", "autonomousWork": "autonomy", "delegations": "delegations",
+              "chainHolding": "holding", "agentStates": "states"}
 
 
 def data(**changes) -> dict:
@@ -83,13 +136,22 @@ out.missing = D.drawerOf(input(PLANNING, { profile: read(null, { status: 404, me
 out.narrower = Object.fromEntries(D.MODES.map((m) => [m, D.narrowerModes(m)]));
 out.isNarrower = D.MODES.map((m) => D.MODES.filter((w) => D.isNarrower(m, w)));
 out.constant = D.NOT_AVAILABLE;
+const gapped = (name, extra = {}) => input(name, { ...Object.fromEntries(Object.entries(GAP_INPUTS).map(([fn, key]) => [key, read(GAPS[fn])])), ...extra });
+out.gaps = D.drawerOf(gapped(OTHER, { memory: { filter: true, editing: { id: 7, error: "refused" } } }));
+out.gapsPlanning = D.drawerOf(gapped(PLANNING));
+const missing404 = Object.fromEntries(Object.values(GAP_INPUTS).map((key) => [key, read(null, { status: 404, message: "" })]));
+out.gaps404 = D.drawerOf(input(OTHER, { ...missing404, conversation: read(null, { status: 404, message: "" }) }));
+out.gapsLoading = D.drawerOf(input(OTHER, Object.fromEntries(Object.values(GAP_INPUTS).map((key) => [key, read(null)]))));
+out.gapsRefused = D.drawerOf(input(OTHER, Object.fromEntries(Object.values(GAP_INPUTS).map((key) => [key, read(null, { status: 500, message: "The store is locked." })]))));
+out.today = (() => { const d = new Date("2026-10-01T09:30:00Z"); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+out.clock = ["2026-10-01T08:05:00Z", "2026-10-01T08:00:00Z", "2026-10-01T00:00:00Z"].map((s) => { const d = new Date(s); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; });
 console.log(JSON.stringify(out));
 """
 
 
 def model(tmp_path: Path) -> dict:
     consts = {"PID": PID, "NAMES": NAMES, "PLANNING": PLANNING, "AGENTS": AGENTS, "STATUS": STATUS, "PENDING": PENDING, "PROFILE": PROFILE,
-              "CONVERSATION": CONVERSATION}
+              "CONVERSATION": CONVERSATION, "GAPS": GAPS, "GAP_INPUTS": GAP_INPUTS, "OTHER": OTHER}
     head = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in consts.items())
     lines = MODEL.strip().split("\n")
     return run_node(tmp_path, lines[0] + "\n" + head + "\n".join(lines[1:]))
@@ -111,8 +173,8 @@ def test_each_agents_drawer_is_drawn_from_the_fixtures(tmp_path):
         assert [t["id"] for t in d["now"]["tasks"]] == [t["id"] for t in tasks if owner(t) == name], "Tasks: the agent's tasks of the status read"
         assert d["now"]["now"]["slots"] == {"used": row["slots_held"], "total": row["max_parallel"]}
         assert [r["id"] for r in d["now"]["now"].get("running", [])] == [t["id"] for t in tasks if owner(t) == name and t["state"] == "running"]
-        assert d["now"]["timeline"] == {"days": [{"label": NOT_AVAILABLE, "entries": []}]}, "the timeline has no read yet (G-23)"
-        assert d["profile"]["memory"] == {"items": [{"tomb": NOT_AVAILABLE}]}, "memory has no read yet (G-37)"
+        assert d["now"]["timeline"] == {"days": [{"label": NOT_AVAILABLE, "entries": []}]}, "a timeline read not given reads as missing (G-23)"
+        assert d["profile"]["memory"] == {"items": [{"tomb": NOT_AVAILABLE}]}, "a memory read not given reads as missing (G-37)"
         cards = {c["word"]: c["n"] for c in d["profile"]["stats"]["cards"]}
         assert cards == {"slots": row["max_parallel"], "queued": row["queued"], "held": row["held"]}
         mode = d["settings"]["mode"]
@@ -124,11 +186,8 @@ def test_each_agents_drawer_is_drawn_from_the_fixtures(tmp_path):
         assert "consent" not in d["settings"]["model"] and out["consent"] is None, "no fixture agent needs a consent"
         assert d["settings"]["autonomy"]["project"] == "shop"
         chat = d["chat"]["messages"]
-        if name == PLANNING:
-            assert [m["id"] for m in chat] == [m["id"] for m in CONVERSATION["messages"]], "the planning agent's chat is the project conversation (D-10)"
-            assert [m["from"] for m in chat] == [{"user": "person", "assistant": "agent"}.get(m["role"], "system") for m in CONVERSATION["messages"]]
-        else:
-            assert chat == [{"id": 0, "from": "system", "text": NOT_AVAILABLE}], "another agent's chat has no conversation yet (G-32, D-15)"
+        assert [m["id"] for m in chat] == [m["id"] for m in CONVERSATION["messages"]], "every agent's chat is its conversation's rows (D-10, G-32)"
+        assert [m["from"] for m in chat] == [{"user": "person", "assistant": "agent"}.get(m["role"], "system") for m in CONVERSATION["messages"]]
 
 
 @needs_node
@@ -146,6 +205,70 @@ def test_the_profile_binds_the_hashes_of_the_answer_it_drew(tmp_path):
     missing = o["missing"]
     assert missing["drawer"]["profile"]["profile"] == {"text": "", "error": NOT_AVAILABLE} and missing["profile"] is None, \
         "a profile read the service lacks draws the sentence and binds nothing"
+
+
+@needs_node
+def test_the_parts_of_the_routes_the_service_lacks_draw_their_answers(tmp_path):
+    o = model(tmp_path)
+    out = o["gaps"]
+    d = out["drawer"]
+    g = GAPS
+    # the timeline (G-23): the agent's entries newest first, then the state it opened the day in; the day is "Today" when it is the browser's day
+    day = d["now"]["timeline"]["days"]
+    assert len(day) == 1 and day[0]["label"] == ("Today" if o["today"] == TODAY_UTC else TODAY_UTC)
+    entries = day[0]["entries"]
+    assert [e["state"] for e in entries] == ["working", "queued", "idle"] and {e["room"] for e in entries} == {"Engineering"}
+    assert [e["time"] for e in entries] == o["clock"] and entries[0]["step"] == {"kind": "writing", "target": "docs/a.md"} and "step" not in entries[1]
+    # memory (G-37): the live items with their source and writer, the erased one as its tombstone, the filter and the item in edit with its refusal
+    memory = d["profile"]["memory"]
+    live = [i for i in memory["items"] if "tomb" not in i]
+    assert [i["id"] for i in live] == [7, 6] and live[0]["source"] == "task #2" and live[0]["writer"] == {"agent": OTHER} and live[0]["external"] is True
+    assert live[1]["source"] == "a chat summary" and live[1]["writer"] == {"word": "review"} and "external" not in live[1]
+    assert [i["tomb"] for i in memory["items"] if "tomb" in i] == ["A memory erased 30 min ago"]
+    assert memory["filter"] is True and memory["editing"] == {"text": g["memories"]["items"][0]["text"], "error": "refused"}
+    assert out["memories"] == [{"id": m["id"], "sha256": m["sha256"], "text": m["text"]} for m in g["memories"]["items"] if m["state"] == "live"], \
+        "what Memory drew, with each item's hash: the edit and the erase send these"
+    assert out["chatMemories"] == 1, "one memory was made from the agent's own chat"
+    # the delegations line (G-36): the words in force, and the command that adds one
+    assert d["profile"]["profile"]["delegations"] == {"names": "Answer a question about sizes.", "command": g["delegations"]["add_commands"][OTHER]["command"]}
+    # the standing approvals (G-2): the active ones (a "why not now" only for one that does not cover now) and the ended one
+    mode = d["settings"]["mode"]
+    active = g["standingList"]["agents"][0]["active"]
+    assert [a["name"] for a in mode["approvals"]] == [a["policy"] for a in active] and [a["covers"] for a in mode["approvals"]] == [True, False]
+    assert mode["approvals"][0] == {"name": "open-pull-request", "covers": True, "bounds": "docs/bounds.md", "expires": "2026-10-05", "actions": 2,
+                                    "command": active[0]["end"]["command"]}
+    assert mode["approvals"][1]["why"] == active[1]["why"]
+    assert mode["ended"] == [{"name": "post-telegram", "how": "ended by you", "date": "2026-09-28"}] and "approvalsNote" not in mode
+    # autonomous work (G-35) and the holders of agent-chains (G-34)
+    auto = d["settings"]["autonomy"]
+    assert auto["onAuto"] is False and auto["holders"] == "The page and the terminal"
+    assert auto["estimate"] == {"cost": "$0.10 to $0.42", "prices": "2026-09-01", "reviewer": "model-r", "tiebreaker": "model-t", "rounds": 2,
+                                "skills": "eng-code-review, core-work-review", "command": g["autonomousWork"]["consent_command"]["command"]}
+    assert auto["peer"] == {"on": False, "command": g["autonomousWork"]["opt_in"]["command"]["command"]}
+    # how long the agent has been in its state (G-21), when the live state read says the drawer's own word
+    assert d["now"]["now"]["state"] == "working" and d["now"]["now"]["since"] == "2 h"
+    # the planning agent: no row in the standing read is no approval; no delegation in force is no line
+    planning = o["gapsPlanning"]["drawer"]
+    assert planning["settings"]["mode"]["approvals"] == [] and "delegations" not in planning["profile"]["profile"]
+    assert planning["now"]["timeline"]["days"][0]["entries"] == [], "the read holds no entry of the planning agent"
+
+
+@needs_node
+def test_a_part_whose_read_the_service_lacks_draws_the_one_sentence_and_a_failed_or_pending_read_says_so(tmp_path):
+    o = model(tmp_path)
+    d = o["gaps404"]["drawer"]
+    assert d["now"]["timeline"] == {"days": [{"label": NOT_AVAILABLE, "entries": []}]}
+    assert d["profile"]["memory"] == {"items": [{"tomb": NOT_AVAILABLE}]} and o["gaps404"]["memories"] == []
+    assert d["settings"]["mode"]["approvalsNote"] == NOT_AVAILABLE and d["settings"]["mode"]["approvals"] == []
+    assert d["settings"]["autonomy"]["estimateNote"] == NOT_AVAILABLE and "estimate" not in d["settings"]["autonomy"]
+    assert d["settings"]["autonomy"]["holders"] == "Those listed in the holders table", "with no holders read, the table the link opens names them"
+    assert d["chat"]["messages"] == [{"id": 0, "from": "system", "text": NOT_AVAILABLE}], "a conversation read the service lacks"
+    assert "delegations" not in d["profile"]["profile"]
+    refused = o["gapsRefused"]["drawer"]
+    assert refused["now"]["timeline"]["days"][0]["label"] == "The store is locked." and refused["settings"]["mode"]["approvalsNote"] == "The store is locked."
+    loading = o["gapsLoading"]["drawer"]
+    assert loading["now"]["timeline"] == {"days": []} and loading["profile"]["memory"] == {"items": [{"tomb": "Loading"}]}
+    assert loading["settings"]["mode"]["approvalsNote"] == "Loading" and loading["settings"]["autonomy"]["estimateNote"] == "Loading"
 
 
 @needs_node
@@ -186,6 +309,13 @@ const api = {
   profileSet: record("profileSet", {}), profileAccept: record("profileAccept", {}), profileReject: record("profileReject", {}),
   say: record("say", { job: "job-1", state: "done" }),
 };
+// the routes the service does not have yet: present only when the case gives their answers (else the client lacks them, an older client)
+if (GAPS) {
+  for (const name of Object.keys(GAPS)) api[name] = record(name, () => answers.gaps[name]);
+  answers.gaps = structuredClone(GAPS);
+  api.memoryEdit = record("memoryEdit", {}); api.memoryErase = record("memoryErase", {}); api.memoryEraseAll = record("memoryEraseAll", {});
+  api.threadErase = record("threadErase", {});
+}
 // what the mount is given as the client: the fake one, or a planted mount's version of it (a guard must catch the planted one)
 const client = typeof PLANT === "function" ? PLANT(api, answers) : api;
 const reads = createReads({ api });
@@ -215,9 +345,11 @@ const out = {};
 """
 
 
-def drive(tmp_path: Path, body: str, *, agent: str = PLANNING, answers: dict | None = None, plant: str = "null", cannot: list | None = None) -> dict:
-    """Mount the drawer of `agent` over the fake client and run `body`, which fills `out`; `plant` is a JavaScript function (api, answers) => client."""
-    consts = {"DATA": answers or data(), "PID": PID, "AGENT": agent, "WRITES": WRITES, "CANNOT": cannot or []}
+def drive(tmp_path: Path, body: str, *, agent: str = PLANNING, answers: dict | None = None, plant: str = "null", cannot: list | None = None,
+          gaps: dict | None = None) -> dict:
+    """Mount the drawer of `agent` over the fake client and run `body`, which fills `out`; `plant` is a JavaScript function (api, answers) => client;
+    `gaps`, the answers of the routes the service does not have yet (none: the client has no function for them)."""
+    consts = {"DATA": answers or data(), "PID": PID, "AGENT": agent, "WRITES": WRITES, "CANNOT": cannot or [], "GAPS": gaps}
     head = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in consts.items()) + f"const PLANT = {plant};\n"
     script = HARNESS.replace('import * as routes from "@JS@/app/routes.js";\n', 'import * as routes from "@JS@/app/routes.js";\n' + head, 1)
     return run_node(tmp_path, script + body + "\nconsole.log(JSON.stringify(out));\n")
@@ -234,7 +366,7 @@ mounted.dispose();
 out.after = frame.overlay.children.length;
 """)
     assert o["inOverlay"] is True and o["label"] == f"{PLANNING}, agent drawer, Now"
-    assert o["reads"] == sorted(["agents", "conversation", "pending", "profile", "status"]), "the drawer's reads, each once"
+    assert o["reads"] == sorted(["agents", "conversation", "pending", "profile", "status"]), "the drawer's reads, each once (a client with no gap function)"
     assert o["writes"] == [], "opening the drawer sends nothing"
     assert o["after"] == 0, "disposed, the drawer leaves the frame's drawer place"
 
@@ -315,11 +447,107 @@ out.left = field.value;
 
 
 @needs_node
-def test_the_chat_of_an_agent_other_than_the_planning_agent_sends_nothing(tmp_path):
+def test_the_chat_of_an_agent_other_than_the_planning_agent_sends_to_its_own_conversation(tmp_path):
     for name in [n for n in NAMES if n != PLANNING]:
-        o = drive(tmp_path, CHAT, agent=name)
-        assert o["sent"] == [], f"{name}: the Chat tab sends nothing until per-agent conversations land (D-15, G-32)"
-        assert NOT_AVAILABLE in o["text"], f"{name}: the Chat tab draws the one sentence of a missing read"
+        o = drive(tmp_path, "out.reads = calls.filter((c) => c[0] === 'conversation');\n" + CHAT, agent=name)
+        assert o["sent"] == [["say", PID, "Please check the pricing page.", {"conversation": f"agent:{name}"}]], f"{name}: `say` in its own conversation (G-32)"
+        assert o["reads"] == [["conversation", PID, {"conversation": f"agent:{name}"}]], f"{name}: the chat reads the agent's own conversation, once"
+        assert o["left"] == ""
+
+
+@needs_node
+def test_opening_the_drawer_reads_each_of_its_reads_once_and_draws_the_gap_parts(tmp_path):
+    o = drive(tmp_path, r"""
+out.reads = calls.filter((c) => !WRITES.includes(c[0])).map((c) => c[0]).sort();
+out.now = body().textContent;
+await tab("Profile");
+out.profile = body().textContent;
+await tab("Settings");
+out.settings = body().textContent;
+out.after = calls.filter((c) => !WRITES.includes(c[0])).length;
+""", agent=OTHER, gaps=GAPS)
+    assert o["reads"] == sorted(["agents", "conversation", "pending", "profile", "status", *GAPS]), "every read once; a tab click reads nothing again"
+    assert o["after"] == len(o["reads"])
+    assert "writing" in o["now"] and "docs/a.md" in o["now"] and NOT_AVAILABLE not in o["now"]
+    assert GAPS["memories"]["items"][0]["text"] in o["profile"] and "Answer a question about sizes." in o["profile"]
+    assert "open-pull-request" in o["settings"] and "The page and the terminal" in o["settings"] and "$0.10 to $0.42" in o["settings"]
+    assert NOT_AVAILABLE not in o["profile"] + o["settings"]
+
+
+ERASE = r"""
+import { FakeNode } from "@FAKE@";
+// the fake document sends no event up: here an event goes up the parents, as the browser's does, so that the mount hears a cancelled dialog
+FakeNode.prototype.dispatchEvent = function (event) {
+  for (let at = this; at; at = at.parent) for (const fn of (at.listeners[event.type] || [])) fn(event);
+  return true;
+};
+await tab("Profile");
+const dialog = () => Array.from(frame.el.querySelectorAll("dialog")).filter((d) => d.open)[0] || null;
+const dialogButton = (word) => byText(dialog(), word);
+const memorySave = () => buttons(body()).filter((b) => b.textContent === "Save").pop();     // the Profile section has a Save of its own, first
+"""
+
+
+@needs_node
+def test_memory_erase_and_edit_send_the_hash_of_the_item_drawn_and_a_cancelled_dialog_stays_gone(tmp_path):
+    items = [m for m in GAPS["memories"]["items"] if m["state"] == "live"]
+    o = drive(tmp_path, ERASE + r"""
+labelled(drawer(), "Erase memory")[0].click();
+await settle();
+out.opened = Boolean(dialog());
+mounted.update(ctx());          // a redraw (a reload, the route) keeps the dialog standing
+await settle();
+out.kept = Boolean(dialog());
+dialogButton("Cancel").click();
+await settle();
+mounted.update(ctx());
+await settle();
+out.cancelled = { open: Boolean(dialog()), writes: writes() };
+labelled(drawer(), "Erase memory")[1].click();
+await settle();
+dialogButton("Erase").click();
+await settle();
+out.erased = writes();
+labelled(drawer(), "Edit memory")[0].click();
+await settle();
+const area = Array.from(body().querySelectorAll("textarea")).pop();      // the Profile text first, then the memory in edit
+out.editText = area.value;
+area.value = "Check a change on a phone and a tablet.";
+memorySave().click();
+await settle();
+out.edited = writes().slice(1);
+byText(body(), "Erase the chat with " + AGENT).click();
+await settle();
+out.chatDialog = dialog() ? dialog().textContent : "";
+const box = dialog().querySelector("input");
+box.checked = true;
+dialogButton("Erase").click();
+await settle();
+out.chat = writes().slice(2);
+""", agent=OTHER, gaps=GAPS)
+    assert o["opened"] and o["kept"], "the erase dialog stays open across a redraw"
+    assert o["cancelled"] == {"open": False, "writes": []}, "a cancelled dialog sends nothing and a redraw does not stand it up again"
+    assert o["erased"] == [["memoryErase", PID, OTHER, items[1]["id"], items[1]["sha256"]]], "Erase sends the drawn item's hash"
+    assert o["editText"] == items[0]["text"]
+    assert o["edited"] == [["memoryEdit", PID, OTHER, items[0]["id"], "Check a change on a phone and a tablet.", items[0]["sha256"]]], \
+        "a save sends the drawn item's hash as its base"
+    assert "1 memory was made from it" in o["chatDialog"]
+    assert o["chat"] == [["threadErase", PID, OTHER, {"withMemories": True}]], "the chat's erase, with the memories made from it when the box is checked"
+
+
+@needs_node
+def test_a_refused_memory_save_says_the_services_sentence_in_the_editor(tmp_path):
+    refused = "The memory changed since it was read."
+    plant = "(api) => ({ ...api, memoryEdit: () => Promise.reject(new Error(" + json.dumps(refused) + ")) })"
+    o = drive(tmp_path, ERASE + r"""
+labelled(drawer(), "Edit memory")[0].click();
+await settle();
+memorySave().click();
+await settle();
+out.text = body().textContent;
+out.editing = body().querySelectorAll("textarea").length === 2;     // the Profile text and the memory still in edit
+""", agent=OTHER, gaps=GAPS, plant=plant)
+    assert refused in o["text"] and o["editing"], "the refusal is said over the editor, which stays open"
 
 
 @needs_node

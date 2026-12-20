@@ -1,17 +1,20 @@
 """Tests of the time-lapse (package C-4 of the new interface): `interface/js/app/models/replay.js` and the mount of SCREEN-11,
 `interface/js/app/mount/replay.js`.
 
-The service has no state timeline yet (G-23), so the replay opens on its "empty" status: the span drawn as not recorded, play disabled, no invented
-lane (D-4). The model is checked under Node for that start and for the controls a day's record will drive (play, the clock's step, seek, the previous
-and next change, the day, the speed, the Agents filter); the mount runs in the shell over the kit's fake document (the prelude of
-`test_interface_app_feed.py`): its panel stands in the place of the frame's bottom panel, it sends nothing, Escape and "Back to live" close the route to
-the building once, and the Feed tab ends it with the panel open on Feed.
+The replay's lanes are the state timeline read (G-23) and its span the runtime's clock (G-6): the model is checked under Node for the lanes a timeline
+gives, for its start and for the controls a day's record drives (play, the clock's step, seek, the previous and next change, the day, the speed, the
+Agents filter); the mount runs in the shell over the kit's fake document (the prelude of `test_interface_app_feed.py`, whose fake service answers the
+timeline and the clock in their designs' shapes): it reads the day's timeline once, its panel stands in the place of the frame's bottom panel, it sends
+nothing, Escape and "Back to live" close the route to the building once, and the Feed tab ends it with the panel open on Feed. A service without the
+timeline read draws the "empty" status: the span not recorded, play disabled, no invented lane (D-4).
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_replay.py
 """
 from __future__ import annotations
 
-from test_interface_app_feed import PID, prelude
+import json
+
+from test_interface_app_feed import A1, A2, CLOCK, PID, TIMELINE, prelude
 from test_interface_blocks import needs_node, run_node
 
 
@@ -80,6 +83,25 @@ console.log(JSON.stringify({ ready, playing, ticked, ended, changes, nextFrom0, 
     assert out["empty"] == "empty" and out["view"] == ["closed", "open"]
 
 
+@needs_node
+def test_the_lanes_are_the_timelines_stretches_of_working_and_waiting_and_the_span_the_runtimes_clock(tmp_path):
+    out = run_node(tmp_path, r"""
+import "@FAKE@";
+import * as r from "@JS@/app/models/replay.js";
+const timeline = """ + json.dumps(TIMELINE) + r""";
+const clock = """ + json.dumps(CLOCK) + r""";
+console.log(JSON.stringify({ lanes: r.lanesOf(timeline, 0, r.spanAt("today", clock)), shifted: r.lanesOf(timeline, 60, 1440),
+  spans: [r.spanAt("today", clock), r.spanAt("yesterday", clock), r.spanAt("today", { ...clock, offset_minutes: -120 })], none: r.lanesOf(null, 0, 10),
+  loading: r.loading(r.startReplay(new Date(2026, 10, 2, 12, 0))).replay.status }));
+""")
+    assert out["spans"] == [720, 1440, 600], "today so far in the runtime's zone, yesterday a whole day"
+    assert out["lanes"] == [{"agent": A1, "stretches": [{"state": "working", "from": 540, "to": 600}], "tasks": []},
+                            {"agent": A2, "stretches": [{"state": "waiting", "from": 630, "to": 720}], "tasks": []}], \
+        "one lane per agent, the opening's first; idle draws no stretch; the timeline names no task, so no notch"
+    assert out["shifted"][0]["stretches"] == [{"state": "working", "from": 600, "to": 660}], "the minutes count from the runtime day's start"
+    assert out["none"] == [] and out["loading"] == "loading"
+
+
 # --- the mount, in the shell ----------------------------------------------------------------------------------------------------------------------
 
 
@@ -97,8 +119,8 @@ app.drawNow();
 await settle();
 const hostPanel = all(root, ".wb-scr-panel").find((p) => !p.cls().includes("wb-scr-11-panel"));
 const opened = { hash: win.location.hash, overlay: app.state().overlay, replayPanel: Boolean(one(".wb-scr-11-panel")), hostHidden: hostPanel.hidden === true,
-  open: screen.cls().includes("is-panel-open"), badge: text(".wb-scr-11-badge"), notRecorded: text(".wb-scr-11-panel").includes(WORDS.notRecorded),
-  play: one(".wb-blk-rp-body button").disabled };
+  open: screen.cls().includes("is-panel-open"), badge: text(".wb-scr-11-badge"), play: one(".wb-blk-rp-body button").disabled,
+  reads: { timeline: named("timeline").map((c) => c.slice(1)), clock: named("clock").length } };
 // Escape inside the replay's own parts: the screen's own key and the shell's Escape close the route once
 const step = app.onKey({ key: "Escape", preventDefault() {} });
 await settle();
@@ -109,12 +131,39 @@ console.log(JSON.stringify({ opened, step, closed, replay: routes.timelapseHash(
     assert out["opened"]["hash"] == out["replay"] and out["opened"]["overlay"] == "replay"
     assert out["opened"]["replayPanel"] and out["opened"]["hostHidden"], "the replay's panel stands in the place of the frame's bottom panel"
     assert out["opened"]["open"] is True, "the frame stands as the replay's open panel, after the base drew its own"
-    assert out["opened"]["badge"] == "Replay 00:00" and out["opened"]["notRecorded"] and out["opened"]["play"] is True, \
-        "no record (G-23): the span not recorded, play disabled"
+    assert out["opened"]["badge"] == "Replay 00:00" and out["opened"]["play"] is False, "the day's record read (G-23): play is offered"
+    assert out["opened"]["reads"] == {"timeline": [[PID, {"day": "today"}]], "clock": 1}, "today's timeline and the clock, each read once"
     assert out["step"]["step"] == "replay"
     assert out["closed"] == {"hash": out["building"], "overlay": None, "replayPanel": False, "hostHidden": False, "index": 0, "length": 2}, \
         "Escape goes back to live: the route closes by one Back, and the frame's panel is back"
     assert out["writes"] == []
+
+
+@needs_node
+def test_a_service_without_the_timeline_draws_the_day_not_recorded_and_play_disabled(tmp_path):
+    out = run_node(tmp_path, prelude(f"#/p/{PID}/timelapse", failing={"timeline": [404, "not_found", ""]}) + r"""
+import { WORDS } from "@JS@/blocks/replay-model.js";
+app.start();
+await settle();
+console.log(JSON.stringify({ notRecorded: text(".wb-scr-11-panel").includes(WORDS.notRecorded), play: one(".wb-blk-rp-body button").disabled, writes: writes() }));
+""")
+    assert out["notRecorded"] and out["play"] is True and out["writes"] == []
+
+
+@needs_node
+def test_another_day_reads_its_own_timeline_once(tmp_path):
+    out = run_node(tmp_path, prelude(f"#/p/{PID}/timelapse") + r"""
+app.start();
+await settle();
+const select = one(".wb-blk-rp-day");
+select.value = "yesterday";
+(select.listeners.change || []).forEach((fn) => fn({}));
+await settle();
+app.drawNow();
+await settle();
+console.log(JSON.stringify({ timeline: named("timeline").map((c) => c.slice(1)), clock: named("clock").length }));
+""")
+    assert out == {"timeline": [[PID, {"day": "today"}], [PID, {"day": "yesterday"}]], "clock": 1}
 
 
 @needs_node

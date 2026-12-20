@@ -188,6 +188,12 @@ export function profileTab(data, agent, handlers, keeper = createFieldKeeper()) 
 }
 
 /**
+ * The event an erase dialog sends up from its element when the person cancels it (Cancel, Close or Escape), before the dialog goes: a caller that keeps
+ * the dialog standing across redraws (the live drawer's mount) hears from it that the dialog is gone. It bubbles; it carries nothing.
+ */
+export const ERASE_CANCELLED = "erase-cancelled";
+
+/**
  * An erase dialog: UB-09's dialog (dialog.js: the native modal, the focus on Cancel when it opens, Tab kept inside, Escape refused while the erase is in
  * flight, the focus back to the opener) with UB-09's erase body (the lead, the check box when given, what the erasure does not reach). Cancel, Close and
  * Escape call `onCancel`; Erase calls `onErase` with the check box's state. The screen then sets `busy` and, on the answer, closes it or sets the failure.
@@ -196,7 +202,11 @@ export function profileTab(data, agent, handlers, keeper = createFieldKeeper()) 
 function eraseDialog({ title, lead, memoriesToo = false, onCancel, onErase }) {
   /** @type {HTMLInputElement | null} */
   let check = null;
-  const dialog = createDialog({ title, safe: "Cancel", act: { word: "Erase", tone: "error", busy: "Erasing..." }, onSafe: onCancel, onClose: onCancel,
+  const cancel = () => {
+    dialog.el.dispatchEvent(new Event(ERASE_CANCELLED, { bubbles: true }));
+    onCancel();
+  };
+  const dialog = createDialog({ title, safe: "Cancel", act: { word: "Erase", tone: "error", busy: "Erasing..." }, onSafe: cancel, onClose: cancel,
     onAct: () => onErase(Boolean(check && check.checked)) });
   const body = eraseBody({ lead, memoriesToo, notReached: [...NOT_REACHED_ALL] });
   check = body.check;

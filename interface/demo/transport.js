@@ -2,7 +2,7 @@
 // the page's client makes from the world in memory (world.js), as a Response with the JSON the service would give, and it asks nothing of the
 // network. The import below is written so that it resolves the same from this folder and from js/ in the built copy.
 
-import { world } from "../demo/instance.js";
+import { world } from "../js/mocks/instance.js";
 
 const TOKEN_MIN = 32;
 

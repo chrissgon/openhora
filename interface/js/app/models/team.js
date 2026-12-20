@@ -1,11 +1,12 @@
 // @ts-check
 // The team channel's model (SCREEN-7, the Team column of the bottom panel): pure functions from the service's answer of the project's conversation to
 // the `TeamModel` the team block draws, and from a refused or failed send to the block's error word. No DOM, no client, no storage.
-// In v1 the Team tab is the project's conversation (D-10): the list is `GET /projects/{p}/conversation` with the conversation `project`
-// (`runtime/ops_say.py` `CONVERSATION`, one per project) and a message goes to `say`, which the reception, the planning agent, answers. The person's
-// lines are their own rows; the conversation's other rows are the planning agent's, drawn as the reception (agents REQ-6). An `@name` in a text is a
-// mention chip only when it names an agent of the project; the text is sent as the person typed it, mentions included as plain text, until the
-// conversation `team` and its mention routing land (G-32). Erasing the channel waits for G-37.
+// The Team tab is the conversation `team` (G-32, a route the service does not have yet, read through the client under the mock rule of api.js): the
+// list is `GET /projects/{p}/conversation?conversation=team` and a message goes to `say` with `{conversation: "team"}` (`SAY_OPTIONS`), where the
+// service routes it by its mentions: an `@name` that names an agent of the project reaches that agent, and the reception answers the rest. The person's
+// lines are their own rows; any other row is its author's (the design's `author`; a row with no author, the answer of an older shape, is the reception's,
+// as the design says of a row by code in the team). An `@name` in a text is a mention chip only when it names an agent of the project; the text is sent
+// as the person typed it. Erasing the channel is `teamErase` (G-37), confirmed in the erase dialog (`eraseOf`).
 
 import { clock } from "../../format.js";
 import { agentHash } from "../routes.js";
@@ -17,13 +18,16 @@ import { PLANNING, shownName } from "./chrome.js";
  * @typedef {import("../../blocks/team.js").TextPart} TextPart
  * @typedef {import("../../blocks/feed-model.js").AgentState} AgentState
  * @typedef {import("./chrome.js").RailModel} RailModel
- * @typedef {{ id?: number, role?: string, text?: string, created_at?: string, queued?: boolean }} Message
- * @typedef {{ conversation?: string, messages?: Message[] }} ConversationAnswer
+ * @typedef {{ id?: number, role?: string, author?: string, text?: string, created_at?: string, queued?: boolean }} Message
+ * @typedef {{ conversation?: string, messages?: Message[], live_count?: number }} ConversationAnswer
  * @typedef {"not-sent" | "too-long" | "queue-full"} SendError
  */
 
-/** The conversation the Team tab reads and writes in v1 (D-10): the project's one conversation. */
-export const CONVERSATION = "project";
+/** The conversation the Team tab reads and writes (G-32): the team channel, routed by its mentions. */
+export const CONVERSATION = "team";
+
+/** The options of `say` for a line of the team channel: it goes to the conversation `team`. */
+export const SAY_OPTIONS = Object.freeze({ conversation: CONVERSATION });
 
 /**
  * The words of the service's refusal when the queue of lines waiting for the end of a run is full (`runtime/ops_say.py`, the queue: "<n> lines or
@@ -84,26 +88,45 @@ export function receptionState(rail) {
   return row && row.state ? row.state : "loading";
 }
 
+/** The agent who wrote a row that is not the person's: its `author`, else the reception (a row with no author). @param {Message} m */
+export function authorOf(m) {
+  return typeof m.author === "string" && m.author && m.author !== "person" ? m.author : PLANNING;
+}
+
 /**
- * The channel's rows from the conversation: the person's lines (with "queued" while one waits for the end of a run), and every other line as the
- * reception's, the planning agent's. Times are the browser's clock of the stored stamp.
+ * The channel's rows from the conversation: the person's lines (with "queued" while one waits for the end of a run), and every other line as its
+ * author's (`authorOf`). Times are the browser's clock of the stored stamp. An agent's state is the reception's `state` for the planning agent, else its
+ * state in `states` (the rail's), else "loading".
  * @param {ConversationAnswer | null | undefined} answer
- * @param {{ agents?: Iterable<string>, state?: AgentState }} [context] the project's agent names (for the mention chips) and the reception's state
+ * @param {{ agents?: Iterable<string>, state?: AgentState, states?: Record<string, AgentState> }} [context] the project's agent names (for the mention
+ *   chips), the reception's state and the other agents'
  * @returns {TeamItem[]}
  */
-export function teamItems(answer, { agents = [], state = "loading" } = {}) {
+export function teamItems(answer, { agents = [], state = "loading", states = {} } = {}) {
   const names = [...agents];
   return messagesOf(answer).map((m) => {
     const text = typeof m.text === "string" ? m.text : "";
     const time = clock(m.created_at);
-    if (m.role === "user") {
+    if (m.role === "user" || m.author === "person") {
       /** @type {TeamItem} */
       const mine = { kind: "person", parts: partsOf(text, names), time };
       if (m.queued === true) mine.status = "queued";
       return mine;
     }
-    return { kind: "agent", agent: shownName(PLANNING), agentId: PLANNING, state, time, parts: partsOf(text, names) };
+    const author = authorOf(m);
+    return { kind: "agent", agent: shownName(author), agentId: author, state: author === PLANNING ? state : states[author] || "loading", time, parts: partsOf(text, names) };
   });
+}
+
+/**
+ * The erase dialog of the team channel (G-37) over the conversation it erases: how many messages (the answer's `live_count`, else the messages read),
+ * and how many memories were made from them (`memories`, the count the page read; 0 offers no box).
+ * @param {ConversationAnswer | null | undefined} answer @param {number} [memories]
+ * @returns {{ messages: number, memories: number }}
+ */
+export function eraseOf(answer, memories = 0) {
+  const live = answer && typeof answer.live_count === "number" ? answer.live_count : messagesOf(answer).length;
+  return { messages: live, memories };
 }
 
 /**
@@ -136,13 +159,17 @@ export function sendError(error) {
 /**
  * The Team column's model. `answer` is the last conversation answer (null before one was read: no row yet); `canSend` whether the page may send now
  * (a project, accepted, whose permissions allow `say`); `error` the last send's error word; `draft`, when given, the text the field is set to once.
+ * `rail`, when given, gives the other agents' states (the rail's rows).
  * @param {{ answer?: ConversationAnswer | null, agents?: Iterable<string>, state?: AgentState, canSend: boolean, error?: SendError | null,
- *   draft?: string }} input
+ *   draft?: string, rail?: RailModel | null }} input
  * @returns {TeamModel}
  */
-export function teamModel({ answer = null, agents = [], state = "loading", canSend, error = null, draft }) {
+export function teamModel({ answer = null, agents = [], state = "loading", canSend, error = null, draft, rail = null }) {
+  /** @type {Record<string, AgentState>} */
+  const states = {};
+  if (rail && Array.isArray(rail.agents)) for (const row of rail.agents) if (row && row.state) states[String(row.id)] = /** @type {AgentState} */ (row.state);
   /** @type {TeamModel} */
-  const model = { items: teamItems(answer, { agents, state }), error, canSend };
+  const model = { items: teamItems(answer, { agents, state, states }), error, canSend };
   if (draft !== undefined) model.draft = draft;
   return model;
 }

@@ -2,7 +2,7 @@
 it, built from the project's answers (the rooms in the twin list's order of world-layout REQ-82, one figure per agent with its state, decisions and look,
 the tabs and figures only where the ported art holds their place, the caption of the art it lacks, the empty state's building), its painter, the agents'
 look from `js/office/look.js` and the route each room opens (REQ-4). The module is pure, so it runs under Node over the demo fixtures
-(`interface/demo/fixtures/`, the real operations' answers). Every name, id and count a case checks is read from those fixture files and worked out here,
+(`interface/js/mocks/fixtures/`, the real operations' answers). Every name, id and count a case checks is read from those fixture files and worked out here,
 never typed as a literal (the plan's section 6, rule 3b); the cases of the figures' places change copies of the fixtures' own answers. One case draws the
 world in the building view's backdrop over the fake document.
 
@@ -18,7 +18,7 @@ from pathlib import Path
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
 WORLD = INTERFACE / "js" / "app" / "world.js"
-FIXTURES = INTERFACE / "demo" / "fixtures"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 
 PLANNING = "planning"
 # the ids of the rooms that are not a board, and the art's geometry, as world.js states them (its contract with the C-1 mount and the screen)
@@ -111,8 +111,10 @@ def test_the_module_is_type_checked_and_pure():
     assert text.startswith("// @ts-check\n"), "a new module of js/app carries the pragma"
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(("//", "*", "/**")))
     imports = re.findall(r'^\s*import\b.*?from\s+"([^"]+)"', code, re.M)
-    assert imports == ["./models/chrome.js", "./routes.js", "../office/look.js", "../office/art/decor/scenes.js"], \
-        "the world reads the chrome's state rules, the routes, the office's looks and the ported art, nothing else"
+    assert imports == ["./models/chrome.js", "../blocks/world-dress-date.js", "./routes.js", "../office/look.js", "../office/art/decor/scenes.js"], \
+        "the world reads the chrome's state rules, the dress's date rule, the routes, the office's looks and the ported art, nothing else"
+    dress = (WORLD.parent.parent / "blocks" / "world-dress-date.js").read_text(encoding="utf-8")
+    assert not re.findall(r'^\s*import\b', dress, re.M), "the dress's date rule is pure: it imports nothing"
     for word in ("document", "window", "location", "history", "localStorage", "sessionStorage", "fetch(", "setTimeout", "addEventListener", "api."):
         assert word not in code, f"the world is pure: `{word}` is the shell's or a mount's"
 

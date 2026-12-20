@@ -4,7 +4,7 @@
 The model is pure and is checked under Node: the panel's memory as the routes and the tabs move it, the Feed column while the service has no feed
 read (G-15: the read-failed state, or the not-accepted band with the service's command, never an invented line, D-4), the panel on a phone, and the
 route each kind of line opens. Then the shell runs under Node over the kit's fake document with a fake client that answers from the demo fixtures
-(`interface/demo/fixtures/`, the real operations' answers), the way `test_interface_app_shell.py` runs it: the handle opens and closes the panel, the
+(`interface/js/mocks/fixtures/`, the real operations' answers), the way `test_interface_app_shell.py` runs it: the handle opens and closes the panel, the
 open panel reads the project's conversation for its Team column, the tabs open the team route and close it, and on a phone the Feed column stands in
 the sheet. Every handler calls only the client functions its row of the plan's section 4 names. Names and ids come from the fixture files (rule 3b).
 
@@ -16,7 +16,7 @@ import json
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
-FIXTURES = INTERFACE / "demo" / "fixtures"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 READS = ("projects", "versions", "pending", "status", "agents", "costs", "conversation")
 
 
@@ -29,12 +29,47 @@ PID = PROJECTS["projects"][0]["id"]
 AGENTS = [a["name"] for a in fixture("agents")["agents"]]
 MESSAGES = fixture("conversation")["messages"]
 
+# The answers of the reads the service does not have yet (G-6, G-15, G-16, G-23, G-25), in the shapes their designs name
+# (runtime/tests/fixtures/interface_gap_shapes.json), over the fixture's project and agents.
+DAY = "2026-11-02"
+A1, A2 = AGENTS[1], AGENTS[2]
+
+
+def feed_line(at: str, kind: str, event: str, agent, id_: int, title, **more) -> dict:
+    line = {"at": f"{DAY}T{at}:00.000Z", "kind": kind, "event": event, "agent": agent, "id": id_, "title": title, "decision_kind": None, "resolved_by": None,
+            "resolving_agent": None, "step": None, "target": None, "receiver": None, "message_kind": None, "chain_id": None, "pending_id": None}
+    line.update(more)
+    return line
+
+
+CLOCK = {"zone": "UTC", "approximate": False, "offset_minutes": 0, "now": f"{DAY}T12:00:00.000Z"}
+FEED_LINES = [
+    feed_line("09:00", "request", "created", AGENTS[0], 7, "Add the pricing page"),
+    feed_line("09:05", "task", "running", A1, 41, "Write the pricing copy"),
+    feed_line("09:06", "doing-now", "step", A1, 1, None, step="writing", target="site/pricing.html"),
+    feed_line("09:07", "doing-now", "step", A1, 2, None, step="writing", target="site/pricing.html"),
+    feed_line("09:10", "message", "sent", A1, 5, "Which grid does the pricing page use?", receiver=A2, message_kind="question", chain_id=3),
+    feed_line("09:20", "decision", "opened", A1, 41, "Post the pricing launch", decision_kind="effect", pending_id=52),
+]
+FEED_DAY = {"day": DAY, "lines": FEED_LINES, "cursor": None, "tail": None}
+SUMMARY = {"schema": 1, "project": PID, "day": DAY, "reviews_approved": [{"review": 1, "task": 41, "decision": 52, "at": f"{DAY}T09:30:00.000Z"}],
+           "delegated_total": 2, "delegated_lines": 2, "delegated_beyond": []}
+SEARCH = {"days": [{"day": DAY, "lines": [FEED_LINES[1]]}, {"day": "2026-11-01", "lines": [{**FEED_LINES[0], "at": "2026-11-01T08:00:00.000Z"}]}], "cursor": None}
+TIMELINE = {"schema": 1, "project": PID, "day": DAY, "opening": [{"agent": A1, "state": "idle", "room": "area:engineering", "since": f"{DAY}T00:00:00.000000Z"}],
+            "entries": [{"id": 1, "agent": A1, "state": "working", "at": f"{DAY}T09:00:00.000Z", "step_kind": "writing", "step_target": "site/pricing.html",
+                         "room": "area:engineering"},
+                        {"id": 2, "agent": A1, "state": "idle", "at": f"{DAY}T10:00:00.000Z", "step_kind": None, "step_target": None, "room": "area:engineering"},
+                        {"id": 3, "agent": A2, "state": "waiting", "at": f"{DAY}T10:30:00.000Z", "step_kind": None, "step_target": None, "room": "area:content"}],
+            "next_after": None}
+GAP_ANSWERS = {"clock": CLOCK, "feedDay": FEED_DAY, "activitySummary": SUMMARY, "feedSearch": SEARCH, "timeline": TIMELINE}
+
 
 def prelude(start: str, *, matches: bool = False, failing: dict | None = None, say_fails: list | None = None, job_state: str = "done",
             job_error: dict | None = None) -> str:
     """The shell over a fake window, document and client. `failing` maps a read's name to [status, word, message, next]; `say_fails` makes `say`
     throw that refusal; `job_state` and `job_error` are what following the send's job ends with. `calls` records every client call."""
     answers = {name: fixture(name) for name in READS}
+    answers.update(GAP_ANSWERS)
     return r"""
 import "@FAKE@";
 import { createApp } from "@JS@/app/main.js";
@@ -48,7 +83,13 @@ const JOB_ERROR = """ + json.dumps(job_error) + r""";
 const START = """ + json.dumps(start) + r""";
 class ApiError extends Error { constructor(status, word, message, next = null) { super(message); this.name = "ApiError"; this.status = status; this.word = word; this.next = next; } }
 const calls = [];
-const api = { onAuthFailure() {}, onWrite() {}, tokenFile: async () => ({ token_file: null, commands: {} }) };
+// a client function this kit does not answer is a route the fake service does not have: a 404 with no sentence of its own, noted in `missing`
+const missing = [];
+const known = { onAuthFailure() {}, onWrite() {}, tokenFile: async () => ({ token_file: null, commands: {} }) };
+const api = new Proxy(known, { get(target, key) {
+  if (key in target || typeof key !== "string" || key === "then" || !/^[a-z]/.test(key)) return target[key];
+  return async (...args) => { missing.push([key, ...args]); throw new ApiError(404, "not_found", ""); };
+} });
 for (const name of Object.keys(ANSWERS)) {
   api[name] = async (...args) => {
     calls.push([name, ...args]);
@@ -93,7 +134,8 @@ const all = (node, sel) => Array.from(node.querySelectorAll(sel));
 const one = (sel) => root.querySelector(sel);
 const text = (sel) => { const n = one(sel); return n ? n.textContent : null; };
 const named = (name) => calls.filter((c) => c[0] === name);
-const writes = () => calls.filter((c) => !["projects", "versions", "pending", "status", "agents", "costs", "conversation", "pollJob"].includes(c[0]));
+const writes = () => calls.filter((c) => !["projects", "versions", "pending", "status", "agents", "costs", "conversation", "pollJob", "clock", "feedDay", "activitySummary",
+  "feedSearch", "timeline"].includes(c[0]));
 const P = START.slice(4, 16);
 """
 
@@ -147,19 +189,87 @@ console.log(JSON.stringify({
     assert out["toggleOnTeam"]["move"] == {"kind": "close"}, "closing the panel on the team route closes the route too"
 
 
+def test_the_kits_answers_of_the_gap_reads_are_in_the_shapes_their_designs_name():
+    from test_interface_mocks import SHAPES, check_shape
+    for name, answer in GAP_ANSWERS.items():
+        check_shape(answer, SHAPES[name]["answer"], name)
+
+
 @needs_node
-def test_the_feed_column_draws_its_missing_read_or_the_not_accepted_band_never_a_line(tmp_path):
+def test_the_feed_column_draws_the_days_lines_from_the_feed_read_newest_first_with_the_summary_line_last(tmp_path):
+    out = node(tmp_path, r"""
+import "@FAKE@";
+import * as f from "@JS@/app/models/feed.js";
+const ok = (value) => ({ value, error: null, loaded: true });
+const rail = [{ id: """ + json.dumps(A1) + r""", room: "r", area: "Engineering", state: "working" }, { id: """ + json.dumps(A2) + r""", room: "r", area: "Content", state: "idle" }];
+const view = f.feedView({ state: "ready", read: ok(""" + json.dumps(FEED_DAY) + r"""), summary: ok(""" + json.dumps(SUMMARY) + r"""), clock: """ + json.dumps(CLOCK) + r""",
+  agents: rail });
+console.log(JSON.stringify({ view, older: f.feedView({ state: "ready", day: "2026-10-01", read: ok(""" + json.dumps(FEED_DAY) + r"""), clock: """ + json.dumps(CLOCK) + r""" }).feed }));
+""")
+    feed, refs = out["view"]["feed"], out["view"]["refs"]
+    assert feed["state"] == "ready" and feed["heading"] == "Today" and feed["day"] == ""
+    assert [d["label"] for d in feed["days"][:3]] == ["Today", "Yesterday", "2026-10-31"] and feed["days"][1]["value"] == "2026-11-01", \
+        "the picker's days come from the runtime's clock: today is the read with no day"
+    lines = feed["lines"]
+    assert [(l["time"], l["kind"], l["text"]) for l in lines] == [
+        ("09:20", "decision", "opened · effect · Post the pricing launch"),
+        ("09:10", "message", "Which grid does the pricing page use?"),
+        ("09:07", "doing", "writing site/pricing.html"),
+        ("09:05", "task", "Write the pricing copy · running"),
+        ("09:00", "request", "#7 Add the pricing page · created"),
+        ("Today", "summary", "Decisions agents took today: 1 review approved, 2 decided under a delegation"),
+    ], "newest first, every word from the read; two identical step lines in a row are one line"
+    assert lines[2]["repeat"] == 2 and lines[0]["area"] == "Engineering" and lines[0]["state"] == "working"
+    assert lines[1]["to"] == {"agent": A2, "id": A2, "state": "idle"} and lines[1]["word"] == "question"
+    assert [refs[l["id"]] for l in lines] == [
+        {"decision": 52, "task": 41, "day": DAY}, {"chain": 3, "day": DAY}, {"day": DAY}, {"task": 41, "day": DAY}, {"request": 7, "day": DAY}, {"day": DAY}]
+    assert out["older"]["older"] is True and out["older"]["heading"] == "2026-10-01" and out["older"]["days"][-1] == {"value": "2026-10-01", "label": "2026-10-01"}
+
+
+@needs_node
+def test_the_feed_column_draws_loading_a_missing_read_a_failed_read_the_band_and_a_search_by_day(tmp_path):
+    out = node(tmp_path, r"""
+import "@FAKE@";
+import * as f from "@JS@/app/models/feed.js";
+const ok = (value) => ({ value, error: null, loaded: true });
+const err = (status, word, message) => ({ value: undefined, error: { status, word, message, next: null }, loaded: true });
+const read = ok(""" + json.dumps(FEED_DAY) + r""");
+console.log(JSON.stringify({
+  loading: f.feedModel({ state: "ready", read: null }), asked: f.feedModel({ state: "ready", read: { value: undefined, error: null, loaded: false } }),
+  missing: f.feedModel({ state: "ready", read: err(404, "not_found", "") }), failed: f.feedModel({ state: "ready", read: err(500, "internal", "it broke") }),
+  notAccepted: f.feedModel({ state: "not-accepted", command: "openhora accept-config", read: null }),
+  noCommand: f.feedModel({ state: "not-accepted", command: null, read: err(412, "not_configured", "no") }),
+  searching: f.feedModel({ state: "ready", read, search: "pricing", found: null }),
+  found: f.feedModel({ state: "ready", read, search: "pricing", found: ok(""" + json.dumps(SEARCH) + r"""), clock: """ + json.dumps(CLOCK) + r""" }),
+  none: f.feedModel({ state: "ready", read, search: "zzz", found: ok({ days: [], cursor: null }) }),
+}));
+""")
+    assert out["loading"]["state"] == "loading" and out["asked"]["state"] == "loading"
+    assert out["missing"]["state"] == "error" and out["missing"]["error"] == "This needs a newer openhora service.", \
+        "a service without the feed read (404, no sentence of its own) draws the sentence of decision Q-1"
+    assert out["failed"]["state"] == "error" and "error" not in out["failed"], "any other failure draws the block's own sentence"
+    assert out["notAccepted"]["state"] == "ready" and out["notAccepted"]["notAccepted"] == {"command": "openhora accept-config"}
+    assert out["noCommand"]["state"] == "error", "a band with no command to copy is not drawn"
+    assert out["searching"]["state"] == "loading" and out["searching"]["search"] == "pricing", "the search's read not answered yet"
+    groups = out["found"]["groups"]
+    assert [(g["heading"], [l["text"] for l in g["lines"]]) for g in groups] == [
+        ("Today", ["Write the pricing copy · running"]), ("Yesterday", ["#7 Add the pricing page · created"])], "results grouped by day, newest day first"
+    assert len(out["found"]["lines"]) == 2
+    assert out["none"]["state"] == "ready" and out["none"]["lines"] == [] and out["none"]["search"] == "zzz", "no match: the block's no-match state"
+
+
+@needs_node
+def test_the_panel_and_where_the_feed_column_stands(tmp_path):
     out = node(tmp_path, r"""
 import "@FAKE@";
 import * as f from "@JS@/app/models/feed.js";
 import * as routes from "@JS@/app/routes.js";
 const P = """ + json.dumps(PID) + r""";
 const team = { items: [], canSend: false };
-const states = ["loading", "ready", "empty", "unreachable", "unknown-project"].map((state) => f.feedModel({ state, search: "a word" }));
+const feed = f.feedModel({ state: "ready", read: null });
 console.log(JSON.stringify({
-  states, notAccepted: f.feedModel({ state: "not-accepted", command: "openhora accept-config" }), noCommand: f.feedModel({ state: "not-accepted", command: null }),
-  desk: f.panelOf({ memory: { ...f.START, view: "open" }, layout: "desk", feed: states[0], team }),
-  phone: f.panelOf({ memory: { ...f.START, view: "open", tab: "team" }, layout: "phone", feed: states[0], team }),
+  desk: f.panelOf({ memory: { ...f.START, view: "open" }, layout: "desk", feed, team }),
+  phone: f.panelOf({ memory: { ...f.START, view: "open", tab: "team" }, layout: "phone", feed, team }),
   open: [["desk", `#/p/${P}`], ["desk", `#/p/${P}/team`], ["desk", `#/p/${P}/agent/x`], ["phone", `#/p/${P}`], ["phone", `#/p/${P}/agent/x`], ["phone", "#/"]]
     .map(([layout, hash]) => f.feedOpen({ ...f.START, view: "open" }, layout, routes.parse(hash))),
   closedOpen: f.feedOpen(f.START, "desk", routes.parse(`#/p/${P}`)),
@@ -167,11 +277,6 @@ console.log(JSON.stringify({
     ["desk", `#/p/${P}/timelapse`, "open"]].map(([layout, hash, view]) => f.teamSeen({ ...f.START, view }, layout, routes.parse(hash))),
 }));
 """)
-    for state in out["states"]:
-        assert state == {"state": "error", "days": [], "day": "", "search": "a word", "lines": []}, \
-            "no feed read yet (G-15): the read-failed state, no day and no line, the search kept"
-    assert out["notAccepted"] == {"state": "ready", "days": [], "day": "", "search": "", "lines": [], "notAccepted": {"command": "openhora accept-config"}}
-    assert out["noCommand"]["state"] == "error", "a band with no command to copy is not drawn"
     assert out["desk"]["view"] == "open" and out["phone"]["view"] == "closed" and out["phone"]["tab"] == "team", \
         "on a phone the panel is the sheet's closed line; the sheet holds the open column"
     assert out["open"] == [True, False, True, True, False, True], "the Feed column stands open by itself only where no route holds the panel or the sheet"
@@ -204,34 +309,84 @@ console.log(JSON.stringify({
 
 
 @needs_node
-def test_the_handle_opens_the_panel_whose_feed_draws_its_missing_read_and_whose_team_reads_the_conversation(tmp_path):
+def test_the_handle_opens_the_panel_whose_feed_draws_the_days_lines_and_whose_team_reads_the_conversation(tmp_path):
     out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
-import { FEED_WORDS } from "@JS@/blocks/feed.js";
 app.start();
 await settle();
 const screen = one(".wb-scr-03-screen");
-const closed = { open: screen.cls().includes("is-panel-open"), conversation: named("conversation").length, card: one(".wb-blk-feed").cls() };
+const closed = { open: screen.cls().includes("is-panel-open"), conversation: named("conversation").length, card: one(".wb-blk-feed").cls(),
+  marquee: text(".wb-blk-marquee") };
 one(".wb-blk-feed-handle").click();
 await settle();
 const opened = { open: screen.cls().includes("is-panel-open"), card: one(".wb-blk-feed").cls(), feed: text(".wb-blk-feedcol"),
-  conversation: named("conversation").map((c) => [c[1], c[2]]), rows: all(root, ".wb-blk-team-chat li").length, composer: Boolean(one(".wb-blk-tcomp-text")) };
-const retried = calls.length;
-all(root, ".wb-blk-feed-btn").find((b) => b.textContent === FEED_WORDS.tryAgain).click();
-await settle();
-const afterRetry = calls.length > retried;
-one(".wb-blk-feed-handle").click();
-await settle();
-console.log(JSON.stringify({ closed, opened, afterRetry, back: { open: screen.cls().includes("is-panel-open") }, hash: win.location.hash, P, readFailed: FEED_WORDS.readFailed,
-  writes: writes() }));
+  conversation: named("conversation").map((c) => [c[1], c[2]]), rows: all(root, ".wb-blk-team-chat li").length, composer: Boolean(one(".wb-blk-tcomp-text")),
+  lines: all(root, ".wb-blk-feedcol .wb-blk-feed-line").length };
+const reads = { feedDay: named("feedDay").map((c) => c.slice(1)), clock: named("clock").length, summary: named("activitySummary").map((c) => c.slice(1)) };
+const decision = all(root, ".wb-blk-feedcol .wb-blk-feed-line").find((b) => b.textContent.includes("Post the pricing launch"));
+const before = entries.length;
+decision.click();
+const card = entries[before];    // the card's route was opened (the fake service has no such decision, so the card closes again)
+console.log(JSON.stringify({ closed, opened, reads, card, cardHash: routes.cardHash(P, 52), P, writes: writes() }));
 """)
     assert out["closed"]["open"] is False and out["closed"]["conversation"] == 0, "closed, the panel reads no conversation"
+    assert "Post the pricing launch" in (out["closed"]["marquee"] or ""), "the closed line shows the newest line as its marquee"
     assert out["opened"]["open"] is True and "is-open" in out["opened"]["card"]
-    assert out["readFailed"] in out["opened"]["feed"], "the Feed column draws the block's read-failed state: the feed read is missing (G-15)"
-    assert out["opened"]["conversation"] == [[out["P"], {"conversation": "project"}]], "the open panel's Team column reads the project's conversation (D-10)"
-    assert out["opened"]["rows"] == len(MESSAGES) and out["opened"]["composer"], "one row per message of the conversation, and the composer"
-    assert out["afterRetry"], "Try again reloads the reads"
-    assert out["back"]["open"] is False and out["hash"] == f"#/p/{PID}", "the handle closes the panel again; no route moved"
-    assert out["writes"] == [], "opening, closing and retrying send nothing"
+    assert out["opened"]["lines"] == 6 and "Write the pricing copy · running" in out["opened"]["feed"] and "Decisions agents took today" in out["opened"]["feed"]
+    assert out["reads"] == {"feedDay": [[out["P"]]], "clock": 1, "summary": [[out["P"], DAY]]}, "each read once: today's feed, the clock and the day's summary"
+    assert len(out["opened"]["conversation"]) == 1 and out["opened"]["conversation"][0][0] == out["P"], "the open panel's Team column reads its conversation once"
+    assert out["opened"]["composer"], "the composer"
+    assert out["card"] == out["cardHash"], "a decision line opens its card"
+    assert out["writes"] == [], "opening, closing and opening a line send nothing"
+
+
+@needs_node
+def test_a_service_without_the_feed_read_draws_the_sentence_of_q1_and_try_again_reads_again(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}", failing={"feedDay": [404, "not_found", ""]}) + r"""
+import { FEED_WORDS } from "@JS@/blocks/feed.js";
+app.start();
+await settle();
+one(".wb-blk-feed-handle").click();
+await settle();
+const feed = text(".wb-blk-feedcol");
+const before = named("feedDay").length;
+all(root, ".wb-blk-feed-btn").find((b) => b.textContent === FEED_WORDS.tryAgain).click();
+await settle();
+console.log(JSON.stringify({ feed, again: named("feedDay").length > before, readFailed: FEED_WORDS.readFailed, writes: writes() }));
+""")
+    assert "This needs a newer openhora service." in out["feed"] and out["readFailed"] not in out["feed"]
+    assert out["again"] and out["writes"] == []
+
+
+@needs_node
+def test_a_day_picked_reads_that_day_once_and_a_search_reads_its_words_once_the_typing_paused(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+import { SEARCH_PAUSE_MS } from "@JS@/app/mount/feed.js";
+app.start();
+await settle();
+one(".wb-blk-feed-handle").click();
+await settle();
+const select = one(".wb-blk-feedcol .wb-blk-feed-day");
+const options = all(select, "option").map((o) => o.textContent);
+select.value = "2026-11-01";
+(select.listeners.change || []).forEach((fn) => fn({}));
+await settle();
+app.drawNow();
+await settle();
+const picked = { feedDay: named("feedDay").map((c) => c.slice(1)), summary: named("activitySummary").map((c) => c.slice(1)), heading: text(".wb-blk-feedcol .wb-blk-group-label") };
+const input = one(".wb-blk-feedcol input");
+for (const typed of ["pr", "pric", "pricing"]) { input.value = typed; (input.listeners.input || []).forEach((fn) => fn({})); }
+await new Promise((r) => setTimeout(r, SEARCH_PAUSE_MS + 50));
+await settle();
+const searched = { calls: named("feedSearch").map((c) => c.slice(1)), headings: all(root, ".wb-blk-feedcol .wb-blk-group-label").map((n) => n.textContent) };
+app.drawNow();
+await settle();
+console.log(JSON.stringify({ options, picked, searched, again: named("feedSearch").length, writes: writes() }));
+""")
+    assert out["options"][:2] == ["Today", "Yesterday"]
+    assert out["picked"]["feedDay"] == [[PID], [PID, {"day": "2026-11-01"}]] and out["picked"]["summary"] == [[PID, DAY], [PID, "2026-11-01"]]
+    assert out["searched"]["calls"] == [[PID, "pricing"]], "one search for the words typed, once the typing paused"
+    assert out["searched"]["headings"] == ["Today", "Yesterday"] and out["again"] == 1, "a draw again asks the search nothing more"
+    assert out["writes"] == []
 
 
 @needs_node

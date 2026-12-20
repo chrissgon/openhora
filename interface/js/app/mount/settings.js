@@ -11,6 +11,7 @@
 // It reads nothing of the service and stores nothing of its own.
 
 import { createScreen } from "../../screens/settings_popover.js";
+import { settingsIn } from "../../blocks/settings.js";
 import { PAIR_LINK, settingsOf } from "../models/settings.js";
 import { openPair, settingsButton } from "./pair.js";
 
@@ -23,7 +24,7 @@ import { openPair, settingsButton } from "./pair.js";
 
 /** The settings block in the frame (the top bar's popover, or the phone's under the icon bar). @param {Frame} frame @returns {HTMLElement | null} */
 function settingsBlock(frame) {
-  return /** @type {HTMLElement | null} */ (frame.el.querySelector(".wb-blk-settings"));
+  return settingsIn(frame.el);
 }
 
 /** The settings block's Pair a phone link, when the block draws it (never on the LAN page). @param {Frame} frame @returns {HTMLElement | null} */

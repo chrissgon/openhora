@@ -11,7 +11,7 @@
 //
 // The engine takes everything it touches (the world, the route, the page, the timers, the messages out) so that it runs headless.
 
-import { STORY_PROJECT } from "./world-story.js";
+import { STORY_PROJECT } from "../js/mocks/world-story.js";
 
 const P = STORY_PROJECT;
 const office = `#/p/${P}`;

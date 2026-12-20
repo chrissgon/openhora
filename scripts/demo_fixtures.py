@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the fixtures of the interface's demo mode (interface/demo/fixtures/) from the real operations.
+"""Write the fixtures of the interface's demo mode (interface/js/mocks/fixtures/) from the real operations.
 
 The demo (interface/demo/) answers every route the page calls from an in-memory world. The shapes of those answers must be the
 service's own, so this script seeds a scratch project the way the runtime tests do (the stand-in tree of
@@ -11,7 +11,7 @@ each read operation answered, rewrites the scratch names to the fictional ones o
 templates, so a key the operations add shows up here first.
 
 Usage:
-  python3 scripts/demo_fixtures.py --write [--out <dir>]    write the fixtures (default: interface/demo/fixtures/)
+  python3 scripts/demo_fixtures.py --write [--out <dir>]    write the fixtures (default: interface/js/mocks/fixtures/)
   python3 scripts/demo_fixtures.py --check [--out <dir>]    exit 1 and name each file whose keys differ from the operations'
   python3 scripts/demo_fixtures.py --help
 
@@ -41,7 +41,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 RUNTIME = REPO / "runtime"
 TESTS = RUNTIME / "tests"
-DEFAULT_OUT = REPO / "interface" / "demo" / "fixtures"
+DEFAULT_OUT = REPO / "interface" / "js" / "mocks" / "fixtures"
 INVENTORY = REPO / "docs" / "inventory.md"
 
 PROJECT_NAME = "northwind-site"
@@ -470,7 +470,7 @@ def main(argv=None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--write", action="store_true", help="write the fixtures")
     mode.add_argument("--check", action="store_true", help="exit 1 when a committed fixture has other keys than the operations give")
-    parser.add_argument("--out", default=str(DEFAULT_OUT), help="the folder of the fixtures (default: interface/demo/fixtures/)")
+    parser.add_argument("--out", default=str(DEFAULT_OUT), help="the folder of the fixtures (default: interface/js/mocks/fixtures/)")
     args = parser.parse_args(argv)
     out_dir = Path(args.out)
     try:

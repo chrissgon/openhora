@@ -1,15 +1,20 @@
 // @ts-check
 // The mount of SCREEN-28, the decisions agents took on one day (`#/p/<id>/agent-decisions/<day>`), opened from the feed's day summary line (FLOW-34).
-// The day's list needs the activity summary read, which the service does not have yet (G-25): the list stands in the drawer with its block's error state
-// (`models/day.js`), saying "This needs a newer openhora service." (decision Q-1), and registers no read. An item, once the read lands, opens its decision's card with "Back to the day's decisions"
-// (activity REQ-64); Close and Escape go back to the building.
+// It holds the day's activity summary read (`activity-summary`, G-25), the runtime's clock (`clock`, G-6: the times in the runtime's zone) and the read
+// of each decision the summary names (`pending-item`, the one its card makes, so opening an item asks nothing again), through the read cache, and lets
+// them go when the route moves to another day or closes. The list stands in the drawer (`models/day.js`); a service without the summary read draws the
+// error state with "This needs a newer openhora service." (decision Q-1). An item opens its decision's card with "Back to the day's decisions" (activity
+// REQ-64); Close and Escape go back to the building.
 
 import { createScreen } from "../../screens/day_decisions.js";
 import { dayHash } from "../routes.js";
 import { openCard } from "./card.js";
-import { NEWER, SUMMARY_READ, dayOf } from "../models/day.js";
+import { dayOf, decisionsOf } from "../models/day.js";
 
-/** @typedef {import("./index.js").MountContext} MountContext */
+/**
+ * @typedef {import("./index.js").MountContext} MountContext
+ * @typedef {import("../reads.js").ReadHandle} ReadHandle
+ */
 
 /** The name a card opened from the day's list goes back to ("Back to the day's decisions", activity REQ-64). */
 export const OPENER_NAME = "the day's decisions";
@@ -19,6 +24,8 @@ export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
   let closing = false;
+  /** @type {{ key: string, summary: ReadHandle, clock: ReadHandle | null, items: Map<number, ReadHandle> } | null} the reads of the day shown */
+  let held = null;
 
   const screen = createScreen({
     layout: first.layout, agentLook: first.agentLook, ...(first.frame ? { frame: first.frame } : {}),
@@ -41,14 +48,49 @@ export function mount(first) {
     openCard(ctx, project, id, { name: OPENER_NAME, hash: dayHash(project, day) });
   }
 
+  function release() {
+    if (!held) return;
+    held.summary.release();
+    if (held.clock) held.clock.release();
+    for (const handle of held.items.values()) handle.release();
+    held = null;
+  }
+
+  /** Hold the reads of the route's day, and the read of each decision its summary names. @param {MountContext} c */
+  function hold(c) {
+    const { project, day } = c.route;
+    const key = project && day ? `${project}\n${day}` : "";
+    if (held && held.key !== key) release();
+    if (!key || !project || !day || typeof c.api.activitySummary !== "function") return;
+    if (!held) {
+      held = {
+        key, summary: c.reads.use({ project, read: "activity-summary" }, c.api.activitySummary, project, day),
+        clock: typeof c.api.clock === "function" ? c.reads.use({ project: null, read: "clock" }, c.api.clock) : null, items: new Map(),
+      };
+    }
+    const wanted = new Set(decisionsOf(held.summary.state().value));
+    for (const [id, handle] of held.items) if (!wanted.has(id)) { handle.release(); held.items.delete(id); }
+    for (const id of wanted) {
+      if (!held.items.has(id) && typeof c.api.pendingItem === "function") held.items.set(id, c.reads.use({ project, read: "pending-item" }, c.api.pendingItem, project, id));
+    }
+  }
+
   /** @param {MountContext} next */
   function update(next) {
     ctx = next;
     const day = next.route.day;
-    screen.set({ day: day ? dayOf(day) : null });
-    // no read yet (G-25): the block's error line says the one sentence of decision Q-1, not "The read failed."
-    const line = SUMMARY_READ ? null : screen.list.el.querySelector(".wb-blk-note-text");
-    if (line) line.textContent = NEWER;
+    hold(next);
+    if (!day) { screen.set({ day: null }); return; }
+    /** @type {Record<string, import("../models/day.js").ReadState | null>} */
+    const items = {};
+    if (held) for (const [id, handle] of held.items) items[String(id)] = handle.state();
+    const clock = held && held.clock ? held.clock.state().value : null;
+    const offset = clock && typeof clock === "object" && "offset_minutes" in clock ? Number(/** @type {any} */ (clock).offset_minutes) || 0 : 0;
+    // a client with no summary read is a service without the route: the list says so (decision Q-1)
+    const none = { value: undefined, error: { status: 404, word: "not_found", message: "" }, loaded: true };
+    const view = dayOf(day, { summary: held ? held.summary.state() : none, items, offset });
+    screen.list.sayError(view.error || "");
+    screen.set({ day: view });
   }
 
   update(first);
@@ -56,6 +98,7 @@ export function mount(first) {
   return {
     update,
     dispose() {
+      release();
       screen.set({ day: null });
     },
   };

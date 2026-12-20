@@ -1,22 +1,28 @@
 // @ts-check
 // The mount of SCREEN-4, the agent drawer (`#/p/<id>/agent/<name>`), owned by package C-3. It puts the drawer screen in the base's frame (D-2), registers
 // the reads it needs (`reads.use`: the project's agents and status, which the shell already holds, the agent's profile, and the project conversation for
-// the planning agent), builds the drawer's model from them on every draw (`models/drawer.js`) and wires the drawer's handlers to the client:
+// every agent; the timeline, memory, standing approvals, autonomous work, delegations, holders of agent-chains and live states of the routes the service
+// does not have yet, read through their client functions under the client's mock rule), builds the drawer's model from them on every draw
+// (`models/drawer.js`) and wires the drawer's handlers to the client:
 //   - Mode: a narrower mode only (`set-mode`; agents REQ-80): a wider word is never sent, and Resume sends nothing, it opens the Settings tab where the
 //     wider modes are terminal commands to copy. Pause is `set-mode` with `stopped`.
 //   - Model: a row whose fixing needs no consent is `set-model`; one that needs it draws the service's warning, and "I consent" sends `give-consent`
 //     with the model, the mode and the configuration's hash of the `agents` answer that drew it, and the sha256 of the warning text it drew, hashed
 //     here with `crypto.subtle` (agents REQ-31, REQ-32). Without `crypto.subtle` no button is drawn, only the command.
 //   - Profile: Save is `profile-set` with the sha256 of the `profile` answer that drew the text; Accept and Reject send the drawn proposal's sha256.
-//   - Chat: only the planning agent's sends (`say`, the project conversation, D-10 and D-15); any other agent's sends nothing until G-32.
-// A hash or a configuration is never read at the click: what was drawn is what is sent (the plan's section 7.3, paths 5 and 6). Memory, the timeline,
-// the standing approvals and autonomous work's estimate have no read yet and draw the one sentence of `NOT_AVAILABLE` (D-4).
+//   - Chat: `say` in the agent's conversation (G-32): the planning agent's is the project conversation (D-10), any other's `agent:<name>`.
+//   - Memory (G-37): Edit saves with the drawn item's sha256 as its base; Erase sends the drawn item's sha256; Erase all memories and Erase the chat
+//     (with the memories made from it when the box is checked) are their own writes. The erase dialog stays open across redraws until it is confirmed or
+//     cancelled (the dialog's `ERASE_CANCELLED` event).
+// A hash or a configuration is never read at the click: what was drawn is what is sent (the plan's section 7.3, paths 5 and 6). A read the service answers
+// 404 (an older service) draws the one sentence of `NOT_AVAILABLE` in its part (D-4).
 
 import { lineText } from "../../permissions.js";
 import { createScreen } from "../../screens/agent_drawer.js";
 import { agentHash, auditHash, cardHash, controlHash, guideHash, taskHash, teamHash } from "../routes.js";
 import { PLANNING } from "../models/chrome.js";
-import { drawerOf, fixedRow, isNarrower, modelWord } from "../models/drawer.js";
+import { chatKey, drawerOf, fixedRow, isNarrower, modelWord } from "../models/drawer.js";
+import { ERASE_CANCELLED } from "../../blocks/agent-profile.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -26,7 +32,12 @@ import { drawerOf, fixedRow, isNarrower, modelWord } from "../models/drawer.js";
  * @typedef {import("../models/drawer.js").AgentsAnswer} AgentsAnswer
  * @typedef {import("../models/drawer.js").AgentRow} AgentRow
  * @typedef {import("../models/drawer.js").Read<any>} AnyRead
+ * @typedef {import("../models/drawer.js").DrawnMemory} DrawnMemory
+ * @typedef {import("../../screens/agent_drawer.js").EraseDialog} EraseDialog
  */
+
+/** The names of the reads the drawer holds. */
+const READS = /** @type {const} */ (["agents", "status", "profile", "conversation", "timeline", "memories", "standing", "autonomy", "delegations", "holding", "states"]);
 
 /** The SubtleCrypto of the page, or null where the browser has none (a plain-http origin other than the loopback). */
 export function subtleOf() {
@@ -77,14 +88,19 @@ function stateOf(handle) {
   return { value: s.value === undefined ? null : s.value, error: s.error, loaded: s.loaded };
 }
 
+/** No read held. @returns {Record<typeof READS[number], Held | null>} */
+function emptyHandles() {
+  return /** @type {Record<typeof READS[number], Held | null>} */ (Object.fromEntries(READS.map((name) => [name, null])));
+}
+
 /** @type {import("./index.js").Mount} */
 export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
   /** @type {string | null} the project and the agent the reads and the memory below belong to */
   let held = null;
-  /** @type {{ agents: Held | null, status: Held | null, profile: Held | null, conversation: Held | null }} */
-  let handles = { agents: null, status: null, profile: null, conversation: null };
+  /** @type {Record<typeof READS[number], Held | null>} */
+  let handles = emptyHandles();
   /** @type {DrawerMemory} */
   let memory = {};
   /** What the last draw bound the writes to (section 7.3): replaced on every draw, read at the click and never fetched there. */
@@ -94,6 +110,10 @@ export function mount(first) {
   let drawnProfile = null;
   /** @type {AgentRow | null} the agent row of the last draw */
   let drawnAgent = null;
+  /** @type {DrawnMemory[]} the memory items the last draw drew, with their hashes */
+  let drawnMemories = [];
+  /** How many memories were made from the agent's chat, by the last draw. */
+  let chatMemories = 0;
   let busy = false;
 
   const project = () => /** @type {string} */ (ctx.route.project || "");
@@ -228,28 +248,62 @@ export function mount(first) {
           memory.profileError = null;
           write(() => ctx.api.profileReject(project(), name, sha), (t) => { memory.profileError = t; });
         },
-        // only the planning agent's chat is a conversation the service has (D-15); any other agent's sends nothing until G-32
+        // the agent's own conversation (G-32): the planning agent's is the project conversation (D-10), any other's `agent:<name>`
         onSend: (text) => {
-          if (agent() !== PLANNING || !text.trim()) return;
+          if (!text.trim()) return;
           const p = project();
+          const name = agent();
           const composer = screen.drawer.composer();
           write(async () => {
-            const job = await ctx.api.say(p, text);
+            const job = name === PLANNING ? await ctx.api.say(p, text) : await ctx.api.say(p, text, { conversation: chatKey(name) });
             if (composer) composer.clear();
             if (job && typeof job === "object" && typeof /** @type {{ job?: unknown }} */ (job).job === "string") {
               ctx.reads.follow(/** @type {import("../reads.js").Job} */ (job)).catch(() => {});
             }
           }, () => { memory.unsent = [...(memory.unsent || []), text]; if (composer) composer.clear(); });
         },
-        // memory and the chat's erasure have no operation yet (G-37): an erase dialog the screen opened is closed again and sends nothing
-        onEditMemory: () => draw(),
-        onEraseMemory: () => draw(),
-        onEraseAll: () => draw(),
-        onEraseChat: () => draw(),
+        // memory (G-37): the item in edit, the filter and the erase dialog are kept here, so that a redraw keeps them; the writes send what was drawn
+        onFilter: (on) => { memory.filter = on; draw(); },
+        onEditMemory: (id) => { memory.editing = { id, error: null }; memory.memoryError = null; draw(); },
+        onCancelMemory: () => { memory.editing = null; draw(); },
+        onSaveMemory: (text) => {
+          const editing = memory.editing;
+          const item = editing ? drawnMemories.find((m) => m.id === editing.id) : undefined;
+          if (!editing || !item) { memory.editing = null; draw(); return; }
+          const p = project();
+          const name = agent();
+          write(async () => { await ctx.api.memoryEdit(p, name, item.id, text, item.sha256); memory.editing = null; },
+            (t) => { memory.editing = { id: item.id, error: t }; });
+        },
+        onEraseChat: () => { memory.dialog = { kind: "chat", memories: chatMemories }; draw(); },
+        onEraseMemory: (id) => {
+          const item = drawnMemories.find((m) => m.id === id);
+          memory.dialog = item ? { kind: "memory", id, text: item.text } : null;
+          draw();
+        },
+        onEraseAll: () => { memory.dialog = { kind: "all", count: drawnMemories.length }; draw(); },
       },
-      onErase: () => {},
+      // an erase confirmed in its dialog: the chat (with the memories made from it when the box was checked), one memory by its drawn hash, or all
+      onErase: (spec, also) => {
+        memory.dialog = null;
+        memory.memoryError = null;
+        const p = project();
+        const name = agent();
+        /** @param {string} t */
+        const fail = (t) => { memory.memoryError = t; };
+        if (spec.kind === "chat") write(() => ctx.api.threadErase(p, name, { withMemories: also }), fail);
+        else if (spec.kind === "all") write(() => ctx.api.memoryEraseAll(p, name), fail);
+        else {
+          const item = drawnMemories.find((m) => m.id === spec.id);
+          if (item) write(() => ctx.api.memoryErase(p, name, item.id, item.sha256), fail);
+          else draw();
+        }
+      },
     },
   });
+
+  // an erase dialog cancelled (Cancel, Close, Escape): it is gone, and the next draw does not stand it up again
+  screen.el.addEventListener(ERASE_CANCELLED, () => { memory.dialog = null; });
 
   // the drawer closes itself on Escape (its block calls onClose): the press is marked used, so that the shell's own Escape does not close a second layer
   screen.drawer.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
@@ -270,17 +324,25 @@ export function mount(first) {
     memory = {};
     if (!p || !name) return;
     const reads = ctx.reads;
+    const api = ctx.api;
     handles = {
-      agents: use(reads, { project: p, read: "agents" }, ctx.api.agents, p),
-      status: use(reads, { project: p, read: "status" }, ctx.api.status, p),
-      profile: use(reads, { project: p, read: "profile" }, ctx.api.profile, p, name),
-      conversation: name === PLANNING ? use(reads, { project: p, read: "conversation" }, ctx.api.conversation, p, { conversation: "project" }) : null,
+      agents: use(reads, { project: p, read: "agents" }, api.agents, p),
+      status: use(reads, { project: p, read: "status" }, api.status, p),
+      profile: use(reads, { project: p, read: "profile" }, api.profile, p, name),
+      conversation: use(reads, { project: p, read: "conversation" }, api.conversation, p, { conversation: chatKey(name) }),
+      timeline: use(reads, { project: p, read: "timeline" }, api.timeline, p, { agent: name }),
+      memories: use(reads, { project: p, read: "memories" }, api.memories, p, name),
+      standing: use(reads, { project: p, read: "standing-list" }, api.standingList, p),
+      autonomy: use(reads, { project: p, read: "autonomous-work" }, api.autonomousWork, p, name),
+      delegations: use(reads, { project: p, read: "delegations" }, api.delegations, p),
+      holding: use(reads, { project: p, read: "chain-holding" }, api.chainHolding, p),
+      states: use(reads, { project: p, read: "agent-states" }, api.agentStates, p),
     };
   }
 
   function release() {
     for (const handle of Object.values(handles)) if (handle) handle.release();
-    handles = { agents: null, status: null, profile: null, conversation: null };
+    handles = emptyHandles();
     held = null;
   }
 
@@ -295,14 +357,18 @@ export function mount(first) {
       project: p, projectName: entry && entry.name ? entry.name : p, agent: name, accepted: ctx.service.state !== "not-accepted", now: new Date(),
       canConsent: Boolean(subtleOf()) && ctx.can("give-consent"),
       agents: stateOf(handles.agents), status: stateOf(handles.status), profile: stateOf(handles.profile), conversation: stateOf(handles.conversation),
+      timeline: stateOf(handles.timeline), memories: stateOf(handles.memories), standing: stateOf(handles.standing), autonomy: stateOf(handles.autonomy),
+      delegations: stateOf(handles.delegations), holding: stateOf(handles.holding), states: stateOf(handles.states),
       pending: pending ? { value: /** @type {any} */ (pending.value) || null, error: pending.error, loaded: pending.loaded } : { value: null, error: null, loaded: false },
       memory,
     });
     drawnConsent = out.consent;
     drawnProfile = out.profile;
+    drawnMemories = out.memories;
+    chatMemories = out.chatMemories;
     const answer = /** @type {AgentsAnswer | null} */ (stateOf(handles.agents).value);
     drawnAgent = answer && Array.isArray(answer.agents) ? answer.agents.find((a) => a && a.name === name) || null : null;
-    screen.set({ drawer: out.drawer, dialog: null });
+    screen.set({ drawer: out.drawer, dialog: memory.dialog || null, chatMemories: out.chatMemories });
   }
 
   /** @param {MountContext} next */

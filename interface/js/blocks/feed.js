@@ -42,8 +42,11 @@ export const FEED_WORDS = Object.freeze({
  * The feed column's model. `state`: "ready" draws the lines (or the empty, no-match and filtered states), "loading" the loading line, "error" the read failure.
  * `older`: an older day than yesterday is shown (no doing-now line, the note says so). `filter`: the state word of the side list's filter while it hides lines.
  * `notAccepted`: the project's configuration is not accepted: the last lines dimmed and the band with the command. `days`: the picker's options, today first.
+ * `groups`: the lines under one heading each (a search's results, by day, newest day first), in place of `heading` and `lines`, which still hold every
+ * line. `error`: the sentence of the read-failed state when it is not the block's own (a read the service does not have).
  * @typedef {{ state: "ready" | "loading" | "error", days: { value: string, label: string }[], day: string, search?: string, heading?: string,
- *   lines: import("./feed-model.js").FeedLine[], older?: boolean, filter?: string | null, notAccepted?: { command: string } | null }} FeedModel
+ *   lines: import("./feed-model.js").FeedLine[], older?: boolean, filter?: string | null, notAccepted?: { command: string } | null,
+ *   groups?: { heading: string, lines: import("./feed-model.js").FeedLine[] }[], error?: string }} FeedModel
  */
 
 /**
@@ -174,7 +177,7 @@ export function createFeedColumn(handlers) {
   const body = h("div", { class: "pui-card-content wb-blk-feed-body" });
   const el = h("div", { class: "wb-blk-feed-col wb-blk-feedcol", role: "region", "aria-label": FEED_WORDS.feedColumn }, tools.el, body);
   // the error notes are made once and stay in place while their state stands: a new node with role alert would be announced again on every redraw
-  const readFailed = note("error", FEED_WORDS.readFailed, "div");
+  let readFailed = note("error", FEED_WORDS.readFailed, "div");
   const notAccepted = note("error", FEED_WORDS.notAccepted, "div");
 
   /** @param {FeedModel} feed */
@@ -183,17 +186,23 @@ export function createFeedColumn(handlers) {
     const out = [];
     if (feed.state === "loading") return [loadingLine(FEED_WORDS.loading)];
     if (feed.state === "error") {
+      const said = feed.error || FEED_WORDS.readFailed;
+      if (readFailed.textContent !== said) readFailed = note("error", said, "div");
       const retry = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-btn", type: "button", text: FEED_WORDS.tryAgain });
       retry.addEventListener("click", () => onRetry());
       return [readFailed, h("div", { class: "wb-blk-feed-empty" }, retry)];
     }
-    const list = () => {
+    const list = (lines = feed.lines) => {
       const ul = h("ul", { class: `pui-list wb-blk-feed-list${feed.notAccepted ? " is-dim" : ""}`, "aria-label": FEED_WORDS.lines },
-        ...feed.lines.map((line) => feedLine(line, { onOpen: onOpenLine, agentLook })));
+        ...lines.map((line) => feedLine(line, { onOpen: onOpenLine, agentLook })));
       arrowNav(ul, ".wb-blk-feed-line");
       return ul;
     };
-    const heading = () => h("div", { class: "wb-blk-group-label", role: "heading", "aria-level": "3", text: feed.heading || "" });
+    const heading = (text = feed.heading || "") => h("div", { class: "wb-blk-group-label", role: "heading", "aria-level": "3", text });
+    if (feed.groups && feed.groups.length && !feed.notAccepted) {
+      for (const group of feed.groups) out.push(heading(group.heading), list(group.lines));
+      return out;
+    }
     if (feed.notAccepted) {
       const command = feed.notAccepted.command;
       const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-copy", type: "button", text: FEED_WORDS.copy });

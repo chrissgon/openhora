@@ -20,7 +20,7 @@ const TYPES = "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 25 MB";
  * @typedef {{ open?: boolean, file?: import("./dropzone.js").DropFile | null, warning?: string | null, error?: string | null, over?: boolean }} Upload
  * @typedef {{
  *   state: "ready" | "error", error?: string | null, id: string, status?: string, stale?: boolean, type?: string, versionsCount?: number, updated?: string | null,
- *   description?: string | null, canWrite?: boolean, canOpen?: boolean, lastChecked?: string | null, staleLine?: string | null,
+ *   description?: string | null, canWrite?: boolean, canRemove?: boolean, canOpen?: boolean, lastChecked?: string | null, staleLine?: string | null,
  *   changed?: number | null, openRefused?: boolean, editing?: boolean, upload?: Upload | null, origin?: string, newest?: Newest | null, versions?: VersionRow[],
  *   leave?: string[], never?: string[], command?: { label: string, text: string } | null, back?: string | null, sheet?: "half" | "full" | null
  * }} SourceModel
@@ -140,7 +140,8 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
   const versionsSection = section("Versions", {}, versions.length ? list : para("No versions yet.", "wb-blk-t-small wb-blk-t-muted"), all);
 
   const cmd = model.command ? section("Commands", {}, command(model.command.label, model.command.text, { onCopy: handlers.onCopy })) : null;
-  const remove = canWrite ? h("section", { class: "wb-blk-pl-sect", "aria-label": "Remove from Archive" },
+  // Remove from Archive is drawn where the page may write the source and, when the model says, remove it (`canRemove`)
+  const remove = canWrite && model.canRemove !== false ? h("section", { class: "wb-blk-pl-sect", "aria-label": "Remove from Archive" },
     button("Remove from Archive", handlers.onRemove, { glyph: "trash-2", cls: "wb-blk-pl-remove" }),
     para("Agents stop reading it. Its files stay, and you can bring it back from Removed in the Archive.", "wb-blk-t-small wb-blk-t-muted")) : null;
 

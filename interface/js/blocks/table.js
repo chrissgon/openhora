@@ -94,6 +94,14 @@ export function emptyBlock(text, action = null) {
 }
 
 /**
+ * A section's one muted sentence in place of its content (a part whose read the service does not answer: the plan's Q-1), in the panel's reading size.
+ * @param {string} text
+ */
+export function mutedPara(text) {
+  return h("p", { class: "wb-blk-pl-para wb-blk-t-muted", text });
+}
+
+/**
  * A read that failed: it says so, with Try again; a screen never shows the empty state or older data in its place.
  * @param {() => void} onRetry
  * @param {{ icon?: "circle-alert" | "circle-x" }} [opts]

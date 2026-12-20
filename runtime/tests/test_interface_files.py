@@ -95,8 +95,30 @@ def shape(path: str) -> tuple:
     return tuple("*" if re.fullmatch(r"\{\w+\}|\$\{.*\}", part) else part for part in path.split("/"))
 
 
+GAP_MARK = re.compile(r"^// A route the service does not have yet: (G-\d+)(?: \(.*\))?\.$", re.M)
+
+
+def gap_functions(source: str) -> dict:
+    """The client's functions marked as a route the service does not have yet: {name: (gap id, method, path template)}. The mark is the comment line
+    right above the function's doc comment (the mock rule of api.js)."""
+    out = {}
+    for mark in GAP_MARK.finditer(source):
+        rest = source[mark.end():]
+        found = re.match(r"\s*/\*\*.*?\*/\s*export function (\w+)\(", rest, re.S)
+        assert found, f"the mark {mark.group(0)!r} is not right above a function's doc comment"
+        body = rest[found.end():rest.find("\n}\n", found.end())]
+        call = re.search(r'\bsend\(\s*"(GET|POST)"\s*,\s*(["`])([^"`]*)\2', body)
+        assert call, f"{found.group(1)} sends no request"
+        out[found.group(1)] = (mark.group(1), call.group(1), call.group(3))
+    return out
+
+
 def test_every_route_the_interface_files_call_is_a_route_of_the_service():
+    # every call but those of the functions marked as a route the service does not have yet (their own test: test_interface_mocks.py, which also
+    # checks that no marked function names a route the service has, so a gap that lands loses its mark)
     source, calls = client_calls()
+    gaps = {(method, template) for _gap, method, template in gap_functions(source).values()}
+    calls = [c for c in calls if (c[0], c[1]) not in gaps]
     prefix = re.search(r'const PREFIX = "([^"]+)"', source)
     assert prefix and prefix.group(1) == service.PREFIX, "the client's prefix is the service's"
     assert len(calls) >= 20, "the client's calls were not found: did the form of `send(...)` change?"

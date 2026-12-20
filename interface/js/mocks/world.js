@@ -11,13 +11,14 @@ import * as reads from "./world-reads.js";
 import * as writes from "./world-writes.js";
 import * as places from "./world-places.js";
 import { applyStory, storyRequestId } from "./world-story.js";
+import * as gaps from "./world-gaps.js";
 import { Refusal, clone, fill, notFound, notInDemo } from "./util.js";
 
 const PREFIX = "/api/v1";
 const ROUTE = /^\/projects\/([0-9a-f]{12})(?:\/(.*))?$/;
 const JOB_FIELDS = F.job;
 /** The first part of every route of the long-form panels: the demo does not carry them, whatever the method. */
-const LONG_FORMS = new Set(["instructions", "attachments", "routines", "media", "videos", "video-catalogue", "video-checklist", "video-storyboard"]);
+const LONG_FORMS = new Set(["instructions", "attachments", "routines", "media", "videos", "video-catalogue", "video-checklist", "video-storyboard", "audio"]);
 const notMocked = () => new Refusal(404, "not_mocked", "The demo has no answer for this route: its panel opens on the running service.");
 
 export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTimeout(fn, ms), cancelLater = (id) => clearTimeout(id) } = {}) {
@@ -103,7 +104,14 @@ export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTim
     const parts = rest.split("/");
     const key = `${method} ${parts[0]}`;
     if (LONG_FORMS.has(parts[0])) throw notMocked();
-    if (!P.accepted) throw reads.unacceptedRefusal(P);
+    // config-read and setup answer a project whose configuration is not accepted (runtime-reads, after its route table); every other route refuses it
+    if (!P.accepted && !(method === "GET" && parts.length === 1 && (parts[0] === "config" || parts[0] === "setup"))) throw reads.unacceptedRefusal(P);
+    // the routes the service does not have yet, and the places' writes, answered from the same state (world-gaps.js)
+    const gap = await gaps.projectRoute(ctx, state, P, method, parts, query, body);
+    if (gap) {
+      if (method === "POST") touch(P);
+      return gap;
+    }
     const get = (value) => ({ status: 200, body: value });
     if (method === "GET") {
       if (parts.length === 1) {
@@ -121,8 +129,8 @@ export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTim
           case "progress": return get(reads.progress(ctx, P));
           case "version": return get(reads.version(state, P));
           case "commands": return get(clone(F.commands));
-          case "sources": return get(places.sources(P));
-          case "reminders": return get(places.reminders(ctx, P));
+          case "sources": return get(gaps.withRemoved(P, places.sources(P)));
+          case "reminders": return get(gaps.withCancelled(ctx, P, places.reminders(ctx, P)));
           default: break;
         }
       }
@@ -152,8 +160,8 @@ export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTim
     if (parts[0] === "tasks" && parts.length === 3) {
       const id = idOf(parts[1]);
       if (parts[2] === "retry") return plain(P, async () => writes.retry(ctx, P, id));
-      if (parts[2] === "stop") throw notInDemo("Stopping a running task");
-      if (parts[2] === "go-ahead") throw notInDemo("Going ahead on a task that waits for another request");
+      if (parts[2] === "stop") return plain(P, async () => writes.stopTask(ctx, P, id));
+      if (parts[2] === "go-ahead") return plain(P, async () => writes.goAhead(ctx, P, id, body));
       if (parts[2] === "files") throw notInDemo("Handing a file to a task");
     }
     if (parts[0] === "runs" && parts[2] === "verdict") return plain(P, async () => writes.verdict(ctx, P, idOf(parts[1]), body));
@@ -166,19 +174,12 @@ export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTim
       if (parts[3] === "reject") return plain(P, async () => places.profileReject(P, parts[1], body));
       if (parts[3] === "propose") throw places.REFUSED.propose();
     }
-    if (key === "POST sources" && parts.length === 1) throw places.REFUSED.sourceAdd();
     if (parts[0] === "sources" && parts.length >= 3) {
       if (parts[2] === "description" && parts.length === 3) return plain(P, async () => places.sourceDescribe(ctx, P, parts[1], body));
-      // a file and a page import alike (`import` in backquotes: the interface files guard reads a quoted word import as an import statement)
-      if (parts[2] === "files" || parts[2] === `import`) throw places.REFUSED.sourceImport();
-      if (parts[2] === "refresh") throw places.REFUSED.sourceRefresh();
+      // a page import (`import` in backquotes: the interface files guard reads a quoted word import as an import statement); the file import is world-gaps.js's
+      if (parts[2] === `import`) throw places.REFUSED.sourceImport();
     }
-    if (key === "POST reminders" && parts.length === 1) throw places.REFUSED.remind();
-    if (parts[0] === "reminders" && parts.length === 3) {
-      if (parts[2] === "forget") throw places.REFUSED.reminderForget();
-      if (parts[2] === "restore") throw places.REFUSED.reminderRestore();
-    }
-    if (key === "POST conversation") return job(P, "say", async () => writes.say(ctx, P, body));
+    if (key === "POST conversation") return job(P, "say", async () => gaps.sayGap(ctx, P, body) || writes.say(ctx, P, body));
     if (key === "POST sync") throw notInDemo("Syncing with the platform");
     if (key === "POST dispatch") throw notInDemo("Running the next task");
     throw notFound("no such route, project or file");
@@ -188,8 +189,12 @@ export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTim
   async function handle(method, path, query = new URLSearchParams(), body = {}) {
     await started();
     try {
+      const open = gaps.openRoute(ctx, state, method, path, body && typeof body === "object" ? body : {});
+      if (open) return open;
       if (!path.startsWith(PREFIX)) throw notFound("no such route, project or file");
       const bare = path.slice(PREFIX.length);
+      const service = gaps.serviceRoute(ctx, state, method, bare, body);
+      if (service) return service;
       if (bare === "/projects" && method === "GET") return { status: 200, body: reads.projectsList(state) };
       if (bare === "/versions" && method === "GET") return { status: 200, body: reads.versionsList(state) };
       const found = /^\/jobs\/([0-9]{1,9})$/.exec(bare);

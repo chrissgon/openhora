@@ -8,8 +8,8 @@
 // it waits for the person, from its `pending` answer (or, before that is read, the list's own `open_pending`). A project whose configuration is not
 // accepted is not read: its agents answer 412, so the twin list says nothing of them (D-4: never an invented figure).
 //
-// Grounding (D-4): the empty city's start line (`startCommand`) comes from the service's `service_start` (G-4, T-rr-23), which `GET /projects` does not
-// give yet; with no project there is no project whose connections could be read, so the empty state draws its sentence with no start command until then.
+// Grounding (D-4): the empty city's start line (`startCommand`) comes from the service's `service_start` (G-4, T-rr-23), a field of `GET /projects` that
+// today's service does not give; while the answer has none, the empty state draws its sentence with no start command.
 
 import { isAccepted } from "./chrome.js";
 
@@ -79,13 +79,17 @@ export function cityStateOf(service, canvas) {
 
 /**
  * The city screen's model.
+ * `start` is the projects answer's `service_start` (G-4) when it gives one.
  * @param {{ projects: ProjectEntry[], reads?: Record<string, ProjectReads>, service: ServiceState, canvas: boolean, address: string, chrome: ChromeModel,
- *   panel: PanelModel }} input
+ *   panel: PanelModel, start?: { label?: string, command?: string } | null }} input
  * @returns {CityModel}
  */
-export function cityOf({ projects, reads = {}, service, canvas, address, chrome, panel }) {
-  return {
+export function cityOf({ projects, reads = {}, service, canvas, address, chrome, panel, start = null }) {
+  /** @type {CityModel} */
+  const model = {
     state: cityStateOf(service, canvas), projects: cityProjects(projects, reads), address,
     top: chrome.top, list: chrome.list, toasts: chrome.toasts, controls: chrome.controls, panel, phone: chrome.phone,
   };
+  if (start && typeof start.command === "string" && start.command) model.startCommand = start.command;
+  return model;
 }

@@ -2,11 +2,13 @@
 with its New source view, the source panel (SCREEN-14) and the reminders panel (SCREEN-17) (`interface/js/app/models/places.js`), and their mount
 (`interface/js/app/mount/places.js`), which puts the route's screen in the base's frame, holds its one read and wires its handlers to the client.
 
-The models are pure, so they run under Node over the demo fixtures (`interface/demo/fixtures/`, the real operations' answers that
+The models are pure, so they run under Node over the demo fixtures (`interface/js/mocks/fixtures/`, the real operations' answers that
 scripts/demo_fixtures.py writes: `projects`, `sources`, `reminders`). Every name, id and count a case checks is read from those fixture files and worked
 out here, never typed as a literal (the plan's section 6, rule 3b); the cases of other states change copies of the fixtures' own answers. The mount runs
 over the fake document with a desktop or a phone frame, the real read cache and a fake client that records every call: each handler calls the operation
-the plan's section 4 names for it (rows 12, 13, 14 and 17), and nothing else; a part whose read the service lacks draws the one sentence of Q-1.
+the plan's section 4 names for it (rows 12, 13, 14 and 17), and nothing else. The reads of the routes the service does not have yet (the gaps G-1, G-9
+to G-12, G-14 and G-28 to G-31, which the page reads through their mocks until each lands) are answers written here in their designs' shapes, under
+fictional names; each part draws them, and a service that lacks one (404 with no sentence) still draws the one sentence of Q-1 there.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_places.py
 """
@@ -20,7 +22,7 @@ from pathlib import Path
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
-FIXTURES = INTERFACE / "demo" / "fixtures"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 MODELS = INTERFACE / "js" / "app" / "models" / "places.js"
 MOUNT = INTERFACE / "js" / "app" / "mount" / "places.js"
 
@@ -41,6 +43,38 @@ REMINDERS = fixture("reminders")
 PID = PROJECTS["projects"][0]["id"]
 SOURCE = SOURCES["sources"][0]
 SID = SOURCE["id"]
+
+# The answers of the gap reads, in their designs' shapes (runtime-reads `platforms`, `config-read`, `what-leaves`, `interpreter-status`,
+# `reminder-recipients`; the sources' G-28 to G-31 shapes of api.js), with fictional values.
+PLATFORM = "telegram"
+PLATFORMS = {"platforms": [{
+    "platform": PLATFORM, "senders": 2, "state": "paused", "exit_code": None, "paused_reason": "the bot's token was refused", "paused_since": "2026-10-11T08:30:00Z",
+    "state_at": "2026-10-11T08:30:00Z", "last_activity_at": "2026-10-11T08:00:00Z", "exit_meaning": None, "notice": "count", "public_https": False,
+    "start": {"label": "Start the bridge", "command": "openhora bridge --platform telegram"},
+    "mend": {"label": "Check the bridge", "command": "openhora bridge-check --platform telegram"}, "interpreted": True}]}
+CONFIG = {
+    "profiles": [{"name": "staff", "groups": ["read", "reminders"], "notices": "actionable"}],
+    "senders": [{"platform": PLATFORM, "profile": "staff", "default": True, "count": 2}, {"platform": "other", "profile": "staff", "default": True, "count": 5}],
+    "groups": {"read": "see the work", "reminders": "set and forget reminders", "decide": "approve and reject decisions"},
+    "widening": [{"channel": "messaging", "group": "decide", "means": "A sender could approve a plan.", "sender": {"platform": PLATFORM, "profile": "staff"}}],
+}
+LEAVES = {"platforms": {PLATFORM: {"leaves": ["the text of a reply"], "never": ["a file of the project"]}},
+          "sources": {"file": {"leaves": [], "never": ["the file: it stays here"]}, "notion": {"leaves": ["the words searched"], "never": ["a page not picked"]}}}
+INTERPRETER = {"in_force": True, "status_line": "Messages are read by the daily model."}
+VERSIONS = {"source": SID, "versions": [
+    {"version": 2, "name": "plans-v2.csv", "type": "text/csv", "bytes": 60, "label": "import", "at": "2026-10-10T09:15:00Z", "kept": True},
+    {"version": 1, "name": "plans.csv", "type": "text/csv", "bytes": 55, "label": "import", "at": "2026-10-01T09:00:00Z", "kept": False}]}
+RECIPIENTS = {"recipients": [{"ref": "a1b2c3d4e5f6", "shown": "Demo Person on Telegram", "ordinal": None},
+                             {"ref": "0f1e2d3c4b5a", "shown": "Demo Person on Telegram", "ordinal": 2}]}
+CONNECTIONS = {"connections": [{"provider": "google-drive", "connected": True, "command": None},
+                               {"provider": "onedrive", "connected": False, "command": {"label": "Connect OneDrive", "command": "openhora connect --source onedrive"}},
+                               {"provider": "notion", "connected": True, "command": None}]}
+BROWSE = {"provider": "google-drive", "folder": None, "items": [
+    {"id": "d-1", "name": "Research", "kind": "folder", "bytes": None, "date": "2026-10-09T10:00:00Z", "reason": None},
+    {"id": "d-2", "name": "Price list.csv", "kind": "file", "bytes": 2140, "date": "2026-10-10T10:00:00Z", "reason": None},
+    {"id": "d-3", "name": "launch.mov", "kind": "file", "bytes": 310000000, "date": "2026-10-10T11:00:00Z", "reason": "over 25 MB"}]}
+FOLDER = {"provider": "google-drive", "folder": "d-1", "items": [{"id": "d-5", "name": "Survey.csv", "kind": "file", "bytes": 300, "date": "2026-10-08T10:00:00Z", "reason": None}]}
+MISSING = {"status": 404, "word": "not_found", "message": "not_found"}
 
 
 def day_words(stamp: str) -> str:
@@ -68,9 +102,12 @@ def models(tmp_path: Path, body: str, **values) -> dict:
 
 @needs_node
 def test_the_archive_lists_every_source_of_the_read_with_its_type_status_and_day(tmp_path):
+    gone = {**SOURCES, "removed": [{"id": "old-prices", "origin": "old.csv", "description": None, "removed_at": "2026-10-09T10:00:00Z"}]}
     out = models(tmp_path, "out.a = M.archiveModel({ sources: S, canWrite: true }); out.none = M.archiveModel({ sources: null });"
                            "out.err = M.archiveModel({ sources: null, error: { status: 404, word: 'not_found', message: 'not_found' } });"
-                           "out.fresh = M.archiveModel({ sources: S, canWrite: false, added: [S.sources[0].id] });", S=SOURCES)
+                           "out.fresh = M.archiveModel({ sources: S, canWrite: false, added: [S.sources[0].id] });"
+                           "out.gone = M.archiveModel({ sources: G, canWrite: true, removed: 'old-prices', line: 'x' });"
+                           "out.stale = M.archiveModel({ sources: S, canWrite: true, removed: 'old-prices' });", S=SOURCES, G=gone)
     a = out["a"]
     assert a["state"] == "ready" and a["canWrite"] is True
     assert [r["id"] for r in a["sources"]] == [s["id"] for s in SOURCES["sources"]], "every source of the read, in its order"
@@ -79,38 +116,56 @@ def test_the_archive_lists_every_source_of_the_read_with_its_type_status_and_day
         assert row["date"] == day_words(src["catalog"]["date"]), "the day of the newest version, from the service's own stamp"
         assert row.get("description") == src["description"]
         assert row.get("file") == src["catalog"]["name"]
-    assert a["removedList"] == [] and a["removed"] is None and a["added"] is None, "no removed list before its read (G-28)"
+    assert a["removedList"] == [] and a["removed"] is None and a["added"] is None, "a read with no removed source lists none"
+    assert out["gone"]["removedList"] == [{"id": "old-prices", "date": day_words("2026-10-09")}], "the removed sources of the read (G-28), with their day"
+    assert out["gone"]["removed"] == "old-prices" and out["gone"]["line"] == "x", "the source removed a moment ago gets its line with Undo"
+    assert out["stale"]["removed"] is None, "no Undo line for a source the read no longer lists as removed"
     assert out["none"] is None, "nothing is drawn before the read answered"
     assert out["err"]["state"] == "error" and out["err"]["error"] == NEEDS_NEWER, "a route an older service lacks draws the one sentence of Q-1"
     assert out["fresh"]["added"] == SID and out["fresh"]["sources"][0]["isNew"] is True and out["fresh"]["canWrite"] is False
 
 
 @needs_node
-def test_the_source_panel_shows_its_newest_version_and_says_what_the_service_cannot_read_yet(tmp_path):
+def test_the_source_panel_shows_every_version_what_leaves_and_when_it_was_last_checked(tmp_path):
     changed = copy.deepcopy(SOURCES)
     changed["sources"][0]["status"] = "changed"
     other = copy.deepcopy(SOURCES)
     other["sources"][0]["type"] = "notion"
-    out = models(tmp_path, "out.s = M.sourceModel({ id: ID, sources: S, canWrite: true, back: 'Archive' });"
-                           "out.c = M.sourceModel({ id: ID, sources: C, canWrite: true });"
-                           "out.n = M.sourceModel({ id: ID, sources: N });"
+    other["sources"][0]["last_checked"] = "2026-10-11T07:45:00Z"
+    older = copy.deepcopy(other)
+    del older["sources"][0]["last_checked"]
+    out = models(tmp_path, "const R = { versions: V, leaves: L };"
+                           "out.s = M.sourceModel({ id: ID, sources: S, ...R, canWrite: true, canRemove: true, back: 'Archive' });"
+                           "out.c = M.sourceModel({ id: ID, sources: C, ...R, canWrite: true });"
+                           "out.n = M.sourceModel({ id: ID, sources: N, ...R });"
+                           "out.o = M.sourceModel({ id: ID, sources: O, versionsError: X, leavesError: X });"
+                           "out.wait = M.sourceModel({ id: ID, sources: S, leaves: L });"
                            "out.gone = M.sourceModel({ id: 'not-there', sources: S });"
-                           "out.edit = M.sourceModel({ id: ID, sources: S, canWrite: true, memory: { editing: true, draft: 'typed', line: 'refused' } });",
-                 ID=SID, S=SOURCES, C=changed, N=other)
+                           "out.edit = M.sourceModel({ id: ID, sources: S, ...R, canWrite: true, memory: { editing: true, draft: 'typed', line: 'refused', openRefused: true } });",
+                 ID=SID, S=SOURCES, C=changed, N=other, O=older, V=VERSIONS, L=LEAVES, X=MISSING)
     s, cat = out["s"], SOURCE["catalog"]
     assert s["state"] == "ready" and s["id"] == SID and s["type"] == SOURCE["type"] and s["status"] == SOURCE["status"]
     assert s["versionsCount"] == SOURCE["versions"] and s["updated"] == day_words(cat["date"]) and s["description"] == SOURCE["description"]
-    assert s["origin"] == SOURCE["origin"] and s["back"] == "Archive"
+    assert s["origin"] == SOURCE["origin"] and s["back"] == "Archive" and s["canRemove"] is True
     assert s["newest"] == {"name": cat["name"], "fileType": cat["kind"], "size": size_words(cat["original_bytes"]),
                            "date": f"{day_words(cat['date'])} {cat['date'][:4]} {cat['date'][11:16]}", "warnings": "; ".join(cat["warnings"]) or "none"}
-    assert [v["label"] for v in s["versions"]] == [f"v{SOURCE['version']} · {cat['name']} · {s['newest']['date']}"], "the newest version alone (G-29)"
-    assert s["canOpen"] is False, "no Open before the version files can be read (G-29)"
-    assert s["leave"] == [NEEDS_NEWER] and s["never"] == [NEEDS_NEWER], "what leaves is not read yet (G-10)"
+    v2, v1 = VERSIONS["versions"]
+    assert s["versions"] == [{"label": f"v2 · {v2['name']} · {day_words(v2['at'])} 2026 09:15", "name": f"v2 {v2['name']}"},
+                             {"label": f"v1 · {v1['name']} · {day_words(v1['at'])} 2026 09:00", "name": f"v1 {v1['name']}", "gone": True}], "every version (G-29)"
+    assert s["canOpen"] is True, "Open, since a version's file is kept"
+    file_leaves = LEAVES["sources"]["file"]
+    assert s["leave"] == file_leaves["leaves"] and s["never"] == file_leaves["never"], "what leaves for a file source (G-10)"
     assert s["changed"] is None and s["lastChecked"] is None, "a file source unchanged: no Keep as version, no last-checked line"
     assert out["c"]["changed"] == SOURCE["version"] + 1, "a file changed outside openhora is kept as the next version"
-    assert NEEDS_NEWER in out["n"]["lastChecked"], "a source read from elsewhere says its last check is not known (G-28), never 'Not checked yet'"
+    assert out["n"]["lastChecked"] == "11 Oct 2026 07:45", "a source read from elsewhere says when it was last checked (G-28)"
+    assert out["n"]["leave"] == LEAVES["sources"]["notion"]["leaves"]
+    # a service that lacks the gap reads: the newest version alone, no Open, and the one sentence where the reads would be
+    o = out["o"]
+    assert [v["label"] for v in o["versions"]] == [f"v{SOURCE['version']} · {cat['name']} · {o['newest']['date']}"] and o["canOpen"] is False
+    assert o["leave"] == [NEEDS_NEWER] and o["never"] == [NEEDS_NEWER] and NEEDS_NEWER in o["lastChecked"]
+    assert out["wait"] is None, "nothing is drawn before the versions read answered"
     assert out["gone"]["state"] == "error" and "not-there" in out["gone"]["error"]
-    assert out["edit"]["editing"] is True and out["edit"]["description"] == "typed" and out["edit"]["staleLine"] == "refused"
+    assert out["edit"]["editing"] is True and out["edit"]["description"] == "typed" and out["edit"]["staleLine"] == "refused" and out["edit"]["openRefused"] is True
 
 
 @needs_node
@@ -118,9 +173,12 @@ def test_the_reminders_panel_lists_the_waiting_and_the_not_sent_with_the_clock_a
     gone = {**REMINDERS["open"][0], "id": max(r["id"] for r in REMINDERS["open"] + REMINDERS["not_sent"]) + 1, "status": "cancelled"}
     out = models(tmp_path, "out.r = M.remindersModel({ reminders: R, canWrite: true });"
                            "out.m = M.remindersModel({ reminders: R, canWrite: true, memory: { forgotten: [G], rowErrors: { [G.id]: 'no' }, saved: 'ok', fresh: R.open[0].id } });"
-                           "out.form = M.reminderFormModel();"
-                           "out.refused = M.reminderFormModel({ sent: { time: '10:00', text: 'x', recipient: '' }, error: 'refused' });",
-                 R=REMINDERS, G=gone)
+                           "out.form = M.reminderFormModel({ recipients: T });"
+                           "out.none = M.reminderFormModel({ recipients: { recipients: [] } });"
+                           "out.old = M.reminderFormModel({ recipientsError: X });"
+                           "out.cancelled = M.remindersModel({ reminders: { ...R, recently_cancelled: [K] }, canWrite: true, memory: { forgotten: [K] } });"
+                           "out.refused = M.reminderFormModel({ recipients: T, sent: { time: '10:00', text: 'x', recipient: '' }, error: 'refused' });",
+                 R=REMINDERS, G=gone, T=RECIPIENTS, X=MISSING, K={**gone, "cancelled_at": "2026-10-11 11:58", "restore_until": "2026-10-11 12:58"})
     r = out["r"]
     assert [w["id"] for w in r["waiting"]] == [x["id"] for x in REMINDERS["open"]]
     for row, rem in zip(r["waiting"], REMINDERS["open"]):
@@ -136,23 +194,74 @@ def test_the_reminders_panel_lists_the_waiting_and_the_not_sent_with_the_clock_a
     m = out["m"]
     assert m["notSent"][0]["id"] == gone["id"] and m["notSent"][0]["error"] == "no", "a reminder forgotten on this page stands under Not sent (G-12)"
     assert m["saved"] == "ok" and m["waiting"][0]["isNew"] is True
-    assert out["form"] == {"recipients": [], "recipientError": NEEDS_NEWER}, "no recipient is read yet (G-11): the field says so"
+    assert out["form"] == {"recipients": [{"value": "a1b2c3d4e5f6", "label": "Demo Person on Telegram"}, {"value": "0f1e2d3c4b5a", "label": "Demo Person on Telegram (2)"}]}, \
+        "the recipients of the read (G-11), by reference, an ordinal telling two equal names apart"
+    assert out["none"]["recipients"] == [] and "No sender holds the group reminders" in out["none"]["recipientError"]
+    assert out["old"] == {"recipients": [], "recipientError": NEEDS_NEWER}, "a service that lacks the recipients read: the field says so"
+    rows = out["cancelled"]["notSent"]
+    assert [r["id"] for r in rows].count(gone["id"]) == 1, "a reminder forgotten here and listed by the read is drawn once"
+    assert rows[0]["meta"].startswith("cancelled · Restore until 2026-10-11 12:58"), "the recently cancelled of the read (G-12), with until when Restore holds"
     assert out["refused"]["time"] == "10:00" and out["refused"]["error"] == "refused", "a refused form keeps what was sent"
 
 
 @needs_node
-def test_the_channel_panel_says_the_bridge_state_and_that_its_details_need_a_newer_service(tmp_path):
-    platform = "telegram"
-    running = {**PROJECTS, "messaging": {"platform": platform, "state": "running", "exit_code": None}}
-    stopped = {**PROJECTS, "messaging": [{"platform": "other", "state": "running", "exit_code": None}, {"platform": platform, "state": "stopped", "exit_code": 3}]}
-    out = models(tmp_path, "out.none = M.channelModel({ platform: P, projects: A }); out.run = M.channelModel({ platform: P, projects: B });"
-                           "out.stop = M.channelModel({ platform: P, projects: C }); out.wait = M.channelModel({ platform: P, projects: null });",
-                 P=platform, A=PROJECTS, B=running, C=stopped)
+def test_the_channel_panel_draws_the_platforms_row_its_senders_widening_and_what_leaves(tmp_path):
+    out = models(tmp_path, "const R = { platforms: F, config: C, leaves: L, interpreter: I };"
+                           "out.c = M.channelModel({ platform: P, projects: A, ...R });"
+                           "out.off = M.channelModel({ platform: P, projects: A, ...R, interpreter: { in_force: false } });"
+                           "out.other = M.channelModel({ platform: 'mail', projects: A, ...R });"
+                           "out.wait = M.channelModel({ platform: P, projects: A, platforms: F, config: C });"
+                           "out.noLeaves = M.channelModel({ platform: P, projects: A, ...R, leaves: null, leavesError: X, interpreter: null, interpreterError: X });",
+                 P=PLATFORM, A=PROJECTS, F=PLATFORMS, C=CONFIG, L=LEAVES, I=INTERPRETER, X=MISSING)
+    c, row = out["c"], PLATFORMS["platforms"][0]
+    assert c["state"] == "ready" and c["channel"] == row["state"] and c["lastActivity"] == "11 Oct 2026 08:00" and c["pausedSince"] == "11 Oct 2026 08:30"
+    assert c["reason"] == f"Paused: {row['paused_reason']}." and c["noticeMode"] == row["notice"] and c["publicAddress"] == "No"
+    assert c["command"] == {"label": row["mend"]["label"], "text": row["mend"]["command"]}, "a paused channel is mended"
+    assert c["senders"] == [{"profile": "staff", "senders": 2, "groups": [["read", "see the work"], ["reminders", "set and forget reminders"]]}], \
+        "the senders of this platform (G-1), with their profile's groups and what each means"
+    assert c["widening"] == [{"group": "decide", "profile": "staff", "meaning": CONFIG["widening"][0]["means"]}]
+    assert c["leave"] == LEAVES["platforms"][PLATFORM]["leaves"] and c["never"] == LEAVES["platforms"][PLATFORM]["never"], "what leaves (G-10)"
+    assert c["interpreter"] is True and out["off"]["interpreter"] is False, "the interpreter reads it (G-40) while it is in force (G-14)"
+    assert out["other"]["state"] == "error" and "sets up no mail channel" in out["other"]["error"]
+    assert out["wait"] is None, "nothing is drawn before every read answered or failed"
+    assert out["noLeaves"]["leave"] == [NEEDS_NEWER] and out["noLeaves"]["interpreter"] is True
+
+
+@needs_node
+def test_a_service_without_the_platforms_read_draws_the_bridge_state_and_the_one_sentence(tmp_path):
+    running = {**PROJECTS, "messaging": {"platform": PLATFORM, "state": "running", "exit_code": None}}
+    stopped = {**PROJECTS, "messaging": [{"platform": "other", "state": "running", "exit_code": None}, {"platform": PLATFORM, "state": "stopped", "exit_code": 3}]}
+    out = models(tmp_path, "out.none = M.channelModel({ platform: P, projects: A, platformsError: X });"
+                           "out.run = M.channelModel({ platform: P, projects: B, platformsError: X });"
+                           "out.stop = M.channelModel({ platform: P, projects: C, platformsError: X });"
+                           "out.wait = M.channelModel({ platform: P, projects: null, platformsError: X });"
+                           "out.refused = M.channelModel({ platform: P, projects: A, platformsError: { status: 409, word: 'refused', message: 'no' } });",
+                 P=PLATFORM, A=PROJECTS, B=running, C=stopped, X=MISSING)
     assert "messaging" not in PROJECTS or PROJECTS.get("messaging") is None
-    assert out["none"] == {"state": "error", "platform": platform, "error": f"This service started no {platform} bridge. {NEEDS_NEWER}"}
-    assert out["run"]["error"] == f"The {platform} bridge runs under this service. {NEEDS_NEWER}"
-    assert out["stop"]["error"].startswith(f"The {platform} bridge of this service stopped with exit code 3: ") and out["stop"]["error"].endswith(NEEDS_NEWER)
+    assert out["none"] == {"state": "error", "platform": PLATFORM, "error": f"This service started no {PLATFORM} bridge. {NEEDS_NEWER}"}
+    assert out["run"]["error"] == f"The {PLATFORM} bridge runs under this service. {NEEDS_NEWER}"
+    assert out["stop"]["error"].startswith(f"The {PLATFORM} bridge of this service stopped with exit code 3: ") and out["stop"]["error"].endswith(NEEDS_NEWER)
     assert out["wait"] is None
+    assert out["refused"] == {"state": "error", "platform": PLATFORM, "error": "no"}, "any other refusal is the service's own sentence"
+
+
+@needs_node
+def test_the_picker_lists_folders_and_items_and_says_when_its_account_is_not_connected(tmp_path):
+    out = models(tmp_path, "out.ready = M.pickerModel({ place: 'drive', connections: C, browse: B, crumbs: ['My Drive'], picked: ['d-2'] });"
+                           "out.off = M.pickerModel({ place: 'onedrive', connections: C });"
+                           "out.err = M.pickerModel({ place: 'drive', connections: C, browseError: X });"
+                           "out.view = M.newSourceModel({ place: 'drive', picker: out.ready, pickedNames: ['Price list.csv'] });",
+                 C=CONNECTIONS, B=BROWSE, X=MISSING)
+    folder, item, big = BROWSE["items"]
+    assert out["ready"]["state"] == "ready" and out["ready"]["crumbs"] == ["My Drive"]
+    assert out["ready"]["items"] == [
+        {"kind": "folder", "name": folder["name"], "date": day_words(folder["date"])},
+        {"kind": "file", "name": item["name"], "date": day_words(item["date"]), "checked": True, "disabled": False, "short": "price-list", "sub": size_words(item["bytes"])},
+        {"kind": "file", "name": big["name"], "date": day_words(big["date"]), "checked": False, "disabled": True, "short": "launch", "sub": big["reason"]},
+    ], "the listing of source-browse (G-31): a folder to open, an item checked, one the service refuses with its reason"
+    assert out["off"] == {"state": "not-connected", "command": CONNECTIONS["connections"][1]["command"]["command"]}
+    assert out["err"] == {"state": "error"}
+    assert out["view"]["one"] == {"short": "price-list", "description": "", "error": None}, "one item checked: the fields of the one source"
 
 
 @needs_node
@@ -212,7 +321,15 @@ const api = {
   projects: answer("projects", PROJECTS), sources: (...a) => answer("sources", SOURCES)(...a), reminders: (...a) => answer("reminders", REMINDERS)(...a),
   sourceAdd: write("sourceAdd"), sourceImport: write("sourceImport"), sourceRefresh: write("sourceRefresh"), sourceDescribe: write("sourceDescribe"),
   remind: write("remind"), reminderForget: write("reminderForget"), reminderRestore: write("reminderRestore"),
+  // the gap reads and writes (their answers are this file's, in their designs' shapes)
+  platforms: answer("platforms", PLATFORMS), configRead: answer("configRead", CONFIG), whatLeaves: answer("whatLeaves", LEAVES),
+  interpreterStatus: answer("interpreterStatus", INTERPRETER), reminderRecipients: answer("reminderRecipients", RECIPIENTS),
+  sourceVersions: answer("sourceVersions", VERSIONS), sourceConnections: answer("sourceConnections", CONNECTIONS),
+  sourceBrowse: async (...args) => { calls.push(["sourceBrowse", ...args]); if (fail.sourceBrowse) throw fail.sourceBrowse; return args[2] && args[2].folder ? FOLDER : BROWSE; },
+  sourceVersionFile: async (...args) => { calls.push(["sourceVersionFile", ...args]); if (fail.sourceVersionFile) throw fail.sourceVersionFile; return new Blob(["plan,month"]); },
+  sourceAddAndImport: write("sourceAddAndImport"), sourceRemove: write("sourceRemove"), sourceRestore: write("sourceRestore"),
 };
+const missing = () => apiError(404, "not_found", "not_found");
 const backdrop = () => document.createElement("div");
 const all = (root) => [...root.walk()];
 const buttons = (root, word) => all(root).filter((n) => n.tagName === "BUTTON" && n.textContent.trim() === word);
@@ -238,7 +355,10 @@ const choose = (root, files) => { const input = all(root).find((n) => n.tagName 
 
 
 def mount_run(tmp_path: Path, body: str, sources=SOURCES, reminders=REMINDERS, projects=PROJECTS, **values) -> dict:
-    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"PROJECTS": projects, "SOURCES": sources, "REMINDERS": reminders, "PID": PID, "SID": SID, **values}.items())
+    gaps = {"PLATFORMS": PLATFORMS, "CONFIG": CONFIG, "LEAVES": LEAVES, "INTERPRETER": INTERPRETER, "RECIPIENTS": RECIPIENTS, "VERSIONS": VERSIONS,
+            "CONNECTIONS": CONNECTIONS, "BROWSE": BROWSE, "FOLDER": FOLDER}
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"PROJECTS": projects, "SOURCES": sources, "REMINDERS": reminders, "PID": PID, "SID": SID,
+                                                                       **gaps, **values}.items())
     return run_node(tmp_path, consts + HARNESS + body + "\nconsole.log(JSON.stringify(out));\n")
 
 
@@ -262,7 +382,7 @@ out.afterDispose = { overlay: t.frame.overlay.children.length, nav: t.nav.length
     assert out["inDrawer"], "the panel stands in the base's frame, which the screen did not build (D-2)"
     for src in SOURCES["sources"]:
         assert src["id"] in out["text"]
-    assert out["reads"] == [PID], "one read of the project's sources"
+    assert out["reads"] == [PID], "one read of the project's sources, and of nothing else"
     assert out["newSource"] == 1, "New source, since the page may add a source"
     assert out["kinds"] == ["channel", "archive", "source", "reminders"]
     assert out["nav"] == [["go", f"#/p/{PID}/object/source/{SID}"]], "a row opens its source's route"
@@ -288,10 +408,70 @@ out.text = t.panel().textContent;
     assert out["view"] == "Archive, New source", "New source opens its view in the Archive's panel"
     assert out["short"] == "spring-prices", "the short name is offered from the file's name"
     assert out["writes"] == [
-        ["sourceAdd", PID, "spring-prices", "file", CHOSEN_NAME, {}],
-        ["sourceImport", PID, "spring-prices", CHOSEN_NAME, base64.b64encode(CHOSEN_BYTES).decode()],
-    ], "source-add, then source-import with the file's bytes (the files route), and nothing else"
+        ["sourceAddAndImport", PID, {"source_id": "spring-prices", "name": CHOSEN_NAME, "content_base64": base64.b64encode(CHOSEN_BYTES).decode()}],
+    ], "source-add-and-import (G-30) with the file's bytes, in one request, and nothing else"
     assert out["after"] == "Archive" and "Source added: spring-prices." in out["text"]
+
+
+@needs_node
+def test_a_service_without_add_and_import_gets_source_add_then_source_import(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+fail.sourceAddAndImport = missing();
+buttons(t.panel(), "New source")[0].click();
+all(t.panel()).find((n) => n.tagName === "BUTTON" && n.textContent.includes("This computer")).click();
+choose(t.panel(), [file(NAME, TEXT)]);
+buttons(t.panel(), "Add source")[0].click();
+await settle(); t.redraw();
+out.writes = calls.filter((c) => !["sources", "projects"].includes(c[0]));
+out.text = t.panel().textContent;
+""", NAME=CHOSEN_NAME, TEXT=CHOSEN_BYTES.decode())
+    content = base64.b64encode(CHOSEN_BYTES).decode()
+    assert out["writes"] == [
+        ["sourceAddAndImport", PID, {"source_id": "spring-prices", "name": CHOSEN_NAME, "content_base64": content}],
+        ["sourceAdd", PID, "spring-prices", "file", CHOSEN_NAME, {}],
+        ["sourceImport", PID, "spring-prices", CHOSEN_NAME, content],
+    ], "a 404 with no sentence (an older service): source-add, then source-import with the file's bytes (the files route)"
+    assert "Source added: spring-prices." in out["text"]
+
+
+@needs_node
+def test_a_picker_opens_a_folder_checks_an_item_and_adds_it_by_its_provider_and_id(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+buttons(t.panel(), "New source")[0].click();
+all(t.panel()).find((n) => n.tagName === "BUTTON" && n.textContent.includes("OneDrive")).click();
+await settle(); t.redraw();
+out.onedrive = t.panel().textContent;
+all(t.panel()).find((n) => n.tagName === "BUTTON" && n.textContent.includes("Google Drive")).click();
+await settle(); t.redraw();
+out.listing = t.panel().textContent;
+byLabel(t.panel(), "Open the folder " + BROWSE.items[0].name).click();
+await settle(); t.redraw();
+out.inFolder = t.panel().textContent;
+const box = all(t.panel()).find((n) => n.tagName === "INPUT" && n.attrs.type === "checkbox" && n.attrs["aria-label"] === FOLDER.items[0].name);
+box.checked = true;
+(box.listeners.change || []).forEach((fn) => fn({}));
+out.short = all(t.panel()).find((n) => n.tagName === "INPUT" && n.attrs.type === "text").value;
+buttons(t.panel(), "Add source")[0].click();
+await settle(); t.redraw();
+out.reads = calls.filter((c) => c[0] === "sourceBrowse").map((c) => c.slice(2));
+out.writes = calls.filter((c) => c[0] === "sourceAddAndImport");
+out.after = t.panel().attrs["aria-label"];
+out.text = t.panel().textContent;
+""")
+    assert CONNECTIONS["connections"][1]["command"]["command"] in out["onedrive"], "OneDrive not connected: the terminal's command (G-31)"
+    for item in BROWSE["items"]:
+        assert item["name"] in out["listing"]
+    assert BROWSE["items"][2]["reason"] in out["listing"], "an item the service refuses says why"
+    assert FOLDER["items"][0]["name"] in out["inFolder"] and "My Drive" in out["inFolder"], "the folder's listing, under its crumbs"
+    assert out["short"] == "survey"
+    assert out["reads"] == [["google-drive", {}], ["google-drive", {"folder": "d-1"}]], "one listing read per place and folder opened"
+    assert out["writes"] == [["sourceAddAndImport", PID, {"source_id": "survey", "provider": "google-drive", "item": "d-5"}]], \
+        "the item checked, added by its provider and its id (G-30)"
+    assert out["after"] == "Archive" and "Source added: survey." in out["text"]
 
 
 @needs_node
@@ -302,12 +482,12 @@ await settle(); t.redraw();
 buttons(t.panel(), "New source")[0].click();
 all(t.panel()).find((n) => n.tagName === "BUTTON" && n.textContent.includes("This computer")).click();
 choose(t.panel(), [file(NAME, "a"), file("Other.csv", "b")]);
-fail.sourceAdd = apiError(409, "refused", "spring-prices is already a source.");
+fail.sourceAddAndImport = apiError(409, "refused", "spring-prices is already a source.");
 buttons(t.panel(), "Add 2 sources")[0].click();
 await settle(); t.redraw();
 out.view = t.panel().attrs["aria-label"];
 out.text = t.panel().textContent;
-out.imports = calls.filter((c) => c[0] === "sourceImport").length;
+out.imports = calls.filter((c) => c[0] === "sourceImport" || c[0] === "sourceAdd").length;
 """, NAME=CHOSEN_NAME)
     assert out["view"] == "Archive, New source", "a file refused keeps the view open"
     assert "spring-prices is already a source." in out["text"], "the service's own sentence under the refused file"
@@ -323,6 +503,7 @@ const t = setup(R.objectHash(PID, "archive", "sources"));
 await settle(); t.redraw();
 all(t.panel()).find((n) => n.attrs && n.attrs["data-id"] === SID).click();
 t.go(t.nav[t.nav.length - 1][1]);
+await settle(); t.redraw();
 const p = () => t.panel();
 out.back = p().textContent.includes("Back to Archive");
 out.title = p().attrs["aria-label"];
@@ -337,12 +518,31 @@ all(p()).find((n) => n.tagName === "TEXTAREA").value = "The price list.";
 buttons(p(), "Save")[0].click();
 await settle(); t.redraw();
 out.saved = p().textContent.includes("Description saved.");
-const before = calls.length;
-buttons(p(), "Remove from Archive")[0].click();
-out.remove = { line: p().textContent.includes(NEEDS_NEWER), calls: calls.length - before };
+// every version (G-29), each kept one with Open: the original file is read
+out.versions = VERSIONS.versions.every((v) => p().textContent.includes(`v${v.version} · ${v.name}`));
+byLabel(p(), `Open v${VERSIONS.versions[0].version} ${VERSIONS.versions[0].name}`).click();
+await settle();
+out.opened = calls.filter((c) => c[0] === "sourceVersionFile");
+out.leaves = LEAVES.sources.file.never.every((w) => p().textContent.includes(w));
 // Back to Archive goes to the Archive's route
 all(p()).find((n) => n.tagName === "BUTTON" && n.textContent.includes("Back to Archive")).click();
 out.backNav = t.nav[t.nav.length - 1];
+t.go(out.backNav[1]);
+await settle(); t.redraw();
+all(p()).find((n) => n.attrs && n.attrs["data-id"] === SID).click();
+t.go(t.nav[t.nav.length - 1][1]);
+await settle(); t.redraw();
+// Remove from Archive (G-28): source-remove, then the Archive, whose line says so with Undo
+buttons(p(), "Remove from Archive")[0].click();
+await settle();
+out.removeNav = t.nav[t.nav.length - 1];
+SOURCES.removed = [{ id: SID, origin: "x", description: null, removed_at: "2026-10-11T09:00:00Z" }];
+t.go(out.removeNav[1]);
+await t.reads.reload("write"); await settle(); t.redraw();
+out.removedLine = p().textContent.includes(`${SID} was removed.`);
+buttons(p(), "Undo")[0].click();
+await settle(); t.redraw();
+out.undone = p().textContent.includes(`${SID} is back in the Archive.`);
 // a source read from elsewhere: Check for updates is source-refresh with no body
 t.go(R.objectHash(PID, "source", ID2));
 await settle(); t.redraw();
@@ -350,16 +550,21 @@ replies.sourceRefresh = () => ({ refreshed: false, changed: false, version: 1 })
 buttons(p(), "Check for updates")[0].click();
 await settle(); t.redraw();
 out.checked = p().textContent.includes("No change since version 1.");
-out.writes = calls.filter((c) => !["sources", "projects"].includes(c[0]));
+out.writes = calls.filter((c) => !["sources", "projects", "sourceVersions", "whatLeaves", "sourceVersionFile"].includes(c[0]));
 """, sources=other, ID2=f"{SID}-page")
     assert out["back"] and out["title"] == f"Source {SID}", "a source opened from the Archive has Back to Archive"
     assert out["uploaded"] and out["saved"]
-    assert out["remove"] == {"line": True, "calls": 0}, "Remove from Archive has no operation yet (G-28): the sentence, and no call"
+    assert out["versions"] and out["leaves"], "every version (G-29) and what never leaves (G-10)"
+    assert out["opened"] == [["sourceVersionFile", PID, SID, VERSIONS["versions"][0]["version"]]], "Open reads that version's original file"
     assert out["backNav"] == ["go", f"#/p/{PID}/object/archive/sources"]
+    assert out["removeNav"] == ["go", f"#/p/{PID}/object/archive/sources"] and out["removedLine"] and out["undone"], \
+        "Remove from Archive, then the Archive with its line; Undo restores it"
     assert out["checked"]
     assert out["writes"] == [
         ["sourceImport", PID, SID, "prices.csv", base64.b64encode(b"x,y").decode()],
         ["sourceDescribe", PID, SID, "The price list."],
+        ["sourceRemove", PID, SID],
+        ["sourceRestore", PID, SID],
         ["sourceRefresh", PID, f"{SID}-page"],
     ], "each control calls the one operation its row names, with what was drawn and typed"
 
@@ -371,6 +576,7 @@ const t = setup(R.objectHash(PID, "archive", "sources"), { can: (op) => !op.star
 await settle(); t.redraw();
 out.archive = buttons(t.panel(), "New source").length;
 t.go(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
 out.source = ["Upload new version", "Remove from Archive"].map((w) => buttons(t.panel(), w).length);
 out.pencil = byLabel(t.panel(), "Edit description");
 t.go(R.objectHash(PID, "reminders", "project"));
@@ -418,8 +624,9 @@ restoreOf(`#${FIRST} ·`).click();
 await settle(); await t.reads.reload("write"); t.redraw();
 out.back = p().textContent.includes("Back as 99.");
 buttons(p(), "New reminder")[0].click();
-out.form = { error: p().textContent.includes(NEEDS_NEWER), set: buttons(p(), "Set reminder")[0].attrs.disabled !== undefined };
-out.writes = calls.filter((c) => !["reminders", "projects"].includes(c[0]));
+out.form = { error: p().textContent.includes(NEEDS_NEWER), set: buttons(p(), "Set reminder")[0].attrs.disabled !== undefined,
+  options: all(p()).filter((n) => n.tagName === "OPTION").map((n) => [n.attrs.value, n.textContent]) };
+out.writes = calls.filter((c) => !["reminders", "projects", "reminderRecipients"].includes(c[0]));
 """, FIRST=first["id"], MISSED=missed["id"])
     assert out["title"] == "Reminders"
     for rem in REMINDERS["open"]:
@@ -427,22 +634,21 @@ out.writes = calls.filter((c) => !["reminders", "projects"].includes(c[0]));
     assert out["listed"], "the reminder forgotten stands under Not sent, where Restore brings it back"
     assert out["nothing"], "a missed reminder answers nothing to bring back: the row says why"
     assert out["back"]
-    assert out["form"] == {"error": True, "set": True}, "no recipient is read yet (G-11): the field says so and Set reminder stays off"
+    assert out["form"] == {"error": False, "set": True, "options": [["a1b2c3d4e5f6", "Demo Person on Telegram"], ["0f1e2d3c4b5a", "Demo Person on Telegram (2)"]]}, \
+        "the recipients of the read (G-11) by reference; Set reminder stays off until the time and the text are given"
     assert out["writes"] == [["reminderForget", PID, first["id"]], ["reminderRestore", PID, missed["id"]], ["reminderRestore", PID, first["id"]]]
 
 
-@needs_node
-def test_set_reminder_sends_remind_with_the_form_and_a_refusal_keeps_what_was_typed(tmp_path):
-    out = mount_run(tmp_path, r"""
+SET_REMINDER = r"""
 const t = setup(R.objectHash(PID, "reminders", "project"));
 await settle(); t.redraw();
-// the form as a person fills it once a recipient is listed (the recipients' read, G-11, is not built yet: the value is set on the field)
 fail.remind = apiError(409, "refused", "the recipient does not hold the group reminders");
 buttons(t.panel(), "New reminder")[0].click();
+out.missing = t.panel().textContent.includes(NEEDS_NEWER);
 const time = all(t.panel()).find((n) => n.tagName === "INPUT");
 const text = all(t.panel()).find((n) => n.tagName === "TEXTAREA");
 const select = all(t.panel()).find((n) => n.tagName === "SELECT");
-time.value = "10:00"; text.value = "Call the supplier."; select.value = "telegram:1";
+time.value = "10:00"; text.value = "Call the supplier."; select.value = TO;
 for (const n of [time, text, select]) (n.listeners.input || []).forEach((fn) => fn({}));
 const set = buttons(t.panel(), "Set reminder")[0];
 set.click();
@@ -450,22 +656,52 @@ await settle(); t.redraw();
 out.refused = t.panel().textContent.includes("the recipient does not hold the group reminders");
 out.kept = all(t.panel()).find((n) => n.tagName === "TEXTAREA").textContent;
 out.writes = calls.filter((c) => c[0] === "remind");
-""")
-    assert out["writes"] == [["remind", PID, "10:00", "Call the supplier.", {"to": "telegram:1"}]], "remind with the time, the text and the recipient"
-    assert out["refused"] and out["kept"] == "Call the supplier.", "the service's sentence, and the form keeps what was typed"
+"""
 
 
 @needs_node
-def test_the_channel_panel_draws_the_bridge_state_and_reads_only_the_project_list(tmp_path):
+def test_set_reminder_sends_remind_with_the_recipients_reference_and_a_refusal_keeps_what_was_typed(tmp_path):
+    ref = RECIPIENTS["recipients"][1]["ref"]
+    out = mount_run(tmp_path, SET_REMINDER, TO=ref)
+    assert out["writes"] == [["remind", PID, "10:00", "Call the supplier.", {"recipient": ref}]], "remind with the time, the text and the recipient's reference (G-11)"
+    assert out["refused"] and out["kept"] == "Call the supplier.", "the service's sentence, and the form keeps what was typed"
+    assert out["missing"] is False
+
+
+@needs_node
+def test_a_service_without_the_recipients_read_says_so_and_sends_the_chat_as_to(tmp_path):
+    out = mount_run(tmp_path, "fail.reminderRecipients = missing();\n" + SET_REMINDER, TO="telegram:1")
+    assert out["missing"], "the recipient field says the one sentence (G-11 missing)"
+    assert out["writes"] == [["remind", PID, "10:00", "Call the supplier.", {"to": "telegram:1"}]]
+
+
+@needs_node
+def test_the_channel_panel_draws_its_platform_senders_and_what_leaves_from_their_reads(tmp_path):
     out = mount_run(tmp_path, r"""
-const t = setup(R.objectHash(PID, "channel", "telegram"));
+const t = setup(R.objectHash(PID, "channel", PLATFORM));
 await settle(); t.redraw();
 out.text = t.panel().textContent;
 out.reads = calls.map((c) => c[0]);
+""", PLATFORM=PLATFORM)
+    row = PLATFORMS["platforms"][0]
+    for words in (row["paused_reason"], row["mend"]["command"], "staff", CONFIG["widening"][0]["means"], LEAVES["platforms"][PLATFORM]["never"][0],
+                  "The interpreter reads this channel's lines."):
+        assert words in out["text"], words
+    assert NEEDS_NEWER not in out["text"]
+    assert sorted(set(out["reads"])) == ["configRead", "interpreterStatus", "platforms", "projects", "whatLeaves"], "the channel's reads, each once"
+    assert len(out["reads"]) == len(set(out["reads"]))
+
+
+@needs_node
+def test_a_service_without_the_platforms_read_draws_the_bridge_state_of_the_project_list(tmp_path):
+    out = mount_run(tmp_path, r"""
+fail.platforms = missing();
+const t = setup(R.objectHash(PID, "channel", "telegram"));
+await settle(); t.redraw();
+out.text = t.panel().textContent;
 """, projects={**PROJECTS, "messaging": {"platform": "telegram", "state": "stopped", "exit_code": 4}})
     assert "The telegram bridge of this service stopped with exit code 4: another bridge serves the platform." in out["text"]
     assert NEEDS_NEWER in out["text"]
-    assert set(out["reads"]) == {"projects"}, "the channel reads the project list's messaging, nothing else"
 
 
 @needs_node
@@ -493,6 +729,7 @@ t.go(R.objectHash(PID, "archive", "sources"));
 await settle(); t.redraw();
 all(t.panel()).find((n) => n.attrs && n.attrs["data-id"] === SOURCES.sources[0].id).click();
 t.go(t.nav[t.nav.length - 1][1]);
+await settle(); t.redraw();
 t.nav.length = 0;
 t.escape(t.panel());
 out.backAnswer = t.m.escape({ step: "drawer" });

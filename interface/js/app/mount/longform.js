@@ -19,6 +19,7 @@
 import { h } from "../../dom.js";
 import { failureText } from "../../cards/plan-rows.js";
 import { button, field, note } from "../../blocks/place-panel.js";
+import { wordSelect, formLine, formButtons } from "../../blocks/routine-form.js";
 import { createScreen } from "../../screens/long_form_panel.js";
 import { createVideos } from "../../longform/lobby-videos.js";
 import { createCaptionReview } from "../../longform/lobby-captions.js";
@@ -81,7 +82,7 @@ function newRoutineForm(onCreate) {
   made += 1;
   const id = (/** @type {string} */ name) => `wb-app-lf-${made}-${name}`;
   const input = (/** @type {string} */ value = "") => h("input", { class: "pui-input", type: "text", autocomplete: "off", value });
-  const select = (/** @type {string[]} */ words) => h("select", { class: "pui-input wb-blk-pl-select" }, ...words.map((w) => h("option", { value: w, text: w })));
+  const select = (/** @type {string[]} */ words) => wordSelect(words);
   const name = /** @type {HTMLInputElement} */ (input());
   const flow = /** @type {HTMLSelectElement} */ (select([]));
   const every = /** @type {HTMLSelectElement} */ (select(["day", "week", "minutes"]));
@@ -104,7 +105,7 @@ function newRoutineForm(onCreate) {
     if (refused) said.replaceChildren(note("error", refused));
     else {
       name.value = "";
-      said.replaceChildren(h("p", { class: "wb-blk-t-small wb-blk-t-muted", text: CREATED }));
+      said.replaceChildren(formLine(CREATED));
     }
   }, { kind: "solid" });
   const fields = h("div", {},
@@ -115,8 +116,8 @@ function newRoutineForm(onCreate) {
     field({ label: "Model (an id, auto, or empty for the project's default)", control: modelField, id: id("model") }),
     field({ label: "Providers for auto, separated by commas", control: providers, id: id("providers") }),
     field({ label: "Fixed arguments, name=value separated by commas", control: params, id: id("params") }),
-    h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, send));
-  const terminal = h("p", { class: "wb-blk-t-small wb-blk-t-muted", text: NOT_HERE.create, hidden: true });
+    formButtons(send));
+  const terminal = formLine(NOT_HERE.create, { hidden: true });
   const el = h("div", {}, fields, terminal, said);
   return {
     el,

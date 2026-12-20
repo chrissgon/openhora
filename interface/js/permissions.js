@@ -69,6 +69,18 @@ export const OPS = Object.freeze({
   remind: "remind",
   reminderForget: "reminder-forget",
   reminderRestore: "reminder-restore",
+  // the writes of the routes the service does not have yet (the gaps of the interface plan; api.js marks them), by the operation names their designs give
+  reopen: "reopen",
+  layoutSet: "layout-set",
+  sourceRemove: "source-remove",
+  sourceRestore: "source-restore",
+  sourceAddAndImport: "source-add",
+  memoryEdit: "memory-edit",
+  memoryErase: "memory-erase",
+  memoryEraseAll: "memory-erase-all",
+  threadErase: "thread-erase",
+  teamErase: "team-erase",
+  pairCode: "pair-code",
 });
 
 /** The write functions of api.js that are never withheld, or that the page has no control for, each with its reason. */
@@ -81,6 +93,8 @@ export const EXEMPT = Object.freeze({
   setModel: "the service decides: fixing a model needs the project's group set-mode; the consent that an autonomous agent needs is not given by this call (it has its own, giveConsent, and its own group, consent)",
   sync: "no control on the page",
   dispatch: "no control on the page",
+  feedSearch: "a read sent as a POST (the words stay out of the address): it changes nothing",
+  pairing: "the phone's own pairing on the LAN, before it has a token: the one-time code is its gate (G-38)",
 });
 
 /** Every plain name and pair that the controls ask about (the redraw key of a part is built from these). */

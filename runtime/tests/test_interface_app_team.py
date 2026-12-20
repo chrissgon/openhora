@@ -1,12 +1,12 @@
 """Tests of the team channel (package C-4 of the new interface): `interface/js/app/models/team.js` and the mount of SCREEN-7,
 `interface/js/app/mount/team.js`, with the send the feed part (`interface/js/app/mount/feed.js`) holds for the panel's Team column.
 
-In v1 the Team tab is the project's conversation (D-10): the rows come from `GET /projects/{p}/conversation` with the conversation `project`, the
-person's lines as their own and the others as the reception's, and a message goes to `say`, followed to its end. The model is checked under Node
-against the demo fixture of the conversation; the mount runs in the shell over the kit's fake document (the prelude of `test_interface_app_feed.py`)
-and is checked to call `say` once with the text as typed, the job followed, the field cleared, the text kept with the block's error when the send
-fails, nothing sent where the page may not send, and nothing sent by the erase control until the team erase lands (G-37). Names and ids come from the
-fixture files (rule 3b).
+The Team tab is the conversation `team` (G-32): the rows come from `GET /projects/{p}/conversation` with the conversation `team`, the person's lines
+as their own and every other as its author's (the reception's when a row names none), and a message goes to `say`, followed to its end. The model is
+checked under Node against the demo fixture of the conversation; the mount runs in the shell over the kit's fake document (the prelude of
+`test_interface_app_feed.py`) and is checked to call `say` once with the text as typed, the job followed, the field cleared, the text kept with the
+block's error when the send fails, nothing sent where the page may not send, and the channel's erase (G-37) opened, confirmed and refused in its
+dialog. Names and ids come from the fixture files (rule 3b).
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_team.py
 """
@@ -41,6 +41,10 @@ console.log(JSON.stringify({
   none: [t.teamItems(null), t.teamItems({}), t.teamItems({ messages: "no" })], reception: shownName(PLANNING), PLANNING,
   states: [t.receptionState(rail), t.receptionState({ ...rail, accepted: false }), t.receptionState({ ...rail, agents: null }), t.receptionState(null)],
   model: t.teamModel({ answer: ANSWER, canSend: true }), withDraft: t.teamModel({ canSend: false, draft: "" }).draft, CONVERSATION: t.CONVERSATION,
+  SAY: t.SAY_OPTIONS,
+  authored: t.teamModel({ answer: { messages: [{ id: 1, author: "person", text: "hi" }, { id: 2, author: AGENTS[1], text: "yes" }, { id: 3, author: AGENTS[2], text: "ok" },
+    { id: 4, role: "assistant", text: "noted" }] }, state: "working", rail, canSend: true }).items.map((i) => [i.kind, i.agentId || null, i.state || null]),
+  erase: [t.eraseOf(ANSWER), t.eraseOf({ ...ANSWER, live_count: 40 }, 3), t.eraseOf(null)],
 }));
 """)
     items, messages = out["items"], MESSAGES
@@ -57,7 +61,11 @@ console.log(JSON.stringify({
     assert out["none"] == [[], [], []], "no answer, no row"
     assert out["states"] == ["working", "not-accepted", "loading", "loading"], "the reception's state is the rail's, or loading while not read"
     assert out["model"]["canSend"] is True and out["model"]["error"] is None and "draft" not in out["model"], "no draft: the field keeps what is typed"
-    assert out["withDraft"] == "" and out["CONVERSATION"] == "project", "the project's one conversation (D-10)"
+    assert out["withDraft"] == "" and out["CONVERSATION"] == "team" and out["SAY"] == {"conversation": "team"}, "the team channel (G-32)"
+    assert out["authored"] == [["person", None, None], ["agent", AGENTS[1], "idle"], ["agent", AGENTS[2], "idle"], ["agent", out["PLANNING"], "working"]], \
+        "a row is its author's, with the rail's state; a row with no author is the reception's"
+    assert out["erase"] == [{"messages": len(MESSAGES), "memories": 0}, {"messages": 40, "memories": 3}, {"messages": 0, "memories": 0}], \
+        "the erase dialog counts the channel's live messages"
 
 
 @needs_node
@@ -119,7 +127,7 @@ console.log(JSON.stringify({ opened, say: named("say"), polled: named("pollJob")
   writes: writes().map((c) => c[0]) }));
 """)
     assert out["opened"]["overlay"] == "team" and out["opened"]["rows"] == len(MESSAGES)
-    assert out["opened"]["conversation"] and all(c == [PID, {"conversation": "project"}] for c in out["opened"]["conversation"])
+    assert out["opened"]["conversation"] == [[PID, {"conversation": "team"}]], "the team channel, read once (the panel's read and the route's are one)"
     assert out["say"] == [["say", PID, text]], "one send, the text as typed, mentions as plain text (D-10); a second click while it is sent sends nothing"
     assert out["polled"] == [["pollJob", str(fixture("job")["job"])]], "the send's job is followed to its end"
     assert out["field"] == "" and out["note"] is False, "the field is cleared once the service took the line"
@@ -175,17 +183,52 @@ console.log(JSON.stringify({ off, composer, words: TEAM_WORDS.withheld, say: nam
     assert out["off"] == out["words"] and out["composer"] is False and out["say"] == 0
 
 
-@needs_node
-def test_the_erase_control_sends_nothing_until_the_team_erase_lands(tmp_path):
-    out = run_node(tmp_path, prelude(f"#/p/{PID}/team") + r"""
+ERASE = r"""
+api.teamErase = async (project, options) => {
+  calls.push(["teamErase", project, options]);
+  if (ERASE_FAILS) throw new ApiError(...ERASE_FAILS);
+  return { erased_messages: [], count_messages: 0, erased_memories: [], count_memories: 0, derived_memories: [], checkpoint: "done", not_reached: [] };
+};
 app.start();
 await settle();
-const calls0 = calls.length;
-one(".wb-blk-team-head button").click();
+const body = one(".wb-blk-psheet-body");
+const eraser = () => Array.from(body.querySelectorAll(".wb-scr-07-phead button")).pop();
+const dialog = () => Array.from(root.querySelectorAll("dialog")).filter((d) => d.open)[0] || null;
+const press = (word) => Array.from(dialog().querySelectorAll("button")).filter((b) => b.textContent === word)[0].click();
+"""
+
+
+@needs_node
+def test_the_erase_control_opens_the_dialog_and_erase_sends_the_team_erase_once(tmp_path):
+    out = run_node(tmp_path, prelude(f"#/p/{PID}/team", matches=True) + "const ERASE_FAILS = null;\n" + ERASE + r"""
+eraser().click();
 await settle();
-console.log(JSON.stringify({ writes: writes(), dialog: Boolean(one(".wb-blk-dialog")), hash: win.location.hash, overlay: app.state().overlay }));
+const lead = dialog() ? dialog().textContent : "";
+press("Cancel");
+await settle();
+const cancelled = { open: Boolean(dialog()), erased: named("teamErase").length };
+eraser().click();
+await settle();
+press("Erase");
+await settle();
+console.log(JSON.stringify({ lead, cancelled, erased: named("teamErase"), open: Boolean(dialog()), overlay: app.state().overlay }));
 """)
-    assert out["writes"] == [] and out["dialog"] is False and out["overlay"] == "team", "G-37: no erase in the service yet; nothing opens and nothing is sent"
+    assert f"{len(MESSAGES)} messages" in out["lead"] or f"{len(MESSAGES)} message " in out["lead"], "the dialog counts the channel's messages"
+    assert out["cancelled"] == {"open": False, "erased": 0}, "Cancel sends nothing"
+    assert out["erased"] == [["teamErase", PID, {"withMemories": False}]] and out["open"] is False and out["overlay"] == "team"
+
+
+@needs_node
+def test_a_refused_team_erase_keeps_the_dialog_open_with_the_services_sentence(tmp_path):
+    refused = [409, "refused", "A run of the team is under way: nothing was erased."]
+    out = run_node(tmp_path, prelude(f"#/p/{PID}/team", matches=True) + f"const ERASE_FAILS = {json.dumps(refused)};\n" + ERASE + r"""
+eraser().click();
+await settle();
+press("Erase");
+await settle();
+console.log(JSON.stringify({ open: Boolean(dialog()), text: dialog() ? dialog().textContent : "", erased: named("teamErase").length }));
+""")
+    assert out["open"] and refused[2] in out["text"] and out["erased"] == 1
 
 
 @needs_node

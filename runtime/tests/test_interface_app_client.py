@@ -25,7 +25,7 @@ operations = st.load("operations")
 INTERFACE = st.REPO / "interface"
 JS = INTERFACE / "js"
 CLIENT = JS / "api.js"
-FIXTURES = INTERFACE / "demo" / "fixtures"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed: the client is tested only by its text")
 

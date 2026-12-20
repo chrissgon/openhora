@@ -3,7 +3,9 @@
 // (`models/replay.js`), answers its controls and runs its clock while it plays, and draws it in the base's frame: on a computer the replay's panel in the
 // place of the frame's bottom panel, on a phone the sheet's line and tab. Feed or Team ends the replay through the panel's own tab handler (the feed part
 // keeps the panel's memory); "Back to live", the mini player's close and Escape close the route to the building, once.
-// The day's record is not read (G-23): the replay draws its "empty" status, the span not recorded and play disabled (D-4).
+// It holds, through the read cache, the timeline of the day picked (`timeline`, G-23; today or yesterday) and the runtime's clock (`clock`, G-6), and
+// turns them into the replay's lanes and span (`models/replay.js`); a day with no stretch, or a service without the read, draws the "empty" status,
+// the span not recorded and play disabled (D-4).
 
 import { taskHash } from "../routes.js";
 import { createScreen } from "../../screens/timelapse.js";
@@ -30,6 +32,39 @@ export function mount(first) {
   let last = 0;
   /** set once the replay asked its route to close: a second ask (Escape after "Back to live" in one press) closes nothing more */
   let left = false;
+  /** @type {{ key: string, timeline: import("../reads.js").ReadHandle, clock: import("../reads.js").ReadHandle | null } | null} the day's reads */
+  let held = null;
+  /** the timeline answer last turned into lanes, and the span it was cut at */
+  let applied = /** @type {{ value: unknown, span: number }} */ ({ value: undefined, span: -1 });
+
+  function release() {
+    if (!held) return;
+    held.timeline.release();
+    if (held.clock) held.clock.release();
+    held = null;
+  }
+
+  /** Hold the reads of the day picked, and bring the model to what they hold. */
+  function sync() {
+    const project = ctx.route.project;
+    const fn = ctx.api.timeline;
+    const key = project && typeof fn === "function" ? `${project}\n${model.replay.day}` : "";
+    if (held && held.key !== key) release();
+    if (key && project && !held) {
+      held = { key, timeline: ctx.reads.use({ project, read: "timeline" }, fn, project, { day: model.replay.day }),
+        clock: typeof ctx.api.clock === "function" ? ctx.reads.use({ project: null, read: "clock" }, ctx.api.clock) : null };
+      applied = { value: undefined, span: -1 };
+    }
+    const clock = held && held.clock ? held.clock.state().value : null;
+    model = replays.atSpan(model, replays.spanAt(model.replay.day, clock));
+    if (!held) return;
+    const state = held.timeline.state();
+    if (!state.loaded && !state.error) { model = replays.loading(model); return; }
+    const value = state.error ? null : state.value;
+    if (value === applied.value && model.replay.span === applied.span && model.replay.status !== "loading") return;
+    applied = { value, span: model.replay.span };
+    model = replays.withRecord(model, { lanes: replays.lanesOf(value, replays.clockOf(clock).offset, model.replay.span) });
+  }
 
   function draw() {
     if (!screen) return;
@@ -75,7 +110,7 @@ export function mount(first) {
     onPause: () => become(replays.pause(model)),
     onPrevious: () => become(replays.previous(model)),
     onNext: () => become(replays.next(model)),
-    onDay: (day) => become(replays.pickDay(model, day, new Date())),
+    onDay: (day) => { model = replays.pickDay(model, day, new Date()); sync(); draw(); },
     onSpeed: (speed) => become(replays.setSpeed(model, speed)),
     onSeek: (minute) => become(replays.seek(model, minute)),
     onAgents: (shown) => become(replays.showAgents(model, shown)),
@@ -94,7 +129,8 @@ export function mount(first) {
       frame = next.frame;
       screen = createScreen({ frame, handlers, agentLook: next.agentLook });
     }
-    if (!next.route.project) { if (screen) screen.set(null); return; }
+    if (!next.route.project) { release(); if (screen) screen.set(null); return; }
+    sync();
     draw();
   }
 
@@ -106,6 +142,7 @@ export function mount(first) {
       return true;
     },
     dispose() {
+      release();
       if (timer !== null) clearInterval(timer);
       timer = null;
       if (screen) screen.set(null);

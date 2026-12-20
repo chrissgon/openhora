@@ -7,11 +7,14 @@
 // (the plan's section 7.3, paths 5 and 6).
 //
 // Grounding (D-4 of the interface plan): a part whose read the service lacks draws its block's error or "not available" form with one sentence (Q-1),
-// never invented data. In v1: the timeline (G-23), memory (G-37), the standing approvals (G-2), autonomous work's estimate (G-35), the delegations line
-// (G-36) and the chat of any agent but the planning agent (G-32, D-15). The state word is derived from `status` and `agents` by the chrome's precedence
-// (`agentStates`) until the live state read (G-21) lands.
+// never invented data. The parts of the routes the service does not have yet read their client functions (the mock rule of api.js): the timeline (G-23,
+// `timeline` with the agent), memory (G-37, `memories`), the standing approvals (G-2, `standingList`), autonomous work's estimate (G-35), the delegations
+// line (G-36), the holders of agent-chains (G-34, `chainHolding`), how long the agent has been in its state (G-21, `agentStates`) and the chat of every
+// agent (G-32: the planning agent's is the project conversation, any other's `agent:<name>`). A read the service answers 404 (an older service) draws the
+// one sentence `NOT_AVAILABLE` in its part; a read not given at all reads as such a 404. The state word itself is still derived from `status` and
+// `agents` by the chrome's precedence (`agentStates`), so that the drawer and the rail say one word.
 
-import { age, clock, dollars, metersInUse, share } from "../../format.js";
+import { age, agoPhrase, clock, dollars, metersInUse, share } from "../../format.js";
 import { PLANNING, agentStates, areaOf } from "./chrome.js";
 
 /**
@@ -51,8 +54,31 @@ import { PLANNING, agentStates, areaOf } from "./chrome.js";
  * @typedef {{ sha256?: string | null, by?: string, text?: string, problem?: string | null }} ProposalAnswer
  * @typedef {{ present?: boolean, sha256?: string | null, problem?: string | null, text?: string, template?: string | null, display_name?: string | null,
  *   proposal?: ProposalAnswer | null }} ProfileAnswer
- * @typedef {{ id: number, role?: string, text?: string, created_at?: string, queued?: boolean }} ConversationMessage
+ * @typedef {{ id: number, role?: string, author?: string, text?: string, created_at?: string, queued?: boolean }} ConversationMessage
  * @typedef {{ messages?: ConversationMessage[] }} ConversationAnswer
+ *
+ * The answers of the routes the service does not have yet, as far as the drawer reads them (their designs' shapes).
+ * @typedef {{ id?: number, agent?: string, state?: string, at?: string, step_kind?: string | null, step_target?: string | null, room?: string }} TimelineRow
+ * @typedef {{ agent?: string, state?: string, room?: string, since?: string }} OpeningRow
+ * @typedef {{ day?: string, opening?: OpeningRow[], entries?: TimelineRow[], next_after?: unknown }} TimelineAnswer
+ * @typedef {{ kind?: string, ref?: string | null }} MemorySource
+ * @typedef {{ id: number, state?: string, text?: string, sha256?: string, source?: MemorySource | null, derived_from?: { conversation?: string } | null,
+ *   written_by?: string, written_at?: string, from_external_content?: boolean, erased_at?: string | null }} MemoryRow
+ * @typedef {{ items?: MemoryRow[] }} MemoriesAnswer
+ * @typedef {{ id?: number, policy?: string, bounds_file?: string, expires_at?: string, covers_now?: boolean, why?: string | null, actions_today?: number,
+ *   end?: { command?: string } | null }} ActiveApproval
+ * @typedef {{ policy?: string, status?: string, ended_at?: string, cause?: string | null }} EndedApproval
+ * @typedef {{ agents?: { agent?: string, active?: ActiveApproval[], ended?: EndedApproval[] }[] }} StandingAnswer
+ * @typedef {{ usd?: number, reviewer_model?: string | null, tiebreaker_model?: string | null }} KindEstimate
+ * @typedef {{ on_auto?: boolean, estimate?: { price_table_date?: string, by_kind?: KindEstimate[] } | null, review_rounds?: number,
+ *   review_skill_by_kind?: Record<string, string>, fixed_models?: { reviewer?: string | null, tiebreaker?: string | null },
+ *   opt_in?: { on?: boolean, command?: { command?: string } } | null, consent_command?: { command?: string } | null }} AutonomyAnswer
+ * @typedef {{ agent?: string, words?: string, in_force?: boolean }} DelegationRow
+ * @typedef {{ delegations?: DelegationRow[], add_commands?: Record<string, { command?: string }> }} DelegationsAnswer
+ * @typedef {{ starter?: string, name?: string | null, holds?: boolean }} StarterRow
+ * @typedef {{ starters?: StarterRow[] }} HoldingAnswer
+ * @typedef {{ agent?: string, state?: string, since?: string }} StateRow
+ * @typedef {{ agents?: StateRow[] }} StatesAnswer
  */
 
 /**
@@ -65,7 +91,17 @@ import { PLANNING, agentStates, areaOf } from "./chrome.js";
  * The mount's own memory for the open drawer (never stored): the open tab; the model row the person picked and that is not sent (a model whose fixing
  * needs the consent, drawn with the warning until the person consents); the last refusal of a Settings write and of a Profile write, in the service's
  * words; the messages to the planning agent that could not be sent.
- * @typedef {{ tab?: string, chosen?: string | null, settingsError?: string | null, profileError?: string | null, unsent?: string[] }} DrawerMemory
+ * The memory item in edit (its id, and the service's refusal of the last save), the external-content filter of Memory, and the erase dialog open now
+ * (the screen's own spec of it, so that a redraw keeps it standing).
+ * @typedef {{ tab?: string, chosen?: string | null, settingsError?: string | null, profileError?: string | null, unsent?: string[],
+ *   editing?: { id: number, error?: string | null } | null, filter?: boolean, dialog?: import("../../screens/agent_drawer.js").EraseDialog | null,
+ *   memoryError?: string | null }} DrawerMemory
+ */
+
+/**
+ * The memory items Memory drew, bound to the one `memories` answer that drew them: an edit sends the drawn item's sha256 as its base, an erase the drawn
+ * item's sha256 (a changed item is refused), never a hash read at the click.
+ * @typedef {{ id: number, sha256: string, text: string }} DrawnMemory
  */
 
 /**
@@ -84,9 +120,11 @@ import { PLANNING, agentStates, areaOf } from "./chrome.js";
  * @typedef {{
  *   project: string, projectName?: string, agent: string, accepted?: boolean, now: Date, canConsent: boolean, canSetMode?: boolean,
  *   agents: Read<AgentsAnswer>, status: Read<StatusAnswer>, pending: Read<PendingAnswer>, profile: Read<ProfileAnswer>, conversation: Read<ConversationAnswer>,
+ *   timeline?: Read<TimelineAnswer>, memories?: Read<MemoriesAnswer>, standing?: Read<StandingAnswer>, autonomy?: Read<AutonomyAnswer>,
+ *   delegations?: Read<DelegationsAnswer>, holding?: Read<HoldingAnswer>, states?: Read<StatesAnswer>,
  *   memory?: DrawerMemory,
  * }} DrawerInput
- * @typedef {{ drawer: DrawerModel, consent: DrawnConsent | null, profile: DrawnProfile | null }} DrawerOutput
+ * @typedef {{ drawer: DrawerModel, consent: DrawnConsent | null, profile: DrawnProfile | null, memories: DrawnMemory[], chatMemories: number }} DrawerOutput
  */
 
 /** The one sentence of a part whose read the service lacks (Q-1 of the interface plan). No command. */
@@ -113,9 +151,40 @@ export const DEFAULT_ROW = "default, auto";
 /** The words of a state the service does not give yet (G-21: how long the agent has been in its state). */
 export const SINCE_UNKNOWN = "a time the service does not give yet";
 
-/** The holders of agent-chains, until the chain-holding read (G-34) lands: the table the link opens names them. */
+/** The holders of agent-chains while the chain-holding read (G-34) is not read: the table the link opens names them. */
 export const HOLDERS = "Those listed in the holders table";
 
+/** The words of a part whose read is under way. */
+export const LOADING = "Loading";
+
+/** A read not given: drawn as a route the service does not have (404). @type {Read<any>} */
+const GONE = Object.freeze({ value: null, error: { status: 404, message: "" }, loaded: true });
+
+/** The conversation key of an agent's chat (G-32): the planning agent's is the project conversation, any other's its own thread. @param {string} agent */
+export function chatKey(agent) {
+  return agent === PLANNING ? "project" : `agent:${agent}`;
+}
+
+/** The one sentence of a read that failed: the "not available" sentence for a route the service lacks (404), else the service's own. @param {{ status: number, message: string }} error */
+export function failedWords(error) {
+  return error.status === 404 ? NOT_AVAILABLE : error.message || NOT_AVAILABLE;
+}
+
+/** The day of a Date in the browser's time zone, "YYYY-MM-DD". @param {Date} now */
+function localDay(now) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+/** The ISO day of a stamp ("2026-12-25"), or "" for none. @param {unknown} stamp */
+const dayOf = (stamp) => (typeof stamp === "string" ? stamp.slice(0, 10) : "");
+
+/** A room as the timeline's chip says it: the reception, or an area's words ("area:engineering" → "Engineering"); anything else as it came. @param {unknown} room */
+export function roomWords(room) {
+  const text = typeof room === "string" ? room : "";
+  if (text === "reception") return areaOf({ name: PLANNING }).name;
+  if (text.startsWith("area:")) return areaOf({ name: "", pack: text.slice("area:".length) }).name;
+  return text;
+}
 /** @param {unknown} n @returns {number} */
 const num = (n) => (typeof n === "number" && Number.isFinite(n) ? n : 0);
 /** @template T @param {T[] | null | undefined} list @returns {T[]} */
@@ -202,20 +271,45 @@ export function statsOf(agent) {
   };
 }
 
+/** How an ended standing approval ended, in words: its cause, else its status. @param {EndedApproval} row */
+function endedHow(row) {
+  const cause = typeof row.cause === "string" ? row.cause : "";
+  if (cause === "ended-by-person") return "ended by you";
+  if (cause) return cause.replace(/-/g, " ");
+  return String(row.status || "ended");
+}
+
 /**
- * The Mode section: the mode and its line, the narrower modes as controls, the wider ones as the service's commands. The standing approvals are not read
- * yet (G-2). `error` is the last refusal of a Settings write, said under the mode's line.
- * @param {AgentRow} agent @param {string | null | undefined} error
+ * The Mode section: the mode and its line, the narrower modes as controls, the wider ones as the service's commands, and the agent's standing approvals
+ * from the standing read (G-2): the active ones with their bounds, expiry, actions today and the terminal command that ends each, and the ended ones. A
+ * standing read that failed says so in place of the list. `error` is the last refusal of a Settings write, said under the mode's line.
+ * @param {AgentRow} agent @param {string | null | undefined} error @param {Read<StandingAnswer>} [standing]
  * @returns {ModeData}
  */
-export function modeOf(agent, error) {
+export function modeOf(agent, error, standing = GONE) {
   const mode = String(agent.mode || "");
   const line = MODE_LINES[mode] || "";
-  return {
+  /** @type {ModeData} */
+  const out = {
     mode, description: error ? [line, error].filter(Boolean).join(" ") : line, narrower: narrowerModes(mode),
     wider: listOf(agent.wider).filter((w) => w && typeof w.mode === "string" && typeof w.command === "string").map((w) => ({ mode: w.mode, command: w.command })),
     approvals: [], ended: [],
   };
+  const answer = standing.value;
+  if (!answer) {
+    out.approvalsNote = standing.error ? failedWords(standing.error) : LOADING;
+    return out;
+  }
+  const row = listOf(answer.agents).find((a) => a && a.agent === agent.name);
+  out.approvals = listOf(row && row.active).map((a) => {
+    /** @type {import("../../blocks/agent-settings.js").Approval} */
+    const approval = { name: String(a.policy || ""), covers: a.covers_now === true, bounds: String(a.bounds_file || ""), expires: dayOf(a.expires_at),
+      actions: num(a.actions_today), command: String((a.end && a.end.command) || "") };
+    if (a.covers_now !== true && typeof a.why === "string" && a.why) approval.why = a.why;
+    return approval;
+  });
+  out.ended = listOf(row && row.ended).map((e) => ({ name: String(e.policy || ""), how: endedHow(e), date: dayOf(e.ended_at) }));
+  return out;
 }
 
 /**
@@ -251,14 +345,154 @@ export function modelOf(agent, answer, chosen, canConsent) {
   return { model, consent: button ? { model: entry.model, mode, warning, config } : null };
 }
 
+/** The distinct texts of a list, in order, joined with ", "; `none` when there is none. @param {unknown[]} values @param {string} none */
+function joined(values, none) {
+  const seen = [...new Set(values.filter((v) => typeof v === "string" && v))];
+  return seen.length ? seen.join(", ") : none;
+}
+
 /**
- * Autonomous work: the warning and, until the autonomous-work read (G-35) lands, no estimate; the holders of agent-chains are the table the link opens
- * (G-34). An agent on auto gets the sentence that consent does not apply.
- * @param {AgentRow} agent @param {string} project the project's name
+ * Who holds agent-chains, in words, from the chain-holding read (G-34): "The page and the terminal", "The page, the terminal and the messaging profile
+ * staff". None holding is "No starter".
+ * @param {StarterRow[]} starters
+ */
+export function holdersWords(starters) {
+  const words = starters.filter((s) => s && s.holds === true).map((s) => {
+    const name = typeof s.name === "string" && s.name ? s.name : "";
+    if (s.starter === "page" || s.starter === "terminal") return `the ${s.starter}`;
+    if (s.starter === "messaging") return name ? `the messaging profile ${name}` : "messaging";
+    if (s.starter === "routine") return name ? `the routine ${name}` : "routines";
+    return String(s.starter || "");
+  }).filter(Boolean);
+  if (!words.length) return "No starter";
+  const text = words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * Autonomous work: the warning, the estimate of the autonomous-work read (G-35: the review cost per run, from the cheapest kind of work to the dearest,
+ * the price table's day, the reviewer and the tiebreaker, the rounds, the review skills and the terminal command of the consent), the opt-in to peer
+ * review, and the holders of agent-chains from the chain-holding read (G-34). An agent on auto gets the sentence that consent does not apply. A read
+ * that failed says so in place of its part.
+ * @param {AgentRow} agent @param {string} project the project's name @param {Read<AutonomyAnswer>} [work] @param {Read<HoldingAnswer>} [holding]
  * @returns {AutonomyData}
  */
-export function autonomyOf(agent, project) {
-  return { onAuto: agent.model === "auto", holders: HOLDERS, project };
+export function autonomyOf(agent, project, work = GONE, holding = GONE) {
+  const answer = work.value;
+  /** @type {AutonomyData} */
+  const out = { onAuto: answer && typeof answer.on_auto === "boolean" ? answer.on_auto : agent.model === "auto", holders: HOLDERS, project };
+  if (holding.value) out.holders = holdersWords(listOf(holding.value.starters));
+  if (!answer) {
+    out.estimateNote = work.error ? failedWords(work.error) : LOADING;
+    return out;
+  }
+  const kinds = listOf(answer.estimate && answer.estimate.by_kind).filter((k) => k && typeof k.usd === "number");
+  if (answer.estimate && kinds.length) {
+    const costs = kinds.map((k) => num(k.usd));
+    const low = Math.min(...costs);
+    const high = Math.max(...costs);
+    const fixed = answer.fixed_models || {};
+    out.estimate = {
+      cost: low === high ? dollars(low) : `${dollars(low)} to ${dollars(high)}`, prices: String(answer.estimate.price_table_date || ""),
+      reviewer: typeof fixed.reviewer === "string" && fixed.reviewer ? fixed.reviewer : joined(kinds.map((k) => k.reviewer_model), "none"),
+      tiebreaker: typeof fixed.tiebreaker === "string" && fixed.tiebreaker ? fixed.tiebreaker : joined(kinds.map((k) => k.tiebreaker_model), "none"),
+      rounds: num(answer.review_rounds), skills: joined(Object.values(answer.review_skill_by_kind || {}), "none"),
+      command: String((answer.consent_command && answer.consent_command.command) || ""),
+    };
+  }
+  if (answer.opt_in && answer.opt_in.command && typeof answer.opt_in.command.command === "string") {
+    out.peer = { on: answer.opt_in.on === true, command: answer.opt_in.command.command };
+  }
+  return out;
+}
+
+/**
+ * The delegations line of the Profile section, from the delegations read (G-36): the words of each delegation in force for the agent, and the terminal
+ * command that adds one. None in force: no line.
+ * @param {string} agent @param {Read<DelegationsAnswer>} read
+ * @returns {{ names: string, command: string } | undefined}
+ */
+export function delegationsOf(agent, read) {
+  const answer = read.value;
+  if (!answer) return undefined;
+  const words = listOf(answer.delegations).filter((d) => d && d.agent === agent && d.in_force !== false).map((d) => String(d.words || "")).filter(Boolean);
+  if (!words.length) return undefined;
+  const add = answer.add_commands && answer.add_commands[agent];
+  return { names: words.join("; "), command: String((add && add.command) || "") };
+}
+
+/**
+ * The Timeline section from the timeline read of the agent (G-23): today's entries, newest first, ending with the state the agent opened the day in;
+ * each its state, its room, its time and the step it took. A read that failed draws its one sentence as the day's heading; a read under way, no day.
+ * @param {string} agent @param {Read<TimelineAnswer>} read @param {Date} now
+ * @returns {{ days: { label: string, entries: import("../../blocks/agent-now.js").Entry[] }[] }}
+ */
+export function timelineOf(agent, read, now) {
+  const answer = read.value;
+  if (!answer) return read.error ? { days: [{ label: failedWords(read.error), entries: [] }] } : { days: [] };
+  /** @type {import("../../blocks/agent-now.js").Entry[]} */
+  const entries = listOf(answer.entries).filter((e) => e && e.agent === agent).reverse().map((e) => {
+    /** @type {import("../../blocks/agent-now.js").Entry} */
+    const entry = { agent, state: String(e.state || ""), room: roomWords(e.room), time: clock(e.at) };
+    if (typeof e.step_kind === "string" && e.step_kind) entry.step = { kind: e.step_kind, target: String(e.step_target || "") };
+    return entry;
+  });
+  for (const o of listOf(answer.opening).filter((row) => row && row.agent === agent)) {
+    entries.push({ agent, state: String(o.state || ""), room: roomWords(o.room), time: clock(o.since) });
+  }
+  const day = String(answer.day || "");
+  return { days: [{ label: day && day === localDay(now) ? "Today" : day, entries }] };
+}
+
+/** Where a memory came from, in words: "task #2", "a chat", "a review", "a chat summary", else its kind. @param {MemorySource | null | undefined} source */
+export function sourceWords(source) {
+  const kind = source && typeof source.kind === "string" ? source.kind : "";
+  const ref = source && typeof source.ref === "string" ? source.ref : "";
+  if (kind === "task") return ref.startsWith("task:") ? `task #${ref.slice("task:".length)}` : "a task";
+  if (kind === "turn") return "a chat";
+  if (kind === "review") return "a review";
+  if (kind === "thread-summary") return "a chat summary";
+  return kind || "unknown";
+}
+
+/** Who wrote a memory: an agent ("agent:ada" → {agent: "ada"}), else the writer's word ("the page" and "person" are "you"). @param {unknown} by */
+function writerOf(by) {
+  const text = typeof by === "string" ? by : "";
+  if (text.startsWith("agent:")) return { agent: text.slice("agent:".length) };
+  if (text === "person" || text === "page") return { word: "you" };
+  return { word: text ? text.replace(/-/g, " ") : "unknown" };
+}
+
+/**
+ * The Memory section from the memories read (G-37): the items newest first as the read gives them, an erased one as its tombstone; the filter and the
+ * item in edit from the mount's memory. Also what it drew, for the edit and the erase (each sends the drawn item's sha256), and how many memories were
+ * made from the agent's chat (the chat's erase dialog offers to erase them too).
+ * @param {string} agent @param {Read<MemoriesAnswer>} read @param {DrawerMemory} memory @param {Date} now
+ * @returns {{ shown: MemoryData, drawn: DrawnMemory[], fromChat: number }}
+ */
+export function memoryOf(agent, read, memory, now) {
+  const answer = read.value;
+  if (!answer) return { shown: { items: [{ tomb: read.error ? failedWords(read.error) : LOADING }] }, drawn: [], fromChat: 0 };
+  const rows = listOf(answer.items).filter((m) => m && typeof m.id === "number");
+  /** @type {DrawnMemory[]} */
+  const drawn = [];
+  /** @type {MemoryData["items"]} */
+  const items = rows.map((m) => {
+    if (m.state === "erased" || m.erased_at) return { tomb: `A memory erased ${agoPhrase(age(m.erased_at, now)) || "earlier"}` };
+    drawn.push({ id: m.id, sha256: String(m.sha256 || ""), text: String(m.text || "") });
+    /** @type {import("../../blocks/agent-profile.js").MemoryItem} */
+    const item = { id: m.id, text: String(m.text || ""), date: agoPhrase(age(m.written_at, now)) || dayOf(m.written_at), source: sourceWords(m.source), writer: writerOf(m.written_by) };
+    if (m.from_external_content === true) item.external = true;
+    return item;
+  });
+  /** @type {MemoryData} */
+  const data = { items };
+  if (memory.filter) data.filter = true;
+  const editing = memory.editing ? drawn.find((d) => memory.editing && d.id === memory.editing.id) : undefined;
+  if (memory.editing && editing) data.editing = memory.editing.error ? { text: editing.text, error: memory.editing.error } : { text: editing.text };
+  const key = chatKey(agent);
+  const fromChat = rows.filter((m) => m.state !== "erased" && !m.erased_at && m.derived_from && m.derived_from.conversation === key).length;
+  return { shown: data, drawn, fromChat };
 }
 
 /**
@@ -291,21 +525,21 @@ export function profileOf(read, states, error) {
 }
 
 /**
- * The Chat tab. The planning agent's is the project conversation (D-10, D-15): the person's lines and the agent's, oldest first, then the lines the
- * page could not send. Any other agent's draws the one sentence and sends nothing until per-agent conversations (G-32) land.
+ * The Chat tab: the agent's conversation (G-32; the planning agent's is the project conversation, D-10): the person's lines and the agent's, oldest
+ * first, then the lines the page could not send. A conversation read the service lacks (404) draws the one sentence.
  * @param {string} agent @param {Read<ConversationAnswer>} read @param {string[]} unsent
  * @returns {{ messages: Message[], lane: { text: string } | null }}
  */
 export function chatOf(agent, read, unsent) {
-  if (agent !== PLANNING) return { messages: [{ id: 0, from: "system", text: NOT_AVAILABLE }], lane: null };
   if (!read.value && read.error && read.error.status === 404) return { messages: [{ id: 0, from: "system", text: NOT_AVAILABLE }], lane: null };
   /** @type {Message[]} */
   const messages = listOf(read.value && read.value.messages).map((m) => {
     const id = num(m.id);
     const text = String(m.text || "");
     const time = clock(m.created_at);
-    if (m.role === "user") return /** @type {Message} */ (m.queued ? { id, from: "person", text, time, status: "queued" } : { id, from: "person", text, time });
-    if (m.role === "assistant") return /** @type {Message} */ ({ id, from: "agent", text, time });
+    const person = m.role === "user" || m.author === "person";
+    if (person) return /** @type {Message} */ (m.queued ? { id, from: "person", text, time, status: "queued" } : { id, from: "person", text, time });
+    if (m.role === "assistant" || (typeof m.author === "string" && m.author)) return /** @type {Message} */ ({ id, from: "agent", text, time });
     return /** @type {Message} */ ({ id, from: "system", text });
   });
   unsent.forEach((text, i) => messages.push({ id: -(i + 1), from: "person", text, time: "", status: "not sent" }));
@@ -328,7 +562,7 @@ export function drawerOf(input) {
   /** @type {Decision[]} */
   const needs = decisions.filter((d) => ownerOf(d) === name)
     .map((d) => ({ id: num(d.id), kind: String(d.kind || "decision"), title: String(d.title || ""), age: age(d.created_at, now) }));
-  if (!answer) return { drawer: { state: "loading", agent: { name, role: "" }, tab }, consent: null, profile: null };
+  if (!answer) return { drawer: { state: "loading", agent: { name, role: "" }, tab }, consent: null, profile: null, memories: [], chatMemories: 0 };
 
   const agents = listOf(answer.agents);
   const agent = agents.find((a) => a && a.name === name);
@@ -337,7 +571,7 @@ export function drawerOf(input) {
     /** @type {DrawerModel} */
     const outside = { state: "ready", agent: { name, role: area.name, inConfig: false, reception: area.reception }, tab,
       now: { needs, now: { state: "", since: "" }, tasks: [], timeline: { days: [] } } };
-    return { drawer: outside, consent: null, profile: null };
+    return { drawer: outside, consent: null, profile: null, memories: [], chatMemories: 0 };
   }
 
   const status = input.status.value;
@@ -353,7 +587,10 @@ export function drawerOf(input) {
   const held = listOf(status && status.held).filter((h) => ownerOf(h) === name);
   const heldIds = new Set(held.map((h) => h.task_id));
   const oldest = needs.length ? decisions.filter((d) => ownerOf(d) === name).map((d) => d.created_at).filter(Boolean).sort()[0] : undefined;
-  const since = state === "waiting" && oldest ? age(oldest, now) || SINCE_UNKNOWN : SINCE_UNKNOWN;
+  // how long: the oldest open decision of a waiting agent; else the live state read (G-21) when it says the same state word as the drawer
+  const live = input.states && input.states.value ? listOf(input.states.value.agents).find((a) => a && a.agent === name) : undefined;
+  const liveSince = live && live.state === state ? age(live.since, now) : "";
+  const since = state === "waiting" && oldest ? age(oldest, now) || SINCE_UNKNOWN : liveSince || SINCE_UNKNOWN;
   /** @type {Running[]} */
   const running = tasks.filter((t) => t.state === "running").map((t) => ({ id: num(t.id), title: String(t.title || ""), age: "", mark: "running" }));
   /** @type {NowData} */
@@ -369,12 +606,15 @@ export function drawerOf(input) {
     if (t.state === "ready" && heldIds.has(t.id)) row.held = true;
     return row;
   });
-  const timeline = { days: [{ label: NOT_AVAILABLE, entries: [] }] };
+  const timeline = timelineOf(name, input.timeline || GONE, now);
 
-  // Profile: the profile read; the stats from the agents read; memory (G-37)
+  // Profile: the profile read with the delegations line (G-36); the stats from the agents read; memory (G-37)
   const profiled = profileOf(input.profile, states, memory.profileError);
-  /** @type {MemoryData} */
-  const memoryData = { items: [{ tomb: NOT_AVAILABLE }] };
+  const delegations = delegationsOf(name, input.delegations || GONE);
+  if (delegations) profiled.profile.delegations = delegations;
+  const remembered = memoryOf(name, input.memories || GONE, memory, now);
+  const memoryData = remembered.shown;
+  if (memory.memoryError && !memoryData.editing) memoryData.items = [{ tomb: memory.memoryError }, ...memoryData.items];
 
   // Settings: Mode, Model (with the consent), Autonomous work
   const modelled = modelOf(agent, answer, memory.chosen, input.canConsent);
@@ -385,7 +625,8 @@ export function drawerOf(input) {
     now: { needs, now: nowData, tasks: taskRows, timeline },
     chat: chatOf(name, input.conversation, listOf(memory.unsent)),
     profile: { profile: profiled.profile, stats: statsOf(agent), memory: memoryData },
-    settings: { mode: modeOf(agent, memory.settingsError), model: modelled.model, autonomy: autonomyOf(agent, input.projectName || project) },
+    settings: { mode: modeOf(agent, memory.settingsError, input.standing || GONE), model: modelled.model,
+      autonomy: autonomyOf(agent, input.projectName || project, input.autonomy || GONE, input.holding || GONE) },
   };
-  return { drawer, consent: modelled.consent, profile: profiled.drawn };
+  return { drawer, consent: modelled.consent, profile: profiled.drawn, memories: remembered.drawn, chatMemories: remembered.fromChat };
 }

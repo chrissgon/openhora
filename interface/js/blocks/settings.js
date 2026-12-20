@@ -12,6 +12,15 @@ import { icon } from "../frame/icons.js";
 
 let counter = 0;
 
+/**
+ * The settings block drawn inside `root` (the top bar's popover, or the phone's under its icon bar), or null when none is.
+ * @param {ParentNode} root
+ * @returns {HTMLElement | null}
+ */
+export function settingsIn(root) {
+  return /** @type {HTMLElement | null} */ (root.querySelector(".wb-blk-settings"));
+}
+
 /** @param {HTMLElement} node @param {boolean} flag */
 function setDisabled(node, flag) {
   /** @type {HTMLButtonElement} */ (node).disabled = flag;

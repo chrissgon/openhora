@@ -43,8 +43,10 @@ export function canvasWorks(doc = typeof document === "undefined" ? null : docum
 }
 
 /**
- * The route's project's reads a building holds: its status and agents, registered when the route's project changes and let go when it changes again or
- * the mount is disposed. `answers` gives them as the chrome and the world take them, with the cache's pending decisions of the project.
+ * The route's project's reads a building holds: its status and agents, and the reads of the routes the service does not have yet that the world draws
+ * (the live states, G-21; the doing-now steps, G-24; the configuration's areas and language, G-1; the runtime's clock, G-6, read once for the service),
+ * registered when the route's project changes and let go when it changes again or the mount is disposed. `answers` gives them as the chrome and the world
+ * take them, with the cache's pending decisions of the project; a gap read that failed (an older service's 404) is left out, so the world is v1's.
  */
 export function createProjectReads() {
   /** @type {string | null} */
@@ -68,6 +70,12 @@ export function createProjectReads() {
       project = id;
       handles.set("status", ctx.reads.use({ project: id, read: "status" }, ctx.api.status, id));
       handles.set("agents", ctx.reads.use({ project: id, read: "agents" }, ctx.api.agents, id));
+      // the gap reads, when the client has them (a test's stand-in client may not): a read missing leaves the world as v1 drew it
+      const api = ctx.api;
+      if (typeof api.agentStates === "function") handles.set("agentStates", ctx.reads.use({ project: id, read: "agent-states" }, api.agentStates, id));
+      if (typeof api.doingNow === "function") handles.set("doingNow", ctx.reads.use({ project: id, read: "doing-now" }, api.doingNow, id));
+      if (typeof api.configRead === "function") handles.set("configRead", ctx.reads.use({ project: id, read: "config-read" }, api.configRead, id));
+      if (typeof api.clock === "function") handles.set("clock", ctx.reads.use({ project: null, read: "clock" }, api.clock));
     },
     /** The held project's answers, or null when none is held. @param {MountContext} ctx @returns {ProjectReads | null} */
     answers(ctx) {
@@ -138,6 +146,7 @@ export function mount(first) {
     /** @type {BuildingModel} */
     const model = buildingOf({
       entry: entryOf(next), reads: held.answers(next), service: next.service, canvas, setting: settingOf(next), chrome: next.chrome, panel: next.panel,
+      seasons: next.prefs.values().seasons !== false,
     });
     const key = JSON.stringify(model);
     if (key === drawn) return;

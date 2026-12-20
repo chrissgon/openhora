@@ -1,12 +1,13 @@
-"""Tests of the setup guide's model and mount (package C-9 of the new interface): `interface/js/app/models/guide.js` and
-`interface/js/app/mount/guide.js`, SCREEN-24 and FLOW-31 up to gap G-7.
+"""Tests of the setup guide's model and mount (package C-9 of the new interface, and MOCK): `interface/js/app/models/guide.js` and
+`interface/js/app/mount/guide.js`, SCREEN-24 and FLOW-31.
 
-The project's setup read (`GET /projects/{p}/setup`) is not in the service yet (G-7), so the guide registers no read and draws its block's error state,
-Try again and no tab, never parts of its own (onboarding EDGE-6; the plan's D-4); a part's link opens the panel onboarding REQ-36 names. The mount runs
-under Node over the blocks' fake document, in a frame built as a base builds it (the prelude of `test_interface_app_settings.py`): the guide stands in
-the drawer's place on a computer and in the bottom sheet on the phone; Try again asks the page's reads again; Close, Escape in it and the sheet going down
-close the route to the building, once; a draw that changes nothing leaves its nodes alone; the route's end takes it away. It calls nothing of the
-service. The agents and the project id are read from the demo fixtures.
+The guide registers the project's setup read (`GET /projects/{p}/setup`, G-7, `api.setup`, answered by its mock until the service has it) and draws its
+parts with the page's words (onboarding OPEN-1's recommended answer) and its lane; a read that failed, an older service's 404 among them, draws the
+block's error state, Try again and no tab, never parts of its own (onboarding EDGE-6; the plan's D-4); a part's link opens the panel onboarding REQ-36
+names. A part shows its tour button only when the tour model gives it steps (none is written yet, onboarding OPEN-1). The mount runs under Node over the
+blocks' fake document, in a frame built as a base builds it (the prelude of `test_interface_app_settings.py`): the guide stands in the drawer's place on
+a computer and in the bottom sheet on the phone; Try again asks the page's reads again; Close, Escape in it and the sheet going down close the route to
+the building, once; a draw that changes nothing leaves its nodes alone; the route's end takes it away and lets the read go.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_guide.py
 """
@@ -18,10 +19,27 @@ from test_interface_app_settings import AGENTS, PID, mount_prelude, node
 from test_interface_blocks import needs_node
 
 NAMES = [a["name"] for a in AGENTS["agents"]]
+WORLD = "3f9a1c07d2b4"      # the mock world's Northwind site (interface/js/mocks/content.js)
+
+# The page's client with its mocks on (this suite turns them off for its other tests), and a read cache that reads once per registration.
+MOCKED = r"""
+delete process.env.OPENHORA_MOCKS;
+const { setToken } = await import("@JS@/token.js");
+setToken("t".repeat(64));
+const realApi = await import("@JS@/api.js");
+const readies = [];
+const reads = { use(key, fn, ...args) {
+  calls.push(["use", key.read, ...args]);
+  const st = { value: null, error: null, loaded: false };
+  const ready = fn(...args).then((v) => { st.value = v; st.loaded = true; }, (e) => { st.error = { status: e.status, word: e.word, message: e.message, next: null }; st.loaded = true; });
+  readies.push(ready);
+  return { state: () => st, ready, release() { calls.push(["release", key.read]); } };
+} };
+"""
 
 
 @needs_node
-def test_the_guide_draws_its_error_state_until_the_setup_read_lands_and_links_open_their_panels(tmp_path):
+def test_the_guide_draws_its_error_state_when_the_setup_read_fails_and_links_open_their_panels(tmp_path):
     out = node(tmp_path, r"""
 import { guideOf, linkHash, LINKS } from "@JS@/app/models/guide.js";
 const PID = """ + json.dumps(PID) + r""";
@@ -36,14 +54,105 @@ console.log(JSON.stringify({
 }));
 """)
     assert out["missing"] == {"state": "error", "at": None} and out["at"] == {"state": "error", "at": "sources"}, \
-        "no setup read in the service (G-7): the guide's error state, never parts of its own"
-    assert out["loading"]["state"] == "loading" and out["failed"]["state"] == "error"
+        "no setup read registered: the guide's error state, never parts of its own"
+    assert out["loading"]["state"] == "loading" and out["failed"]["state"] == "error", "an older service's 404 is the read failing: Try again, no part"
     assert out["links"] == ["profiles", "sources", "phone-pairing", "integrations"]
     assert out["sources"] == f"#/p/{PID}/object/archive/sources", "the sources' link opens the Archive's panel (REQ-36)"
     assert out["phone"] == out["integrations"] == f"#/p/{PID}/control/connections", "the Phones section and the integrations, on Connections"
     assert out["profiles"] == f"#/p/{PID}/agent/{NAMES[1]}", "the profiles' link opens the first agent with no profile"
     assert out["allHave"] == f"#/p/{PID}/agent/{NAMES[0]}" and out["noAgent"] is None
     assert out["channels"] is None and out["unknown"] is None and out["badProject"] is None
+
+
+@needs_node
+def test_the_guide_draws_the_parts_of_the_setup_read_with_the_pages_words_and_its_lane(tmp_path):
+    out = node(tmp_path, r"""
+import { guideOf, partOf, laneOf } from "@JS@/app/models/guide.js";
+const read = (value) => ({ value, error: null, loaded: true });
+const answer = { schema: 1, lane: { answering: false, switch: "on", reason: "not-measured", cause: "hash-changed", route: null, model: null,
+    leaves: "The words of the message.", retention: "Kept 30 days.", off_command: { label: "Turn it off", command: "openhora lane-off" },
+    on_command: { label: "Turn it on", command: null, reason: "It is on." } },
+  parts: [
+    { id: "project", position: 1, required: true, state: "done", reason: null, commands: [], agents: null },
+    { id: "channels", position: 2, required: false, state: "to-do", reason: null, commands: [{ label: "Connect Telegram", command: "openhora connect" }], agents: null },
+    { id: "profiles", position: 3, required: false, state: "to-do", reason: null, commands: [{ label: "Write a profile", command: null, reason: "No safe path." }],
+      agents: [{ name: "ada", profile: true }, { name: "bruno", profile: false }] },
+    { id: "agent-chains", position: 4, required: false, state: "not-available-yet", reason: "No messaging profile exists in this project yet.", commands: [], agents: null },
+    { id: "phone", position: 5, required: false, state: "could-not-be-read", reason: null, commands: [], agents: null },
+    { id: "something-new", position: 6, required: false, state: "to-do", reason: null, commands: [], agents: null },
+    { id: "broken", position: 7, required: false, state: "half-done", reason: null, commands: [], agents: null },
+  ] };
+const off = { ...answer.lane, answering: false, switch: "off", cause: null };
+console.log(JSON.stringify({
+  ready: guideOf(read(answer), "profiles"), toured: partOf(answer.parts[0], { project: [{ text: "x", target: "inbox" }] }).tour,
+  answering: laneOf({ ...answer.lane, answering: true, cause: null }), off: laneOf(off), bad: guideOf(read({ parts: "no" })),
+}));
+""")
+    ready = out["ready"]
+    assert ready["state"] == "ready" and ready["at"] == "profiles"
+    parts = {p["id"]: p for p in ready["parts"]}
+    assert list(parts) == ["project", "channels", "profiles", "agent-chains", "phone-pairing", "something-new"], \
+        "the read's order; the read's `phone` is the guide's phone-pairing; a row in a state the runtime does not give is left out"
+    assert parts["project"] == {"id": "project", "required": True, "state": "done", "title": "Project", "text": "The project’s configuration exists and is accepted.",
+                                "commands": [], "tour": False}
+    assert "text" not in parts["channels"] and "link" not in parts["channels"] and parts["channels"]["commands"] == [{"label": "Connect Telegram", "command": "openhora connect"}], \
+        "the channels' explanation is not in the approved copy: the part shows its id, and its link opens nothing so none is drawn"
+    assert parts["profiles"]["agents"] == [{"name": "ada", "hasProfile": True}, {"name": "bruno", "hasProfile": False}]
+    assert parts["profiles"]["commands"] == [{"label": "Write a profile", "command": None, "sentence": "No safe path."}] and parts["profiles"]["link"] == "Open an agent’s Profile tab"
+    assert parts["agent-chains"]["reason"] == "No messaging profile exists in this project yet."
+    assert parts["phone-pairing"]["link"] == "Open the control room’s Phones section" and parts["phone-pairing"]["state"] == "could-not-be-read"
+    assert "title" not in parts["something-new"], "a part the page has no words for shows its id"
+    assert all(p["tour"] is False for p in ready["parts"]) and out["toured"] is True, "a tour button only for a part whose tour has steps"
+    assert ready["lane"] == {"state": "not-measured", "route": "none", "model": "none", "leaves": ["The words of the message."], "retention": "Kept 30 days.",
+                             "command": {"label": "Turn it off", "command": "openhora lane-off"}, "cause": "Cause: the route’s text changed since you accepted it."}
+    assert out["answering"]["state"] == "answering" and "cause" not in out["answering"]
+    assert out["off"]["state"] == "off" and out["off"]["command"] == {"label": "Turn it on", "command": None, "sentence": "It is on."}
+    assert out["bad"]["state"] == "error"
+
+
+@needs_node
+def test_the_mount_reads_the_setup_once_and_draws_the_mocked_parts(tmp_path):
+    out = node(tmp_path, mount_prelude(f"#/p/{WORLD}/guide") + MOCKED + r"""
+draw();
+const guide = guidePart.mount(ctxOf({ reads, api: realApi }));
+guide.update(ctxOf({ reads, api: realApi }));
+const loading = frame.overlay.children[0].attrs["aria-label"];
+await Promise.all(readies);
+guide.update(ctxOf({ reads, api: realApi }));
+guide.update(ctxOf({ reads, api: realApi }));
+const el = frame.overlay.children[0];
+const tabs = walk(el).filter((n) => n.attrs.role === "tab").map((n) => n.attrs["aria-label"] || n.textContent);
+const partsShown = walk(el).filter((n) => n.attrs["data-part"]).map((n) => n.attrs["data-part"]);
+const copies = walk(el).filter((n) => n.tagName === "BUTTON" && n.textContent === "Copy").length;
+const link = walk(el).find((n) => n.cls().includes("wb-blk-gd-link"));
+if (link) link.click();
+guide.dispose();
+console.log(JSON.stringify({ loading, label: el.attrs["aria-label"], text: el.textContent, tabs, partsShown, copies,
+  tours: walk(el).filter((n) => n.cls().includes("wb-blk-gd-tour")).length, calls: calls.filter((c) => c[0] !== "api") }));
+""")
+    assert out["loading"] == "Setup guide, loading", "the read not answered yet: the loading state"
+    assert out["label"] == "Setup guide" and "The read failed." not in out["text"]
+    assert len(out["tabs"]) == 3 and out["partsShown"], "the guide draws the read's parts in its tabs"
+    assert out["copies"] >= 1, "a part to do shows the runtime's command with Copy"
+    assert out["tours"] == 0, "no tour is written yet (onboarding OPEN-1): no tour button"
+    uses = [c for c in out["calls"] if c[0] == "use"]
+    assert uses == [["use", "setup", WORLD]], "one registration of the setup read for three draws"
+    assert ["release", "setup"] in out["calls"], "the route's end lets the read go"
+    assert any(c[0] == "go" for c in out["calls"]), "a part's link opens its panel"
+
+
+@needs_node
+def test_an_older_service_that_lacks_the_setup_read_draws_the_error_state(tmp_path):
+    out = node(tmp_path, mount_prelude(f"#/p/{WORLD}/guide") + MOCKED + r"""
+const lacking = { use(key, fn, ...args) { const st = { value: null, error: { status: 404, word: "not_found", message: "", next: null }, loaded: true };
+  return { state: () => st, ready: Promise.resolve(true), release() {} }; } };
+draw();
+const guide = guidePart.mount(ctxOf({ reads: lacking, api: realApi }));
+guide.update(ctxOf({ reads: lacking, api: realApi }));
+const el = frame.overlay.children[0];
+console.log(JSON.stringify({ label: el.attrs["aria-label"], text: el.textContent, tabs: walk(el).filter((n) => n.attrs.role === "tab").length }));
+""")
+    assert out["label"] == "Setup guide, the read failed" and "Try again" in out["text"] and out["tabs"] == 0
 
 
 @needs_node

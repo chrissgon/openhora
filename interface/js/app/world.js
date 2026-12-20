@@ -11,10 +11,12 @@
 // Marketing). So the area room of `marketing`, or else the first area, stands in the art's area room and the break room in its own; every other room has
 // no tab on the art and is named in the caption "building art not exported yet" over the floors above, as the screens page draws it. A figure is drawn
 // only where the art holds its place: at a desk or the board of the art's area room, and an idle agent of any area in the break room (REQ-59); the others
-// stay in the twin list. The stored layout (G-27, REQ-35, REQ-83) and the clock (G-6: day and night, the seasons) are not read yet: the world is this
-// default and its dress is null until they land. No step bubble until the doing-now read (G-24).
+// stay in the twin list. The world is this default whatever the stored layout (G-27, REQ-35, REQ-83) holds: the port draws the art's fixed rooms. Its
+// dress is the clock's (G-6, `dressOf`): the holiday of the project's language on the runtime's date, or none while the clock or the configuration is
+// not read (no season: the clock's zone gives no hemisphere the page can tell). A working figure carries its newest step (the doing-now read, G-24).
 
-import { PLANNING, RECEPTION, agentStates, areasOf, isAccepted, shownName } from "./models/chrome.js";
+import { PLANNING, RECEPTION, agentStates, areasOf, isAccepted, newestSteps, shownName } from "./models/chrome.js";
+import { dressOn } from "../blocks/world-dress-date.js";
 import { OBJECT_RULES, controlHash, objectHash } from "./routes.js";
 import { lookFor } from "../office/look.js";
 import { outside } from "../office/art/decor/scenes.js";
@@ -111,6 +113,22 @@ export function paintBuilding(dress) {
 }
 
 /**
+ * The dress of the building on the runtime's day (world-layout REQ-48, REQ-49): the holiday of the project's language (the configuration read, G-1) on the
+ * clock's local date (G-6), or null when the person turned seasons and holidays off, or the clock or the language is not read. No season: the clock gives
+ * a zone and an offset, not a hemisphere.
+ * @param {{ clock?: { now?: string, offset_minutes?: number } | null, language?: string | null, seasons?: boolean }} input
+ * @returns {Dress | null}
+ */
+export function dressOf({ clock = null, language = null, seasons = true }) {
+  if (!seasons || !clock || typeof clock.now !== "string" || !language) return null;
+  const at = Date.parse(clock.now);
+  if (!Number.isFinite(at)) return null;
+  const local = new Date(at + (typeof clock.offset_minutes === "number" ? clock.offset_minutes : 0) * 60000);
+  const dress = dressOn({ y: local.getUTCFullYear(), m: local.getUTCMonth() + 1, d: local.getUTCDate() }, { lang: language, hemisphere: null });
+  return dress === "festa-junina" ? "june" : dress;
+}
+
+/**
  * The route a room's tab, or its twin entry, opens (REQ-4): the room's board for the Reception and an area, the Archive panel, the control room, and nothing
  * for the break room or an id no room of the world gives.
  * @param {string} project @param {string} id
@@ -170,7 +188,8 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
   const states = agentStates(reads, isAccepted(entry, reads));
   const decisions = listOf(reads.pending && Array.isArray(reads.pending.pending) ? reads.pending.pending : reads.status && reads.status.pending);
   const decisionsOf = (/** @type {string} */ name) => decisions.filter((d) => (typeof d.agent === "string" && d.agent ? d.agent : PLANNING) === name).length;
-  const rooms = areasOf(agents);
+  const rooms = areasOf(agents, reads.configRead || null);
+  const steps = newestSteps(reads);
   const reception = rooms.find((room) => room.reception);
   const areas = rooms.filter((room) => !room.reception);
   const inArt = areas.find((room) => room.key === ART_AREA) || areas[0] || null;
@@ -187,8 +206,10 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
       const state = /** @type {WorldState} */ (states.get(agent.name) || "idle");
       const count = decisionsOf(agent.name);
       if (count > 0) waiting = true;
+      const step = state === "working" ? steps.get(agent.name) : undefined;
       /** @type {WorldFigure} */
-      const figure = { id: agent.name, name: shownName(agent.name), state, room: room.name, decisions: count, look: agentLook(agent.name) || null, step: null };
+      const figure = { id: agent.name, name: shownName(agent.name), state, room: room.name, decisions: count, look: agentLook(agent.name) || null,
+        step: step ? { kind: step.word, target: step.target || null } : null };
       const drawn = figure.look ? placeOf(state, room === inArt, taken) : undefined;
       if (drawn) figure.drawn = drawn;
       figures.push(figure);
