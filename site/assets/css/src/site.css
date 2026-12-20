@@ -1418,11 +1418,11 @@ mark.inj { background: color-mix(in srgb, var(--pui-error) 18%, transparent); co
 .ldp-icons span { display: grid; justify-items: center; gap: 6px; padding: 12px 14px; border: 1px solid var(--pui-border); border-radius: var(--site-radius-card); font: 400 .75rem/1 var(--font-mono); color: var(--pui-text-muted); }
 .ldp-icons svg { width: 22px; height: 22px; display: block; color: var(--pui-text); }
 .ldp-icons .i-system, .ldp-icons .i-light, .ldp-icons .i-dark { display: block; }
-.wbands { display: grid; grid-template-columns: 899fr 200fr 380fr; border: 1px solid var(--pui-border); border-radius: var(--site-radius-card); overflow: hidden; }
+.wbands { display: grid; grid-template-columns: 899fr 380fr; border: 1px solid var(--pui-border); border-radius: var(--site-radius-card); overflow: hidden; }
 .wb { display: grid; gap: 4px; padding: 16px 12px; font: 400 .75rem/1.3 var(--font-mono); color: var(--pui-text-muted); border-right: 1px solid var(--pui-border); min-width: 0; }
 .wb:last-child { border-right: 0; }
 .wb b { font: 700 .9375rem/1.2 var(--font-display); color: var(--pui-text); }
-.wb.ph { background: var(--theme-wash); } .wb.mid { background: var(--pui-bg-muted); }
+.wb.ph { background: var(--theme-wash); }
 .open-row { padding: 32px 56px 48px; display: grid; gap: 10px; max-width: 860px; }
 
 @media (max-width: 1099px) {
@@ -1446,7 +1446,7 @@ mark.inj { background: color-mix(in srgb, var(--pui-error) 18%, transparent); co
   .open-row { padding: 24px 16px 32px; }
 }
 .rp-dots span { display: none; }
-.wbands { grid-template-columns: 1.6fr 1fr 1.2fr; }
+.wbands { grid-template-columns: 1.6fr 1.2fr; }
 
 /* =================== First steps =================== */
 .fs-install { padding: 40px 56px 48px; }
@@ -1472,9 +1472,9 @@ mark.inj { background: color-mix(in srgb, var(--pui-error) 18%, transparent); co
 .fs-def dt { font: 700 1.75rem/1 var(--font-mono); letter-spacing: -0.03em; }
 .fs-def dt a { color: var(--pui-theme); text-decoration: none; }
 .fs-def dd { margin: 0; font-size: .9375rem; color: var(--pui-text-muted); }
-.fs-lobby { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
-.fs-lobby-t { padding: 40px 40px 40px 56px; display: flex; flex-direction: column; gap: 12px; border-right: 1px solid var(--pui-border); }
-.fs-lobby-l { font: 700 var(--fs-h4)/1.45 var(--font-display); }
+.fs-request { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+.fs-request-t { padding: 40px 40px 40px 56px; display: flex; flex-direction: column; gap: 12px; border-right: 1px solid var(--pui-border); }
+.fs-request-l { font: 700 var(--fs-h4)/1.45 var(--font-display); }
 .fs-shot { padding: 36px 48px 40px 40px; margin: 0; }
 .fs-start { margin: 40px 56px 10px; padding: 48px 44px; }
 .fs-src { padding: 0 56px 40px; }
@@ -1510,7 +1510,7 @@ mark.inj { background: color-mix(in srgb, var(--pui-error) 18%, transparent); co
 .nf-t { font: 700 var(--fs-h1)/1.15 var(--font-display); letter-spacing: -0.02em; }
 
 @media (max-width: 1099px) {
-  .fs-lobby { grid-template-columns: minmax(0, 1fr); } .fs-lobby-t { border-right: 0; border-bottom: 1px solid var(--pui-border); }
+  .fs-request { grid-template-columns: minmax(0, 1fr); } .fs-request-t { border-right: 0; border-bottom: 1px solid var(--pui-border); }
 }
 @media (max-width: 899px) {
   .fs-install { padding: 24px 16px 32px; }
@@ -1519,7 +1519,7 @@ mark.inj { background: color-mix(in srgb, var(--pui-error) 18%, transparent); co
   .fs-need, .fs-defs { grid-template-columns: minmax(0, 1fr); }
   .fs-need li, .fs-def { border-right: 0; border-bottom: 1px solid var(--pui-border); padding: 24px 16px; }
   .fs-need li:last-child, .fs-def:last-child { border-bottom: 0; }
-  .fs-lobby-t { padding: 28px 16px; }
+  .fs-request-t { padding: 28px 16px; }
   .fs-shot { padding: 20px 16px 28px; }
   .fs-start { margin: 24px 12px 8px; padding: 20px 12px; }
   .fs-src { padding: 0 16px 28px; }

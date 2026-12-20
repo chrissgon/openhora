@@ -8,7 +8,7 @@
 - [Proof](https://openhora.dev/proof): Each of openhora's seven differentiators beside an artifact on main that verifies it.
 - [First steps](https://openhora.dev/first-steps): Where to install openhora, what you need, and what to do after installing.
 - [How openhora is built](https://openhora.dev/how-it-is-built): Security and versatility claims of openhora, each with the repository file that states or enforces it.
-- [Interface](https://openhora.dev/interface): The local interface of openhora: a small low-poly city of your projects, the view onto the task runtime.
+- [Interface](https://openhora.dev/interface): The local interface of openhora: each of your projects as a building with a room per agent, the view onto the task runtime.
 - [Glossary](https://openhora.dev/glossary): One definition per term, as the openhora site uses it.
 
 ## The seven differentiators
