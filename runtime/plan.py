@@ -77,6 +77,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -130,8 +131,52 @@ def pack_skills(project_cfg: dict, root: str) -> list:
     return sorted({name for names in agent_skills(project_cfg, root).values() for name in names})
 
 
+_PACKS_LOCK = threading.Lock()
+_PACKS = {}  # (root, pack) -> (the files' signature, the names): the last answer of each pack, kept while its files are unchanged
+
+
+def _pack_signature(root: str) -> tuple:
+    """What a pack's answer depends on, read again on every call: every file of the checkout's scripts/ folder (the
+    resolver and the modules it imports from there), of packs/, and every skills/<name>/SKILL.md, each path with its inode,
+    size, mtime and ctime in nanoseconds. A write to any of them changes its ctime (which no tool sets back), so a changed
+    file never keeps the old answer; a file added or removed changes the list."""
+    found = []
+    paths = []
+    for folder, leaf in ((os.path.join(root, "scripts"), None), (os.path.join(root, "packs"), None),
+                         (os.path.join(root, "skills"), "SKILL.md")):
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            names = []
+        paths += [os.path.join(folder, n, leaf) if leaf else os.path.join(folder, n) for n in names]
+    for path in paths:
+        try:
+            st = os.stat(path)
+        except OSError:
+            found.append((path, None))
+            continue
+        found.append((path, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns))
+    return tuple(found)
+
+
 def resolve_pack(pack: str, root: str) -> list:
-    """The names of the skills of one pack, by scripts/select_skills.py of the workbench checkout."""
+    """The names of the skills of one pack, by scripts/select_skills.py of the workbench checkout. The answer is kept per
+    process while the files it is read from are unchanged (_pack_signature): one read of the page resolves the same packs
+    several times, and each resolution is a new interpreter. A refusal is never kept."""
+    key = (os.path.realpath(root), pack)
+    signature = _pack_signature(key[0])
+    with _PACKS_LOCK:
+        kept = _PACKS.get(key)
+    if kept is not None and kept[0] == signature:
+        return list(kept[1])
+    found = _resolve_pack_run(pack, root)
+    with _PACKS_LOCK:
+        _PACKS[key] = (signature, tuple(found))
+    return list(found)
+
+
+def _resolve_pack_run(pack: str, root: str) -> list:
+    """The resolution itself: scripts/select_skills.py run in a new interpreter."""
     try:
         done = subprocess.run([sys.executable, os.path.join(root, "scripts", "select_skills.py"), "--pack", pack],
                               capture_output=True, text=True, timeout=SELECT_TIMEOUT, check=False)

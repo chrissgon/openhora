@@ -655,7 +655,7 @@ def proof(project: str, skill: str | None = None) -> dict:
     for name in names:
         try:
             meta = skill_meta.declared(os.path.join(core.ROOT, "skills", name))
-            read = ops_models.models_read(ctx, name)
+            read = ops_models.models_read(ctx, name, keys=keys)  # the read's one Keys: each model's key asked once
             out[name] = {**_route(ctx, name, meta, keys), "pairs": read["pairs"], "recommended": read["recommended"]}
         except (skill_meta.SkillError, lab.LabError, OSError, KeyError) as e:
             raise core.OpsError(f"the proof of {name} cannot be read: {e}", 1) from None
