@@ -1058,8 +1058,12 @@
 .wb-blk-dcd-plain { flex: none; height: 28px; box-sizing: border-box; padding: 0 10px; font-size: 12px; }
 .wb-blk-dcd-sec { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .wb-blk-dcd-exact { margin: 0; font-family: var(--wb-font-mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--pui-text); }
-.wb-blk-dcd-text { margin: 0; overflow-wrap: anywhere; }
+.wb-blk-dcd-text { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .wb-blk-dcd-text.is-plain { font-family: var(--wb-font-mono); font-size: 12.5px; white-space: pre-wrap; }
+.wb-blk-dcd-md > .wb-md { white-space: pre-line; }
+.wb-blk-dcd-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.wb-blk-dcd-rows > li { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.wb-blk-dcd-rows-foot { overflow-wrap: anywhere; }
 .wb-blk-dcd-line { margin: 0; font-size: 13px; line-height: 1.5; color: var(--pui-text-muted); overflow-wrap: anywhere; }
 .wb-blk-dcd-actions { align-items: center; flex-wrap: wrap; }
 .wb-blk-dcd-actions > .pui-btn { gap: 6px; }
