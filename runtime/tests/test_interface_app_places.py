@@ -20,6 +20,7 @@ import json
 import re
 from pathlib import Path
 
+from test_interface_app_drawer import PRESS
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
 FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
@@ -718,11 +719,6 @@ t.escape(t.panel());
 out.answer = t.m.escape({ step: "drawer" });
 await settle();
 out.shellTook = t.nav.slice();
-// an Escape the shell does not take (a field kept it): the panel closed, so the mount sends the route to its parent
-t.redraw();
-t.escape(t.panel());
-await settle();
-out.fieldKept = t.nav.slice();
 // Back to Archive by Escape is the mount's whole step
 t.nav.length = 0;
 t.go(R.objectHash(PID, "archive", "sources"));
@@ -738,7 +734,6 @@ out.backNav = t.nav.slice();
 """)
     assert out["close"] == [["close"]], "Close goes to the route's parent"
     assert out["answer"] is False and out["shellTook"] == [], "a close by Escape is left to the shell, never done twice"
-    assert out["fieldKept"] == [["close"]]
     assert out["backAnswer"] is True and out["backNav"] == [["go", f"#/p/{PID}/object/archive/sources"]], "Escape on a source goes back to the Archive"
 
 
@@ -755,3 +750,31 @@ out.reads = calls.filter((c) => c[0] === "sources").map((c) => c[1]);
 """, OTHER=other)
     assert out["inSheet"], "on the phone the panel stands in the shell's bottom sheet"
     assert out["reads"] == [PID, other], "another project's route reads that project's sources"
+
+
+
+@needs_node
+def test_a_field_with_typed_text_keeps_escape_and_the_panel_stays(tmp_path):
+    """B2: in the reminders panel a field holding typed text keeps Escape (the plan's section 2.3): the press stops at the panel, so the panel neither
+    closes nor sends the route anywhere, later or now (no close after the shell left the press alone); an empty field lets the panel close."""
+    out = mount_run(tmp_path, PRESS + r"""
+const t = setup(R.objectHash(PID, "reminders", "project"));
+await settle(); t.redraw();
+buttons(t.panel(), "New reminder")[0].click();
+await settle(); t.redraw();
+const panel = t.panel();
+const field = all(panel).find((n) => n.tagName === "TEXTAREA");
+field.value = "Call the printer about the flyers";
+const typed = pressKey(field, "Escape");
+await settle();
+out.typed = { reached: typed.reached, nav: t.nav.slice(), shown: t.panel() === panel, value: field.value };
+field.value = "";
+const empty = pressKey(field, "Escape");
+out.answer = t.m.escape({ step: "drawer" });
+await settle();
+out.empty = { reached: empty.reached, nav: t.nav.slice() };
+""")
+    assert out["typed"] == {"reached": False, "nav": [], "shown": True, "value": "Call the printer about the flyers"}, \
+        "a typed field keeps Escape: the panel stays with the text and the route stays"
+    assert out["empty"]["reached"] is True and out["answer"] is False and out["empty"]["nav"] == [], \
+        "an empty field lets Escape close the panel, and its close is the shell's (this mount's escape answers false)"

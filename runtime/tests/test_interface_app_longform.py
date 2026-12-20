@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 
 import standin_tree as st
+from test_interface_app_drawer import PRESS
 from test_interface_blocks import INTERFACE, needs_node, run_node
 from test_ops_flows import ops, world  # noqa: F401  (the stand-in tree's fixture, for the routines' real answers)
 from test_ops_routines import make
@@ -519,3 +520,27 @@ console.log(JSON.stringify({ failed, reads: sent("attachments").length, now: tex
 """)
     assert "The store could not be read." in out["failed"] and out["reads"] == 2
     assert "price-list.pdf" in out["now"]
+
+
+
+@needs_node
+def test_typed_instructions_keep_escape_and_the_panel_stays_open(tmp_path):
+    """B2: the instructions' field holding typed text keeps Escape (the plan's section 2.3): the press stops at the panel, which neither closes nor sends
+    the route to the building, and the text stays; with the field empty, Escape closes the panel and the route once."""
+    script = PRESS + HARNESS.replace("@STATE@", json.dumps(state_of(tmp_path, "instructions"))).replace("@MOUNT@", MOUNT.as_uri())
+    out = run_node(tmp_path, script + r"""
+const p = panel();
+const area = p.querySelector("textarea");
+type(area, "Write in plain English. Never use jargon.");
+const typed = pressKey(area, "Escape");
+await settle();
+const kept = { reached: typed.reached, closes: closes.slice(), shown: panel() === p && !frame.overlay.hidden, text: area.value };
+area.value = "";
+const empty = pressKey(area, "Escape");
+const taken = m.escape({ step: "drawer", kind: "drawer" });
+await settle();
+console.log(JSON.stringify({ kept, empty: { reached: empty.reached, taken, closes: closes.length } }));
+""")
+    assert out["kept"] == {"reached": False, "closes": [], "shown": True, "text": "Write in plain English. Never use jargon."}, \
+        "typed instructions keep Escape: the panel and the text stay"
+    assert out["empty"] == {"reached": True, "taken": True, "closes": 1}, "an empty field lets Escape close the panel and the route once"

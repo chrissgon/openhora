@@ -15,6 +15,7 @@ import { createScreen } from "../../screens/setup_guide.js";
 import { guideOf, linkHash } from "../models/guide.js";
 import { stepsOf } from "../models/tour.js";
 import { startTour } from "./tour.js";
+import { keepFieldEscape } from "./detail.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -100,6 +101,7 @@ export function mount(first) {
   const screen = frame ? createScreen({ frame, handlers }) : null;
   // Escape in the guide is closed by the block (its own `onClose`): this press closes nothing more in the shell
   if (screen) {
+    keepFieldEscape(screen.guide.el);   // a focused field with typed text keeps Escape: the press stops before the guide closes
     screen.guide.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => { if (event.key === "Escape") event.preventDefault(); });
   }
 

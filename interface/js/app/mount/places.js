@@ -18,8 +18,8 @@
 // (the client's `onWrite`, which the shell registers). A read is held while its panel shows it and let go when it no longer does (one read per resource).
 //
 // Close and Escape: a panel's Close goes to the route's parent (`ctx.close`). Escape inside a panel reaches the panel first and the shell's key handler
-// after it, and both would close: so a close or a Back that an Escape caused is left to the shell's Escape (this mount's `escape` answers it), and done
-// here only when the shell did not take that Escape (a field kept it).
+// after it, and both would close: so a close or a Back that an Escape caused is left to the shell's Escape (this mount's `escape` answers it). A focused
+// field that holds typed text keeps Escape: the press stops at the panel before the panel sees it (`keepFieldEscape`), and nothing closes.
 
 import { createScreen as createChannelScreen } from "../../screens/channel_panel.js";
 import { createScreen as createArchiveScreen } from "../../screens/archive_panel.js";
@@ -29,6 +29,7 @@ import { shows } from "../../screens/frame.js";
 import { newSourceView, PICKERS } from "../../blocks/place-new-source.js";
 import { controlHash, objectHash } from "../routes.js";
 import * as M from "../models/places.js";
+import { keepFieldEscape } from "./detail.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -193,12 +194,12 @@ export function mount(first) {
     escaping = true;
     pending = false;
     handled = false;
+    // the shell answers this press (`escape` below) in its own turn; a press it leaves alone closes nothing here either (a field that keeps Escape
+    // never reaches the panel: `keepFieldEscape`)
     setTimeout(() => {
-      const wait = pending;
       escaping = false;
       pending = false;
       handled = false;
-      if (wait && !disposed) ctx.close();     // the shell left this Escape alone (a field kept it): the panel closed, so the route follows
     }, 0);
   }
   if (frame) frame.el.addEventListener("keydown", onKeyCapture, true);
@@ -223,6 +224,7 @@ export function mount(first) {
       onOpenHolders: () => ctx.go(controlHash(/** @type {string} */ (project), "connections")),
       onOpenConnections: () => ctx.go(controlHash(/** @type {string} */ (project), "connections")),
     } });
+    keepFieldEscape(screen.panel.el);   // a field with typed text keeps Escape: the panel does not close on it
     let last = "";
     return {
       kind: "channel",
@@ -304,6 +306,7 @@ export function mount(first) {
       onUndo: () => { if (removedNow) restore(removedNow); },
       onRetry: () => { R.sources().reload(); },
     } });
+    keepFieldEscape(screen.panel.el);   // a field with typed text keeps Escape: the panel does not close on it
 
     /** The picker's provider and the folder it lists, for the reads. */
     const provider = () => (place && place !== "computer" ? M.PROVIDERS[place] : null);
@@ -645,6 +648,7 @@ export function mount(first) {
       onClose: closed,
       onBack: () => { goBack(objectHash(/** @type {string} */ (project), "archive", "sources")); },
     } });
+    keepFieldEscape(screen.panel.el);   // a field with typed text keeps Escape: the panel does not close on it
 
     function draw() {
       if (disposed || !shown || shown.kind !== "source") return;
@@ -751,6 +755,7 @@ export function mount(first) {
       },
       onRetry: () => { R.reminders().reload(); R.recipients().reload(); },
     } });
+    keepFieldEscape(screen.panel.el);   // a field with typed text keeps Escape: the panel does not close on it
 
     // the recipients the form was last given: when the read answers (or changes) the form is given again
     let recipientsDrawn = "";

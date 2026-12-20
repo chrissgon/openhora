@@ -200,7 +200,8 @@ def test_the_profile_binds_the_hashes_of_the_answer_it_drew(tmp_path):
     assert profile["proposal"]["by"] == PROFILE["proposal"]["by"].split(":", 1)[-1]
     assert planning["profile"] == {"base": PROFILE["sha256"], "proposal": PROFILE["proposal"]["sha256"]}
     absent = o["absent"]
-    assert absent["drawer"]["profile"]["profile"] == {"text": "TEMPLATE TEXT"} and absent["profile"] == {"base": "none", "proposal": None}, \
+    assert profile["base"] == PROFILE["sha256"], "the section's data carries the hash that guards its text: the field keeps it with the text it shows"
+    assert absent["drawer"]["profile"]["profile"] == {"text": "TEMPLATE TEXT", "base": "none"} and absent["profile"] == {"base": "none", "proposal": None}, \
         "a profile not written yet starts from the template and saves over the base `none`"
     missing = o["missing"]
     assert missing["drawer"]["profile"]["profile"] == {"text": "", "error": NOT_AVAILABLE} and missing["profile"] is None, \
@@ -345,12 +346,40 @@ const out = {};
 """
 
 
+# One key pressed in a fake element as a browser sends it, for the Escape rule of a focused field (the plan's section 2.3): the kit's fake document keeps
+# no capture flag and sends no event, so this records which listeners were added for the capture phase (it must run before the elements are made) and
+# `pressKey(target, key, after)` runs the capture phase down the parents, the target, then the bubble phase up, each node's listeners in their order; a
+# `stopPropagation` stops the press after the node it was called on, and `after` (the shell's window listener) hears a press that got through.
+PRESS = r"""
+import { FakeNode as PressNode } from "@FAKE@";
+const CAPTURED = new WeakMap();
+const addListener = PressNode.prototype.addEventListener;
+PressNode.prototype.addEventListener = function (type, fn, options) {
+  addListener.call(this, type, fn);
+  if (options === true || (options && options.capture)) { if (!CAPTURED.has(this)) CAPTURED.set(this, new Set()); CAPTURED.get(this).add(fn); }
+};
+function pressKey(target, key, after) {
+  let stopped = false;
+  let prevented = false;
+  const event = { key, target, isComposing: false, get defaultPrevented() { return prevented; }, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } };
+  const path = [];
+  for (let at = target; at; at = at.parent) path.push(at);
+  const captures = (node, fn) => CAPTURED.has(node) && CAPTURED.get(node).has(fn);
+  const run = (node, phase) => { for (const fn of (node.listeners.keydown || []).slice()) if (phase === "target" || captures(node, fn) === (phase === "capture")) fn(event); };
+  const steps = [...path.slice(1).reverse().map((node) => [node, "capture"]), [target, "target"], ...path.slice(1).map((node) => [node, "bubble"])];
+  for (const [node, phase] of steps) { run(node, phase); if (stopped) return { reached: false, prevented }; }
+  if (after) after(event);
+  return { reached: true, prevented };
+}
+"""
+
+
 def drive(tmp_path: Path, body: str, *, agent: str = PLANNING, answers: dict | None = None, plant: str = "null", cannot: list | None = None,
-          gaps: dict | None = None) -> dict:
+          gaps: dict | None = None, setup: str = "") -> dict:
     """Mount the drawer of `agent` over the fake client and run `body`, which fills `out`; `plant` is a JavaScript function (api, answers) => client;
-    `gaps`, the answers of the routes the service does not have yet (none: the client has no function for them)."""
+    `gaps`, the answers of the routes the service does not have yet (none: the client has no function for them); `setup`, code run before the mount."""
     consts = {"DATA": answers or data(), "PID": PID, "AGENT": agent, "WRITES": WRITES, "CANNOT": cannot or [], "GAPS": gaps}
-    head = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in consts.items()) + f"const PLANT = {plant};\n"
+    head = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in consts.items()) + f"const PLANT = {plant};\n" + setup
     script = HARNESS.replace('import * as routes from "@JS@/app/routes.js";\n', 'import * as routes from "@JS@/app/routes.js";\n' + head, 1)
     return run_node(tmp_path, script + body + "\nconsole.log(JSON.stringify(out));\n")
 
@@ -572,3 +601,55 @@ await settle();
 out.text = body().textContent;
 """, agent=agent, answers=data(agents=with_agent(agent, mode=top)), plant=plant)
     assert refused in o["text"], "the refusal is said under the mode's line, in the service's words"
+
+
+
+@needs_node
+def test_a_field_with_typed_text_keeps_escape_and_an_empty_one_lets_the_drawer_close(tmp_path):
+    """B2: the chat's composer holding typed text keeps Escape (layers.keepsEscape, the plan's section 2.3): the drawer stays open, the draft stays and the
+    shell is not told; with the composer empty, Escape closes the drawer and is marked used, so the shell closes no second layer."""
+    o = drive(tmp_path, r"""
+await tab("Chat");
+const field = drawer().querySelector(".wb-blk-agd-composer").querySelector("textarea");
+const shell = [];
+field.value = "A message not sent yet";
+(field.listeners.input || []).forEach((fn) => fn({}));
+out.typed = pressKey(field, "Escape", (e) => shell.push(e.defaultPrevented));
+out.typedGone = gone.slice();
+out.draft = field.value;
+out.open = Boolean(drawer());
+field.value = "";
+out.empty = pressKey(field, "Escape", (e) => shell.push(e.defaultPrevented));
+out.emptyGone = gone.slice();
+out.shell = shell;
+""", setup=PRESS)
+    assert o["typed"] == {"reached": False, "prevented": False} and o["typedGone"] == [], "a typed draft keeps Escape: nothing closes"
+    assert o["draft"] == "A message not sent yet" and o["open"] is True, "the draft stays in the composer and the drawer stays open"
+    assert o["empty"]["reached"] is True and o["emptyGone"] == ["close"], "an empty composer lets Escape close the drawer"
+    assert o["shell"] == [True], "the drawer's own close marks the press used: the shell closes no second layer"
+
+
+@needs_node
+def test_a_failed_say_job_with_a_numeric_id_is_followed_and_puts_the_line_back_as_not_sent(tmp_path):
+    """B4: the service gives a job's id as a number (`{job: 7}`); the drawer follows it as the feed does, and a job that ends failed puts the line back
+    among the unsent ones, drawn as "not sent"."""
+    plant = r"""(api) => {
+  api.pollJob = (id) => { calls.push(["pollJob", id]); return Promise.resolve({ job: id, state: "failed", error: { message: "The model call failed." } }); };
+  return { ...api, say: (...args) => { calls.push(["say", ...args]); return Promise.resolve({ job: 7, state: "running" }); } };
+}"""
+    o = drive(tmp_path, r"""
+await tab("Chat");
+const field = drawer().querySelector(".wb-blk-agd-composer").querySelector("textarea");
+field.value = "Please check the pricing page.";
+(field.listeners.input || []).forEach((fn) => fn({}));
+drawer().querySelector(".wb-blk-agd-composer").querySelector("button").click();
+await settle();
+mounted.update(ctx());
+await settle();
+out.polls = calls.filter((c) => c[0] === "pollJob");
+out.left = field.value;
+out.text = body().textContent;
+""", agent=OTHER, plant=plant)
+    assert o["polls"] == [["pollJob", "7"]], "the numeric job id is followed, as text"
+    assert o["left"] == "", "the composer was cleared when the service took the line"
+    assert "Please check the pricing page." in o["text"] and "not sent" in o["text"], "the failed job puts the line back, drawn as not sent"
