@@ -336,6 +336,35 @@ def test_its_section_of_the_stylesheet_is_present_in_its_namespace_with_tokens_o
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(|\.wb-blk", line), line
 
 
+
+SYSTEM_WRAP = COMMON + r"""
+const s = createScreen({ layout: "desk", backdrop, handlers: {}, agentLook });
+const long = "/opt/homebrew/opt/python@3.15/bin/python3 cannot read the secret store; ghcr.io/example/openhora-eval@sha256:" + "b".repeat(64);
+s.set({ connections: { ...CONNECTIONS, system: { ...CONNECTIONS.system, image: { word: "present", tone: "success", note: long },
+  verdicts: { word: "3 not ok", tone: "error", note: long } } } });
+const dl = sectionOf(s.panel.el, "System").querySelector("dl");
+const values = dl.children.filter((n) => n.tagName === "DD").map((dd) => ({ kids: dd.children.map((c) => c.attrs ? c.attrs.class || "" : "#text"), text: text(dd) }));
+console.log(JSON.stringify({ values }));
+"""
+
+
+@needs_node
+def test_the_systems_long_notes_wrap_in_their_cell_so_the_drawer_never_scrolls_sideways(tmp_path):
+    """F2 of the review: an eval image's digest and the start verdicts' sentences were muted spans under the value cell's nowrap, so the drawer body scrolled
+    sideways (2018 px of content in a 687 px drawer). Board s20-c draws the tab with no horizontal scroll: the status is the screen's own wrapping span."""
+    values = node(tmp_path, SYSTEM_WRAP)["values"]
+    image, verdicts = values[0], values[2]
+    for v in (image, verdicts):
+        assert v["kids"] == ["wb-scr-20-status"], "the badge and its note are one span of the screen's own, the cell's only child"
+        assert "cannot read the secret store" in v["text"] and v["text"].endswith("b" * 64), "the whole note is drawn, never cut"
+    css = CSS.read_text(encoding="utf-8")
+    found = re.findall(r"(?m)^\.wb-scr-20-status \{ (.*) \}$", css)
+    assert len(found) == 1, "one rule for the status span"
+    decl = {k.strip(): v.strip() for k, v in (d.split(":", 1) for d in found[0].split(";") if d.strip())}
+    assert decl.get("white-space") == "normal", "the span wraps inside a value cell whose own rule is nowrap"
+    assert decl.get("overflow-wrap") == "anywhere", "a digest or a path with no space breaks inside the cell"
+
+
 # --- hosted in the live page's frame (decision D-2 of the interface plan, package H-2) ------------------------------------------
 
 
