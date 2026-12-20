@@ -342,7 +342,7 @@ function setup(hash, { phone = false, can = () => true } = {}) {
   const reads = createReads({ api });
   const ctx = { route: R.parse(hash), layout: phone ? "phone" : "desk", reads, api, prefs: {}, service: { state: "ready", command: null, message: null },
     chrome: null, panel: null, projects: [], address: "", frame, handlers: {}, agentLook: undefined,
-    go: (h) => nav.push(["go", h]), replace: (h) => nav.push(["replace", h]), close: () => nav.push(["close"]), reload: () => {}, can: (op) => can(op) };
+    go: (h) => nav.push(["go", h]), replace: (h) => nav.push(["replace", h]), close: (to) => nav.push(to === undefined ? ["close"] : ["close", to]), reload: () => {}, can: (op) => can(op) };
   const m = mount(ctx);
   const capture = (frame.el.listeners.keydown || []).slice(before);
   const panel = () => (phone ? (frame.shell.sheet.content() || {}).el || null : frame.overlay.children[0] || null);
@@ -557,8 +557,9 @@ out.writes = calls.filter((c) => !["sources", "projects", "sourceVersions", "wha
     assert out["uploaded"] and out["saved"]
     assert out["versions"] and out["leaves"], "every version (G-29) and what never leaves (G-10)"
     assert out["opened"] == [["sourceVersionFile", PID, SID, VERSIONS["versions"][0]["version"]]], "Open reads that version's original file"
-    assert out["backNav"] == ["go", f"#/p/{PID}/object/archive/sources"]
-    assert out["removeNav"] == ["go", f"#/p/{PID}/object/archive/sources"] and out["removedLine"] and out["undone"], \
+    assert out["backNav"] == ["close", f"#/p/{PID}/object/archive/sources"], \
+        "Back to Archive goes back by the close rule, never a pushed entry the browser's Back would reopen the source from (B8)"
+    assert out["removeNav"] == ["close", f"#/p/{PID}/object/archive/sources"] and out["removedLine"] and out["undone"], \
         "Remove from Archive, then the Archive with its line; Undo restores it"
     assert out["checked"]
     assert out["writes"] == [
@@ -734,7 +735,7 @@ out.backNav = t.nav.slice();
 """)
     assert out["close"] == [["close"]], "Close goes to the route's parent"
     assert out["answer"] is False and out["shellTook"] == [], "a close by Escape is left to the shell, never done twice"
-    assert out["backAnswer"] is True and out["backNav"] == [["go", f"#/p/{PID}/object/archive/sources"]], "Escape on a source goes back to the Archive"
+    assert out["backAnswer"] is True and out["backNav"] == [["close", f"#/p/{PID}/object/archive/sources"]], "Escape on a source goes back to the Archive"
 
 
 @needs_node

@@ -23,8 +23,9 @@ import {
  * @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} AgentLook  called with the agent's id, unchanged
  * @typedef {{
  *   state?: "ready" | "loading", open?: boolean, tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[],
- *   projects: Project[], chosen?: string | null, counters?: Counters, selected?: string | null,
+ *   projects: Project[], chosen?: string | null, counters?: Counters | null, selected?: string | null,
  * }} ListModel
+ * `counters: null` says no project is chosen yet (the city before any building was opened): the counters are drawn empty, not loading.
  */
 
 /** The states a status square draws in a colour of its own; the others are the muted square. */
@@ -331,11 +332,12 @@ export function createLeftList(handlers, layout = {}) {
     if (loading) card.setAttribute("aria-busy", "true"); else card.removeAttribute("aria-busy");
 
     for (const c of COUNTERS) {
+      const none = !loading && model.counters === null;
       const count = loading || !model.counters ? null : model.counters[/** @type {"rooms" | "agents" | "working"} */ (c.key)];
-      const word = counterName(/** @type {"rooms" | "agents" | "working"} */ (c.key), count);
+      const word = counterName(/** @type {"rooms" | "agents" | "working"} */ (c.key), count, !none);
       counters[c.key].button.setAttribute("aria-label", word);
       counters[c.key].button.setAttribute("title", word);
-      counters[c.key].fig.textContent = count === null || count === undefined ? "..." : String(count);
+      counters[c.key].fig.textContent = none ? "-" : count === null || count === undefined ? "..." : String(count);
     }
     for (const [key] of TABS) {
       tabs[key].setAttribute("aria-selected", String(key === tab));

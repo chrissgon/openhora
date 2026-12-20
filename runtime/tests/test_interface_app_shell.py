@@ -403,6 +403,124 @@ console.log(JSON.stringify({ afterTab, hash: win.location.hash, overlay: app.sta
     assert out["hash"] == f"#/p/{PID}/inbox" and out["overlay"] == "inbox", "the inbox icon opens the inbox over the building"
 
 
+@needs_node
+def test_the_rows_decision_count_opens_that_agents_oldest_decision_as_a_card(tmp_path):
+    agents = fixture("agents")["agents"]
+    area = next(a["name"] for a in agents if a["name"] != "planning")
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+const AREA = """ + json.dumps(area) + r""";
+// two decisions of the area agent, the newer with the lower id, and one of the reception's
+ANSWERS.pending = { pending: [
+  { id: 6, kind: "effect", title: "newer", created_at: "2026-10-02T09:00:00Z", agent: AREA, actions: ["approved", "rejected"] },
+  { id: 7, kind: "effect", title: "older", created_at: "2026-10-01T09:00:00Z", agent: AREA, actions: ["approved", "rejected"] },
+  { id: 1, kind: "plan", title: "reception's", created_at: "2026-09-30T09:00:00Z", agent: null, actions: ["approved", "rejected"] },
+] };
+app.start();
+await settle();
+const badges = all(root, ".wb-scr-list .wb-blk-ll-trail");
+const row = badges.map((b) => b.parent).find((r) => (r.attrs["aria-label"] || "").toLowerCase().startsWith(AREA));
+const badge = row.querySelector(".pui-badge");
+(row.listeners.click || []).forEach((fn) => fn({ target: badge }));
+await settle();
+const card = win.location.hash;
+console.log(JSON.stringify({ count: badge.textContent, card, overlay: app.state().overlay, P: START.slice(4) }));
+""")
+    assert out["count"] == "2"
+    assert out["card"] == routes_card(out["P"], 7) and out["overlay"] == "card", \
+        "the count on an agent's row opens the card of that agent's oldest open decision (FLOW-4 step 6), not its drawer (B6)"
+
+
+def routes_card(project: str, decision: int) -> str:
+    return f"#/p/{project}/card/{decision}"
+
+
+@needs_node
+def test_back_to_an_opener_goes_back_by_the_close_rule_so_the_browsers_back_never_reopens_it(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+// the Archive's and the source panel's reads, answered empty (the panels' own tests draw them)
+for (const name of ["sources", "sourceVersions", "whatLeaves", "sourceConnections"]) api[name] = async () => (name === "sources" ? { sources: [], removed: [] } : {});
+app.start();
+await settle();
+const P = START.slice(4);
+const archive = routes.objectHash(P, "archive", "sources");
+app.go(archive);
+await settle();
+app.go(routes.objectHash(P, "source", "guide"));
+await settle();
+const before = { index, length: entries.length };
+app.close(archive);         // the source panel's "Back to Archive" (mount/places.js)
+await settle();
+const back = { hash: win.location.hash, index, length: entries.length };
+console.log(JSON.stringify({ before, back, archive }));
+""")
+    assert out["back"] == {"hash": out["archive"], "index": out["before"]["index"] - 1, "length": out["before"]["length"]}, \
+        "the entry before is the Archive: Back to Archive is the browser's Back, so its Back never reopens the source (B8)"
+
+
+@needs_node
+def test_a_frame_taken_away_takes_its_document_listeners_with_it(tmp_path):
+    out = node(tmp_path, prelude("#/") + r"""
+// every listener put on the document, with the signal it was given: a live one is one whose signal is not aborted
+const added = [];
+const put = document.addEventListener.bind(document);
+document.addEventListener = (type, fn, options) => { added.push({ type, signal: options && options.signal }); return put(type, fn, options); };
+const live = () => added.filter((a) => a.type === "click" && !(a.signal && a.signal.aborted)).length;
+app.start();
+await settle();
+const P = START === "#/" ? ANSWERS.projects.projects[0].id : null;
+const first = live();
+const counts = [];
+for (let i = 0; i < 4; i++) {
+  app.go(routes.buildingHash(P));
+  await settle();
+  app.go(routes.controlHash(P, "costs"));    // the Costs tab's Dates field puts one more on the document
+  await settle();
+  app.go(routes.buildingHash(P));
+  await settle();
+  app.go(routes.cityHash());
+  await settle();
+  counts.push(live());
+}
+console.log(JSON.stringify({ first, counts, base: app.state().base }));
+""")
+    assert out["base"] == "city"
+    assert out["counts"] == [out["first"]] * 4, \
+        "going between the city, a building and its control room leaves no listener of a frame or a field that was taken away (B3)"
+
+
+@needs_node
+def test_the_city_shows_the_project_last_chosen_and_the_counters_are_empty_before_any(tmp_path):
+    out = node(tmp_path, prelude("#/") + r"""
+// a second accepted project, so the city holds the agents of more than the one chosen
+const second = { ...structuredClone(ANSWERS.projects.projects[0]), id: "1".repeat(12), name: "second" };
+ANSWERS.projects.projects.push(second);
+const P = ANSWERS.projects.projects[0].id;
+const figs = () => all(root, ".wb-scr-list .wb-blk-ll-counter").map((c) => [c.attrs["aria-label"], c.children[1].textContent]);
+const look = () => { const list = app.state().chrome.list; return { chosen: list.chosen, counters: list.counters, figs: figs(),
+  areas: Object.fromEntries(list.projects.map((p) => [p.id, (p.areas || []).length])) }; };
+app.start();
+await settle();
+const fresh = look();
+app.go(routes.buildingHash(P));
+await settle();
+const building = look();
+app.go(routes.cityHash());
+await settle();
+const back = look();
+console.log(JSON.stringify({ fresh, building, back, P, Q: second.id }));
+""")
+    P, Q = out["P"], out["Q"]
+    fresh, building, back = out["fresh"], out["building"], out["back"]
+    assert fresh["chosen"] is None and fresh["counters"] is None, "no project chosen yet in this page's life"
+    assert [fig for _, fig in fresh["figs"]] == ["-", "-", "-"] and all(label.endswith("no project chosen") for label, _ in fresh["figs"]), \
+        "before any project is chosen the counters are empty, never the loading '...' (decisions REQ-45)"
+    assert fresh["areas"][P] > 0 and fresh["areas"][Q] > 0, "the city's agents reads of every accepted project reach the list's groups (F1)"
+    assert building["chosen"] == P and all(isinstance(v, int) for v in building["counters"].values())
+    assert back["chosen"] == P and back["counters"] == building["counters"], \
+        "back on the city, the counters and the list's group show the project last chosen (F1)"
+    assert [fig for _, fig in back["figs"]] == [str(building["counters"][k]) for k in ("rooms", "agents", "working")]
+
+
 # --- the entry gate's mount ----------------------------------------------------------------------------------------------------------------------
 
 

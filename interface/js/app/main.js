@@ -5,7 +5,8 @@
 // (the bottom panel's feed, the settings popover, the tour, the pairing dialog). Which mount draws what is the registry's (`mount/index.js`); what the
 // page reads is the read cache's (`reads.js`), kept current by the watcher (`watch.js`, through the cache) and by every write the page sends.
 // The shell owns the frame's chrome: the top bar, the left list, the follow bar, the agent rail and the toasts are drawn from `models/chrome.js` over the
-// project list, the route's project's status, agents and costs and every project's pending decisions, and their handlers open routes, keep the
+// project list, the chosen project's status, agents and costs (the route's, or on the city the one last chosen in this page's life), the agents of
+// the other projects the city holds, and every project's pending decisions, and their handlers open routes, keep the
 // preferences and keep the list's tab, search and filters, the request followed and the toasts closed, in memory for the session (agents ASSUMPTION-6).
 // It works out the state the service lets the base draw (section 3.5: loading, unreachable, not accepted with the accept command, an unknown project,
 // empty) and gives it to the base's mount; a 401 takes the page back to the entry gate with the refusal sentence.
@@ -22,7 +23,8 @@ import * as realPrefs from "./prefs.js";
 import { createReads } from "./reads.js";
 import * as routes from "./routes.js";
 import { agentLook } from "./world.js";
-import { agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, nextRequest, placeHash, trackedRequest } from "./models/chrome.js";
+import { PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, nextRequest, placeHash, trackedRequest } from "./models/chrome.js";
+import { openRows } from "./models/card.js";
 import { BASES, ENTRY, OVERLAYS, PARTS, baseKey, besideDrawer, overlayKey } from "./mount/index.js";
 import { REFUSED } from "./mount/entry.js";
 
@@ -214,6 +216,8 @@ export function createApp(env) {
   const memory = {
     tab: /** @type {"rooms" | "places"} */ ("rooms"), query: "", stateFilters: /** @type {string[]} */ ([]), projectFilters: /** @type {string[]} */ ([]),
     open: true, follow: /** @type {number | null} */ (null), baseline: /** @type {string[] | null} */ (null), closed: new Set(/** @type {string[]} */ ([])),
+    // the project last chosen in this page's life (decisions REQ-45): the city's counters and list group show it; null before any is chosen
+    last: /** @type {string | null} */ (null),
   };
 
   // --- routes ------------------------------------------------------------------------------------------------------------------------------------
@@ -244,9 +248,12 @@ export function createApp(env) {
     else replace(how.hash);
   }
 
-  /** Close the open overlay (or the audit screen, the editor, the building) to its parent route. */
-  function close() {
-    const parent = routes.parentHash(route);
+  /**
+   * Close the open overlay (or the audit screen, the editor, the building) to its parent route, or to `to` when the layer goes back to the one that
+   * opened it (a panel's "Back to <opener>"), by the same rule. @param {unknown} [to]
+   */
+  function close(to) {
+    const parent = typeof to === "string" ? routes.canonical(to) : routes.parentHash(route);
     if (parent !== null) closeTo(parent);
   }
 
@@ -335,7 +342,7 @@ export function createApp(env) {
       onClear: () => { memory.query = ""; memory.stateFilters = []; memory.projectFilters = []; schedule(); },
       onProject: (id) => go(routes.buildingHash(id)),
       onAgent: (name) => openAgentRow(name),
-      onDecision: (name) => openAgentRow(name),
+      onDecision: (name) => openRowDecision(name),
       onPlace: (id, key) => { const hash = placeHash(id, key); if (hash) go(hash); },
       onToggleList: () => { memory.open = !memory.open; schedule(); },
     },
@@ -382,6 +389,24 @@ export function createApp(env) {
     if (hash) go(hash);
   }
 
+  /**
+   * A list row's decision count (FLOW-4 step 6, Q-25): the card of that agent's oldest open decision in the chosen project; its drawer when the pending
+   * decisions hold none of it (not read yet, or answered meanwhile). @param {string} name the row's name
+   */
+  function openRowDecision(name) {
+    const p = project();
+    if (!p || !chrome || !reads) return;
+    const agent = agentIdOf(chrome.list.projects, p, name);
+    const pending = reads.pending(p);
+    const rows = agent && pending && pending.loaded ? openRows(pending.value) : [];
+    const oldest = rows.find((row) => {
+      const owner = /** @type {{ agent?: unknown }} */ (row).agent;
+      return (typeof owner === "string" && owner ? owner : PLANNING) === agent;
+    });
+    if (oldest) go(routes.cardHash(p, oldest.id));
+    else openAgentRow(name);
+  }
+
   /** The follow bar's previous (-1) or next (1) request. @param {1 | -1} delta */
   function followStep(delta) {
     const handle = projectReads.handles.get("status");
@@ -419,7 +444,10 @@ export function createApp(env) {
     }
   }
 
-  /** Every project's answers as the chrome reads them: the pending decisions of each, and the route's project's status, agents and costs. */
+  /**
+   * Every project's answers as the chrome reads them: the pending decisions of each, the chosen project's status, agents and costs, and the agents of
+   * any other project a mount holds now (the city's), so that the list draws each project's rooms the page reads.
+   */
   function answers() {
     /** @type {Record<string, ProjectReads>} */
     const out = {};
@@ -436,6 +464,10 @@ export function createApp(env) {
           if (state.error && state.error.status === 412) own.notAccepted = true;
           if (state.loaded && state.value) /** @type {Record<string, unknown>} */ (own)[name] = state.value;
         }
+      } else if (typeof reads.held === "function") {
+        const agents = reads.held({ project: id, read: "agents" }, id);
+        if (agents && agents.error && agents.error.status === 412) own.notAccepted = true;
+        if (agents && agents.loaded && agents.value) own.agents = /** @type {ProjectReads["agents"]} */ (agents.value);
       }
       out[id] = own;
     }
@@ -467,14 +499,18 @@ export function createApp(env) {
     if (!reads || !projectsHandle) return;
     draws += 1;
     route = routes.parse(win.location.hash);
-    holdProject(route.project);
     const list = projectsHandle.state();
     const answer = projectsAnswerOf(list);
+    // the chosen project: the route's, or on the city the one last chosen in this page's life while the list still holds it
+    const listed = (/** @type {string | null} */ id) => Boolean(id && answer && (answer.projects || []).some((p) => p.id === id));
+    if (route.project && listed(route.project)) memory.last = route.project;
+    const chosen = route.project || (listed(memory.last) ? memory.last : null);
+    holdProject(chosen);
     const own = answers();
     if (answer && memory.baseline === null && pendingRead(answer, own)) memory.baseline = decisionKeys(answer, own);
     const baseline = memory.baseline === null ? decisionKeys(answer, own) : memory.baseline;
     chrome = chromeOf({
-      projects: answer, reads: own, chosen: route.project,
+      projects: answer, reads: own, chosen,
       memory: {
         tab: memory.tab, query: memory.query, stateFilters: memory.stateFilters, projectFilters: memory.projectFilters, open: memory.open,
         selected: route.name === "agent" ? route.agent : null, inboxOpen: route.name === "inbox", follow: memory.follow, baseline, closed: memory.closed,

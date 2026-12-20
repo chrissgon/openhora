@@ -27,9 +27,11 @@
 // keep one read per resource: the registrations made before the page's first reload (`defer()`) are read by that reload, not alone before it; and a
 // registration whose read a reload is making now waits for that read instead of asking again.
 //
-// What a failed read leaves: the last answer stays, beside the error ({status, word, message, next}). A 412 (not accepted) and a 404 (a route an
-// older service lacks, or a project it does not hold) are states the screens draw, so the reload still counts as done; a lost connection or any
-// other refusal makes it a failed reload: the watcher reads again after 10 s and nothing is rebased. No DOM, no storage, no timer of its own: the
+// What a failed read leaves: the last answer stays, beside the error ({status, word, message, next}). A refusal of the request itself (a 4xx: a 412
+// not accepted, a 404 a route an older service lacks or a project it does not hold, a 400 an agent the configuration no longer holds, a 409) is an
+// answer the screens draw, and the same request gets it again, so the reload still counts as done for it; a lost connection, a failure of the
+// service (a 5xx), a 408 or a 429 makes it a failed reload: the watcher reads again after 10 s and nothing is rebased. A 401 is the client's own (it
+// sends the page back to the token prompt). No DOM, no storage, no timer of its own: the
 // watcher is given the page's timers (`watch(...)`), and a test drives everything through a stand-in `fetch` and a clock of its own.
 
 import * as realApi from "../api.js";
@@ -227,8 +229,12 @@ function errorOf(e) {
   return { status: 0, word: "internal", message: typeof found.message === "string" ? found.message : "The read failed.", next: null };
 }
 
-/** A failed read the screens draw as a state (412 not accepted, 404 not there), not a reload that failed. @param {ReadError} error */
-const settled = (error) => error.status === 412 || error.status === 404;
+/**
+ * A failed read the screens draw as a state, not a reload that failed: a refusal of the request (a 4xx) that reading again would only repeat, so one
+ * refused read does not slow the watcher for the whole page. A 401 (the token), a 408 and a 429 (a later read may pass) are not settled.
+ * @param {ReadError} error
+ */
+const settled = (error) => error.status >= 400 && error.status < 500 && error.status !== 401 && error.status !== 408 && error.status !== 429;
 
 /** @param {unknown} a @param {unknown} b */
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -617,6 +623,17 @@ export function createReads(options = {}) {
     /** One project's entry of `GET /projects`, or null. @param {string} id */
     project(id) {
       return projects().find((p) => p.id === id) || null;
+    },
+
+    /**
+     * The state of a read some mount holds now (`key` and `args` as it registered them), without holding it: null when no mount holds it, so a parked
+     * answer is never drawn as current. The shell draws the city's agents reads into the left list this way.
+     * @param {ReadKey} key @param {...unknown} args @returns {ReadState | null}
+     */
+    held(key, ...args) {
+      const project = isObject(key) && typeof key.project === "string" && key.project ? key.project : null;
+      const entry = isObject(key) && typeof key.read === "string" ? entries.get(idOf(project, key.read, args)) : undefined;
+      return entry && entry.users > 0 ? { value: entry.value, error: entry.error, loaded: entry.loaded } : null;
     },
 
     /** The cached pending decisions of a project (the chrome's inbox and toasts), or null before they are read. @param {string} id @returns {ReadState | null} */

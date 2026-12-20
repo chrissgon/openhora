@@ -63,11 +63,13 @@ export function createTopBar(handlers) {
     open.close();
     open.opener.focus();
   });
-  // a click elsewhere closes an open popover; a static display (the gallery's cells that are drawn open) passes `outsideClose: false` so no click closes it
+  // a click elsewhere closes an open popover; a static display (the gallery's cells that are drawn open) passes `outsideClose: false` so no click closes it.
+  // `destroy` takes this listener off the document, for a frame that is taken away (the page builds a new one per base)
+  const listening = new AbortController();
   if (handlers.outsideClose !== false) document.addEventListener("click", (event) => {
     const target = /** @type {Node | null} */ (event.target);
     popovers.forEach((p) => { if (p.isOpen() && !p.area.contains(target) && !p.opener.contains(target)) p.close(); });
-  });
+  }, { signal: listening.signal });
 
   /**
    * @param {{ projects: { id: string, name: string }[], selected: string | null, credentials: import("./spend-model.js").Credential[],
@@ -86,5 +88,5 @@ export function createTopBar(handlers) {
     popovers.forEach((p) => { if (p.isOpen()) p.close(); });
   }
 
-  return { el, set, closePopovers };
+  return { el, set, closePopovers, destroy: () => listening.abort() };
 }

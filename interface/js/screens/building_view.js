@@ -277,9 +277,21 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   };
   const frameHandlers = { ...handlers, list: listHandlers };
 
+  // what each part was last drawn from: a set draws again only the parts whose model changed, so a change of the chrome (a preference, the spend, the
+  // list) neither closes an open popover nor rebuilds the world's tabs and figures under the focus
+  /** @type {Record<string, string>} */
+  const drawn = {};
+  /** @param {string} part @param {unknown} value @returns {boolean} */
+  const fresh = (part, value) => {
+    const key = JSON.stringify(value === undefined ? null : value);
+    if (drawn[part] === key) return false;
+    drawn[part] = key;
+    return true;
+  };
+
   /** @param {BuildingModel} model */
   function redraw(model) {
-    if (!model.world) return;
+    if (!model.world || !fresh("world", model.world)) return;
     for (const world of worlds) {
       const made = live.get(world);
       if (made) made.set(model.world);
@@ -296,13 +308,12 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
     el.classList.add("wb-scr-03-screen");
     /** @param {BuildingModel} model */
     const set = (model) => {
-      list = { ...model.list, open: true };
-      frame.setPhone(model.phone);
-      if (frame.follow) frame.follow.set(model.follow);
-      drawList();
-      if (frame.rail) frame.rail.set(model.rail);
-      if (frame.toasts) frame.toasts.set(model.toasts);
-      if (frame.panel) frame.panel.set(model.panel);
+      if (fresh("phone", model.phone)) frame.setPhone(model.phone);
+      if (frame.follow && fresh("follow", model.follow)) frame.follow.set(model.follow);
+      if (fresh("list", model.list)) { list = { ...model.list, open: true }; drawList(); }
+      if (frame.rail && fresh("rail", model.rail)) frame.rail.set(model.rail);
+      if (frame.toasts && fresh("toasts", model.toasts)) frame.toasts.set(model.toasts);
+      if (frame.panel && fresh("panel", model.panel)) frame.panel.set(model.panel);
       redraw(model);
     };
     return { el, set, frame };
@@ -315,23 +326,26 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
   const states = drawStates(frame, handlers);
   /** @param {BuildingModel} model */
   const set = (model) => {
-    list = { ...model.list };
     const top = frame.top;
     if (top) {
-      top.set(model.top);
-      top.closePopovers();
-      const button = model.open ? opener(top.el, model.open) : null;
-      if (button && button.getAttribute("aria-expanded") !== "true") button.click();
+      if (fresh("top", model.top)) top.set(model.top);
+      // a popover is closed or opened only by a model that names one (`open`, a board's view): the live page's model names none, so a set never
+      // closes the popover the person opened
+      if (model.open !== undefined && fresh("open", model.open)) {
+        top.closePopovers();
+        const button = model.open ? opener(top.el, model.open) : null;
+        if (button && button.getAttribute("aria-expanded") !== "true") button.click();
+      }
     }
-    if (frame.follow) {
+    if (frame.follow && fresh("follow", model.follow)) {
       frame.follow.set(model.follow);
       frame.el.classList.toggle("has-follow", Boolean(model.follow.request));   // no tracked request: the follow bar is hidden and the list and rail move up
     }
-    drawList();
-    if (frame.rail) frame.rail.set(model.rail);
-    if (frame.toasts) frame.toasts.set(model.toasts);
-    if (frame.controls) frame.controls.set(model.controls);
-    if (frame.panel) { frame.panel.set(model.panel); frame.setPanel(model.panel.view); }
+    if (fresh("list", model.list)) { list = { ...model.list }; drawList(); }
+    if (frame.rail && fresh("rail", model.rail)) frame.rail.set(model.rail);
+    if (frame.toasts && fresh("toasts", model.toasts)) frame.toasts.set(model.toasts);
+    if (frame.controls && fresh("controls", model.controls)) frame.controls.set(model.controls);
+    if (frame.panel && fresh("panel", model.panel)) { frame.panel.set(model.panel); frame.setPanel(model.panel.view); }
     redraw(model);
     states.set(model);
   };

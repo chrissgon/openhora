@@ -635,7 +635,7 @@ export function chromeOf({ projects, reads = {}, chosen = null, memory = {}, pre
   const list = {
     state: !projects || (entry && (!own || !own.agents)) ? "loading" : "ready", open: memory.open !== false, tab: memory.tab || "rooms",
     query: memory.query || "", stateFilters: [...(memory.stateFilters || [])], projectFilters: [...(memory.projectFilters || [])],
-    projects: listProjects, chosen: selected, counters: entry ? countersOf(own, accepted) : { rooms: null, agents: null, working: null },
+    projects: listProjects, chosen: selected, counters: entry ? countersOf(own, accepted) : null,
     selected: memory.selected ? shownName(memory.selected) : null,
   };
   const follow = entry ? followOf(own, memory.follow, accepted) : followOf(undefined, null);

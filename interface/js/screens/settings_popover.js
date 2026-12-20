@@ -119,10 +119,11 @@ function phoneScreen({ backdrop, frameHandlers, agentLook, onChange, pairHref, o
     show(false, true);
     frame.shell.bar.buttons.settings.focus();
   });
+  // the frame's signal takes this listener off the document with the frame (the page builds a new one per base)
   if (outsideClose) document.addEventListener("click", (event) => {
     const target = /** @type {Node | null} */ (event.target);
     if (open && !pop.contains(target) && !frame.shell.bar.buttons.settings.contains(target)) show(false, true);
-  });
+  }, { signal: frame.signal });
 
   /**
    * @param {boolean} next
