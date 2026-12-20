@@ -232,6 +232,7 @@
 /* --- SCREEN-20 Control room, Connections tab --- */
 .wb-scr-20-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
 .wb-scr-20-muted { color: var(--pui-text-muted); }
+.wb-scr-20-status { white-space: normal; overflow-wrap: anywhere; }
 .wb-scr-20-lane { min-width: 0; border-top: 1px solid var(--pui-border); }
 .wb-scr-20-pair { display: flex; justify-content: flex-start; }
 

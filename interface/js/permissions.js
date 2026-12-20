@@ -12,8 +12,8 @@
 
 /**
  * Each write function of js/api.js and the operation it sends. A function in this map has controls on the page that ask `can` first
- * (floor/cards.js, cards/plan.js, cards/plan-waits.js, floor/task-actions.js, floor/agent-tab.js, views/lobby-composer.js, views/lobby.js,
- * views/lobby-request.js). A test ties this map and EXEMPT to the write functions of api.js, so a new one cannot be added without a decision.
+ * (app/reads.js, whose `can` the mounts of app/mount/ ask; app/models/card.js; longform/lobby-captions.js, lobby-videos.js, storyboard.js).
+ * A test ties this map and EXEMPT to the write functions of api.js, so a new one cannot be added without a decision.
  */
 export const OPS = Object.freeze({
   answer: "answer",

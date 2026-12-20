@@ -109,9 +109,13 @@ function secretsSection(secrets) {
   return section("Secrets", { count: secrets.length }, box);
 }
 
-/** A status: its badge, then its muted line when it has one. @param {Status} status */
+/**
+ * A status: its badge, then its muted line when it has one. The line (an image digest, the start verdicts' sentences with their paths) wraps inside its
+ * value cell, so the drawer body never scrolls sideways (board s20-c).
+ * @param {Status} status
+ */
 function statusValue(status) {
-  return h("span", {}, badge(status.word, status.tone), status.note ? " " : null, status.note ? muted(status.note) : null);
+  return h("span", { class: "wb-scr-20-status" }, badge(status.word, status.tone), status.note ? " " : null, status.note ? muted(status.note) : null);
 }
 
 /** @param {SystemModel} system */
