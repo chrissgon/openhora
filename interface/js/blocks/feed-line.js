@@ -59,7 +59,7 @@ export function marquee(line, { agentHref, agentLook }) {
   const el = h("span", { class: "wb-blk-marquee", role: "group", "aria-label": marqueeName(line) }, h("span", { class: "wb-blk-t-muted", text: line.time }), " ");
   if (line.agent && line.kind !== "summary") {
     el.append(feedAvatar(line.agent, line.state || "loading", { agentLook, id: line.agentId, small: true }), " ",
-      h("a", { class: "wb-blk-name-link", href: agentHref(line.agent) }, h("strong", { text: line.agent })), " ",
+      h("a", { class: "wb-blk-name-link", href: agentHref(line.agentId || line.agent) }, h("strong", { text: line.agent })), " ",
       h("span", { class: "wb-blk-t-muted", text: line.area || "" }), ` · ${line.text}`);
   } else {
     el.append(line.text);

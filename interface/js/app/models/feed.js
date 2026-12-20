@@ -13,6 +13,7 @@
 
 import { cardHash, chainHash, dayHash, requestHash, taskHash, teamHash, timelapseHash } from "../routes.js";
 import { NEWER, clockTime, missingRoute } from "./day.js";
+import { shownName } from "./chrome.js";
 
 /**
  * @typedef {import("../../blocks/feed.js").FeedModel} FeedModel
@@ -162,7 +163,7 @@ export function lineOf(l, { offset, agents, day }) {
   let ref = {};
   if (kind === "doing") { text = [stepWord(l.step), l.target ? String(l.target) : ""].filter(Boolean).join(" "); }
   else if (kind === "decision") {
-    const event = l.resolving_agent ? `${l.event} by ${l.resolving_agent}` : String(l.event);
+    const event = l.resolving_agent ? `${l.event} by ${shownName(String(l.resolving_agent))}` : String(l.event);
     text = [event, l.decision_kind ? String(l.decision_kind) : "", title].filter(Boolean).join(" · ");
     ref = { decision: typeof l.pending_id === "number" ? l.pending_id : null, task: typeof l.id === "number" ? l.id : null };
   } else if (kind === "message") { text = title; ref = { chain: typeof l.chain_id === "number" ? l.chain_id : null }; }
@@ -172,7 +173,7 @@ export function lineOf(l, { offset, agents, day }) {
   const line = { id, time: clockTime(l.at, offset), kind, text };
   if (typeof l.agent === "string" && l.agent) {
     const rail = agents.get(l.agent);
-    line.agent = l.agent;
+    line.agent = shownName(l.agent);   // the name shown (the planning agent is the Reception, agents REQ-85); its id stays in agentId
     line.agentId = l.agent;
     if (rail && rail.area) line.area = rail.area;
     line.state = /** @type {FeedLine["state"]} */ ((rail && rail.state) || "loading");
@@ -182,7 +183,7 @@ export function lineOf(l, { offset, agents, day }) {
     if (words.includes(String(l.message_kind))) line.word = /** @type {FeedLine["word"]} */ (String(l.message_kind));
     if (typeof l.receiver === "string" && l.receiver) {
       const to = agents.get(l.receiver);
-      line.to = { agent: l.receiver, id: l.receiver, state: /** @type {FeedLine["state"] & string} */ ((to && to.state) || "loading") };
+      line.to = { agent: shownName(l.receiver), id: l.receiver, state: /** @type {FeedLine["state"] & string} */ ((to && to.state) || "loading") };
     }
   }
   return { line, ref: { ...ref, day } };

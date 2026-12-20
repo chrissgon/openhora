@@ -5,6 +5,7 @@
 // name as a plain label). At 5 checked the other rows are disabled. The filter chooses lanes only; it keeps nothing: `onChange` gets the agents to show.
 
 import { h } from "../dom.js";
+import { shownAgent } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { avatarOf, setDisabled } from "./time-bar.js";
 import { MAX_LANES, WORDS, shownWords } from "./replay-model.js";
@@ -108,7 +109,7 @@ export function createAgentsFilter({ onChange, agentLook }) {
           onChange([...shown]);
         });
         boxes.set(agent, box);
-        return h("li", {}, h("label", { class: "wb-blk-rp-arow" }, box, avatarOf(agentLook, agent), h("span", { class: "wb-blk-rp-alabel", text: agent })));
+        return h("li", {}, h("label", { class: "wb-blk-rp-arow" }, box, avatarOf(agentLook, agent), h("span", { class: "wb-blk-rp-alabel", text: shownAgent(agent) })));
       }));
     }
     draw();

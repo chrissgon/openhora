@@ -227,6 +227,25 @@ console.log(JSON.stringify({ view, older: f.feedView({ state: "ready", day: "202
 
 
 @needs_node
+def test_a_line_names_the_planning_agent_the_reception_and_keeps_its_id(tmp_path):
+    out = node(tmp_path, r"""
+import "@FAKE@";
+import * as f from "@JS@/app/models/feed.js";
+const agents = new Map([["planning", { id: "planning", area: "Reception", state: "idle" }]]);
+const context = { offset: 0, agents, day: """ + json.dumps(DAY) + r""" };
+console.log(JSON.stringify({
+  from: f.lineOf(""" + json.dumps(feed_line("09:00", "request", "created", "planning", 7, "Add the pricing page")) + r""", context).line,
+  to: f.lineOf(""" + json.dumps(feed_line("09:10", "message", "sent", A1, 5, "Sizes", receiver="planning", message_kind="notice", chain_id=3)) + r""", context).line,
+  resolved: f.lineOf(""" + json.dumps(feed_line("09:20", "decision", "resolved", A1, 41, "pricing", decision_kind="question", resolving_agent="planning")) + r""", context).line,
+}));
+""")
+    # agents REQ-85: the planning agent is shown as the Reception everywhere the page names it; its id still keys its route and its look
+    assert out["from"]["agent"] == "Reception" and out["from"]["agentId"] == "planning"
+    assert out["to"]["to"]["agent"] == "Reception" and out["to"]["to"]["id"] == "planning"
+    assert out["resolved"]["text"] == "resolved by Reception · question · pricing"
+
+
+@needs_node
 def test_the_feed_column_draws_loading_a_missing_read_a_failed_read_the_band_and_a_search_by_day(tmp_path):
     out = node(tmp_path, r"""
 import "@FAKE@";

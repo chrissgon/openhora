@@ -5,6 +5,7 @@
 // seeks nothing itself: the range and a task's click call `onSeek` with a minute, and the screen moves the replay.
 
 import { h, svg } from "../dom.js";
+import { shownAgent } from "../format.js";
 import { bust } from "./bust.js";
 import { spinner } from "./spinner.js";
 import { WORDS, hhmm, hourTicks, lanePaths, laneSummary, percent, taskName, taskSpan, tipSide } from "./replay-model.js";
@@ -210,7 +211,7 @@ export function createTimeBar({ onSeek, taskHref = () => "#", agentLook }) {
       return;
     }
     track.className = "wb-blk-rp-track";
-    names.replaceChildren(...lanes.map((lane) => h("span", { class: "wb-blk-rp-av" }, avatarOf(agentLook, lane.agent), h("span", { class: "wb-blk-rp-nm", title: lane.agent, text: lane.agent }))));
+    names.replaceChildren(...lanes.map((lane) => h("span", { class: "wb-blk-rp-av" }, avatarOf(agentLook, lane.agent), h("span", { class: "wb-blk-rp-nm", title: shownAgent(lane.agent), text: shownAgent(lane.agent) }))));
     /** @type {HTMLElement[]} */
     const layers = [];
     if (status === "ready") {

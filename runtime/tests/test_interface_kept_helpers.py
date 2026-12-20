@@ -313,7 +313,7 @@ const now = new Date("2026-10-08T12:00:00Z");
 const out = {};
 out.age = ["2026-10-08T11:59:30Z", "2026-10-08T11:48:00Z", "2026-10-08T07:00:00Z", "2026-10-06T12:00:00Z", "nonsense", null].map((s) => format.age(s, now));
 out.words = [format.ageWords("2026-10-06T12:00:00Z", now), format.ageWords("2026-10-08T11:00:00Z", now), format.ageWords("2026-10-08T11:59:59Z", now)];
-out.fmt = [format.dollars(3.8249), format.dollars("x"), format.share(5, 0), format.share(7, 5), format.share(1, 4), format.kindWord("your_document"), format.kindWord("mystery"), format.agentWord("planning"), format.agentWord("marketing")];
+out.fmt = [format.dollars(3.8249), format.dollars("x"), format.share(5, 0), format.share(7, 5), format.share(1, 4), format.kindWord("your_document"), format.kindWord("mystery"), format.agentWord("planning"), format.agentWord("marketing"), format.agentWord(""), format.shownAgent("planning"), format.shownAgent("ada")];
 out.ago = ["now", "12 min", "5 h", "2 d", "", undefined].map((s) => format.agoPhrase(s));
 out.runningFor = [format.runningFor("2026-10-08T11:48:00Z", now), format.runningFor("2026-10-08T11:59:30Z", now), format.runningFor("2026-10-08T07:00:00Z", now), format.runningFor("2026-10-06T07:00:00Z", now), format.runningFor("", now), format.runningFor(undefined, now)];
 out.spend = [format.spendNote(0.14, 1.5), format.spendNote(0.14, 0), format.spendNote(0, 0), format.spendNote(0, 1.5)];
@@ -326,7 +326,7 @@ def test_the_formats_are_the_displays_words(tmp_path):
     got = run_node(tmp_path, AGES)
     assert got["age"] == ["now", "12 min", "5 h", "2 d", "", ""]
     assert got["words"] == ["2 days", "1 hour", "just now"]
-    assert got["fmt"] == ["$3.82", "$0.00", 0, 1, 0.25, "Your document", "mystery", "Lobby", "Marketing"]
+    assert got["fmt"] == ["$3.82", "$0.00", 0, 1, 0.25, "Your document", "mystery", "Reception", "Marketing", "Reception", "Reception", "ada"]
 
 
 @needs_node
