@@ -460,3 +460,8 @@ def test_the_gallery_file_is_fictional_and_imported_once():
     assert gallery.count('{ id: "ub-12", title: "UB-12 · Replay tab", draw: ub12 },') == 1
     text = (INTERFACE / "demo" / "gallery-replay_tab.js").read_text(encoding="utf-8")
     assert "@" not in text and "http" not in text
+
+
+def test_the_badges_text_is_the_solid_fills_own_ink_in_both_schemes():
+    # the badge is a block's root, so the blocks' own text colour would win over the library's on-colour (layered): black on the dark brown in light mode
+    assert rule(".wb-blk-rp-badge")["color"] == "var(--pui-on-color)"

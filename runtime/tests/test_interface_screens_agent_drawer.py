@@ -191,6 +191,10 @@ sheet.setPosition("full");
 p.set({ drawer: adaDrawer("Now"), chatMemories: 0 });
 out.phone.kept = sheet.position();
 byText(pd, "button", "Profile").click();
+out.phone.profile = sheet.position();
+byText(pd, "button", "Chat").click();
+out.phone.chatAfter = sheet.position();
+byText(pd, "button", "Profile").click();
 byText(pd, "button", "Erase the chat with Ada").click();
 const pover = p.el.querySelector(".wb-scr-overlay");
 out.phone.dialog = [pover.attrs.class, pover.hidden, pover.querySelector("h2").textContent, pover.querySelectorAll("input").length];
@@ -225,8 +229,10 @@ def test_the_controls_do_what_the_boards_say(tmp_path):
         ["tab", "Settings"], ["tab", "Chat"], ["send", "Add the Team plan too"], ["close"],
     ]
     ph = o["phone"]
-    assert ph["start"] == "half" and ph["chat"] == "full" and ph["now"] == "half", "the sheet opens at half on Now and at full on Chat"
+    assert ph["start"] == "half", "the drawer first opens the sheet at its kind's position"
+    assert ph["chat"] == "half" and ph["now"] == "half", "a change of tab keeps the sheet where it stands, Chat included (the maintainer, 2026-12-20)"
     assert ph["kept"] == "full", "a re-render on the same tab leaves the sheet where the person moved it"
+    assert ph["profile"] == "full" and ph["chatAfter"] == "full", "moved to full, the sheet stays at full on every tab"
     assert ph["dialog"] == ["wb-scr-overlay is-dialog", False, "Erase the chat with Ada", 0], "on the phone the dialog stands in the frame's overlay"
     assert ph["dialogClosed"] is True
     assert ph["closed"] == ["collapsed", None], "Close collapses the sheet to its line"

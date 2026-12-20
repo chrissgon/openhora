@@ -896,7 +896,7 @@
 .wb-blk-rp-mini.is-phone .wb-blk-rp-steps > .wb-blk-icon-sm:first-child::before { content: ""; position: absolute; inset: -5px 0 -5px -4px; }
 .wb-blk-rp-mini.is-phone .wb-blk-rp-steps > .wb-blk-icon-sm:last-child::before { content: ""; position: absolute; inset: -5px -10px -5px 0; }
 .wb-blk-rp-mini.is-phone .wb-blk-rp-back-sm::before { content: ""; position: absolute; inset: -3px 0; }
-.wb-blk-rp-badge { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: calc(var(--pui-font-size) * 0.857); line-height: 1.25; }
+.wb-blk-rp-badge { color: var(--pui-on-color); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: calc(var(--pui-font-size) * 0.857); line-height: 1.25; }
 .wb-blk-rp-tint { position: absolute; inset: 0; background-color: color-mix(in oklab, var(--pui-theme) 16%, transparent); pointer-events: none; }
 /* --- UB-13 guide and tour --- */
 .wb-blk-gd-tabs { box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 2px; width: 100%; padding: 0 8px; border-bottom: 1px solid var(--pui-border); }
@@ -1543,6 +1543,7 @@
 .wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-marquee { flex: 0 0 100%; order: 3; padding-bottom: 8px; }
 .wb-blk-psheet-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .wb-blk-psheet-body > * { flex: 1 1 auto; min-height: 0; box-sizing: border-box; width: 100%; height: auto; max-height: none; border: 0; border-radius: 0; box-shadow: none; background-color: transparent; }
+.wb-blk-psheet-body .pui-card-header { background-color: transparent; color: var(--pui-text); }
 .wb-blk-psheet-body .wb-blk-pl-acts > .pui-btn { flex: 1 1 0; padding-inline: 8px; }
 .wb-blk-pmeters { display: flex; flex-direction: column; }
 .wb-blk-pmeters-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--pui-text-muted) transparent; }

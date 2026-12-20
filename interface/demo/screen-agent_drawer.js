@@ -36,7 +36,7 @@ function desk(backdrop, tab) {
 function phone(backdrop, tab) {
   const screen = createScreen({ layout: "phone", backdrop, agentLook, handlers: HANDLERS });
   dressPhone(/** @type {PhoneFrame} */ (screen.frame), { rail: { ...CHROME.rail, selected: "ada" } });
-  screen.set({ drawer: adaDrawer(tab), chatMemories: CHAT_MEMORIES });
+  screen.set({ drawer: adaDrawer(tab), chatMemories: CHAT_MEMORIES, sheet: tab === "Chat" ? "full" : "half" });   // the board's position; the sheet itself keeps the last one chosen
   return screen.el;
 }
 

@@ -47,6 +47,9 @@ export function sheetKind(tab) {
   return tab === "Chat" ? "conversation" : "panel";
 }
 
+/** The sheet's memory key of the agent drawer (phone REQ-15): its position is kept across tabs, agents and openings. */
+export const SHEET_VIEW = "agent drawer";
+
 const none = () => {};
 
 /**
@@ -223,7 +226,8 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
         const view = `${d.agent.name} ${tab}`;
         if (view !== sheetFor || !shows(frame, drawer.el)) {
           sheetFor = view;
-          sheet.open({ el: drawer.el, name: `${d.agent.name}, agent drawer`, kind: sheetKind(tab) });
+          // one view for every agent and tab: the sheet stays where the person last put it when a tab changes or the drawer opens again
+          sheet.open({ el: drawer.el, name: `${d.agent.name}, agent drawer`, kind: sheetKind(tab), view: SHEET_VIEW });
         }
         if (model.sheet && sheet.position() !== model.sheet) sheet.setPosition(model.sheet);
       } else if (sheetFor) {
