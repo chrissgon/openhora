@@ -12,12 +12,14 @@ import { meterName, cardsName, profileCount } from "./agent-model.js";
 /** @typedef {import("./agent-parts.js").LookOf} LookOf */
 /** @typedef {import("./agent-parts.js").HrefOf} HrefOf */
 /**
- * @typedef {{ text: string, error?: string, newVersion?: string, proposal?: { by: string, state?: string, text: string }, delegations?: { names: string, command: string } }} ProfileData
+ * `base` is the hash that guards `text` (the profile's sha256, or `none` for a file not written yet): the Profile field keeps the one of the text it was
+ * filled from, and Save gives that back, so that a save over a newer file is refused (the service's base check).
+ * @typedef {{ text: string, base?: string, error?: string, newVersion?: string, proposal?: { by: string, state?: string, text: string }, delegations?: { names: string, command: string } }} ProfileData
  * @typedef {{ label: string, used: string, cap: string, value: string, pct: string, split?: boolean, parts: { share: number, text: string }[] }} Meter
  * @typedef {{ meters: Meter[], cards: { icon: string, n: number, word: string }[] }} StatsData
  * @typedef {{ id: number, text: string, date: string, source: string, writer: { agent: string } | { word: string }, external?: boolean }} MemoryItem
  * @typedef {{ items: (MemoryItem | { tomb: string })[], filter?: boolean, editing?: { text: string, error?: string } }} MemoryData
- * @typedef {{ onSaveProfile: (text: string) => void, onAccept: () => void, onReject: () => void, onFilter: (on: boolean) => void, onEditMemory: (id: number) => void,
+ * @typedef {{ onSaveProfile: (text: string, base: string | null) => void, onAccept: () => void, onReject: () => void, onFilter: (on: boolean) => void, onEditMemory: (id: number) => void,
  *   onEraseMemory: (id: number) => void, onSaveMemory: (text: string) => void, onCancelMemory: () => void, onEraseChat: () => void, onEraseAll: () => void,
  *   onCopy: (text: string) => boolean | Promise<boolean>, href: HrefOf, lookOf?: LookOf }} ProfileHandlers
  */
@@ -44,16 +46,22 @@ function field(label, text, rows, help, counted = false) {
  * The text fields of the Profile tab that outlive a redraw: the Profile text and the Memory editor, made once per key, so that a redraw (a poll, a refusal)
  * keeps what the person typed. The field follows the model's text only while the person has not changed it and is not in it; a draft stays until it is
  * saved or the editor closes. The drawer holds one per agent; a section drawn alone (the gallery) gets a fresh one.
+ * `guard`, when given, is the hash that guards `text` (a save's base): the field keeps the guard of the text it shows, so it takes a newer text's guard
+ * only when it shows that text. A draft typed over an older text, or an older text still shown in a focused field, keeps the older guard, and a save of it
+ * over a file that changed is refused, never written over the change.
  */
 export function createFieldKeeper() {
-  /** @type {Map<string, ReturnType<typeof field> & { base: string }>} */
+  /** @type {Map<string, ReturnType<typeof field> & { base: string, guard: string | null }>} */
   const fields = new Map();
   return {
-    /** @param {string} key @param {string} label @param {string} text @param {number} rows @param {string} help @param {boolean} [counted] */
-    field(key, label, text, rows, help, counted = false) {
+    /**
+     * @param {string} key @param {string} label @param {string} text @param {number} rows @param {string} help @param {boolean} [counted]
+     * @param {string | null} [guard] the hash that guards `text`
+     */
+    field(key, label, text, rows, help, counted = false, guard = null) {
       const kept = fields.get(key);
       if (!kept) {
-        const made = { ...field(label, text, rows, help, counted), base: text };
+        const made = { ...field(label, text, rows, help, counted), base: text, guard };
         fields.set(key, made);
         return made;
       }
@@ -62,6 +70,8 @@ export function createFieldKeeper() {
         if (untouched) kept.area.value = text;
         kept.base = text;
       }
+      // the guard belongs to the text it guards: it moves to the newer one only when the field shows exactly that text
+      if (kept.area.value === text) kept.guard = guard;
       kept.count();
       return kept;
     },
@@ -84,9 +94,10 @@ function actions(buttons) {
  * @param {ProfileData} profile @param {ProfileHandlers} handlers @param {ReturnType<typeof createFieldKeeper>} [keeper] the drawer's, which keeps the draft
  */
 export function profileSection(profile, handlers, keeper = createFieldKeeper()) {
-  const text = keeper.field("profile", "Profile text", profile.text, 5, profileCount(profile.text), true);
+  const text = keeper.field("profile", "Profile text", profile.text, 5, profileCount(profile.text), true, typeof profile.base === "string" ? profile.base : null);
+  // Save gives back the text with the hash of the text the field was filled from (its guard), never the newest answer's
   /** @type {(HTMLElement | null)[]} */
-  const parts = [profile.error ? note("error", profile.error) : null, text.el, actions([["Save", "pui-solid pui-theme", () => handlers.onSaveProfile(text.area.value)]])];
+  const parts = [profile.error ? note("error", profile.error) : null, text.el, actions([["Save", "pui-solid pui-theme", () => handlers.onSaveProfile(text.area.value, text.guard)]])];
   if (profile.newVersion) {
     parts.push(h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: "The new version" }),
       h("div", { class: "wb-blk-block", tabindex: "0", "aria-label": "The new version of the profile", text: profile.newVersion }));

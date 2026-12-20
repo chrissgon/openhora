@@ -12,6 +12,7 @@
 import { createScreen } from "../../screens/task_detail.js";
 import { auditHash, inboxHash, taskHash } from "../routes.js";
 import { requestView, taskView } from "../models/detail.js";
+import { keepsEscape } from "../layers.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -21,7 +22,22 @@ import { requestView, taskView } from "../models/detail.js";
  * @typedef {import("../models/detail.js").TaskAnswer} TaskAnswer
  * @typedef {import("../models/board.js").StatusAnswer} StatusAnswer
  * @typedef {import("../models/board.js").AgentsAnswer} AgentsAnswer
+ * @typedef {{ name: string, hash: string }} Opener
  */
+
+/** The task routes opened from another drawer content that names itself (an agent's drawer, a room's board), by the task's hash: its "Back to <name>". */
+const OPENERS = new Map();
+
+/**
+ * Open a task's detail, naming the content it was opened from (its "Back to <name>" and Escape return there), or none (Close only; the plan's
+ * section 2.3). A detail opened from a link, a step of a request or a reload has none.
+ * @param {MountContext} ctx @param {string} project @param {number} id @param {Opener | null} [opener]
+ */
+export function openTask(ctx, project, id, opener = null) {
+  const hash = taskHash(project, id);
+  if (opener) OPENERS.set(hash, opener); else OPENERS.delete(hash);
+  ctx.go(hash);
+}
 
 /**
  * Copy a command with the page's clipboard; false when there is none or it refused (the command stays on the screen to select).
@@ -48,6 +64,21 @@ export function keepEscape(el) {
   el.addEventListener("keydown", (/** @type {{ key?: string, preventDefault?: () => void }} */ event) => {
     if (event && event.key === "Escape" && typeof event.preventDefault === "function") event.preventDefault();
   });
+}
+
+/**
+ * A focused field that holds typed text keeps Escape (`layers.keepsEscape`, the plan's section 2.3, world-layout REQ-19): the press stops at `el` in the
+ * capture phase, before the block inside closes its view, so a draft is never thrown away by the key. The shell's own Escape would leave it alone too.
+ * Returns the function that takes the listener away.
+ * @param {HTMLElement} el the block's element
+ */
+export function keepFieldEscape(el) {
+  /** @param {{ key?: string, target?: unknown, stopPropagation?: () => void }} event */
+  const guard = (event) => {
+    if (event && event.key === "Escape" && keepsEscape(/** @type {any} */ (event.target)) && typeof event.stopPropagation === "function") event.stopPropagation();
+  };
+  el.addEventListener("keydown", guard, true);
+  return () => el.removeEventListener("keydown", guard, true);
 }
 
 /**
@@ -119,11 +150,33 @@ export function mount(first) {
   const retries = new Map();
   const holds = createHolds(() => ctx);
 
+  /** @type {Opener | null} the content the route's task was opened from ("Back to <name>"), or null */
+  let opener = null;
+  /** @type {string | null} the task's route the opener belongs to */
+  let openedAt = null;
+
   /** Close the detail to its parent route, once, while the route still names it. */
   function onClose() {
     if (!alive) return;
     const name = ctx.route.name;
     if (name === "task" || name === "request") ctx.close();
+  }
+
+  /** "Back to <opener>": the content the task was opened from, else the close. */
+  function onBack() {
+    if (!alive) return;
+    if (opener && ctx.route.name === "task") ctx.replace(opener.hash);
+    else onClose();
+  }
+
+  /** The opener of the route's task: named when the route was opened over another content, kept while the route stays. */
+  function aim() {
+    const route = ctx.route;
+    const hash = route.name === "task" && route.project && route.task !== null ? taskHash(route.project, route.task) : null;
+    if (hash === openedAt) return;
+    opener = hash ? OPENERS.get(hash) || null : null;
+    if (hash) OPENERS.delete(hash);
+    openedAt = hash;
   }
 
   /** Send Retry for the route's task: only a task the page may retry, once at a time. @param {string} id */
@@ -163,7 +216,7 @@ export function mount(first) {
       frame: ctx.frame, agentLook: ctx.agentLook,
       handlers: {
         detail: {
-          onClose, onBack: onClose, onRetry: (id) => { onRetry(id); }, onCopy: (command) => { copyText(command); },
+          onClose, onBack, onRetry: (id) => { onRetry(id); }, onCopy: (command) => { copyText(command); },
           stepHref: (taskId) => taskHash(project, Number(taskId)), decisionsHref: inboxHash(project),
           messagesHref: request === null ? auditHash(project, {}) : auditHash(project, { chain: `request:${request}` }),
         },
@@ -191,6 +244,7 @@ export function mount(first) {
         id: route.task, answer: /** @type {TaskAnswer | null} */ (valueOf(task)), error: state.error, status: statusAnswer,
         permitted: ctx.can("retry"), retry: retries.get(`${project}/${route.task}`) || null, now: new Date(),
       });
+      if (detail && opener) detail = { ...detail, back: opener.name };
     } else if (route.name === "request" && route.request !== null) {
       const agents = holds.use(project, "agents", api.agents, project);
       const live = typeof api.agentStates === "function" ? holds.use(project, "agent-states", api.agentStates, project) : null;
@@ -210,6 +264,7 @@ export function mount(first) {
   return {
     update(next) {
       ctx = next;
+      aim();
       draw();
     },
     dispose() {

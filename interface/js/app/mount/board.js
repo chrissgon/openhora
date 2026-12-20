@@ -6,9 +6,10 @@
 // failed read is read again with Try again. Close, Escape and the sheet put down close the panel to its parent route.
 
 import { createScreen } from "../../screens/room_board.js";
-import { cardHash, taskHash } from "../routes.js";
+import { objectHash } from "../routes.js";
 import { boardOf, doneTasksOf, rowTarget } from "../models/board.js";
-import { copyText, createHolds, keepEscape, valueOf } from "./detail.js";
+import { openCard } from "./card.js";
+import { copyText, createHolds, keepEscape, openTask, valueOf } from "./detail.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -35,12 +36,17 @@ export function mount(first) {
     if (ctx.route.name === "object" && ctx.route.kind === "board") ctx.close();
   }
 
-  /** Open what a row leads to. @param {string} id */
+  /** @type {string} the room's name the last board drew: the "Back to <room>" of what a row opens */
+  let roomName = "";
+
+  /** Open what a row leads to, naming the board: the card's or the task's head shows "Back to <room>", and Back or Escape returns here. @param {string} id */
   function open(id) {
-    const project = ctx.route.project;
+    const { project, objectId } = ctx.route;
     const target = rowTarget(id);
     if (!alive || !project || !target) return;
-    ctx.go(target.kind === "card" ? cardHash(project, target.decision) : taskHash(project, target.task));
+    const opener = objectId ? { name: roomName || objectId, hash: objectHash(project, "board", objectId) } : null;
+    if (target.kind === "card") openCard(ctx, project, target.decision, opener);
+    else openTask(ctx, project, target.task, opener);
   }
 
   function build() {
@@ -77,6 +83,7 @@ export function mount(first) {
       id: route.objectId, status: statusValue, agents: agentsValue, errors: [status.state().error, agents.state().error],
       clock: clock ? /** @type {ClockAnswer | null} */ (valueOf(clock)) : null, histories,
     });
+    if (board) roomName = board.room;
     const made = build();
     // a board not read yet waits closed: the panel opens on what the service answered
     if (made && board) made.set({ board });

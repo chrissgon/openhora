@@ -40,6 +40,7 @@ def planted(tmp_path, line: str, plant: str):
     source = source.replace(line, plant)
     source = re.sub(r'from "\.\./\.\./', f'from "{(INTERFACE / "js").as_uri()}/', source)
     source = re.sub(r'from "\.\./', f'from "{JS_APP.as_uri()}/', source)
+    source = re.sub(r'from "\./', f'from "{(JS_APP / "mount").as_uri()}/', source)
     target = tmp_path / "planted" / "longform.js"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(source, encoding="utf-8")

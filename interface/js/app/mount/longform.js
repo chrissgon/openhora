@@ -25,6 +25,7 @@ import { createVideos } from "../../longform/lobby-videos.js";
 import { createCaptionReview } from "../../longform/lobby-captions.js";
 import { cardHash, inboxHash } from "../routes.js";
 import * as model from "../models/longform.js";
+import { keepFieldEscape } from "./detail.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -523,7 +524,10 @@ export function mount(first) {
     const route = next.route;
     const want = route.name === "object" ? model.formOf(route.kind) : null;
     if (!next.frame || !route.project || !want) return;
-    if (!screen) screen = createScreen({ frame: next.frame, handlers });
+    if (!screen) {
+      screen = createScreen({ frame: next.frame, handlers });
+      keepFieldEscape(screen.panel.el);   // the instructions or a routine's fields, typed in, keep Escape: the panel does not close on it
+    }
     if (route.project !== project || want !== form) show(route.project, want);
     draw();
   }

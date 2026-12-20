@@ -272,9 +272,30 @@ export function createApp(env) {
     return ids.length ? ids[(at + 1) % ids.length] : null;
   }
 
-  /** The same place in another project (FLOW-2): an agent's drawer keeps only when that project's agents are known to hold it. @param {string} id */
-  function switchTo(id) {
-    go(routes.switchHash(route, id, false));
+  /**
+   * The same place in another project (FLOW-2 step 3): an agent's drawer stays open when the chosen project's agents hold that agent, else its building.
+   * The chosen project's `agents` read is asked first (the cache answers at once when it holds it); a route left while it is read is not followed.
+   * @param {string} id
+   * @returns {Promise<void>}
+   */
+  async function switchTo(id) {
+    const from = route;
+    const at = current();
+    const name = from.name === "agent" ? from.agent : null;
+    if (!name || !reads) { go(routes.switchHash(from, id, false)); return; }
+    const handle = reads.use({ project: id, read: "agents" }, api.agents, id);
+    let has = false;
+    try {
+      await handle.ready;
+      const answer = /** @type {{ agents?: unknown } | null | undefined} */ (handle.state().value);
+      has = Boolean(answer && Array.isArray(answer.agents) && answer.agents.some((a) => a && typeof a === "object" && a.name === name));
+    } catch (e) {
+      has = false;   // the read failed: the chosen project's building opens
+    } finally {
+      handle.release();
+    }
+    if (current() !== at) return;
+    go(routes.switchHash(from, id, has));
   }
 
   /** @param {string} key @param {boolean} on @param {string[]} list */
@@ -628,7 +649,7 @@ export function createApp(env) {
       if (media && media.removeEventListener) media.removeEventListener("change", onLayout);
       started = false;
     },
-    go, replace, close, onKey,
+    go, replace, close, onKey, switchTo,
     /** What the page shows now (for a test). */
     state: () => ({
       gate: Boolean(gate), layout, route, base: base ? base.key : null, overlay: overlay ? overlay.key : null, chrome, memory, trail, draws,

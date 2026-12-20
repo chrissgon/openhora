@@ -111,8 +111,9 @@ import { PLANNING, agentStates, areaOf } from "./chrome.js";
  */
 
 /**
- * What the Profile section drew, bound to the one `profile` answer that drew it: the base hash a save sends (`"none"` for a file that is not there) and
- * the open proposal's sha256 an accept or a reject sends (null when no proposal was drawn).
+ * What the Profile section drew, bound to the one `profile` answer that drew it: its base hash (`"none"` for a file that is not there), which the section's
+ * data carries too, and the open proposal's sha256 an accept or a reject sends (null when no proposal was drawn). A save sends the base the Profile field
+ * gives back, the hash of the text it was filled from, never this one, which moves with every newer answer while a draft stays in the field.
  * @typedef {{ base: string, proposal: string | null }} DrawnProfile
  */
 
@@ -513,15 +514,17 @@ export function profileOf(read, states, error) {
   const proposal = answer.proposal && typeof answer.proposal === "object" ? answer.proposal : null;
   const open = proposal && typeof proposal.sha256 === "string" && proposal.sha256 && typeof proposal.text === "string" ? proposal : null;
   const problems = [error, answer.problem, proposal && !open ? proposal.problem : null].filter((p) => typeof p === "string" && p);
+  const base = profileBase(answer);
+  // the text and the hash that guards it go to the block together: its field keeps the hash of the text it was filled from, and Save gives that back
   /** @type {ProfileData} */
-  const profile = { text };
+  const profile = { text, base };
   if (problems.length) profile.error = problems.join(" ");
   if (open) {
     const by = proposerOf(open.by);
     const state = states.get(by);
     profile.proposal = state ? { by, state, text: String(open.text) } : { by, text: String(open.text) };
   }
-  return { profile, drawn: { base: profileBase(answer), proposal: open ? String(open.sha256) : null } };
+  return { profile, drawn: { base, proposal: open ? String(open.sha256) : null } };
 }
 
 /**

@@ -246,6 +246,50 @@ console.log(JSON.stringify({ shownNow, registered, writes: writes(), afterClose,
     assert sorted(map(tuple, out["released"])) == [(PID, "status"), (PID, "task")] and out["gone"] == 0, "the reads are let go and the drawer is emptied"
 
 
+
+@needs_node
+def test_a_task_opened_from_an_agents_drawer_shows_back_to_the_agent_and_back_and_escape_return_there(tmp_path):
+    """B7: a task opened over another drawer content names it (`openTask`, the plan's section 2.3): its head shows "Back to <agent>", and Back and Escape
+    go back to the drawer; the same task opened from a link has Close only, and Escape closes it to its parent route."""
+    tid = TASK["task"]["id"]
+    agent = AGENTS["agents"][0]["name"]
+    out = node(tmp_path, prelude() + r"""
+import { mount, openTask } from "@JS@/app/mount/detail.js";
+const AGENT = """ + json.dumps(agent) + r""";
+const HASH = `#/p/${PID}/task/""" + str(tid) + r"""`;
+const DRAWER = routes.agentHash(PID, AGENT);
+const frame = createDesktopFrame({ backdrop });
+openTask(context(DRAWER, { frame }), PID, """ + str(tid) + r""", { name: AGENT, hash: DRAWER });
+const opened = nav.slice();
+nav.length = 0;
+const m = mount(context(HASH, { frame }));
+m.update(context(HASH, { frame }));
+await settle();
+m.update(context(HASH, { frame }));
+const el = () => frame.overlay.children[0];
+const backOf = () => (el().querySelector(".wb-blk-tk-back") ? el().querySelector(".wb-blk-tk-back").textContent : null);
+const back = backOf();
+el().querySelector(".wb-blk-tk-back").click();
+const clicked = nav.slice();
+nav.length = 0;
+esc(el());
+const escaped = nav.slice();
+m.dispose();
+// the same task from a link: no opener, Close only, and Escape closes it to the parent
+nav.length = 0;
+const plain = mount(context(HASH, { frame }));
+plain.update(context(HASH, { frame }));
+await settle();
+plain.update(context(HASH, { frame }));
+const linkBack = backOf();
+esc(el());
+console.log(JSON.stringify({ opened, back, clicked, escaped, linkBack, linkEscaped: nav.slice(), DRAWER, HASH }));
+""")
+    assert out["opened"] == [["go", out["HASH"]]], "openTask goes to the task's route"
+    assert out["back"] == f"Back to {agent}", "the head names the drawer the task was opened from"
+    assert out["clicked"] == [["replace", out["DRAWER"]]] and out["escaped"] == [["replace", out["DRAWER"]]], "Back and Escape return to the agent's drawer"
+    assert out["linkBack"] is None and out["linkEscaped"] == [["close"]], "a task opened from a link shows Close only and Escape closes it"
+
 @needs_node
 def test_retry_sends_retry_with_no_body_and_a_refusal_is_drawn_under_the_button(tmp_path):
     task = failed_task()

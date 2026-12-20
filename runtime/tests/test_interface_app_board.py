@@ -124,6 +124,40 @@ console.log(JSON.stringify({ unknown: boardOf({ id: """ + json.dumps(unknown) + 
     assert out["targets"] == [{"kind": "card", "decision": 7}, {"kind": "task", "task": 12}, None, None, None]
 
 
+
+@needs_node
+def test_a_task_opened_from_the_board_shows_back_to_the_room_and_returns_to_the_board(tmp_path):
+    """B7: a row of the board opens its task naming the board (the plan's section 2.3): the task's head shows "Back to <room>", and Back returns to the
+    board's route."""
+    key = next(k for k, _ in rooms() if expected(k, STATUS)["doing"] + expected(k, STATUS)["todo"])
+    board = expected(key, STATUS)
+    task = (board["doing"] + board["todo"])[0]["id"].split(":")[1]
+    out = node(tmp_path, prelude(status=STATUS) + r"""
+import { mount } from "@JS@/app/mount/board.js";
+import { mount as detail } from "@JS@/app/mount/detail.js";
+const at = `#/p/${PID}/object/board/""" + key + r"""`;
+const frame = createDesktopFrame({ backdrop });
+const m = mount(context(at, { frame }));
+m.update(context(at, { frame }));
+await settle();
+m.update(context(at, { frame }));
+frame.overlay.children[0].querySelectorAll(".wb-blk-pl-task").filter((r) => r.attrs["data-id"] === "task:""" + task + r"""")[0].click();
+const hash = nav[0][1];
+m.dispose();
+nav.length = 0;
+const d = detail(context(hash, { frame }));
+d.update(context(hash, { frame }));
+await settle();
+d.update(context(hash, { frame }));
+const back = frame.overlay.children[0].querySelector(".wb-blk-tk-back");
+const words = back ? back.textContent : null;
+if (back) back.click();
+console.log(JSON.stringify({ hash, words, nav: nav.slice(), at }));
+""")
+    assert out["hash"] == f"#/p/{PID}/task/{task}"
+    assert out["words"] == f"Back to {board['room']}", "the task names the room's board it was opened from"
+    assert out["nav"] == [["replace", out["at"]]], "Back returns to the board"
+
 @needs_node
 def test_the_mount_opens_the_board_in_the_drawer_and_a_row_opens_its_card_or_its_task(tmp_path):
     key = next(k for k, _ in rooms() if expected(k, STATUS)["waiting"])

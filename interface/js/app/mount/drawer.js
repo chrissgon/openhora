@@ -9,7 +9,9 @@
 //   - Model: a row whose fixing needs no consent is `set-model`; one that needs it draws the service's warning, and "I consent" sends `give-consent`
 //     with the model, the mode and the configuration's hash of the `agents` answer that drew it, and the sha256 of the warning text it drew, hashed
 //     here with `crypto.subtle` (agents REQ-31, REQ-32). Without `crypto.subtle` no button is drawn, only the command.
-//   - Profile: Save is `profile-set` with the sha256 of the `profile` answer that drew the text; Accept and Reject send the drawn proposal's sha256.
+//   - Profile: Save is `profile-set` with the sha256 of the `profile` answer the field was filled from, which the block gives back with the text (a draft
+//     kept over a newer answer keeps the older hash, so the service refuses it rather than write over the change); Accept and Reject send the drawn
+//     proposal's sha256.
 //   - Chat: `say` in the agent's conversation (G-32): the planning agent's is the project conversation (D-10), any other's `agent:<name>`.
 //   - Memory (G-37): Edit saves with the drawn item's sha256 as its base; Erase sends the drawn item's sha256; Erase all memories and Erase the chat
 //     (with the memories made from it when the box is checked) are their own writes. The erase dialog stays open across redraws until it is confirmed or
@@ -19,7 +21,9 @@
 
 import { lineText } from "../../permissions.js";
 import { createScreen } from "../../screens/agent_drawer.js";
-import { agentHash, auditHash, cardHash, controlHash, guideHash, taskHash, teamHash } from "../routes.js";
+import { agentHash, auditHash, controlHash, guideHash, taskHash, teamHash } from "../routes.js";
+import { openCard } from "./card.js";
+import { keepFieldEscape, openTask } from "./detail.js";
 import { PLANNING } from "../models/chrome.js";
 import { chatKey, drawerOf, fixedRow, isNarrower, modelWord } from "../models/drawer.js";
 import { ERASE_CANCELLED } from "../../blocks/agent-profile.js";
@@ -162,6 +166,23 @@ export function mount(first) {
   /** @param {string} op */
   const allowed = (op) => ctx.can(op);
 
+  /**
+   * Follow a chat line's job to its end; when it failed, and the drawer still holds the agent it was sent to, the line goes back among the unsent ones.
+   * @param {import("../reads.js").Job} job @param {string} key the project and the agent the line was sent to @param {string} text
+   */
+  async function follow(job, key, text) {
+    /** @type {import("../reads.js").Job | null} */
+    let last = null;
+    try {
+      last = await ctx.reads.follow(job);
+    } catch (e) {
+      return;   // a poll that failed says nothing of the line: the conversation read shows whether it was stored
+    }
+    if (!last || last.state !== "failed" || held !== key) return;
+    memory.unsent = [...(memory.unsent || []), text];
+    draw();
+  }
+
   const screen = createScreen({
     frame: first.frame || undefined, layout: first.layout, agentLook: first.agentLook,
     handlers: {
@@ -173,8 +194,9 @@ export function mount(first) {
         onTab: (tab) => { memory.tab = tab; },
         onFollow: () => {},
         onShowMore: () => {},
-        onOpenDecision: (id) => ctx.go(cardHash(project(), id)),
-        onOpenTask: (id) => ctx.go(taskHash(project(), id)),
+        // a decision or a task opened from the drawer names the drawer: its head shows "Back to <agent>", and Back or Escape returns here (FLOW-4 step 7)
+        onOpenDecision: (id) => openCard(ctx, project(), id, { name: agent(), hash: agentHash(project(), agent()) }),
+        onOpenTask: (id) => openTask(ctx, project(), id, { name: agent(), hash: agentHash(project(), agent()) }),
         onPause: () => {
           const row = drawnAgent;
           if (!row || !isNarrower(row.mode, "stopped")) return;
@@ -222,13 +244,13 @@ export function mount(first) {
             memory.chosen = null;
           }, (text) => { memory.settingsError = text; });
         },
-        onSaveProfile: (text) => {
-          const drawn = drawnProfile;
-          if (!drawn) { memory.profileError = "The profile is not read yet."; draw(); return; }
+        // the base is the one the field gives back, the hash of the text it was filled from: never the newest answer's (a base belongs to its text)
+        onSaveProfile: (text, base) => {
+          if (!drawnProfile || typeof base !== "string" || !base) { memory.profileError = "The profile is not read yet."; draw(); return; }
           if (!allowed("profile-set")) { memory.profileError = lineText(["profile-set"]); draw(); return; }
           const name = agent();
           memory.profileError = null;
-          write(() => ctx.api.profileSet(project(), name, text, drawn.base), (t) => { memory.profileError = t; });
+          write(() => ctx.api.profileSet(project(), name, text, base), (t) => { memory.profileError = t; });
         },
         onAccept: () => {
           const drawn = drawnProfile;
@@ -249,6 +271,8 @@ export function mount(first) {
           write(() => ctx.api.profileReject(project(), name, sha), (t) => { memory.profileError = t; });
         },
         // the agent's own conversation (G-32): the planning agent's is the project conversation (D-10), any other's `agent:<name>`
+        // the job a `say` answers with (202) is followed to its end, as the feed's Team column does: the service gives its id as a number, the read cache
+        // follows ids written as text; a job that failed puts the line back among the unsent ones, which the chat draws as "not sent"
         onSend: (text) => {
           if (!text.trim()) return;
           const p = project();
@@ -257,9 +281,8 @@ export function mount(first) {
           write(async () => {
             const job = name === PLANNING ? await ctx.api.say(p, text) : await ctx.api.say(p, text, { conversation: chatKey(name) });
             if (composer) composer.clear();
-            if (job && typeof job === "object" && typeof /** @type {{ job?: unknown }} */ (job).job === "string") {
-              ctx.reads.follow(/** @type {import("../reads.js").Job} */ (job)).catch(() => {});
-            }
+            const id = job && typeof job === "object" ? /** @type {{ job?: unknown }} */ (job).job : undefined;
+            if (typeof id === "string" || typeof id === "number") follow({ .../** @type {object} */ (job), job: String(id), project: p }, `${p}/${name}`, text);
           }, () => { memory.unsent = [...(memory.unsent || []), text]; if (composer) composer.clear(); });
         },
         // memory (G-37): the item in edit, the filter and the erase dialog are kept here, so that a redraw keeps them; the writes send what was drawn
@@ -305,6 +328,8 @@ export function mount(first) {
   // an erase dialog cancelled (Cancel, Close, Escape): it is gone, and the next draw does not stand it up again
   screen.el.addEventListener(ERASE_CANCELLED, () => { memory.dialog = null; });
 
+  // a focused field with typed text (the chat's composer, the Profile text, a memory in edit) keeps Escape: the press stops before the block closes
+  keepFieldEscape(screen.drawer.el);
   // the drawer closes itself on Escape (its block calls onClose): the press is marked used, so that the shell's own Escape does not close a second layer
   screen.drawer.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;

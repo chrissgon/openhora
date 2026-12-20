@@ -16,6 +16,7 @@ import { createScreen } from "../../screens/inbox.js";
 import { createDecisionCard } from "../../blocks/decision-card.js";
 import { agentHash, inboxHash } from "../routes.js";
 import { createDecision, openCard } from "./card.js";
+import { keepFieldEscape } from "./detail.js";
 import { expandedOf, inboxModelOf, inboxRowsOf, nextOf, sameKey } from "../models/inbox.js";
 
 /**
@@ -80,6 +81,8 @@ export function mount(first) {
       },
     },
   });
+  // a focused field with typed text (the expanded card's note or answer) keeps Escape: the press stops before the drawer closes
+  keepFieldEscape(screen.inbox.el);
   // the drawer's own Escape (its block, and the hosted card inside it) closes it: the shell does not close a second layer for the same press
   screen.inbox.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => { if (event.key === "Escape") event.preventDefault(); });
 

@@ -1,7 +1,9 @@
 """The exact-content guard of the profile (path 6 of the interface plan's section 7.3, package C-3): in the agent drawer's Profile section,
 `profile-set` carries the `base_sha256` of the `profile` answer that drew the text (the word `none` for a profile not written yet), and
-`profile-accept` and `profile-reject` carry the sha256 of the proposal that answer drew; never a hash read at the click. The block's handlers carry no
-hash (`blocks/agent-profile.js`), so the mount keeps the drawn answer's.
+`profile-accept` and `profile-reject` carry the sha256 of the proposal that answer drew; never a hash read at the click. A base belongs to the text it
+guards: the Profile field (`blocks/agent-profile.js`) keeps the hash of the text it was filled from and Save gives it back with the text, so a draft kept
+over a newer answer (another tab's save, a proposal accepted in the terminal) is saved over the older hash, and the service refuses it rather than write
+over the change (SEC-1); the proposal's hash is the mount's, of the drawn answer.
 
 The mount runs under Node over the kit's fake document with the real read cache and a fake client (the harness of test_interface_app_drawer.py). The
 names and hashes are read from the demo fixture `interface/js/mocks/fixtures/profile.json` (the real operation's answer). After the section is drawn the
@@ -103,3 +105,57 @@ def test_a_policy_without_the_profile_writes_sends_nothing_and_says_so(tmp_path)
     out = run(tmp_path, cannot=["profile-set", "profile-accept", "profile-reject"])
     assert out["after"] == {"Save": [], "Accept": [], "Reject": []}
     assert "Turned off for the page: profile-reject. Use the terminal." in out["final"], "the refusal of the last one is said in the section"
+
+
+
+NEWER = r"""
+await tab("Profile");
+const field = Array.from(drawer().querySelectorAll("textarea")).filter((t) => t.attrs["aria-label"] === "Profile text")[0];
+if (MODE === "typed") { field.value = EDITED; (field.listeners.input || []).forEach((fn) => fn({})); }
+if (MODE === "focused") field.focus();
+// the profile changes elsewhere (another tab's save, a proposal accepted in the terminal) and the read brings the newer answer: the drawer draws again
+answers.profile.text = NEWER_TEXT;
+answers.profile.sha256 = LATER_SHA;
+const handle = reads.use({ project: PID, read: "profile" }, api.profile, PID, AGENT);
+await handle.reload();
+handle.release();
+mounted.update(ctx());
+await settle();
+if (MODE === "focused") document.activeElement = null;
+out.shown = field.value;
+const at = mark();
+byText(drawer(), "Save").click();
+await settle();
+out.save = since(at).filter((c) => c[0] === "profileSet");
+"""
+
+
+def newer(tmp_path, mode: str) -> dict:
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in (("MODE", mode), ("EDITED", EDITED), ("LATER_SHA", LATER_SHA),
+                                                                    ("NEWER_TEXT", NEWER_TEXT)))
+    return drive(tmp_path, consts + NEWER, agent=AGENT, answers=data(profile=copy.deepcopy(PROFILE)))
+
+
+NEWER_TEXT = PROFILE["text"] + "\n## Accepted in the terminal\nA line another writer added.\n"
+
+
+@needs_node
+def test_a_draft_kept_over_a_newer_profile_is_saved_with_the_base_it_was_typed_over(tmp_path):
+    out = newer(tmp_path, "typed")
+    assert out["shown"] == EDITED, "the draft stays in the field when the newer answer arrives"
+    assert out["save"] == [["profileSet", PID, AGENT, EDITED, PROFILE["sha256"]]], \
+        "Save sends the base of the text the draft was typed over, so the service refuses it rather than write over the newer file"
+
+
+@needs_node
+def test_an_older_text_still_shown_in_a_focused_field_is_saved_with_its_own_base(tmp_path):
+    out = newer(tmp_path, "focused")
+    assert out["shown"] == PROFILE["text"], "a focused field keeps the text it shows"
+    assert out["save"] == [["profileSet", PID, AGENT, PROFILE["text"], PROFILE["sha256"]]], "the older text goes with its own base, never the newer one"
+
+
+@needs_node
+def test_an_untouched_field_follows_the_newer_profile_and_saves_with_its_base(tmp_path):
+    out = newer(tmp_path, "untouched")
+    assert out["shown"] == NEWER_TEXT, "an untouched field that is not focused shows the newer text"
+    assert out["save"] == [["profileSet", PID, AGENT, NEWER_TEXT, LATER_SHA]], "the newer text goes with the newer base"
