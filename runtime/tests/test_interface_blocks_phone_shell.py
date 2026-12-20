@@ -21,7 +21,7 @@ RULES = [
     ".wb-blk-pspend-btn > .wb-blk-meter-track", ".wb-blk-ptop", ".wb-blk-pnotice", ".wb-blk-pcommand", ".wb-blk-pcommand-code", ".wb-blk-pcopy",
     ".wb-blk-pdrawer", ".wb-blk-pdrawer > *", ".wb-blk-prail", ".wb-blk-pzoom", ".wb-blk-pzoom .pui-btn", ".wb-blk-pzoom .pui-btn::before",
     ".wb-blk-ptoasts", ".wb-blk-ptoasts > *", ".wb-blk-psheet", ".wb-blk-psheet.is-half", ".wb-blk-psheet.is-full", ".wb-blk-psheet.is-drag",
-    ".wb-blk-grip", ".wb-blk-grip::before", ".wb-blk-grip-bar", ".wb-blk-psheet-line", ".wb-blk-psheet-line .wb-blk-feed-head",
+    ".wb-blk-grip", ".wb-blk-grip::before", ".wb-blk-grip-bar", ".wb-blk-psheet-line", ".wb-blk-psheet-line .wb-blk-feed", ".wb-blk-psheet-line .wb-blk-feed-handle", ".wb-blk-psheet-line .wb-blk-feed-head",
     ".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-feed-tabs", ".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-marquee", ".wb-blk-psheet-body", ".wb-blk-psheet-body > *", ".wb-blk-psheet-body .wb-blk-pl-acts > .pui-btn",
     ".wb-blk-pmeters", ".wb-blk-pmeters-body",
     ".wb-blk-phone.is-sheet-full .wb-blk-pspend, .wb-blk-phone.is-sheet-full .wb-blk-pzoom, .wb-blk-phone.is-sheet-full .wb-blk-ptoasts, .wb-blk-phone.is-sheet-full .wb-blk-prail",
@@ -599,7 +599,14 @@ def test_the_sheets_one_line_puts_the_newest_line_on_its_own_row_under_the_tabs(
     # boards s23-p, s25-p and s27-p: "Feed Team Replay 3 new" on one row and the whole newest line on the row under it (openhora-bridge.css 2580-2582)
     head = rule(".wb-blk-psheet-line .wb-blk-feed-head")
     assert head["flex-wrap"] == "wrap" and head["height"] == "auto" and head["row-gap"] == "0"
-    assert rule(".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-marquee") == {"flex": "0 0 100%", "order": "3"}
+    assert rule(".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-marquee") == {"flex": "0 0 100%", "order": "3", "padding-bottom": "8px"}
+    assert head["padding-bottom"] == "0", "with no newest line the active tab's underline sits on the sheet's bottom edge"
+
+
+def test_the_sheets_line_is_one_container_with_the_sheets_grip_alone():
+    # board s3-p: the line is one card (wb-feed wb-sheet) whose grip is its only handle; the feed block's own card and its chevron handle do not stand in it
+    assert rule(".wb-blk-psheet-line .wb-blk-feed") == {"border": "0", "border-radius": "0", "box-shadow": "none", "background-color": "transparent"}
+    assert rule(".wb-blk-psheet-line .wb-blk-feed-handle") == {"display": "none"}
     assert rule(".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-feed-tabs")["height"] == "calc(var(--wb-control-h) - 2 * var(--pui-border-width))"
 
 
