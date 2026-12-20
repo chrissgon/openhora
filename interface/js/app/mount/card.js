@@ -8,15 +8,20 @@
 // click and the request. A plan's or an effect's approval without its hash is never sent (`models/card.js` requestOf). After any answer the card is read
 // again, and a job (202) is followed to its end (`reads.follow`).
 //
+// A deliver effect opened on this computer's own page reads, besides the decision, what that page alone shows (`models/card.js` localReadsOf): the
+// credits and sound licences (`api.videoCredits`) and the scan's rows (`api.videoRenderScan`) of its task, each only when the policy allows its
+// operation and the delivery holds it; over the local network neither is read. A body is drawn by the page's Markdown renderer (`js/markdown.js`).
+//
 // "Back to <opener>": the shell keeps no opener for a mount to push (its MountContext has none), so the inbox's rows and the day's list name themselves
 // when they open a card (`openCard`); a card opened from a link, a toast or a reload has no opener and shows Close only (the plan's section 2.3).
 
 import { createScreen } from "../../screens/decision_card.js";
 import { agentHash, cardHash } from "../routes.js";
 import { onLoopback } from "../../cards/deliver.js";
-import { cardOf, failureOf, isJobRequest, jobFailureOf, loadingCardOf, openRows, requestOf } from "../models/card.js";
+import { cardOf, failureOf, isJobRequest, jobFailureOf, loadingCardOf, localReadsOf, openRows, requestOf } from "../models/card.js";
 import { COPY } from "../../blocks/decision-card-model.js";
 import { lineText } from "../../permissions.js";
+import { renderMarkdown } from "../../markdown.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -102,6 +107,10 @@ export function createDecision({ redraw, onNext }) {
   let handle = null;
   /** @type {ReadHandle | null} */
   let flowsHandle = null;
+  /** @type {ReadHandle | null} the credits and sound licences of a delivery, read on this computer's own page only */
+  let creditsHandle = null;
+  /** @type {ReadHandle | null} the rows the scan of a delivery's finished video read, on this computer's own page only */
+  let scanHandle = null;
   /** Each aim at a decision, and the dispose, start a new generation: an answer that comes back for an earlier one draws nothing. */
   let generation = 0;
   const state = {
@@ -112,8 +121,28 @@ export function createDecision({ redraw, onNext }) {
   function release() {
     if (handle) handle.release();
     if (flowsHandle) flowsHandle.release();
+    if (creditsHandle) creditsHandle.release();
+    if (scanHandle) scanHandle.release();
     handle = null;
     flowsHandle = null;
+    creditsHandle = null;
+    scanHandle = null;
+  }
+
+  /**
+   * Register the local reads a deliver card asks (`localReadsOf`), once each for the decision held: none over the local network, none the policy
+   * withholds, none the delivery does not hold, none a client without the function makes.
+   * @param {MountContext} c @param {string} p @param {PendingItem} it @param {boolean} lan
+   */
+  function localReads(c, p, it, lan) {
+    const wanted = localReadsOf(it, lan, can);
+    const task = Number(it.task_id);
+    if (wanted.credits && !creditsHandle && typeof c.api.videoCredits === "function") {
+      creditsHandle = c.reads.use({ project: p, read: "video-credits" }, c.api.videoCredits, p, task);
+    }
+    if (wanted.scan && !scanHandle && typeof c.api.videoRenderScan === "function") {
+      scanHandle = c.reads.use({ project: p, read: "video-render-scan" }, c.api.videoRenderScan, p, task);
+    }
   }
 
   /**
@@ -181,8 +210,11 @@ export function createDecision({ redraw, onNext }) {
     const listed = flows();
     const flowsFailed = flowsHandle ? flowsHandle.state().error : null;
     const reading = state.choosing && listed === null && !flowsFailed;
+    const lan = !onLoopback(hostOf(c.address));
+    localReads(c, p, it, lan);
     return cardOf(it, {
-      projectName: extra.projectName, now: extra.now || new Date(), lan: !onLoopback(hostOf(c.address)), can,
+      projectName: extra.projectName, now: extra.now || new Date(), lan, can,
+      credits: creditsHandle ? creditsHandle.state().value : null, scan: scanHandle ? scanHandle.state().value : null,
       stateOf: (agent) => agentStateIn(c, p, agent), back: extra.back || null, left: extra.left, busy: reading ? "choose-flow" : state.busy,
       failure: state.failure || (state.choosing && flowsFailed ? failureOf(flowsFailed, "choose-flow") : null), flows: listed, choosing: state.choosing,
       plain: state.plain, done: state.done, reopened: state.reopened,
@@ -368,6 +400,8 @@ export function createDecision({ redraw, onNext }) {
     onOpenPath: (/** @type {string} */ path) => { copy(path); },
     onNext: () => onNext(),
     onReopen: (/** @type {number} */ cardId) => { reopen(cardId); },
+    // a body of a question, an acceptance and a review, and the planning agent's reply, drawn by the page's one renderer (nodes only; raw HTML stays text)
+    markdown: (/** @type {string} */ value) => /** @type {HTMLElement} */ (renderMarkdown(value)),
     agentHref: (/** @type {string} */ agent) => (project ? agentHash(project, agent) : "#"),
   };
 
@@ -414,8 +448,8 @@ export function mount(first) {
     layout: first.layout, agentLook: first.agentLook, ...(first.frame ? { frame: first.frame } : {}),
     handlers: { card: { ...decision.handlers, agentLook: first.agentLook, onClose: () => close(), onBack: () => back() } },
   });
-  // the card's own Escape (Back, or Close) is the card's: the shell does not close a second layer for the same press
-  screen.card.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => { if (event.key === "Escape") event.preventDefault(); });
+  // the card's own Escape (Back, or Close) is the card's: the block marks the press it takes (preventDefault), so the shell does not close a second layer
+  // for it; a press a typed field of the card keeps is left unmarked, and the shell's field rule (layers.keepsEscape) keeps it too (decisions REQ-19)
 
   /** Close the card to its parent route, once. */
   function close() {

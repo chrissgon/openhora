@@ -34,8 +34,12 @@ RULES = [
     ('.wb-blk-dcd-plain', 'flex: none; height: 28px; box-sizing: border-box; padding: 0 10px; font-size: 12px;'),
     ('.wb-blk-dcd-sec', 'display: flex; flex-direction: column; gap: 4px; min-width: 0;'),
     ('.wb-blk-dcd-exact', 'margin: 0; font-family: var(--wb-font-mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--pui-text);'),
-    ('.wb-blk-dcd-text', 'margin: 0; overflow-wrap: anywhere;'),
+    ('.wb-blk-dcd-text', 'margin: 0; overflow-wrap: anywhere; white-space: pre-line;'),
     ('.wb-blk-dcd-text.is-plain', 'font-family: var(--wb-font-mono); font-size: 12.5px; white-space: pre-wrap;'),
+    ('.wb-blk-dcd-md > .wb-md', 'white-space: pre-line;'),
+    ('.wb-blk-dcd-rows', 'list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;'),
+    ('.wb-blk-dcd-rows > li', 'font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;'),
+    ('.wb-blk-dcd-rows-foot', 'overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-line', 'margin: 0; font-size: 13px; line-height: 1.5; color: var(--pui-text-muted); overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-actions', 'align-items: center; flex-wrap: wrap;'),
     ('.wb-blk-dcd-actions > .pui-btn', 'gap: 6px;'),
@@ -766,3 +770,130 @@ def test_the_findings_of_the_review_out_of_date_disclosures_alerts_drop_and_fail
     assert o["child"] == ["wb-blk-dcd-drop is-over", "Drop to add"] and o["left"] == "wb-blk-dcd-drop"
     assert o["cancelFail"] == ["wb-blk-dcd-title-row", "wb-blk-dcd-text", "wb-blk-dcd-disc", "wb-blk-note", "wb-blk-actions", "pui-field-group", "wb-blk-actions"]
     assert o["routeFail"] == ["wb-blk-dcd-title-row", "wb-blk-dcd-text", "wb-blk-dcd-disc", "wb-blk-actions", "pui-field-group", "wb-blk-note", "wb-blk-actions"]
+
+
+# --- what a delivery shows on this computer's own page, the bodies as Markdown, and Escape over a typed field (review SEC-2, DEL-1, DEL-2, B2) ------------
+
+LOCAL = r"""
+import "@FAKE@";
+import { createDecisionCard } from "@JS@/blocks/decision-card.js";
+@MODELS@
+const DOC = "Platform: instagram\n1 pictures need a credit; the credit text is on this computer's page\nDelivery document sha256 " + "c".repeat(64);
+const deliver = (c = {}) => effect({ title: "Deliver the video", effect: { variant: "deliver", text: DOC,
+  credits: ["Media provided by shelf (https://shelf.example/terms)", '"A shop" by Bram Hollow, CC BY 4.0', "Source page: https://pages.example/g/1"],
+  sounds: ["Music: calm-loop, own, licence: mine, sha256 aaaaaaaaaaaa"], soundsSha256: "e".repeat(64),
+  scan: ['Text read by the computer, not checked: "<b>Pharmacy</b>" at 0:03', "QR code with a link to kiosk.example, at 0:03"] }, ...c });
+const lists = (el) => qa(el, "ul.wb-blk-dcd-rows").map((u) => [u.attrs["aria-label"], qa(u, "li").map((n) => n.textContent)]);
+const out = {};
+let c = createDecisionCard(handlers);
+c.set(deliver());
+out.home = { lists: lists(c.el), foot: q(c.el, ".wb-blk-dcd-rows-foot").textContent, bold: qa(c.el, "b").length, exact: q(c.el, ".wb-blk-dcd-exact").textContent,
+  labels: qa(c.el, ".wb-blk-dcd-sec").map((n) => n.children[0].textContent) };
+// the approval still covers the delivery document alone, with the hash bound in the markup
+qa(c.el, ".wb-blk-dcd-actions button")[1].click();
+c = createDecisionCard(handlers);
+c.set(deliver({ lan: true }));
+out.lan = { lists: lists(c.el).length, text: c.el.textContent.includes("Pharmacy") };
+c = createDecisionCard(handlers);
+c.set(effect({ effect: { variant: "publish", text: PUBLISH, credits: ["x"], scan: ["y"] } }));
+out.publish = lists(c.el).length;
+out.calls = calls;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_delivery_draws_the_credits_the_sounds_and_the_scan_as_text_on_this_computers_page_only(tmp_path):
+    o = run_node(tmp_path, LOCAL.replace("@MODELS@", MODELS))
+    assert o["home"]["lists"] == [
+        ["The credits of the pictures", ["Media provided by shelf (https://shelf.example/terms)", '"A shop" by Bram Hollow, CC BY 4.0', "Source page: https://pages.example/g/1"]],
+        ["The sounds and their licences", ["Music: calm-loop, own, licence: mine, sha256 aaaaaaaaaaaa"]],
+        ["What the computer read in the finished video", ['Text read by the computer, not checked: "<b>Pharmacy</b>" at 0:03', "QR code with a link to kiosk.example, at 0:03"]],
+    ]
+    assert o["home"]["foot"] == "sha256 of these rows: " + "e" * 64
+    assert o["home"]["bold"] == 0, "a line read from a library or the finished video is text, never markup"
+    assert o["home"]["labels"] == ["The delivery: what your approval covers", "Credit to put in the caption (text from the library, not checked by the platform)",
+                                   "The sounds in the video and their licences, as you stated them", "Read by the computer in the finished video, not checked"]
+    assert o["home"]["exact"].startswith("Platform: instagram") and "Bram Hollow" not in o["home"]["exact"], "the delivery document's own block holds none of the lines"
+    assert o["calls"] == [["answer", 42, "approved", {"hash": "h-42"}]], "the lines change nothing of what the approval sends"
+    assert o["lan"] == {"lists": 0, "text": False}, "over the local network none of them is drawn"
+    assert o["publish"] == 0, "a publish has no such lines"
+
+
+MARKDOWN = r"""
+import "@FAKE@";
+import { createDecisionCard } from "@JS@/blocks/decision-card.js";
+import { renderMarkdown } from "@JS@/markdown.js";
+@MODELS@
+const md = { ...handlers, markdown: renderMarkdown };
+const BODY = "Which audience?\n\nIntro **bold**\n\n1. Teachers\n2. Parents\n\n<img src=x onerror=alert(1)> [x](javascript:alert(1))";
+const acceptance = (c = {}) => question({ id: 45, kind: "acceptance", actions: ["accepted", "rejected"], ...c });
+const bad = (el) => [...el.walk()].filter((n) => ["IMG", "SCRIPT", "IFRAME"].includes(n.tagName) || n.tagName === "A" && /javascript/.test(n.attrs.href || "")).length;
+const shape = (el) => ({ strong: qa(el, ".wb-blk-dcd-md strong").map((n) => n.textContent), items: qa(el, ".wb-blk-dcd-md li").map((n) => n.textContent), bad: bad(el),
+  raw: el.textContent.includes("<img src=x onerror=alert(1)>"), title: q(el, "h3").textContent });
+const out = {};
+for (const [name, make] of [["question", question], ["acceptance", acceptance], ["review", review]]) {
+  const c = createDecisionCard(md);
+  c.set(make({ text: BODY, title: "**Title** stays text" }));
+  out[name] = shape(c.el);
+}
+let c = createDecisionCard(md);
+c.set(question({ text: BODY, plain: true }));
+out.plain = { text: q(c.el, ".wb-blk-dcd-text.is-plain").textContent, strong: qa(c.el, "strong").length, pressed: q(c.el, ".wb-blk-dcd-plain").attrs["aria-pressed"] };
+c = createDecisionCard(handlers);
+c.set(question({ text: BODY }));
+out.bare = { text: q(c.el, "p.wb-blk-dcd-text").textContent, strong: qa(c.el, "strong").length };
+c = createDecisionCard(md);
+c.set(effect({ effect: { variant: "publish", text: "Publish **this** exactly.\n- not a list" } }));
+out.effect = { strong: qa(c.el, "strong").length, items: qa(c.el, "li").length, exact: q(c.el, ".wb-blk-dcd-exact").textContent };
+c = createDecisionCard(md);
+c.set({ ...route(false), route: { ...route(false).route, reply: "Request #14 asks for **a page**." } });
+out.route = { strong: qa(c.el, ".wb-blk-dcd-disc strong").map((n) => n.textContent), label: q(c.el, ".wb-blk-dcd-disc .wb-md").attrs["aria-label"], toggle: qa(c.el, ".wb-blk-dcd-plain").length };
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_question_an_acceptance_and_a_review_body_render_as_markdown_and_the_exact_content_stays_plain(tmp_path):
+    o = run_node(tmp_path, MARKDOWN.replace("@MODELS@", MODELS))
+    for kind in ("question", "acceptance", "review"):
+        assert o[kind] == {"strong": ["bold"], "items": ["Teachers", "Parents"], "bad": 0, "raw": True, "title": "**Title** stays text"}, kind
+    body = "Which audience?\n\nIntro **bold**\n\n1. Teachers\n2. Parents\n\n<img src=x onerror=alert(1)> [x](javascript:alert(1))"
+    assert o["plain"] == {"text": body, "strong": 0, "pressed": "true"}, "Plain text shows the body exactly as it came"
+    assert o["bare"] == {"text": body, "strong": 0}, "with no renderer the body is its text, line breaks and all"
+    assert o["effect"] == {"strong": 0, "items": 0, "exact": "Publish **this** exactly.\n- not a list"}, "what will be sent is never rendered"
+    assert o["route"] == {"strong": ["a page"], "label": "The planning agent's reply", "toggle": 0}, "the planning agent's reply is rendered too"
+
+
+ESCAPE_TYPED = r"""
+import "@FAKE@";
+import { createDecisionCard } from "@JS@/blocks/decision-card.js";
+@MODELS@
+const typeIn = (node, value) => { node.value = value; (node.listeners.input || []).forEach((fn) => fn({ target: node })); };
+const esc = (c, target) => { let prevented = false; (c.el.listeners.keydown || []).forEach((fn) => fn({ key: "Escape", target, preventDefault() { prevented = true; }, stopPropagation() {} })); return prevented; };
+const out = {};
+let c = createDecisionCard(handlers);
+c.set(question());
+const area = q(c.el, "textarea");
+typeIn(area, "Use the table");
+out.answer = [esc(c, area), calls.length, area.value];
+typeIn(area, "");
+out.emptied = [esc(c, area), calls.slice()];
+calls.length = 0;
+c = createDecisionCard(handlers);
+c.set(effect({ back: "Bruno" }));
+const note = q(c.el, "input");
+typeIn(note, "Too early");
+out.note = [esc(c, note), calls.length];
+out.outside = [esc(c, q(c.el, ".wb-blk-dcd-back")), calls.slice()];
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_field_of_the_card_that_holds_typed_text_keeps_escape(tmp_path):
+    o = run_node(tmp_path, ESCAPE_TYPED.replace("@MODELS@", MODELS))
+    assert o["answer"] == [False, 0, "Use the table"], "Escape in a typed answer neither closes the card nor takes the press: the draft stays"
+    assert o["emptied"] == [True, [["close"]]], "an empty field lets Escape through: the card closes and takes the press"
+    assert o["note"] == [False, 0], "a typed note keeps Escape too"
+    assert o["outside"] == [True, [["back"]]], "Escape anywhere else goes back to the opener"

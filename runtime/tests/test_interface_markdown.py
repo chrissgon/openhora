@@ -437,8 +437,9 @@ def test_markdown_js_builds_nodes_only_and_nothing_else_in_the_page_renders_mark
     calls = re.findall(r"setAttribute\(\s*([^,)]*)", text)
     assert calls and all(arg in ('"class"', '"href"') for arg in calls), f"every setAttribute call names class or href as a literal: {calls}"
     assert not re.search(r"setAttribute\(\s*(?!\"class\"|\"href\")", text)
-    # who imports the renderer: only the file that places it with its toggle. The old page's viewer, cards and conversation imported them
-    # and are deleted with it (X-1); the new page renders no Markdown yet (the plan's Q-3), so nothing imports the view. No other own file may.
+    # who imports the renderer: the file that places it with its toggle, and the decision card's mount, which hands it to the card block for the body
+    # of a question, an acceptance and a review and the planning agent's reply (the card has its own "Plain text"). The old page's viewer, cards and
+    # conversation imported them and are deleted with it (X-1); nothing imports the view. No other own file may.
     importers = {"markdown.js": set(), "markdown-view.js": set()}
     for path in own_js():
         name = str(path.relative_to(JS))
@@ -448,7 +449,7 @@ def test_markdown_js_builds_nodes_only_and_nothing_else_in_the_page_renders_mark
                 importers[target].add(name)
         if path != MARKDOWN:
             assert "blockquote" not in body and "language-" not in body, f"{name} renders Markdown itself"
-    assert importers["markdown.js"] == {"markdown-view.js"}, importers
+    assert importers["markdown.js"] == {"markdown-view.js", "app/mount/card.js"}, importers
     assert importers["markdown-view.js"] == set(), importers
 
 

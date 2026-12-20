@@ -113,7 +113,8 @@ def test_the_operation_is_refused_over_the_local_network_and_on_a_messaging_app(
         ops.video_render_scan(world["path"], 1, channel="messaging")
 
 
-# The deliver card's scan rows were drawn by the old Floor's card (floor/cards.js), deleted with the old page (X-1).
+# The deliver card's scan rows, read for this computer's own page only and drawn as text, are the new card's: their tests are
+# test_interface_app_card.py (the mount's reads, over the real shell) and test_interface_blocks_decision_card.py (the block draws them as text).
 
 
 def test_the_messaging_card_carries_counts_and_kinds_and_never_a_scanned_line_host_or_scheme(world):

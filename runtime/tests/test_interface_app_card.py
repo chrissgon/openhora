@@ -45,10 +45,11 @@ def items_of(*kinds: str, project: str = PID) -> dict:
 
 
 def app_prelude(start: str, *, projects: dict | None = None, pending: dict | None = None, items: dict | None = None,
-                failing: dict | None = None, job: dict | None = None, host: str = "127.0.0.1:8765") -> str:
+                failing: dict | None = None, job: dict | None = None, host: str = "127.0.0.1:8765", local: dict | None = None) -> str:
     """The real shell over a fake window, document and client. `pending` maps a project to its `GET …/pending` answer, `items` a project and a
     decision id to its `GET …/pending/{id}` answer; `failing` maps a client function to [status, word, message, next]; `job` is the state and result
-    every followed job ends with. A write resolves its decision in the fake service and leaves the project's pending list, as the service does."""
+    every followed job ends with; `local` the answers of a delivery's two local reads (`videoCredits`, `videoRenderScan`). A write resolves its
+    decision in the fake service and leaves the project's pending list, as the service does."""
     answers = {name: fixture(name) for name in ("versions", "status", "agents", "costs", "flows")}
     answers["projects"] = projects or PROJECTS
     return r"""
@@ -61,6 +62,7 @@ const ITEMS = """ + json.dumps(items if items is not None else items_of(*KINDS))
 const FAILING = """ + json.dumps(failing or {}) + r""";
 const JOB = """ + json.dumps(job or {"state": "done", "result": {"ok": True}}) + r""";
 const START = """ + json.dumps(start) + r""";
+const LOCAL = """ + json.dumps(local or {}) + r""";
 class ApiError extends Error { constructor(status, word, message, next = null) { super(message); this.name = "ApiError"; this.status = status; this.word = word; this.next = next; } }
 const calls = [];
 let auth = null;
@@ -99,6 +101,8 @@ api.cancel = write("cancel", { decision: false });
 api.handOver = write("handOver", { decision: false });
 api.verdict = write("verdict", { decision: false });
 api.pollJob = async (id) => { calls.push(["pollJob", id]); return { job: id, ...clone(JOB) }; };
+api.videoCredits = async (p, id) => { calls.push(["videoCredits", p, id]); refuse("videoCredits"); return clone(LOCAL.videoCredits || { credits: [], provided: [], web: [], sounds: [] }); };
+api.videoRenderScan = async (p, id) => { calls.push(["videoRenderScan", p, id]); refuse("videoRenderScan"); return clone(LOCAL.videoRenderScan || { status: "none", rows: [] }); };
 const listeners = {};
 const fire = (type, event) => (listeners[type] || []).slice().forEach((fn) => fn(event || {}));
 const media = { matches: false, fns: [], addEventListener(type, fn) { this.fns.push(fn); }, removeEventListener() {} };
@@ -403,3 +407,119 @@ await settle();
 console.log(JSON.stringify({ words: all("[data-word]", card()).map((b) => b.attrs["data-word"]), text: card().textContent }));
 """)
     assert out["words"] == ["rejected"] and "never approved over the local network" in out["text"]
+
+
+# --- a delivery's lines on this computer's own page, the bodies as Markdown, Escape over a typed field (review SEC-2, DEL-1, DEL-2, B2) ------------------
+
+CREDITS = {"credits": ['"A shop" by ZQXAUTHORMARKER, CC BY 4.0'], "provided": ["Media provided by shelf (https://shelf.example/terms)"],
+           "web": [{"page": "https://pages.example/g/1"}], "sounds": ["Music: calm-loop, own, licence: ZQXLICENCEMARKER, sha256 aaaaaaaaaaaa"],
+           "sounds_sha256": "e" * 64}
+SCAN = {"status": "checked", "rows": ['Text read by the computer, not checked: "<b>ZQXSCANMARKER</b>" at 0:03', "QR code with a link to kiosk.example, at 0:03"]}
+MARKERS = ("ZQXAUTHORMARKER", "ZQXLICENCEMARKER", "ZQXSCANMARKER", "kiosk.example")
+
+
+def delivery(**effect) -> dict:
+    """The fixture's effect as a delivery whose document holds `effect` (pictures that need a credit, sounds, a scan)."""
+    item = copy.deepcopy(ITEMS["effect"])
+    item["effect_word"] = "deliver"
+    item["payload"]["effect"] = effect
+    return item
+
+
+DELIVERY_RUN = r"""
+app.start();
+await settle();
+const lists = all("ul.wb-blk-dcd-rows", card()).map((u) => all("li", u).map((n) => n.textContent));
+const text = card().textContent;
+const local = calls.filter((c) => c[0] === "videoCredits" || c[0] === "videoRenderScan");
+const exact = one(".wb-blk-dcd-exact").textContent;
+const approve = word("approved");
+if (approve) approve.click();
+await settle();
+console.log(JSON.stringify({ lists, text, local, exact, bold: all("b", card()).length, writes: writes() }));
+"""
+
+
+def run_delivery(tmp_path, item: dict, **options) -> dict:
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    return node(tmp_path, app_prelude(f"#/p/{PID}/card/{item['id']}", items={PID: {str(item["id"]): item}}, local={"videoCredits": CREDITS, "videoRenderScan": SCAN},
+                                      **options) + DELIVERY_RUN)
+
+
+@needs_node
+def test_a_delivery_on_this_computers_page_reads_and_draws_its_credits_sounds_and_scan_rows_as_text(tmp_path):
+    item = delivery(assets=1, audio=1, scan="checked")
+    out = run_delivery(tmp_path, item)
+    task = item["task_id"]
+    assert out["local"] == [["videoCredits", PID, task], ["videoRenderScan", PID, task]], "each local read once, for the delivery's task"
+    assert out["lists"] == [["Media provided by shelf (https://shelf.example/terms)", '"A shop" by ZQXAUTHORMARKER, CC BY 4.0', "Source page: https://pages.example/g/1"],
+                            ["Music: calm-loop, own, licence: ZQXLICENCEMARKER, sha256 aaaaaaaaaaaa"],
+                            ['Text read by the computer, not checked: "<b>ZQXSCANMARKER</b>" at 0:03', "QR code with a link to kiosk.example, at 0:03"]]
+    assert "sha256 of these rows: " + "e" * 64 in out["text"] and out["bold"] == 0, "text, never markup"
+    assert out["exact"] == item["body"] and not any(m in out["exact"] for m in MARKERS), "the delivery document is drawn whole, and holds none of the lines"
+    assert out["writes"] == [["approve", PID, item["id"], EFFECT_HASH]], "the approval still sends the hash of the document drawn, and nothing else"
+
+
+@needs_node
+def test_a_delivery_reads_nothing_over_the_local_network_nothing_it_does_not_hold_and_nothing_the_policy_withholds(tmp_path):
+    away = run_delivery(tmp_path / "away", delivery(assets=1, audio=1, scan="checked"), host="192.168.1.20:8765")
+    assert away["local"] == [] and away["lists"] == [] and not any(m in away["text"] for m in MARKERS), "no read over the local network"
+    none = run_delivery(tmp_path / "none", delivery())
+    assert none["local"] == [] and none["lists"] == [], "no read for a delivery with no picture, no sound and no scan"
+    sounds = run_delivery(tmp_path / "sounds", delivery(audio=2))
+    assert [c[0] for c in sounds["local"]] == ["videoCredits"] and sounds["lists"] == [["Music: calm-loop, own, licence: ZQXLICENCEMARKER, sha256 aaaaaaaaaaaa"]], \
+        "a delivery with sounds and no picture draws the sounds' lines and no picture credit"
+    projects = copy.deepcopy(PROJECTS)
+    projects["projects"][0]["permissions"] = {"channel": "page", "allowed": ["video-render-scan", "reject", "approve:effect:deliver"]}
+    policy = run_delivery(tmp_path / "policy", delivery(assets=1, scan="checked"), projects=projects)
+    assert [c[0] for c in policy["local"]] == ["videoRenderScan"] and len(policy["lists"]) == 1 and "ZQXAUTHORMARKER" not in policy["text"], \
+        "the credits are not read where the policy withholds video-credits"
+
+
+@needs_node
+def test_a_question_body_is_drawn_as_markdown_and_plain_text_shows_it_as_it_came(tmp_path):
+    q = copy.deepcopy(ITEMS["question"])
+    q["body"] = "Which audience?\n\n1. Teachers\n2. Parents\n\n**Both** <img src=x onerror=alert(1)>"
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{q['id']}", items={PID: {str(q["id"]): q}}) + r"""
+app.start();
+await settle();
+const rendered = { strong: all(".wb-blk-dcd-md strong").map((n) => n.textContent), items: all(".wb-blk-dcd-md li").map((n) => n.textContent),
+  imgs: all("img", card()).length };
+one(".wb-blk-dcd-plain").click();
+await settle();
+const plain = { text: one(".wb-blk-dcd-text.is-plain").textContent, strong: all("strong", card()).length };
+console.log(JSON.stringify({ rendered, plain }));
+""")
+    assert out["rendered"] == {"strong": ["Both"], "items": ["Teachers", "Parents"], "imgs": 0}, "the body is rendered; raw HTML stays text"
+    assert out["plain"] == {"text": q["body"], "strong": 0}, "Plain text shows the body exactly as it came"
+
+
+@needs_node
+def test_escape_in_a_typed_answer_keeps_the_card_and_the_draft_and_an_empty_one_closes_it(tmp_path):
+    q = ITEMS["question"]
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{q['id']}") + r"""
+app.start();
+await settle();
+const area = one(".wb-blk-dcd textarea");
+type(area, "Brazil");
+doc.activeElement = area;
+// one press, as the browser delivers it: the card's own listeners first, then the shell's on the window
+const press = () => {
+  const event = { key: "Escape", target: area, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} };
+  (card().listeners.keydown || []).forEach((fn) => fn(event));
+  const step = app.onKey(event);
+  return step ? step.step : null;
+};
+const typed = { step: press() };
+await settle();
+Object.assign(typed, { hash: win.location.hash, card: Boolean(card()), draft: one(".wb-blk-dcd textarea") ? one(".wb-blk-dcd textarea").value : null });
+type(area, "");
+const emptied = { step: press() };
+await settle();
+Object.assign(emptied, { hash: win.location.hash, card: Boolean(card()) });
+console.log(JSON.stringify({ typed, emptied, writes: writes() }));
+""")
+    assert out["typed"] == {"step": "field", "hash": f"#/p/{PID}/card/{q['id']}", "card": True, "draft": "Brazil"}, \
+        "a typed answer keeps Escape: the card stays open with the draft, and the shell's field rule keeps the press too"
+    assert out["emptied"] == {"step": None, "hash": f"#/p/{PID}", "card": False}, "with nothing typed Escape closes the card once, to its building"
+    assert out["writes"] == []

@@ -461,4 +461,5 @@ def test_the_web_search_sends_nothing_until_the_words_are_confirmed_and_each_web
     assert got["quiet"] == {"button": False, "sentence": False, "find": True}
 
 
-# The deliver card's credits and sound licences were drawn by the old Floor's card (floor/cards.js), deleted with the old page (X-1).
+# The deliver card's credits and sound licences, read for this computer's own page only and drawn as text, are the new card's: their tests are
+# test_interface_app_card.py (the mount's reads, over the real shell) and test_interface_blocks_decision_card.py (the block draws them as text).

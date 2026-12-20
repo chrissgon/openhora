@@ -10,6 +10,12 @@
 // mount sends the hash the block read back from its own markup, and `requestOf` refuses a plan's or an effect's approval whose hash is empty.
 // Every word, title and text of the model is the service's; the fixed sentences are the card's own (`decision-card-model.js` COPY) or the old card's
 // (`floor/cards.js`, `floor/widgets.js`), copied here since those files go with the old page. Nothing is invented: a value the answer lacks is left out.
+//
+// A deliver effect on this computer's own page carries what that page alone shows (contracts/runtime.md: the scan's lines "are shown on this computer's page
+// alone", the delivery card "draws them as text"; the old card's creditsBlock, soundsBlock and scanBlock): the pictures' credits and source pages and the
+// sounds' licence lines with the sha256 of their rows (`GET …/videos/{task}/media/credits`, op `video-credits`), and the rows the scan of the finished video
+// read (`GET …/videos/{task}/render-scan`, op `video-render-scan`). `localReadsOf` says which of the two reads the mount makes: none over the local
+// network, none the policy withholds, none the delivery does not hold (`payload.effect.assets`, `.audio`, `.scan`).
 
 import * as format from "../../format.js";
 import { can as permitted, lineText } from "../../permissions.js";
@@ -19,6 +25,7 @@ import { PLANNING, shownName } from "./chrome.js";
 
 /**
  * @typedef {import("../../blocks/decision-card.js").CardModel} CardModel
+ * @typedef {import("../../blocks/decision-card.js").EffectContent} EffectContent
  * @typedef {import("../../blocks/decision-card.js").PlanContent} PlanContent
  * @typedef {import("../../blocks/decision-card.js").PlanRow} PlanRow
  * @typedef {import("../../blocks/decision-card.js").PlanWait} PlanWait
@@ -43,10 +50,11 @@ import { PLANNING, shownName } from "./chrome.js";
  * What a card is drawn with besides the decision: the project's name, the time now, whether the page is on the local network (not this computer's own
  * address: a delivery is not approved there), the page's policy for the decision's project, the asking agent's state, the opener's name ("Back to <name>"),
  * how many other decisions stay open, the word in flight, the failure to draw, the flows to route with (null until read) and whether the person is
- * choosing one, the plain-text choice, and the word that resolved an unrecognised route (its result words are its own).
+ * choosing one, the plain-text choice, the word that resolved an unrecognised route (its result words are its own), and for a delivery on this computer's
+ * own page the answers of its two local reads (`credits`: `GET …/videos/{task}/media/credits`; `scan`: `GET …/videos/{task}/render-scan`), null until read.
  * @typedef {{ projectName: string, now: Date, lan?: boolean, can?: (op: string, kind?: string) => boolean, stateOf?: (agent: string) => string | undefined,
  *   back?: string | null, left?: number, busy?: string | null, failure?: Failure | null, flows?: string[] | null, choosing?: boolean, plain?: boolean,
- *   done?: string | null, reopened?: boolean }} CardOptions
+ *   done?: string | null, reopened?: boolean, credits?: unknown, scan?: unknown }} CardOptions
  */
 
 /**
@@ -222,6 +230,61 @@ export function reviewOf(item) {
     limit: HAND_OVER.limit, maxBytes: HAND_OVER.maxBytes };
 }
 
+/** The delivery document's facts of a deliver effect (`payload.effect`), or an empty object. @param {PendingItem} item @returns {Record<string, any>} */
+function deliveryOf(item) {
+  const payload = isObject(item.payload) ? item.payload : {};
+  return isObject(payload.effect) ? payload.effect : {};
+}
+
+/**
+ * The local reads a deliver card makes, on this computer's own page only: `credits` (`video-credits`: the pictures' credits, when the delivery holds
+ * pictures that need one, and the sounds' licence lines, when it holds sounds) and `scan` (`video-render-scan`: when it holds a scan of the finished
+ * video). None over the local network, none the policy withholds, none for a decision that is not an open deliver effect with its task.
+ * @param {PendingItem | null | undefined} item @param {boolean} lan @param {(op: string, kind?: string) => boolean} can
+ * @returns {{ credits: boolean, scan: boolean }}
+ */
+export function localReadsOf(item, lan, can) {
+  if (lan || !isObject(item) || item.kind !== "effect" || text(item.effect_word) !== "deliver" || !isOpen(item) || !Number.isInteger(item.task_id)) {
+    return { credits: false, scan: false };
+  }
+  const effect = deliveryOf(item);
+  return { credits: Boolean(effect.assets || effect.audio) && can("video-credits"), scan: Boolean(effect.scan) && can("video-render-scan") };
+}
+
+/** The strings of a list, the rest left out. @param {unknown} value @returns {string[]} */
+const linesOf = (value) => listOf(value).filter((line) => typeof line === "string" && line !== "");
+
+/**
+ * What the local reads of a deliver card give its body, each line as the service wrote it: the credits (the library's own lines, the credit lines and a
+ * "Source page:" line per web page) when the delivery holds pictures, the sounds' licence lines and the sha256 of their rows when it holds sounds, and
+ * the scan's rows when it holds a scan. A list with no line is left out.
+ * @param {PendingItem} item @param {{ credits: boolean, scan: boolean }} wanted @param {unknown} credits @param {unknown} scan
+ * @returns {{ credits?: string[], sounds?: string[], soundsSha256?: string, scan?: string[] }}
+ */
+export function deliverLinesOf(item, wanted, credits, scan) {
+  const effect = deliveryOf(item);
+  /** @type {{ credits?: string[], sounds?: string[], soundsSha256?: string, scan?: string[] }} */
+  const out = {};
+  const got = isObject(credits) ? credits : {};
+  if (wanted.credits && effect.assets) {
+    const web = listOf(got.web).filter(isObject).map((w) => text(w.page)).filter(Boolean).map((page) => `Source page: ${page}`);
+    const lines = [...linesOf(got.provided), ...linesOf(got.credits), ...web];
+    if (lines.length) out.credits = lines;
+  }
+  if (wanted.credits && effect.audio) {
+    const lines = linesOf(got.sounds);
+    if (lines.length) {
+      out.sounds = lines;
+      if (hashText(got.sounds_sha256)) out.soundsSha256 = hashText(got.sounds_sha256);
+    }
+  }
+  if (wanted.scan && effect.scan) {
+    const rows = linesOf(isObject(scan) ? scan.rows : null);
+    if (rows.length) out.scan = rows;
+  }
+  return out;
+}
+
 /**
  * The card's model for a decision as the service answered it, or null when the answer is not a decision.
  * @param {PendingItem | null | undefined} item
@@ -246,7 +309,13 @@ export function cardOf(item, options) {
     withheld: withheldOf(item, actions, can), lan: Boolean(options.lan), plain: Boolean(options.plain), back: options.back || null,
     busy: options.busy || null, failure: options.failure || null,
   };
-  if (kind === "effect") model.effect = { variant: text(item.effect_word) === "deliver" ? "deliver" : "publish", text: text(item.body) };
+  if (kind === "effect") {
+    /** @type {EffectContent} */
+    const effect = { variant: text(item.effect_word) === "deliver" ? "deliver" : "publish", text: text(item.body) };
+    // the lines of a delivery read on this computer's own page; never over the local network, where none is read
+    if (effect.variant === "deliver") Object.assign(effect, deliverLinesOf(item, localReadsOf(item, Boolean(options.lan), can), options.credits, options.scan));
+    model.effect = effect;
+  }
   else if (kind === "plan") model.plan = planOf(item, stateOf, can("approve", "go-ahead"));
   else if (kind === "review") { model.review = reviewOf(item); model.text = text(item.body); }
   else if (route) model.route = { reply: text(item.body), choosing: Boolean(options.choosing && options.flows), flows: options.flows || [] };
