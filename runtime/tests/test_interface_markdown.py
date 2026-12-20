@@ -1,7 +1,6 @@
-"""Tests of the page's Markdown renderer (interface/js/markdown.js, WP-9.17) and of the places that call it: the document
-viewer with its "Plain text" toggle, the question, review, acceptance and plan cards, and the planning agent's replies in the
-conversation. The renderer builds DOM nodes from a small subset of Markdown and never markup: the first tests are the security
-cases (a script, an event handler, a javascript: or data: link, an image from another host, an HTML comment), and each is run on a
+"""Tests of the page's Markdown renderer (interface/js/markdown.js, WP-9.17) and of the view that places it with its "Plain text"
+toggle (interface/js/markdown-view.js). The old page's viewer, cards and conversation that called them are deleted with it (X-1).
+The renderer builds DOM nodes from a small subset of Markdown and never markup: the first tests are the security cases (a script, an event handler, a javascript: or data: link, an image from another host, an HTML comment), and each is run on a
 deliberately naive renderer as well, which must fail them, so that a green result means the checks can see the problem.
 
 The modules run under Node when it is installed, with the fake document of the Floor's tests; no browser, no service, no model.
@@ -13,11 +12,9 @@ from __future__ import annotations
 
 import re
 
-import pytest
-
 import standin_tree as st
 from interface_css import interface_css
-from interface_kit import NODE, needs_node, run_floor_node, run_lobby_node
+from interface_kit import needs_node, run_floor_node
 
 INTERFACE = st.REPO / "interface"
 JS = INTERFACE / "js"
@@ -373,173 +370,55 @@ def test_hostile_shapes_of_200_kb_end_quickly_and_neither_nest_deeply_nor_build_
         assert shape["depth"] <= 80, f"{name} nests {shape['depth']} levels deep"
 
 
-# --- 4. the viewer: the rendered document, the "Plain text" toggle, remembered for the session ---------------------------------------------------
+# --- 4. the text with its "Plain text" toggle (markdown-view.js), remembered for the page session ------------------------------------------
+# The old page's document viewer, its cards and its Lobby's conversation placed this view (floor/viewer.js, floor/cards.js, cards/plan.js,
+# views/lobby-thread.js); they are deleted with the old page (X-1). The view itself is kept (the plan's D-8 and Q-3), and is tested here alone.
 
-VIEWER = r"""
+VIEW = r"""
 import { FakeNode, settle, find, all } from "@FAKE@";
-import { setToken } from "@JS@/token.js";
-import { createViewer } from "@JS@/floor/viewer.js";
+import { markdownView, plainChoice } from "@JS@/markdown-view.js";
 
 globalThis.location = new URL("http://127.0.0.1:8765/");
-setToken("t".repeat(40));
-let answer;
-globalThis.fetch = async () => answer;
-const reply = (status, body) => ({ ok: status === 200, status, json: async () => body });
-const doc = (path, text) => reply(200, { path, text, size: text.length, modified_at: "2026-10-03T09:05:00Z" });
-const state = (viewer) => {
-  const md = find(viewer.el, ".wb-md");
-  const pre = find(viewer.el, "pre.wb-viewer-text");
-  const toggle = find(viewer.el, "button[data-key=plain]");
-  return { md: md ? !md.hidden : null, pre: pre ? !pre.hidden : null, toggle: toggle ? [toggle.textContent, toggle.attrs["aria-pressed"]] : null, strong: all(viewer.el, ".wb-md strong").length };
-};
 const TEXT = "# Title\n\nsome **bold** text <script>alert(1)</script>";
+const place = (text, name) => { const box = document.createElement("div"); box.append(...markdownView(text, { name, plainClass: "wb-viewer-text" })); return box; };
+const state = (box) => {
+  const md = find(box, ".wb-md");
+  const pre = find(box, "pre.wb-viewer-text");
+  const toggle = find(box, "button[data-key=plain]");
+  return { md: !md.hidden, pre: !pre.hidden, toggle: [toggle.textContent, toggle.attrs["aria-pressed"]], strong: all(box, ".wb-md strong").length };
+};
 const out = {};
-
-const viewer = createViewer({ onClose() {} });
-answer = doc("docs/a.md", TEXT);
-await viewer.load("p", "docs/a.md");
-out.first = state(viewer);
-out.preText = find(viewer.el, "pre.wb-viewer-text").textContent === TEXT;
-out.noScript = [...viewer.el.walk()].filter((n) => n.tagName === "SCRIPT").length;
-find(viewer.el, "button[data-key=plain]").click();
-out.plain = state(viewer);
-find(viewer.el, "button[data-key=plain]").click();
-out.back = state(viewer);
-find(viewer.el, "button[data-key=plain]").click();       // plain again, then a new viewer in the same page session
-const second = createViewer({ onClose() {} });
-await second.load("p", "docs/b.md");
+const first = place(TEXT, "docs/a.md");
+out.first = state(first);
+out.preText = find(first, "pre.wb-viewer-text").textContent === TEXT;
+out.label = find(first, "pre.wb-viewer-text").attrs["aria-label"];
+out.noScript = [...first.walk()].filter((n) => n.tagName === "SCRIPT").length;
+find(first, "button[data-key=plain]").click();
+out.plain = state(first);
+find(first, "button[data-key=plain]").click();
+out.back = state(first);
+find(first, "button[data-key=plain]").click();       // plain again, then a new view in the same page session
+out.choice = plainChoice();
+const second = place("**b**", "docs/b.md");
 out.remembered = state(second);
-find(second.el, "button[data-key=plain]").click();
-const third = createViewer({ onClose() {} });
-await third.load("p", "docs/c.md");
+find(second, "button[data-key=plain]").click();
+const third = place("**c**", "docs/c.md");
 out.rendered = state(third);
-
-answer = doc("docs/data.json", '{"a": "**not bold**"}');
-await third.load("p", "docs/data.json");
-out.json = state(third);
-answer = reply(400, { error: "usage", message: "refused **x**" });
-await third.load("p", "../.env");
-out.refused = { toggle: find(third.el, "button[data-key=plain]"), md: find(third.el, ".wb-md"), text: find(third.el, ".wb-refusal").textContent };
 console.log(JSON.stringify(out));
 """
 
 
 @needs_node
-def test_the_viewer_renders_a_markdown_document_and_a_plain_text_toggle_shows_the_typed_text_and_is_remembered(tmp_path):
-    got = run_floor_node(tmp_path, VIEWER)
+def test_the_view_renders_a_markdown_text_and_its_plain_text_toggle_shows_the_typed_text_and_is_remembered(tmp_path):
+    got = run_floor_node(tmp_path, VIEW)
     assert got["first"] == {"md": True, "pre": False, "toggle": ["Plain text", "false"], "strong": 1}
     assert got["preText"], "the plain view is the text exactly as it came"
-    assert got["noScript"] == 0
+    assert got["label"] == "Text of docs/a.md" and got["noScript"] == 0
     assert got["plain"] == {"md": False, "pre": True, "toggle": ["Plain text", "true"], "strong": 1}
     assert got["back"]["md"] is True and got["back"]["pre"] is False and got["back"]["toggle"][1] == "false"
-    assert got["remembered"]["pre"] is True and got["remembered"]["md"] is False, "the choice is kept for the page session: a later document opens plain"
+    assert got["choice"] is True
+    assert got["remembered"]["pre"] is True and got["remembered"]["md"] is False, "the choice is kept for the page session: a later text opens plain"
     assert got["rendered"]["md"] is True and got["rendered"]["pre"] is False, "and toggling back is kept too"
-
-
-@needs_node
-def test_a_file_that_is_not_markdown_and_a_refusal_stay_plain_text_with_no_toggle(tmp_path):
-    got = run_floor_node(tmp_path, VIEWER)
-    assert got["json"]["md"] is None and got["json"]["toggle"] is None and got["json"]["pre"] is True, "a data file is a wrapped block of text"
-    assert got["refused"]["toggle"] is None and got["refused"]["md"] is None
-    assert got["refused"]["text"].endswith("refused **x**"), "the operation's message is shown as it is"
-
-
-# --- 5. the cards ------------------------------------------------------------------------------------------------------------------------
-
-CARDS = r"""
-import { FakeNode, settle, find, all } from "@FAKE@";
-import { createCard } from "@JS@/floor/cards.js";
-globalThis.location = new URL("http://127.0.0.1:8765/");
-const env = () => ({ project: "p", now: () => new Date("2026-10-08T12:00:00Z"), api: {}, requestIds: new Set([1]),
-  links: { floor: (a) => `#/p/p/floor/${a}`, lobby: () => "#/p/p/lobby", open: (item, path) => `#/open/${path}`, parent: () => "#/p/p" }, reread: async () => null, changed() {}, gone() {} });
-const item = (kind, actions, extra = {}) => ({ id: 21, kind, title: `T ${kind}`, body: "body", payload: {}, payload_sha256: null, status: "open", actions, agent: "marketing", task_id: 7, run_id: null, created_at: "2026-10-08T09:00:00Z", ...extra });
-const BODY = "Intro **bold**\n\n- one\n- two\n\n<img src=x onerror=alert(1)> [x](javascript:alert(1))";
-const strong = (card) => all(card.el, "strong").map((n) => n.textContent);
-const bad = (card) => [...card.el.walk()].filter((n) => ["IMG", "SCRIPT", "IFRAME"].includes(n.tagName) || n.tagName === "A" && /javascript/.test(n.attrs.href || "")).length;
-const out = {};
-for (const kind of ["question", "acceptance", "review", "mystery"]) {
-  const card = createCard(item(kind, ["answered", "accepted", "released"], { body: BODY, title: "**Title** stays text" }), env());
-  out[kind] = { strong: strong(card), items: all(card.el, "li").map((n) => n.textContent), bad: bad(card), title: card.el.querySelector("h3").textContent, text: card.el.textContent.includes("<img src=x onerror=alert(1)>") };
-}
-const effect = createCard(item("effect", ["approved", "rejected"], { body: "Publish **this** exactly.\n- not a list", payload_sha256: "a".repeat(64) }), env());
-out.effect = { strong: strong(effect), pre: effect.el.querySelector("pre").textContent, items: all(effect.el, "li").length };
-const planBody = "Source: the router\n\n| # | Task |\n|---|---|\n| 1 | build |\n\nPlan hash: " + "b".repeat(64);
-const plan = createCard(item("plan", ["approved", "rejected"], { body: planBody, payload: { tasks: [], limits: {}, plan_sha256: "b".repeat(64) } }), env());
-out.plan = { tables: all(plan.el, ".wb-md table").length, hash: plan.el.querySelector("[data-hash=plan]").textContent, cells: all(plan.el, ".wb-md td").map((n) => n.textContent) };
-const toggle = plan.el.querySelector("button[data-key=plain]");
-const view = () => ({ md: !plan.el.querySelector(".wb-md").hidden, pre: !plan.el.querySelector("details pre").hidden, text: plan.el.querySelector("details pre").textContent === planBody, pressed: toggle.attrs["aria-pressed"] });
-out.planToggle = { before: view() };
-toggle.click();
-out.planToggle.after = view();
-toggle.click();
-out.planToggle.again = view();
-console.log(JSON.stringify(out));
-"""
-
-
-@needs_node
-def test_question_review_and_acceptance_bodies_render_as_markdown_and_the_effects_exact_content_stays_plain(tmp_path):
-    got = run_floor_node(tmp_path, CARDS)
-    for kind in ("question", "acceptance", "review", "mystery"):
-        card = got[kind]
-        assert card["strong"] == ["bold"], kind
-        assert card["items"] == ["one", "two"], kind
-        assert card["bad"] == 0, kind
-        assert card["title"] == "**Title** stays text", "a title is a title: plain text"
-        assert card["text"], "the raw HTML of the body is still there to read, as text"
-    assert got["effect"] == {"strong": [], "pre": "Publish **this** exactly.\n- not a list", "items": 0}, \
-        "what will be sent is shown exactly as it is: it is the content that is approved"
-    assert got["plan"]["tables"] == 1 and got["plan"]["cells"] == ["1", "build"]
-    assert got["plan"]["hash"] == "b" * 64, "the plan hash is the card's own text and is never rendered"
-    assert got["planToggle"] == {"before": {"md": True, "pre": False, "text": True, "pressed": "false"},
-                                 "after": {"md": False, "pre": True, "text": True, "pressed": "true"},
-                                 "again": {"md": True, "pre": False, "text": True, "pressed": "false"}}, \
-        "the plan's body has the viewer's Plain text toggle: the exact text is one click away"
-
-
-# --- 6. the conversation and the Lobby's plan card ---------------------------------------------------------------------------------------
-
-THREAD = r"""
-import { FakeNode, find, byClass, textOf } from "@FAKE@";
-import { createThread } from "@JS@/views/lobby-thread.js";
-import { createPlanCard } from "@JS@/cards/plan.js";
-globalThis.location = new URL("http://127.0.0.1:8765/");
-const NOW = new Date("2026-10-08T12:00:00Z");
-const api = { approve: async () => ({}), reject: async () => ({}), pollJob: async () => ({ state: "done" }), cancel: async () => ({}) };
-const thread = createThread({ api, project: "p1", signal: undefined, onChanged: async () => {}, onCancel: () => {}, onRoute: () => {} });
-const TEXT = "I will do **this**:\n\n1. first\n2. second\n\n<script>alert(1)</script> ![x](http://other.host/i.png)";
-const messages = [{ id: 1, role: "user", text: TEXT, created_at: "2026-10-08T08:00:00Z" }, { id: 2, role: "assistant", text: TEXT, created_at: "2026-10-08T08:01:00Z" }];
-thread.update({ messages, requests: [], pending: [], bodies: {}, now: NOW, loading: false, routing: new Set() });
-const bubbles = byClass(thread.el, "wb-bubble");
-const strongs = (n) => find(n, (x) => x.tagName === "STRONG").map(textOf);
-const out = {
-  user: { text: textOf(bubbles[0]), strong: strongs(bubbles[0]).length, children: bubbles[0].children.length },
-  agent: { strong: strongs(bubbles[1]), items: find(bubbles[1], (x) => x.tagName === "LI").map(textOf), bad: find(bubbles[1], (x) => ["SCRIPT", "IMG"].includes(x.tagName)).length, text: textOf(bubbles[1]).includes("<script>alert(1)</script>") },
-};
-const hash = "ab".repeat(32);
-const plan = createPlanCard({ api, project: "p1", now: NOW, onChanged: async () => {}, item: { id: 22, kind: "plan", title: "Plan", body: "Source: **router**\n\n| # | Task |\n|---|---|\n| 1 | build |", task_id: 14, agent: null, status: "open",
-  created_at: "2026-10-08T08:00:00Z", actions: ["approved", "rejected"], payload: { plan_sha256: hash, tasks: [], limits: {}, estimate: {} } } });
-out.plan = { cells: find(plan.el, (x) => x.tagName === "TD").map(textOf).filter((t) => t === "build"), strong: strongs(plan.el), hash: textOf(byClass(plan.el, "wb-plan-hash")[0]) };
-const lobbyToggle = find(plan.el, (x) => x.tagName === "BUTTON" && x.attrs["data-key"] === "plain")[0];
-const lobbyView = () => ({ md: !byClass(plan.el, "wb-md")[0].hidden, pre: !byClass(plan.el, "wb-plan-pre")[0].hidden, text: textOf(byClass(plan.el, "wb-plan-pre")[0]) });
-out.lobbyToggle = { before: lobbyView() };
-lobbyToggle.listeners.click[0]();
-out.lobbyToggle.after = lobbyView();
-lobbyToggle.listeners.click[0]();
-console.log(JSON.stringify(out));
-"""
-
-
-@pytest.mark.skipif(NODE is None, reason="node is not installed")
-def test_the_planning_agents_reply_renders_as_markdown_and_the_persons_message_stays_plain_text(tmp_path):
-    got = run_lobby_node(tmp_path, THREAD)
-    assert got["user"]["strong"] == 0 and got["user"]["children"] == 1 and "**this**" in got["user"]["text"], "what the person typed is shown as typed"
-    assert got["agent"]["strong"] == ["this"] and got["agent"]["items"] == ["first", "second"]
-    assert got["agent"]["bad"] == 0 and got["agent"]["text"], "raw HTML in a reply is text"
-    assert got["plan"]["cells"] == ["build"] and got["plan"]["strong"] == ["router"], "the Lobby's plan card draws its stored body with the renderer"
-    assert got["plan"]["hash"] == "ab" * 32, "the hash is never rendered"
-    text = "Source: **router**\n\n| # | Task |\n|---|---|\n| 1 | build |"
-    assert got["lobbyToggle"] == {"before": {"md": True, "pre": False, "text": text}, "after": {"md": False, "pre": True, "text": text}}, "the Lobby's plan card has the toggle too"
 
 
 # --- 7. the files: one renderer, and what it may not contain ----------------------------------------------------------------------------------
@@ -558,8 +437,8 @@ def test_markdown_js_builds_nodes_only_and_nothing_else_in_the_page_renders_mark
     calls = re.findall(r"setAttribute\(\s*([^,)]*)", text)
     assert calls and all(arg in ('"class"', '"href"') for arg in calls), f"every setAttribute call names class or href as a literal: {calls}"
     assert not re.search(r"setAttribute\(\s*(?!\"class\"|\"href\")", text)
-    # who imports the renderer: the file that places it with its toggle, the cards' text and the conversation; who imports that
-    # file: the viewer and the two plan cards. No other own file may import either.
+    # who imports the renderer: only the file that places it with its toggle. The old page's viewer, cards and conversation imported them
+    # and are deleted with it (X-1); the new page renders no Markdown yet (the plan's Q-3), so nothing imports the view. No other own file may.
     importers = {"markdown.js": set(), "markdown-view.js": set()}
     for path in own_js():
         name = str(path.relative_to(JS))
@@ -569,8 +448,8 @@ def test_markdown_js_builds_nodes_only_and_nothing_else_in_the_page_renders_mark
                 importers[target].add(name)
         if path != MARKDOWN:
             assert "blockquote" not in body and "language-" not in body, f"{name} renders Markdown itself"
-    assert importers["markdown.js"] == {"markdown-view.js", "floor/cards.js", "views/lobby-thread.js"}, importers
-    assert importers["markdown-view.js"] == {"floor/viewer.js", "floor/cards.js", "cards/plan.js"}, importers
+    assert importers["markdown.js"] == {"markdown-view.js"}, importers
+    assert importers["markdown-view.js"] == set(), importers
 
 
 def test_every_class_markdown_js_builds_is_a_rule_of_the_stylesheet_and_none_sets_a_colour_of_its_own():

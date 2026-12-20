@@ -274,10 +274,10 @@ def strip_comments(css: str) -> str:
 # --- the namespace and the tokens ------------------------------------------------------------------------------------------------
 
 
-def test_the_blocks_stylesheet_is_linked_last_before_the_screens_and_the_scene():
+def test_the_blocks_stylesheet_is_linked_last_before_the_screens():
     assert [p.name for p in css_paths()][-2:] == ["blocks.css", "screens.css"]
     html = (INTERFACE / "index.html").read_text(encoding="utf-8")
-    assert html.index('href="./css/office.css"') < html.index('href="./css/blocks.css"') < html.index('href="./css/screens.css"') < html.index('href="./scene.css"')
+    assert html.index('href="./css/longform.css"') < html.index('href="./css/blocks.css"') < html.index('href="./css/screens.css"')
 
 
 def test_every_selector_of_the_blocks_stylesheet_is_in_the_namespace():
@@ -495,7 +495,6 @@ def test_the_gallery_data_is_fictional():
 
 # A browser's querySelectorAll returns a NodeList and .children an HTMLCollection: neither has find, map, filter, some, every or reduce
 # (an HTMLCollection has no forEach either), while the fake DOM returns arrays, so a direct call passes the tests and throws in a browser.
-# The files under js/scene walk three.js objects, whose children are arrays, so only querySelectorAll is checked there.
 LIST_CALL = r"\s*\.\s*(find|findIndex|findLast|map|filter|some|every|reduce|reduceRight|flatMap|includes|indexOf|slice|at|{extra})\s*\("
 SELECTED = re.compile(r"querySelectorAll\((?:[^()]|\([^()]*\))*\)" + LIST_CALL.format(extra="__none__"))
 CHILDREN = re.compile(r"\.children" + LIST_CALL.format(extra="forEach"))
@@ -505,8 +504,7 @@ def test_no_array_method_is_called_on_a_node_list():
     found = []
     for path in sorted([*(INTERFACE / "js").rglob("*.js"), *DEMO.rglob("*.js")]):
         text = path.read_text(encoding="utf-8")
-        rules = [SELECTED] if "scene" in path.relative_to(INTERFACE).parts else [SELECTED, CHILDREN]
-        for rule in rules:
+        for rule in (SELECTED, CHILDREN):
             for match in rule.finditer(text):
                 found.append(f"{path.relative_to(INTERFACE)}:{text.count(chr(10), 0, match.start()) + 1}: {match.group(0)}")
     assert not found, "spread the list or use Array.from before an array method:\n" + "\n".join(found)

@@ -84,7 +84,7 @@ def test_the_place_panels_lists_reset_their_bullets():
 
 
 def test_no_stylesheet_of_the_page_relies_on_a_data_image():
-    sheets = sorted((INTERFACE / "css").glob("*.css")) + [INTERFACE / "scene.css"] + sorted(DEMO.glob("*.css"))
+    sheets = sorted((INTERFACE / "css").glob("*.css")) + sorted(DEMO.glob("*.css"))
     for path in sheets:
         assert "data:" not in strip_comments(path.read_text(encoding="utf-8")), f"{path.name}: a data: image is refused by the page's policy (img-src 'self' blob:)"
     for path in _block_sources():

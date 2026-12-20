@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 import standin_tree as st
-from interface_kit import needs_node, run_floor_node
 from media_kit import (flag, media, ops, ops_core, ops_step_seams, ops_steps, sha, step_media, steps, task_row, to_gate, work_file,
                        world)  # noqa: F401  (world is a fixture)
 
@@ -114,36 +113,7 @@ def test_the_operation_is_refused_over_the_local_network_and_on_a_messaging_app(
         ops.video_render_scan(world["path"], 1, channel="messaging")
 
 
-CARD = r"""
-import { settle, all } from "@FAKE@";
-import { createCard } from "@JS@/floor/cards.js";
-const HASH = "c".repeat(64);
-const calls = [];
-let host = "127.0.0.1";
-const env = () => ({ project: "p", now: () => new Date("2026-10-12T12:00:00Z"), requestIds: new Set([1]), links: { floor: (a) => `#/f/${a}`, lobby: () => "#/l", open: () => "#/x", parent: () => "#/p" },
-  api: { videoRenderScan: async (p, id) => { calls.push([p, id]); return { status: "checked", rows: ['Text read by the computer, not checked: "<b>Pharmacy</b>" at 0:03', "QR code with a link to kiosk.example, at 0:03"] }; } },
-  reread: async () => null, changed() {}, gone() {}, host: () => host });
-const item = (scan) => ({ id: 31, kind: "effect", effect_word: "deliver", title: "Deliver the video", body: ["Platform: instagram", "Delivery document sha256 " + HASH].join("\n"),
-  payload: { effect: scan ? { scan: "checked" } : {} }, payload_sha256: HASH, status: "open", actions: ["approved", "rejected"], agent: null, task_id: 9, run_id: null, created_at: "2026-10-12T09:00:00Z" });
-const out = {};
-const home = createCard(item(true), env()); await settle();
-out.home = { lines: all(home.el, "ul.wb-dl-rows")[1].children.map((n) => n.textContent), calls: calls.length, html: all(home.el, "b").length > 0, hint: home.el.textContent.includes("Read by the computer in the finished video, not checked") };
-host = "192.168.1.20";
-const away = createCard(item(true), env()); await settle();
-out.away = { text: away.el.textContent.includes("Pharmacy"), calls: calls.length };
-host = "127.0.0.1";
-const none = createCard(item(false), env()); await settle();
-out.none = { text: none.el.textContent.includes("Pharmacy"), calls: calls.length };
-console.log(JSON.stringify(out));
-"""
-
-
-@needs_node
-def test_the_deliver_card_lists_the_scan_rows_as_text_on_this_computers_page_only(tmp_path):
-    got = run_floor_node(tmp_path, CARD)
-    assert got["home"]["lines"] == ['Text read by the computer, not checked: "<b>Pharmacy</b>" at 0:03', "QR code with a link to kiosk.example, at 0:03"] and got["home"]["calls"] == 1
-    assert got["home"]["html"] is False and got["home"]["hint"] is True, "text, never markup"
-    assert got["away"] == {"text": False, "calls": 1} and got["none"] == {"text": False, "calls": 1}, "no read over the local network, none without a scan"
+# The deliver card's scan rows were drawn by the old Floor's card (floor/cards.js), deleted with the old page (X-1).
 
 
 def test_the_messaging_card_carries_counts_and_kinds_and_never_a_scanned_line_host_or_scheme(world):

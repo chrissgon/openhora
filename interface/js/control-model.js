@@ -4,7 +4,7 @@
 // null is "-", never 0.00), a status is found or missing as the operation says. Handoff control-room.md is the authority
 // for every word below.
 
-import * as format from "../format.js";
+import * as format from "./format.js";
 
 export const TABS = Object.freeze([["skills", "Skills"], ["costs", "Costs"], ["connections", "Connections"]]);
 export const NOT_ACCEPTED = "Waiting for the configuration to be accepted.";

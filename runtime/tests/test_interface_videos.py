@@ -15,7 +15,7 @@ import subprocess
 import pytest
 
 import standin_tree as st
-from interface_kit import INTERFACE, NODE, needs_node, run_floor_node, run_lobby_node as run_node  # noqa: F401  (the Node runners and the fake documents the Lobby's and the Floor's tests use)
+from interface_kit import INTERFACE, NODE, needs_node, run_lobby_node as run_node  # noqa: F401  (the Node runner and the fake document the long-form modules' tests use)
 
 service = st.load("service")
 JS = INTERFACE / "js"
@@ -317,7 +317,7 @@ def test_the_section_lists_newest_first_offers_each_state_its_action_and_says_ea
     assert got["states"] == {"a7": "Working: transcribing, cutting or rendering.", "c6": "Failed.", "b5": "Not started.", "a4": "Ready to run.", "f3": "Waiting for you: approve the delivery.",
                              "e2": "Waiting for you: check the captions.", "d1": "Delivered."}
     assert got["buttons"] == {"a7": [], "c6": ["Start"], "b5": ["Start"], "a4": ["Run"], "f3": ["Check the captions", "Watch the video"], "e2": ["Check the captions"], "d1": ["Download", "Check the captions"]}
-    assert got["links"] == {"review": [["Open the decision", "#/p/p/lobby/inbox/50"]], "deliver": [["Open the delivery card", "#/p/p/lobby/inbox/51"]]}
+    assert got["links"] == {"review": [], "deliver": []}, "with no link builder given, no link to the inbox is drawn (X-1: the old page's hash is gone)"
     assert got["quota"] == "Recordings use 1.2 GiB of 8.0 GiB."
     assert got["form"] == {"options": ["Choose a post", "docs/marketing/content/launch-day.md"], "file": 1, "upload": True, "reads": [1, 1]}
     assert got["uploadOff"] is True
@@ -382,90 +382,18 @@ console.log(JSON.stringify({ links: byClass(section.el, "wb-vd-item").map((n) =>
 
 
 @needs_node
-def test_the_links_to_the_inbox_come_from_the_given_builder_and_default_to_the_old_page_hash(tmp_path):
-    """L-1: the module takes an optional `inboxHref(project, pending)`, so the new page links its own route; without it the old page's Lobby hash stays
-    (the section test above). X-1 removes the default and the router import."""
+def test_the_links_to_the_inbox_come_from_the_given_builder_alone(tmp_path):
+    """L-1: the module takes an optional `inboxHref(project, pending)`, so the new page links its own route (js/app/mount/longform.js). X-1 removed the
+    default, the old page's Lobby hash, and the import of the old router: without a builder no inbox link is drawn (the section test above)."""
     got = run_node(tmp_path, INBOX_HREF)
     assert set(map(tuple, got["asked"])) == {("p", 50), ("p", 51)}, "asked once per draw, for the two decisions"
     assert sorted(link for links in got["links"] for link in map(tuple, links)) == [("Open the decision", "#/p/p/object/inbox/50"), ("Open the delivery card", "#/p/p/object/inbox/51")]
     source = (INTERFACE / "js" / "longform" / "lobby-videos.js").read_text(encoding="utf-8")
-    assert source.count("router.lobbyHash(") == 1 and "inboxHref(env.project" in source, "every inbox link goes through the one builder"
+    assert "router" not in source and source.count("inboxHref(env.project") == 4, "every inbox link goes through the one builder, and the old router is not imported"
 
 
-# --- the deliver card ----------------------------------------------------------------------------------------------------------------------
-
-CARD = r"""
-import { settle, find, all } from "@FAKE@";
-import { createCard } from "@JS@/floor/cards.js";
-
-const calls = [];
-let host = "127.0.0.1";
-const client = () => ({
-  approve: async (...args) => { calls.push(["approve", ...args.slice(0, 3)]); return { job: 1 }; },
-  reject: async (...args) => { calls.push(["reject", ...args.slice(0, 3)]); return {}; },
-  pollJob: async () => ({ state: "done", result: {} }),
-});
-const env = () => ({ project: "p", now: () => new Date("2026-10-12T12:00:00Z"), api: client(), requestIds: new Set([1]), links: { floor: (a) => `#/p/p/floor/${a}`, lobby: () => "#/p/p/lobby", open: () => "#/x", parent: () => "#/p/p" },
-  reread: async () => null, changed() {}, gone() {}, host: () => host });
-const HASH = "c".repeat(64);
-const LINES = ["Platform: instagram", "Post: docs/marketing/content/launch-day.md", `Video: render-0123456789ab.mp4, 48.2 MB, 21.4 s, sha256 ${"d".repeat(64)}`, "Cover: no cover", "verified for instagram",
-  "Animation block: a1 " + "e".repeat(64), "Animation block: a2 " + "f".repeat(64), "preview " + "1".repeat(64) + ", made from " + "2".repeat(64), "Delivery document sha256 " + HASH,
-  "Approving marks this exact file downloadable. Nothing is published."];
-const item = (extra = {}) => ({ id: 31, kind: "effect", effect_word: "deliver", title: "Deliver the video", body: LINES.join("\n"), payload: {}, payload_sha256: HASH, status: "open", actions: ["approved", "rejected"],
-  agent: null, task_id: 9, run_id: null, created_at: "2026-10-12T09:00:00Z", ...extra });
-const words = (card) => all(card.el, "button.wb-card-button").map((b) => b.attrs["data-word"]);
-const hints = (card) => all(card.el, ".wb-card-hint").map((n) => n.textContent);
-const out = {};
-
-const home = createCard(item(), env());
-out.home = { words: words(home), rows: all(home.el, "ul.wb-dl-rows li").map((n) => n.textContent), hints: hints(home), hash: find(home.el, "code.wb-hash").textContent, pre: all(home.el, "pre.wb-pre").length,
-  line: find(home.el, "p.wb-card-line").textContent, note: all(home.el, "input.wb-field-input").length, tab: find(home.el, "ul.wb-dl-rows").attrs.tabindex };
-all(home.el, "button.wb-card-button").find((b) => b.attrs["data-word"] === "approved").click();
-await settle();
-out.approved = calls.slice();
-
-calls.length = 0;
-host = "192.168.1.20";
-const away = createCard(item(), env());
-out.away = { words: words(away), line: find(away.el, "p.wb-card-line").textContent, hash: find(away.el, "code.wb-hash").textContent, withheld: find(away.el, "[data-key=withheld]") === null,
-  rows: all(away.el, "ul.wb-dl-rows li").length };
-host = "127.0.0.1";
-const stale = createCard(item(), env());
-const approve = all(stale.el, "button.wb-card-button").find((b) => b.attrs["data-word"] === "approved");
-host = "192.168.1.20";
-approve.click();
-await settle();
-out.stale = calls.slice();
-all(away.el, "button.wb-card-button").find((b) => b.attrs["data-word"] === "rejected").click();
-await settle();
-out.reject = calls.slice();
-
-host = "127.0.0.1";
-const publish = createCard(item({ effect_word: "publish", title: "Publish the post", body: "Hello" }), env());
-out.publish = { hints: hints(publish), pre: all(publish.el, "pre.wb-pre").length, rows: all(publish.el, "ul.wb-dl-rows").length, line: find(publish.el, "p.wb-card-line").textContent, words: words(publish) };
-host = "192.168.1.20";
-const publishAway = createCard(item({ effect_word: "publish", title: "Publish the post", body: "Hello" }), env());
-out.publishAway = words(publishAway);
-console.log(JSON.stringify(out));
-"""
-
-
-@needs_node
-def test_a_deliver_card_shows_the_documents_lines_and_hash_and_is_approved_only_on_this_computers_own_page(tmp_path):
-    got = run_floor_node(tmp_path, CARD)
-    home = got["home"]
-    assert home["words"] == ["approved", "rejected"] and len(home["rows"]) == 10 and home["rows"][0] == "Platform: instagram" and home["rows"][-1].startswith("Approving marks this exact file")
-    assert home["hints"] == ["The delivery: what your approval covers", "Hash of the delivery document"] and home["hash"] == "c" * 64 and home["pre"] == 0 and home["tab"] == "0"
-    assert home["line"] == "Nothing is marked downloadable before you approve this content." and home["note"] == 1
-    assert got["approved"] == [["approve", "p", 31, "c" * 64]]
-    away = got["away"]
-    assert away["words"] == ["rejected"] and away["line"] == LAN_APPROVE and away["hash"] == "c" * 64 and away["withheld"] is True and away["rows"] == 10
-    assert got["stale"] == [], "the press path refuses too: a card drawn on this computer and pressed after the host changed sends nothing"
-    assert got["reject"] == [["reject", "p", 31, None]]
-    publish = got["publish"]
-    assert publish["hints"] == ["Exact content of the publish (what will be sent):", "Hash of this content"] and publish["pre"] == 1 and publish["rows"] == 0
-    assert publish["line"] == "Nothing is sent before you approve this content." and publish["words"] == ["approved", "rejected"]
-    assert got["publishAway"] == ["approved", "rejected"], "only a delivery is held back off this computer"
+# The deliver card of the old Floor (floor/cards.js) is deleted with the old page (X-1); the new page's card is the decision card block
+# (js/blocks/decision-card.js), whose delivery and LAN rules its own tests check.
 
 
 # --- the demo ------------------------------------------------------------------------------------------------------------------------------
@@ -517,6 +445,6 @@ def test_the_new_modules_are_text_only_store_nothing_and_name_no_host():
 
 @needs_node
 def test_node_check_passes_on_the_new_modules():
-    for name in ("longform/lobby-videos.js", "longform/lobby-video-model.js", "longform/video-checklist.js", "cards/deliver.js", "api.js", "floor/cards.js"):
+    for name in ("longform/lobby-videos.js", "longform/lobby-video-model.js", "longform/video-checklist.js", "cards/deliver.js", "api.js"):
         done = subprocess.run([NODE, "--check", str(JS / name)], capture_output=True, text=True, timeout=60)
         assert done.returncode == 0, f"{name}: {done.stderr}"

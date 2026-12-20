@@ -3,7 +3,7 @@
    type size come from the styling library's tokens (--pui-*), which follow prefers-color-scheme by themselves; the page adds a few derived properties (--wb-*) written
    from those tokens only: nothing here sets a colour of its own but the brand pair. The service sends the policy "default-src 'self'", so there is no inline style
    anywhere: every rule is in a file of this folder, and a script writes only two custom properties (--wb-x, --wb-y, --wb-share) through the CSS Object Model.
-   Linked by index.html in this order: base, frame, token, city, building, floor, lobby, control, then scene.css. A later rule wins a tie, so a rule that overrides one of the same weight stays in the same file as that rule or in a file that loads after it. */
+   Linked by index.html in this order: base, longform, blocks, then screens. A later rule wins a tie, so a rule that overrides one of the same weight stays in the same file as that rule or in a file that loads after it. */
 
 /* --- the brand typefaces (C-13, D-1): woff2 latin subsets copied into vendor/fonts/, loaded from this origin only. font-display: swap shows the text
    at once in the fallback stack and draws the face when it arrives; index.html preloads nothing (the five files are about 105 KB). -------------- */
@@ -20,8 +20,7 @@
    library's tokens do, so these follow prefers-color-scheme with no media query and apply to every screen (OPEN-10). */
 :root {
   /* OH-3: the brand pair, the one token of the library that the page sets: the primary, brown on a light ground and a lighter brown
-     on a dark one. Every tint below, the meters, the outlines, the running dot and the scene (which reads this token through
-     js/scene/palette.js) follow it; no other token of the library is touched. */
+     on a dark one. Every tint below, the meters, the outlines and the running dot follow it; no other token of the library is touched. */
   --pui-theme: light-dark(#6B4429, #C99A6E);
   /* R-12: rounder corners, 0.625 rem (10 px); the cards, plates and sheets are 1.5 and 2 times it. The one other token of the library the page sets. */
   --pui-radius: 0.625rem;

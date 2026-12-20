@@ -127,14 +127,4 @@ def test_the_api_and_the_permissions_name_the_new_write_and_the_list_names_the_d
     assert "Look at the draft" in source("longform", "lobby-video-model.js") and "Look at the draft" in source("longform", "lobby-videos.js")
 
 
-NOTICE = r"""
-import * as m from "@JS@/views/lobby-model.js";
-const busy = { status: 409, word: "busy", message: "the planning agent is answering another request of this project" };
-console.log(JSON.stringify({ job: m.noticeFor(busy, "job"), post: m.noticeFor(busy), wanted: m.BUSY_NOTICE, refused: m.noticeFor({ status: 409, word: "refused", message: "nothing was stored" }, "job") }));
-"""
-
-
-@needs_node
-def test_a_job_that_failed_as_busy_shows_the_busy_notice_as_the_409_of_the_post_does(tmp_path):
-    got = run_node(tmp_path, NOTICE)
-    assert got["job"] == got["wanted"] == got["post"] and got["refused"]["title"] == "The turn failed"
+# The busy notice of a job that failed as busy was the old Lobby's (views/lobby-model.js), deleted with the old page (X-1).

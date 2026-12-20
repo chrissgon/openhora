@@ -1,6 +1,6 @@
 """Tests of the pure helpers of interface/js/ that the new page keeps (the plan's D-8), each kept with its module: the page's channel
 policy (`permissions.js`), the plan card's rows (`cards/plan-rows.js`), what a task waits for (`waits.js`), the display words
-(`format.js`), the Control room's pure model (`views/control-model.js`, which `models.js` imports), the drawing helper of `dom.js` and the
+(`format.js`), the Control room's pure model (`control-model.js`, which `models.js` imports), the drawing helper of `dom.js` and the
 list of icons (`frame/icons.js`). No browser, no model and no service: the modules run under Node, and the static cases read their text.
 
 The cases are copied from test files that are deleted with the old page (package X-1), by package K-2 of the new interface; each section
@@ -8,7 +8,7 @@ names the file it came from. A case that also drove a module of the old page kee
 The look of an agent (`office/look.js`) needs no case here: `test_interface_office_art.py`, which is kept, tests `lookFor` and `hueOf`,
 and what `test_interface_office.py` asked of a look (one accent colour as its top, four looks for four agents) is in that file's look case.
 
-At X-1 the Control room's model moves to `js/control-model.js` (D-8): `CONTROL_MODEL` below is its one path.
+X-1 moved the Control room's model to `js/control-model.js` (D-8): `CONTROL_MODEL` below is its one path.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_kept_helpers.py
 """
@@ -19,7 +19,7 @@ import re
 
 from interface_kit import INTERFACE, JS, needs_node, run_floor_node, run_plates_node as run_node
 
-CONTROL_MODEL = "views/control-model.js"      # under interface/js; X-1 changes it to "control-model.js"
+CONTROL_MODEL = "control-model.js"      # under interface/js (moved from views/ by X-1, D-8)
 
 
 def run_model(tmp_path, body: str) -> dict:

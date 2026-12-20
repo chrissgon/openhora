@@ -1,6 +1,6 @@
-"""Tests of the office's figures (interface/js/office/art/, look.js, poses.js, sprites.js), the ported characters of the art (ART1): every pose, direction
+"""Tests of the office's figures (interface/js/office/art/, look.js, hash.js), the ported characters of the art (ART1): every pose, direction
 and frame draws a figure inside the painter's sheet; the same request gives the same pixels and the right view is the left one flipped; an agent's look is
-a pure function of its name; the pose of each agent state and the frame of a pose at a moment; the licence notice of every ported file. No browser and no
+a pure function of its name; the licence notice of every ported file. The old office's poses and walkers are deleted with the old page (X-1). No browser and no
 service: the pure modules run under node (the harness of the office's tests).
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_office_art.py
@@ -39,11 +39,6 @@ import { TILE } from "@JS@/office/art/api.js";
 import { lookFor, hueOf } from "@JS@/office/look.js";
 import { fnv1a32 } from "@JS@/office/hash.js";
 import { createHash } from "node:crypto";
-import { fnv1a32 as fromModel } from "@JS@/office/office-model.js";
-import { ANIMATED, frameAt, poseFor } from "@JS@/office/poses.js";
-import { buildRoom } from "@JS@/office/room.js";
-import { PathFinder } from "@JS@/office/astar.js";
-import { createWalkers } from "@JS@/office/walk.js";
 
 const out = { errors: [] };
 async function section(name, fn) {
@@ -103,75 +98,10 @@ await section("look", () => {
   const again = NAMES.map((n) => appearanceKey(lookFor(n)));
   const look = lookFor("engineering");
   return { keys: keys.length, distinct: new Set(keys).size, deterministic: keys.every((k, i) => k === again[i]), names: new Set(NAMES).size,
-    look, hue: hueOf("engineering"), hash: [fnv1a32("engineering"), fromModel("engineering")],
+    look, hue: hueOf("engineering"), hash: fnv1a32("engineering"),
     lists: [HAIR_STYLES.length], skirtOnM: NAMES.some((n) => { const l = lookFor(n); return l.look === "m" && l.bottomStyle === "skirt"; }),
     facial: NAMES.some((n) => { const l = lookFor(n); return l.look === "f" && l.facialHair !== "none"; }),
     conflicts: NAMES.filter((n) => { const l = lookFor(n); return (["cap", "beanie"].includes(l.accessory) && ["afro", "bun", "mohawk", "pigtails"].includes(l.hairStyle)) || (l.accessory === "bow" && ["bald", "buzz"].includes(l.hairStyle)); }) };
-});
-
-await section("poses", () => {
-  const states = ["working", "ready", "off", "idle", "waiting"];
-  const at = (state, atSeat, walking = false, walkDir = "left") => poseFor({ state, walking, atSeat, walkDir });
-  const walkDuration = POSE_DURATION.walk;
-  return {
-    seated: Object.fromEntries(states.map((s) => [s, at(s, true)])),
-    away: Object.fromEntries(states.map((s) => [s, at(s, false)])),
-    walking: states.map((s) => at(s, false, true, "right")),
-    animated: [...ANIMATED].sort(),
-    frames: [0, walkDuration - 1, walkDuration, walkDuration * 3, walkDuration * 4, walkDuration * 9].map((ms) => frameAt("walk", ms, false)),
-    typing: [0, POSE_DURATION.type, POSE_DURATION.type * 4].map((ms) => frameAt("type", ms, false)),
-    still: [frameAt("stand", 99999, false), frameAt("sit", 99999, false), frameAt("wait", 99999, false)],
-    reduced: ["walk", "type", "raise_hand"].map((p) => frameAt(p, 99999, true)),
-    negative: frameAt("walk", -50, false),
-  };
-});
-
-await section("walkers", () => {
-  const room = buildRoom(["planning", "engineering", "design", "marketing"]);
-  const finder = new PathFinder(room.grid);
-  const agents = [{ name: "planning", state: "working" }, { name: "engineering", state: "ready" }, { name: "design", state: "idle" }, { name: "marketing", state: "waiting" }];
-  const res = {};
-  const shape = (list) => list.map((p) => [p.name, p.pose, p.dir]);
-  const walkers = createWalkers(room, finder);
-  walkers.retarget(agents, { reduced: false });
-  res.placed = shape(walkers.positions());
-  res.animating = walkers.animating();
-  // time passes: a typing figure and a waving one change frames, a seated idle one does not
-  const frames = { planning: new Set(), marketing: new Set(), design: new Set() };
-  for (let t = 0; t < 40; t++) {
-    walkers.advance(60, 0, () => 0);
-    for (const p of walkers.positions()) if (frames[p.name]) frames[p.name].add(p.frame);
-  }
-  res.frames = Object.fromEntries(Object.entries(frames).map(([k, v]) => [k, [...v].sort()]));
-  // the one that waits is sent to its seat: it walks (four frames in turn) and sits when it gets there
-  agents[3].state = "idle";
-  walkers.retarget(agents, { reduced: false });
-  res.walkPose = walkers.positions()[3].pose;
-  const seen = new Set();
-  for (let t = 0; t < 200 && walkers.moving(); t++) { walkers.advance(40, 0, () => 0); seen.add(walkers.positions()[3].frame); }
-  res.walkFrames = [...seen].sort();
-  res.arrived = shape(walkers.positions())[3];
-  res.stillNow = walkers.animating();
-  // reduced motion: the same states, every frame 0, nothing animates, and a figure that waits is placed at once
-  const calm = createWalkers(room, finder);
-  agents[3].state = "waiting";
-  calm.retarget(agents, { reduced: true });
-  for (let t = 0; t < 40; t++) calm.advance(60, 0, () => 0);
-  res.reduced = { frames: calm.positions().map((p) => p.frame), animating: calm.animating(), poses: calm.positions().map((p) => p.pose) };
-  // the toggle: a figure that animated is held when reduced motion is turned on
-  const toggled = createWalkers(room, finder);
-  toggled.retarget(agents, { reduced: false });
-  for (let t = 0; t < 8; t++) toggled.advance(70, 0, () => 0);
-  res.beforeToggle = toggled.animating();
-  toggled.setReduced(true);
-  res.afterToggle = [toggled.animating(), toggled.positions().map((p) => p.frame)];
-  // the phases differ: two typists are not in step
-  const two = buildRoom(["a", "b", "c", "d", "e", "f"]);
-  const typists = createWalkers(two, new PathFinder(two.grid));
-  typists.retarget(["a", "b", "c", "d", "e", "f"].map((name) => ({ name, state: "working" })), { reduced: false });
-  typists.advance(10, 0, () => 0);
-  res.phases = new Set(typists.positions().map((p) => p.frame)).size;
-  return res;
 });
 
 // golden hashes: the sha256 of the RGBA buffer of a few frames of one fixed look, so that an edit of the painter cannot change a pixel unnoticed
@@ -230,39 +160,14 @@ def test_a_look_is_a_pure_function_of_the_name_and_two_agents_usually_differ(got
     k = got["look"]
     assert k["keys"] == 30 and k["names"] == 30 and k["deterministic"] is True
     assert k["distinct"] >= 20, f"{k['distinct']} looks for 30 names"
-    assert k["hash"][0] == k["hash"][1], "office-model.js hands out the one hash"
-    assert k["hue"] == k["hash"][0] % 360, "the agent's hue is what it always was: the hash modulo 360"
+    assert k["hue"] == k["hash"] % 360, "the agent's hue is what it always was: the hash modulo 360"
     look = k["look"]
     assert re.fullmatch(r"#[0-9a-f]{6}", look["top"]) and look["lanyard"] is None and look["look"] in ("f", "m")
     assert k["skirtOnM"] is False and k["facial"] is False and k["conflicts"] == [], "the combinations the painter's own editor avoids are avoided"
 
 
-@needs_node
-def test_each_agent_state_has_its_pose_and_only_the_poses_that_tell_something_animate(got):
-    p = got["poses"]
-    assert p["seated"] == {"working": {"pose": "type", "dir": "up"}, "ready": {"pose": "wait", "dir": "up"}, "off": {"pose": "sit", "dir": "up"},
-                           "idle": {"pose": "sit", "dir": "up"}, "waiting": {"pose": "raise_hand", "dir": "down"}}
-    assert p["away"]["idle"] == {"pose": "stand", "dir": "down"} and p["away"]["working"]["pose"] == "type" and p["away"]["waiting"]["pose"] == "raise_hand"
-    assert all(w == {"pose": "walk", "dir": "right"} for w in p["walking"]), "on its way, whatever the state"
-    assert p["animated"] == ["raise_hand", "type", "walk"]
-    assert p["frames"] == [0, 0, 1, 3, 0, 1], "walk: four frames, each for POSE_DURATION.walk"
-    assert p["typing"] == [0, 1, 0]
-    assert p["still"] == [0, 0, 0], "a pose that does not tell anything holds frame 0"
-    assert p["reduced"] == [0, 0, 0] and p["negative"] == 0, "reduced motion holds frame 0"
-
-
-@needs_node
-def test_the_figures_take_the_pose_of_their_state_walk_four_frames_and_hold_frame_0_under_reduced_motion(got):
-    w = got["walkers"]
-    assert w["placed"] == [["planning", "type", "up"], ["engineering", "wait", "up"], ["design", "sit", "up"], ["marketing", "raise_hand", "down"]]
-    assert w["animating"] is True
-    assert w["frames"]["planning"] == [0, 1, 2, 3] and w["frames"]["marketing"] == [0, 1], "a typist's four frames and a waving hand's two go round"
-    assert w["frames"]["design"] == [0], "a seated idle figure does not animate"
-    assert w["walkPose"] == "walk" and w["walkFrames"] == [0, 1, 2, 3]
-    assert w["arrived"] == ["marketing", "sit", "up"] and w["stillNow"] is True, "it sits at its seat (the others still type and wave)"
-    assert w["reduced"]["frames"] == [0, 0, 0, 0] and w["reduced"]["animating"] is False and w["reduced"]["poses"] == ["type", "wait", "sit", "raise_hand"]
-    assert w["beforeToggle"] is True and w["afterToggle"] == [False, [0, 0, 0, 0]], "turning reduced motion on holds every figure at frame 0 at once"
-    assert w["phases"] >= 2, "figures of one pose are not in step"
+# The office's poses of each agent state and its walkers (poses.js, room.js, astar.js, walk.js, office-model.js) are deleted with the old page (X-1):
+# the new page draws a figure in its state's pose through the world figure block (js/blocks/world-figure.js) and its tests.
 
 
 def test_every_ported_file_names_its_source_commit_and_licence_keeps_the_notice_and_is_english():

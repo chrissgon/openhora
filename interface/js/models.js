@@ -3,7 +3,7 @@
 // with the day it was read) and `default_model`. Nothing is decided here: a band is the operation's word, a price is the table's, and the page recommends nothing but
 // what the service names (`recommended` of a skill); the person's choice is never gated by a band (decision D34).
 
-import { costWords, priceDate, priceWords } from "./views/control-model.js";
+import { costWords, priceDate, priceWords } from "./control-model.js";
 
 export const DEFAULT_LABEL = "Chosen for you (the project's default)";
 export const AUTO_LABEL = "auto: the cheapest model that is reliable for the skill";

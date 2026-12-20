@@ -2,7 +2,7 @@
 // the browser drops when the tab closes). It is never put in a URL, written to any other storage or logged, and nothing in
 // this file prints it.
 
-const KEY = "workbench.session.credential";
+const KEY = "openhora.token";      // world-layout NFR-9: the token's one key in sessionStorage
 let memory = null;
 
 /** True when the text has the shape of the service's token: one run of printable characters, 32 to 512 of them. */

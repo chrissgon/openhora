@@ -152,7 +152,7 @@ def references(path: Path, text: str):
 
 def test_the_interface_files_load_nothing_from_another_host():
     files = own_files()
-    assert {p.name for p in files} >= {"index.html", "base.css", "frame.css", "token.css", "city.css", "building.css", "floor.css", "lobby.css", "control.css", "main.js", "api.js"}, "the page's files are there"
+    assert {p.name for p in files} >= {"index.html", "base.css", "longform.css", "blocks.css", "screens.css", "main.js", "routes.js", "api.js"}, "the page's files are there"
     for path in files:
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"https?://|(?<![:\w])//[A-Za-z0-9.-]+\.[A-Za-z]", text), \
@@ -224,8 +224,11 @@ FORBIDDEN_IN_MODULES = (
 
 # The modules that may touch sessionStorage: the token's (js/token.js) and the five preferences' (js/app/prefs.js, world-layout NFR-9).
 PREFS = INTERFACE / "js" / "app" / "prefs.js"
-SESSION_STORAGE_MODULES = {INTERFACE / "js" / "token.js", PREFS}
+TOKEN = INTERFACE / "js" / "token.js"
+SESSION_STORAGE_MODULES = {TOKEN, PREFS}
 PREF_KEYS = ("openhora.pref.mode", "openhora.pref.bubbles", "openhora.pref.daylight", "openhora.pref.sound", "openhora.pref.seasons")
+TOKEN_KEY = "openhora.token"      # world-layout NFR-9 (the plan's D-6): the token's one key, from the switch on
+OLD_TOKEN_KEY = "workbench.session.credential"   # the old page's key: never read again (Q-53, no legacy)
 
 
 def test_the_page_sets_no_inline_script_and_no_token_in_a_url_or_storage_other_than_session():
@@ -243,8 +246,12 @@ def test_the_page_sets_no_inline_script_and_no_token_in_a_url_or_storage_other_t
             assert not re.search(pattern, text), f"{rel(path)} uses {name}"
         if path not in SESSION_STORAGE_MODULES:
             assert "sessionStorage" not in text, f"{rel(path)}: only the token module and the preferences module touch sessionStorage"
-    token = (INTERFACE / "js" / "token.js").read_text(encoding="utf-8")
+        assert OLD_TOKEN_KEY not in text, f"{rel(path)} names the old page's token key: the token lives under {TOKEN_KEY} only (D-6)"
+    token = TOKEN.read_text(encoding="utf-8")
     assert "sessionStorage" in token and "document.cookie" not in token
+    keys = re.findall(r"""["'`](openhora\.[^"'`]*|workbench\.[^"'`]*)["'`]""", token)
+    assert keys == [TOKEN_KEY], f"{rel(TOKEN)} names the keys {keys}; NFR-9 gives the token the one key {TOKEN_KEY}"
+    assert re.search(r'^const KEY = "openhora\.token";', token, re.M), "the token module reaches sessionStorage through its one constant"
     # NFR-9: besides the token, sessionStorage holds the five preferences of the settings popover, each under its own `openhora.pref.` key, and
     # js/app/prefs.js is the one module that writes them. It names no other key, reads and writes only through its table of keys, and never the token.
     prefs = PREFS.read_text(encoding="utf-8")
@@ -261,22 +268,34 @@ def test_the_page_sets_no_inline_script_and_no_token_in_a_url_or_storage_other_t
     assert "textContent" in dom and "FORBIDDEN" in dom
 
 
+# The old page's files, deleted at the switch (X-1, the plan's section 7.1): none of them may come back beside the new page.
+OLD_PAGE = ("js/main.js", "js/router.js", "js/data.js", "js/model.js", "js/floor-model.js", "js/world-model.js", "js/seats.js", "js/swipe.js", "js/three.js",
+            "js/mode.js", "js/language.js", "js/owl-words.js", "js/views", "js/floor", "js/scene", "css/frame.css", "css/token.css", "css/city.css",
+            "css/building.css", "css/floor.css", "css/lobby.css", "css/control.css", "css/office.css", "scene.css", "vendor/three", "app.html")
+
+
 def test_the_page_is_one_policy_safe_html_document_with_the_library_and_its_own_modules():
     html = (INTERFACE / "index.html").read_text(encoding="utf-8")
     assert 'name="viewport"' in html and "<title>" in html
-    assert re.search(r'href="\./vendor/[a-z]+/[a-z]+\.css"', html) and 'src="./js/main.js"' in html
+    assert re.search(r'href="\./vendor/[a-z]+/[a-z]+\.css"', html)
+    scripts = re.findall(r"<script\b[^>]*\ssrc=\"([^\"]+)\"", html)
+    assert scripts == ["./js/app/main.js"], f"the page loads one module, the new page's shell (the switch, X-1): {scripts}"
+    assert '<div id="app"' in html, "the shell starts on the page's own element"
     assert not (INTERFACE / "package.json").exists() and not (INTERFACE / "node_modules").exists(), "no build step, no package"
     linked = [path.name for path in css_paths()]
-    assert linked == ["base.css", "frame.css", "token.css", "city.css", "building.css", "floor.css", "lobby.css", "control.css", "office.css", "longform.css", "blocks.css", "screens.css"], "the page's stylesheets are linked in the cascade's order: the shared ones, the frame, then one file per screen, then the long-form modules' rules before the blocks' and the screens'"
+    assert linked == ["base.css", "longform.css", "blocks.css", "screens.css"], \
+        "the page's stylesheets are linked in the cascade's order: the shared one, the long-form modules' rules, then the blocks' and the screens'"
     assert sorted(path.name for path in (INTERFACE / "css").glob("*.css")) == sorted(linked), "every stylesheet of interface/css is linked, and nothing else is there"
-    assert html.index('href="./css/' + linked[-1] + '"') < html.index('href="./scene.css"'), "the scene's own stylesheet loads after the page's"
+    assert re.findall(r'<link rel="stylesheet" href="([^"]+)">', html)[-1] == "./css/screens.css", "the screens' stylesheet is the page's last"
     assert not (INTERFACE / "style.css").exists(), "the one stylesheet was split by screen: no file of that name is left behind"
+    left = [name for name in OLD_PAGE if (INTERFACE / name).exists()]
+    assert left == [], f"the old page's files are deleted at the switch: {left}"
     css = interface_css()
     assert "prefers-reduced-motion" in css and "16px" in css
     assert not LITERAL_COLOUR.search(CLOSED_LINES.sub("", BRAND_LINE.sub("", css))), "the stylesheets set no colour of their own but the brand pair and the closed list"
 
 
-# --- what the screens call, and when they read ---------------------------------------------------------------------------------
+# --- what the page calls, who sends a write, and when it reads -------------------------------------------------------------------
 
 
 # The writes of the client are derived from api.js itself (B-1, the plan's D-3 and R3-06): every exported function whose body sends a POST. A POST that
@@ -288,6 +307,8 @@ KNOWN_WRITES = {"answer", "release", "approve", "reject", "request", "route", "c
                 "say", "sync", "dispatch"}
 G3_WRITES = {"profileSet", "profileAccept", "profileReject", "sourceAdd", "sourceImport", "sourceRefresh", "sourceDescribe", "remind", "reminderForget",
              "reminderRestore"}
+MOUNTS = INTERFACE / "js" / "app" / "mount"
+LONGFORM = INTERFACE / "js" / "longform"
 
 
 def client_writes() -> set[str]:
@@ -301,295 +322,147 @@ def client_writes() -> set[str]:
     return out - set(POST_READS)
 
 
-def test_every_client_function_the_screens_call_exists_and_the_city_only_reads():
+def may_write(path: Path) -> bool:
+    """The files that may send a write of the client (D-3): the new page's mounts and the kept long-form modules (the client their environment hands them)."""
+    return path.parent == MOUNTS or path.parent == LONGFORM
+
+
+def test_every_client_function_the_page_names_exists_and_only_the_mounts_and_the_long_forms_write():
     exported = set(re.findall(r"^export (?:async )?function (\w+)", CLIENT.read_text(encoding="utf-8"), re.M))
     writes = client_writes()
     assert KNOWN_WRITES <= writes and G3_WRITES <= writes, f"the derived writes miss {sorted((KNOWN_WRITES | G3_WRITES) - writes)}"
     assert set(POST_READS) <= exported and all(reason.strip() for reason in POST_READS.values()), "every POST that only reads is a function of api.js, with its reason"
-    used = {}
-    used_outside_floor = {}
-    mounts = INTERFACE / "js" / "app" / "mount"
+    named: dict[str, set[str]] = {}
+    outside: dict[str, set[str]] = {}
     for path in own_files():
         if path.suffix != ".js" or path == CLIENT:
             continue
-        for name in re.findall(r"\bapi\.(\w+)\(", path.read_text(encoding="utf-8")):
-            used.setdefault(name, set()).add(path.name)
-            if "floor" not in path.relative_to(INTERFACE / "js").parts[:-1] and path.parent != mounts:
-                used_outside_floor.setdefault(name, set()).add(path.name)
-    assert {"projects", "status", "agents", "task"} <= set(used), "the City reads the project list, the status, the agents and one task"
-    for name, files in used.items():
-        assert name in exported or name in ("onAuthFailure", "onWrite"), f"{sorted(files)} call api.{name}, which api.js does not export"
-    # WP-9.3b: the decision cards, the Agent tab and the request line send the page's writes, and they live in js/floor/ (their
-    # client is handed to them through their environment); the City, the Building, the frame and the views only read.
-    # L-1: the long-form modules (js/longform/, moved from js/views/ with their writes) send theirs through the client their environment hands them.
-    # B-1: in the new page only the mounts (js/app/mount/*.js) call a write; no screen, no block, no model and no other module of js/app/ does (D-3).
-    LOBBY_WRITERS = {p.name for p in (INTERFACE / "js" / "views").glob("lobby*.js")} | {p.name for p in (INTERFACE / "js" / "cards").glob("*.js")} \
-        | {p.name for p in (INTERFACE / "js" / "longform").glob("*.js")}
-    lobby_only = {n: {f for f in files if f not in LOBBY_WRITERS} for n, files in used_outside_floor.items()}
-    assert not ({n for n, files in lobby_only.items() if files} & writes), \
-        f"only js/floor/, the Lobby's modules and the new page's mounts write: {sorted(n for n, f in lobby_only.items() if f and n in writes)}"
+        # every name read off a client, called or passed as a value (`reads.use(key, api.projects)`), in the code without its comments
+        for name in re.findall(r"\bapi\.(\w+)\b", strip_js(path.read_text(encoding="utf-8"))):
+            named.setdefault(name, set()).add(rel(path))
+            if not may_write(path):
+                outside.setdefault(name, set()).add(rel(path))
+    assert {"projects", "pending", "versions", "status", "agents", "costs", "approve", "say"} <= set(named), "the page reads its chrome's answers and sends the card's and the team's writes"
+    for name, files in named.items():
+        assert name in exported or name in ("onAuthFailure", "onWrite"), f"{sorted(files)} name api.{name}, which api.js does not export"
+    wrong = {name: sorted(files) for name, files in outside.items() if name in writes}
+    assert not wrong, f"only js/app/mount/*.js and js/longform/*.js send a write of the client (D-3): {wrong}"
+
+
+def test_no_module_takes_a_write_out_of_the_client_by_name_by_destructuring_or_by_a_computed_name():
+    # The rule above reads `api.<name>`; a write imported by name, destructured, taken as a value or picked by a computed name would escape it.
+    writes = client_writes()
+    for path in own_files():
+        if path.suffix != ".js" or path == CLIENT:
+            continue
+        raw = path.read_text(encoding="utf-8")
+        for names in re.findall(r"import\s*\{([^}]*)\}\s*from\s*[\"'][./]*api\.js[\"']", raw):
+            assert not ({n.strip().split(" as ")[0] for n in names.split(",")} & writes), f"{rel(path)} imports a write of the client by name"
+        if may_write(path):
+            continue
+        text = strip_js(raw)
+        for names in re.findall(r"(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:\w+\.)?api\b", text):
+            assert not ({n.strip().split(":")[0].strip() for n in names.split(",")} & writes), f"{rel(path)} destructures a write out of the client"
+        assert not re.search(r"\bapi\s*\[", text), f"{rel(path)} picks an operation of the client by a computed name"
 
 
 def test_the_page_is_kept_current_by_the_watcher_and_asks_nothing_while_hidden():
-    # WP-9.13: the 5 s poll of WP-9.2a is gone; the watcher (watch.js, tested with a fake clock in test_interface_live.py) reads the
-    # change signal every second while the document is visible, and the page reloads when a number moved, after any write, and once on return.
-    main = (INTERFACE / "js" / "main.js").read_text(encoding="utf-8")
-    assert "POLL_MS" not in main and "RETRY_MS" not in main and "setInterval" not in main
-    assert 'from "./watch.js"' in main and "createWatcher({" in main and "read: versionKey" in main
-    assert re.search(r"hidden: \(\) => document\.hidden", main), "the watcher is told whether the document is hidden"
-    assert 'addEventListener("visibilitychange"' in main and "watcher.visibilityChanged()" in main and "stopPolling()" in main
-    assert re.search(r"api\.onWrite\(\(\) => \{\s*if \(frame\) reload\(\);", main), "any write the page sends is answered by a reload at once"
-    for view in ("building", "floor", "lobby", "control"):
-        assert re.search(rf"view\.{view}\.update\(\{{[^}}]*reload: reloads", main), f"the {view} is given the reload stamp"
-    assert "refresh(snapshot, lastFollowed, { force: true })" in main, "a reload ignores the cached task bodies"
+    # The watcher (watch.js, tested with a fake clock in test_interface_watch.py) reads the change signal every second while the document is visible;
+    # the page's read cache (js/app/reads.js) builds it over its signal and its reload, and the shell gives it the document's visibility and the timers.
+    main = (INTERFACE / "js" / "app" / "main.js").read_text(encoding="utf-8")
+    reads = (INTERFACE / "js" / "app" / "reads.js").read_text(encoding="utf-8")
+    assert 'import { coalesce, createWatcher } from "../watch.js";' in reads and "createWatcher({ ...timers, read: signal, reload })" in reads
+    assert re.search(r"hidden: \(\) => Boolean\(doc\.hidden\)", main), "the watcher is told whether the document is hidden"
+    assert 'doc.addEventListener("visibilitychange", onVisibility)' in main and "watcher.visibilityChanged()" in main
+    assert 'api.onWrite(() => { if (reads) reads.reload("write"); });' in main, "any write the page sends is answered by a reload at once"
     watch = (INTERFACE / "js" / "watch.js").read_text(encoding="utf-8")
-    assert "setInterval" not in watch and not re.search(r"\bfetch\(|import .* from \"\./(api|views)", watch), "the watcher reads and keeps time only through what it is given"
+    assert "setInterval" not in watch and not re.search(r"\bfetch\(|import .* from \"\./(api|app)", watch), "the watcher reads and keeps time only through what it is given"
     assert "const EVERY_MS = 1000;" in watch and "const SAFETY_MS = 30000;" in watch
 
 
-def test_every_screen_that_reads_takes_the_reload_stamp_and_none_polls_on_its_own():
-    views = INTERFACE / "js" / "views"
-    for name in ("floor.js", "building.js", "lobby.js", "control.js"):
-        text = (views / name).read_text(encoding="utf-8")
-        assert re.search(r"reloaded !== null && (data\.reload|reload|state\.reload) !== reloaded", text), f"{name} reads again when the stamp moves"
-    for name in ("lobby-desk.js", "lobby-agent.js"):
-        assert re.search(r"reload\(\) \{", (views / name).read_text(encoding="utf-8")), f"{name} marks what it holds stale on a reload"
-    assert "visibilitychange" not in (views / "control.js").read_text(encoding="utf-8"), "the page reloads on return; the control room does not read by itself"
-    for path in sorted(views.glob("*.js")) + sorted((INTERFACE / "js" / "longform").glob("*.js")):      # L-1: the long-form modules left js/views/, not the rule
-        assert "setInterval" not in path.read_text(encoding="utf-8"), path.name
+def test_no_module_polls_on_its_own():
+    # The one clock of the page is the watcher's. The time-lapse's player runs its own clock while a replay plays, over the replay it already read:
+    # the interval's body reads nothing from the service.
+    for path in sorted((INTERFACE / "js").rglob("*.js")):
+        text = path.read_text(encoding="utf-8")
+        if path == MOUNTS / "replay.js":
+            body = text[text.index("setInterval("):]
+            body = body[:body.index("}, replays.TICK_MS);")]
+            assert not re.search(r"\bapi\.|\breads\.|\bfetch\(", body), "the replay's clock advances the replay it holds and reads nothing"
+            continue
+        assert "setInterval" not in strip_js(text), f"{rel(path)} keeps a timer of its own: the page reads through the watcher"
 
 
-def test_the_screens_keep_no_state_in_a_global_and_the_token_stays_in_the_token_module():
+def test_the_modules_keep_no_state_in_a_global_and_the_token_stays_in_the_token_module():
+    # the token module, the client (which reads it), the shell (which checks it and forgets it), the entry gate's mount (which keeps the token the person
+    # pastes, B-1) and the demo's boot module (the fictional token of the demo copy, which has no service; R4-D1)
+    allowed = {"interface/js/token.js", "interface/js/api.js", "interface/js/app/main.js", "interface/js/app/mount/entry.js", "interface/demo/boot.js"}
     for path in own_files():
         if path.suffix != ".js":
             continue
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"\bwindow\.__|\bglobalThis\.\w+\s*=", text), f"{rel(path)} keeps state in a global"
-        # the demo's boot module is the one other place that sets a token: the fictional one of the demo copy, which has no service (R4-D1)
-        # B-1: the new page's entry gate (js/app/mount/entry.js) keeps the token the person pastes, as the old page's main.js does
-        if path.name not in ("token.js", "api.js", "main.js") and rel(path) not in ("interface/demo/boot.js", "interface/js/app/mount/entry.js"):
-            assert not re.search(r"\b(?:getToken|setToken)\(", text), f"{rel(path)} touches the token"
+        if rel(path) not in allowed:
+            assert not re.search(r"\b(?:getToken|setToken|clearToken)\(", strip_js(text)), f"{rel(path)} touches the token"
 
 
-# --- WP-9.3b: the Building and the Floor ----------------------------------------------------------------------------------------
-
-FLOOR_FILES = ("floor-model.js", "floor/actions.js", "floor/agent-tab.js", "floor/cards.js", "floor/desk-tab.js", "floor/inbox.js",
-               "floor/viewer.js", "floor/widgets.js", "views/building.js", "views/floor.js",
-               "scene/building.js", "scene/world.js", "scene/tower.js", "scene/furniture.js", "scene/plates.js",
-               "scene/owl-build.js", "scene/owl-motion.js", "scene/room-frame.js", "scene/room-words.js")   # R-41, R-23: the figure is gone, the owl and the room's measures are new
-
-
-def test_the_building_and_the_floor_are_files_of_the_page_and_the_page_routes_to_them():
-    for name in FLOOR_FILES:
-        assert (INTERFACE / "js" / name).is_file(), f"interface/js/{name} is a file of the page"
-    main = (INTERFACE / "js" / "main.js").read_text(encoding="utf-8")
-    assert "createBuildingView" in main and "createFloorView" in main, "the page opens the Building and the Floor, not a placeholder"
-    router = (INTERFACE / "js" / "router.js").read_text(encoding="utf-8")
-    assert "deskHash" in router and "/desk/" in router, "a document of the desk has a hash of its own"
-    assert 'import("' not in main and "import(" not in "".join((INTERFACE / "js" / n).read_text(encoding="utf-8") for n in FLOOR_FILES), "no dynamic import: every file is a static module of the page"
-
-
-def test_only_the_floor_folder_sends_a_write_and_it_takes_every_write_from_one_object():
-    # ADJ-I2: `goAhead` (a task that waits) and `route` (the unrecognised-route card routes a request with a flow) are writes; `flows` is the one read the
-    # same object carries, for the flow list of that card.
-    writes = {"answer", "release", "approve", "reject", "verdict", "cancel", "stopTask", "setMode", "setModel", "giveConsent", "retry", "handOver", "goAhead", "route"}
-    reads = {"pollJob", "flows", "videoCredits", "videoRenderScan"}
-    actions = (INTERFACE / "js" / "floor" / "actions.js").read_text(encoding="utf-8")
-    assert set(re.findall(r"^\s+(\w+): api\.(\w+),$", actions, re.M)) == {(w, w) for w in writes | reads}, "actions.js names each write once"
-    for name in FLOOR_FILES:
-        text = (INTERFACE / "js" / name).read_text(encoding="utf-8")
-        if name.startswith(("views/", "scene/")) or name == "floor-model.js":
-            assert not (set(re.findall(r"\bapi\.(\w+)\(", text)) & writes), f"{name} only reads"
-        if name.startswith("floor/") and name not in ("floor/actions.js", "floor/cards.js", "floor/agent-tab.js"):
-            sends = re.findall(r"(?:\bapi\(\)|\bapi|\bactions)\.(\w+)\(", text)
-            assert not (set(sends) & writes), f"{name} sends no write: only cards.js and agent-tab.js do, through their environment ({sorted(set(sends) & writes)})"
-        if name in ("floor/cards.js", "floor/agent-tab.js"):
-            assert 'from "../api.js"' not in text, f"{name} sends through its environment (a client it is given), not through a client of its own"
-            assert set(re.findall(r"\bapi\(?\)?\.(\w+)\(", text)) <= writes | reads, f"{name} calls only the operations of its panel"
-
-
-def test_a_card_sends_the_hash_it_shows_read_back_from_its_own_text_and_nothing_decides_for_the_person():
-    cards = (INTERFACE / "js" / "floor" / "cards.js").read_text(encoding="utf-8")
-    assert cards.count("state.hashNode.textContent") >= 2, "an effect and a plan are approved with the hash read from the page's own text"
-    assert re.search(r"shown !== it\.payload_sha256", cards) and re.search(r"shown !== \(it\.payload && it\.payload\.plan_sha256\)", cards), \
-        "a hash that is not the decision's is refused before any request"
-    assert "api().approve(env.project, it.id, shown)" in cards and "api().approve(env.project, it.id)" in cards, "an acceptance sends no hash"
-    assert not re.search(r"\.trim\(\)\s*\)\s*return\s+refuse", cards) or "typed.answer.trim()" in cards, "an empty answer is not sent"
-    for forbidden in ("innerHTML", "insertAdjacentHTML", "document.write", "eval("):  # security-scan: allow dynamic-eval -- a pattern that forbids a call; nothing runs it
-        assert forbidden not in cards, f"cards.js builds text with textContent only: {forbidden}"
-
-
-def test_the_ids_the_scenes_register_are_the_ids_the_screens_open():
-    building = (INTERFACE / "js" / "scene" / "world.js").read_text(encoding="utf-8")   # the world draws the buildings: it registers the floors and the door
-    room = (INTERFACE / "js" / "scene" / "world.js").read_text(encoding="utf-8")
-    floor_view = (INTERFACE / "js" / "views" / "floor.js").read_text(encoding="utf-8")
-    building_view = (INTERFACE / "js" / "views" / "building.js").read_text(encoding="utf-8")
-    for hit in re.findall(r'hits\.push\(\{[^}]*id: "([a-z-]+)"', room):
-        if hit in ("agent", "desk", "tray", "tasks"):
-            assert f'"{hit}"' in floor_view, f"the Floor opens something for the room's {hit}"
-    # R-31: the room's ways in are the owl (`agent`, or `tray` when it asks something), the board (`tasks`) and the bookcase (`desk`); a document is no longer an object of its own
-    # (R-23: no table of sheets). The board is a way in (R-23b, R-31): the Floor and the Lobby open the Tasks tab for its id `tasks` (the loop above).
-    assert '"tasks"' in room and 'asks ? "tray" : "agent"' in room and "sheet:" not in room
-    assert "floor:" in building and "floor:" in building_view and '"door"' in building and "door" in building_view
-
-
-def test_every_wb_class_the_new_modules_build_is_styled_or_a_hook_the_scripts_read():
-    css = interface_css()
-    hooks = {"wb-tabpanel", "wb-floor-normal", "wb-label-name", "wb-label-sub", "wb-state-box", "wb-cancel-dialog", "wb-share", "wb-y", "wb-request", "wb-chip", "wb-panel-building"}   # M-3: the Building panel's class named a rule only in the docked band, which is gone; a prefix of a built name, or a custom property
-    missing = {}
-    for name in FLOOR_FILES:
-        text = (INTERFACE / "js" / name).read_text(encoding="utf-8")
-        for cls in set(re.findall(r"\bwb-[a-z0-9]+(?:-[a-z0-9]+)*", text)):
-            if cls.startswith(("wb-icon", "wb-i1")) or cls in hooks:
-                continue
-            if not re.search(re.escape("." + cls) + r"(?![A-Za-z0-9_-])", css) and f'"{cls}"' not in text.replace("class:", ""):
-                missing.setdefault(cls, []).append(name)
-    assert not missing, f"classes the modules build that the stylesheets never name: {missing}"
-
-
-def test_escape_leaves_a_draft_alone_and_leaving_the_inbox_keeps_a_card_whose_job_runs():
-    floor = (INTERFACE / "js" / "views" / "floor.js").read_text(encoding="utf-8")
-    escape = (INTERFACE / "js" / "frame" / "escape.js").read_text(encoding="utf-8")
-    assert 'if (field) return { step: "none" };' in escape, "Escape does nothing while the person types in a field (the frame's one handler)"
-    assert "Escape" not in floor, "the Floor has no Escape handler of its own"
-    assert "!inbox.busy()" in floor, "the Inbox is reset only when no card has a request in flight"
-    inbox = (INTERFACE / "js" / "floor" / "inbox.js").read_text(encoding="utf-8")
-    cards = (INTERFACE / "js" / "floor" / "cards.js").read_text(encoding="utf-8")
-    assert "isBusy()" in inbox and "isBusy()" in cards
-
-
-# --- the Lobby (WP-9.4): its own checks are in test_interface_lobby.py; these are the rules read from the files --------------------
-
-
-def test_the_lobby_calls_only_routes_of_the_service_and_every_hash_it_links_to_is_a_form_of_the_router():
-    names = ("lobby.js", "lobby-actions.js", "lobby-request.js", "plan.js")
-    files = [p for p in own_files() if p.name in names]
-    assert {p.name for p in files} == set(names), "the Lobby's modules are where the package puts them"
-    exported = set(re.findall(r"^export (?:async )?function (\w+)", CLIENT.read_text(encoding="utf-8"), re.M))
-    wanted = {"say", "conversation", "request", "route", "cancel", "approve", "reject", "flows", "task", "pollJob"}
-    assert wanted <= exported, "the client has the Lobby's calls"
-    routes = {(r["method"], r["pattern"]) for r in service.ROUTES}
-    for route in (("POST", "/projects/{p}/conversation"), ("GET", "/projects/{p}/conversation"), ("POST", "/projects/{p}/requests"),
-                  ("POST", "/projects/{p}/requests/{id}/route"), ("POST", "/projects/{p}/requests/{id}/cancel"), ("GET", "/projects/{p}/flows"),
-                  ("GET", "/projects/{p}/tasks/{id}"), ("POST", "/projects/{p}/pending/{id}/approve"), ("POST", "/projects/{p}/pending/{id}/reject")):
-        assert route in routes, f"{route} is not a route of the service"
-    for path in files:
-        text = path.read_text(encoding="utf-8")
-        for target in re.findall(r'href: ([^,}]+)', text):
-            assert target.strip().startswith("router.") or target.strip().startswith('"#'), f"{path.name}: a link that is not built by the router: {target}"
-
-
-def test_the_lobby_shows_what_came_as_text_only_and_keeps_no_state_outside_its_view():
-    for name in ("lobby.js", "lobby-thread.js", "lobby-request.js", "lobby-composer.js", "lobby-form.js", "plan.js"):
-        path = next(p for p in own_files() if p.name == name)
-        text = path.read_text(encoding="utf-8")
-        assert "innerHTML" not in text and "insertAdjacentHTML" not in text and "createContextualFragment" not in text, name
-        assert not re.search(r"\.style\b|setAttribute\(\s*[\"']style", text), f"{name} writes no style"
-    lobby = (INTERFACE / "js" / "views" / "lobby.js").read_text(encoding="utf-8")
-    assert "setInterval" not in lobby, "the conversation is read by a timeout that the visibility rule can stop"
-    assert "localStorage" not in lobby and "sessionStorage" not in lobby
-
-
-# --- WP-9.4b: the Lobby's Inbox, Desk and Agent tabs reuse the Floor's modules ---------------------------------------------------
-
-LOBBY_TAB_FILES = ("views/lobby-inbox.js", "views/lobby-desk.js", "views/lobby-agent.js")
-
-
-def test_the_lobbys_tabs_are_the_floors_modules_with_no_card_of_their_own_and_no_write_path_of_their_own():
-    texts = {name: (INTERFACE / "js" / name).read_text(encoding="utf-8") for name in LOBBY_TAB_FILES}
-    assert 'from "../floor/inbox.js"' in texts["views/lobby-inbox.js"] and 'from "../floor/actions.js"' in texts["views/lobby-inbox.js"]
-    assert 'from "../floor/viewer.js"' in texts["views/lobby-desk.js"] and 'from "../floor/desk-tab.js"' not in texts["views/lobby-desk.js"], \
-        "R-47: the Lobby's Desk builds its own list of two-line rows and shows a document in the Floor's viewer"
-    assert 'from "../floor/agent-tab.js"' in texts["views/lobby-agent.js"] and 'from "../floor/actions.js"' in texts["views/lobby-agent.js"]
-    writes = {"answer", "release", "approve", "reject", "request", "route", "cancel", "retry", "handOver", "verdict", "setMode", "setModel", "giveConsent", "say", "sync", "dispatch"}
-    for name, text in texts.items():
-        assert not (set(re.findall(r"\bapi\.(\w+)\(", text)) & writes), f"{name} sends no write: the Floor's modules do, through floor/actions.js"
-        assert not re.search(r"\bfetch\(|createCard\(|createPlanCard\(", text), f"{name} has no client and no card of its own"
-        assert not re.search(r"innerHTML|insertAdjacentHTML|\.style\b", text), name
-    reads = set()
-    for text in texts.values():
-        reads |= set(re.findall(r"\bapi\.(\w+)\(", text))
-    assert reads == {"artifacts", "task"}, f"the tabs read only the documents and a task's body: {sorted(reads)}"
-    assert {"artifacts", "artifact", "task", "pendingItem"} <= set(re.findall(r"^export (?:async )?function (\w+)", CLIENT.read_text(encoding="utf-8"), re.M))
-    routes = {(r["method"], r["pattern"]) for r in service.ROUTES}
-    for route in (("GET", "/projects/{p}/artifacts"), ("GET", "/projects/{p}/artifact"), ("GET", "/projects/{p}/pending/{id}"), ("GET", "/projects/{p}/tasks/{id}"),
-                  ("POST", "/projects/{p}/agents/{name}/mode")):
-        assert route in routes, f"{route} is not a route of the service"
-
-
-def test_the_lobbys_tabs_link_only_through_the_router_and_the_floors_modules_change_only_by_a_parameter():
-    inbox = (INTERFACE / "js" / "views" / "lobby-inbox.js").read_text(encoding="utf-8")
-    for target in re.findall(r"href: ([^,}]+)", inbox):
-        assert target.strip().startswith("router."), f"lobby-inbox.js links without the router: {target}"
-    assert "router.lobbyDeskHash(project, path)" in inbox, 'a returned path opens in the Lobby\'s Desk, never in a floor "planning"'
-    # the Floor's own view calls the model, the Inbox and the Agent tab as it did: no option, no emptyText
-    floor_view = (INTERFACE / "js" / "views" / "floor.js").read_text(encoding="utf-8")
-    assert "lobby: true" not in floor_view and "emptyText" not in floor_view
-    model = (INTERFACE / "js" / "floor-model.js").read_text(encoding="utf-8")
-    assert "name === PLANNING && !options.lobby" in model, "the planning agent is found only when the Lobby asks"
-    inbox_module = (INTERFACE / "js" / "floor" / "inbox.js").read_text(encoding="utf-8")
-    assert 'last.emptyText || "Nothing waits for you on this floor."' in inbox_module, "the Floor's empty line is the default"
-
-
-def test_no_lobby_module_takes_a_write_out_of_the_client_by_name_or_by_destructuring():
-    writes = {"answer", "release", "approve", "reject", "request", "route", "cancel", "retry", "handOver", "verdict", "setMode", "setModel", "giveConsent", "say", "sync", "dispatch"}
-    for path in sorted((INTERFACE / "js" / "views").glob("lobby*.js")) + sorted((INTERFACE / "js" / "longform").glob("*.js")):      # L-1: the moved ones too
-        text = path.read_text(encoding="utf-8")
-        for names in re.findall(r"import\s*\{([^}]*)\}\s*from\s*[\"'][./]*api\.js[\"']", text):
-            assert not ({n.strip().split(" as ")[0] for n in names.split(",")} & writes), f"{path.name} imports a write of the client by name"
-        for names in re.findall(r"(?:const|let|var)\s*\{([^}]*)\}\s*=\s*api\b", text):
-            assert not ({n.strip().split(":")[0].strip() for n in names.split(",")} & writes), f"{path.name} destructures a write out of the client"
-        assert not re.search(r"\bapi\s*\[", text), f"{path.name} picks an operation of the client by a computed name"
-        for name in writes:
-            assert not re.search(rf"=\s*api\.{name}\b(?!\()", text), f"{path.name} takes api.{name} as a value"
-
-
-# --- the Control room (WP-9.5): what it calls, and that every class it uses is drawn by the stylesheet ---------------------------
-
-
-def control_modules():
-    return sorted((INTERFACE / "js" / "views").glob("control*.js"))
-
-
-def client_functions():
-    """{function name: (method, path template)} of every exported function of the client that makes one call."""
-    source = CLIENT.read_text(encoding="utf-8")
-    out = {}
-    for found in re.finditer(r"export (?:async )?function (\w+)\([^)]*\)\s*\{\s*return send\(\s*\"(GET|POST)\"\s*,\s*(?:\"|`)([^\"`]*)", source):
-        out[found.group(1)] = (found.group(2), found.group(3))
+def string_literals(source: str) -> list[str]:
+    """The text of every string and template literal of a module, its comments left out (a template's `${}` parts are dropped)."""
+    out: list[str] = []
+    i, n = 0, len(source)
+    while i < n:
+        if source.startswith("//", i):
+            i = source.find("\n", i)
+            i = n if i < 0 else i
+        elif source.startswith("/*", i):
+            i = source.find("*/", i)
+            i = n if i < 0 else i + 2
+        elif source[i] in "\"'`":
+            quote, j, text = source[i], i + 1, []
+            while j < n and source[j] != quote:
+                if source[j] == "\\":
+                    text.append(source[j:j + 2])
+                    j += 2
+                elif quote == "`" and source.startswith("${", j):
+                    depth, j = 1, j + 2
+                    while j < n and depth:
+                        depth += {"{": 1, "}": -1}.get(source[j], 0)
+                        j += 1
+                    text.append("${}")
+                else:
+                    text.append(source[j])
+                    j += 1
+            out.append("".join(text))
+            i = j + 1
+        else:
+            i += 1
     return out
 
 
-def test_the_control_room_calls_only_the_four_reads_it_needs_and_each_is_a_get_route_of_the_service():
-    files = control_modules()
-    assert len(files) >= 6, "the Control room's modules are there"
-    used = set()
-    for path in files:
-        used |= set(re.findall(r"\bapi\.(\w+)\(", path.read_text(encoding="utf-8")))
-    assert used == {"skills", "costs", "connections", "agents"}, f"the Control room reads skills, costs, connections and agents: {sorted(used)}"
-    functions = client_functions()
-    routes = [(r["method"], shape(r["pattern"]), r) for r in service.ROUTES]
-    for name in sorted(used):
-        method, template = functions[name]
-        assert method == "GET", f"api.{name} is a read"
-        found = [r for m, s, r in routes if m == method and s == shape(template)]
-        assert found, f"api.{name} calls {template}, which is not a route of the service"
-        assert found[0]["pattern"].rsplit("/", 1)[-1] == name, f"api.{name} is the route of the operation of the same name"
-    assert "since" in re.search(r"export function costs\([^)]*\)", CLIENT.read_text(encoding="utf-8")).group(0), "the Costs tab sends the date through the client's one query"
-    for path in files:
-        text = path.read_text(encoding="utf-8")
-        assert not re.search(r"\bfetch\(|XMLHttpRequest|\bEventSource\b|\bsendBeacon\b", text), f"{path.name} has a second way to reach the service"
-        assert not re.search(r"\bapi\.(?:%s)\(" % "|".join(sorted(["answer", "release", "approve", "reject", "request", "route", "cancel", "retry", "handOver", "verdict", "setMode", "say", "sync", "dispatch"])), text), f"{path.name} writes"
+def test_every_hash_the_app_links_to_is_built_by_the_route_module():
+    # js/app/routes.js is the one place that writes a hash of the page (world-layout REQ-18, the plan's section 2.1): no other module of js/app/ spells
+    # one, so that every link the app draws is a form `routes.parse` reads back (test_interface_app_routes.py checks the round trip).
+    routes = INTERFACE / "js" / "app" / "routes.js"
+    assert string_literals('const a = "#/p"; // "#/x"\n/* "#/y" */ const b = `#/p/${id}/agent`;') == ["#/p", "#/p/${}/agent"]
+    for path in sorted((INTERFACE / "js" / "app").rglob("*.js")):
+        if path == routes:
+            continue
+        spelled = [text for text in string_literals(path.read_text(encoding="utf-8")) if text.startswith("#/") or "#/" in text]
+        assert spelled == [], f"{rel(path)} spells a hash of the page instead of building it with routes.js: {spelled}"
 
 
-def test_the_control_room_imports_the_client_only_as_a_namespace_and_escape_leaves_a_typed_field_alone():
-    for path in control_modules():
-        text = path.read_text(encoding="utf-8")
-        imports = re.findall(r'^import\s+(.+?)\s+from\s+"\.\./api\.js";', text, re.M)
-        assert all(found == "* as api" for found in imports), f"{path.name} imports the client other than as `* as api`: {imports}"
-        assert not re.search(r'import\s*\{[^}]*\}\s*from\s*"\.\./api\.js"|api\.js"\)', text), f"{path.name}: a named or dynamic import of the client would escape the read-only check"
-    control = (INTERFACE / "js" / "views" / "control.js").read_text(encoding="utf-8")
-    assert "Escape" not in control, "the Control room has no Escape handler of its own (the frame's one goes up)"
+# The exact-content guards of the new page's approvals, one file per approval path (the plan's section 7.3), each owned by its C package. The switch
+# only checks that every one is there; what each pins is in the file.
+APPROVAL_GUARDS = ("test_interface_app_approvals_card.py", "test_interface_app_approvals_consent.py", "test_interface_app_approvals_profile.py",
+                   "test_interface_app_approvals_longform.py")
+
+
+def test_every_exact_content_guard_of_the_new_pages_approvals_is_there():
+    tests = Path(__file__).resolve().parent
+    missing = [name for name in APPROVAL_GUARDS if not (tests / name).is_file()]
+    assert missing == [], f"an approval path of the page lost its exact-content guard: {missing}"
+    for name in APPROVAL_GUARDS:
+        assert re.search(r"^def test_", (tests / name).read_text(encoding="utf-8"), re.M), f"{name} holds no test"
 
 
 # --- a function that is called must be declared, imported or global (WP-9.15a: the Floor's Close called a function a refactor had deleted) ---
@@ -717,29 +590,6 @@ def test_no_module_of_the_page_calls_a_function_it_does_not_declare_import_or_ge
     assert found == {}, f"called and never declared, imported or known as a global: {found}"
 
 
-# --- WP-9.16: the Tasks tab of a floor ------------------------------------------------------------------------------------------
-
-TASKS_TAB_FILES = ("floor/tasks-model.js", "floor/tasks-tab.js", "floor/run-block.js")
-
-
-def test_the_tasks_tab_is_the_fourth_tab_of_a_floor_and_a_tab_of_the_lobby_and_each_view_gives_it_the_floors_client_and_router_links():
-    floor_view = (INTERFACE / "js" / "views" / "floor.js").read_text(encoding="utf-8")
-    assert re.search(r'TABS = \[\{ id: "agent", label: "Agent" \}, \{ id: "inbox", label: "Inbox" \}, \{ id: "tasks", label: "Tasks" \}, \{ id: "desk", label: "Desk" \}\]', floor_view), \
-        "the Floor's tabs are Agent, Inbox, Tasks and Desk, in that order (R-33, C-6: the order changed from Agent, Inbox, Desk, Tasks)"
-    assert 'import { createTasksTab } from "../floor/tasks-tab.js";' in floor_view and "createTasksTab({" in floor_view
-    lobby_model = (INTERFACE / "js" / "views" / "lobby-model.js").read_text(encoding="utf-8")
-    assert '["inbox", "Inbox"], ["tasks", "Tasks"], ["desk", "Desk"], ["agent", "Agent"]' in lobby_model, "R-43 (C-6): the Lobby's Tasks tab is beside its Desk tab, Tasks first"
-    lobby = (INTERFACE / "js" / "views" / "lobby.js").read_text(encoding="utf-8")
-    assert 'import { createTasksTab } from "../floor/tasks-tab.js";' in lobby and "createTasksTab({" in lobby
-    assert "reload: last.reload" in floor_view and "reload: reloaded" in lobby, "each view gives the tab the page's reload stamp (WP-9.13)"
-    for name, text in (("floor.js", floor_view), ("lobby.js", lobby)):
-        call = text[text.index("createTasksTab({"):]
-        call = call[:call.index("});") + 3]
-        assert re.search(r"\bapi: actions\b", call), f"{name} hands the tab the Floor's one object of writes"
-        for target in re.findall(r"\b(?:request|inbox|open): \([^)]*\) => ([^,}]+)", call):
-            assert target.strip().startswith("router."), f"{name} builds the tab's links with the router: {target}"
-
-
 # --- OH-3: the brand colour, the favicon, the mark and the product's name --------------------------------------------------------
 
 FAVICON = INTERFACE / "favicon.svg"
@@ -766,17 +616,8 @@ def test_the_brand_pair_is_the_one_primary_token_and_is_set_once_at_root():
     colours = LITERAL_COLOUR.findall(css)
     assert sorted(colours) == sorted(["#6B4429", "#C99A6E", "#1A56C4", "#A8C7FA", "#0092CD", "#07B6F0"]), f"the brand pair and the closed list are the only colour literals: {colours}"
     assert len(CLOSED_LINES.findall(css)) == 2
-    # the scene reads the one token (a probe element), so its selection outline and its running colour follow it, with no constant of their own
-    palette = (INTERFACE / "js" / "scene" / "palette.js").read_text(encoding="utf-8")
-    assert 'theme: "--pui-theme"' in palette
-    engine = (INTERFACE / "js" / "scene" / "engine.js").read_text(encoding="utf-8")
-    assert "outlineMaterial.color.copy(palette.T.theme)" in engine, "the selection outline takes the token's colour"
+    # the old scene's owl modules (scene/owl.js, views/token-owl.js), the one exception to this, are deleted with the old page (X-1)
     for path in sorted((INTERFACE / "js").rglob("*.js")):
-        if path.name == "owl.js":   # R-41: the owl is the mark's own drawing in its fixed palette, the brand's exception: its brown is the pair's light half, and only that
-            assert not re.search(r"C99A6E", path.read_text(encoding="utf-8"), re.I), "owl.js holds the light brown of the pair only (the mark's brown), never the dark one"
-            continue
-        if path.name == "token-owl.js":
-            continue      # R-15, R-41: the owl is the brand's drawing and keeps the mark's own fixed palette (the owl module of the scene is the second such file)
         assert not re.search(r"6B4429|C99A6E", path.read_text(encoding="utf-8"), re.I), f"{rel(path)} holds a copy of the brand colour: it reads the token"
 
 
@@ -814,25 +655,21 @@ def test_the_mark_file_is_named_in_one_module_that_builds_an_img_and_nowhere_els
     brand = (INTERFACE / "js" / "brand.js").read_text(encoding="utf-8")
     assert 'const MARK_SRC = "./brand/openhora-mark.svg";' in brand and (INTERFACE / "brand" / "openhora-mark.svg").is_file()
     assert re.search(r'h\("img",\s*\{[^}]*\bsrc: MARK_SRC\b[^}]*\balt\b[^}]*\}', brand, re.S) and 'alt = "openhora"' in brand, "the mark is an <img> whose alt text is the product's name by default"
-    assert 'markImage(24, "")' in (INTERFACE / "js" / "views" / "token-prompt.js").read_text(encoding="utf-8"), "on the prompt the name stands beside the mark as text, so the image has an empty alt"
-    css = interface_css()
-    assert "max-width: 711px" not in css, "R-1: the mark is in the top row's brand box, which a phone does not draw (D-3: the favicon carries the brand there); the 712 px rule is gone"
     assert not re.search(r"innerHTML|data:|createElementNS|insertAdjacentHTML", brand), "never markup from a string, never a data: URI"
-    header = (INTERFACE / "js" / "frame" / "header.js").read_text(encoding="utf-8")
-    prompt = (INTERFACE / "js" / "views" / "token-prompt.js").read_text(encoding="utf-8")
-    assert 'from "../brand.js"' in header and "markImage(28" in header, "R-1: the top row's brand shows the mark at 28 px"
-    assert 'from "../brand.js"' in prompt and "markImage(24" in prompt, "R-13: the token prompt's bar shows the mark at 24 px"
-    css = interface_css()
-    for cls in ("wb-mark", "wb-brand", "wb-wordmark"):
-        assert re.search(re.escape("." + cls) + r"(?![A-Za-z0-9_-])", css), f"{cls} is a rule of the stylesheet"
+    # the new page's entry gate is the one place that shows the mark (the old top bar and token prompt are deleted with the old page, X-1): its mount
+    # hands the screen the brand module's image, and the gate names the product beside it, so the image has an empty alt
+    importers = sorted(rel(p) for p in own_files() if p.suffix == ".js" and re.search(r'from "[./]*brand\.js"', p.read_text(encoding="utf-8")))
+    assert "interface/js/app/mount/entry.js" in importers, importers
+    entry = (INTERFACE / "js" / "app" / "mount" / "entry.js").read_text(encoding="utf-8")
+    assert 'markImage(size, "")' in entry
 
 
-def test_the_page_is_named_openhora_and_the_token_prompts_heading_names_the_product():
+def test_the_page_is_named_openhora_and_the_entry_gates_heading_names_the_product():
     html = (INTERFACE / "index.html").read_text(encoding="utf-8")
     assert "<title>openhora</title>" in html and "Workbench" not in html
-    prompt = (INTERFACE / "js" / "views" / "token-prompt.js").read_text(encoding="utf-8")
-    assert 'text: "Paste the openhora service token"' in prompt and 'text: "openhora"' in prompt, "the heading and the wordmark text name the product"
-    assert "Paste the service token" not in prompt
+    gate = (INTERFACE / "js" / "screens" / "entry_gate.js").read_text(encoding="utf-8")
+    assert 'title: "Paste the openhora service token"' in gate and 'wordmark: "openhora"' in gate, "the heading and the wordmark text name the product"
+    assert "Paste the service token" not in gate
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed: the modules are checked only by their text")
