@@ -21,6 +21,12 @@
 // A read marked `never` (runtime-reads decision 38) is read when it is registered, on its own `reload()` and at the 30 s safety reload only, in
 // both paths. A read registered and not read yet is read by the next reload, whatever its reason.
 //
+// What a read nobody holds leaves: its answer is parked (at most `PARKED` reads, the oldest let go first), never read by a reload, with the `/versions`
+// entry it was read at. A registration of it again draws that answer at once, and reads again only when its project's entry moved since (a mount that
+// opens, closes and opens the same thing again asks nothing; a read made and let go at once, `prefetch`, warms a click that comes next). Two more rules
+// keep one read per resource: the registrations made before the page's first reload (`defer()`) are read by that reload, not alone before it; and a
+// registration whose read a reload is making now waits for that read instead of asking again.
+//
 // What a failed read leaves: the last answer stays, beside the error ({status, word, message, next}). A 412 (not accepted) and a 404 (a route an
 // older service lacks, or a project it does not hold) are states the screens draw, so the reload still counts as done; a lost connection or any
 // other refusal makes it a failed reload: the watcher reads again after 10 s and nothing is rebased. No DOM, no storage, no timer of its own: the
@@ -32,6 +38,9 @@ import { coalesce, createWatcher } from "../watch.js";
 
 /** The read-family path (G-5) is off until the service answers `families` in `GET /versions`; PS-G5 turns it on here. */
 export const FAMILIES = false;
+
+/** How many reads nobody holds keep their last answer (the oldest let go first). */
+export const PARKED = 64;
 
 /** The marker of a read that `/versions` never drives (runtime-reads decision 38). */
 export const NEVER = "never";
@@ -52,6 +61,7 @@ export const READ_FAMILIES = Object.freeze({
   "doing-now": Object.freeze(["activity", "tasks", DAY]),
   "activity-summary": Object.freeze(["activity", "decisions", "tasks", DAY]),
   pending: Object.freeze(["decisions"]),
+  "pending-item": Object.freeze(["decisions"]),
   runs: Object.freeze(["costs", "tasks", "decisions"]),
   costs: Object.freeze(["costs", "profiles", "tasks", DAY]),
   credentials: Object.freeze(["costs", "profiles", "tasks", DAY]),
@@ -129,7 +139,8 @@ export const READ_FAMILIES = Object.freeze({
 /**
  * One registered read (internal).
  * @typedef {{ id: string, project: string | null, read: string, fn: ReadFunction, args: unknown[], users: number, pinned: boolean, value: unknown,
- *   error: ReadError | null, loaded: boolean, asked: number, applied: number, alone: Promise<boolean> | null }} Entry
+ *   error: ReadError | null, loaded: boolean, asked: number, applied: number, alone: Promise<boolean> | null,
+ *   flight: { promise: Promise<"ok" | "settled" | "failed">, seq: number } | null, at: string | null }} Entry
  */
 
 /** A project's `/versions` entry as this module compares it (internal). @typedef {{ version?: unknown, error?: unknown, families?: unknown, day?: unknown }} VersionEntry */
@@ -234,6 +245,18 @@ export function createReads(options = {}) {
   const entries = new Map();
   /** @type {Map<string, VersionEntry>} the entries of `/versions` each project's reads were last read at */
   const baseline = new Map();
+  /** @type {Map<string, Entry>} the reads nobody holds, with their last answer, the oldest first */
+  const parked = new Map();
+  /** @type {Map<string, VersionEntry>} the last `/versions` answer read (by a reload or by the watcher's signal), by project */
+  let latest = new Map();
+  /** Whether a `/versions` answer was read yet. */
+  let signalled = false;
+  /** @type {Set<{ entry: Entry, resolve: (ok: boolean) => void }>} the registrations waiting for the next reload (`defer()`) */
+  const waiting = new Set();
+  /** Set by `defer()`: registrations wait for the next reload to read them. */
+  let deferred = false;
+  /** Counts the reads asked and the signals a reload read, in order: a read asked after a reload read its signal is as new as that reload. */
+  let seq = 0;
   /** @type {Set<(changed: string[]) => void>} */
   const listeners = new Set();
   /** @type {Map<string, { job: Job, project: string | null, controller: AbortController }>} */
@@ -268,10 +291,44 @@ export function createReads(options = {}) {
     const id = idOf(project, read, args);
     const found = entries.get(id);
     if (found) return found;      // the same name and arguments are the same read: the first function registered reads it
+    const kept = parked.get(id);
+    if (kept) {                   // a read let go and held again: its last answer comes back with it
+      parked.delete(id);
+      entries.set(id, kept);
+      return kept;
+    }
     /** @type {Entry} */
-    const entry = { id, project, read, fn, args, users: 0, pinned: false, value: undefined, error: null, loaded: false, asked: 0, applied: 0, alone: null };
+    const entry = { id, project, read, fn, args, users: 0, pinned: false, value: undefined, error: null, loaded: false, asked: 0, applied: 0, alone: null,
+      flight: null, at: null };
     entries.set(id, entry);
     return entry;
+  }
+
+  /** Let a read nobody holds go: its answer is parked, and the oldest parked read beyond `PARKED` is dropped. @param {Entry} entry */
+  function park(entry) {
+    entries.delete(entry.id);
+    if (!entry.loaded && !entry.flight) return;
+    parked.delete(entry.id);
+    parked.set(entry.id, entry);
+    while (parked.size > PARKED) parked.delete(/** @type {string} */ (parked.keys().next().value));
+  }
+
+  /** The `/versions` part an entry's answer is current against: its project's entry, or the whole signal for a read of no project. @param {string | null} project */
+  function markOf(project) {
+    if (!signalled) return null;
+    if (project === null) return `all:${signalKey({ versions: Object.fromEntries(latest) }, families)}`;
+    return `one:${JSON.stringify(partOf(latest.get(project), families))}`;
+  }
+
+  /** Whether a loaded entry's answer was read at the `/versions` entry known now (nothing moved since). @param {Entry} entry */
+  function current(entry) {
+    return entry.loaded && !entry.error && entry.at !== null && entry.at === markOf(entry.project);
+  }
+
+  /** @param {unknown} answer the answer of `GET /versions` */
+  function saw(answer) {
+    latest = entriesOf(answer);
+    signalled = true;
   }
 
   /**
@@ -280,9 +337,19 @@ export function createReads(options = {}) {
    * @param {Entry} entry @param {string[]} changed
    * @returns {Promise<"ok" | "settled" | "failed">}
    */
-  async function load(entry, changed) {
+  function load(entry, changed) {
+    const promise = loadOnce(entry, changed);
+    const flight = { promise, seq: ++seq };
+    entry.flight = flight;
+    promise.then(() => { if (entry.flight === flight) entry.flight = null; });
+    return promise;
+  }
+
+  /** @param {Entry} entry @param {string[]} changed @returns {Promise<"ok" | "settled" | "failed">} */
+  async function loadOnce(entry, changed) {
     const mine = generation;
     const asked = ++entry.asked;
+    const at = markOf(entry.project);   // the signal known when the read was asked: a write after it moves the signal, and the answer is not current then
     /** @type {unknown} */
     let value;
     /** @type {ReadError | null} */
@@ -293,8 +360,9 @@ export function createReads(options = {}) {
       error = errorOf(e);
     }
     const outcome = !error ? "ok" : (settled(error) ? "settled" : "failed");
-    if (mine !== generation || asked < entry.applied || entries.get(entry.id) !== entry) return outcome;
+    if (mine !== generation || asked < entry.applied || (entries.get(entry.id) !== entry && parked.get(entry.id) !== entry)) return outcome;
     entry.applied = asked;
+    entry.at = at;
     const before = { value: entry.value, error: entry.error, loaded: entry.loaded };
     entry.loaded = true;
     entry.error = error;
@@ -346,7 +414,7 @@ export function createReads(options = {}) {
 
   /**
    * One reload: the signal first (what is written after it is read by the next reload), then the project list, then every other read the reason asks
-   * for, all at once and each once. Returns false when it failed (the watcher reads again after 10 s).
+   * for, all at once and each once, each answer told to the listeners as it comes. Returns false when it failed (the watcher reads again after 10 s).
    * @param {string} [reason]
    * @returns {Promise<boolean>}
    */
@@ -362,11 +430,14 @@ export function createReads(options = {}) {
       const error = errorOf(e);
       if (!same(failure, error)) changed.push("failure");
       failure = error;
+      flush();
       notify(changed);
       if (watcher && mine === generation) watcher.reloaded(null);
       return false;
     }
     if (mine !== generation) return false;
+    saw(answer);
+    const after = ++seq;
     const key = signalKey(answer, families);
     const now = entriesOf(answer);
     const change = reason === "change";
@@ -396,11 +467,21 @@ export function createReads(options = {}) {
     // 1. the project list (the pending reads follow it), then 2. every other read the reason asks for
     const cross = [...entries.values()].filter((entry) => entry.project === null);
     const first = cross.filter((entry) => entry === projectsEntry && wanted(entry));
-    for (const entry of first) record(entry, await load(entry, changed));
+    // each answer is told as it comes (a slow read does not hold back the screens of the fast ones); the reload's own state is told at its end
+    /** @param {Entry} entry @returns {Promise<"ok" | "settled" | "failed">} */
+    const told = (entry) => {
+      /** @type {string[]} */
+      const own = [];
+      return load(entry, own).then((outcome) => { if (mine === generation) notify(own); return outcome; });
+    };
+    for (const entry of first) record(entry, await told(entry));
     if (mine !== generation) return false;
     syncPending();
     const rest = [...entries.values()].filter((entry) => entry !== projectsEntry && wanted(entry));
-    const outcomes = await Promise.all(rest.map((entry) => load(entry, changed)));
+    // a read registered just now and read alone since this reload read the signal is the same read: it is waited for, not asked again
+    const pending = rest.map((entry) => (entry.flight && entry.flight.seq > after ? entry.flight.promise : told(entry)));
+    flush();   // the registrations deferred to this reload wait for its read of them, not for its slowest read; the ones after this read alone
+    const outcomes = await Promise.all(pending);
     if (mine !== generation) return false;
     rest.forEach((entry, i) => record(entry, outcomes[i]));
 
@@ -420,9 +501,44 @@ export function createReads(options = {}) {
     return ok;
   }
 
+  /**
+   * The reload the registrations were deferred to reads them now (or could not read the signal): each waits for its own read from here, and the
+   * registrations that follow read alone again.
+   */
+  function flush() {
+    deferred = false;
+    for (const wait of [...waiting]) {
+      waiting.delete(wait);
+      const entry = wait.entry;
+      const flight = entry.flight;
+      if (entry.loaded) wait.resolve(!entry.error || settled(entry.error));
+      else if (flight) flight.promise.then((outcome) => wait.resolve(outcome !== "failed"));
+      else if (entries.get(entry.id) === entry) loadNow(entry).then(wait.resolve);
+      else wait.resolve(false);
+    }
+  }
+
   /** The change signal for the watcher: `GET /versions` as one string. @returns {Promise<string>} */
   async function signal() {
-    return signalKey(await api.versions(), families);
+    const answer = await api.versions();
+    saw(answer);
+    return signalKey(answer, families);
+  }
+
+  /**
+   * What a registration waits for: nothing when its answer is current (held by another mount, or parked and nothing moved since); the read a reload makes
+   * now; the next reload while the page defers its first reads; else a read alone now. A parked answer that is not current is drawn at once and read again.
+   * @param {Entry} entry
+   * @returns {Promise<boolean>}
+   */
+  function readyOf(entry) {
+    const fine = () => Promise.resolve(!entry.error || settled(entry.error));
+    const never = READ_FAMILIES[entry.read] === NEVER;   // read on each registration (runtime-reads decision 38): a parked answer is drawn, then read again
+    if (entry.loaded && (entry.users > 1 || entry.pinned || (!never && current(entry)))) return fine();
+    if (entry.flight && !entry.loaded) return entry.flight.promise.then((outcome) => outcome !== "failed");
+    if (deferred && !entry.loaded) return new Promise((resolve) => { waiting.add({ entry, resolve }); });
+    if (entry.loaded) { loadNow(entry); return fine(); }   // drawn as it was, read again behind it
+    return loadNow(entry);
   }
 
   const reload = /** @type {((reason?: string) => Promise<boolean>) & { join: (reason?: string) => Promise<boolean> }} */ (coalesce(run));
@@ -440,7 +556,7 @@ export function createReads(options = {}) {
       const entry = entryFor(project, key.read, fn, args);
       entry.users += 1;
       let released = false;
-      const ready = entry.loaded ? Promise.resolve(!entry.error || settled(entry.error)) : loadNow(entry);   // a second registration shares the first read
+      const ready = readyOf(entry);
       return {
         id: entry.id,
         project,
@@ -453,9 +569,23 @@ export function createReads(options = {}) {
           if (released) return;
           released = true;
           entry.users -= 1;
-          if (entry.users <= 0 && !entry.pinned) entries.delete(entry.id);
+          if (entry.users <= 0 && !entry.pinned && entries.get(entry.id) === entry) park(entry);
         },
       };
+    },
+
+    /**
+     * Read `fn(...args)` under `key` now and let it go at once: its answer is parked, so that a registration that follows (the click on a row whose
+     * decision this read) draws it at once. A read already held or current asks nothing.
+     * @param {ReadKey} key @param {ReadFunction} fn @param {...unknown} args
+     */
+    prefetch(key, fn, ...args) {
+      this.use(key, fn, ...args).release();
+    },
+
+    /** The registrations made from now until the next reload ends are read by that reload, not alone before it (the page's first draw). */
+    defer() {
+      deferred = true;
     },
 
     /** One reload at a time; `reload.join(reason)` waits for the one that covers a change made just before (`watch.js` `coalesce`). */

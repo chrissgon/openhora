@@ -8,7 +8,6 @@ import * as format from "../format.js";
 import { syncChildren, keepFocus } from "./children.js";
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
-import { arrowNav } from "../frame/arrows.js";
 import { loadingLine } from "./spinner.js";
 import { bust } from "./bust.js";
 import { inboxGroups, expandedOf, kindLower, rowName, cardName, drawerName } from "./inbox-model.js";
@@ -58,6 +57,30 @@ function card(item, now, { onAnswer, agentHref, onCollapse, agentLook }) {
 }
 
 /**
+ * Down, Up, Home and End move the focus through the rows (`frame/arrows.js`'s keys), only while the focus is on a row or on the body itself: the keys of
+ * a field or a button inside the expanded card (the answer's text, the plan's table) stay theirs.
+ * @param {HTMLElement} body
+ */
+function rowNav(body) {
+  body.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const active = /** @type {HTMLElement | null} */ (document.activeElement);
+    const onRow = Boolean(active && String(active.getAttribute ? active.getAttribute("class") || "" : "").split(" ").includes("wb-blk-inbox-row"));
+    if (active && active !== body && body.contains(active) && !onRow) return;
+    const items = /** @type {HTMLElement[]} */ (Array.from(body.querySelectorAll(".wb-blk-inbox-row")));
+    if (!items.length) return;
+    const at = active ? items.indexOf(active) : -1;
+    let next = at;
+    if (event.key === "ArrowDown") next = Math.min(items.length - 1, at + 1);
+    else if (event.key === "ArrowUp") next = Math.max(0, at < 0 ? 0 : at - 1);
+    else if (event.key === "Home") next = 0;
+    else next = items.length - 1;
+    event.preventDefault();
+    items[Math.max(0, next)].focus();
+  });
+}
+
+/**
  * The decision the drawer expands when a caller hosts its own element there: `expandedId` names it (undefined: the first group's first decision; null: none),
  * whether it carries the block's content or not.
  * @param {import("./inbox-model.js").InboxGroup[]} groups
@@ -86,6 +109,11 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
   const title = h("h2", { class: "wb-blk-t-title", text: "Waiting for you" });
   const gap = h("span", { class: "wb-blk-head-gap" });
   const head = h("div", { class: "pui-card-header wb-blk-card-head" }, title, gap, close);
+  // the body is made once too: a redraw keeps its scroll, and the expanded card the caller hosts stays in place when its group does not move
+  const body = h("div", { class: "pui-card-content wb-blk-drawer-body" });
+  rowNav(body);
+  /** @type {string | null} what the last drawing drew: the same model drawn again (a reload that changed nothing here) touches nothing */
+  let drawn = null;
 
   /**
    * @param {{ state: "ready" | "loading" | "error", items: import("./inbox-model.js").InboxItem[], chosen: string | null, now: Date, expandedId?: number | null }} model
@@ -93,35 +121,42 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
    */
   function set({ state, items, chosen, now, expandedId }) {
     const count = state === "ready" ? items.length : 0;
+    const shownTarget = state === "ready" && items.length && hosted ? hostedTarget(inboxGroups(items, chosen), expandedId) : null;
+    const shownSlot = shownTarget && hosted ? hosted(shownTarget.id) : null;
+    const key = JSON.stringify({ state, items, chosen, expandedId, ages: items.map((item) => format.age(item.createdAt, now)), slot: shownSlot ? shownTarget && shownTarget.id : null });
+    if (key === drawn && el.contains(body)) return;
+    drawn = key;
     el.setAttribute("aria-label", drawerName(state, count));
     if (state === "loading") el.setAttribute("aria-busy", "true"); else el.removeAttribute("aria-busy");
     let badge = null;
     if (state === "ready") badge = h("span", { class: count >= 1 ? "pui-badge pui-soft pui-theme pui-rounded-full" : "pui-badge pui-soft pui-muted pui-rounded-full", text: String(count) });
     syncChildren(head, [title, ...(badge ? [badge] : []), gap, close]);   // the head and the Close button stay in place
-    const body = h("div", { class: "pui-card-content wb-blk-drawer-body" });
+    body.setAttribute("class", "pui-card-content wb-blk-drawer-body");
+    /** @type {HTMLElement[]} */
+    const parts = [];
     if (state === "loading") {
-      body.append(loadingLine("Loading the projects..."));
+      parts.push(loadingLine("Loading the projects..."));
     } else if (state === "error") {
       const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
       retry.addEventListener("click", () => onRetry());
-      body.append(h("div", { class: "wb-blk-tfail" },
+      parts.push(h("div", { class: "wb-blk-tfail" },
         h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: "The decisions could not be read." })), retry));
     } else if (!items.length) {
       body.setAttribute("class", "pui-card-content wb-blk-drawer-body is-empty");
-      body.append(h("p", { class: "wb-blk-empty", text: "Nothing waits for you." }));
+      parts.push(h("p", { class: "wb-blk-empty", text: "Nothing waits for you." }));
     } else {
       const groups = inboxGroups(items, chosen);
       let expanded = expandedOf(groups, expandedId);
       // the caller's element for the expanded decision, in place of the block's card (and its answer buttons)
-      const target = hosted ? hostedTarget(groups, expandedId) : null;
-      const slot = target && hosted ? hosted(target.id) : null;
+      const target = shownTarget;
+      const slot = shownSlot;
       if (slot) expanded = target;
       groups.forEach((group) => {
-        body.append(h("div", { class: "wb-blk-group-label", role: "heading", "aria-level": "3", text: group.projectName }));
-        if (expanded && group.items.includes(expanded)) body.append(slot || card(expanded, now, { onAnswer, agentHref, onCollapse, agentLook }));
+        parts.push(h("div", { class: "wb-blk-group-label", role: "heading", "aria-level": "3", text: group.projectName }));
+        if (expanded && group.items.includes(expanded)) parts.push(slot || card(expanded, now, { onAnswer, agentHref, onCollapse, agentLook }));
         const left = group.items.filter((item) => item !== expanded);
         if (!left.length) return;
-        body.append(h("ul", { class: "pui-list wb-blk-rows" }, ...left.map((item) => {
+        parts.push(h("ul", { class: "pui-list wb-blk-rows" }, ...left.map((item) => {
           const row = h("button", { class: "wb-blk-inbox-row wb-blk-inset-focus", type: "button", "aria-label": rowName(item, now) },
             h("span", { class: "pui-badge pui-soft pui-warn", text: kindLower(item.kind) }),
             h("span", { class: "wb-blk-row-title", title: item.title, text: item.title }),
@@ -131,8 +166,8 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
         })));
       });
     }
-    arrowNav(body, ".wb-blk-inbox-row");
-    keepFocus(el, () => syncChildren(el, [head, body]));   // the body is rebuilt as a whole: a button in it keeps the focus at the same place
+    // the body's content is rebuilt, the hosted card kept in place: a button in it keeps the focus at the same place
+    keepFocus(el, () => { syncChildren(body, parts); syncChildren(el, [head, body]); });
     // decided by the maintainer on 2026-12-17: at 0 the drawer stays open in its empty state; it never closes by itself
   }
   return { el, set };

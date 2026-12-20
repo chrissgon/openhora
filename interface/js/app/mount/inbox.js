@@ -8,6 +8,9 @@
 // block's own `onAnswer`, which carries no hash, is not wired, and the collapsed rows carry no action word. Once answered, the decision stays expanded
 // with its resolved line and "Next decision (n left)", which expands the next one (FLOW-4 step 4). Any other row opens its card at its route, with
 // "Back to the inbox" (FLOW-4 step 5).
+// A click never waits for a read: the expanded decision is drawn from its row of the list until its read answers (a loading line in place of its
+// content), and once it is read the decisions of the other rows are read once each and let go (`reads.prefetch`), so that the card a row opens draws
+// at once (the cache keeps a read nobody holds). `PREFETCH` caps how many.
 
 import { createScreen } from "../../screens/inbox.js";
 import { createDecisionCard } from "../../blocks/decision-card.js";
@@ -22,6 +25,9 @@ import { expandedOf, inboxModelOf, inboxRowsOf, nextOf, sameKey } from "../model
  * @typedef {import("../models/inbox.js").InboxBlockModel} InboxBlockModel
  * @typedef {import("./card.js").Opener} Opener
  */
+
+/** At most this many decisions of the collapsed rows are read ahead, once each per opening of the inbox. */
+export const PREFETCH = 8;
 
 /** The name a card opened from the inbox goes back to ("Back to the inbox"). */
 export const OPENER_NAME = "the inbox";
@@ -53,9 +59,14 @@ export function mount(first) {
   let hosted = false;
   /** @type {InboxBlockModel | null} */
   let last = null;
+  /** @type {string} the hosted card's last model, as text: a redraw that changed nothing there leaves the card as it is (its focus, caret and scroll) */
+  let cardShape = "";
+  /** @type {Set<string>} the decisions read ahead since the inbox opened */
+  const ahead = new Set();
 
   const decision = createDecision({ redraw: () => draw(), onNext: () => next() });
-  const card = createDecisionCard({ ...decision.handlers, agentLook: first.agentLook, onClose: () => close(), onBack: () => {} });
+  // the expanded decision stands inside the drawer, which names its project and closes it: its head has neither (board s29)
+  const card = createDecisionCard({ ...decision.handlers, agentLook: first.agentLook, onClose: () => close(), onBack: () => {}, bare: true });
 
   const screen = createScreen({
     layout: first.layout, agentLook: first.agentLook, ...(first.frame ? { frame: first.frame } : {}),
@@ -120,11 +131,31 @@ export function mount(first) {
     const row = memory.kept;
     const model = key && row ? decision.model({ projectName: row.projectName, left: read.rows.filter((r) => !sameKey(key, r)).length }) : null;
     hosted = Boolean(model);
-    if (model) card.set(model);
+    const shape = model ? JSON.stringify(model) : "";
+    if (model && shape !== cardShape) card.set(model);
+    cardShape = shape;
     const built = inboxModelOf(read, { chosen, now: new Date(), expanded: key });
     keys = built.keys;
     last = built.model;
     screen.set({ inbox: built.model });
+    if (read.state === "ready" && (!key || decision.item() || decision.error())) readAhead(read.rows, key);
+  }
+
+  /**
+   * Read the decisions of the collapsed rows once each, after the expanded one: each is let go at once and kept by the cache, so that its card opens
+   * with it in hand (a decision read already and unchanged since asks nothing).
+   * @param {InboxRow[]} rows @param {DecisionKey | null} expanded
+   */
+  function readAhead(rows, expanded) {
+    const fn = ctx.api.pendingItem;
+    if (typeof fn !== "function") return;
+    for (const row of rows) {
+      if (ahead.size >= PREFETCH) return;
+      const id = `${row.project}/${row.id}`;
+      if (ahead.has(id) || sameKey(row, expanded)) continue;
+      ahead.add(id);
+      ctx.reads.prefetch({ project: row.project, read: "pending-item" }, fn, row.project, row.id);
+    }
   }
 
   /** @param {MountContext} next */
