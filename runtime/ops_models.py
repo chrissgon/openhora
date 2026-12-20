@@ -227,18 +227,21 @@ def consent_for_review(ctx: dict, run: dict | None, agent_entry: dict | None, ro
     return False, False
 
 
-def models_read(ctx: dict, skill: str, today=None) -> dict:
+def models_read(ctx: dict, skill: str, today=None, keys=None, machine=None, entry=None) -> dict:
     """One skill's pairs as the pickers and the proof read show them (proof.pair_view), one for each model of the gate file:
     {"skill", "default_model", "lab_models", "pairs": [...], "recommended": the model `auto` would choose now or None,
     "checks"}. The recommendation is the cheapest reliable pair with a key, a price and a measured usage; it is a hint for the
-    person and never a gate (decision D34)."""
+    person and never a gate (decision D34). A read of many skills passes the one Keys it made (core._keys: the secret store is
+    asked once per model in that read), the machine it looked at once (proof.route's `machine`) and the entry it read
+    (proof.row); without them each is read here."""
     cfg = ctx["cfg"]
     meta = skill_meta.declared(os.path.join(core.ROOT, "skills", skill))
     table, max_days = price_table(ctx)
-    entry = proof_rules.row(cfg, skill)
-    keys = core._keys()
+    entry = proof_rules.row(cfg, skill) if entry is None else entry
+    keys = core._keys() if keys is None else keys
     today = today or datetime.date.today()
-    chosen = proof_rules.route(cfg, skill, meta, model=AUTO, default=cfg.get("default_model"), key_found=keys.found, table=table)
+    chosen = proof_rules.route(cfg, skill, meta, model=AUTO, default=cfg.get("default_model"), key_found=keys.found, table=table,
+                               machine=machine, entry=entry)
     return {"skill": skill, "default_model": cfg.get("default_model"), "lab_models": entry.get("lab_models") or [],
             "pairs": [{**proof_rules.pair_view(pair, table, today, max_days), "key": keys[pair["model"]]["source"]}
                       for pair in entry["pairs"]],

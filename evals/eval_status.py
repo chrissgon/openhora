@@ -689,13 +689,52 @@ def evidence_refusal(root=ROOT):
     return None
 
 
+_GATES = {}  # root -> the bytes (_gate_inputs) the last load of that tree found valid
+
+
+def _gate_inputs(root):
+    """Every byte load_gate's answer is read from, read now: the gate file's, whether the key proxy's folder is there, and
+    the bytes of each route file its models name, at the path route_problems reads; None when the gate file cannot be read."""
+    try:
+        with open(os.path.join(root, GATE_REL), "rb") as f:
+            gate = f.read()
+    except OSError:
+        return None
+    folder = os.path.join(root, "evals", "container", "keyproxy")
+    try:
+        models = json.loads(gate).get("models")
+    except (ValueError, AttributeError):
+        models = None
+    routes = []
+    for entry in (models.values() if isinstance(models, dict) else ()):
+        route = entry.get("route") if isinstance(entry, dict) else None
+        if route:
+            try:
+                with open(os.path.join(folder, f"route-{route}.json"), "rb") as f:
+                    routes.append((route, f.read()))
+            except (OSError, TypeError, ValueError):
+                routes.append((route, None))
+    return gate, os.path.isdir(folder), tuple(routes)
+
+
 def load_gate(root=ROOT):
-    """The eval gate configuration, or {} when the file is missing or invalid (validate.py reports an invalid one)."""
+    """The eval gate configuration, or {} when the file is missing or invalid (validate.py reports an invalid one).
+    Whether the file is valid is kept while the bytes it was checked on are the same (_gate_inputs, read again on every
+    call): one read of the local service loads the gate file dozens of times. The answer is parsed anew from the bytes
+    read now, so every caller has its own object."""
     path = os.path.join(root, GATE_REL)
-    if not os.path.isfile(path) or gate_problems(root):
+    if not os.path.isfile(path):
+        return {}
+    inputs = _gate_inputs(root)
+    if inputs is not None and _GATES.get(root) == inputs:
+        return json.loads(inputs[0].decode("utf-8"))
+    if gate_problems(root):
         return {}
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        found = json.load(f)
+    if inputs is not None and _gate_inputs(root) == inputs:  # kept only when nothing moved while it was checked
+        _GATES[root] = inputs
+    return found
 
 
 skill_names = EVIDENCE_LINES.skill_names  # defined beside the walk over the evidence folders, which needs it

@@ -34,6 +34,7 @@ Standard library only. Runs on Python 3.9.
 import datetime
 import glob
 import hashlib
+import importlib.machinery
 import importlib.util
 import json
 import os
@@ -283,15 +284,51 @@ def load_attempts():
     return sys.modules[name]
 
 
+STATUS_LOCK = threading.Lock()
+
+
 def load_status():
     """evals/eval_status.py as a module: the content hash, the case hash and the forms of an evidence line are
-    defined there, once."""
-    if not os.path.isfile(STATUS_SCRIPT):
-        die("evals/eval_status.py is missing: run this script from a checkout of the workbench.")
-    spec = importlib.util.spec_from_file_location("workbench_eval_status", STATUS_SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    defined there, once. Loaded once per process, under the name scripts/evidence.py gives it too, and registered
+    only after its code ran, under a lock (as load_executor): the local service reads it about a hundred times in one
+    read of the page, and compiling it afresh each time cost most of that read. Nothing it computes is kept: every
+    function of it reads the evidence, the version files and the gate file again on each call."""
+    name = "workbench_eval_status"
+    with STATUS_LOCK:
+        if name not in sys.modules:
+            if not os.path.isfile(STATUS_SCRIPT):
+                die("evals/eval_status.py is missing: run this script from a checkout of the workbench.")
+            spec = importlib.util.spec_from_file_location(name, STATUS_SCRIPT)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            sys.modules[name] = module
+    return sys.modules[name]
+
+
+_RESOLVER_CODE_LOCK = threading.Lock()
+_RESOLVER_CODE = {}  # path -> (the source's bytes, their compiled code)
+
+
+def _resolver_code(path):
+    """The compiled code of the secret resolver at `path`, compiled again whenever its bytes differ from the last compiled
+    ones (the file is read on every call). resolve_pass_env runs that code in a new module on every call, as it always
+    did, so the registry it merges the adapters' secrets into starts empty each time; only the compilation is kept, which
+    was most of the cost of a call where no bytecode is written (PYTHONDONTWRITEBYTECODE)."""
+    with open(path, "rb") as f:
+        source = f.read()
+    with _RESOLVER_CODE_LOCK:
+        kept = _RESOLVER_CODE.get(path)
+        if kept is None or kept[0] != source:
+            kept = (source, compile(source, path, "exec", dont_inherit=True))
+            _RESOLVER_CODE[path] = kept
+    return kept[1]
+
+
+class _KeptCodeLoader(importlib.machinery.SourceFileLoader):
+    """The source loader with the compiled code of _resolver_code: the module is still made and run anew on each load."""
+
+    def get_code(self, fullname):
+        return _resolver_code(self.path)
 
 
 def resolve_pass_env(names):
@@ -306,10 +343,11 @@ def resolve_pass_env(names):
     missing = [n for n in names if not os.environ.get(n)]
     if not missing or not os.path.isfile(path):
         return []
-    spec = importlib.util.spec_from_file_location("workbench_secret_resolver", path)
+    spec = importlib.util.spec_from_file_location("workbench_secret_resolver", path,
+                                                  loader=_KeptCodeLoader("workbench_secret_resolver", path))
     resolver = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = resolver  # dataclasses look their module up here
-    spec.loader.exec_module(resolver)
+    spec.loader.exec_module(resolver)  # a fresh module, so a fresh REGISTRY, on every call
     # The core's registry holds the providers' credentials; a model provider's key is registered by the
     # adapter that reads it, and the resolver merges a manifest only when it is handed one.
     for manifest in sorted(glob.glob(os.path.join(ROOT, "adapters", "*", "adapter.json"))):

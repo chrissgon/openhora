@@ -219,7 +219,7 @@ def _fallback(entry: dict, default) -> str:
 
 
 def route(cfg: dict, skill: str, meta: dict, *, model=None, default=None, named_by: str | None = None, key_found=None,
-          table=None, approved=None) -> dict:
+          table=None, approved=None, machine=None, entry=None) -> dict:
     """The choice for one run of a skill:
 
       {"model", "adapter", "web", "proven", "autonomy", "mode", "named_by", "source", "bands", "checks", "reasons",
@@ -243,9 +243,13 @@ def route(cfg: dict, skill: str, meta: dict, *, model=None, default=None, named_
        operations layer may turn "supervised" into "consent" for an agent's own model (runtime/ops_models.py).
     4. web: the skill requires the web and the chosen pair was measured with it (the pair's web_measured).
     5. key_missing: key_found says no key was found for the chosen model (the caller refuses to start; a plan shows it).
-    6. expected_cost: the chosen pair's expected cost per run, or None."""
-    entry = row(cfg, skill)
-    measurement, seen = lab.measurement_problem(), lab.image()
+    6. expected_cost: the chosen pair's expected cost per run, or None.
+
+    machine is None, or (lab.measurement_problem(), lab.image()) as a read of many skills looked at them once, at its start:
+    the checkout and the machine are the same for every skill of that read. entry is None, or row(cfg, skill) as the caller
+    read it in the same read. A run's own choice passes neither, so it looks at the machine and the proof file now."""
+    entry = row(cfg, skill) if entry is None else entry
+    measurement, seen = (lab.measurement_problem(), lab.image()) if machine is None else machine
     own = {}
 
     def pair_checks(pair):
