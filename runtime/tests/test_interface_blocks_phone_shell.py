@@ -196,7 +196,7 @@ import "@FAKE@";
 import { createPhoneBar } from "@JS@/blocks/phone-bar.js";
 const calls = [];
 const on = (k) => (...a) => calls.push([k, ...a]);
-const b = createPhoneBar({ onHelp: on("help"), onSettings: on("settings"), onFit: on("fit"), onNext: on("next"), onChoose: on("choose"), onAdd: on("add"), onLeave: on("leave"),
+const b = createPhoneBar({ onHelp: on("help"), onSettings: on("settings"), onNext: on("next"), onChoose: on("choose"), onAdd: on("add"), onLeave: on("leave"),
   onList: on("list"), onFeed: on("feed"), onInbox: on("inbox") });
 const P = [{ id: "northwind-site", name: "Northwind site" }, { id: "harbor-app", name: "Harbor app" }, { id: "atlas-docs", name: "Atlas docs" }];
 const d = (n) => ({ tag: n.tagName, cls: n.attrs.class, label: n.attrs["aria-label"] || null, title: n.attrs.title || null, expanded: n.attrs["aria-expanded"] || null,
@@ -208,7 +208,7 @@ const keep = b.buttons.list;
 for (const n of b.el.children.filter((n) => n.tagName === "BUTTON" && n !== b.buttons.name)) n.click();
 b.set({ projects: P.slice(0, 1), selected: "northwind-site", inbox: { state: "ready", count: 0 }, listOpen: true });
 const one = b.el.children.filter((n) => n.tagName === "BUTTON").map(d);
-const kept = b.buttons.list === b.el.children[4] && keep.dropped === undefined;
+const kept = b.buttons.list === b.el.children[3] && keep.dropped === undefined;
 b.set({ projects: P, selected: "northwind-site", inbox: { state: "loading", count: 0 } });
 const loading = d(b.buttons.inbox);
 // the list of projects: it opens from the name, the chosen project ticked, Add and Leave at its foot, the listbox's keys
@@ -229,8 +229,8 @@ b.buttons.name.click(); b.list.children[1].children[0].click(); b.list.children[
 console.log(JSON.stringify({ root, three, one, kept, loading, before, opened, at, chosen, escaped, calls }));
 """
 
-LABELS = ["Help", "Settings", "Fit the world", "Go to the next project", None, "Show the list", "Show the feed", "Waiting for you, 4 decisions"]
-GLYPHS = ["circle-help", "settings", "maximize", "arrow-left-right", "chevron-down", "list", "message-square", "inbox"]
+LABELS = ["Help", "Settings", "Go to the next project", None, "Show the list", "Show the feed", "Waiting for you, 4 decisions"]
+GLYPHS = ["circle-help", "settings", "arrow-left-right", "chevron-down", "list", "message-square", "inbox"]
 
 
 @needs_node
@@ -238,23 +238,25 @@ def test_the_icon_bar_its_order_names_and_states(tmp_path):
     o = run_node(tmp_path, BAR)
     assert o["root"] == {"cls": "wb-blk wb-blk-panel wb-blk-pbar", "role": "group", "label": "Icon bar"}
     three = o["three"]
-    # left to right: help, settings, fit, the swap button, the name, the list, the feed, the inbox at the right end; the focus order is the order seen
+    # left to right: help, settings, the swap button, the name, the list, the feed, the inbox at the right end; the focus order is the order seen. Fit is not in
+    # the bar: it always stands with zoom in and zoom out (maintainer, 2026-12-20)
     assert [b["label"] for b in three] == LABELS
-    assert [b["title"] for b in three] == [*LABELS[:4], "Northwind site", *LABELS[5:]]
+    assert "Fit the world" not in [b["title"] for b in three] and not any("wb-icon-maximize" in " ".join(b["icon"]) for b in three)
+    assert [b["title"] for b in three] == [*LABELS[:3], "Northwind site", *LABELS[4:]]
     assert [b["icon"][0].split()[1] for b in three[:-1]] == [f"wb-icon-{g}" for g in GLYPHS[:-1]]
     assert all(b["tabindex"] is None for b in three)
     assert three[1]["popup"] == "dialog" and three[1]["expanded"] == "false"
-    assert three[4]["text"] == "Northwind site" and three[4]["popup"] == "listbox" and three[4]["cls"] == "pui-btn pui-outline pui-surface wb-blk-pname"
-    assert three[5]["expanded"] == "false" and three[6]["expanded"] is None
-    assert all(b["cls"] == "pui-btn pui-outline pui-surface wb-blk-icon-btn" for i, b in enumerate(three[:7]) if i != 4)
-    assert three[7]["cls"] == "pui-btn pui-link pui-muted wb-blk-inbox" and three[7]["text"] == "4"
+    assert three[3]["text"] == "Northwind site" and three[3]["popup"] == "listbox" and three[3]["cls"] == "pui-btn pui-outline pui-surface wb-blk-pname"
+    assert three[4]["expanded"] == "false" and three[5]["expanded"] is None
+    assert all(b["cls"] == "pui-btn pui-outline pui-surface wb-blk-icon-btn" for i, b in enumerate(three[:6]) if i != 3)
+    assert three[6]["cls"] == "pui-btn pui-link pui-muted wb-blk-inbox" and three[6]["text"] == "4"
     # one project: no swap button; the name still opens the list; nothing waits: the plain inbox icon
-    assert [b["label"] for b in o["one"]] == [*LABELS[:3], None, *LABELS[5:7], "Waiting for you, nothing waits"]
-    assert o["one"][3]["text"] == "Northwind site" and o["one"][3]["popup"] == "listbox"
-    assert o["one"][4]["expanded"] == "true" and o["one"][6]["text"] == ""
+    assert [b["label"] for b in o["one"]] == [*LABELS[:2], None, *LABELS[4:6], "Waiting for you, nothing waits"]
+    assert o["one"][2]["text"] == "Northwind site" and o["one"][2]["popup"] == "listbox"
+    assert o["one"][3]["expanded"] == "true" and o["one"][5]["text"] == ""
     assert o["kept"], "a re-render keeps the buttons in place"
     assert o["loading"]["label"] == "Waiting for you, loading" and o["loading"]["text"] == ""
-    assert [c[0] for c in o["calls"][:7]] == ["help", "settings", "fit", "next", "list", "feed", "inbox"]
+    assert [c[0] for c in o["calls"][:6]] == ["help", "settings", "next", "list", "feed", "inbox"]
 
 
 @needs_node
@@ -394,9 +396,10 @@ def test_the_shell_its_places_full_and_its_notices(tmp_path):
     assert [p[1] for p in o["empty"]] == [False, False, False, True, True, True, False, True], "an empty place is hidden"
     assert [p[2] for p in o["filled"]][3:6] == ["follow", "drawer", "rail"] and o["filled"][0][2] == "world" and o["filled"][7][2] == "toast"
     assert o["drawerGone"] is True
-    # the phone's zoom: zoom out and zoom in only; fit is in the icon bar and there is no edit control
-    assert o["zoom"] == {"role": "group", "label": "World controls", "buttons": [["Zoom out", "Zoom out", "wb-icon wb-icon-zoom-out wb-i16"], ["Zoom in", "Zoom in", "wb-icon wb-icon-zoom-in wb-i16"]]}
-    assert o["table"] == ["Zoom out", "Zoom in"]
+    # the phone's world controls in the computer's order: zoom out, zoom in and fit (fit always stands with the zoom buttons, maintainer 2026-12-20); no edit control
+    assert o["zoom"] == {"role": "group", "label": "World controls", "buttons": [["Zoom out", "Zoom out", "wb-icon wb-icon-zoom-out wb-i16"], ["Zoom in", "Zoom in", "wb-icon wb-icon-zoom-in wb-i16"],
+                                                                            ["Fit the world", "Fit the world", "wb-icon wb-icon-maximize wb-i16"]]}
+    assert o["table"] == ["Zoom out", "Zoom in", "Fit the world"]
     # at full: the world, the spend row, the follow bar, the agents' row, the zoom and the toasts are inert; the icon bar and the list drawer are not
     assert "is-sheet-full" in o["full"]["cls"]
     assert o["full"]["inert"] == [True, False, True, True, False, True, True, True]
@@ -411,7 +414,8 @@ def test_the_shell_its_places_full_and_its_notices(tmp_path):
     assert o["notAccepted"]["copy"] == ["Copy", "Copy: accept the configuration"]
     assert ["copy", "openhora accept-config --project northwind-site"] in o["calls"]
     assert "is-dim" not in o["after"]["cls"] and o["after"]["top"] == "follow", "without a notice the follow bar is back"
-    assert ["out"] in o["calls"] and ["in"] in o["calls"]
+    assert ["out"] in o["calls"] and ["in"] in o["calls"] and ["fit"] in o["calls"]
+    assert [c[0] for c in o["calls"]][:3] == ["out", "in", "fit"], "each button calls its own handler, in the order seen"
     assert o["gate"] == {"cls": "wb-blk wb-blk-phone wb-blk-pgate", "role": "group", "label": "Entry gate", "text": "pairing"}
 
 
@@ -494,7 +498,7 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
         assert "UB-15 · the decision card of the expanded decision" in hosted["text"] and "Approve this content" not in hosted["text"]
         assert "Which plans go on the pricing page?" in hosted["text"], "the other decisions stay rows"
         # the parts other blocks build are labelled slots, and the board's open question shows as one
-        assert cells["ub-19/narrow"]["text"].startswith("NEEDS-USER: what the icon bar keeps below 344 px (phone OPEN-26)")
+        assert cells["ub-19/narrow"]["text"].startswith("NEEDS-USER: what the icon bar keeps below 304 px (phone OPEN-26)")
         assert cells["ub-19/card-full"]["slots"] >= 1 and cells["ub-19/list"]["slots"] >= 1
         assert cells["ub-19/collapsed"]["caption"].startswith("SCREEN-26, the default: the sheet collapsed.")
 
@@ -549,7 +553,7 @@ s.setPosition("half");
 fire(s.el, "keydown", { key: "Escape" });
 out.escapeFeed = closes.length;
 // the phone's list of projects: Tab goes round the projects, Add and Leave and closes nothing; Escape on Add closes it; a click outside closes it
-const b = createPhoneBar({ onHelp() {}, onSettings() {}, onFit() {}, onNext() {}, onChoose() {}, onAdd() {}, onLeave() {}, onList() {}, onFeed() {}, onInbox() {} });
+const b = createPhoneBar({ onHelp() {}, onSettings() {}, onNext() {}, onChoose() {}, onAdd() {}, onLeave() {}, onList() {}, onFeed() {}, onInbox() {} });
 b.set({ projects: [{ id: "northwind-site", name: "Northwind site" }, { id: "harbor-app", name: "Harbor app" }], selected: "northwind-site", inbox: { state: "ready", count: 0 } });
 b.buttons.name.click();
 const box = b.list.children[0];
@@ -570,7 +574,7 @@ fire(document, "click", { target: b.buttons.name });
 out.onName = b.isListOpen();
 fire(document, "click", { target: b.buttons.help });
 out.outside = { open: b.isListOpen(), expanded: b.buttons.name.attrs["aria-expanded"] };
-const still = createPhoneBar({ onHelp() {}, onSettings() {}, onFit() {}, onNext() {}, onChoose() {}, onAdd() {}, onLeave() {}, onList() {}, onFeed() {}, onInbox() {}, outsideClose: false });
+const still = createPhoneBar({ onHelp() {}, onSettings() {}, onNext() {}, onChoose() {}, onAdd() {}, onLeave() {}, onList() {}, onFeed() {}, onInbox() {}, outsideClose: false });
 still.set({ projects: [{ id: "northwind-site", name: "Northwind site" }], selected: "northwind-site", inbox: { state: "ready", count: 0 } });
 still.openList();
 fire(document, "click", { target: still.buttons.help });
@@ -661,7 +665,7 @@ BAR_INBOX = r"""
 import "@FAKE@";
 import { createPhoneBar } from "@JS@/blocks/phone-bar.js";
 const none = () => {};
-const bar = createPhoneBar({ onHelp: none, onSettings: none, onFit: none, onNext: none, onChoose: none, onAdd: none, onLeave: none, onList: none, onFeed: none, onInbox: none });
+const bar = createPhoneBar({ onHelp: none, onSettings: none, onNext: none, onChoose: none, onAdd: none, onLeave: none, onList: none, onFeed: none, onInbox: none });
 const model = { projects: [{ id: "a", name: "Northwind site" }], selected: "a", inbox: { state: "ready", count: 4 } };
 bar.set(model); const plain = bar.buttons.inbox.attrs["aria-expanded"];
 bar.set({ ...model, inboxOpen: true }); const open = bar.buttons.inbox.attrs["aria-expanded"];

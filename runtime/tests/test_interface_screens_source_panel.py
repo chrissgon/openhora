@@ -123,7 +123,7 @@ console.log(JSON.stringify({
   world: phone.querySelector(".ground").attrs.class, follow: text(phone.querySelector(".wb-blk-ptop")).includes("Add the pricing page"),
   row: phone.querySelector(".wb-blk-prail").hidden === false, zoom: all(phone.querySelector(".wb-blk-pzoom"), "button").map((b) => b.getAttribute("aria-label")),
   toasts: phone.querySelectorAll(".wb-blk-toast").length, full: phone.querySelector(".wb-blk-phone").classList.contains("is-sheet-full"),
-  bar: ["Help", "Settings", "Fit the world", "Go to the next project", "Show the list", "Show the feed"].map((l) => all(phone, "button").some((b) => b.getAttribute("aria-label") === l)),
+  bar: ["Help", "Settings", "Go to the next project", "Show the list", "Show the feed"].map((l) => all(phone.querySelector(".wb-blk-pbar"), "button").some((b) => b.getAttribute("aria-label") === l)),
 }));
 """
 
@@ -142,7 +142,7 @@ def test_the_phone_frame_is_the_same_panel_in_the_bottom_sheet_at_half(tmp_path)
     assert [v for v, shown in p["versions"] if shown] == ["v4 · guide.pdf · 28 Nov 10:00", "v3 · guide.pdf · 21 Nov 09:30", "v2 · guide.pdf · 14 Nov 16:45"]
     assert out["overlayHidden"], "nothing over the whole column"
     assert out["world"] == "ground is-phone" and out["follow"] and out["row"]
-    assert out["zoom"] == ["Zoom out", "Zoom in"] and all(out["bar"])
+    assert out["zoom"] == ["Zoom out", "Zoom in", "Fit the world"] and all(out["bar"])
     assert out["toasts"] == 0, "the phone board draws no toast"
 
 
