@@ -1522,7 +1522,7 @@
 .wb-blk-pcopy { box-sizing: border-box; height: 28px; padding: 0 10px; font-size: 12px; flex: none; }
 .wb-blk-pdrawer { position: absolute; z-index: 2; top: 68px; left: 8px; right: 8px; bottom: calc(var(--wb-edge) + var(--wb-control-h) + 8px); display: flex; flex-direction: column; }
 .wb-blk-pdrawer > * { flex: 1 1 auto; min-height: 0; box-sizing: border-box; width: 100%; }
-.wb-blk-prail { position: absolute; z-index: 2; bottom: var(--wb-edge); right: calc(var(--wb-edge) + 2 * var(--wb-control-h) - var(--pui-border-width) + 8px); max-width: calc(100% - 2 * var(--wb-edge) - 2 * var(--wb-control-h) + var(--pui-border-width) - 8px); display: flex; }
+.wb-blk-prail { position: absolute; z-index: 2; bottom: var(--wb-edge); right: calc(var(--wb-edge) + 3 * var(--wb-control-h) - 2 * var(--pui-border-width) + 8px); max-width: calc(100% - 2 * var(--wb-edge) - 3 * var(--wb-control-h) + 2 * var(--pui-border-width) - 8px); display: flex; }
 .wb-blk-pzoom { position: absolute; right: var(--wb-edge); bottom: var(--wb-edge); z-index: 2; display: flex; }
 .wb-blk-pzoom .pui-btn { position: relative; height: var(--wb-control-h); box-sizing: border-box; background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
 .wb-blk-pzoom .pui-btn::before { content: ""; position: absolute; inset: -4px; }
@@ -1583,7 +1583,7 @@
 .wb-blk-rail.has-more-end::after { bottom: 0; border-radius: 0 0 var(--pui-radius) var(--pui-radius); background: linear-gradient(to top, var(--wb-raised), transparent); }
 .wb-blk-rail.has-more-start::before { top: 0; border-radius: var(--pui-radius) var(--pui-radius) 0 0; background: linear-gradient(to bottom, var(--wb-raised), transparent); }
 /* The phone's row: as tall as the zoom group (36 px, the border included), as wide as its avatars up to the space left of the group (the 71 px group and the gap), then a sideways scroll; each button's 44 px touch area is invisible */
-.wb-blk-rail.is-row { flex-direction: row; width: auto; height: var(--wb-control-h); max-width: var(--wb-blk-row-max, calc(100vw - 2 * var(--wb-edge) - 71px - var(--wb-rail-gap))); max-height: none; }
+.wb-blk-rail.is-row { flex-direction: row; width: auto; height: var(--wb-control-h); max-width: var(--wb-blk-row-max, calc(100vw - 2 * var(--wb-edge) - 106px - var(--wb-rail-gap))); max-height: none; }
 .wb-blk-rail.is-row > .wb-blk-rail-body { flex-direction: row; align-items: center; height: calc(100% + 10px); margin: -5px 0; padding: 5px 0; overflow-x: auto; overflow-y: hidden; }
 .wb-blk-rail.is-row .wb-blk-rail-rule { align-self: stretch; width: var(--pui-border-width); height: auto; margin: 6px 1px; }
 .wb-blk .wb-blk-rail.is-row .wb-blk-rail-btn { height: calc(var(--wb-control-h) - 2 * var(--pui-border-width)); }

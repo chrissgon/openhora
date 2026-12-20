@@ -75,7 +75,7 @@ function world(r, { list = true, drawer = false } = {}) {
     r.el, controls.el);
 }
 
-/** A phone frame: the world, the row 8 px left of the zoom buttons, 16 px above the sheet; `sheet` is "collapsed", "half" or "full". */
+/** A phone frame: the world, the row 8 px left of the world controls (zoom out, zoom in, fit), 16 px above the sheet; `sheet` is "collapsed", "half" or "full". */
 function phone({ agents = FOUR, selected = null, sheet = "collapsed", list = false } = {}) {
   const frame = h("div", { class: `wb-gal-phone is-${sheet}` });
   if (list) frame.append(h("div", { class: "wb-gal-plist", text: "list drawer" }));
@@ -84,7 +84,8 @@ function phone({ agents = FOUR, selected = null, sheet = "collapsed", list = fal
     r.el.classList.add("wb-gal-prow");
     const zoom = h("div", { class: "pui-group-row wb-gal-pzoom" },
       h("button", { class: "pui-btn pui-outline pui-surface wb-blk-icon-btn", type: "button", "aria-label": "Zoom out", title: "Zoom out" }, icon("zoom-out", 16)),
-      h("button", { class: "pui-btn pui-outline pui-surface wb-blk-icon-btn", type: "button", "aria-label": "Zoom in", title: "Zoom in" }, icon("zoom-in", 16)));
+      h("button", { class: "pui-btn pui-outline pui-surface wb-blk-icon-btn", type: "button", "aria-label": "Zoom in", title: "Zoom in" }, icon("zoom-in", 16)),
+      h("button", { class: "pui-btn pui-outline pui-surface wb-blk-icon-btn", type: "button", "aria-label": "Fit the world", title: "Fit the world" }, icon("maximize", 16)));
     frame.append(r.el, zoom);
   }
   const words = { collapsed: "sheet, collapsed", half: "Ada's agent drawer, the sheet at half", full: "Ada's agent drawer, the sheet at full" };
@@ -101,7 +102,7 @@ export function ub21(col) {
     cell("ub-21/max", "About 30 agents (the Reception and 30 rooms): the rail at its maximum height on the computer, 566 px on the 900 px screen (from under the top bar to 8 px above the floating world group, which stands 82 px above the screen’s foot); it scrolls inside with the thin bar and opens at the top, so the soft fade stands at its foot, the edge that has more. The busts repeat the three exported figures", h("div", { class: "wb-gal-rail-max" }, rail({ agents: MANY }).el)),
     cell("ub-21/max-live", "The same rail at its maximum, a live scroll: it opens at its top with the fade at its foot; scrolled to its middle, a fade stands at both edges, since both have more. No scroll position is drawn (block rule 65). Nothing animates, so reduced motion changes nothing", h("div", { class: "wb-gal-rail-max" }, rail({ agents: MANY }).el)),
     cell("ub-21/phone-row", "On the phone: the rail is a row, as tall as the zoom buttons it stands beside (36 px, the border included) and as wide as its avatars, 155 px for four: the 36 px button of each avatar, the thin vertical rule between rooms, in the left list’s order from left to right. Its touch area is a 44 px invisible hit area", h("div", { class: "wb-gal-row-max" }, rail({ layout: "row" }).el)),
-    cell("ub-21/phone-row-max", "On the phone, about 30 agents: the same row at its maximum width, 279 px (the space left of the zoom buttons in a 390 px frame, about 7 avatars), a live sideways scroll that opens at its start, the fade at its far end; scrolled to its middle, a fade stands at both ends, since both have more. Past that it shows its thin scroll bar in a track under the avatars, the avatars staying level with the zoom buttons; live, it opens at its start and scrolls sideways inside", h("div", { class: "wb-gal-row-max" }, rail({ agents: MANY, layout: "row" }).el)),
+    cell("ub-21/phone-row-max", "On the phone, about 30 agents: the same row at its maximum width, 244 px (the space left of the zoom buttons and fit in a 390 px frame, about 6 avatars), a live sideways scroll that opens at its start, the fade at its far end; scrolled to its middle, a fade stands at both ends, since both have more. Past that it shows its thin scroll bar in a track under the avatars, the avatars staying level with the zoom buttons; live, it opens at its start and scrolls sideways inside", h("div", { class: "wb-gal-row-max" }, rail({ agents: MANY, layout: "row" }).el)),
   );
   // an avatar's states alone
   const ada = [ADA], bruno = [FOUR[2]];
@@ -144,7 +145,7 @@ export function ub21(col) {
   // in place on the phone (the sheet, the zoom buttons and the list drawer are stand-ins)
   col.append(
     cell("ub-21/phone-default", "SCREEN-26, the phone, the default: the rail is a row at the foot of the world, level with the zoom buttons and 8 px left of them, 16 px above the sheet’s top edge; it is as tall as the zoom buttons (36 px) and as wide as its four avatars. Each avatar keeps the 36 px button, its touch area a 44 px invisible hit area. There is no hover on touch, so no card: a tap opens the agent’s sheet, whose Now tab carries the task", phone()),
-    cell("ub-21/phone-many", "About 30 agents on the phone: the row keeps its height and takes the space left of the zoom buttons (about 7 avatars, never closer than 16 px to the left edge), then scrolls sideways inside with the fade at its right end and its thin bar under the avatars", phone({ agents: MANY })),
+    cell("ub-21/phone-many", "About 30 agents on the phone: the row keeps its height and takes the space left of the zoom buttons and fit (about 6 avatars, never closer than 16 px to the left edge), then scrolls sideways inside with the fade at its right end and its thin bar under the avatars", phone({ agents: MANY })),
     cell("ub-21/phone-tap", "A tap on Ada: the agent drawer opens as the sheet at half (UB-19’s sheet, copied unchanged) and her avatar takes the open-control tint; the row and the zoom buttons rise with the sheet, still 16 px above its top edge, and keep their size", phone({ selected: "ada", sheet: "half" })),
     cell("ub-21/phone-full", "The sheet at full: the world is inert and what floats over it hides (phone REQ-14), so the row hides with the zoom buttons and the toasts, and no row or zoom button is drawn here; they come back when the sheet leaves full, and an agent is then switched from the list. The sheet is Ada’s agent drawer at full (UB-19’s sheet, copied unchanged)", phone({ selected: "ada", sheet: "full" })),
     cell("ub-21/phone-list", "The list button: the list opens as the drawer 8 px from both side edges, from under the icon bar (it covers the spend-today button), and its foot stops 8 px above the row’s top, so the row and the zoom buttons stay visible and usable", phone({ list: true })),

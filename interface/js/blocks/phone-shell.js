@@ -1,10 +1,10 @@
 // @ts-check
 // The phone shell (UB-19, SCREEN-26): the phone layout as one column, chosen at 899 px wide or less by the width alone. Over the world, from the top: the icon
-// bar, the spend-today button across the row under it, and the follow bar or the notice under that; the world fills the rest edge to edge, with the two zoom
-// buttons at its bottom right and the agents' row on their line left of them, the toasts above them; then the bottom sheet, its handle on top in every
-// position. The list opens as a drawer from the left. At full the sheet leaves the icon bar visible and makes the world inert; the spend-today button, the zoom
-// buttons, the agents' row and the toasts are hidden, and the screen pauses the world's drawing. The other blocks' parts (the world, the follow bar, the
-// toasts, the agents' row, the list, the feed's line and what opens in the sheet) are put in their places as they are.
+// bar, the spend-today button across the row under it, and the follow bar or the notice under that; the world fills the rest edge to edge, with the world
+// controls (zoom out, zoom in, fit) at its bottom right and the agents' row on their line left of them, the toasts above them; then the bottom sheet, its
+// handle on top in every position. The list opens as a drawer from the left. At full the sheet leaves the icon bar visible and makes the world inert; the
+// spend-today button, the world controls, the agents' row and the toasts are hidden, and the screen pauses the world's drawing. The other blocks' parts
+// (the world, the follow bar, the toasts, the agents' row, the list, the feed's line and what opens in the sheet) are put in their places as they are.
 // The entry gate (SCREEN-1) is the same frame with the pairing sheet in one column and no icon bar and no world (`createPhoneGate`).
 
 import { h } from "../dom.js";
@@ -13,10 +13,14 @@ import { createPhoneBar } from "./phone-bar.js";
 import { createPhoneSpend } from "./phone-spend.js";
 import { createPhoneSheet } from "./phone-sheet.js";
 
-/** The two zoom buttons of the phone: fit is in the icon bar, and the phone has no edit control. */
+/**
+ * The phone's world controls, in the computer's order (UB-03): zoom out, zoom in and fit. Fit always stands with the zoom buttons, never in the icon bar
+ * (maintainer, 2026-12-20); the phone has no edit control.
+ */
 export const PHONE_ZOOM = Object.freeze([
   Object.freeze({ key: "zoomOut", label: "Zoom out", icon: "zoom-out" }),
   Object.freeze({ key: "zoomIn", label: "Zoom in", icon: "zoom-in" }),
+  Object.freeze({ key: "fit", label: "Fit the world", icon: "maximize" }),
 ]);
 
 /**
@@ -51,14 +55,14 @@ function noticeOf(notice, onCopy) {
  * }} handlers  `onSheetPosition`, when given, hears every position the sheet moves to (the frame lifts the world while it stands at half)
  */
 export function createPhoneShell(handlers) {
-  const { onSpend, onZoomOut, onZoomIn, onCopy, onFullChange, onSheetClose, onSheetPosition } = handlers;
+  const { onSpend, onZoomOut, onZoomIn, onFit, onCopy, onFullChange, onSheetClose, onSheetPosition } = handlers;
   const bar = createPhoneBar(handlers);
   const spend = createPhoneSpend({ onOpen: onSpend });
 
-  const zoomHandlers = { zoomOut: onZoomOut, zoomIn: onZoomIn };
+  const zoomHandlers = { zoomOut: onZoomOut, zoomIn: onZoomIn, fit: onFit };
   const zoom = h("div", { class: "pui-group-row wb-blk-pzoom", role: "group", "aria-label": "World controls" }, ...PHONE_ZOOM.map((z) => {
     const b = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-icon-btn", type: "button", "aria-label": z.label, title: z.label }, icon(z.icon, 16));
-    b.addEventListener("click", () => zoomHandlers[/** @type {"zoomOut" | "zoomIn"} */ (z.key)]());
+    b.addEventListener("click", () => zoomHandlers[/** @type {"zoomOut" | "zoomIn" | "fit"} */ (z.key)]());
     return b;
   }));
 
