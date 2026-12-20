@@ -22,7 +22,7 @@ RULES = [
     ".wb-blk-pdrawer", ".wb-blk-pdrawer > *", ".wb-blk-prail", ".wb-blk-pzoom", ".wb-blk-pzoom .pui-btn", ".wb-blk-pzoom .pui-btn::before",
     ".wb-blk-ptoasts", ".wb-blk-ptoasts > *", ".wb-blk-psheet", ".wb-blk-psheet.is-half", ".wb-blk-psheet.is-full", ".wb-blk-psheet.is-drag",
     ".wb-blk-grip", ".wb-blk-grip::before", ".wb-blk-grip-bar", ".wb-blk-psheet-line", ".wb-blk-psheet-line .wb-blk-feed", ".wb-blk-psheet-line .wb-blk-feed-handle", ".wb-blk-psheet-line .wb-blk-feed-head",
-    ".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-feed-tabs", ".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-marquee", ".wb-blk-psheet-body", ".wb-blk-psheet-body > *", ".wb-blk-psheet-body .wb-blk-pl-acts > .pui-btn",
+    ".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-feed-tabs", ".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-marquee", ".wb-blk-psheet-body", ".wb-blk-psheet-body > *", ".wb-blk-psheet-body .pui-card-header", ".wb-blk-psheet-body .wb-blk-pl-acts > .pui-btn",
     ".wb-blk-pmeters", ".wb-blk-pmeters-body",
     ".wb-blk-phone.is-sheet-full .wb-blk-pspend, .wb-blk-phone.is-sheet-full .wb-blk-pzoom, .wb-blk-phone.is-sheet-full .wb-blk-ptoasts, .wb-blk-phone.is-sheet-full .wb-blk-prail",
     ".wb-blk-phone.is-dragging .wb-blk-pzoom, .wb-blk-phone.is-dragging .wb-blk-prail",
@@ -607,6 +607,11 @@ def test_the_sheets_line_is_one_container_with_the_sheets_grip_alone():
     # board s3-p: the line is one card (wb-feed wb-sheet) whose grip is its only handle; the feed block's own card and its chevron handle do not stand in it
     assert rule(".wb-blk-psheet-line .wb-blk-feed") == {"border": "0", "border-radius": "0", "box-shadow": "none", "background-color": "transparent"}
     assert rule(".wb-blk-psheet-line .wb-blk-feed-handle") == {"display": "none"}
+
+
+def test_a_header_in_the_sheet_stands_on_the_sheets_own_ground():
+    # the maintainer, 2026-12-20: on the phone a header such as "Spend today" has no muted band; it is the sheet's ground, as a drawer's header is
+    assert rule(".wb-blk-psheet-body .pui-card-header") == {"background-color": "transparent", "color": "var(--pui-text)"}
     assert rule(".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-feed-tabs")["height"] == "calc(var(--wb-control-h) - 2 * var(--pui-border-width))"
 
 
