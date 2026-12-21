@@ -85,7 +85,7 @@ Harnesses load every installed skill's name and description into every session a
 - **Capability** (`<area>-<name>`): does one job. Self-contained. Never invokes another skill (the one exception is `core-orchestrator`, the router: it names the skill and hands the request over, and does none of that skill's work). A capability hands a request over to `core-orchestrator`, and only to it, when an input that the router's `references/needs.md` lists for it is missing (principle 4). May load its own `references/` and `../../shared/references/`.
 - **Flow** (`flow-<name>`): orchestrates capabilities by name, phase by phase, with a user checkpoint at the end of each phase. Reads and updates `docs/workbench/state.md` in the target project so it can resume across sessions. Phases may be optional.
 
-An **agent** (`agents/<name>.md`) is a delegation target: a persona with a scope and a list of skills, used when a harness can run work in isolation or in parallel (review, exploration, implementation). Agents are few. Their body is harness-neutral; model, tools and permissions come from `adapters/<harness>/overrides/`.
+An **agent** (`agents/<name>.md`) is a delegation target: a persona with a scope and a list of skills, used when a harness can run work in isolation or in parallel (review, exploration, implementation). Agents are few. Their body is harness-neutral; model, tools and permissions come from `adapters/<harness>/overrides/`. An agent may state how much reasoning it needs in metadata.effort (light, standard or deep); the adapter maps it.
 
 ## Frontmatter contract
 

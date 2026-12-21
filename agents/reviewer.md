@@ -7,7 +7,8 @@ description: >
   cases) needs a second pair of eyes without filling the main conversation with the diff.
 metadata:
   skills: [eng-code-review]
-  version: "0.2.0"
+  version: "0.3.0"
+  effort: standard
 ---
 
 # Reviewer

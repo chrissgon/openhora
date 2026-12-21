@@ -23,7 +23,7 @@ Checks every skill under skills/ and every agent under agents/:
   - relative links resolve, with or without an anchor, in SKILL.md, in a skill's references/, in agents/,
     contracts/ and templates/ (a code fence or a code span holds an example and is not read; neither is a
     link to a place in the same file or one written with a placeholder)
-  - agent frontmatter keys are only name, description, metadata
+  - agent frontmatter keys are only name, description, metadata; metadata.effort, when present, is light, standard or deep
   - copies: every adopted copy listed in shared/scripts/copies.json is byte-identical to its source, and the
     manifest itself is valid (scripts/sync_copies.py --check; fix: change the source, then run
     python3 scripts/sync_copies.py). A generated copy is never edited by hand
@@ -252,6 +252,7 @@ KINDS = {"capability", "flow"}
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 MAX_LINES = 500
 AGENT_KEYS = {"name", "description", "metadata"}
+AGENT_EFFORTS = ("light", "standard", "deep")
 SKILL_KEYS = {"name", "description", "license", "metadata"}
 
 # --- the rules reported as warnings (see the module docstring) -----------------------
@@ -1540,6 +1541,11 @@ def check_agent(filename, report):
     extra = set(fm) - AGENT_KEYS
     if extra:
         report.error(where, f"harness-specific keys belong in adapters/<harness>/overrides/: {sorted(extra)}")
+    meta = fm.get("metadata")
+    if isinstance(meta, dict) and "effort" in meta:
+        effort = meta["effort"]
+        if not isinstance(effort, str) or effort not in AGENT_EFFORTS:
+            report.error(where, f"metadata.effort must be light, standard or deep, not {effort}")
 
 
 def harness_scope(rel):
