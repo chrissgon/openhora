@@ -796,6 +796,76 @@ def test_the_phone_camera_has_a_half_level_below_one_and_the_computer_stops_at_o
     assert min(o["desk"]) == 1 and o["desk"][-1] == 1, "the computer never goes below 1"
 
 
+SELECT_FOLLOW = CAMERA_WORLD + r"""
+const out = {};
+const reducedWorld = (layout, reduced) => {
+  const w = createBuildingWorld({ layout, paint, clock: { raf, caf, now: () => T, reduced: () => reduced }, handlers: {} });
+  w.setMeasure(() => ({ w: layout === "phone" ? 375 : 1200, h: layout === "phone" ? 700 : 800, insets: layout === "phone" ? { top: 92, right: 0, bottom: 92, left: 0 } : { top: 60, right: 380, bottom: 0, left: 260 } }));
+  w.set(world); tick(3);
+  return w;
+};
+const centred = (w, a) => {
+  const c = w.control.camera; const p = c.worldToScreen(a.at.x + 12, a.at.y + 31 - 12);
+  const i = c.insets; return { dx: Math.abs(p.x - (i.left + (c.viewW - i.left - i.right) / 2)), dy: Math.abs(p.y - (i.top + (c.viewH - i.top - i.bottom) / 2)) };
+};
+const w = reducedWorld("desk", false);
+const [a, b] = [...w.stage.actors.values()].filter((x) => x.kind === "agent");
+out.before = w.following();
+w.select(a.id); tick(60);
+out.opened = { following: w.following(), level: w.control.level(), marked: a.cast.marked, off: centred(w, a) };
+// a poll names the same agent again: no new follow after a drag ends it
+w.control.interact(); w.select(a.id); w.select(a.id); tick(3);
+out.afterDrag = w.following();
+// another agent's drawer moves the follow
+w.select(b.id); tick(60);
+out.other = { following: w.following(), ok: w.following() === b.id, off: centred(w, b), marked: [a.cast.marked, b.cast.marked] };
+// closing ends it and leaves the camera where it was
+const at = { x: w.control.camera.x, y: w.control.camera.y, zoom: w.control.camera.zoom };
+w.select(null); tick(30);
+out.closed = { following: w.following(), same: w.control.camera.x === at.x && w.control.camera.y === at.y && w.control.camera.zoom === at.zoom };
+// fit ends it while the drawer stays open
+w.select(a.id); tick(60); w.fit(); tick(60);
+out.fit = w.following();
+// no figure for it: nothing starts, nothing throws, and nothing runs on
+w.select(null); w.select("nobody"); tick(10);
+out.absent = w.following();
+// reduced motion: the camera lands at once
+const r = reducedWorld("desk", true);
+const [ra] = [...r.stage.actors.values()].filter((x) => x.kind === "agent");
+r.select(ra.id);
+out.reduced = { following: r.following(), level: r.control.level(), off: centred(r, ra), animating: r.control.camera.animating };
+// the phone
+const ph = reducedWorld("phone", false);
+const [pa] = [...ph.stage.actors.values()].filter((x) => x.kind === "agent");
+ph.select(pa.id); tick(60);
+out.phone = { following: ph.following(), level: ph.control.level(), off: centred(ph, pa) };
+// the owl is followed too
+const owl = [...w.stage.actors.values()].find((x) => x.kind === "owl");
+if (owl) { w.select(null); w.select(owl.id); tick(60); out.owl = w.following() === owl.id; } else out.owl = null;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_opening_an_agents_drawer_follows_it_and_closing_it_ends_the_follow(tmp_path):
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
+    o = node(tmp_path, consts + SELECT_FOLLOW)
+    assert o["before"] is None
+    op = o["opened"]
+    assert op["following"] and op["marked"] is True and op["level"] >= 3 and float(op["level"]).is_integer(), "a drawer opening follows at a whole step of at least 3"
+    assert op["off"]["dx"] < 1 and op["off"]["dy"] < 1, "the figure is centred in the area no panel covers"
+    assert o["afterDrag"] is None, "a drag ends it, and the drawer staying open starts none again"
+    assert o["other"]["ok"] and o["other"]["off"]["dx"] < 1 and o["other"]["marked"] == [False, True], "another agent's drawer moves the follow"
+    assert o["closed"] == {"following": None, "same": True}, "closing ends the follow and the camera stays"
+    assert o["fit"] is None, "fit ends it"
+    assert o["absent"] is None, "no figure drawn: no follow (EDGE-18)"
+    rd = o["reduced"]
+    assert rd["following"] and rd["level"] >= 3 and rd["off"]["dx"] < 1 and rd["off"]["dy"] < 1 and rd["animating"] is False, "reduced motion jumps"
+    ph = o["phone"]
+    assert ph["following"] and ph["level"] >= 3 and float(ph["level"]).is_integer() and ph["off"]["dx"] < 1 and ph["off"]["dy"] < 1, "the phone follows at a whole step in its free area"
+    assert o["owl"] in (True, None)
+
+
 HOVER_MARKS = CAMERA_WORLD + r"""
 const out = {};
 const w = make();
