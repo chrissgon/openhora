@@ -16,6 +16,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_longfor
 """
 from __future__ import annotations
 
+import hashlib
 import json
 
 import standin_tree as st
@@ -68,7 +69,7 @@ HASH_A = "a" * 64
 HASH_B = "b" * 64
 TEMPLATE = "c" * 64
 WARNING = "Each run of this agent on its fixed model is released without its review, though the model has no evidence for these skills."
-WARNING_SHA = "d" * 64
+WARNING_SHA = hashlib.sha256(WARNING.encode("utf-8")).hexdigest()      # the warning's own hash: the page computes it from the text it drew
 
 
 def routine(ident: int, name: str, state: str, **extra) -> dict:
@@ -216,6 +217,10 @@ const out = {
     model.routineFields({ name: "w", flow: "f", every: "week", at: "09:30", weekday: "3", minutes: "60", model: "auto", providers: "a, b", params: "x=1, y=2" }),
     model.routineFields({ name: "m", flow: "f", every: "minutes", at: "", weekday: "", minutes: "30", model: "", providers: "", params: "" }),
   ],
+  covered: model.contentLines({ ...A.one.content, scripts: [{ script: "scripts/fetch.py", sha256: "f".repeat(64), destinations: ["api.example.com"], lock_sha256: null, image_definition: "x" }], instructions: "9".repeat(64) }),
+  bare: model.contentLines({ ...A.one.content, scripts: [] }),
+  paused: [model.stateWords({ ...A.listed.routines[0], state: "paused", current: true, problem: undefined }),
+    model.stateWords({ ...A.listed.routines[0], state: "paused", current: false, problem: undefined })],
   notMocked: [model.notMocked({ value: undefined, error: { status: 404, word: "not_mocked", message: "x", next: null }, loaded: true }),
     model.notMocked({ value: undefined, error: { status: 404, word: "not_found", message: "x", next: null }, loaded: true })],
 };
@@ -269,6 +274,14 @@ def test_the_model_draws_the_real_answers_and_never_a_hash(tmp_path, world):  # 
     covers = dict(preview["covers"])
     assert covers["Skills"] == ", ".join(f"{k} {v}" for k, v in one["content"]["skills"].items()) and covers["Consent"] == "not given"
     assert covers["Eval image"] == one["content"]["image"] and covers["Fixed arguments"] == "none"
+    covered, bare = dict(out["covered"]), dict(out["bare"])
+    assert covered["Scripts"] == "scripts/fetch.py (sends to api.example.com)" and bare["Scripts"] == "none", "a project script and its destinations are drawn"
+    assert covered["Standing instructions"].startswith("the project's instructions file as it is now"), "the instructions are covered by their file"
+    assert ("instructions" in one["content"]) or bare["Standing instructions"].startswith("none;")
+    assert "9" * 64 not in json.dumps(out["covered"]) and "f" * 64 not in json.dumps(out["covered"]), "no hash of the content's parts is drawn"
+    at = f"every day at {listed['routines'][0]['schedule']['at']}"
+    assert out["paused"][0] == f"paused; resumed, it fires at its next slot ({at}); the slots passed while paused are not made up"
+    assert out["paused"][1].startswith("paused; its content changed since you approved it") and at in out["paused"][1]
     drawn = json.dumps([out["routines"], preview])
     assert one["sha256"] not in drawn and one["approve"]["sha256"] not in drawn, "the content's hash is never drawn (decision 31)"
     assert out["noPreview"] is None, "a routine that waits for no approval has no preview"
@@ -409,7 +422,7 @@ console.log(JSON.stringify({ opened, added: sent("attachmentAdd"), discarded: se
 def test_the_routines_list_their_brakes_and_preview_and_create_a_draft(tmp_path):
     consented = preview_of(ROUTINES[0], HASH_A, consent=True)
     scenario = state_of(tmp_path, "routines", routine={"1": consented},
-                        allowed=["routine-approve", "routine-change", "routine-create", "routines", "flows"])
+                        allowed=["routine-approve", "routine-change", "routine-create", "give-consent", "routines", "flows"])
     out = node(tmp_path, scenario, r"""
 const p = panel();
 const opened = { region: p.attrs["aria-label"], reads: calls.map((c) => c[0]).sort(), rows: [...p.walk()].filter((n) => n.tagName === "LI").map((n) => n.querySelector("b").textContent),
@@ -459,7 +472,7 @@ console.log(JSON.stringify({ opened, paused: sent("routinePause"), cancelled: se
     assert s["read"] == [1], "Review reads the routine's own answer, by its id"
     assert "Approve morning" in s["text"] and WARNING in s["text"] and "Fixed arguments" in s["text"]
     assert HASH_A not in s["text"] and HASH_A[:12] not in s["text"], "the content's hash is never drawn"
-    assert out["consent"] == [[PID, 1, {"consent": True, "warning_sha256": WARNING_SHA}]], "the consent sends the warning's hash given with the warning drawn"
+    assert out["consent"] == [[PID, 1, {"consent": True, "warning_sha256": WARNING_SHA}]], "the consent sends the hash of the warning text drawn"
     assert out["approved"] == {"sent": [[PID, 1, HASH_B]], "preview": False}, "the approval is a second click, on the new content drawn"
     assert out["offered"] == ["weekly-report"], "New routine offers the flows that take no file"
     assert out["created"] == [[PID, {"name": "evening", "flow": "weekly-report", "every": "minutes", "minutes": 30}]]

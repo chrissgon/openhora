@@ -85,7 +85,9 @@ LIVE_STOPS = {"reject", "cancel", "stopTask"}
 LIVE_DECISIONS = {"answer", "release", "approve", "retry", "goAhead", "route", "request", "say"}
 # API-B5a: the settings that narrow or wait (a mode narrowed, a model fixed, a routine created as a draft); none releases work by itself.
 LIVE_SETTINGS = {"setMode", "setModel", "routineCreate"}
-LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS
+# API-B5b: the consents and the schedules (an agent's consent, a routine's consent, approval and resume): principle 9's page writes.
+LIVE_CONSENTS = {"giveConsent", "routineChange", "routineApprove", "routineResume"}
+LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS | LIVE_CONSENTS
 P, H, A = "3f9a1c07d2b4", "a84e6b2f0c19", "5c27d90e81fa"     # the dataset's three projects (js/mocks/content.js)
 
 # How each function is called in the runs below (JavaScript, `api` the client). A function of a long-form panel's video or audio route is called too:
@@ -553,17 +555,17 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
 
 
 def test_the_batches_live_set_is_the_reads_the_gaps_and_the_writes_so_far():
-    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE) == 121
+    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE) == 125
     source = CLIENT.read_text(encoding="utf-8")
     for name in LIVE_READS:
         body = source[source.index(f"function {name}("):]
         body = body[:body.index("\n}\n")]
         assert 'send("GET"' in body or "send('GET'" in body, f"{name} is a read"
-    for name in LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS:
+    for name in LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS | LIVE_CONSENTS:
         body = source[source.index(f"function {name}("):]
         body = body[:body.index("\n}\n")]
         assert 'send("POST"' in body, f"{name} is a write"
-    assert "routineResume" in table_names(), "resuming a routine lets it fire: API-B5's"
+    assert "remind" in table_names(), "a reminder's write waits for its route (G-11)"
     assert {"sync", "dispatch"} <= set(table_names()), "sync and dispatch stay mocked until the maintainer decides (INDEX.md)"
     assert all(n not in table_names() for n in LIVE)
 
@@ -660,4 +662,14 @@ def test_the_settings_send_only_what_their_route_takes(tmp_path):
     # routineCreate goes with the fields the page's form sends (models/longform.js routineFields): the route requires a name and a flow
     calls = {name: CALLS[name] for name in LIVE_SETTINGS}
     calls["routineCreate"] = f"api.routineCreate('{P}', {{ name: 'evening', flow: 'weekly-report', every: 'minutes', minutes: 30 }})"
+    sent_matches_routes(tmp_path, calls)
+
+
+@needs_node
+def test_the_consents_send_only_what_their_route_takes(tmp_path):
+    # each goes with the fields its page caller sends: the four of the agent's consent, the routine's consent, the approval's hash
+    calls = {name: CALLS[name] for name in LIVE_CONSENTS}
+    calls["giveConsent"] = f"api.giveConsent('{P}', 'bruno', {{ model: 'example-model-c', mode: 'autonomous', config_sha256: 'c', warning_sha256: 'w' }})"
+    calls["routineChange"] = f"api.routineChange('{P}', 1, {{ consent: true, warning_sha256: 'w' }})"
+    calls["routineApprove"] = f"api.routineApprove('{P}', 1, 'x')"
     sent_matches_routes(tmp_path, calls)

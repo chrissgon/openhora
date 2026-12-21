@@ -10,7 +10,8 @@
 // that was drawn, kept beside it when it was drawn, never a hash read at the click. A Save of the instructions sends the base sha256 of the answer
 // whose text the field was filled from (a file changed since is refused by the service, and the person's text stays with the refusal); "Approve this
 // content" sends the sha256 of the `routines` answer whose preview was drawn, and sends nothing when a newer answer came in and is not drawn yet; the
-// routine's own consent sends the warning's sha256 given with the warning drawn. No hash is shown (connections-control decision 31).
+// routine's own consent sends the sha256 the browser computes of the warning text the preview drew (none without `crypto.subtle`), and only where
+// the page's policy lists both `routine-change` and `give-consent`. No hash is shown (connections-control decision 31).
 //
 // The block's handlers carry names, never hashes: a held file's id and a routine's name, which the mount looks up in the answers it drew. A refusal is
 // the service's sentence, drawn where the block has room for it: under the instructions' field, after a held file's line, after a routine's state.
@@ -27,6 +28,7 @@ import { createCaptionReview } from "../../longform/lobby-captions.js";
 import { cardHash, inboxHash } from "../routes.js";
 import * as model from "../models/longform.js";
 import { keepFieldEscape } from "./detail.js";
+import { sha256Hex, subtleOf } from "./drawer.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -41,9 +43,9 @@ import { keepFieldEscape } from "./detail.js";
  */
 
 /**
- * The routine preview as it was drawn: the routine, the sha256 of the content the preview showed, and the consent's warning sha256 given with the
- * warning shown (null when no consent was asked). The approval and the consent send these, and nothing read later.
- * @typedef {{ id: number, name: string, sha256: string, consent: boolean, warningSha256: string | null }} DrawnPreview
+ * The routine preview as it was drawn: the routine, the sha256 of the content the preview showed, and the consent's warning text as drawn (null
+ * when no consent was asked). The approval sends that sha256, the consent the sha256 the browser computes of that text; nothing read later.
+ * @typedef {{ id: number, name: string, sha256: string, consent: boolean, warning: string | null }} DrawnPreview
  */
 
 /** The sentences of a write the page may not send, and of the checks the mount makes before a write. */
@@ -55,6 +57,8 @@ export const NOT_HERE = Object.freeze({
   resume: "This page may not resume routines in this project.",
   approve: "This page may not approve routines in this project; approve it in the terminal with routine-approve.",
   consent: "This page may not change routines in this project; give the routine's consent in the terminal with routine-change --consent.",
+  hash: "This browser cannot compute the hash of the warning it shows (no crypto.subtle); give the routine's consent in the terminal with routine-change --consent.",
+  consentGroup: "This page may not give consents in this project; give the routine's consent in the terminal with routine-change --consent.",
   create: "This page may not create routines in this project; create one in the terminal with routine-create.",
 });
 
@@ -427,8 +431,7 @@ export function mount(first) {
       preview = model.routinePreview(answer);
       const a = answer.approve;
       if (preview && a && typeof a.sha256 === "string") {
-        next = { id: answer.id, name: preview.name, sha256: a.sha256, consent: preview.warning !== null,
-          warningSha256: preview.warning !== null && typeof a.warning_sha256 === "string" ? a.warning_sha256 : null };
+        next = { id: answer.id, name: preview.name, sha256: a.sha256, consent: preview.warning !== null, warning: preview.warning ?? null };
       }
     }
     const flows = stateOf("flows");
@@ -508,15 +511,18 @@ export function mount(first) {
     });
   }
 
-  /** "Give this routine's consent": the warning's sha256 given with the warning the preview drew; the approval is a second click on the new content. @param {string} name */
+  /** "Give this routine's consent": the sha256 of the warning text the preview drew, computed here; the approval is a second click on the new content. @param {string} name */
   function consent(name) {
     const shown = rt.drawn;
     const p = project;
     if (!p || !shown || shown.name !== name) return;
-    if (!shown.consent || !shown.warningSha256) { noteRoutine(name, NO_CONSENT); return; }
+    if (!shown.consent || !shown.warning) { noteRoutine(name, NO_CONSENT); return; }
     if (!ctx.can("routine-change")) { noteRoutine(name, NOT_HERE.consent); return; }
-    const warning = shown.warningSha256;
-    act(name, () => ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: warning }));
+    if (!ctx.can("give-consent")) { noteRoutine(name, NOT_HERE.consentGroup); return; }   // decision D7: a consent of either kind needs the group consent
+    const subtle = subtleOf();
+    if (!subtle) { noteRoutine(name, NOT_HERE.hash); return; }
+    const warning = shown.warning;
+    act(name, async () => ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: await sha256Hex(warning, subtle) }));
   }
 
   // --- the videos: the kept modules, unchanged ------------------------------------------------------------------------------------------------
