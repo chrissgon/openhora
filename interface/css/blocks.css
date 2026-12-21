@@ -169,10 +169,12 @@
 .wb-blk-ll-row .wb-blk-avatar-mark.is-working { background-color: var(--pui-success); }
 .wb-blk-ll-row .wb-blk-avatar-mark.is-held, .wb-blk-ll-row .wb-blk-avatar-mark.is-not-accepted { background-color: var(--wb-blk-ll-ring); border: 2px solid var(--pui-warn); }
 .wb-blk-ll-row .wb-blk-avatar-mark.is-loading { background-color: var(--wb-blk-ll-ring); border: 2px solid var(--pui-muted); }
-.wb-blk-ll-row.is-waiting .wb-blk-ll-main > .wb-blk-t-muted { color: var(--pui-warn-ink, color-mix(in oklab, var(--pui-warn), var(--pui-text) 25%)); }
-.wb-blk-ll-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wb-blk-ll-row.is-waiting .wb-blk-ll-line > .wb-blk-row-title { color: var(--pui-warn-ink, color-mix(in oklab, var(--pui-warn), var(--pui-text) 25%)); }
+.wb-blk-ll-main { display: flex; flex-direction: column; min-width: 0; }
 .wb-blk-ll-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .wb-blk-ll-line > .wb-blk-t-small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-blk-ll-line > .wb-blk-name-link { flex: none; }
+.wb-blk-ll-line > .wb-blk-row-title { flex: 0 100 auto; margin-left: auto; text-align: right; }
 .wb-blk-ll-trail { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
 .wb-blk-ll-meter { margin-top: 4px; }
 .wb-blk-ll-sw.is-working { color: var(--pui-success-ink, color-mix(in oklab, var(--pui-success), var(--pui-text) 25%)); }
