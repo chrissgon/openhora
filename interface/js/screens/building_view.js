@@ -19,6 +19,7 @@ import { h } from "../dom.js";
 import { artCanvas, rescaleArt } from "../blocks/pixel-art.js";
 import { createFigure } from "../blocks/world-figure.js";
 import { createOwl } from "../blocks/world-owl.js";
+import { createWorldLight } from "../blocks/world-light.js";
 import { createStage } from "../office/stage.js";
 import { createCameraControl } from "../office/camera-control.js";
 import { attachInput, keyAction } from "../blocks/world-input.js";
@@ -26,6 +27,7 @@ import { createMover } from "../office/walk.js";
 import { createIdle } from "../office/idle.js";
 import { layoutHeads } from "../office/overlay.js";
 import { createOwlTrips } from "../office/owl-trips.js";
+import { createLighting, lightSceneOf, rgbCss } from "../office/lighting.js";
 import { createHandovers } from "../office/handovers.js";
 import { roomTab } from "../blocks/world-labels.js";
 import { WORLD_WORDS, boardHint, brackets, emptyCard, marker, missingArt, placeAt, FIGURE_FOOT, zOf } from "../blocks/world-marks.js";
@@ -56,7 +58,8 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * @typedef {string} Dress
  * @typedef {{ w: number, h: number, data: Uint8ClampedArray<ArrayBuffer> }} Pixels
  * @typedef {(dress: Dress | null, plan?: import("../office/building/plan.js").Plan) => Pixels} BuildingPainter the building for a date and a plan, in art pixels; the caller paints it (with no plan: the stand-in)
- * @typedef {BuildingPainter & { occluders?: (dress: Dress | null, plan: import("../office/building/plan.js").Plan) => import("../office/building/paint.js").Occluder[] }} FloorPainter a painter that also gives each piece of the floor as a picture of its own (`occluders`): a figure that stands higher than a piece is drawn behind it
+ * @typedef {BuildingPainter & { occluders?: (dress: Dress | null, plan: import("../office/building/plan.js").Plan) => import("../office/building/paint.js").Occluder[],
+ *   glass?: (dress: Dress | null, plan: import("../office/building/plan.js").Plan) => import("../office/building/paint.js").Glass[] }} FloorPainter a painter that also gives each piece of the floor as a picture of its own (`occluders`): a figure that stands higher than a piece is drawn behind it; and each window's glass (`glass`), where the view lays the sky
  * @typedef {{ x: number, y: number }} Point
  * @typedef {{ desk: Point, phone: Point }} Camera where the art's top left corner stands in the world, in CSS pixels, for each layout
  */
@@ -88,12 +91,13 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * @typedef {{ project: string, dress: Dress | null, scale: 2 | 3 | 4, camera?: Camera, building?: { x: number, y: number, w: number, h: number }, rooms: WorldRoom[], figures: WorldFigure[], setting: BubbleSetting,
  *   notes?: WorldNote[], markers?: Point[], plan?: import("../office/building/plan.js").Plan, notDrawn?: number, origin?: Point,
  *   cells?: import("../office/building/cells.js").Cells, idle?: Point[], idleSpots?: import("../office/idle-spots.js").IdleSpot[], seed?: string,
- *   handovers?: { id: number, from: string, to: string, carrying: "envelope" | "box" }[] }} BuildingWorld
+ *   handovers?: { id: number, from: string, to: string, carrying: "envelope" | "box" }[], light?: { mode: "auto" | "day" | "night", offset: number | null } }} BuildingWorld
  * `camera` is the boards' fixed first frame; the live page leaves it out and starts at the overview. `building` is the building in art pixels (the whole art
  * when left out). `plan` is the interior the world was made from (a hand-made world has none); `notDrawn` is the number of agents the picture left out past its cap. The
  * walking fields are optional like the plan (a hand-made world has none, and then nobody walks): `origin` is the building's top left corner in the picture,
  * `cells` the plan's walk cells, `idle` the break room's homes as figure points, `idleSpots` the objects of the idle life as figure points (office/idle.js) and `seed` the project's id.
- * `handovers` are today's newest messages between agents (the feed day read), which the senders walk (WP-4).
+ * `handovers` are today's newest messages between agents (the feed day read), which the senders walk (WP-4). `light` is the day and night setting and the runtime's zone
+ * (`offset` in minutes from UTC, null until the clock read answers): with none, or in Automatic with no zone or no wall clock, the world is drawn by day.
  */
 
 /**
@@ -129,9 +133,10 @@ export function twinEntries(world) {
 
 /**
  * The clock the building's scene runs on: the browser's animation frame and its cancel, the time in ms, whether motion is reduced (read each time it is
- * asked), whether the page is hidden and the hour of the viewer's own clock (0 to 23: only the greeting of a talk reads it; a fake clock has none, so a test
- * never depends on the wall clock). The default is the browser's own; a test gives a fake one.
- * @typedef {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean, hour?: () => number | null }} Clock
+ * asked), whether the page is hidden, the hour of the viewer's own clock (0 to 23: only the greeting of a talk reads it) and the instant in ms since the epoch (`wall`: the
+ * day and night reads it; a fake clock has none, so a test never depends on the wall clock). The default is the browser's own; a test gives a fake one.
+ * @typedef {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean, hour?: () => number | null,
+ *   wall?: () => number }} Clock
  */
 
 /** @returns {Clock} the browser's own clock; with no animation frame (the tests' fake document) the figures stand on their first frame */
@@ -145,6 +150,7 @@ function browserClock() {
     reduced: () => Boolean(g.matchMedia && g.matchMedia("(prefers-reduced-motion: reduce)").matches),
     hidden: () => false,
     hour: () => new Date().getHours(),
+    wall: () => Date.now(),
   };
 }
 
@@ -264,6 +270,33 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   const walk = createMover({ reduced: clock.reduced, anchorOf });
   let trips = createOwlTrips();
   let handovers = createHandovers({ anchorOf });
+  // the light of the day and night cycle (WP-9): the sky in each window's glass, the light map over the picture and the ground's tint
+  const layer = createWorldLight();
+  const wallNow = () => (clock.wall ? clock.wall() : null);
+  /** the wall's minute the hour was last read at (the page's clock calls `pulse`, which reads the hour again when it changed) @type {number | null} */
+  let lastMinute = null;
+  /** each window's glass of the plan drawn, in building pixels @type {import("../office/building/paint.js").Glass[]} */
+  let glass = [];
+  /** the key the light's scene was made for: `clear` empties it, so the same world set again brings the light back */
+  let sceneKey = "";
+  const lights = createLighting({
+    raf: clock.raf, caf: clock.caf, now: clock.now, reduced: clock.reduced, ...(clock.hidden ? { hidden: clock.hidden } : {}),
+    footOf: (a) => { const o = anchorOf(a); return { x: a.at.x + o.x, y: a.at.y + o.y }; },
+    changed: (what) => repaint(what),
+  });
+  /**
+   * What the light changed: the map (and the ground's tint) and the panes of sky. Nothing while no world is drawn (a clear, or the first `set` before its world is kept).
+   * @param {{ map?: boolean, sky?: boolean }} what
+   */
+  function repaint(what) {
+    if (!lastWorld) return;
+    if (what.map) {
+      const m = lights.map();
+      layer.paintMap(m, lights.key());
+      el.style.setProperty("--wb-light-outside", m.neutral ? "transparent" : rgbCss(m.fill));
+    }
+    if (what.sky) layer.setPanes({ glass, hour: lights.state().hour, dress: lastWorld.dress, origin: lastWorld.origin || { x: 0, y: 0 } });
+  }
   /** the world last drawn: the wing reads its owl's oldest card from it @type {BuildingWorld | null} */
   let lastWorld = null;
   let lastPlanKey = "";
@@ -311,6 +344,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       const a = idle.tick(actors, now, clock.reduced());
       const b = trips.tick(actors, now, clock.reduced());
       const c = handovers.tick(actors, now, clock.reduced());
+      lights.see(actors);                                      // the lights change no target
       return a || b || c;
     },
     camera: (actors, now) => control.tick(/** @type {any} */ (actors), now),
@@ -421,6 +455,15 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     const replanned = !fresh && planKey !== lastPlanKey;
     lastWorld = world;
     lastPlanKey = planKey;
+    // the light: the glass of the plan, then the hour (so the first panes already have one), then the scene (the rooms' light)
+    const sceneChanged = sceneKey !== currentKey;
+    if (sceneChanged) glass = paint.glass && world.plan ? paint.glass(world.dress, world.plan) : [];
+    lights.setClock(world.light || { mode: "auto", offset: null }, wallNow());
+    lastMinute = wallNow() === null ? null : Math.floor(/** @type {number} */ (wallNow()) / 60000);
+    if (sceneChanged) {
+      sceneKey = currentKey;
+      lights.setScene(lightSceneOf({ plan: world.plan || null, origin: world.origin || { x: 0, y: 0 }, size: buf }));
+    }
     if (fresh) {
       const given = world.camera ? { zoom: world.scale, ox: world.camera[layout].x, oy: world.camera[layout].y } : null;
       control.measure(measureNow());
@@ -523,7 +566,8 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       o.el.style.setProperty("--wb-y", `${o.y * z}px`);
       return o.el;
     });
-    cam.replaceChildren(/** @type {HTMLElement} */ (artEl), ...pieces, ...tabs, ...figures, ...notes, ...markers);
+    layer.place(z);
+    cam.replaceChildren(/** @type {HTMLElement} */ (artEl), ...pieces, ...tabs, ...figures, ...notes, ...markers, layer.sky, layer.map);
     // the new figures are in the page now and can be measured: their heads are placed once, before the frame is painted
     stage.relayout();
     // a redraw drops what the pointer was over (its nodes are new) and keeps what the twin list's focus names; a figure that left drops its mark
@@ -538,13 +582,26 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     el, set, stage: { actors: stage.actors, stats: stage.stats }, wake: () => stage.wake(),
     /** force a table tennis match or a talk among idle figures (a test, a trial by hand) @param {"pingpong" | "talk"} kind @param {string[]} ids */
     forceIdle: (kind, ids) => idle.force(kind, ids, clock.now()),
-    dispose: () => { detachInput(); stage.dispose(); },
+    dispose: () => { detachInput(); stage.dispose(); lights.dispose(); },
+    /** the light now: the hour, the mode, the ambient, each room's level and whether the light is changing (a test reads it) */
+    light: () => lights.state(),
+    /** how many times the light map was painted and how many panes were built since the view was made (a test: a steady world repaints no light) */
+    lightStats: () => layer.stats(),
+    /** the page's clock ticked: when the wall's minute changed, the hour is read again (the page has one clock, the watcher's: no timer of its own) */
+    pulse: () => {
+      const wall = wallNow();
+      if (!lastWorld || wall === null) return;
+      const minute = Math.floor(wall / 60000);
+      if (minute === lastMinute) return;
+      lastMinute = minute;
+      lights.minute(wall);
+    },
     /** the frame's measure (WP-7); measured at once and again by `reframe` */
     setMeasure: (/** @type {typeof measure} */ fn) => { measure = fn; control.measure(measureNow()); },
     /** measure again: a resize, a panel, the phone's sheet, the end of a page draw */
     reframe: () => control.measure(measureNow()),
     /** no world for this route (the phone before the projects answer, an unknown project): the layer empties and stays attached (review B1) */
-    clear: () => { cam.replaceChildren(); roomRing = null; tabsById = new Map(); pointed.agent = pointed.room = focused.agent = focused.room = null; twin.set({ title: "", entries: [] }); lastWorld = null; lastPlanKey = ""; },
+    clear: () => { cam.replaceChildren(); layer.hide(); el.style.setProperty("--wb-light-outside", "transparent"); sceneKey = ""; roomRing = null; tabsById = new Map(); pointed.agent = pointed.room = focused.agent = focused.room = null; twin.set({ title: "", entries: [] }); lastWorld = null; lastPlanKey = ""; },
     /** the agent whose drawer is open (ensureVisibleSoon reads it) @param {string | null} id */
     select: (id) => {
       const prev = selected;

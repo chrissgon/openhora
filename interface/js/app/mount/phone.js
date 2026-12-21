@@ -70,7 +70,7 @@ export function mount(first) {
     held.hold(next);
     const made = phoneOf({
       entry: entryOf(next), reads: held.answers(next), service: next.service, address: next.address, setting: settingOf(next), view,
-      chrome: next.chrome, panel: next.panel, seasons: next.prefs.values().seasons !== false, fallbackClock: browserClock(),
+      chrome: next.chrome, panel: next.panel, seasons: next.prefs.values().seasons !== false, daylight: next.prefs.values().daylight, fallbackClock: browserClock(),
     });
     const worldKey = JSON.stringify(made.world);
     if (world && worldKey !== drawnWorld) {
@@ -91,6 +91,7 @@ export function mount(first) {
   return {
     el: screen.el, frame: screen.frame, update,
     dispose() { if (world) world.dispose(); held.release(); if (screen.frame) screen.frame.destroy(); },
+    pulse: () => { if (world) world.pulse(); },
     layers: () => (world && world.following() !== null ? [{ kind: "follow" }] : []),
     escape: (/** @type {{ step: string }} */ step) => (step.step === "follow" && world ? world.unfollow() : false),
     camera: {

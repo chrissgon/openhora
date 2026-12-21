@@ -827,3 +827,50 @@ def test_the_service_serves_the_new_page_with_the_policy_and_every_module_it_imp
             todo.append(posixpath.normpath(posixpath.join(posixpath.dirname(path), ref)))
     assert {"js/app/mount/index.js", "js/app/mount/entry.js", "js/screens/city_view.js", "js/api.js"} <= seen
     assert not any(path.startswith("demo/") for path in seen), "the page imports nothing of the demo, which the service never serves"
+
+
+@needs_node
+def test_the_watchers_clock_pulses_the_world(tmp_path):
+    """The page has one clock, the watcher's: each of its timers, once run, tells the base that shows the time; a throwing view never stops the reads."""
+    script = prelude(f"#/p/{PID}").replace("const app = createApp({ root, window: win, document: doc, api, token });", r"""
+const pulses = [];
+let boom = false;
+const stub = () => ({ el: document.createElement("div"), frame: null, update() {}, dispose() {}, pulse() { pulses.push(1); if (boom) throw new Error("boom"); } });
+const logged = [];
+console.error = (e) => { logged.push(String(e && e.message)); };
+const docListeners = {};
+doc.addEventListener = (type, fn) => { (docListeners[type] ||= []).push(fn); };
+const timers = [];
+win.setTimeout = (fn, ms) => { timers.push([fn, ms]); return timers.length; };
+win.clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1] = [() => {}, -1]; };
+const app = createApp({ root, window: win, document: doc, api, token, mounts: { bases: { building: stub } } });
+""") + r"""
+app.start();
+await settle();
+const out = {};
+const watcherTimers = () => timers.filter(([, ms]) => ms > 0 && ms !== 300);
+const before = [pulses.length, timers.length];
+const pending = watcherTimers().at(-1);
+out.armed = Boolean(pending);
+pending[0]();
+await settle();
+out.fired = [pulses.length - before[0], timers.length - before[1]];
+// a tab that comes back is a tick of the clock too
+for (const fn of docListeners.visibilitychange || []) fn({});
+await settle();
+out.visible = pulses.length - before[0];
+// a view that throws is reported and the reads go on
+boom = true;
+const next = watcherTimers().at(-1);
+const count = timers.length;
+next[0]();
+await settle();
+out.thrown = [logged, timers.length > count, app.state().base];
+console.log(JSON.stringify(out));
+"""
+    out = node(tmp_path, script)
+    assert out["armed"] is True, "the watcher armed a timer"
+    assert out["fired"][0] == 1, "a watcher's timer, once run, pulses the base once"
+    assert out["fired"][1] == 1, "the watcher's own timer is the only one set: the page keeps one clock and no timer of its own"
+    assert out["visible"] >= 2, "the return of a hidden tab pulses once more"
+    assert out["thrown"][0] == ["boom"] and out["thrown"][1] is True and out["thrown"][2] == "building", "a throwing pulse is reported to the console and never stops the page's reads"

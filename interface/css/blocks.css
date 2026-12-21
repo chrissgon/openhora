@@ -834,6 +834,11 @@
 .wb-blk-wp-fb > .wb-blk-wp-twin { width: auto; }
 .wb-blk-wp-noproj { box-sizing: border-box; width: 460px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 12px; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); }
 .wb-blk-wp-noproj > p { margin: 0; }
+/* the light layers (WP-9): the map multiplies over the art, the pieces and the figures (below the tabs, 9000), the panes of sky show through the windows' clear glass (under the art) */
+.wb-blk-wl-map { z-index: 8000; pointer-events: none; mix-blend-mode: multiply; transform-origin: 0 0; scale: 2; line-height: 0; }
+.wb-blk-wl-map[hidden] { display: none; }
+.wb-blk-wl-sky { z-index: -1; pointer-events: none; line-height: 0; }
+.wb-blk-wl-pane { line-height: 0; }
 /* --- UB-12 replay tab --- */
 .wb-blk-rp-tab { box-sizing: border-box; height: 28px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--pui-text-muted); }
 .wb-blk-rp-tab[aria-selected="true"] { border-bottom-color: var(--pui-theme); color: var(--pui-text); font-weight: 600; }

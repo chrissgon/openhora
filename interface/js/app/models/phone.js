@@ -9,7 +9,7 @@
 // list drawer, the projects, every meter) is the mount's memory, kept across draws and given back here, so that a reload never closes what the person opened.
 
 import { worldOf } from "../world.js";
-import { dressFor, dressWorld } from "../dress.js";
+import { dressFor, dressWorld, lightOf } from "../dress.js";
 
 /**
  * @typedef {import("../../screens/phone_layout.js").PhoneLayoutModel} PhoneLayoutModel
@@ -39,15 +39,16 @@ export function noticeOf(service, address) {
  * The phone layout's model, the notice and the world: the route's project's (`entry`, null when the list does not hold it) once its agents answered, else
  * null, and the mount then draws no world (never another project's).
  * @param {{ entry: ProjectEntry | null, reads?: ProjectReads | null, service: ServiceState, address: string, setting?: BubbleSetting, view?: View,
- *   chrome: ChromeModel, panel: PanelModel, seasons?: boolean, fallbackClock?: import("../dress.js").DressClock | null }} input
+ *   chrome: ChromeModel, panel: PanelModel, seasons?: boolean, daylight?: string, fallbackClock?: import("../dress.js").DressClock | null }} input
  * @returns {{ model: PhoneLayoutModel, notice: PhoneNotice | null, world: BuildingWorld | null }}
  */
-export function phoneOf({ entry, reads = null, service, address, setting = "important", view = "default", chrome, panel, seasons = true, fallbackClock = null }) {
+export function phoneOf({ entry, reads = null, service, address, setting = "important", view = "default", chrome, panel, seasons = true, daylight = "automatic", fallbackClock = null }) {
   const dress = dressFor({ clock: (reads && reads.clock) || fallbackClock, language: reads && reads.configRead ? reads.configRead.language : null, seasons });
   /** @type {PhoneLayoutModel} */
   const model = {
     phone: chrome.phone, follow: chrome.follow.request ? chrome.follow : null, rail: chrome.rail, toasts: chrome.toasts, panel, list: chrome.list,
     view,
   };
-  return { model, notice: noticeOf(service, address), world: entry ? dressWorld(worldOf({ entry, reads, setting, dress }), dress) : null };
+  const dressed = entry ? dressWorld(worldOf({ entry, reads, setting, dress }), dress) : null;
+  return { model, notice: noticeOf(service, address), world: dressed ? { ...dressed, light: lightOf(daylight, reads && reads.clock, fallbackClock) } : null };
 }

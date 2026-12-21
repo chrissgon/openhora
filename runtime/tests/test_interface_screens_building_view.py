@@ -592,7 +592,7 @@ w.set(world);
 tick(3);
 const cam = w.el.children[0];
 out.children = w.el.children.map((c) => c.cls()[0]);
-out.layer = { art: cam.children[0].cls()[0], rest: cam.children.slice(1).map((n) => (n.attrs["data-room"] ? "room" : n.attrs["data-agent"] ? "agent" : "other")) };
+out.layer = { art: cam.children[0].cls()[0], rest: cam.children.slice(1).filter((n) => !n.attrs["data-light"]).map((n) => (n.attrs["data-room"] ? "room" : n.attrs["data-agent"] ? "agent" : "other")) };
 const want = overviewOf(world.building);
 out.overview = { level: w.control.level(), want: want.level, x: cam.style.props["--wb-cam-x"], y: cam.style.props["--wb-cam-y"], wantX: `${want.tr.ox}px`, wantY: `${want.tr.oy}px` };
 const art = cam.children[0];
@@ -636,7 +636,7 @@ def test_the_building_opens_at_the_overview_and_zooms_by_whole_steps_without_a_n
     consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
     o = node(tmp_path, consts + CAMERA_OPENS)
     assert o["children"] == ["wb-scr-03-cam", "wb-scr-03-twin"], "the camera's layer, then the twin list outside it"
-    assert o["layer"]["art"] == "wb-scr-03-art" and set(o["layer"]["rest"]) == {"room", "agent"} and o["layer"]["rest"].count("agent") >= 1, "the layer holds the art, the tabs and the figures"
+    assert o["layer"]["art"] == "wb-scr-03-art" and set(o["layer"]["rest"]) == {"room", "agent"} and o["layer"]["rest"].count("agent") >= 1, "the layer holds the art, the tabs and the figures (and the two light layers)"
     ov = o["overview"]
     assert ov["level"] == ov["want"] and ov["x"] == ov["wantX"] and ov["y"] == ov["wantY"], "the building opens at the overview of world.building"
     z = o["zoom"]
@@ -1061,3 +1061,177 @@ def test_a_talk_pair_is_stacked_in_the_building(tmp_path):
         assert c["lifted"] != d["lifted"], f"exactly one of the two bubbles is lifted a step: {row}"
         older, newer = (c, d) if c["at"] < d["at"] else (d, c)
         assert older["lifted"] and older["head"] and not newer["lifted"] and not newer["head"], f"the older line is the lifted one: {row}"
+
+
+# ---- the day and night light (WP-9)
+
+LIGHT = r"""
+import "@FAKE@";
+import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import * as W from "@JS@/app/world.js";
+let T = 0; const frames = []; const raf = (fn) => { frames.push(fn); return frames.length; }; const caf = () => {};
+const tick = (n = 1, ms = 16) => { for (let i = 0; i < n; i++) { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); } };
+// the frames run until the light is steady, at most 300 of 16 ms
+const settle = (w) => { let i = 0; while (w.light().busy && i < 300) { tick(1); i++; } return i; };
+let WALL = Date.UTC(2026, 11, 21, 12, 0, 0);
+const clock = { raf, caf, now: () => T, reduced: () => false, wall: () => WALL };
+const GLASS = [{ id: "win-1", room: "design", x: 10, y: 20, w: 24, h: 15, seed: 5 }, { id: "win-2", room: "marketing", x: 100, y: 20, w: 24, h: 15, seed: 6 }];
+const paint = Object.assign(() => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) }), { glass: () => GLASS });
+const VIEW = { w: 1200, h: 800, insets: { top: 0, right: 0, bottom: 0, left: 0 } };
+const make = () => { const w = createBuildingWorld({ layout: "desk", paint, clock }); w.setMeasure(() => ({ ...VIEW, insets: { ...VIEW.insets } })); return w; };
+const world = W.worldOf({ entry: E, reads: READS });
+const lit = (mode, offset = 0) => ({ ...world, light: { mode, offset } });
+const map = (w) => w.el.querySelector('[data-light="map"]');
+const sky = (w) => w.el.querySelector('[data-light="sky"]');
+const panes = (w) => sky(w).children.filter((n) => n.cls().includes("wb-blk-wl-pane"));
+const out = {};
+"""
+
+LIGHT_TINT = LIGHT + r"""
+const w = make();
+w.set(lit("auto"));
+tick(3);
+out.noon = [w.light().ambient.night, w.light().hour];
+out.ground0 = w.el.style.props["--wb-light-outside"];
+out.hiddenAtNoon = map(w).hidden;
+const key0 = map(w).getAttribute("data-light-key");
+w.set(lit("night"));
+out.frames = settle(w);
+out.night = w.light().ambient.night;
+out.mapShown = !map(w).hidden;
+out.keyChanged = map(w).getAttribute("data-light-key") !== key0;
+out.ground = w.el.style.props["--wb-light-outside"];
+w.set(lit("day"));
+settle(w);
+out.day = [w.light().ambient.night, w.light().hour];
+out.groundDay = w.el.style.props["--wb-light-outside"];
+// the panes: one for each glass, inside the sky layer, placed at the camera's whole zoom, unrounded
+const z = w.control.level();
+const at = (g, k) => `${(world.origin.x + g.x) * k}px`;
+out.panes = panes(w).length;
+out.paneX = panes(w).map((p) => p.style.props["--wb-x"]);
+out.wantX = GLASS.map((g) => at(g, z));
+out.paneY = panes(w).map((p) => p.style.props["--wb-y"]);
+out.wantY = GLASS.map((g) => `${(world.origin.y + g.y) * z}px`);
+w.zoomBy(1); tick(12);
+out.zoomed = [w.control.level() === z + 1, panes(w).map((p) => p.style.props["--wb-x"]), GLASS.map((g) => at(g, z + 1))];
+out.kids = [sky(w).children.length, panes(w).map((p) => p.getAttribute("data-glass"))];
+out.ids = GLASS.map((g) => g.id);
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_night_tints_the_world_and_day_clears_it(tmp_path):
+    """AC-43: the Night setting darkens the outside, shows a night sky in the windows and lights the map; Day clears it."""
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
+    o = node(tmp_path, consts + LIGHT_TINT)
+    assert o["noon"] == [0, 12], "Automatic at noon UTC with the zone's offset 0 is a full day"
+    assert o["ground0"] == "rgb(255,255,255)" or o["ground0"] == "transparent"
+    assert o["frames"] < 300, "the fade settles within the bound"
+    assert o["night"] == 1 and o["mapShown"] is True and o["keyChanged"] is True, "Night: the map is shown and its key changed"
+    assert o["ground"] not in (None, "transparent") and o["ground"] != "rgb(255,255,255)", "the ground past the picture takes the outside colour"
+    assert o["day"] == [0, 13.5], "Day clears it"
+    assert o["groundDay"] in ("transparent", "rgb(255,255,255)"), "never removed: set to a colour that changes nothing"
+    assert o["panes"] == 2 and o["kids"][0] == 2 and o["kids"][1] == o["ids"], "one pane for each glass, inside the sky layer"
+    assert o["paneX"] == o["wantX"] and o["paneY"] == o["wantY"], "each pane stands at the glass, at the camera's whole zoom"
+    assert o["zoomed"][0] is True and o["zoomed"][1] == o["zoomed"][2], "after a zoom step the panes stand at the new zoom"
+
+
+LIGHT_PULSE = LIGHT + r"""
+const w = make();
+w.set(lit("auto"));
+tick(3);
+const s0 = w.lightStats();
+WALL += 30000; w.pulse();
+tick(2);
+out.sameMinute = [w.light().hour, JSON.stringify(w.lightStats()) === JSON.stringify(s0)];
+WALL = Date.UTC(2026, 11, 21, 20, 30, 0); w.pulse();
+out.frames = settle(w);
+out.late = [w.light().hour, w.light().ambient.night > 0.9, w.lightStats().panes > s0.panes];
+// after a clear: a pulse with a new minute and the light loop's frames throw nothing and paint nothing
+const skyEl = sky(w), mapEl = map(w);
+w.clear();
+const s1 = JSON.stringify(w.lightStats());
+WALL += 60000; w.pulse(); tick(10);
+out.afterClear = [JSON.stringify(w.lightStats()) === s1, skyEl.children.length, mapEl.hidden, w.el.style.props["--wb-light-outside"]];
+// the same world set again brings the light back
+w.set(lit("auto"));
+tick(3);
+out.back = [panes(w).length, map(w).hidden, w.el.style.props["--wb-light-outside"] !== "transparent"];
+// a pulse is quiet without a wall clock
+const bare = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
+bare.set(lit("auto")); bare.pulse();
+out.noWall = bare.light().hour;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_pulse_rechecks_the_hour_only_when_the_minute_changes(tmp_path):
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
+    o = node(tmp_path, consts + LIGHT_PULSE)
+    assert o["sameMinute"] == [12, True], "a pulse in the same minute changes nothing"
+    assert o["frames"] < 300 and o["late"][0] == 20.5 and o["late"][1] is True and o["late"][2] is True, "a new minute reads the hour again: it is dusk, the sky is repainted"
+    assert o["afterClear"][0] is True and o["afterClear"][1] == 0 and o["afterClear"][2] is True and o["afterClear"][3] == "transparent", "after a clear nothing is painted"
+    assert o["back"][0] == 2 and o["back"][1] is False and o["back"][2] is True, "the same world set again after a clear brings the panes, the map and the ground tint back"
+    assert o["noWall"] == 12, "with no wall clock Automatic reads a full day"
+
+
+LIGHT_STEADY = LIGHT + r"""
+const w = make();
+w.set(lit("night"));
+settle(w);
+tick(3);
+const s0 = JSON.stringify(w.lightStats());
+tick(200);
+out.steady = [s0 === JSON.stringify(w.lightStats()), w.lightStats(), w.light().busy];
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_steady_world_repaints_no_light(tmp_path):
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
+    o = node(tmp_path, consts + LIGHT_STEADY)
+    assert o["steady"][0] is True and o["steady"][2] is False, f"200 frames with nobody moving repaint no map and no pane: {o['steady']}"
+    assert o["steady"][1]["maps"] >= 1 and o["steady"][1]["panes"] >= 1
+
+
+LIGHT_ORDER = LIGHT + r"""
+import { planBuilding } from "@JS@/office/building/plan.js";
+import { outsideGeo } from "@JS@/office/art/decor/scenes.js";
+const w = make();
+w.set(lit("night"));
+tick(3);
+const cam = w.el.children[0];
+const last = cam.children.slice(-2).map((n) => n.attrs["data-light"] || null);
+const plan = planBuilding(Array.from({ length: 12 }, (_, i) => ({ key: `a${i}`, desks: 1 })));
+out.last = last;
+out.H = outsideGeo(plan.w, plan.h).H;
+console.log(JSON.stringify(out));
+"""
+
+
+def _rule(css: str, selector: str) -> str:
+    m = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    assert m, selector
+    return m.group(1)
+
+
+@needs_node
+def test_the_light_layer_sits_over_the_figures_and_under_the_labels(tmp_path):
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
+    o = node(tmp_path, consts + LIGHT_ORDER)
+    blocks = (INTERFACE / "css" / "blocks.css").read_text(encoding="utf-8")
+    screens = CSS.read_text(encoding="utf-8")
+    zmap = _rule(blocks, ".wb-blk-wl-map")
+    assert "z-index: 8000" in zmap and "mix-blend-mode: multiply" in zmap and "pointer-events: none" in zmap
+    assert "z-index: -1" in _rule(blocks, ".wb-blk-wl-sky")
+    assert "display: none" in _rule(blocks, ".wb-blk-wl-map[hidden]")
+    assert "z-index: 9000" in _rule(screens, ".wb-scr-03-tab") and "z-index: 9500" in _rule(screens, ".wb-scr-03-roommark")
+    assert "z-index: 9500" in _rule(blocks, ".wb-blk-wp-fig > .wb-blk-wp-ring") and "z-index: 10000" in blocks.split(".wb-blk-wp-fig > .wb-blk-wp-head, ")[1].split("}")[0]
+    assert 2 * o["H"] + 1 < 8000, "every piece and figure picture sorts under the map"
+    assert o["last"] == ["sky", "map"], "with nothing pointed or focused, the sky and the map are the last two children of the camera layer"
+    ground = _rule(screens, ".wb-scr-03-world")
+    assert "var(--wb-light-outside, transparent)" in ground and "background-blend-mode: multiply" in ground, "the ground past the picture is multiplied by the outside colour"

@@ -5,7 +5,7 @@
 
 import { DEFAULT_REGION, rowOf, rowOn } from "../office/dress/calendar.js";
 import { outsideGeo, outsideWith } from "../office/art/decor/scenes.js";
-import { paintInterior, paintOccluders } from "../office/building/paint.js";
+import { glassOf, keepGlass, paintInterior, paintOccluders } from "../office/building/paint.js";
 import { fnv1a32 } from "../office/hash.js";
 
 /**
@@ -101,7 +101,10 @@ export function paintPlan(id, plan) {
     const row = rowOf(id);
     const geo = outsideGeo(plan.w, plan.h);
     const out = outsideWith(row ? row.art : null, geo);
-    out.draw(paintInterior(plan, row && row.art.room ? row.art.room : null), geo.BUILDING.x, geo.BUILDING.y);
+    const interior = paintInterior(plan, row && row.art.room ? row.art.room : null);
+    out.draw(interior, geo.BUILDING.x, geo.BUILDING.y);
+    // the glass of each window stays clear: `draw` blended, and the outside's stand-in would show through the hole
+    keepGlass(out, interior, glassOf(plan), geo.BUILDING.x, geo.BUILDING.y);
     pixels = /** @type {Pixels} */ (out);
     if (paintedPlans.size >= PLANS_KEPT) paintedPlans.delete(/** @type {string} */ (paintedPlans.keys().next().value));
     paintedPlans.set(key, pixels);
@@ -111,6 +114,21 @@ export function paintPlan(id, plan) {
 
 /** @type {Map<string, import("../office/building/paint.js").Occluder[]>} */
 const occluded = new Map();
+
+/**
+ * The day and night setting of a world: the mode ("automatic", "day" or "night": the settings block's words) and the zone's offset in minutes from UTC, the
+ * first numeric `offset_minutes` of the runtime's clock read (G-6), then of the browser's own clock (per field: a read that answered with no offset falls
+ * back to the browser's), else null.
+ * @param {string} daylight
+ * @param {DressClock | null | undefined} read the runtime's clock read, or null
+ * @param {DressClock | null | undefined} fallback the browser's own clock
+ * @returns {{ mode: "auto" | "day" | "night", offset: number | null }}
+ */
+export function lightOf(daylight, read, fallback) {
+  const num = (/** @type {DressClock | null | undefined} */ c) => (c && typeof c.offset_minutes === "number" && Number.isFinite(c.offset_minutes) ? c.offset_minutes : null);
+  const offset = num(read) !== null ? num(read) : num(fallback);
+  return { mode: daylight === "day" || daylight === "night" ? daylight : "auto", offset };
+}
 
 /**
  * The pieces of a plan's floor a figure can stand behind, each as a picture of its own (`paintOccluders`), for a row (null: plain), painted once for an id and
@@ -130,6 +148,13 @@ export function occludersOf(id, plan) {
   return list;
 }
 paintPlan.occluders = occludersOf;
+/**
+ * Each window's glass of a plan, in building pixels (the same for every dress): where the view lays the sky of the hour.
+ * @param {string | null} id
+ * @param {import("../office/building/plan.js").Plan} plan
+ * @returns {import("../office/building/paint.js").Glass[]}
+ */
+paintPlan.glass = (id, plan) => glassOf(plan);
 
 /**
  * Where the dress's decor stands in each area room: the box of the room's first floor prop as it is placed (off the furniture, `occludersOf`), by the room's key,

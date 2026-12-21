@@ -14,7 +14,7 @@
 
 import { areasOf } from "./chrome.js";
 import { worldOf } from "../world.js";
-import { dressFor, dressWorld } from "../dress.js";
+import { dressFor, dressWorld, lightOf } from "../dress.js";
 
 /**
  * @typedef {import("../../screens/building_view.js").BuildingModel} BuildingModel
@@ -53,15 +53,16 @@ export function buildingStateOf({ service, world, canvas, areas }) {
 
 /**
  * The building screen's model. `entry` is the route's project's entry of the list (null when the list does not hold it); `reads` its answers as the
- * chrome takes them; `setting` the bubbles preference; `seasons` the seasons and holidays preference (off: no dress); `fallbackClock` the clock to use while the service's gives no value.
+ * chrome takes them; `setting` the bubbles preference; `seasons` the seasons and holidays preference (off: no dress); `daylight` the day and night preference (the settings block's word: automatic, day or night); `fallbackClock` the clock to use while the service's gives no value.
  * @param {{ entry: ProjectEntry | null, reads?: ProjectReads | null, service: ServiceState, canvas: boolean, setting?: BubbleSetting, chrome: ChromeModel,
- *   panel: PanelModel, seasons?: boolean, fallbackClock?: import("../dress.js").DressClock | null }} input
+ *   panel: PanelModel, seasons?: boolean, daylight?: string, fallbackClock?: import("../dress.js").DressClock | null }} input
  * @returns {BuildingModel}
  */
-export function buildingOf({ entry, reads = null, service, canvas, setting = "important", chrome, panel, seasons = true, fallbackClock = null }) {
+export function buildingOf({ entry, reads = null, service, canvas, setting = "important", chrome, panel, seasons = true, daylight = "automatic", fallbackClock = null }) {
   const dress = dressFor({ clock: (reads && reads.clock) || fallbackClock, language: reads && reads.configRead ? reads.configRead.language : null, seasons });
   const made = entry ? worldOf({ entry, reads, setting, dress }) : null;
-  const world = made ? dressWorld(made, dress) : null;
+  const dressed = made ? dressWorld(made, dress) : null;
+  const world = dressed ? { ...dressed, light: lightOf(daylight, reads && reads.clock, fallbackClock) } : null;
   const state = buildingStateOf({ service, world, canvas, areas: hasAreaAgent(reads) });
   /** @type {BuildingModel} */
   const model = {
