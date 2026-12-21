@@ -16,24 +16,20 @@ def build(*args):
 
 
 def test_minimal_has_no_hooks_entry_and_standard_links_hooks():
-    try:
-        r = build("--hooks", "minimal")
-        assert r.returncode == 0, r.stderr
-        assert json.loads(r.stdout)["hooks"] == "minimal"
-        d = ADAPTER / "build" / "default"
-        assert not (d / "hooks").exists() and not os.path.islink(d / "hooks")
-        r = build("--hooks", "standard")
-        assert r.returncode == 0, r.stderr
-        assert json.loads(r.stdout)["hooks"] == "standard"
-        assert (d / "hooks").is_symlink()
-        cfg = json.loads((d / "hooks/hooks.json").read_text())["hooks"]
-        assert "skill_gate.py" in cfg["PreToolUse"][0]["hooks"][0]["command"]
-        assert "cost_counter.py" in cfg["Stop"][0]["hooks"][0]["command"]
-        assert (d / "hooks/cost_counter.py").is_file()
-        r = build()
-        assert json.loads(r.stdout)["hooks"] == "standard"
-    finally:
-        subprocess.run([sys.executable, str(BUILD), "--clean"], capture_output=True, text=True)
+    # --dry-run prints the plan and writes nothing, so the real build folder is never touched
+    r = build("--hooks", "minimal", "--dry-run")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["hooks"] == "minimal"
+    r = build("--hooks", "standard", "--dry-run")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["hooks"] == "standard"
+    assert json.loads(build("--dry-run").stdout)["hooks"] == "standard"
+    # what standard links: the adapter's hooks/ folder
+    cfg = json.loads((ADAPTER / "hooks/hooks.json").read_text())["hooks"]
+    assert "skill_gate.py" in cfg["PreToolUse"][0]["hooks"][0]["command"]
+    assert "cost_counter.py" in cfg["Stop"][0]["hooks"][0]["command"]
+    assert cfg["Stop"][0]["hooks"][0]["timeout"] == 30
+    assert (ADAPTER / "hooks/cost_counter.py").is_file()
 
 
 def test_unknown_profile_exits_two():

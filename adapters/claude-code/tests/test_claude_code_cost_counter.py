@@ -184,3 +184,47 @@ def test_output_holds_no_transcript_text(proj, tmp_path):
 def test_help():
     r = subprocess.run([sys.executable, str(HOOK), "--help"], capture_output=True, text=True)
     assert r.returncode == 0 and "Stop hook" in r.stdout
+
+
+def test_request_id_fallback_counts_once(proj, tmp_path):
+    t = tmp_path / "t" / f"{SID}.jsonl"
+    recs = []
+    for out in (5, 20, 10):
+        r = asst("x", output_tokens=out)
+        del r["message"]["id"]
+        r["requestId"] = "req-1"
+        recs.append(r)
+    write_jsonl(t, recs)
+    run(stdin_for(proj, t))
+    assert out_of(proj)["by_model"]["claude-sonnet-5-5"]["output"] == 20
+
+
+def test_price_found_through_anthropic_prefix(proj, tmp_path):
+    # the table's id is anthropic/claude-opus-5-5; the transcript's model id has no prefix (and no alias is needed)
+    t = tmp_path / "t" / f"{SID}.jsonl"
+    write_jsonl(t, [asst("a", model="claude-opus-5-5", input_tokens=1_000_000)])
+    run(stdin_for(proj, t))
+    o = out_of(proj)
+    assert o["cost_unknown"] == [] and o["total_usd"] == pytest.approx(4.0)
+
+
+def test_subagent_files_capped_at_50_newest_first(proj, tmp_path):
+    import os
+    t = tmp_path / "t" / f"{SID}.jsonl"
+    write_jsonl(t, [asst("main", output_tokens=1)])
+    for n in range(55):
+        p = t.parent / SID / "subagents" / f"a{n:02d}.jsonl"
+        write_jsonl(p, [asst(f"s{n}", output_tokens=1000)])
+        os.utime(p, (1_000_000 + n, 1_000_000 + n))
+    run(stdin_for(proj, t))
+    o = out_of(proj)
+    assert o["by_model"]["claude-sonnet-5-5"]["output"] == 1 + 50 * 1000  # the 5 oldest are left out
+
+
+def test_missing_cwd_writes_nothing(tmp_path):
+    t = tmp_path / "t" / f"{SID}.jsonl"
+    write_jsonl(t, [asst("a", output_tokens=1)])
+    gone = tmp_path / "does-not-exist"
+    r = run(json.dumps({"session_id": SID, "transcript_path": str(t), "cwd": str(gone)}))
+    assert r.returncode == 0 and r.stdout == ""
+    assert not gone.exists()

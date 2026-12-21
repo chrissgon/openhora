@@ -228,12 +228,12 @@ def write_file(project, session_id, doc):
             json.dump(doc, f, indent=1, sort_keys=True)
             f.write("\n")
         os.replace(tmp, os.path.join(folder, session_id + ".json"))
-    except OSError:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    finally:
+        if os.path.exists(tmp):  # gone after a successful replace; removed when anything failed before it
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 def stop():
