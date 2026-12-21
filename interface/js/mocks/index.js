@@ -20,6 +20,8 @@
 // and restoring a reminder, pausing and cancelling a routine, saving a flow) go to the service too.
 // Since API-B3 the writes that bring a file in (adding, importing and refreshing a source, adding and discarding a held file, handing a file to a
 // request or a task) go to the service too; the page sends a chosen file under a plain name (`js/app/models/upload-name.js`).
+// Since API-B4a the stops go to the service too: rejecting a decision, cancelling a request and stopping a running task (the two last are brakes,
+// never withheld from the page).
 //
 // Every mock off at once: a test sets OPENHORA_MOCKS=off in its process's environment (or the global OPENHORA_MOCKS to "off") before it imports
 // `api.js`; the runtime's tests do, so the tests of the real routes keep proving the real requests. Nothing a page, a URL or a stored value holds
@@ -72,7 +74,6 @@ export const MOCKS = {
   answer: WORLD,
   release: WORLD,
   approve: WORLD,
-  reject: WORLD,
   routineCreate: WORLD,
   routineChange: WORLD,
   routineApprove: WORLD,
@@ -80,8 +81,6 @@ export const MOCKS = {
   remind: WORLD,
   request: WORLD,
   route: WORLD,
-  cancel: WORLD,
-  stopTask: WORLD,
   retry: WORLD,
   goAhead: WORLD,
   setMode: WORLD,

@@ -79,7 +79,9 @@ LIVE_WRITES = {"flowSave", "routinePause", "routineCancel", "instructionsSet", "
     "sourceDescribe", "reminderForget", "reminderRestore", "verdict"}
 # API-B3: the writes that bring a file in (a source added, imported or refreshed, a held file added or discarded, a file staged or handed over).
 LIVE_FILES = {"sourceAdd", "sourceImport", "sourceRefresh", "attachmentAdd", "attachmentDiscard", "stageFile", "handOver"}
-LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES
+# API-B4a: the stops (a decision rejected, a request cancelled, a running task stopped); nothing starts from them.
+LIVE_STOPS = {"reject", "cancel", "stopTask"}
+LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES | LIVE_STOPS
 P, H, A = "3f9a1c07d2b4", "a84e6b2f0c19", "5c27d90e81fa"     # the dataset's three projects (js/mocks/content.js)
 
 # How each function is called in the runs below (JavaScript, `api` the client). A function of a long-form panel's video or audio route is called too:
@@ -397,7 +399,7 @@ def test_the_mocks_answer_from_memory_and_reach_the_service_only_for_the_token_c
 @needs_node
 def test_deleting_a_mocks_line_sends_that_functions_real_request_and_only_that_one(tmp_path):
     body = []
-    PROBE = next(CALLS[n] for n in ("agents", "cancel") if n not in LIVE)
+    PROBE = next(CALLS[n] for n in ("agents", "cancel", "sync") if n not in LIVE)
     for name, call in CALLS.items():
         if name in LIVE:
             continue
@@ -547,13 +549,13 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
 
 
 def test_the_batches_live_set_is_the_reads_the_gaps_and_the_writes_so_far():
-    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE) == 107
+    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE) == 110
     source = CLIENT.read_text(encoding="utf-8")
     for name in LIVE_READS:
         body = source[source.index(f"function {name}("):]
         body = body[:body.index("\n}\n")]
         assert 'send("GET"' in body or "send('GET'" in body, f"{name} is a read"
-    for name in LIVE_WRITES | LIVE_FILES:
+    for name in LIVE_WRITES | LIVE_FILES | LIVE_STOPS:
         body = source[source.index(f"function {name}("):]
         body = body[:body.index("\n}\n")]
         assert 'send("POST"' in body, f"{name} is a write"
@@ -611,3 +613,31 @@ def test_the_file_writes_send_only_what_their_route_takes(tmp_path):
         assert given <= set(allowed), (name, sorted(given - set(allowed)), allowed)
         required = {n for n in allowed if args[n].get("required")}
         assert required <= given, (name, sorted(required - given))
+
+
+def sent_matches_routes(tmp_path: Path, calls: dict) -> None:
+    """Run each call of `calls` (name -> JavaScript) with the mocks off and check that it sends one request, to exactly one route of the service, with
+    only the keys that route takes and every required one."""
+    body = "\n".join(f"{{ const before = seen.length; await take(() => {js}); out[{json.dumps(name)}] = seen.slice(before); }}" for name, js in sorted(calls.items()))
+    got = run_node(tmp_path, body, mocks=False)
+    routes = [(r["method"], shape(r["pattern"]), r) for r in service.ROUTES]
+    assert set(got) == set(calls)
+    for name, sent in got.items():
+        assert len(sent) == 1, (name, sent)
+        method, url = sent[0]["method"], sent[0]["url"].split("?")[0]
+        parts = tuple(url[len("/api/v1"):].split("/"))
+        found = [r for m, s, r in routes if m == method and len(s) == len(parts) and all(a == b or b == "*" for a, b in zip(parts, s))]
+        assert len(found) == 1, (name, method, url)
+        route = found[0]
+        row = operations.by_name(route["op"])
+        args = {a["name"]: a for a in row["args"]}
+        allowed = [n for n in (args if route["take"] is None else route["take"]) if n not in route["bind"] and n not in set(route["hidden"])]
+        given = set(json.loads(sent[0]["body"]) or {}) if sent[0]["body"] else set()
+        assert given <= set(allowed), (name, sorted(given - set(allowed)), allowed)
+        required = {n for n in allowed if args[n].get("required")}
+        assert required <= given, (name, sorted(required - given))
+
+
+@needs_node
+def test_the_stops_send_only_what_their_route_takes(tmp_path):
+    sent_matches_routes(tmp_path, {name: CALLS[name] for name in LIVE_STOPS})
