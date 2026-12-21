@@ -393,7 +393,7 @@ def test_a_figure_draws_each_frame_once_per_model(tmp_path):
 
 def test_the_walk_module_is_pure_and_the_stage_stringifies_a_model_only_through_redraw():
     banned = ["setInterval", "setTimeout", "Date.now", "new Date(", "document", "window", "requestAnimationFrame"]
-    for name in ("walk.js", "astar.js", "stage.js", "idle.js", "social.js", "spots.js", "idle-lines.js", "idle-spots.js"):
+    for name in ("walk.js", "astar.js", "stage.js", "idle.js", "social.js", "spots.js", "idle-lines.js", "idle-spots.js", "overlay.js", "persona.js"):
         text = strip_js((OFFICE / name).read_text(encoding="utf-8"))
         for word in banned:
             # `window` is also the name of an idle activity (a key or a string of idle.js): only the browser's global counts

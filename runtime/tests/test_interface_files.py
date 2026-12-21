@@ -34,7 +34,7 @@ LITERAL_COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(")
 # OH-3: the one colour literal of the stylesheets, the brand pair of the library's one primary token (light, then dark).
 BRAND_PAIR = "light-dark(#6B4429, #C99A6E)"
 BRAND_LINE = re.compile(r"^[ \t]*--pui-theme: " + re.escape(BRAND_PAIR) + r";[^\n]*$", re.M)
-CLOSED_LINES = re.compile(r"^[ \t]*--wb-(?:link|kind-doing): light-dark\(#[0-9A-F]{6}, #[0-9A-F]{6}\);[^\n]*openhora only[^\n]*$", re.M)  # the design system's closed list
+CLOSED_LINES = re.compile(r"^[ \t]*--wb-(?:(?:link|kind-doing): light-dark\(#[0-9A-F]{6}, #[0-9A-F]{6}\)|select(?:-halo)?: #[0-9A-F]{6});[^\n]*openhora only[^\n]*$", re.M)  # the design system's closed list
 
 
 def own_files():
@@ -636,8 +636,8 @@ def test_the_brand_pair_is_the_one_primary_token_and_is_set_once_at_root():
     comment = css[:css.index(lines[0].strip())].rsplit("/*", 1)[-1]
     assert "brand" in comment.lower() and "*/" in comment, "a comment above the line names it the brand pair"
     colours = LITERAL_COLOUR.findall(css)
-    assert sorted(colours) == sorted(["#6B4429", "#C99A6E", "#1A56C4", "#A8C7FA", "#0092CD", "#07B6F0"]), f"the brand pair and the closed list are the only colour literals: {colours}"
-    assert len(CLOSED_LINES.findall(css)) == 2
+    assert sorted(colours) == sorted(["#6B4429", "#C99A6E", "#1A56C4", "#A8C7FA", "#0092CD", "#07B6F0", "#1D3FA0", "#FFFFFF"]), f"the brand pair and the closed list are the only colour literals: {colours}"
+    assert len(CLOSED_LINES.findall(css)) == 4, "the link, the doing kind, and the selection blue with its halo"
     # the old scene's owl modules (scene/owl.js, views/token-owl.js), the one exception to this, are deleted with the old page (X-1)
     for path in sorted((INTERFACE / "js").rglob("*.js")):
         assert not re.search(r"6B4429|C99A6E", path.read_text(encoding="utf-8"), re.I), f"{rel(path)} holds a copy of the brand colour: it reads the token"

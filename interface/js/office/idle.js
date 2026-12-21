@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/sim/behavior.ts, client/src/world/sim/sim.ts and client/src/world/sim/steps.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; only the idle part: modeFor, screenModeFor, chooseSeat, lights, rooms, elevator, stalls, the light switch, overflow, delegate, deliver, leave, visitor, the shell gag, liveliness (normal only), the long-idle nap and the initial lounging are not ported; the outings bathroom, arcade and mirror are not ported and decor is added; window, shelf and decor take the figure's own room (shelf also the Archive), not any free one; the act icons (coffee, music, idea, star), the sofa nap and the whiteboard glance are dropped; the cafe seats are the lounge seats; a step list of go, act and do over figure points, not tiles; the solo pick uses the flat weights, not the persona's traits; every random draw is seeded by the actor's id and the second; the home is the cast's point in the break room, not a desk.
+// Changes: TypeScript types moved into JSDoc, comments translated to English; only the idle part: modeFor, screenModeFor, chooseSeat, lights, rooms, elevator, stalls, the light switch, overflow, delegate, deliver, leave, visitor, the shell gag, liveliness (normal only), the long-idle nap and the initial lounging are not ported; the outings bathroom, arcade and mirror are not ported and decor is added; window, shelf and decor take the figure's own room (shelf also the Archive), not any free one; the act icons coffee, music and idea are emoji emotes and star is not ported; the whiteboard glance is dropped; the cafe seats are the lounge seats; a step list of go, act and do over figure points, not tiles; the solo pick uses the persona's trait weights (persona.js); the sofa nap is back with the zzz as an emoji emote; every random draw is seeded by the actor's id and the second; the home is the cast's point in the break room, not a desk.
 //
 // MIT License
 //
@@ -31,7 +31,9 @@
 import { hash32, mulberry32 } from "./art/core/rng.js";
 import { TILE } from "./building/constants.js";
 import { SpotRegistry } from "./spots.js";
-import { createSocial, personaFor } from "./social.js";
+import { createSocial } from "./social.js";
+import { SOLO_EMOTES } from "./idle-lines.js";
+import { hasTrait, personaFor, soloWeights } from "./persona.js";
 
 /** @typedef {import("./stage.js").Actor} Actor */
 /** @typedef {import("./idle-spots.js").IdleSpot} IdleSpot */
@@ -42,7 +44,7 @@ import { createSocial, personaFor } from "./social.js";
 /**
  * One step of a plan: walk to a spot (or home), show a pose for a while, run a small thing, or take part in a gathering.
  * @typedef {{ t: "go", spot: IdleSpot | "home", carry: HeldItem }
- *   | { t: "act", pose: Pose, held: HeldItem, dir: Dir, seated: boolean, depth: number | null, ms: number }
+ *   | { t: "act", pose: Pose, held: HeldItem, dir: Dir, seated: boolean, depth: number | null, ms: number, emote?: string, emoteMs?: number }
  *   | { t: "do", fn: (now: number) => void }
  *   | { t: "gather", g: import("./social.js").Gathering, spot: IdleSpot | null }} Step
  */
@@ -118,6 +120,8 @@ export function shouldRun(pathTiles, mode) {
  * @property {import("./social.js").Gathering | null} gathering
  * @property {number} nextAt when the figure picks its next outing
  * @property {number} sayUntil when its line ends
+ * @property {number} sayAt when its line began (0: none yet)
+ * @property {number} emoteUntil when its emote ends
  * @property {{ x: number, y: number } | null} lastPoint the last point a go step walked to
  * @property {boolean} wasWander whether it was idle at the last tick
  * @property {string | null} activity
@@ -125,14 +129,15 @@ export function shouldRun(pathTiles, mode) {
  */
 
 /**
- * @param {{ spots: IdleSpot[], origin: { x: number, y: number }, weights?: Partial<Record<IdleActivity, number>> }} options
- *   `spots` are the world's idle spots (the figure's frame: `x`, `y` are figure points) and `origin` is the building's top left corner in the picture
+ * @param {{ spots: IdleSpot[], origin: { x: number, y: number }, weights?: Partial<Record<IdleActivity, number>>, hour?: () => number | null }} options
+ *   `spots` are the world's idle spots (the figure's frame: `x`, `y` are figure points) and `origin` is the building's top left corner in the picture; `hour` is the hour of the
+ *   viewer's own clock (0 to 23, or null), which only the greeting of a talk reads (the screen passes it in: this module keeps no clock)
  * @returns {{ tick: (actors: Map<string, Actor>, now: number, reduced: boolean) => boolean, setSpots: (spots: IdleSpot[], origin: { x: number, y: number }) => void,
- *   clear: (actors: Map<string, Actor>) => void, force: (kind: "pingpong" | "talk", ids: string[], now: number) => boolean,
+ *   clear: (actors: Map<string, Actor>) => void, force: (kind: "pingpong" | "talk", ids: string[], now: number) => boolean, sayAt: (id: string) => number,
  *   state: (id: string) => { activity: string | null, picks: number, plan: boolean, step: string | null, nextAt: number, reserved: string[],
  *     gathering: { kind: string, phase: string, score: number[], members: string[] } | null } | null }}
  */
-export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
+export function createIdle({ spots, origin, weights = IDLE_WEIGHTS, hour = () => null }) {
   const registry = new SpotRegistry();
   registry.setSpots(spots);
   let at = { x: origin.x, y: origin.y };
@@ -173,7 +178,7 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
     let e = entries.get(actor.id);
     if (!e) {
       const rng = rngAt(actor.id, now);
-      e = { plan: null, i: 0, started: false, endAt: 0, gathering: null, nextAt: now + INITIAL_OUTING_DELAY_MS + idleSitMs(rng) * rng(), sayUntil: 0, lastPoint: null,
+      e = { plan: null, i: 0, started: false, endAt: 0, gathering: null, nextAt: now + INITIAL_OUTING_DELAY_MS + idleSitMs(rng) * rng(), sayUntil: 0, sayAt: 0, emoteUntil: 0, lastPoint: null,
         wasWander: Boolean(actor.wander), activity: null, picks: 0 };
       entries.set(actor.id, e);
     }
@@ -204,6 +209,15 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
     e.picks += 1;
   }
 
+  /**
+   * Show an emoji emote over a figure for a while; the tick clears it.
+   * @param {Actor} actor @param {string} emoji @param {number} ms @param {number} now
+   */
+  function setEmote(actor, emoji, ms, now) {
+    actor.emote = emoji;
+    entryOf(actor, now).emoteUntil = now + ms;
+  }
+
   /** The figure rests again: its pose, its hands and its sort line are the cast's. @param {Actor} actor */
   function rest(actor) {
     setAct(actor, null, null);
@@ -225,13 +239,14 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
     e.started = false;
     e.lastPoint = null;
     rest(actor);
+    actor.emote = null;
     if (home) {
       e.plan = [{ t: "go", spot: "home", carry: "none" }];
     } else e.nextAt = now + idleSitMs(rngAt(actor.id, now));
   }
 
   /** @type {ReturnType<typeof createSocial>} */
-  const social = createSocial({ spots: registry, actors: () => actorsNow, entry: (id) => entries.get(id), rngAt, setPlan, dropPlan, setAct });
+  const social = createSocial({ spots: registry, actors: () => actorsNow, entry: (id) => entries.get(id), rngAt, setPlan, dropPlan, setAct, setEmote, hour });
 
   /** @param {Actor} actor @param {Entry} e @param {number} now */
   function finishPlan(actor, e, now) {
@@ -293,6 +308,7 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
           e.endAt = now + step.ms;
           if (!e.lastPoint) e.lastPoint = { x: actor.at.x, y: actor.at.y };
           setAct(actor, { pose: step.pose, held: step.held, dir: step.dir, seated: step.seated }, step.depth);
+          if (step.emote) setEmote(actor, step.emote, step.emoteMs ?? step.ms, now);
         }
         if (e.lastPoint) aim(e.lastPoint);
         if (now >= e.endAt) {
@@ -352,8 +368,8 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
     let carry = "none";
     /** @param {IdleSpot} s @param {HeldItem} [held] */
     const goTo = (s, held = "none") => steps.push({ t: "go", spot: s, carry: held });
-    /** @param {IdleSpot} s @param {Pose} pose @param {number} ms @param {HeldItem} [held] */
-    const doAt = (s, pose, ms, held = "none") => steps.push({ t: "act", pose, held, dir: s.dir, seated: s.seated, depth: s.depth, ms });
+    /** @param {IdleSpot} s @param {Pose} pose @param {number} ms @param {HeldItem} [held] @param {string} [emote] an emoji shown over the figure @param {number} [emoteMs] */
+    const doAt = (s, pose, ms, held = "none", emote = "", emoteMs = ms) => steps.push({ t: "act", pose, held, dir: s.dir, seated: s.seated, depth: s.depth, ms, ...(emote ? { emote, emoteMs } : {}) });
     /** @param {IdleSpot} s */
     const release = (s) => steps.push({ t: "do", fn: () => registry.release(s.id, id) });
     /** @param {IdleSpot | null} s */
@@ -368,7 +384,7 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
         const s = take(registry.findFree("coffee", { near, by: id, rng }));
         if (!s) return null;
         goTo(s);
-        doAt(s, "use", 1900);
+        doAt(s, "use", 1900, "none", SOLO_EMOTES.coffee);
         doAt(s, "drink", 2600, "coffee");
         release(s);
         carry = "coffee";
@@ -405,7 +421,13 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
         const s = take(randomFree(LOUNGE_SEATS, id, rng));
         if (!s) return null;
         goTo(s);
-        doAt(s, "sit", between(rng, 9000, 22000));
+        if (rng() < (hasTrait(personaFor(id), "naps") ? 0.7 : 0.25)) {
+          // a nap: a short sit, then asleep with the zzz over its head for the whole sleep
+          doAt(s, "sit", between(rng, 3000, 6000));
+          const sleepMs = between(rng, 8000, 16000);
+          doAt(s, "sleep", sleepMs, "none", SOLO_EMOTES.nap, sleepMs);
+        } else if (rng() < 0.3) doAt(s, "sit", between(rng, 9000, 22000), "none", SOLO_EMOTES.music, 3000);
+        else doAt(s, "sit", between(rng, 9000, 22000));
         release(s);
         break;
       }
@@ -432,7 +454,8 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
         const s = take(ownRoom("window", true));
         if (!s) return null;
         goTo(s);
-        doAt(s, "stand", between(rng, 5000, 10000));
+        if (rng() < 0.3) doAt(s, "stand", between(rng, 5000, 10000), "none", SOLO_EMOTES.idea, 3000);
+        else doAt(s, "stand", between(rng, 5000, 10000));
         release(s);
         break;
       }
@@ -477,7 +500,7 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
       pingpong: false,
       talk: false,
     };
-    const what = pickIdleActivity(rng, avail, weights);
+    const what = pickIdleActivity(rng, avail, /** @type {Partial<Record<IdleActivity, number>>} */ (soloWeights(personaFor(actor.id), weights)));
     const steps = what ? recipe(what, actor, rng) : null;
     if (!what || !steps) {
       registry.releaseAll(actor.id);
@@ -506,6 +529,7 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
       e.gathering = null;
       if (!actor) continue;
       rest(actor);
+      actor.emote = null;
       if (quiet) actor.say = null;
       e.nextAt = now + idleSitMs(rngAt(id, now));
       if (actor.wander && !actor.onTrip && (actor.target.x !== actor.castAt.x || actor.target.y !== actor.castAt.y)) {
@@ -550,6 +574,7 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
       if (actor.kind !== "agent") continue;
       const e = entryOf(actor, now);
       if (actor.say && now >= e.sayUntil) actor.say = null;
+      if (actor.emote && now >= e.emoteUntil) actor.emote = null;
       if (lost.delete(actor.id) && (e.plan || e.gathering)) dropPlan(actor, now, true);
       if (e.wasWander && !actor.wander) {
         // a task arrived: the figure drops what it does and goes to its desk, running when it is far (the cast already set its target)
@@ -591,7 +616,10 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
   function clear(actors) {
     actorsNow = actors;
     resetAll(actors, lastNow, true);
-    for (const actor of actors.values()) actor.run = false;
+    for (const actor of actors.values()) {
+      actor.run = false;
+      actor.emote = null;
+    }
     entries.clear();
     counters.clear();
     lost.clear();
@@ -626,5 +654,8 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS }) {
     };
   }
 
-  return { tick, setSpots, clear, force, state };
+  /** When the figure's line began (0: none yet): the screen orders a talk's two bubbles by it. @param {string} id */
+  const sayAt = (id) => entries.get(id)?.sayAt ?? 0;
+
+  return { tick, setSpots, clear, force, sayAt, state };
 }

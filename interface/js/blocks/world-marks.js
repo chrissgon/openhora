@@ -22,7 +22,7 @@ export function boardHint(room) {
   return `Open the ${room} board`;
 }
 
-/** The corner brackets in the theme colour, one at each corner of the box they are put in (6 px outside it). @returns {HTMLElement} */
+/** The corner brackets in the selection blue (`--wb-select`), with a white halo, one at each corner of the box they are put in (6 px outside it). @returns {HTMLElement} */
 export function brackets() {
   return h("span", { class: "wb-blk-wp-ring", "aria-hidden": "true" },
     ...["tl", "tr", "bl", "br"].map((corner) => h("span", { class: `wb-blk-wp-br is-${corner}` })));

@@ -314,6 +314,8 @@ def test_no_other_file_names_a_block_class():
 CLOSED = {
     "--wb-link": 'light-dark(#1A56C4, #A8C7FA)',
     "--wb-kind-doing": 'light-dark(#0092CD, #07B6F0)',
+    "--wb-select": "#1D3FA0",
+    "--wb-select-halo": "#FFFFFF",
 }
 
 
@@ -324,7 +326,7 @@ def test_the_page_tokens_hold_no_hex_but_the_closed_list():
             if re.search(r"--wb-[a-z-]+:[^;]*#[0-9A-Fa-f]{3,8}", line):
                 assert "openhora only" in line, line
                 found.append(re.match(r"\s*(--wb-[a-z-]+): ([^;]*);", line).groups())
-    assert dict(found) == CLOSED and len(found) == 2
+    assert dict(found) == CLOSED and len(found) == 4
 
 
 def test_the_tokens_the_blocks_need_are_on_root_and_ink_success_is_not():
@@ -405,8 +407,9 @@ console.log(JSON.stringify({ a: d(spinner()), b: d(spinner(12)), threw, line: d(
 
 
 # ../office/carried.js: the owl's and the envelope's pixels (WP-6), pure: it imports only the art buffer and the canvas modules.
+# ../office/overlay.js: the heads' placement and the emoji of a line (WP-CHAT, ported from Habblaud), pure: no DOM, no timer, no clock of its own.
 ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/art/character/render.js", "../office/art/core/color.js",
-                   "../office/carried.js"}
+                   "../office/carried.js", "../office/overlay.js"}
 FORBIDDEN_WORDS = ("fetch(", "XMLHttpRequest", "api.js", "transport.js", "token.js", "localStorage", "sessionStorage", "document.cookie")
 
 

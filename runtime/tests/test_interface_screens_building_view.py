@@ -991,9 +991,12 @@ def test_the_building_lays_each_piece_over_the_figures_that_stand_higher_and_kee
     assert any(k.startswith("wb-blk-art") for k in o["kids"]), "the figure's picture is a direct child, beside its marks"
     assert all(o["tabs"]) and o["tabs"], "every room's tab has its own class"
     css = (INTERFACE / "css" / "blocks.css").read_text(encoding="utf-8") + (INTERFACE / "css" / "screens.css").read_text(encoding="utf-8")
-    # the figure has no stacking context: its picture carries the sort line, its marks sit above every piece, the tabs between
+    # the figure has no stacking context: its picture carries the sort line, its marks sit above every piece, the tabs between, the brackets under the heads
     assert ".wb-blk-wp-fig.wb-blk-wp-at { position: absolute; }" in css
     assert ".wb-blk-wp-fig.wb-blk-wp-at > .wb-blk-art { position: relative; z-index: var(--wb-z, auto); }" in css
-    assert ".wb-blk-wp-fig > .wb-blk-wp-head, .wb-blk-wp-fig > .wb-blk-wp-ring, .wb-blk-wp-fig > .wb-blk-wp-owl-wing { z-index: 10000; }" in css
+    assert ".wb-blk-wp-fig > .wb-blk-wp-ring { z-index: 9500; }" in css
+    assert ".wb-blk-wp-fig > .wb-blk-wp-head, .wb-blk-wp-fig > .wb-blk-wp-emote, .wb-blk-wp-fig > .wb-blk-wp-owl-wing { z-index: 10000; }" in css
+    assert ".wb-blk-wp-fig > .wb-blk-wp-head.is-lifted { z-index: 9999; }" in css
+    assert ".wb-scr-03-roommark { z-index: 9500; }" in css and ".wb-scr-03-gap, .wb-scr-03-note, .wb-scr-03-marker { z-index: 10000; }" in css
     assert ".wb-scr-03-tab { z-index: 9000; }" in css
     assert ".wb-scr-03-occ { line-height: 0; pointer-events: none; z-index: var(--wb-z, auto); }" in css
