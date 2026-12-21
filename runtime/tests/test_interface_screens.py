@@ -452,7 +452,8 @@ def test_every_rule_of_the_stylesheet_is_one_line_in_the_namespace_with_tokens_o
 # --- the rules every screen module keeps -----------------------------------------------------------------------------------------
 
 # ../office/stage.js: the scene engine (WP-2) holds no DOM, no timer and no clock of its own (the page injects them), so a screen may use it.
-ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/stage.js"}
+# ../office/walk.js: the mover and the wander (WP-3), pure like the stage: no DOM, no timer, no clock of its own.
+ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/stage.js", "../office/walk.js"}
 FORBIDDEN_WORDS = ("fetch(", "XMLHttpRequest", "api.js", "transport.js", "token.js", "localStorage", "sessionStorage", "document.cookie", "wb-blk")
 
 

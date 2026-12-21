@@ -166,8 +166,9 @@ def test_a_look_is_a_pure_function_of_the_name_and_two_agents_usually_differ(got
     assert k["skirtOnM"] is False and k["facial"] is False and k["conflicts"] == [], "the combinations the painter's own editor avoids are avoided"
 
 
-# The office's poses of each agent state and its walkers (poses.js, room.js, astar.js, walk.js, office-model.js) are deleted with the old page (X-1):
-# the new page draws a figure in its state's pose through the world figure block (js/blocks/world-figure.js) and its tests.
+# The office's old poses of each agent state and its old walkers (poses.js, room.js, walk.js, office-model.js) were deleted with the old page (X-1): the new page
+# draws a figure in its state's pose through the world figure block (js/blocks/world-figure.js) and its tests, and walks it with the restored astar.js (a port of Habblaud's
+# path finder, tested in test_interface_office_walk.py) and the new walk.js.
 
 
 def test_every_ported_file_names_its_source_commit_and_licence_keeps_the_notice_and_is_english():

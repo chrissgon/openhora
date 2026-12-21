@@ -9,10 +9,14 @@ import { ANIMATED, frameAt, phaseOf } from "./poses.js";
 /**
  * @typedef {"agent" | "owl"} ActorKind   the owl is a figure of its own kind (its art: maintainer decision 3); WP-2 draws agents only
  * @typedef {{ x: number, y: number }} Point
- * @typedef {{ id: string, kind: ActorKind, model: object, pose: import("./poses.js").Pose, at: Point, carrying?: "envelope" | "box" | null }} Cast   one figure as the view gives it
- * @typedef {{ el: HTMLElement, set: (model: any) => void, setFrame: (frame: number) => void }} Figure
+ * @typedef {{ id: string, kind: ActorKind, model: object, pose: import("./poses.js").Pose, at: Point, carrying?: "envelope" | "box" | null, wander?: boolean }} Cast
+ *   one figure as the view gives it; `wander` marks an idle figure that may walk to another spot of the break room now and then
+ * @typedef {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void }} Figure
  * @typedef {{ id: string, kind: ActorKind, figure: Figure, model: string, pose: import("./poses.js").Pose, poseSince: number, phase: number, frameShown: number,
- *   at: Point, target: Point, placedAt: Point | null, carrying: "envelope" | "box" | null }} Actor
+ *   at: Point, target: Point, castAt: Point, placedAt: Point | null, carrying: "envelope" | "box" | null, walk: import("./art/api.js").Dir | null,
+ *   walkShown: import("./art/api.js").Dir | null, wander: boolean, cast: object }} Actor
+ *   `castAt` is the last point a cast gave (a cast that gives the same point again leaves a wandering figure's target alone); `walk` is the direction the
+ *   mover is walking it (null at rest) and `walkShown` the one its figure was last set with; `cast` is the model object the view gave
  * @typedef {(actor: Actor, now: number) => boolean} Mover
  *   Moves `actor.at` toward `actor.target` (the stage copies every point it is given, so `at`, `target` and the caller's point are three objects and a mover may change `at` in place); returns true while it is still moving. The stage's seam for walking (WP-3): an agent walks between its places;
  *   the owl walks from the Reception to a receiving agent with an envelope and walks back (decision 1), and a delegating agent walks to the receiver with
@@ -22,7 +26,9 @@ import { ANIMATED, frameAt, phaseOf } from "./poses.js";
 
 /**
  * @param {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean,
- *   alive?: () => boolean, makeFigure: (cast: Cast) => Figure, place: (el: HTMLElement, point: Point) => void, mover?: Mover, view: View }} deps
+ *   alive?: () => boolean, makeFigure: (cast: Cast) => Figure, place: (el: HTMLElement, point: Point) => void, mover?: Mover, view: View,
+ *   tick?: (actors: Map<string, Actor>, now: number) => boolean }} deps
+ *   `tick` is a hook the frame loop calls (WP-3's wander): it returns true when it changed an actor's target
  */
 export function createStage(deps) {
   /** @type {Map<string, Actor>} */
@@ -45,11 +51,56 @@ export function createStage(deps) {
     let moving = false;
     for (const actor of actors.values()) {
       if (deps.mover && deps.mover(actor, now)) moving = true;
-      else actor.at = { ...actor.target };
+      else {
+        actor.at = { ...actor.target };
+        actor.walk = null;
+      }
       const p = actor.placedAt;
       if (!p || p.x !== actor.at.x || p.y !== actor.at.y) placeActor(actor);
     }
     return moving;
+  }
+
+  /** What the figure draws: the cast's model, or the walk pose while the actor walks. @param {Actor} actor @returns {object} */
+  const shown = (actor) => (actor.walk ? { ...actor.cast, pose: "walk", dir: actor.walk, seated: false } : actor.cast);
+  /** @param {Actor} actor @returns {import("./poses.js").Pose} */
+  const shownPose = (actor) => (actor.walk ? "walk" : actor.pose);
+
+  /**
+   * Set the figure again when what it shows changed (minor 2: its right frame at once).
+   * @param {Actor} actor @param {number} now
+   */
+  function redraw(actor, now) {
+    const model = shown(actor);
+    const key = JSON.stringify(model);
+    actor.walkShown = actor.walk;
+    if (key === actor.model) return;
+    actor.figure.set(model);
+    actor.model = key;
+    const f = frameAt(shownPose(actor), now - actor.poseSince, deps.reduced(), actor.phase);
+    if (f !== 0) {
+      actor.figure.setFrame(f);
+      repaints += 1;
+    }
+    actor.frameShown = f;
+  }
+
+  /**
+   * A figure whose walk began, turned or ended is drawn in its new pose (a frame stringifies a model only here). With `all`, every figure is set again if its
+   * model changed: that is a read of the view (`sync`), the one other time a model is stringified.
+   * @param {number} now @param {boolean} [all]
+   */
+  function redrawChanged(now, all = false) {
+    for (const actor of actors.values()) {
+      if (actor.walk !== actor.walkShown) actor.poseSince = now;
+      else if (!all) continue;
+      redraw(actor, now);
+    }
+  }
+
+  /** The wander's hook: true when it moved a target, which starts the move loop. @param {number} now */
+  function tickAll(now) {
+    if (deps.tick && deps.tick(actors, now) && !loop.isActive("move")) loop.start("move");
   }
 
   /** @param {number} _t */
@@ -62,15 +113,19 @@ export function createStage(deps) {
     renders += 1;
     const now = deps.now();
     const reduced = deps.reduced();
+    // the poses loop runs while any figure has an animated pose, and a standing figure is animated (`stand` has 2 frames): the wander's tick is called
+    // here while idle figures stand, with no timer of its own
+    tickAll(now);
+    if (loop.isActive("move") && !moveAll(now)) loop.stop("move");
+    redrawChanged(now);
     for (const actor of actors.values()) {
-      const f = frameAt(/** @type {any} */ (actor.pose), now - actor.poseSince, reduced, actor.phase);
+      const f = frameAt(shownPose(actor), now - actor.poseSince, reduced, actor.phase);
       if (f !== actor.frameShown) {
         actor.figure.setFrame(f);
         actor.frameShown = f;
         repaints += 1;
       }
     }
-    if (loop.isActive("move") && !moveAll(now)) loop.stop("move");
   }
 
   const loop = createLoop({ raf: deps.raf, caf: deps.caf, render, hidden: deps.hidden, reduced: deps.reduced });
@@ -90,20 +145,21 @@ export function createStage(deps) {
       let actor = actors.get(cast.id);
       if (!actor) {
         actor = { id: cast.id, kind: cast.kind, figure: deps.makeFigure(cast), model: "", pose: cast.pose, poseSince: now, phase: phaseOf(cast.id),
-          frameShown: -1, at: { ...cast.at }, target: { ...cast.at }, placedAt: null, carrying: null };
+          frameShown: -1, at: { ...cast.at }, target: { ...cast.at }, castAt: { ...cast.at }, placedAt: null, carrying: null, walk: null, walkShown: null,
+          wander: false, cast: cast.model };
         actors.set(cast.id, actor);
       }
-      const key = JSON.stringify(cast.model);
-      if (key !== actor.model) {
-        actor.figure.set(cast.model);
-        actor.model = key;
-        actor.frameShown = 0;
-      }
+      actor.cast = cast.model;
       if (cast.pose !== actor.pose) {
         actor.pose = cast.pose;
         actor.poseSince = now;
       }
-      actor.target = { ...cast.at };
+      // only a cast that moved retargets: an unchanged one leaves a wandering figure where it went
+      if (cast.at.x !== actor.castAt.x || cast.at.y !== actor.castAt.y) {
+        actor.target = { ...cast.at };
+        actor.castAt = { ...cast.at };
+      }
+      actor.wander = Boolean(cast.wander);
       actor.carrying = cast.carrying ?? null;
       els.push(actor.figure.el);
     }
@@ -114,15 +170,11 @@ export function createStage(deps) {
 
   /** @param {number} now */
   function settle(now) {
-    let moving = false;
-    for (const actor of actors.values()) {
-      if (deps.mover && deps.mover(actor, now)) moving = true;
-      else actor.at = { ...actor.target };
-      const p = actor.placedAt;
-      if (!p || p.x !== actor.at.x || p.y !== actor.at.y) placeActor(actor);
-    }
-    if (moving && !loop.isActive("move")) loop.start("move");
-    const animated = [...actors.values()].some((a) => ANIMATED.has(a.pose));
+    const moving = moveAll(now);
+    redrawChanged(now, true);
+    const ticked = Boolean(deps.tick && deps.tick(actors, now));
+    if ((moving || ticked) && !loop.isActive("move")) loop.start("move");
+    const animated = [...actors.values()].some((a) => ANIMATED.has(a.pose) || a.walk);
     if (animated && !deps.reduced()) {
       if (!loop.isActive("poses")) loop.start("poses", { ambient: true });
     } else {
@@ -137,7 +189,7 @@ export function createStage(deps) {
   }
 
   function stats() {
-    return { renders, repaints, running: loop.isActive("poses") };
+    return { renders, repaints, running: loop.isActive("poses"), walking: [...actors.values()].filter((a) => a.walk).length };
   }
 
   function dispose() {
