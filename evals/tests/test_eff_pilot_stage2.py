@@ -38,7 +38,8 @@ def rounds_mod():
 
 def _env():
     env = dict(os.environ)
-    env.pop("ANTHROPIC_API_KEY", None)
+    for _k in ("CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        env.pop(_k, None)
     return env
 
 
@@ -213,7 +214,8 @@ def stub_cli(tmp_path, monkeypatch):
     (bindir / "claude").write_text(STUB_CLAUDE)
     (bindir / "claude").chmod(0o755)
     monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for _k in ("CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        monkeypatch.delenv(_k, raising=False)
 
 
 def test_a_stub_round_with_a_fixed_work_folder(tmp_path, monkeypatch, stub_cli):
@@ -255,7 +257,8 @@ def test_a_stub_round_with_a_fixed_work_folder(tmp_path, monkeypatch, stub_cli):
 def test_fixed_work_dry_run_builds_the_folders_and_moves_them(tmp_path, monkeypatch):
     mod = runner()
     mod.temp_roots = lambda: []
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for _k in ("CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        monkeypatch.delenv(_k, raising=False)
     fixed, out = tmp_path / "fix" / "a" / "work", tmp_path / "out"
     monkeypatch.setattr(sys, "argv", ["run_round.py", "--stage", "2", "--label", "base", "--arms", "A", "--fixtures", "f1",
                                       "--rounds", "1,2", "--jobs", "1", "--fixed-work", str(fixed), "--out", str(out), "--dry-run-setup"])
@@ -776,3 +779,45 @@ def test_arm_e_dry_run_with_a_plugin_ref_against_the_real_repository(tmp_path):
     assert list(folders) == ["base-E-f1-1", "workbench"]
     assert (Path(folders["workbench"]) / "adapters/claude-code/build/default").is_dir()
     assert "<!-- workbench:start -->" in (Path(folders["base-E-f1-1"]["work"]) / "AGENTS.md").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ the child environment (the allow-list)
+
+def test_child_env_is_an_allow_list_and_a_foreign_route_is_refused(monkeypatch):
+    mod = runner("eff_s2_runner_env")
+    for k in mod.ENV_REFUSED:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_SOMETHING", "x")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "x")
+    monkeypatch.setenv("GITHUB_TOKEN", "x")
+    monkeypatch.setenv("LC_ALL", "C")
+    env = mod.child_env("/h", WORKBENCH_ROOT="/w", TMPDIR=None)
+    assert env["HOME"] == "/h" and env["DISABLE_AUTOUPDATER"] == "1" and env["WORKBENCH_ROOT"] == "/w" and "TMPDIR" not in env
+    assert env["LC_ALL"] == "C" and "PATH" in env
+    assert not [k for k in env if k.startswith(("CLAUDE", "ANTHROPIC", "OPENROUTER")) or k == "GITHUB_TOKEN"]
+    assert mod.refused_env() == []
+    for k in mod.ENV_REFUSED:
+        monkeypatch.setenv(k, "x")
+    assert sorted(mod.refused_env()) == sorted(mod.ENV_REFUSED)
+    assert set(mod.ENV_REFUSED) == {"CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
+                                    "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"}
+
+
+def test_a_pilot_round_call_inherits_no_claude_variable_and_passes_strict_mcp(tmp_path, monkeypatch):
+    mod = runner("eff_s2_runner_call")
+    seen = {}
+
+    def fake(cmd, **kw):
+        seen["cmd"], seen["env"] = cmd, kw["env"]
+        return subprocess.CompletedProcess(cmd, 0, stdout="{}", stderr="")
+
+    monkeypatch.setattr(mod.subprocess, "run", fake)
+    monkeypatch.setenv("CLAUDE_CODE_SOMETHING", "x")
+    monkeypatch.setenv("ANTHROPIC_FOO", "x")
+    home = tmp_path / "h"
+    home.mkdir()
+    mod.claude({"prompt": "p", "uuid": "u", "tmpdir": "/t"}, str(tmp_path), str(home), "E", str(tmp_path / "log"))
+    env = seen["env"]
+    assert not [k for k in env if k.startswith(("CLAUDE", "ANTHROPIC"))]
+    assert env["HOME"] == str(home) and env["TMPDIR"] == "/t" and env["WORKBENCH_ROOT"] and env["DISABLE_AUTOUPDATER"] == "1"
+    assert "--strict-mcp-config" in seen["cmd"]

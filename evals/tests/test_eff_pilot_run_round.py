@@ -25,7 +25,8 @@ def load():
 
 def _env():
     env = dict(os.environ)
-    env.pop("ANTHROPIC_API_KEY", None)
+    for _k in ("CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        env.pop(_k, None)
     return env
 
 
@@ -474,8 +475,8 @@ def test_claude_nc_flags_and_env(tmp_path, monkeypatch):
     assert cmd[cmd.index("--disallowedTools") + 1] == mod.disallowed_for(out, "f8") and "--strict-mcp-config" in cmd
     assert "GH_TOKEN" not in seen["env"] and "LINKEDIN_ACCESS_TOKEN" not in seen["env"]
     mod.claude(dict(base, allowed=mod.allowed_for(out, "f4")), str(tmp_path), str(tmp_path), "A", log)
-    assert "--disallowedTools" not in seen["cmd"] and "--strict-mcp-config" not in seen["cmd"]
-    assert seen["env"]["GH_TOKEN"] == "secret" and seen["env"]["LINKEDIN_ACCESS_TOKEN"] == "secret"
+    assert "--disallowedTools" not in seen["cmd"] and "--strict-mcp-config" in seen["cmd"]
+    assert "GH_TOKEN" not in seen["env"] and "LINKEDIN_ACCESS_TOKEN" not in seen["env"]  # the allow-list drops them in every fixture
 
 
 def test_skills_of(tmp_path):

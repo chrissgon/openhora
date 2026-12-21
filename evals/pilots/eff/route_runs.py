@@ -12,29 +12,38 @@ runs each prompt of --prompts once, one at a time: it re-creates <fixed-work>/pr
 project block (the copy's init_project.py), commits it with the fixed date of stage 2, and makes ONE `claude -p` call with
 the copy's plugin, reading tools and the two workbench scripts the orchestrator runs (frontmatter.py, gate.py). It appends
 one line to <out>/routes.jsonl and writes the reply to <out>/routes/<label>-<prompt id>.md; the line holds no reply text.
-Spending limits, all checked before each call: --cap-usd (the sum of cost_usd already in <out>/routes.jsonl, plus 1 USD
-for the call about to start, the per-call limit, must stay within it), --max-calls (calls of this invocation; default: the
+Spending limits, all checked before each call: --cap-usd (the sum of cost_usd already in <out>/routes.jsonl, a line with no
+cost counting as 1 USD, plus 1 USD for the call about to start, the per-call limit, must stay within it), --max-calls (calls of this invocation; default: the
 number of prompts), a timeout per call, and --max-budget-usd 1 on each call. There is no retry: a prompt whose line already
 counts for the label (status ok or over_budget) is skipped on a resume, and a failed one gets a line with its status and is
-tried again only by a later invocation. Only the Claude login of the account is used: ANTHROPIC_API_KEY set refuses the
-run, and no OpenRouter variable reaches a call.
-`compare` prints JSON: base_changes (the prompts whose route differs between the two base labels), item_changes (the same for
-the item against each base), keep (mean of item_changes at most base_changes) and the ids that changed, per pair. A null
-route differs from everything.
+tried again only by a later invocation. Only the Claude login of the account is used: a call inherits only PATH, LANG, LC_*,
+USER, LOGNAME, SHELL and TERM (run_round.child_env), and the run is refused when CLAUDE_CONFIG_DIR, ANTHROPIC_BASE_URL,
+ANTHROPIC_AUTH_TOKEN, ANTHROPIC_API_KEY, CLAUDE_CODE_USE_BEDROCK or CLAUDE_CODE_USE_VERTEX is set. The fixed-work marker is
+locked for the whole run (a second run refuses), each call's transcript is moved to <out>/transcripts/ (never committed),
+and <fixed-work>/home is deleted at the end. --out must be new, empty or hold routes.jsonl or its marker.
+`compare` reads counted lines only. A route is its name and its status (ready or pending); a change is a different name or
+status, and a null route equals a null route. It prints JSON: base_changes (the number of prompts that changed between the
+two base labels), item_changes (the same for the item against each base), keep (mean of item_changes at most base_changes),
+the ids that changed per pair and each prompt's status per label. It refuses (exit 2) when a label lacks a counted line for a
+prompt, when a base label listed one skill or fewer, when the item did not list exactly one, when the CLI version differs
+between labels, or when the base labels differ in commit or build_args.
 
-Exit codes of `run`: 0 every prompt counted, 1 a set-up failed or a line is not ok, 3 a limit stopped the run with prompts
-left, 2 refused. Needs the `claude` CLI logged in; standard library only.
+Exit codes of `run`: 0 every prompt counted; 1 a set-up or build failed, or a call is not counted (status other than ok or
+over_budget); 2 refused; 3 a limit (--cap-usd or --max-calls) stopped the run with prompts left and no call failed. Needs the `claude` CLI logged in; standard library only.
 """
-import argparse, datetime, importlib.util, json, os, re, shutil, subprocess, sys, uuid
+import argparse, datetime, fcntl, importlib.util, json, os, re, shutil, subprocess, sys, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXED_SENTENCE = "Which skill would take this? Do not start anything yet."
-ROUTE_RE = re.compile(r"^[\s>*_]*Route:[*_]*\s*([a-z0-9-]+|none)\b")
+ROUTE_RE = re.compile(r"^[\s>*_#-]*Route[*_]*:[*_]*\s*`?(?:[A-Za-z0-9_-]+:)?([a-z0-9-]+|none)\b`?"
+                      r"(?:\s*\([^,()]*,\s*(ready|pending)\s*\))?")
+OUT_MARKER = ".eff-routes-out"
 README_TEXT = "# Tool shed\n\nA small library for a tool-lending club.\n"
 PER_CALL_USD = 1.0
 DEFAULT_TIMEOUT = 300
 COUNTED = ("ok", "over_budget")
 _RR = None
+_LOCK = None
 
 
 def rr():
@@ -47,15 +56,21 @@ def rr():
     return _RR
 
 
-def route_of(text):
-    """The route of a reply: group 1 of the first line that matches ROUTE_RE, else None."""
+def parse_route(text):
+    """(route, status) of a reply: groups 1 and 2 of the first line that matches ROUTE_RE; (None, None) when no line does.
+    The status is `ready`, `pending` or None (the block gave none)."""
     if not isinstance(text, str):
-        return None
+        return None, None
     for line in text.splitlines():
         m = ROUTE_RE.match(line)
         if m:
-            return m.group(1)
-    return None
+            return m.group(1), m.group(2)
+    return None, None
+
+
+def route_of(text):
+    """The route name of a reply, else None."""
+    return parse_route(text)[0]
 
 
 def read_lines(path):
@@ -100,17 +115,20 @@ def load_prompts(path):
 
 
 def allowed_tools(out):
-    """Read, Glob, Grep and the workbench scripts of core-orchestrator the routing reads (wb_entries spellings)."""
+    """Read, Glob and Grep scoped to the copied workbench (the project folder needs no rule), and frontmatter.py of
+    core-orchestrator (wb_entries spellings). gate.py is not allowed: a route-only reply never runs it."""
     run = rr()
     wb = os.path.join(os.path.abspath(out), "workbench")
-    entries = ["Read", "Glob", "Grep"]
-    for rel in ("skills/core-orchestrator/scripts/frontmatter.py", "skills/core-orchestrator/scripts/gate.py"):
-        entries += run.wb_entries(wb, rel, "core-orchestrator")
+    entries = []
+    for tool in ("Read", "Glob", "Grep"):
+        entries += [f"{tool}({wb}/**)", f"{tool}(/{wb}/**)"]  # two forms, as run_round.allowed_tools does
+    entries += run.wb_entries(wb, "skills/core-orchestrator/scripts/frontmatter.py", "core-orchestrator")
     return ",".join(entries)
 
 
 def spent_usd(lines):
-    return sum(l["cost_usd"] for l in lines if isinstance(l.get("cost_usd"), (int, float)))
+    """The USD spent so far; a line with no cost counts as the per-call limit, so the cap never fails open."""
+    return sum(l["cost_usd"] if isinstance(l.get("cost_usd"), (int, float)) else PER_CALL_USD for l in lines)
 
 
 def setup_project(wb_root, proj):
@@ -131,12 +149,9 @@ def one_call(prompt, a, wb_root, plugin_dir, listing_budget, allowed):
     """The one `claude -p` call of a prompt. Returns (rc, json, timed_out, home)."""
     run = rr()
     proj, home, tmp = (os.path.join(run.FIXED_WORK, d) for d in ("proj", "home", "tmp"))
-    env = {k: v for k, v in os.environ.items() if "OPENROUTER" not in k.upper()}
-    env.update(HOME=home, TMPDIR=tmp, WORKBENCH_ROOT=wb_root)
-    if listing_budget is not None:
-        env[run.BUDGET_VAR] = str(listing_budget)
+    env = run.child_env(home, TMPDIR=tmp, WORKBENCH_ROOT=wb_root, **({run.BUDGET_VAR: str(listing_budget)} if listing_budget is not None else {}))
     cmd = ["claude", "-p", prompt["text"], "--model", a.model, "--output-format", "json",
-           "--permission-mode", "acceptEdits", "--allowedTools", allowed,
+           "--permission-mode", "acceptEdits", "--allowedTools", allowed, "--strict-mcp-config",
            "--max-budget-usd", str(int(PER_CALL_USD)), "--session-id", str(uuid.uuid4()), "--plugin-dir", plugin_dir]
     try:
         r = subprocess.run(cmd, cwd=proj, env=env, capture_output=True, text=True, timeout=a.timeout_seconds)
@@ -166,19 +181,38 @@ def run_prompt(prompt, a, ctx):
         usage, cost, unknown, dur, subs, sha, ok = run.summed_usage(files)
         if not ok:
             status = "error"
+        if not cost and isinstance(j.get("total_cost_usd"), (int, float)):
+            cost = j["total_cost_usd"]  # the transcript gave no cost: the CLI's own total, so the cap still counts it
     elif status == "ok":
         status = "error"
+    if cost is None and isinstance(j.get("total_cost_usd"), (int, float)):
+        cost = j["total_cost_usd"]
     reply = run.redact_account(j.get("result") if isinstance(j.get("result"), str) else "", home)
     os.makedirs(os.path.join(a.out, "routes"), exist_ok=True)
     open(os.path.join(a.out, "routes", f"{a.label}-{prompt['id']}.md"), "w", encoding="utf-8").write(reply)
     version = run.sh(["claude", "--version"]).stdout.split()
-    line = {"label": a.label, "prompt_id": prompt["id"], "route": route_of(reply), "skills_loaded": run.skills_of(files),
-            "cost_usd": cost, "denials": run.denials_of([j]), "status": status, "commit": ctx["commit"],
-            "build_args": ctx["build_args"], "adapter_version": version[0] if version else "unknown",
-            "requested_model": a.model, "date": datetime.date.today().isoformat()}
+    route, route_status = parse_route(reply)
+    listed = run.listing_counts(files)[0]
+    installed = set(os.listdir(os.path.join(ctx["wb_root"], "skills")))
+    loaded = [n for n in run.skills_of(files) if n in installed]  # an account skill's name never reaches a line
+    line = {"label": a.label, "prompt_id": prompt["id"], "route": route, "route_status": route_status,
+            "skills_loaded": loaded, "listed": listed, "cost_usd": cost, "denials": run.denials_of([j]), "status": status,
+            "commit": ctx["commit"], "build_args": ctx["build_args"], "adapter_version": version[0] if version else "unknown",
+            "requested_model": a.model, "synced_skills_sha256": run.synced_hash(run.synced_skills(home)),
+            "date": datetime.date.today().isoformat()}
+    tdir = os.path.join(a.out, "transcripts")  # never committed: --out is outside every checkout
+    os.makedirs(tdir, exist_ok=True)
+    for n, f in enumerate(files):
+        shutil.move(f, os.path.join(tdir, f"{a.label}-{prompt['id']}-{n}.jsonl"))
     with open(os.path.join(a.out, "routes.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(line, sort_keys=True) + "\n")
     return line
+
+
+def nearest_existing(path):
+    while path and not os.path.isdir(path):
+        path = os.path.dirname(path)
+    return path
 
 
 def cmd_run(a):
@@ -193,8 +227,8 @@ def cmd_run(a):
         refuse("--label must match ^[a-z0-9][a-z0-9-]{0,23}$")
     if a.cap_usd <= 0 or a.timeout_seconds <= 0:
         refuse("--cap-usd and --timeout-seconds must be positive")
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        refuse("ANTHROPIC_API_KEY is set; the run uses the account's claude login, never a key")
+    if run.refused_env():
+        refuse(", ".join(run.refused_env()) + " is set; the run uses the account's claude login, in the default configuration folder")
     try:
         prompts = load_prompts(a.prompts)
     except (OSError, ValueError) as e:
@@ -220,13 +254,22 @@ def cmd_run(a):
     fw, op = os.path.realpath(a.fixed_work), os.path.realpath(a.out)
     if fw == op or fw.startswith(op + os.sep) or op.startswith(fw + os.sep):
         refuse("--fixed-work and --out must not contain one another")
-    parent = os.path.dirname(op)
-    while parent and not os.path.isdir(parent):
-        parent = os.path.dirname(parent)
-    g = run.sh(["git", "-C", parent, "rev-parse", "--show-toplevel"])
+    g = run.sh(["git", "-C", nearest_existing(op), "rev-parse", "--show-toplevel"])
     if g.returncode == 0:
         refuse(f"--out {a.out} is inside a git checkout ({g.stdout.strip()}); give a folder outside it")
+    if os.path.isdir(op) and os.listdir(op) and not (os.path.isfile(os.path.join(op, "routes.jsonl"))
+                                                     or os.path.isfile(os.path.join(op, OUT_MARKER))):
+        refuse(f"--out {a.out} is not empty and holds no routes.jsonl or {OUT_MARKER}; it is not a folder of this tool")
+    global _LOCK
+    lock = open(os.path.join(fw, run.FIXED_MARKER), "a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # held for the whole run, released by main() whatever the exit
+    except OSError:
+        lock.close()
+        refuse("another run holds the lock of --fixed-work")
+    _LOCK = lock
     os.makedirs(a.out, exist_ok=True)
+    open(os.path.join(op, OUT_MARKER), "a").close()
     path = os.path.join(a.out, "routes.jsonl")
     lines = read_lines(path)
     other = sorted({l["requested_model"] for l in lines if l.get("requested_model") not in (None, a.model)})
@@ -258,51 +301,79 @@ def cmd_run(a):
            "commit": ref_commit, "build_args": build_args}
     calls = failed = 0
     stopped = False
-    for p in todo:
-        lines = read_lines(path)
-        check_not_counted(lines, a.label, p["id"])
-        if calls >= max_calls:
-            print(f"stopped: --max-calls {max_calls} reached", file=sys.stderr)
-            stopped = True
-            break
-        if spent_usd(lines) + PER_CALL_USD > a.cap_usd:
-            print(f"stopped: spent {spent_usd(lines):.2f} USD plus {PER_CALL_USD:.0f} for one call would pass --cap-usd {a.cap_usd}",
-                  file=sys.stderr)
-            stopped = True
-            break
-        try:
-            line = run_prompt(p, a, ctx)
-        except RuntimeError as e:
-            print(f"{p['id']}: setup failed: {e}; no line appended", file=sys.stderr, flush=True)
-            sys.exit(1)
-        calls += 1
-        print(p["id"], line["status"], line["route"], flush=True)
-        if line["status"] not in COUNTED:
-            failed += 1
-    sys.exit(1 if failed else 3 if stopped else 0)
+    code = None
+    try:
+        for p in todo:
+            lines = read_lines(path)
+            check_not_counted(lines, a.label, p["id"])
+            if calls >= max_calls:
+                print(f"stopped: --max-calls {max_calls} reached", file=sys.stderr)
+                stopped = True
+                break
+            if spent_usd(lines) + PER_CALL_USD > a.cap_usd:
+                print(f"stopped: spent {spent_usd(lines):.2f} USD plus {PER_CALL_USD:.0f} for one call would pass --cap-usd {a.cap_usd}",
+                      file=sys.stderr)
+                stopped = True
+                break
+            try:
+                line = run_prompt(p, a, ctx)
+            except RuntimeError as e:
+                print(f"{p['id']}: setup failed: {e}; no line appended", file=sys.stderr, flush=True)
+                code = 1
+                break
+            calls += 1
+            print(p["id"], line["status"], line["route"], line["route_status"], flush=True)
+            if line["status"] not in COUNTED:
+                failed += 1
+    finally:
+        shutil.rmtree(os.path.join(fw, "home"), ignore_errors=True)  # the account's login files stay no longer than the run
+    sys.exit(code if code is not None else 1 if failed else 3 if stopped else 0)
 
 
-def last_routes(lines, label):
-    """{prompt id: route} of a label, the last line of each prompt winning."""
+def last_lines(lines, label):
+    """{prompt id: line} of the counted lines of a label, the last of each prompt winning."""
     out = {}
     for l in lines:
-        if l.get("label") == label and isinstance(l.get("prompt_id"), str):
-            out[l["prompt_id"]] = l.get("route")
+        if l.get("label") == label and l.get("status") in COUNTED and isinstance(l.get("prompt_id"), str):
+            out[l["prompt_id"]] = l
     return out
 
 
+def key_of(line):
+    """What a route is: its name and its status; a null route has neither."""
+    return (line.get("route"), line.get("route_status")) if line.get("route") is not None else (None, None)
+
+
 def changes(x, y, ids):
-    """The ids whose route differs between two {id: route} maps; a missing or null route differs from everything."""
-    return [i for i in ids if x.get(i) is None or y.get(i) is None or x[i] != y[i]]
+    """The ids whose (route, status) differs between two {id: line} maps."""
+    return [i for i in ids if key_of(x[i]) != key_of(y[i])]
 
 
 def compare(lines, base_labels, item):
-    maps = {l: last_routes(lines, l) for l in (*base_labels, item)}
+    b1, b2 = base_labels
+    maps = {l: last_lines(lines, l) for l in (b1, b2, item)}
     empty = [l for l, m in maps.items() if not m]
     if empty:
-        raise ValueError("no lines for the label " + ", ".join(empty))
+        raise ValueError("no counted line for the label " + ", ".join(empty))
     ids = sorted({i for m in maps.values() for i in m})
-    b1, b2 = base_labels
+    missing = {l: [i for i in ids if i not in m] for l, m in maps.items() if len(m) < len(ids)}
+    if missing:
+        raise ValueError("a label lacks a counted line: " + json.dumps(missing, sort_keys=True))
+
+    def values(label, field):
+        return {json.dumps(l.get(field), sort_keys=True) for l in maps[label].values()}
+
+    for base in (b1, b2):
+        if any(not isinstance(l.get("listed"), int) or l["listed"] <= 1 for l in maps[base].values()):
+            raise ValueError(f"the base label {base} must list more than one skill on every line (full listing)")
+    if any(l.get("listed") != 1 for l in maps[item].values()):
+        raise ValueError(f"the item label {item} must list exactly one skill on every line (short listing)")
+    versions = set().union(*(values(l, "adapter_version") for l in maps))
+    if len(versions) != 1:
+        raise ValueError("the labels ran on different CLI versions: " + ", ".join(sorted(versions)))
+    for field in ("commit", "build_args"):
+        if values(b1, field) != values(b2, field) or len(values(b1, field)) != 1:
+            raise ValueError(f"the base labels differ in {field}")
     base = changes(maps[b1], maps[b2], ids)
     item_pairs = [changes(maps[item], maps[b1], ids), changes(maps[item], maps[b2], ids)]
     mean = sum(len(c) for c in item_pairs) / 2
@@ -310,7 +381,8 @@ def compare(lines, base_labels, item):
             "base_changes": len(base), "item_changes": [len(c) for c in item_pairs],
             "keep": mean <= len(base),
             "changed": {f"{b1}~{b2}": base, f"{item}~{b1}": item_pairs[0], f"{item}~{b2}": item_pairs[1]},
-            "missing": {l: [i for i in ids if i not in m] for l, m in maps.items() if len(m) < len(ids)}}
+            "statuses": {i: {l: {"route": maps[l][i].get("route"), "route_status": maps[l][i].get("route_status"),
+                                 "status": maps[l][i]["status"]} for l in maps} for i in ids}}
 
 
 def cmd_compare(a):
@@ -332,7 +404,7 @@ def main(argv=None):
     r = sub.add_parser("run", help="one claude call per prompt, appended to <out>/routes.jsonl")
     r.add_argument("--label", required=True); r.add_argument("--plugin-ref", required=True)
     r.add_argument("--build-arg", default=None, metavar="ARGS")
-    r.add_argument("--prompts", required=True); r.add_argument("--model", default="claude-sonnet-5-5")
+    r.add_argument("--prompts", required=True); r.add_argument("--model", required=True)
     r.add_argument("--fixed-work", required=True); r.add_argument("--out", required=True)
     r.add_argument("--cap-usd", type=float, required=True)
     r.add_argument("--max-calls", type=int, default=None, help="default: the number of prompts")
@@ -340,7 +412,13 @@ def main(argv=None):
     c = sub.add_parser("compare", help="the routes of an item against two base labels")
     c.add_argument("--file", required=True); c.add_argument("--base-labels", required=True); c.add_argument("--label", required=True)
     a = ap.parse_args(argv)
-    return cmd_run(a) if a.cmd == "run" else cmd_compare(a)
+    global _LOCK
+    try:
+        return cmd_run(a) if a.cmd == "run" else cmd_compare(a)
+    finally:
+        if _LOCK is not None:
+            _LOCK.close()  # closing the file releases its flock
+            _LOCK = None
 
 
 if __name__ == "__main__":

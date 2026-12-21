@@ -26,13 +26,13 @@
  },
  {
   "id": "r06",
-  "text": "Why does the Tool shed library lose a loan record when two members borrow the same ladder at the same minute? Find the cause only; do not fix it. Which skill would take this? Do not start anything yet.",
-  "expected": "eng-root-cause"
+  "text": "Schedule a post about the Tool shed club opening for Saturday at 9, with the text and a picture, on the club's page. Which skill would take this? Do not start anything yet.",
+  "expected": "flow-social-post"
  },
  {
   "id": "r07",
-  "text": "I just joined the Tool shed library project. Explain how its code is organised: modules, entry points and data flow. Which skill would take this? Do not start anything yet.",
-  "expected": "eng-codebase-map"
+  "text": "These sources were chosen for this task: lending-policy.example.txt (the club's lending policy, version 3). What does the policy say about the late fee per day? Answer from these sources only. Which skill would take this? Do not start anything yet.",
+  "expected": "asst-answer"
  },
  {
   "id": "r08",

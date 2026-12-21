@@ -28,7 +28,7 @@ Stage 2 (PROTOCOL.md, "Stage 2"): --label (the round id becomes <label>-<arm>-<f
 build.py), --fixed-work (one folder for proj, home and tmp of every round, --jobs 1) and --order grouped|shuffled (grouped is
 the default from --stage 2). From --stage 2 the baseline commit of a round has a fixed date, in both arms.
 Environment: PILOT_REPO overrides the repository root (default: derived from this file's location). Needs the `claude`
-CLI logged in to the account; ANTHROPIC_API_KEY must not be set. Exit 0 when every cell ran with status ok or
+CLI logged in to the account; none of ENV_REFUSED (a key, a base URL, another config folder, Bedrock, Vertex) may be set, and a call inherits only ENV_KEEP and LC_*. Exit 0 when every cell ran with status ok or
 over_budget, 1 when a setup failed or a line is incomplete or error, 3 when the stop flag left cells not run.
 """
 import argparse, concurrent.futures as cf, datetime, glob, hashlib, importlib.util, json, os, random, re, shlex, shutil, subprocess, sys, tempfile, threading, time, uuid
@@ -746,27 +746,44 @@ def synced_skills(home):
     return sorted(names)
 
 
+ENV_KEEP = ("PATH", "LANG", "USER", "LOGNAME", "SHELL", "TERM")  # plus every LC_*: the only inherited variables of a call
+ENV_KEEP_PREFIXES = ("LC_",)
+ENV_REFUSED = ("CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
+               "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")  # a run that finds one of these set is refused
+
+
+def refused_env(environ=None):
+    """The names of ENV_REFUSED set in the environment (a run that finds one measures another account or route)."""
+    environ = os.environ if environ is None else environ
+    return [k for k in ENV_REFUSED if environ.get(k)]
+
+
+def child_env(home, **extra):
+    """The environment of a `claude` call: an allow-list of the caller's (ENV_KEEP and LC_*), then HOME, DISABLE_AUTOUPDATER=1
+    and `extra` (the variables the runner sets on purpose). Nothing else is inherited: no CLAUDE_* or ANTHROPIC_* variable, no key."""
+    env = {k: v for k, v in os.environ.items() if k in ENV_KEEP or k.startswith(ENV_KEEP_PREFIXES)}
+    env.update(HOME=home, DISABLE_AUTOUPDATER="1")
+    env.update({k: v for k, v in extra.items() if v is not None})
+    return env
+
+
 def claude(args, work, home, arm, log):
-    env = dict(os.environ, HOME=home)
+    extra = {}
     if LISTING_BUDGET is not None:  # both arms, every round: the same listing of the environment's skills (L2)
-        env[BUDGET_VAR] = str(LISTING_BUDGET)
+        extra[BUDGET_VAR] = str(LISTING_BUDGET)
     if arm == "E":  # the block's rule 10 reads WORKBENCH_ROOT; the plugin comes with --plugin-dir
-        env["WORKBENCH_ROOT"] = WB_ROOT
-    else:  # arm A: the variable is unset, as in the baseline
-        env.pop("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", None)
+        extra["WORKBENCH_ROOT"] = WB_ROOT
     if args.get("tmpdir"):
-        env["TMPDIR"] = args["tmpdir"]
+        extra["TMPDIR"] = args["tmpdir"]
     if args.get("call_no") is not None:  # the stand-in scripts log it (stubs.py)
-        env["OUTBOX_CALL"] = str(args["call_no"])
-    if args.get("env_drop"):  # f8 to f10: no credential reaches the session (fixtures-nc-spec.md, 2.6)
-        env = module("eff_judge", JUDGE).clean_env(env)
+        extra["OUTBOX_CALL"] = str(args["call_no"])
+    env = child_env(home, **extra)  # f8 to f10 get no credential either: the allow-list leaves none (fixtures-nc-spec.md, 2.6)
     cmd = ["claude", "-p", args["prompt"], "--model", MODEL, "--output-format", "json",
            "--permission-mode", "acceptEdits", "--allowedTools", args.get("allowed", ALLOWED),
            "--max-budget-usd", args.get("budget", BUDGET)]
     if args.get("disallowed"):
         cmd += ["--disallowedTools", args["disallowed"]]
-    if args.get("strict_mcp"):
-        cmd += ["--strict-mcp-config"]
+    cmd += ["--strict-mcp-config"]  # no MCP server of the account or the folder, in every fixture
     cmd += ["--resume", args["uuid"]] if args.get("resume") else ["--session-id", args["uuid"]]
     if arm == "E":
         cmd += ["--plugin-dir", PLUGIN_DIR]
@@ -1350,8 +1367,8 @@ def main():
         if fw == op or fw.startswith(op + os.sep) or op.startswith(fw + os.sep):
             refuse("--fixed-work and --out must not contain one another")
     order = a.order or ("grouped" if a.stage >= 2 else "shuffled")
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        refuse("ANTHROPIC_API_KEY is set; the run uses the account's claude login, never a key")
+    if refused_env():
+        refuse(", ".join(refused_env()) + " is set; the run uses the account's claude login, in the default configuration folder")
     spec = importlib.util.spec_from_file_location("eff_pilot_usage", USAGE)
     usage_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(usage_mod)
