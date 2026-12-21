@@ -11,7 +11,7 @@
 
 import { createBuildingWorld, createScreen } from "../../screens/building_view.js";
 import { agentLook, roomHash } from "../world.js";
-import { paintDress } from "../dress.js";
+import { paintPlan } from "../dress.js";
 import { agentHash } from "../routes.js";
 import { buildingOf } from "../models/building.js";
 
@@ -142,7 +142,7 @@ export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
   const world = worldHandlers(() => ctx);
-  const backdrop = (/** @type {import("../../screens/frame.js").Layout} */ layout) => createBuildingWorld({ layout, paint: paintDress, handlers: world }).el;
+  const backdrop = (/** @type {import("../../screens/frame.js").Layout} */ layout) => createBuildingWorld({ layout, paint: paintPlan, handlers: world }).el;
   const handlers = { ...first.handlers, onRetry: () => ctx.reload(), world };
   const screen = createScreen({ layout: "desk", backdrop, handlers, agentLook: first.agentLook || agentLook });
   const held = createProjectReads();

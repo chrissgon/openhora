@@ -7,19 +7,18 @@
 // order and the shared break room, in that order (the twin list's); each room with its agents and an amber dot while a decision of it waits; one figure
 // per agent, in its area's room, with its state (activity REQ-42's precedence, the chrome's `agentStates`), its open decisions and its look.
 //
-// Grounding (D-4): the art the port holds is the outside of the building and its lower row only (the break room and one area room, which the art draws as
-// Marketing). So the area room of `marketing`, or else the first area, stands in the art's area room and the break room in its own; every other room has
-// no tab on the art and is named in the caption "building art not exported yet" over the floors above, as the screens page draws it. A figure is drawn
-// only where the art holds its place: at a desk or the board of the art's area room, and an idle agent of any area in the break room (REQ-59); the others
-// stay in the twin list. The world is this default whatever the stored layout (G-27, REQ-35, REQ-83) holds: the port draws the art's fixed rooms. Its
-// dress is the clock's (G-6, `dressOf`): the holiday of the project's language on the runtime's date, or none while the clock or the configuration is
-// not read (no season: the clock's zone gives no hemisphere the page can tell). A working figure carries its newest step (the doing-now read, G-24).
+// The building is the plan's (office/building/plan.js `planBuilding`): the interior of Habblaud's port, one room per area in the configuration's order, each
+// with a desk per parallel slot of its agents (up to four, in one row), inside the outside of the art (office/art/decor/scenes.js). Every room has its tab at its
+// place in the picture. A figure is drawn at its room's desk (working, queued, held, off), at the board (waiting) or, when idle, in the break room (REQ-59);
+// past `MAX_FIGURES` drawn figures the rest keep their twin entries only, and `notDrawn` says how many. The world is this plan whatever the stored layout (G-27,
+// REQ-35, REQ-83) holds. Its dress is the clock's (G-6, `dressOf`): the holiday of the project's language on the runtime's date, or none while the clock or the
+// configuration is not read (no season: the clock's zone gives no hemisphere the page can tell). A working figure carries its newest step (the doing-now read, G-24).
 
 import { PLANNING, RECEPTION, agentStates, areasOf, isAccepted, newestSteps, shownName } from "./models/chrome.js";
 import { dressOn } from "../blocks/world-dress-date.js";
 import { OBJECT_RULES, controlHash, objectHash } from "./routes.js";
 import { lookFor } from "../office/look.js";
-import { outside } from "../office/art/decor/scenes.js";
+import { planBuilding } from "../office/building/plan.js";
 
 /**
  * @typedef {import("../screens/building_view.js").BuildingWorld} BuildingWorld
@@ -30,13 +29,15 @@ import { outside } from "../office/art/decor/scenes.js";
  * @typedef {import("../screens/building_view.js").Point} Point
  * @typedef {import("../screens/building_view.js").WorldRoom} WorldRoom
  * @typedef {import("../screens/building_view.js").WorldFigure} WorldFigure
- * @typedef {import("../screens/building_view.js").WorldNote} WorldNote
  * @typedef {import("../blocks/world-labels.js").BubbleSetting} BubbleSetting
  * @typedef {import("../blocks/world-labels.js").WorldState} WorldState
  * @typedef {import("../office/art/character/appearance.js").Appearance} Appearance
  * @typedef {import("./models/chrome.js").ProjectEntry} ProjectEntry
  * @typedef {import("./models/chrome.js").ProjectReads} ProjectReads
  * @typedef {import("./models/chrome.js").AgentRow} AgentRow
+ * @typedef {import("../office/building/plan.js").Plan} Plan
+ * @typedef {import("../office/building/plan.js").PlanRoom} PlanRoom
+ * @typedef {import("../office/building/types.js").SpotDef} SpotDef
  */
 
 /** The ids of the rooms that are not a board: none passes the board route's rule, so no area key can take one (REQ-4: each opens its own panel or nothing). */
@@ -45,40 +46,25 @@ export const ROOM_IDS = Object.freeze({ archive: "place:archive", control: "plac
 /** The rooms' names as the tabs and the twin list show them (REQ-4). */
 export const ROOM_NAMES = Object.freeze({ archive: "Archive", control: "Control room", breakRoom: "Break room" });
 
-/** The scale of the art and its camera for each layout: the screens' default frames (s3-c, s3-p), the break room's tab where the boards draw it. */
+/** The building's top left corner in the picture (the outside's west and north margins, `OUT_MARGIN`): the plan's points add it. */
+export const ORIGIN = Object.freeze({ x: 320, y: 256 });
+
+/** The scale of the art and its camera for each layout: the screens' default frames (s3-c, s3-p), a constant until the camera pans and fits (WP-7). */
 export const SCALE = 2;
 /** @type {Camera} */
-export const CAMERA = Object.freeze({ desk: Object.freeze({ x: -234, y: 338 }), phone: Object.freeze({ x: -1110, y: 324 }) });
-
-/**
- * The art's geometry, in art pixels (scenes.js `building`): the break room from x 310 and the area room from x 670, their top edges at y 0; the area room's
- * desks at x 700 to 910 (every 70) on the rows y 60 and 160; the break room's table round (480, 170) and its counter along y 20 to 44. A figure's point is
- * its top left corner (the figure is 24 by 34, its feet at row 31).
- */
-const ART = Object.freeze({
-  breakRoom: { x: 310, y: 0 },
-  areaRoom: { x: 670, y: 0 },
-  /** The desks' seats: a seated figure facing the desk, its back to the room. */
-  seats: [700, 770, 840, 910].flatMap((x) => [60, 160].map((y) => ({ x: x + 4, y: y + 8 }))).sort((a, b) => a.y - b.y || a.x - b.x),
-  /** Beside the board on the top wall, and left of the lower desks' row: where a waiting agent raises its hand. */
-  board: [{ x: 672, y: 36 }, { x: 672, y: 136 }],
-  /** Round the break room's table and along its counter: where an idle agent stands. */
-  idle: [{ x: 420, y: 150 }, { x: 516, y: 150 }, { x: 468, y: 196 }, { x: 440, y: 104 }, { x: 496, y: 104 }, { x: 360, y: 52 }, { x: 560, y: 52 },
-    { x: 360, y: 200 }],
-  /** The floors above the lower row: the caption of the rooms the art lacks. */
-  above: { at: { x: 310, y: -200 }, size: { w: 690, h: 184 } },
-  /** The empty state's dashed markers: the art's area room and two places on the floors above. */
-  markers: [{ x: 720, y: 60 }, { x: 440, y: -120 }, { x: 640, y: -120 }],
+export const CAMERA = Object.freeze({
+  desk: Object.freeze({ x: -(ORIGIN.x - 24) * SCALE, y: -(ORIGIN.y - 48) * SCALE }),
+  phone: Object.freeze({ x: -(ORIGIN.x + 256 - 24) * SCALE, y: -(ORIGIN.y - 48) * SCALE }),
 });
 
-/** The area whose room the art draws (its stand-in is Marketing's). */
-const ART_AREA = "marketing";
+/** The most figures the picture draws (world-layout REQ-12); the others keep their twin entries. */
+export const MAX_FIGURES = 24;
 
-/** The words of the captions where the art the port lacks would stand. */
-export const WORLD_NOTES = Object.freeze({
-  missing: "building art not exported yet",
-  empty: "The building with no area rooms: art not exported yet; the building shown is the full one",
-});
+/** The figure's anchor in its picture, in art pixels (`office/art/character/render.js`): a spot is where its feet stand. */
+const CHAR_AX = 12;
+const CHAR_AY = 31;
+/** The empty state's dashed marker is 24 art pixels high (48 CSS pixels at scale 2): its bottom edge stands on the desk's spot. */
+const MARKER_H = 24;
 
 /** @template T @param {T[] | null | undefined} list @returns {T[]} */
 const listOf = (list) => (Array.isArray(list) ? list : []);
@@ -93,23 +79,6 @@ export function agentLook(agent) {
   const key = String(agent || "").toLowerCase();
   if (!key || key === PLANNING || key === RECEPTION.key) return undefined;
   return lookFor(key);
-}
-
-/** @type {Map<string, Pixels>} */
-const painted = new Map();
-
-/**
- * The outside of the building, plain (no dress) or dressed for a date, painted once for the page and kept.
- * @type {BuildingPainter}
- */
-export function paintBuilding(dress) {
-  const key = dress || "plain";
-  let pixels = painted.get(key);
-  if (!pixels) {
-    pixels = /** @type {Pixels} */ (outside(/** @type {import("../office/art/decor/scenes.js").DressDate | null} */ (dress || null)));
-    painted.set(key, pixels);
-  }
-  return pixels;
 }
 
 /**
@@ -147,36 +116,48 @@ function series(words) {
 }
 
 /**
- * Where the art draws a figure, or nothing. An agent of the art's area room has its own home desk, by its place in the room's list (`home`, null past the
- * art's last desk): it types there while it works, waits its turn there while it is queued or held, sits there while it is off or not accepted, and raises
- * its hand there when it waits for the person and the board has no place left; an agent that waits for the person stands at the board while the board has a
- * place. An idle agent, of any room, stands in the break room (not a home: the walk back and forth is WP-3's). A state with no desk to draw it at is drawn
- * nowhere (the twin list holds it).
- * @param {WorldState} state @param {boolean} inArt the agent is of the art's area room
- * @param {Point | null} home the agent's own desk, or null
- * @param {{ board: number, idle: number }} taken the board and break room places already given, counted in place
- * @returns {WorldFigure["drawn"] | undefined}
+ * The point a figure's top left corner takes for a spot of the plan.
+ * @param {{ x: number, y: number }} spot
+ * @returns {Point}
  */
-function placeOf(state, inArt, home, taken) {
-  if (state === "idle") {
-    const at = ART.idle[taken.idle];
-    if (!at) return undefined;
-    taken.idle += 1;
-    return { pose: "stand", dir: taken.idle % 2 ? "down" : "left", at };
-  }
-  if (!inArt) return undefined;
+const pointOf = (spot) => ({ x: ORIGIN.x + spot.x - CHAR_AX, y: ORIGIN.y + spot.y - CHAR_AY });
+
+/**
+ * Where the plan draws a figure, or nothing. An agent of an area room has its own home desk (`home`, by its place in the room's list; null past the room's last
+ * desk): it types there while it works, waits its turn there while it is queued or held, sits there while it is off or not accepted, and raises its hand there
+ * when it waits for the person and the board has no place left; an agent that waits for the person stands at its room's board while the board is free. An idle
+ * agent, of any room, stands at the next free spot of the break room (not a home: the walk back and forth is WP-3's). A state with no spot to draw it at is drawn
+ * nowhere (the twin list holds it).
+ * @param {WorldState} state
+ * @param {SpotDef | null} home the agent's own desk of its room, or null
+ * @param {SpotDef | null} board the room's board, or null when another agent has it
+ * @param {SpotDef | null} idle the next free spot of the break room, or null
+ * @returns {{ drawn: WorldFigure["drawn"] | undefined, board: boolean, idle: boolean }} the figure's place, and which shared spot it took
+ */
+function placeOf(state, home, board, idle) {
+  const none = { drawn: undefined, board: false, idle: false };
+  if (state === "idle") return idle ? { drawn: { pose: "stand", dir: idle.dir, at: pointOf(idle) }, board: false, idle: true } : none;
   if (state === "waiting") {
-    const at = ART.board[taken.board];
-    if (at) {
-      taken.board += 1;
-      return { pose: "raise_hand", dir: "down", at };
-    }
-    return home ? { pose: "raise_hand", dir: "up", at: home } : undefined;
+    if (board) return { drawn: { pose: "raise_hand", dir: "up", at: pointOf(board) }, board: true, idle: false };
+    return home ? { drawn: { pose: "raise_hand", dir: home.dir, seated: true, at: pointOf(home) }, board: false, idle: false } : none;
   }
-  if (!home) return undefined;
-  if (state === "working") return { pose: "type", dir: "up", at: home };
-  if (state === "queued" || state === "held") return { pose: "wait", dir: "up", at: home };
-  return { pose: "sit", dir: "up", seated: true, at: home };
+  if (!home) return none;
+  const at = pointOf(home);
+  if (state === "working") return { drawn: { pose: "type", dir: home.dir, seated: true, at }, board: false, idle: false };
+  if (state === "queued" || state === "held") return { drawn: { pose: "wait", dir: home.dir, seated: true, at }, board: false, idle: false };
+  return { drawn: { pose: "sit", dir: home.dir, seated: true, at }, board: false, idle: false };
+}
+
+/**
+ * The desks an area room has (world-layout REQ-12): one per parallel slot, the most of its agents' `max_parallel` (read as a number, 1 when absent), from 1 to 4;
+ * none for a room with no agent (the room is drawn dark).
+ * @param {{ agents: AgentRow[] }} room
+ * @returns {number}
+ */
+function deskCount(room) {
+  if (!room.agents.length) return 0;
+  const most = Math.max(...room.agents.map((a) => (typeof a.max_parallel === "number" && Number.isFinite(a.max_parallel) ? a.max_parallel : 1)));
+  return Math.min(4, Math.max(1, Math.floor(most)));
 }
 
 /**
@@ -196,17 +177,23 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
   const steps = newestSteps(reads);
   const reception = rooms.find((room) => room.reception);
   const areas = rooms.filter((room) => !room.reception);
-  const inArt = areas.find((room) => room.key === ART_AREA) || areas[0] || null;
+  if (new Set(areas.map((room) => room.key)).size !== areas.length) throw new Error("two areas share a key: a room's id is `area:<key>`");
+  const plan = planBuilding(areas.map((room) => ({ key: room.key, desks: deskCount(room) })));
+  /** @param {PlanRoom["role"]} role @returns {PlanRoom} */
+  const roleRoom = (role) => /** @type {PlanRoom} */ (plan.rooms.find((room) => room.role === role));
+  /** @param {PlanRoom} room @returns {Point} */
+  const placeOfRoom = (room) => ({ x: ORIGIN.x + room.px.x, y: ORIGIN.y + room.px.y });
 
   /** @type {WorldRoom[]} */
   const worldRooms = [];
   /** @type {WorldFigure[]} */
   const figures = [];
-  const taken = { board: 0, idle: 0 };
-  /** @param {{ key: string, name: string, agents: AgentRow[] }} room @param {string} id @param {Point | null} at */
-  const addRoom = (room, id, at) => {
+  const taken = { idle: 0, drawn: 0, notDrawn: 0 };
+  /** @param {{ key: string, name: string, agents: AgentRow[] }} room @param {string} id @param {PlanRoom} planRoom */
+  const addRoom = (room, id, planRoom) => {
     let waiting = false;
-    for (const agent of room.agents) {
+    let boardTaken = false;
+    room.agents.forEach((agent, index) => {
       const state = /** @type {WorldState} */ (states.get(agent.name) || "idle");
       const count = decisionsOf(agent.name);
       if (count > 0) waiting = true;
@@ -214,37 +201,46 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
       /** @type {WorldFigure} */
       const figure = { id: agent.name, name: shownName(agent.name), state, room: room.name, decisions: count, look: agentLook(agent.name) || null,
         step: step ? { kind: step.word, target: step.target || null } : null };
-      const home = room === inArt ? ART.seats[room.agents.indexOf(agent)] || null : null;
-      const drawn = figure.look ? placeOf(state, room === inArt, home, taken) : undefined;
-      if (drawn) figure.drawn = drawn;
+      if (figure.look) {
+        const place = placeOf(state, planRoom.role === "area" ? planRoom.desks[index] || null : null, planRoom.role === "area" && !boardTaken ? planRoom.board : null,
+          plan.idle[taken.idle] || null);
+        if (place.drawn) {
+          if (taken.drawn >= MAX_FIGURES) taken.notDrawn += 1;
+          else {
+            taken.drawn += 1;
+            if (place.board) boardTaken = true;
+            if (place.idle) taken.idle += 1;
+            figure.drawn = place.drawn;
+          }
+        }
+      }
       figures.push(figure);
-    }
+    });
     /** @type {WorldRoom} */
-    const made = { id, name: room.name, agents: room.agents.length, at };
+    const made = { id, name: room.name, agents: room.agents.length, at: placeOfRoom(planRoom) };
     if (waiting) made.waiting = true;
     if (!OBJECT_RULES.board(id) && id !== ROOM_IDS.archive && id !== ROOM_IDS.control) made.opens = false;
     worldRooms.push(made);
   };
 
-  addRoom(reception || { key: RECEPTION.key, name: RECEPTION.name, agents: [] }, RECEPTION.key, null);
-  addRoom({ key: ROOM_IDS.archive, name: ROOM_NAMES.archive, agents: [] }, ROOM_IDS.archive, null);
-  addRoom({ key: ROOM_IDS.control, name: ROOM_NAMES.control, agents: [] }, ROOM_IDS.control, null);
-  for (const area of areas) addRoom(area, area.key, area === inArt ? ART.areaRoom : null);
-  addRoom({ key: ROOM_IDS.breakRoom, name: ROOM_NAMES.breakRoom, agents: [] }, ROOM_IDS.breakRoom, ART.breakRoom);
+  addRoom(reception || { key: RECEPTION.key, name: RECEPTION.name, agents: [] }, RECEPTION.key, roleRoom("reception"));
+  addRoom({ key: ROOM_IDS.archive, name: ROOM_NAMES.archive, agents: [] }, ROOM_IDS.archive, roleRoom("archive"));
+  addRoom({ key: ROOM_IDS.control, name: ROOM_NAMES.control, agents: [] }, ROOM_IDS.control, roleRoom("control"));
+  for (const area of areas) {
+    addRoom(area, area.key, /** @type {PlanRoom} */ (plan.rooms.find((room) => room.role === "area" && room.key === area.key)));
+  }
+  addRoom({ key: ROOM_IDS.breakRoom, name: ROOM_NAMES.breakRoom, agents: [] }, ROOM_IDS.breakRoom, roleRoom("break"));
   // the idle figures were placed in the break room as their rooms came; the twin list keeps each in its own room
 
   const project = entry.name || entry.id;
   /** @type {BuildingWorld} */
-  const world = { project, dress, scale: SCALE, camera: CAMERA, rooms: worldRooms, figures, setting };
+  const world = { project, dress, scale: SCALE, camera: CAMERA, rooms: worldRooms, figures, setting, plan };
+  if (taken.notDrawn > 0) world.notDrawn = taken.notDrawn;
   if (!areas.length) {
-    world.notes = [{ text: WORLD_NOTES.empty, ...ART.above }];
-    world.markers = ART.markers.map((p) => ({ ...p }));
-    return world;
+    world.markers = plan.rooms.filter((room) => room.marker).map((room) => {
+      const m = /** @type {{ x: number, y: number }} */ (room.marker);
+      return { x: ORIGIN.x + m.x - CHAR_AX, y: ORIGIN.y + m.y - MARKER_H };
+    });
   }
-  const lacking = worldRooms.filter((room) => !room.at).map((room) => {
-    const names = figures.filter((f) => f.room === room.name && room.id !== RECEPTION.key).map((f) => f.name);
-    return names.length ? `${room.name} (${series(names)})` : room.name;
-  });
-  world.notes = [{ text: `${series(lacking)}: ${WORLD_NOTES.missing}`, ...ART.above }];
   return world;
 }
