@@ -25,8 +25,8 @@ import { settingsTab } from "./agent-settings.js";
  *   & { onClose: () => void, onFollow: () => void, onPause: () => void, onResume: () => void, onTab: (tab: string) => void, onSend: (text: string) => void, id?: string }} DrawerHandlers
  */
 
-/** The reception's head links, one per line, each with its icon (agents REQ-87): [word, icon, href kind]. */
-export const RECEPTION_LINKS = Object.freeze([["Team", "users", "team"], ["Setup guide", "book-open", "guide"], ["Messages between agents", "message-square", "audit"]]);
+/** The reception's head links, on one line (wrapping whole), each with its icon (agents REQ-87): [word, icon, href kind, full name]. */
+export const RECEPTION_LINKS = Object.freeze([["Team", "users", "team", "Team"], ["Setup guide", "book-open", "guide", "Setup guide"], ["Messages", "message-square", "audit", "Messages between agents"]]);
 
 /**
  * The note of an agent that is not in the configuration (agents EDGE-5): its open decisions still count in "waiting for you". No pronoun: the board's
@@ -130,8 +130,8 @@ export function createAgentDrawer(handlers) {
       pause.replaceChildren(icon(stopped ? "play" : "pause", 16), h("span", { text: stopped ? "Resume" : "Pause" }));
       rows.push(h("div", { class: "wb-blk-agd-bar" }, follow, pause));
       if (agent.reception) {
-        rows.push(h("div", { class: "wb-blk-agd-links", role: "group", "aria-label": "Reception links" },
-          ...RECEPTION_LINKS.map(([word, glyph, kind]) => h("a", { class: "pui-btn pui-link pui-theme wb-blk-agd-link", href: href(kind, agent.name) }, icon(glyph, 16), h("span", { text: word })))));
+        rows.push(h("div", { class: "wb-blk-agd-links wb-blk-agd-links-row", role: "group", "aria-label": "Reception links" },
+          ...RECEPTION_LINKS.map(([word, glyph, kind, full]) => h("a", { class: "pui-btn pui-link pui-theme wb-blk-agd-link", href: href(kind, agent.name), "aria-label": full, title: full }, icon(glyph, 16), h("span", { text: word })))));
       }
     }
     syncChildren(head, rows);
