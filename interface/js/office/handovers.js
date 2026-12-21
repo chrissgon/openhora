@@ -13,7 +13,7 @@ export const SENDER_QUEUE = 3;
 export const MAX_WALKING = 4;
 /** Hand-overs waiting in all. */
 export const ALL_WAITING = 8;
-/** An offer not started this long after the first frame that saw it is dropped, so a late walk does not trail its feed line. */
+/** An offer is dropped after waiting this long with its sender free to start (at rest, on no trip); time the sender is busy does not count, so a late walk does not trail its feed line but a long walk to the desk does not lose it. */
 export const OFFER_TTL_MS = 10000;
 
 /** @typedef {{ id: number, from: string, to: string, carrying: "envelope" | "box" }} Handover */

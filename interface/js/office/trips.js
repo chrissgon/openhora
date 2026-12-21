@@ -10,7 +10,7 @@
 /** @typedef {"envelope" | "box"} Item */
 /** @typedef {{ key: string, to: string, carrying: Item }} Offer */
 /** @typedef {{ phase: "out" | "dwell" | "back", key: string, to: string, cast: Point, until: number, face: Dir }} Trip */
-/** @typedef {{ queue: (Offer & { at: number | null })[], trip: Trip | null }} Entry */
+/** @typedef {{ queue: (Offer & { age: number | null })[], trip: Trip | null, prev: number | null, prevFree: boolean }} Entry */
 
 /**
  * The direction from `from` toward `to`, by the larger axis.
@@ -56,8 +56,8 @@ export function createTrips(options) {
       if (entry.queue.length >= queueCap) return false;
     }
     if (waiting() >= waitingCap) return false;
-    const target = entry || { queue: [], trip: null };
-    target.queue.push({ ...offer, at: null });
+    const target = entry || { queue: [], trip: null, prev: null, prevFree: false };
+    target.queue.push({ ...offer, age: null });
     if (!entry) walkers.set(walker, target);
     return true;
   }
@@ -105,8 +105,12 @@ export function createTrips(options) {
         walkers.delete(id);
         continue;
       }
-      for (const q of entry.queue) if (q.at === null) q.at = now;
-      entry.queue = entry.queue.filter((q) => now - /** @type {number} */ (q.at) <= ttlMs);
+      // an offer ages only over the time its walker was free to start (at rest, on no trip): a walker busy walking, or on a trip, keeps its offers fresh
+      const dt = entry.prev === null || !entry.prevFree ? 0 : now - entry.prev;
+      for (const q of entry.queue) q.age = q.age === null ? 0 : q.age + dt;
+      entry.queue = entry.queue.filter((q) => /** @type {number} */ (q.age) <= ttlMs);
+      entry.prev = now;
+      entry.prevFree = false;
       const trip = entry.trip;
       if (trip && (actor.castAt.x !== trip.cast.x || actor.castAt.y !== trip.cast.y)) {
         // a read moved the place: the trip is over, and the stage has already sent the walker to the new one
@@ -134,9 +138,10 @@ export function createTrips(options) {
           actor.onTrip = false;
         }
       }
+      entry.prevFree = !entry.trip && atRest(actor);
       if (entry.trip || entry.queue.length === 0 || running >= maxRunning || !atRest(actor) || awaited.has(id)) continue;
       while (entry.queue.length) {
-        const next = /** @type {Offer & { at: number | null }} */ (entry.queue.shift());
+        const next = /** @type {Offer & { age: number | null }} */ (entry.queue.shift());
         const receiver = actors.get(next.to);
         if (!receiver) continue;
         const place = receiver.onTrip ? { ...receiver.castAt } : { ...receiver.target };

@@ -101,15 +101,30 @@ ENGINE_RUN = ENGINE + r"""
   out.later = [t.tick(actors, 10, false), t.counts(), c.onTrip];
 }
 {
-  // a stale offer is dropped
+  // an offer ages only while its sender is free to start: busy 20 s, it still starts once the sender is free
   const t = make();
   const ada = actor("ada", { x: 0, y: 0 }, { x: 50, y: 0 }), clara = actor("clara", { x: 300, y: 40 });
   const actors = map(ada, clara);
   t.offer("ada", offer("clara", "1"));
   t.tick(actors, 0, false);
-  out.beforeTtl = t.counts().waiting;
+  t.tick(actors, 20000, false);
+  out.busyKept = t.counts().waiting;
+  arrive(ada);
+  out.busyStarts = [t.tick(actors, 20001, false), ada.carrying, t.counts()];
+}
+{
+  // free but blocked by the walking cap, it expires after the window
+  const t = make();
+  const w1 = actor("w1", { x: 0, y: 0 }), w2 = actor("w2", { x: 0, y: 40 }), w3 = actor("w3", { x: 0, y: 80 });
+  const r = actor("r", { x: 300, y: 40 });
+  const actors = map(w1, w2, w3, r);
+  t.offer("w1", offer("r", "1")); t.offer("w2", offer("r", "2")); t.offer("w3", offer("r", "3"));
+  t.tick(actors, 0, false);
+  out.blockedBefore = t.counts();
+  t.tick(actors, 500, false);
+  out.blockedMid = t.counts().waiting;
   t.tick(actors, 1001, false);
-  out.afterTtl = t.counts().waiting;
+  out.blockedAfter = t.counts();
 }
 {
   // a receiver that is not drawn
@@ -162,7 +177,9 @@ def test_the_engine_waits_for_rest_caps_its_queues_and_drops_a_stale_offer(tmp_p
     assert o["counts"] == {"running": 0, "waiting": 3}
     assert o["together"][0] is True and o["together"][1] == {"running": 2, "waiting": 1} and o["together"][2] is False, "two places, two trips in the one tick: the count is live"
     assert o["later"][1] == {"running": 2, "waiting": 1} and o["later"][2] is False, "the third does not start while two run"
-    assert o["beforeTtl"] == 1 and o["afterTtl"] == 0, "an offer first seen at 0 and still waiting at 1001 is dropped"
+    assert o["busyKept"] == 1 and o["busyStarts"][0] is True and o["busyStarts"][1] == "envelope", "a sender busy for 20 s (window 1 s) still starts once it is free"
+    assert o["blockedBefore"] == {"running": 2, "waiting": 1} and o["blockedMid"] == 1 and o["blockedAfter"] == {"running": 2, "waiting": 0}, \
+        "a free sender blocked by the walking cap for more than the window loses the offer"
     assert o["ghost"][0] is True and o["ghost"][1] == {"x": 320, "y": 40} and o["ghost"][2] == "envelope", "an offer whose receiver is not drawn is dropped, and the next one starts"
     assert o["queued"] == 1 and o["left"] == {"running": 0, "waiting": 0}, "a walker that leaves the actors loses its queue"
     assert o["stays"] == {"running": 0, "waiting": 0}
