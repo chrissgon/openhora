@@ -519,6 +519,10 @@ export function mount(first) {
     if (!shown.consent || !shown.warning) { noteRoutine(name, NO_CONSENT); return; }
     if (!ctx.can("routine-change")) { noteRoutine(name, NOT_HERE.consent); return; }
     if (!ctx.can("give-consent")) { noteRoutine(name, NOT_HERE.consentGroup); return; }   // decision D7: a consent of either kind needs the group consent
+    // an answer that came in after the preview was drawn, and is not drawn yet, may name another model: no consent for what the person did not see
+    const latest = rt.preview ? rt.preview.state().value : undefined;
+    const now = isObject(latest) && isObject(latest.approve) ? latest.approve.sha256 : null;
+    if (now !== shown.sha256) { noteRoutine(name, CHANGED); return; }
     const subtle = subtleOf();
     if (!subtle) { noteRoutine(name, NOT_HERE.hash); return; }
     const warning = shown.warning;

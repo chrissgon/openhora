@@ -110,7 +110,7 @@ export function routinesView(model, handlers) {
     kv(p.covers),
     p.warning ? note("warn", p.warning) : null,
     h("div", { class: "wb-blk-actions wb-blk-pl-btns is-wrap" },
-      button("Close", handlers.onClosePreview), button("Give this routine's consent", call(handlers.onConsent, p.name)),
+      button("Close", handlers.onClosePreview), p.warning ? button("Give this routine's consent", call(handlers.onConsent, p.name)) : null,
       button("Approve this content", call(handlers.onApprove, p.name), { kind: "solid" }))) : null;
   return { ...base, body: [h("ul", { class: "pui-list wb-blk-pl-files" }, ...rows), preview, newRoutine] };
 }
