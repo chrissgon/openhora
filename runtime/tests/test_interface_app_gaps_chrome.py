@@ -19,6 +19,8 @@ from pathlib import Path
 from test_interface_blocks import BLOCKS_DOM, INTERFACE, NODE, needs_node
 
 JS = INTERFACE / "js"
+# The dataset's done tasks finished up to four hours before now: at noon UTC they are all of today, whatever the hour the test runs at.
+NOON = "2026-06-15T12:00:00.000Z"
 P, H, A = "3f9a1c07d2b4", "a84e6b2f0c19", "5c27d90e81fa"     # the dataset's three projects (js/mocks/content.js)
 
 HEAD = r"""
@@ -42,11 +44,12 @@ const ALL = ["agentStates", "doingNow", "platforms", "credentials", "live", "con
 """
 
 
-def run(tmp_path: Path, body: str) -> dict:
-    """Run `body` under Node over the real client with the mocks on; it fills `out`."""
+def run(tmp_path: Path, body: str, now: str | None = None) -> dict:
+    """Run `body` under Node over the real client with the mocks on; it fills `out`. `now`, an ISO time, pins the clock the mocks read."""
     (tmp_path / "fake-dom.mjs").write_text(BLOCKS_DOM, encoding="utf-8")
     script = tmp_path / "gaps.mjs"
-    script.write_text((HEAD + body + "\nconsole.log(JSON.stringify(out));\n").replace("@JS@", JS.as_uri()).replace("@FAKE@", (tmp_path / "fake-dom.mjs").as_uri()),
+    pin = f'const PINNED = Date.parse("{now}"); Date.now = () => PINNED;\n' if now else ""
+    script.write_text((pin + HEAD + body + "\nconsole.log(JSON.stringify(out));\n").replace("@JS@", JS.as_uri()).replace("@FAKE@", (tmp_path / "fake-dom.mjs").as_uri()),
                       encoding="utf-8")
     env = dict(os.environ)
     env.pop("OPENHORA_MOCKS", None)
@@ -141,7 +144,7 @@ for (const id of rooms) {{
 const yesterday = new Date(Date.parse(clock.now) - 86400000).toISOString();
 out.old = board.doneToday({{ changes: [{{ task: 1, from: "running", to: "done", at: yesterday }}] }}, clock);
 out.now = board.doneToday({{ changes: [{{ task: 1, from: "running", to: "done", at: clock.now }}] }}, clock);
-""")
+""", now=NOON)
     drawn = [i for ids in got["done"].values() if ids for i in ids]
     assert drawn, "the dataset's done tasks of today are drawn in their rooms' Done column"
     assert all(n == 0 for n in got["bare"].values() if n is not None), "no clock or history: no Done row (v1)"
