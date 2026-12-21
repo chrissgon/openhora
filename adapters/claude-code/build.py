@@ -29,11 +29,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 from select_skills import resolve  # noqa: E402
+from validate import load_yaml  # noqa: E402
 
 CORE_AGENTS = os.path.join(ROOT, "agents")
 CORE_SKILLS = os.path.join(ROOT, "skills")
 OVERRIDES = os.path.join(HERE, "overrides")
 HOOKS = os.path.join(HERE, "hooks")
+# The core states effort in three words; Claude Code's agent frontmatter takes its own level names.
+EFFORT = {"light": "low", "standard": "medium", "deep": "high"}
 
 
 def read_overrides(name):
@@ -58,8 +61,15 @@ def build_agents(out_dir, dry):
         end = content.find("\n---", 4)
         fm, body = content[4:end], content[end + 4:]
         extra = read_overrides(fn[:-3])
+        override_lines = len(extra)
+        meta = load_yaml(fm).get("metadata")
+        effort = EFFORT.get(meta.get("effort")) if isinstance(meta, dict) else None
+        if effort and not any(l.startswith("effort:") for l in extra):
+            extra = extra + [f"effort: {effort}"]
+        else:
+            effort = next((l.split(":", 1)[1].strip() for l in extra if l.startswith("effort:")), None)
         merged = fm.rstrip("\n") + ("\n" + "\n".join(extra) if extra else "") + "\n"
-        built.append({"agent": fn[:-3], "overrides": len(extra)})
+        built.append({"agent": fn[:-3], "overrides": override_lines, "effort": effort})
         if not dry:
             with open(os.path.join(out_dir, fn), "w", encoding="utf-8") as f:
                 f.write(f"---\n{merged}---{body}")

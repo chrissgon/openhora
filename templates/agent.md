@@ -2,9 +2,11 @@
 name: __NAME__
 description: >
   __ROLE__. Delegate to this agent when __WHEN__.
+# effort is light, standard or deep: how much reasoning the agent needs; the adapter maps it to its harness.
 metadata:
   skills: []
   version: "0.1.0"
+  effort: standard
 ---
 
 # __TITLE__
