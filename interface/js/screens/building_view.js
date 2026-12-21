@@ -148,6 +148,9 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   const twinBox = placeAt(h("div", { class: "wb-scr-03-twin" }, twin.el), TWIN_AT[layout].x, TWIN_AT[layout].y);
   /** @type {Map<string, Pixels>} */
   const painted = new Map();
+  /** the key painted before the current one: the two pictures kept (a dress changes at midnight, a plan with the agents) */
+  let lastKey = "";
+  let currentKey = "";
   const stage = createStage({
     ...clock,
     alive: () => /** @type {any} */ (el).isConnected !== false,
@@ -170,6 +173,11 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     const dressKey = world.dress || "plain";
     const key = `${dressKey}|${world.plan ? world.plan.key : "none"}`;
     if (!painted.has(key)) painted.set(key, paint(world.dress, world.plan));
+    if (key !== currentKey) {
+      lastKey = currentKey;
+      currentKey = key;
+      for (const k of [...painted.keys()]) if (k !== currentKey && k !== lastKey) painted.delete(k);
+    }
     const camera = world.camera[layout];
     const at = (/** @type {Point} */ p) => ({ x: camera.x + p.x * world.scale, y: camera.y + p.y * world.scale });
     const nextArtKey = `${key}@${world.scale}@${camera.x},${camera.y}`;

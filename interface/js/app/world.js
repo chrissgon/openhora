@@ -149,15 +149,15 @@ function placeOf(state, home, board, idle) {
 }
 
 /**
- * The desks an area room has (world-layout REQ-12): one per parallel slot, the most of its agents' `max_parallel` (read as a number, 1 when absent), from 1 to 4;
- * none for a room with no agent (the room is drawn dark).
+ * The desks an area room has (world-layout REQ-12): one per parallel slot, the most of its agents' `max_parallel` (read as a number, 1 when absent), and at
+ * least one per agent (a room several agents share), from 1 to 4; none for a room with no agent (the room is drawn dark). Never the sum of the `max_parallel`.
  * @param {{ agents: AgentRow[] }} room
  * @returns {number}
  */
 function deskCount(room) {
   if (!room.agents.length) return 0;
   const most = Math.max(...room.agents.map((a) => (typeof a.max_parallel === "number" && Number.isFinite(a.max_parallel) ? a.max_parallel : 1)));
-  return Math.min(4, Math.max(1, Math.floor(most)));
+  return Math.min(4, Math.max(1, Math.floor(Math.max(most, room.agents.length))));
 }
 
 /**
@@ -212,7 +212,7 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
             if (place.idle) taken.idle += 1;
             figure.drawn = place.drawn;
           }
-        }
+        } else taken.notDrawn += 1;
       }
       figures.push(figure);
     });

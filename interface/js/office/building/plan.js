@@ -122,6 +122,14 @@ export function planBuilding(areas) {
       const a = areaRoom(`area:${area.key}`, slot, area.key, area.desks);
       rooms.push(room("area", area.key, a.layout, { desks: a.desks, lit: area.desks > 0 }));
     });
+    // an odd count leaves one slot of the two rows with no area: an unlit empty room (no desk, furniture, wall item or marker), never the outside's stand-in
+    if (areas.length % 2 === 1) {
+      const slot = areas.length;
+      const a = areaRoom(`area:empty-${slot}`, slot, `empty-${slot}`, 0);
+      a.layout.furniture = [];
+      a.layout.wallItems = [];
+      rooms.push(room("area", null, a.layout, { desks: [], lit: false }));
+    }
   }
 
   const breakRoom = rooms[3].layout;

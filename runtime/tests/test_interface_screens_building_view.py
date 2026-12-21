@@ -526,3 +526,25 @@ def test_the_states_classes_are_in_the_screens_namespace_and_have_their_rules():
         assert f".{cls} " in css, f"no rule of the SCREEN-03 section reads {cls}"
     assert ".wb-scr-desk.wb-scr-03-dim > .wb-scr-world { opacity: 0.5; }" in css, "not accepted: the world last read dimmed by one class"
     assert ".wb-scr-desk.wb-scr-03-screen > .wb-scr-03-away { display: none; }" in css
+
+
+@needs_node
+def test_the_view_keeps_the_pictures_of_the_current_key_and_the_one_before_only(tmp_path):
+    out = node(tmp_path, r"""
+import "@FAKE@";
+import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { NORTHWIND_WORLD } from "@DEMO@/screen-building_view-data.js";
+let painted = 0;
+const paint = () => { painted++; return { w: 4, h: 4, data: new Uint8ClampedArray(64) }; };
+const w = createBuildingWorld({ layout: "desk", paint });
+const at = (i) => { w.set({ ...JSON.parse(JSON.stringify(NORTHWIND_WORLD)), plan: { key: "k" + i } }); return painted; };
+for (let i = 0; i < 10; i++) at(i);
+const afterTen = painted;
+at(8);
+const back = painted;
+at(0);
+console.log(JSON.stringify({ afterTen, back, again: painted }));
+""")
+    assert out["afterTen"] == 10
+    assert out["back"] == 10, "the key before the current one is kept"
+    assert out["again"] == 11, "an older key was dropped, so it is painted again"

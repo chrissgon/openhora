@@ -14,7 +14,7 @@ from test_interface_blocks import INTERFACE, needs_node, run_node
 PAINT = INTERFACE / "js" / "office" / "building" / "paint.js"
 
 # the hash (the `sum` of test_interface_dress_calendar.py) of the plain building of three areas with 1, 2 and 4 desks, recorded by WP-1d on its first green run
-PLAIN_THREE_AREAS = 1339719791
+PLAIN_THREE_AREAS = 1338219424  # WP-1e: the unused slot is an unlit empty room (it was 1339719791: the outside's grey stand-in)
 
 PREAMBLE = r"""
 import { planBuilding } from "@JS@/office/building/plan.js";
@@ -75,7 +75,7 @@ const same = (r) => { for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x 
 out.same = plan.rooms.map((r) => [r.role, same(r.px)]);
 """)
     assert [(role, same) for role, same in out["same"] if role != "area"] == [(role, True) for role, _ in out["same"] if role != "area"], "no dress outside an area room"
-    assert [same for role, same in out["same"] if role == "area"] == [False, False, False], "every area room is dressed"
+    assert [same for role, same in out["same"] if role == "area"] == [False, False, False, False], "every area room, the unused slot too, is dressed"
 
 
 @needs_node
@@ -133,7 +133,7 @@ for (let y = 0; y < whole.h; y++) for (let x = 0; x < whole.w; x++) {
 }
 out.outer = outer;
 """)
-    assert out["counts"] == [0, 0, True], "the interior where it paints, the plain grey stand-in where a slot has no room"
+    assert out["counts"] == [0, 0, False], "the interior everywhere: the unused slot is an unlit empty room (WP-1e), no grey stand-in left"
     assert out["outer"] == 0, "the outside around the building is the geometry's own"
 
 
@@ -145,3 +145,31 @@ def test_the_painter_is_type_checked_and_pure():
         assert word not in code, f"the painter is pure: `{word}`"
     imports = re.findall(r'^import\b.*?from\s+"([^"]+)"', code, re.M)
     assert all(i.startswith("../art/") or i == "./constants.js" for i in imports), imports
+
+
+@needs_node
+def test_the_unused_slot_of_an_odd_count_is_an_unlit_empty_room_not_the_outsides_stand_in(tmp_path):
+    out = run(tmp_path, """
+const plan = three();
+const empty = plan.rooms.filter((r) => r.role === "area" && r.key === null);
+const buf = paintPlan(null, plan);
+const slot = empty[0].px;
+const geo = outsideGeo(plan.w, plan.h);
+const ox = Math.round(geo.BUILDING.x), oy = Math.round(geo.BUILDING.y);
+let grey = 0;
+for (let y = slot.y; y < slot.y + slot.h; y++) for (let x = slot.x; x < slot.x + slot.w; x++) {
+  const i = ((oy + y) * buf.w + ox + x) * 4;
+  if (buf.data[i] === 140 && buf.data[i + 1] === 133 && buf.data[i + 2] === 120) grey++;
+}
+const inside = paintInterior(plan, null);
+out.count = empty.length;
+out.grey = grey;
+out.slotLum = luminance(inside, slot);
+out.litLum = luminance(inside, plan.rooms.find((r) => r.key === "engineering").px);
+out.bare = [empty[0].layout.furniture.length, empty[0].layout.wallItems.length, empty[0].desks.length, empty[0].marker, empty[0].lit];
+out.even = planBuilding([{ key: "a", desks: 1 }, { key: "b", desks: 1 }]).rooms.filter((r) => r.role === "area").length;
+""")
+    assert out["count"] == 1 and out["even"] == 2
+    assert out["bare"] == [0, 0, 0, None, False]
+    assert out["grey"] == 0, "no pixel of the plain stand-in colour in the unused slot"
+    assert out["slotLum"] < out["litLum"], "darker than a lit room"
