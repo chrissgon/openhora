@@ -23,7 +23,7 @@ import { feedAvatar } from "./feed-avatar.js";
  */
 
 /**
- * @typedef {{ items: TeamItem[], error?: "not-sent" | "too-long" | "queue-full" | null, draft?: string, canSend?: boolean }} TeamModel
+ * @typedef {{ items: TeamItem[], error?: "not-sent" | "too-long" | "queue-full" | null, draft?: string, canSend?: boolean, unavailable?: string | null }} TeamModel
  */
 
 /** The words of the channel, the boards' copy. */
@@ -105,6 +105,7 @@ export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }, {
   field.addEventListener("input", () => { sync(); grow(); if (onDraft) onDraft(String(field.value || "")); });
   send.addEventListener("click", () => { if (String(field.value || "").trim()) onSend(String(field.value)); });
   const withheld = h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-team-off", text: TEAM_WORDS.withheld });
+  const off = h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-team-off" });
   const foot = h("div", { class: "wb-blk-team-foot" });
   const body = h("div", { class: "pui-card-content wb-blk-feed-body wb-blk-team-body" });
   if (withHead) el.append(head);
@@ -129,7 +130,7 @@ export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }, {
   }
 
   /** @param {TeamModel} model */
-  function set({ items, error = null, draft, canSend = true }) {
+  function set({ items, error = null, draft, canSend = true, unavailable = null }) {
     const content = !items.length && !error
       ? h("div", { class: "wb-blk-feed-empty", role: "status" }, h("p", { text: TEAM_WORDS.empty }))
       : h("ul", { class: "pui-list wb-blk-team-chat", "aria-label": "Team channel" }, ...items.map((item) => row(item, { agentHref, agentLook })));
@@ -142,7 +143,8 @@ export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }, {
       alert = { error, node: h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: TEAM_WORDS.errors[error] })) };
     }
     const note = alert ? alert.node : null;
-    syncChildren(foot, canSend ? [...(note ? [note] : []), composer] : [withheld]);
+    if (typeof unavailable === "string") { off.textContent = unavailable; syncChildren(foot, [off]); }
+    else syncChildren(foot, canSend ? [...(note ? [note] : []), composer] : [withheld]);
     grow();
   }
   return { el, set, grow, field, send, erase };

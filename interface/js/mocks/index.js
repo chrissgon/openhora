@@ -51,9 +51,9 @@ async function fromWorld(/** @type {string} */ url, /** @type {RequestInit} */ i
 }
 
 /** @type {Answerer} */
-const WORLD = Object.freeze({ answer: fromWorld, checks: false });
+export const WORLD = Object.freeze({ answer: fromWorld, checks: false });
 /** @type {Answerer} */
-const CHECKED = Object.freeze({ answer: fromWorld, checks: true });
+export const CHECKED = Object.freeze({ answer: fromWorld, checks: true });
 
 /**
  * The mock of each function of `api.js`, by the function's name. Delete a line and that function calls the service. (Not frozen: a test deletes

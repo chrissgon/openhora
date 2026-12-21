@@ -69,15 +69,17 @@ const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "
  *   limits?: { open?: number, per_chat_per_day?: number, text_characters?: number, late_window_hours?: number } }} RemindersAnswer
  */
 
+import { routeMissing } from "./gaps.js";
+
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
- * Whether an error is a route the service does not have (404 with no sentence of its own): an older service, whose part draws NEEDS_NEWER.
+ * Whether an error is a route the service does not have (a 404 with no sentence of its own or the service's default one, or a 405 method): an older service, whose part draws NEEDS_NEWER.
  * @param {ReadError} error
  */
 export function isMissing(error) {
-  return Boolean(error && error.status === 404 && (!error.message || error.message === error.word));
+  return routeMissing(error);
 }
 
 /** Whether a read has settled: it answered (`value` is an object) or it failed (`error`). @param {unknown} value @param {ReadError} error */

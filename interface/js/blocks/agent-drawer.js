@@ -19,7 +19,7 @@ import { settingsTab } from "./agent-settings.js";
 /**
  * @typedef {{ name: string, role: string, state?: string, stopped?: boolean, reception?: boolean, inConfig?: boolean }} AgentHead
  * @typedef {{ state: "loading" | "ready", agent: AgentHead, tab?: string,
- *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null },
+ *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null, closed?: boolean },
  *   profile?: Parameters<typeof profileTab>[0], settings?: Parameters<typeof settingsTab>[0] }} DrawerModel
  * @typedef {import("./agent-now.js").NowHandlers & import("./agent-chat.js").ChatHandlers & import("./agent-profile.js").ProfileHandlers & import("./agent-settings.js").SettingsHandlers
  *   & { onClose: () => void, onFollow: () => void, onPause: () => void, onResume: () => void, onTab: (tab: string) => void, onSend: (text: string) => void, id?: string }} DrawerHandlers
@@ -175,9 +175,10 @@ export function createAgentDrawer(handlers) {
       }
       parts.push(bar, body);
       if (tab === "Chat") {
-        if (!composer || composerFor !== agent.name) { composer = createComposer({ name: agent.name, onSend }); composerFor = agent.name; }
+        const closed = Boolean(model.chat && model.chat.closed);
+        if (!closed && (!composer || composerFor !== agent.name)) { composer = createComposer({ name: agent.name, onSend }); composerFor = agent.name; }
         const lane = model.chat ? model.chat.lane : null;
-        syncChildren(foot, [...(lane ? laneLines(lane, handlers.onCopy) : []), composer.el]);   // the composer and its draft stay in place
+        syncChildren(foot, [...(lane ? laneLines(lane, handlers.onCopy) : []), ...(closed || !composer ? [] : [composer.el])]);   // the composer and its draft stay in place
         parts.push(foot);
       }
     }

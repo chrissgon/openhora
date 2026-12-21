@@ -124,6 +124,7 @@ import { PLANNING, agentStates, areaOf } from "./chrome.js";
  *   timeline?: Read<TimelineAnswer>, memories?: Read<MemoriesAnswer>, standing?: Read<StandingAnswer>, autonomy?: Read<AutonomyAnswer>,
  *   delegations?: Read<DelegationsAnswer>, holding?: Read<HoldingAnswer>, states?: Read<StatesAnswer>,
  *   memory?: DrawerMemory,
+ *   threadClosed?: boolean,
  * }} DrawerInput
  * @typedef {{ drawer: DrawerModel, consent: DrawnConsent | null, profile: DrawnProfile | null, memories: DrawnMemory[], chatMemories: number }} DrawerOutput
  */
@@ -530,10 +531,11 @@ export function profileOf(read, states, error) {
 /**
  * The Chat tab: the agent's conversation (G-32; the planning agent's is the project conversation, D-10): the person's lines and the agent's, oldest
  * first, then the lines the page could not send. A conversation read the service lacks (404) draws the one sentence.
- * @param {string} agent @param {Read<ConversationAnswer>} read @param {string[]} unsent
- * @returns {{ messages: Message[], lane: { text: string } | null }}
+ * @param {string} agent @param {Read<ConversationAnswer>} read @param {string[]} unsent @param {boolean} [closed] the thread is not open to the page (G-32): nothing is read
+ * @returns {{ messages: Message[], lane: { text: string } | null, closed?: boolean }}
  */
-export function chatOf(agent, read, unsent) {
+export function chatOf(agent, read, unsent, closed = false) {
+  if (closed) return { messages: [{ id: 0, from: "system", text: NOT_AVAILABLE }], lane: null, closed: true };
   if (!read.value && read.error && read.error.status === 404) return { messages: [{ id: 0, from: "system", text: NOT_AVAILABLE }], lane: null };
   /** @type {Message[]} */
   const messages = listOf(read.value && read.value.messages).map((m) => {
@@ -626,7 +628,7 @@ export function drawerOf(input) {
   const drawer = {
     state: "ready", agent: head, tab,
     now: { needs, now: nowData, tasks: taskRows, timeline },
-    chat: chatOf(name, input.conversation, listOf(memory.unsent)),
+    chat: chatOf(name, input.conversation, listOf(memory.unsent), input.threadClosed === true),
     profile: { profile: profiled.profile, stats: statsOf(agent), memory: memoryData },
     settings: { mode: modeOf(agent, memory.settingsError, input.standing || GONE), model: modelled.model,
       autonomy: autonomyOf(agent, input.projectName || project, input.autonomy || GONE, input.holding || GONE) },

@@ -38,7 +38,10 @@ SHAPES = json.loads((Path(__file__).parent / "fixtures" / "interface_gap_shapes.
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
-NOT_MOCKED = {"onAuthFailure", "onWrite", "tokenFile", "pollJob"}
+NOT_MOCKED = {"onAuthFailure", "onWrite", "tokenFile", "pollJob", "threadsOpen"}   # threadsOpen: not a request, whether the G-32 threads are open
+
+# The functions whose MOCKS line was deleted on purpose (going live, batch by batch: D-api's B1..B6). Empty until API-B1.
+LIVE: set = set()
 # The functions of the routes the service does not have yet: their gap, method and route (the plan's section 5 and the designs' route tables).
 GAPS = {
     "configRead": ("G-1", "GET", "/projects/{p}/config"), "standingList": ("G-2", "GET", "/projects/{p}/standing"), "clock": ("G-6", "GET", "/clock"),
@@ -151,6 +154,8 @@ globalThis.fetch = async (url, init) => {
 setToken("@TOKEN@");
 const api = await import("@JS@/api.js");
 const { MOCKS } = await import("@JS@/mocks/index.js");
+const { WORLD, CHECKED } = await import("@JS@/mocks/index.js");
+const useWorld = (...names) => { for (const n of names) MOCKS[n] = n === "versions" ? CHECKED : WORLD; };
 const TODAY = new Date().toISOString().slice(0, 10);
 const out = {};
 const take = async (call) => {
@@ -199,7 +204,8 @@ def test_every_function_but_the_token_files_read_is_mocked_by_its_own_name_with_
     assert "mocked(" not in source[source.index("export function tokenFile("):source.index("export function tokenFile(") + 400], "the token file's read is never mocked"
     entries = table_names()
     assert len(entries) == len(set(entries)), "one line per function"
-    assert sorted(entries) == sorted(mocked), set(entries) ^ set(mocked)
+    assert sorted(entries) == sorted(set(mocked) - LIVE), set(entries) ^ (set(mocked) - LIVE)
+    assert LIVE <= set(mocked), LIVE - set(mocked)
     assert set(CALLS) == set(mocked), set(CALLS) ^ set(mocked)
     # the rule is written where a maintainer looks: the top of api.js, the table, and the interface's readme
     assert "THE MOCK RULE" in source and "THE MOCK RULE" in TABLE.read_text(encoding="utf-8")
@@ -304,7 +310,7 @@ def check_shape(value, skel, where):
 def answers(tmp_path_factory):
     if NODE is None:
         pytest.skip("node is not installed")
-    lines = "\n".join(f"out[{json.dumps(name)}] = await take(() => {call});" for name, call in CALLS.items())
+    lines = "\n".join(f"out[{json.dumps(name)}] = await take(() => {call});" for name, call in CALLS.items() if name not in LIVE)
     return run_node(tmp_path_factory.mktemp("answers"), lines + "\nout.__seen = seen;")
 
 
@@ -338,7 +344,7 @@ def test_every_mock_of_a_route_the_service_has_answers_with_the_keys_of_its_fixt
 @needs_node
 def test_every_mock_of_a_route_the_service_does_not_have_answers_in_the_shape_its_design_names(answers):
     checked = []
-    for name in GAPS:
+    for name in [n for n in GAPS if n not in LIVE]:
         got = answers[name]
         if name in ("sourceVersionFile",):
             assert got["ok"] and "Starter" in got["value"]["blob"], "the original file's bytes"
@@ -349,19 +355,21 @@ def test_every_mock_of_a_route_the_service_does_not_have_answers_in_the_shape_it
         assert got["ok"], (name, got)
         check_shape(got["value"], SHAPES[name]["answer"], name)
         checked.append(name)
-    assert len(checked) == len(GAPS) - 4
+    assert len(checked) == len([n for n in GAPS if n not in LIVE]) - len({"sourceVersionFile", "memoryEdit", "memoryErase", "pairing"} - LIVE)
     # G-11 and G-12: a reminder by its recipient's reference answers in the design's shape of `remind`, the list in the design's shape of `reminders`
-    check_shape(answers["remind"]["value"], SHAPES["remind"]["answer"], "remind")
-    check_shape(answers["reminders"]["value"], SHAPES["reminders"]["answer"], "reminders")
+    if "remind" not in LIVE:
+        check_shape(answers["remind"]["value"], SHAPES["remind"]["answer"], "remind")
+    if "reminders" not in LIVE:
+        check_shape(answers["reminders"]["value"], SHAPES["reminders"]["answer"], "reminders")
 
 
 @needs_node
 def test_the_mocks_answer_from_memory_and_reach_the_service_only_for_the_token_check(answers):
     urls = [s["url"] for s in answers["__seen"]]
-    assert urls == ["/api/v1/versions"], urls
+    assert urls == ([] if "versions" in LIVE else ["/api/v1/versions"]), urls
     assert all(s["auth"] == "Bearer " + "t" * 64 for s in answers["__seen"])
     # the long-form panels' video and audio routes answer not_mocked (their panels open on the running service): the state the page draws
-    for name in ("videoCatalogue", "audioList", "mediaList", "captionsRead"):
+    for name in [n for n in ("videoCatalogue", "audioList", "mediaList", "captionsRead") if n not in LIVE]:
         assert not answers[name]["ok"] and answers[name]["status"] == 404 and answers[name]["word"] == "not_mocked", name
 
 
@@ -371,10 +379,13 @@ def test_the_mocks_answer_from_memory_and_reach_the_service_only_for_the_token_c
 @needs_node
 def test_deleting_a_mocks_line_sends_that_functions_real_request_and_only_that_one(tmp_path):
     body = []
+    PROBE = next(CALLS[n] for n in ("agents", "cancel") if n not in LIVE)
     for name, call in CALLS.items():
+        if name in LIVE:
+            continue
         body.append(f"""{{ const before = seen.length; const kept = MOCKS[{json.dumps(name)}]; delete MOCKS[{json.dumps(name)}];
   out[{json.dumps(name)}] = {{ got: await take(() => {call}), sent: seen.slice(before) }}; MOCKS[{json.dumps(name)}] = kept;
-  out[{json.dumps(name)}].other = await take(() => api.agents('{P}')); out[{json.dumps(name)}].after = seen.length - before; }}""")
+  out[{json.dumps(name)}].other = await take(() => {PROBE}); out[{json.dumps(name)}].after = seen.length - before; }}""")
     got = run_node(tmp_path, "\n".join(body))
     routes = [(r["method"], shape(r["pattern"])) for r in service.ROUTES]
     for name, entry in got.items():
