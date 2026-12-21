@@ -39,7 +39,10 @@ export const DATES = /** @type {const} */ (['christmas', 'halloween', 'carnival'
  *   lawn: O.paintLawn's kind; ground: after the building, before the beds (confetti, leaves, towel, bonfire); hedge: draws what goes before a hedge and returns
  *   the hedge (null: plain); tree: O.treeIn's word, or 'plain'; patio: after the umbrellas; afterLamps: lamp pairs, snowmen; last: over everything.
  * @typedef {{ W: number, H: number, BUILDING: Box, ENTRANCE: { x: number, w: number }, PATIO: Box, UPPER_PAVE: { y: number, h: number },
- *   LOWER_PAVE: { y: number, h: number }, OUTSIDE: typeof OUTSIDE }} OutsideGeo   the outside's geometry, which this module owns and passes to every hook that places a piece
+ *   ROAD: { y: number, h: number }, LOWER_PAVE: { y: number, h: number }, OUTSIDE: typeof OUTSIDE, stand: boolean,
+ *   at: (x: number, y: number) => { x: number, y: number } }} OutsideGeo   the outside's geometry, which this module owns and passes to every hook that places a piece.
+ *   A hook places a piece through `geo.at(x, y)` (a point of the default picture, moved to the same place beside the building, below it or east of it) or through
+ *   the lists of `geo.OUTSIDE`, never by a bare coordinate, so a dress works around a building of any width.
  * @typedef {{ kind: 'prop' | 'ceiling' | 'air', x: number, y: number, buf: PixelBuf }} RoomProp
  * @typedef {{ wall?: () => PixelBuf, window?: () => PixelBuf, lightPatch?: boolean, rug?: () => PixelBuf, plantOverlay?: () => PixelBuf | null,
  *   props?: () => RoomProp[], wash?: string | null }} RoomArt
@@ -200,6 +203,68 @@ export const OUTSIDE = Object.freeze({
 });
 
 /**
+ * The margins around a building of any size, in pixels: Habblaud's EXT_WEST 20, EXT_EAST 20, EXT_NORTH 16 and EXT_SOUTH 24 tiles of 16 px
+ * (`world/constants.ts:25-28` at `faa1a01`).
+ */
+export const OUT_MARGIN = Object.freeze({ west: 320, east: 320, north: 256, south: 384 });
+
+/**
+ * A row of pieces: x from `from` by `step` while below `limit`, skipping what `skip` says, all at one y.
+ * @param {number} from @param {number} step @param {number} limit @param {number} y @param {(x: number) => boolean} [skip]
+ */
+function row(from, step, limit, y, skip = () => false) {
+  /** @type {{x: number, y: number}[]} */
+  const out = [];
+  for (let x = from; x < limit; x += step) if (!skip(x)) out.push({ x, y });
+  return out;
+}
+
+/**
+ * The geometry of the outside around a building of `bw` by `bh` px, the pieces placed by rule. Each offset is the default picture's own, read from the
+ * constants above (the building's bottom is 292 there): front trees at y 330 = bottom + 38; hedges 296 = bottom + 4; upper pavement 384 = bottom + 92;
+ * road 408 = bottom + 116; lower pavement 456 = bottom + 164; upper lamps 372 = upper pavement - 12; lower lamps 444 = lower pavement - 12; lower trees 500 =
+ * lower pavement + 44; pines 506 = lower pavement + 50; beds 356 = upper pavement - 28 and 540 = lower pavement + 84; the patio 1030 = building's east edge + 30
+ * and 120 = bottom - 172; umbrellas 60 and 190 px along the patio, 130 down; the sign 546 = entrance + 48, 298 = bottom + 6. The entrance lies between the first
+ * two columns. `at` moves a point of the default picture: west of 1000 it follows the building's west edge, east of it the east edge, and y follows the bottom.
+ * @param {number} bw   the building's width in px
+ * @param {number} bh   the building's height in px
+ * @returns {OutsideGeo}
+ */
+export function outsideGeo(bw, bh) {
+  const bx = OUT_MARGIN.west;
+  const by = OUT_MARGIN.north;
+  const bottom = by + bh;
+  const W = bw + OUT_MARGIN.west + OUT_MARGIN.east;
+  const H = bh + OUT_MARGIN.north + OUT_MARGIN.south;
+  const ENTRANCE = { x: bx + 256 - 18, w: 36 };
+  const UPPER_PAVE = { y: bottom + 92, h: 24 };
+  const ROAD = { y: bottom + 116, h: 48 };
+  const LOWER_PAVE = { y: bottom + 164, h: 24 };
+  const PATIO = { x: bx + bw + 30, y: bottom - 172, w: 260, h: 170 };
+  const OUTSIDE = {
+    frontTrees: row(bx + 40, 140, bx + bw - 40, bottom + 38, (x) => Math.abs(x - ENTRANCE.x) < 60),
+    lowerTrees: row(60, 300, W - 60, LOWER_PAVE.y + 44),
+    pines: row(190, 300, W - 60, LOWER_PAVE.y + 50),
+    hedges: row(bx + 4, 38, bx + bw - 40, bottom + 4, (x) => x >= ENTRANCE.x - 36 && x <= ENTRANCE.x + ENTRANCE.w),
+    upperLamps: row(120, 240, W, UPPER_PAVE.y - 12),
+    lowerLamps: row(240, 240, W, LOWER_PAVE.y - 12),
+    beds: [{ x: bx + 120, y: UPPER_PAVE.y - 28 }, { x: bx + bw - 140, y: UPPER_PAVE.y - 28 }, { x: W - 164, y: LOWER_PAVE.y + 84 }],
+    umbrellas: [{ x: PATIO.x + 60, y: PATIO.y + 130 }, { x: PATIO.x + 190, y: PATIO.y + 130 }],
+    sign: { x: ENTRANCE.x + 48, y: bottom + 6 },
+  };
+  return Object.freeze({
+    W, H, BUILDING: { x: bx, y: by, w: bw, h: bh }, ENTRANCE, PATIO, UPPER_PAVE, ROAD, LOWER_PAVE, OUTSIDE, stand: false,
+    at: (/** @type {number} */ x, /** @type {number} */ y) => ({ x: x >= 1000 ? x - 1000 + bx + bw : x - 40 + bx, y: y - 292 + bottom }),
+  });
+}
+
+/** The default geometry: the 1344 by 584 picture around the stand-in building, every point as it is. */
+const DEFAULT_GEO = Object.freeze({
+  W: OUT_W, H: OUT_H, BUILDING, ENTRANCE, PATIO, UPPER_PAVE, ROAD, LOWER_PAVE, OUTSIDE, stand: true,
+  at: (/** @type {number} */ x, /** @type {number} */ y) => ({ x, y }),
+});
+
+/**
  * The building's lower row, the same on every date: toilets, the break room and Marketing, as a plain stand-in.
  * @param {PixelBuf} b
  */
@@ -242,59 +307,61 @@ export function outside(date) {
 /**
  * The outside of the building dressed with the art of a dress (null: plain). Each layer is the art's hook, or the plain picture's layer when the art has none.
  * @param {DressArt | null} art
+ * @param {OutsideGeo} [geo]   the geometry (default: the 1344 by 584 picture)
  */
-export function outsideWith(art) {
+export function outsideWith(art, geo = DEFAULT_GEO) {
   const dress = art && art.outside ? art.outside : {};
-  const GEO = Object.freeze({ W: OUT_W, H: OUT_H, BUILDING, ENTRANCE, PATIO, UPPER_PAVE, LOWER_PAVE, OUTSIDE });
-  return make(OUT_W, OUT_H, (b) => {
+  const { W, H, BUILDING: BLD, ENTRANCE: ENT, PATIO: PAT, UPPER_PAVE: UP, ROAD: RD, LOWER_PAVE: LP, OUTSIDE: OUT } = geo;
+  return make(W, H, (b) => {
     const lawn = dress.lawn || 'plain';
     // the lawn everywhere outside, then the pavements and the road
-    O.paintLawn(b, 0, 0, OUT_W, OUT_H, /** @type {any} */ (lawn));
-    if (dress.leavesUnderTrees) for (const t of [...OUTSIDE.frontTrees, ...OUTSIDE.lowerTrees]) O.scatter(b, t.x - 6, t.y + 30, 48, 22, 'leaves', 3);
-    pavement(b, 0, UPPER_PAVE.y, OUT_W, UPPER_PAVE.h, UPPER_PAVE.y + UPPER_PAVE.h - 1);
-    for (let yy = ROAD.y; yy < ROAD.y + ROAD.h; yy++) for (let xx = 0; xx < OUT_W; xx++) b.set(xx, yy, grain(xx, yy, 9) < 0.06 ? '#5a5e68' : '#4a4e58');
-    for (let xx = 8; xx < OUT_W; xx += 32) b.rect(xx, ROAD.y + 23, 16, 2, '#e9e4d6');
-    pavement(b, 0, LOWER_PAVE.y, OUT_W, LOWER_PAVE.h, LOWER_PAVE.y);
+    O.paintLawn(b, 0, 0, W, H, /** @type {any} */ (lawn));
+    if (dress.leavesUnderTrees) for (const t of [...OUT.frontTrees, ...OUT.lowerTrees]) O.scatter(b, t.x - 6, t.y + 30, 48, 22, 'leaves', 3);
+    pavement(b, 0, UP.y, W, UP.h, UP.y + UP.h - 1);
+    for (let yy = RD.y; yy < RD.y + RD.h; yy++) for (let xx = 0; xx < W; xx++) b.set(xx, yy, grain(xx, yy, 9) < 0.06 ? '#5a5e68' : '#4a4e58');
+    for (let xx = 8; xx < W; xx += 32) b.rect(xx, RD.y + 23, 16, 2, '#e9e4d6');
+    pavement(b, 0, LP.y, W, LP.h, LP.y);
     // the entrance path
-    pavement(b, ENTRANCE.x, BUILDING.y + BUILDING.h, ENTRANCE.w, UPPER_PAVE.y - BUILDING.h);
+    pavement(b, ENT.x, BLD.y + BLD.h, ENT.w, UP.y - BLD.y - BLD.h);
     // the patio: wooden boards
     const deck = ramp('#b88a5a', 0.06);
-    for (let yy = PATIO.y; yy < PATIO.y + PATIO.h; yy++) for (let xx = PATIO.x; xx < PATIO.x + PATIO.w; xx++) b.set(xx, yy, (yy - PATIO.y) % 6 === 0 ? deck.dk : grain(xx, yy, 15) < 0.04 ? deck.lt : deck.base);
-    b.rect(PATIO.x, PATIO.y + PATIO.h, PATIO.w, 3, deck.dd);
-    building(b);
+    for (let yy = PAT.y; yy < PAT.y + PAT.h; yy++) for (let xx = PAT.x; xx < PAT.x + PAT.w; xx++) b.set(xx, yy, (yy - PAT.y) % 6 === 0 ? deck.dk : grain(xx, yy, 15) < 0.04 ? deck.lt : deck.base);
+    b.rect(PAT.x, PAT.y + PAT.h, PAT.w, 3, deck.dd);
+    if (geo.stand) building(b);
+    else b.rect(BLD.x, BLD.y, BLD.w, BLD.h, '#8c8578');
     // what lies on the ground, before the trees and lamps
-    if (dress.ground) dress.ground(b, GEO);
+    if (dress.ground) dress.ground(b, geo);
     // the flower beds and the hedges
-    for (const bed of OUTSIDE.beds) b.draw(flowerBed(Boolean(dress.autumnBeds)), bed.x, bed.y);
-    OUTSIDE.hedges.forEach((hh, i) => {
+    for (const bed of OUT.beds) b.draw(flowerBed(Boolean(dress.autumnBeds)), bed.x, bed.y);
+    OUT.hedges.forEach((hh, i) => {
       const dressed = dress.hedge ? dress.hedge(b, i, hh) : null;
       b.draw(dressed || hedge(), hh.x, hh.y);
     });
-    if (dress.afterHedges) dress.afterHedges(b, GEO);
+    if (dress.afterHedges) dress.afterHedges(b, geo);
     // the trees
-    const nearest = [...OUTSIDE.frontTrees].sort((p, q) => Math.abs(p.x - ENTRANCE.x) - Math.abs(q.x - ENTRANCE.x)).slice(0, 5);
-    [...OUTSIDE.frontTrees, ...OUTSIDE.lowerTrees].forEach((t, i) => {
+    const nearest = [...OUT.frontTrees].sort((p, q) => Math.abs(p.x - ENT.x) - Math.abs(q.x - ENT.x)).slice(0, 5);
+    [...OUT.frontTrees, ...OUT.lowerTrees].forEach((t, i) => {
       const word = dress.tree ? dress.tree(i, t, nearest.includes(t)) : 'plain';
       b.draw(word === 'plain' ? roundTree() : O.treeIn(/** @type {any} */ (word)), t.x, t.y);
     });
-    for (const p of OUTSIDE.pines) b.draw((dress.pine && dress.pine()) || pine(), p.x, p.y);
+    for (const p of OUT.pines) b.draw((dress.pine && dress.pine()) || pine(), p.x, p.y);
     // snow banks along the pavements' outer edges
     if (dress.snowBanks) {
-      for (let x = 0; x < OUT_W; x += 96) {
-        b.draw(O.snowBank(), x, UPPER_PAVE.y - 16);
-        b.draw(O.snowBank(), x, LOWER_PAVE.y + LOWER_PAVE.h - 4);
+      for (let x = 0; x < W; x += 96) {
+        b.draw(O.snowBank(), x, UP.y - 16);
+        b.draw(O.snowBank(), x, LP.y + LP.h - 4);
       }
     }
     // the sign by the entrance
-    const sign = OUTSIDE.sign;
+    const sign = OUT.sign;
     b.draw((dress.sign && dress.sign()) || entranceSign(), sign.x, sign.y);
     // the umbrellas of the patio (they never move)
-    for (const u of OUTSIDE.umbrellas) patioUmbrella(b, u.x, u.y);
-    if (dress.patio) dress.patio(b, GEO);
+    for (const u of OUT.umbrellas) patioUmbrella(b, u.x, u.y);
+    if (dress.patio) dress.patio(b, geo);
     // the street lamps
-    for (const l of [...OUTSIDE.upperLamps, ...OUTSIDE.lowerLamps]) b.draw((dress.lamp && dress.lamp()) || lamp(), l.x, l.y);
-    if (dress.afterLamps) dress.afterLamps(b, GEO);
-    if (dress.last) dress.last(b, GEO);
+    for (const l of [...OUT.upperLamps, ...OUT.lowerLamps]) b.draw((dress.lamp && dress.lamp()) || lamp(), l.x, l.y);
+    if (dress.afterLamps) dress.afterLamps(b, geo);
+    if (dress.last) dress.last(b, geo);
   });
 }
 

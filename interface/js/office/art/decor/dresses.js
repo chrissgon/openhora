@@ -38,7 +38,7 @@ export const DRESSES = Object.freeze({
       sign: () => O.signWithWreath(),
       lamp: () => O.christmasLamp(),
       // four snowmen on the lawn
-      afterLamps: (b) => { for (const [x, y] of [[300, 336], [700, 340], [420, 520], [1060, 520]]) b.draw(S.snowman(), x, y); },
+      afterLamps: (b, geo) => { for (const [x, y] of [[300, 336], [700, 340], [420, 520], [1060, 520]]) { const p = geo.at(x, y); b.draw(S.snowman(), p.x, p.y); } },
     },
     room: {
       wall: () => H.christmasWallLights(0),
@@ -60,15 +60,16 @@ export const DRESSES = Object.freeze({
       // the dusk grade over the whole outside (never the inside), then its pieces in their own colours
       last: (b, geo) => {
         const { BUILDING, ENTRANCE } = geo;
-        const inside = (/** @type {number} */ xx, /** @type {number} */ yy) => xx >= BUILDING.x + 8 && xx < BUILDING.x + BUILDING.w - 8 && yy < BUILDING.h - 12;
+        const inside = (/** @type {number} */ xx, /** @type {number} */ yy) => xx >= BUILDING.x + 8 && xx < BUILDING.x + BUILDING.w - 8 && yy >= BUILDING.y && yy < BUILDING.y + BUILDING.h - 12;
         O.dusk(b, 0, 0, geo.W, geo.H, inside);
         for (const l of [...geo.OUTSIDE.upperLamps, ...geo.OUTSIDE.lowerLamps]) b.draw(O.halloweenLamp(), l.x - 5, l.y);
         for (const dy of [300, 330, 360]) {
-          b.draw(O.pathLantern(), ENTRANCE.x - 24, dy);
-          b.draw(O.pathLantern(), ENTRANCE.x + ENTRANCE.w + 1, dy);
+          const y = geo.at(0, dy).y;
+          b.draw(O.pathLantern(), ENTRANCE.x - 24, y);
+          b.draw(O.pathLantern(), ENTRANCE.x + ENTRANCE.w + 1, y);
         }
-        for (const [x, y, kind] of TOMBSTONES) b.draw(O.tombstone(kind), x, y);
-        for (const [x, y] of [[84, 318], [226, 322], [366, 316], [628, 320], [768, 318]]) b.draw(O.smallBat(), x, y);
+        for (const [x, y, kind] of TOMBSTONES) { const p = geo.at(x, y); b.draw(O.tombstone(kind), p.x, p.y); }
+        for (const [x, y] of [[84, 318], [226, 322], [366, 316], [628, 320], [768, 318]]) { const p = geo.at(x, y); b.draw(O.smallBat(), p.x, p.y); }
       },
     },
     room: {
@@ -99,7 +100,7 @@ export const DRESSES = Object.freeze({
   june: /** @type {DressArt} */ ({
     id: 'june',
     outside: {
-      ground: (b) => { b.draw(H.bonfire(0), 1145, 170); },
+      ground: (b, geo) => { const p = geo.at(1145, 170); b.draw(H.bonfire(0), p.x, p.y); },
       patio: (b, geo) => { b.draw(O.patioLine(geo.PATIO.w - 8), geo.PATIO.x + 4, geo.PATIO.y - 30); },
     },
     room: {
@@ -125,8 +126,8 @@ export const DRESSES = Object.freeze({
     id: 'summer',
     outside: {
       lawn: 'summer',
-      ground: (b) => { b.draw(O.beachTowel(), 1110, 238); },
-      afterHedges: (b) => { for (const x of [100, 260, 420, 620, 860]) b.draw(O.sunflower(), x, 312); },
+      ground: (b, geo) => { const p = geo.at(1110, 238); b.draw(O.beachTowel(), p.x, p.y); },
+      afterHedges: (b, geo) => { for (const x of [100, 260, 420, 620, 860]) { const p = geo.at(x, 312); b.draw(O.sunflower(), p.x, p.y); } },
     },
     room: {
       wall: () => S.wallTint('summer'),
