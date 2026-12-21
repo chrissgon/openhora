@@ -195,11 +195,11 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
 
   /** @type {WorldRoom[]} */
   const worldRooms = [];
-  /** The tasks of other agents that are open: what the Reception handed out (the owl's trips, WP-6). @type {{ task: string, to: string }[]} */
-  const deliveries = [];
+  /** The tasks of other agents that are open: what the Reception handed out (the owl's trips, WP-6); undefined while the status is not read. @type {{ task: string, to: string }[] | undefined} */
+  const deliveries = reads.status && Array.isArray(reads.status.requests) ? [] : undefined;
   for (const request of listOf(reads.status && reads.status.requests)) {
     for (const task of listOf(request && request.tasks)) {
-      if (task && typeof task.agent === "string" && task.agent !== PLANNING && !SETTLED.has(String(task.state))) deliveries.push({ task: String(task.id), to: task.agent });
+      if (task && typeof task.agent === "string" && task.agent !== PLANNING && !SETTLED.has(String(task.state))) /** @type {{ task: string, to: string }[]} */ (deliveries).push({ task: String(task.id), to: task.agent });
     }
   }
   /** The id of the oldest decision of the Reception (a row with no agent is the Reception's, `decisionsOf`'s rule), or null. */
@@ -224,7 +224,7 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
         figure.kind = "owl";
         figure.drawn = { pose: "sit", dir: "down", at: { x: ORIGIN.x + plan.receptionDesk.x - OWL_AX, y: ORIGIN.y + plan.receptionDesk.y - OWL_AY + PERCH_SINK } };
         figure.oldestCard = oldest ? oldest.id : null;
-        figure.deliveries = deliveries;
+        if (deliveries) figure.deliveries = deliveries;
       } else if (figure.look) {
         const place = placeOf(state, planRoom.role === "area" ? planRoom.desks[index] || null : null, planRoom.role === "area" && !boardTaken ? planRoom.board : null,
           plan.idle[taken.idle] || null);

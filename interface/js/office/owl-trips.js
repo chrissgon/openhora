@@ -15,7 +15,7 @@ export const BESIDE = Object.freeze({ x: 20, y: 7 });
 /** @typedef {{ phase: "out" | "dwell" | "back", home: import("./stage.js").Point, until: number }} Trip */
 
 /**
- * @returns {{ see: (deliveries: Delivery[]) => void, tick: (actors: Map<string, Actor>, now: number, reduced: boolean) => boolean }}
+ * @returns {{ see: (deliveries: Delivery[] | undefined) => void, tick: (actors: Map<string, Actor>, now: number, reduced: boolean) => boolean }}
  */
 export function createOwlTrips() {
   /** The task ids of the previous read: null before the first one (the page's first read shows the state, not a change). @type {Set<string> | null} */
@@ -25,8 +25,13 @@ export function createOwlTrips() {
   /** @type {Trip | null} */
   let trip = null;
 
-  /** @param {Delivery[]} deliveries */
+  /**
+   * A read with no tasks (the status failed, or came back empty) is unknown, not "no tasks": the record stays, so the next good read does not make every open
+   * task look new, and the first good read after a failed first one only seeds the record.
+   * @param {Delivery[] | undefined} deliveries
+   */
   function see(deliveries) {
+    if (!deliveries || deliveries.length === 0) return;
     const ids = new Set(deliveries.map((d) => d.task));
     if (seen) {
       for (const delivery of deliveries) {

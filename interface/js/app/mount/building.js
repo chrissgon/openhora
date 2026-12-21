@@ -143,7 +143,13 @@ export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
   const world = worldHandlers(() => ctx);
-  const backdrop = (/** @type {import("../../screens/frame.js").Layout} */ layout) => createBuildingWorld({ layout, paint: paintPlan, handlers: world }).el;
+  /** @type {{ wake: () => void }[]} the building views made: each is woken when the page has put the element in place (and when it comes back from away) */
+  const views = [];
+  const backdrop = (/** @type {import("../../screens/frame.js").Layout} */ layout) => {
+    const made = createBuildingWorld({ layout, paint: paintPlan, handlers: world });
+    views.push(made);
+    return made.el;
+  };
   const handlers = { ...first.handlers, onRetry: () => ctx.reload(), world };
   const screen = createScreen({ layout: "desk", backdrop, handlers, agentLook: first.agentLook || agentLook });
   const held = createProjectReads();
@@ -161,9 +167,12 @@ export function mount(first) {
       seasons: next.prefs.values().seasons !== false, fallbackClock: browserClock(),
     });
     const key = JSON.stringify(model);
-    if (key === drawn) return;
-    drawn = key;
-    screen.set(model);
+    if (key !== drawn) {
+      drawn = key;
+      screen.set(model);
+    }
+    // after the screen took its parts away or back: a view whose host came late, or returned from away, starts its loops again
+    for (const view of views) view.wake();
   }
 
   // disposed, the frame's listeners leave the document with it (the page builds a new frame per base)

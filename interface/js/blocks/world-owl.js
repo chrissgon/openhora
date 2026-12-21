@@ -16,10 +16,10 @@ import { paintOwl } from "../office/carried.js";
 const WING = Object.freeze({ x: 0, y: 2, w: 5, h: 11 });
 
 /**
- * @param {{ onOpen?: () => void, onWing?: () => void, paint?: Paint }} [handlers]
+ * @param {{ onOpen?: () => void, onWing?: () => void, onFocusLost?: () => void, paint?: Paint }} [handlers]
  * @returns {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void }}
  */
-export function createOwl({ onOpen = () => {}, onWing = () => {}, paint } = {}) {
+export function createOwl({ onOpen = () => {}, onWing = () => {}, onFocusLost = () => {}, paint } = {}) {
   const el = h("div", { class: "wb-blk wb-blk-wp-fig wb-blk-wp-owl", "data-agent": "planning", "aria-label": "Reception" });
   el.addEventListener("click", () => onOpen());
 
@@ -31,18 +31,20 @@ export function createOwl({ onOpen = () => {}, onWing = () => {}, paint } = {}) 
   /** The wing's button for the current model, or null: it opens the oldest decision while the owl sits with the wing raised; a walking owl has none. @type {HTMLElement | null} */
   let wing = null;
 
-  /** @param {OwlModel} model @returns {HTMLElement | null} */
+  /** The wing's button for a model: the one already there while it stays (its focus is kept), a new one, or none. @param {OwlModel} model @returns {HTMLElement | null} */
   function wingOf(model) {
     if (model.frame !== "raise" || model.pose === "walk") return null;
-    const button = h("button", { class: "wb-blk-wp-owl-wing", type: "button", "aria-label": "Open the Reception's oldest decision" });
+    const button = wing || h("button", { class: "wb-blk-wp-owl-wing", type: "button", "aria-label": "Open the Reception's oldest decision" });
+    if (!wing) {
+      button.addEventListener("click", (/** @type {Event} */ event) => {
+        event.stopPropagation();
+        onWing();
+      });
+    }
     button.style.setProperty("--wb-x", `${WING.x * model.scale}px`);
     button.style.setProperty("--wb-y", `${(WING.y + 1) * model.scale}px`);
     button.style.setProperty("--wb-w", `${WING.w * model.scale}px`);
     button.style.setProperty("--wb-h", `${WING.h * model.scale}px`);
-    button.addEventListener("click", (/** @type {Event} */ event) => {
-      event.stopPropagation();
-      onWing();
-    });
     return button;
   }
 
@@ -63,8 +65,12 @@ export function createOwl({ onOpen = () => {}, onWing = () => {}, paint } = {}) 
   function set(model) {
     current = /** @type {OwlModel} */ (model);
     frames.clear();
+    const had = wing;
+    const focused = Boolean(had && /** @type {any} */ (document).activeElement === had);
     wing = wingOf(current);
     draw(current, 0);
+    // the wing went while it held the focus: the focus goes to the caller's place, never to the page's body
+    if (focused && !wing) onFocusLost();
   }
 
   /** @param {number} frame */

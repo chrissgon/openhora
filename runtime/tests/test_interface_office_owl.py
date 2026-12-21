@@ -186,7 +186,7 @@ const run = (trips, actors, owl, from) => {
   const bruno = actor("agent", { x: 0, y: 0 }, { x: 300, y: 40 });
   actors.set("bruno", bruno);
   const trips = createOwlTrips();
-  trips.see([]);
+  trips.see([{ task: "0", to: "ada" }]);
   trips.see([1, 2, 3, 4, 5].map((n) => ({ task: String(n), to: n === 2 ? "ghost" : n === 3 ? "bruno" : "ada" })));
   out.started = run(trips, actors, owl, 0);
 }
@@ -370,3 +370,104 @@ def test_the_owl_walks_to_the_receiver_and_back_in_the_view(tmp_path):
     assert out["minDist"] < 1, "it came beside the receiver"
     assert out["backAt"] is not None and out["home"] is True and out["ended"] is None, "and back to its perch, the envelope handed over"
     assert out["reducedAtPerch"] is True, "under reduced motion the owl never walks"
+
+
+# ---- the review's fixes: wake, a failed read, the wing's focus
+
+LATE_WAKE = r"""
+import "@FAKE@";
+import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { NORTHWIND_WORLD } from "@DEMO@/screen-building_view-data.js";
+let T = 0; const frames = []; const raf = (fn) => { frames.push(fn); return frames.length; }; const caf = () => {};
+const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); };
+const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
+let attached = false;
+Object.defineProperty(w.el, "isConnected", { get: () => attached });
+w.set(clone(NORTHWIND_WORLD));
+for (let i = 0; i < 400; i++) tick(40);     // far past the bounded wait: the loops slept
+const out = { sleptBefore: w.stage.stats().running };
+attached = true;
+for (let i = 0; i < 5; i++) tick(40);
+out.stillAsleep = w.stage.stats().running;
+const before = w.stage.stats().renders;
+w.wake();
+for (let i = 0; i < 10; i++) tick(40);
+out.running = w.stage.stats().running;
+out.renders = w.stage.stats().renders - before;
+w.wake(); w.wake();
+out.twice = w.stage.stats().running;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_host_attached_after_the_wait_is_woken_by_wake(tmp_path):
+    from test_interface_screens import DEMO
+    out = run_node(tmp_path, LATE_WAKE.replace("@DEMO@", DEMO.as_uri()))
+    assert out["sleptBefore"] is False and out["stillAsleep"] is False, "after the bounded wait, nothing wakes the loops by itself"
+    assert out["running"] is True and out["renders"] > 0, "wake() starts them again"
+    assert out["twice"] is True
+
+
+TRIP_BLIP = TRIPS + r"""
+{
+  const { owl, actors } = mk();
+  const trips = createOwlTrips();
+  trips.see([{ task: "1", to: "ada" }, { task: "2", to: "ada" }]);
+  trips.see(undefined);   // the status failed
+  trips.see([]);          // or came back empty
+  trips.see([{ task: "1", to: "ada" }, { task: "2", to: "ada" }]);
+  out.afterBlip = [trips.tick(actors, 0, false), owl.carrying];
+  trips.see([{ task: "1", to: "ada" }, { task: "2", to: "ada" }, { task: "3", to: "ada" }]);
+  out.real = [trips.tick(actors, 10, false), owl.carrying];
+}
+{
+  const { owl, actors } = mk();
+  const trips = createOwlTrips();
+  trips.see(undefined);   // the first read failed
+  trips.see([{ task: "1", to: "ada" }]);
+  out.firstGood = [trips.tick(actors, 0, false), owl.carrying];
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_failed_or_empty_read_is_unknown_not_no_tasks(tmp_path):
+    out = run_node(tmp_path, TRIP_BLIP)
+    assert out["afterBlip"] == [False, None], "the good read after a blip makes no false trip"
+    assert out["real"] == [True, "envelope"], "a task that really is new still starts one"
+    assert out["firstGood"] == [False, None], "the first good read after a failed first one only seeds the record"
+
+
+FOCUS = r"""
+import "@FAKE@";
+import { createOwl } from "@JS@/blocks/world-owl.js";
+const lost = [];
+const owl = createOwl({ onFocusLost: () => lost.push("lost"), paint: () => {} });
+const button = () => owl.el.children.find((c) => c.tagName === "BUTTON") || null;
+owl.set({ frame: "raise", scale: 2 });
+const wing = button();
+wing.focus();
+owl.set({ frame: "raise", scale: 2, decisions: 2 });
+const out = { sameNode: button() === wing, focused: document.activeElement === wing, lostWhileKept: lost.length };
+owl.set({ frame: "raise", scale: 3 });
+out.sameAfterScale = button() === wing;
+owl.set({ frame: "raise", scale: 3, pose: "walk", dir: "right" });
+out.gone = button() === null;
+out.lostAfterGone = lost.length;
+owl.set({ frame: "idle", scale: 3 });
+out.notTwice = lost.length;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_wing_keeps_its_node_and_focus_and_hands_the_focus_on_when_it_goes(tmp_path):
+    out = run_node(tmp_path, FOCUS)
+    assert out["sameNode"] and out["focused"] and out["lostWhileKept"] == 0, "a model change that keeps the wing keeps its node and its focus"
+    assert out["sameAfterScale"]
+    assert out["gone"] and out["lostAfterGone"] == 1, "the wing goes while it holds the focus: the caller is told once"
+    assert out["notTwice"] == 1

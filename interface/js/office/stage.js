@@ -199,6 +199,16 @@ export function createStage(deps) {
     }
   }
 
+  /**
+   * The one that attached the host says so: the wait for it starts over and the loops start again if they slept (the bounded wait of `attaching` is only a
+   * fallback; a host attached late, or returned from away, is woken here). Cheap while the loops run.
+   */
+  function wake() {
+    attachWait = 0;
+    if (deps.alive && !deps.alive()) return;
+    if (!loop.isActive("poses") && !loop.isActive("move")) settle(deps.now());
+  }
+
   /** The camera's seam (WP-7): store the view and place every actor again. @param {View} next */
   function setView(next) {
     view = next;
@@ -214,5 +224,5 @@ export function createStage(deps) {
     actors.clear();
   }
 
-  return { sync, setView, actors, stats, dispose };
+  return { sync, setView, wake, actors, stats, dispose };
 }

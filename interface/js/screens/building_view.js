@@ -146,7 +146,8 @@ const live = new WeakMap();
  */
 export function createBuildingWorld({ layout, paint, handlers = {}, clock = browserClock() }) {
   const { onRoom = none, onAgent = none, onFollow = none, onCard = none } = handlers;
-  const el = h("div", { class: `wb-scr-03-world is-${layout}`, "data-layout": layout });
+  // tabindex -1: the owl's wing may hold the focus when it goes, and the focus then comes here (the twin list is the keyboard route to the Reception)
+  const el = h("div", { class: `wb-scr-03-world is-${layout}`, "data-layout": layout, tabindex: "-1" });
   const twin = createWorldTwin({
     onOpen: (entry) => {
       if (entry.kind === "figure") onAgent(entry.id);
@@ -186,7 +187,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     },
     makeFigure: (cast) => {
       if (cast.kind === "owl") {
-        const owl = createOwl({ onOpen: () => onAgent(cast.id), onWing: () => wing(cast.id) });
+        const owl = createOwl({ onOpen: () => onAgent(cast.id), onWing: () => wing(cast.id), onFocusLost: () => el.focus() });
         return { el: owl.el, set: owl.set, setFrame: owl.setFrame };
       }
       const made = createFigure({ onOpen: () => onAgent(cast.id), onFollow: () => onFollow(cast.id) });
@@ -270,7 +271,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     });
     const figures = stage.sync(casts);
     lastWorld = world;
-    trips.see(world.figures.find((f) => f.kind === "owl" && f.deliveries)?.deliveries || []);
+    trips.see(world.figures.find((f) => f.kind === "owl")?.deliveries);
 
     const notes = (world.notes || []).map((note) => {
       const point = at(note.at);
@@ -296,7 +297,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   }
 
   /** `stage` is the scene's actors and counts, for a test that watches a figure walk */
-  const made = { el, set, stage: { actors: stage.actors, stats: stage.stats }, dispose: () => stage.dispose() };
+  const made = { el, set, stage: { actors: stage.actors, stats: stage.stats }, wake: () => stage.wake(), dispose: () => stage.dispose() };
   live.set(el, made);
   return made;
 }
