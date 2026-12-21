@@ -82,6 +82,11 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 
 let made = 0;
 
+// The service's own rule for a routine's name: providers/store/sqlite.py:3797 `ROUTINE_NAME_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")`, checked with
+// `fullmatch` in `routine_add` (:3841). The form checks the typed name with the same pattern before it sends anything.
+const NAME_RULE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const NAME_HINT = "Lowercase words joined by hyphens, for example weekly-report.";
+
 /**
  * The form "New routine" opens: the fields of a routine, sent as typed (the service checks the flow, the schedule and the model). One element for the
  * life of the mount, so that what the person typed stays when the list is drawn again.
@@ -106,6 +111,7 @@ function newRoutineForm(onCreate) {
   let shown = "";
   const send = button("Create the routine (a draft)", async () => {
     if (busy) return;
+    if (!NAME_RULE.test(name.value.trim())) { said.replaceChildren(note("error", NAME_HINT)); return; }   // nothing is sent for a name the service would refuse
     busy = true;
     said.replaceChildren();
     const refused = await onCreate(model.routineFields({ name: name.value, flow: flow.value, every: every.value, at: at.value, weekday: weekday.value,
@@ -118,11 +124,13 @@ function newRoutineForm(onCreate) {
     }
   }, { kind: "solid" });
   const fields = h("div", {},
-    field({ label: "Name", control: name, id: id("name") }), field({ label: "Flow", control: flow, id: id("flow") }),
+    field({ label: "Name", control: name, help: NAME_HINT, id: id("name") }), field({ label: "Flow", control: flow, id: id("flow") }),
     field({ label: "Every", control: every, id: id("every") }), field({ label: "At (HH:MM)", control: at, id: id("at") }),
     field({ label: "Weekday (1 Monday to 7 Sunday)", control: weekday, id: id("weekday") }),
     field({ label: "Minutes (15 to 720, dividing 1440)", control: minutes, id: id("minutes") }),
-    field({ label: "Model (an id, auto, or empty for the project's default)", control: modelField, id: id("model") }),
+    field({ label: "Model (an id, auto, or empty for the project's default)", control: modelField, id: id("model"),
+      // the service's rule: providers/ops_routines.py `_check_providers` (a routine on auto names the providers it may use), and an empty model is the project's default
+      help: "Left empty, the routine runs on the project's default model; on auto it needs the providers it may use, named in the Providers field below. Name a model here to run on it." }),
     field({ label: "Providers for auto, separated by commas", control: providers, id: id("providers") }),
     field({ label: "Fixed arguments, name=value separated by commas", control: params, id: id("params") }),
     formButtons(send));

@@ -467,6 +467,35 @@ console.log(JSON.stringify({ opened, paused: sent("routinePause"), cancelled: se
 
 
 @needs_node
+def test_the_new_routine_form_hints_its_rules_and_sends_nothing_for_a_name_the_service_refuses(tmp_path):
+    scenario = state_of(tmp_path, "routines", allowed=["routine-approve", "routine-change", "routine-create", "routines", "flows"])
+    out = node(tmp_path, scenario, r"""
+const p = panel();
+const form = p.querySelector("details");
+const hints = textOf(form);
+const inputs = [...form.walk()].filter((n) => n.tagName === "INPUT");
+const selects = [...form.walk()].filter((n) => n.tagName === "SELECT");
+selects[0].value = "weekly-report";
+selects[1].value = "minutes";
+inputs[3].value = "30";
+const tries = [];
+for (const typed of ["Evening report", "evening report", "-evening", "evening-report"]) {
+  inputs[0].value = typed;
+  press(form, "Create the routine (a draft)");
+  await settle();
+  tries.push({ typed, sent: sent("routineCreate").length, text: textOf(panel().querySelector("details")) });
+}
+console.log(JSON.stringify({ hints, tries }));
+""")
+    assert "Lowercase words joined by hyphens, for example weekly-report." in out["hints"]
+    assert "Left empty, the routine runs on the project's default model; on auto it needs the providers it may use" in out["hints"]
+    assert [x["sent"] for x in out["tries"]] == [0, 0, 0, 1], "a name with a capital, a space or a leading hyphen sends nothing; a valid name sends once"
+    for x in out["tries"][:3]:
+        assert x["text"].count("Lowercase words joined by hyphens, for example weekly-report.") == 2, "the rule is the hint and the sentence shown"
+    assert "Created as a draft" in out["tries"][3]["text"]
+
+
+@needs_node
 def test_the_videos_are_the_kept_modules_in_the_same_panel_and_another_form_takes_its_place(tmp_path):
     out = node(tmp_path, state_of(tmp_path, "videos"), r"""
 const p = panel();
