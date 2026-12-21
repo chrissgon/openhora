@@ -4,7 +4,7 @@
 import { createWorld } from "./world.js";
 
 /** The activity driver is on unless OPENHORA_MOCK_ACTIVITY is "off" (the test session sets it; a page never can). */
-export function activityWanted() {
+function activityWanted() {
   const held = /** @type {{ OPENHORA_MOCK_ACTIVITY?: unknown, process?: { env?: Record<string, string | undefined> } }} */ (globalThis);
   if (held.OPENHORA_MOCK_ACTIVITY === "off") return false;
   return !(held.process && held.process.env && held.process.env.OPENHORA_MOCK_ACTIVITY === "off");

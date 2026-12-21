@@ -281,7 +281,7 @@ Until the service has every route the page needs, every function of `js/api.js` 
 
 Going live is batch by batch (D-api's B0..B6). `runtime/tests/test_interface_mocks.py` keeps a set `LIVE` of the functions whose line was deleted on purpose. The threads of G-32 (the team channel, each agent's own thread but the planning agent's) open only while `conversation` answers from the world or the service has G-32 (`api.threadsOpen`, the constant `THREADS`); against today's service the page reads none of them and offers no composer there.
 
-Since API-B1 every read and every route the service does not have yet goes to the service (a gap answers 404 and the page draws 'This needs a newer openhora service.'); the 61 lines left are writes, which the world refuses for a real project's id until their batch (D-api B2..B6) deletes them.
+Since API-B1 every read and every route the service does not have yet goes to the service (a gap answers 404 and the page draws 'This needs a newer openhora service.'); the 49 lines left are writes, which the world refuses for a real project's id until their batch (D-api B3..B6) deletes them. API-B2 deleted the lines of the instructions, the profiles, a source's description, a run's verdict, a reminder's forget and restore, a routine's pause and cancel, and a flow's save: those writes reach the service.
 
 ## The demo mode
 
