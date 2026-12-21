@@ -250,6 +250,10 @@ for (const r of reads) {
         _keys_match(got[key]["on"], got[key]["off"], key)
 
 
+# API-B1 deleted the `versions` line of the table: these runs put it back, since the driver plays only on the world's `/versions` answer.
+VERSIONS_MOCKED = 'const { CHECKED } = await import("@JS@/mocks/index.js"); MOCKS.versions = CHECKED;'
+
+
 def _client_script(extra_setup: str, body: str) -> str:
     return f"""
 import {{ setToken }} from "@JS@/token.js";
@@ -281,7 +285,7 @@ const d = await world.dump();
 out.mockedDriven = Object.values(d.projects).some((p) => p.gap.driven.length > 0);
 """
     script = tmp_path / "live_on.mjs"
-    script.write_text(_client_script("", body).replace("@JS@", JS.as_uri()), encoding="utf-8")
+    script.write_text(_client_script(VERSIONS_MOCKED, body).replace("@JS@", JS.as_uri()), encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k not in ("OPENHORA_MOCKS", "OPENHORA_MOCK_ACTIVITY")}
     done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=120, env=env)
     assert done.returncode == 0, done.stderr
@@ -318,7 +322,7 @@ const d = await world.dump();
 out.driven = Object.values(d.projects).some((p) => p.gap.driven.length > 0);
 """
     script = tmp_path / "switch_off.mjs"
-    script.write_text(_client_script("", body).replace("@JS@", JS.as_uri()), encoding="utf-8")
+    script.write_text(_client_script(VERSIONS_MOCKED, body).replace("@JS@", JS.as_uri()), encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k not in ("OPENHORA_MOCKS", "OPENHORA_MOCK_ACTIVITY")}
     env["OPENHORA_MOCK_ACTIVITY"] = "off"
     done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=120, env=env)
