@@ -116,7 +116,7 @@ import "@FAKE@";
 import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
 import { createReads } from "@JS@/app/reads.js";
 import * as routes from "@JS@/app/routes.js";
-import { mount, NOT_HERE, CHANGED, NO_CONSENT, CREATED } from "@MOUNT@";
+import { mount, NOT_HERE, CHANGED, NO_CONSENT, CREATED, DISCARD } from "@MOUNT@";
 import { NOT_MOCKED } from "@JS@/app/models/longform.js";
 const S = @STATE@;
 class ApiError extends Error { constructor(status, word, message, next = null) { super(message); this.name = "ApiError"; this.status = status; this.word = word; this.next = next; } }
@@ -179,6 +179,7 @@ const closeButton = (root) => buttons(root).find((b) => b.attrs["aria-label"] ==
 const rowOf = (root, name) => [...root.walk()].find((n) => n.tagName === "LI" && n.querySelector("b") && n.querySelector("b").textContent === name) || null;
 const type = (node, value) => { node.value = value; (node.listeners.input || []).forEach((fn) => fn({ target: node })); };
 const sent = (name) => calls.filter((c) => c[0] === name).map((c) => c.slice(1));
+const dialogOf = () => [...frame.el.walk()].find((n) => n.tagName === "DIALOG" && n.open) || null;
 await settle();
 """
 
@@ -347,6 +348,38 @@ console.log(JSON.stringify({ sent: sent("instructionsSet").length, error: textOf
 
 
 @needs_node
+def test_discard_asks_first_and_cancel_sends_nothing(tmp_path):
+    scenario = state_of(tmp_path, "held-files")
+    held = scenario["answers"]["attachments"]["held"]
+    out = node(tmp_path, scenario, r"""
+const name = S.answers.attachments.held[0].name;
+const id = S.answers.attachments.held[0].id;
+press(rowOf(panel(), name), "Discard");
+await settle();
+const asked = { sent: sent("attachmentDiscard"), title: textOf(dialogOf()).includes(DISCARD.title),
+  lead: textOf(dialogOf()).includes(DISCARD.lead(name)), layers: m.layers(),
+  leadClass: [...dialogOf().walk()].some((n) => n.tagName === "P" && n.attrs && n.attrs.class === "wb-blk-lead" && n.textContent.includes(DISCARD.lead(name))) };
+const escaped = m.escape({ step: "dialog", kind: "dialog" });
+await settle();
+const afterEscape = { escaped, open: dialogOf() !== null, sent: sent("attachmentDiscard"), layers: m.layers() };
+press(rowOf(panel(), name), "Discard");
+await settle();
+press(dialogOf(), DISCARD.safe);
+await settle();
+const afterCancel = { open: dialogOf() !== null, sent: sent("attachmentDiscard") };
+press(rowOf(panel(), name), "Discard");
+await settle();
+press(dialogOf(), DISCARD.act);
+await settle();
+console.log(JSON.stringify({ asked, afterEscape, afterCancel, discarded: sent("attachmentDiscard"), open: dialogOf() !== null, id }));
+""")
+    assert out["asked"] == {"sent": [], "title": True, "lead": True, "layers": [{"kind": "dialog"}], "leadClass": True}, out["asked"]
+    assert out["afterEscape"] == {"escaped": True, "open": False, "sent": [], "layers": []}, out["afterEscape"]
+    assert out["afterCancel"] == {"open": False, "sent": []}, out["afterCancel"]
+    assert out["discarded"] == [[PID, held[0]["id"]]] and out["open"] is False, out
+
+
+@needs_node
 def test_the_held_files_add_and_discard_by_id_and_a_picture_is_never_added(tmp_path):
     scenario = state_of(tmp_path, "held-files", refuse={"attachmentDiscard": [409, "refused", "The file was already discarded."]})
     held = scenario["answers"]["attachments"]["held"]
@@ -359,6 +392,8 @@ press(rowOf(panel(), S.answers.attachments.held[1].name), "Add as a source");
 await settle();
 const picture = textOf(rowOf(panel(), S.answers.attachments.held[1].name));
 press(rowOf(panel(), S.answers.attachments.held[1].name), "Discard");
+await settle();
+press(dialogOf(), "Discard");
 await settle();
 console.log(JSON.stringify({ opened, added: sent("attachmentAdd"), discarded: sent("attachmentDiscard"), picture,
   refusal: textOf(rowOf(panel(), S.answers.attachments.held[1].name).querySelector(".wb-blk-pl-file-l")) }));

@@ -27,6 +27,7 @@ import { createScreen as createSourceScreen } from "../../screens/source_panel.j
 import { createScreen as createRemindersScreen } from "../../screens/reminders_panel.js";
 import { shows } from "../../screens/frame.js";
 import { routeMissing } from "../models/gaps.js";
+import { plainFileName } from "../models/upload-name.js";
 import { newSourceView, PICKERS } from "../../blocks/place-new-source.js";
 import { controlHash, objectHash } from "../routes.js";
 import * as M from "../models/places.js";
@@ -371,6 +372,7 @@ export function mount(first) {
     async function add(given) {
       if (busy || !project) return;
       busy = true;
+      draw();
       const p = project;
       const caps = stateOf(R.sources()).value;
       const cap = isObject(caps) && isObject(caps.caps) && typeof caps.caps.original_bytes === "number" ? caps.caps.original_bytes : null;
@@ -384,6 +386,7 @@ export function mount(first) {
         if (item.refused) { left.push({ ...entry, refused: item.refused }); continue; }
         try {
           const content = await base64Of(entry.file);
+          const plain = plainFileName(item.name);
           /** @type {Record<string, string>} */
           const fields = { source_id: item.short, name: item.name, content_base64: content };
           if (item.description) fields.description = item.description;
@@ -393,7 +396,7 @@ export function mount(first) {
             if (!missing(e)) throw e;
             // a service that lacks the one-request add: the source is registered, then its file is sent
             await ctx.api.sourceAdd(p, item.short, "file", item.name, item.description ? { description: item.description } : {});
-            await ctx.api.sourceImport(p, item.short, item.name, content);
+            await ctx.api.sourceImport(p, item.short, plain, content);
           }
           done.push(item.short);
         } catch (e) {
@@ -422,6 +425,7 @@ export function mount(first) {
       const kind = provider();
       if (busy || !project || !kind) return;
       busy = true;
+      draw();
       const p = project;
       const items = listed().filter((i) => checked.includes(i.id));
       const plan = M.addPlan({ files: items.map((i) => ({ name: i.name, size: typeof i.bytes === "number" ? i.bytes : 0 })), one: items.length === 1 ? given : null });
@@ -481,7 +485,7 @@ export function mount(first) {
               browseError: listing.error, crumbs: root ? [root, ...path.map((x) => x.name)] : [], query, picked: checked });
             names = M.browseItems(listing.value).filter((i) => checked.includes(i.id)).map((i) => i.name);
           }
-          const model = M.newSourceModel({ place, files: picked, one, picker, pickedNames: names, error: pickError });
+          const model = M.newSourceModel({ place, files: picked, one, picker, pickedNames: names, error: pickError, busy });
           const key = `new ${JSON.stringify(model)}`;
           if (key === last && shows(f, screen.panel.el)) return;
           if (!shows(f, screen.panel.el)) screen.set({ archive });
@@ -569,9 +573,13 @@ export function mount(first) {
         const chosen = file;
         if (!chosen || !project || (memory.upload && memory.upload.error)) return;
         const p = project;
-        write(async () => ctx.api.sourceImport(p, id(), String(chosen.name), await base64Of(chosen)),
+        if (busy) return;
+        // the converter can take 20 to 30 seconds: Upload reads "Uploading..." and is off until the answer or the refusal
+        memory = { ...memory, upload: { ...(memory.upload || {}), busy: true } };
+        draw();
+        write(async () => ctx.api.sourceImport(p, id(), plainFileName(String(chosen.name)), await base64Of(chosen)),
           (answer) => { file = null; return { line: M.importWords(answer) }; },
-          (sentence) => ({ ...memory, upload: { ...(memory.upload || {}), open: true, error: sentence } }));
+          (sentence) => ({ ...memory, upload: { ...(memory.upload || {}), open: true, busy: false, error: sentence } }));
       },
       onCheck: () => refresh(),
       onKeep: () => refresh(),

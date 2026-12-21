@@ -31,6 +31,7 @@ NEEDS_NEWER = "This needs a newer openhora service."
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 # the files a test chooses in the New source view: the person's input, not the fixtures' data
 CHOSEN_NAME = "Spring Prices.csv"
+PLAIN_NAME = "Spring-Prices.csv"     # the name the file goes under when it is sent (models/upload-name.js)
 CHOSEN_BYTES = b"item,price\nlinen apron,24.00\n"
 
 
@@ -416,6 +417,73 @@ out.text = t.panel().textContent;
 
 
 @needs_node
+def test_add_source_reads_adding_and_is_off_while_the_request_is_in_flight_and_is_restored_after(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+let release;
+replies.sourceAddAndImport = () => new Promise((resolve) => { release = resolve; });
+buttons(t.panel(), "New source")[0].click();
+all(t.panel()).find((n) => n.tagName === "BUTTON" && n.textContent.includes("This computer")).click();
+choose(t.panel(), [file(NAME, TEXT)]);
+buttons(t.panel(), "Add source")[0].click();
+await settle();
+const busy = buttons(t.panel(), "Adding...")[0];
+out.during = { idle: buttons(t.panel(), "Add source").length, busy: Boolean(busy), disabled: busy ? ("disabled" in busy.attrs) : null,
+  aria: busy ? busy.attrs["aria-busy"] : null };
+release({});
+await settle(); t.redraw();
+out.after = { adding: buttons(t.panel(), "Adding...").length, text: t.panel().textContent };
+// a refusal restores the label too
+replies.sourceAddAndImport = () => { throw apiError(409, "refused", "spring-prices is already a source."); };
+buttons(t.panel(), "New source")[0].click();
+all(t.panel()).find((n) => n.tagName === "BUTTON" && n.textContent.includes("This computer")).click();
+choose(t.panel(), [file(NAME, TEXT)]);
+buttons(t.panel(), "Add source")[0].click();
+await settle(); t.redraw();
+const again = buttons(t.panel(), "Add source")[0];
+out.refused = { adding: buttons(t.panel(), "Adding...").length, again: Boolean(again), disabled: again ? ("disabled" in again.attrs) : null };
+""", NAME=CHOSEN_NAME, TEXT=CHOSEN_BYTES.decode())
+    assert out["during"] == {"idle": 0, "busy": True, "disabled": True, "aria": "true"}, out["during"]
+    assert out["after"]["adding"] == 0 and "Source added: spring-prices." in out["after"]["text"], out["after"]
+    assert out["refused"] == {"adding": 0, "again": True, "disabled": False}, out["refused"]
+
+
+@needs_node
+def test_upload_new_version_reads_uploading_while_the_request_is_in_flight_and_is_restored_after(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+all(t.panel()).find((n) => n.attrs && n.attrs["data-id"] === SID).click();
+t.go(t.nav[t.nav.length - 1][1]);
+await settle(); t.redraw();
+const p = () => t.panel();
+buttons(p(), "Upload new version")[0].click();
+choose(p(), [file("new.csv", "x,y")]);
+let release;
+replies.sourceImport = () => new Promise((resolve) => { release = resolve; });
+buttons(p(), "Upload")[0].click();
+await settle();
+const busy = buttons(p(), "Uploading...")[0];
+out.during = { idle: buttons(p(), "Upload").length, busy: Boolean(busy), disabled: busy ? ("disabled" in busy.attrs) : null, aria: busy ? busy.attrs["aria-busy"] : null };
+release({ imported: true, version: 2 });
+await settle(); t.redraw();
+out.after = { uploading: buttons(p(), "Uploading...").length, kept: p().textContent.includes("Version 2 kept.") };
+// a refusal restores the label too
+buttons(p(), "Upload new version")[0].click();
+choose(p(), [file("again.csv", "x,y")]);
+replies.sourceImport = () => { throw apiError(409, "refused", "That file was refused."); };
+buttons(p(), "Upload")[0].click();
+await settle(); t.redraw();
+const again = buttons(p(), "Upload")[0];
+out.refused = { uploading: buttons(p(), "Uploading...").length, again: Boolean(again), disabled: again ? ("disabled" in again.attrs) : null };
+""")
+    assert out["during"] == {"idle": 0, "busy": True, "disabled": True, "aria": "true"}, out["during"]
+    assert out["after"] == {"uploading": 0, "kept": True}, out["after"]
+    assert out["refused"]["uploading"] == 0 and out["refused"]["again"] is True, out["refused"]
+
+
+@needs_node
 def test_a_service_without_add_and_import_gets_source_add_then_source_import(tmp_path):
     out = mount_run(tmp_path, r"""
 const t = setup(R.objectHash(PID, "archive", "sources"));
@@ -433,9 +501,30 @@ out.text = t.panel().textContent;
     assert out["writes"] == [
         ["sourceAddAndImport", PID, {"source_id": "spring-prices", "name": CHOSEN_NAME, "content_base64": content}],
         ["sourceAdd", PID, "spring-prices", "file", CHOSEN_NAME, {}],
-        ["sourceImport", PID, "spring-prices", CHOSEN_NAME, content],
-    ], "a 404 with no sentence (an older service): source-add, then source-import with the file's bytes (the files route)"
+        ["sourceImport", PID, "spring-prices", PLAIN_NAME, content],
+    ], "a 404 with no sentence (an older service): source-add, then source-import with the file's bytes (the files route); the origin is the person's own name, the file goes under its plain name"
     assert "Source added: spring-prices." in out["text"]
+
+
+@needs_node
+def test_the_source_panels_upload_sends_the_chosen_file_under_its_plain_name(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+all(t.panel()).find((n) => n.attrs && n.attrs["data-id"] === SID).click();
+t.go(t.nav[t.nav.length - 1][1]);
+await settle(); t.redraw();
+const p = () => t.panel();
+buttons(p(), "Upload new version")[0].click();
+choose(p(), [file(NAME, "x,y")]);
+replies.sourceImport = () => ({ imported: true, version: 2 });
+buttons(p(), "Upload")[0].click();
+await settle(); t.redraw();
+out.writes = calls.filter((c) => c[0] === "sourceImport");
+out.uploaded = p().textContent.includes("Version 2 kept.");
+""", NAME="Pre\u00e7os (novo).csv")
+    assert out["writes"] == [["sourceImport", PID, SID, "Precos-novo.csv", base64.b64encode(b"x,y").decode()]], out["writes"]
+    assert out["uploaded"], "the panel says the new version was kept"
 
 
 @needs_node

@@ -18,6 +18,8 @@
 // Since API-B1 every read and every gap answers from the service; the lines left are the writes (D-api's batches B2..B6 delete them).
 // Since API-B2 the writes that change one local file or row with no model (instructions, profiles, a source's description, a verdict, forgetting
 // and restoring a reminder, pausing and cancelling a routine, saving a flow) go to the service too.
+// Since API-B3 the writes that bring a file in (adding, importing and refreshing a source, adding and discarding a held file, handing a file to a
+// request or a task) go to the service too; the page sends a chosen file under a plain name (`js/app/models/upload-name.js`).
 //
 // Every mock off at once: a test sets OPENHORA_MOCKS=off in its process's environment (or the global OPENHORA_MOCKS to "off") before it imports
 // `api.js`; the runtime's tests do, so the tests of the real routes keep proving the real requests. Nothing a page, a URL or a stored value holds
@@ -75,20 +77,13 @@ export const MOCKS = {
   routineChange: WORLD,
   routineApprove: WORLD,
   routineResume: WORLD,
-  sourceAdd: WORLD,
-  sourceImport: WORLD,
-  sourceRefresh: WORLD,
-  attachmentAdd: WORLD,
-  attachmentDiscard: WORLD,
   remind: WORLD,
   request: WORLD,
   route: WORLD,
-  stageFile: WORLD,
   cancel: WORLD,
   stopTask: WORLD,
   retry: WORLD,
   goAhead: WORLD,
-  handOver: WORLD,
   setMode: WORLD,
   setModel: WORLD,
   giveConsent: WORLD,

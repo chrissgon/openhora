@@ -16,6 +16,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_mocks.py
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -76,7 +77,9 @@ LIVE_READS = {"projects", "version", "versions", "status", "pending", "pendingIt
 # API-B2: the writes that change one local file or row, bound to the hash the page read, with no model and no effect.
 LIVE_WRITES = {"flowSave", "routinePause", "routineCancel", "instructionsSet", "instructionsAdd", "profileSet", "profileAccept", "profileReject",
     "sourceDescribe", "reminderForget", "reminderRestore", "verdict"}
-LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES
+# API-B3: the writes that bring a file in (a source added, imported or refreshed, a held file added or discarded, a file staged or handed over).
+LIVE_FILES = {"sourceAdd", "sourceImport", "sourceRefresh", "attachmentAdd", "attachmentDiscard", "stageFile", "handOver"}
+LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES
 P, H, A = "3f9a1c07d2b4", "a84e6b2f0c19", "5c27d90e81fa"     # the dataset's three projects (js/mocks/content.js)
 
 # How each function is called in the runs below (JavaScript, `api` the client). A function of a long-form panel's video or audio route is called too:
@@ -543,14 +546,14 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
     assert got["team"] == ["user", "assistant"] and got["found"] and got["noWords"]["status"] == 400
 
 
-def test_the_batches_live_set_is_the_reads_the_gaps_and_the_first_writes():
-    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE) == 100
+def test_the_batches_live_set_is_the_reads_the_gaps_and_the_writes_so_far():
+    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE) == 107
     source = CLIENT.read_text(encoding="utf-8")
     for name in LIVE_READS:
         body = source[source.index(f"function {name}("):]
         body = body[:body.index("\n}\n")]
         assert 'send("GET"' in body or "send('GET'" in body, f"{name} is a read"
-    for name in LIVE_WRITES:
+    for name in LIVE_WRITES | LIVE_FILES:
         body = source[source.index(f"function {name}("):]
         body = body[:body.index("\n}\n")]
         assert 'send("POST"' in body, f"{name} is a write"
@@ -572,6 +575,35 @@ def test_the_first_writes_send_only_what_their_route_takes(tmp_path):
         found = [r for m, s, r in routes if m == method and len(s) == len(parts) and all(a == b or b == "*" for a, b in zip(parts, s))]
         assert found, (name, method, url)
         route = found[0]
+        row = operations.by_name(route["op"])
+        args = {a["name"]: a for a in row["args"]}
+        allowed = [n for n in (args if route["take"] is None else route["take"]) if n not in route["bind"] and n not in set(route["hidden"])]
+        given = set(json.loads(sent[0]["body"]) or {}) if sent[0]["body"] else set()
+        assert given <= set(allowed), (name, sorted(given - set(allowed)), allowed)
+        required = {n for n in allowed if args[n].get("required")}
+        assert required <= given, (name, sorted(required - given))
+
+
+@needs_node
+def test_the_file_writes_send_only_what_their_route_takes(tmp_path):
+    body = "\n".join(f"{{ const before = seen.length; await take(() => {CALLS[name]}); out[{json.dumps(name)}] = seen.slice(before); }}" for name in sorted(LIVE_FILES))
+    got = run_node(tmp_path, body, mocks=False)
+    routes = [(r["method"], shape(r["pattern"]), r) for r in service.ROUTES]
+    assert set(got) == LIVE_FILES
+    for name, sent in got.items():
+        assert len(sent) == 1, (name, sent)
+        method, url = sent[0]["method"], sent[0]["url"].split("?")[0]
+        parts = tuple(url[len("/api/v1"):].split("/"))
+        found = [r for m, s, r in routes if m == method and len(s) == len(parts) and all(a == b or b == "*" for a, b in zip(parts, s))]
+        assert len(found) == 1, (name, method, url)
+        route = found[0]
+        if route["upload"]:
+            payload = json.loads(sent[0]["body"])
+            assert set(payload) == {"name", "content_base64"}, (name, sorted(payload))
+            assert isinstance(payload["name"], str) and isinstance(payload["content_base64"], str), name
+            assert service.UPLOAD_NAME.fullmatch(payload["name"]), (name, payload["name"])
+            base64.b64decode(payload["content_base64"], validate=True)
+            continue
         row = operations.by_name(route["op"])
         args = {a["name"]: a for a in row["args"]}
         allowed = [n for n in (args if route["take"] is None else route["take"]) if n not in route["bind"] and n not in set(route["hidden"])]
