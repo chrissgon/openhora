@@ -22,6 +22,7 @@ import { createOwl } from "../blocks/world-owl.js";
 import { createStage } from "../office/stage.js";
 import { createMover, createWander } from "../office/walk.js";
 import { createOwlTrips } from "../office/owl-trips.js";
+import { createHandovers } from "../office/handovers.js";
 import { roomTab } from "../blocks/world-labels.js";
 import { WORLD_WORDS, boardHint, emptyCard, marker, missingArt, placeAt } from "../blocks/world-marks.js";
 import { createWorldTwin } from "../blocks/world-twin.js";
@@ -65,7 +66,7 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * look is drawn, or the Reception's owl (`kind: "owl"`, drawn from the canvas art). `costume` is the renderer's costume of the day's dress (DRESS-1). The owl's
  * `oldestCard` is the id of the oldest decision of the Reception (its raised wing opens it) and its `deliveries` are the open tasks of other agents (its trips).
  * @typedef {{ id: string, name: string, state: WorldState, room: string, decisions?: number, look?: Appearance | null, kind?: "agent" | "owl",
- *   oldestCard?: number | null, deliveries?: { task: string, to: string }[],
+ *   oldestCard?: number | null, deliveries?: { task: string, to: string }[], reach?: Point,
  *   step?: { kind: string, target?: string | null } | null, costume?: string | null, drawn?: FigureFrame & { at: Point, wander?: boolean } }} WorldFigure
  */
 
@@ -81,10 +82,12 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * lacks would stand (the area rooms of a project with no area agent), in art pixels.
  * @typedef {{ project: string, dress: Dress | null, scale: 2 | 3 | 4, camera: Camera, rooms: WorldRoom[], figures: WorldFigure[], setting: BubbleSetting,
  *   notes?: WorldNote[], markers?: Point[], plan?: import("../office/building/plan.js").Plan, notDrawn?: number, origin?: Point,
- *   cells?: import("../office/building/cells.js").Cells, idle?: Point[], seed?: string }} BuildingWorld
+ *   cells?: import("../office/building/cells.js").Cells, idle?: Point[], seed?: string,
+ *   handovers?: { id: number, from: string, to: string, carrying: "envelope" | "box" }[] }} BuildingWorld
  * `plan` is the interior the world was made from (a hand-made world has none); `notDrawn` is the number of agents the picture left out past its cap. The
  * walking fields are optional like the plan (a hand-made world has none, and then nobody walks): `origin` is the building's top left corner in the picture,
  * `cells` the plan's walk cells, `idle` the break room's idle spots as figure points (the wander's) and `seed` the project's id (the wander's random source).
+ * `handovers` are today's newest messages between agents (the feed day read), which the senders walk (WP-4).
  */
 
 /**
@@ -162,8 +165,10 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   let currentKey = "";
   // the figures walk on the plan's cells (WP-3); the wander is made again when the project changes
   // an agent's foot point is its picture's anchor; the owl's feet are row 24 of its box
-  const walk = createMover({ reduced: clock.reduced, anchorOf: (actor) => (actor.kind === "owl" ? { x: 13, y: 24 } : { x: 12, y: 31 }) });
-  const trips = createOwlTrips();
+  const anchorOf = (/** @type {import("../office/stage.js").Actor} */ actor) => (actor.kind === "owl" ? { x: 13, y: 24 } : { x: 12, y: 31 });
+  const walk = createMover({ reduced: clock.reduced, anchorOf });
+  let trips = createOwlTrips();
+  let handovers = createHandovers({ anchorOf });
   /** the world last drawn: the wing reads its owl's oldest card from it @type {BuildingWorld | null} */
   let lastWorld = null;
   /** @param {string} id */
@@ -196,11 +201,12 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     },
     place: (node, p) => { placeAt(node, p.x, p.y); },
     mover: walk.mover,
-    // both run every frame, never short-circuited: the wander's own, and the owl's trips
+    // all three run every frame, never short-circuited: the wander's own, the owl's trips and the agents' hand-overs
     tick: (actors, now) => {
       const a = wander.tick(actors, now, clock.reduced());
       const b = trips.tick(actors, now, clock.reduced());
-      return a || b;
+      const c = handovers.tick(actors, now, clock.reduced());
+      return a || b || c;
     },
     view: { scale: 2, origin: { x: 0, y: 0 } },
   });
@@ -218,6 +224,11 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       wander.setSpots(world.idle || []);
     }
     if (world.seed && world.seed !== seed) {
+      // a new project's open tasks and messages are its state, not a change: no trip walks (decision 12), and the same agent ids of the last one are let go
+      trips.clear(stage.actors);
+      handovers.clear(stage.actors);
+      trips = createOwlTrips();
+      handovers = createHandovers({ anchorOf });
       seed = world.seed;
       wander = createWander({ seed, spots: world.idle || [] });
     }
@@ -262,7 +273,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       const drawn = /** @type {FigureFrame & { at: Point, wander?: boolean }} */ (figure.drawn);
       if (figure.kind === "owl") {
         return { id: figure.id, kind: /** @type {"owl"} */ ("owl"), pose: drawn.pose, at: drawn.at,
-          model: { frame: figure.decisions ? "raise" : "idle", scale: world.scale, decisions: figure.decisions || 0 } };
+          model: { frame: figure.decisions ? "raise" : "idle", scale: world.scale, decisions: figure.decisions || 0 }, ...(figure.reach ? { reach: figure.reach } : {}) };
       }
       const look = /** @type {Appearance} */ (figure.look);
       return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at, wander: Boolean(drawn.wander),
@@ -272,6 +283,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     const figures = stage.sync(casts);
     lastWorld = world;
     trips.see(world.figures.find((f) => f.kind === "owl")?.deliveries);
+    handovers.see(world.handovers);
 
     const notes = (world.notes || []).map((note) => {
       const point = at(note.at);

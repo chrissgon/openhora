@@ -136,7 +136,7 @@ def test_the_label_the_bubbles_and_the_tabs(tmp_path):
     o = run_node(tmp_path, LABELS)
     assert o["words"] == {"working": "working", "waiting": "waiting for you", "queued": "queued", "idle": "idle", "off": "off", "held": "held", "not-accepted": "not accepted"}
     assert o["kinds"] == {"looking up": "search", "reading": "file-text", "writing": "pencil", "running a check": "circle-check", "asking a colleague": "message-circle",
-                          "waiting for a reply": "clock", "reviewing": "eye", "working": "activity"}
+                          "waiting for a reply": "clock", "reviewing": "eye", "working": "activity", "handing over": "send"}
     label = o["label"]
     assert label["cls"] == "wb-blk-wp-label" and label["aria"] == "true", "the twin list names the figure; the label is for the eye"
     avatar, text = label["kids"]

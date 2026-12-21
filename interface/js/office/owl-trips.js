@@ -1,7 +1,9 @@
 // @ts-check
 // The owl's trips (maintainer decision 1 of 2026-12-21): when the Reception hands work to an agent, the owl walks with an envelope to that agent, waits, and
 // walks back to its perch; one trip at a time, at most QUEUE_CAP waiting, none under reduced motion. Pure: the stage's tick calls it with the actors and the
-// clock; no timer, no DOM, no clock of its own.
+// clock; no timer, no DOM, no clock of its own. The queue and the walk are the trip engine's (trips.js); this file says which task is new.
+
+import { createTrips } from "./trips.js";
 
 /** How long the owl waits beside the receiver. */
 export const DWELL_MS = 600;
@@ -12,18 +14,25 @@ export const BESIDE = Object.freeze({ x: 20, y: 7 });
 
 /** @typedef {{ task: string, to: string }} Delivery */
 /** @typedef {import("./stage.js").Actor} Actor */
-/** @typedef {{ phase: "out" | "dwell" | "back", home: import("./stage.js").Point, until: number }} Trip */
 
 /**
- * @returns {{ see: (deliveries: Delivery[] | undefined) => void, tick: (actors: Map<string, Actor>, now: number, reduced: boolean) => boolean }}
+ * @returns {{ see: (deliveries: Delivery[] | undefined) => void, tick: (actors: Map<string, Actor>, now: number, reduced: boolean) => boolean,
+ *   clear: (actors: Map<string, Actor>) => void }}
  */
 export function createOwlTrips() {
+  const engine = createTrips({
+    kind: "owl",
+    dwellMs: DWELL_MS,
+    queueCap: QUEUE_CAP,
+    maxRunning: 1,
+    waitingCap: QUEUE_CAP,
+    ttlMs: Infinity,
+    faces: false,
+    anchorOf: () => ({ x: 0, y: 0 }),
+    destOf: (_walker, _receiver, place) => ({ x: place.x + BESIDE.x, y: place.y + BESIDE.y }),
+  });
   /** The task ids of the previous read: null before the first one (the page's first read shows the state, not a change). @type {Set<string> | null} */
   let seen = null;
-  /** @type {Delivery[]} */
-  let queue = [];
-  /** @type {Trip | null} */
-  let trip = null;
 
   /**
    * A read with no tasks (the status failed, or came back empty) is unknown, not "no tasks": the record stays, so the next good read does not make every open
@@ -35,70 +44,12 @@ export function createOwlTrips() {
     const ids = new Set(deliveries.map((d) => d.task));
     if (seen) {
       for (const delivery of deliveries) {
-        if (seen.has(delivery.task) || queue.some((q) => q.task === delivery.task)) continue;
-        if (queue.length < QUEUE_CAP) queue.push({ task: delivery.task, to: delivery.to });
+        if (seen.has(delivery.task)) continue;
+        engine.offer("planning", { key: delivery.task, to: delivery.to, carrying: "envelope" });
       }
     }
     seen = ids;
   }
 
-  /** @param {Actor} owl @returns {boolean} true when the target moved */
-  function end(owl) {
-    trip = null;
-    const moved = owl.target.x !== owl.castAt.x || owl.target.y !== owl.castAt.y;
-    owl.carrying = null;
-    owl.target = { ...owl.castAt };
-    return moved;
-  }
-
-  /** @param {Actor} owl */
-  const arrived = (owl) => owl.walk === null && owl.at.x === owl.target.x && owl.at.y === owl.target.y;
-
-  /**
-   * @param {Map<string, Actor>} actors @param {number} now @param {boolean} reduced
-   * @returns {boolean} true when the owl's target changed (the stage then starts its move loop)
-   */
-  function tick(actors, now, reduced) {
-    const owl = actors.get("planning");
-    if (!owl || owl.kind !== "owl") return false;
-    if (reduced) {
-      queue = [];
-      if (!trip) return false;
-      return end(owl);
-    }
-    if (trip && (owl.castAt.x !== trip.home.x || owl.castAt.y !== trip.home.y)) {
-      // a read moved the perch: the trip is over, and the stage has already sent the owl to the new one
-      trip = null;
-      owl.carrying = null;
-      return true;
-    }
-    if (!trip) {
-      while (queue.length) {
-        const next = /** @type {Delivery} */ (queue.shift());
-        const receiver = actors.get(next.to);
-        if (!receiver) continue;
-        // the receiver's target, not where it is: the work that starts the trip is what sends it from the break room to its desk
-        owl.target = { x: receiver.target.x + BESIDE.x, y: receiver.target.y + BESIDE.y };
-        owl.carrying = "envelope";
-        trip = { phase: "out", home: { ...owl.castAt }, until: 0 };
-        return true;
-      }
-      return false;
-    }
-    if (trip.phase === "out" && arrived(owl)) {
-      trip.phase = "dwell";
-      trip.until = now + DWELL_MS;
-      return false;
-    }
-    if (trip.phase === "dwell" && now >= trip.until) {
-      trip.phase = "back";
-      owl.carrying = null;
-      owl.target = { ...owl.castAt };
-      return true;
-    }
-    if (trip.phase === "back" && arrived(owl)) trip = null;
-    return false;
-  }
-
-  return { see, tick };
+  return { see, tick: engine.tick, clear: engine.clear };
 }

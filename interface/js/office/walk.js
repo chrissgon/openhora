@@ -186,7 +186,8 @@ export function createWander({ seed, spots }) {
     for (const id of [...restUntil.keys()]) if (!actors.has(id)) restUntil.delete(id);
     let changed = false;
     for (const actor of actors.values()) {
-      const resting = actor.wander && !actor.walk && actor.at.x === actor.target.x && actor.at.y === actor.target.y;
+      // a figure on a trip (a hand-over) is the trips' own: the wander never moves it
+      const resting = actor.wander && !actor.onTrip && !actor.walk && actor.at.x === actor.target.x && actor.at.y === actor.target.y;
       if (!resting) {
         restUntil.delete(actor.id);
         continue;

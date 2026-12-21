@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/art/character/render.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English.
+// Changes: TypeScript types moved into JSDoc, comments translated to English; one held item added, 'envelope' (the hand-over's envelope, WP-4), standing in for art not drawn yet.
 //
 // MIT License
 //
@@ -181,7 +181,7 @@ function arm(/** @type {Pt[]} */ ...pts) {
 }
 
 /** @type {ReadonlySet<HeldItem>} */
-const TWO_HANDED = new Set(['box', 'laptop', 'papers', 'book']);
+const TWO_HANDED = new Set(['box', 'laptop', 'papers', 'book', 'envelope']);
 
 /** @returns {Rig} */
 function makeRig(/** @type {CharacterFrameRequest} */ req, /** @type {HeadView} */ view) {
@@ -1294,6 +1294,9 @@ function drawLanyard(/** @type {Dc} */ dc) {
 const MUG = ['wwwo', 'cccw', 'rrrh', 'wwwh', 'www.'];
 /** @type {readonly string[]} */
 const CUP = ['bbb', 'www', 'www', '.w.'];
+/** The hand-over's envelope (WP-4), 7x5: the rows of office/carried.js ENVELOPE_ROWS, in the renderer's ink and paper. Stands in for ART-ENVELOPE. */
+const ENVELOPE = ['aaaaaaa', 'aafffaa', 'afafafa', 'affaffa', 'aaaaaaa'];
+const ENVELOPE_PAL = { a: '#2b2f3a', f: '#f8f6f0' };
 
 function drawItem(/** @type {Dc} */ dc, /** @type {number} */ x, /** @type {number} */ y) {
   const { b, r } = dc;
@@ -1314,6 +1317,14 @@ function drawItem(/** @type {Dc} */ dc, /** @type {number} */ x, /** @type {numb
         b.rect(x + 1, y - 1, 6, 6, '#e7e3d8');
         b.rect(x, y, 6, 6, '#f8f6f0');
         for (let i = 0; i < 3; i++) b.hline(x + 1, x + 3 + (i % 2), y + 1 + i * 2, '#a6b0c0');
+      }
+      break;
+    case 'envelope':
+      if (side) {
+        b.rect(x, y, 2, 5, '#f8f6f0');
+        b.vline(x + 1, y, y + 4, '#2b2f3a');
+      } else {
+        b.stamp(ENVELOPE, x, y, ENVELOPE_PAL);
       }
       break;
     case 'book':

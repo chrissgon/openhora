@@ -12,7 +12,8 @@ import { bust } from "./bust.js";
  * @typedef {import("../office/art/character/appearance.js").Appearance} Appearance
  * @typedef {"working" | "waiting" | "queued" | "idle" | "off" | "held" | "not-accepted"} WorldState
  * @typedef {"all" | "important" | "none"} BubbleSetting
- * @typedef {{ name: string, state: WorldState, look?: Appearance | null, failed?: boolean, reception?: boolean, step?: { kind: string, target?: string | null } | null }} WorldFigure
+ * @typedef {{ name: string, state: WorldState, look?: Appearance | null, failed?: boolean, reception?: boolean, step?: { kind: string, target?: string | null } | null,
+ *   handing?: "envelope" | "box" | null }} WorldFigure
  */
 
 /** The state words of the world (the boards' words, agents REQ-4). */
@@ -20,11 +21,15 @@ export const STATE_WORDS = Object.freeze({
   working: "working", waiting: "waiting for you", queued: "queued", idle: "idle", off: "off", held: "held", "not-accepted": "not accepted",
 });
 
-/** The step kinds of the bubble, the closed list of agents REQ-51, with the icon of each (REQ-100); a kind outside the list reads as the generic "working". */
+/** The step kinds of the bubble: the closed list of agents REQ-51, and "handing over", the hand-over's word (WP-4), which no service step carries; with the icon of each (REQ-100); a kind outside the list reads as the generic "working". */
 export const STEP_KINDS = Object.freeze({
   "looking up": "search", reading: "file-text", writing: "pencil", "running a check": "circle-check", "asking a colleague": "message-circle",
-  "waiting for a reply": "clock", reviewing: "eye", working: "activity",
+  "waiting for a reply": "clock", reviewing: "eye", working: "activity", "handing over": "send",
 });
+
+/** The bubble of a figure handing an item over (WP-4); neither has a target (EDGE-32). */
+export const ASKING_STEP = Object.freeze({ kind: "asking a colleague" });
+export const HANDING_OVER_STEP = Object.freeze({ kind: "handing over" });
 
 /** @param {string} state @returns {string} */
 export function stateWord(state) {
@@ -77,11 +82,11 @@ export function heldBubble() {
 }
 
 /**
- * Whether a figure is in an important state (agents REQ-16): it waits for the person, is held, had a failed run, or is the reception on a step.
+ * Whether a figure is in an important state (agents REQ-16): it waits for the person, is held, had a failed run, is the reception on a step, or is handing a colleague an item.
  * @param {WorldFigure} figure
  */
 export function isImportant(figure) {
-  return figure.state === "waiting" || figure.state === "held" || Boolean(figure.failed) || Boolean(figure.reception && figure.step);
+  return figure.state === "waiting" || figure.state === "held" || Boolean(figure.failed) || Boolean(figure.reception && figure.step) || Boolean(figure.handing);
 }
 
 /**
@@ -96,13 +101,15 @@ export function showsLabel(setting, figure) {
 
 /**
  * The bubble the setting draws over a figure, or null: a held figure's "!" bubble, else its step's bubble. A figure that waits for the person has no bubble
- * until OPEN-23 is answered; the waiting stage, the raised hand and the owl's wing are the art's own and show in every setting.
+ * until OPEN-23 is answered; the waiting stage, the raised hand and the owl's wing are the art's own and show in every setting. A figure handing an item over shows the hand-over's bubble, even while it waits for the person.
  * @param {BubbleSetting} setting
  * @param {WorldFigure} figure
  * @returns {HTMLElement | null}
  */
 export function bubbleOf(setting, figure) {
-  if (!showsLabel(setting, figure) || figure.state === "waiting") return null;
+  if (!showsLabel(setting, figure)) return null;
+  if (figure.handing) return stepBubble(figure.handing === "box" ? HANDING_OVER_STEP : ASKING_STEP);
+  if (figure.state === "waiting") return null;
   if (figure.state === "held") return heldBubble();
   return figure.step ? stepBubble(figure.step) : null;
 }
