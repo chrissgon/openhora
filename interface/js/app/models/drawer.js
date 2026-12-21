@@ -221,6 +221,18 @@ export function fixedRow(agent) {
   return typeof agent.model === "string" && agent.model ? agent.model : DEFAULT_ROW;
 }
 
+/**
+ * The explicit press that fixes a picked Model row (API-B5 decision D6): picking a row, by a click or an arrow key, sends nothing; this button does,
+ * with what follows said beside it. `auto` and the default widen nothing; a model id leaves the configuration waiting for accept-config.
+ * @param {string} row @returns {{ label: string, note: string }}
+ */
+export function fixOf(row) {
+  const word = modelWord(row);
+  const note = word === "auto" || word === "default" ? "auto and the default widen nothing: the change is in force at once."
+    : "Naming a model changes the project's configuration: the project then waits until you accept it in the terminal with accept-config.";
+  return { label: `Fix ${word}`, note };
+}
+
 /** The hash a profile save sends as its base: the drawn profile's sha256, or the word `none` for a file that is not there. @param {ProfileAnswer} answer */
 export function profileBase(answer) {
   return answer.present !== false && typeof answer.sha256 === "string" && answer.sha256 ? answer.sha256 : "none";
@@ -337,7 +349,10 @@ export function modelOf(agent, answer, chosen, canConsent) {
   const model = { fixed: typeof agent.model === "string" && agent.model ? agent.model : "none of its own: the request's, else the project's default", chosen: row, models };
   const entry = commands.find((c) => c.model === modelWord(row));
   const inForce = row === agent.model && agent.consent_in_force === true;
-  if (!entry || entry.consent !== true || inForce) return { model, consent: null };
+  if (!entry || entry.consent !== true || inForce) {
+    if (entry && row !== fixedRow(agent)) model.fix = fixOf(row);   // a picked row other than the fixed one waits for its Fix press
+    return { model, consent: null };
+  }
   const warning = typeof agent.consent_warning === "string" && agent.consent_warning ? agent.consent_warning
     : typeof answer.consent_warning === "string" ? answer.consent_warning : "";
   const config = typeof agent.config_sha256 === "string" && agent.config_sha256 ? agent.config_sha256
