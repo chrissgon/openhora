@@ -119,6 +119,8 @@ export async function buildGaps(ctx, P) {
     chains: extra.chains.map((c) => ({ ...c, at: iso(ctx, -c.ago) })),
     delegations: extra.delegations.map((d) => ({ ...d, in_force: true })),
     standing: clone(extra.standing),
+    steps: [],
+    driven: [],
     platform: extra.platform ? { ...extra.platform, at: iso(ctx, -extra.platform.ago) } : null,
     memories: {},
     nextMemory: 1,
@@ -191,7 +193,9 @@ function changesOf(t) {
 function stepsOf(P) {
   const out = [];
   let id = 1;
-  for (const t of P.tasks.filter((x) => x.parent_id !== null && (x.state === "running" || x.state === "done")).sort((a, b) => a.id - b.id)) {
+  // the activity driver's tasks take their steps from P.gap.steps, not from the derivation below (world-activity.js)
+  const mine = (t) => (P.gap.driven || []).includes(`task:${t.id}`);
+  for (const t of P.tasks.filter((x) => x.parent_id !== null && !mine(x) && (x.state === "running" || x.state === "done")).sort((a, b) => a.id - b.id)) {
     const docs = P.docs.filter((d) => d.agent === t.agent).map((d) => d.path);
     const target = docs[0] || "docs/workbench/state.md";
     const start = Date.parse(t.state === "running" ? t.updated_at : t.created_at);
@@ -200,6 +204,7 @@ function stepsOf(P) {
       out.push({ id: id++, at: new Date(start + (n + 1) * 60000).toISOString(), agent: t.agent, kind, target: kind === "running_check" ? "the page check" : target, task: t.id, turn: null });
     });
   }
+  for (const s of P.gap.steps || []) out.push(s);
   return out.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id - b.id).map((e, n) => ({ ...e, id: n + 1 }));
 }
 

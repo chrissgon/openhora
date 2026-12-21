@@ -3,7 +3,7 @@
 // and `reset()` returns the world to its first state. The routes of the long-form panels (instructions, held files, routines, videos and
 // the media they read) answer 404 `not_mocked` (connections-control decision 28): those panels open on the running service, never here.
 // It has no network, no timer of its own but the one it is given (`later`), and no clock but the one it is given (`now`), so a test runs
-// it headless with both fixed.
+// it headless with both fixed. The activity driver (`world-activity.js`) plays its beats when the world answers `/versions`, never on a timer.
 
 import { F } from "./fixtures.js";
 import { buildState } from "./world-state.js";
@@ -12,6 +12,7 @@ import * as writes from "./world-writes.js";
 import * as places from "./world-places.js";
 import { applyStory, storyRequestId } from "./world-story.js";
 import * as gaps from "./world-gaps.js";
+import { createActivity } from "./world-activity.js";
 import { Refusal, clone, fill, notFound, notInDemo } from "./util.js";
 
 const PREFIX = "/api/v1";
@@ -21,7 +22,12 @@ const JOB_FIELDS = F.job;
 const LONG_FORMS = new Set(["instructions", "attachments", "routines", "media", "videos", "video-catalogue", "video-checklist", "video-storyboard", "audio"]);
 const notMocked = () => new Refusal(404, "not_mocked", "The demo has no answer for this route: its panel opens on the running service.");
 
-export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTimeout(fn, ms), cancelLater = (id) => clearTimeout(id) } = {}) {
+/**
+ * @param {{ now?: () => number, later?: Function, cancelLater?: Function, activity?: boolean }} [options]
+ *   `activity` turns the activity driver on (the page's mocks) or off (the tests and the demo); it plays only when `/versions` is asked.
+ */
+export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTimeout(fn, ms), cancelLater = (id) => clearTimeout(id), activity = true } = {}) {
+  const driver = createActivity({ on: activity });
   let state = null;
   let timers = [];
   let generation = 0;
@@ -196,7 +202,10 @@ export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTim
       const service = gaps.serviceRoute(ctx, state, method, bare, body);
       if (service) return service;
       if (bare === "/projects" && method === "GET") return { status: 200, body: reads.projectsList(state) };
-      if (bare === "/versions" && method === "GET") return { status: 200, body: reads.versionsList(state) };
+      if (bare === "/versions" && method === "GET") {
+        driver.play(ctx, state, touch);
+        return { status: 200, body: reads.versionsList(state) };
+      }
       const found = /^\/jobs\/([0-9]{1,9})$/.exec(bare);
       if (found && method === "GET") {
         const entry = state.jobs[Number(found[1]) - 1];
@@ -233,6 +242,11 @@ export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTim
       await started();
       generation += 1;
       await init();
+      driver.reset();
+    },
+    /** Turns the activity driver on or off (a page's mocks keep it on; the demo and the tests turn it off). */
+    setActivity(on) {
+      driver.set(Boolean(on));
     },
     /** The state as plain data (for a test), the sets as lists. */
     async dump() {

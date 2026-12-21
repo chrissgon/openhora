@@ -49,6 +49,7 @@ def no_test_reaches_the_real_secret_store(monkeypatch, tmp_path):
 # Node with OPENHORA_MOCKS=off, set here for the whole session (a fixture of a wider scope runs Node before any function fixture), so a test of a
 # real route proves the real request; a test of the mocks turns them on for its own run only (test_interface_mocks.py).
 os.environ["OPENHORA_MOCKS"] = "off"
+os.environ["OPENHORA_MOCK_ACTIVITY"] = "off"   # and the mock world's activity driver off (WP-12), so a test that turns the mocks on sees a world that moves only when it writes
 
 
 # The Python 3.9 job (.github/workflows/checks.yml) tests what the scheduler starts with the system interpreter. The
