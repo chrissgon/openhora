@@ -821,3 +821,49 @@ def test_a_pilot_round_call_inherits_no_claude_variable_and_passes_strict_mcp(tm
     assert not [k for k in env if k.startswith(("CLAUDE", "ANTHROPIC"))]
     assert env["HOME"] == str(home) and env["TMPDIR"] == "/t" and env["WORKBENCH_ROOT"] and env["DISABLE_AUTOUPDATER"] == "1"
     assert "--strict-mcp-config" in seen["cmd"]
+
+
+def test_pass_env_rules_and_child_env(monkeypatch):
+    mod = runner("eff_s2_runner_pass")
+    for k in mod.ENV_REFUSED:
+        monkeypatch.delenv(k, raising=False)
+    env = {"CLAUDE_CODE_OAUTH_TOKEN": "t", "ANTHROPIC_BASE_URL": "https://gw.example", "ANTHROPIC_AUTH_TOKEN": "OpenRouter-key",  # security-scan: allow secret-assignment -- a fake value in a test of the pass-through rules
+           "CLAUDE_CODE_X_TOKEN": "t", "ANTHROPIC_API_KEY": "k", "GITHUB_TOKEN": "g"}
+    assert mod.pass_env_problem(["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_X_TOKEN"], env) is None
+    assert "openrouter" in mod.pass_env_problem(["ANTHROPIC_AUTH_TOKEN"], env)
+    assert "never passed" in mod.pass_env_problem(["ANTHROPIC_API_KEY"], env)
+    assert "not allowed" in mod.pass_env_problem(["GITHUB_TOKEN"], env)
+    assert "not set" in mod.pass_env_problem(["CLAUDE_CODE_OAUTH_TOKEN"], {})
+    assert mod.refused_env(env, passed=["ANTHROPIC_BASE_URL"]) == ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"]
+    assert "ANTHROPIC_API_KEY" in mod.refused_env(env, passed=["ANTHROPIC_API_KEY"])
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "t")
+    monkeypatch.setenv("CLAUDE_CODE_OTHER", "x")
+    mod.PASS_ENV[:] = ["CLAUDE_CODE_OAUTH_TOKEN"]
+    child = mod.child_env("/h")
+    assert child["CLAUDE_CODE_OAUTH_TOKEN"] == "t" and "CLAUDE_CODE_OTHER" not in child
+
+
+def test_a_pass_env_run_of_the_pilot_records_names_only_and_a_bad_name_is_refused(tmp_path, monkeypatch):
+    for k in ("CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
+              "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "never-in-a-line")
+    r, _ = dry(tmp_path, "--pass-env", "GITHUB_TOKEN")
+    assert r.returncode == 2 and "not allowed" in r.stderr
+    r, _ = dry(tmp_path, "--pass-env", "ANTHROPIC_API_KEY")
+    assert r.returncode == 2
+    r, folders = dry(tmp_path, "--pass-env", "CLAUDE_CODE_OAUTH_TOKEN")
+    assert r.returncode == 0, r.stderr
+
+
+def test_keep_refuses_item_and_base_that_differ_in_passed_env(tmp_path):
+    rm = rounds_mod()
+    assert rm.check(line2(passed_env=["ANTHROPIC_BASE_URL"])) == []
+    assert rm.check(line2(passed_env=["B_X", "A_X"])) != []          # not sorted
+    assert rm.check(line2(passed_env=["secret value"])) != []        # a value is not a name
+    both = keep_lines(passed_env=["ANTHROPIC_BASE_URL"])
+    for l in both:
+        l["passed_env"] = ["ANTHROPIC_BASE_URL"]
+    assert run_keep(tmp_path, both).returncode == 0
+    p = run_keep(tmp_path, keep_lines(passed_env=["ANTHROPIC_BASE_URL"]))   # only the item passed it
+    assert p.returncode == 2 and "passed_env" in p.stderr

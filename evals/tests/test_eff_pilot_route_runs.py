@@ -405,3 +405,73 @@ def test_the_cli_total_cost_is_the_fallback_when_the_transcript_gives_none(stub,
     assert run(load("eff_route_runs_cost"), tmp_path, monkeypatch) == 0
     assert [l["cost_usd"] for l in lines_of(tmp_path)] == [0.01, 0.01, 0.01]
     assert all(l["listed"] == 1 for l in lines_of(tmp_path))
+
+
+# ------------------------------------------------------------------ --pass-env
+
+def run_pass(tmp_path, monkeypatch, names, label="base1"):
+    extra = []
+    for n in names:
+        extra += ["--pass-env", n]
+    return run(load("eff_route_runs_pass_" + "_".join(names).lower()), tmp_path, monkeypatch, label=label, extra=extra)
+
+
+def test_a_passed_allowed_name_reaches_the_child_and_only_its_name_is_recorded(stub, monkeypatch):
+    tmp_path = stub
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "secret-token-value")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://gateway.example")
+    assert run_pass(tmp_path, monkeypatch, ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL"]) == 0
+    env = set(calls_of(tmp_path)[0]["env"])
+    assert {"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL"} <= env and "CLAUDE_CODE_SOMETHING" not in env
+    lines = lines_of(tmp_path)
+    assert all(l["passed_env"] == ["ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN"] for l in lines)
+    assert "secret-token-value" not in (tmp_path / "out/routes.jsonl").read_text()
+    assert "gateway.example" not in (tmp_path / "out/routes.jsonl").read_text()
+    # the same label refuses to resume with other names
+    assert run_pass(tmp_path, monkeypatch, ["CLAUDE_CODE_OAUTH_TOKEN"]) == 2
+
+
+def test_a_custom_token_name_is_allowed(stub, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_TOKEN", "x")
+    assert run_pass(stub, monkeypatch, ["CLAUDE_CODE_SESSION_TOKEN"]) == 0
+
+
+@pytest.mark.parametrize("name", ["PATH", "GITHUB_TOKEN", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_USE_BEDROCK", "OPENROUTER_API_KEY"])
+def test_a_passed_name_outside_the_list_is_refused(stub, monkeypatch, name):
+    monkeypatch.setenv(name, "x")
+    assert run_pass(stub, monkeypatch, [name]) == 2
+    assert not (stub / "calls.jsonl").exists()
+
+
+@pytest.mark.parametrize("name", ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"])
+def test_an_openrouter_value_is_refused_in_any_case(stub, monkeypatch, name):
+    monkeypatch.setenv(name, "https://OpenRouter.ai/api")
+    assert run_pass(stub, monkeypatch, [name]) == 2
+    assert not (stub / "calls.jsonl").exists()
+
+
+def test_the_api_key_is_refused_even_when_passed(stub, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-x")
+    assert run_pass(stub, monkeypatch, ["ANTHROPIC_API_KEY"]) == 2
+    assert run_pass(stub, monkeypatch, []) == 2
+    assert not (stub / "calls.jsonl").exists()
+
+
+def test_a_set_but_unpassed_variable_is_still_refused_and_a_passed_one_is_exempt(stub, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://gateway.example")
+    assert run_pass(stub, monkeypatch, []) == 2
+    assert run_pass(stub, monkeypatch, ["ANTHROPIC_BASE_URL"]) == 0
+
+
+def test_a_passed_name_that_is_not_set_is_refused(stub, monkeypatch):
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    assert run_pass(stub, monkeypatch, ["CLAUDE_CODE_OAUTH_TOKEN"]) == 2
+
+
+def test_compare_refuses_labels_that_differ_in_passed_env():
+    lines = planted(["a", "b"], ["a", "b"], ["a", "b"])
+    for l in lines:
+        if l["label"] == "it":
+            l["passed_env"] = ["ANTHROPIC_BASE_URL"]
+    with pytest.raises(ValueError):
+        load().compare(lines, ["b1", "b2"], "it")

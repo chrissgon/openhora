@@ -20,7 +20,10 @@ tried again only by a later invocation. Only the Claude login of the account is 
 USER, LOGNAME, SHELL and TERM (run_round.child_env), and the run is refused when CLAUDE_CONFIG_DIR, ANTHROPIC_BASE_URL,
 ANTHROPIC_AUTH_TOKEN, ANTHROPIC_API_KEY, CLAUDE_CODE_USE_BEDROCK or CLAUDE_CODE_USE_VERTEX is set. The fixed-work marker is
 locked for the whole run (a second run refuses), each call's transcript is moved to <out>/transcripts/ (never committed),
-and <fixed-work>/home is deleted at the end. --out must be new, empty or hold routes.jsonl or its marker.
+and <fixed-work>/home is deleted at the end. --pass-env NAME (repeatable) copies an allowed auth variable into each call
+(CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_*_TOKEN; never ANTHROPIC_API_KEY; a value
+naming openrouter is refused); the sorted names, never the values, are written on each line as passed_env, a label
+refuses to resume with other names, and `compare` refuses labels that differ in them. --out must be new, empty or hold routes.jsonl or its marker.
 `compare` reads counted lines only. A route is its name and its status (ready or pending); a change is a different name or
 status, and a null route equals a null route. It prints JSON: base_changes (the number of prompts that changed between the
 two base labels), item_changes (the same for the item against each base), keep (mean of item_changes at most base_changes),
@@ -197,7 +200,7 @@ def run_prompt(prompt, a, ctx):
     loaded = [n for n in run.skills_of(files) if n in installed]  # an account skill's name never reaches a line
     line = {"label": a.label, "prompt_id": prompt["id"], "route": route, "route_status": route_status,
             "skills_loaded": loaded, "listed": listed, "cost_usd": cost, "denials": run.denials_of([j]), "status": status,
-            "commit": ctx["commit"], "build_args": ctx["build_args"], "adapter_version": version[0] if version else "unknown",
+            "commit": ctx["commit"], "build_args": ctx["build_args"], "passed_env": list(run.PASS_ENV), "adapter_version": version[0] if version else "unknown",
             "requested_model": a.model, "synced_skills_sha256": run.synced_hash(run.synced_skills(home)),
             "date": datetime.date.today().isoformat()}
     tdir = os.path.join(a.out, "transcripts")  # never committed: --out is outside every checkout
@@ -227,8 +230,12 @@ def cmd_run(a):
         refuse("--label must match ^[a-z0-9][a-z0-9-]{0,23}$")
     if a.cap_usd <= 0 or a.timeout_seconds <= 0:
         refuse("--cap-usd and --timeout-seconds must be positive")
-    if run.refused_env():
-        refuse(", ".join(run.refused_env()) + " is set; the run uses the account's claude login, in the default configuration folder")
+    passed = sorted(set(a.pass_env))
+    problem = run.pass_env_problem(passed)
+    if problem:
+        refuse(problem)
+    if run.refused_env(passed=passed):
+        refuse(", ".join(run.refused_env(passed=passed)) + " is set; the run uses the account's claude login, in the default configuration folder")
     try:
         prompts = load_prompts(a.prompts)
     except (OSError, ValueError) as e:
@@ -277,14 +284,16 @@ def cmd_run(a):
         refuse(f"{path} holds lines of {', '.join(other)}; one --out folder holds one model")
     ref_commit = run.sh(["git", "-C", run.REPO, "rev-parse", "--short=12", a.plugin_ref + "^{commit}"]).stdout.strip()
     for l in lines:
-        if l.get("label") == a.label and (l.get("commit") != ref_commit or l.get("build_args", []) != build_args):
-            refuse(f"the label {a.label!r} already has lines with commit {l.get('commit')} and build_args "
-                   f"{l.get('build_args', [])}; this run is {ref_commit} and {build_args}: use another label")
+        if l.get("label") == a.label and (l.get("commit") != ref_commit or l.get("build_args", []) != build_args
+                                          or l.get("passed_env", []) != passed):
+            refuse(f"the label {a.label!r} already has lines with commit {l.get('commit')}, build_args "
+                   f"{l.get('build_args', [])} and passed_env {l.get('passed_env', [])}; this run is {ref_commit}, "
+                   f"{build_args} and {passed}: use another label")
     todo = [p for p in prompts if p["id"] not in counted_ids(lines, a.label)]
     max_calls = a.max_calls if a.max_calls is not None else len(prompts)
     if max_calls < 1:
         refuse("--max-calls must be at least 1")
-    run.MODEL, run.LABEL, run.BUILD_ARGS = a.model, a.label, build_args
+    run.MODEL, run.LABEL, run.BUILD_ARGS, run.PASS_ENV[:] = a.model, a.label, build_args, passed
     run.FIXED_WORK, run.GIT_DATE = fw, run.STAGE_DATE
     try:
         wb_root, plugin_dir = run.build_private_workbench(a.out, a.plugin_ref, build_args)
@@ -374,6 +383,9 @@ def compare(lines, base_labels, item):
     for field in ("commit", "build_args"):
         if values(b1, field) != values(b2, field) or len(values(b1, field)) != 1:
             raise ValueError(f"the base labels differ in {field}")
+    passed = {json.dumps(l.get("passed_env", []), sort_keys=True) for m in maps.values() for l in m.values()}
+    if len(passed) != 1:
+        raise ValueError("the labels differ in passed_env (the same --pass-env for every label): " + ", ".join(sorted(passed)))
     base = changes(maps[b1], maps[b2], ids)
     item_pairs = [changes(maps[item], maps[b1], ids), changes(maps[item], maps[b2], ids)]
     mean = sum(len(c) for c in item_pairs) / 2
@@ -408,6 +420,8 @@ def main(argv=None):
     r.add_argument("--fixed-work", required=True); r.add_argument("--out", required=True)
     r.add_argument("--cap-usd", type=float, required=True)
     r.add_argument("--max-calls", type=int, default=None, help="default: the number of prompts")
+    r.add_argument("--pass-env", action="append", default=[], metavar="NAME",
+                   help="copy the variable NAME into every call (see run_round.py --help); the names are written as passed_env")
     r.add_argument("--timeout-seconds", type=int, default=DEFAULT_TIMEOUT)
     c = sub.add_parser("compare", help="the routes of an item against two base labels")
     c.add_argument("--file", required=True); c.add_argument("--base-labels", required=True); c.add_argument("--label", required=True)

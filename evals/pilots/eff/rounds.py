@@ -65,7 +65,7 @@ OPTIONAL_FIELDS = ("turns", "level_last", "review_starts", "review_findings", "s
                    "items_met", "items_total", "items_trap", "items_plain", "q_needed", "q_needless", "consent_miss", "calls",
                    "mech_passed", "mech_total", "requested_model", "synced_skills",
                    "label", "first_input", "first_cache_read", "first_cache_write_5m", "first_cache_write_1h",
-                   "subagent_tokens", "orchestrator_load_chars", "cost_file_usd", "fixed_work", "build_args",
+                   "subagent_tokens", "orchestrator_load_chars", "cost_file_usd", "fixed_work", "build_args", "passed_env",
                    "orchestrator_load_kind", "synced_skills_sha256", "synced_skills_count")
 FIRST_FIELDS = ("first_input", "first_cache_read", "first_cache_write_5m", "first_cache_write_1h")
 STAGE2_INT_FIELDS = FIRST_FIELDS + ("subagent_tokens", "orchestrator_load_chars")
@@ -281,6 +281,11 @@ def _stage2_errors(line) -> list:
         if not (isinstance(v, list) and len(v) <= 40 and all(isinstance(w, str) and len(w) <= MAX_STRING
                                                               and BUILD_WORD.match(w) for w in v)):
             errors.append("build_args: must be a list of words (letters, digits, . _ / : @ + -, after optional dashes)")
+    if "passed_env" in line:
+        v = line["passed_env"]
+        if not (isinstance(v, list) and v == sorted(set(v)) and all(isinstance(w, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", w)
+                                                                    for w in v)):
+            errors.append("passed_env: must be a sorted list of variable names (never values)")
     return errors
 
 
@@ -797,8 +802,11 @@ def keep(lines, label, base_label, rules) -> dict:
             raise KeepInput(f"{fx}: {n_item} counted E line(s) with the label {label!r} against {n_base} with {base_label!r}")
     if len({r["commit"] for r in item}) > 1:
         raise KeepInput(f"the lines of {label!r} come from more than one commit")
-    for key in ("adapter_version", "requested_model", "synced_skills_sha256"):
-        a_set, b_set = {r.get(key) for r in item}, {r.get(key) for r in base}
+    for key in ("adapter_version", "requested_model", "synced_skills_sha256", "passed_env"):
+        def val(r):
+            v = r.get(key, [] if key == "passed_env" else None)  # a line with no passed_env passed none
+            return tuple(v) if isinstance(v, list) else v
+        a_set, b_set = {val(r) for r in item}, {val(r) for r in base}
         if a_set != b_set or len(a_set) > 1:
             raise KeepInput(f"{key} differs between {label!r} and {base_label!r} (or inside one of them): {sorted(map(str, a_set))} against {sorted(map(str, b_set))}")
     if rules["metrics"][label]["field"] == "orchestrator_load_chars":
