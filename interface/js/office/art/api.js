@@ -1,6 +1,6 @@
 // @ts-check
-// Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/art/api.ts (the character parts only). MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; only the types the characters need are kept.
+// Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/art/api.ts (the character, furniture and surface parts). MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
+// Changes: TypeScript types moved into JSDoc, comments translated to English; the character types, the furniture and surface types (Rect, SpriteRectName, FurnitureKind, FurnitureDef, FURNITURE, FloorKind, WallPattern, WallStyle, Doorway, RoomTheme) are kept; Sprite, FurnitureSprites, ScreenMode, IconName and ArtModule are not.
 //
 // MIT License
 //
@@ -26,9 +26,9 @@
 
 // THE CONTRACT of the art module (procedural pixel art).
 //
-// - In habblaud this file belongs to a module whose consumers are the office's world and the user interface. Here only the character parts
-//   of it are ported (the tile size, the directions, the poses, the held items, the hair styles and the look). Furniture, floors, walls,
-//   screens, icons and the rest of that contract are not ported.
+// - In habblaud this file belongs to a module whose consumers are the office's world and the user interface. Here the character parts
+//   of it are ported (the tile size, the directions, the poses, the held items, the hair styles and the look), and the furniture, floor, wall
+//   and room-theme parts. Screens, icons and the rest of that contract are not ported.
 // - Rule of the source: changes here must be ADDITIVE. Do not rename or remove types, kinds or functions.
 //
 // General conventions
@@ -141,4 +141,156 @@ export const TILE = 16;
  * @property {HeldItem} [held]
  * @property {boolean} [seated] For the poses that may be standing or seated (raise_hand, read, talk).
  * @property {'santa' | 'witch' | 'pumpkin' | 'vampire'} [costume] A seasonal accessory; absent keeps the original look.
+ */
+
+/**
+ * @typedef {object} Rect
+ * @property {number} x
+ * @property {number} y
+ * @property {number} w
+ * @property {number} h
+ */
+
+/**
+ * Dynamic regions inside a sprite (in sprite px, relative to the top left corner).
+ * 'screen2' is the 2nd monitor or laptop of the `desk`, when it exists: the sprite already carries fixed, darkened content (a spreadsheet, an
+ * editor or a dashboard); the world MAY draw over it (for example drawScreen 'off' when the room turns off, or another mode when the owner
+ * works). Ignoring it works too.
+ * @typedef {'screen' | 'board' | 'glass' | 'face' | 'tv' | 'sign' | 'art' | 'glow' | 'screen2'} SpriteRectName
+ */
+
+/**
+ * The kinds of furniture. What each one is:
+ * - office: desk (2x1, a monitor facing SOUTH so the camera sees the screen, a keyboard and a mug; rects.screen = the screen); desk_back (2x1,
+ *   the desk seen from the other side: the BACK of the monitor, the person sits NORTH of it facing down, for islands of desks face to face;
+ *   same variants as desk); office_chair_front (1x1 seat facing DOWN, the backrest to the north, drawn BEFORE the character, no front; the
+ *   pair of desk_back); office_chair (1x1 seat, the backrest to the south, the character sits facing up with the back to the camera;
+ *   front = the backrest); bookshelf (2x1 against the north wall); filing_cabinet (1x1); printer (1x1 on a low cabinet); trash_bin (1x1,
+ *   may be much smaller than the tile); plant_small (1x1; variants fern, succulent, flower); plant_tall (1x1, up to about 2 tiles tall;
+ *   variants palm, ficus, monstera, bonsai); glass_partition (1x1 segment of a glass partition on a white base; variants h runs east-west,
+ *   v runs north-south, end); binder_shelf (1x1 tall, narrow shelf with coloured folders and boxes); meeting_table (3x2); stool (1x1,
+ *   the character may sit in any direction); floor_lamp (1x1; rects.glow = the centre of the light); water_cooler (1x1 with a blue jug,
+ *   used from the SOUTH, facing up).
+ * - mounted on the north wall (mount 'wall'): whiteboard (3 tiles; rects.board = where the render draws the notes); window (2 tiles;
+ *   rects.glass = the glass); clock (1 tile; rects.face = the dial); poster (1 tile; variants code, coffee, rocket, cat, bug, ship_it);
+ *   painting (2 tiles; rects.art = the painting's area); tv (2 tiles; rects.tv = the screen); light_switch (1 tile; variants on, off);
+ *   elevator (2 tiles; state 0..4 = door closed .. fully open); door_frame (2 tiles, drawn over the opening on the north wall's face);
+ *   sign (3 tiles; rects.sign = the text area, the render writes the name); mirror (1 tile; rects.glass = the reflective area);
+ *   shelf_wall (2 tiles).
+ * - pantry: counter (1x1; variants plain, drawers); counter_sink (1x1); coffee_machine (1x1 on a counter, used from the SOUTH, facing up;
+ *   state 0 = idle, 1 = brewing); microwave (1x1); fridge (1x1 tall); vending_machine (1x1 tall and lit); cafe_table (1x1, round);
+ *   cafe_chair (1x1 seat; the variant is the direction the sitter looks: up, down, left, right; front when up).
+ * - lounge: sofa (3x1 seat; variant down faces the camera, up has its back to it, front = the backrest); armchair (1x1 seat, variants as
+ *   cafe_chair); coffee_table (2x1); pingpong_table (3x2, the net vertical in the middle, players at the west and east ends); beanbag
+ *   (1x1 seat; colour variants red, blue, yellow, green); arcade (1x1 arcade machine used from the south facing up; rects.screen = the
+ *   screen).
+ * - restroom: toilet_stall (2x2 stall; the character enters by the door on the SOUTH side and vanishes; front = the partition and door;
+ *   state 0 = free, the door ajar; 1 = taken, the door closed and a red indicator); sink (1x1 with a cabinet, against the north wall).
+ * - reception: reception_desk (3x1); bench (2x1 waiting bench, a seat facing down).
+ * @typedef {'desk' | 'desk_back' | 'office_chair_front' | 'office_chair' | 'bookshelf' | 'filing_cabinet' | 'printer' | 'trash_bin'
+ *   | 'plant_small' | 'plant_tall' | 'glass_partition' | 'binder_shelf' | 'meeting_table' | 'stool' | 'floor_lamp' | 'water_cooler'
+ *   | 'whiteboard' | 'window' | 'clock' | 'poster' | 'painting' | 'tv' | 'light_switch' | 'elevator' | 'door_frame' | 'sign' | 'mirror'
+ *   | 'shelf_wall' | 'counter' | 'counter_sink' | 'coffee_machine' | 'microwave' | 'fridge' | 'vending_machine' | 'cafe_table' | 'cafe_chair'
+ *   | 'sofa' | 'armchair' | 'coffee_table' | 'pingpong_table' | 'beanbag' | 'arcade' | 'toilet_stall' | 'sink' | 'reception_desk' | 'bench'} FurnitureKind
+ */
+
+/**
+ * @typedef {object} FurnitureDef
+ * @property {'floor' | 'wall'} mount
+ * @property {{ w: number; h: number }} footprint Floor: the tiles taken on the floor (w x h). Wall: the width in tiles on the wall's face (h ignored).
+ * @property {boolean} blocks Floor: whether the tiles block the way. Seats do not block (the character "enters" them).
+ * @property {boolean} [seat] It is a seat (a character may sit on it).
+ * @property {readonly string[]} [variants]
+ * @property {number} [states] The number of visual states (for example elevator 5, toilet_stall 2).
+ */
+
+/**
+ * The catalogue of furniture. Anchoring (ax, ay) of the furniture sprites:
+ * - mount 'floor': (ax, ay) is the BOTTOM CENTRE point of the footprint in the world, that is, (x0 + w*TILE/2, y0 + h*TILE) where (x0, y0) is
+ *   the top left corner of the footprint. The sprite may extend upward (height) and a little to the sides.
+ * - mount 'wall': (ax, ay) is the BOTTOM CENTRE point of the wall stretch, that is, on the baseboard line (the base of the wall's face).
+ *   The sprite "floats" at the right height by itself.
+ * Depth order: by the y of the anchor in the world (a larger y is drawn later).
+ * @type {Readonly<Record<FurnitureKind, FurnitureDef>>}
+ */
+export const FURNITURE = {
+  desk: { mount: 'floor', footprint: { w: 2, h: 1 }, blocks: true, variants: ['wood', 'white', 'dark'] },
+  desk_back: { mount: 'floor', footprint: { w: 2, h: 1 }, blocks: true, variants: ['wood', 'white', 'dark'] },
+  office_chair_front: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: false, seat: true, variants: ['black', 'blue', 'red', 'green', 'gray'] },
+  office_chair: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: false, seat: true, variants: ['black', 'blue', 'red', 'green', 'gray'] },
+  bookshelf: { mount: 'floor', footprint: { w: 2, h: 1 }, blocks: true },
+  filing_cabinet: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  printer: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  trash_bin: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  plant_small: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true, variants: ['fern', 'succulent', 'flower'] },
+  plant_tall: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true, variants: ['palm', 'ficus', 'monstera', 'bonsai'] },
+  glass_partition: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true, variants: ['h', 'v', 'end'] },
+  binder_shelf: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  meeting_table: { mount: 'floor', footprint: { w: 3, h: 2 }, blocks: true },
+  stool: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: false, seat: true },
+  floor_lamp: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  water_cooler: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  whiteboard: { mount: 'wall', footprint: { w: 3, h: 0 }, blocks: false },
+  window: { mount: 'wall', footprint: { w: 2, h: 0 }, blocks: false },
+  clock: { mount: 'wall', footprint: { w: 1, h: 0 }, blocks: false },
+  poster: { mount: 'wall', footprint: { w: 1, h: 0 }, blocks: false, variants: ['code', 'coffee', 'rocket', 'cat', 'bug', 'ship_it'] },
+  painting: { mount: 'wall', footprint: { w: 2, h: 0 }, blocks: false },
+  tv: { mount: 'wall', footprint: { w: 2, h: 0 }, blocks: false },
+  light_switch: { mount: 'wall', footprint: { w: 1, h: 0 }, blocks: false, variants: ['on', 'off'] },
+  elevator: { mount: 'wall', footprint: { w: 2, h: 0 }, blocks: false, states: 5 },
+  door_frame: { mount: 'wall', footprint: { w: 2, h: 0 }, blocks: false },
+  sign: { mount: 'wall', footprint: { w: 3, h: 0 }, blocks: false },
+  mirror: { mount: 'wall', footprint: { w: 1, h: 0 }, blocks: false },
+  shelf_wall: { mount: 'wall', footprint: { w: 2, h: 0 }, blocks: false },
+  counter: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true, variants: ['plain', 'drawers'] },
+  counter_sink: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  coffee_machine: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true, states: 2 },
+  microwave: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  fridge: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  vending_machine: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  cafe_table: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  cafe_chair: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: false, seat: true, variants: ['up', 'down', 'left', 'right'] },
+  sofa: { mount: 'floor', footprint: { w: 3, h: 1 }, blocks: false, seat: true, variants: ['down', 'up'] },
+  armchair: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: false, seat: true, variants: ['up', 'down', 'left', 'right'] },
+  coffee_table: { mount: 'floor', footprint: { w: 2, h: 1 }, blocks: true },
+  pingpong_table: { mount: 'floor', footprint: { w: 3, h: 2 }, blocks: true },
+  beanbag: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: false, seat: true, variants: ['red', 'blue', 'yellow', 'green'] },
+  arcade: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  toilet_stall: { mount: 'floor', footprint: { w: 2, h: 2 }, blocks: true, states: 2 },
+  sink: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
+  reception_desk: { mount: 'floor', footprint: { w: 3, h: 1 }, blocks: true },
+  bench: { mount: 'floor', footprint: { w: 2, h: 1 }, blocks: false, seat: true },
+};
+
+/**
+ * The floors: carpet (project rooms; uses the tint and tint2 of the room's theme), wood (the lounge), tile_check (the pantry, a checkerboard),
+ * tile_white (the restroom), concrete (the corridor, polished concrete), marble (the reception), grass (outdoors), sidewalk (the outdoor
+ * pavement) and street (the outdoor road; the render may draw the lane markings).
+ * @typedef {'carpet' | 'wood' | 'tile_check' | 'tile_white' | 'concrete' | 'marble' | 'grass' | 'sidewalk' | 'street'} FloorKind
+ */
+
+/** @typedef {'plain' | 'stripes' | 'tiles' | 'wood_panel' | 'brick' | 'glass' | 'marble'} WallPattern */
+
+/**
+ * @typedef {object} WallStyle
+ * @property {string} base The base colour of the wall's face.
+ * @property {string} [trim] The colour of the details (the baseboard and the band).
+ * @property {WallPattern} [pattern]
+ * @property {boolean} [exterior] An outer wall of the building (a more sober tone, may have a brick or concrete texture).
+ */
+
+/**
+ * @typedef {object} Doorway
+ * @property {number} x The start of the opening in world px (absolute).
+ * @property {number} w The width of the opening in px.
+ */
+
+/**
+ * @typedef {object} RoomTheme
+ * @property {string} carpet
+ * @property {string} carpet2
+ * @property {WallStyle} wall
+ * @property {string} accent
+ * @property {string} deskVariant
+ * @property {string} chairVariant
  */
