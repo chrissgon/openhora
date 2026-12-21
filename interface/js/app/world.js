@@ -106,7 +106,7 @@ export function paintBuilding(dress) {
   const key = dress || "plain";
   let pixels = painted.get(key);
   if (!pixels) {
-    pixels = /** @type {Pixels} */ (outside(dress || null));
+    pixels = /** @type {Pixels} */ (outside(/** @type {import("../office/art/decor/scenes.js").DressDate | null} */ (dress || null)));
     painted.set(key, pixels);
   }
   return pixels;
@@ -147,13 +147,17 @@ function series(words) {
 }
 
 /**
- * Where the art draws a figure, or nothing: an idle agent stands in the break room; an agent of the art's area room waits at the board when it waits for
- * the person and is otherwise at its desk, typing while it works, waiting its turn while it is queued or held, sitting while it is off or not accepted.
- * @param {WorldState} state @param {boolean} inArt
- * @param {{ seat: number, board: number, idle: number }} taken the places already given, counted in place
+ * Where the art draws a figure, or nothing. An agent of the art's area room has its own home desk, by its place in the room's list (`home`, null past the
+ * art's last desk): it types there while it works, waits its turn there while it is queued or held, sits there while it is off or not accepted, and raises
+ * its hand there when it waits for the person and the board has no place left; an agent that waits for the person stands at the board while the board has a
+ * place. An idle agent, of any room, stands in the break room (not a home: the walk back and forth is WP-3's). A state with no desk to draw it at is drawn
+ * nowhere (the twin list holds it).
+ * @param {WorldState} state @param {boolean} inArt the agent is of the art's area room
+ * @param {Point | null} home the agent's own desk, or null
+ * @param {{ board: number, idle: number }} taken the board and break room places already given, counted in place
  * @returns {WorldFigure["drawn"] | undefined}
  */
-function placeOf(state, inArt, taken) {
+function placeOf(state, inArt, home, taken) {
   if (state === "idle") {
     const at = ART.idle[taken.idle];
     if (!at) return undefined;
@@ -163,16 +167,16 @@ function placeOf(state, inArt, taken) {
   if (!inArt) return undefined;
   if (state === "waiting") {
     const at = ART.board[taken.board];
-    if (!at) return undefined;
-    taken.board += 1;
-    return { pose: "raise_hand", dir: "down", at };
+    if (at) {
+      taken.board += 1;
+      return { pose: "raise_hand", dir: "down", at };
+    }
+    return home ? { pose: "raise_hand", dir: "up", at: home } : undefined;
   }
-  const at = ART.seats[taken.seat];
-  if (!at) return undefined;
-  taken.seat += 1;
-  if (state === "working") return { pose: "type", dir: "up", at };
-  if (state === "queued" || state === "held") return { pose: "wait", dir: "up", at };
-  return { pose: "sit", dir: "up", seated: true, at };
+  if (!home) return undefined;
+  if (state === "working") return { pose: "type", dir: "up", at: home };
+  if (state === "queued" || state === "held") return { pose: "wait", dir: "up", at: home };
+  return { pose: "sit", dir: "up", seated: true, at: home };
 }
 
 /**
@@ -198,7 +202,7 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
   const worldRooms = [];
   /** @type {WorldFigure[]} */
   const figures = [];
-  const taken = { seat: 0, board: 0, idle: 0 };
+  const taken = { board: 0, idle: 0 };
   /** @param {{ key: string, name: string, agents: AgentRow[] }} room @param {string} id @param {Point | null} at */
   const addRoom = (room, id, at) => {
     let waiting = false;
@@ -210,7 +214,8 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
       /** @type {WorldFigure} */
       const figure = { id: agent.name, name: shownName(agent.name), state, room: room.name, decisions: count, look: agentLook(agent.name) || null,
         step: step ? { kind: step.word, target: step.target || null } : null };
-      const drawn = figure.look ? placeOf(state, room === inArt, taken) : undefined;
+      const home = room === inArt ? ART.seats[room.agents.indexOf(agent)] || null : null;
+      const drawn = figure.look ? placeOf(state, room === inArt, home, taken) : undefined;
       if (drawn) figure.drawn = drawn;
       figures.push(figure);
     }

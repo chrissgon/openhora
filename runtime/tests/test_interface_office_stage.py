@@ -1,0 +1,179 @@
+"""Tests of the building's persistent scene (interface/js/office/loop.js, poses.js and stage.js, WP-2): the frame scheduler that runs only while asked, the
+frame a pose shows after a time in it at the renderer's durations, the stage that keeps one figure per id and repaints only the frames that changed, reduced
+motion, and that the three modules hold no timer, no clock and no DOM of their own. Offline: Node, a fake clock, and the files' text.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_office_stage.py
+"""
+from __future__ import annotations
+
+import pytest
+
+import standin_tree as st
+from interface_kit import needs_node, run_lobby_node as run_node
+from test_interface_files import strip_js
+
+OFFICE = st.REPO / "interface" / "js" / "office"
+
+CLOCK = """
+let T = 0; const frames = []; const raf = (fn) => { frames.push(fn); return frames.length; }; const caf = () => {};
+const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); };
+"""
+
+LOOP = CLOCK + r"""
+import { createLoop, AMBIENT_FPS } from "@JS@/office/loop.js";
+const out = {};
+let draws = 0;
+const loop = createLoop({ raf, caf, render: () => { draws += 1; } });
+out.atRest = frames.length;
+loop.requestRender(); out.afterRequest = frames.length; tick(16); out.drawnOnce = draws; out.rescheduled = frames.length;
+loop.start("a", { ambient: true });
+draws = 0;
+for (let i = 0; i < 100; i++) tick(10);   // one second at 100 browser frames
+out.ambientDraws = draws; out.fps = AMBIENT_FPS;
+loop.stop("a"); tick(16); out.afterStop = frames.length;
+const reducedLoop = createLoop({ raf, caf, render: () => { draws += 1; }, reduced: () => true });
+draws = 0;
+out.reducedStart = reducedLoop.start("a", { ambient: true }); tick(16); out.reducedDraws = draws; out.reducedRunning = reducedLoop.isRunning();
+const hid = createLoop({ raf, caf, render: () => {} });
+hid.start("x", { ambient: true }); let cancelled = 0;
+const loop2 = createLoop({ raf, caf: () => { cancelled += 1; }, render: () => {} });
+loop2.start("x"); loop2.setHidden(true); out.cancelled = cancelled; out.hiddenStats = loop2.stats().hidden;
+loop2.dispose(); const before = frames.length; loop2.requestRender(); out.disposedSchedules = frames.length - before;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_loop_runs_only_while_asked(tmp_path):
+    out = run_node(tmp_path, LOOP)
+    assert out["atRest"] == 0, "no frame is scheduled at rest"
+    assert out["afterRequest"] == 1 and out["drawnOnce"] == 1 and out["rescheduled"] == 0, "a requested render draws once and stops"
+    assert 25 <= out["ambientDraws"] <= 31 and out["fps"] == 30, "an ambient animation is held to 30 frames a second"
+    assert out["afterStop"] == 0, "a stopped animation leaves nothing scheduled"
+    assert out["reducedStart"] is False and out["reducedDraws"] == 1 and out["reducedRunning"] is False, "under reduced motion an ambient animation never starts"
+    assert out["cancelled"] >= 1 and out["hiddenStats"] is True, "a hidden page cancels its frame"
+    assert out["disposedSchedules"] == 0, "a disposed loop schedules nothing"
+
+
+FRAMES = r"""
+import { frameAt, phaseOf, ANIMATED } from "@JS@/office/poses.js";
+const names = ["ada", "bruno", "clara", "", "a-very-long-agent-name"];
+console.log(JSON.stringify({
+  type0: frameAt("type", 0, false), type1: frameAt("type", 120, false), type4: frameAt("type", 480, false),
+  hand: frameAt("raise_hand", 320, false), reduced: frameAt("type", 999, true), sleep: frameAt("sleep", 5000, false),
+  phase: names.map((n) => [phaseOf(n), phaseOf(n)]), animated: [...ANIMATED],
+}));
+"""
+
+
+@needs_node
+def test_frame_at_follows_the_renderers_durations(tmp_path):
+    out = run_node(tmp_path, FRAMES)
+    assert (out["type0"], out["type1"], out["type4"]) == (0, 1, 0), "typing has 4 frames of 120 ms"
+    assert out["hand"] == 1 and out["reduced"] == 0 and out["sleep"] == 0
+    assert all(a == b and 0 <= a < 1000 for a, b in out["phase"]), "a phase is stable and under a second"
+    assert {"type", "raise_hand", "wait", "stand", "sit"} <= set(out["animated"])
+
+
+STAGE = CLOCK + r"""
+import { createStage } from "@JS@/office/stage.js";
+const out = {};
+const log = { made: [], set: {}, frame: {}, placed: [] };
+const makeFigure = (cast) => {
+  log.made.push(cast.id);
+  const el = { id: cast.id };
+  return { el, set: (m) => { log.set[cast.id] = (log.set[cast.id] || 0) + 1; }, setFrame: (f) => { (log.frame[cast.id] = log.frame[cast.id] || []).push(f); } };
+};
+const stage = createStage({ raf, caf, now: () => T, reduced: () => false, makeFigure, place: (el, p) => log.placed.push([el.id, p.x, p.y]), view: { scale: 2, origin: { x: 10, y: 20 } } });
+const cast = (id, pose, x = 1, y = 1) => ({ id, kind: "agent", model: { id, pose }, pose, at: { x, y } });
+const els1 = stage.sync([cast("ada", "type"), cast("bruno", "sit")]);
+const els2 = stage.sync([cast("ada", "type"), cast("bruno", "sit")]);
+out.made = log.made.slice(); out.set = { ...log.set }; out.sameEls = els1[0] === els2[0] && els1[1] === els2[1];
+out.placedNew = log.placed.slice();
+out.running = stage.stats().running;
+for (let i = 0; i < 62; i++) tick(16);
+const ada = log.frame.ada || [];
+out.adaFrames = ada.length; out.adaRepeat = ada.some((f, i) => i > 0 && f === ada[i - 1]);
+out.adaMax = Math.max(...ada, 0);
+out.repaints = stage.stats().repaints;
+const els3 = stage.sync([cast("ada", "type"), cast("clara", "stand")]);
+out.afterDrop = [...stage.actors.keys()]; out.made2 = log.made.slice();
+out.placedAgain = log.placed.length;
+stage.sync([cast("ada", "type", 5, 6), cast("clara", "stand")]);
+out.moved = log.placed.slice(-1)[0];
+stage.setView({ scale: 3, origin: { x: 0, y: 0 } });
+out.view = log.placed.slice(-2).find((p) => p[0] === "ada");
+stage.dispose(); out.disposed = stage.actors.size;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_stage_keeps_one_figure_per_id_and_repaints_only_changed_frames(tmp_path):
+    out = run_node(tmp_path, STAGE)
+    assert out["made"] == ["ada", "bruno"] and out["set"] == {"ada": 1, "bruno": 1}, "one figure and one set per id"
+    assert out["sameEls"], "the same elements come back at each sync"
+    assert out["placedNew"] == [["ada", 12, 22], ["bruno", 12, 22]], "a new actor is placed at once, in css pixels through the view"
+    assert out["running"] is True
+    # one second of 16 ms frames: ada types 4 frames of 120 ms, so about 8 changes a second; no repeated frame
+    assert 7 <= out["adaFrames"] <= 9 and not out["adaRepeat"] and out["adaMax"] <= 3
+    assert out["repaints"] >= out["adaFrames"]
+    assert out["afterDrop"] == ["ada", "clara"] and out["made2"] == ["ada", "bruno", "clara"], "a figure leaves with its agent, a new one is made once"
+    assert out["moved"] == ["ada", 20, 32] and out["view"] == ["ada", 15, 18], "a moved actor is placed again; a new view places every actor again"
+    assert out["disposed"] == 0
+
+POINTS = CLOCK + r"""
+import { createStage } from "@JS@/office/stage.js";
+const sets = {};
+const makeFigure = (cast) => ({ el: { id: cast.id }, set: () => { sets[cast.id] = (sets[cast.id] || 0) + 1; }, setFrame: () => {} });
+const stage = createStage({ raf, caf, now: () => T, reduced: () => false, makeFigure, place: () => {}, view: { scale: 1, origin: { x: 0, y: 0 } } });
+const world = { id: "ada", kind: "agent", model: { id: "ada", state: "a" }, pose: "stand", at: { x: 3, y: 4 } };
+stage.sync([world]);
+const actor = stage.actors.get("ada");
+const out = { distinct: actor.at !== actor.target && actor.at !== world.at && actor.target !== world.at };
+actor.at.x += 10;
+out.targetKept = actor.target.x === 3; out.callerKept = world.at.x === 3;
+const next = { ...world, at: { x: 7, y: 8 } };
+stage.sync([next]);
+out.afterMove = [actor.at.x, actor.at.y, actor.at !== actor.target, actor.target !== next.at, actor.at !== next.at];
+stage.sync([next]);
+out.setsSame = sets.ada;
+stage.sync([{ ...next, model: { id: "ada", state: "b" } }]);
+out.setsChanged = sets.ada;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_stage_copies_the_points_it_is_given_and_sets_a_figure_again_when_its_model_changes(tmp_path):
+    out = run_node(tmp_path, POINTS)
+    assert out["distinct"], "at, target and the caller's point are three objects"
+    assert out["targetKept"] and out["callerKept"], "moving `at` in place leaves the target and the world model unchanged"
+    assert out["afterMove"] == [7, 8, True, True, True], "after a move the points are still copies"
+    assert out["setsSame"] == 1 and out["setsChanged"] == 2, "an unchanged model is not set again, a changed one is"
+
+
+REDUCED = CLOCK + r"""
+import { createStage } from "@JS@/office/stage.js";
+const got = [];
+const makeFigure = (cast) => ({ el: {}, set: () => {}, setFrame: (f) => got.push(f) });
+const stage = createStage({ raf, caf, now: () => T, reduced: () => true, makeFigure, place: () => {}, view: { scale: 2, origin: { x: 0, y: 0 } } });
+stage.sync([{ id: "ada", kind: "agent", model: {}, pose: "type", at: { x: 0, y: 0 } }]);
+for (let i = 0; i < 60; i++) tick(16);
+console.log(JSON.stringify({ scheduled: frames.length, got, running: stage.stats().running }));
+"""
+
+
+@needs_node
+def test_reduced_motion_stands_every_figure_still_and_never_starts_the_loop(tmp_path):
+    out = run_node(tmp_path, REDUCED)
+    assert out == {"scheduled": 0, "got": [], "running": False}
+
+
+def test_the_stage_has_no_timer_and_no_dom():
+    banned = ["setInterval", "setTimeout", "Date.now", "new Date(", "document", "window", "requestAnimationFrame"]
+    for name in ("stage.js", "loop.js", "poses.js"):
+        text = strip_js((OFFICE / name).read_text(encoding="utf-8"))
+        for word in banned:
+            assert word not in text, f"{name} holds {word}"
+        assert (OFFICE / name).read_text(encoding="utf-8").startswith("// @ts-check")

@@ -243,6 +243,8 @@ one.
 
 Each agent's figure, bust and avatar is one of Habblaud's procedural characters (decision `docs/decisions/2026-11-28-art1-office-art-habblaud.md`), drawn by code from `js/office/art/character/` by `js/blocks/pixel-art.js`: 24 by 34 art pixels, shown at a whole scale with crisp pixels. Each agent has a look of its own, built from its name (`lookFor` of `js/office/look.js`: the same name always gives the same look, and the agent's hue stays its accent as the colour of its top). The world (`js/app/world.js`) puts a figure where the art holds its place and lists every agent in the world's twin list, which is the keyboard's and the screen reader's way through the world.
 
+The building is a persistent scene (`js/office/stage.js`): each figure is kept by its agent's id across reloads of the reads, its frames run at the renderer's durations while its pose animates (typing, the raised hand, waiting, standing, sitting), only the frame that changed is painted, and under `prefers-reduced-motion: reduce` every figure stands on its first frame. Moves snap today; the stage's `mover` is where walking goes (WP-3), and `setView` where the camera goes (WP-7).
+
 ### Ported code
 
 | File | Source | Commit | Licence | Where the notice is |

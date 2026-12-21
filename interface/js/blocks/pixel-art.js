@@ -12,11 +12,14 @@ import { CHAR_H, CHAR_W, POSE_DURATION, POSE_FRAMES, SEAT_DROP, isSeated, render
  * @typedef {import("../office/art/character/render.js").CharacterFrameRequest["dir"]} Dir
  * @typedef {import("../office/art/core/pixbuf.js").PixelBuf} PixelBuf
  * @typedef {(canvas: HTMLCanvasElement, buf: { data: Uint8ClampedArray<ArrayBuffer>, w: number, h: number }) => void} Paint
- * @typedef {{ pose: Pose, dir: Dir, frame?: number, held?: string, seated?: boolean }} FigureFrame
+ * @typedef {{ pose: Pose, dir: Dir, frame?: number, held?: string, seated?: boolean, costume?: string | null }} FigureFrame
  */
 
 /** The whole-number scales a piece is shown at: 3 by default in the world, 4 for a small piece alone, 2 for a large one. */
 export const SCALES = Object.freeze([2, 3, 4]);
+
+/** The costumes the renderer draws on a figure (render.js drawCostume); any other word is ignored. */
+const COSTUMES = ["santa", "witch", "pumpkin", "vampire"];
 
 /** The figure's size in art pixels (the renderer's sheet). */
 export const FIGURE_W = CHAR_W;
@@ -73,11 +76,12 @@ export function artCanvas(buf, scale, { paint = paintOnCanvas } = {}) {
  * @param {{ paint?: Paint }} [deps]
  * @returns {HTMLCanvasElement}
  */
-export function figureCanvas(look, { pose, dir, frame = 0, held, seated }, scale, deps = {}) {
+export function figureCanvas(look, { pose, dir, frame = 0, held, seated, costume }, scale, deps = {}) {
   const n = POSE_FRAMES[pose];
   const f = ((Math.floor(frame) % n) + n) % n;
   // `held` and `seated` are the renderer's own optional fields (render.js reads req.held and req.seated); the contract's typedef names the four others only
-  const request = /** @type {import("../office/art/character/render.js").CharacterFrameRequest} */ (/** @type {unknown} */ ({ appearance: look, dir, pose, frame: f, held, seated }));
+  const request = /** @type {import("../office/art/character/render.js").CharacterFrameRequest} */ (/** @type {unknown} */ ({ appearance: look, dir, pose, frame: f, held, seated,
+    ...(costume && COSTUMES.includes(costume) ? { costume } : {}) }));
   return artCanvas(renderCharacter(request).buf, scale, deps);
 }
 
