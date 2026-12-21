@@ -4,7 +4,7 @@
 // project's agents, status and pending decisions, and the building's state (`models/building.js`): the service's (the plan's section 3.5: loading, the
 // service unreachable, not accepted with the accept command, an unknown project), then the canvas not available, no area agent, or ready.
 // The world's handlers open routes: a room's tab, or its twin entry, the room's board, the Archive panel or the control room (`roomHash`; the break room
-// opens nothing); a figure, or its entry, the agent's drawer; a double-click on a figure (follow) the same drawer, since the world's camera stands fixed on
+// opens nothing); a figure, or its entry, the agent's drawer; a double-click on a figure (follow) the same drawer, the owl's raised wing the Reception's oldest decision (its card), since the world's camera stands fixed on
 // the art (`world.js` `CAMERA`) until the stored layout lands (G-27), so there is no camera to move with a figure yet.
 // Try again asks one reload of every read. The mount sends no write. It holds the route's project's status and agents for as long as it shows that
 // project (the read cache shares them with the shell's chrome), and the pending decisions are the cache's own read of every project.
@@ -12,7 +12,7 @@
 import { createBuildingWorld, createScreen } from "../../screens/building_view.js";
 import { agentLook, roomHash } from "../world.js";
 import { paintPlan } from "../dress.js";
-import { agentHash } from "../routes.js";
+import { agentHash, cardHash } from "../routes.js";
 import { buildingOf } from "../models/building.js";
 
 /**
@@ -134,6 +134,7 @@ export function worldHandlers(now) {
     onRoom: (id) => open((p) => roomHash(p, id)),
     onAgent: (id) => open((p) => agentHash(p, id)),
     onFollow: (id) => open((p) => agentHash(p, id)),
+    onCard: (decision) => open((p) => cardHash(p, decision)),
   };
 }
 
