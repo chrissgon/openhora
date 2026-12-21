@@ -161,6 +161,8 @@ export function handoversOf(feed) {
  * @returns {Point}
  */
 const pointOf = (spot) => ({ x: ORIGIN.x + spot.x - CHAR_AX, y: ORIGIN.y + spot.y - CHAR_AY });
+/** The sort line of a figure standing at a spot, in art pixels: the spot's own (a seat sorts just after its furniture), else where its feet stand (`office/building/depth.js`). */
+const depthOf = (/** @type {SpotDef} */ spot) => ORIGIN.y + (spot.sortY ?? spot.y);
 
 /**
  * Where the plan draws a figure, or nothing. An agent of an area room has its own home desk (`home`, by its place in the room's list; null past the room's last
@@ -176,16 +178,17 @@ const pointOf = (spot) => ({ x: ORIGIN.x + spot.x - CHAR_AX, y: ORIGIN.y + spot.
  */
 function placeOf(state, home, board, idle) {
   const none = { drawn: undefined, board: false, idle: false };
-  if (state === "idle") return idle ? { drawn: { pose: "stand", dir: idle.dir, at: pointOf(idle), wander: true }, board: false, idle: true } : none;
+  if (state === "idle") return idle ? { drawn: { pose: "stand", dir: idle.dir, at: pointOf(idle), depth: depthOf(idle), wander: true }, board: false, idle: true } : none;
   if (state === "waiting") {
-    if (board) return { drawn: { pose: "raise_hand", dir: "up", at: pointOf(board) }, board: true, idle: false };
-    return home ? { drawn: { pose: "raise_hand", dir: home.dir, seated: true, at: pointOf(home) }, board: false, idle: false } : none;
+    if (board) return { drawn: { pose: "raise_hand", dir: "up", at: pointOf(board), depth: depthOf(board) }, board: true, idle: false };
+    return home ? { drawn: { pose: "raise_hand", dir: home.dir, seated: true, at: pointOf(home), depth: depthOf(home) }, board: false, idle: false } : none;
   }
   if (!home) return none;
   const at = pointOf(home);
-  if (state === "working") return { drawn: { pose: "type", dir: home.dir, seated: true, at }, board: false, idle: false };
-  if (state === "queued" || state === "held") return { drawn: { pose: "wait", dir: home.dir, seated: true, at }, board: false, idle: false };
-  return { drawn: { pose: "sit", dir: home.dir, seated: true, at }, board: false, idle: false };
+  const depth = depthOf(home);
+  if (state === "working") return { drawn: { pose: "type", dir: home.dir, seated: true, at, depth }, board: false, idle: false };
+  if (state === "queued" || state === "held") return { drawn: { pose: "wait", dir: home.dir, seated: true, at, depth }, board: false, idle: false };
+  return { drawn: { pose: "sit", dir: home.dir, seated: true, at, depth }, board: false, idle: false };
 }
 
 /**
@@ -253,7 +256,8 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
       if (agent.name === PLANNING) {
         // the Reception's agent is the owl, on its desk, whatever its state: it is not counted among the drawn agents (REQ-12)
         figure.kind = "owl";
-        figure.drawn = { pose: "sit", dir: "down", at: { x: ORIGIN.x + plan.receptionDesk.x - OWL_AX, y: ORIGIN.y + plan.receptionDesk.y - OWL_AY + PERCH_SINK } };
+        figure.drawn = { pose: "sit", dir: "down", at: { x: ORIGIN.x + plan.receptionDesk.x - OWL_AX, y: ORIGIN.y + plan.receptionDesk.y - OWL_AY + PERCH_SINK },
+          depth: ORIGIN.y + plan.receptionLine };
         figure.oldestCard = oldest ? oldest.id : null;
         // where an agent stands to hand the Reception something: the row under its desk, as an agent's figure point (WP-4)
         figure.reach = { x: ORIGIN.x + plan.receptionFront.x - CHAR_AX, y: ORIGIN.y + plan.receptionFront.y - CHAR_AY };

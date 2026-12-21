@@ -69,3 +69,16 @@ export function placeAt(node, x, y) {
   node.style.setProperty("--wb-y", `${Math.round(y)}px`);
   return node;
 }
+
+/** The figure's feet below the top of its picture, in art pixels (`office/art/character/render.js`: where a spot is): a walking figure is sorted by its feet. */
+export const FIGURE_FOOT = 31;
+
+/**
+ * The z-index of a figure whose sort line is `d` art pixels, and of a piece whose foot line is `d`: a figure whose line is the piece's or further south is over it, one whose line is further north (by a fraction of a pixel too) is behind it.
+ * @param {number} d
+ * @param {boolean} figure
+ * @returns {number}
+ */
+export function zOf(d, figure) {
+  return figure ? 2 * Math.floor(d) + 1 : 2 * Math.round(d);
+}

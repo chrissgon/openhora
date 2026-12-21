@@ -144,7 +144,7 @@ def test_the_painter_is_type_checked_and_pure():
     for word in ("document", "window", "localStorage", "fetch(", "setTimeout", "Math.random"):
         assert word not in code, f"the painter is pure: `{word}`"
     imports = re.findall(r'^import\b.*?from\s+"([^"]+)"', code, re.M)
-    assert all(i.startswith("../art/") or i == "./constants.js" for i in imports), imports
+    assert all(i.startswith("../art/") or i in ("./constants.js", "./depth.js") for i in imports), imports
 
 
 @needs_node
@@ -173,3 +173,137 @@ out.even = planBuilding([{ key: "a", desks: 1 }, { key: "b", desks: 1 }]).rooms.
     assert out["bare"] == [0, 0, 0, None, False]
     assert out["grey"] == 0, "no pixel of the plain stand-in colour in the unused slot"
     assert out["slotLum"] < out["litLum"], "darker than a lit room"
+
+
+DEPTH_PREAMBLE = r"""
+import { planBuilding } from "@JS@/office/building/plan.js";
+import { floorPieces } from "@JS@/office/building/paint.js";
+import { compareDepth, figureCovers, footTiles, sortByFoot } from "@JS@/office/building/depth.js";
+import { ROWS } from "@JS@/office/dress/calendar.js";
+import { FURNITURE } from "@JS@/office/art/api.js";
+const out = {};
+"""
+
+
+def run_depth(tmp_path, body: str):
+    return run_node(tmp_path, DEPTH_PREAMBLE + body + "\nconsole.log(JSON.stringify(out));\n")
+
+
+@needs_node
+def test_pieces_are_sorted_by_foot_line_then_x_then_id(tmp_path):
+    out = run_depth(tmp_path, """
+const a = { id: "b", ay: 100, ax: 40 }, b = { id: "a", ay: 100, ax: 40 }, c = { id: "z", ay: 100, ax: 10 }, d = { id: "q", ay: 90, ax: 200 };
+out.order = sortByFoot([a, b, c, d]).map((p) => p.id);
+out.covers = [figureCovers(120, 100), figureCovers(100, 100), figureCovers(99, 100)];
+""")
+    assert out["order"] == ["q", "z", "a", "b"]
+    assert out["covers"] == [True, True, False], "a figure standing lower than a desk covers it, one standing higher is covered"
+
+
+@needs_node
+def test_the_christmas_gifts_and_the_plant_are_drawn_by_their_foot_line(tmp_path):
+    out = run_depth(tmp_path, """
+const plan = planBuilding([{ key: "design", desks: 1 }, { key: "eng", desks: 2 }, { key: "mkt", desks: 4 }, { key: "ops", desks: 3 }]);
+const pieces = floorPieces(plan, ROWS.find((r) => r.id === "christmas").art.room);
+const rooms = plan.rooms.filter((r) => r.role === "area");
+out.rooms = rooms.map((room) => {
+  const inside = pieces.filter((p) => p.x >= room.px.x && p.x < room.px.x + room.px.w && p.y >= room.px.y && p.y < room.px.y + room.px.h);
+  const feet = inside.map((p) => p.ay);
+  const gifts = inside.filter((p) => p.kind === "prop");
+  // every other piece whose sprite overlaps one of the dress's props (the gifts, the tree, the snow pile): the one with the lower foot line comes later in the list (is drawn over)
+  const overlaps = (p, g) => { const a = p.base.buf.bounds(), b = g.base.buf.bounds(); const ax = p.x - p.base.ax + a.x, ay = p.y - p.base.ay + a.y, bx = g.x - g.base.ax + b.x, by = g.y - g.base.ay + b.y; return ax < bx + b.w && bx < ax + a.w && ay < by + b.h && by < ay + a.h; };
+  const pairs = [];
+  for (const g of gifts) for (const p of inside) if (p !== g && overlaps(p, g)) pairs.push([(p.ay > g.ay), pieces.indexOf(p) > pieces.indexOf(g)]);
+  return { sorted: feet.every((v, i) => i === 0 || feet[i - 1] <= v), gifts: gifts.length, pairs };
+});
+""")
+    assert all(r["sorted"] for r in out["rooms"]), "every piece of a room comes after the ones with a higher foot line"
+    assert all(r["gifts"] == 3 for r in out["rooms"]), "the tree, the gifts and the snow pile"
+    pairs = [pair for r in out["rooms"] for pair in r["pairs"]]
+    assert pairs, "some piece overlaps a prop's sprite (the potted plants, the lamp)"
+    assert all(lower == later for lower, later in pairs), "what stands lower is painted later, so it covers the prop (a plant covers the gifts behind it); what stands higher is covered by it"
+
+
+@needs_node
+def test_decor_never_shares_a_footprint_tile_with_furniture_in_any_dress(tmp_path):
+    out = run_depth(tmp_path, """
+const keys = []; for (let i = 0; i < 48; i++) keys.push("room-" + i);
+let props = 0; const bad = [];
+for (let n = 0; n < keys.length; n += 2) {
+  const plan = planBuilding(keys.slice(n, n + 2).map((key) => ({ key, desks: 4 })));
+  const furniture = plan.rooms.flatMap((r) => r.layout.furniture.filter((f) => FURNITURE[f.kind].mount === "floor").map((f) => [f, FURNITURE[f.kind].footprint]));
+  for (const row of ROWS) {
+    if (!row.art.room || !row.art.room.props) continue;
+    for (const p of floorPieces(plan, row.art.room).filter((q) => q.kind === "prop")) {
+      props++;
+      const b = p.base.buf.bounds();
+      const t = footTiles({ x: p.x + b.x, y: p.y + b.y, w: b.w, h: b.h });
+      for (const [f, fp] of furniture) if (t.x1 >= f.tx && t.x0 < f.tx + fp.w && t.y1 >= f.ty && t.y0 < f.ty + fp.h) bad.push([row.id, f.kind, f.tx, f.ty]);
+    }
+  }
+}
+out.props = props; out.bad = bad;
+""")
+    assert out["props"] > 100
+    assert out["bad"] == [], out["bad"]
+
+
+@needs_node
+def test_the_occluders_are_the_pieces_of_the_floor_as_pictures_of_their_own(tmp_path):
+    out = run_depth(tmp_path, """
+import { paintOccluders, paintInterior } from "@JS@/office/building/paint.js";
+import { zOf } from "@JS@/blocks/world-marks.js";
+const plan = planBuilding([{ key: "design", desks: 1 }, { key: "eng", desks: 4 }]);
+const result = { dresses: {} };
+for (const id of ["winter", "carnival", "christmas"]) {
+  const art = ROWS.find((r) => r.id === id).art.room;
+  const pieces = floorPieces(plan, art);
+  const list = paintOccluders(plan, art);
+  const inside = paintInterior(plan, art);
+  // the pixels a later piece (any pixel of its sprite, a shadow too) lies over are the interior's own mix, not the copy's
+  const later = (index) => {
+    const covered = new Set();
+    for (const q of pieces.slice(index + 1)) for (const s of [q.base, q.front]) {
+      if (!s) continue;
+      for (let y = 0; y < s.buf.h; y++) for (let x = 0; x < s.buf.w; x++) if (s.buf.data[(y * s.buf.w + x) * 4 + 3]) covered.add((q.y - s.ay + y) * inside.w + (q.x - s.ax + x));
+    }
+    return covered;
+  };
+  let opaque = 0, differ = 0, hanging = 0;
+  const hangs = plan.rooms.filter((r) => r.role === "area").flatMap((r) => art.props().filter((p) => p.kind !== "prop").map((p) => ({ x: r.px.x + 32 + p.x, y: r.px.y + p.y, w: p.buf.w, h: p.buf.h })));
+  for (const o of list) {
+    const covered = later(pieces.findIndex((q) => q.id === o.id));
+    for (let y = 0; y < o.buf.h; y++) for (let x = 0; x < o.buf.w; x++) {
+      const i = (y * o.buf.w + x) * 4;
+      if (o.buf.data[i + 3] !== 255) continue;
+      const ax = o.x + x, ay = o.y + y;
+      if (covered.has(ay * inside.w + ax)) continue;
+      opaque++;
+      if (hangs.some((h) => ax >= h.x && ax < h.x + h.w && ay >= h.y && ay < h.y + h.h)) hanging++;
+      const j = (ay * inside.w + ax) * 4;
+      if (inside.data[j] !== o.buf.data[i] || inside.data[j + 1] !== o.buf.data[i + 1] || inside.data[j + 2] !== o.buf.data[i + 2]) differ++;
+    }
+  }
+  result.dresses[id] = { pieces: pieces.length, copies: list.length, opaque, differ, hanging };
+}
+out.result = result;
+out.z = [zOf(100, false), zOf(100, true), zOf(99.5, true)];
+""")
+    for name, r in out["result"]["dresses"].items():
+        assert r["copies"] > 20 and r["copies"] <= r["pieces"], (name, r)
+        assert r["differ"] == 0, f"{name}: a copy shows against the interior where nothing covers it: {r}"
+    assert out["result"]["dresses"]["carnival"]["hanging"] > 0, "the carnival's hanging pieces lie over some copies (they are in them)"
+    assert out["z"] == [200, 201, 199], "a figure on a piece's foot line is over it; one a half pixel above is not"
+
+
+@needs_node
+def test_a_piece_no_figure_can_stand_behind_has_no_copy(tmp_path):
+    out = run_depth(tmp_path, """
+import { paintOccluders } from "@JS@/office/building/paint.js";
+const plan = planBuilding([{ key: "design", desks: 1 }, { key: "eng", desks: 4 }]);
+const all = floorPieces(plan, null), copies = paintOccluders(plan, null);
+out.all = all.length; out.copies = copies.length;
+out.ids = new Set(copies.map((c) => c.id)).size;
+""")
+    assert 0 < out["copies"] < out["all"], "the pieces that stand against a wall, with nothing walkable above them, have no copy"
+    assert out["ids"] == out["copies"]

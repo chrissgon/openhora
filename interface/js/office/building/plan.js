@@ -10,6 +10,7 @@ import { layoutLounge, layoutReception } from "./core.js";
 import { rectPx } from "./geometry.js";
 import { layoutProjectRoom } from "./room.js";
 import { layoutArchive, layoutControl } from "./rooms.js";
+import { SEATED_SORT_BIAS } from "./builder.js";
 import { cellsOf } from "./cells.js";
 /** @typedef {import("./types.js").AreaLayout} AreaLayout */
 /** @typedef {import("./types.js").SpotDef} SpotDef */
@@ -45,6 +46,7 @@ import { cellsOf } from "./cells.js";
  * @property {PlanRoom[]} rooms
  * @property {SpotDef[]} idle The break room's spots that are not seated.
  * @property {{ x: number, y: number }} receptionDesk The middle of the top of the Reception desk, in building pixels (WP-6 perches the owl there).
+ * @property {number} receptionLine The sort line, in building pixels, of the owl perched on the Reception desk: the desk's foot line, and just after it (depth.js).
  * @property {{ x: number, y: number }} receptionFront The feet point, in building pixels, of a figure standing in front of the Reception desk, on the row under it, at its middle column (WP-4: where an agent hands the Reception something).
  * @property {Cells} cells
  */
@@ -153,6 +155,7 @@ export function planBuilding(areas) {
     rooms,
     idle,
     receptionDesk,
+    receptionLine: ay + SEATED_SORT_BIAS,
     receptionFront,
     cells: cellsOf(
       rooms.map((r) => r.layout),

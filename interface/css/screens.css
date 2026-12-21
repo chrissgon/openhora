@@ -103,6 +103,10 @@
 .wb-scr-03-world { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-ground); }
 .wb-scr-03-art { line-height: 0; pointer-events: none; }
 .wb-scr-03-twin { z-index: 1; }
+/* the depth of the world's pieces (office/building/depth.js): a figure and a piece of the floor carry their sort line in --wb-z, so what stands lower on the picture covers what stands higher; what is not a piece (the room ring, a gap, a marker) stays over all of them */
+.wb-scr-03-occ { line-height: 0; pointer-events: none; z-index: var(--wb-z, auto); }
+.wb-scr-03-tab { z-index: 9000; }
+.wb-scr-03-roommark, .wb-scr-03-gap, .wb-scr-03-note, .wb-scr-03-marker { z-index: 10000; }
 /* the camera's layer (WP-7): its properties are not inherited, so a frame of a move restyles the layer only, not every piece in it (review minor 4) */
 @property --wb-cam-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --wb-cam-y { syntax: "<length>"; inherits: false; initial-value: 0px; }

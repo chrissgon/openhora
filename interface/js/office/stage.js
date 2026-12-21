@@ -9,13 +9,13 @@ import { ANIMATED, frameAt, phaseOf } from "./poses.js";
 /**
  * @typedef {"agent" | "owl"} ActorKind   the owl is a figure of its own kind (its art: maintainer decision 3); WP-2 draws agents only
  * @typedef {{ x: number, y: number }} Point
- * @typedef {{ id: string, kind: ActorKind, model: object, pose: import("./poses.js").Pose, at: Point, carrying?: "envelope" | "box" | null, wander?: boolean, reach?: Point }} Cast
- *   one figure as the view gives it; `wander` marks an idle figure that may walk to another spot of the break room now and then; `reach` is where a colleague stands to hand this figure something, as a figure point (an agent's); without it, the hand-overs stand beside
+ * @typedef {{ id: string, kind: ActorKind, model: object, pose: import("./poses.js").Pose, at: Point, carrying?: "envelope" | "box" | null, wander?: boolean, reach?: Point, depth?: number }} Cast
+ *   one figure as the view gives it; `wander` marks an idle figure that may walk to another spot of the break room now and then; `reach` is where a colleague stands to hand this figure something, as a figure point (an agent's); without it, the hand-overs stand beside; `depth` is the figure's sort line while it stands at its cast point (a seat's own, just after its furniture), in art pixels: without it, or once the figure has moved off the point, the line is where its feet are (`place`'s third argument says which)
  * @typedef {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void }} Figure
  * @typedef {{ id: string, kind: ActorKind, figure: Figure, model: string, pose: import("./poses.js").Pose, poseSince: number, phase: number, frameShown: number,
  *   at: Point, target: Point, castAt: Point, placedAt: Point | null, carrying: "envelope" | "box" | null, walk: import("./art/api.js").Dir | null,
  *   walkShown: import("./art/api.js").Dir | null, carryingShown: "envelope" | "box" | null, wander: boolean, cast: object,
- *   face: import("./art/api.js").Dir | null, faceShown: import("./art/api.js").Dir | null, onTrip: boolean, reach: Point | null }} Actor
+ *   face: import("./art/api.js").Dir | null, faceShown: import("./art/api.js").Dir | null, onTrip: boolean, reach: Point | null, depth: number | null }} Actor
  *   `face` is the way an agent on a trip stands while it hands its item over (faceShown: the one its figure was last set with), and `onTrip` keeps the wander away from it; `reach` is the cast's.
  *   `castAt` is the last point a cast gave (a cast that gives the same point again leaves a wandering figure's target alone); `walk` is the direction the
  *   mover is walking it (null at rest) and `walkShown` the one its figure was last set with (and `carryingShown` the item it was last set carrying: the owl's trips change `carrying` with no read); `cast` is the model object the view gave
@@ -31,7 +31,7 @@ export const ATTACH_FRAMES = 150;
 
 /**
  * @param {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean,
- *   alive?: () => boolean, attaching?: () => boolean, makeFigure: (cast: Cast) => Figure, place: (el: HTMLElement, point: Point) => void, mover?: Mover, view: View,
+ *   alive?: () => boolean, attaching?: () => boolean, makeFigure: (cast: Cast) => Figure, place: (el: HTMLElement, point: Point, depth: number | null) => void, mover?: Mover, view: View,
  *   tick?: (actors: Map<string, Actor>, now: number) => boolean, camera?: (actors: Map<string, Actor>, now: number) => boolean }} deps
  *   `tick` is a hook the frame loop calls (WP-3's wander): it returns true when it changed an actor's target. `attaching` says the figures' host is not in
  *   the page yet (a view is made and set before its frame is attached): a frame that finds it so waits, up to ATTACH_FRAMES frames, with its loops armed,
@@ -53,7 +53,9 @@ export function createStage(deps) {
 
   /** @param {Actor} actor */
   function placeActor(actor) {
-    deps.place(actor.figure.el, toCss(actor.at));
+    // the figure's own sort line only while it stands where the cast put it; a walking or wandering figure is sorted by where its feet are
+    const parked = actor.depth !== null && actor.at.x === actor.castAt.x && actor.at.y === actor.castAt.y;
+    deps.place(actor.figure.el, toCss(actor.at), parked ? actor.depth : null);
     actor.placedAt = { x: actor.at.x, y: actor.at.y };
   }
 
@@ -183,7 +185,7 @@ export function createStage(deps) {
       if (!actor) {
         actor = { id: cast.id, kind: cast.kind, figure: deps.makeFigure(cast), model: "", pose: cast.pose, poseSince: now, phase: phaseOf(cast.id),
           frameShown: -1, at: { ...cast.at }, target: { ...cast.at }, castAt: { ...cast.at }, placedAt: null, carrying: null, walk: null, walkShown: null,
-          carryingShown: null, wander: false, cast: cast.model, face: null, faceShown: null, onTrip: false, reach: null };
+          carryingShown: null, wander: false, cast: cast.model, face: null, faceShown: null, onTrip: false, reach: null, depth: null };
         actors.set(cast.id, actor);
       }
       actor.cast = cast.model;
@@ -196,6 +198,7 @@ export function createStage(deps) {
         actor.target = { ...cast.at };
         actor.castAt = { ...cast.at };
       }
+      actor.depth = cast.depth === undefined ? null : cast.depth;
       actor.wander = Boolean(cast.wander);
       actor.reach = cast.reach ? { ...cast.reach } : null;
       if (cast.carrying !== undefined) actor.carrying = cast.carrying;

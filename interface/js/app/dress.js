@@ -5,7 +5,7 @@
 
 import { DEFAULT_REGION, rowOf, rowOn } from "../office/dress/calendar.js";
 import { outsideGeo, outsideWith } from "../office/art/decor/scenes.js";
-import { paintInterior } from "../office/building/paint.js";
+import { paintInterior, paintOccluders } from "../office/building/paint.js";
 import { fnv1a32 } from "../office/hash.js";
 
 /**
@@ -108,6 +108,28 @@ export function paintPlan(id, plan) {
   }
   return pixels;
 }
+
+/** @type {Map<string, import("../office/building/paint.js").Occluder[]>} */
+const occluded = new Map();
+
+/**
+ * The pieces of a plan's floor a figure can stand behind, each as a picture of its own (`paintOccluders`), for a row (null: plain), painted once for an id and
+ * a plan and kept (the pictures kept are those of `paintPlan`).
+ * @param {string | null} id
+ * @param {import("../office/building/plan.js").Plan} plan
+ * @returns {import("../office/building/paint.js").Occluder[]}
+ */
+export function occludersOf(id, plan) {
+  const key = `${id || "plain"}|${plan.key}`;
+  let list = occluded.get(key);
+  if (!list) {
+    list = paintOccluders(plan, roomArtOf(id));
+    if (occluded.size >= PLANS_KEPT) occluded.delete(/** @type {string} */ (occluded.keys().next().value));
+    occluded.set(key, list);
+  }
+  return list;
+}
+paintPlan.occluders = occludersOf;
 
 /**
  * The art of a dress's rooms (the room generator draws it), or null.

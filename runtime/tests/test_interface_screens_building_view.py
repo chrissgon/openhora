@@ -943,3 +943,57 @@ def test_the_pointer_and_the_twin_list_mark_a_figure_and_a_room_with_the_bracket
     assert o["focusFigure"] == 1 and o["blurFigure"] == 0, "a figure's twin entry in focus marks the figure"
     assert o["focusRoom"] == 1 and o["blurRoom"] == 0, "a room's twin entry in focus marks the room"
     assert o["zoomed"] is not None and o["zoomed"][0] == o["zoomed"][1], "under a zoom the brackets stay on their room"
+
+
+DEPTH_WIRING = CAMERA_WORLD + r"""
+import { zOf } from "@JS@/blocks/world-marks.js";
+const out = {};
+const piece = (id, ay, x, y) => ({ id, ay, x, y, buf: { w: 3, h: 3, data: new Uint8ClampedArray(36) } });
+paint.occluders = () => [piece("a", 40, 7, 30), piece("b", 90, 20, 70)];
+const w = make();
+w.set(world); tick(3);
+const cam = w.el.children[0];
+const occ = () => cam.querySelectorAll(".wb-scr-03-occ");
+out.count = occ().length;
+out.order = cam.children.map((n) => (n.attrs.class || "").split(" ")[0]).filter((c) => c === "wb-scr-03-occ" || c === "wb-scr-03-art");
+const ORIGIN = W.ORIGIN;
+out.z = occ().map((n) => n.style.props["--wb-z"]);
+out.zWant = [zOf(ORIGIN.y + 40, false), zOf(ORIGIN.y + 90, false)].map(String);
+// a figure standing at its seat carries the seat's sort line, the owl its desk's
+const drawn = new Map(world.figures.filter((f) => f.drawn && f.drawn.depth !== undefined).map((f) => [f.id, f.drawn.depth]));
+out.figs = [...w.stage.actors.values()].filter((a) => drawn.has(a.id)).map((a) => [a.figure.el.style.props["--wb-z"], String(zOf(drawn.get(a.id), true))]);
+out.figCount = out.figs.length;
+// a zoom rescales every copy at the art's scale and moves it unrounded
+w.zoomBy(1); tick(40);
+const zoom = w.control.level();
+out.zoom = zoom;
+out.rescaled = occ().map((n) => n.children[0].attrs.class);
+out.at = occ().map((n) => [n.style.props["--wb-x"], n.style.props["--wb-y"]]);
+out.atWant = [[7, 30], [20, 70]].map(([x, y]) => [`${(ORIGIN.x + x) * zoom}px`, `${(ORIGIN.y + y) * zoom}px`]);
+// the brackets, the label and the bubble are children of the figure beside its picture, not of the picture
+const fig = [...w.stage.actors.values()].find((a) => a.kind === "agent");
+out.kids = fig.figure.el.children.map((n) => n.attrs.class);
+// a room's tab carries the class that stands it over the pieces
+out.tabs = cam.children.filter((n) => n.attrs["data-room"]).map((n) => n.attrs.class.includes("wb-scr-03-tab"));
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_building_lays_each_piece_over_the_figures_that_stand_higher_and_keeps_the_marks_over_all(tmp_path):
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
+    o = node(tmp_path, consts + DEPTH_WIRING)
+    assert o["count"] == 2 and o["z"] == o["zWant"], "one copy per piece, its z the foot line (building pixels plus the origin) doubled"
+    assert o["order"][0] == "wb-scr-03-art" and o["order"].count("wb-scr-03-occ") == 2, "the art lies under the pieces"
+    assert o["figCount"] >= 1 and all(a == b for a, b in o["figs"]), "a figure at its spot is sorted by the spot's line"
+    assert all(f"is-x{o['zoom']}" in c for c in o["rescaled"]), "a zoom rescales each copy as it rescales the art"
+    assert o["at"] == o["atWant"], "and moves it unrounded"
+    assert any(k.startswith("wb-blk-art") for k in o["kids"]), "the figure's picture is a direct child, beside its marks"
+    assert all(o["tabs"]) and o["tabs"], "every room's tab has its own class"
+    css = (INTERFACE / "css" / "blocks.css").read_text(encoding="utf-8") + (INTERFACE / "css" / "screens.css").read_text(encoding="utf-8")
+    # the figure has no stacking context: its picture carries the sort line, its marks sit above every piece, the tabs between
+    assert ".wb-blk-wp-fig.wb-blk-wp-at { position: absolute; }" in css
+    assert ".wb-blk-wp-fig.wb-blk-wp-at > .wb-blk-art { position: relative; z-index: var(--wb-z, auto); }" in css
+    assert ".wb-blk-wp-fig > .wb-blk-wp-head, .wb-blk-wp-fig > .wb-blk-wp-ring, .wb-blk-wp-fig > .wb-blk-wp-owl-wing { z-index: 10000; }" in css
+    assert ".wb-scr-03-tab { z-index: 9000; }" in css
+    assert ".wb-scr-03-occ { line-height: 0; pointer-events: none; z-index: var(--wb-z, auto); }" in css
