@@ -8,6 +8,7 @@ import { renderFurniture } from "../art/furniture/index.js";
 import { drawFloor, drawRug, drawSouthWall, drawWallFace, drawWallTop } from "../art/surfaces/draw.js";
 import { FURNITURE as FURNITURE_TABLE } from "../art/api.js";
 import { TILE } from "./constants.js";
+import { occupiedTiles, placeProps, sortByFoot } from "./depth.js";
 
 /** @typedef {import("./plan.js").Plan} Plan */
 /** @typedef {import("./plan.js").PlanRoom} PlanRoom */
@@ -124,30 +125,22 @@ export function paintInterior(plan, roomArt) {
     }
   }
 
-  // 8: the furniture, from the north to the south, the build order breaking a tie
-  /** @type {{ ay: number, order: number, id: string, kind: import("../art/api.js").FurnitureKind, variant: string | undefined, ax: number }[]} */
-  const pieces = [];
-  for (const room of rooms) {
-    for (const f of room.layout.furniture) {
-      const fp = footprintOf(f.kind);
-      pieces.push({ ay: (f.ty + fp.h) * TILE + (f.dy ?? 0), order: f.order, id: f.id, kind: f.kind, variant: f.variant, ax: (f.tx + fp.w / 2) * TILE + (f.dx ?? 0) });
-    }
+  // 8 and 9: the pieces on the floor, in ONE pass from the north to the south: the furniture and the dress's props together, sorted by their foot line
+  // (`depth.js`), so that what stands lower covers what stands higher; then what hangs or floats (the dress's ceiling and air pieces) over them
+  const standing = floorPieces(plan, roomArt);
+  for (const p of standing) {
+    dst.draw(p.base.buf, p.x - p.base.ax, p.y - p.base.ay);
+    if (p.front) dst.draw(p.front.buf, p.x - p.front.ax, p.y - p.front.ay);
   }
-  pieces.sort((a, b) => a.ay - b.ay || a.order - b.order);
-  for (const p of pieces) {
-    const s = renderFurniture(p.kind, p.variant, 0, hash32(p.id));
-    dst.draw(s.base.buf, p.ax - s.base.ax, p.ay - s.base.ay);
-    if (s.front) dst.draw(s.front.buf, p.ax - s.front.ax, p.ay - s.front.ay);
+  for (const room of rooms) {
+    const art = dressed(room);
+    if (art && art.props) for (const p of art.props().filter((q) => q.kind !== "prop")) dst.draw(p.buf, room.px.x + 32 + p.x, room.px.y + p.y);
   }
 
-  // 9 to 11: the dress's props and wash, and the dark of a room with its lights off
+  // 10 and 11: the dress's wash, and the dark of a room with its lights off
   for (const room of rooms) {
     const { px } = room;
     const art = dressed(room);
-    if (art && art.props) {
-      const props = art.props();
-      for (const p of [...props.filter((q) => q.kind === "prop"), ...props.filter((q) => q.kind !== "prop")]) dst.draw(p.buf, px.x + 32 + p.x, px.y + p.y);
-    }
     if (art && art.wash) dst.rect(px.x, px.y, px.w, px.h, art.wash);
     if (!room.lit) dst.rect(px.x, px.y, px.w, px.h, DARK);
   }
@@ -169,4 +162,110 @@ function footprintOf(kind) {
     footprints.set(kind, fp);
   }
   return fp;
+}
+
+/**
+ * @typedef {object} FloorPiece
+ * @property {string} id
+ * @property {number} ay the foot line, in building pixels
+ * @property {number} ax the middle of the piece, in building pixels
+ * @property {number} x where the sprite's anchor stands, in building pixels
+ * @property {number} y
+ * @property {{ buf: PixelBuf, ax: number, ay: number }} base
+ * @property {{ buf: PixelBuf, ax: number, ay: number } | null} front
+ * @property {"furniture" | "prop"} kind
+ * @property {PlanRoom} room the room the piece stands in
+ * @property {number} [order] the furniture's build order, the tie-break of two pieces on one foot line
+ */
+
+/**
+ * Everything that stands on the floor of the building, the furniture and the dress's props, from the north to the south (the foot line, then x, then the id).
+ * A prop of the dress that would stand on a piece's tiles is moved to the nearest free ones (`placeProps`), so decor never shares a footprint tile with
+ * furniture. The wall items, the rugs and what hangs or floats are not here.
+ * @param {Plan} plan
+ * @param {RoomArt | null} roomArt the dress's art for the area rooms, or null for none
+ * @returns {FloorPiece[]}
+ */
+export function floorPieces(plan, roomArt) {
+  /** @type {FloorPiece[]} */
+  const pieces = [];
+  plan.rooms.forEach((room, ri) => {
+    for (const f of room.layout.furniture) {
+      const fp = footprintOf(f.kind);
+      const s = renderFurniture(f.kind, f.variant, 0, hash32(f.id));
+      const ay = (f.ty + fp.h) * TILE + (f.dy ?? 0);
+      const ax = (f.tx + fp.w / 2) * TILE + (f.dx ?? 0);
+      pieces.push({ id: f.id, room, kind: "furniture", order: f.order, ay, ax, x: ax, y: ay, base: s.base, front: s.front ?? null });
+    }
+    if (room.role !== "area" || !roomArt || !roomArt.props) return;
+    const props = roomArt.props().filter((q) => q.kind === "prop");
+    const boxes = props.map((p) => {
+      const b = p.buf.bounds() || { x: 0, y: 0, w: p.buf.w, h: p.buf.h };
+      return { box: { x: room.px.x + 32 + p.x + b.x, y: room.px.y + p.y + b.y, w: b.w, h: b.h } };
+    });
+    const shifts = placeProps(rectTiles(room.px), occupiedTiles(room.layout), boxes);
+    props.forEach((p, i) => {
+      const x = room.px.x + 32 + p.x + shifts[i].dx;
+      const y = room.px.y + p.y + shifts[i].dy;
+      const box = boxes[i].box;
+      pieces.push({ id: `prop:${ri}:${i}`, room, kind: "prop", ay: box.y + box.h + shifts[i].dy, ax: box.x + box.w / 2 + shifts[i].dx, x, y, base: { buf: p.buf, ax: 0, ay: 0 }, front: null });
+    });
+  });
+  return sortByFoot(pieces);
+}
+
+/** A rectangle in building pixels, as tiles. @param {{ x: number, y: number, w: number, h: number }} px */
+function rectTiles(px) {
+  return { x: px.x / TILE, y: px.y / TILE, w: px.w / TILE, h: px.h / TILE };
+}
+
+/**
+ * @typedef {object} Occluder
+ * @property {string} id the piece's id
+ * @property {number} ay the piece's foot line, in building pixels: a figure whose foot line is above it is drawn behind it, one on it or below it in front
+ * @property {number} x the top left corner, in building pixels
+ * @property {number} y
+ * @property {PixelBuf} buf the piece's own opaque pixels, as `paintInterior` shows them (the dress's wash and the dark of an unlit room over them)
+ */
+
+/**
+ * What a figure can stand behind: every piece of `floorPieces` as a picture of its own, placed where the interior has it. The view lays these over the
+ * figures that stand higher than the piece, so that the piece covers them, and under the ones that stand lower (the interior itself lies under every figure).
+ * Only a piece's opaque pixels are kept (its soft shadow is in the interior already), and the dress's wash and the dark of an unlit room are laid over them
+ * as they are laid over the interior, so the copy never shows against it.
+ * @param {Plan} plan
+ * @param {RoomArt | null} roomArt
+ * @returns {Occluder[]}
+ */
+export function paintOccluders(plan, roomArt) {
+  return floorPieces(plan, roomArt).map((p) => {
+    const left = Math.min(p.x - p.base.ax, p.front ? p.x - p.front.ax : Infinity);
+    const top = Math.min(p.y - p.base.ay, p.front ? p.y - p.front.ay : Infinity);
+    const right = Math.max(p.x - p.base.ax + p.base.buf.w, p.front ? p.x - p.front.ax + p.front.buf.w : -Infinity);
+    const bottom = Math.max(p.y - p.base.ay + p.base.buf.h, p.front ? p.y - p.front.ay + p.front.buf.h : -Infinity);
+    const sheet = new PixelBuf(right - left, bottom - top);
+    sheet.draw(p.base.buf, p.x - p.base.ax - left, p.y - p.base.ay - top);
+    if (p.front) sheet.draw(p.front.buf, p.x - p.front.ax - left, p.y - p.front.ay - top);
+    const b = sheet.bounds() || { x: 0, y: 0, w: 1, h: 1 };
+    const buf = sheet.crop(b.x, b.y, b.w, b.h);
+    for (let i = 3; i < buf.data.length; i += 4) if (buf.data[i] < 255) buf.data[i] = 0;
+    const art = p.room.role === "area" ? roomArt : null;
+    if (art && art.wash) tintOpaque(buf, art.wash);
+    if (!p.room.lit) tintOpaque(buf, DARK);
+    return { id: p.id, ay: p.ay, x: left + b.x, y: top + b.y, buf };
+  });
+}
+
+/** Lays a colour over the opaque pixels of a buffer, as `rect` lays it over the interior. @param {PixelBuf} buf @param {string} color */
+function tintOpaque(buf, color) {
+  const mask = new PixelBuf(buf.w, buf.h);
+  mask.rect(0, 0, buf.w, buf.h, color);
+  for (let y = 0; y < buf.h; y++) {
+    for (let x = 0; x < buf.w; x++) {
+      const i = (y * buf.w + x) * 4;
+      if (buf.data[i + 3] !== 255) continue;
+      const a = mask.data[i + 3] / 255;
+      for (let c = 0; c < 3; c++) buf.data[i + c] = Math.round(buf.data[i + c] * (1 - a) + mask.data[i + c] * a);
+    }
+  }
 }

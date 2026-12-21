@@ -26,7 +26,7 @@ import { createMover, createWander } from "../office/walk.js";
 import { createOwlTrips } from "../office/owl-trips.js";
 import { createHandovers } from "../office/handovers.js";
 import { roomTab } from "../blocks/world-labels.js";
-import { WORLD_WORDS, boardHint, brackets, emptyCard, marker, missingArt, placeAt } from "../blocks/world-marks.js";
+import { WORLD_WORDS, boardHint, brackets, emptyCard, marker, missingArt, placeAt, FIGURE_FOOT, zOf } from "../blocks/world-marks.js";
 import { createWorldTwin } from "../blocks/world-twin.js";
 import { canvasFallback } from "../blocks/world-states.js";
 import { createCopyField } from "../blocks/copy.js";
@@ -54,6 +54,7 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * @typedef {string} Dress
  * @typedef {{ w: number, h: number, data: Uint8ClampedArray<ArrayBuffer> }} Pixels
  * @typedef {(dress: Dress | null, plan?: import("../office/building/plan.js").Plan) => Pixels} BuildingPainter the building for a date and a plan, in art pixels; the caller paints it (with no plan: the stand-in)
+ * @typedef {BuildingPainter & { occluders?: (dress: Dress | null, plan: import("../office/building/plan.js").Plan) => import("../office/building/paint.js").Occluder[] }} FloorPainter a painter that also gives each piece of the floor as a picture of its own (`occluders`): a figure that stands higher than a piece is drawn behind it
  * @typedef {{ x: number, y: number }} Point
  * @typedef {{ desk: Point, phone: Point }} Camera where the art's top left corner stands in the world, in CSS pixels, for each layout
  */
@@ -69,7 +70,7 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * `oldestCard` is the id of the oldest decision of the Reception (its raised wing opens it) and its `deliveries` are the open tasks of other agents (its trips).
  * @typedef {{ id: string, name: string, state: WorldState, room: string, decisions?: number, look?: Appearance | null, kind?: "agent" | "owl",
  *   oldestCard?: number | null, deliveries?: { task: string, to: string }[], reach?: Point,
- *   step?: { kind: string, target?: string | null } | null, costume?: string | null, drawn?: FigureFrame & { at: Point, wander?: boolean } }} WorldFigure
+ *   step?: { kind: string, target?: string | null } | null, costume?: string | null, drawn?: FigureFrame & { at: Point, wander?: boolean, depth?: number } }} WorldFigure
  */
 
 /**
@@ -148,7 +149,7 @@ const live = new WeakMap();
 
 /**
  * The building in one layout: `{ el, set(world) }`. `el` fills the world; `set` draws a building model into it.
- * @param {{ layout: Layout, paint: BuildingPainter, handlers?: WorldHandlers, clock?: Clock }} options
+ * @param {{ layout: Layout, paint: FloorPainter, handlers?: WorldHandlers, clock?: Clock }} options
  */
 export function createBuildingWorld({ layout, paint, handlers = {}, clock = browserClock() }) {
   const { onRoom = none, onAgent = none, onFollow = none, onCard = none } = handlers;
@@ -240,6 +241,9 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   /** the key painted before the current one: the two pictures kept (a dress changes at midnight, a plan with the agents) */
   let lastKey = "";
   let currentKey = "";
+  /** the pieces of the floor laid over the art, kept for the key (`currentKey`) they were made for @type {{ el: HTMLElement, x: number, y: number }[]} */
+  let occluded = [];
+  let occludedKey = "";
   // the figures walk on the plan's cells (WP-3); the wander is made again when the project changes
   // an agent's foot point is its picture's anchor; the owl's feet are row 24 of its box
   const anchorOf = (/** @type {import("../office/stage.js").Actor} */ actor) => (actor.kind === "owl" ? { x: 13, y: 24 } : { x: 12, y: 31 });
@@ -281,7 +285,11 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       marks.set(cast.id, made.mark);
       return { el: made.el, set: (model) => made.set(/** @type {import("../blocks/world-figure.js").FigureModel} */ (model)), setFrame: made.setFrame };
     },
-    place: (node, p) => { placeAt(node, p.x, p.y); },
+    // a figure is sorted with the pieces of the floor by its foot line (`depth`: where its seat sorts it, else where its feet are)
+    place: (node, p, depth) => {
+      placeAt(node, p.x, p.y);
+      node.style.setProperty("--wb-z", String(zOf(depth !== null ? depth : p.y / (viewZoom || 1) + FIGURE_FOOT, true)));
+    },
     mover: walk.mover,
     // all three run every frame, never short-circuited: the wander's own, the owl's trips and the agents' hand-overs
     tick: (actors, now) => {
@@ -410,13 +418,13 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     // each figure's element by its agent's id: a change updates it, it is not rebuilt
     /** @type {import("../office/stage.js").Cast[]} */
     const casts = world.figures.filter((figure) => figure.drawn && (figure.look || figure.kind === "owl")).map((figure) => {
-      const drawn = /** @type {FigureFrame & { at: Point, wander?: boolean }} */ (figure.drawn);
+      const drawn = /** @type {FigureFrame & { at: Point, wander?: boolean, depth?: number }} */ (figure.drawn);
       if (figure.kind === "owl") {
-        return { id: figure.id, kind: /** @type {"owl"} */ ("owl"), pose: drawn.pose, at: drawn.at,
+        return { id: figure.id, kind: /** @type {"owl"} */ ("owl"), pose: drawn.pose, at: drawn.at, ...(drawn.depth !== undefined ? { depth: drawn.depth } : {}),
           model: { frame: figure.decisions ? "raise" : "idle", scale: z, decisions: figure.decisions || 0, marked: figure.id === followed }, ...(figure.reach ? { reach: figure.reach } : {}) };
       }
       const look = /** @type {Appearance} */ (figure.look);
-      return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at, wander: Boolean(drawn.wander),
+      return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at, wander: Boolean(drawn.wander), ...(drawn.depth !== undefined ? { depth: drawn.depth } : {}),
         model: { name: figure.name, state: figure.state, look, step: figure.step || null, pose: drawn.pose, dir: drawn.dir,
           held: drawn.held, seated: drawn.seated, scale: z, setting: world.setting, costume: figure.costume ?? null, marked: figure.id === followed } };
     });
@@ -437,10 +445,26 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     // the dashed markers where a part the building lacks would stand (the empty state's area rooms)
     const markers = (world.markers || []).map((p) => {
       const point = at(p);
-      return placeAt(marker(), point.x, point.y);
+      const dashed = marker();
+      dashed.classList.add("wb-scr-03-marker");
+      return placeAt(dashed, point.x, point.y);
     });
 
-    cam.replaceChildren(/** @type {HTMLElement} */ (artEl), ...tabs, ...figures, ...notes, ...markers);
+    // the pieces of the floor, each over the figures that stand higher than it and under the ones that stand lower (the art under all of them)
+    const origin = world.origin || { x: 0, y: 0 };
+    if (occludedKey !== currentKey) {
+      occludedKey = currentKey;
+      occluded = world.plan && paint.occluders ? paint.occluders(world.dress, world.plan).map((o) => {
+        const el = h("div", { class: "wb-scr-03-occ", "aria-hidden": "true" }, artCanvas(o.buf, z));
+        el.style.setProperty("--wb-z", String(zOf(origin.y + o.ay, false)));
+        return { el, x: origin.x + o.x, y: origin.y + o.y };
+      }) : [];
+    }
+    const pieces = occluded.map((o) => {
+      rescaleArt(/** @type {HTMLCanvasElement} */ (o.el.children[0]), z);
+      return placeAt(o.el, o.x * z, o.y * z);
+    });
+    cam.replaceChildren(/** @type {HTMLElement} */ (artEl), ...pieces, ...tabs, ...figures, ...notes, ...markers);
     // a redraw drops what the pointer was over (its nodes are new) and keeps what the twin list's focus names; a figure that left drops its mark
     tabsById = new Map(world.rooms.filter((room) => room.at).map((room, i) => [room.id, tabs[i]]));
     for (const id of [...marks.keys()]) if (!stage.actors.has(id)) marks.delete(id);
@@ -495,7 +519,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
 /**
  * The building as a Backdrop: each call draws a new building in the layout asked for. Every screen's frame takes it; this screen redraws it through
  * its own `set` (`model.world`).
- * @param {{ world: BuildingWorld, paint: BuildingPainter, handlers?: WorldHandlers }} options
+ * @param {{ world: BuildingWorld, paint: FloorPainter, handlers?: WorldHandlers }} options
  * @returns {Backdrop}
  */
 export function buildingBackdrop({ world, paint, handlers }) {

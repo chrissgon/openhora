@@ -105,15 +105,20 @@ def plan_of(tmp_path: Path, own=None) -> dict:
     """The plan the world was made from, cut to what the cases read: each room's role, key, rectangle, desk spots and board, and the idle spots."""
     out = node(tmp_path, """
 const plan = W.worldOf({ entry: E, reads: READS }).plan;
-out.rooms = plan.rooms.map((r) => ({ role: r.role, key: r.key, px: r.px, desks: r.desks.map((d) => ({ x: d.x, y: d.y, dir: d.dir })),
-  board: r.board ? { x: r.board.x, y: r.board.y, dir: r.board.dir } : null, marker: r.marker, lit: r.lit }));
-out.idle = plan.idle.map((s) => ({ x: s.x, y: s.y, dir: s.dir }));
+out.rooms = plan.rooms.map((r) => ({ role: r.role, key: r.key, px: r.px, desks: r.desks.map((d) => ({ x: d.x, y: d.y, dir: d.dir, sortY: d.sortY ?? null })),
+  board: r.board ? { x: r.board.x, y: r.board.y, dir: r.board.dir, sortY: r.board.sortY ?? null } : null, marker: r.marker, lit: r.lit }));
+out.idle = plan.idle.map((s) => ({ x: s.x, y: s.y, dir: s.dir, sortY: s.sortY ?? null }));
 """, E=ENTRY, READS=reads() if own is None else own)
     return out
 
 
 def point(spot: dict) -> dict:
     return {"x": ORIGIN[0] + spot["x"] - SPOT_TO_POINT[0], "y": ORIGIN[1] + spot["y"] - SPOT_TO_POINT[1]}
+
+
+def depth(spot: dict) -> float:
+    """The sort line of a figure at a spot: the spot's own (a seat sorts just after its furniture), else where its feet stand."""
+    return ORIGIN[1] + (spot["sortY"] if spot.get("sortY") is not None else spot["y"])
 
 
 def agent_row(name: str, pack: str) -> dict:
@@ -275,9 +280,9 @@ def test_a_figure_sits_at_its_rooms_desk_and_an_idle_one_stands_in_the_break_roo
     home = {n: marketing["desks"][i] for i, n in enumerate(names) if i < len(marketing["desks"])}
     assert len(marketing["desks"]) == 4 and marketing["lit"], "four parallel slots give four desks in one row"
     for name, pose in (("m-work", "type"), ("m-queue", "wait")):
-        assert fig[name]["drawn"] == {"pose": pose, "dir": home[name]["dir"], "seated": True, "at": point(home[name])}
-    assert fig["m-wait"]["drawn"] == {"pose": "raise_hand", "dir": "up", "at": point(marketing["board"])}, "the first agent that waits stands at its room's board"
-    assert fig["m-off"]["drawn"] == {"pose": "sit", "dir": home["m-off"]["dir"], "seated": True, "at": point(home["m-off"])}
+        assert fig[name]["drawn"] == {"pose": pose, "dir": home[name]["dir"], "seated": True, "at": point(home[name]), "depth": depth(home[name])}
+    assert fig["m-wait"]["drawn"] == {"pose": "raise_hand", "dir": "up", "at": point(marketing["board"]), "depth": depth(marketing["board"])}, "the first agent that waits stands at its room's board"
+    assert fig["m-off"]["drawn"] == {"pose": "sit", "dir": home["m-off"]["dir"], "seated": True, "at": point(home["m-off"]), "depth": depth(home["m-off"])}
     idle = [f["drawn"] for f in made["figures"] if f["state"] == "idle"]
     assert {fig["m-idle"]["drawn"]["pose"], fig["r-idle"]["drawn"]["pose"]} == {"stand"}, "idle agents stand in the break room (REQ-59)"
     assert [d["at"] for d in idle] == [point(s) for s in plan["idle"][:len(idle)]], "the next free spot of the break room, in the order the rooms come"
@@ -301,7 +306,7 @@ def test_a_second_agent_that_waits_sits_at_its_desk_when_the_board_is_taken(tmp_
     room = next(r for r in plan["rooms"] if r["key"] == "marketing")
     first, second = (next(f for f in made["figures"] if f["id"] == n)["drawn"] for n in ("w-1", "w-2"))
     assert first["at"] == point(room["board"]) and first["dir"] == "up"
-    assert second == {"pose": "raise_hand", "dir": room["desks"][1]["dir"], "seated": True, "at": point(room["desks"][1])}
+    assert second == {"pose": "raise_hand", "dir": room["desks"][1]["dir"], "seated": True, "at": point(room["desks"][1]), "depth": depth(room["desks"][1])}
 
 
 def crowd(agents_per_area: int = 3, areas_count: int = 10):

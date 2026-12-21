@@ -746,7 +746,7 @@
 .wb-blk-wp-dim { opacity: 0.5; }
 .wb-blk-wp-at { position: absolute; left: var(--wb-x, 0px); top: var(--wb-y, 0px); }
 .wb-blk-wp-fig { position: relative; display: inline-block; flex: none; cursor: pointer; }
-.wb-blk-wp-fig.wb-blk-wp-at { position: absolute; }
+.wb-blk-wp-fig.wb-blk-wp-at { position: absolute; z-index: var(--wb-z, auto); }
 .wb-blk-wp-owl-wing { position: absolute; left: var(--wb-x); top: var(--wb-y); width: var(--wb-w); height: var(--wb-h); padding: 0; border: 0; background: transparent; cursor: pointer; }
 .wb-blk-wp-head { position: absolute; left: 50%; top: var(--wb-y, 0px); translate: -50% -100%; box-sizing: border-box; width: max-content; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-bottom: 4px; }
 .wb-blk-wp-label { box-sizing: border-box; display: flex; align-items: center; gap: 6px; max-width: 160px; padding: 4px 8px 4px 6px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); font-size: 12px; line-height: 1.2; white-space: nowrap; }

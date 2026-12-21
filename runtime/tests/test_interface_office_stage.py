@@ -182,3 +182,23 @@ def test_the_stage_has_no_timer_and_no_dom():
         for word in banned:
             assert word not in text, f"{name} holds {word}"
         assert (OFFICE / name).read_text(encoding="utf-8").startswith("// @ts-check")
+
+
+@needs_node
+def test_the_stage_hands_place_a_sort_line_only_while_the_figure_stands_where_the_cast_put_it(tmp_path):
+    out = run_node(tmp_path, CLOCK + r"""
+import { createStage } from "@JS@/office/stage.js";
+const out = {}; const placed = [];
+const makeFigure = (cast) => ({ el: { id: cast.id }, set: () => {}, setFrame: () => {} });
+const stage = createStage({ raf, caf, now: () => T, reduced: () => false, makeFigure, place: (el, p, depth) => placed.push([el.id, depth]), view: { scale: 2, origin: { x: 0, y: 0 } } });
+const cast = (id, extra = {}) => ({ id, kind: "agent", model: { id }, pose: "sit", at: { x: 4, y: 4 }, ...extra });
+stage.sync([cast("seated", { depth: 120.25 }), cast("walker")]);
+out.first = placed.slice();
+// a figure that was moved off its cast point (walking) is sorted by where its feet are: no line is given
+stage.actors.get("seated").at = { x: 9, y: 9 };
+stage.setView({ scale: 2, origin: { x: 0, y: 0 } });
+out.moved = placed.filter((p) => p[0] === "seated").slice(-1)[0];
+console.log(JSON.stringify(out));
+""")
+    assert out["first"] == [["seated", 120.25], ["walker", None]], "the seat's line, and none for a figure with no line"
+    assert out["moved"] == ["seated", None], "a figure off its seat is sorted by its feet"

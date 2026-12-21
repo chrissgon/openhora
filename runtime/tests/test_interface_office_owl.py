@@ -257,7 +257,7 @@ import { openRows } from "@JS@/app/models/card.js";
 const world = W.worldOf({ entry: E, reads: READS });
 const owl = world.figures.find((f) => f.id === "planning");
 const oldest = openRows({ pending: READS.pending.pending })[0];
-console.log(JSON.stringify({ owl, oldest: oldest.id, origin: W.ORIGIN, desk: world.plan.receptionDesk, kinds: world.figures.map((f) => f.kind || null), notDrawn: world.notDrawn || 0 }));
+console.log(JSON.stringify({ owl, oldest: oldest.id, origin: W.ORIGIN, desk: world.plan.receptionDesk, line: world.plan.receptionLine, kinds: world.figures.map((f) => f.kind || null), notDrawn: world.notDrawn || 0 }));
 """
 
 
@@ -267,8 +267,8 @@ def test_the_reception_is_the_owl_on_its_desk(tmp_path):
     out = run_node(tmp_path, consts + WORLD)
     owl = out["owl"]
     assert owl["kind"] == "owl" and owl["look"] is None
-    assert owl["drawn"] == {"pose": "sit", "dir": "down", "at": {"x": out["origin"]["x"] + out["desk"]["x"] - 13, "y": out["origin"]["y"] + out["desk"]["y"] - 21}}, \
-        "its feet 3 px into the top of the desk"
+    assert owl["drawn"] == {"pose": "sit", "dir": "down", "at": {"x": out["origin"]["x"] + out["desk"]["x"] - 13, "y": out["origin"]["y"] + out["desk"]["y"] - 21},
+                            "depth": out["origin"]["y"] + out["line"]}, "its feet 3 px into the top of the desk, sorted just after the desk's foot line"
     assert owl["oldestCard"] == out["oldest"] and owl["decisions"] == len(PENDING["pending"]), "the fixtures' pending rows have no agent: all are the Reception's"
     wanted = [{"task": str(t["id"]), "to": t["agent"]} for r in STATUS["requests"] for t in r["tasks"]
               if isinstance(t.get("agent"), str) and t["agent"] != "planning" and t["state"] not in ("done", "failed", "cancelled")]
