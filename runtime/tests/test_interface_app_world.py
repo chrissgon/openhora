@@ -52,7 +52,7 @@ def reads(**changes) -> dict:
 def node(tmp_path: Path, body: str, **values) -> dict:
     """Run `body` (it sets `out`) with the world as `W`, the chrome's models as `C`, the routes as `R` and the looks as `L`; `values` become constants."""
     consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in values.items())
-    script = ('import * as W from "@JS@/app/world.js";\nimport * as P from "@JS@/office/building/plan.js";\nimport * as C from "@JS@/app/models/chrome.js";\nimport * as R from "@JS@/app/routes.js";\n'
+    script = ('import * as W from "@JS@/app/world.js";\nimport * as P from "@JS@/office/building/plan.js";\nimport * as C from "@JS@/app/models/chrome.js";\nimport * as B from "@JS@/blocks/bust.js";\nimport * as R from "@JS@/app/routes.js";\n'
               f'import * as L from "@JS@/office/look.js";\n{consts}const out = {{}};\n{body}\nconsole.log(JSON.stringify(out));\n')
     return run_node(tmp_path, script)
 
@@ -131,8 +131,8 @@ def test_the_module_is_type_checked_and_pure():
     assert text.startswith("// @ts-check\n"), "a new module of js/app carries the pragma"
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(("//", "*", "/**")))
     imports = re.findall(r'^\s*import\b.*?from\s+"([^"]+)"', code, re.M)
-    assert imports == ["./models/chrome.js", "./models/card.js", "../blocks/world-dress-date.js", "./routes.js", "../office/look.js", "../office/building/plan.js"], \
-        "the world reads the chrome's state rules, the card's open rows (the owl's oldest decision), the dress's date rule, the routes, the office's looks and the building's plan, nothing else"
+    assert imports == ["./models/chrome.js", "./models/card.js", "../blocks/bust.js", "../blocks/world-dress-date.js", "./routes.js", "../office/look.js", "../office/building/plan.js"], \
+        "the world reads the chrome's state rules, the card's open rows (the owl's oldest decision), the bust's owl marker (the reception's avatar), the dress's date rule, the routes, the office's looks and the building's plan, nothing else"
     dress = (WORLD.parent.parent / "blocks" / "world-dress-date.js").read_text(encoding="utf-8")
     assert not re.findall(r'^\s*import\b', dress, re.M), "the dress's date rule is pure: it imports nothing"
     for word in ("document", "window", "location", "history", "localStorage", "sessionStorage", "fetch(", "setTimeout", "addEventListener", "api."):
@@ -408,9 +408,12 @@ def test_the_look_of_an_agent_is_the_offices_whatever_the_case_and_none_for_the_
 out.same = NAMES.every((n) => JSON.stringify(W.agentLook(n)) === JSON.stringify(L.lookFor(n.toLowerCase()))
   && JSON.stringify(W.agentLook(n.toUpperCase())) === JSON.stringify(W.agentLook(n)));
 out.reception = [W.agentLook("planning"), W.agentLook("Reception"), W.agentLook("")].map((x) => x === undefined);
+out.owl = [W.agentLook("planning"), W.agentLook("Reception")].map((x) => x === B.OWL_LOOK);
+out.figure = W.characterLook("planning") === undefined;
 """, NAMES=names)
     assert out["same"] is True
-    assert out["reception"] == [True, True, True]
+    assert out["reception"] == [False, False, True], "the avatar lookup hands the reception's owl marker, and none for an empty name"
+    assert out["owl"] == [True, True] and out["figure"] is True, "the owl marker is the avatars'; the figure's character look stays none"
     figures = world(tmp_path, reads())["figures"]
     assert next(f for f in figures if f["id"] == PLANNING)["kind"] == "owl", "the Reception has no look and is drawn as the owl"
 

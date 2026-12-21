@@ -16,6 +16,7 @@
 
 import { PLANNING, RECEPTION, agentStates, areasOf, isAccepted, newestSteps, shownName } from "./models/chrome.js";
 import { openRows } from "./models/card.js";
+import { OWL_LOOK } from "../blocks/bust.js";
 import { dressOn } from "../blocks/world-dress-date.js";
 import { OBJECT_RULES, controlHash, objectHash } from "./routes.js";
 import { lookFor } from "../office/look.js";
@@ -78,16 +79,26 @@ const MARKER_H = 24;
 const listOf = (list) => (Array.isArray(list) ? list : []);
 
 /**
- * The look of an agent's figure, avatar and bust: the office's look of its name (`lookFor`, the same for every caller whatever the case it gives the name
- * in), or none for the reception, whose owl has no character look (its figure is drawn from the maintainer's canvas art, `kind: "owl"`; the blocks that take
- * a look draw their empty slot).
+ * The look of an agent's figure and bust: the office's look of its name (`lookFor`, the same for every caller whatever the case it gives the name in), or
+ * none for the reception, whose owl has no character look (its figure is drawn from the maintainer's canvas art, `kind: "owl"`).
  * @param {string} agent the service name, or the name a row shows
+ * @returns {Appearance | undefined}
+ */
+export function characterLook(agent) {
+  const key = String(agent || "").toLowerCase();
+  if (!key || key === PLANNING || key === RECEPTION.key) return undefined;
+  return lookFor(key);
+}
+
+/**
+ * The look an avatar draws: the character look of an agent, or the owl's marker for the reception (`bust` draws the owl from it).
+ * @param {string} agent
  * @returns {Appearance | undefined}
  */
 export function agentLook(agent) {
   const key = String(agent || "").toLowerCase();
-  if (!key || key === PLANNING || key === RECEPTION.key) return undefined;
-  return lookFor(key);
+  if (key && (key === PLANNING || key === RECEPTION.key)) return OWL_LOOK;
+  return characterLook(agent);
 }
 
 /**
@@ -243,7 +254,7 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
       if (count > 0) waiting = true;
       const step = state === "working" ? steps.get(agent.name) : undefined;
       /** @type {WorldFigure} */
-      const figure = { id: agent.name, name: shownName(agent.name), state, room: room.name, decisions: count, look: agentLook(agent.name) || null,
+      const figure = { id: agent.name, name: shownName(agent.name), state, room: room.name, decisions: count, look: characterLook(agent.name) || null,
         step: step ? { kind: step.word, target: step.target || null } : null };
       if (agent.name === PLANNING) {
         // the Reception's agent is the owl, on its desk, whatever its state: it is not counted among the drawn agents (REQ-12)
