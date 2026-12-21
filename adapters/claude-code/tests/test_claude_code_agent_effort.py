@@ -66,3 +66,10 @@ def test_an_agent_without_effort_gets_no_line(tmp_path, monkeypatch):
 def test_the_built_reviewer_holds_medium(tmp_path):
     build_module().build_agents(str(tmp_path), False)
     assert "effort: medium" in frontmatter(tmp_path / "reviewer.md")
+
+
+def test_a_list_effort_writes_no_line_and_does_not_crash(tmp_path, monkeypatch):
+    mod, out = setup(tmp_path, monkeypatch, "[light]")
+    built = mod.build_agents(str(out), False)
+    assert built[0]["effort"] is None
+    assert not [l for l in frontmatter(out / "demo.md") if l.startswith("effort:")]

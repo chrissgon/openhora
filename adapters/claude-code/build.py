@@ -63,7 +63,8 @@ def build_agents(out_dir, dry):
         extra = read_overrides(fn[:-3])
         override_lines = len(extra)
         meta = load_yaml(fm).get("metadata")
-        effort = EFFORT.get(meta.get("effort")) if isinstance(meta, dict) else None
+        word = meta.get("effort") if isinstance(meta, dict) else None
+        effort = EFFORT.get(word) if isinstance(word, str) else None
         if effort and not any(l.startswith("effort:") for l in extra):
             extra = extra + [f"effort: {effort}"]
         else:
