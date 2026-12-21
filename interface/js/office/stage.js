@@ -32,10 +32,11 @@ export const ATTACH_FRAMES = 150;
 /**
  * @param {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean,
  *   alive?: () => boolean, attaching?: () => boolean, makeFigure: (cast: Cast) => Figure, place: (el: HTMLElement, point: Point) => void, mover?: Mover, view: View,
- *   tick?: (actors: Map<string, Actor>, now: number) => boolean }} deps
+ *   tick?: (actors: Map<string, Actor>, now: number) => boolean, camera?: (actors: Map<string, Actor>, now: number) => boolean }} deps
  *   `tick` is a hook the frame loop calls (WP-3's wander): it returns true when it changed an actor's target. `attaching` says the figures' host is not in
  *   the page yet (a view is made and set before its frame is attached): a frame that finds it so waits, up to ATTACH_FRAMES frames, with its loops armed,
- *   instead of putting them to sleep for good (a stage that slept is woken only by the next read of the view, which may be far off)
+ *   instead of putting them to sleep for good (a stage that slept is woken only by the next read of the view, which may be far off). `camera` is the
+ *   camera's frame (WP-7): runs after the moves; true while it still moves
  */
 export function createStage(deps) {
   /** @type {Map<string, Actor>} */
@@ -44,6 +45,8 @@ export function createStage(deps) {
   let renders = 0;
   let repaints = 0;
   let attachWait = 0;
+  let rendering = false;
+  let deferred = false;
 
   /** @param {Point} p */
   const toCss = (p) => ({ x: view.origin.x + p.x * view.scale, y: view.origin.y + p.y * view.scale });
@@ -130,6 +133,7 @@ export function createStage(deps) {
       }
       loop.stop("poses");
       loop.stop("move");
+      loop.stop("camera");
       return;
     }
     attachWait = 0;
@@ -140,6 +144,15 @@ export function createStage(deps) {
     // here while idle figures stand, with no timer of its own
     tickAll(now);
     if (loop.isActive("move") && !moveAll(now)) loop.stop("move");
+    if (deps.camera) {
+      // the camera may redraw the view (a new level, a follow that ended), and the redraw syncs: its settle waits for the hook's end (review minor 13)
+      rendering = true;
+      const busy = deps.camera(actors, now);
+      rendering = false;
+      if (busy) { if (!loop.isActive("camera")) loop.start("camera"); }
+      else loop.stop("camera");
+      if (deferred) { deferred = false; settle(now, false); }
+    }
     redrawChanged(now);
     for (const actor of actors.values()) {
       const f = frameAt(shownPose(actor), now - actor.poseSince, reduced, actor.phase);
@@ -189,16 +202,17 @@ export function createStage(deps) {
       els.push(actor.figure.el);
     }
     for (const id of [...actors.keys()]) if (!seen.has(id)) actors.delete(id);
-    settle(now);
+    if (rendering) deferred = true; else settle(now);
     return els;
   }
 
-  /** @param {number} now */
-  function settle(now) {
+  /** @param {number} now @param {boolean} [hooks] false: no tick and no camera (a settle deferred inside a frame) */
+  function settle(now, hooks = true) {
     const moving = moveAll(now);
     redrawChanged(now, true);
-    const ticked = Boolean(deps.tick && deps.tick(actors, now));
+    const ticked = Boolean(hooks && deps.tick && deps.tick(actors, now));
     if ((moving || ticked) && !loop.isActive("move")) loop.start("move");
+    if (hooks && deps.camera && deps.camera(actors, now) && !loop.isActive("camera")) loop.start("camera");
     const animated = [...actors.values()].some((a) => ANIMATED.has(a.pose) || a.walk || a.face);
     if (animated && !deps.reduced()) {
       if (!loop.isActive("poses")) loop.start("poses", { ambient: true });
@@ -223,6 +237,12 @@ export function createStage(deps) {
     for (const actor of actors.values()) placeActor(actor);
   }
 
+  /** The camera moves (WP-7): draw frames until it says it stopped. A view not alive draws none; `wake` starts it later. */
+  function glide() {
+    if (deps.alive && !deps.alive()) return;
+    if (!loop.isActive("camera")) loop.start("camera");
+  }
+
   function stats() {
     return { renders, repaints, running: loop.isActive("poses"), walking: [...actors.values()].filter((a) => a.walk).length };
   }
@@ -232,5 +252,5 @@ export function createStage(deps) {
     actors.clear();
   }
 
-  return { sync, setView, wake, actors, stats, dispose };
+  return { sync, setView, wake, glide, actors, stats, dispose };
 }

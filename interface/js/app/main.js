@@ -201,6 +201,8 @@ export function createApp(env) {
   let projectReads = { project: null, handles: new Map() };
   /** @type {{ key: BaseKey, layout: Layout, mounted: Mounted } | null} */
   let base = null;
+  /** @type {string | null} the key of the base the page left when it built the current one (the city's move-in reads it, WP-7) */
+  let fromKey = null;
   /** @type {{ key: OverlayKey, under: Mounted, mounted: Mounted } | null} */
   let overlay = null;
   /** @type {Partial<Record<PartKey, Mounted>>} */
@@ -532,10 +534,12 @@ export function createApp(env) {
       projects: answer ? answer.projects || [] : [], address: win.location.host || "", frame, handlers, agentLook,
       go, replace, close, reload: () => { if (reads) reads.reload("retry"); },
       can: (op, kind) => Boolean(reads && route.project && reads.can(route.project, op, kind)),
+      from: fromKey, follow: (agent) => { if (base && base.mounted.camera) base.mounted.camera.follow(agent); },
     });
 
     const key = baseKey(route, layout);
     if (!base || base.key !== key || base.layout !== layout) {
+      fromKey = base ? base.key : null;
       if (overlay) dispose(overlay.mounted);
       overlay = null;
       if (base) dispose(base.mounted);
@@ -553,6 +557,8 @@ export function createApp(env) {
     if (wanted && !overlay) overlay = { key: wanted, under: base.mounted, mounted: overlays[wanted](ctx) };
     if (overlay) overlay.mounted.update(ctx);
     for (const part of Object.values(parts)) if (part) part.update(ctx);
+    // after the overlay and the parts are updated: a drawer opened or closed this draw is measured in the same draw (WP-7, review M3)
+    if (base && base.mounted.camera) base.mounted.camera.remeasure();
   }
 
   // --- Escape ------------------------------------------------------------------------------------------------------------------------------------
@@ -584,6 +590,17 @@ export function createApp(env) {
     for (const mounted of mounteds()) if (mounted.escape && mounted.escape(step)) return step;
     if (step.hash) closeTo(step.hash);
     return step;
+  }
+
+  /**
+   * A key for the building's camera (WP-7): Habblaud's key map (world-input.js keyAction) and F, through the mounted base. The event is passed as it is (a
+   * real KeyboardEvent's fields are getters: never spread it); the focused element is its target. Returns what was done (for a test).
+   * @param {{ key: string, defaultPrevented?: boolean, target?: unknown }} event
+   */
+  function onCameraKey(event) {
+    const cam = base && base.mounted.camera;
+    if (!event || event.defaultPrevented || !cam || !reads) return null;
+    return cam.key(/** @type {any} */ (event), event.target === undefined ? doc.activeElement : event.target) || null;
   }
 
   // --- the gate and the app ----------------------------------------------------------------------------------------------------------------------
@@ -657,7 +674,8 @@ export function createApp(env) {
     if (gate) { showGate(gateError); return; }
     schedule();
   };
-  const onKeydown = (/** @type {KeyboardEvent} */ event) => { onKey(event); };
+  const onKeydown = (/** @type {KeyboardEvent} */ event) => { onKey(event); onCameraKey(event); };
+  const onResize = () => { if (base && base.mounted.camera) base.mounted.camera.remeasure(); };
 
   return {
     /** Draw the page: the colour mode first, then the entry gate or the route. */
@@ -669,6 +687,7 @@ export function createApp(env) {
       api.onWrite(() => { if (reads) reads.reload("write"); });
       win.addEventListener("hashchange", onHash);
       win.addEventListener("keydown", onKeydown);
+      win.addEventListener("resize", onResize);
       doc.addEventListener("visibilitychange", onVisibility);
       if (media && media.addEventListener) media.addEventListener("change", onLayout);
       if (token.getToken()) openApp();
@@ -681,11 +700,12 @@ export function createApp(env) {
       gate = null;
       win.removeEventListener("hashchange", onHash);
       win.removeEventListener("keydown", onKeydown);
+      win.removeEventListener("resize", onResize);
       doc.removeEventListener("visibilitychange", onVisibility);
       if (media && media.removeEventListener) media.removeEventListener("change", onLayout);
       started = false;
     },
-    go, replace, close, onKey, switchTo,
+    go, replace, close, onKey, onCameraKey, switchTo,
     /** What the page shows now (for a test). */
     state: () => ({
       gate: Boolean(gate), layout, route, base: base ? base.key : null, overlay: overlay ? overlay.key : null, chrome, memory, trail, draws,

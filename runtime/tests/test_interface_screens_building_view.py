@@ -9,8 +9,10 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_screens_bui
 """
 from __future__ import annotations
 
+import json
 import re
 
+from test_interface_app_world import ENTRY, reads
 from test_interface_blocks import INTERFACE, needs_node, run_node
 from test_interface_screens import DEMO
 
@@ -239,7 +241,8 @@ import { NORTHWIND_WORLD } from "@DEMO@/screen-building_view-data.js";
 const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
 const backdrop = buildingBackdrop({ world: NORTHWIND_WORLD, paint });
 const a = backdrop("desk"), b = backdrop("desk"), p = backdrop("phone");
-const at = (el, sel) => { const n = el.querySelector(sel); return [n.style.props["--wb-x"], n.style.props["--wb-y"]]; };
+const at = (el, sel) => { const cam = el.querySelector(".wb-scr-03-cam"); const n = el.querySelector(sel);
+  const px = (v) => parseInt(v, 10); return [`${px(cam.style.props["--wb-cam-x"]) + px(n.style.props["--wb-x"])}px`, `${px(cam.style.props["--wb-cam-y"]) + px(n.style.props["--wb-y"])}px`]; };
 console.log(JSON.stringify({ fresh: a !== b, cls: [a.getAttribute("class"), p.getAttribute("class")],
   desk: { art: at(a, ".wb-scr-03-art"), marketing: at(a, '[data-room="marketing"]'), breakRoom: at(a, '[data-room="break-room"]'), bruno: at(a, '[data-agent="bruno"]') },
   phone: { marketing: at(p, '[data-room="marketing"]'), bruno: at(p, '[data-agent="bruno"]') } }));
@@ -250,7 +253,7 @@ console.log(JSON.stringify({ fresh: a !== b, cls: [a.getAttribute("class"), p.ge
 def test_the_building_is_a_backdrop_every_screen_can_take(tmp_path):
     out = node(tmp_path, BACKDROP)
     assert out["fresh"], "each call returns a new element"
-    assert out["cls"] == ["wb-scr-03-world is-desk", "wb-scr-03-world is-phone"]
+    assert out["cls"] == ["wb-scr-03-world is-desk is-camera", "wb-scr-03-world is-phone is-camera"]
     # the boards' camera places the break room's tab at 386, 338 on the computer (s3-c); Marketing's tab and Bruno follow the ported art's geometry
     # (Marketing from art x 670 at 2 times), not the boards' mock-up rooms (s3-c draws them at 777 and 897 px); Marketing stands in the phone's column
     assert out["desk"]["breakRoom"] == ["386px", "338px"] and out["desk"]["art"] == ["-234px", "338px"]
@@ -328,7 +331,8 @@ def test_the_stylesheet_section_is_one_line_rules_in_its_namespace_with_tokens_o
     text = CSS.read_text(encoding="utf-8")
     section = text.split("/* --- SCREEN-03 Building view, the main screen --- */\n", 1)[1].split("/* --- SCREEN-04", 1)[0]
     assert section.endswith("\n\n\n")
-    rules = [ln for ln in section.splitlines() if ln.strip()]
+    # a one-line comment and the camera's registered properties (WP-7: `@property --wb-cam-*`, which sit beside the layer's rule) are not rules of a selector
+    rules = [ln for ln in section.splitlines() if ln.strip() and not (ln.startswith("/*") and ln.endswith("*/")) and not ln.startswith("@property --wb-cam-")]
     assert rules, "the section holds the building's rules"
     for line in rules:
         assert re.fullmatch(r"[^{}]+ \{ [^{}]* \}", line), line
@@ -548,3 +552,192 @@ console.log(JSON.stringify({ afterTen, back, again: painted }));
     assert out["afterTen"] == 10
     assert out["back"] == 10, "the key before the current one is kept"
     assert out["again"] == 11, "an older key was dropped, so it is painted again"
+
+
+# ---- WP-7: the camera in the building view
+
+CAMERA_WORLD = r"""
+import "@FAKE@";
+import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { Camera, overviewFrame } from "@JS@/office/camera.js";
+import * as W from "@JS@/app/world.js";
+let T = 0; const frames = []; const raf = (fn) => { frames.push(fn); return frames.length; }; const caf = () => {};
+const tick = (n = 1, ms = 16) => { for (let i = 0; i < n; i++) { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); } };
+const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
+const VIEW = { w: 1200, h: 800, insets: { top: 0, right: 0, bottom: 0, left: 0 } };
+const calls = [];
+const make = (extra = {}) => {
+  const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false },
+    handlers: { onFollow: (id) => calls.push(["follow", id]), onRoom: (id) => calls.push(["room", id]), onAgent: (id) => calls.push(["agent", id]), ...extra } });
+  w.setMeasure(() => ({ ...VIEW, insets: { ...VIEW.insets } }));
+  return w;
+};
+const world = W.worldOf({ entry: E, reads: READS });
+const overviewOf = (b) => {
+  const c = new Camera(); c.setView(VIEW.w, VIEW.h, 1);
+  c.bounds = { x: b.x - 112, y: b.y - 96, w: b.w + 224, h: b.h + 288 };
+  const f = overviewFrame(b, VIEW.w, VIEW.h, VIEW.insets);
+  const z = Math.min(c.snapZoom(Math.max(1, f.zoom), "down"), 4);
+  const cc = c.centerFor(f.cx, f.cy, z);
+  c.x = cc.x; c.y = cc.y - f.dy / z; c.zoom = z; c.clamp();
+  return { level: z, x: c.x, y: c.y, tr: c.transform() };
+};
+const agentActor = (w) => [...w.stage.actors.values()].find((a) => a.kind === "agent");
+"""
+
+CAMERA_OPENS = CAMERA_WORLD + r"""
+const out = {};
+const w = make();
+w.set(world);
+tick(3);
+const cam = w.el.children[0];
+out.children = w.el.children.map((c) => c.cls()[0]);
+out.layer = { art: cam.children[0].cls()[0], rest: cam.children.slice(1).map((n) => (n.attrs["data-room"] ? "room" : n.attrs["data-agent"] ? "agent" : "other")) };
+const want = overviewOf(world.building);
+out.overview = { level: w.control.level(), want: want.level, x: cam.style.props["--wb-cam-x"], y: cam.style.props["--wb-cam-y"], wantX: `${want.tr.ox}px`, wantY: `${want.tr.oy}px` };
+const art = cam.children[0];
+const canvas = art.children[0];
+const l0 = w.control.level();
+const first = agentActor(w);
+w.zoomBy(1);
+const cam2 = w.el.children[0];
+out.zoom = {
+  sameCanvas: cam2.children[0].children[0] === canvas, cls: canvas.getAttribute("class"), want: `wb-blk-art is-x${l0 + 1}`,
+  figureX: first.figure.el.style.props["--wb-x"], wantX: `${first.at.x * (l0 + 1)}px`, scale: Number(cam2.style.props["--wb-cam-s"]),
+  canvases: cam2.children[0].querySelectorAll("canvas").length,
+};
+tick(12);
+out.zoomAfter = cam.style.props["--wb-cam-s"];
+for (let i = 0; i < 6; i++) { w.zoomBy(1); tick(12); }
+out.top = w.control.camera.zoom;
+for (let i = 0; i < 7; i++) { w.zoomBy(-1); tick(12); }
+out.bottom = w.control.camera.zoom;
+// fit returns to the overview
+w.zoomBy(1); tick(12); w.fit(); tick(30, 16);
+out.fit = { zoom: w.control.camera.zoom, x: w.control.camera.x, y: w.control.camera.y, want };
+// the same project, another plan: the person's view is kept; another project starts over
+const w2 = make();
+w2.set(world); tick(3);
+w2.control.interact(); w2.control.input.panBy(40, 0); tick(2);
+const kept = { x: w2.control.camera.x, y: w2.control.camera.y, zoom: w2.control.camera.zoom };
+w2.set({ ...world, plan: { ...world.plan, key: world.plan.key + "+desk" }, building: { ...world.building, w: world.building.w + 160 } });
+tick(40);
+out.replan = { kept, after: { x: w2.control.camera.x, y: w2.control.camera.y, zoom: w2.control.camera.zoom }, animating: w2.control.camera.animating };
+w2.set({ ...world, seed: "another-project", project: "Another" });
+tick(40);
+const over = overviewOf(world.building);
+out.fresh = { x: w2.control.camera.x, y: w2.control.camera.y, zoom: w2.control.camera.zoom, want: over };
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_building_opens_at_the_overview_and_zooms_by_whole_steps_without_a_new_canvas(tmp_path):
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
+    o = node(tmp_path, consts + CAMERA_OPENS)
+    assert o["children"] == ["wb-scr-03-cam", "wb-scr-03-twin"], "the camera's layer, then the twin list outside it"
+    assert o["layer"]["art"] == "wb-scr-03-art" and set(o["layer"]["rest"]) == {"room", "agent"} and o["layer"]["rest"].count("agent") >= 1, "the layer holds the art, the tabs and the figures"
+    ov = o["overview"]
+    assert ov["level"] == ov["want"] and ov["x"] == ov["wantX"] and ov["y"] == ov["wantY"], "the building opens at the overview of world.building"
+    z = o["zoom"]
+    assert z["sameCanvas"] and z["cls"] == z["want"], "a zoom changes the art's class; the canvas stays"
+    assert z["figureX"] == z["wantX"] and z["canvases"] == 1, "the pieces stand at the new whole zoom, and one canvas remains"
+    assert 0 < z["scale"] < 1 and o["zoomAfter"] == "1", "the layer is scaled while the step moves, and is back at 1 after it"
+    assert o["top"] == 6 and o["bottom"] == 1, "six steps in stop at 6, and seven out stop at 1"
+    f = o["fit"]
+    assert f["zoom"] == f["want"]["level"] and abs(f["x"] - f["want"]["x"]) < 1e-6 and abs(f["y"] - f["want"]["y"]) < 1e-6, "fit returns to the overview"
+    r = o["replan"]
+    assert r["animating"] is False and r["after"]["zoom"] == r["kept"]["zoom"] and abs(r["after"]["x"] - r["kept"]["x"]) < 1e-6 and abs(r["after"]["y"] - r["kept"]["y"]) < 1e-6, \
+        "the same project with another plan keeps the person's view (review M5)"
+    s = o["fresh"]
+    assert s["zoom"] == s["want"]["level"] and abs(s["x"] - s["want"]["x"]) < 1e-6 and abs(s["y"] - s["want"]["y"]) < 1e-6, "another project starts over at its overview"
+
+
+CAMERA_FOLLOWS = CAMERA_WORLD + r"""
+const out = {};
+const w = make();
+w.set(world);
+tick(3);
+const fig = agentActor(w);
+const dbl = (target) => { for (const fn of w.el.listeners.dblclick || []) fn({ target, clientX: 0, clientY: 0 }); };
+const down = (target, x, y) => { for (const fn of w.el.listeners.pointerdown || []) fn({ target, pointerId: 1, clientX: x, clientY: y, pointerType: "mouse", button: 0 }); };
+const move = (target, x, y) => { for (const fn of w.el.listeners.pointermove || []) fn({ target, pointerId: 1, clientX: x, clientY: y, pointerType: "mouse", button: 0 }); };
+const up = (target, x, y) => { for (const fn of w.el.listeners.pointerup || []) fn({ target, pointerId: 1, clientX: x, clientY: y, pointerType: "mouse", button: 0 }); };
+dbl(fig.figure.el);
+tick(40);
+out.follow = { following: w.following(), id: fig.id, calls: calls.filter((c) => c[0] === "follow"), marked: fig.cast.marked };
+// a drag ends it
+down(w.el, 100, 100); move(w.el, 120, 100); up(w.el, 120, 100);
+tick(3);
+out.drag = { following: w.following(), marked: fig.cast.marked };
+// the twin list leaves it alone
+dbl(fig.figure.el); tick(3);
+const twin = w.el.children[1];
+down(twin, 100, 100); move(twin, 120, 100); up(twin, 120, 100);
+out.twin = w.following();
+// the keys
+out.keyArrow = w.key({ key: "ArrowLeft" }, null);
+out.keyEnds = w.following();
+out.keyOther = w.key({ key: "q" }, null);
+w.zoomBy(1); tick(12);
+out.keyFit = w.key({ key: "0" }, null); tick(40);
+const want = overviewOf(world.building);
+out.fitted = { zoom: w.control.camera.zoom, want: want.level };
+// the guard
+const w3 = make();
+w3.set(world); tick(3);
+const [a, b] = [...w3.stage.actors.values()].filter((x) => x.kind === "agent");
+w3.select(null);
+a.figure.el.click();
+out.guard = w3.control.guarding();
+tick(40, 16);
+w3.select(a.id);
+b.figure.el.click();
+out.guardWithDrawer = w3.control.guarding();
+out.opened = calls.filter((c) => c[0] === "agent").map((c) => c[1]);
+// a room tab: a double click opens no board (a view of its own: ensureVisibleSoon of the guard above may still move the first)
+const w4 = make();
+w4.set(world); tick(3);
+const room = world.rooms.find((r) => r.at && r.size && r.opens !== false);
+const tab = w4.el.children[0].children.find((n) => n.attrs["data-room"] === room.id);
+const before = calls.filter((c) => c[0] === "room").length;
+for (const fn of tab.listeners.click) fn({ detail: 2 });
+const afterDouble = calls.filter((c) => c[0] === "room").length;
+for (const fn of tab.listeners.click) fn({ detail: 1 });
+out.tab = { double: afterDouble - before, single: calls.filter((c) => c[0] === "room").length - afterDouble };
+// showRoom
+const probe = () => {
+  const c = new Camera(); c.setView(VIEW.w, VIEW.h, 1); c.bounds = { ...w4.control.camera.bounds };
+  const rect = { x: room.at.x, y: room.at.y - 8, w: room.size.w, h: room.size.h + 16 };
+  const z = Math.min(4, Math.max(1, c.snapZoom(c.fitZoom(rect, 40), "down")));
+  const cc = c.centerFor(rect.x + rect.w / 2, rect.y + rect.h / 2, z);
+  c.x = cc.x; c.y = cc.y; c.zoom = z; c.clamp();
+  return { x: c.x, y: c.y, zoom: z };
+};
+const framed = () => ({ x: w4.control.camera.x, y: w4.control.camera.y, zoom: w4.control.camera.zoom });
+out.byId = w4.showRoom(room.id); tick(30, 16); out.byIdFrame = framed();
+w4.fit(); tick(40, 16);
+out.byName = w4.showRoom(room.name); tick(30, 16); out.byNameFrame = framed();
+out.nowhere = w4.showRoom("Nowhere");
+out.want = probe();
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_world_follows_on_a_double_click_guards_its_drawer_and_frames_a_room(tmp_path):
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
+    o = node(tmp_path, consts + CAMERA_FOLLOWS)
+    f = o["follow"]
+    assert f["following"] == f["id"] and f["calls"] == [["follow", f["id"]]] and f["marked"] is True, "a double-click follows, tells the page, and the figure wears its brackets"
+    assert o["drag"] == {"following": None, "marked": False}, "a drag ends the follow"
+    assert o["twin"] is not None, "a drag that starts in the twin list is not the camera's"
+    assert o["keyArrow"] == {"pan": [90, 0]} and o["keyEnds"] is None and o["keyOther"] is None, "an arrow pans and ends a follow; another key is not the camera's"
+    assert o["keyFit"] == {"overview": True} and o["fitted"]["zoom"] == o["fitted"]["want"], "0 fits"
+    assert o["guard"] is True and o["guardWithDrawer"] is False, "a press with no drawer open begins the double-click guard; with a drawer open it does not"
+    assert len(o["opened"]) == 2, "both presses opened their drawers"
+    assert o["tab"] == {"double": 0, "single": 1}, "a double click on a room's tab opens no board (review minor 10)"
+    assert o["byId"] is True and o["byName"] is True and o["nowhere"] is False
+    for key in ("byIdFrame", "byNameFrame"):
+        got = o[key]
+        assert got["zoom"] == o["want"]["zoom"] and abs(got["x"] - o["want"]["x"]) < 1e-6 and abs(got["y"] - o["want"]["y"]) < 1e-6, f"{key}: the room is framed"

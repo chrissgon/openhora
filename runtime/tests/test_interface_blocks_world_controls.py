@@ -169,24 +169,6 @@ def test_the_tooltip_shows_on_hover_and_keyboard_focus_and_escape_hides_it(tmp_p
     assert o["others"] == [["click"]] * 3, "the camera buttons listen for their press only"
 
 
-KEYS = r"""
-import "@FAKE@";
-import { zoomKeyOf } from "@JS@/blocks/world-controls.js";
-const field = (tag, extra = {}) => ({ tagName: tag, ...extra });
-const k = (key, extra = {}) => zoomKeyOf({ key, target: field("DIV"), ...extra });
-console.log(JSON.stringify([
-  k("+"), k("-"), k("="), k("0"), k("Enter"), k("+", { ctrlKey: true }), k("-", { metaKey: true }), k("+", { altKey: true }),
-  k("+", { target: field("INPUT") }), k("-", { target: field("textarea") }), k("+", { target: field("SELECT") }), k("-", { target: field("DIV", { isContentEditable: true }) }),
-  zoomKeyOf({ key: "+" }), zoomKeyOf({ key: "-", target: null }),
-]));
-"""
-
-
-@needs_node
-def test_plus_and_minus_zoom_outside_a_text_field(tmp_path):
-    assert run_node(tmp_path, KEYS) == ["zoomIn", "zoomOut", None, None, None, None, None, None, None, None, None, None, "zoomIn", "zoomOut"]
-
-
 # --- the gallery ---------------------------------------------------------------------------------------------------------------
 
 GALLERY = r"""

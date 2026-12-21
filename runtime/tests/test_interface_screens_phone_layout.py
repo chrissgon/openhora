@@ -50,7 +50,7 @@ function read(el) {
     toasts: q(el, ".wb-blk-toasts") ? q(el, ".wb-blk-toasts").children.length : null,
     building: q(el, ".wb-scr-03-world") ? q(el, ".wb-scr-03-world").attrs["aria-label"] : null,
     figures: qa(el, "[data-agent]").map((n) => n.attrs["data-agent"]), rooms: qa(el, "[data-room]").map((n) => [n.attrs["data-room"], n.textContent]),
-    art: q(el, ".wb-scr-03-art") ? q(el, ".wb-scr-03-art").attrs["data-dress"] : null, notes: qa(el, ".wb-scr-03-note").map((n) => [n.textContent, parseInt(n.style.props["--wb-x"], 10)]),
+    art: q(el, ".wb-scr-03-art") ? q(el, ".wb-scr-03-art").attrs["data-dress"] : null, notes: qa(el, ".wb-scr-03-note").map((n) => [n.textContent, parseInt(n.style.props["--wb-x"], 10) + parseInt(q(el, ".wb-scr-03-cam").style.props["--wb-cam-x"], 10)]),
     text: el.textContent, llwrap: q(el, ".wb-blk-ll-wrap") ? q(el, ".wb-blk-ll-wrap").attrs.class : null,
     handles: qa(el, "[aria-label]").filter((n) => n.attrs["aria-label"] === "Hide the list").length,
   };

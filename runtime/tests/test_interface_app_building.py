@@ -267,7 +267,9 @@ const opening = tabs.filter((t) => roomHash(P, t.attrs["data-room"]));
 opening[0].click();
 const figure = all(m.el, "[data-agent]").find((n) => !n.cls().includes("wb-blk-wp-owl"));   // the owl has no double-click: its wing and body are tested with it
 figure.click();
-for (const fn of figure.listeners.dblclick || []) fn({});
+// the double-click is the camera's (WP-7): the world's own listener, with the figure as its target, follows and opens the drawer
+const worldEl = m.el.querySelector(".wb-scr-03-world");
+for (const fn of worldEl.listeners.dblclick || []) fn({ target: figure, clientX: 0, clientY: 0 });
 const room = opening[0].attrs["data-room"];
 const agent = figure.attrs["data-agent"];
 const before = goes.length;

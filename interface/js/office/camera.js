@@ -1,0 +1,239 @@
+// @ts-check
+// Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/camera.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
+// Changes: TypeScript types moved into JSDoc, comments translated to English; private fields are plain properties (the camera control reads `anim` and `freeZoom`); ZOOM_MIN and ZOOM_MAX of client/src/world/constants.ts are defined here and TILE is read from ./art/api.js; the zoom levels are the whole steps 1 to 6 only (no half levels, no device-pixel levels).
+// MIT License
+//
+// Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+// 2D camera: a centre (world pixels) and a zoom (CSS pixels per world pixel), with smooth transitions,
+// sharp zoom levels and a pixel-aligned offset.
+import { TILE } from "./art/api.js";
+
+/** Zoom allowed (CSS pixels per world pixel). */
+export const ZOOM_MIN = 1;
+export const ZOOM_MAX = 6;
+
+/** @typedef {{ x: number, y: number, w: number, h: number }} Bounds */
+
+/** Margins (CSS px) of the overview: floating pills above the rooms, the kerb below, the sides. */
+export const OVERVIEW_MARGIN = { top: 34, bottom: 10, side: 16 };
+
+/**
+ * The overview's frame: the building from 1.5 tiles above the north wall (signs and tall items) to the south kerb (hedge and pavement), inside the
+ * free area (outside the UI's panels). Returns the zoom that fits, the world point to centre, and how far (CSS px) that point sits below the centre of
+ * the free area (the top and bottom margins differ). Pure.
+ * @param {Bounds} building @param {number} viewW @param {number} viewH @param {{ top: number, right: number, bottom: number, left: number }} insets
+ * @returns {{ zoom: number, cx: number, cy: number, dy: number }}
+ */
+export function overviewFrame(building, viewW, viewH, insets) {
+  const m = OVERVIEW_MARGIN;
+  const r = { x: building.x - TILE / 2, y: building.y - 1.5 * TILE, w: building.w + TILE, h: building.h + 3.5 * TILE };
+  const freeW = Math.max(80, viewW - insets.left - insets.right - 2 * m.side);
+  const freeH = Math.max(80, viewH - insets.top - insets.bottom - m.top - m.bottom);
+  return { zoom: Math.min(freeW / r.w, freeH / r.h), cx: r.x + r.w / 2, cy: r.y + r.h / 2, dy: (m.top - m.bottom) / 2 };
+}
+
+export const ease = (/** @type {number} */ t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+export class Camera {
+  constructor() {
+    this.x = 0;
+    this.y = 0;
+    this.zoom = 2;
+    this.viewW = 800;
+    this.viewH = 600;
+    this.dpr = 1;
+    /** Dynamic minimum zoom (lets big buildings be framed below 1x). */
+    this.minZoom = ZOOM_MIN;
+    /** @type {Bounds} */
+    this.bounds = { x: 0, y: 0, w: 800, h: 600 };
+    /** @type {string | null} */
+    this.follow = null;
+    /** Margins covered by the UI (CSS px): framings use only the free area. */
+    this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
+    /** @type {{ fx: number, fy: number, fz: number, tx: number, ty: number, tz: number, t0: number, dur: number } | null} */
+    this.anim = null;
+    /** A continuous zoom in progress (pinch); when it ends, it snaps to a sharp level. */
+    this.freeZoom = false;
+  }
+
+  /** @param {number} w @param {number} h @param {number} dpr */
+  setView(w, h, dpr) {
+    this.viewW = Math.max(1, w);
+    this.viewH = Math.max(1, h);
+    this.dpr = dpr || 1;
+  }
+
+  get animating() {
+    return this.anim !== null;
+  }
+
+  /**
+   * Sharp zoom levels.
+   * @returns {number[]}
+   */
+  levels() {
+    const min = Math.min(this.minZoom, ZOOM_MIN);
+    const set = new Set();
+    // the whole steps 1 to 6 only: one art pixel is a whole number of CSS pixels at rest (world-layout REQ-7, NFR-7)
+    for (let k = ZOOM_MIN; k <= ZOOM_MAX; k++) set.add(k);
+    const out = [...set].filter((z) => z >= min - 1e-6 && z <= ZOOM_MAX + 1e-6).sort((a, b) => a - b);
+    if (!out.length || out[0] > min + 1e-6) out.unshift(min);
+    return out;
+  }
+
+  /** @param {number} z @param {"nearest" | "down" | "up"} [dir] */
+  snapZoom(z, dir = "nearest") {
+    const lv = this.levels();
+    if (dir === "down") {
+      let best = lv[0];
+      for (const l of lv) if (l <= z + 1e-6) best = l;
+      return best;
+    }
+    if (dir === "up") {
+      for (const l of lv) if (l >= z - 1e-6) return l;
+      return lv[lv.length - 1];
+    }
+    let best = lv[0];
+    for (const l of lv) if (Math.abs(l - z) < Math.abs(best - z)) best = l;
+    return best;
+  }
+
+  /** The next level above or below the current zoom. @param {number} steps */
+  stepZoom(steps) {
+    const lv = this.levels();
+    const cur = this.anim ? this.anim.tz : this.zoom;
+    let i = 0;
+    for (let k = 0; k < lv.length; k++) if (Math.abs(lv[k] - cur) < Math.abs(lv[i] - cur)) i = k;
+    return lv[Math.max(0, Math.min(lv.length - 1, i + steps))];
+  }
+
+  /** @param {number} x @param {number} y @param {number} zoom @param {number} now @param {number} [dur] */
+  animateTo(x, y, zoom, now, dur = 400) {
+    const tz = Math.max(Math.min(this.minZoom, ZOOM_MIN), Math.min(ZOOM_MAX, zoom));
+    this.anim = { fx: this.x, fy: this.y, fz: this.zoom, tx: x, ty: y, tz, t0: now, dur };
+  }
+
+  stop() {
+    this.anim = null;
+  }
+
+  /** Drag: moves by the equivalent in CSS px. @param {number} dx @param {number} dy */
+  panBy(dx, dy) {
+    this.anim = null;
+    this.x -= dx / this.zoom;
+    this.y -= dy / this.zoom;
+    this.clamp();
+  }
+
+  /** Zoom anchored at a screen point (CSS px). @param {number} newZoom @param {number} sx @param {number} sy @param {number} now @param {boolean} [animate] */
+  zoomAt(newZoom, sx, sy, now, animate = true) {
+    const z = Math.max(Math.min(this.minZoom, ZOOM_MIN), Math.min(ZOOM_MAX, newZoom));
+    const wx = this.x + (sx - this.viewW / 2) / this.zoom;
+    const wy = this.y + (sy - this.viewH / 2) / this.zoom;
+    const nx = wx - (sx - this.viewW / 2) / z;
+    const ny = wy - (sy - this.viewH / 2) / z;
+    if (animate) this.animateTo(nx, ny, z, now, 160);
+    else {
+      this.anim = null;
+      this.x = nx;
+      this.y = ny;
+      this.zoom = z;
+      this.freeZoom = true;
+      this.clamp();
+    }
+  }
+
+  /** Snaps the continuous zoom (pinch) to the nearest sharp level. @param {number} now */
+  settle(now) {
+    if (!this.freeZoom) return;
+    this.freeZoom = false;
+    this.zoomAt(this.snapZoom(this.zoom), this.viewW / 2, this.viewH / 2, now, true);
+  }
+
+  /** @param {number} now @param {{ x: number, y: number } | null} followTarget @param {number} dt */
+  update(now, followTarget, dt) {
+    if (this.anim) {
+      const a = this.anim;
+      const t = Math.min(1, (now - a.t0) / a.dur);
+      const k = ease(t);
+      this.zoom = a.fz + (a.tz - a.fz) * k;
+      this.x = a.fx + (a.tx - a.fx) * k;
+      this.y = a.fy + (a.ty - a.fy) * k;
+      if (t >= 1) this.anim = null;
+    } else if (followTarget) {
+      const k = 1 - Math.exp(-dt * 6);
+      this.x += (followTarget.x - this.x) * k;
+      this.y += (followTarget.y - this.y) * k;
+    }
+    this.clamp();
+  }
+
+  /** Keeps the free area (outside the UI's panels) inside the bounds; if it fits whole, centres it. */
+  clamp() {
+    const b = this.bounds;
+    const z = this.zoom;
+    const ins = this.insets;
+    const l = (-this.viewW / 2 + ins.left) / z;
+    const r = (this.viewW / 2 - ins.right) / z;
+    const t = (-this.viewH / 2 + ins.top) / z;
+    const btm = (this.viewH / 2 - ins.bottom) / z;
+    if (b.w <= r - l) this.x = b.x + b.w / 2 - (l + r) / 2;
+    else this.x = Math.max(b.x - l, Math.min(b.x + b.w - r, this.x));
+    if (b.h <= btm - t) this.y = b.y + b.h / 2 - (t + btm) / 2;
+    else this.y = Math.max(b.y - t, Math.min(b.y + b.h - btm, this.y));
+  }
+
+  /**
+   * The transform for the context in device pixels, with a whole offset (no jitter).
+   * @returns {{ scale: number, ox: number, oy: number }}
+   */
+  transform() {
+    const scale = this.zoom * this.dpr;
+    const ox = Math.round((this.viewW * this.dpr) / 2 - this.x * scale);
+    const oy = Math.round((this.viewH * this.dpr) / 2 - this.y * scale);
+    return { scale, ox, oy };
+  }
+
+  /** @param {number} wx @param {number} wy */
+  worldToScreen(wx, wy) {
+    const { scale, ox, oy } = this.transform();
+    return { x: (wx * scale + ox) / this.dpr, y: (wy * scale + oy) / this.dpr };
+  }
+
+  /** @param {number} sx @param {number} sy */
+  screenToWorld(sx, sy) {
+    const { scale, ox, oy } = this.transform();
+    return { x: (sx * this.dpr - ox) / scale, y: (sy * this.dpr - oy) / scale };
+  }
+
+  /** The zoom that frames a world rectangle with a margin (CSS px), inside the free area. @param {Bounds} r @param {number} [margin] */
+  fitZoom(r, margin = 24) {
+    const w = Math.max(80, this.viewW - this.insets.left - this.insets.right);
+    const h = Math.max(80, this.viewH - this.insets.top - this.insets.bottom);
+    return Math.min((w - margin * 2) / r.w, (h - margin * 2) / r.h);
+  }
+
+  /** The camera centre that puts the point (wx, wy) in the middle of the free area, for a given zoom. @param {number} wx @param {number} wy @param {number} zoom */
+  centerFor(wx, wy, zoom) {
+    return { x: wx - (this.insets.left - this.insets.right) / 2 / zoom, y: wy - (this.insets.top - this.insets.bottom) / 2 / zoom };
+  }
+}

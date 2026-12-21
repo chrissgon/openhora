@@ -4,8 +4,8 @@
 // project's agents, status and pending decisions, and the building's state (`models/building.js`): the service's (the plan's section 3.5: loading, the
 // service unreachable, not accepted with the accept command, an unknown project), then the canvas not available, no area agent, or ready.
 // The world's handlers open routes: a room's tab, or its twin entry, the room's board, the Archive panel or the control room (`roomHash`; the break room
-// opens nothing); a figure, or its entry, the agent's drawer; a double-click on a figure (follow) the same drawer, the owl's raised wing the Reception's oldest decision (its card), since the world's camera stands fixed on
-// the art (`world.js` `CAMERA`) until the stored layout lands (G-27), so there is no camera to move with a figure yet.
+// opens nothing); a figure, or its entry, the agent's drawer; a double-click on a figure (follow) the same drawer, the owl's raised wing the Reception's oldest decision (its card).
+// The camera (WP-7, Habblaud's, ported) pans, zooms by whole steps, fits and follows a figure; the floating group, the follow bar's room chips and steps, and the page's keys reach it here.
 // Try again asks one reload of every read. The mount sends no write. It holds the route's project's status and agents for as long as it shows that
 // project (the read cache shares them with the shell's chrome), and the pending decisions are the cache's own read of every project.
 
@@ -146,15 +146,23 @@ export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
   const world = worldHandlers(() => ctx);
-  /** @type {{ wake: () => void }[]} the building views made: each is woken when the page has put the element in place (and when it comes back from away) */
+  /** the building views made: each is woken when the page has put the element in place (and when it comes back from away) @type {ReturnType<typeof createBuildingWorld>[]} */
   const views = [];
+  const cam = () => views[0] || null;
   const backdrop = (/** @type {import("../../screens/frame.js").Layout} */ layout) => {
     const made = createBuildingWorld({ layout, paint: paintPlan, handlers: world });
     views.push(made);
     return made.el;
   };
-  const handlers = { ...first.handlers, onRetry: () => ctx.reload(), world };
+  const handlers = {
+    ...first.handlers, onRetry: () => ctx.reload(), world,
+    controls: { ...(first.handlers && first.handlers.controls), onZoomIn: () => cam()?.zoomBy(1), onZoomOut: () => cam()?.zoomBy(-1), onFit: () => cam()?.fit() },
+    follow: { ...(first.handlers && first.handlers.follow), onRoom: (/** @type {string} */ room) => { cam()?.showRoom(room); },
+      onStep: (/** @type {{ room: string }} */ step) => { cam()?.showRoom(step.room); } },
+  };
   const screen = createScreen({ layout: "desk", backdrop, handlers, agentLook: first.agentLook || agentLook });
+  for (const view of views) view.setMeasure(() => (screen.frame && screen.frame.measure ? screen.frame.measure(view.el) : null));
+  if (first.from === "city" && views[0]) views[0].moveIn();
   const held = createProjectReads();
   const canvas = canvasWorks();
   /** @type {string | null} the model last drawn: a draw that changes nothing is not drawn again (the world is painted once per change) */
@@ -174,10 +182,32 @@ export function mount(first) {
       drawn = key;
       screen.set(model);
     }
+    for (const view of views) { view.select(next.route.name === "agent" ? next.route.agent || null : null); view.reframe(); }
     // after the screen took its parts away or back: a view whose host came late, or returned from away, starts its loops again
     for (const view of views) view.wake();
   }
 
   // disposed, the frame's listeners leave the document with it (the page builds a new frame per base)
-  return { el: screen.el, frame: screen.frame, update, dispose() { held.release(); screen.frame.destroy(); } };
+  return {
+    el: screen.el, frame: screen.frame, update,
+    dispose() { for (const view of views) view.dispose(); held.release(); screen.frame.destroy(); },
+    layers: () => (cam() && cam().following() !== null ? [{ kind: "follow" }] : []),
+    escape: (/** @type {{ step: string }} */ step) => (step.step === "follow" && cam() ? cam().unfollow() : false),
+    camera: {
+      follow: (/** @type {string} */ agent) => cam()?.follow(agent),
+      // F follows the agent whose drawer is open (REQ-8, not Habblaud's); every other key is keyAction's
+      key: (/** @type {any} */ e, /** @type {unknown} */ target) => {
+        const t = /** @type {any} */ (target);
+        const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""));
+        if ((e.key === "f" || e.key === "F") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (ctx.route.name !== "agent" || !ctx.route.agent || !cam()) return null;
+          cam().follow(ctx.route.agent);
+          return { follow: ctx.route.agent };
+        }
+        return cam() ? cam().key(e, target) : null;
+      },
+      holds: (/** @type {unknown} */ node) => Boolean(cam() && node === cam().el),
+      remeasure: () => { for (const view of views) view.reframe(); },
+    },
+  };
 }

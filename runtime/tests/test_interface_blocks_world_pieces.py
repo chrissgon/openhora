@@ -197,7 +197,7 @@ const before = calls.length;
 fireWith("click", 1); fireWith("click", 2); fireWith("dblclick", 2);
 const double = calls.slice(before);
 let thrown = null;
-try { artCanvas({ data: new Uint8ClampedArray(4), w: 1, h: 1 }, 5); } catch (e) { thrown = e.message; }
+try { artCanvas({ data: new Uint8ClampedArray(4), w: 1, h: 1 }, 7); } catch (e) { thrown = e.message; }
 console.log(JSON.stringify({ working, marked, dim, waiting, calls: calls.slice(0, before), double, painted, thrown, frames: ["type", "walk", "raise_hand", "wait", "sit", "stand", "sleep"].map((p) => keyFrames(p)),
   rows: [hairRow("type"), hairRow("sit"), hairRow("stand"), hairRow("raise_hand", true), hairRow("walk")] }));
 """
@@ -218,7 +218,7 @@ def test_the_figure_its_head_its_brackets_and_its_events(tmp_path):
     assert o["calls"] == ["in", "open", "follow", "out"]
     assert o["double"] == ["open", "follow"], "a double-click opens the drawer once (its second click is ignored), then follows"
     assert o["painted"] == [[24, 34]] * 4
-    assert o["thrown"] == "a piece is shown at 2, 3 or 4 times its size"
+    assert o["thrown"] == "a piece is shown at 1 to 6 times its size"
     assert o["rows"] == [9, 9, 5, 9, 5], "seated, the hair drops SEAT_DROP rows"
     assert o["frames"] == [
         {"frames": [{"frame": 0, "ms": 0}, {"frame": 1, "ms": 120}, {"frame": 2, "ms": 240}, {"frame": 3, "ms": 360}], "cycleMs": 480},

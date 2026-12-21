@@ -1,6 +1,6 @@
 // @ts-check
 // Pixel art in the page (UB-11, shared with the other world blocks): an art buffer painted once on a canvas of its own size in art pixels and shown at a
-// whole-number scale with crisp pixels (2, 3 or 4 times; the stylesheet zooms the canvas, `image-rendering: pixelated`). Nothing is drawn by hand here:
+// whole-number scale with crisp pixels (1 to 6 times; the stylesheet zooms the canvas, `image-rendering: pixelated`). Nothing is drawn by hand here:
 // the figure is the renderer's own (js/office/art/character/render.js), as the office's sprites and UB-01's bust draw it. A piece the port does not hold
 // yet is not drawn at all: its place is captioned as missing (world-marks.js `missingArt`).
 
@@ -15,8 +15,8 @@ import { CHAR_H, CHAR_W, POSE_DURATION, POSE_FRAMES, SEAT_DROP, isSeated, render
  * @typedef {{ pose: Pose, dir: Dir, frame?: number, held?: string, seated?: boolean, costume?: string | null }} FigureFrame
  */
 
-/** The whole-number scales a piece is shown at: 3 by default in the world, 4 for a small piece alone, 2 for a large one. */
-export const SCALES = Object.freeze([2, 3, 4]);
+/** The whole-number scales a piece is shown at: 3 by default in the world, 4 for a small piece alone, 2 for a large one; the camera's zoom (WP-7) uses 1 to 6. */
+export const SCALES = Object.freeze([1, 2, 3, 4, 5, 6]);
 
 /** The costumes the renderer draws on a figure (render.js drawCostume); any other word is ignored. */
 const COSTUMES = ["santa", "witch", "pumpkin", "vampire"];
@@ -58,7 +58,7 @@ export function keyFrames(pose) {
  * @returns {HTMLCanvasElement}
  */
 export function artCanvas(buf, scale, { paint = paintOnCanvas } = {}) {
-  if (!SCALES.includes(scale)) throw new Error("a piece is shown at 2, 3 or 4 times its size");
+  if (!SCALES.includes(scale)) throw new Error("a piece is shown at 1 to 6 times its size");
   const canvas = document.createElement("canvas");
   canvas.setAttribute("class", `wb-blk-art is-x${scale}`);
   canvas.setAttribute("width", String(buf.w));
@@ -66,6 +66,12 @@ export function artCanvas(buf, scale, { paint = paintOnCanvas } = {}) {
   canvas.setAttribute("aria-hidden", "true");
   paint(canvas, buf);
   return canvas;
+}
+
+/** Show a canvas made by `artCanvas` at another scale (the camera's zoom, WP-7): its class changes, its pixels and its node stay. @param {HTMLCanvasElement} canvas @param {number} scale */
+export function rescaleArt(canvas, scale) {
+  if (!SCALES.includes(scale)) throw new Error("a piece is shown at 1 to 6 times its size");
+  canvas.setAttribute("class", `wb-blk-art is-x${scale}`);
 }
 
 /**

@@ -1,0 +1,219 @@
+"""Tests of the camera's input (interface/js/blocks/world-input.js, WP-7, ported from Habblaud's client/src/world/input.ts, commit faa1a01): the cases of
+`input.test.ts` (the keys on a radio, a plain button and the world; `modalOpen`), the key map (`keyAction`), and `attachInput`: a drag, a pinch, a double tap,
+the wheel, the trackpad pinch, the mouse double-click, the classes that stand for the source's inline style, a keyboard click and `ignore`.
+Offline: Node, a fake element and a fake clock.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_blocks_world_input.py
+"""
+from __future__ import annotations
+
+from interface_kit import needs_node, run_lobby_node as run_node
+
+KEYS = r"""
+import { keyAction } from "@JS@/blocks/world-input.js";
+const out = {};
+const radio = { tagName: "BUTTON", isContentEditable: false, getAttribute: (n) => (n === "role" ? "radio" : null) };
+const button = { tagName: "BUTTON", isContentEditable: false, getAttribute: () => null };
+const body = { tagName: "BODY", isContentEditable: false };
+const k = (key, target = body, extra = {}) => keyAction({ key, defaultPrevented: false, ctrlKey: false, metaKey: false, altKey: false, ...extra }, target);
+out.radio = k("ArrowRight", radio);
+out.button = k("ArrowRight", button);
+out.body = k("ArrowRight", body);
+out.wasd = ["w", "a", "s", "d", "W", "A", "S", "D"].map((key) => k(key));
+out.arrows = ["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].map((key) => k(key));
+out.zoom = ["+", "=", "-", "_"].map((key) => k(key));
+out.zero = k("0");
+out.other = [k("x"), k("Enter"), k("f")];
+out.field = [k("a", { tagName: "INPUT" }), k("a", { tagName: "TEXTAREA" }), k("a", { tagName: "SELECT" }), k("a", { tagName: "DIV", isContentEditable: true })];
+out.ctrl = [k("+", body, { ctrlKey: true }), k("+", body, { metaKey: true }), k("+", body, { altKey: true }), k("+", body, { defaultPrevented: true })];
+out.tab = k("ArrowRight", { tagName: "BUTTON", getAttribute: (n) => (n === "role" ? "tab" : null) });
+const grouped = { tagName: "BUTTON", getAttribute: () => null, closest: (sel) => (sel.includes('[role="toolbar"]') ? {} : null) };
+out.grouped = k("ArrowRight", grouped);
+out.plainClosest = k("ArrowRight", { tagName: "BUTTON", getAttribute: () => null, closest: () => null });
+console.log(JSON.stringify(out));
+"""
+
+MODAL = r"""
+import { modalOpen } from "@JS@/blocks/world-input.js";
+// a minimal document: the elements and the two queries modalOpen makes (the fake one would match every node for :popover-open)
+function install(els) {
+  const prev = globalThis.document;
+  const matches = (sel, e) => {
+    if (sel === "dialog[open]") return e.tag === "dialog" && Boolean(e.open);
+    if (sel === ':not(dialog)[aria-modal="true"]:not([hidden])') return e.tag !== "dialog" && Boolean(e.ariaModal) && !e.hidden;
+    throw new Error("an unexpected selector in the test: " + sel);
+  };
+  globalThis.document = {
+    querySelectorAll: (sel) => els.filter((e) => sel.split(", ").some((s) => matches(s, e))),
+    querySelector: (sel) => { if (sel === ":popover-open") return null; throw new Error("an unexpected selector in the test: " + sel); },
+  };
+  return () => { globalThis.document = prev; };
+}
+const run = (els) => { const restore = install(els); try { return modalOpen(null); } finally { restore(); } };
+const out = {
+  closedDialog: run([{ tag: "dialog", open: false, ariaModal: true }]),
+  openDialog: run([{ tag: "dialog", open: true }]),
+  ariaModalDiv: run([{ tag: "div", ariaModal: true }]),
+  hiddenDiv: run([{ tag: "div", ariaModal: true, hidden: true }]),
+  detached: run([{ tag: "div", ariaModal: true, isConnected: false }]),
+  nothing: run([]),
+  inside: modalOpen({ closest: (sel) => ({}) }),
+  noDocument: modalOpen(null),
+};
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_input_port_passes_the_cases_of_its_source(tmp_path):
+    o = run_node(tmp_path, KEYS)
+    assert o["radio"] is None, "ArrowRight with the focus on a radio does not move the camera (the speed group's arrow is the control's)"
+    assert o["button"] == {"pan": [-90, 0]}, "with a plain button focused, the arrows are still the camera's"
+    assert o["body"] == {"pan": [-90, 0]}, "with the focus on the world, the arrow moves the camera"
+    # ours, added
+    assert o["wasd"] == [{"pan": [0, 90]}, {"pan": [90, 0]}, {"pan": [0, -90]}, {"pan": [-90, 0]}] * 2, "W, A, S and D pan like the arrows"
+    assert o["arrows"] == [{"pan": [0, 90]}, {"pan": [90, 0]}, {"pan": [0, -90]}, {"pan": [-90, 0]}]
+    assert o["zoom"] == [{"zoom": 1}, {"zoom": 1}, {"zoom": -1}, {"zoom": -1}], "+ and = zoom in, - and _ zoom out"
+    assert o["zero"] == {"overview": True}
+    assert o["other"] == [None, None, None], "F is the mount's, not the map's"
+    assert o["field"] == [None] * 4, "a field keeps its keys"
+    assert o["ctrl"] == [None] * 4, "Control, Meta, Alt or an event already handled leave the key to the browser"
+    assert o["tab"] is None, "a tab's arrows are the tab list's"
+    assert o["grouped"] is None, "a button inside a tool bar, a menu, a list box, a tab list or a grid keeps the arrows"
+    assert o["plainClosest"] == {"pan": [-90, 0]}
+    m = run_node(tmp_path, MODAL)
+    assert m["closedDialog"] is False, "a closed <dialog> (even with aria-modal) does not block the keyboard"
+    assert m["openDialog"] is True and m["ariaModalDiv"] is True, "an open <dialog>, or another element with aria-modal, blocks"
+    assert m["hiddenDiv"] is False and m["detached"] is False, "a hidden or a detached aria-modal node is no modal (review minor 12)"
+    assert m["nothing"] is False and m["inside"] is True and m["noDocument"] is False
+
+
+ATTACH = r"""
+import { attachInput } from "@JS@/blocks/world-input.js";
+let T = 0;
+function rig(over = {}) {
+  const listeners = {};
+  const classes = new Set();
+  const el = {
+    style: {}, classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
+    addEventListener: (t, fn) => { (listeners[t] ||= []).push(fn); }, removeEventListener: (t, fn) => { listeners[t] = (listeners[t] || []).filter((f) => f !== fn); },
+    getBoundingClientRect: () => ({ left: 0, top: 0 }), capture: 0, setPointerCapture() { el.capture += 1; },
+  };
+  const rec = { pan: [], zoomAt: [], settle: [], settleAt: [], interact: 0, click: [], dbl: [], step: [], hover: 0 };
+  const camera = { zoom: 2, panBy: (dx, dy) => rec.pan.push([dx, dy]), zoomAt: (...a) => rec.zoomAt.push(a), settle: (n) => rec.settle.push(n), settleAt: (t) => rec.settleAt.push(t) };
+  const h = {
+    pick: (e, at) => ({ type: "agent", id: "ada", at }), click: (hit, at) => rec.click.push([hit && hit.id, at]), doubleClick: (hit) => rec.dbl.push(hit && hit.id),
+    hover: () => { rec.hover += 1; }, interact: () => { rec.interact += 1; }, overview: () => {}, zoomStep: (s, x, y) => rec.step.push([s, x, y]),
+    ignore: () => false, ...over,
+  };
+  const detach = attachInput(el, camera, h, { now: () => T });
+  const fire = (type, e = {}) => { const ev = { target: el, defaultPrevented: false, prevented: 0, stopped: 0, preventDefault() { this.prevented += 1; }, stopPropagation() { this.stopped += 1; }, ...e }; for (const fn of [...(listeners[type] || [])]) fn(ev); return ev; };
+  const ptr = (type, id, x, y, pointerType = "mouse") => fire(type, { pointerId: id, clientX: x, clientY: y, pointerType, button: 0 });
+  return { el, rec, fire, ptr, detach, classes, listeners };
+}
+const out = {};
+{ // a drag
+  const r = rig();
+  r.ptr("pointerdown", 1, 100, 100);
+  r.ptr("pointermove", 1, 105, 100);
+  const small = { interact: r.rec.interact, capture: r.el.capture, pan: r.rec.pan.length };
+  r.ptr("pointermove", 1, 120, 100);
+  out.drag = { small, interact: r.rec.interact, capture: r.el.capture, pan: r.rec.pan, dragging: r.classes.has("is-dragging") };
+  r.ptr("pointerup", 1, 120, 100);
+  out.dragUp = { clicks: r.rec.click.length, dragging: r.classes.has("is-dragging") };
+  const c1 = r.fire("click", { detail: 1 });
+  const c2 = r.fire("click", { detail: 1 });
+  out.swallow = { first: [c1.stopped, c1.prevented], second: [c2.stopped, c2.prevented] };
+  out.style = Object.keys(r.el.style);
+  out.classes = [...r.classes];
+}
+{ // a pinch
+  const r = rig();
+  r.ptr("pointerdown", 1, 100, 100, "touch");
+  r.ptr("pointerdown", 2, 200, 100, "touch");
+  const afterSecond = r.rec.interact;
+  r.ptr("pointermove", 2, 250, 100, "touch");
+  out.pinch = { afterSecond, pan: r.rec.pan, zoomAt: r.rec.zoomAt, interact: r.rec.interact };
+  r.ptr("pointerup", 2, 250, 100, "touch");
+  out.pinchSettle = r.rec.settle.length;
+  // a keyboard click after a pinch is not swallowed, and clears the swallow
+  const k = r.fire("click", { detail: 0 });
+  const p = r.fire("click", { detail: 1 });
+  out.keyboardClick = { keyboard: [k.stopped, k.prevented], pointer: [p.stopped, p.prevented] };
+}
+{ // taps
+  const r = rig();
+  const tap = (x) => { r.ptr("pointerdown", 1, x, 50, "touch"); r.ptr("pointerup", 1, x, 50, "touch"); };
+  T = 1000; tap(50); T = 1200; tap(60);
+  out.double = { click: r.rec.click.length, dbl: r.rec.dbl };
+  const late = rig();
+  const tap2 = (x) => { late.ptr("pointerdown", 1, x, 50, "touch"); late.ptr("pointerup", 1, x, 50, "touch"); };
+  T = 5000; tap2(50); T = 5400; tap2(60);
+  out.slow = { click: late.rec.click.length, dbl: late.rec.dbl };
+  // the dblclick the browser sends after a touch double tap is skipped
+  r.fire("dblclick", { clientX: 60, clientY: 50 });
+  out.afterTouch = r.rec.dbl.length;
+}
+{ // the mouse double-click
+  const r = rig();
+  r.ptr("pointerdown", 1, 10, 10);
+  r.ptr("pointerup", 1, 10, 10);
+  r.fire("dblclick", { clientX: 10, clientY: 10 });
+  out.mouseDbl = r.rec.dbl;
+}
+{ // the wheel
+  const r = rig();
+  const w = (e) => r.fire("wheel", { clientX: 30, clientY: 40, deltaMode: 0, ctrlKey: false, ...e });
+  w({ deltaY: -30 }); const half = r.rec.step.length; w({ deltaY: -30 });
+  out.wheel = { half, step: r.rec.step, interact: r.rec.interact };
+  const lines = rig(); lines.fire("wheel", { clientX: 1, clientY: 2, deltaY: 2, deltaMode: 1, ctrlKey: false });
+  out.lines = lines.rec.step;
+  const t = rig(); T = 7000;
+  const ev = t.fire("wheel", { clientX: 30, clientY: 40, deltaY: 10, deltaMode: 0, ctrlKey: true });
+  out.trackpad = { zoomAt: t.rec.zoomAt, settleAt: t.rec.settleAt, step: t.rec.step.length, prevented: ev.prevented, want: 2 * Math.exp(-0.12) };
+}
+{ // ignore
+  const r = rig({ ignore: () => true });
+  r.ptr("pointerdown", 1, 100, 100); r.ptr("pointermove", 1, 150, 100); r.ptr("pointerup", 1, 150, 100);
+  r.fire("wheel", { clientX: 1, clientY: 1, deltaY: -100, deltaMode: 0 });
+  r.fire("dblclick", { clientX: 1, clientY: 1 });
+  out.ignored = { interact: r.rec.interact, pan: r.rec.pan.length, step: r.rec.step.length, dbl: r.rec.dbl.length, click: r.rec.click.length, zoomAt: r.rec.zoomAt.length };
+}
+{ // detach
+  const r = rig();
+  r.detach();
+  out.detached = { classes: [...r.classes], listeners: Object.values(r.listeners).map((l) => l.length).reduce((a, b) => a + b, 0) };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_attach_input_drags_pinches_wheels_and_double_taps_like_its_source(tmp_path):
+    o = run_node(tmp_path, ATTACH)
+    d = o["drag"]
+    assert d["small"] == {"interact": 0, "capture": 0, "pan": 0}, "a move of 5 px is not a drag"
+    assert d["interact"] == 1 and d["capture"] == 1 and d["pan"] == [[15, 0]], "past 5 px: the camera is taken once, the pointer captured once, the pan is the movement since the last event"
+    assert d["dragging"] is True and o["dragUp"] == {"clicks": 0, "dragging": False}, "a release after a drag clicks nothing and ends the grab cursor"
+    assert o["swallow"] == {"first": [1, 1], "second": [0, 0]}, "the click that follows a drag is swallowed once"
+    assert o["style"] == [], "no inline style (the page writes none): touch-action and the cursor are classes"
+    assert o["classes"] == ["is-camera"]
+    p = o["pinch"]
+    assert p["afterSecond"] == 1, "the second touch takes the camera, once"
+    assert p["pan"] == [[25, 0]] and p["interact"] == 1, "the midpoint moved from 150 to 175"
+    assert p["zoomAt"] == [[3, 175, 100, 0, False]], "the zoom follows the fingers' distance (x1.5), at their midpoint"
+    assert o["pinchSettle"] == 1, "lifting one finger settles the zoom"
+    assert o["keyboardClick"] == {"keyboard": [0, 0], "pointer": [0, 0]}, "a keyboard click is never swallowed, and it clears a swallow left by a pinch (review minor 9)"
+    assert o["double"] == {"click": 1, "dbl": ["ada"]}, "two taps 200 ms and 10 px apart: one double tap and no click for the second"
+    assert o["slow"] == {"click": 2, "dbl": []}, "400 ms apart: each is a click"
+    assert o["afterTouch"] == 1, "the dblclick that follows a touch double tap reports nothing more (review minor 8)"
+    assert o["mouseDbl"] == ["ada"]
+    w = o["wheel"]
+    assert w["half"] == 0 and w["step"] == [[1, 30, 40]] and w["interact"] == 2, "two wheel events of 30 make one step, and each takes the camera"
+    assert o["lines"] == [[-1, 1, 2]], "a delta of 2 lines is 66 px: one step out"
+    t = o["trackpad"]
+    assert t["step"] == 0 and t["prevented"] == 1
+    assert len(t["zoomAt"]) == 1 and abs(t["zoomAt"][0][0] - t["want"]) < 1e-9 and t["zoomAt"][0][1:3] == [30, 40] and t["zoomAt"][0][4] is False, "a trackpad pinch zooms freely"
+    assert t["settleAt"] == [7000 + 180], "and settles 180 ms after the last event"
+    assert o["ignored"] == {"interact": 0, "pan": 0, "step": 0, "dbl": 0, "click": 0, "zoomAt": 0}, "the twin list's events are left alone"
+    assert o["detached"] == {"classes": [], "listeners": 0}

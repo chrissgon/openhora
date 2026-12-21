@@ -2,7 +2,7 @@
    rendered Markdown). What belongs to one screen is in the file of that screen. Colours, radius, spacing and
    type size come from the styling library's tokens (--pui-*), which follow prefers-color-scheme by themselves; the page adds a few derived properties (--wb-*) written
    from those tokens only: nothing here sets a colour of its own but the brand pair. The service sends the policy "default-src 'self'", so there is no inline style
-   anywhere: every rule is in a file of this folder, and a script writes only two custom properties (--wb-x, --wb-y, --wb-share) through the CSS Object Model.
+   anywhere: every rule is in a file of this folder, and a script writes only custom properties (--wb-x, --wb-y, --wb-share, and the camera's --wb-cam-x, --wb-cam-y and --wb-cam-s) through the CSS Object Model.
    Linked by index.html in this order: base, longform, blocks, then screens. A later rule wins a tie, so a rule that overrides one of the same weight stays in the same file as that rule or in a file that loads after it. */
 
 /* --- the brand typefaces (C-13, D-1): woff2 latin subsets copied into vendor/fonts/, loaded from this origin only. font-display: swap shows the text

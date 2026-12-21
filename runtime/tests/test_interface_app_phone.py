@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 
+from test_interface_app_shell import prelude
 from test_interface_app_building import AGENTS, JS_APP, PID, SHELL, fixture, needs_node, node, other_id, pure_module, run_node
 
 
@@ -108,3 +109,97 @@ console.log(JSON.stringify({ base: app.state().base, phone: Boolean(root.querySe
 """)
     assert out["base"] == "phone" and out["phone"]
     assert out["figures"] and set(out["figures"]) <= {a["name"] for a in AGENTS["agents"]}
+
+
+@needs_node
+def test_the_phone_keeps_its_world_and_its_view_and_the_city_hands_its_key_on(tmp_path):
+    # the phone's sheet only clamps (decision 16), and the world survives a moment with no project (review B1); the harness exposes no control, so the
+    # camera is read from its layer's custom properties (--wb-cam-x, --wb-cam-y and --wb-cam-s), which hold the camera's centre and zoom
+    out = node(tmp_path, r"""
+import { mount } from "@JS@/app/mount/phone.js";
+const P = FIX.projects.projects[0].id;
+const m = mount(ctxOf(`#/p/${P}`, { layout: "phone" }));
+m.update(ctxOf(`#/p/${P}`, { layout: "phone" }));
+await settle();
+const layer = () => m.el.querySelector(".wb-scr-03-cam");
+const view = () => { const l = layer(); return { x: l.style.props["--wb-cam-x"], y: l.style.props["--wb-cam-y"], s: l.style.props["--wb-cam-s"] }; };
+let bottom = 92;
+m.frame.measure = () => ({ w: 390, h: 844, insets: { top: 92, right: 0, bottom, left: 0 }, sheet: true });
+m.update(ctxOf(`#/p/${P}`, { layout: "phone" }));
+const start = view();
+bottom = 420;
+m.frame.shell.sheet.setPosition("half");
+const half = view();
+m.camera.key({ key: "+" }, null);
+const zoomed = view();
+bottom = 92;
+m.frame.shell.sheet.setPosition("collapsed");
+const back = view();
+bottom = 420;
+m.frame.shell.sheet.setPosition("half");
+const half2 = view();
+// B1: a moment with no project, then the fixtures' entry
+m.update(ctxOf(`#/p/${P}`, { layout: "phone", projects: [] }));
+const none = { layer: Boolean(layer()), attached: layer() && m.el.querySelector(".wb-scr-03-world") !== null, figures: all(m.el, "[data-agent]").length };
+m.update(ctxOf(`#/p/${P}`, { layout: "phone" }));
+await settle();
+const world = m.el.querySelector(".wb-scr-03-world");
+const inLayer = all(layer(), "[data-agent]").length;
+console.log(JSON.stringify({ start, half, zoomed, back, half2, none, parent: Boolean(world && layer() && world.children.includes(layer())), figures: all(m.el, "[data-agent]").length, inLayer }));
+""")
+    assert out["half"] == out["start"], "the sheet moving to half keeps the camera's centre and zoom, only clamped (a camera that does not move is the clamp's answer)"
+    assert out["zoomed"]["s"] != out["half"]["s"] or out["zoomed"] != out["half"], "and a whole zoom step still moves it"
+    assert out["back"]["s"] == out["zoomed"]["s"] and out["half2"]["s"] == out["zoomed"]["s"], "after the zoom the sheet moves again and the zoom is kept"
+    assert out["none"]["layer"] and out["none"]["figures"] == 0, "a moment with no project: the layer stays attached and empty (review B1)"
+    assert out["parent"] and out["figures"] > 0 and out["figures"] == out["inLayer"], "the layer is a child of the world's element, and the figures are found under it"
+
+    # the city hands its key on (the move-in): the building mount's first context has `from == "city"`, observed by the move-in's start, a layer scaled
+    # below 1 until the move ends; the same route opened directly starts at rest
+    moved = run_node(tmp_path, prelude("#/city") + r"""
+import { FakeNode } from "@FAKE@";
+const SIZE = [1440, 900];
+FakeNode.prototype.getBoundingClientRect = function () {
+  const cls = ((this.getAttribute && this.getAttribute("class")) || "").split(" ");
+  const none = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  return cls.includes("wb-scr-03-world") ? { left: 0, top: 0, right: SIZE[0], bottom: SIZE[1], width: SIZE[0], height: SIZE[1] } : none;
+};
+const P = ANSWERS.projects.projects[0].id;
+const layer = () => root.querySelector(".wb-scr-03-cam");
+app.start();
+await settle();
+app.go(routes.buildingHash(P));
+await settle();
+console.log(JSON.stringify({ s: layer() ? layer().style.props["--wb-cam-s"] : null }));
+""")
+    direct = run_node(tmp_path, prelude(f"#/p/{PID}") + r"""
+import { FakeNode } from "@FAKE@";
+const SIZE = [1440, 900];
+FakeNode.prototype.getBoundingClientRect = function () {
+  const cls = ((this.getAttribute && this.getAttribute("class")) || "").split(" ");
+  const none = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  return cls.includes("wb-scr-03-world") ? { left: 0, top: 0, right: SIZE[0], bottom: SIZE[1], width: SIZE[0], height: SIZE[1] } : none;
+};
+const layer = () => root.querySelector(".wb-scr-03-cam");
+app.start();
+await settle();
+console.log(JSON.stringify({ s: layer() ? layer().style.props["--wb-cam-s"] : null }));
+""")
+    phone_moved = run_node(tmp_path, prelude("#/city", matches=True) + r"""
+import { FakeNode } from "@FAKE@";
+const SIZE = [390, 844];
+FakeNode.prototype.getBoundingClientRect = function () {
+  const cls = ((this.getAttribute && this.getAttribute("class")) || "").split(" ");
+  const none = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  return cls.includes("wb-scr-03-world") ? { left: 0, top: 0, right: SIZE[0], bottom: SIZE[1], width: SIZE[0], height: SIZE[1] } : none;
+};
+const P = ANSWERS.projects.projects[0].id;
+const layer = () => root.querySelector(".wb-scr-03-cam");
+app.start();
+await settle();
+app.go(routes.buildingHash(P));
+await settle();
+console.log(JSON.stringify({ s: layer() ? layer().style.props["--wb-cam-s"] : null, base: app.state().base }));
+""")
+    assert direct["s"] == "1", "a building opened directly starts at rest"
+    assert moved["s"] is not None and float(moved["s"]) < 1, "from the city, the building mount's first context has from == city, and the camera's move-in starts (test 6 owns the move)"
+    assert phone_moved["base"] == "phone" and phone_moved["s"] is not None and float(phone_moved["s"]) < 1, "the same on the phone layout"

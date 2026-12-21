@@ -440,7 +440,7 @@ def test_every_state_the_frame_sets_has_its_rule():
 
 def test_every_rule_of_the_stylesheet_is_one_line_in_the_namespace_with_tokens_only():
     text = re.sub(r"/\*.*?\*/", "", CSS.read_text(encoding="utf-8"), flags=re.S)
-    for line in (ln for ln in text.splitlines() if ln.strip()):
+    for line in (ln for ln in text.splitlines() if ln.strip() and not ln.startswith("@property --wb-cam-")):   # the camera's registered properties (WP-7) have no selector
         line = re.sub(r"^@media[^{]*\{\s*", "", line.strip())
         assert re.fullmatch(r"[^{}]+ \{ [^{}]* \}( \})?", line), f"one rule per line: {line!r}"
         for selector in line.split(" {", 1)[0].split(","):
@@ -449,14 +449,71 @@ def test_every_rule_of_the_stylesheet_is_one_line_in_the_namespace_with_tokens_o
     assert not re.search(r"\.wb-blk", CSS.read_text(encoding="utf-8")), "a screen never restyles a block by its classes"
 
 
+# --- WP-7: the frames measure their parts into Habblaud's insets -----------------------------------------------------------------
+
+MEASURE = r"""
+import "@FAKE@";
+import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
+import { agentLook, dressDesk } from "@DEMO@/screens-data.js";
+const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
+const box = (n, o) => { n.getBoundingClientRect = () => ({ left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10, ...o }); };
+const out = {};
+const desk = createDesktopFrame({ backdrop, agentLook });
+dressDesk(desk);   // the rail is hidden until it holds agents
+const part = (cls) => desk.el.children.find((c) => c.attrs.class === cls);
+const world = desk.world;
+out.unmeasured = desk.measure(world);
+box(world, { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 });
+box(part("wb-scr-top"), { bottom: 56 });
+box(part("wb-scr-follow"), { bottom: 116 });
+box(part("wb-scr-list"), { right: 308 });
+box(desk.rail.el, { left: 1362 });
+box(part("wb-scr-panel"), { top: 700, bottom: 892, height: 192 });
+out.desk = desk.measure(world);
+const drawer = document.createElement("section");
+box(drawer, { left: 982 });
+desk.setOverlay(drawer, "drawer");
+out.drawer = desk.measure(world);
+desk.setOverlay(null);
+out.closed = desk.measure(world);
+const bare = createDesktopFrame({ backdrop, agentLook, parts: { top: false, follow: false, list: false, panel: false, rail: false, controls: false } });
+box(bare.world, { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 });
+out.bare = bare.measure(bare.world);
+const phone = createPhoneFrame({ backdrop, agentLook });
+const pw = document.createElement("div");
+out.phoneUnmeasured = phone.measure(pw);
+box(pw, { left: 0, top: 0, right: 390, bottom: 844, width: 390, height: 844 });
+box(phone.shell.bar.el, { bottom: 48 });
+box(phone.shell.spend.el, { bottom: 84 });
+box(phone.shell.sheet.el, { top: 760 });
+out.phone = phone.measure(pw);
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_frames_measure_their_parts_into_habblauds_insets(tmp_path):
+    out = node(tmp_path, MEASURE)
+    assert out["unmeasured"] is None, "a world that cannot be measured gives none"
+    assert out["desk"] == {"w": 1440, "h": 900, "insets": {"top": 124, "right": 86, "bottom": 208, "left": 316}}, \
+        "the follow bar's bottom, the list's right, the rail's left (the right column) and the panel (the feed) with Habblaud's 8 px gap"
+    assert out["drawer"]["insets"]["right"] == 466, "an open right-side panel is the drawer: the leftmost of the right parts"
+    assert out["closed"]["insets"] == out["desk"]["insets"]
+    assert out["bare"] == {"w": 1440, "h": 900, "insets": {"top": 8, "right": 0, "bottom": 0, "left": 0}}, "a frame with no part covers nothing but the gap"
+    assert out["phoneUnmeasured"] is None
+    assert out["phone"] == {"w": 390, "h": 844, "insets": {"top": 92, "right": 0, "bottom": 92, "left": 0}, "sheet": True}, "the phone's sheet is the drawer-as-sheet"
+
+
 # --- the rules every screen module keeps -----------------------------------------------------------------------------------------
 
 # ../office/stage.js: the scene engine (WP-2) holds no DOM, no timer and no clock of its own (the page injects them), so a screen may use it.
 # ../office/walk.js: the mover and the wander (WP-3), pure like the stage: no DOM, no timer, no clock of its own.
 # ../office/owl-trips.js: the owl's trips (WP-6), pure: no DOM, no timer, no clock of its own.
 # ../office/handovers.js: the agents' hand-overs (WP-4), pure: no DOM, no timer, no clock of its own.
+# ../office/camera-control.js: the camera's driving (WP-7, ported from Habblaud), pure: no DOM, no timer, no clock of its own.
+# ../office/viewport.js: the free area's measures (WP-7, ported from Habblaud), pure.
 ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/stage.js", "../office/walk.js", "../office/owl-trips.js",
-                   "../office/handovers.js"}
+                   "../office/handovers.js", "../office/camera-control.js", "../office/viewport.js"}
 FORBIDDEN_WORDS = ("fetch(", "XMLHttpRequest", "api.js", "transport.js", "token.js", "localStorage", "sessionStorage", "document.cookie", "wb-blk")
 
 
